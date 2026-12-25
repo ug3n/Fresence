@@ -4,8 +4,11 @@ import app.fresence.client.collect.HideRules
 import app.fresence.client.collect.PlayerCandidate
 import app.fresence.client.collect.PlayerPick
 import app.fresence.client.collect.SteadyPosition
+import app.fresence.client.runtime.Backoff
+import app.fresence.client.runtime.Logger
 import app.fresence.desktop.HiddenApps
 import app.fresence.desktop.MediaSource
+import app.fresence.desktop.ProcessLog
 import app.fresence.desktop.containsAnyIgnoreCase
 import app.fresence.desktop.doctor.SeenKind
 import app.fresence.desktop.doctor.SeenThings
@@ -22,10 +25,12 @@ import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
@@ -38,6 +43,8 @@ import org.freedesktop.dbus.matchrules.DBusMatchRuleBuilder
 import org.freedesktop.dbus.types.UInt64
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 import kotlin.time.toJavaInstant
 
@@ -53,6 +60,8 @@ private const val PLAYING = "Playing"
 private const val STOPPED = "Stopped"
 private const val MICROS_PER_MILLI = 1000
 private const val SIGNALS_LINGER_MS = 5_000L
+private val SIGNALS_RETRY_FIRST = 1.seconds
+private val SIGNALS_RETRY_CAP = 1.minutes
 private val TRACK_PROPERTIES = setOf("PlaybackStatus", "Metadata", "Volume")
 
 private val VIDEO_EXTENSIONS = listOf(".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv", ".wmv", ".m4v", ".mpg", ".mpeg")
@@ -64,6 +73,8 @@ internal class MprisSource(
     private val connect: () -> DBusConnection = ::sessionBus,
     private val clock: Clock = Clock.System,
     private val seen: SeenThings = seenThings,
+    private val signalsRetry: Backoff = Backoff(SIGNALS_RETRY_FIRST, SIGNALS_RETRY_CAP, jitter = false),
+    private val log: Logger = ProcessLog,
 ) : MediaSource {
     override val label = "MPRIS"
 
@@ -120,11 +131,23 @@ internal class MprisSource(
             bus.close()
             throw e
         }
+        signalsRetry.reset()
         awaitClose {
             handlers.forEach(AutoCloseable::close)
             bus.close()
         }
-    }.flowOn(Dispatchers.IO)
+    }.retriedOnFailure().flowOn(Dispatchers.IO)
+
+    private fun Flow<Unit>.retriedOnFailure(): Flow<Unit> {
+        var logged: String? = null
+        return retryWhen { failure, _ ->
+            if (failure !is Exception) return@retryWhen false
+            if (failure.toString() != logged) log.warn("desktop_mpris_signals_failed", cause = failure)
+            logged = failure.toString()
+            delay(signalsRetry.next())
+            true
+        }
+    }
 }
 
 // MPRIS leaves Position out of PropertiesChanged, but players still send Rate, CanSeek and the like.

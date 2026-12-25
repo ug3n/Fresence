@@ -6,6 +6,7 @@ import app.fresence.client.collect.CollectRequest
 import app.fresence.client.collect.HideRules
 import app.fresence.client.collect.PlayerPick
 import app.fresence.client.readVectors
+import app.fresence.client.runtime.Backoff
 import app.fresence.client.runtime.CoreDispatchers
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.SystemClock
@@ -38,6 +39,7 @@ import okhttp3.OkHttpClient
 import org.freedesktop.dbus.DBusPath
 import org.freedesktop.dbus.connections.impl.DBusConnection
 import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder
+import org.freedesktop.dbus.exceptions.AddressResolvingException
 import org.freedesktop.dbus.exceptions.DBusExecutionException
 import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.types.UInt64
@@ -51,6 +53,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
@@ -122,6 +125,13 @@ class MprisSourceTest {
 
     private fun player(name: String, status: String, metadata: Map<String, Variant<*>>, positionUs: Long? = null, identity: String? = null) =
         FakePlayer(connect(), MPRIS_PREFIX + name, status, metadata, positionUs, identity).also { players += it }
+
+    private suspend fun FakePlayer.pauseUntilSeen(signals: Channel<Unit>) = withTimeout(10.seconds) {
+        while (signals.tryReceive().isFailure) {
+            changed(mapOf("PlaybackStatus" to Variant("Paused")))
+            delay(50)
+        }
+    }
 
     @Test
     fun `metadata becomes media as in Go`() {
@@ -267,12 +277,7 @@ class MprisSourceTest {
         val signals = Channel<Unit>(Channel.UNLIMITED)
         val watching = launch(Dispatchers.IO) { MprisSource(busScope, ::connect).changes().collect { signals.send(it) } }
         try {
-            withTimeout(10.seconds) {
-                while (signals.tryReceive().isFailure) {
-                    spotify.changed(mapOf("PlaybackStatus" to Variant("Paused")))
-                    delay(50)
-                }
-            }
+            spotify.pauseUntilSeen(signals)
             delay(300)
             while (signals.tryReceive().isSuccess) continue
 
@@ -288,6 +293,27 @@ class MprisSourceTest {
         } finally {
             watching.cancel()
         }
+    }
+
+    @Test
+    fun `a missing session bus is no uncaught failure and signals come once it is there`() = runBlocking {
+        val log = RecordingLog("desktop")
+        val missing = AtomicInteger(3)
+        val source = MprisSource(
+            busScope,
+            { if (missing.getAndDecrement() > 0) throw AddressResolvingException("no session bus") else connect() },
+            signalsRetry = Backoff(1.milliseconds, 1.milliseconds, jitter = false),
+            log = log,
+        )
+        val spotify = player("spotify", "Playing", vectors.tracks.first { it.name == "spotify playing" }.variants())
+        val signals = Channel<Unit>(Channel.UNLIMITED)
+        val watching = launch(Dispatchers.IO) { source.changes().collect { signals.send(it) } }
+        try {
+            spotify.pauseUntilSeen(signals)
+        } finally {
+            watching.cancel()
+        }
+        assertEquals(1, log.count("desktop_mpris_signals_failed"))
     }
 
     @Test
