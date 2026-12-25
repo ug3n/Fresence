@@ -21,6 +21,7 @@ const (
 	// Above the 2 minutes after which Caddy drops an idle upstream connection, so the proxy never reuses one this
 	// server has just closed. Not a read or write timeout: Subscribe streams and media downloads run long.
 	defaultIdleTimeout = 3 * time.Minute
+	maxReadFrame       = 16 << 10
 )
 
 type RPCRegistration func(*connect.Server)
@@ -70,8 +71,13 @@ func NewHTTPServer(cfg Config, log *slog.Logger, handler http.Handler, app fx.Sh
 			Protocols:         protocols,
 			ReadHeaderTimeout: readHeaderTimeout,
 			IdleTimeout:       cmp.Or(cfg.IdleTimeout, defaultIdleTimeout),
-			// An HTTP/2 write deadline resets a stream with a frame, which a peer that reads nothing never lets out.
-			HTTP2:    &http.HTTP2Config{WriteByteTimeout: cmp.Or(cfg.UnaryTimeout, defaultUnaryTimeout)},
+			HTTP2: &http.HTTP2Config{
+				// An HTTP/2 write deadline resets a stream with a frame, which a peer that reads nothing never lets out.
+				WriteByteTimeout: cmp.Or(cfg.UnaryTimeout, defaultUnaryTimeout),
+				// A handler gets nothing of a frame before all of it is in. OkHttp fills the 1 MiB net/http allows by
+				// default, so a slow body would look like a silent one.
+				MaxReadFrameSize: maxReadFrame,
+			},
 			ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 		},
 	}
