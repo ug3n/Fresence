@@ -648,6 +648,7 @@ class RoomsRecoveryScenarioTest {
         phone.stop()
 
         repeat(3) { ann.setRoomName(room, "Name $it") }
+        bob.settled(room) { it.name.value == "Name 2" }
         harness.expireLog(room.bytes.toByteArray(), keepLast = 1)
         val back = harness.device("Bob phone again", home = phone.home)
         val shown = back.settled(room) { it.broken != null }
@@ -672,6 +673,7 @@ class RoomsRecoveryScenarioTest {
         phone.settled(room) { !it.joining && it.broken == null }
         phone.stop()
         repeat(3) { ann.setRoomName(room, "Name $it") }
+        bob.settled(room) { it.name.value == "Name 2" }
         harness.expireLog(room.bytes.toByteArray(), keepLast = 1)
         val broken = harness.device("Bob phone again", home = phone.home)
         broken.settled(room) { it.broken != null }
