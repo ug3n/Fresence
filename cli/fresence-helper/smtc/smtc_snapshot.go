@@ -14,10 +14,21 @@ const (
 	statePlaying
 )
 
+// Windows.Media.MediaPlaybackType; a session that reports none reads as unknown.
+type mediaType int32
+
+const (
+	typeUnknown mediaType = iota
+	typeMusic
+	typeVideo
+	typeImage
+)
+
 type snapshot struct {
 	appID string
 	state playState
-	video bool
+	// The playback info and the media properties each carry a type, read apart.
+	playbackType, propertiesType mediaType
 
 	title, artist, album string
 
@@ -27,8 +38,12 @@ type snapshot struct {
 
 func (s snapshot) wire() protocol.HelperMediaSession {
 	w := protocol.HelperMediaSession{AppID: s.appID, Playing: s.state == statePlaying}
-	if s.video {
-		w.Video = &s.video
+	if video := s.playbackType == typeVideo || s.propertiesType == typeVideo; video {
+		w.Video = &video
+	}
+	// The title comes with the properties, so only their type can vouch for it.
+	if music := s.propertiesType == typeMusic && (s.playbackType == typeMusic || s.playbackType == typeUnknown); music {
+		w.Music = &music
 	}
 	w.Title, w.Artist, w.Album = nonEmpty(s.title), nonEmpty(s.artist), nonEmpty(s.album)
 	if s.end > s.start {

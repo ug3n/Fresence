@@ -156,6 +156,7 @@ data class KnownApp(
     @SerialName("id") val id: String,
     @SerialName("name") val name: String,
     @SerialName("player") val player: PlayerKind? = null,
+    @SerialName("music_only") val musicOnly: Boolean = false,
     @SerialName("tile") val tile: AppTile? = null,
     @SerialName("tile_names") val tileNames: List<String> = emptyList(),
     @SerialName("android") val android: List<String> = emptyList(),
@@ -665,6 +666,8 @@ val APP_CATALOG: List<KnownApp> = listOf(
     KnownApp(
         "media-player",
         "Media Player",
+        player = PlayerKind.MUSIC,
+        musicOnly = true,
         smtc = listOf("microsoft.zunemusic_8wekyb3d8bbwe!microsoft.zunemusic"),
     ),
     KnownApp(
@@ -1815,6 +1818,7 @@ data class HelperMediaSession(
     @SerialName("app_id") val appId: String,
     @SerialName("artist") val artist: String? = null,
     @SerialName("end_ms") val endMs: Long? = null,
+    @SerialName("music") val music: Boolean? = null,
     @SerialName("playing") val playing: Boolean,
     @SerialName("position_ms") val positionMs: Long? = null,
     @SerialName("start_ms") val startMs: Long? = null,

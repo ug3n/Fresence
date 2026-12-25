@@ -927,6 +927,10 @@ type HelperMediaSession struct {
 	// EndMS corresponds to the JSON schema field "end_ms".
 	EndMS *int `json:"end_ms,omitempty,omitzero"`
 
+	// Set only when the session reports music; absent for video, image, unknown or no
+	// playback type
+	Music *bool `json:"music,omitempty,omitzero"`
+
 	// Playing corresponds to the JSON schema field "playing".
 	Playing bool `json:"playing"`
 

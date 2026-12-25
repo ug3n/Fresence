@@ -163,6 +163,7 @@ For a player or window it does not know, it prints a JSON entry. Check `id`, `na
 |---|---|
 | `id`, `name` | key of the entry and the name shown to friends |
 | `player` | `music` or `video`: playback of this app is shared. Leave it out for an app that is no player |
+| `music_only` | keeps back whatever a Windows session of this app does not report as music until the player is picked |
 | `android` | package names |
 | `desktop` | Linux: MPRIS bus name, `Identity` or `DesktopEntry`. Windows: exe name without `.exe` |
 | `smtc` | the whole Windows `app_id` of a packaged app |

@@ -21,10 +21,9 @@ import (
 )
 
 const (
-	asyncPoll              = 10 * time.Millisecond
-	roInitMultithreaded    = 1
-	hresultFalse           = 1
-	mediaPlaybackTypeVideo = 2
+	asyncPoll           = 10 * time.Millisecond
+	roInitMultithreaded = 1
+	hresultFalse        = 1
 )
 
 type (
@@ -296,7 +295,7 @@ func playback(s *session) snapshot {
 		snap.state = stateOf(status)
 	}
 	if kind, err := info.GetPlaybackType(); err == nil {
-		snap.video = isVideo(kind)
+		snap.playbackType = typeOf(kind)
 	}
 	return snap
 }
@@ -314,13 +313,16 @@ func stateOf(status control.GlobalSystemMediaTransportControlsSessionPlaybackSta
 	}
 }
 
-func isVideo(kind *foundation.IReference) bool {
+func typeOf(kind *foundation.IReference) mediaType {
 	if kind == nil {
-		return false
+		return typeUnknown
 	}
 	defer kind.Release()
 	v, err := referenceInt32(kind)
-	return err == nil && v == mediaPlaybackTypeVideo
+	if err != nil {
+		return typeUnknown
+	}
+	return mediaType(v)
 }
 
 // winrt-go's IReference.GetValue writes into a pointer-sized slot; an enum
@@ -354,8 +356,8 @@ func readProperties(ctx context.Context, s *session, snap *snapshot) error {
 	snap.title, _ = props.GetTitle()
 	snap.artist, _ = props.GetArtist()
 	snap.album, _ = props.GetAlbumTitle()
-	if kind, err := props.GetPlaybackType(); err == nil && isVideo(kind) {
-		snap.video = true
+	if kind, err := props.GetPlaybackType(); err == nil {
+		snap.propertiesType = typeOf(kind)
 	}
 	readTimeline(s, snap)
 	return nil

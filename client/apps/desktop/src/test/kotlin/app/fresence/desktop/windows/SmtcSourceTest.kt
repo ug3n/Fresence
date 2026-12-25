@@ -132,6 +132,44 @@ class SmtcSourceTest {
         assertEquals(null, collect(PlayerPick(), emptyList(), paused))
     }
 
+    private val mediaPlayer = "Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"
+
+    @Test
+    fun `a track in media player is shared without picking the player`() {
+        val track = HelperMediaSession(appId = mediaPlayer, playing = true, title = "Song", music = true)
+
+        assertEquals("Song", collect(PlayerPick(), listOf(track), track)?.title)
+    }
+
+    @Test
+    fun `a media player session that does not report music keeps its file name private`() {
+        val video = HelperMediaSession(appId = mediaPlayer, playing = true, title = "holiday.mp4", video = true)
+        val untyped = HelperMediaSession(appId = mediaPlayer, playing = true, title = "scan.png")
+
+        assertEquals(null, collect(PlayerPick(), listOf(video), video))
+        assertEquals(null, collect(PlayerPick(), listOf(untyped), untyped))
+    }
+
+    @Test
+    fun `a switch from music to video in media player takes the track off`() {
+        val pick = PlayerPick()
+        val track = HelperMediaSession(appId = mediaPlayer, playing = true, title = "Song", music = true)
+        val video = HelperMediaSession(appId = mediaPlayer, playing = true, title = "holiday.mp4", video = true)
+
+        assertEquals("Song", collect(pick, listOf(track), track)?.title)
+        assertEquals(null, collect(pick, listOf(video), video))
+        assertEquals(null, collect(pick, listOf(video.copy(playing = false)), video.copy(playing = false)))
+    }
+
+    @Test
+    fun `media player picked in players shares its video`() {
+        val video = HelperMediaSession(appId = mediaPlayer, playing = true, title = "holiday.mp4", video = true)
+
+        for (picked in listOf(mediaPlayer, "Media Player")) {
+            assertEquals("holiday.mp4", collect(PlayerPick(), listOf(video), video, listOf(picked))?.title)
+        }
+    }
+
     @Test
     fun `player names match the go vectors`() {
         val differing = vectors.playerNames.filter { playerName(it.appId) != it.name }

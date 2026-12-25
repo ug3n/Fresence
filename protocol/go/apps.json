@@ -88,7 +88,7 @@
   {"id": "lollypop", "name": "Lollypop", "player": "music", "desktop": ["lollypop"]},
   {"id": "lutris", "name": "Lutris", "tile": "game"},
   {"id": "mattermost", "name": "Mattermost", "tile": "chat"},
-  {"id": "media-player", "name": "Media Player", "smtc": ["microsoft.zunemusic_8wekyb3d8bbwe!microsoft.zunemusic"]},
+  {"id": "media-player", "name": "Media Player", "player": "music", "music_only": true, "smtc": ["microsoft.zunemusic_8wekyb3d8bbwe!microsoft.zunemusic"]},
   {"id": "mediamonkey", "name": "MediaMonkey", "player": "music", "android": ["com.ventismedia.android.mediamonkey"], "desktop": ["mediamonkey"]},
   {"id": "melon", "name": "Melon", "player": "music", "android": ["com.iloen.melon"], "sites": ["melon.com"]},
   {"id": "messages", "name": "Messages", "tile": "chat"},

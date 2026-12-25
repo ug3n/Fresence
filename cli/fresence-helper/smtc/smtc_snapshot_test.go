@@ -50,11 +50,32 @@ func TestWireOfAPlayingTrack(t *testing.T) {
 }
 
 func TestWireOfAPausedVideoWithoutTimeline(t *testing.T) {
-	w := snapshot{appID: "Chrome", state: statePaused, video: true}.wire()
+	w := snapshot{appID: "Chrome", state: statePaused, propertiesType: typeVideo}.wire()
 	if w.Playing || w.Video == nil || !*w.Video {
 		t.Fatalf("wire = %+v, want a paused video", w)
 	}
 	if w.Title != nil || w.StartMS != nil || w.EndMS != nil || w.PositionMS != nil || w.UpdatedAt != nil {
 		t.Fatalf("wire = %+v, want no text or timeline fields", w)
+	}
+}
+
+func TestOnlyAPositiveMusicTypeReadsAsMusic(t *testing.T) {
+	for _, c := range []struct {
+		playback, properties mediaType
+		music                bool
+	}{
+		{typeMusic, typeMusic, true},
+		{typeUnknown, typeMusic, true},
+		{typeUnknown, typeUnknown, false},
+		{typeMusic, typeUnknown, false},
+		{typeMusic, typeVideo, false},
+		{typeVideo, typeMusic, false},
+		{typeImage, typeMusic, false},
+		{typeMusic, typeImage, false},
+	} {
+		w := snapshot{playbackType: c.playback, propertiesType: c.properties}.wire()
+		if got := w.Music != nil && *w.Music; got != c.music {
+			t.Errorf("playback type %d, properties type %d: music = %v, want %v", c.playback, c.properties, got, c.music)
+		}
 	}
 }

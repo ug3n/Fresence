@@ -66,6 +66,7 @@
         "app_id": {"type": "string", "description": "SourceAppUserModelId: an AUMID, or the exe name or path of a desktop app without one"},
         "playing": {"type": "boolean"},
         "video": {"type": "boolean"},
+        "music": {"type": "boolean", "description": "Set only when the session reports music; absent for video, image, unknown or no playback type"},
         "title": {"type": "string"},
         "artist": {"type": "string"},
         "album": {"type": "string"},

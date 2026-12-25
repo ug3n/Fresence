@@ -9,6 +9,7 @@ import app.fresence.desktop.MediaSource
 import app.fresence.desktop.containsAnyIgnoreCase
 import app.fresence.desktop.linux.positionMs
 import app.fresence.model.isKnownPlayer
+import app.fresence.model.isMusicOnlyPlayer
 import app.fresence.model.smtcAppName
 import app.fresence.protocol.HelperMediaSession
 import fresence.content.v1.Media
@@ -40,10 +41,12 @@ internal fun smtcMedia(
     hidesFields: (List<String?>) -> Boolean,
     hidesApp: (String) -> Boolean,
 ): Media? {
+    fun HelperMediaSession.picked() = config.players.any { isPlayer(it) }
+    fun HelperMediaSession.sharedByDefault() = music == true || !isMusicOnlyPlayer(appId, playerName(appId))
     fun HelperMediaSession.shown() = if (isKnownPlayer(appId, playerName(appId))) {
-        !config.players_off.containsAnyIgnoreCase(appId, playerName(appId))
+        !config.players_off.containsAnyIgnoreCase(appId, playerName(appId)) && (sharedByDefault() || picked())
     } else {
-        config.players.any { isPlayer(it) }
+        picked()
     }
     fun HelperMediaSession.hidden() = !shown() || hidesApp(appId) || hidesFields(listOf(appId, playerName(appId), title, artist, album))
     val listed = sessions + listOfNotNull(current)

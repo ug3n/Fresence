@@ -15,6 +15,7 @@ private val WORD_BREAKS = Regex("[^\\p{L}\\p{N}]+")
 class AppCatalog(val apps: List<KnownApp>) {
     private val players = apps.filter { it.player != null }
     private val playerIds = players.flatMap { it.android + it.desktop + it.smtc }.toSet()
+    private val musicOnlyIds = players.filter { it.musicOnly }.flatMap { it.android + it.desktop + it.smtc }.toSet()
     private val videoSites = players.filter { it.player == PlayerKind.VIDEO }.flatMap { it.sites }.toSet()
     private val mediaSites = players.flatMap { it.sites }.toSet()
     private val smtcNames = apps.flatMap { app -> app.smtc.map { it to app.name } }.toMap()
@@ -27,6 +28,8 @@ class AppCatalog(val apps: List<KnownApp>) {
     }.sortedByDescending { (words, _) -> words.size }
 
     fun isKnownPlayer(id: String): Boolean = id.lowercase() in playerIds
+
+    fun isMusicOnlyPlayer(id: String): Boolean = id.lowercase() in musicOnlyIds
 
     fun isMediaSite(address: String?): Boolean = address.isOn(mediaSites)
 

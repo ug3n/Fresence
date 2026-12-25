@@ -12,6 +12,7 @@ type catalogApp struct {
 	ID             string   `json:"id"`
 	Name           string   `json:"name"`
 	Player         string   `json:"player"`
+	MusicOnly      bool     `json:"music_only"`
 	Tile           string   `json:"tile"`
 	TileNames      []string `json:"tile_names"`
 	Android        []string `json:"android"`
@@ -48,6 +49,7 @@ data class KnownApp(
     @SerialName("id") val id: String,
     @SerialName("name") val name: String,
     @SerialName("player") val player: PlayerKind? = null,
+    @SerialName("music_only") val musicOnly: Boolean = false,
     @SerialName("tile") val tile: AppTile? = null,
     @SerialName("tile_names") val tileNames: List<String> = emptyList(),
     @SerialName("android") val android: List<String> = emptyList(),
@@ -106,6 +108,9 @@ func readAppCatalog(path string) ([]catalogApp, error) {
 func (app catalogApp) writeOptional(b *strings.Builder) {
 	if app.Player != "" {
 		fmt.Fprintf(b, "        player = PlayerKind.%s,\n", strings.ToUpper(app.Player))
+	}
+	if app.MusicOnly {
+		b.WriteString("        musicOnly = true,\n")
 	}
 	if app.Tile != "" {
 		fmt.Fprintf(b, "        tile = AppTile.%s,\n", strings.ToUpper(app.Tile))
