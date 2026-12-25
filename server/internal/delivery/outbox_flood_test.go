@@ -27,6 +27,7 @@ const (
 	floodFor     = 8 * time.Second
 	probeEvery   = 500 * time.Millisecond
 	probeGivesUp = time.Minute
+	stuckAfter   = 15 * time.Second
 	// Past the 30 s between two pushes, and long enough that the probed device stays under 30 an hour.
 	betweenProbes = 2*time.Minute + time.Second
 )
@@ -103,6 +104,20 @@ func (w *world) wakeQueue() float64 {
 	backlog, _ := platformtest.Sample(w.t, w.registry, "fresence_bus_backlog", map[string]string{"consumer": "delivery_group_log_wake"})
 	pending, _ := platformtest.Sample(w.t, w.registry, "fresence_outbox_pending", map[string]string{})
 	return backlog + pending
+}
+
+func (w *world) drainWakeQueue() {
+	w.t.Helper()
+	left, movedAt := w.wakeQueue(), time.Now()
+	for left > 0 {
+		if time.Since(movedAt) > stuckAfter {
+			w.t.Fatalf("the wake queue stands at %.0f events for %s", left, stuckAfter)
+		}
+		time.Sleep(20 * time.Millisecond)
+		if now := w.wakeQueue(); now < left {
+			left, movedAt = now, time.Now()
+		}
+	}
 }
 
 //nolint:paralleltest // it measures how long a wake takes, and its flood would slow the tests beside it
@@ -184,7 +199,7 @@ func TestAFloodOfOneAccountDoesNotHoldBackTheWakesOfOthers(t *testing.T) {
 			accepted = f.accepted.Load()
 		}
 		left := w.wakeQueue()
-		platformtest.Eventually(t, "the wake queue drained", func() bool { return w.wakeQueue() == 0 })
+		w.drainWakeQueue()
 		handledNow, spentNow, _ := platformtest.Observations(t, w.registry, "fresence_bus_handle_seconds", map[string]string{"consumer": "delivery_group_log_wake"})
 
 		// The consumer waits for FCM on every push, so the flooder holds the others back by the pushes it gets.
