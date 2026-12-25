@@ -1,0 +1,564 @@
+package app.fresence.model
+
+import com.squareup.wire.ProtoAdapter
+import com.squareup.wire.ProtoWriter
+import fresence.content.v1.AirQuality
+import fresence.content.v1.AirTile
+import fresence.content.v1.App
+import fresence.content.v1.Battery
+import fresence.content.v1.BatteryTile
+import fresence.content.v1.Card
+import fresence.content.v1.Clip
+import fresence.content.v1.ComputerTile
+import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
+import fresence.content.v1.Dnd
+import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Flight
+import fresence.content.v1.FlightTile
+import fresence.content.v1.Form
+import fresence.content.v1.Game
+import fresence.content.v1.GameSource
+import fresence.content.v1.GameTile
+import fresence.content.v1.Incognito
+import fresence.content.v1.Layout
+import fresence.content.v1.Load
+import fresence.content.v1.MeasureTile
+import fresence.content.v1.Media
+import fresence.content.v1.MediaKind
+import fresence.content.v1.MediaTile
+import fresence.content.v1.Photo
+import fresence.content.v1.PhotosTile
+import fresence.content.v1.Place
+import fresence.content.v1.RecentTrack
+import fresence.content.v1.TimeMode
+import fresence.content.v1.Widget
+import okio.Buffer
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+private val NOW = Instant.fromEpochSeconds(1_800_000_000)
+private const val GAME_SOURCE_FIELD = 2
+
+private fun wire(t: Instant) = com.squareup.wire.Instant.ofEpochSecond(t.epochSeconds, 0)
+
+private fun element(id: String, ago: Duration, validFor: Duration = 3.minutes, body: Element.() -> Element = { this }) =
+    Element(id = id, observed_at = wire(NOW - ago), valid_for = com.squareup.wire.Duration.ofSeconds(validFor.inWholeSeconds, 0)).body()
+
+private fun track(title: String) = Media(title = title, playing = true)
+
+class CardViewTest {
+    @Test
+    fun aStaticDateShowsWithNoDevicesOrElementsAndSurvivesBounding() {
+        val at = wire(NOW + 30.hours)
+        val tile = Widget(measure = MeasureTile(at = at, time_mode = TimeMode.TIME_MODE_UNTIL), forms = listOf(Form.FORM_TIMER))
+        val view = resolve(card(tile, devices = emptyList()), active = emptySet())
+        val shown = shown(view)
+        assertEquals(emptyMap(), shown.elements)
+        assertEquals(null, shown.lastSeen)
+        assertEquals(false, shown.offline)
+        assertNull(view.row.single().device)
+        assertEquals(tile.measure, view.row.single().widget.measure)
+    }
+
+    private val pc = DeviceId("pc".encodeUtf8())
+    private val phone = DeviceId("phone".encodeUtf8())
+    private val tablet = DeviceId("tablet".encodeUtf8())
+    private val old = DeviceId("old-phone".encodeUtf8())
+
+    private fun entry(id: DeviceId, name: String, kind: DeviceKind) = Device(device_id = id.bytes, name = name, kind = kind)
+
+    private val devices = listOf(
+        entry(pc, "Work PC", DeviceKind.DEVICE_KIND_DESKTOP),
+        entry(phone, "Pixel", DeviceKind.DEVICE_KIND_PHONE),
+    )
+
+    private val music = Widget(media = MediaTile(ref = ElementRef(element = "media")))
+
+    private fun card(vararg widgets: Widget, devices: List<Device> = this.devices) =
+        Card(name = "Ann", devices = devices, layout = Layout(row = widgets.mapIndexed { i, w -> w.copy(place = Place(col = i, row = 0, cols = 1, rows = 1)) }))
+
+    private fun resolve(
+        card: Card,
+        elements: Map<DeviceId, Map<ElementId, Element>> = emptyMap(),
+        active: Set<DeviceId> = setOf(pc, phone),
+        now: Instant = NOW,
+    ) = resolveCard(card, active, elements, now)
+
+    private fun shown(view: PersonCardView) = assertIs<WidgetState.Shown>(view.row.single().state)
+
+    @Test
+    fun theCardKeepsTheOwnersLayoutWhetherOrNotAnythingIsLive() {
+        val view = resolve(card(music, Widget(battery = BatteryTile(devices = listOf(phone.bytes)))))
+
+        assertEquals(2, view.row.size)
+        assertEquals(WidgetState.Absent, view.row[0].state)
+        assertEquals(WidgetState.Absent, view.row[1].state)
+    }
+
+    @Test
+    fun aDeviceLessWidgetTakesTheNewestElementAmongTheDevices() {
+        val elements = mapOf(
+            pc to mapOf(ElementId("media") to element("media", 10.minutes, 30.minutes) { copy(media = track("pc")) }),
+            phone to mapOf(ElementId("media") to element("media", 1.minutes) { copy(media = track("phone")) }),
+        )
+
+        val picked = shown(resolve(card(music), elements)).elements.getValue("media")
+
+        assertEquals(phone, picked.device)
+        assertEquals("phone", picked.element.media?.title)
+    }
+
+    @Test
+    fun anOlderTrackDoesNotComeBackWhenItsDeviceRepeatsTheReading() {
+        fun stopped(title: String, ago: Duration) = Media(recent = listOf(RecentTrack(title = title, ended_at = wire(NOW - ago))))
+        val elements = mapOf(
+            pc to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = stopped("older", 5.minutes)) }),
+            phone to mapOf(ElementId("media") to element("media", 1.minutes) { copy(media = stopped("newer", 2.minutes)) }),
+        )
+
+        assertEquals(phone, shown(resolve(card(music), elements)).elements.getValue("media").device)
+    }
+
+    @Test
+    fun ofTwoTracksPlayingAtOnceTheOneStartedLaterStaysWhicheverDeviceReportedLast() {
+        fun playing(title: String, ago: Duration) = track(title).copy(position_at = wire(NOW - ago))
+        val elements = mapOf(
+            pc to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = playing("older", 2.minutes)) }),
+            phone to mapOf(ElementId("media") to element("media", 1.minutes) { copy(media = playing("newer", 1.minutes)) }),
+        )
+
+        assertEquals(phone, shown(resolve(card(music), elements)).elements.getValue("media").device)
+    }
+
+    @Test
+    fun aTrackPlayingNowShowsOverOneStoppedOnAnotherDevice() {
+        val stopped = Media(recent = listOf(RecentTrack(title = "stopped", ended_at = wire(NOW - 1.minutes))))
+        val elements = mapOf(
+            pc to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = stopped) }),
+            phone to mapOf(ElementId("media") to element("media", 1.minutes) { copy(media = track("playing").copy(position_at = wire(NOW - 2.minutes))) }),
+        )
+
+        assertEquals(phone, shown(resolve(card(music), elements)).elements.getValue("media").device)
+    }
+
+    @Test
+    fun aGameFromASourceThisClientDoesNotKnowKeepsItsName() {
+        val unknownSource = Buffer().also { ProtoAdapter.INT32.encodeWithTag(ProtoWriter(it), GAME_SOURCE_FIELD, 99) }.readByteString()
+        val newer = element("game", 1.minutes) { copy(game = Game(name = "Hades II", started_at = wire(NOW - 10.minutes), unknownFields = unknownSource)) }
+        val received = Element.ADAPTER.decode(Element.ADAPTER.encodeByteString(newer))
+        val tile = Widget(game = GameTile(ref = ElementRef(element = "game")))
+
+        val picked = shown(resolve(card(tile), mapOf(pc to mapOf(ElementId("game") to received)))).elements.getValue("game")
+
+        assertEquals("Hades II", picked.element.game?.name)
+        assertEquals(GameSource.GAME_SOURCE_UNSPECIFIED, picked.element.game?.source)
+    }
+
+    @Test
+    fun aDeviceLessWidgetIgnoresAnElementOfAnUnlistedOrRevokedDevice() {
+        val elements = mapOf(
+            tablet to mapOf(ElementId("media") to element("media", 1.minutes) { copy(media = track("tablet")) }),
+            old to mapOf(ElementId("media") to element("media", 1.minutes) { copy(media = track("old")) }),
+            pc to mapOf(ElementId("media") to element("media", 2.minutes) { copy(media = track("pc")) }),
+        )
+        val listed = devices + entry(old, "Old", DeviceKind.DEVICE_KIND_PHONE)
+
+        val picked = shown(resolve(card(music, devices = listed), elements, active = setOf(pc, phone, tablet))).elements.getValue("media")
+
+        assertEquals(pc, picked.device)
+    }
+
+    @Test
+    fun aBoundWidgetReadsOnlyItsDeviceEvenWhenAnotherHasANewerElement() {
+        val elements = mapOf(
+            phone to mapOf(ElementId("battery") to element("battery", 5.minutes, 30.minutes) { copy(battery = Battery(level = 0.4f)) }),
+            pc to mapOf(ElementId("battery") to element("battery", 1.minutes, 30.minutes) { copy(battery = Battery(level = 0.9f)) }),
+        )
+
+        val picked = resolve(card(Widget(battery = BatteryTile(devices = listOf(phone.bytes)))), elements).row.single().batteries.single().element!!
+
+        assertEquals(0.4f, picked.element.battery?.level)
+    }
+
+    @Test
+    fun aBoundWidgetOfADeviceMissingFromTheListIsHidden() {
+        val view = resolve(card(Widget(battery = BatteryTile(devices = listOf(tablet.bytes)))), active = setOf(pc, phone, tablet))
+
+        assertEquals(WidgetState.Hidden(HiddenWhy.Unlisted), view.row.single().state)
+    }
+
+    @Test
+    fun aBoundWidgetOfARevokedDeviceIsHiddenEvenWithLiveElements() {
+        val elements = mapOf(phone to mapOf(ElementId("battery") to element("battery", 1.minutes) { copy(battery = Battery(level = 0.4f)) }))
+
+        val view = resolve(card(Widget(battery = BatteryTile(devices = listOf(phone.bytes)))), elements, active = setOf(pc))
+
+        assertEquals(WidgetState.Hidden(HiddenWhy.Revoked), view.row.single().state)
+    }
+
+    @Test
+    fun anOfflineDeviceKeepsItsWidgetInPlaceWithTheLastSeenTime() {
+        val seen = NOW - 3.hours
+        val elements = mapOf(phone to mapOf(ElementId("battery") to element("battery", 3.hours, 30.minutes) { copy(battery = Battery(level = 0.4f)) }))
+
+        val state = shown(resolve(card(Widget(battery = BatteryTile(devices = listOf(phone.bytes)))), elements))
+
+        assertTrue(state.offline)
+        assertEquals(seen, state.lastSeen)
+        assertTrue(state.elements.values.single().stale)
+    }
+
+    @Test
+    fun aStaleElementStaysUntilTheHardLimitAndThenGoes() {
+        val widget = Widget(computer = ComputerTile(device = phone.bytes, elements = listOf("cpu")))
+        val elements = mapOf(phone to mapOf(ElementId("cpu") to element("cpu", 1.hours, 30.minutes) { copy(load = Load(fraction = 0.4f)) }))
+
+        val soon = resolve(card(widget), elements, now = NOW + 23.hours)
+        val late = resolve(card(widget), elements, now = NOW + 25.hours)
+
+        assertTrue(shown(soon).offline)
+        assertEquals(WidgetState.Absent, late.row.single().state)
+    }
+
+    @Test
+    fun twoBatteryRowsKeepTheirOwnChargeInTheOwnersOrder() {
+        val elements = mapOf(
+            phone to mapOf(ElementId("battery") to element("battery", 1.minutes) { copy(battery = Battery(level = 0.72f)) }),
+            pc to mapOf(ElementId("battery") to element("battery", 2.minutes) { copy(battery = Battery(level = 0.45f)) }),
+        )
+        val widget = Widget(battery = BatteryTile(devices = listOf(pc.bytes, phone.bytes)))
+        val rows = resolve(card(widget), elements).row.single().batteries
+
+        assertEquals(listOf(pc, phone), rows.map { it.device.device })
+        assertEquals(listOf(0.45f, 0.72f), rows.map { it.element?.element?.battery?.level })
+        assertEquals(listOf("Work PC", "Pixel"), rows.map { it.device.name?.value })
+    }
+
+    @Test
+    fun aRevokedBatteryRowDropsOutWhileTheOtherRowStays() {
+        val widget = Widget(battery = BatteryTile(devices = listOf(phone.bytes, pc.bytes)))
+        val elements = mapOf(
+            phone to mapOf(ElementId("battery") to element("battery", 1.minutes) { copy(battery = Battery(level = 0.72f)) }),
+            pc to mapOf(ElementId("battery") to element("battery", 2.minutes) { copy(battery = Battery(level = 0.45f)) }),
+        )
+        val view = resolve(card(widget), elements, active = setOf(pc)).row.single()
+
+        assertEquals(listOf(pc), view.batteries.map { it.device.device })
+        assertEquals(0.45f, view.batteries.single().element?.element?.battery?.level)
+        assertIs<WidgetState.Shown>(view.state)
+    }
+
+    @Test
+    fun anUnlistedBatteryRowDropsOutWhileTheListedRowStays() {
+        val widget = Widget(battery = BatteryTile(devices = listOf(tablet.bytes, phone.bytes)))
+        val view = resolve(card(widget), active = setOf(pc, phone, tablet)).row.single()
+
+        assertEquals(listOf(phone), view.batteries.map { it.device.device })
+    }
+
+    @Test
+    fun allRevokedBatteryRowsHideTheWidget() {
+        val widget = Widget(battery = BatteryTile(devices = listOf(phone.bytes, pc.bytes)))
+        val view = resolve(card(widget), active = emptySet()).row.single()
+
+        assertEquals(WidgetState.Hidden(HiddenWhy.Revoked), view.state)
+        assertTrue(view.batteries.isEmpty())
+    }
+
+    @Test
+    fun anOfflineBatteryRowKeepsItsChargeAndSeenTimeBesideALiveRow() {
+        val elements = mapOf(
+            phone to mapOf(ElementId("battery") to element("battery", 1.minutes) { copy(battery = Battery(level = 0.72f)) }),
+            pc to mapOf(ElementId("battery") to element("battery", 3.hours) { copy(battery = Battery(level = 0.45f)) }),
+        )
+        val widget = Widget(battery = BatteryTile(devices = listOf(phone.bytes, pc.bytes)))
+        val view = resolve(card(widget), elements).row.single()
+        val rows = view.batteries
+
+        assertEquals(false, rows[0].offline)
+        assertEquals(true, rows[1].offline)
+        assertEquals(NOW - 3.hours, rows[1].lastSeen)
+        assertEquals(0.45f, rows[1].element?.element?.battery?.level)
+        assertEquals(false, assertIs<WidgetState.Shown>(view.state).offline)
+    }
+
+    @Test
+    fun aBatteryRowOfflineForTwoDaysStillShowsItsLastCharge() {
+        val elements = mapOf(
+            phone to mapOf(ElementId("battery") to element("battery", 1.minutes) { copy(battery = Battery(level = 0.72f)) }),
+            pc to mapOf(ElementId("battery") to element("battery", 2.days) { copy(battery = Battery(level = 0.45f)) }),
+        )
+        val widget = Widget(battery = BatteryTile(devices = listOf(phone.bytes, pc.bytes)))
+        val rows = resolve(card(widget), elements).row.single().batteries
+
+        assertEquals(true, rows[1].offline)
+        assertEquals(NOW - 2.days, rows[1].lastSeen)
+        assertEquals(0.45f, rows[1].element?.element?.battery?.level)
+    }
+
+    @Test
+    fun anUnnamedBatteryRowKeepsItsKindForTheLabel() {
+        val widget = Widget(battery = BatteryTile(devices = listOf(tablet.bytes)))
+        val rows = resolve(card(widget, devices = listOf(entry(tablet, "", DeviceKind.DEVICE_KIND_TABLET))), active = setOf(tablet)).row.single().batteries
+
+        assertNull(rows.single().device.name)
+        assertEquals(DeviceKind.DEVICE_KIND_TABLET, rows.single().device.kind)
+    }
+
+    @Test
+    fun aComputerWidgetIsOfflineOnlyWhenAllItsElementsAre() {
+        val elements = mapOf(
+            pc to mapOf(
+                ElementId("cpu") to element("cpu", 1.hours) { copy(load = Load(fraction = 0.3f)) },
+                ElementId("memory") to element("memory", 1.minutes) { copy(storage = fresence.content.v1.Storage(used_bytes = 1, total_bytes = 2)) },
+            ),
+        )
+        val widget = Widget(computer = ComputerTile(device = pc.bytes, elements = listOf("cpu", "memory")))
+
+        val state = shown(resolve(card(widget), elements))
+
+        assertEquals(setOf("cpu", "memory"), state.elements.keys)
+        assertTrue(state.elements.getValue("cpu").stale)
+        assertTrue(!state.offline)
+    }
+
+    @Test
+    fun theLabelIsTheKindWhenItIsUniqueAndTheNameWhenThePersonHasTwoOfIt() {
+        val computer = Widget(computer = ComputerTile(device = phone.bytes, elements = listOf("cpu", "memory")))
+        val one = resolve(card(computer)).row.single().device
+        val two = resolve(
+            card(computer, devices = devices + entry(tablet, "Pad", DeviceKind.DEVICE_KIND_PHONE)),
+            active = setOf(pc, phone, tablet),
+        ).row.single().device
+
+        assertEquals(DeviceLabel(phone, DeviceKind.DEVICE_KIND_PHONE, null), one)
+        assertEquals(DeviceLabel(phone, DeviceKind.DEVICE_KIND_PHONE, DeviceName("Pixel")), two)
+    }
+
+    @Test
+    fun aRenamedDeviceShowsItsNewNameFromTheCardsList() {
+        val computer = Widget(computer = ComputerTile(device = phone.bytes, elements = listOf("cpu", "memory")))
+        val renamed = listOf(entry(phone, "Daily driver", DeviceKind.DEVICE_KIND_PHONE), entry(tablet, "Pad", DeviceKind.DEVICE_KIND_PHONE))
+
+        val label = resolve(card(computer, devices = renamed), active = setOf(phone, tablet)).row.single().device
+
+        assertEquals("Daily driver", label?.name?.value)
+    }
+
+    @Test
+    fun aRevokedDeviceDoesNotCountTowardsTheTwoOfAKind() {
+        val computer = Widget(computer = ComputerTile(device = phone.bytes, elements = listOf("cpu", "memory")))
+        val listed = devices + entry(old, "Old", DeviceKind.DEVICE_KIND_PHONE)
+
+        val label = resolve(card(computer, devices = listed)).row.single().device
+
+        assertNull(label?.name)
+    }
+
+    @Test
+    fun theWholePersonIsDndWhenAnyDeviceReportsALiveDnd() {
+        val phoneDnd = mapOf(phone to mapOf(ElementId("dnd") to element("dnd", 1.minutes) { copy(dnd = Dnd()) }))
+        val pcOnline = mapOf(ElementId("app") to element("app", 1.minutes) { copy(app = App(name = "editor")) })
+
+        assertTrue(resolve(card(music), phoneDnd + (pc to pcOnline)).dnd)
+        assertTrue(!resolve(card(music), mapOf(pc to pcOnline)).dnd)
+    }
+
+    @Test
+    fun dndLeavesWhenItsElementExpiresOrItsUntilPasses() {
+        val expired = mapOf(phone to mapOf(ElementId("dnd") to element("dnd", 10.minutes) { copy(dnd = Dnd()) }))
+        val ended = mapOf(phone to mapOf(ElementId("dnd") to element("dnd", 1.minutes) { copy(dnd = Dnd(until = wire(NOW - 30.minutes))) }))
+
+        assertTrue(!resolve(card(music), expired).dnd)
+        assertTrue(!resolve(card(music), ended).dnd)
+    }
+
+    @Test
+    fun aSealedCardShowsNoWidgetsAndNoDndWhileTheSealHolds() {
+        val seal = Incognito(note = "away", until = wire(NOW + 1.hours))
+        val elements = mapOf(phone to mapOf(ElementId("dnd") to element("dnd", 1.minutes) { copy(dnd = Dnd()) }))
+
+        val view = resolve(card(music).copy(incognito = seal), elements)
+
+        assertEquals(SealedView("away", NOW + 1.hours), view.sealed)
+        assertEquals(emptyList(), view.row)
+        assertTrue(!view.dnd)
+    }
+
+    @Test
+    fun theSealEndsOnTheViewerClockWithoutANewCard() {
+        val seal = Incognito(until = wire(NOW + 1.hours))
+
+        val view = resolve(card(music).copy(incognito = seal), now = NOW + 2.hours)
+
+        assertNull(view.sealed)
+        assertEquals(1, view.row.size)
+    }
+
+    @Test
+    fun aWidgetOfAKindThisClientDoesNotKnowIsUnknownAndKeepsItsFallback() {
+        val future = Widget(fallback = fresence.content.v1.Fallback(label = "Pulse"))
+
+        val view = resolve(card(future)).row.single()
+
+        assertEquals(WidgetState.Unknown, view.state)
+        assertEquals("Pulse", view.widget.fallback?.label)
+    }
+
+    @Test
+    fun anElementWithABodyThisClientDoesNotKnowMakesItsWidgetUnknown() {
+        val bodiless = mapOf(pc to mapOf(ElementId("media") to element("media", 1.minutes)))
+
+        assertEquals(WidgetState.Unknown, resolve(card(music), bodiless).row.single().state)
+    }
+
+    @Test
+    fun anAirOrFlightTileResolvesItsElementInsteadOfBeingUnknown() {
+        val air = Widget(air = AirTile(ref = ElementRef(element = "air")))
+        val flight = Widget(flight = FlightTile(ref = ElementRef(element = "flight"), callsign = "AFL1234"))
+        val elements = mapOf(
+            pc to mapOf(
+                ElementId("air") to element("air", 10.minutes, 6.hours) { copy(air = AirQuality(us_aqi = 160)) },
+                ElementId("flight") to element("flight", 1.minutes, 30.minutes) { copy(flight = Flight(callsign = "AFL1234")) },
+            ),
+        )
+
+        val view = resolve(card(air, flight), elements)
+
+        assertEquals(160, assertIs<WidgetState.Shown>(view.row[0].state).elements.getValue("air").element.air?.us_aqi)
+        assertEquals("AFL1234", assertIs<WidgetState.Shown>(view.row[1].state).elements.getValue("flight").element.flight?.callsign)
+        assertEquals(WidgetState.Absent, resolve(card(air)).row.single().state)
+    }
+
+    private fun photoPost(id: String, postedAgo: Duration, validFor: Duration) = ElementId("photo:$id") to element("photo:$id", postedAgo, validFor) {
+        copy(photo = Photo(media_id = id.encodeUtf8(), posted_at = wire(NOW - postedAgo)))
+    }
+
+    @Test
+    fun aPhotosTileShowsTheLivePostsOfEveryListedDeviceNewestFirst() {
+        val elements = mapOf(
+            pc to mapOf(photoPost("a", 30.minutes, 2.hours), photoPost("c", 5.minutes, 2.hours)),
+            phone to mapOf(photoPost("b", 10.minutes, 2.hours)),
+            tablet to mapOf(photoPost("z", 1.minutes, 2.hours)),
+        )
+
+        val view = shown(resolve(card(Widget(photos = PhotosTile())), elements, active = setOf(pc, phone, tablet)))
+
+        assertEquals(listOf("photo:c", "photo:b", "photo:a"), view.elements.keys.toList())
+        assertEquals(false, view.offline)
+    }
+
+    @Test
+    fun aPostPastItsExpiryIsGoneFromTheTileAtOnceWhileOtherElementsStay() {
+        val elements = mapOf(
+            pc to mapOf(
+                photoPost("old", 3.hours, 2.hours),
+                photoPost("live", 10.minutes, 2.hours),
+                ElementId("clip:x") to element("clip:x", 1.minutes, 2.hours) { copy(clip = Clip(media_id = "x".encodeUtf8())) },
+            ),
+        )
+
+        assertEquals(listOf("clip:x", "photo:live"), shown(resolve(card(Widget(photos = PhotosTile())), elements)).elements.keys.toList())
+    }
+
+    @Test
+    fun aWithdrawnPostStampedAheadOfTheReadersClockIsGoneFromTheTile() {
+        val withdrawn = element("photo:gone", (-1).minutes, Duration.ZERO) {
+            copy(photo = Photo(media_id = "gone".encodeUtf8(), expires_at = wire(NOW - 5.seconds)))
+        }
+        val elements = mapOf(pc to mapOf(ElementId("photo:gone") to withdrawn, photoPost("live", 10.minutes, 2.hours)))
+
+        assertEquals(listOf("photo:live"), shown(resolve(card(Widget(photos = PhotosTile())), elements)).elements.keys.toList())
+    }
+
+    @Test
+    fun photosAndClipsSentInARowStandInOneTileInTheOrderTheyWerePosted() {
+        val elements = mapOf(
+            pc to mapOf(
+                photoPost("first", 30.minutes, 2.hours),
+                ElementId("clip:second") to element("clip:second", 20.minutes, 2.hours) {
+                    copy(clip = Clip(media_id = "second".encodeUtf8(), posted_at = wire(NOW - 20.minutes)))
+                },
+                photoPost("third", 10.minutes, 2.hours),
+            ),
+        )
+
+        val view = resolve(card(Widget(photos = PhotosTile()), Widget(photos = PhotosTile())), elements)
+
+        view.row.forEach { assertEquals(listOf("photo:third", "clip:second", "photo:first"), assertIs<WidgetState.Shown>(it.state).elements.keys.toList()) }
+    }
+
+    @Test
+    fun aMediaElementWithOnlyRecentTracksIsShownNotAbsent() {
+        val recent = RecentTrack(title = "One", artist = "Band")
+        val elements = mapOf(pc to mapOf(ElementId("media") to element("media", 1.minutes) { copy(media = Media(recent = listOf(recent))) }))
+
+        val view = shown(resolve(card(music), elements))
+
+        assertEquals(listOf(recent), view.elements.getValue("media").element.media?.recent)
+        assertEquals("", view.elements.getValue("media").element.media?.title)
+    }
+
+    @Test
+    fun anAppOrGameNobodyPublishesIsAbsentAndTheDeviceStaysListed() {
+        val app = Widget(measure = MeasureTile(ref = ElementRef(element = "app")))
+        val game = Widget(game = GameTile(ref = ElementRef(element = "game")))
+        val idle = mapOf(phone to mapOf(ElementId("battery") to element("battery", 1.minutes) { copy(battery = Battery(level = 0.5f)) }))
+
+        assertEquals(WidgetState.Absent, resolve(card(app), idle).row.single().state)
+        assertEquals(WidgetState.Absent, resolve(card(game), idle).row.single().state)
+    }
+
+    @Test
+    fun aCardListsItsLivePostsWhetherOrNotATileShowsThem() {
+        val elements = mapOf(
+            pc to mapOf(
+                photoPost("old", 3.hours, 2.hours),
+                photoPost("live", 10.minutes, 2.hours),
+                ElementId("clip:x") to element("clip:x", 1.minutes, 2.hours) { copy(clip = Clip(media_id = "x".encodeUtf8())) },
+            ),
+            tablet to mapOf(photoPost("z", 1.minutes, 2.hours)),
+        )
+
+        val view = resolve(card(music), elements)
+
+        assertEquals(setOf("photo:live", "clip:x"), view.posts.map { it.element.id }.toSet())
+    }
+
+    @Test
+    fun aSeriesTileWithNoPostsIsShownEmpty() {
+        assertTrue(shown(resolve(card(Widget(photos = PhotosTile())))).elements.isEmpty())
+    }
+
+    @Test
+    fun aVinylTileIsAbsentWhileAVideoPlays() {
+        fun playing(kind: MediaKind, title: String) =
+            mapOf(pc to mapOf(ElementId("media") to element("media", 1.minutes) { copy(media = Media(title = title, kind = kind, playing = true)) }))
+        val video = playing(MediaKind.MEDIA_KIND_VIDEO, "Talk")
+        val song = playing(MediaKind.MEDIA_KIND_MUSIC, "Song")
+
+        fun tile(vararg forms: Form) = music.copy(forms = forms.toList())
+
+        fun title(forms: List<Form>, elements: Map<DeviceId, Map<ElementId, Element>>) =
+            shown(resolve(card(music.copy(forms = forms)), elements)).elements.getValue("media").element.media?.title
+
+        assertEquals(WidgetState.Absent, resolve(card(tile(Form.FORM_VINYL)), video).row.single().state)
+        assertEquals(WidgetState.Absent, resolve(card(tile(Form.FORM_SLEEVE, Form.FORM_PLAYER)), video).row.single().state)
+        assertEquals("Talk", title(listOf(Form.FORM_PLAYER), video))
+        assertEquals("Talk", title(listOf(Form.FORM_PLAYER, Form.FORM_VINYL), video))
+        assertEquals("Talk", title(emptyList(), video))
+        assertEquals("Song", title(listOf(Form.FORM_VINYL), song))
+    }
+}

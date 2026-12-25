@@ -1,0 +1,46 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "server-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build the server image of"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  server-image:
+    if: github.repository == 'ug3n/Fresence'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: server/Dockerfile
+          target: server
+          push: true
+          tags: |
+            ghcr.io/ug3n/fresence-server:${{ inputs.tag || github.ref_name }}
+            ${{ github.event_name == 'push' && (startsWith(github.ref_name, 'server-v') || !contains(github.ref_name, '-')) && 'ghcr.io/ug3n/fresence-server:latest' || '' }}

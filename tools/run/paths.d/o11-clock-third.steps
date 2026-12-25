@@ -1,0 +1,14 @@
+# From home on the desktop {x}: turns the clock of the own card to the third look of the picker, hands over the music's
+# art. With nothing playing home draws it as plain digits, so the picker is shot with the choice outlined.
+hold {x} 150 87
+click {x} "Edit card"
+see {x} "Add a tile"
+tap {x} 712 400
+see {x} "When there is no data"
+tap {x} 106 320
+sleep 1
+shot {x} picked
+key {x} Escape
+sleep 1
+key {x} Escape
+gone {x} "Add a tile"

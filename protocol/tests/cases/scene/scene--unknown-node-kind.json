@@ -1,0 +1,10 @@
+{
+  "name": "scene: a node kind from a later version is skipped",
+  "wire": "CAEqCgoBYZIBBAoCaGkqCAoBYsICAggB",
+  "expect": {
+    "drawn": true,
+    "nodes": [
+      "a"
+    ]
+  }
+}

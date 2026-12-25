@@ -1,0 +1,6 @@
+note: the own card's photo, opened as in media-flight, flicked down (the flight to the tile starts from the drag pose with the finger's speed), opened again and dragged slowly down past the reach (media_flight)
+demo: Regular
+nav: 3button
+setup: Details | wait:1.2 | seek:Photo | wait:0.8 | Photo | wait:1.5
+budget redmi-note-12: hitches=20 freezes=1 early=0
+steps: flick:50%,45%,50%,75%,120 | wait:1.5 | Photo | wait:1.5 | drag:50%,45%,50%,70%,800 | wait:1.5

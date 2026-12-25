@@ -1,0 +1,157 @@
+package app.fresence.ui.factory
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.tile.cols
+import app.fresence.card.tile.rows
+import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.TILE_SIZES
+import app.fresence.model.scene.TileKnob
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TilePreview
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileTrouble
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.factory_open
+import app.fresence.ui.resources.factory_trouble_approval
+import app.fresence.ui.resources.factory_trouble_data
+import app.fresence.ui.resources.factory_trouble_failed
+import fresence.content.v1.Scene
+import fresence.content.v1.Widget
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration.Companion.seconds
+
+private val SAME_SCENE_WITHIN = 1.seconds
+
+@Composable
+private fun EditorTiles.madeTile(widget: Widget): CustomTile? {
+    val id = widget.scene?.ref?.element?.removePrefix(TILE_PREFIX) ?: return null
+    val view by card.tiles.view.collectAsStateWithLifecycle()
+    return view.tiles.firstOrNull { it.id == id }
+}
+
+@Composable
+internal fun EditorTiles.madeName(widget: Widget): String? = madeTile(widget)?.name?.ifEmpty { null }
+
+/** The panel of a placed tile the user made: its knobs and tones, and the way back to the Factory. */
+@Composable
+internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier = Modifier) {
+    val tiles = own.card.tiles
+    val tile = own.madeTile(widget) ?: return
+    val size = TileSize(widget.cols, widget.rows)
+    val setup = own.card.aheadOf(tile.id)?.look?.setup ?: tile.setup ?: TileSetup()
+    val look = TileLook(tile.id, version = null, size = size, state = null, setup = setup)
+    val looks = remember(tile.id) { MutableStateFlow(look) }
+    SideEffect { looks.value = look }
+    val preview by remember(looks) { tiles.tilePreview(looks) }.collectAsStateWithLifecycle<TilePreview?>(null)
+    val tones by remember(looks) { tiles.toneScenes(looks) }.collectAsStateWithLifecycle(emptyMap())
+    DisposableEffect(widget.id) { onDispose { own.card.flush() } }
+    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        tile.trouble?.let { Text(troubleText(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        val said = preview ?: return@Column
+        KnobList(
+            said.knobs.map { it.showing(setup.knobs[it.id]) },
+            said.moves,
+            setup.living,
+            onKnob = { knob, value -> own.card.tune(look.copy(setup = setup.copy(knobs = setup.knobs + (knob to value)))) },
+            onMotion = { own.card.tune(look.copy(setup = setup.copy(living = it))) },
+        )
+        if (said.toned) TonePanel(setup.tone, tones, FactoryEvents(onTone = { own.card.tune(look.copy(setup = setup.copy(tone = it))) }))
+        val openFactory = {
+            own.card.flush()
+            own.onFactory(FactoryVisit(tile.id, size, widget.id))
+        }
+        FilledTonalButton(onClick = openFactory, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.factory_open))
+        }
+    }
+}
+
+private fun TileKnob.showing(set: KnobValue?): TileKnob = when (this) {
+    is TileKnob.Slider -> (set as? KnobValue.Amount)?.let { copy(value = it.value) } ?: this
+    is TileKnob.Choice -> (set as? KnobValue.Word)?.let { copy(value = it.value) } ?: this
+    is TileKnob.Switch -> (set as? KnobValue.Flag)?.let { copy(value = it.value) } ?: this
+}
+
+/** Own tiles drawn by the editor: `newer` than the card in every place, `missing` only in the sizes the card has no drawing of. */
+internal data class TileStandIns(val newer: List<MadeTile> = emptyList(), val missing: List<MadeTile> = emptyList())
+
+/**
+ * The tiles just placed or being tuned are `newer` until the card draws them so; `held` is what the card has for a widget.
+ * A tile another device draws is never `missing`: this device has no data for it, so the card's other size says more.
+ */
+@Composable
+internal fun rememberTileStandIns(own: CardTiles, placed: List<Widget>, drawnHere: (Widget) -> Boolean, held: (Widget) -> Map<TileSize, Scene>): TileStandIns {
+    val view by own.tiles.view.collectAsStateWithLifecycle()
+    val latestPlaced by rememberUpdatedState(placed)
+    val latestHeld by rememberUpdatedState(held)
+    val latestDrawnHere by rememberUpdatedState(drawnHere)
+    val lacking by remember {
+        derivedStateOf {
+            latestPlaced.filter { it.ownTile != null && latestDrawnHere(it) }
+                .filter { widget -> latestHeld(widget).let { it.isNotEmpty() && widget.tileSize !in it } }
+                .mapTo(mutableSetOf()) { it.ownTile }
+        }
+    }
+    val ahead = own.ahead.map { it.look to it }
+    val missing = view.tiles.filter { it.id in lacking && own.aheadOf(it.id) == null }
+        .mapNotNull { tile -> tile.setup?.let { TileLook(tile.id, version = null, MadeTileSize, state = null, setup = it) to null } }
+    val drawn = (ahead + missing).map { (look, ahead) ->
+        key(look.tile) {
+            val looks = remember { MutableStateFlow(look) }
+            SideEffect { looks.value = look }
+            val sketches by remember { own.tiles.tileSketches(looks) }.collectAsStateWithLifecycle(TileSketches())
+            LaunchedEffect(ahead) {
+                if (ahead?.written != true) return@LaunchedEffect
+                val drawsIt = snapshotFlow {
+                    latestPlaced.filter { it.ownTile == look.tile }
+                        .mapNotNull { widget -> latestHeld(widget)[widget.tileSize]?.let { it == sketches.current[widget.tileSize]?.scene } }
+                        .ifEmpty { null }?.all { it }
+                }
+                withTimeoutOrNull(SAME_SCENE_WITHIN) { drawsIt.first { it == true } }
+                drawsIt.first { it != null }
+                own.caughtUp(ahead)
+            }
+            val drawings = TILE_SIZES.mapNotNull { size ->
+                val preview = sketches.held[size] ?: TilePreview()
+                (preview.scene ?: ahead?.drawn?.get(size).takeIf { preview.problem == null })?.let { size to it }
+            }
+            MadeTile("", look, drawings.toMap())
+        }
+    }
+    return TileStandIns(drawn.take(ahead.size), drawn.drop(ahead.size))
+}
+
+internal val Widget.ownTile: String? get() = scene?.ref?.element?.takeIf { it.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX)
+
+internal val Widget.tileSize: TileSize get() = TileSize(cols, rows)
+
+@Composable
+private fun troubleText(trouble: TileTrouble): String = when (trouble) {
+    is TileTrouble.AwaitsApproval -> stringResource(Res.string.factory_trouble_approval, trouble.line)
+    is TileTrouble.NoData -> stringResource(Res.string.factory_trouble_data, trouble.message)
+    is TileTrouble.Failed -> stringResource(Res.string.factory_trouble_failed, trouble.message)
+}

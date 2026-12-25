@@ -1,0 +1,26 @@
+{"Ok":{"rooms":[{"id":"9f1c","name":"Friends","people":[
+  {"id":"07ab","name":"Me","me":true,"online":true,"tiles":[
+    {"type":"value","label":"CI","source":"set_build","text":"passed","subtext":"main","fill":0.5,"parts":[0.25,0.25]},
+    {"type":"value","source":"battery","fill":0.75,"charging":true},
+    {"type":"value","source":"disk","fill":0.5,"used_bytes":500,"total_bytes":1000},
+    {"type":"value","source":"steps","count":4200,"goal":8000},
+    {"type":"value","source":"sleep","duration_s":26100},
+    {"type":"value","source":"timer","time":"2026-12-22T19:00:00Z","since":"2026-12-22T18:00:00Z"}
+  ]},
+  {"id":"41d2","name":"Theo","online":true,"tiles":[
+    {"type":"battery","items":[{"type":"value","device":"Pixel","source":"battery","fill":0.75,"charging":false,"stale":true}]},
+    {"type":"computer","items":[{"type":"value","device":"desk","source":"cpu","fill":0.25}]},
+    {"type":"media","kind":"music","playing":true,"title":"Teardrop","artist":"Massive Attack","album":"Mezzanine","art_url":"https://example.com/a.jpg","url":"https://example.com/t","length_s":330.5,"position_s":12.5,"position_at":"2026-12-22T18:00:00Z"},
+    {"type":"game","name":"Hades","art_url":"https://example.com/h.jpg","since":"2026-12-22T18:00:00Z"},
+    {"type":"weather","place":"Riga","temp_c":-3.5,"condition":"snow"},
+    {"type":"air","us_aqi":42},
+    {"type":"flight","callsign":"BTI123","phase":"cruise"},
+    {"type":"chess","user":"theo","mode":"blitz","rating":1500},
+    {"type":"clock","utc_offset_s":7200},
+    {"type":"text","text":"back at nine","stale":true},
+    {"type":"photos","items":[{"path":"/home/theo/.cache/fresence/p.jpg","posted_at":"2026-12-22T12:00:00Z","expires_at":"2026-12-23T12:00:00Z"}]},
+    {"type":"clips","items":[{"posted_at":"2026-12-22T12:00:00Z","expires_at":"2026-12-23T12:00:00Z"}]},
+    {"type":"image"}
+  ]},
+  {"id":"88e0","name":"Kit","online":false,"sealed":true,"note":"asleep","tiles":[]}
+]}]}}

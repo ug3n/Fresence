@@ -1,0 +1,11 @@
+# From home on the desktop {x}: settings (the gear has no text), Rooms, the room, the friend's row under Members.
+tap {x} 1251 23
+sleep 1
+click {x} "Rooms"
+sleep 1
+tap {x} 791 108
+sleep 1
+click {x} "Robert" 2
+click {x} "Remove from room"
+see {x} "Remove Robert from"
+click {x} "Remove" 2

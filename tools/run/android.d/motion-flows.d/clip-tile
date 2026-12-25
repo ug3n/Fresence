@@ -1,0 +1,4 @@
+note: Maya's clip tile opened from her detail and closed again; the tile's own player takes over from the card loop on the open and hands it back on the close. Open on f97b28652 (Pixel, 5 runs): median 11 hitches and 2 freezes, all in the open and close; the main thread runs 20-27 ms per frame because `MediaStage` recomposes every frame of the grow and `rememberStageRim` rebuilds its edge track for each new size, while the clip's own view swap costs no frame
+demo: Regular
+setup: seek:Maya | Maya | wait:1.5 | tile:Photo | wait:1.5 | drag:80%,40%,20%,40%,250 | wait:1 | drag:80%,40%,20%,40%,250 | wait:1.5 | Close | wait:2
+steps: tile:Clip | wait:1.5 | Close | wait:1.5

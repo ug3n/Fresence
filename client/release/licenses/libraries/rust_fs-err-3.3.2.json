@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:fs-err",
+  "artifactVersion": "3.3.2",
+  "name": "fs-err",
+  "description": "A drop-in replacement for std::fs with more helpful error messages. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/andrewhickman/fs-err",
+  "developers": [
+    {
+      "name": "Andrew Hickman"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/andrewhickman/fs-err"
+  }
+}

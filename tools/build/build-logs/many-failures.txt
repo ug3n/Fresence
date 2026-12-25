@@ -1,0 +1,1459 @@
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow1[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow1(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow2[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow2(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow3[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow3(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow4[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow4(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow5[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow5(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow6[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow6(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow7[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow7(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow8[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow8(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow9[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow9(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow10[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow10(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow11[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow11(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow12[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow12(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow13[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow13(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow14[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow14(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow15[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow15(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow16[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow16(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow17[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow17(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow18[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow18(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow19[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow19(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow20[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow20(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow21[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow21(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow22[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow22(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow23[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow23(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow24[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow24(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow25[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow25(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow26[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow26(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow27[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow27(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow28[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow28(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow29[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow29(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow30[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow30(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow31[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow31(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow32[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow32(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow33[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow33(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow34[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow34(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow35[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow35(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow36[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow36(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow37[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow37(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow38[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow38(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow39[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow39(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow40[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow40(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow41[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow41(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow42[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow42(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow43[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow43(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow44[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow44(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow45[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow45(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow46[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow46(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow47[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow47(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow48[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow48(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow49[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow49(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow50[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow50(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow51[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow51(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow52[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow52(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow53[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow53(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow54[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow54(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow55[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow55(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow56[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow56(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow57[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow57(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow58[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow58(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow59[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow59(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow60[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow60(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow61[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow61(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow62[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow62(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow63[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow63(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow64[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow64(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow65[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow65(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow66[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow66(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow67[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow67(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow68[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow68(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow69[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow69(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow70[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow70(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow71[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow71(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow72[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow72(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow73[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow73(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow74[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow74(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow75[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow75(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow76[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow76(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow77[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow77(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow78[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow78(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow79[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow79(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow80[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow80(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow81[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow81(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow82[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow82(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow83[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow83(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow84[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow84(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow85[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow85(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow86[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow86(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow87[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow87(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow88[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow88(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow89[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow89(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow90[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow90(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow91[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow91(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow92[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow92(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow93[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow93(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow94[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow94(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow95[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow95(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow96[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow96(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow97[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow97(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow98[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow98(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow99[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow99(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow100[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow100(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow101[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow101(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow102[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow102(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow103[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow103(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow104[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow104(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow105[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow105(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow106[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow106(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow107[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow107(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow108[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow108(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow109[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow109(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow110[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow110(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow111[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow111(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow112[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow112(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow113[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow113(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow114[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow114(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow115[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow115(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow116[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow116(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow117[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow117(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow118[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow118(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow119[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow119(UiRatchetsTest.kt:24)
+
+UiRatchetsTest[jvm] > collectAsStateDoesNotGrow120[jvm] FAILED
+    java.lang.AssertionError: collectAsState calls: 4, ceiling 2; use collectAsStateWithLifecycle on Android
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.ui.UiRatchetsTest.collectAsStateDoesNotGrow120(UiRatchetsTest.kt:24)
+
+1517 tests completed, 120 failed
+
+> Task :screens:jvmTest FAILED
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':screens:jvmTest'.
+> There were failing tests. See the report at: file:///home/dev/fresence/unsynced/wt/verify-pool-0/unsynced/app/build/ui/reports/tests/jvmTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 2m 30s

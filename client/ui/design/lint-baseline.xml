@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.5.1" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.1)" variant="all" version="9.5.1">
+
+    <issue
+        id="RestrictedApi"
+        message="FontScalingLinear.toSp-0xMU5do can only be called from within the same library group (referenced groupId=`org.jetbrains.compose.ui` from groupId=`fresence`)"
+        errorLine1="    val em = with(LocalDensity.current) { size.toSp() }"
+        errorLine2="                                               ~~~~">
+        <location
+            file="src/commonMain/kotlin/app/fresence/uikit/Symbol.kt"
+            line="43"
+            column="48"/>
+    </issue>
+
+</issues>

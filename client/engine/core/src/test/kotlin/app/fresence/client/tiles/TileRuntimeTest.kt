@@ -1,0 +1,343 @@
+package app.fresence.client.tiles
+
+import app.fresence.client.testEnv
+import app.fresence.model.RoomId
+import app.fresence.model.scene.TileSize
+import fresence.content.v1.Element
+import fresence.content.v1.Media
+import fresence.content.v1.Scene
+import fresence.content.v1.Steps
+import fresence.content.v1.TileProgram
+import fresence.content.v1.TileState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaInstant
+
+private val small = TileSize(2, 1)
+private const val SHOW = "render: ({ data, knobs, cols }) => ({ nodes: [text([data.load, knobs.unit, cols].join(' '), 0, 0, 12)] })"
+
+private const val GAUGE = "tile({ sample: { load: 99 }, knobs: { unit: { value: 'pct' } }, $SHOW });"
+
+private fun gauge(source: String) = TileProgram(code = GAUGE, source = "source({ $source });")
+
+private val gpu = gauge("every: '1m', shell: 'gpu'")
+
+private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = null) {
+    val env = scope.testEnv()
+    val tiles = MutableStateFlow(mapOf("gpu" to first))
+    val states = MutableStateFlow(emptyMap<String, TileState>())
+    val readings = MutableStateFlow<Map<String, Element>?>(null)
+    val attention = MutableStateFlow(TileAttention.PRESENT)
+    val asked = mutableListOf<Duration>()
+    val drawings = mutableListOf<Map<TileSize, Scene>>()
+    val settles = mutableListOf<Duration>()
+    val drawnFor = mutableMapOf<RoomId?, Map<TileSize, Scene>>()
+    val namedFor = mutableMapOf<RoomId?, Long>()
+    var answer: suspend () -> String = { "${asked.size}" }
+
+    private suspend fun source(name: String): String {
+        assertEquals("gpu", name.removePrefix("https://"))
+        asked += env.clock.monotonic()
+        return answer()
+    }
+
+    val runtime = TileRuntime(
+        env,
+        tiles,
+        states,
+        readings,
+        attention,
+        { line, _ -> source(line) },
+        { source(it) },
+        { _, scenes, settle, room, state ->
+            namedFor[room] = state
+            drawings += scenes
+            drawnFor[room] = scenes
+            settles += settle
+        },
+        Random(1),
+        StandardTestDispatcher(scope.testScheduler),
+        sharing,
+    )
+
+    init {
+        scope.backgroundScope.launch { runtime.run() }
+        scope.runCurrent()
+    }
+
+    val status get() = runtime.status.value["gpu"]
+    val texts get() = drawings.map { it.getValue(small).nodes.single().text!!.text }
+
+    fun edit(change: (OwnTile) -> OwnTile) {
+        tiles.value = tiles.value.mapValues { change(it.value) }
+    }
+}
+
+private fun TestScope.bench(program: TileProgram = gpu, line: String? = "gpu", sharing: TileSharing? = null) =
+    Bench(this, OwnTile(program, setOf(small), line), sharing)
+
+private const val FEEDER =
+    "tile({ sample: { load: '1' }, state: { fed: 0 }, on: { feed: { friends: true, label: 'Feed', run: s => s } }, " +
+        "render: ({ data }) => [text([String(data.load).length, data.fed].join(' '), 0, 0, 12)] });"
+
+private class Sharing(rooms: Map<RoomId, TileState>, people: Map<RoomId, Map<String, String>> = emptyMap()) : TileSharing {
+    private val held = MutableStateFlow(rooms.mapValues { (room, state) -> RoomTile(state, people[room].orEmpty()) })
+    val offered = mutableListOf<SharedProgram?>()
+
+    override fun offer(tile: String, program: SharedProgram?) {
+        offered += program
+    }
+
+    override fun drop(tile: String) = Unit
+
+    override fun states(tile: String) = held
+}
+
+class TileRuntimeTest {
+    @Test
+    fun eachRoomOfASharedTileIsDrawnFromItsOwnState() = runTest {
+        val home = RoomId("home".encodeUtf8())
+        val work = RoomId("work".encodeUtf8())
+        val sharing = Sharing(mapOf(home to TileState(keys = mapOf("fed" to 1.0)), work to TileState(keys = mapOf("fed" to 2.0))))
+        val bench = bench(TileProgram(code = FEEDER, source = "source({ every: '1m', shell: 'gpu' });"), sharing = sharing)
+        runCurrent()
+
+        assertEquals(mapOf<RoomId?, String>(home to "1 1", work to "1 2"), bench.drawnFor.mapValues { it.value.getValue(small).nodes.single().text!!.text })
+        fun fed(times: Double) = TileState(keys = mapOf("fed" to times)).stateHash()
+        assertEquals(mapOf<RoomId?, Long>(home to fed(1.0), work to fed(2.0)), bench.namedFor)
+    }
+
+    @Test
+    fun aRoomIsDrawnWithTheNamesItShows() = runTest {
+        val home = RoomId("home".encodeUtf8())
+        val work = RoomId("work".encodeUtf8())
+        val fed = TileState(keys = mapOf("fed" to 1.0))
+        val sharing = Sharing(mapOf(home to fed, work to fed), mapOf(home to mapOf("ab" to "Sasha"), work to mapOf("ab" to "Alex")))
+        val greeter = "tile({ on: { pet: { friends: true, run: s => s } }, sample: {}, " +
+            "render: ({ people }) => [text(people.ab, 0, 0, 12)] });"
+        val bench = bench(TileProgram(code = greeter), line = null, sharing = sharing)
+        runCurrent()
+
+        assertEquals(mapOf<RoomId?, String>(home to "Sasha", work to "Alex"), bench.drawnFor.mapValues { it.value.getValue(small).nodes.single().text!!.text })
+    }
+
+    @Test
+    fun dataOverTheBoundOfASharedTileKeepsTheLastThatFit() = runTest {
+        val sharing = Sharing(emptyMap())
+        val bench = bench(TileProgram(code = FEEDER, source = "source({ every: '1m', shell: 'gpu' });"), sharing = sharing)
+        bench.answer = { "x".repeat(9000) }
+        advanceTimeBy(2.minutes + 1.seconds)
+
+        val sent = sharing.offered.filterNotNull().map { it.data.toString().length }
+        assertTrue(sent.isNotEmpty() && sent.all { it < 100 }, sent.toString())
+        assertEquals(2, bench.asked.size - 1)
+        assertEquals(listOf("1 0"), bench.texts.distinct())
+    }
+
+    @Test
+    fun everyValueOfTheSourceIsDrawnAtTheProgramsPace() = runTest {
+        val bench = bench()
+        advanceTimeBy(2.minutes + 1.seconds)
+
+        assertEquals(listOf(0.minutes, 1.minutes, 2.minutes), bench.asked)
+        assertEquals(listOf("1 pct 2", "2 pct 2", "3 pct 2"), bench.texts)
+        assertEquals(TileStatus.Drawn, bench.status)
+    }
+
+    @Test
+    fun aLineNobodyApprovedHereNeverRunsAndTheOldDrawingStays() = runTest {
+        val bench = bench()
+        bench.edit { it.copy(program = gauge("every: '1m', shell: 'rm'")) }
+        advanceTimeBy(1.hours)
+
+        assertEquals(TileStatus.AwaitsApproval("rm"), bench.status)
+        assertEquals(1, bench.asked.size)
+        assertEquals(listOf("1 pct 2"), bench.texts)
+    }
+
+    @Test
+    fun anApprovedLineIsNoLongerAskedForWhileItRunsForTheFirstTime() = runTest {
+        val bench = bench()
+        bench.edit { it.copy(program = gauge("every: '1m', shell: 'https://gpu'")) }
+        runCurrent()
+        assertEquals(TileStatus.AwaitsApproval("https://gpu"), bench.status)
+
+        bench.answer = {
+            delay(5.seconds)
+            "3"
+        }
+        bench.edit { it.copy(approvedLine = "https://gpu") }
+        advanceTimeBy(1.seconds)
+        assertEquals(null, bench.status)
+
+        advanceTimeBy(5.seconds)
+        assertEquals(TileStatus.Drawn, bench.status)
+    }
+
+    @Test
+    fun theApprovalOfALineSurvivesANewViewAlone() = runTest {
+        val bench = bench()
+        bench.edit { it.copy(program = it.program.copy(code = GAUGE.replace("cols].join(' ')", "cols].join('/')"))) }
+        runCurrent()
+
+        assertEquals(TileStatus.Drawn, bench.status)
+        assertEquals("2/pct/2", bench.texts.last())
+    }
+
+    @Test
+    fun aProgramStoredBeforeTheSplitKeepsItsLastDrawingAndSaysWhy() = runTest {
+        val bench = bench()
+        val stored = "tile({ sample: { load: 99 }, knobs: { unit: { value: 'pct' } }, every: '1m', source: { shell: 'gpu' }, $SHOW });"
+        bench.edit { it.copy(program = TileProgram(code = stored)) }
+        advanceTimeBy(1.hours)
+
+        val failed = assertIs<TileStatus.Failed>(bench.status)
+        assertTrue("belongs in source.js" in failed.problem.describe(), failed.problem.describe())
+        assertEquals(listOf("1 pct 2"), bench.texts)
+
+        val fresh = bench(TileProgram(code = stored))
+        advanceTimeBy(1.hours)
+        assertEquals(emptyList(), fresh.texts)
+    }
+
+    @Test
+    fun withTheUserAwayTheShellSlowsDown() = runTest {
+        val bench = bench()
+        bench.attention.value = TileAttention.AWAY
+        advanceTimeBy(11.minutes)
+
+        assertEquals(listOf(0.minutes, 5.minutes, 10.minutes), bench.asked)
+    }
+
+    @Test
+    fun withTheUserAwayAnAddressIsNotAskedAndADueOneIsAskedOnTheReturn() = runTest {
+        val bench = bench(gauge("every: '1m', url: 'https://gpu'"), line = null)
+        bench.attention.value = TileAttention.AWAY
+        advanceTimeBy(1.hours)
+        assertEquals(1, bench.asked.size)
+
+        bench.attention.value = TileAttention.PRESENT
+        runCurrent()
+        assertEquals(2, bench.asked.size)
+    }
+
+    @Test
+    fun nothingSeenInIncognitoIsEverDrawn() = runTest {
+        val bench = bench()
+        bench.answer = {
+            bench.attention.value = TileAttention.INCOGNITO
+            "666"
+        }
+        advanceTimeBy(1.hours)
+        assertEquals(2, bench.asked.size)
+
+        bench.answer = { "3" }
+        bench.attention.value = TileAttention.PRESENT
+        runCurrent()
+        assertEquals(listOf("1 pct 2", "3 pct 2"), bench.texts)
+    }
+
+    @Test
+    fun aFailingSourceKeepsTheDrawingAndIsAskedLessAndLess() = runTest {
+        val bench = bench()
+        bench.answer = { throw TileSourceFailure("exit 1") }
+        advanceTimeBy(1.minutes + 1.seconds)
+        assertEquals(TileStatus.NoData("exit 1"), bench.status)
+        advanceTimeBy(6.hours)
+        val gaps = bench.asked.drop(1).zipWithNext { a, b -> b - a }
+        assertEquals(listOf("1 pct 2"), bench.texts)
+        assertEquals(true, gaps.last() > 30.minutes && gaps.last() <= 1.hours, "$gaps")
+
+        bench.answer = { "7" }
+        advanceTimeBy(1.hours)
+        assertEquals("7 pct 2" to TileStatus.Drawn, bench.texts.last() to bench.status)
+    }
+
+    @Test
+    fun aKnobAndASizeAreDrawnAtOnceAndSettleBeforeFriendsSeeThem() = runTest {
+        val bench = bench()
+        bench.edit { it.copy(program = it.program.copy(knobs = mapOf("unit" to "%"))) }
+        runCurrent()
+        bench.edit { it.copy(sizes = setOf(small, TileSize(4, 2))) }
+        runCurrent()
+
+        assertEquals(listOf("1 pct 2", "1 % 2", "1 % 2"), bench.texts)
+        assertEquals(setOf(small, TileSize(4, 2)), bench.drawings.last().keys)
+        assertEquals(listOf(Duration.ZERO, TAPS_SETTLE, TAPS_SETTLE), bench.settles)
+        assertEquals(1, bench.asked.size, "the source is not asked again")
+    }
+
+    @Test
+    fun theDataOfAProgramIsForgottenWithTheProgram() = runTest {
+        val bench = bench()
+        assertEquals(setOf("gpu"), bench.runtime.data.value.keys)
+
+        bench.edit { it.copy(program = gauge("shell: 'other'")) }
+        runCurrent()
+
+        assertEquals(emptyMap(), bench.runtime.data.value)
+    }
+
+    @Test
+    fun aProgramThatFailsKeepsTheLastDrawing() = runTest {
+        val bench = bench()
+        bench.edit { it.copy(program = TileProgram(code = "tile({ render() { throw new Error('no') } })")) }
+        runCurrent()
+
+        assertIs<TileProblem.Thrown>(assertIs<TileStatus.Failed>(bench.status).problem)
+        assertEquals(listOf("1 pct 2"), bench.texts)
+    }
+
+    @Test
+    fun aReadingOfTheAppIsDrawnOnlyWhereItExists() = runTest {
+        val code = "tile({ sample: { steps: 9 }, render: ({ data }) => [text(data.steps + '', 0, 0, 12)] });"
+        val bench = bench(TileProgram(code = code, source = "source({ app: 'steps' });"))
+        bench.readings.value = mapOf("media" to Element(id = "media", media = Media(title = "Song")))
+        runCurrent()
+        assertEquals(emptyList(), bench.texts)
+
+        for (count in listOf(100, 100, 250)) {
+            bench.readings.value = mapOf("steps" to Element(id = "steps", steps = Steps(count = count)))
+            runCurrent()
+        }
+        assertEquals(listOf("100", "250"), bench.texts)
+    }
+
+    @Test
+    fun aTileOfTheDayStartsAgainAtMidnightWithNobodyTouchingIt() = runTest {
+        val counter = "tile({ state: { cups: 0 }, reset: 'day', render: ({ data }) => [text(data.cups + '', 0, 0, 12)] });"
+        val bench = bench(TileProgram(code = counter))
+        val tapped = bench.env.clock.now().toJavaInstant()
+        bench.states.value = mapOf("gpu" to TileState(keys = mapOf("cups" to 3.0), acted_at = tapped))
+        advanceTimeBy(1.days)
+
+        assertEquals(listOf("0", "3", "0"), bench.texts)
+    }
+
+    @Test
+    fun aTileThatLeftTheCardAsksNothingMore() = runTest {
+        val bench = bench()
+        bench.tiles.value = emptyMap()
+        advanceTimeBy(1.hours)
+
+        assertEquals(1, bench.asked.size)
+        assertEquals(null, bench.status)
+    }
+}

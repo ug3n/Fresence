@@ -1,0 +1,16 @@
+{
+  "name": "account-merge: A map entry both devices changed takes the saving edit",
+  "blob": "private",
+  "base": {
+    "feedback_devices": {"a1": "Phone"}
+  },
+  "mine": {
+    "feedback_devices": {"a1": "Old phone"}
+  },
+  "theirs": {
+    "feedback_devices": {}
+  },
+  "expect": {
+    "feedback_devices": {"a1": "Old phone"}
+  }
+}

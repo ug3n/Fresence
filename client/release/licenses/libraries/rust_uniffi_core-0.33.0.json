@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:uniffi_core",
+  "artifactVersion": "0.33.0",
+  "name": "uniffi_core",
+  "description": "a multi-language bindings generator for rust (runtime support code). Source at this version: https://static.crates.io/crates/uniffi_core/uniffi_core-0.33.0.crate",
+  "website": "https://mozilla.github.io/uniffi-rs",
+  "developers": [
+    {
+      "name": "uniffi_core authors"
+    }
+  ],
+  "licenses": [
+    "MPL-2.0"
+  ],
+  "scm": {
+    "url": "https://static.crates.io/crates/uniffi_core/uniffi_core-0.33.0.crate"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:p256",
+  "artifactVersion": "0.13.2",
+  "name": "p256",
+  "description": "Pure Rust implementation of the NIST P-256 (a.k.a. secp256r1, prime256v1) elliptic curve as defined in SP 800-186, with support for ECDH, ECDSA signing/verification, and general purpose curve arithmetic. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/elliptic-curves/tree/master/p256",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/elliptic-curves/tree/master/p256"
+  }
+}

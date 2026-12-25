@@ -1,0 +1,6 @@
+note: card editor opened and a tile tapped so its panel rises; the tile sheet follows a late back cancel to rest, then a commit carries it off and the grid pans back; the page stays in place
+demo: Regular
+setup: hold:Nika | wait:0.8 | Edit card | wait:1.5 | tap:25%,30% | wait:1.2
+steps: back:cancel-late | wait:1.2 | back:commit | wait:1.2
+expect: jump editor_sheet x 0.0..1.0 y 0.0..1.0: the sheet follows the finger by progress times its height and continues on the page spring after the 200 ms hold of the commit case, frames show one way per step with nothing stale
+expect: flicker editor_sheet x 0.1..0.7 y 0.93..1.0: the gesture handle of the navigation bar shown over a sheet whose edges and content slide past it

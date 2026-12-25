@@ -1,0 +1,99 @@
+package app.fresence.client.tiles
+
+import app.fresence.client.delivery.ContentStore
+import app.fresence.client.delivery.ContentWriter
+import app.fresence.client.delivery.HeldTile
+import app.fresence.client.delivery.heldTile
+import app.fresence.client.delivery.objectKey
+import app.fresence.client.delivery.publish.memberRooms
+import app.fresence.client.delivery.tileViewKey
+import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.PrivacyFlow
+import app.fresence.client.rooms.RoomsState
+import app.fresence.model.AccountId
+import app.fresence.model.RoomId
+import app.fresence.model.cardFor
+import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.tiles.LogHead
+import fresence.content.v1.Content
+import fresence.content.v1.TileTouches
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import okio.ByteString
+
+/** The rooms of the account over what delivery holds of them. */
+internal class OwnTileRooms(
+    private val shownState: StateFlow<IdentityState>,
+    private val rooms: StateFlow<RoomsState>,
+    private val synced: StateFlow<Boolean>,
+    private val privacy: PrivacyFlow,
+    private val store: ContentStore,
+    private val writer: ContentWriter,
+    private val catchUp: suspend (Collection<ByteString>) -> Unit,
+    private val cursor: suspend (ByteArray) -> Long?,
+    private val nameIn: (RoomId, AccountId) -> String?,
+) : TileRooms {
+    override val changes: Flow<Unit> = merge(
+        store.changed.map { },
+        writer.queued.map { },
+        shownState.map { },
+        rooms.map { },
+        synced.map { },
+        privacy.map { },
+    )
+
+    private val ready get() = shownState.value as? IdentityState.Ready
+
+    override fun shown(): Map<RoomId, Set<String>> {
+        val me = ready ?: return emptyMap()
+        val hidden = privacy.at(me).hiddenRooms
+        return memberRooms(rooms.value, me).associateWith { room ->
+            if (room in hidden) return@associateWith emptySet()
+            val layout = cardFor(me.content, room).layout
+            (layout?.row.orEmpty() + layout?.detail.orEmpty())
+                .mapNotNull { it.scene?.ref?.element?.takeIf { id -> id.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX) }
+                .filterTo(HashSet()) { it in me.content.tiles }
+        }
+    }
+
+    override fun kept(): Set<String> = ready?.content?.tiles?.keys.orEmpty()
+
+    override fun silent(): Boolean = !synced.value || ready.let { it == null || privacy.at(it).incognito }
+
+    override fun published(room: RoomId): Set<String> {
+        val me = ready?.account ?: return emptySet()
+        val logged = store.tiles(room.bytes).filter { it.author == me && it.content.tile_view != null }.map { it.content }
+        val queued = writer.queued(room.bytes.toByteArray())
+        val views = (logged + queued).mapNotNull { it.tile_view?.tile }.toSet()
+        val gone = queued.mapNotNull { it.tombstone?.removed?.tile_view?.tile }
+            .filterTo(HashSet()) { tile -> queued.last { objectKey(it) == tileViewKey(tile) }.tombstone != null }
+        return views - gone
+    }
+
+    override fun held(room: RoomId, tile: String, unwritten: TileTouches?, owner: AccountId?): HeldTile? {
+        val me = ready ?: return null
+        val members = rooms.value.rooms[room]?.policy?.members?.map { AccountId(it.account) }?.toSet() ?: return null
+        val queued = writer.queued(room.bytes.toByteArray()) + listOfNotNull(unwritten?.let { Content(tile_touches = it) })
+        return heldTile(store.tiles(room.bytes), queued, owner ?: me.account, tile, me.account, me.device) { it.author in members }
+    }
+
+    override fun touchesKeys(room: RoomId): Set<String> =
+        store.touchesKeys(room.bytes) + writer.queued(room.bytes.toByteArray()).filter { it.tile_touches != null }.mapNotNull(::objectKey)
+
+    override fun account(): AccountId? = ready?.account
+
+    override fun people(room: RoomId, owner: AccountId?): Map<String, String> {
+        val members = rooms.value.rooms[room]?.policy?.members.orEmpty().map { AccountId(it.account) }
+        return namesByWho(members, owner ?: account()) { nameIn(room, it) }
+    }
+
+    override suspend fun head(room: RoomId): LogHead? {
+        catchUp(listOf(room.bytes))
+        val at = store.all(room.bytes).maxOfOrNull { it.receivedAt }
+        return cursor(room.bytes.toByteArray())?.let { seq -> at?.let { LogHead(seq, it) } }
+    }
+
+    override suspend fun write(room: RoomId, content: Content) = writer.write(room.bytes.toByteArray(), content)
+}

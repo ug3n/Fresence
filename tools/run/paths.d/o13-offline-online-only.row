@@ -1,0 +1,100 @@
+# The desktop A starts cold with no network and shows the room, the friend's card and live post. A room rename, a
+# device link and account deletion each say there is no connection and keep what was entered; the first two go through
+# from the same screen once the network returns.
+include pair-desktops
+include post-photo B
+see A "New photo" 90
+sleep 8
+fresh C
+see C "Invite a friend" 90
+sleep 6
+click C "Link to phone"
+see C "Link this computer" 60
+sleep 3
+tap C 790 713
+sleep 3
+
+net A off
+stop A
+start A
+see A "Alice" 60
+see A "Robert"
+sleep 10
+tap A 1204 23
+see A "unreachable"
+see A "data is from"
+shot A panel
+key A Escape
+sleep 1
+click A "photo"
+see A "ago"
+shot A post
+key A Escape
+sleep 2
+
+tap A 1251 23
+sleep 1
+click A "Rooms"
+sleep 2
+tap A 791 108
+sleep 2
+tap A 1236 104
+sleep 2
+key A ctrl+a
+type A Crew
+key A Return
+see A "No connection to the server"
+# The pointer is left on the button that became Cancel, and its tooltip covers Retry until another click.
+tap A 1227 152
+see A "Retry"
+see A "Crew"
+shot A rename
+net A on
+sleep 12
+gone B "Crew"
+click A "Retry"
+see B "Crew" 60
+gone A "No connection to the server"
+
+net A off
+stop A
+start A
+see A "Crew" 60
+tap A 1251 23
+sleep 2
+click A "Devices"
+sleep 2
+click A "Link a device"
+sleep 3
+clip C code
+type A $code
+sleep 8
+# OCR misses the white label of "Add device"; the error under the field moves it down.
+tap A 791 408
+see A "No connection"
+shot A link
+net A on
+sleep 12
+tap A 791 428
+see C "Alice" 120
+server AccountService/SendProvision
+
+net A off
+stop A
+start A
+see A "Crew" 60
+tap A 1251 23
+sleep 2
+click A "Delete account"
+see A "Delete your account"
+# "Delete" of the confirmation, red on grey.
+tap A 858 564
+see A "Not deleted, no connection"
+shot A delete
+key A Escape
+see A "Crew"
+net A on
+sleep 12
+tap A 1251 23
+see A "Delete account"
+see A "Alice"

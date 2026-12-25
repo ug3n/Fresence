@@ -1,0 +1,273 @@
+{
+  "type": "value",
+  "layouts": [
+    {"form": "timer", "sizes": ["2x1"], "shape": "rounded", "if": "dated", "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 20]},
+      {"id": "unit", "role": "subtext", "style": "label", "fit": [11, 14], "fallbacks": ["short"]},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "cut": "icon", "maxLines": 2, "drop": 1},
+      {"id": "glyph", "role": "icon"}
+    ]},
+    {"form": "timer", "sizes": ["2x2"], "shape": "rounded", "if": "dated", "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 40]},
+      {"id": "unit", "role": "subtext", "style": "label", "fit": [11, 14], "fallbacks": ["short"]},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "cut": "icon", "maxLines": 2, "drop": 1},
+      {"id": "glyph", "role": "icon"}
+    ]},
+    {"form": "timer", "sizes": ["4x1"], "shape": "rounded", "if": "dated", "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 22]},
+      {"id": "unit", "role": "subtext", "style": "label", "fit": [11, 14]},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "cut": "icon", "drop": 1},
+      {"id": "glyph", "role": "icon"}
+    ]},
+    {"form": "timer", "sizes": ["2x1"], "shape": "rounded", "if": "reading", "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 80]},
+      {"id": "unit", "role": "subtext", "style": "label", "fit": [11, 28], "fallbacks": ["short"]},
+      {"id": "next", "role": "subtext", "style": "label", "fit": [11, 48], "drop": 1},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "cut": "icon", "maxLines": 2, "drop": 2}
+    ]},
+    {"form": "timer", "sizes": ["2x2"], "shape": "rounded", "if": "reading", "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 180]},
+      {"id": "unit", "role": "subtext", "style": "label", "fit": [11, 28], "fallbacks": ["short"]},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "cut": "icon", "maxLines": 2, "drop": 1}
+    ]},
+    {"form": "timer", "sizes": ["4x1"], "shape": "rounded", "if": "reading", "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 80]},
+      {"id": "unit", "role": "subtext", "style": "label", "fit": [11, 28], "fallbacks": ["short"]},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "cut": "icon", "drop": 1}
+    ]},
+    {"form": "timer", "sizes": ["2x2"], "shape": "polygon", "if": "icon", "slots": [
+      {"id": "value", "role": "value", "style": "value", "graphic": true},
+      {"id": "unit", "role": "subtext", "style": "caption", "fit": [11, 12], "drop": 1},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "if": "labeled", "cut": "icon", "maxLines": 4, "drop": 1}
+    ]},
+    {"form": "timer", "sizes": ["2x2"], "shape": "polygon", "slots": [
+      {"id": "value", "role": "value", "style": "value", "graphic": true},
+      {"id": "unit", "role": "subtext", "style": "caption", "fit": [11, 12], "drop": 1},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "if": "labeled", "cut": "icon", "maxLines": 4, "drop": 1}
+    ]},
+    {"form": "timer", "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 40]},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "cut": "icon", "drop": 1}
+    ]},
+    {"form": "ring", "sources": ["steps"], "sizes": ["1x1"], "if": "reading", "slots": [
+      {"id": "glyph", "role": "icon"},
+      {"id": "value", "role": "value", "style": "value", "fit": [8, 22], "fallbacks": ["number"]}
+    ]},
+    {"form": "ring", "sources": ["steps"], "sizes": ["1x1"], "slots": [
+      {"id": "glyph", "role": "icon"},
+      {"id": "missing", "role": "label", "style": "label", "fit": [11, 14], "fallbacks": ["short"], "drop": 1}
+    ]},
+    {"form": "ring", "sources": ["sleep"], "sizes": ["1x1"], "slots": [
+      {"id": "ring", "role": "value", "style": "value", "graphic": true, "drop": 1},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 20], "fallbacks": ["compact"]}
+    ]},
+    {"form": "ring", "sources": ["sleep"], "sizes": ["2x1"], "slots": [
+      {"id": "ring", "role": "value", "style": "value", "graphic": true, "drop": 1},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 24], "fallbacks": ["compact"]},
+      {"id": "phrase", "role": "subtext", "style": "label", "fit": [11, 12], "maxLines": 2, "drop": 1}
+    ]},
+    {"form": "ring", "sources": ["sleep"], "sizes": ["2x2"], "shape": "polygon", "slots": [
+      {"id": "ring", "role": "value", "style": "value", "graphic": true, "drop": 1},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 36], "fallbacks": ["compact"]}
+    ]},
+    {"form": "ring", "sources": ["sleep"], "sizes": ["2x2"], "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 36], "fallbacks": ["compact"]},
+      {"id": "phrase", "role": "subtext", "style": "label", "fit": [11, 15], "drop": 1},
+      {"id": "gauge", "role": "value", "style": "value", "graphic": true, "drop": 1}
+    ]},
+    {"form": "ring", "sources": ["sleep"], "sizes": ["4x1"], "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 32], "fallbacks": ["compact"]},
+      {"id": "phrase", "role": "subtext", "style": "label", "fit": [11, 13], "drop": 1},
+      {"id": "nights", "role": "value", "style": "value", "graphic": true, "drop": 1}
+    ]},
+    {"form": "ring", "sources": ["cpu", "memory", "disk"], "sizes": ["1x1"], "if": "labeled", "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 18], "fallbacks": ["number"], "cut": "never"},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 11], "cut": "icon"}
+    ]},
+    {"form": "ring", "sources": ["cpu", "memory", "disk"], "sizes": ["1x1"], "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 18], "fallbacks": ["number"], "cut": "never"},
+      {"id": "figure", "role": "icon"}
+    ]},
+    {"form": "ring", "sources": ["cpu"], "sizes": ["2x1"], "if": "parts", "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 18], "fallbacks": ["number"], "cut": "never"},
+      {"id": "figure", "role": "icon"},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "fallbacks": ["short"], "drop": 2},
+      {"id": "cores", "role": "value", "style": "value", "graphic": true},
+      {"id": "count", "role": "subtext", "style": "label", "fit": [11, 12], "drop": 1}
+    ]},
+    {"form": "ring", "sources": ["memory", "disk"], "sizes": ["2x1"], "if": "bytes", "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 18], "fallbacks": ["number"], "cut": "never"},
+      {"id": "figure", "role": "icon"},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "fallbacks": ["short"], "drop": 1},
+      {"id": "amount", "role": "value", "style": "value", "fit": [11, 16], "cut": "never"},
+      {"id": "unit", "role": "subtext", "style": "label", "fit": [11, 12], "cut": "never"}
+    ]},
+    {"form": "ring", "sources": ["cpu", "memory", "disk"], "sizes": ["2x1"], "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 18], "fallbacks": ["number"], "cut": "never"},
+      {"id": "figure", "role": "icon"},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "fallbacks": ["short"], "drop": 2},
+      {"id": "text", "role": "value", "style": "value", "fit": [11, 16], "maxLines": 2, "drop": 1}
+    ]},
+    {"form": "chip", "sizes": ["1x1"], "slots": [
+      {"id": "chip", "role": "icon"},
+      {"id": "value", "role": "value", "style": "value", "fit": [8, 14], "fallbacks": ["number"]}
+    ]},
+    {"form": "chip", "sizes": ["2x1"], "if": "parts", "slots": [
+      {"id": "chip", "role": "icon"},
+      {"id": "cores", "role": "value", "style": "value", "graphic": true},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 48], "fallbacks": ["number"]},
+      {"id": "count", "role": "subtext", "style": "label", "fit": [11, 12], "drop": 1}
+    ]},
+    {"form": "chip", "sizes": ["2x1"], "slots": [
+      {"id": "chip", "role": "icon"},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 48], "fallbacks": ["number"]},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "cut": "ellipsis", "drop": 1}
+    ]},
+    {"form": "chip", "sizes": ["2x2"], "shape": "rounded", "if": "parts", "slots": [
+      {"id": "chip", "role": "icon"},
+      {"id": "cores", "role": "value", "style": "value", "graphic": true},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 28], "fallbacks": ["number"]},
+      {"id": "count", "role": "subtext", "style": "label", "fit": [11, 12], "drop": 1}
+    ]},
+    {"form": "chip", "sizes": ["2x2"], "shape": "polygon", "if": "parts", "slots": [
+      {"id": "chip", "role": "icon"},
+      {"id": "cores", "role": "value", "style": "value", "graphic": true},
+      {"id": "value", "role": "value", "style": "value", "fit": [8, 22], "fallbacks": ["number"]}
+    ]},
+    {"form": "chip", "sizes": ["2x2"], "shape": "rounded", "slots": [
+      {"id": "chip", "role": "icon"},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 28], "fallbacks": ["number"]},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "cut": "ellipsis", "drop": 1}
+    ]},
+    {"form": "chip", "sizes": ["2x2"], "shape": "polygon", "slots": [
+      {"id": "chip", "role": "icon"},
+      {"id": "value", "role": "value", "style": "value", "fit": [8, 22], "fallbacks": ["number"]}
+    ]},
+    {"form": "figure", "sources": ["disk"], "sizes": ["2x2"], "if": "bytes", "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 20]},
+      {"id": "unit", "role": "subtext", "style": "label", "fit": [11, 12], "drop": 2},
+      {"id": "total", "role": "subtext", "style": "label", "fit": [11, 12], "drop": 1}
+    ]},
+    {"form": "figure", "sources": ["memory"], "sizes": ["2x2"], "if": "bytes", "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "fallbacks": ["short"], "drop": 3},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 30]},
+      {"id": "total", "role": "subtext", "style": "label", "fit": [11, 12]},
+      {"id": "percent", "role": "subtext", "style": "label", "fit": [11, 12], "drop": 2},
+      {"id": "free", "role": "subtext", "style": "label", "fit": [11, 12], "drop": 1}
+    ]},
+    {"form": "figure", "sources": ["memory", "disk"], "sizes": ["4x1"], "if": "bytes", "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "fallbacks": ["short"], "drop": 1},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 22]},
+      {"id": "total", "role": "subtext", "style": "label", "fit": [11, 12], "drop": 2},
+      {"id": "free", "role": "subtext", "style": "label", "fit": [11, 12]}
+    ]},
+    {"form": "figure", "sizes": ["1x1", "2x2"], "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [8, 14], "fallbacks": ["percent"], "drop": 1},
+      {"id": "name", "role": "label", "style": "value", "fit": [11, 14], "fallbacks": ["short"], "drop": 1}
+    ]},
+    {"form": "figure", "sizes": ["2x1", "4x1"], "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "cut": "icon", "drop": 2},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 22], "fallbacks": ["short", "compact", "percent"], "drop": 3},
+      {"id": "subtext", "role": "subtext", "style": "label", "fit": [11, 12], "drop": 1}
+    ]},
+    {"form": "ring", "sizes": ["1x1"], "slots": [
+      {"id": "icon", "role": "icon", "if": "icon", "drop": 1},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 40], "fallbacks": ["compact", "percent", "number"]},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "drop": 2}
+    ]},
+    {"form": "ring", "sizes": ["2x1"], "slots": [
+      {"id": "icon", "role": "icon", "if": "icon"},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "cut": "icon", "drop": 1},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 22], "fallbacks": ["compact", "percent"]}
+    ]},
+    {"form": "dial", "sizes": ["1x1"], "slots": [
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 40], "fallbacks": ["compact", "percent", "number"]},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "drop": 1}
+    ]},
+    {"form": "text", "sources": ["uptime"], "sizes": ["2x1"], "shape": "rounded", "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "fallbacks": ["short"], "drop": 1},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 38]}
+    ]},
+    {"form": "text", "sources": ["app"], "sizes": ["2x1"], "shape": "rounded", "slots": [
+      {"id": "icon", "role": "icon", "drop": 1},
+      {"id": "value", "role": "value", "style": "sentence", "fit": [11, 22], "maxLines": 2, "cut": "ellipsis"}
+    ]},
+    {"form": "text", "sizes": ["1x1"], "shape": "polygon", "slots": [
+      {"id": "value", "role": "value", "style": "sentence", "fit": [11, 16], "maxLines": 8, "cut": "ellipsis"}
+    ]},
+    {"form": "text", "sizes": ["1x1"], "if": "labeled", "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "fallbacks": ["short"], "cut": "icon", "drop": 1},
+      {"id": "value", "role": "value", "style": "sentence", "fit": [11, 20], "maxLines": 8, "cut": "ellipsis"}
+    ]},
+    {"form": "text", "sizes": ["2x1"], "if": "labeled", "slots": [
+      {"id": "icon", "role": "icon", "if": "icon"},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "fallbacks": ["short"], "drop": 1},
+      {"id": "value", "role": "value", "style": "sentence", "fit": [11, 20], "maxLines": 8, "cut": "ellipsis"}
+    ]},
+    {"form": "text", "sizes": ["1x1", "2x1"], "slots": [
+      {"id": "icon", "role": "icon", "if": "icon", "drop": 2},
+      {"id": "subtext", "role": "subtext", "style": "label", "fit": [11, 12], "drop": 1},
+      {"id": "value", "role": "value", "style": "sentence", "fit": [11, 20], "maxLines": 8, "cut": "ellipsis"}
+    ]},
+    {"form": "number", "sizes": ["1x1"], "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "cut": "icon", "drop": 1},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 40], "fallbacks": ["compact", "percent", "number"]},
+      {"id": "bolt", "role": "icon", "if": "charging"}
+    ]},
+    {"form": "clock", "sizes": ["2x2"], "shape": "polygon", "if": "directed", "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "cut": "icon", "maxLines": 4, "drop": 1},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 40]},
+      {"id": "unit", "role": "subtext", "style": "caption", "fallbacks": ["short"]}
+    ]},
+    {"form": "clock", "sizes": ["1x1"], "shape": "polygon", "if": "directed", "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "cut": "icon", "drop": 1},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 28]},
+      {"id": "unit", "role": "subtext", "style": "caption", "fallbacks": ["short"]}
+    ]},
+    {"form": "clock", "if": "reading", "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "cut": "icon", "drop": 2},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 40], "fallbacks": ["short"]},
+      {"id": "caption", "role": "subtext", "style": "caption", "drop": 1}
+    ]},
+    {"form": "clock", "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 12], "if": "labeled", "cut": "icon", "drop": 1},
+      {"id": "value", "role": "value", "style": "value", "fit": [11, 40], "maxLines": 2}
+    ]}
+  ],
+  "edges": [
+    {"name": "battery low, not charging", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "5%"}, "fill": 0.05}}}]}},
+    {"name": "battery empty", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "0%"}, "fill": 0}}}]}},
+    {"name": "battery low boundary", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "20%"}, "fill": 0.2}}}]}},
+    {"name": "battery full, charging", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "100%", "subtext": "charging"}, "fill": 1}}}]}},
+    {"name": "battery full, on battery", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "100%"}, "fill": 1}}}]}},
+    {"name": "battery missing", "now": "2026-09-30T09:00:00Z", "state": {"elements": []}},
+    {"name": "load full", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "cpu", "value": {"fraction": {"label": {"text": "100%"}, "fill": 1, "parts": [1, 1, 1, 1, 1, 1, 1, 1]}}}, {"id": "memory", "value": {"bytes": {"fraction": {"label": {"text": "32.0/32.0 GB"}, "fill": 1}, "usedBytes": "34359738368", "totalBytes": "34359738368"}}}, {"id": "disk", "value": {"bytes": {"fraction": {"label": {"text": "100% used, 0.0 GB free"}, "fill": 1}, "usedBytes": "1099511627776", "totalBytes": "1099511627776"}}}]}},
+    {"name": "load idle", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "cpu", "value": {"fraction": {"label": {"text": "0%"}, "fill": 0, "parts": [0]}}}, {"id": "memory", "value": {"bytes": {"fraction": {"label": {"text": "0.0/8.0 GB"}, "fill": 0}, "usedBytes": "0", "totalBytes": "8589934592"}}}, {"id": "disk", "value": {"bytes": {"fraction": {"label": {"text": "0% used, 256.0 GB free"}, "fill": 0}, "usedBytes": "0", "totalBytes": "274877906944"}}}]}},
+    {"name": "load many cores, terabytes", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "cpu", "value": {"fraction": {"label": {"text": "37%"}, "fill": 0.37, "parts": [0.1, 0.9, 0.3, 0.5, 0.2, 0.8, 0.4, 0.6, 0.1, 0.9, 0.3, 0.5, 0.2, 0.8, 0.4, 0.6, 0.1, 0.9, 0.3, 0.5, 0.2, 0.8, 0.4, 0.6, 0.1, 0.9, 0.3, 0.5, 0.2, 0.8, 0.4, 0.6]}}}, {"id": "memory", "value": {"bytes": {"fraction": {"label": {"text": "1536.0/2048.0 GB"}, "fill": 0.75}, "usedBytes": "1649267441664", "totalBytes": "2199023255552"}}}, {"id": "disk", "value": {"bytes": {"fraction": {"label": {"text": "94% used, 1024.0 GB free"}, "fill": 0.94}, "usedBytes": "16492674416640", "totalBytes": "17592186044416"}}}]}},
+    {"name": "load fill only", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "cpu", "value": {"fraction": {"label": {"text": "23%"}, "fill": 0.23}}}, {"id": "memory", "value": {"fraction": {"label": {"text": "19.5/32.0 GB"}, "fill": 0.61}}}, {"id": "disk", "value": {"fraction": {"label": {"text": "48% used, 260.0 GB free"}, "fill": 0.48}}}]}},
+    {"name": "load long labels", "now": "2026-09-30T09:00:00Z", "labels": {"cpu": "Рабочая станция в офисе", "memory": "Оперативная память сервера", "disk": "Внешний диск с фотографиями"}, "state": {"elements": [{"id": "cpu", "value": {"fraction": {"label": {"text": "100%"}, "fill": 1, "parts": [1, 1, 1, 1, 1, 1, 1, 1]}}}, {"id": "memory", "value": {"bytes": {"fraction": {"label": {"text": "1536.0/2048.0 GB"}, "fill": 0.75}, "usedBytes": "1649267441664", "totalBytes": "2199023255552"}}}, {"id": "disk", "value": {"fraction": {"label": {"text": "94% used, 1024.0 GB free"}, "fill": 0.94}}}]}},
+    {"name": "steps missing, long label", "now": "2026-09-30T09:00:00Z", "labels": {"steps": "Прогулки с собакой по парку"}, "state": {"elements": []}},
+    {"name": "steps none yet", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "steps", "value": {"fraction": {"label": {"text": "0"}, "fill": 0, "parts": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}}}]}},
+    {"name": "steps 100000", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "steps", "value": {"fraction": {"label": {"text": "100000"}, "fill": 1, "parts": [0, 0, 0, 0, 0, 0, 0, 0.02, 0.1, 0.08, 0.05, 0.05, 0.1, 0.15, 0.1, 0.05, 0.1, 0.2]}}}]}},
+    {"name": "steps without parts", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "steps", "value": {"fraction": {"label": {"text": "6240"}, "fill": 0.624}}}]}},
+    {"name": "steps first hour", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "steps", "value": {"fraction": {"label": {"text": "40"}, "fill": 0.004, "parts": [1]}}}]}},
+    {"name": "steps 23:30", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "steps", "value": {"fraction": {"label": {"text": "12480"}, "fill": 1, "parts": [0, 0, 0, 0, 0, 0, 0.02, 0.06, 0.1, 0.04, 0.03, 0.02, 0.06, 0.08, 0.04, 0.03, 0.06, 0.1, 0.1, 0.08, 0.1, 0.05, 0.02, 0.01]}}}]}},
+    {"name": "sleep missing", "now": "2026-09-30T09:00:00Z", "state": {"elements": []}},
+    {"name": "sleep 0", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "sleep", "value": {"fraction": {"label": {"text": "0"}, "fill": 0}}}]}},
+    {"name": "sleep 45 min", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "sleep", "value": {"fraction": {"label": {"text": "45"}, "fill": 0.094}}}]}},
+    {"name": "sleep 480", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "sleep", "value": {"fraction": {"label": {"text": "480"}, "fill": 1}}}]}},
+    {"name": "sleep 503", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "sleep", "value": {"fraction": {"label": {"text": "503"}, "fill": 1}}}]}},
+    {"name": "sleep 290", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "sleep", "value": {"fraction": {"label": {"text": "290"}, "fill": 0.604}}}]}},
+    {"name": "sleep 840", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "sleep", "value": {"fraction": {"label": {"text": "840"}, "fill": 1}}}]}},
+    {"name": "sleep estimate 545", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "sleep", "value": {"fraction": {"label": {"text": "545", "estimate": true}, "fill": 1}}}]}},
+    {"name": "sleep text", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "sleep", "value": {"text": {"text": "n/a"}}}]}},
+    {"name": "date, 91 days ahead", "now": "2026-09-30T09:00:00Z", "labels": {"uptime": "Отпуск", "meeting": "Отпуск", "alarm": "Отпуск", "landing": "Отпуск"}, "state": {"elements": [{"id": "uptime", "value": {"time": {"time": "2026-12-31T05:31:00Z"}}}, {"id": "meeting", "value": {"time": {"time": "2026-12-31T05:31:00Z"}}}, {"id": "alarm", "value": {"time": {"time": "2026-12-31T05:31:00Z"}}}, {"id": "landing", "value": {"time": {"time": "2026-12-31T05:31:00Z"}}}]}},
+    {"name": "date, 5 hours ahead", "now": "2026-09-30T09:00:00Z", "labels": {"uptime": "Отпуск", "meeting": "Отпуск", "alarm": "Отпуск", "landing": "Отпуск"}, "state": {"elements": [{"id": "uptime", "value": {"time": {"time": "2026-09-30T14:12:40Z"}}}, {"id": "meeting", "value": {"time": {"time": "2026-09-30T14:12:40Z"}}}, {"id": "alarm", "value": {"time": {"time": "2026-09-30T14:12:40Z"}}}, {"id": "landing", "value": {"time": {"time": "2026-09-30T14:12:40Z"}}}]}},
+    {"name": "date, 40 seconds ahead", "now": "2026-09-30T09:00:00Z", "labels": {"uptime": "Отпуск", "meeting": "Отпуск", "alarm": "Отпуск", "landing": "Отпуск"}, "state": {"elements": [{"id": "uptime", "value": {"time": {"time": "2026-09-30T09:00:40Z"}}}, {"id": "meeting", "value": {"time": {"time": "2026-09-30T09:00:40Z"}}}, {"id": "alarm", "value": {"time": {"time": "2026-09-30T09:00:40Z"}}}, {"id": "landing", "value": {"time": {"time": "2026-09-30T09:00:40Z"}}}]}},
+    {"name": "date passed, 3 days", "now": "2026-09-30T09:00:00Z", "labels": {"uptime": "Отпуск", "meeting": "Отпуск", "alarm": "Отпуск", "landing": "Отпуск"}, "state": {"elements": [{"id": "uptime", "value": {"time": {"time": "2026-09-27T09:00:00Z"}}}, {"id": "meeting", "value": {"time": {"time": "2026-09-27T09:00:00Z"}}}, {"id": "alarm", "value": {"time": {"time": "2026-09-27T09:00:00Z"}}}, {"id": "landing", "value": {"time": {"time": "2026-09-27T09:00:00Z"}}}]}},
+    {"name": "date passed, 5 hours", "now": "2026-09-30T09:00:00Z", "labels": {"uptime": "Отпуск", "meeting": "Отпуск", "alarm": "Отпуск", "landing": "Отпуск"}, "state": {"elements": [{"id": "uptime", "value": {"time": {"time": "2026-09-30T03:50:00Z"}}}, {"id": "meeting", "value": {"time": {"time": "2026-09-30T03:50:00Z"}}}, {"id": "alarm", "value": {"time": {"time": "2026-09-30T03:50:00Z"}}}, {"id": "landing", "value": {"time": {"time": "2026-09-30T03:50:00Z"}}}]}},
+    {"name": "date, since 273 days", "now": "2026-09-30T09:00:00Z", "labels": {"uptime": "Отпуск", "meeting": "Отпуск", "alarm": "Отпуск", "landing": "Отпуск"}, "state": {"elements": [{"id": "uptime", "value": {"time": {"time": "2025-12-31T06:00:00Z"}}}, {"id": "meeting", "value": {"time": {"time": "2025-12-31T06:00:00Z"}}}, {"id": "alarm", "value": {"time": {"time": "2025-12-31T06:00:00Z"}}}, {"id": "landing", "value": {"time": {"time": "2025-12-31T06:00:00Z"}}}]}},
+    {"name": "date, long label", "now": "2026-09-30T09:00:00Z", "labels": {"uptime": "До конца испытательного срока", "meeting": "До конца испытательного срока", "alarm": "До конца испытательного срока", "landing": "До конца испытательного срока"}, "state": {"elements": [{"id": "uptime", "value": {"time": {"time": "2026-10-12T13:10:00Z"}}}, {"id": "meeting", "value": {"time": {"time": "2026-10-12T13:10:00Z"}}}, {"id": "alarm", "value": {"time": {"time": "2026-10-12T13:10:00Z"}}}, {"id": "landing", "value": {"time": {"time": "2026-10-12T13:10:00Z"}}}]}},
+    {"name": "date, 4 digit days", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "uptime", "value": {"time": {"time": "2037-09-12T16:07:00Z"}}}, {"id": "meeting", "value": {"time": {"time": "2037-09-12T16:07:00Z"}}}, {"id": "alarm", "value": {"time": {"time": "2037-09-12T16:07:00Z"}}}, {"id": "landing", "value": {"time": {"time": "2037-09-12T16:07:00Z"}}}]}}
+  ]
+}

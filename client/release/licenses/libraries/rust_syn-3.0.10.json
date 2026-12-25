@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:syn",
+  "artifactVersion": "3.0.10",
+  "name": "syn",
+  "description": "Parser for Rust source code. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/dtolnay/syn",
+  "developers": [
+    {
+      "name": "David Tolnay"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/dtolnay/syn"
+  }
+}

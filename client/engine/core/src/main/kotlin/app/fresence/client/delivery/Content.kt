@@ -1,0 +1,902 @@
+package app.fresence.client.delivery
+
+import app.fresence.client.crypto.MlsCrypto
+import app.fresence.client.crypto.MlsStateLost
+import app.fresence.client.crypto.Outgoing
+import app.fresence.client.identity.AccountObjects
+import app.fresence.client.identity.AccountWrite
+import app.fresence.client.identity.LoggedObject
+import app.fresence.client.identity.newestByKey
+import app.fresence.client.rooms.LogEvent
+import app.fresence.client.rooms.LogSink
+import app.fresence.client.rooms.RoomPolicy
+import app.fresence.client.rpc.IN_DOUBT_REASONS
+import app.fresence.client.rpc.LimitOwner
+import app.fresence.client.rpc.LimitPasses
+import app.fresence.client.rpc.OutboxLoop
+import app.fresence.client.rpc.REASON_CONFLICT
+import app.fresence.client.rpc.REASON_EPOCH_MOVED
+import app.fresence.client.rpc.SendOutcome
+import app.fresence.client.rpc.Session
+import app.fresence.client.rpc.clears
+import app.fresence.client.rpc.limitKind
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.Logger
+import app.fresence.client.runtime.Reconnect
+import app.fresence.client.runtime.ServerClock
+import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.store.MlsStore
+import app.fresence.client.store.OutboxStore
+import app.fresence.client.store.RowWrite
+import app.fresence.client.store.refusalOf
+import app.fresence.mls.Leaf
+import app.fresence.mls.MlsException
+import app.fresence.mls.Processed
+import app.fresence.model.AccountId
+import app.fresence.model.ClientError
+import app.fresence.model.DeviceId
+import app.fresence.model.accountKey
+import app.fresence.model.tiles.compareRank
+import app.fresence.model.tiles.tileBodyFits
+import app.fresence.protocol.decodeUntrusted
+import fresence.content.v1.Card
+import fresence.content.v1.Content
+import fresence.content.v1.Note
+import fresence.content.v1.SectionContent
+import fresence.local.v1.ContentWrite
+import fresence.local.v1.SendAttempt
+import fresence.local.v1.StoredObject
+import fresence.rooms.v1.RoomServiceClient
+import fresence.rooms.v1.SendMessageRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okio.Buffer
+import okio.ByteString
+import okio.ByteString.Companion.decodeHex
+import okio.ByteString.Companion.encodeUtf8
+import okio.ByteString.Companion.toByteString
+import okio.IOException
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
+import kotlin.time.toKotlinInstant
+
+private const val OBJECT = "object"
+private const val ECHO = "content_echo"
+private const val ATTEMPT = "content_attempt"
+private const val SEND_TRIES = 4
+private const val CHANGES_BUFFER = 64
+private const val OUTBOX_WRITE_FAILED = "outbox_write_failed"
+private const val MLS_STRIKES = 3
+private const val NOTE_KEY = "note/"
+private const val SLOT_BYTES = 16
+private val RETRY_FIRST = 1.seconds
+private val OFFLINE_WAIT = 10.seconds
+private val WEDGED_WAIT = 5.minutes
+private val RETRY_REASONS = IN_DOUBT_REASONS + REASON_CONFLICT + REASON_EPOCH_MOVED + OUTBOX_WRITE_FAILED
+
+// One object as its last write left it: author and device from the sender's leaf, seq of the log entry that carried it,
+// valueSeq of the entry that first carried this value: a repeat takes a new seq and keeps the valueSeq.
+class Written(
+    val group: ByteString,
+    val author: AccountId,
+    val device: DeviceId,
+    val key: String,
+    val seq: Long,
+    val receivedAt: Instant,
+    val content: Content,
+    val firstSeq: Long = seq,
+    val firstReceivedAt: Instant = receivedAt,
+    val valueSeq: Long = seq,
+)
+
+// The name of the object a message writes, within its author; null for a body this build does not know. A deletion marker
+// names the same object as the write it removes. A section, a scene and waiting touches are per device, everything else
+// per account.
+internal const val SECTION_KEY = "section"
+private const val SCENE_KEY = "scene/"
+private const val SCENE_PATCH_KEY = "scene-patch/"
+private const val TILE_VIEW_KEY = "tile-program/"
+private const val TILE_STATE_KEY = "tile-state/"
+private const val TOUCHES_KEY = "touches/"
+
+internal fun sceneKey(key: String): Boolean = key.startsWith(SCENE_KEY) || key.startsWith(SCENE_PATCH_KEY)
+
+// What a section of its device draws: the section itself and the scenes.
+internal fun drawnKey(key: String): Boolean = key == SECTION_KEY || sceneKey(key)
+
+internal fun perDevice(key: String): Boolean = drawnKey(key) || key.startsWith(TOUCHES_KEY)
+
+internal fun tileKey(key: String): Boolean = key.startsWith(TILE_VIEW_KEY) || key.startsWith(TILE_STATE_KEY) || key.startsWith(TOUCHES_KEY)
+
+internal fun tileViewKey(tile: String): String = "$TILE_VIEW_KEY$tile"
+
+internal fun tileStateKey(tile: String): String = "$TILE_STATE_KEY$tile"
+
+internal fun touchesKey(owner: AccountId, tile: String): String = "$TOUCHES_KEY${owner.bytes.hex()}/$tile"
+
+internal fun objectKey(content: Content): String? = when {
+    content.tombstone != null -> content.tombstone?.removed?.let(::objectKey)
+    content.card != null -> "card"
+    content.section != null -> SECTION_KEY
+    content.account != null -> content.account?.let(::accountKey)
+    content.avatar != null -> content.avatar?.let(::avatarKey)
+    content.hidden != null -> "hidden"
+    content.note != null -> content.note?.sticker?.id?.let { "$NOTE_KEY${it.hex()}" }
+    else -> drawingKey(content) ?: interactiveKey(content)
+}
+
+private fun interactiveKey(content: Content): String? = content.tile_view?.let { tileViewKey(it.tile) }
+    ?: content.tile_snapshot?.let { tileStateKey(it.tile) }
+    ?: content.tile_touches?.let { touchesKey(AccountId(it.owner), it.tile) }
+
+private fun drawingKey(content: Content): String? = content.scene?.let { "$SCENE_KEY${it.tile}/${it.cols}x${it.rows}" }
+    ?: content.scene_patch?.let { "$SCENE_PATCH_KEY${it.tile}/${it.cols}x${it.rows}" }
+
+private fun avatarKey(avatar: fresence.content.v1.Avatar): String = if (avatar.name.size == 0) "avatar" else "avatar/${avatar.name.hex()}"
+
+private fun attemptKey(content: ByteString): String = objectKey(Content.ADAPTER.decode(content)).orEmpty()
+
+// Not a data class: a fill is kept by compareAndSet, so a write must leave an instance that equals no earlier one.
+private class TileList(val read: List<Written>?)
+
+// Plaintext of the encrypted state, one row per object: the last write in log order wins, a deletion marker is a write, a
+// repeat counts at the place of the write it repeats.
+// Rows live next to the MLS records in MlsStore, so one file write covers both.
+class ContentStore(internal val store: MlsStore, private val log: Logger) {
+    private val tileLists = MutableStateFlow(emptyMap<ByteString, TileList>())
+
+    init {
+        store.onWrite(::dropWritten)
+        store.moveUnversionedRows(OBJECT, log)
+    }
+
+    private val mutableChanged = MutableSharedFlow<ByteString>(extraBufferCapacity = CHANGES_BUFFER)
+
+    // The group whose objects changed.
+    val changed: SharedFlow<ByteString> = mutableChanged.asSharedFlow()
+
+    // The row a write would leave, for the caller to put in the same file write as the log position it belongs to.
+    fun stage(group: ByteString, author: AccountId, device: DeviceId, key: String, seq: Long, receivedAt: Instant, content: Content): RowWrite? {
+        val id = rowId(group, author, device.takeIf { perDevice(key) }, key)
+        val held = store.row(OBJECT, id)?.let { read(group, id, it) }
+        val valueSeq = valueSeqOf(seq, content.repeats_seq)
+        if (held != null && held.seq >= seq) return null
+        val rank = rankOver(content, held)
+        if (held != null && (rank < 0 || (rank == 0 && held.valueSeq > valueSeq))) return null
+        val row = StoredObject(
+            seq = seq,
+            received_at = receivedAt.toJavaInstant(),
+            first_seq = held?.firstSeq ?: valueSeq,
+            first_received_at = (held?.firstReceivedAt ?: receivedAt).toJavaInstant(),
+            content = content.copy(repeats_seq = 0),
+            repeats_seq = content.repeats_seq,
+        )
+        return RowWrite(OBJECT, id, row.encodeByteString())
+    }
+
+    // Only the state of a tile has a rank of its own, above the log order.
+    private fun rankOver(content: Content, held: Written?): Int {
+        val next = content.tile_snapshot ?: return 0
+        return held?.content?.tile_snapshot?.let { compareRank(next, it) } ?: 0
+    }
+
+    fun stageEcho(group: ByteString, key: String, content: ByteString): RowWrite = RowWrite(ECHO, objectId(group, key), content)
+
+    fun echoed(group: ByteString, key: String): ByteString? = store.row(ECHO, objectId(group, key))
+
+    fun clearEcho(group: ByteString, key: String) = store.removeRow(ECHO, objectId(group, key))
+
+    fun stageAttempt(group: ByteString, key: String, attempt: SendAttempt): RowWrite = RowWrite(ATTEMPT, objectId(group, key), attempt.encodeByteString())
+
+    fun stageNoAttempt(group: ByteString, key: String): RowWrite = RowWrite(ATTEMPT, objectId(group, key), null)
+
+    fun attempt(group: ByteString, key: String): SendAttempt? = store.row(ATTEMPT, objectId(group, key))?.let(SendAttempt.ADAPTER::decode)
+
+    // Every sealed write held, with the group it is sealed for.
+    fun attempts(): List<Pair<ByteString, SendAttempt>> = store.rows(ATTEMPT).map { (id, row) ->
+        val attempt = SendAttempt.ADAPTER.decode(row)
+        id.substring(0, id.size - "/${attemptKey(attempt.content)}".encodeUtf8().size) to attempt
+    }
+
+    fun notifyChanged(group: ByteString) {
+        mutableChanged.tryEmit(group)
+    }
+
+    fun loggedSeq(group: ByteString, author: ByteString, key: String, device: ByteString = ByteString.EMPTY): Long =
+        all(group).filter { it.author.bytes == author && it.key == key && (device.size == 0 || it.device.bytes == device) }
+            .maxOfOrNull { it.seq } ?: 0L
+
+    fun all(group: ByteString): List<Written> = store.rows(OBJECT, group).mapNotNull { (id, row) -> read(group, id, row) }
+
+    fun tiles(group: ByteString): List<Written> {
+        val before = tileLists.updateAndGet { if (group in it) it else it + (group to TileList(null)) }.getValue(group)
+        before.read?.let { return it }
+        val read = store.rows(OBJECT, group) { isTileRow(group, it) }.mapNotNull { (id, row) -> read(group, id, row) }
+        tileLists.update { if (it[group] === before) it + (group to TileList(read)) else it }
+        return read
+    }
+
+    fun touchesKeys(group: ByteString): Set<String> = tiles(group).mapNotNullTo(HashSet()) { written -> written.key.takeIf { it.startsWith(TOUCHES_KEY) } }
+
+    private fun dropWritten(rows: List<RowWrite>) {
+        val ids = rows.filter { it.kind == OBJECT }.map { it.id }
+        if (ids.isEmpty()) return
+        tileLists.update { lists -> lists.mapValues { (group, list) -> if (ids.any { isTileRow(group, it) }) TileList(null) else list } }
+    }
+
+    private fun isTileRow(group: ByteString, id: ByteString): Boolean = id.startsWith(group) && keyIn(group, id)?.let(::tileKey) == true
+
+    private fun keyIn(group: ByteString, id: ByteString): String? = id.substring(group.size).utf8().split('/', limit = 4).getOrNull(3)
+
+    fun forget(group: ByteString) {
+        store.removeRows(OBJECT, store.rows(OBJECT, group).keys.toList())
+        store.removeRows(ECHO, store.rows(ECHO, group).keys.toList())
+        store.removeRows(ATTEMPT, store.rows(ATTEMPT, group).keys.toList())
+        tileLists.update { it - group }
+        mutableChanged.tryEmit(group)
+    }
+
+    private fun objectId(group: ByteString, key: String): ByteString = Buffer().write(group).writeUtf8("/$key").readByteString()
+
+    private fun rowId(group: ByteString, author: AccountId, device: DeviceId?, key: String): ByteString =
+        Buffer().write(group).writeUtf8("/${author.bytes.hex()}/${device?.bytes?.hex().orEmpty()}/$key").readByteString()
+
+    private fun read(group: ByteString, id: ByteString, row: ByteString): Written? {
+        val parts = id.substring(group.size).utf8().split('/', limit = 4)
+        if (parts.size != 4) return null
+        val stored = try {
+            completeObject(row)
+        } catch (e: IOException) {
+            log.warn("content_row_unreadable", "group" to group.hex(), cause = e)
+            return null
+        }
+        val device = parts[2].takeIf { it.isNotEmpty() }?.let { DeviceId(it.decodeHex()) } ?: DeviceId(ByteString.EMPTY)
+        return Written(
+            group,
+            AccountId(parts[1].decodeHex()),
+            device,
+            parts[3],
+            stored.seq,
+            checkNotNull(stored.received_at).toKotlinInstant(),
+            checkNotNull(stored.content),
+            stored.first_seq,
+            checkNotNull(stored.first_received_at).toKotlinInstant(),
+            valueSeqOf(stored.seq, stored.repeats_seq),
+        )
+    }
+}
+
+// A repeat names an entry before its own; any other number is not one and the write counts by its own place.
+private fun valueSeqOf(seq: Long, repeatsSeq: Long): Long = if (repeatsSeq in 1..<seq) repeatsSeq else seq
+
+private fun completeObject(row: ByteString): StoredObject {
+    val stored = StoredObject.ADAPTER.decodeUntrusted(row)
+    if (stored.content == null || stored.received_at == null || stored.first_received_at == null) {
+        throw IOException("a stored object without its content or its times")
+    }
+    return stored
+}
+
+// Receives the application messages a log run produced, in log order, and keeps what a message of a valid sender writes.
+// A message of a revoked device, of a body the group may not carry, of an unknown body or of unreadable bytes is dropped
+// and logged; the run goes on.
+class ContentIntake(
+    private val log: Logger,
+    private val store: ContentStore,
+    private val valid: (Leaf) -> Boolean,
+    private val isAccountGroup: (ByteArray) -> Boolean,
+    private val confirmed: suspend (ByteArray, ByteArray) -> Unit = { _, _ -> },
+    private val forgotten: suspend (ByteArray) -> Unit = {},
+    private val dropEchoed: suspend (ByteArray) -> Unit = {},
+) : LogSink {
+    override fun rows(group: ByteArray, event: LogEvent): List<RowWrite> = when (val processed = event.processed) {
+        is Processed.Application -> listOfNotNull(accept(group, event, processed.sender, processed.plaintext))
+        is Processed.OwnMessage ->
+            processed.plaintext?.let { listOfNotNull(accept(group, event, processed.sender, it), echo(group, it)) }.orEmpty()
+        else -> emptyList()
+    }
+
+    private fun echo(group: ByteArray, plaintext: ByteArray): RowWrite? {
+        val key = try {
+            objectKey(Content.ADAPTER.decode(plaintext))
+        } catch (_: IOException) {
+            null
+        }
+        return key?.let { store.stageEcho(group.toByteString(), it, plaintext.toByteString()) }
+    }
+
+    override suspend fun applied(group: ByteArray, events: List<LogEvent>) {
+        for (event in events) (event.processed as? Processed.OwnMessage)?.plaintext?.let { confirmed(group, it) }
+        if (events.any { it.processed is Processed.Application || it.processed is Processed.OwnMessage }) store.notifyChanged(group.toByteString())
+    }
+
+    override suspend fun gone(group: ByteArray) {
+        store.forget(group.toByteString())
+        forgotten(group)
+    }
+
+    override suspend fun reopened(group: ByteArray) {
+        dropEchoed(group)
+        store.notifyChanged(group.toByteString())
+    }
+
+    private fun accept(group: ByteArray, event: LogEvent, sender: Leaf, plaintext: ByteArray): RowWrite? {
+        if (!valid(sender)) return log.warn("content_sender_dropped", "seq" to event.seq).let { null }
+        val content = try {
+            Content.ADAPTER.decode(plaintext)
+        } catch (e: IOException) {
+            return log.warn("content_unreadable", "seq" to event.seq, cause = e).let { null }
+        }
+        val key = objectKey(content) ?: return log.warn("content_unknown_body", "seq" to event.seq).let { null }
+        if (!tileBodyFits(content)) return log.warn("content_over_bound", "key" to key, "seq" to event.seq).let { null }
+        val allowed = if (isAccountGroup(group)) key.startsWith("account/") || key.startsWith("avatar/") else !key.startsWith("account/")
+        if (!allowed) return log.warn("content_wrong_group", "key" to key).let { null }
+        val author = AccountId(sender.account.toByteString())
+        return store.stage(group.toByteString(), author, DeviceId(sender.key.toByteString()), key, event.seq, event.at, content)
+    }
+}
+
+// A sticker stands while the target's entry in the member list is the one it was stuck on: a rejoin gives the target a
+// new since_epoch and hides the older notes.
+internal fun Note.stands(policy: RoomPolicy): Boolean = policy.members.firstOrNull { it.account == target }?.sinceEpoch == target_since_epoch
+
+internal enum class WriteFate { Retry, Final, Wedged }
+
+internal fun fateOf(e: Exception): WriteFate = when (e) {
+    !is ClientError -> WriteFate.Retry
+    is ClientError.UpgradeRequired -> WriteFate.Wedged
+    ClientError.Offline, ClientError.NotSent -> WriteFate.Retry
+    is ClientError.Limit -> if (e.clears() || e.serverFull()) WriteFate.Retry else WriteFate.Final
+    is ClientError.Failed -> if (e.reason in RETRY_REASONS) WriteFate.Retry else WriteFate.Final
+    else -> WriteFate.Final
+}
+
+private fun Exception.serverFull(): Boolean {
+    val kind = (this as? ClientError)?.limitKind() ?: return false
+    return kind.passes == LimitPasses.WhenFreed && kind.owner == LimitOwner.Server
+}
+
+internal class DeliveredAccountObjects(private val store: ContentStore, private val writer: ContentWriter) : AccountObjects {
+    override val changedGroups: Flow<ByteString> = store.changed
+    override val unsentChanged: Flow<Any> = writer.queued
+
+    override fun logged(group: ByteString) = store.all(group).map { LoggedObject(it.key, it.seq, it.content) }
+
+    override fun unsent(group: ByteString) =
+        writer.queuedWrites(group.toByteArray()).mapNotNull { write -> objectKey(write.content)?.let { it to write } }.toMap()
+
+    override suspend fun write(group: ByteArray, writes: List<AccountWrite>) = writer.writeAll(group, writes)
+}
+
+// What a queued room card is compared with before it is sent.
+internal class RoomCardCheck(val accountGroup: () -> ByteString?, val stillAsks: (ByteString, Card) -> Boolean)
+
+// Sends writes into a group in its current epoch. A write is a row of outbox.pb before anything leaves the device and
+// is sent from the call that made it; the row goes once the message was sent and the log read, or when the log shows
+// the message. A write that could not leave (offline, rate limit, the epoch kept moving, a failed MLS state write) stays
+// a row and the call returns: rows still there are sent again at the start and when the connection returns, after one
+// read of the log so a row the server already holds is recognised by its echo and not sent twice. A retry of a sealed
+// row comes after a read of the log and sends the same bytes, so trying offline seals nothing. A queued card edit is
+// read against the log before every try, and merged over a card that changed since it was made. The error of a write the server
+// refuses for good reaches the caller. If the person made the write, the row stays marked with the refusal until they
+// send it again, delete it or replace it; a card, a section or a restated object is dropped, its source makes it again.
+// A section refused until space is freed is dropped the same way and the refusal is kept on each post it carried: the
+// publisher plans a new section when it is time to ask again. A section with a post its room should no longer get, or a
+// room card the account no longer asks for, is dropped instead of sent. A write this build cannot send (upgrade required, a crypto error that repeats) stays a row and
+// pauses its group. A write meeting `epoch_moved` is built again after the log was processed: the plaintext goes out in
+// the new epoch.
+internal class ContentWriter(
+    private val env: CoreEnv,
+    private val rooms: RoomServiceClient,
+    private val session: Session,
+    private val crypto: () -> MlsCrypto,
+    private val outbox: OutboxStore,
+    private val catchUp: suspend (Collection<ByteString>) -> Unit,
+    reconnect: Reconnect,
+    private val content: ContentStore,
+    private val slotKey: suspend () -> ByteString,
+    private val accountGroup: () -> ByteString?,
+    private val serverClock: ServerClock,
+    private val roomCards: RoomCardCheck? = null,
+) {
+    private class Progress(val row: ContentWrite, val posted: Boolean = false, val strikes: Int = 0, val refusal: ClientError? = null)
+
+    private val serial = Mutex()
+    private val progress = MutableStateFlow(emptyList<Progress>())
+    private val logRead = mutableSetOf<ByteString>()
+    private val serverFullFor = RefusedWrites<ByteString>(env.pace)
+
+    // What a write() call is sending, left alone by the resend loop: a refusal the loop got would not reach the caller.
+    private val calling = MutableStateFlow(emptyList<ContentWrite>())
+    private val resend = OutboxLoop(
+        name = "content_write",
+        log = env.log,
+        pace = env.pace,
+        reconnect = reconnect,
+        first = RETRY_FIRST,
+        cap = OFFLINE_WAIT,
+        key = ContentWrite::group,
+        next = {
+            dropLeftRooms()
+            outbox.state.value.writes.filter { row ->
+                row.refused == null && !progressOf(row).posted && !calledNow(row) && !serverFullFor.holds(row.group, Unit) && known(row.group)
+            }
+        },
+        send = ::resendOnce,
+        classify = ::classify,
+    )
+
+    val queued: Flow<List<ContentWrite>> = outbox.state.map { it.writes }.distinctUntilChanged()
+
+    suspend fun run() {
+        catchNonCancel({ e -> env.log.warn("content_attempts_unswept", cause = e) }) { dropOrphanAttempts() }
+        coroutineScope {
+            launch { serverFullFor.wakeWhenDue(::wake) }
+            resend.run()
+        }
+    }
+
+    private suspend fun hold(row: ContentWrite, e: Exception): Boolean {
+        if (e !is ClientError) return false
+        val waits = awaitsSpace(row, e)
+        if (waits) dropUntilFreed(row, e)
+        return if (e.serverFull()) serverFullFor.refuse(row.group, Unit, e) else waits
+    }
+
+    // The log is read first: an earlier attempt with a lost answer may have arrived. The posts are marked in the write
+    // that drops the row, so a post shown as refused is in no row that may have reached the room.
+    private suspend fun dropUntilFreed(row: ContentWrite, e: ClientError) {
+        val section = sectionOf(row) ?: return
+        readBack(row.group)
+        outbox.edit { box ->
+            if (box.writes.none { it === row }) return@edit box
+            keepRefusal(row, e)
+            box.withAnswer(row.group, section, refusalOf(e)).copy(writes = box.writes.filterNot { it === row })
+        }
+        dropAttempts(listOf(row))
+    }
+
+    private fun sectionOf(row: ContentWrite): SectionContent? = Content.ADAPTER.decode(row.content).section
+
+    private fun awaitsSpace(row: ContentWrite, e: Exception): Boolean =
+        e is ClientError.Limit && e.limitKind()?.passes == LimitPasses.WhenFreed && sectionOf(row) != null
+
+    // A kill between the outbox edit and the drop leaves an attempt whose write is gone. Nothing seals under `serial`.
+    private suspend fun dropOrphanAttempts() = serial.withLock {
+        val sealed = content.attempts().map { (group, attempt) -> ContentWrite(group, attempt.content) }
+        val queuedRows = outbox.state.value.writes
+        dropAttempts(sealed.filter { orphan -> queuedRows.none { it.group == orphan.group && it.content == orphan.content } })
+    }
+
+    fun wake() = resend.wake()
+
+    suspend fun sendAgain(chosen: (ContentWrite) -> Boolean) {
+        outbox.edit { box -> box.copy(writes = box.writes.map { if (it.refused != null && chosen(it)) it.copy(refused = null) else it }) }
+        resend.retryNow()
+    }
+
+    suspend fun discard(chosen: (ContentWrite) -> Boolean) = removeRows { it.refused != null && chosen(it) }
+
+    // A lost state hides no row: the loop has no wake of its own, its paused retries are what load the device again.
+    private suspend fun known(group: ByteString): Boolean = catchNonCancel({ it is MlsStateLost }) {
+        crypto().cursor(group.toByteArray()) != null
+    }
+
+    private fun isAccountGroup(group: ByteArray): Boolean = accountGroup()?.toByteArray().contentEquals(group)
+
+    // outbox.pb follows the MLS store. The account group keeps its rows: a linked device queues them before its Welcome.
+    private suspend fun dropLeftRooms() {
+        val account = accountGroup() ?: return
+        val rows = outbox.state.value.writes.filter { it.group != account }
+        val left = rows.map { it.group }.distinct().filter { absent(it) }
+        val stale = rows.filter { it.group in left && !calledNow(it) }
+        if (stale.isEmpty()) return
+        env.log.info("content_write_left_room", "count" to stale.size)
+        removeRows { row -> !calledNow(row) && stale.any { it === row } }
+    }
+
+    // A read that failed says nothing about the group.
+    private suspend fun absent(group: ByteString): Boolean = catchNonCancel({ false }) { crypto().cursor(group.toByteArray()) == null }
+
+    // What will still be sent, so callers may take it as the current value. A repeat is a copy of a logged object, which may
+    // have changed since, and is never one.
+    fun queued(group: ByteArray): List<Content> = leaving(group).filter { it.repeats_seq == 0L }
+
+    fun queuedWrites(group: ByteArray): List<AccountWrite> = outbox.state.value.writes
+        .filter { it.group == group.toByteString() && it.refused == null }
+        .map { AccountWrite(Content.ADAPTER.decode(it.content), it.base, it.base_card) }
+        .filter { it.content.repeats_seq == 0L }
+
+    fun queuedKeys(group: ByteArray): Set<String> = leaving(group).mapNotNull(::objectKey).toSet()
+
+    private fun leaving(group: ByteArray): List<Content> = contentOf(group) { it.refused == null }
+
+    // Never a current value: shown so the sender can send it again or delete it.
+    fun refusedNotes(group: ByteArray): List<Content> = contentOf(group) { it.refused != null }.filter { it.note != null }
+
+    private fun contentOf(group: ByteArray, chosen: (ContentWrite) -> Boolean): List<Content> =
+        outbox.state.value.writes.filter { it.group == group.toByteString() && chosen(it) }.map { Content.ADAPTER.decode(it.content) }
+
+    // `restating` names the account whose object the content restates from a view the log may have passed before the
+    // row leaves; such a row is dropped when the object moved. A user edit leaves it null and always goes out.
+    suspend fun write(group: ByteArray, content: Content, restating: AccountId? = null) {
+        writeRow(group, content, restating)
+    }
+
+    // One user edit of several objects: all are on disk before the first leaves, and a refusal of one is thrown only after
+    // the others were sent.
+    suspend fun writeAll(group: ByteArray, writes: List<AccountWrite>) {
+        var refused: ClientError? = null
+        val fresh = writes.map { ContentWrite(group.toByteString(), it.content.encodeByteString(), base = it.base, base_card = it.baseCard) }
+        sending(fresh) { rows, claim ->
+            for (row in rows) {
+                try {
+                    send(row, claim)
+                } catch (e: ClientError) {
+                    refused?.addSuppressed(e) ?: run { refused = e }
+                }
+            }
+        }
+        refused?.let { throw it }
+    }
+
+    // Queues a logged object again as a repeat, so an edit the log takes before it stays. It yields to a write of the
+    // object already queued; the sender reads the log before it leaves and drops it for anything later, deletions included.
+    suspend fun repeat(logged: Written) {
+        val repeat = logged.content.copy(repeats_seq = logged.valueSeq)
+        val device = if (perDevice(logged.key)) logged.device.bytes else ByteString.EMPTY
+        val row = ContentWrite(logged.group, repeat.encodeByteString(), logged.author.bytes, logged.seq, derived_device = device)
+        if (enqueue(listOf(row), yields = true).isNotEmpty()) resend.wake()
+    }
+
+    private suspend fun readBack(group: ByteString) {
+        catchNonCancel({ e -> env.log.info("content_write_catch_up_failed", cause = e) }) { catchUp(listOf(group)) }
+    }
+
+    // The same row as `write`, for a caller with its own backoff: a write that could not leave reaches it as the error.
+    // False when the row was dropped as stale, so the room got nothing.
+    suspend fun writeOrThrow(group: ByteArray, content: Content): Boolean = writeRow(group, content, null)?.getOrThrow() != false
+
+    private suspend fun writeRow(group: ByteArray, content: Content, restating: AccountId?): Result<Boolean>? {
+        if (!tileBodyFits(content)) throw ClientError.Limit("tile_object_too_large", null)
+        val groupId = group.toByteString()
+        val key = objectKey(content)
+        val derivedBy = restating?.bytes ?: ByteString.EMPTY
+        val base = if (restating != null && key != null) this.content.loggedSeq(groupId, derivedBy, key) else 0L
+        val fresh = ContentWrite(groupId, content.encodeByteString(), derivedBy, base)
+        return sending(listOf(fresh)) { rows, claim -> rows.firstOrNull()?.let { send(it, claim) } }
+    }
+
+    // The resend loop leaves the rows alone until the caller is done with them, and the ones `claim` adds.
+    private suspend fun <T> sending(fresh: List<ContentWrite>, block: suspend (List<ContentWrite>, claim: (ContentWrite) -> Unit) -> T): T {
+        var claimed = fresh
+        calling.update { it + fresh }
+        try {
+            return block(enqueue(fresh)) { row ->
+                claimed = claimed + row
+                calling.update { it + row }
+            }
+        } finally {
+            calling.update { held -> claimed.fold(held) { left, row -> left - row } }
+            resend.wake()
+        }
+    }
+
+    // A failure when the row stays queued for a later try.
+    private suspend fun send(row: ContentWrite, claim: (ContentWrite) -> Unit): Result<Boolean> {
+        var leaving = row
+        return try {
+            if (row.base_card != null || checkedCard(row) != null) readLogs(row)
+            val rebased = rebase(row, claim)
+            if (rebased == null) {
+                Result.success(false)
+            } else {
+                leaving = rebased
+                Result.success(deliver(leaving))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            when (fateOfRow(leaving, e)) {
+                WriteFate.Final -> throw e
+                WriteFate.Wedged -> wedged(leaving.group, e)
+                WriteFate.Retry -> {
+                    hold(leaving, e)
+                    env.log.info("content_write_deferred", cause = e)
+                }
+            }
+            Result.failure(e)
+        }
+    }
+
+    // The row as it should leave now that the log was read: a card edit is merged over the newest logged card. Null when
+    // a removal the edit never saw is there, and the row is dropped. Never between the tries of one post.
+    private suspend fun rebase(row: ContentWrite, claim: (ContentWrite) -> Unit = {}): ContentWrite? {
+        if (row.base_card == null || progressOf(row).posted) return row
+        val write = AccountWrite(Content.ADAPTER.decode(row.content), row.base, row.base_card)
+        val key = objectKey(write.content)
+        val newest = content.all(row.group).map { LoggedObject(it.key, it.seq, it.content) }.newestByKey()[key]
+        val over = write.over(newest)
+        if (over == null) {
+            env.log.debug("content_write_stale", "group" to row.group.hex())
+            remove(row)
+            return null
+        }
+        if (over === write) return row
+        val merged = row.copy(content = over.content.encodeByteString(), base_card = over.baseCard)
+        claim(merged)
+        outbox.edit { box -> box.copy(writes = box.writes.map { if (it === row) merged else it }) }
+        return merged
+    }
+
+    private fun calledNow(row: ContentWrite): Boolean = calling.value.any { it.group == row.group && it.content == row.content }
+
+    // The rows now in the queue, added in one write. A yielding row is left out when a write of its object is there.
+    private suspend fun enqueue(fresh: List<ContentWrite>, yields: Boolean = false): List<ContentWrite> {
+        val queued = mutableListOf<ContentWrite>()
+        val replaced = mutableListOf<ContentWrite>()
+        outbox.edit { box ->
+            fresh.fold(box) { held, row ->
+                val key = objectKey(Content.ADAPTER.decode(row.content))
+                if (yields && held.writes.any { it.refused == null && replaces(it, row.group, key) }) return@fold held
+                key?.let { content.clearEcho(row.group, it) }
+                val same = held.writes.firstOrNull { it == row }
+                if (same != null) {
+                    queued += same
+                    return@fold held
+                }
+                val (gone, kept) = held.writes.partition { replaces(it, row.group, key) && !(yields && it.refused != null) }
+                replaced += gone
+                queued += row
+                held.copy(writes = kept + row)
+            }
+        }
+        dropAttempts(replaced)
+        return queued
+    }
+
+    suspend fun confirmed(group: ByteArray, plaintext: ByteArray) {
+        val groupId = group.toByteString()
+        val written = plaintext.toByteString()
+        removeRows { it.group == groupId && it.content == written }
+    }
+
+    suspend fun forgotten(group: ByteArray) {
+        val groupId = group.toByteString()
+        removeRows { it.group == groupId }
+    }
+
+    suspend fun dropEchoed(group: ByteArray) {
+        val groupId = group.toByteString()
+        removeRows { it.group == groupId && echoed(it) }
+    }
+
+    private suspend fun removeRows(chosen: (ContentWrite) -> Boolean) {
+        var removed = emptyList<ContentWrite>()
+        outbox.edit { box ->
+            val (gone, kept) = box.writes.partition(chosen)
+            removed = gone
+            box.copy(writes = kept)
+        }
+        dropAttempts(removed)
+    }
+
+    // A write that will not be sent again takes its sealed bytes and the record of their plaintext with it. One that
+    // could not be dropped is left to the sweep of the next start.
+    private suspend fun dropAttempts(rows: List<ContentWrite>) {
+        for (row in rows) {
+            if (attemptOf(row) == null) continue
+            val cleared = listOf(content.stageNoAttempt(row.group, attemptKey(row.content)))
+            catchNonCancel({ e -> env.log.warn("content_attempt_kept", "group" to row.group.hex(), cause = e) }) {
+                crypto().discard(row.group.toByteArray(), cleared) { attemptOf(row)?.wire?.toByteArray() }
+            }
+        }
+    }
+
+    private fun attemptOf(row: ContentWrite): SendAttempt? = content.attempt(row.group, attemptKey(row.content))?.takeIf { it.content == row.content }
+    private suspend fun resendOnce(row: ContentWrite) {
+        if (row.group !in logRead || row.derived_by.size > 0 || row.base_card != null || checkedCard(row) != null || attemptOf(row) != null) {
+            readLogs(row)
+            logRead += row.group
+        }
+        if (echoed(row)) {
+            env.log.debug("content_write_echoed", "group" to row.group.hex())
+            remove(row)
+            return
+        }
+        rebase(row)?.let { deliver(it) }
+    }
+
+    private fun checkedCard(row: ContentWrite): Card? = roomCards?.let { Content.ADAPTER.decode(row.content).card }
+
+    // A room card is read against the account too, which another device may have edited.
+    private suspend fun readLogs(row: ContentWrite) {
+        val account = checkedCard(row)?.let { roomCards?.accountGroup?.invoke() }
+        catchUp(listOfNotNull(account, row.group))
+    }
+
+    private fun carriesStaleCard(row: ContentWrite): Boolean = checkedCard(row)?.let { roomCards?.stillAsks?.invoke(row.group, it) == false }
+        ?: false
+
+    private fun movedPast(row: ContentWrite): Boolean {
+        if (row.derived_by.size == 0) return false
+        val key = objectKey(Content.ADAPTER.decode(row.content)) ?: return false
+        return content.loggedSeq(row.group, row.derived_by, key, row.derived_device) > row.base
+    }
+
+    private fun carriesUnwantedPost(row: ContentWrite): Boolean =
+        sectionOf(row)?.let { !outbox.state.value.stillWants(row.group, it, serverClock.now()) } ?: false
+
+    private fun echoed(row: ContentWrite): Boolean {
+        val key = objectKey(Content.ADAPTER.decode(row.content)) ?: return false
+        return content.echoed(row.group, key) == row.content
+    }
+
+    // False when the row was dropped as stale.
+    private suspend fun deliver(row: ContentWrite): Boolean {
+        var stale = false
+        val sent = serial.withLock {
+            progressOf(row).refusal?.let { throw it }
+            when {
+                outbox.state.value.writes.none { it === row } || progressOf(row).posted -> null
+                postOrRefuse(row) -> {
+                    advance(row) { Progress(row, posted = true, it.strikes) }
+                    sectionOf(row)?.let { section -> outbox.edit { it.withAnswer(row.group, section, refusal = null) } }
+                    row
+                }
+                else -> {
+                    env.log.debug("content_write_stale", "group" to row.group.hex())
+                    remove(row)
+                    stale = true
+                    null
+                }
+            }
+        }
+        if (sent != null) {
+            serverFullFor.accepted(sent.group)
+            readBack(sent.group)
+            if (echoed(sent)) remove(sent)
+        }
+        return !stale
+    }
+
+    // A refused row is settled before the send lock is free: a sender waiting for the lock would post it.
+    private suspend fun postOrRefuse(row: ContentWrite): Boolean = try {
+        post(row)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (fateOf(e) == WriteFate.Final && !awaitsSpace(row, e)) {
+            keepRefusal(row, e as ClientError)
+            refuse(row, e)
+        }
+        throw e
+    }
+
+    // False when the log has moved past a derived row or a post of a section is no longer meant for the room, checked
+    // before every attempt: nothing left.
+    private suspend fun post(row: ContentWrite): Boolean {
+        val slot = slot(row)
+        var attempt = 1
+        while (true) {
+            settle(row.group)
+            if (movedPast(row) || carriesUnwantedPost(row) || carriesStaleCard(row)) return false
+            val out = sealed(row)
+            try {
+                val request = SendMessageRequest(group_id = row.group, epoch = out.epoch, message = out.wire.toByteString(), slot = slot)
+                session.call { rooms.SendMessage().execute(request) }
+                return true
+            } catch (e: ClientError.Failed) {
+                if (e.reason != REASON_EPOCH_MOVED || attempt++ == SEND_TRIES) throw e
+                catchUp(listOf(row.group))
+            }
+        }
+    }
+
+    private suspend fun sealed(row: ContentWrite): Outgoing {
+        val group = row.group.toByteArray()
+        val key = attemptKey(row.content)
+        val held = content.attempt(row.group, key)
+        val heldWire = held?.wire?.toByteArray()
+        if (held != null && heldWire != null && held.content == row.content && crypto().resendable(group, heldWire, held.sends)) {
+            return Outgoing(heldWire, held.epoch, held.sends)
+        }
+        return crypto().send(group, row.content.toByteArray(), supersedes = heldWire) { out ->
+            listOf(content.stageAttempt(row.group, key, SendAttempt(row.content, out.wire.toByteString(), out.epoch, out.sends)))
+        }
+    }
+
+    // The server drops the entry this device stored before under the same slot. A note has none: stickers count by its
+    // first write.
+    private suspend fun slot(row: ContentWrite): ByteString {
+        val key = objectKey(Content.ADAPTER.decode(row.content))
+        if (key == null || key.startsWith(NOTE_KEY) || isAccountGroup(row.group.toByteArray())) return ByteString.EMPTY
+        return Buffer().write(row.group).writeUtf8(key).hmacSha256(slotKey()).substring(0, SLOT_BYTES)
+    }
+
+    // MLS refuses an application message while the group holds a proposal that is not committed.
+    private suspend fun settle(group: ByteString) {
+        if (!hasProposals(group)) return
+        catchUp(listOf(group))
+        if (hasProposals(group)) throw ClientError.NotSent
+    }
+
+    private suspend fun hasProposals(group: ByteString): Boolean = crypto().pendingProposals(group.toByteArray()).isNotEmpty()
+
+    private fun replaces(held: ContentWrite, group: ByteString, key: String?): Boolean =
+        key != null && held.group == group && objectKey(Content.ADAPTER.decode(held.content)) == key
+
+    private suspend fun remove(row: ContentWrite) = removeRows { it === row }
+
+    // Rows match by identity: a write made again is a new row and starts clean.
+    private fun progressOf(row: ContentWrite): Progress = progress.value.firstOrNull { it.row === row } ?: Progress(row)
+
+    // The callers that joined the row read the answer here once the row is gone.
+    private fun keepRefusal(row: ContentWrite, refusal: ClientError) = advance(row) { Progress(row, it.posted, it.strikes, refusal) }
+
+    private fun advance(row: ContentWrite, change: (Progress) -> Progress) {
+        progress.update { held ->
+            val queuedRows = outbox.state.value.writes
+            val others = held.filter { other -> other.row !== row && (calledNow(other.row) || queuedRows.any { it === other.row }) }
+            others + change(held.firstOrNull { it.row === row } ?: Progress(row))
+        }
+    }
+
+    private suspend fun refuse(row: ContentWrite, refusal: ClientError) {
+        if (!madeByPerson(row)) return remove(row)
+        outbox.edit { box -> box.copy(writes = box.writes.map { if (it === row) it.copy(refused = refusalOf(refusal)) else it }) }
+        dropAttempts(listOf(row))
+    }
+
+    private fun madeByPerson(row: ContentWrite): Boolean {
+        if (row.derived_by.size > 0) return false
+        val content = Content.ADAPTER.decode(row.content)
+        return content.card == null && content.section == null
+    }
+
+    private fun fateOfRow(row: ContentWrite, e: Exception): WriteFate {
+        val fate = if (awaitsSpace(row, e)) WriteFate.Retry else fateOf(e)
+        if (e !is MlsException || fate != WriteFate.Retry) return fate
+        advance(row) { Progress(row, it.posted, it.strikes + 1) }
+        return if (progressOf(row).strikes >= MLS_STRIKES) WriteFate.Wedged else fate
+    }
+
+    private fun wedged(group: ByteString, e: Exception) {
+        if (e is ClientError.UpgradeRequired) {
+            env.log.warn("content_write_wedged", "group" to group.hex(), cause = e)
+        } else {
+            env.log.error("content_write_wedged", "group" to group.hex(), cause = e)
+        }
+    }
+
+    private suspend fun classify(row: ContentWrite, e: Exception): SendOutcome = when (fateOfRow(row, e)) {
+        WriteFate.Final -> {
+            env.log.error("content_write_refused", "group" to row.group.hex(), cause = e)
+            refuse(row, e as ClientError)
+            SendOutcome.Done
+        }
+        WriteFate.Wedged -> {
+            wedged(row.group, e)
+            SendOutcome.Retry(WEDGED_WAIT, reconnectCuts = false)
+        }
+        WriteFate.Retry -> when (e) {
+            is ClientError.Limit if hold(row, e) -> SendOutcome.Done
+            is ClientError.Limit -> SendOutcome.Retry(e.retryAfter ?: RETRY_FIRST, reconnectCuts = false)
+            else -> SendOutcome.Retry(OFFLINE_WAIT)
+        }
+    }
+}

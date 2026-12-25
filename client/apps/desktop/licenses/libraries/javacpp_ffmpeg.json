@@ -1,0 +1,10 @@
+{
+  "uniqueId": "org.bytedeco:ffmpeg",
+  "artifactVersion": "${ffmpeg}-${javacpp}",
+  "name": "JavaCPP Presets for FFmpeg",
+  "description": "Java bindings for FFmpeg",
+  "website": "http://bytedeco.org/",
+  "developers": [{ "name": "Samuel Audet" }],
+  "scm": { "url": "https://github.com/bytedeco/javacpp-presets/tree/${javacpp}/ffmpeg" },
+  "licenses": ["Apache-2.0"]
+}

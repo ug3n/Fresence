@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Compose Hot Reload MCP server of this checkout over stdio, for `.mcp.json`: nothing but the protocol on stdout.
+# It pairs with the app that `tools/run/hot up` started from the same checkout through that build's main.pid
+# (-Dcompose.reload.pidFile), waits when the app is not there yet and reconnects after a restart.
+# The classpath is what Gradle resolves for the plugin's hotMcpServer task, read through an init script by tools/build/gradle
+# and cached in unsynced/hotreload/mcp-classpath.txt; it is rebuilt when a jar is gone or the version catalog is newer.
+# Usage: tools/run/hot-mcp   (the first run, or `tools/run/hot-mcp --classpath`, resolves the classpath through the tools/build/gradle queue)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+DIR="$ROOT/unsynced/hotreload"
+CLASSPATH_FILE="$DIR/mcp-classpath.txt"
+INIT_SCRIPT="$DIR/mcp-classpath.init.gradle.kts"
+CATALOG="$ROOT/client/gradle/libs.versions.toml"
+PID_FILE="$ROOT/unsynced/app/build/desktopApp/run/main/main.pid"
+MAIN_CLASS=org.jetbrains.compose.reload.mcp.ComposeHotReloadMcp
+
+die() { echo "tools/run/hot-mcp: $*" >&2; exit 1; }
+
+java_bin() {
+  local java
+  java="$(ls "$HOME"/.gradle/jdks/*-25-*/bin/java 2>/dev/null | head -1)"
+  [ -x "$java" ] || die "no JDK 25 under ~/.gradle/jdks"
+  echo "$java"
+}
+
+classpath_fresh() {
+  local jar
+  [ -s "$CLASSPATH_FILE" ] || return 1
+  [ ! "$CATALOG" -nt "$CLASSPATH_FILE" ] || return 1
+  while read -r jar; do [ -f "$jar" ] || return 1; done < <(tr ':' '\n' <"$CLASSPATH_FILE")
+}
+
+resolve_classpath() {
+  mkdir -p "$DIR"
+  printf '%s\n' \
+    'gradle.projectsEvaluated {' \
+    '    val out = System.getProperty("hot.classpath.out")' \
+    '    rootProject.subprojects.forEach { p ->' \
+    '        val server = p.tasks.findByName("hotMcpServer") as? org.gradle.api.tasks.JavaExec ?: return@forEach' \
+    '        p.tasks.register("hotMcpClasspath") {' \
+    '            doLast { File(out).writeText(server.classpath.files.joinToString(":") { it.path }) }' \
+    '        }' \
+    '    }' \
+    '}' >"$INIT_SCRIPT"
+  rm -f "$CLASSPATH_FILE.tmp"
+  "$ROOT/tools/build/gradle" -q --no-configuration-cache --console=plain --init-script "$INIT_SCRIPT" \
+    -Dhot.classpath.out="$CLASSPATH_FILE.tmp" :desktopApp:hotMcpClasspath >&2 || die "gradle could not resolve the hotMcpServer classpath"
+  [ -s "$CLASSPATH_FILE.tmp" ] || die "gradle wrote no classpath"
+  mv "$CLASSPATH_FILE.tmp" "$CLASSPATH_FILE"
+}
+
+classpath_fresh || resolve_classpath
+[ "${1:-}" = --classpath ] && { cat "$CLASSPATH_FILE"; echo; exit 0; }
+
+exec "$(java_bin)" -Dcompose.reload.pidFile="$PID_FILE" -Dfile.encoding=UTF-8 -cp "$(cat "$CLASSPATH_FILE")" "$MAIN_CLASS" 2>>"$DIR/mcp-stderr.log"

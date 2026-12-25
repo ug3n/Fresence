@@ -1,0 +1,313 @@
+syntax = "proto3";
+
+package fresence.content.v1;
+
+import "fresence/media/v1/media.proto";
+import "google/protobuf/timestamp.proto";
+
+// The plaintext of a room card: what the owner set for one room. Observations live in state elements.
+message Card {
+  string name = 1; // the room card's own name, else the main card's
+  repeated Device devices = 2; // copied into every room card; a viewer ignores devices outside the chain
+  Incognito incognito = 4; // present = sealed
+  Layout layout = 5;
+  reserved 3, 6, 7, 8, 9, 10;
+  reserved "status", "avatar", "stickers", "day_story_off";
+}
+
+// A note a room member stuck on another member, carried by a feed Note. Positions are on a 0-1000 grid over the 100x100
+// canvas. It is at most 4 KiB encoded; a viewer treats one that breaks the format as absent.
+message Sticker {
+  bytes id = 1; // 16 random bytes from the author
+  google.protobuf.Timestamp made_at = 3;
+  Paper paper = 5;
+  StickerShape shape = 7; // replaces the paper's silhouette, the paper keeps the colour; unspecified or unknown means the paper's own
+  repeated StickerItem items = 6;
+  reserved 2, 4;
+  reserved "author", "accepted_at";
+}
+
+message StickerItem {
+  Ink ink = 1;
+  oneof body {
+    bytes strokes = 2; // per stroke: width, point count, then each point as zigzag varint deltas x, y from the previous point
+    StickerText text = 3;
+  }
+  reserved 4;
+  reserved "flow";
+}
+
+message StickerText {
+  string text = 1;
+  uint32 x = 2;
+  uint32 y = 3;
+  uint32 size = 4; // line height in grid units
+  sint32 tilt = 5; // degrees, clockwise
+}
+
+enum Paper {
+  PAPER_UNSPECIFIED = 0;
+  PAPER_YELLOW = 1;
+  PAPER_PINK = 2;
+  PAPER_BLUE = 3;
+  PAPER_GREEN = 4;
+}
+
+enum StickerShape {
+  STICKER_SHAPE_UNSPECIFIED = 0;
+  STICKER_SHAPE_SNOWFLAKE = 1;
+  STICKER_SHAPE_STAR = 2;
+  STICKER_SHAPE_BAUBLE = 3;
+}
+
+enum Ink {
+  INK_UNSPECIFIED = 0;
+  INK_BLACK = 1;
+  INK_BLUE = 2;
+  INK_RED = 3;
+  INK_GREEN = 4;
+}
+
+enum DeviceKind {
+  DEVICE_KIND_UNSPECIFIED = 0;
+  DEVICE_KIND_PHONE = 1;
+  DEVICE_KIND_TABLET = 2;
+  DEVICE_KIND_LAPTOP = 3;
+  DEVICE_KIND_DESKTOP = 4;
+}
+
+message Device {
+  bytes device_id = 1;
+  string name = 2;
+  DeviceKind kind = 3;
+}
+
+message Incognito {
+  string note = 1;
+  google.protobuf.Timestamp until = 2; // a viewer unseals the card after it
+}
+
+message Layout {
+  repeated Widget row = 1;
+  repeated Widget detail = 2;
+}
+
+// A tile. A viewer draws the first known form, and the fallback when it knows no form or no kind.
+message Widget {
+  reserved 19;
+  reserved "clips";
+  Place place = 1;
+  TileShape shape = 2;
+  Color color = 3;
+  string label = 4;
+  string icon = 5;
+  OnMissing on_missing = 6;
+  Background background = 7;
+  repeated Form forms = 8;
+  Fallback fallback = 9; // filled by the owner's client at publication
+  string id = 25; // random, kept by an edit, unique in the card; may be empty, a viewer then keys the tile by its index
+  oneof kind {
+    MeasureTile measure = 10;
+    BatteryTile battery = 11;
+    ComputerTile computer = 12;
+    MediaTile media = 13;
+    GameTile game = 14;
+    WeatherTile weather = 15;
+    ChessTile chess = 16;
+    ClockTile clock = 17;
+    PhotosTile photos = 18;
+    ImageTile image = 20;
+    TextTile text = 21;
+    AirTile air = 22;
+    FlightTile flight = 23;
+    SeasonTile season = 24;
+    SceneTile scene = 26;
+  }
+}
+
+// Grid cell: col and row 0-3, cols and rows 1-4.
+message Place {
+  uint32 col = 1;
+  uint32 row = 2;
+  uint32 cols = 3;
+  uint32 rows = 4;
+}
+
+message Fallback {
+  string icon = 1;
+  string label = 2;
+  string text = 3;
+}
+
+// Names a state element; an empty device means the newest element of that id among the account's devices.
+message ElementRef {
+  string element = 1;
+  bytes device = 2;
+}
+
+message Background {
+  oneof source {
+    ElementRef element = 1;
+    string url = 2; // https
+    fresence.media.v1.Kind live = 3; // the newest live item of that kind in the room
+  }
+}
+
+// battery, cpu, memory, disk, uptime, steps, sleep, time_zone, dnd, app or a local source.
+message MeasureTile {
+  ElementRef ref = 1;
+  TimeMode time_mode = 2;
+  google.protobuf.Timestamp at = 3;
+}
+
+message BatteryTile {
+  repeated bytes devices = 1;
+}
+
+// 2-3 of cpu, memory, disk.
+message ComputerTile {
+  bytes device = 1;
+  repeated string elements = 2;
+}
+
+message MediaTile {
+  ElementRef ref = 1;
+}
+
+message GameTile {
+  ElementRef ref = 1;
+}
+
+message WeatherTile {
+  ElementRef ref = 1;
+}
+
+message ChessTile {
+  ElementRef ref = 1;
+}
+
+message ClockTile {
+  ElementRef ref = 1;
+}
+
+// The account's live photos and clips in the room, newest first.
+message PhotosTile {}
+
+message ImageTile {
+  string url = 1; // https
+}
+
+message AirTile {
+  ElementRef ref = 1;
+}
+
+// The flight's parameters are public in the room: a member's device fetches by callsign while the owner is away.
+message FlightTile {
+  ElementRef ref = 1;
+  string flight_number = 2; // IATA, e.g. SU1234
+  string callsign = 3; // ICAO, e.g. AFL1234
+  Date date = 4; // local date of departure in the origin's time zone
+  string origin = 5; // IATA airport code
+  string destination = 6; // IATA airport code
+}
+
+message Date {
+  uint32 year = 1;
+  uint32 month = 2; // 1-12
+  uint32 day = 3; // 1-31
+}
+
+// A custom tile: the scene element `tile_<id>` that the owner's program published.
+message SceneTile {
+  ElementRef ref = 1;
+}
+
+// A seasonal countdown, offered in the editor only during its season and kept after it as a keepsake.
+// The count runs to the viewer's own midnight of 1 January `year`.
+message SeasonTile {
+  SeasonKind kind = 1;
+  uint32 year = 2; // 2026-2100
+}
+
+enum SeasonKind {
+  SEASON_KIND_UNSPECIFIED = 0;
+  SEASON_KIND_NEW_YEAR = 1;
+}
+
+message TextTile {
+  string text = 1;
+  string subtext = 2;
+}
+
+enum Form {
+  FORM_UNSPECIFIED = 0;
+  FORM_RING = 1;
+  FORM_DIAL = 2;
+  FORM_BAR = 3;
+  FORM_FIGURE = 4;
+  FORM_NUMBER = 6;
+  FORM_TEXT = 7;
+  FORM_CLOCK = 8;
+  FORM_BANNER = 9;
+  FORM_COVER = 10;
+  FORM_POSTER = 11;
+  FORM_VINYL = 12;
+  FORM_SLEEVE = 13;
+  FORM_WAVE = 14;
+  FORM_PLAYER = 15;
+  FORM_SKY = 16;
+  FORM_TEMP = 17;
+  FORM_MOON = 18;
+  FORM_SUN = 19;
+  FORM_BOARD = 20;
+  FORM_RATING = 21;
+  FORM_TIMER = 22;
+  FORM_HERO = 23;
+  FORM_DAY = 24;
+  FORM_CHIP = 25;
+  reserved 26;
+  reserved "FORM_BATTERY";
+  reserved 5;
+  reserved "FORM_CELLS";
+  FORM_BELL = 27;
+  FORM_FACE = 28;
+  reserved 29;
+  reserved "FORM_FLAP";
+  FORM_GLOBE = 30;
+  FORM_TANGERINE = 31;
+  FORM_FIR = 32;
+}
+
+enum TileShape {
+  TILE_SHAPE_UNSPECIFIED = 0;
+  TILE_SHAPE_ROUNDED = 1;
+  TILE_SHAPE_CIRCLE = 2;
+  TILE_SHAPE_COOKIE = 3;
+  TILE_SHAPE_CLOVER = 4;
+  TILE_SHAPE_HEART = 5;
+}
+
+enum Color {
+  COLOR_UNSPECIFIED = 0;
+  COLOR_PRIMARY = 1;
+  COLOR_SECONDARY = 2;
+  COLOR_TERTIARY = 3;
+  COLOR_ERROR = 4;
+  COLOR_PRIMARY_CONTAINER = 5;
+  COLOR_SECONDARY_CONTAINER = 6;
+  COLOR_TERTIARY_CONTAINER = 7;
+  COLOR_ERROR_CONTAINER = 8;
+}
+
+enum TimeMode {
+  TIME_MODE_UNSPECIFIED = 0;
+  TIME_MODE_UNTIL = 1;
+  TIME_MODE_SINCE = 2;
+  TIME_MODE_AUTO = 3;
+}
+
+enum OnMissing {
+  ON_MISSING_UNSPECIFIED = 0;
+  ON_MISSING_HIDE = 1;
+  ON_MISSING_DIM = 2;
+}

@@ -1,0 +1,283 @@
+package app.fresence.client.tiles
+
+import app.fresence.client.store.bundledText
+import app.fresence.client.store.deepStackThread
+import app.fresence.model.SceneBound
+import app.fresence.model.brokenBound
+import app.fresence.model.toWire
+import com.dokar.quickjs.QuickJs
+import com.dokar.quickjs.QuickJsException
+import com.dokar.quickjs.QuickJsInterruptedException
+import com.dokar.quickjs.binding.function
+import fresence.content.v1.Scene
+import fresence.content.v1.TileState
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.put
+import kotlin.time.Instant
+
+private const val MEMORY_BYTES = 16L * 1024 * 1024
+private const val TIMEOUT_MS = 250L
+private const val JS_STACK_BYTES = 256L * 1024
+private const val THREAD_STACK_BYTES = 4L * 1024 * 1024
+private const val MAX_OUTPUT_CHARS = 128 * 1024
+private const val MAX_DATA_CHARS = 32 * 1024
+private const val TILE_FILE = "tile.js"
+private const val SOURCE_FILE = "source.js"
+
+class TileInput(
+    val cols: Int,
+    val rows: Int,
+    val now: Long,
+    /** Null shows the sample, which is also all that a program with no source has. */
+    val data: JsonObject? = null,
+    val knobs: JsonObject = JsonObject(emptyMap()),
+    val zoneMinutes: Int = 0,
+    val living: Boolean? = null,
+    /** Null shows the sample instead of what the tile remembers. */
+    val remembered: TileState? = null,
+    val tone: String = "",
+    /** The names of the people of a room by the id an act gets as `who`; empty outside a room. */
+    val people: Map<String, String> = emptyMap(),
+)
+
+/** A tap on a node or a tile that names an act; `who` is empty for the owner. */
+class TileAct(val name: String, val now: Long, val value: JsonPrimitive? = null, val who: String = "", val zoneMinutes: Int = 0)
+
+/** What an act did; `before` is what the tile showed under the finger, so an undo writes it back. */
+class TileTurn(val before: TileState, val after: TileState, val touch: TileTapped? = null)
+
+@Serializable
+class TileActLabel(val label: String, val friends: Boolean)
+
+/**
+ * What a program says about itself; `every` is in seconds, `app` names readings, `flat` asks for one without its name
+ * and `keys` are those of the view's sample.
+ */
+@Serializable
+class TileDeclaration(
+    val name: String,
+    val every: Long? = null,
+    val shell: String? = null,
+    val url: String? = null,
+    val app: List<String> = emptyList(),
+    val flat: Boolean = false,
+    val keys: List<String>,
+    val stateful: Boolean,
+    val daily: Boolean,
+    val acts: Map<String, TileActLabel>,
+    val knobs: JsonObject,
+    /** The user named the style, so the composition is theirs. */
+    val own: Boolean = false,
+    val moves: Boolean = false,
+    val holdsRequest: Boolean = false,
+) {
+    /** A source part that asks for nothing is stored as none. */
+    fun kept(source: String) = if (every == null && shell == null && url == null && app.isEmpty()) "" else source
+}
+
+sealed interface TileProblem {
+    data class Syntax(val message: String, val line: Int?, val file: String = TILE_FILE) : TileProblem
+
+    data class Thrown(val message: String, val line: Int?, val file: String = TILE_FILE) : TileProblem
+
+    data object Timeout : TileProblem
+
+    data object Memory : TileProblem
+
+    /** The engine itself stopped, most often on calls that go too deep. */
+    data class Crashed(val message: String) : TileProblem
+
+    data object StateTooLarge : TileProblem
+
+    data object DataTooLarge : TileProblem
+
+    /** `bound` is null when the output is too large to read at all. */
+    data class OverBound(val bound: SceneBound?) : TileProblem
+
+    /** An engine that has already run the act gives another state than a new one. */
+    data class Unrepeatable(val act: String) : TileProblem
+}
+
+sealed interface TileResult<out T> {
+    data class Ok<T>(val value: T) : TileResult<T>
+
+    data class Failed(val problem: TileProblem) : TileResult<Nothing>
+}
+
+/**
+ * Runs one owner's tile program: the view `code` and the `source` part, empty when there is none. Each runs in an engine
+ * of its own, so neither sees a name of the other. Every call starts a fresh engine, so the same input gives the same
+ * scene. The caller keeps the last good scene on a failure.
+ */
+class TileRunner(private val tileId: String, val code: String, private val source: String = "", private val thread: CoroutineDispatcher = engineThread) {
+    suspend fun describe(now: Long): TileResult<TileDeclaration> {
+        var declared = when (val view = decoded<JsonObject>(run(now, "__describe()"))) {
+            is TileResult.Failed -> return view
+            is TileResult.Ok -> view.value
+        }
+        if (source.isNotEmpty()) {
+            if ("every" in declared) {
+                return TileResult.Failed(TileProblem.Thrown("every: with a source.js the pace goes there, inside source({ ... })", null))
+            }
+            when (val part = decoded<JsonObject>(run(now, "__describeSource()", source, SOURCE_FILE))) {
+                is TileResult.Failed -> return part
+                is TileResult.Ok -> declared = JsonObject(declared + part.value)
+            }
+        }
+        val whole = Json.decodeFromJsonElement<TileDeclaration>(declared)
+        val unknown = whole.app - TILE_READINGS
+        if (unknown.isEmpty()) return TileResult.Ok(whole)
+        return TileResult.Failed(TileProblem.Thrown("source.app: no ${unknown.joinToString()}, there is ${TILE_READINGS.joinToString()}", null))
+    }
+
+    /** The data of a render from what the source printed; of the view only the names of the sample's keys reach the source part. */
+    suspend fun read(printed: String, keys: List<String>, now: Long): TileResult<JsonObject> {
+        val call = "__read(${JsonPrimitive(printed)}, ${JsonArray(keys.map(::JsonPrimitive))})"
+        val output = run(now, call, source, SOURCE_FILE)
+        if (output is TileResult.Ok && output.value.length > MAX_DATA_CHARS) return TileResult.Failed(TileProblem.DataTooLarge)
+        return decoded(output)
+    }
+
+    suspend fun render(input: TileInput): TileResult<Scene> = when (val output = run(input.now, "__render(${JsonPrimitive(renderInput(input))})")) {
+        is TileResult.Failed -> output
+        is TileResult.Ok -> sceneOf(output.value)
+    }
+
+    /** Whether a render of the sample asks for `tones`. */
+    suspend fun toned(now: Long): TileResult<Boolean> {
+        val request = buildJsonObject {
+            put("cols", 2)
+            put("rows", 2)
+            put("knobs", JsonObject(emptyMap()))
+            put("now", now)
+        }
+        return decoded(run(now, "__toned(${JsonPrimitive(request.toString())})"))
+    }
+
+    /** In the engine every device runs `on` in, so that the same touches give the same state. */
+    suspend fun act(state: TileState, act: TileAct): TileResult<TileTurn> = actEngine().use { it.act(state, act) }
+
+    internal fun actEngine() = TileEngine(tileId, code)
+
+    /** The named sample states the program declares. */
+    suspend fun states(now: Long): TileResult<Map<String, JsonObject>> = decoded(run(now, "__states()"))
+
+    private suspend fun run(now: Long, expression: String, text: String = code, file: String = TILE_FILE): TileResult<String> {
+        val first = attempt(now, expression, text, file)
+        return if (first == TileResult.Failed(TileProblem.Timeout)) attempt(now, expression, text, file) else first
+    }
+
+    private suspend fun attempt(now: Long, expression: String, text: String, file: String): TileResult<String> = withContext(thread) {
+        val engine = QuickJs.create(thread)
+        try {
+            engine.memoryLimit = MEMORY_BYTES
+            engine.maxStackSize = JS_STACK_BYTES
+            engine.evaluationTimeoutMillis = TIMEOUT_MS
+            engine.function("__measure") { args -> TileTextWidths.widthOf(args[0].toString(), args[1].toString()).toDouble() }
+            engine.evaluate<Any?>(sandbox, "sandbox.js")
+            engine.evaluate<Any?>("__start(${tileId.hashCode()}, $now)")
+            engine.evaluate<Any?>(library, "lib.js")
+            engine.evaluate<Any?>(inOwnScope(text), file)
+            TileResult.Ok(engine.evaluate<String>(expression))
+        } catch (e: QuickJsInterruptedException) {
+            TileResult.Failed(TileProblem.Timeout)
+        } catch (e: QuickJsException) {
+            TileResult.Failed(problemOf(e, file))
+        } finally {
+            engine.close()
+        }
+    }
+
+    /** The program may name its own helpers like those of lib.js; its lines keep their numbers. */
+    private fun inOwnScope(code: String) = "(() => {$code\n})()"
+
+    private fun problemOf(e: QuickJsException, file: String): TileProblem {
+        val message = e.message.orEmpty()
+        val line = Regex("""\b${Regex.escape(file)}:(\d+)""").find(e.stack.orEmpty())?.groupValues?.get(1)?.toInt()
+        return when {
+            "out of memory" in message -> TileProblem.Memory
+            "SyntaxError" in message -> TileProblem.Syntax(message, line, file)
+            else -> TileProblem.Thrown(message, line, file)
+        }
+    }
+
+    internal companion object {
+
+        // QuickJS measures its stack from the thread that created the engine and crashes the process when called from another.
+        val engineThread = deepStackThread("tile-js", THREAD_STACK_BYTES)
+        private val sandbox = resource("sandbox.js")
+        private val library = resource("lib.js")
+    }
+}
+
+internal fun resource(name: String): String = bundledText("tiles/$name")
+
+internal inline fun <reified T> decoded(output: TileResult<String>): TileResult<T> = when (output) {
+    is TileResult.Failed -> output
+
+    is TileResult.Ok -> try {
+        TileResult.Ok(Json.decodeFromString<T>(output.value))
+    } catch (e: SerializationException) {
+        TileResult.Failed(TileProblem.Thrown(e.message.orEmpty(), null))
+    }
+}
+
+internal fun renderInput(input: TileInput) = buildJsonObject {
+    put("cols", input.cols)
+    put("rows", input.rows)
+    input.data?.let { put("data", it) }
+    put("knobs", input.knobs)
+    put("now", input.now)
+    put("zone", input.zoneMinutes)
+    input.living?.let { put("living", it) }
+    put("tone", input.tone)
+    put("people", JsonObject(input.people.mapValues { JsonPrimitive(it.value) }).sortedByKey())
+    input.remembered?.let { put("memory", memory(it)) }
+}.toString()
+
+internal fun actInput(state: TileState, act: TileAct) = buildJsonObject {
+    put("act", act.name)
+    act.value?.let { put("value", it) }
+    put("who", act.who)
+    put("memory", memory(state))
+    put("now", act.now)
+    put("zone", act.zoneMinutes)
+}.toString()
+
+private fun memory(state: TileState) = buildJsonObject {
+    put("keys", state.keys.toJson().sortedByKey())
+    state.acted_at?.let { put("actedAt", it.toEpochMilli()) }
+}
+
+internal fun sceneOf(output: String): TileResult<Scene> {
+    if (output.length > MAX_OUTPUT_CHARS) return TileResult.Failed(TileProblem.OverBound(null))
+    val scene = wireScene(output) ?: return TileResult.Failed(TileProblem.Thrown("render returned no scene", null))
+    val broken = scene.brokenBound() ?: return TileResult.Ok(scene)
+    return TileResult.Failed(TileProblem.OverBound(broken))
+}
+
+internal fun tileTurn(output: String, now: Long, maxStateBytes: Int): TileResult<TileTurn> {
+    if (output.length > MAX_OUTPUT_CHARS) return TileResult.Failed(TileProblem.StateTooLarge)
+    val states = try {
+        val turn = Json.decodeFromString<Map<String, JsonObject>>(output)
+        listOf("before", "after").map { TileState(keys = turn.getValue(it).sortedByKey().toStruct(), acted_at = wireMillis(now)) }
+    } catch (e: SerializationException) {
+        return TileResult.Failed(TileProblem.Thrown(e.message.orEmpty(), null))
+    } catch (e: NoSuchElementException) {
+        return TileResult.Failed(TileProblem.Thrown(e.message.orEmpty(), null))
+    }
+    val (before, after) = states
+    if (TileState.ADAPTER.encodedSize(after) > maxStateBytes) return TileResult.Failed(TileProblem.StateTooLarge)
+    return TileResult.Ok(TileTurn(before, after))
+}
+
+private fun wireMillis(millis: Long) = Instant.fromEpochMilliseconds(millis).toWire()

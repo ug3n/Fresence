@@ -1,0 +1,4 @@
+note: a short pull down let go, then a down flick 30 ms later that catches the rooms settling back; the room above must arrive (pick 20261117T211118-3632845: it opened the room below); flicker is ignored: the flick carries the cards about 50 px a frame past the bottom edge, so a cell there shows the Figma tile, the card fill and the sticker notes in three frames (1201-1217 ms of the 2026-11-19 Pixel 6 Pro run, each run landing at -1)
+demo: Regular
+steps: drag:50%,35%,50%,47%,250 | then:30 | flick:50%,25%,50%,80%,120 | wait:1.5
+ignore: flicker

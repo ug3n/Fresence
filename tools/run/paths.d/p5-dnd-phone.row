@@ -1,0 +1,9 @@
+# Do not disturb switched on and off with the phone app left running: the badge on the desktop friend comes and goes.
+# The badge has no text and is under the pixel count of `changed`: judge the two shots.
+include pair P
+dnd P priority
+sleep 2
+shot L dnd
+dnd P off
+sleep 2
+shot L dnd-off

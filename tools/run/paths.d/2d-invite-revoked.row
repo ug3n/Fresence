@@ -1,0 +1,28 @@
+# A invites and revokes the invite, then a new install B opens the dead link and must be told so.
+include invite A
+key A Escape
+gone A "Copy link"
+tap A 1251 23
+sleep 1
+click A "Rooms"
+sleep 1
+click A "Friends" 1
+see A "Created by you"
+shot A invites
+# The crossed link of the only invite has no text.
+tap A 1224 438
+sleep 2
+see A "Revoke this link"
+# The first match is the dialog title.
+click A "Revoke" 2
+sleep 2
+shot A revoked
+gone A "Created by you"
+server RoomService/RevokeInvite
+fresh B $link
+see B "invited you" 60
+shot B offer
+click B "Join"
+see B "Invite expired" 60
+sleep 2
+shot B refused

@@ -1,0 +1,1274 @@
+{
+  "tracks": [
+    {
+      "name": "spotify playing",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:album": {
+          "type": "s",
+          "data": "Discovery"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "One More Time"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "position": {
+        "type": "x",
+        "data": 53177000
+      },
+      "media": {
+        "album": "Discovery",
+        "art_url": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2",
+        "artist": "Daft Punk",
+        "kind": "music",
+        "length_ms": 118329,
+        "player": "spotify",
+        "playing": true,
+        "position_ms": 53177,
+        "title": "One More Time",
+        "url": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+      }
+    },
+    {
+      "name": "spotify paused",
+      "player": "spotify",
+      "status": "Paused",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:album": {
+          "type": "s",
+          "data": "Discovery"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "One More Time"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "position": {
+        "type": "x",
+        "data": 53177000
+      },
+      "media": {
+        "album": "Discovery",
+        "art_url": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2",
+        "artist": "Daft Punk",
+        "kind": "music",
+        "length_ms": 118329,
+        "player": "spotify",
+        "playing": false,
+        "position_ms": 53177,
+        "title": "One More Time",
+        "url": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+      }
+    },
+    {
+      "name": "stopped player",
+      "player": "spotify",
+      "status": "Stopped",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:album": {
+          "type": "s",
+          "data": "Discovery"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "One More Time"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "media": null
+    },
+    {
+      "name": "spotify without an album is music",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "One More Time"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "media": {
+        "art_url": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2",
+        "artist": "Daft Punk",
+        "kind": "music",
+        "length_ms": 118329,
+        "player": "spotify",
+        "playing": true,
+        "title": "One More Time",
+        "url": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+      }
+    },
+    {
+      "name": "spotify instance suffix is music",
+      "player": "spotify.instance1234",
+      "status": "Playing",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "One More Time"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "media": {
+        "art_url": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2",
+        "artist": "Daft Punk",
+        "kind": "music",
+        "length_ms": 118329,
+        "player": "spotify.instance1234",
+        "playing": true,
+        "title": "One More Time",
+        "url": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+      }
+    },
+    {
+      "name": "an album makes music",
+      "player": "mpv",
+      "status": "Playing",
+      "metadata": {
+        "xesam:album": {
+          "type": "s",
+          "data": "Discovery"
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "Aerodynamic"
+        }
+      },
+      "media": {
+        "album": "Discovery",
+        "kind": "music",
+        "player": "mpv",
+        "playing": true,
+        "title": "Aerodynamic"
+      }
+    },
+    {
+      "name": "youtube in a browser is video",
+      "player": "plasma-browser-integration",
+      "status": "Playing",
+      "metadata": {
+        "kde:pid": {
+          "type": "i",
+          "data": 4152030
+        },
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "file:///tmp/plasma-browser-integration_artwork_zkugoN.png"
+        },
+        "mpris:length": {
+          "type": "x",
+          "data": 212000000
+        },
+        "mpris:trackid": {
+          "type": "o",
+          "data": "/org/kde/plasma/browser_integration/1337"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Channel"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "Clip"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://www.youtube.com/watch?v=9-2CSJC114k"
+        }
+      },
+      "position": {
+        "type": "x",
+        "data": 1500000
+      },
+      "media": {
+        "artist": "Channel",
+        "kind": "video",
+        "length_ms": 212000,
+        "player": "plasma-browser-integration",
+        "playing": true,
+        "position_ms": 1500,
+        "title": "Clip",
+        "url": "https://www.youtube.com/watch?v=9-2CSJC114k"
+      }
+    },
+    {
+      "name": "youtu.be is video",
+      "player": "firefox",
+      "status": "Playing",
+      "metadata": {
+        "xesam:title": {
+          "type": "s",
+          "data": "Clip"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://youtu.be/9-2CSJC114k"
+        }
+      },
+      "media": {
+        "kind": "video",
+        "player": "firefox",
+        "playing": true,
+        "title": "Clip",
+        "url": "https://youtu.be/9-2CSJC114k"
+      }
+    },
+    {
+      "name": "a local video file",
+      "player": "mpv",
+      "status": "Playing",
+      "metadata": {
+        "xesam:title": {
+          "type": "s",
+          "data": "movie.mp4"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "file:///home/x/movie.mp4"
+        }
+      },
+      "media": {
+        "kind": "video",
+        "player": "mpv",
+        "playing": true,
+        "title": "movie.mp4",
+        "url": "file:///home/x/movie.mp4"
+      }
+    },
+    {
+      "name": "a local video file with an uppercase extension",
+      "player": "mpv",
+      "status": "Playing",
+      "metadata": {
+        "xesam:title": {
+          "type": "s",
+          "data": "movie"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "file:///home/x/movie.MKV"
+        }
+      },
+      "media": {
+        "kind": "video",
+        "player": "mpv",
+        "playing": true,
+        "title": "movie",
+        "url": "file:///home/x/movie.MKV"
+      }
+    },
+    {
+      "name": "a local audio file has no kind",
+      "player": "mpv",
+      "status": "Playing",
+      "metadata": {
+        "xesam:title": {
+          "type": "s",
+          "data": "song"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "file:///home/x/song.mp3"
+        }
+      },
+      "media": {
+        "kind": "unknown",
+        "player": "mpv",
+        "playing": true,
+        "title": "song",
+        "url": "file:///home/x/song.mp3"
+      }
+    },
+    {
+      "name": "an http stream has no kind",
+      "player": "mpv",
+      "status": "Playing",
+      "metadata": {
+        "xesam:title": {
+          "type": "s",
+          "data": "stream"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://example.invalid/stream.mp3"
+        }
+      },
+      "media": {
+        "kind": "unknown",
+        "player": "mpv",
+        "playing": true,
+        "title": "stream",
+        "url": "https://example.invalid/stream.mp3"
+      }
+    },
+    {
+      "name": "a plain http cover is dropped",
+      "player": "mpv",
+      "status": "Playing",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "http://example.invalid/cover.jpg"
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "Song"
+        }
+      },
+      "media": {
+        "kind": "unknown",
+        "player": "mpv",
+        "playing": true,
+        "title": "Song"
+      }
+    },
+    {
+      "name": "artists are joined",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk",
+            "Pharrell Williams"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "Get Lucky"
+        }
+      },
+      "media": {
+        "artist": "Daft Punk, Pharrell Williams",
+        "kind": "music",
+        "player": "spotify",
+        "playing": true,
+        "title": "Get Lucky"
+      }
+    },
+    {
+      "name": "an artist sent as a plain string",
+      "player": "vlc",
+      "status": "Playing",
+      "metadata": {
+        "xesam:artist": {
+          "type": "s",
+          "data": "Artist"
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "Song"
+        }
+      },
+      "media": {
+        "artist": "Artist",
+        "kind": "unknown",
+        "player": "vlc",
+        "playing": true,
+        "title": "Song"
+      }
+    },
+    {
+      "name": "an empty artist list",
+      "player": "vlc",
+      "status": "Playing",
+      "metadata": {
+        "xesam:artist": {
+          "type": "as",
+          "data": []
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "Song"
+        }
+      },
+      "media": {
+        "kind": "unknown",
+        "player": "vlc",
+        "playing": true,
+        "title": "Song"
+      }
+    },
+    {
+      "name": "a signed length",
+      "player": "vlc",
+      "status": "Playing",
+      "metadata": {
+        "mpris:length": {
+          "type": "x",
+          "data": 90500000
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "Song"
+        }
+      },
+      "media": {
+        "kind": "unknown",
+        "length_ms": 90500,
+        "player": "vlc",
+        "playing": true,
+        "title": "Song"
+      }
+    },
+    {
+      "name": "a zero length",
+      "player": "vlc",
+      "status": "Playing",
+      "metadata": {
+        "mpris:length": {
+          "type": "x",
+          "data": 0
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "Song"
+        }
+      },
+      "media": {
+        "kind": "unknown",
+        "player": "vlc",
+        "playing": true,
+        "title": "Song"
+      }
+    },
+    {
+      "name": "a live stream in chromium has no length",
+      "player": "chromium.instance703186",
+      "status": "Playing",
+      "metadata": {
+        "mpris:length": {
+          "type": "x",
+          "data": 9223372036854775807
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "asmongold Live Stream - Watch Live on KICK"
+        }
+      },
+      "media": {
+        "kind": "unknown",
+        "player": "chromium.instance703186",
+        "playing": true,
+        "title": "asmongold Live Stream - Watch Live on KICK"
+      }
+    },
+    {
+      "name": "a negative position",
+      "player": "vlc",
+      "status": "Playing",
+      "metadata": {
+        "xesam:title": {
+          "type": "s",
+          "data": "Song"
+        }
+      },
+      "position": {
+        "type": "x",
+        "data": -1
+      },
+      "media": {
+        "kind": "unknown",
+        "player": "vlc",
+        "playing": true,
+        "title": "Song"
+      }
+    },
+    {
+      "name": "a track without a title",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:album": {
+          "type": "s",
+          "data": "Discovery"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "media": null
+    },
+    {
+      "name": "an empty title",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {
+        "xesam:title": {
+          "type": "s",
+          "data": ""
+        }
+      },
+      "media": null
+    },
+    {
+      "name": "no metadata",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {},
+      "media": null
+    },
+    {
+      "name": "a wrongly typed title",
+      "player": "mpv",
+      "status": "Playing",
+      "metadata": {
+        "xesam:title": {
+          "type": "i",
+          "data": 1
+        }
+      },
+      "media": null
+    },
+    {
+      "name": "hidden by the player",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:album": {
+          "type": "s",
+          "data": "Discovery"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "One More Time"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "hidden_by": "spotify",
+      "media": null
+    },
+    {
+      "name": "hidden by the title",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:album": {
+          "type": "s",
+          "data": "Discovery"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "One More Time"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "hidden_by": "One More Time",
+      "media": null
+    },
+    {
+      "name": "hidden by the artist",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:album": {
+          "type": "s",
+          "data": "Discovery"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "One More Time"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "hidden_by": "Daft Punk",
+      "media": null
+    },
+    {
+      "name": "hidden by the album",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:album": {
+          "type": "s",
+          "data": "Discovery"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "One More Time"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "hidden_by": "Discovery",
+      "media": null
+    },
+    {
+      "name": "hidden by the url",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:album": {
+          "type": "s",
+          "data": "Discovery"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "One More Time"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "hidden_by": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL",
+      "media": null
+    },
+    {
+      "name": "the cover is not a hidden field",
+      "player": "spotify",
+      "status": "Playing",
+      "metadata": {
+        "mpris:artUrl": {
+          "type": "s",
+          "data": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2"
+        },
+        "mpris:length": {
+          "type": "t",
+          "data": 118329000
+        },
+        "mpris:trackid": {
+          "type": "s",
+          "data": "/com/spotify/track/7mpYpJFDzCd0QjQkrjvfwL"
+        },
+        "xesam:album": {
+          "type": "s",
+          "data": "Discovery"
+        },
+        "xesam:artist": {
+          "type": "as",
+          "data": [
+            "Daft Punk"
+          ]
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "One More Time"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+        }
+      },
+      "hidden_by": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2",
+      "media": {
+        "album": "Discovery",
+        "art_url": "https://i.scdn.co/image/ab67616d0000b2737e4a3727c2742716408989c2",
+        "artist": "Daft Punk",
+        "kind": "music",
+        "length_ms": 118329,
+        "player": "spotify",
+        "playing": true,
+        "title": "One More Time",
+        "url": "https://open.spotify.com/track/7mpYpJFDzCd0QjQkrjvfwL"
+      }
+    },
+    {
+      "name": "a site video with its origin as album is not music",
+      "player": "plasma-browser-integration",
+      "status": "Playing",
+      "metadata": {
+        "kde:mediaSrc": {
+          "type": "s",
+          "data": "https://example.com/video/clip.webm"
+        },
+        "kde:pid": {
+          "type": "i",
+          "data": 10703
+        },
+        "mpris:length": {
+          "type": "x",
+          "data": 13766000
+        },
+        "mpris:trackid": {
+          "type": "o",
+          "data": "/org/kde/plasma/browser_integration/1337"
+        },
+        "xesam:album": {
+          "type": "s",
+          "data": "https://example.com"
+        },
+        "xesam:title": {
+          "type": "s",
+          "data": "Example"
+        },
+        "xesam:url": {
+          "type": "s",
+          "data": "https://example.com/"
+        }
+      },
+      "media": {
+        "kind": "unknown",
+        "length_ms": 13766,
+        "player": "plasma-browser-integration",
+        "playing": true,
+        "title": "Example",
+        "url": "https://example.com/"
+      }
+    }
+  ],
+  "selections": [
+    {
+      "name": "the only playing player",
+      "bus": [
+        {
+          "name": "org.freedesktop.Notifications"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.spotify",
+          "status": "Playing"
+        }
+      ],
+      "chosen": "org.mpris.MediaPlayer2.spotify"
+    },
+    {
+      "name": "a paused player alone is not shown",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.spotify",
+          "status": "Paused"
+        }
+      ]
+    },
+    {
+      "name": "a playing player beats a configured paused one",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.spotify",
+          "status": "Paused"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.vlc",
+          "status": "Playing"
+        }
+      ],
+      "players": [
+        "Spotify"
+      ],
+      "chosen": "org.mpris.MediaPlayer2.vlc"
+    },
+    {
+      "name": "a configured stopped player falls through to the playing one",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.spotify",
+          "status": "Stopped"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.vlc",
+          "status": "Playing"
+        }
+      ],
+      "players": [
+        "spotify"
+      ],
+      "chosen": "org.mpris.MediaPlayer2.vlc"
+    },
+    {
+      "name": "a configured player matches a bus name with an instance suffix",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.spotify.instance1234",
+          "status": "Playing"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.amarok",
+          "status": "Playing"
+        }
+      ],
+      "players": [
+        "spotify"
+      ],
+      "chosen": "org.mpris.MediaPlayer2.spotify.instance1234"
+    },
+    {
+      "name": "a configured player may carry the instance suffix itself",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.spotify.instance1234",
+          "status": "Playing"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.amarok",
+          "status": "Playing"
+        }
+      ],
+      "players": [
+        "spotify.instance1234"
+      ],
+      "chosen": "org.mpris.MediaPlayer2.spotify.instance1234"
+    },
+    {
+      "name": "a configured player does not match another instance suffix",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.spotify.instance1234",
+          "status": "Playing"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.amarok",
+          "status": "Playing"
+        }
+      ],
+      "players": [
+        "spotify.instance1"
+      ],
+      "chosen": "org.mpris.MediaPlayer2.amarok"
+    },
+    {
+      "name": "a configured player matches the instance form with underscores",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.firefox.instance_1_4152030",
+          "status": "Playing"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.amarok",
+          "status": "Playing"
+        }
+      ],
+      "players": [
+        "firefox"
+      ],
+      "chosen": "org.mpris.MediaPlayer2.firefox.instance_1_4152030"
+    },
+    {
+      "name": "a configured player is not a prefix match",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.spotifyd",
+          "status": "Playing"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.amarok",
+          "status": "Playing"
+        }
+      ],
+      "players": [
+        "spotify"
+      ],
+      "chosen": "org.mpris.MediaPlayer2.amarok"
+    },
+    {
+      "name": "a playing player beats the next instance of a configured one when the first is hidden",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.firefox.instance1",
+          "status": "Playing",
+          "hidden": true
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.firefox.instance2",
+          "status": "Paused"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.vlc",
+          "status": "Playing"
+        }
+      ],
+      "players": [
+        "firefox"
+      ],
+      "chosen": "org.mpris.MediaPlayer2.vlc"
+    },
+    {
+      "name": "a playing player beats a configured paused one after a hidden one",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.mpv",
+          "status": "Paused"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.spotify",
+          "status": "Playing",
+          "hidden": true
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.vlc",
+          "status": "Playing"
+        }
+      ],
+      "players": [
+        "spotify",
+        "mpv"
+      ],
+      "chosen": "org.mpris.MediaPlayer2.vlc"
+    },
+    {
+      "name": "a hidden playing player is skipped",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.firefox",
+          "status": "Playing",
+          "hidden": true
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.spotify",
+          "status": "Playing"
+        }
+      ],
+      "chosen": "org.mpris.MediaPlayer2.spotify"
+    },
+    {
+      "name": "nothing when every player is hidden",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.firefox",
+          "status": "Playing",
+          "hidden": true
+        }
+      ],
+      "players": [
+        "firefox"
+      ]
+    },
+    {
+      "name": "the kde connect phone mirror is not the computer's media",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.kdeconnect.mpris_45a0679518374358980e04ec73d3bf6d",
+          "status": "Playing"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.spotify",
+          "status": "Playing"
+        }
+      ],
+      "chosen": "org.mpris.MediaPlayer2.spotify"
+    },
+    {
+      "name": "the kde connect phone mirror alone shows nothing",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.kdeconnect.mpris_45a0679518374358980e04ec73d3bf6d",
+          "status": "Playing"
+        }
+      ]
+    },
+    {
+      "name": "plasma browser integration replaces the browser's own entries",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.plasma-browser-integration",
+          "status": "Playing"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.vivaldi.instance4152030",
+          "status": "Playing"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.chromium.instance77",
+          "status": "Paused"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.firefox.instance_1_4152030",
+          "status": "Playing"
+        }
+      ],
+      "browser_pid": 4152030,
+      "chosen": "org.mpris.MediaPlayer2.plasma-browser-integration"
+    },
+    {
+      "name": "a browser pid without plasma browser integration drops nothing",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.vivaldi.instance4152030",
+          "status": "Playing"
+        }
+      ],
+      "browser_pid": 4152030,
+      "chosen": "org.mpris.MediaPlayer2.vivaldi.instance4152030"
+    },
+    {
+      "name": "playerctld only mirrors another player",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.playerctld",
+          "status": "Playing"
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.spotify",
+          "status": "Playing"
+        }
+      ],
+      "chosen": "org.mpris.MediaPlayer2.spotify"
+    },
+    {
+      "name": "a muted browser video does not take over from music",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.plasma-browser-integration",
+          "status": "Playing",
+          "volume": 0
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.spotify",
+          "status": "Playing",
+          "volume": 1
+        }
+      ],
+      "chosen": "org.mpris.MediaPlayer2.spotify"
+    },
+    {
+      "name": "a muted browser video alone is not shown",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.plasma-browser-integration",
+          "status": "Playing",
+          "volume": 0
+        }
+      ]
+    },
+    {
+      "name": "a configured muted player is still shown",
+      "bus": [
+        {
+          "name": "org.mpris.MediaPlayer2.plasma-browser-integration",
+          "status": "Playing",
+          "volume": 0
+        },
+        {
+          "name": "org.mpris.MediaPlayer2.spotify",
+          "status": "Playing"
+        }
+      ],
+      "players": [
+        "plasma-browser-integration"
+      ],
+      "chosen": "org.mpris.MediaPlayer2.plasma-browser-integration"
+    }
+  ]
+}

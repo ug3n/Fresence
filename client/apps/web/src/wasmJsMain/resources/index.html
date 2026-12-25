@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fresence demo</title>
+<meta name="theme-color" content="#0f0e12">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../fresence.png">
+<style>
+@font-face { font-family: "Google Sans"; src: url("../fonts/google_sans.woff2") format("woff2"); font-display: swap; }
+html, body { margin: 0; height: 100%; background: #0f0e12; color: #e9e3ef; font: 16px "Google Sans", system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; }
+#app { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100dvh; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; z-index: 1; overflow: hidden; background: #0f0e12; transition: opacity .25s; }
+#loading.gone { opacity: 0; pointer-events: none; }
+#loading p { max-width: 22em; margin: 0 24px; text-align: center; line-height: 1.5; }
+#loading a { color: inherit; }
+#loading i { position: absolute; display: block; border-radius: 28px; background: #211e26; }
+#loading .card { background: #1a191f; opacity: .45; transition: opacity .4s cubic-bezier(.2, 0, 0, 1); }
+#loading .card.lit { opacity: 1; }
+#loading .face { background: #3d394c; }
+#loading .tile { border-radius: 18px; animation: breathe 1.8s ease-in-out infinite; }
+#loading .clip { background: #564d73; opacity: .45; }
+#loading .slow { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 10px 18px; border-radius: 24px; background: #3d394c; font-size: 14px; }
+#loading .icon { width: 80px; height: 80px; animation: breathe 1.8s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .55; } }
+#broken { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2; padding: 10px 18px; border-radius: 999px; background: #3b2a2a; color: #e9e3ef; font-size: 14px; white-space: nowrap; }
+#broken a { color: #ffb4ab; margin-left: 8px; }
+@media (prefers-reduced-motion: reduce) { #loading .tile, #loading .icon { animation: none; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="loading" role="status"></div>
+<script>
+(() => {
+  const SLOW_LOAD_MS = 6000;
+  const DEMO_AND_SKIKO_WASM = 2;
+  const wasmGcProbe = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 120, 0]);
+  const texts = {
+    en: { title: "Loading", slow: "Slow network: the demo is about 8 MB and loads once.", unsupported: "This browser can't run the demo. Open it in a recent Chrome, Firefox or Safari.", failed: "The demo failed to load. Reload the page.", landing: "About Fresence", broken: "Something broke in the demo.", reload: "Reload" },
+    ru: { title: "Загрузка", slow: "Сеть медленная: демо весит около 8 МБ, загрузка один раз.", unsupported: "Этот браузер не запускает демо. Откройте его в свежем Chrome, Firefox или Safari.", failed: "Демо не загрузилось. Обновите страницу.", landing: "О Fresence", broken: "В демо что-то сломалось.", reload: "Обновить" },
+  };
+  const russian = navigator.language.toLowerCase().startsWith("ru");
+  const text = russian ? texts.ru : texts.en;
+  // What main() in Main.kt and the loader's font gate fetch before the first frame. Requested once demo.js has run and started the wasm,
+  // so they share the wire with the wasm instead of holding demo.js back.
+  const strings = russian ? "values-ru/strings.commonMain.cvr" : "values/strings.commonMain.cvr";
+  const firstFrameResources = [
+    "uikit/font/google_sans.ttf", "uikit/font/google_sans_code.ttf", "uikit/font/google_sans_flex.ttf", "uikit/font/material_symbols_rounded.ttf",
+    ...["uikit", "card", "ui"].map((module) => `${module}/${strings}`),
+  ];
+  const firstFrameFiles = ["art.json", ...firstFrameResources.map((path) => `composeResources/app.fresence.${path.replace("/", ".resources/")}`)];
+  const preloadFirstFrame = () => {
+    for (const path of firstFrameFiles) {
+      document.head.append(Object.assign(document.createElement("link"), { rel: "preload", as: "fetch", crossOrigin: "anonymous", href: path }));
+    }
+  };
+  const loading = document.getElementById("loading");
+  loading.setAttribute("aria-label", text.title);
+  // The first home of the demo as the app lays it out, WebDemoFilesTest holds both against the sources: the sizes by their names there,
+  // the cards with the columns of their tiles.
+  const size = {
+    ComputerWidth: 720, TabletSide: 600, DesktopMinWidth: 840, LaneMinWidth: 300, DesktopLaneMinWidth: 380, DESKTOP_MAX_LANES: 6,
+    HeaderSlot: 48, ListGap: 12, CardPadding: 12, SectionGap: 16, TileGap: 8, NoteOverhang: 10,
+  };
+  const cards = [
+    { name: "Nika", tiles: [[0, 2], [2, 2]], notes: true, texts: [32, 37] },
+    { name: "Theo", tiles: [[0, 3], [3, 1]], notes: true, texts: [37, 37] },
+    { name: "Maya", tiles: [[0, 2], [2, 2]], pill: 174, texts: [36, 37] },
+    { name: "Jonas", tiles: [], texts: [45, 42] },
+    { name: "Ilya", tiles: [[0, 1], [1, 2], [3, 1]], pill: 127, texts: [25, 99] },
+    { name: "Nora", tiles: [[0, 2], [2, 1]], pill: 160, texts: [33, 37] },
+  ];
+  const SIDE = 16, CARDS_TOP = size.HeaderSlot + 8, FACE = 40, PILL = 28, CLIP = 44, CLIP_WIDTH = russian ? 168 : 159, CLIP_BOTTOM = 46;
+  const stages = 4;
+  let reached = 0;
+  const draw = () => {
+    const density = devicePixelRatio;
+    const px = (dp) => Math.round(dp * density);
+    const box = (name, x, y, width, height, inside = "") => {
+      const [left, top, w, h] = [x, y, width, height].map((v) => `${v / density}px`);
+      return `<i class="${name}" style="left:${left};top:${top};width:${w};height:${h}">${inside}</i>`;
+    };
+    const computer = innerWidth >= size.ComputerWidth && Math.min(screen.width, screen.height) >= size.TabletSide;
+    const desktop = computer && innerWidth >= size.DesktopMinWidth;
+    const window = Math.round(innerWidth * density), gap = px(size.ListGap), pad = px(size.CardPadding);
+    const room = window - 2 * px(SIDE);
+    const fit = Math.floor((room + gap) / (px(desktop ? size.DesktopLaneMinWidth : size.LaneMinWidth) + gap));
+    const lanes = Math.max(1, desktop ? Math.min(fit, size.DESKTOP_MAX_LANES) : fit);
+    const lane = Math.floor((room - gap * (lanes - 1)) / lanes);
+    const step = (lane - 2 * pad + size.TileGap * density) / 4;
+    const cell = step - size.TileGap * density;
+    const tilesTop = pad + px(FACE) + px(size.SectionGap);
+    const bottoms = Array(lanes).fill(px(CARDS_TOP));
+    const drawn = cards.map(({ tiles, notes, pill, texts: [name, status] }, i) => {
+      const at = bottoms.indexOf(Math.min(...bottoms));
+      const top = bottoms[at];
+      const pillTop = tilesTop + Math.round(cell) + pad;
+      const height = tiles.length ? pillTop + px(PILL) + pad : 2 * pad + px(FACE);
+      bottoms[at] += height + (notes ? px(size.NoteOverhang) : 0) + gap;
+      const textLeft = 2 * pad + px(FACE);
+      const inside = box("face", pad, pad, px(FACE), px(FACE)) + box("", textLeft, px(17), px(name), px(12)) + box("", textLeft, px(40), px(status), px(9))
+        + tiles.map(([col, cols]) => box("tile", pad + Math.round(step * col), tilesTop, Math.round(step * cols - size.TileGap * density), Math.round(cell))).join("")
+        + (pill ? box("", Math.round((lane - px(pill)) / 2), pillTop, px(pill), px(PILL)) : "");
+      return box(i < (reached * cards.length) / stages ? "card lit" : "card", px(SIDE) + at * (lane + gap), top, lane, height, inside);
+    });
+    const clip = px(computer ? CLIP : CLIP_WIDTH);
+    loading.innerHTML = box("", px(SIDE), px(18), px(48), px(12)) + box("", window - px(SIDE + 20), px(16), px(16), px(16)) + drawn.join("")
+      + box("clip", Math.round((window - clip) / 2), Math.round(innerHeight * density) - px(CLIP_BOTTOM + CLIP), clip, px(CLIP));
+  };
+  const opensPack = location.hash.startsWith("#pack=");
+  if (opensPack) {
+    loading.innerHTML = '<img class="icon" src="../fresence.png" alt="">';
+  } else {
+    draw();
+    addEventListener("resize", () => { if (loading.querySelector(".card")) draw(); });
+  }
+  const downloaded = (end) => performance.getEntriesByType("resource").filter((entry) => entry.name.endsWith(end)).length;
+  const wasmDownloaded = () => downloaded(".wasm") >= DEMO_AND_SKIKO_WASM;
+  const advance = () => {
+    reached = Math.min(downloaded("/demo.js"), 1) + Math.min(downloaded(".wasm"), DEMO_AND_SKIKO_WASM) + (downloaded(".cvr") && downloaded(".ttf") ? 1 : 0);
+    loading.querySelectorAll(".card").forEach((card, i, all) => {
+      card.style.transitionDelay = `${i * 60}ms`;
+      card.classList.toggle("lit", i < (reached * all.length) / stages);
+    });
+  };
+  new PerformanceObserver(advance).observe({ type: "resource", buffered: true });
+  setTimeout(() => {
+    if (wasmDownloaded() || loading.querySelector(".failed")) return;
+    loading.append(Object.assign(document.createElement("p"), { className: "slow", textContent: text.slow }));
+  }, SLOW_LOAD_MS);
+  const show = (message) => {
+    if (loading.classList.contains("gone")) return;
+    loading.innerHTML = `<p class="failed">${message}<br><a href="../">${text.landing}</a></p>`;
+  };
+  if (typeof WebAssembly !== "object" || !WebAssembly.validate(wasmGcProbe)) return show(text.unsupported);
+  const broken = () => {
+    if (document.getElementById("broken")) return;
+    const bar = document.createElement("div");
+    bar.id = "broken";
+    bar.innerHTML = `${text.broken}<a href="">${text.reload}</a>`;
+    document.body.append(bar);
+  };
+  const failed = (event) => {
+    if (!loading.classList.contains("gone")) return show(text.failed);
+    // ResizeObserver loop notices and cross-origin script errors arrive as error events without an error object.
+    if (event.type === "error" && !event.error) return;
+    broken();
+  };
+  addEventListener("error", failed);
+  addEventListener("unhandledrejection", failed);
+  const demo = document.createElement("script");
+  demo.src = "demo.js";
+  demo.onerror = failed;
+  demo.onload = preloadFirstFrame;
+  document.body.append(demo);
+})();
+</script>
+</body>
+</html>

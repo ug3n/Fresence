@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:openmls_libcrux_crypto",
+  "artifactVersion": "0.4.0",
+  "name": "openmls_libcrux_crypto",
+  "description": "A crypto backend for OpenMLS based on libcrux implementing openmls_traits.",
+  "website": "https://github.com/openmls/openmls/tree/main/openmls_libcrux_crypto",
+  "developers": [
+    {
+      "name": "OpenMLS Authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/openmls/openmls/tree/main/openmls_libcrux_crypto"
+  }
+}

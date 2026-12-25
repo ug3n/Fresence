@@ -1,0 +1,116 @@
+package app.fresence.model
+
+import fresence.content.v1.Pack
+import fresence.content.v1.Sticker
+import fresence.local.v1.Config
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import okio.ByteString
+import kotlin.time.Duration
+
+interface ModelSource {
+    val model: StateFlow<AppModel>
+}
+
+interface AccountEditing : ModelSource {
+    suspend fun createAccount(name: String)
+    suspend fun deleteAccount()
+
+    // Moves a device with an untouched account, or none, to the server at address; AppModel.serverMoved then asks the
+    // host to start over. Cancelling stops it only until AppModel.serverLeaving. Changes nothing when it throws: Offline
+    // when no server answers there, Failed(server_address | server_insecure) for the address,
+    // NotAllowed(account_in_use) for a used account.
+    suspend fun useServer(address: String)
+
+    // Kept on this device by notice id; an id that is not the current notice changes nothing.
+    suspend fun markNoticeRead(id: NoticeId)
+
+    // Status, incognito, cards, packs, names, settings, hide rules and feedback ids. editConfig returns once the config
+    // is on disk.
+    suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent)
+    suspend fun editConfig(edit: (Config) -> Config)
+}
+
+interface PendingWrites : ModelSource {
+    // A failed row is sent again. Cancelling an account edit shows the stored version again; a post or a join cancelled
+    // never reaches the server. Delete, lifetime and sticker rows cannot be cancelled and throw NotAllowed.
+    suspend fun retryPending(write: PendingWrite)
+    suspend fun cancelPending(write: PendingWrite)
+}
+
+interface DeviceLinking : ModelSource {
+    // Collecting is the pairing of this device: it emits the code to show and then waits for the other device. A cancelled
+    // collection withdraws the code unless the other device had already confirmed it.
+    fun newDeviceCode(): Flow<String>
+    suspend fun addDevice(code: String)
+    suspend fun revokeDevice(device: DeviceId)
+
+    // For another own device that stopped getting account changes: gives it the account group anew. Throws Failed for this
+    // device and for one the account does not have.
+    suspend fun reconnectDevice(device: DeviceId)
+}
+
+// Provider keys: the state never carries key text. Adding asks the provider once and throws when it rejects the key.
+interface IntegrationKeyring : ModelSource {
+    val integrations: StateFlow<IntegrationsState>
+    suspend fun addIntegrationKey(provider: String, key: String)
+    suspend fun removeIntegrationKey(provider: String)
+}
+
+interface RoomAdmin : ModelSource {
+    suspend fun createRoom(name: String): RoomId
+    suspend fun invite(room: RoomId, maxUses: Int, ttl: Duration): String
+    suspend fun revokeInvite(room: RoomId, invite: InviteSeq)
+    fun previewInvite(link: String): InvitePreviewView
+    suspend fun join(link: String): JoinResult
+    suspend fun cancelJoin(link: String)
+    suspend fun leave(room: RoomId)
+    suspend fun kick(room: RoomId, account: AccountId)
+    suspend fun setRoomName(room: RoomId, name: String)
+    suspend fun dismissRemoval(room: RoomId)
+    suspend fun dismissRefusal(room: RoomId)
+}
+
+interface StickerBoard : ModelSource {
+    // Takes the paper and items from the editor and returns the sticker with the id and time this device stamped.
+    suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker
+    suspend fun peel(room: RoomId, id: StickerId)
+    suspend fun tear(room: RoomId, owner: AccountId, id: StickerId)
+}
+
+interface AvatarEditing : ModelSource {
+    suspend fun setAvatar(room: RoomId?, image: ByteString)
+    suspend fun avatarPreview(path: String): ByteArray
+    suspend fun avatar(path: String, crop: CropRect): ByteArray
+}
+
+interface MediaPosting : ModelSource {
+    suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId
+    suspend fun retryUpload(id: UploadId)
+    suspend fun cancelUpload(id: UploadId)
+    suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>)
+    suspend fun deleteMedia(media: MediaId)
+    suspend fun notifyMedia(media: MediaId)
+    suspend fun openMedia(item: MediaRef): MediaBytes
+    fun mediaOnScreen(ids: Set<MediaId>)
+}
+
+interface CardTiles : ModelSource {
+    // Friends' live tiles on these cards refresh while the app is in the foreground.
+    fun cardsOnScreen(cards: Set<CardKey>)
+
+    // Flight form lookups in the bundled tables: the ICAO callsign of an IATA flight number, null for an unknown airline.
+    fun flightCallsign(number: String): String?
+    fun knownAirport(code: String): Boolean
+
+    suspend fun openPack(code: String): Pack
+}
+
+interface FeedbackReader : ModelSource {
+    suspend fun feedback(): List<FeedbackReport>
+}
+
+interface AppUpdates : ModelSource {
+    // Null on Play builds and in the demo.
+    val updater: Updater?
+}

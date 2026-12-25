@@ -1,0 +1,2882 @@
+#!/usr/bin/env bash
+# ./gradlew of this checkout behind a machine-wide queue: parallel sessions and worktrees
+# share RAM, and more than a couple of concurrent builds push the box into swap.
+# Waiting runs take freed slots in arrival order, except that a heavy one (assemble except a fastDev APK, lint, a full test set, Roborazzi or render)
+# lets short runs (a --tests filter, a compile) that came up to 2 minutes after it go first; a recordRoborazzi run with --tests does not yield.
+# A heavy run has a kind (heavy_kind: testset, snapshot, assemble, lint) and builds here when a slot is free and the available memory covers
+# the measured peak of its kind plus a margin; heavy admissions are HEAVY_RAMP_SECONDS apart, and only one testset builds here at a time:
+# another one waits for it without a slot and without holding up the waiters behind it, short runs pass it. A part of :screens:jvmTest
+# (:screens:jvmTestCard, Editor, Room, Guards, Rest; heavy_kind testpart) holds the same lock shared: parts build side by side while memory
+# allows and wait for a whole set, a whole set (including :screens:jvmTestParts, every part in one run) waits for them.
+# A short offloadable run builds here when a slot is free, 4 GB are available and no waiter is ahead (26 s here against 42 s on the
+# laptop for one test class), and goes to an offload host over ssh at once otherwise; a heavy one goes first while it would not start
+# here (memory under its need plus OFFLOAD_FIRST_EXTRA_GB, or a test set already building), and otherwise after waiting 60 s for a slot,
+# if the host is up. A run of a lane checkout (.claude/worktrees, unsynced/wt except train* and verify-pool-*)
+# goes to a free host before this box and builds here only when no host is free, it cannot leave or hush is on; a short one of a lane
+# builds here like any short run while the 1-minute load is at most 1 per core (SHORT_LOCAL_MAX_LOAD_PER_CORE) and the checkout has
+# compiled every module it names (a fresh tree pays a full Kotlin compile here, 60-80 s for :screens, against 11 s in a warm host pool).
+# The same arguments on the same tree (HEAD plus every uncommitted and untracked file) within 24 hours answer from the stored
+# result and log, failures too, for check-like tasks only (test, lint, compile, ktlintCheck, verify); --no-reuse builds anyway.
+# A whole :core:test or :desktopApp:test, also inside tools/test/verify, is left out when a green run of the same task had the same input key
+# within 24 hours, on any tree or checkout (verify_stamps.py task-store); the run prints "tools/build/gradle: from store: <task>, ...".
+# A build starts only while the machine has its kind's peak plus 1 GB free (short kind: 4 GB until measured), and runs in a user scope capped at 10 GB RAM and 2 GB swap (12 GB RAM without swap): when
+# the box runs out, the kernel kills that build instead of systemd-oomd killing the whole login session (and Hyprland with it).
+# A daemon stays in the scope of the client that started it, so the cap is per daemon with its Kotlin daemon and test forks, and a later client
+# in another scope reuses it: tools/build/gradle_peak.py therefore records the peak of the cgroup that holds the run's daemon.
+# Usage: tools/build/gradle [--no-reuse] <gradle args>   (the slots are as many as the available memory covers by the measured peaks of the
+# kinds in build-runs.tsv plus a margin, minus what builds that just started have not used yet, at most one per 4 cores and 4;
+# FRESENCE_GRADLE_SLOTS is the cap when set, 2 while the short kind has no measured peak; FRESENCE_GRADLE_URGENT=1 goes ahead of every
+# waiter and may take one slot above the cap nobody else uses; a run filtered with --tests outside tools/test/verify may take that slot too, in
+# its turn. Save checks take only spare capacity, never queue and leave the last regular slot free. Local builds sharing a checkout
+# take turns before occupying a slot because Gradle workers replace each other's test results. Other trees and remote runs can start
+# under the same memory floor; FRESENCE_GRADLE_LOOP=1 (builds of the master loop, train.py master) takes one slot less, never
+# the top one, and its waiting tickets hold up no other run, so a landing tier run always finds a slot the loop leaves; its snapshot runs
+# and every recordRoborazzi run go to the first host of offload-snapshot-hosts (FRESENCE_OFFLOAD_RECORD_HOST=<host> pins one record run to that host instead), which renders the goldens and sends the images back; FRESENCE_GRADLE_MAX_WAIT, default 3600 s, fails a run still without a slot;
+# FRESENCE_GRADLE_RUN_SECONDS, counted from the slot, stops the build past it with exit 124 (tools/test/verify sets it, default 10800 so a wrapper that outlived a suspend frees its slot and host; 2700 in total for an impact recording, across its yields (queue waits not counted), which runs at nice 19 and a tenth of the CPU weight and took 10801 s under load where a quiet box needs 770 s: one cut at its limit stamps $LOCKS/record-cut and the next recording exits 3 for 2 hours);
+# FRESENCE_GRADLE_MEMORY_MAX, default 10G; FRESENCE_BUILD_CACHE_DEBUG=1 adds -Dorg.gradle.caching.debug=true to the build (cache key lines in the log, offloaded runs too);
+# FRESENCE_OFFLOAD_HOST, default `git config fresence.offloadHost`, empty keeps renders here; FRESENCE_OFFLOAD_OFF=1 keeps every run here, joined
+# hosts included, also from a tools/test/verify pool; hosts joined through the board are tried before the primary one for a heavy run, after it for a short one)
+# TMPDIR and java.io.tmpdir (daemon, Kotlin daemon, test forks) point at /var/tmp/fg for every checkout: /tmp is RAM here.
+# --tests patterns and the test filters (-PskipTests, -PtestShard, ...) reach Gradle as -Dfresence.* properties read when a Test task runs
+# (tools/test/skip-tests.init.gradle, added to every run), so the configuration cache keeps one entry per task whatever the filter.
+# A :desktopRender:renderExplore run that fails only on explore/ files not named by --tests runs again without them.
+# The output is kept in unsynced/check/runs of the main checkout and ends with a summary line, a failure digest above it
+# Each run appends a line to unsynced/board/build-runs.tsv of the main checkout:
+# end epoch, command, run id, parent, slot/memory/build-dir wait, run seconds, host, heavy, exit status, checkout, arguments, peak MiB or -, slept seconds, the cause of an infrastructure retry or -, the reason with most waited seconds (wait_reason: WAIT_REASONS), the holders of the locks it waited on as testset_lock (lock=own_tree or box_testset, tree=, since=, cmd=, joined by ";"; "-" when none), what the gate waited on in that reason (mem, load, mem+load, lane, need; "-" for the others) and the CPU seconds of the daemon cgroup over the run ("-" offloaded or unknown) and the tree hash of the checkout at the start (HEAD plus every uncommitted and untracked file, "-" when git could not tell).
+# Exit 75 means the machine slept during the run: no verdict, rerun. Run seconds exclude sleep.
+# Exit 67 means a lane checkout (not a tools/test/verify or loop run) already has a tools/build/gradle running or queued: the second run is not queued, wait for the first one.
+# The init script reaches Gradle as one fixed copy in /var/tmp/fresence-gradle-harness and the Kotlin incremental flag lives in client/gradle.properties, so the configuration cache key does not move between runs.
+# A slot holds an idle inhibitor; an explicit suspend is still allowed.
+# The local gate: with MemAvailable under 6 GB (FRESENCE_GATE_MIN_MEM_GB) or a 1-minute load over 2.5 per core
+# (FRESENCE_GATE_MAX_LOAD_PER_CORE) no run starts here, whatever slots are free: it goes to an offload host, or waits in the queue
+# (re-checked every second) when no host is free or the run cannot leave; the first refusal prints gate_local_refused. FRESENCE_GATE_OFF=1
+# skips the gate; it never applies on an offload host itself. The same gate caps the builds of lanes here at 2 (FRESENCE_GATE_MAX_LANE_BUILDS):
+# with that many lane builds holding a slot, the next lane run goes to a free host or waits in the queue and prints gate_local_refused
+# lane_builds=.. max=..; the master loop (FRESENCE_GRADLE_LOOP) and urgent runs (FRESENCE_GRADLE_URGENT, the landing queue's sets) are
+# neither counted nor capped by it. A slot holder marks its slot file "lane" or "other" for the count.
+# A background run (the master loop, an impact recording, a train* or verify-pool-* checkout without FRESENCE_GRADLE_URGENT, so not a
+# landing's presubmit) takes no slot here or on a host while a lane or urgent ticket waits, until its ticket is BACKGROUND_YIELD_SECONDS
+# (1800) old; lanes pass its ticket until then. FRESENCE_BACKGROUND_YIELD=0 turns this off.
+# An impact recording also starts only when no test set, lint or assemble has run or waited here for RECORD_QUIET_SECONDS (600), and stops
+# for a run that waits. BACKGROUND_YIELD_SECONDS after it first asked it takes its turn on a busy box, nothing passes it and nothing stops it.
+# tools/build/gradle --stop stops the Gradle daemons last used from this checkout (a lane runs it before it hands back).
+# tools/build/gradle --hush on|off|status keeps builds off this box (the board's Offload room has the switch): a run goes to an offload host
+# or waits, an offloadable build already running here is cancelled and goes to a host, and Gradle daemons of the fresence-gradle
+# scopes stop once no local slot is held. A run that cannot leave (not offloadable, sandboxed, no host) waits until hush is off.
+set -euo pipefail
+
+ROOT="${FRESENCE_GRADLE_TREE:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}"
+HARNESS="${FRESENCE_GRADLE_HARNESS:-$ROOT}"
+# A lane worktree runs the main checkout's script, not the copy of its base commit: fixes of this file reach a lane that
+# branched before them. The landing queue's checkouts keep the script of the commit they check.
+# The copy is content-addressed because bash reads a script while running it.
+if [[ "$HARNESS" == */.claude/worktrees/* ||
+  ("$HARNESS" == */unsynced/wt/* && "$HARNESS" != */unsynced/wt/train* && "$HARNESS" != */unsynced/wt/verify-pool-*) ]]; then
+  main="$(git -C "$HARNESS" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && main="${main%/.git}"
+  script="$main/tools/build/gradle"
+  [[ -r "$script" ]] || script="$main/dev/gradle"
+  if [[ -r "$script" ]] && ! cmp -s "$0" "$script"; then
+    mkdir -p /var/tmp/fresence-gradle-harness
+    copy="/var/tmp/fresence-gradle-harness/$(sha1sum <"$script" | cut -c1-12)"
+    [[ -x "$copy" ]] || { cp "$script" "$copy.new" && chmod +x "$copy.new" && mv "$copy.new" "$copy"; }
+    FRESENCE_GRADLE_TREE="$ROOT" FRESENCE_GRADLE_HARNESS="$main" exec "$copy" "$@"
+  fi
+fi
+here="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+if [[ -n "$here" && "$here" != "$ROOT" ]]; then
+  echo "tools/build/gradle: this script builds $ROOT, but you are in $here; run $here/tools/build/gradle" >&2
+  exit 2
+fi
+# This script also builds trees of the other layout: the Gradle root is client/ where the tree has it, app/ where it does not.
+APP=app UI=:ui DESKTOP_DIR=app/desktopApp EXPLORE_MODULE=desktopRender
+[[ ! -f "$ROOT/client/gradlew" ]] || APP=client UI=:screens DESKTOP_DIR=client/apps/desktop EXPLORE_MODULE=ui/render
+# The $HARNESS tools that read source paths or module names know one layout only.
+HARNESS_APP=app
+[[ ! -f "$HARNESS/client/gradlew" ]] || HARNESS_APP=client
+reuse=true
+gradle_args=()
+# Gradle 9 keys the configuration cache on every -P value; these test filters are read at execution time as -Dfresence.<name>.
+for arg in "$@"; do
+  case "$arg" in
+    -PskipTests=@* | -Dfresence.skipTests=@* | -Dfresence.tests=@*) arg="${arg%%=*}=$(<"${arg#*=@}")" ;;
+  esac
+  case "$arg" in
+    --no-reuse) reuse=false ;;
+    -PslowTests=* | -PslowTestsKeep=* | -PtestShard=* | -PnightlyTests=* | -PchaosSeeds=* | -PtestCaseTimeoutSeconds=* | -PskipTests=*) gradle_args+=("-Dfresence.${arg#-P}") ;;
+    *) gradle_args+=("$arg") ;;
+  esac
+done
+set -- ${gradle_args[@]+"${gradle_args[@]}"}
+SLOTS="${FRESENCE_GRADLE_SLOTS:-}"
+URGENT="${FRESENCE_GRADLE_URGENT:-}"
+LOOP="${FRESENCE_GRADLE_LOOP:-}"
+[[ -z "$LOOP" ]] || URGENT=""
+RECORDING=""
+for arg in "$@"; do [[ "$arg" != -PimpactLog=* ]] || RECORDING=1; done
+[[ -z "$RECORDING" ]] || URGENT=""
+filtered_outside_verify() {
+  [[ -z "${FRESENCE_BUILD_PARENT:-}" ]] || return 1
+  local arg
+  for arg in "$@"; do [[ "$arg" == --tests || "$arg" == --tests=* ]] && return 0; done
+  return 1
+}
+own_slots() {
+  local base="${SLOTS:-$(derived_slot_cap)}"
+  if [[ -n "${FRESENCE_SAVE_JOB:-}" ]]; then echo "$base"
+  elif [[ -n "$LOOP${RECORDING:-}" ]]; then echo $((base - 1))
+  elif [[ -n "$URGENT" ]] || filtered_outside_verify "$@"; then echo $((base + 1))
+  else echo "$base"; fi
+}
+# Headless agents can lack the login environment. They must see the desktop's slots, tickets and hush switch.
+if [[ -z "${XDG_RUNTIME_DIR:-}" && -d /run/user/$UID && -O /run/user/$UID ]]; then export XDG_RUNTIME_DIR="/run/user/$UID"; fi
+LOCKS="${XDG_RUNTIME_DIR:-/tmp}/fresence-gradle"
+PEER_LOCKS=("/run/user/$UID/fresence-gradle" "/tmp/fresence-gradle")
+BUILD_LOCK="$LOCKS/build-$(printf %s "$ROOT" | sha1sum | cut -c1-16)"
+HUSH="$LOCKS/hush"
+HUSH_POLL_SECONDS=2
+HUSH_REAP_SECONDS=10
+HEAVY_YIELD_SECONDS=120
+RECORD_YIELD_AFTER_SECONDS=3
+RECORD_MAX_YIELDS=3
+RECORD_RUN_SECONDS=2700
+RECORD_COOLDOWN_SECONDS=7200
+RECORD_QUIET_SECONDS=600
+RECORD_WEIGHT=10
+# The kind peaks below are the fallback of a kind build-runs.tsv has too few runs of (peak_table): the 75th percentile of the
+# peak MiB column of the last PEAK_HISTORY_ROWS runs of this box, one entry per kind, replaces each of them. A heavy flag 0 row is kind short.
+SHORT_PEAK_GB=3
+PEAK_HISTORY_ROWS=4000
+PEAK_MIN_SAMPLES=5
+PEAK_TABLE_TTL_SECONDS=600
+# Slots are as many as free memory covers (acquire_with_memory), at most one per SLOT_CORES_PER_BUILD cores and SLOT_CAP_MAX;
+# FRESENCE_GRADLE_SLOTS is the cap when set, SLOT_CAP_FALLBACK stands while the short kind has no measured peak.
+SLOT_CORES_PER_BUILD=4
+SLOT_CAP_MAX=4
+SLOT_CAP_FALLBACK=2
+# A daemon whose build is not running is stopped before a run waits for memory, unless it was used this recently:
+# a client may be connecting to it.
+IDLE_DAEMON_MIN_SECONDS=60
+# Peak of a heavy run's daemon cgroup by kind, rounded up (memory.peak, build-runs.tsv, 2026-11-21): a scoped main batch 6.5 GB,
+# :screens:jvmTest 5.5, :core:test 1.7; the full main batch, which also holds assemble and lint in one daemon, is not measured yet.
+TESTSET_PEAK_GB=7
+# One part of :screens:jvmTest (:screens:jvmTestCard and the like) runs the same 3 forks over fewer classes; not measured yet, history_peaks replaces it.
+TESTPART_PEAK_GB=5
+# verifyRoborazziJvm 5.2 GB, also with --tests Sticker
+SNAPSHOT_PEAK_GB=6
+# :androidApp:assembleDev 5.4 GB
+ASSEMBLE_PEAK_GB=6
+# :card:lintAndroidMain 2.8 GB, :screens:lintAndroidMain 3.5
+LINT_PEAK_GB=4
+HEAVY_MARGIN_GB=1
+HEAVY_RAMP_SECONDS=90
+# Under MAX_QUEUE_WAIT_SECONDS, so a run that stopped yielding still has time to get a slot.
+BACKGROUND_YIELD_SECONDS=1800
+OFFLOAD_FIRST_EXTRA_GB=1
+WARM_SET_GB=6
+WARM_RESERVE_GB=6
+LOW_MEMORY_HOST_GB=12
+LOW_MEMORY_DAEMON_IDLE_MS=1200000
+MEMORY_MAX="${FRESENCE_GRADLE_MEMORY_MAX:-10G}"
+MEMORY_SWAP_MAX=2G
+MEMINFO="${FRESENCE_MEMINFO:-/proc/meminfo}"
+LOADAVG="${FRESENCE_LOADAVG:-/proc/loadavg}"
+GATE_MIN_MEM_GB="${FRESENCE_GATE_MIN_MEM_GB:-6}"
+GATE_MAX_LOAD_PER_CORE="${FRESENCE_GATE_MAX_LOAD_PER_CORE:-2.5}"
+GATE_MAX_LANE_BUILDS="${FRESENCE_GATE_MAX_LANE_BUILDS:-2}"
+SHORT_LOCAL_MAX_LOAD_PER_CORE=1
+# This machine's own names stay out of the tree, in the git config every worktree shares: fresence.offloadHost is the primary
+# ssh host (none without it), fresence.buildCache the URL of the shared build cache node.
+DEFAULT_OFFLOAD_HOST="$(git -C "$ROOT" config --get fresence.offloadHost 2>/dev/null || true)"
+BUILD_CACHE_URL="$(git -C "$ROOT" config --get fresence.buildCache 2>/dev/null || true)"
+[[ -z "$BUILD_CACHE_URL" ]] || export FRESENCE_BUILD_CACHE_DEFAULT="$BUILD_CACHE_URL"
+PRIMARY_OFFLOAD_HOST="${FRESENCE_OFFLOAD_HOST-$DEFAULT_OFFLOAD_HOST}"
+OFFLOAD_OFF_NOTE_SECONDS=60
+OFFLOAD_NO_PLACE_NOTE_SECONDS=15
+offload_off_why=""
+[[ -n "$DEFAULT_OFFLOAD_HOST" || -n "${FRESENCE_OFFLOAD_HOST+set}" ]] || offload_off_why="git config fresence.offloadHost is not set"
+[[ -z "${FRESENCE_OFFLOAD_OFF:-}" ]] || offload_off_why="FRESENCE_OFFLOAD_OFF is set"
+# Inside a user namespace (an agent sandbox) root's files show as nobody's, ssh refuses its system config with "Bad owner
+# or permissions", and a probe or push from here would mark a healthy host down or lost for everyone.
+[[ "$(stat -c %u /)" == 0 ]] || { FRESENCE_OFFLOAD_OFF=1 offload_off_why="this shell runs in a sandbox, which blocks ssh"; }
+[[ -e "$ROOT/.git" ]] || { FRESENCE_OFFLOAD_OFF=1 offload_off_why="this tree is not a git checkout"; }
+[[ -z "${FRESENCE_OFFLOAD_OFF:-}" ]] || PRIMARY_OFFLOAD_HOST=""
+OFFLOAD_HOST="$PRIMARY_OFFLOAD_HOST"
+# A full set takes 480 s on the laptop against 190 s here, so a heavy run goes there only after a wait, and one at a time.
+HEAVY_OFFLOAD_AFTER_SECONDS=60
+# FRESENCE_OFFLOAD_ONLY=1 never builds here: tools/test/verify sets it for a batch beside another one in the same build dir.
+# Without a host slot this long, or with no host to send it to, the run ends with OFFLOAD_NO_HOST and its caller builds it later.
+OFFLOAD_ONLY_WAIT_SECONDS=120
+OFFLOAD_NO_HOST=69
+OWN_TREE_BUSY=67
+# Two heavy runs peak at about 2 x 8.5 GB (a daemon and 3 test forks each).
+OFFLOAD_TWO_HEAVY_MIN_GB=17
+# A host that answers ssh but lost a run (silent, its client lost the daemon, ssh dropped) is skipped this long, twice as long
+# after each further loss up to the cap, until a run there passes again.
+OFFLOAD_FAILED_RETRY_SECONDS=1800
+OFFLOAD_FAILED_RETRY_MAX_SECONDS=21600
+# Before its first task line a run prints configuration and resolution lines; silent this long there, it is stuck.
+# After it a task may be quiet longer (a test set prints at its end, bounded by its own 20 min timeout), so past
+# OFFLOAD_STALL_SECONDS the host gets an ssh probe and the run is stopped when the host does not answer or runs no gradle process. A run whose
+# last line is the host's own slot wait is probed the same way from the start limit on: the host is busy, not lost.
+OFFLOAD_START_STALL_SECONDS=300
+OFFLOAD_DOWN_RETRY_SECONDS=600
+# A host whose only symptom is a timeout in the banner exchange is awake and stalls under load or a clamp; it is tried again soon.
+OFFLOAD_DOWN_BANNER_SECONDS=45
+OFFLOAD_UP_TRUST_SECONDS=30
+# ssh through the proxy times out in the banner exchange when the box is busy; a second, longer probe tells that from a dead host.
+OFFLOAD_PROBE_RETRY_SECONDS=2
+# An opportunistic host (host_opportunistic in tools/build/offload.sh) is a PC its user switches off: down is its normal state.
+# A run reads its state from the marks and never waits for an answer; the answer comes from a background probe at most this often.
+OFFLOAD_OPPORTUNISTIC_PROBE_GAP_SECONDS=20
+OFFLOAD_OPPORTUNISTIC_PROBE_SECONDS=5
+# A run placed there and silent this long is probed; a host that does not answer is gone and the run goes on elsewhere.
+OFFLOAD_OPPORTUNISTIC_SILENCE_SECONDS=30
+# A full set prints a task line every few minutes; a run silent this long is on a hung host and builds here instead.
+OFFLOAD_STALL_SECONDS=900
+# The retry of a run that died on a host goes to another host; after this long in the queue the same host is allowed again.
+INFRA_AVOID_SECONDS=60
+# A run that never got a slot is stuck behind a dead holder; it fails instead of queueing for hours.
+MAX_QUEUE_WAIT_SECONDS="${FRESENCE_GRADLE_MAX_WAIT:-3600}"
+default_run_seconds() {
+  if [[ -n "${RECORDING:-}" ]]; then echo "$RECORD_RUN_SECONDS"; else echo 10800; fi
+}
+RUN_SECONDS="${FRESENCE_GRADLE_RUN_SECONDS:-$(default_run_seconds)}"
+[[ -z "$RUN_SECONDS" || "$RUN_SECONDS" =~ ^[0-9]+$ ]] || { echo "tools/build/gradle: FRESENCE_GRADLE_RUN_SECONDS is not a number of seconds" >&2; exit 2; }
+RUN_LIMIT_STATUS=124
+run_limit_pid=""
+idle_pid="" slept_seconds=0
+
+run_clock() {
+  python3 -I "$HARNESS/tools/build/gradle_peak.py" --clock
+}
+
+read -r active_started sleep_started < <(run_clock)
+
+idle_start() {
+  [[ -z "$idle_pid" ]] || return 0
+  command -v systemd-inhibit >/dev/null || return 0
+  systemd-inhibit --what=idle --mode=block --no-ask-password --who=tools/build/gradle --why="build holds a slot" tail --pid=$$ -f /dev/null 5>&- 6>&- 7>&- 8>&- 9>&- &
+  idle_pid=$!
+}
+
+# shellcheck disable=SC2329
+idle_stop() {
+  [[ -n "${idle_pid:-}" ]] || return 0
+  kill_tree "$idle_pid" 2>/dev/null || true
+  wait "$idle_pid" 2>/dev/null || true
+  idle_pid=""
+}
+mkdir -p "$LOCKS"
+# shellcheck source=tools/build/offload.sh
+. "$HARNESS/tools/build/offload.sh"
+[[ "$(stat -c %u /)" == 0 ]] || offload_log offload_off_sandboxed
+# Hosts whose unfiltered verifyRoborazziJvm passed against this box's baselines, one per line; FRESENCE_OFFLOAD_PROBE=<host>
+# sends that run there alone and rewrites the host's line by the result.
+SNAPSHOT_HOSTS="$OFFLOAD_MAIN/unsynced/board/offload-snapshot-hosts"
+SNAPSHOT_PROBE="${FRESENCE_OFFLOAD_PROBE:-}"
+
+snapshot_run() {
+  local arg prev=""
+  for arg in "$@"; do
+    [[ "$arg" != -* && "$prev" != --tests ]] && [[ "$arg" == *Roborazzi* || "$arg" == :desktopApp:snapshot* ]] && return 0
+    prev="$arg"
+  done
+  return 1
+}
+
+snapshot_only_run() {
+  local arg prev="" roborazzi=0
+  for arg in "$@"; do
+    if [[ "$arg" != -* && "$prev" != --tests ]]; then
+      case "$arg" in
+        :*:verifyRoborazzi* | :*:recordRoborazzi*) roborazzi=1 ;;
+        :*:compile*) ;;
+        *) return 1 ;;
+      esac
+    fi
+    prev="$arg"
+  done
+  ((roborazzi))
+}
+
+snapshot_hosts() {
+  [[ -f "$SNAPSHOT_HOSTS" ]] && cat "$SNAPSHOT_HOSTS"
+  return 0
+}
+
+# A record run writes the goldens, so every one of them is rendered on the first listed host: the manifest then never mixes hosts.
+record_host() {
+  [[ -z "${FRESENCE_OFFLOAD_RECORD_HOST:-}" ]] || { echo "$FRESENCE_OFFLOAD_RECORD_HOST"; return 0; }
+  snapshot_hosts | head -n 1
+}
+
+golden_record_run() {
+  local arg prev=""
+  for arg in "$@"; do
+    [[ "$arg" != -* && "$prev" != --tests && "$arg" == :*:recordRoborazzi* ]] && return 0
+    prev="$arg"
+  done
+  return 1
+}
+
+# The pushed tree carries uncommitted edits, so a probe from a dirty tree would list or drop a host by them.
+probe_tree_clean() {
+  local dirty
+  dirty="$(git -C "$ROOT" status --porcelain -- "$APP/")" || return 1
+  [[ -z "$dirty" ]] && return 0
+  echo "tools/build/gradle: a snapshot probe judges HEAD only and this tree has edits under $APP/; run it from a clean worktree" \
+    "(git worktree add --detach unsynced/wt/probe HEAD), the list stays as it was:" >&2
+  echo "$dirty" >&2
+  return 1
+}
+
+record_snapshot_probe() {
+  local kept
+  if (($1)) && ! grep -qE '^> Task :desktopApp:(test|verifyRoborazziJvm) FAILED' "$run_log"; then
+    echo "tools/build/gradle: snapshot probe on $SNAPSHOT_PROBE failed before the snapshots ran, the list stays as it was" >&2
+    return 0
+  fi
+  kept="$(snapshot_hosts | grep -vxF "$SNAPSHOT_PROBE" || true)"
+  { [[ -z "$kept" ]] || echo "$kept"; (($1)) || echo "$SNAPSHOT_PROBE"; } >"$SNAPSHOT_HOSTS.new"
+  mv "$SNAPSHOT_HOSTS.new" "$SNAPSHOT_HOSTS"
+  echo "tools/build/gradle: snapshot probe on $SNAPSHOT_PROBE $( (($1)) && echo failed, snapshot runs stay off it || echo passed, it takes snapshot runs now)" >&2
+}
+
+# The baselines live in the snapshot store outside git: the host gets the blobs the pushed manifest names.
+sync_snapshot_blobs() {
+  local store="${FRESENCE_SNAPSHOT_STORE:-$OFFLOAD_MAIN/unsynced/snapshots}"
+  local output blobs blob status=0
+  blobs="$(git -C "$ROOT" show "$1:$DESKTOP_DIR/snapshots.manifest" | awk 'NF {print "blobs/" substr($1, 1, 2) "/" $1 ".png"}')" ||
+    return $OFFLOAD_UNSENT
+  for blob in $blobs; do
+    [[ -f "$store/$blob" ]] || { echo "tools/build/gradle: the snapshot store $store lacks $blob" >&2; return $OFFLOAD_UNSENT; }
+  done
+  output="$(rsync -a --files-from=- -e "$(host_ssh)" "$store/" "$OFFLOAD_HOST:$OFFLOAD_DIR/unsynced/snapshots/" 2>&1 <<<"$blobs")" || status=$?
+  ((status == 0)) && return 0
+  echo "$output" >&2
+  offload_log offload_blob_sync_failed host="$OFFLOAD_HOST" status=$status output="$(offload_flat "$output")"
+  return "$status"
+}
+
+# The cap of lane builds is checked under the lane-admit lock (descriptor 3), so two lanes never both pass it for the same last place.
+acquire() {
+  local slot mark=other free=0
+  # Jobs finish out of order. A free slot 0 can be the last one left. The admission lock covers both the count and the claim.
+  if [[ -n "${FRESENCE_SAVE_JOB:-}" ]]; then
+    for ((slot = 0; slot < SLOTS; slot++)); do
+      if flock -n "$LOCKS/slot-$slot" true; then free=$((free + 1)); fi
+    done
+    ((free >= 2)) || return 1
+  fi
+  if lane_run; then
+    mark=lane
+    exec 3>"$LOCKS/lane-admit"
+    flock 3
+    ! lane_cap_reached || { exec 3>&-; return 1; }
+  fi
+  for ((slot = 0; slot < SLOTS; slot++)); do
+    exec 9<>"$LOCKS/slot-$slot"
+    if flock -n 9; then
+      printf '%s %s\n' "$mark" "$(kind_peak_gb "${kind:-short}")" >&9
+      exec 3>&-
+      return 0
+    fi
+    exec 9>&-
+  done
+  exec 3>&-
+  return 1
+}
+
+# Builds run in agents.slice, which the kernel throttles at its MemoryHigh long before the box runs out of RAM: the smaller of
+# MemAvailable and the slice's room under MemoryHigh (anonymous memory only, page cache is reclaimable) is what a new build gets.
+available_gb() {
+  local slice="/sys/fs/cgroup/user.slice/user-$UID.slice/user@$UID.service/agents.slice" high anon gb
+  gb=$(awk '/^MemAvailable:/ {print int($2 / 1048576)}' /proc/meminfo)
+  high=$(cat "$slice/memory.high" 2>/dev/null || echo max)
+  if [[ "$high" =~ ^[0-9]+$ ]]; then
+    anon=$(awk '$1 == "anon" {print $2}' "$slice/memory.stat" 2>/dev/null || echo 0)
+    ((high / 1073741824 - anon / 1073741824 < gb)) && gb=$(((high - anon) / 1073741824))
+  fi
+  echo "$gb"
+}
+
+history_peaks() {
+  tail -n "$PEAK_HISTORY_ROWS" "$1" | awk -F'\t' '
+    $2 == "gradle" && $9 == "local" && $14 ~ /^[0-9]+$/ {
+      if ($10 == 0) kind = "short"
+      else if ($13 !~ /--tests/ && $13 ~ /:(test|jvmTest|jvmTestParts)( |$)|UnitTest( |$)/) kind = "testset"
+      else if ($13 !~ /--tests/ && $13 ~ /:jvmTest[A-Z]/) kind = "testpart"
+      else if ($13 ~ /Roborazzi|:render/) kind = "snapshot"
+      else if ($13 ~ /assemble|bundle|package/) kind = "assemble"
+      else kind = "lint"
+      print kind, $14
+    }' | sort -k1,1 -k2,2n | awk -v min="$PEAK_MIN_SAMPLES" '
+    { peaks[$1, ++n[$1]] = $2 }
+    END { for (kind in n) if (n[kind] >= min) printf "%s=%d\n", kind, int((peaks[kind, int(n[kind] * 0.75 + 0.999)] + 1023) / 1024) }' | sort | paste -sd,
+}
+
+peak_table() {
+  local cache="$LOCKS/kind-peaks" runs="${RUN_ROOT:-/nonexistent}/unsynced/board/build-runs.tsv"
+  if [[ -n "${FRESENCE_KIND_PEAKS:-}" ]]; then echo "$FRESENCE_KIND_PEAKS"; return 0; fi
+  if [[ -f "$runs" && -z "$(find "$cache" -newermt "-$PEAK_TABLE_TTL_SECONDS seconds" 2>/dev/null)" ]]; then
+    mkdir -p "$LOCKS"
+    history_peaks "$runs" >"$cache.$$" && mv "$cache.$$" "$cache"
+  fi
+  cat "$cache" 2>/dev/null || true
+}
+
+measured_peak_gb() {
+  local entry
+  for entry in $(peak_table | tr ',' ' '); do
+    [[ "${entry%%=*}" != "$1" ]] || { echo "${entry#*=}"; return 0; }
+  done
+  return 1
+}
+
+kind_peak_gb() {
+  measured_peak_gb "$1" && return 0
+  case "$1" in
+    short) echo "$SHORT_PEAK_GB" ;;
+    testset) echo "$TESTSET_PEAK_GB" ;;
+    testpart) echo "$TESTPART_PEAK_GB" ;;
+    snapshot) echo "$SNAPSHOT_PEAK_GB" ;;
+    assemble) echo "$ASSEMBLE_PEAK_GB" ;;
+    *) echo "$LINT_PEAK_GB" ;;
+  esac
+}
+
+derived_slot_cap() {
+  local cap
+  measured_peak_gb short >/dev/null || { echo "$SLOT_CAP_FALLBACK"; return 0; }
+  cap=$(($(nproc) / SLOT_CORES_PER_BUILD))
+  ((cap <= SLOT_CAP_MAX)) || cap=$SLOT_CAP_MAX
+  echo $((cap > SLOT_CAP_FALLBACK ? cap : SLOT_CAP_FALLBACK))
+}
+
+min_available_gb() {
+  echo $(($(kind_peak_gb "${kind:-short}") + HEAVY_MARGIN_GB))
+}
+
+# Memory promised to builds that took a slot within HEAVY_RAMP_SECONDS: their daemons have not grown into it yet, so available_gb
+# does not show it. A free slot file keeps its last line and promises nothing: only a build that runs counts.
+reserved_gb() {
+  local slot gb age sum=0
+  for slot in "$LOCKS"/slot-*; do
+    [[ -e "$slot" ]] || continue
+    ! flock -n "$slot" true || continue
+    age=$(($(date +%s) - $(stat -c %Y "$slot" 2>/dev/null || echo 0)))
+    ((age >= 0 && age < HEAVY_RAMP_SECONDS)) || continue
+    read -r _ gb <"$slot" 2>/dev/null || continue
+    [[ ! "$gb" =~ ^[0-9]+$ ]] || sum=$((sum + gb * (HEAVY_RAMP_SECONDS - age) / HEAVY_RAMP_SECONDS))
+  done
+  echo "$sum"
+}
+
+free_gb() {
+  local gb=$(($(available_gb) - $(reserved_gb)))
+  echo $((gb > 0 ? gb : 0))
+}
+
+# A test set builds alone here: its forks next to another test set's slow both down (:screens:jvmTest 768 s alone, 1220 s beside another heavy build).
+kind_busy_here() {
+  case "$1" in
+    testset) ! flock -n "$LOCKS/heavy-testset" true ;;
+    testpart) ! flock -s -n "$LOCKS/heavy-testset" true ;;
+    *) return 1 ;;
+  esac
+}
+
+write_holder() {
+  local cmd="${args[*]-}"
+  printf 'tree=%s since=%s cmd=%s\n' "$ROOT" "$(date +%s)" "${cmd//$'\t'/ }" >"$1.holder" 2>/dev/null || true
+}
+
+# The holders a run met while its wait reason was testset_lock, in the order wait_reason tests the locks.
+note_lock_holder() {
+  local lock label note held="${lock_holders:-}"
+  for label in own_tree box_testset; do
+    if [[ "$label" == own_tree ]]; then lock="${BUILD_LOCK:-}"; else lock="$LOCKS/heavy-testset"; [[ "${heavy:-0}" != 0 && "${kind:-}" == test* ]] || continue; fi
+    [[ -n "$lock" ]] && ! flock -n "$lock" true || continue
+    note="lock=$label $(head -c 300 "$lock.holder" 2>/dev/null | head -n 1)"
+    case ";$held;" in
+      *";$note;"*) ;;
+      *) ((${#held} > 600)) || lock_holders="${held:+$held;}$note" ;;
+    esac
+    return 0
+  done
+}
+
+# A heavy run's memory shows up in available_gb only as its daemon grows, so the next heavy admission waits that long.
+heavy_ramped() {
+  [[ -z "$(find "$LOCKS/heavy-started" -newermt "-$HEAVY_RAMP_SECONDS seconds" 2>/dev/null)" ]]
+}
+
+recording_run() {
+  [[ -n "${RECORDING:-}" ]]
+}
+
+ticket_waiting_in() {
+  local other
+  for other in "$1"/ticket.*; do
+    [[ -e "$other" && "$other" != "${ticket:-}" && "$other" != *.record-* ]] || continue
+    if flock -n "$other" true; then rm -f "$other"; continue; fi
+    (($(date +%s) - $(stat -c %Y "$other" 2>/dev/null || date +%s) >= ${2:-0})) && return 0
+  done
+  return 1
+}
+
+run_waiting() {
+  local dir
+  ticket_waiting_in "$LOCKS" "${1:-0}" && return 0
+  for dir in "${PEER_LOCKS[@]}"; do
+    [[ "$dir" == "$LOCKS" ]] || ! ticket_waiting_in "$dir" "${1:-0}" || return 0
+  done
+  return 1
+}
+
+# Who runs in the background is decided on the box that queued the run; a host gets the answer in FRESENCE_GRADLE_BACKGROUND,
+# its copy of the tree is a verify-pool whatever the run was.
+background_run() {
+  case "${FRESENCE_GRADLE_BACKGROUND:-}" in 1) return 0 ;; 0) return 1 ;; esac
+  [[ -n "${LOOP:-}${RECORDING:-}" ]] ||
+    [[ -z "${URGENT:-}" && ("$ROOT" == */unsynced/wt/train* || "$ROOT" == */unsynced/wt/verify-pool-*) ]]
+}
+
+# Urgent tickets (ticket.0.*) are a landing's presubmit: a lane waits behind them too.
+lane_waiting_here() {
+  local dir other
+  for dir in "$LOCKS" "${PEER_LOCKS[@]}"; do
+    for other in "$dir"/ticket.*.lane-* "$dir"/ticket.0.*; do
+      [[ -e "$other" && "$other" != *.bg-* ]] && ! flock -n "$other" true && ! ticket_blocked "$other" && return 0
+    done
+  done
+  return 1
+}
+
+# The age of a background ticket is the one clock of the cap: its owner stops yielding and lanes stop passing it together.
+ticket_overdue() {
+  local since
+  since=$(stat -c %Y "$1" 2>/dev/null) || return 1
+  (($(date +%s) - since >= BACKGROUND_YIELD_SECONDS))
+}
+
+background_yields() {
+  [[ "${FRESENCE_BACKGROUND_YIELD:-1}" != 0 ]] && background_run && ! ticket_overdue "${ticket:-}" && lane_waiting_here
+}
+
+# Each heavy run but a recording keeps a file named by its pid while it waits and builds; the last one out stamps heavy-last.
+mark_heavy_live() {
+  ((heavy)) && ! recording_run || return 0
+  mkdir -p "$LOCKS/heavy-live" && : >"$LOCKS/heavy-live/$$"
+}
+
+unmark_heavy_live() {
+  [[ -e "${LOCKS:-/nonexistent}/heavy-live/$$" ]] || return 0
+  rm -f "$LOCKS/heavy-live/$$"
+  touch "$LOCKS/heavy-last"
+}
+
+heavy_quiet() {
+  local file
+  for file in "$LOCKS"/heavy-live/*; do
+    [[ -e "$file" ]] || continue
+    ! kill -0 "${file##*/}" 2>/dev/null || return 1
+    rm -f "$file"
+  done
+  [[ -z "$(find "$LOCKS/heavy-last" -newermt "-$RECORD_QUIET_SECONDS seconds" 2>/dev/null)" ]]
+}
+
+# Only where the run was queued: a host waiting for quiet would count against the run limit of this box.
+recording_waits_for_quiet() {
+  recording_run && [[ -z "${FRESENCE_GRADLE_BACKGROUND:-}" ]] && ! ticket_overdue "${ticket:-}" && ! heavy_quiet
+}
+
+record_cooling_down() {
+  [[ -n "$(find "$LOCKS/record-cut" -newermt "-$RECORD_COOLDOWN_SECONDS seconds" 2>/dev/null)" ]]
+}
+
+record_preempted() {
+  ! $record_window || return 1
+  ! flock -n "$LOCKS/heavy-testset" true || run_waiting "$RECORD_YIELD_AFTER_SECONDS"
+}
+
+# Descriptor 6 is the shared heavy lock (heavy_here), 5 the test set lock, both with the slot until the run ends. A recording
+# holds heavy-record on 5 instead and only checks that no test set builds: a set never waits for it.
+take_heavy() {
+  exec 6>"$LOCKS/heavy-local"
+  flock -s -n 6 || { exec 6>&-; return 1; }
+  if recording_run; then
+    exec 5>"$LOCKS/heavy-record"
+    { flock -n 5 && flock -n "$LOCKS/heavy-testset" true; } || { exec 5>&- 6>&-; return 1; }
+  elif [[ "$kind" == testset ]]; then
+    exec 5>"$LOCKS/heavy-testset"
+    flock -n 5 || { exec 5>&- 6>&-; return 1; }
+    write_holder "$LOCKS/heavy-testset"
+  elif [[ "$kind" == testpart ]]; then
+    exec 5>"$LOCKS/heavy-testset"
+    flock -s -n 5 || { exec 5>&- 6>&-; return 1; }
+    write_holder "$LOCKS/heavy-testset"
+  fi
+  acquire && return 0
+  exec 5>&- 6>&-
+  return 1
+}
+
+admit_here() {
+  if ((heavy)); then heavy_ramped && take_heavy && { recording_run || touch "$LOCKS/heavy-started"; }; else acquire; fi
+}
+
+# The memory check, the slot and its reservation (acquire) happen under one lock, so two simultaneous starts see each
+# other's reservation and do not both take the memory only one of them has.
+acquire_with_memory() {
+  if [[ -n "${BUILD_LOCK:-}" ]]; then
+    exec 8>"$BUILD_LOCK"
+    flock -n 8 || { exec 8>&-; return 1; }
+    write_holder "$BUILD_LOCK"
+  fi
+  exec 4>"$LOCKS/admit"
+  flock 4
+  if (($(free_gb) >= $(min_available_gb))) && admit_here; then
+    exec 4>&-
+    return 0
+  fi
+  exec 4>&- 8>&-
+  return 1
+}
+
+gate_active() {
+  [[ -z "${FRESENCE_GATE_OFF:-}" && "${OFFLOAD_MAIN:-}" != */unsynced/offload ]]
+}
+
+# The runs of lanes and sessions; the master loop and urgent runs (the landing queue's sets) have slots of their own.
+lane_run() {
+  [[ -z "${LOOP:-}" && -z "${URGENT:-}" && -z "${RECORDING:-}" ]]
+}
+
+# A lane marks its slot file "lane" while it holds the slot (acquire); the file of a free slot keeps its last mark.
+lane_builds() {
+  local slot mark count=0
+  for slot in "$LOCKS"/slot-*; do
+    [[ -e "$slot" ]] || continue
+    ! flock -n "$slot" true || continue
+    read -r mark _ <"$slot" 2>/dev/null || mark=""
+    [[ "$mark" != lane ]] || count=$((count + 1))
+  done
+  echo "$count"
+}
+
+# A lane checkout is a linked worktree of a session; the landing queue's train* checkouts and tools/test/verify's pools place their runs themselves.
+lane_checkout() {
+  lane_run || return 1
+  [[ "$ROOT" == */.claude/worktrees/* ]] ||
+    [[ "$ROOT" == */unsynced/wt/* && "$ROOT" != */unsynced/wt/train* && "$ROOT" != */unsynced/wt/verify-pool-* ]]
+}
+
+# A lane runs one tools/build/gradle per checkout at a time: a second one fails at once instead of queueing behind the first (exit OWN_TREE_BUSY).
+# The claim file names the live process; a dead pid or a process that is not a tools/build/gradle is stale.
+# A save-check run (FRESENCE_SAVE_JOB) yields: the agent's own run stops its process group and takes the claim.
+own_tree_claim() {
+  lane_checkout && [[ -z "${FRESENCE_BUILD_PARENT:-}" ]] || return 0
+  local file="${BUILD_LOCK/build-/active-}" pid="" cmd="" held=false mark=""
+  [[ "${FRESENCE_SAVE_JOB:-}" != 1 ]] || mark="save-check "
+  mkdir -p "$LOCKS"
+  exec 3>"$file.lock"
+  flock 3
+  [[ ! -r "$file" ]] || read -r pid cmd <"$file" || true
+  if [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$$" ]] && grep -aq gradle "/proc/$pid/cmdline" 2>/dev/null; then held=true; fi
+  if $held && [[ "$cmd" == "save-check "* && -z "$mark" ]]; then
+    local group
+    group=$(ps -o pgid= -p "$pid" | tr -d ' ')
+    if [[ -n "$group" && "$group" != "$(ps -o pgid= -p $$ | tr -d ' ')" ]]; then kill -TERM -- "-$group" 2>/dev/null || true; else kill -TERM "$pid" 2>/dev/null || true; fi
+    held=false
+  fi
+  $held || printf '%s %s%s\n' "$$" "$mark" "$*" >"$file"
+  exec 3>&-
+  ! $held || {
+    echo "tools/build/gradle: this checkout already has a run (pid $pid: ${cmd:-?}); wait for it or stop it, a second one is not queued (exit $OWN_TREE_BUSY)" >&2
+    exit "$OWN_TREE_BUSY"
+  }
+}
+
+lane_cap_reached() {
+  lane_run && gate_active && (($(lane_builds) >= GATE_MAX_LANE_BUILDS))
+}
+
+gate_local_refused() {
+  gate_active || return 1
+  local mem load
+  mem=$(awk '/^MemAvailable:/ {printf "%.1f", $2 / 1048576}' "$MEMINFO" 2>/dev/null) || mem=""
+  load=$(awk '{print $1; exit}' "$LOADAVG" 2>/dev/null) || load=""
+  if [[ -n "$mem" && -n "$load" ]] &&
+    gate_cause=$(awk -v mem="$mem" -v load1="$load" -v cores="$(nproc)" -v min="$GATE_MIN_MEM_GB" -v per_core="$GATE_MAX_LOAD_PER_CORE" \
+      'BEGIN { m = mem + 0 < min + 0; l = load1 + 0 > per_core * cores; if (!m && !l) exit 1; print (m ? "mem" : "") (m && l ? "+" : "") (l ? "load" : "") }'); then
+    gate_why=(mem_available_gb="$mem" load1="$load")
+    return 0
+  fi
+  if lane_cap_reached; then
+    gate_cause=lane
+    gate_why=(lane_builds="$(lane_builds)" max="$GATE_MAX_LANE_BUILDS")
+    return 0
+  fi
+  return 1
+}
+
+gate_note() {
+  ! $gate_noted || return 0
+  gate_local_refused || return 0
+  gate_noted=true
+  echo "tools/build/gradle: gate_local_refused ${gate_why[*]}" >&2
+  offload_log gate_local_refused "${gate_why[@]}"
+}
+
+local_slot_free() {
+  local slot
+  for ((slot = 0; slot < SLOTS; slot++)); do
+    flock -n "$LOCKS/slot-$slot" true && return 0
+  done
+  return 1
+}
+
+waiting_for_memory() {
+  (($(free_gb) < $(min_available_gb))) || return 1
+  local_slot_free
+}
+
+offload_host_side() {
+  [[ "${OFFLOAD_MAIN:-}" == */unsynced/offload ]]
+}
+
+# An idle daemon writes a health check to its log every 10 s, so the log's mtime is always fresh. The daemon logs each change
+# of its registry state; one that is busy or has not logged a change yet (starting for its client) is in use now.
+daemon_last_used() {
+  local line
+  line="$(grep -m1 -E '\] Marking the daemon as (busy|idle)' < <(tac "$1" 2>/dev/null))" || true
+  if [[ "$line" == *"Marking the daemon as idle"* ]]; then date -d "${line%% *}" +%s; else date +%s; fi
+}
+
+scope_last_used() {
+  local group pid log used newest=0
+  group="$(systemctl --user show -p ControlGroup --value "$1" 2>/dev/null)"
+  for pid in $(cat "/sys/fs/cgroup$group/cgroup.procs" 2>/dev/null); do
+    for log in "${GRADLE_USER_HOME:-$HOME/.gradle}"/daemon/*/daemon-"$pid".out.log; do
+      [[ -e "$log" ]] || continue
+      used=$(daemon_last_used "$log")
+      ((used <= newest)) || newest=$used
+    done
+  done
+  echo "$newest"
+}
+
+# A scope also holds the client of a build that runs on a daemon of another scope: stopping it would kill that build.
+scope_has_client() {
+  local group pid
+  group="$(systemctl --user show -p ControlGroup --value "$1" 2>/dev/null)"
+  for pid in $(cat "/sys/fs/cgroup$group/cgroup.procs" 2>/dev/null); do
+    ! grep -qE 'GradleWrapperMain|launcher\.GradleMain|gradlew' < <(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null) || return 0
+  done
+  return 1
+}
+
+# The scopes whose daemon runs no build. With no slot taken here that is all of them, otherwise the ones whose daemons have
+# been idle for IDLE_DAEMON_MIN_SECONDS and that hold no client.
+idle_daemon_scopes() {
+  local unit
+  if local_slots_idle; then daemon_scopes; return 0; fi
+  for unit in $(daemon_scopes); do
+    (($(date +%s) - $(scope_last_used "$unit") >= IDLE_DAEMON_MIN_SECONDS)) || continue
+    ! scope_has_client "$unit" || continue
+    echo "$unit"
+  done
+}
+
+lru_daemon_scope() {
+  local unit
+  for unit in $(idle_daemon_scopes); do
+    echo "$(scope_last_used "$unit") $unit"
+  done | sort -n | sed -n '1s/^[0-9]* //p'
+}
+
+# The daemons of finished runs stay in their scopes and hold memory. One at a time, the least recently used first,
+# so the warm ones stay while the run waits for memory.
+stop_lru_daemon() {
+  local unit before
+  unit="$(lru_daemon_scope)"
+  [[ -n "$unit" ]] || return 1
+  before=$(available_gb)
+  systemctl --user stop "$unit" || return 1
+  offload_log gradle_idle_daemon_stopped host="$(hostname)" unit="$unit" freed_gb=$(($(available_gb) - before))
+}
+
+# The warm sets a host keeps: what its free memory and the memory its idle daemons hold fit beside the reserve, one at least.
+warm_sets_fit() {
+  local held=$(($(daemon_scopes | wc -l) * WARM_SET_GB)) fit
+  fit=$((($(available_gb) + held - WARM_RESERVE_GB) / WARM_SET_GB))
+  echo $((fit > 1 ? fit : 1))
+}
+
+trim_warm_sets() {
+  local keep
+  offload_host_side && local_slots_idle || return 0
+  keep=$(warm_sets_fit)
+  while (($(daemon_scopes | wc -l) > keep)); do
+    stop_lru_daemon || return 0
+  done
+}
+
+daemon_idle_flag() {
+  offload_host_side && (($(available_gb) < LOW_MEMORY_HOST_GB)) && echo "-Dorg.gradle.daemon.idletimeout=$LOW_MEMORY_DAEMON_IDLE_MS"
+  return 0
+}
+
+# A short run starts here when a slot is free, the memory floor holds and no waiter is ahead of it: a single-class :screens:jvmTest
+# took 26 s here against a median 42 s on the laptop. Otherwise it goes to a host at once.
+local_start_ready() {
+  (($(free_gb) >= $(min_available_gb))) && local_slot_free && first_in_line
+}
+
+# What a run holds in memory, by its tasks; empty for a short run. Full test sets, Roborazzi (a --tests filter too: the
+# suite JVMs peak the same) and renders without --tests, assemble and lint hold a slot for minutes, everything else is
+# a short run. The largest kind of a batch names it.
+heavy_kind() {
+  local arg filtered=0 unfiltered=0 part=0 snapshot=0 roborazzi=0 fast_dev=0 dev_apk=0 assemble=0 lint=0
+  for arg in "$@"; do
+    case "$arg" in
+      --tests) filtered=1 ;;
+      -PfastDev=true) fast_dev=1 ;;
+      *ktlint*) ;;
+      :androidApp:assembleDev) dev_apk=1 ;;
+      *assemble* | *bundle* | *package*) assemble=1 ;;
+      *lint* | *WasmJs*) lint=1 ;;
+      :*:verifyRoborazzi* | :*:recordRoborazzi*) snapshot=1 roborazzi=1 ;;
+      :*:render*) snapshot=1 ;;
+      :arch-test:test | :architecture:test) ;;
+      :*:jvmTestParts) unfiltered=1 ;;
+      :*:jvmTest[A-Z]*) part=1 ;;
+      :*:test | :*:jvmTest | :*UnitTest) unfiltered=1 ;;
+    esac
+  done
+  ((dev_apk && !fast_dev)) && assemble=1
+  if ((unfiltered && !filtered)); then echo testset
+  elif ((part && !filtered)); then echo testpart
+  elif ((snapshot && (!filtered || roborazzi))); then echo snapshot
+  elif ((assemble)); then echo assemble
+  elif ((lint)); then echo lint
+  fi
+}
+
+# A record run of chosen classes is what a lane waits on to look at its images, and it cannot leave this box (the goldens are this box's bytes).
+filtered_record_run() {
+  local arg prev="" record=0 filtered=0
+  for arg in "$@"; do
+    [[ "$arg" == --tests ]] && filtered=1
+    [[ "$arg" != -* && "$prev" != --tests && "$arg" == :*:recordRoborazzi* ]] && record=1
+    prev="$arg"
+  done
+  ((record && filtered))
+}
+
+# A waiter holds a flock on its ticket, so a ticket nobody holds is stale. The ticket is locked before it gets its name:
+# an unlocked one would be taken for stale and removed. A heavy ticket holds its kind.
+take_ticket() {
+  local key draft="$LOCKS/.ticket-$$"
+  key=$(($(date +%s) + ($1 ? ${yield_seconds:-$HEAVY_YIELD_SECONDS} : 0)))
+  [[ -z "$URGENT" ]] || key=0
+  ticket="$LOCKS/ticket.$key.$$.${LOOP:+loop-}${RECORDING:+record-}$(background_run && echo bg- || { lane_run && echo lane-; })$( (($1)) && echo heavy || echo short)"
+  exec 7>"$draft"
+  flock 7
+  printf '%s\n%s\n' "${kind:-}" "${BUILD_LOCK:-}" >&7
+  mv "$draft" "$ticket"
+  # A host run carries the wait it had where it was queued, so the cap covers both queues.
+  [[ -z "${FRESENCE_GRADLE_BACKGROUND_WAITED:-}" ]] || ! background_run ||
+    touch -d "@$(($(date +%s) - FRESENCE_GRADLE_BACKGROUND_WAITED))" "$ticket"
+  # A recording that yielded keeps the age of its first ticket.
+  if recording_run; then
+    [[ -z "$record_since" ]] || touch -d "@$record_since" "$ticket"
+    record_since=$(stat -c %Y "$ticket")
+  fi
+}
+
+# A waiter whose kind builds alone here and is blocked by the build of that kind does not hold up the runs behind it.
+ticket_blocked() {
+  local lines=()
+  mapfile -t lines 2>/dev/null <"$1" || return 1
+  kind_busy_here "${lines[0]:-}" || { [[ -n "${lines[1]:-}" ]] && ! flock -n "${lines[1]}" true; }
+}
+
+first_in_line() {
+  local other
+  ! recording_run || ticket_overdue "$ticket" || ! run_waiting 0 || return 1
+  for other in "$LOCKS"/ticket.*; do
+    [[ "$other" == "$ticket" ]] && return 0
+    [[ -e "$other" ]] || continue
+    [[ -n "${LOOP:-}" || "$other" != *.loop-* ]] || continue
+    ! lane_run || background_run || [[ "$other" != *.bg-* ]] || ticket_overdue "$other" || continue
+    recording_run || [[ "$other" != *.record-* ]] || ticket_overdue "$other" || continue
+    ((heavy)) || [[ "$other" != *heavy ]] || ! heavy_here || continue
+    ticket_blocked "$other" && continue
+    flock -n "$other" true && rm -f "$other" || return 1
+  done
+}
+
+# A tools/test/verify pool worktree throws its build away; elsewhere only tests, renders, lint and compiles leave nothing needed
+# here but images. -P and -D may point at local state (-Papprove, -Pjourney, the trace of tools/test/verify --forks).
+offloadable() {
+  keep_reason=""
+  [[ -n "$PRIMARY_OFFLOAD_HOST" && "$PRIMARY_OFFLOAD_HOST" != "$(hostname)" ]] || return 1
+  local arg prev=""
+  for arg in "$@"; do
+    prev="$arg"
+    case "$arg" in
+      -PrenderVideo=true | -PrenderVideo=false | -PtestShard=* | -PslowTests=* | -PslowTestsKeep=* | -PnightlyTests=* | -PchaosSeeds=* | -PtestCaseTimeoutSeconds=* | -PskipTests=* | -PnoRetry) continue ;;
+      -Dfresence.testShard=* | -Dfresence.slowTests=* | -Dfresence.slowTestsKeep=* | -Dfresence.nightlyTests=* | -Dfresence.chaosSeeds=* | -Dfresence.testCaseTimeoutSeconds=* | -Dfresence.skipTests=* | -Dfresence.failFast=*) continue ;;
+      -PimpactLog=/*) [[ ! -s "${arg#-PimpactLog=}/done.tsv" ]] || { keep_reason="a cut recording resumes here"; return 1; }; continue ;;
+      -P* | -D* | --project-prop* | --system-prop*) keep_reason="property arg=${arg%%=*}"; return 1 ;;
+    esac
+  done
+  [[ -z "$SNAPSHOT_PROBE" ]] || return 0
+  # Snapshots go only to a host whose probe matched this box's bytes.
+  ! snapshot_run "$@" || [[ -n "$(snapshot_hosts)" ]] || { keep_reason="snapshot_no_host"; return 1; }
+  [[ "$ROOT" == */unsynced/wt/verify-pool-* ]] && return 0
+  prev=""
+  for arg in "$@"; do
+    [[ "$arg" == -* || "$prev" == --tests || "$prev" == -x ]] ||
+      [[ "$arg" =~ ^:[[:alnum:]-]+:(test|jvmTest[[:alnum:]]*|test[[:alnum:]]*UnitTest|render[[:alnum:]]*|verifyRoborazzi[[:alnum:]]*|recordRoborazzi[[:alnum:]]*|lint[[:alnum:]]*|compile[[:alnum:]]*)$ ]] || [[ "$arg" =~ ^(:[[:alnum:]-]+:)?ktlintCheck$ ]] || {
+      keep_reason="task arg=$arg"
+      return 1
+    }
+    prev="$arg"
+  done
+}
+
+offload_failed_retry() {
+  local seconds
+  read -r seconds _ 2>/dev/null <"$LOCKS/offload-failed-$OFFLOAD_HOST" && [[ "$seconds" =~ ^[0-9]+$ ]] && echo "$seconds"
+}
+
+# The marker holds the skip time and why: "<seconds> <reason>".
+mark_offload_failed() {
+  local seconds
+  seconds="$(offload_failed_retry)" && seconds=$((seconds * 2)) || seconds=$OFFLOAD_FAILED_RETRY_SECONDS
+  ((seconds <= OFFLOAD_FAILED_RETRY_MAX_SECONDS)) || seconds=$OFFLOAD_FAILED_RETRY_MAX_SECONDS
+  printf '%s %s\n' "$seconds" "$1" >"$LOCKS/offload-failed-$OFFLOAD_HOST"
+  offload_log offload_run_lost host="$OFFLOAD_HOST" skip_s="$seconds" reason="$(offload_flat "$1")" \
+    output_tail="$(offload_flat "$(tail -n 3 "$run_log" 2>/dev/null)")"
+  echo "tools/build/gradle: $OFFLOAD_HOST lost the run ($1), skipping it for $((seconds / 60)) min" >&2
+}
+
+offload_down_seconds() {
+  if grep -q "banner exchange" "$1" && ! grep -qE "Connection refused|Permission denied|Host key verification failed" "$1"; then
+    echo "$OFFLOAD_DOWN_BANNER_SECONDS"
+  else
+    echo "$OFFLOAD_DOWN_RETRY_SECONDS"
+  fi
+}
+
+opportunistic_up() {
+  [[ ! -e "$LOCKS/offload-down-$OFFLOAD_HOST" ]] || offload_log offload_opportunistic_up host="$OFFLOAD_HOST"
+  rm -f "$LOCKS/offload-down-$OFFLOAD_HOST"
+  touch "$LOCKS/offload-up-$OFFLOAD_HOST"
+}
+
+# The marker keeps the time the host went down; the board reads it as "since".
+opportunistic_down() {
+  rm -f "$LOCKS/offload-up-$OFFLOAD_HOST"
+  [[ ! -e "$LOCKS/offload-down-$OFFLOAD_HOST" ]] || return 0
+  printf '%s\n' "$1" >"$LOCKS/offload-down-$OFFLOAD_HOST"
+  offload_log offload_opportunistic_down host="$OFFLOAD_HOST" why="$(offload_flat "$1")"
+}
+
+# The probe runs detached with no inherited lock, so a slot lock held by the caller is not kept past its own run.
+opportunistic_refresh() {
+  local probed="$LOCKS/offload-probed-$OFFLOAD_HOST"
+  [[ -z "$(find "$probed" -newermt "-$OFFLOAD_OPPORTUNISTIC_PROBE_GAP_SECONDS seconds" 2>/dev/null)" ]] || return 0
+  touch "$probed"
+  (
+    if why="$(on_host true "$OFFLOAD_OPPORTUNISTIC_PROBE_SECONDS" 2>&1 >/dev/null)"; then opportunistic_up; else opportunistic_down "$why"; fi
+  ) </dev/null >/dev/null 2>&1 5>&- 6>&- 7>&- 8>&- 9>&- &
+  disown
+}
+
+# Down is not a failure here: no probe the caller waits for, no parked window; the background probe decides for the next call.
+opportunistic_reachable() {
+  [[ ! -e "$LOCKS/offload-down-$OFFLOAD_HOST" && -n "$(find "$LOCKS/offload-up-$OFFLOAD_HOST" -newermt "-$OFFLOAD_UP_TRUST_SECONDS seconds" 2>/dev/null)" ]] && return 0
+  opportunistic_refresh
+  return 1
+}
+
+# A run that lost its host: a host that answers has failed it, one that does not has been switched off.
+mark_offload_lost() {
+  if host_opportunistic && { ${offload_gone:-false} || ! on_host true "$OFFLOAD_OPPORTUNISTIC_PROBE_SECONDS" &>/dev/null; }; then
+    opportunistic_down "$1"
+    echo "tools/build/gradle: $OFFLOAD_HOST is gone ($1), the run goes on elsewhere" >&2
+    return 0
+  fi
+  mark_offload_failed "$1"
+}
+
+offload_reachable() {
+  local down="$LOCKS/offload-down-$OFFLOAD_HOST" up="$LOCKS/offload-up-$OFFLOAD_HOST" failed
+  failed="$(offload_failed_retry)" &&
+    [[ -n "$(find "$LOCKS/offload-failed-$OFFLOAD_HOST" -newermt "-$failed seconds" 2>/dev/null)" ]] && return 1
+  if host_opportunistic; then opportunistic_reachable; return; fi
+  [[ ! -e "$down" || -z "$(find "$down" -newermt "-$(offload_down_seconds "$down") seconds" 2>/dev/null)" ]] || return 1
+  [[ -z "$(find "$up" -newermt "-$OFFLOAD_UP_TRUST_SECONDS seconds" 2>/dev/null)" ]] || return 0
+  # The board reads why from the marker (offload_down on the maintainer's board) and clears it with its own probe.
+  local why
+  if why="$(on_host true 10 2>&1 >/dev/null)" || { sleep "$OFFLOAD_PROBE_RETRY_SECONDS" && why="$(on_host true 20 2>&1 >/dev/null)"; }; then
+    [[ ! -e "$down" ]] || offload_log offload_host_up host="$OFFLOAD_HOST" by=gradle
+    rm -f "$down"
+    touch "$up"
+    return 0
+  fi
+  rm -f "$up"
+  printf '%s\n' "$why" >"$down"
+  offload_log offload_host_down host="$OFFLOAD_HOST" by=gradle why="$(offload_flat "$why")"
+  return 1
+}
+
+# A heavy run building here holds this lock shared, taken together with its slot.
+heavy_here() {
+  ! flock -n "$LOCKS/heavy-local" true
+}
+
+# A heavy run of the current kind started now would build here instead of going to a host first.
+heavy_starts_here() {
+  ! gate_local_refused && ! kind_busy_here "$kind" && local_slot_free && (($(free_gb) >= $(min_available_gb) + OFFLOAD_FIRST_EXTRA_GB))
+}
+
+# tools/test/verify splits :screens:jvmTest by the places a test set can start in now: "<here 0|1> <heavy slots free on the offload hosts>" (the
+# checks of a real run: slot lock, reachability, go for a pool, memory for slot 1). Nothing stays taken. With tasks after
+# --heavy-places it counts the places of those tasks (a snapshot run: listed hosts only; a call filtered with --tests: the short places).
+heavy_places() {
+  local here=0 free=0 slot heavy=1 kind
+  kind="$(heavy_kind "${args[@]}")"
+  if [[ -z "$kind" ]] && ((${#args[@]})); then heavy=0; else kind="${kind:-testset}"; fi
+  if ((heavy)); then
+    ! heavy_starts_here || here=1
+  else
+    ! gate_local_refused && local_slot_free && (($(free_gb) >= $(min_available_gb) + OFFLOAD_FIRST_EXTRA_GB)) && here=1
+  fi
+  if offloadable "${args[@]}"; then
+    for OFFLOAD_HOST in $(offload_hosts); do
+      for slot in $( ((heavy)) && heavy_slots || host_short_slots); do
+        exec 9>"$LOCKS/offload-$OFFLOAD_HOST-$slot"
+        if flock -n 9 && offload_reachable && { ! needs_go "${args[@]}" || { host_has_go && host_has_test_env; }; } && { ! needs_cargo "${args[@]}" || host_has_rust; } &&
+          host_slot_fits "$slot"; then free=$((free + 1)); fi
+        exec 9>&-
+      done
+    done
+  fi
+  echo "$here $free"
+}
+
+# FRESENCE_OFFLOAD_FIRST=1 sends a run to a host before this box: tools/test/verify sets it for the extra shards, so the batch keeps the place here.
+offload_first() {
+  [[ -z "$SNAPSHOT_PROBE" && -z "${FRESENCE_OFFLOAD_FIRST:-}${FRESENCE_OFFLOAD_ONLY:-}" ]] && ! hush_on || return 0
+  ! gate_local_refused || return 0
+  [[ -z "${BUILD_LOCK:-}" ]] || flock -n "$BUILD_LOCK" true || return 0
+  ! lane_checkout || { ((!heavy)) && box_quiet && tree_compiled "${args[@]}"; } || return 0
+  ! recording_run || return 0
+  if ((heavy)); then
+    (($(free_gb) < $(min_available_gb) + OFFLOAD_FIRST_EXTRA_GB)) || kind_busy_here "$kind"
+  else
+    local_start_ready && return 1 || return 0
+  fi
+}
+
+tree_compiled() {
+  local arg module
+  for arg in "$@"; do
+    [[ "$arg" == :*:* ]] || continue
+    module="${arg#:}"
+    [[ -d "$ROOT/unsynced/app/build/${module%%:*}/kotlin" ]] || return 1
+  done
+}
+
+box_quiet() {
+  awk -v cores="$(nproc)" -v per_core="$SHORT_LOCAL_MAX_LOAD_PER_CORE" '{ exit !($1 + 0 <= per_core * cores) }' "$LOADAVG" 2>/dev/null
+}
+
+candidate_hosts() {
+  ((${heavy:-0})) || echo "$PRIMARY_OFFLOAD_HOST"
+  [[ -n "${FRESENCE_OFFLOAD_ONLY:-}" && -n "${FRESENCE_OFFLOAD_HOST:-}" ]] || joined_hosts | grep -vxF "$PRIMARY_OFFLOAD_HOST" || true
+  ((!${heavy:-0})) || echo "$PRIMARY_OFFLOAD_HOST"
+}
+
+offload_hosts() {
+  [[ -z "$SNAPSHOT_PROBE" ]] || { echo "$SNAPSHOT_PROBE"; return 0; }
+  [[ -n "$PRIMARY_OFFLOAD_HOST" ]] || return 0
+  if golden_record_run "${args[@]}"; then
+    candidate_hosts | grep -xF "$(record_host)" || true
+    return 0
+  fi
+  if snapshot_run "${args[@]}"; then
+    candidate_hosts | grep -xF -f <(snapshot_hosts) || true
+    return 0
+  fi
+  candidate_hosts
+}
+
+# This box is the only one sending work to the hosts, so their slots are counted here: two per host, heavy runs as heavy_slots says.
+# The hosts are tried in order: a heavy run takes a joined PC first (faster for a long set), a short run the primary first (a joined PC paid 2.5-4x for a filtered run and is often off); on success OFFLOAD_HOST is the one that took the slot.
+# :core and :desktopApp tests build the Go server (buildFresenceNext) and start server/testenv/test-env, which needs Postgres
+# and Garage; a host without go or those fails them. Any other run, from a verify pool too, builds no server
+# (the snapshot suite replaces :desktopApp:test), so any host takes it.
+needs_go() {
+  [[ " $* " =~ \ :(core|desktopApp):test\  ]]
+}
+
+host_has_go() {
+  local mark="$LOCKS/offload-go-$OFFLOAD_HOST"
+  if [[ -z "$(find "$mark" -newermt '-1 day' 2>/dev/null)" ]]; then
+    # shellcheck disable=SC2016
+    { on_host "PATH=\$PATH:$OFFLOAD_GO_PATH go version" 10 &>/dev/null && echo yes || echo no; } >"$mark"
+    [[ "$(cat "$mark")" == yes ]] || install_go_in_background "$mark"
+  fi
+  [[ "$(cat "$mark")" == yes ]]
+}
+
+# server/testenv/test-env takes the running servers this file names (host-setup.sh writes it) or starts docker containers.
+test_env_ready_command() {
+  # shellcheck disable=SC2016
+  echo 'f=/etc/fresence-offload/test-servers; if [ -f $f ]; then . $f && pg_isready -h 127.0.0.1 -p $PG_PORT -U postgres -q && curl -fsS -m 5 http://127.0.0.1:$GARAGE_ADMIN_PORT/health >/dev/null && echo servers; else docker info >/dev/null && echo docker; fi'
+}
+
+# A no is kept for 10 minutes only, so a host that got its servers is taken the same hour. The board reads the mark.
+host_has_test_env() {
+  local mark age='-10 min'
+  mark="$LOCKS/offload-testenv-$OFFLOAD_HOST-$(test_env_ready_command | cksum | cut -d' ' -f1)"
+  [[ ! "$(cat "$mark" 2>/dev/null)" =~ ^(servers|docker)$ ]] || age='-1 day'
+  if [[ -z "$(find "$mark" -newermt "$age" 2>/dev/null)" ]]; then
+    { on_host "$(test_env_ready_command)" 10 2>/dev/null || echo no; } >"$mark"
+  fi
+  case "$(cat "$mark")" in
+    docker) return 0 ;;
+    # Every tree runs this script and ships its own test-env: one without the sql command starts docker containers.
+    servers) grep -qF 'test-env sql <id>' "$ROOT/server/testenv/test-env" ;;
+    *) return 1 ;;
+  esac
+}
+
+# :core:test builds the MLS library with cargo and a cc linker, and so does every :desktopApp task but compileKotlin: its
+# test and snapshot compilations take :desktopApp:jar, which packs :core:mlsDesktopLibs (a dry run of the graph shows
+# :core:buildmlsDesktopLibs under compileTestKotlin, compileSnapshotKotlin, test and verifyRoborazziJvm).
+needs_cargo() {
+  local a
+  for a in "$@"; do
+    case "$a" in
+      :core:test|:desktopRender:*) return 0 ;;
+      :desktopApp:compileKotlin) ;;
+      :desktopApp:*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# The mark is keyed on the probe, so a probe that asks for more is not answered by a day-old yes.
+host_has_rust() {
+  local mark
+  mark="$LOCKS/offload-rust-$OFFLOAD_HOST-$(rust_ready_command | cksum | cut -d' ' -f1)"
+  if [[ -z "$(find "$mark" -newermt '-1 day' 2>/dev/null)" ]]; then
+    # shellcheck disable=SC2016
+    { on_host "$(rust_ready_command)" 10 &>/dev/null && echo yes || echo no; } >"$mark"
+    [[ "$(cat "$mark")" == yes ]] || install_rust_in_background "$mark"
+  fi
+  [[ "$(cat "$mark")" == yes ]]
+}
+
+# A render that records video pipes frames to ffmpeg (saveVideo); a host without it fails the scene.
+needs_ffmpeg() {
+  [[ " $* " == *:desktopRender:render* && " $* " != *-PrenderVideo=false* ]]
+}
+
+host_has_ffmpeg() {
+  local mark="$LOCKS/offload-ffmpeg-$OFFLOAD_HOST"
+  if [[ -z "$(find "$mark" -newermt '-1 day' 2>/dev/null)" ]]; then
+    { on_host "command -v ffmpeg" 10 &>/dev/null && echo yes || echo no; } >"$mark"
+  fi
+  [[ "$(cat "$mark")" == yes ]]
+}
+
+# The install takes minutes: the run that found no Go builds elsewhere and the mark turns to yes when it is done.
+# Descriptors 6 to 9 are the queue's heavy lock, ticket, build dir lock and slot; the background shell must not hold them.
+install_go_in_background() {
+  local mark="$1" host="$OFFLOAD_HOST"
+  (
+    flock -n 5 || exit 0
+    OFFLOAD_HOST="$host"
+    if ensure_go >/dev/null && on_host "PATH=\$PATH:$OFFLOAD_GO_PATH go version" 10 >/dev/null; then echo yes; else echo no; fi >"$mark"
+  ) 5>"$LOCKS/offload-go-install-$host" 6>&- 7>&- 8>&- 9>&- </dev/null >/dev/null 2>&1 &
+  disown
+}
+
+install_rust_in_background() {
+  local mark="$1" host="$OFFLOAD_HOST"
+  (
+    flock -n 5 || exit 0
+    OFFLOAD_HOST="$host"
+    if ensure_rust >/dev/null && on_host "$(rust_ready_command)" 10 >/dev/null; then echo yes; else echo no; fi >"$mark"
+  ) 5>"$LOCKS/offload-rust-install-$host" 6>&- 7>&- 8>&- 9>&- </dev/null >/dev/null 2>&1 &
+  disown
+}
+
+# A joined PC with memory for two heavy runs takes one in each slot; the primary laptop keeps one (see HEAVY_OFFLOAD_AFTER_SECONDS).
+heavy_slots() {
+  [[ "$OFFLOAD_HOST" != "$PRIMARY_OFFLOAD_HOST" ]] && echo 0 1 || echo 0
+}
+
+host_memory_gb() {
+  local mark="$LOCKS/offload-mem-$OFFLOAD_HOST" gb
+  if [[ -z "$(find "$mark" -newermt '-1 day' 2>/dev/null)" ]]; then
+    gb="$(on_host "awk '/^MemTotal:/ {print int(\$2 / 1048576)}' /proc/meminfo" 10 2>/dev/null)"
+    [[ "$gb" =~ ^[0-9]+$ ]] || { echo 0; return; }
+    echo "$gb" >"$mark"
+  fi
+  cat "$mark"
+}
+
+# Short runs take as many places on a host as its memory beside the warm reserve covers by the measured short peak, the highest
+# place first; two while that peak is not measured. The host's own tools/build/gradle holds the same count under the memory check.
+host_short_slots() {
+  local n=$SLOT_CAP_FALLBACK
+  if measured_peak_gb short >/dev/null; then
+    n=$((($(host_memory_gb) - WARM_RESERVE_GB) / ($(kind_peak_gb short) + HEAVY_MARGIN_GB)))
+    ((n <= SLOT_CAP_MAX)) || n=$SLOT_CAP_MAX
+    ((n >= SLOT_CAP_FALLBACK)) || n=$SLOT_CAP_FALLBACK
+  fi
+  seq $((n - 1)) -1 0
+}
+
+# The host's own tools/build/gradle builds one test set at a time (kind_busy_here), so a second test set there would wait unseen until it is lost.
+host_slot_fits() {
+  ((!heavy || $1 == 0)) || { [[ "$kind" != testset ]] && (($(host_memory_gb) >= OFFLOAD_TWO_HEAVY_MIN_GB)); }
+}
+
+host_refusal() {
+  offload_reachable || { echo unreachable; return 0; }
+  ! needs_go "${args[@]}" || host_has_go || { echo no_go; return 0; }
+  ! needs_go "${args[@]}" || host_has_test_env || { echo no_test_env; return 0; }
+  ! needs_cargo "${args[@]}" || host_has_rust || { echo no_rust; return 0; }
+  ! needs_ffmpeg "${args[@]}" || host_has_ffmpeg || { echo no_ffmpeg; return 0; }
+  host_slot_fits "$1" || echo slot_does_not_fit
+}
+
+# offload_refusals names why each candidate host did not take the run on the last call: slots_busy, unreachable, no_go, no_test_env,
+# no_ffmpeg, slot_does_not_fit, infra_avoid.
+offload_refusals=()
+acquire_offload_slot() {
+  offload_first || ((waited >= HEAVY_OFFLOAD_AFTER_SECONDS)) || return 1
+  local host slot why
+  offload_refusals=()
+  for host in $(offload_hosts); do
+    if [[ "$host" == "$infra_avoid_host" ]] && ((${waited:-0} < INFRA_AVOID_SECONDS)); then
+      offload_refusals+=("$host=infra_avoid")
+      continue
+    fi
+    OFFLOAD_HOST="$host"
+    why=slots_busy
+    for slot in $( ((heavy)) && heavy_slots || host_short_slots); do
+      exec 9>"$LOCKS/offload-$host-$slot"
+      if flock -n 9; then
+        why="$(host_refusal "$slot")"
+        [[ -n "$why" ]] || return 0
+        exec 9>&-
+        break
+      fi
+      exec 9>&-
+    done
+    offload_refusals+=("$host=$why")
+  done
+  return 1
+}
+
+# The same prefix as ATTEMPT in tools/build/build_digest.py.
+ATTEMPT_MARK="tools/build/gradle: attempt "
+
+last_attempt() {
+  tac "$run_log" | sed "\|^$ATTEMPT_MARK|q" | tac
+}
+
+# A run that died of the machine, not of the code, runs once more, on another host when it died on one. A compile error or a failed test is the code's.
+INFRA_CAUSES="Gradle build daemon disappeared|Process 'Gradle Test Executor [0-9]+' finished with non-zero exit value|java\.io\.EOFException(?! at \S+\.(kt|java):)|OutOfMemoryError|^> A problem occurred starting process"
+CODE_FAILURES='^e: |^(?!> |Gradle Test Executor)\S.* > .* FAILED$|^\S+\.java:[0-9]+: error:'
+RETRY_NEVER_STATUSES=" 75 124 129 130 143 "
+infra_retried="" infra_avoid_host=""
+
+# The line client/testing/watchdog prints before it halts a test JVM: a hung test hangs again, so its run is not retried.
+hung_classes() {
+  last_attempt | sed -nE 's/^[[:space:]]*test_timeout test="([^"]+)\.[^".]+" limit_seconds=.*/\1/p' | sort -u | paste -sd, -
+}
+
+infra_cause() {
+  local text cause
+  text="$(last_attempt)"
+  ! grep -qP "$CODE_FAILURES" <<<"$text" || return 1
+  if grep -qE '^(tools/build|dev)/gradle: .*the kernel stopped it \(oom-kill\)$' <<<"$text"; then echo oom_kill; return; fi
+  cause="$(grep -m1 -oP "$INFRA_CAUSES" <<<"$text")" || return 1
+  case "$cause" in
+    *daemon*) echo daemon_disappeared ;;
+    *Executor*) echo test_executor_died ;;
+    *EOFException*) echo test_worker_eof ;;
+    *starting\ process*) echo process_not_started ;;
+    *) echo out_of_memory ;;
+  esac
+}
+
+# Marks the log, so the verdict of this run is never reused (REUSE_LOST_CAUSES, OUTSIDE_CAUSES in tools/test/verify_stamps.py), and
+# returns 0 once per run when the failure with status $1 is the machine's.
+infra_retry() {
+  local cause hung
+  [[ -z "$infra_retried" && "$OFFLOAD_MAIN" != */unsynced/offload && -z "$SNAPSHOT_PROBE" ]] || return 1
+  ((${oom_killed:-0} == 0 || ${oom_reused:-0} == 1)) || return 1
+  [[ "$RETRY_NEVER_STATUSES" != *" $1 "* ]] || return 1
+  hung="$(hung_classes)"
+  if [[ -n "$hung" ]]; then
+    echo "tools/build/gradle: not retried, the test watchdog killed a hung test in $hung" | tee -a "$run_log" >&2
+    offload_log gradle_infra_retry_skipped host="${OFFLOAD_HOST:-local}" cause=test_hang classes="$hung" status="$1"
+    return 1
+  fi
+  cause="$(infra_cause)" || return 1
+  infra_retried="$cause"
+  ! ${offload:-false} || infra_avoid_host="$OFFLOAD_HOST"
+  echo "${ATTEMPT_MARK}2, infrastructure retry after $cause" | tee -a "$run_log" >&2
+  offload_log gradle_infra_retry host="${infra_avoid_host:-local}" cause="$cause" status="$1"
+}
+
+REUSE_HOURS=24
+# The same causes as OUTSIDE_CAUSES in tools/test/verify_stamps.py, plus the line tools/build/offload.d/watch.sh adds.
+REUSE_LOST_CAUSES='java\.io\.EOFException(?! at \S+\.(kt|java):)|finished with non-zero exit value 137|^> Timeout has been exceeded|Gradle build daemon disappeared unexpectedly|^tools/build/gradle: the gradle client on .* lost its daemon|^tools/build/gradle: attempt [0-9]+, infrastructure retry|^> A problem occurred starting process|Cannot run program "[^"]+".*error=2'
+
+# HEAD plus every changed and untracked file that is not ignored, from a copy of the index so the real one stays as it is.
+tree_hash() {
+  local index tmp status=0
+  index="$(git -C "$ROOT" rev-parse --path-format=absolute --git-path index)" || return 1
+  tmp="$(mktemp --tmpdir fresence-scratch-gradle.XXXXXX)"
+  { cp -p "$index" "$tmp" && GIT_INDEX_FILE="$tmp" git -C "$ROOT" add -A &&
+    GIT_INDEX_FILE="$tmp" git -C "$ROOT" write-tree; } 2>/dev/null || status=1
+  rm -f "$tmp"
+  return $status
+}
+
+# Check-like tasks only: the result is a pass or a fail of the tree, with nothing left outside the build dir that a caller reads.
+reuse_eligible() {
+  local arg prev="" tasks=0
+  [[ -z "${FRESENCE_BUILD_PARENT:-}" && "$OFFLOAD_MAIN" != */unsynced/offload ]] || return 1
+  for arg in "$@"; do
+    if [[ "$prev" == --tests || "$prev" == -x || "$prev" == --exclude-task ]]; then
+      prev="$arg"
+      continue
+    fi
+    prev="$arg"
+    case "$arg" in
+      -q | --quiet | --continue | --tests | --tests=* | -x | --exclude-task | --exclude-task=*) continue ;;
+      -*) return 1 ;;
+      *Roborazzi* | *snapshot* | *clean | *Fix* | *Baseline*) return 1 ;;
+    esac
+    [[ "$arg" =~ ^(:?[[:alnum:]_-]+:)*(check|test|jvmTest[[:alnum:]]*|test[[:alnum:]]*UnitTest|lint[[:alnum:]]*|compile[[:alnum:]]*|ktlint[[:alnum:]]*Check|verify[[:alnum:]]*)$ ]] || return 1
+    tasks=$((tasks + 1))
+  done
+  ((tasks))
+}
+
+# The checkout, the exact arguments, the tree and the environment that changes the build; where it runs and how the queue treats
+# it does not count.
+reuse_key() {
+  local tree="$1"
+  shift
+  {
+    printf '%s\0' "$ROOT" "$tree" "$@" "${JAVA_HOME:-}" "${JAVA_TOOL_OPTIONS:-}" "${_JAVA_OPTIONS:-}" "${JDK_JAVA_OPTIONS:-}" \
+      "${GRADLE_USER_HOME:-}" "${GRADLE_OPTS:-}" "$(date -u +%F)"
+    env | grep -E '^(FRESENCE_|ORG_GRADLE_PROJECT_)' | grep -vE '^FRESENCE_(OFFLOAD_|BUILD_|GRADLE_SLOTS=|GRADLE_MEMORY_MAX=|GRADLE_LOOP=)' | sort || true
+  } | sha1sum | cut -c1-40
+}
+
+# Sets reused_epoch, reused_id, reused_status and reused_log from the newest entry of the key that is young enough and still has its log.
+reuse_lookup() {
+  local line
+  [[ -f "$REUSE_INDEX" ]] || return 1
+  line="$(awk -F'\t' -v key="$1" -v min="$(($(date +%s) - REUSE_HOURS * 3600))" '$1 == key && $2 >= min {found = $0} END {print found}' "$REUSE_INDEX")"
+  [[ -n "$line" ]] || return 1
+  IFS=$'\t' read -r _ reused_epoch reused_id reused_status reused_log <<<"$line"
+  [[ -f "$reused_log" ]]
+}
+
+# Entries older than the logs are dropped on the way. A keyed whole task (task_keys) is stored with its own outcome in the log,
+# only when it ran here: its key holds the JDKs of this box, not of an offload host.
+# shellcheck disable=SC2329
+reuse_store() {
+  local status=$1 tree entry task rows=() keyed=()
+  ((status == 0 || status == 1)) || return 0
+  ! grep -qP "$REUSE_LOST_CAUSES" "$run_log" 2>/dev/null || return 0
+  ! grep -qE 'Could not (download|resolve) |NoSuchFileException: .*test-results/|Could not acquire lock|Timeout waiting to lock' "$run_log" || return 0
+  ! $reusable || rows+=("$run_key"$'\t'"$status")
+  [[ "$ran_on" != "$(hostname)" ]] || keyed=(${task_keys[@]+"${task_keys[@]}"})
+  for entry in ${keyed[@]+"${keyed[@]}"}; do
+    task="${entry%%$'\t'*}"
+    if grep -qxF "> Task $task FAILED" "$run_log"; then
+      rows+=("${entry#*$'\t'}"$'\t'1)
+    elif ((status == 0)) || grep -qxE "> Task $task( UP-TO-DATE| FROM-CACHE)?" "$run_log"; then
+      rows+=("${entry#*$'\t'}"$'\t'0)
+    fi
+  done
+  ((${#rows[@]})) && [[ -n "$start_tree" ]] || return 0
+  tree="$(tree_hash)" && [[ "$tree" == "$start_tree" ]] || return 0
+  (
+    flock 4
+    { awk -F'\t' -v min="$(($(date +%s) - RUN_LOG_DAYS * 86400))" '$2 >= min' "$REUSE_INDEX" 2>/dev/null || true
+      for entry in "${rows[@]}"; do
+        printf '%s\t%s\t%s\t%s\t%s\n' "${entry%%$'\t'*}" "$(date +%s)" "$RUN_ID" "${entry#*$'\t'}" "$run_log"
+      done; } >"$REUSE_INDEX.new"
+    mv "$REUSE_INDEX.new" "$REUSE_INDEX"
+  ) 4>"$REUSE_INDEX.lock" || true
+}
+
+hush_on() {
+  [[ -e "$HUSH" ]]
+}
+
+local_slots_idle() {
+  local slot
+  for slot in "$LOCKS"/slot-*; do
+    [[ ! -e "$slot" ]] || flock -n "$slot" true || return 1
+  done
+}
+
+daemon_scopes() {
+  systemctl --user list-units --plain --no-legend --state=active 'fresence-gradle-*.scope' | awk '{print $1}'
+}
+
+# Under hush nothing builds here, so the daemons left in the scopes of earlier local runs only hold memory.
+hush_reap() {
+  local unit
+  while hush_on; do
+    if local_slots_idle; then
+      for unit in $(daemon_scopes); do
+        systemctl --user stop "$unit" && offload_log hush_daemon_stopped unit="$unit"
+      done
+    fi
+    sleep "$HUSH_REAP_SECONDS"
+  done
+}
+
+hush_command() {
+  case "$1" in
+    on)
+      mkdir -p "$LOCKS"
+      hush_on || { : >"$HUSH"; offload_log hush_on; }
+      setsid -f flock -n "$LOCKS/hush-reaper" "$ROOT/tools/build/gradle" --hush reap </dev/null >/dev/null 2>&1
+      echo "tools/build/gradle: hush is on: runs go to offload hosts or wait, offloadable builds here move to a host, idle daemons stop" ;;
+    off)
+      ! hush_on || { rm -f "$HUSH"; offload_log hush_off; }
+      echo "tools/build/gradle: hush is off" ;;
+    status) hush_on && echo on || echo off ;;
+    reap) hush_reap ;;
+    *) echo "usage: tools/build/gradle --hush on|off|status" >&2; return 2 ;;
+  esac
+}
+
+WAIT_REASONS="gate no_host testset_lock lane_cap slot_cap ticket probe hush none"
+
+# Why the queue loop is not letting this run start now, one of WAIT_REASONS; the order is the one of the loop's own messages.
+# gate: memory or load under the gate, or memory under the run's need; probe: the run may build only on an offload host.
+wait_reason() {
+  if [[ -n "$SNAPSHOT_PROBE${FRESENCE_OFFLOAD_ONLY:-}" ]]; then echo probe
+  elif hush_on; then echo hush
+  elif background_yields; then echo ticket
+  elif recording_waits_for_quiet; then echo testset_lock
+  elif [[ -n "${BUILD_LOCK:-}" ]] && ! flock -n "$BUILD_LOCK" true; then echo testset_lock
+  elif gate_local_refused; then
+    if [[ "${gate_why[0]}" == lane_builds=* ]]; then echo lane_cap; elif $can_offload; then echo no_host; else echo gate; fi
+  elif waiting_for_memory; then echo gate
+  elif ((heavy)) && kind_busy_here "$kind"; then echo testset_lock
+  elif ! first_in_line; then echo ticket
+  elif ! local_slot_free; then echo slot_cap
+  else echo gate
+  fi
+}
+
+# What the gate waited on: mem, load or mem+load under the gate, lane (lane builds at the cap) or need (memory under the run's own need); - for the other reasons.
+wait_detail() {
+  case "$1" in
+    gate | no_host | lane_cap)
+      if gate_local_refused; then echo "${gate_cause:--}"; elif waiting_for_memory; then echo need; else echo -; fi ;;
+    *) echo - ;;
+  esac
+}
+
+# The detail with the most seconds among the waits of reason $1 in wait_by_detail ("<reason>/<detail>").
+dominant_wait_detail() {
+  declare -gA wait_by_detail
+  local key best=- top=0
+  for key in "${!wait_by_detail[@]}"; do
+    [[ "$key" == "$1/"* ]] || continue
+    ((wait_by_detail[$key] > top)) && { best=${key#*/}; top=${wait_by_detail[$key]}; }
+  done
+  echo "$best"
+}
+
+# The reason with the most seconds in wait_by_reason; a wait for the desktopApp build dir counts as testset_lock.
+dominant_wait_reason() {
+  declare -gA wait_by_reason
+  local reason best=none top=0
+  for reason in "${!wait_by_reason[@]}"; do
+    ((wait_by_reason[$reason] > top)) && { best=$reason; top=${wait_by_reason[$reason]}; }
+  done
+  ((${dir_waited:-0} > top)) && best=testset_lock
+  echo "$best"
+}
+
+queue() {
+  local only="${FRESENCE_OFFLOAD_ONLY:-}"
+  ticket=""
+  declare -gA wait_by_reason=() wait_by_detail=()
+  lock_holders=""
+  [[ -n "$only${FRESENCE_SAVE_JOB:-}" ]] || take_ticket "$heavy"
+  waited=0 tick=$(run_clock) tick=${tick%% *}
+  announced=false heavy_noted=false hush_noted=false gate_noted=false
+  offload=false
+  [[ -n "${FRESENCE_SAVE_JOB:-}" ]] || trim_warm_sets
+  until { gate_note; ! background_yields && ! recording_waits_for_quiet; } &&
+    { { offload_first && $can_offload && acquire_offload_slot && offload=true; } ||
+      { ! hush_on && ! gate_local_refused && [[ -z "$SNAPSHOT_PROBE$only" ]] && first_in_line && acquire_with_memory; } ||
+      { $can_offload && acquire_offload_slot && offload=true; }; }; do
+    if [[ -n "${FRESENCE_SAVE_JOB:-}" ]]; then
+      echo "tools/build/gradle: no spare slot for save-check, giving up" >&2
+      exit 3
+    fi
+    if waiting_for_memory && stop_lru_daemon; then
+      continue
+    fi
+    if [[ -n "$only" ]]; then
+      if ((waited >= OFFLOAD_ONLY_WAIT_SECONDS)); then
+        echo "tools/build/gradle: no offload host took the run in ${waited}s and FRESENCE_OFFLOAD_ONLY keeps it off this box" >&2
+        exit "$OFFLOAD_NO_HOST"
+      fi
+      $announced || echo "tools/build/gradle: waiting for an offload host (FRESENCE_OFFLOAD_ONLY)" >&2
+      announced=true
+    elif hush_on; then
+      if ! $hush_noted && $can_offload; then
+        echo "tools/build/gradle: hush is on (tools/build/gradle --hush off), waiting for an offload host" >&2
+      elif ! $hush_noted; then
+        echo "tools/build/gradle: hush is on and this run cannot go to a host (${offload_off_why:-${keep_reason:-not offloadable}}), waiting for tools/build/gradle --hush off" >&2
+      fi
+      hush_noted=true
+    elif ! $announced && background_yields; then
+      announced=true
+      echo "tools/build/gradle: a lane build waits and this run is in the background, waiting for a slot" >&2
+    elif ! $announced && recording_waits_for_quiet; then
+      announced=true
+      echo "tools/build/gradle: a recording starts after ${RECORD_QUIET_SECONDS}s without a test set here, waiting for a slot" >&2
+    elif gate_local_refused; then
+      :
+    elif ((heavy)) && ! $heavy_noted && kind_busy_here "$kind"; then
+      heavy_noted=true
+      echo "tools/build/gradle: another test set is building here, waiting for it (other runs still take free slots)" >&2
+    elif ! $announced; then
+      announced=true
+      echo "tools/build/gradle: $SLOTS builds already running or under $(min_available_gb) GB available, waiting for a slot" >&2
+    fi
+    for_memory=false
+    waiting_for_memory && for_memory=true
+    reason="$(wait_reason)"
+    detail="$(wait_detail "$reason")"
+    [[ "$reason" != testset_lock ]] || note_lock_holder
+    sleep 1
+    waited=$((waited + 1))
+    if ((waited == OFFLOAD_NO_PLACE_NOTE_SECONDS)) && $can_offload && ((${#offload_refusals[@]})); then
+      echo "tools/build/gradle: no offload host has a place after ${waited}s: ${offload_refusals[*]}" >&2
+      offload_log offload_no_place waited_s="$waited" reason="$reason" refused="${offload_refusals[*]}"
+    fi
+    if ((waited == OFFLOAD_OFF_NOTE_SECONDS)) && [[ -n "$offload_off_why" && "$OFFLOAD_MAIN" != */unsynced/offload ]]; then
+      echo "tools/build/gradle: waiting here because $offload_off_why; without it an offload host could take this run" >&2
+    fi
+    if ((waited >= MAX_QUEUE_WAIT_SECONDS)); then
+      rm -f "$ticket"
+      if hush_on; then
+        echo "tools/build/gradle: no place in ${waited}s, giving up: hush is on (tools/build/gradle --hush off) and no offload host took the run" >&2
+      elif gate_local_refused; then
+        echo "tools/build/gradle: no place in ${waited}s, giving up: gate_local_refused ${gate_why[*]} and no offload host took the run (FRESENCE_GATE_OFF=1 skips the gate)" >&2
+      elif recording_waits_for_quiet; then
+        echo "tools/build/gradle: no quiet ${RECORD_QUIET_SECONDS}s in ${waited}s, giving up: record again when the box is quiet" >&2
+      else
+        echo "tools/build/gradle: no slot in ${waited}s, giving up: a dead run may hold one (lock files in $LOCKS)" >&2
+      fi
+      exit 3
+    fi
+    now=$(run_clock) now=${now%% *}
+    if $for_memory; then memory_waited=$((memory_waited + now - tick)); else slot_waited=$((slot_waited + now - tick)); fi
+    wait_by_reason[$reason]=$((${wait_by_reason[$reason]:-0} + now - tick))
+    wait_by_detail["$reason/$detail"]=$((${wait_by_detail["$reason/$detail"]:-0} + now - tick))
+    tick=$now
+  done
+  ! recording_run || ! ticket_overdue "$ticket" || record_window=true
+  rm -f "$ticket"
+  exec 7>&-
+  idle_start
+  ! $announced && ! $heavy_noted || echo "tools/build/gradle: waited ${waited}s for a slot" >&2
+  return 0
+}
+
+# Tailscale ssh keeps a session's processes alive after its client is gone, so watch.sh never sees it end (a full set ran on
+# an offload host for 10 hours on 2026-11-18). A host run is stopped once the tools/build/gradle here that started it is gone or gave up on it.
+host_stop_orphans() {
+  local keep
+  keep="$(pgrep -d ' ' -f '((tools/build|dev)/gradle|fresence-gradle-harness/[0-9a-f]+)( |$)' |tr ' ' '\n' | grep -vx "${1:-}" | tr '\n' ' ')"
+  cat <<EOF
+stop_tree() { local c; for c in \$(pgrep -P "\$1"); do stop_tree "\$c"; done; kill -TERM "\$1" 2>/dev/null; }
+for p in \$(pgrep -f -- '--out unsynced/out/[0-9]+-[0-9]+'); do
+  id=\$(ps -o args= -p "\$p" | grep -oE 'unsynced/out/[0-9]+-[0-9]+' | head -1)
+  [[ -n "\$id" && " $keep " != *" \${id##*-} "* ]] && stop_tree "\$p"
+done
+EOF
+}
+
+route_src() {
+  ip -4 route get "$1" 2>/dev/null | grep -oP '\bsrc \K[0-9.]+' | head -1
+}
+
+# A host has no git config of this box, so the cache URL goes along. A joined host may have no tailscale, so it reaches the
+# build cache node at this box's address on the route toward it.
+host_cache_env() {
+  [[ -z "${FRESENCE_BUILD_CACHE_DEFAULT:-}" ]] || printf 'FRESENCE_BUILD_CACHE_DEFAULT=%q ' "$FRESENCE_BUILD_CACHE_DEFAULT"
+  [[ -z "${FRESENCE_BUILD_CACHE+set}" ]] && grep -qxF "$OFFLOAD_HOST" < <(joined_hosts) || return 0
+  local name ip src
+  name="$(ssh -G -F "$OFFLOAD_SSH_CONFIG" "$OFFLOAD_HOST" 2>/dev/null | awk '$1 == "hostname" {print $2; exit}')"
+  ip="$(getent ahostsv4 "$name" 2>/dev/null | awk '{print $1; exit}')"
+  [[ -n "$ip" ]] && src="$(route_src "$ip")" && [[ -n "$src" ]] || return 0
+  echo "FRESENCE_BUILD_CACHE=http://$src:5071/cache/ "
+}
+
+record_export=false
+
+# The goldens a record run wrote, copied out of the verify pool while its lock is held, so the next run there cannot touch them.
+host_goldens_export() {
+  cat <<EOF
+wt=\$(sed -nE 's#^(tools/test|dev)/verify: worktree ##p' "\$state/verify-$1.log" | head -1)
+exported=failed
+if [[ -n "\$wt" && -d "\$wt" ]] && exec {pool_lock}>"\$wt.lock" && flock -w 30 \$pool_lock; then
+  mkdir -p unsynced/out/$1/snapshots
+  { [[ ! -d "\$wt/unsynced/app/snapshots" ]] || (cd "\$wt/unsynced/app/snapshots" && find . -name '*.png' -newer "\$wt/unsynced/gradle.start" -print0 |
+    rsync -a --from0 --files-from=- ./ "\$OLDPWD/unsynced/out/$1/snapshots/"); } && exported=\$(find unsynced/out/$1/snapshots -name '*.png' | wc -l)
+  exec {pool_lock}>&-
+fi
+rm -f "\$state/verify-$1.log"
+echo "tools/build/gradle: goldens_exported count=\$exported"
+EOF
+}
+
+# tools/test/verify reads the word after -x as a task of its own, so the host run gets the one-word form.
+long_excludes() {
+  local arg prev=""
+  for arg in "$@"; do
+    if [[ "$arg" == -x ]]; then prev=-x; continue; fi
+    if [[ "$prev" == -x ]]; then printf '%s\n' "--exclude-task=$arg"; else printf '%s\n' "$arg"; fi
+    prev=""
+  done
+}
+
+host_verify_log() {
+  printf '> >(tee "$state/verify-%s.log") 2>&1' "$1"
+}
+
+host_script() {
+  local commit="$1" id="$2" impact="" impact_arg="" impact_dir_line="" arg rest=() quoted="" list_lines="" lists=0 by_file=false
+  shift 2
+  for arg in "$@"; do
+    if [[ "$arg" == -PimpactLog=* ]]; then impact=1; else rest+=("$arg"); fi
+  done
+  if [[ -n "$impact" ]]; then
+    impact_arg='-PimpactLog="$impact_dir"'
+    impact_dir_line="impact_dir=\"\$PWD/unsynced/out/$id/impact\"; mkdir -p \"\$impact_dir\""
+  fi
+  # A tree from before args_with_list_files would take "@<file>" for a test name.
+  ! git -C "$ROOT" grep -q args_with_list_files "$commit" -- tools/build/gradle 2>/dev/null || by_file=true
+  for arg in ${rest[@]+"${rest[@]}"}; do
+    case "$by_file $arg" in
+      "true -Dfresence.skipTests="* | "true -Dfresence.tests="*)
+        list_lines+="printf %s $(printf '%q' "${arg#*=}") >\"\$PWD/unsynced/out/$id-list-$lists\""$'\n'
+        quoted+="${arg%%=*}=@\"\$PWD/unsynced/out/$id-list-$lists\" "
+        lists=$((lists + 1))
+        ;;
+      *) quoted+="$(printf '%q' "$arg") " ;;
+    esac
+  done
+  ((lists == 0)) || list_lines="mkdir -p unsynced/out"$'\n'"$list_lines"
+  host_stop_orphans
+  cat <<EOF
+cd $OFFLOAD_DIR || exit $OFFLOAD_UNREACHED
+$impact_dir_line
+export PATH="\$PATH:$OFFLOAD_GO_PATH:$OFFLOAD_RUST_PATH"
+find unsynced/out unsynced/check/stamps -mindepth 1 -maxdepth 1 -mmin +600 -exec rm -rf {} + 2>/dev/null
+copy="\$(mktemp --tmpdir fresence-scratch-gradle.XXXXXX)"
+git show $commit:tools/test/verify >"\$copy" 2>/dev/null || git show $commit:dev/verify >"\$copy" || exit $OFFLOAD_UNREACHED
+watch="\$(mktemp --tmpdir fresence-scratch-gradle.XXXXXX)"
+git show $commit:tools/build/offload.d/watch.sh >"\$watch" 2>/dev/null || git show $commit:dev/offload.d/watch.sh >"\$watch" || exit $OFFLOAD_UNREACHED
+state="\${XDG_STATE_HOME:-\$HOME/.local/state}/fresence-offload"
+mkdir -p "\$state"
+share="\$HOME/.local/share/fresence-offload"
+mkdir -p "\$share"
+{ git show $commit:tools/build/offload.d/stats.sh 2>/dev/null || git show $commit:dev/offload.d/stats.sh; } >"\$share/stats.sh.new" && mv "\$share/stats.sh.new" "\$share/stats.sh"
+git show $commit:tools/build/offload.d/host-setup.sh >"\$share/host-setup.$id" 2>/dev/null || git show $commit:dev/offload.d/host-setup.sh >"\$share/host-setup.$id"
+sha="\$(sha256sum <"\$share/host-setup.$id" | cut -d' ' -f1)"
+# Named by content and queued on the lock: a run of another tree must neither swap the file under a starting setup nor drop it.
+setup="\$share/host-setup-\$sha.sh"
+mv "\$share/host-setup.$id" "\$setup"
+if [[ "\$sha" != "\$(cat /etc/fresence-offload/setup.sha 2>/dev/null)" && "\$sha" != "\$(cat "\$share/setup-tried" 2>/dev/null)" ]] && sudo -n true 2>/dev/null; then
+  echo "\$sha" >"\$share/setup-tried"
+  port="\$(awk '\$1 == "Port" {print \$2}' /etc/ssh/sshd_config.d/fresence.conf)"
+  setsid -f flock "\$share/setup.lock" sudo -n bash "\$setup" "\$USER" "\$port" "file:///etc/ssh/authorized_keys.d/\$USER" >>"\$share/setup.log" 2>&1 </dev/null
+  echo "tools/build/gradle: host-setup.sh changed, rerunning it on the host in the background (\$share/setup.log)"
+fi
+started=\$(date +%s)
+printf '%s\t%s\n' "\$\$" "\$started" >"\$state/running-$id"
+$list_lines
+prep_s=\$SECONDS
+$(host_cache_env)${FRESENCE_BUILD_CACHE_DEBUG:+FRESENCE_BUILD_CACHE_DEBUG=1 }FRESENCE_BUILD_PARENT=$RUN_ID FRESENCE_GRADLE_BACKGROUND=$(background_run && echo 1 || echo 0) FRESENCE_GRADLE_BACKGROUND_WAITED=${slot_waited:-0} FRESENCE_GRADLE_MEMORY_MAX=$MEMORY_MAX FRESENCE_KIND_PEAKS=$(peak_table) FRESENCE_OFFLOAD_HOST= FRESENCE_OFFLOAD_OFF=1 FRESENCE_RENDER_ALL=1 VERIFY_COPY="\$copy" VERIFY_ROOT="\$PWD" bash "\$copy" --at $commit --out unsynced/out/$id -- $impact_arg $quoted $($record_export && host_verify_log "$id") &
+run=\$!
+bash "\$watch" \$run \$PPID &
+watcher=\$!
+wait \$run
+status=\$?
+$($record_export && host_goldens_export "$id")
+$([[ -z "$impact" ]] || host_impact_digest "$commit" "$id")
+echo "tools/build/gradle: host_timing prep_s=\$prep_s results=\$([[ -d unsynced/out/$id/build ]] && echo 1 || echo 0)"
+kill \$watcher 2>/dev/null
+rm -f "\$watch"
+rm -f "\$state/running-$id"
+printf '%s\t%s\t%s\n' "\$started" "\$(date +%s)" "\$status" >>"\$state/builds.tsv"
+git update-ref -d refs/offload/$id
+exit \$status
+EOF
+}
+
+host_run_open=false
+
+# A wrapper that ends while its run is on a host (the run limit, a kill) leaves the host's gradle tree to the next run's orphan sweep:
+# tailscale ssh keeps the session alive, so watch.sh never sees the client go.
+stop_host_run() {
+  $host_run_open || return 0
+  host_run_open=false
+  on_host "$(host_stop_orphans $$)" 20 &>/dev/null 5>&- 6>&- 7>&- 8>&- 9>&- &
+}
+
+kill_tree() {
+  local child
+  for child in $(pgrep -P "$1"); do kill_tree "$child"; done
+  kill -TERM "$1" 2>/dev/null
+}
+
+pull_goldens() {
+  local id=$1 from=$2 capture_here=$3 count
+  count="$(tail -n +"$from" "$run_log" | sed -nE 's#^(tools/build|dev)/gradle: goldens_exported count=##p' | tail -n 1)"
+  [[ "$count" =~ ^[0-9]+$ ]] || { offload_failure="the host could not export the goldens it rendered"; return 1; }
+  mkdir -p "$ROOT/unsynced/app/snapshots"
+  rsync -r --mkpath -e "$(host_ssh)" "$OFFLOAD_HOST:$OFFLOAD_DIR/unsynced/out/$id/snapshots/" "$ROOT/unsynced/app/snapshots/" ||
+    { offload_failure="the goldens did not come back"; return 1; }
+  ! $capture_here || [[ "$HARNESS_APP" != "$APP" ]] || (cd "$ROOT" && python3 -I "$HARNESS/tools/test/snapshot_store.py" capture >/dev/null) ||
+    { offload_failure="the goldens could not be stored here"; return 1; }
+  echo "tools/build/gradle: $count goldens of the host run are in unsynced/app/snapshots" >&2
+}
+
+pull_results() {
+  local id=$1 into="$ROOT/unsynced/offload-out/$1"
+  offload_out="$into"
+  find "$ROOT/unsynced/offload-out" -mindepth 1 -maxdepth 1 -mmin +600 -exec rm -rf {} + 2>/dev/null || true
+  rsync -r --mkpath -e "$(host_ssh)" "$OFFLOAD_HOST:$OFFLOAD_DIR/unsynced/out/$id/build/" "$into/" 2>/dev/null || true
+  [[ ! -d "$into" ]] || echo "tools/build/gradle: test results of the host run are in unsynced/offload-out/$id" >&2
+}
+
+impact_log_dir() {
+  local arg
+  for arg in "$@"; do
+    [[ "$arg" == -PimpactLog=* ]] && { echo "${arg#-PimpactLog=}"; return 0; }
+  done
+  return 1
+}
+
+# Linux refuses an argument past 128 KB (MAX_ARG_STRLEN), so a list of tests reaches another process as @<file>; the top of this
+# script, tools/test/skip-tests.init.gradle and build_digest.unfiled read it back.
+args_with_list_files() {
+  local dir="${FRESENCE_INIT_SCRIPT_DIR:-/var/tmp/fresence-gradle-harness}/lists" arg new file
+  filed_args=()
+  mkdir -p "$dir"
+  find "$dir" -type f -mmin +1440 -delete 2>/dev/null || true
+  for arg in "$@"; do
+    case "$arg" in
+      -Dfresence.skipTests=* | -Dfresence.tests=*)
+        new="$(mktemp "$dir/new.XXXXXX")"
+        printf '%s' "${arg#*=}" >"$new"
+        file="$dir/$(sha1sum <"$new" | cut -c1-40)"
+        mv "$new" "$file"
+        filed_args+=("${arg%%=*}=@$file")
+        ;;
+      *) filed_args+=("$arg") ;;
+    esac
+  done
+}
+
+resume_args() {
+  local dir done_file finished="" prior="" arg rest=()
+  dir="$(impact_log_dir "$@")" || { printf '%s\n' "$@"; return 0; }
+  done_file="$dir/done.tsv"
+  [[ -s "$done_file" ]] && finished="$(cut -f1 "$done_file" | sort -u | paste -sd, -)"
+  [[ -n "$finished" ]] || { printf '%s\n' "$@"; return 0; }
+  for arg in "$@"; do
+    if [[ "$arg" == -Dfresence.skipTests=* ]]; then prior="${arg#*=},"; else rest+=("$arg"); fi
+  done
+  printf '%s\n' "${rest[@]}" "-Dfresence.skipTests=$prior$finished"
+  echo "tools/build/gradle: the recording resumes without its $(tr ',' '\n' <<<"$finished" | wc -l) finished classes (done.tsv)" >&2
+}
+
+# The class files of the logs are on the host: the impact_map.py of the pushed commit digests them there, and the digests and the JUnit XML come back.
+host_impact_digest() {
+  cat <<EOF
+digest_dir="\$(mktemp -d --tmpdir fresence-scratch-gradle.XXXXXX)"
+digested=""
+if git cat-file -e $1:tools/test/impact_map.py 2>/dev/null; then
+  spec=':(glob)tools/**/*.py' strip=1 digest_py=test/impact_map.py
+else
+  spec=':(glob)dev/tools/*.py' strip=2 digest_py=impact_map.py
+fi
+if git archive $1 -- "\$spec" | tar -x -C "\$digest_dir" --strip-components=\$strip; then
+  digest_out="\$(python3 -I "\$digest_dir/\$digest_py" digest --logs unsynced/out/$2/impact 2>&1)"
+  echo "\$digest_out"
+  digested="\$(echo "\$digest_out" | sed -n 's/^impact_map: digested \([0-9]*\) .*/\1/p' | head -1)"
+fi
+rm -rf "\$digest_dir"
+echo "tools/build/gradle: impact_digested count=\${digested:-failed}"
+EOF
+}
+
+pull_impact() {
+  local id=$1 into=$2 from=$3 status=${4:-0} count source="$OFFLOAD_HOST:$OFFLOAD_DIR/unsynced/out/$1" keep=(--include='load-*.json')
+  ((status > 1)) || keep+=(--include=done.tsv)
+  count="$(tail -n +"$from" "$run_log" | sed -nE 's#^(tools/build|dev)/gradle: impact_digested count=##p' | tail -n 1)"
+  [[ "$count" =~ ^[0-9]+$ ]] || { offload_failure="the host could not digest the class-load logs"; return 1; }
+  mkdir -p "$into"
+  rm -rf "$into/results"
+  rm -f "$into"/load-* "$into/done.tsv"
+  rsync -r "${keep[@]}" --exclude='*' -e "$(host_ssh)" "$source/impact/" "$into/" &&
+    rsync -r --mkpath -e "$(host_ssh)" "$source/build/" "$into/results/" ||
+    { rm -rf "$into/results"; rm -f "$into"/load-* "$into/done.tsv"; offload_failure="the class-load logs did not come back"; return 1; }
+  echo "tools/build/gradle: $count class-load digests of the host run are in $into" >&2
+}
+
+host_waiting() {
+  local last
+  last="$(tail -n 1 "$run_log")"
+  [[ "$last" == *", waiting for a slot" || "$last" == *", waiting for it (other runs still take free slots)" || "$last" == *" uses this build dir, waiting" ]]
+}
+
+# Host script: exit 0 when run $1 still has a gradle process under its host script (the pid it wrote to its running-$1 file).
+host_run_alive_script() {
+  cat <<EOF
+state="\${XDG_STATE_HOME:-\$HOME/.local/state}/fresence-offload"
+root=\$(cut -f1 "\$state/running-$1" 2>/dev/null) || exit 1
+ps -eo pid=,ppid=,args= | awk -v root="\$root" '{ par[\$1] = \$2; line[\$1] = \$0 }
+  END { for (p in line) { for (x = p; x > 1; x = par[x]) if (x == root) { if (line[p] ~ /org\\.gradle\\./) found = 1; break } } exit !found }'
+EOF
+}
+
+# What the host run's log says about its time, from line $1 on: Gradle's own seconds (every "BUILD ... in 1m 2s" summed), the
+# host's own queue wait, the seconds the host script spent before it started the build, and whether the host left a build dir.
+offload_timing() {
+  tail -n +"$1" "$run_log" | awk '
+    match($0, /BUILD (SUCCESSFUL|FAILED) in .*/) {
+      n = split(substr($0, RSTART), word, " ")
+      for (i = 4; i <= n; i++) {
+        if (word[i] ~ /h$/) gradle += word[i] * 3600
+        else if (word[i] ~ /m$/) gradle += word[i] * 60
+        else if (word[i] ~ /s$/) gradle += word[i] + 0
+      }
+    }
+    /^(tools\/build|dev)\/gradle: waited [0-9]+s for a slot/ { host_wait += $3 + 0 }
+    /^(tools\/build|dev)\/gradle: host_timing / { for (i = 3; i <= NF; i++) { split($i, kv, "="); seen[kv[1]] = kv[2] } }
+    END { printf "gradle_s=%d host_prep_s=%d host_wait_s=%d results=%s\n", gradle, seen["prep_s"], host_wait, seen["results"] == "" ? "unknown" : seen["results"] }'
+}
+
+run_offloaded() {
+  local id commit dir out delete started=$SECONDS push_s host_s pull_started timing lead_s=$((SECONDS - ${slot_waited:-0} - ${memory_waited:-0}))
+  ((lead_s >= 0)) || lead_s=0
+  local capture_here=false
+  record_export=false
+  if golden_record_run "$@"; then
+    record_export=true
+    local spelled
+    mapfile -t spelled < <(long_excludes "$@")
+    set -- "${spelled[@]}"
+    [[ " $* " == *":desktopApp:captureSnapshots "* ]] || { set -- "$@" --exclude-task=:desktopApp:captureSnapshots; capture_here=true; }
+  fi
+  id="$(date +%s)-$$"
+  local impact_local=""
+  impact_local="$(impact_log_dir "$@")" || impact_local=""
+  echo "tools/build/gradle: running on $OFFLOAD_HOST" >&2
+  offload_log offload_run_started host="$OFFLOAD_HOST" id="$id" tasks="$(offload_flat "$*")"
+  offload_failure="the push or ssh to it failed"
+  commit="$(push_tree "refs/offload/$id")" || return $?
+  if snapshot_run "$@"; then
+    offload_failure="the snapshot blobs did not reach it"
+    sync_snapshot_blobs "$commit" || return $(($? == OFFLOAD_UNSENT ? OFFLOAD_UNSENT : OFFLOAD_UNREACHED))
+  fi
+  if [[ " $* " == *:desktopRender:render* ]]; then
+    for dir in app/render-approved design; do
+      [[ "$dir" == design && " $* " != *:desktopRender:renderExplore* || ! -d "$OFFLOAD_MAIN/unsynced/$dir" ]] && continue
+      rsync -a --delete --mkpath -e "$(host_ssh)" "$OFFLOAD_MAIN/unsynced/$dir/" "$OFFLOAD_HOST:$OFFLOAD_DIR/unsynced/$dir/" ||
+        return $OFFLOAD_UNREACHED
+    done
+  fi
+  local from tasks=$quiet limit last probed=0 waiting probe alive=0 opportunistic=false
+  offload_gone=false
+  ! host_opportunistic || opportunistic=true
+  from=$(($(wc -l <"$run_log") + 1))
+  push_s=$((SECONDS - started))
+  set +e
+  (set -o pipefail; on_host "$(host_script "$commit" "$id" "$@")" 2>&1 | tee -a "$run_log") &
+  local pipeline=$!
+  host_run_open=true
+  while kill -0 "$pipeline" 2>/dev/null; do
+    timeout 10 tail --pid="$pipeline" -s 0.5 -f /dev/null
+    $tasks || ! grep -q '^> Task ' < <(tail -n +"$from" "$run_log") || tasks=true
+    limit=$OFFLOAD_START_STALL_SECONDS
+    $tasks && limit=$OFFLOAD_STALL_SECONDS
+    last=$(stat -c %Y "$run_log")
+    ((probed > last)) && last=$probed
+    if $opportunistic && (($(date +%s) - last >= OFFLOAD_OPPORTUNISTIC_SILENCE_SECONDS && $(date +%s) - alive >= OFFLOAD_OPPORTUNISTIC_SILENCE_SECONDS)); then
+      if on_host true "$OFFLOAD_OPPORTUNISTIC_PROBE_SECONDS" &>/dev/null; then
+        alive=$(date +%s)
+      else
+        offload_gone=true
+        offload_failure="the host stopped answering"
+        echo "tools/build/gradle: $OFFLOAD_HOST does not answer, stopping the run there" >&2
+        kill_tree "$pipeline"
+        wait "$pipeline" 2>/dev/null
+        set -e
+        return $OFFLOAD_UNREACHED
+      fi
+    fi
+    (($(date +%s) - last < limit)) && continue
+    waiting=false
+    ! host_waiting || waiting=true
+    probe=true
+    $waiting || probe="$(host_run_alive_script "$id")"
+    if { $tasks || $waiting; } && on_host "$probe" 20 &>/dev/null; then
+      probed=$(date +%s)
+      continue
+    fi
+    offload_failure="no output for $limit s$($tasks || echo ' before the first task'), or no gradle process on the host"
+    echo "tools/build/gradle: $OFFLOAD_HOST printed nothing for $limit s and does not answer or runs no gradle process, stopping the run there" >&2
+    kill_tree "$pipeline"
+    wait "$pipeline" 2>/dev/null
+    set -e
+    return $OFFLOAD_UNREACHED
+  done
+  wait "$pipeline"
+  status=$?
+  host_run_open=false
+  set -e
+  host_s=$((SECONDS - started - push_s))
+  if grep -qE "^(tools/build|dev)/gradle: the gradle client on .* lost its daemon" < <(tail -n +"$from" "$run_log"); then
+    offload_log offload_run_finished host="$OFFLOAD_HOST" id="$id" status=$status push_s=$push_s host_s=$host_s
+    offload_failure="its gradle client lost the daemon"
+    return $OFFLOAD_UNREACHED
+  fi
+  ((status == OFFLOAD_UNREACHED)) || rm -f "$LOCKS/offload-failed-$OFFLOAD_HOST"
+  timing="$(offload_timing "$from")"
+  pull_started=$SECONDS
+  [[ "$timing" == *" results=0" ]] || pull_results "$id"
+  if [[ -n "$impact_local" ]] && ((status != OFFLOAD_UNREACHED)); then
+    pull_impact "$id" "$impact_local" "$from" "$status" || ((status > 1)) || return $OFFLOAD_UNREACHED
+  fi
+  if $record_export && ((status != OFFLOAD_UNREACHED)); then
+    pull_goldens "$id" "$from" "$capture_here" || return $OFFLOAD_UNREACHED
+  fi
+  if [[ " $* " == *:desktopRender:render* ]]; then
+    for out in render explore; do
+      delete=()
+      [[ "$out" == render && " $* " == *" :desktopRender:render "* && " $* " != *" --tests "* ]] && delete=(--delete)
+      # No -t: fresh mtimes, as a whole :desktopRender:render deletes files older than its start (build.gradle.kts).
+      rsync -r --mkpath "${delete[@]}" -e "$(host_ssh)" "$OFFLOAD_HOST:$OFFLOAD_DIR/unsynced/out/$id/$out/" "$ROOT/unsynced/app/$out/" 2>/dev/null || true
+    done
+  fi
+  offload_log offload_run_finished host="$OFFLOAD_HOST" id="$id" status=$status wait_s=$((${slot_waited:-0} + ${memory_waited:-0})) lead_s=$lead_s \
+    push_s=$push_s host_s=$host_s "${timing% results=*}" pull_s=$((SECONDS - pull_started))
+  local host_wait="${timing##*host_wait_s=}"
+  host_wait="${host_wait%% *}"
+  declare -gA wait_by_reason
+  slot_waited=$((${slot_waited:-0} + host_wait))
+  wait_by_reason[slot_cap]=$((${wait_by_reason[slot_cap]:-0} + host_wait))
+  return "$status"
+}
+
+stop_daemons() {
+  local pid stopped=0
+  for pid in $(pgrep -f 'org\.gradle\.launcher\.daemon\.bootstrap\.GradleDaemon' || true); do
+    [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" == "$ROOT/$APP" ]] || continue
+    kill_tree "$pid"
+    stopped=$((stopped + 1))
+  done
+  offload_log gradle_daemons_stopped count=$stopped
+  echo "tools/build/gradle: stopped $stopped gradle daemon(s) last used from $ROOT/$APP"
+}
+
+if [[ "${1:-}" == --stop ]]; then
+  stop_daemons
+  exit
+fi
+if [[ "${1:-}" == --hush ]]; then
+  hush_command "${2:-status}"
+  exit
+fi
+# A whole render draws every scene for 20+ minutes; a change is checked on the scenes it touches.
+if [[ " $* " == *" :desktopRender:render "* && " $* " != *" --tests "* && -z "${FRESENCE_RENDER_ALL:-}" ]]; then
+  echo "tools/build/gradle: a whole :desktopRender:render takes 20+ minutes; render the touched scenes with --tests '*<Name>Scenes', or set FRESENCE_RENDER_ALL=1 when every scene is needed" >&2
+  exit 2
+fi
+# An empty FRESENCE_OFFLOAD_HOST keeps a render here, where host-dependent scenes match a local before run; anything
+# else still offloads. FRESENCE_OFFLOAD_OFF=1 turns offload off for every run (the offload host itself sets it).
+if [[ -z "$PRIMARY_OFFLOAD_HOST" && -z "${FRESENCE_OFFLOAD_OFF:-}" && " $* " != *:desktopRender:render* ]]; then
+  PRIMARY_OFFLOAD_HOST="$DEFAULT_OFFLOAD_HOST"
+  OFFLOAD_HOST="$PRIMARY_OFFLOAD_HOST"
+fi
+RUN_ID="$(date +%Y%m%dT%H%M%S)-$$"
+RUN_ROOT="$OFFLOAD_MAIN"
+[[ -w "$RUN_ROOT/unsynced" ]] || RUN_ROOT="$ROOT"
+[[ -n "${FRESENCE_GATE_MAX_LANE_BUILDS:-}" ]] || GATE_MAX_LANE_BUILDS="${SLOTS:-$(derived_slot_cap)}"
+SLOTS=$(own_slots "$@")
+RUNS="$RUN_ROOT/unsynced/check/runs"
+RUN_LOG_DAYS=3
+mkdir -p "$RUNS"
+find "$RUNS" -name '*.log' -mmin +$((RUN_LOG_DAYS * 1440)) -delete 2>/dev/null || true
+run_log="$RUNS/$RUN_ID.log"
+: >"$run_log"
+slot_waited=0 memory_waited=0 dir_waited=0 ran_on="$(hostname)" quiet=false
+for arg in "$@"; do [[ "$arg" == -q || "$arg" == --quiet ]] && quiet=true; done
+heavy=0
+kind="$(heavy_kind "$@")"
+[[ -z "$kind" ]] || heavy=1
+yield_seconds=$HEAVY_YIELD_SECONDS
+if filtered_record_run "$@"; then yield_seconds=0; fi
+
+REUSE_INDEX="$RUN_ROOT/unsynced/check/gradle-reuse.tsv"
+run_tree="$(tree_hash)" || run_tree=-
+reusable=false start_tree="" run_key="" task_keys=()
+if reuse_eligible "$@" && [[ "$run_tree" != - ]] && start_tree="$run_tree"; then
+  reusable=true
+  run_key="$(reuse_key "$start_tree" "$@")"
+  if $reuse && reuse_lookup "$run_key"; then
+    rm -f "$run_log"
+    echo "tools/build/gradle: same tree and arguments as run $reused_id at $(date -d "@$reused_epoch" +%H:%M)" >&2
+    if ((reused_status == 0)); then
+      $quiet || echo "tools/build/gradle: passed (reused, exit 0), log $reused_log, --no-reuse builds again" >&2
+    else
+      python3 -I "$HARNESS/tools/build/build_digest.py" "$reused_log" >&2 || true
+      echo "tools/build/gradle: failed (reused, exit $reused_status), log $reused_log, --no-reuse builds again" >&2
+    fi
+    exit "$reused_status"
+  fi
+fi
+
+# The host's repo is unsynced/offload of its main checkout; its runs are recorded here under the host's name.
+# shellcheck disable=SC2329
+record_run() {
+  local status=$1 seconds=$2 host=$ran_on dominant
+  [[ "$OFFLOAD_MAIN" != */unsynced/offload ]] || return 0
+  [[ "$host" != "$(hostname)" ]] || host=local
+  dominant="$(dominant_wait_reason)"
+  mkdir -p "$RUN_ROOT/unsynced/board" &&
+    printf '%s\tgradle\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$RUN_ID" "${FRESENCE_BUILD_PARENT:--}" \
+      "$slot_waited" "$memory_waited" "$dir_waited" "$seconds" "$host" "$heavy" "$status" "$(basename "$ROOT")" "${args[*]//$'\t'/ }" \
+      "$peak_mb" "${slept_seconds:-0}" "${infra_retried:--}" "$dominant" "${lock_holders:--}" "$(dominant_wait_detail "$dominant")" "${cpu_seconds:--}" "${run_tree:--}" \
+      >>"$RUN_ROOT/unsynced/board/build-runs.tsv" || true
+}
+
+# gradle_peak.py runs beside the build and writes the memory peak of the daemon's cgroup to $peak_file when stopped.
+peak_pid="" peak_file="" peak_mb=- cpu_seconds=-
+peak_start() {
+  peak_file="$(mktemp --tmpdir fresence-scratch-gradle.XXXXXX)"
+  python3 -I "$HARNESS/tools/build/gradle_peak.py" "$ROOT" "$peak_file" 5>&- 6>&- 7>&- 8>&- 9>&- &
+  peak_pid=$!
+}
+
+# shellcheck disable=SC2329
+peak_stop() {
+  [[ -n "$peak_pid" ]] || return 0
+  kill -TERM "$peak_pid" 2>/dev/null
+  wait "$peak_pid" 2>/dev/null || true
+  peak_pid=""
+  local peak_value="" cpu_value=""
+  read -r peak_value cpu_value <"$peak_file" 2>/dev/null || true
+  [[ "$peak_value" =~ ^[0-9]+$ ]] && peak_mb="$peak_value"
+  [[ "$cpu_value" =~ ^[0-9]+$ ]] && cpu_seconds="$cpu_value"
+  rm -f "$peak_file"
+}
+
+# The last line of the output, so a caller that keeps only the tail still sees it. Inside tools/test/verify (FRESENCE_BUILD_PARENT)
+# the outer command prints one digest and one summary for all its builds, this run only reports to FRESENCE_BUILD_INFO.
+# shellcheck disable=SC2329
+finish() {
+  local status=$1 result waited=$((slot_waited + memory_waited + dir_waited)) seconds
+  seconds=$((${active_finished:-$SECONDS} - ${active_started:-0} - waited))
+  ((seconds >= 0)) || seconds=0
+  peak_stop
+  record_run "$status" "$seconds"
+  reuse_store "$status"
+  if [[ -n "${FRESENCE_BUILD_PARENT:-}" ]]; then
+    [[ -z "${FRESENCE_BUILD_INFO:-}" ]] ||
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$waited" "$ran_on" "$seconds" "$slot_waited" "$memory_waited" "$dir_waited" "$heavy" "$peak_mb" "${slept_seconds:-0}" >>"$FRESENCE_BUILD_INFO"
+    return
+  fi
+  ((status == 0)) && $quiet && return
+  case "$status" in
+    75) result="no verdict (machine slept)" ;;
+    130) result=cancelled ;;
+    *) ((status == 0)) && result=passed || result="failed (exit $status)"
+       ((status == 0 || ${oom_killed:-0} == 0)) || result="failed (exit $status, killed at the memory cap)"
+       [[ -z "$infra_retried" ]] || result="$result after one retry for $infra_retried"
+       [[ -f "$HARNESS/tools/build/build_digest.py" ]] && python3 -I "$HARNESS/tools/build/build_digest.py" "$run_log" >&2 || true ;;
+  esac
+  echo "tools/build/gradle: $result in ${seconds}s, waited ${waited}s, on $ran_on, log $run_log" >&2
+}
+
+# The watcher must not inherit the lock descriptors 5-9: a sleeping copy would hold the slot after this run ended.
+arm_run_limit() {
+  [[ -n "$RUN_SECONDS" ]] || return 0
+  disarm_run_limit
+  local seconds="$RUN_SECONDS"
+  ! recording_run || seconds="${run_left:-$RUN_SECONDS}"
+  ((seconds > 0)) || seconds=1
+  run_armed_at=$SECONDS
+  (sleep "$seconds"; : >"$run_log.limit"; kill -TERM $$) 5>&- 6>&- 7>&- 8>&- 9>&- &
+  run_limit_pid=$!
+}
+
+disarm_run_limit() {
+  [[ -n "$run_limit_pid" ]] || return 0
+  ! recording_run || run_left=$((${run_left:-$RUN_SECONDS} - (SECONDS - run_armed_at)))
+  local sleeper
+  sleeper="$(pgrep -P "$run_limit_pid" || true)"
+  kill "$run_limit_pid" 2>/dev/null || true
+  [[ -z "$sleeper" ]] || kill "$sleeper" 2>/dev/null || true
+  run_limit_pid=""
+}
+
+# The build dir whose JUnit XML this run wrote: here, or the dir pulled from the host.
+# A concurrent local run can finish while this run is on a host or still waiting for admission.
+# shellcheck disable=SC2329
+result_xml() {
+  if [[ "$ran_on" == "$(hostname)" && -n "${local_started:-}" ]]; then echo "$ROOT/unsynced/app/build"
+  elif [[ "$ran_on" != "$(hostname)" ]]; then echo "${offload_out:-}"; fi
+}
+
+# The time rules of the presubmit (tools/test/slow_test_ratchet.py --advisory) on the classes this run executed: a line per rise, no exit status.
+# shellcheck disable=SC2329
+slow_advisory() {
+  local xml found
+  [[ -f "${advisory_since:-}" ]] && xml="$(result_xml)" && [[ -n "$xml" ]] || return 0
+  [[ -n "$(find "$xml" -path '*/test-results/*' -name 'TEST-*.xml' -newer "$advisory_since" -print -quit 2>/dev/null)" ]] || return 0
+  found="$(python3 -I "$HARNESS/tools/test/slow_test_ratchet.py" --root "$ROOT" --advisory --run-build "$xml" --run-since "$advisory_since" \
+    --run-stamp "$RUN_ID" --run-wall "$SECONDS" 2>&1 | grep '^slow_test_ratchet_advisory ')" || return 0
+  echo "$found" | tee -a "$run_log" >&2
+}
+
+# A red stored verdict fails the run like the class would; sets status of on_exit. Results are stored unless the run has no verdict.
+# shellcheck disable=SC2329
+store_finish() {
+  local red xml
+  ((${#store_reds[@]} == 0)) || echo "> Task $store_task FAILED" | tee -a "$run_log" >&2
+  for red in ${store_reds[@]+"${store_reds[@]}"}; do
+    printf '%s\n    %s (from store)\n' "${red%%$'\t'*}" "${red#*$'\t'}" | tee -a "$run_log" >&2
+  done
+  ((${#store_reds[@]} == 0 || status != 0)) || status=1
+  xml="$(result_xml)"
+  if [[ -n "$xml" ]] && ((status == 0 || status == 1)); then
+    args_with_list_files "${store_args[@]}"
+    python3 -I "$HARNESS/tools/test/impact_map.py" store --root "$ROOT" --map-dir "$RUN_ROOT/unsynced/impact" --store "$RUN_ROOT" \
+      --xml "$xml" --since "$store_since" --tree "$store_tree" --status "$status" \
+      --run "$RUN_ID" --host "$ran_on" -- "${filed_args[@]}" 2>>"$run_log" | tee -a "$run_log" >&2 || true
+  fi
+  rm -f "$store_since"
+}
+
+# shellcheck disable=SC2329
+on_exit() {
+  local status=$1 sleep_now
+  ((${#spread_pids[@]} == 0)) || kill -TERM "${spread_pids[@]}" 2>/dev/null || true
+  disarm_run_limit
+  stop_host_run
+  idle_stop
+  [[ -z "${seed_dir:-}" ]] || seed_restore
+  if [[ -e "$run_log.limit" ]]; then
+    rm -f "$run_log.limit"
+    status=$RUN_LIMIT_STATUS
+    ! recording_run || touch "$LOCKS/record-cut" 2>/dev/null || true
+    echo "tools/build/gradle: stopped at the run limit of ${RUN_SECONDS}s (FRESENCE_GRADLE_RUN_SECONDS, queue wait not counted)" | tee -a "$run_log" >&2
+  fi
+  if [[ -n "${sleep_started:-}" ]]; then
+    read -r active_finished sleep_now < <(run_clock)
+    slept_seconds=$((sleep_now - sleep_started))
+    if ((slept_seconds > 1)); then
+      status=75
+      echo "machine slept $(((slept_seconds + 59) / 60))m during this run, the result is not a verdict, rerun" | tee -a "$run_log" >&2
+    else
+      slept_seconds=0
+    fi
+  fi
+  [[ -z "${store_since:-}" ]] || store_finish
+  if [[ -n "${advisory_since:-}" ]]; then
+    ((status != 0 && status != 1)) || slow_advisory
+    rm -f "$advisory_since"
+  fi
+  unmark_heavy_live
+  finish "$status"
+  exit "$status"
+}
+# A :core:test call filtered with --tests runs its classes one after another. When the filters hold over SPREAD_SECONDS of class time (the
+# medians of costs.tsv) and a place is free beside this one, tools/test/test_shard.py spread splits them into up to SPREAD_MAX runs that
+# save at least SPREAD_GAIN seconds. Each is a tools/build/gradle of its own (queue, host choice, infrastructure retry) under this run, which prints
+# their output in turn, exits with the first non-zero status and ends with one summary line. FRESENCE_CORE_SPREAD=off keeps the call whole.
+SPREAD_TASK=:core:test
+SPREAD_SECONDS=60
+SPREAD_GAIN=30
+SPREAD_MAX=3
+SPREAD_NO_MATCH_SKIP=NoSuchSpreadClass
+spread_pids=()
+
+# Sets spread_tests to the --tests filters; fails for a call that is not one :core:test with plain options.
+spread_filters() {
+  spread_tests=()
+  local arg prev="" tasks=0
+  for arg in "$@"; do
+    if [[ "$prev" == --tests ]]; then
+      spread_tests+=("$arg")
+      prev=""
+      continue
+    fi
+    prev="$arg"
+    case "$arg" in
+      --tests) ;;
+      --tests=*) spread_tests+=("${arg#--tests=}") ;;
+      "$SPREAD_TASK") tasks=$((tasks + 1)) ;;
+      --rerun | --rerun-tasks | --no-build-cache | --continue | --info | --stacktrace | -i | -s) ;;
+      *) return 1 ;;
+    esac
+  done
+  ((tasks == 1 && ${#spread_tests[@]} > 0))
+}
+
+# The arguments of slot $1 of spread_lines: the call without its --tests, and after the task the slot's patterns.
+spread_child_args() {
+  local slot="$1" arg prev="" line
+  shift
+  spread_args=()
+  for arg in "$@"; do
+    if [[ "$prev" == --tests ]]; then
+      prev=""
+      continue
+    fi
+    prev="$arg"
+    case "$arg" in
+      --tests | --tests=*) ;;
+      "$SPREAD_TASK")
+        spread_args+=("$arg")
+        for line in "${spread_lines[@]}"; do
+          [[ "${line%%$'\t'*}" != "$slot" ]] || spread_args+=(--tests "${line#*$'\t'}")
+        done
+        ;;
+      *) spread_args+=("$arg") ;;
+    esac
+  done
+  for line in "${spread_lines[@]}"; do
+    [[ "${line%%$'\t'*}" != "$slot" || "${line#*$'\t'}" != '!'* ]] || { spread_args+=("-PskipTests=$SPREAD_NO_MATCH_SKIP"); break; }
+  done
+}
+
+# Fills spread_lines with "<slot><TAB><pattern>"; fails when the call stays whole.
+spread_plan() {
+  spread_lines=()
+  [[ "${FRESENCE_CORE_SPREAD:-}" != off && -z "${FRESENCE_BUILD_PARENT:-}${FRESENCE_OFFLOAD_ONLY:-}" && -z "$SNAPSHOT_PROBE" ]] || return 1
+  ! offload_host_side && lane_run && [[ "$HARNESS_APP" == "$APP" ]] || return 1
+  spread_filters "$@" && offloadable "$@" || return 1
+  local here free places
+  read -r here free < <(heavy_places) || return 1
+  places=$((here + free))
+  ((places >= 2)) || return 1
+  ((places <= SPREAD_MAX)) || places=$SPREAD_MAX
+  mapfile -t spread_lines < <(printf '%s\n' "${spread_tests[@]}" | python3 -I "$HARNESS/tools/test/test_shard.py" spread "$places" \
+    --costs "$RUN_ROOT/unsynced/check/costs.tsv" --task "$SPREAD_TASK" --min-seconds "$SPREAD_SECONDS" --min-gain "$SPREAD_GAIN" 2>>"$run_log")
+  ((${#spread_lines[@]}))
+}
+
+# shellcheck disable=SC2329
+spread_run() {
+  local line slot slots=() infos=() outs=() k n status=0 child_status info hosts=() host waited_max=0 waited filed_args=()
+  for line in "${spread_lines[@]}"; do
+    slot="${line%%$'\t'*}"
+    [[ " ${slots[*]-} " == *" $slot "* ]] || slots+=("$slot")
+  done
+  n=${#slots[@]}
+  echo "tools/build/gradle: $SPREAD_TASK in $n runs, $(grep -h '^spread ' "$run_log" | tail -1)" | tee -a "$run_log" >&2
+  for k in "${!slots[@]}"; do
+    spread_child_args "${slots[k]}" "$@"
+    args_with_list_files "${spread_args[@]}"
+    infos+=("$(mktemp --tmpdir fresence-scratch-gradle.XXXXXX)")
+    outs+=("$(mktemp --tmpdir fresence-scratch-gradle.XXXXXX)")
+    FRESENCE_BUILD_PARENT="$RUN_ID" FRESENCE_BUILD_INFO="${infos[k]}" FRESENCE_OFFLOAD_FIRST=1 "$0" "${filed_args[@]}" >"${outs[k]}" 2>&1 5>&- 6>&- 7>&- 8>&- 9>&- &
+    spread_pids+=("$!")
+  done
+  for k in "${!slots[@]}"; do
+    child_status=0
+    wait "${spread_pids[k]}" || child_status=$?
+    echo "tools/build/gradle: run $((k + 1))/$n exit $child_status" | tee -a "$run_log" >&2
+    tee -a "$run_log" <"${outs[k]}"
+    info="$(tail -1 "${infos[k]}" 2>/dev/null || true)"
+    IFS=$'\t' read -r waited host _ <<<"$info"
+    [[ "$waited" =~ ^[0-9]+$ ]] && ((waited > waited_max)) && waited_max=$waited
+    [[ -z "$host" || " ${hosts[*]-} " == *" $host "* ]] || hosts+=("$host")
+    ((child_status == 0 || status != 0)) || status=$child_status
+    rm -f "${infos[k]}" "${outs[k]}"
+  done
+  spread_pids=()
+  slot_waited=$waited_max
+  ran_on="$(IFS=,; echo "${hosts[*]-}")"
+  exit "$status"
+}
+
+args=("$@")
+if [[ "${1:-}" == --heavy-places ]]; then
+  args=("${@:2}")
+  rm -f "$run_log"
+  heavy_places
+  exit 0
+fi
+trap 'on_exit $?' EXIT
+# Without these the EXIT trap of a killed run sees status 0.
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+# The result store of :screens:jvmTest (tools/test/impact_map.py answer|store): a class whose inputs have a stored verdict, green or red,
+# does not run, and every class this run ran whole is stored. FRESENCE_RESULT_STORE=write only stores, =off does neither.
+STORE_TASKS=(:screens:jvmTest :screens:jvmTestCard :screens:jvmTestEditor :screens:jvmTestRoom :screens:jvmTestGuards :screens:jvmTestRest :screens:jvmTestParts)
+STORE_TASKS=("${STORE_TASKS[@]/#:screens:/$UI:}")
+store_task=""
+for store_candidate in "${STORE_TASKS[@]}"; do
+  if [[ -z "$store_task" && " $* " == *" $store_candidate "* ]]; then store_task="$store_candidate"; fi
+done
+store_args=() store_tree="" store_since="" store_reds=() store_mode="${FRESENCE_RESULT_STORE:-on}"
+# A recording writes goldens into the source tree, which a stored verdict never does.
+[[ "${FRESENCE_RECORD_TILEFIT:-}" != 1 && "$HARNESS_APP" == "$APP" ]] || store_mode=off
+[[ -n "${FRESENCE_BUILD_PARENT:-}" || "$OFFLOAD_MAIN" == */unsynced/offload || "$HARNESS_APP" != "$APP" ]] || advisory_since="$(mktemp --tmpdir fresence-scratch-gradle.XXXXXX)"
+
+# The whole-task store (tools/test/verify_stamps.py task-store): a whole :core:test or :desktopApp:test whose input key has a green newest
+# entry in REUSE_INDEX within REUSE_HOURS does not run, inside tools/test/verify too; every keyed task that runs is stored by reuse_store.
+if [[ "$store_mode" != off && "$OFFLOAD_MAIN" != */unsynced/offload && (" $* " == *" :core:test "* || " $* " == *" :desktopApp:test "*) ]] &&
+  start_tree="${start_tree:-$(tree_hash)}"; then
+  task_flags=() task_new=() task_hit=false task_none=false
+  $reuse && [[ "$store_mode" != write ]] || task_flags=(--no-answer)
+  args_with_list_files "$@"
+  mapfile -t task_out < <(python3 -I "$HARNESS/tools/test/verify_stamps.py" task-store "$REUSE_INDEX" "$ROOT" "$start_tree" \
+    ${task_flags[@]+"${task_flags[@]}"} -- "${filed_args[@]}" 2>>"$run_log" || true)
+  for line in ${task_out[@]+"${task_out[@]}"}; do
+    IFS=$'\t' read -r tag task_name task_run task_at task_log <<<"$line"
+    case "$tag" in
+      key) task_keys+=("$task_name"$'\t'"$task_run") ;;
+      hit) task_hit=true
+        { echo "tools/build/gradle: from store: $task_name, same inputs as run $task_run at $task_at, green, log $task_log, --no-reuse runs it"
+          echo "> Task $task_name FROM-STORE"; } | tee -a "$run_log" >&2 ;;
+      args) task_new+=("${line#args$'\t'}") ;;
+      run) task_none=true ;;
+    esac
+  done
+  if $task_none; then
+    ran_on=store
+    exit 0
+  fi
+  if $task_hit; then
+    set -- "${task_new[@]}"
+    heavy=0
+    kind="$(heavy_kind "$@")"
+    [[ -z "$kind" ]] || heavy=1
+  fi
+fi
+if [[ "$store_mode" != off && -n "$store_task" && "$OFFLOAD_MAIN" != */unsynced/offload ]] && store_tree="${start_tree:-$(tree_hash)}"; then
+  store_since="$(mktemp --tmpdir fresence-scratch-gradle.XXXXXX)"
+  store_only=false store_noted=false
+  if $reuse && [[ "$store_mode" != write ]]; then
+    store_out=() store_new=()
+    args_with_list_files "$@"
+    mapfile -t store_out < <(python3 -I "$HARNESS/tools/test/impact_map.py" answer --root "$ROOT" --map-dir "$RUN_ROOT/unsynced/impact" \
+      --store "$RUN_ROOT" -- "${filed_args[@]}" 2>>"$run_log" || true)
+    for line in ${store_out[@]+"${store_out[@]}"}; do
+      case "$line" in
+        args$'\t'*) store_new+=("${line#args$'\t'}") ;;
+        red$'\t'*) store_reds+=("${line#red$'\t'}") ;;
+        note$'\t'*) store_noted=true && echo "${line#note$'\t'}" | tee -a "$run_log" >&2 ;;
+        run$'\t'0) store_only=true ;;
+      esac
+    done
+    if $store_noted; then
+      set -- ${store_new[@]+"${store_new[@]}"}
+    fi
+  fi
+  store_args=("$@")
+  if $store_only; then
+    ran_on=store
+    exit 0
+  fi
+fi
+
+own_tree_claim "$@"
+if spread_plan "$@"; then spread_run "$@"; fi
+
+can_offload=false
+offloadable "$@" && can_offload=true
+[[ -z "$keep_reason" ]] || offload_log offload_kept_here reason="$keep_reason" kind="${kind:-short}" args="$(offload_flat "$*")"
+probe_args="$*"
+if [[ -n "$SNAPSHOT_PROBE" && "$probe_args" != :desktopApp:verifyRoborazziJvm ]]; then
+  echo "tools/build/gradle: FRESENCE_OFFLOAD_PROBE takes exactly :desktopApp:verifyRoborazziJvm" >&2
+  exit 2
+fi
+[[ -z "$SNAPSHOT_PROBE" ]] || probe_tree_clean || exit 2
+if [[ -n "${FRESENCE_OFFLOAD_ONLY:-}" ]] && ! $can_offload; then
+  echo "tools/build/gradle: FRESENCE_OFFLOAD_ONLY and this run cannot go to a host (${offload_off_why:-${keep_reason:-not offloadable}})" >&2
+  exit "$OFFLOAD_NO_HOST"
+fi
+if recording_run && record_cooling_down; then
+  echo "tools/build/gradle: the last recording hit its ${RECORD_RUN_SECONDS}s limit under load less than $((RECORD_COOLDOWN_SECONDS / 3600)) h ago; record again when the box is quiet" | tee -a "$run_log" >&2
+  exit 3
+fi
+record_window=false record_since=""
+mark_heavy_live
+queue
+arm_run_limit
+# A host that lost the run is marked and skipped by acquire_offload_slot, so the run goes to the next host or here. A lost run
+# usually means the network is down, and an online run here then fails on plugin resolution although the cache is warm.
+local_flags=()
+leave_host() {
+  exec 9>&-
+  on_host "$(host_stop_orphans $$)" 20 &>/dev/null 5>&- 6>&- 7>&- 8>&- &
+  queue
+  arm_run_limit
+}
+
+offload_runs() {
+  while $offload; do
+    status=0
+    ran_on="$OFFLOAD_HOST"
+    run_offloaded "$@" || status=$?
+    if ((status == OFFLOAD_UNSENT)); then
+      echo "tools/build/gradle: this box could not send the run to $OFFLOAD_HOST" >&2
+      offload_log offload_unsent host="$OFFLOAD_HOST"
+      [[ -z "$SNAPSHOT_PROBE${FRESENCE_OFFLOAD_ONLY:-}" ]] || exit "$OFFLOAD_NO_HOST"
+      can_offload=false
+      leave_host
+      continue
+    fi
+    [[ -z "$SNAPSHOT_PROBE" ]] || ((status == OFFLOAD_UNREACHED)) || record_snapshot_probe "$status"
+    if ((status != OFFLOAD_UNREACHED)); then
+      if ((status != 0)) && infra_retry "$status"; then
+        leave_host
+        continue
+      fi
+      exit "$status"
+    fi
+    [[ -z "$SNAPSHOT_PROBE" ]] || { echo "tools/build/gradle: $SNAPSHOT_PROBE lost the probe ($offload_failure)" >&2; exit "$status"; }
+    ran_on="$(hostname)"
+    local_flags=(--offline)
+    mark_offload_lost "$offload_failure"
+    leave_host
+  done
+}
+offload_runs "$@"
+
+# Unix sockets that tests open in the temp dir must fit 108 bytes, a worktree's unsynced/ path does not. One dir for every
+# checkout: java.io.tmpdir is a daemon compatibility key, so a per-checkout dir gave each new worktree its own cold daemon.
+TMPDIR="/var/tmp/fg"
+mkdir -p "$TMPDIR"
+export TMPDIR
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Djava.io.tmpdir=$TMPDIR"
+[[ -w "$HOME/.skiko" ]] || export JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -Dskiko.data.path=$ROOT/unsynced/skiko"
+cd "$ROOT/$APP"
+log="$run_log"
+
+size_mb() {
+  case "$1" in
+    *G) echo $((${1%G} * 1024)) ;;
+    *M) echo "${1%M}" ;;
+    *) return 1 ;;
+  esac
+}
+
+# Without swap the scope's last MemorySwapMax of memory has nowhere to spill, so the RAM cap takes it.
+memory_cap() {
+  local max swap
+  if [[ "$(awk '/^SwapTotal:/ {print $2}' "$MEMINFO")" == 0 ]] && max="$(size_mb "$MEMORY_MAX")" && swap="$(size_mb "$MEMORY_SWAP_MAX")"; then
+    max=$((max + swap))
+    if ((max % 1024 == 0)); then echo "$((max / 1024))G"; else echo "${max}M"; fi
+  else
+    echo "$MEMORY_MAX"
+  fi
+}
+
+capped=()
+scope_memory_max=""
+cap_scope() {
+  capped=()
+  if systemd-run --user --scope --quiet true 2>/dev/null; then
+    scope_memory_max="$(memory_cap)"
+    capped=(systemd-run --user --scope --quiet --slice=agents.slice -p "MemoryMax=$scope_memory_max" -p "MemorySwapMax=$MEMORY_SWAP_MAX")
+  fi
+}
+cap_scope
+scope_n=0 scope_unit="" oom_killed=0 oom_reused=0 daemon_homes_before="" yielded=false record_yielded=false record_yields=0 hush_watch_pid=""
+
+# "<pid> <unit>" of every process left in the scopes of earlier runs, the daemons among them.
+daemon_homes() {
+  local scope
+  for scope in "/sys/fs/cgroup/user.slice/user-$UID.slice/user@$UID.service/agents.slice"/fresence-gradle-*.scope; do
+    sed "s/\$/ ${scope##*/}/" "$scope/cgroup.procs" 2>/dev/null || true
+  done
+}
+
+scope_oom_killed() {
+  [[ "$(systemctl --user show -p Result --value "$1" 2>/dev/null)" == oom-kill ]]
+}
+
+# The kernel stopping a process at the cap makes systemd stop the whole scope: the run's own one, and the client ends 143 like a
+# cancelled run, or the one of an earlier run whose daemon this one reused, and the client only reports that daemon as gone.
+# A failed scope stays loaded until reset-failed.
+check_memory_cap() {
+  local unit="$scope_unit.scope" pid where=""
+  if ! scope_oom_killed "$unit"; then
+    pid="$(tail -n +"$((${run_from:-0} + 1))" "$log" | sed -n 's/^Daemon pid: //p' | tail -n 1)"
+    unit="$(awk -v pid="$pid" '$1 == pid {print $2; exit}' <<<"$daemon_homes_before")"
+    [[ -n "$unit" ]] && scope_oom_killed "$unit" || return 0
+    oom_reused=1
+    where=", in $unit of the earlier run whose daemon it reused"
+  fi
+  oom_killed=1
+  echo "tools/build/gradle: the build passed its memory cap (MemoryMax=$scope_memory_max, swap $(awk '/^SwapTotal:/ {printf "%g", $2 / 1048576}' "$MEMINFO") GB total$where) and the kernel stopped it (oom-kill)" | tee -a "$log" >&2
+  systemctl --user reset-failed "$unit" 2>/dev/null || true
+}
+
+# A killed wrapper (timeout, a stopped agent) would leave the daemon building on: SIGTERM to the client cancels the build.
+# Not SIGINT: bash starts the background pipeline with SIGINT ignored, and the JVM keeps it ignored.
+stop_client() {
+  local client
+  for client in $(pgrep -P "$pipeline" -f gradle-wrapper.jar); do kill -TERM "$client"; done
+}
+
+# shellcheck disable=SC2329
+cancel_build() {
+  stop_client
+  wait "$pipeline"
+  exit 130
+}
+
+# shellcheck disable=SC2329
+hush_yield() {
+  kill -0 "$pipeline" 2>/dev/null || return 0
+  yielded=true
+  stop_client
+}
+
+attempt_reported() {
+  grep -qE '^BUILD (SUCCESSFUL|FAILED)' < <(tail -n +"$((${run_from:-0} + 1))" "$log")
+}
+
+# shellcheck disable=SC2329
+record_yield() {
+  kill -0 "$pipeline" 2>/dev/null || return 0
+  ! attempt_reported || return 0
+  record_yielded=true
+  stop_client
+}
+
+hush_watch() {
+  $can_offload || recording_run || [[ -n "${FRESENCE_SAVE_JOB:-}" ]] || return 0
+  (while kill -0 $$ 2>/dev/null; do
+    $can_offload && hush_on && { kill -USR1 $$; exit 0; }
+    recording_run && record_preempted && { kill -USR2 $$; exit 0; }
+    [[ -n "${FRESENCE_SAVE_JOB:-}" ]] && run_waiting 1 && { kill -USR2 $$; exit 0; }
+    sleep "$HUSH_POLL_SECONDS"
+  done) 5>&- 6>&- 7>&- 8>&- 9>&- </dev/null >/dev/null 2>&1 &
+  hush_watch_pid=$!
+}
+
+# The watcher exits by itself right after its signal, while the trap's command substitutions run; bash 5.3 can lose its status then,
+# and `wait` on it blocks until another child exits: the run-limit sleeper hours later. Polled instead.
+hush_unwatch() {
+  [[ -n "$hush_watch_pid" ]] || return 0
+  kill_tree "$hush_watch_pid" 2>/dev/null || true
+  while kill -0 "$hush_watch_pid" 2>/dev/null; do sleep 0.05; done
+  hush_watch_pid=""
+}
+
+hush_move() {
+  yielded=false
+  echo "tools/build/gradle: hush is on, the build here is cancelled and goes to an offload host" | tee -a "$log" >&2
+  offload_log hush_moved args="$(offload_flat "$*")"
+  peak_stop
+  peak_mb=- cpu_seconds=-
+  exec 5>&- 6>&- 8>&- 9>&-
+  idle_stop
+  disarm_run_limit
+  queue
+  arm_run_limit
+  offload_runs "$@"
+  peak_start
+}
+
+# Gradle 9 puts --tests in the configuration cache key. The patterns after a task become -Dfresence.tests=<task>=A,B;<task>=C, which
+# tools/test/skip-tests.init.gradle applies to that Test task at execution time. A --tests with no task before it, or a pattern with a
+# "," or ";", stays as it is. The result is in tests_rewritten.
+tests_as_property() {
+  tests_rewritten=()
+  local arg prev="" task="" target pattern spec="" entry order=()
+  local -A patterns=()
+  while (($#)); do
+    arg="$1"
+    shift
+    pattern=""
+    if [[ "$arg" == --tests && $# -gt 0 ]]; then pattern="$1"; elif [[ "$arg" == --tests=* ]]; then pattern="${arg#--tests=}"; fi
+    if [[ -n "$pattern" && -n "$task" && "$pattern" != *[,\;]* ]]; then
+      target="$task"
+      [[ ! "$task" =~ ^(.*:)(record|verify|compare)RoborazziJvm$ ]] || target="${BASH_REMATCH[1]}test"
+      [[ -n "${patterns[$target]:-}" ]] || order+=("$target")
+      patterns[$target]="${patterns[$target]:+${patterns[$target]},}$pattern"
+      [[ "$arg" != --tests ]] || shift
+      continue
+    fi
+    case "$prev" in
+      -x | --exclude-task | -p | --project-dir | -b | --build-file | -c | --settings-file | -I | --init-script | -g | --gradle-user-dir | --console | --max-workers | --warning-mode | --include-build | --project-cache-dir | --priority | --tests) ;;
+      *) [[ ! "$arg" =~ ^(:[[:alnum:]_.-]+)+$ && ! "$arg" =~ ^[[:alpha:]][[:alnum:]_.-]*$ ]] || task="$arg" ;;
+    esac
+    prev="$arg"
+    tests_rewritten+=("$arg")
+  done
+  for entry in ${order[@]+"${order[@]}"}; do spec="${spec:+$spec;}$entry=${patterns[$entry]}"; done
+  [[ -z "$spec" ]] || tests_rewritten+=("-Dfresence.tests=$spec")
+}
+
+keep_task_times() {
+  local file="$ROOT/unsynced/task-times.tsv"
+  [[ "$OFFLOAD_MAIN" != */unsynced/offload && -s "$file" ]] || return 0
+  mkdir -p "$RUN_ROOT/unsynced/board" && awk -F'\t' -v OFS='\t' -v id="$RUN_ID" '{print $1, id, $2, $3, $4}' "$file" >>"$RUN_ROOT/unsynced/board/build-tasks.tsv" || true
+}
+
+# The configuration cache keys an init script by its path relative to the build, which differs by checkout depth: one fixed copy serves them all.
+stable_init_script() {
+  local src="$HARNESS/tools/test/skip-tests.init.gradle" dir="${FRESENCE_INIT_SCRIPT_DIR:-/var/tmp/fresence-gradle-harness}"
+  local fixed="$dir/skip-tests.init.gradle"
+  mkdir -p "$dir"
+  cmp -s "$src" "$fixed" || { cp "$src" "$fixed.$$" && mv "$fixed.$$" "$fixed"; }
+  echo "$fixed"
+}
+
+runs_headless() {
+  local arg
+  for arg in "$@"; do
+    [[ ! "$arg" =~ ^(:[[:alnum:]-]+:)?(test|jvmTest|allTests|check|test[[:alnum:]]*UnitTest|render[[:alnum:]]*|(verify|record)Roborazzi[[:alnum:]]*)$ ]] || return 0
+  done
+  return 1
+}
+
+run() {
+  # Tests and renders run without an X display, as on the offload hosts: a nested compositor on this box can take the desktop's
+  # :0 and leave it unreachable, and every Compose test then fails.
+  ! runs_headless "$@" || unset DISPLAY
+  rm -f "$ROOT/unsynced/task-times.tsv"
+  local unit_opt=() init_flags=(-I "$(stable_init_script)") idle_flag
+  idle_flag="$(daemon_idle_flag)"
+  tests_as_property "$@"
+  set -- ${tests_rewritten[@]+"${tests_rewritten[@]}"}
+  local resumed
+  mapfile -t resumed < <(resume_args "$@")
+  args_with_list_files "${resumed[@]}"
+  set -- "${filed_args[@]}"
+  [[ -z "${FRESENCE_BUILD_CACHE_DEBUG:-}" ]] || set -- -Dorg.gradle.caching.debug=true "$@"
+  scope_n=$((scope_n + 1))
+  scope_unit="fresence-gradle-$RUN_ID-$scope_n"
+  oom_killed=0 oom_reused=0 daemon_homes_before=""
+  ((${#capped[@]} == 0)) || { unit_opt=(--unit="$scope_unit"); daemon_homes_before="$(daemon_homes)"; }
+  local idle=()
+  if recording_run; then
+    ((${#capped[@]} == 0)) || unit_opt+=(-p "CPUWeight=$RECORD_WEIGHT" -p "IOWeight=$RECORD_WEIGHT")
+    idle=(nice -n 19 ionice -c 3)
+    set -- --no-daemon "$@"
+  fi
+  run_from=$(wc -l <"$log" 2>/dev/null || echo 0)
+  set +e
+  (set -o pipefail; "${capped[@]}" "${unit_opt[@]}" "${idle[@]}" ./gradlew "${local_flags[@]}" ${idle_flag:+"$idle_flag"} "${init_flags[@]}" "$@" 5>&- 6>&- 7>&- 8>&- 9>&- 2>&1 | tee -a "$log") &
+  pipeline=$!
+  trap cancel_build TERM INT HUP
+  trap hush_yield USR1
+  trap record_yield USR2
+  hush_watch
+  wait "$pipeline"
+  status=$?
+  if $yielded || $record_yielded; then wait "$pipeline"; status=$?; fi
+  hush_unwatch
+  keep_task_times
+  trap - USR1 USR2
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'exit 129' HUP
+  set -e
+  if $record_yielded && [[ -n "${FRESENCE_SAVE_JOB:-}" ]]; then
+    echo "tools/build/gradle: save-check yielded to a queued build" >&2
+    exit 3
+  fi
+  $yielded || $record_yielded || ((status == 0 || ${#unit_opt[@]} == 0)) || check_memory_cap
+}
+
+record_requeue() {
+  record_yielded=false
+  record_yields=$((record_yields + 1))
+  peak_stop
+  peak_mb=- cpu_seconds=-
+  exec 5>&- 6>&- 8>&- 9>&-
+  idle_stop
+  disarm_run_limit
+  offload_log record_yielded yields="$record_yields" args="$(offload_flat "$*")"
+  if ((record_yields > RECORD_MAX_YIELDS)); then
+    echo "tools/build/gradle: the recording yielded to other runs $RECORD_MAX_YIELDS times, giving up; record again when the box is quiet" | tee -a "$log" >&2
+    exit 3
+  fi
+  echo "tools/build/gradle: another run needs this box, the recording stopped and queues behind it (yield $record_yields of $RECORD_MAX_YIELDS)" | tee -a "$log" >&2
+  queue
+  arm_run_limit
+  ! $offload || offload_runs "$@"
+  peak_start
+}
+
+EXPLORE_DIR=$EXPLORE_MODULE/src/render/kotlin/app/fresence/desktop/explore
+EXPLORE_RETRIES=3
+
+broken_explore() {
+  local file name pattern wanted
+  last_attempt | grep -oE '^e: (file://)?\S+\.kt' | sed -E 's|^e: (file://)?||' | sort -u | while read -r file; do
+    [[ "$file" == */"$EXPLORE_DIR"/* ]] || { echo "!"; return; }
+    name="$(basename "$file" .kt)"
+    wanted=0
+    for pattern in "${tests[@]}"; do
+      IFS=. read -ra parts <<<"$pattern"
+      for part in "${parts[@]}"; do [[ "$name" == $part ]] && wanted=1; done
+    done
+    ((wanted)) && { echo "!"; return; }
+    echo "$name.kt"
+  done
+}
+
+SEED_DIR="$ROOT/unsynced/seed-backup"
+seed_dir="" seed_base="" seed_paths=()
+
+# Puts the files seed_fresh_tree reverted back; a file the tree changed since (not equal to the base content) stays and its backup is kept.
+seed_restore() {
+  local dir="${seed_dir:-}" base path want kept=0
+  [[ -n "$dir" || ! -s "$SEED_DIR/pending" ]] || { dir="$(<"$SEED_DIR/pending")"; seed_base="$(<"$dir/base")"; mapfile -d '' seed_paths <"$dir/paths"; }
+  [[ -n "$dir" && -d "$dir" ]] || { rm -f "$SEED_DIR/pending"; return 0; }
+  base="$seed_base"
+  for path in "${seed_paths[@]}"; do
+    want="$dir/files/$path"
+    if git -C "$ROOT" cat-file -e "$base:$path" 2>/dev/null; then
+      git -C "$ROOT" show "$base:$path" | cmp -s - "$ROOT/$path" || { echo "tools/build/gradle: $path changed during the seed run, kept; your copy is $want" >&2; kept=1; continue; }
+    else
+      [[ ! -e "$ROOT/$path" ]] || { echo "tools/build/gradle: $path appeared during the seed run, kept; your copy is $want" >&2; kept=1; continue; }
+    fi
+    if [[ -e "$want" ]]; then mkdir -p "$(dirname "$ROOT/$path")" && cp -p "$want" "$ROOT/$path"; else rm -f "$ROOT/$path"; fi
+  done
+  rm -f "$SEED_DIR/pending"
+  ((kept)) || rm -rf "$dir"
+  seed_dir="" seed_paths=()
+}
+
+# A fresh lane tree with edits in client/ misses the build cache for the edited module and compiles it from scratch (98 s for :screens, 16 s seeded).
+# This restores the compile of merge-base(HEAD, master) from the cache first, with the edited files put back to that base for the
+# seed run and back to your content after it: the edit then compiles incrementally. Only a local run of a lane checkout, one that names
+# a jvmTest or test task whose module the tree has not compiled, and not when a build file changed. FRESENCE_SEED_OFF=1 skips it.
+seed_fresh_tree() {
+  lane_checkout && [[ -z "${FRESENCE_BUILD_PARENT:-}${FRESENCE_SEED_OFF:-}" ]] || return 0
+  mkdir -p "$SEED_DIR"
+  exec 7>"$SEED_DIR/lock"
+  flock 7
+  seed_restore
+  local args=() arg skip=0 wanted=0 path changed=() started=$SECONDS saved_log="$log" seed_status
+  for arg in "$@"; do
+    ((!skip)) || { skip=0; continue; }
+    case "$arg" in
+      --tests) skip=1; continue ;;
+      --tests=* | -Dfresence.tests=* | -Dfresence.skipTests=*) continue ;;
+      :*:jvmTest | :*:jvmTest[A-Z]* | :*:test) wanted=1 ;;
+    esac
+    args+=("$arg")
+  done
+  if ((!wanted)) || tree_compiled "${args[@]}" || ! seed_base="$(git -C "$ROOT" merge-base HEAD master 2>/dev/null)"; then exec 7>&-; return 0; fi
+  mapfile -d '' changed < <(git -C "$ROOT" diff --name-only --no-renames -z "$seed_base" -- "$APP"; git -C "$ROOT" ls-files -z -o --exclude-standard -- "$APP")
+  if ((${#changed[@]} == 0)) || grep -qE '(^|/)(build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|libs\.versions\.toml)$|^(app|client)/build-logic/' < <(printf '%s\n' "${changed[@]}"); then
+    exec 7>&-
+    return 0
+  fi
+  seed_dir="$SEED_DIR/$RUN_ID"
+  seed_paths=("${changed[@]}")
+  mkdir -p "$seed_dir/files"
+  printf '%s' "$seed_base" >"$seed_dir/base"
+  printf '%s\0' "${seed_paths[@]}" >"$seed_dir/paths"
+  for path in "${seed_paths[@]}"; do
+    [[ ! -e "$ROOT/$path" ]] || { mkdir -p "$(dirname "$seed_dir/files/$path")" && cp -p "$ROOT/$path" "$seed_dir/files/$path"; }
+  done
+  printf '%s' "$seed_dir" >"$SEED_DIR/pending"
+  for path in "${seed_paths[@]}"; do
+    if git -C "$ROOT" cat-file -e "$seed_base:$path" 2>/dev/null; then
+      mkdir -p "$(dirname "$ROOT/$path")"
+      git -C "$ROOT" show "$seed_base:$path" >"$ROOT/$path"
+    else
+      rm -f "$ROOT/$path"
+    fi
+  done
+  echo "tools/build/gradle: a fresh tree with ${#seed_paths[@]} edited files in $APP/: compiling ${seed_base:0:8} from the build cache first, so the edit compiles incrementally" >&2
+  log="$run_log.seed"
+  run "${args[@]}" -Dfresence.skipTests='*'
+  seed_status=$status
+  log="$saved_log"
+  seed_restore
+  exec 7>&-
+  echo "tools/build/gradle: seed run exit $seed_status in $((SECONDS - started))s, log $run_log.seed" >&2
+}
+
+tests=()
+explore_render=0
+prev=""
+for arg in "$@"; do
+  [[ "$prev" == --tests ]] && tests+=("$arg")
+  [[ "$arg" == :desktopRender:renderExplore ]] && explore_render=1
+  prev="$arg"
+done
+
+peak_start
+local_started=1
+[[ -z "$store_since" ]] || touch "$store_since"
+seed_fresh_tree "$@"
+run "$@"
+while $yielded || $record_yielded; do
+  if $record_yielded; then record_requeue "$@"; else hush_move "$@"; fi
+  run "$@"
+done
+skipped=()
+for ((attempt = 0; explore_render && status != 0 && attempt < EXPLORE_RETRIES; attempt++)); do
+  mapfile -t broken < <(broken_explore)
+  ((${#broken[@]})) && [[ " ${broken[*]} " != *" ! "* ]] || break
+  skipped+=("${broken[@]}")
+  echo "tools/build/gradle: rendering again without explore files that do not compile: ${skipped[*]}" >&2
+  echo "$ATTEMPT_MARK$((attempt + 2)) without ${skipped[*]}" >>"$log"
+  run "$@" "-PskipExplore=$(IFS=,; echo "${skipped[*]}")"
+done
+if ((status != 0)) && infra_retry "$status"; then
+  run "$@"
+fi
+((${#skipped[@]} == 0)) || echo "tools/build/gradle: skipped explore files that do not compile: ${skipped[*]}" >&2
+if ((status != 0)) && grep -qv 'EOFException at .*\.\(kt\|java\):' < <(last_attempt | grep 'java.io.EOFException'); then
+  echo "tools/build/gradle: a test worker crashed (EOFException), usually a parallel build in this tree; retry in a worktree (see CLAUDE.md, git worktree)" >&2
+fi
+exit "$status"

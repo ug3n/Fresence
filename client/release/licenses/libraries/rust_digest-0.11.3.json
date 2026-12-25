@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:digest",
+  "artifactVersion": "0.11.3",
+  "name": "digest",
+  "description": "Traits for cryptographic hash functions and message authentication codes. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/traits",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/traits"
+  }
+}

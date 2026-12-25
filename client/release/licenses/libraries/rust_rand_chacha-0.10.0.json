@@ -1,0 +1,24 @@
+{
+  "uniqueId": "crates.io:rand_chacha",
+  "artifactVersion": "0.10.0",
+  "name": "rand_chacha",
+  "description": "ChaCha random number generator. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://rust-random.github.io/book",
+  "developers": [
+    {
+      "name": "The Rand Project Developers"
+    },
+    {
+      "name": "The Rust Project Developers"
+    },
+    {
+      "name": "The CryptoCorrosion Contributors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/rust-random/rand"
+  }
+}

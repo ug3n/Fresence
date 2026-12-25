@@ -1,0 +1,9 @@
+note: sticker pads popped from the hold menu, one tapped (the paper tears into the editor), the editor sheet dragged down by its handle; proves the pad stagger (sticker_pad) and the sheet release (editor_sheet)
+demo: Regular
+setup: hold:Theo | wait:0.8
+steps: Sticker | wait:1.2 | Yellow paper | wait:1.8 | drag:50%,28.6%,50%,75%,300 | wait:1.5
+budget redmi-note-12: hitches=35 freezes=1
+expect: jump sticker_pad x 0.0..1.0 y 0.0..1.0: the paper tears off the pad and the editor sheet takes its place, so the content of the lower half is swapped within two frames (RMS 151, pick fm-triage, 2026-12-08)
+expect: placeholder sticker_pad x 0.10..0.90 y 0.35..0.82: the torn paper covers the sheet and the pad row in the frames after the swap, the pads fade in under it (pick fm-triage, 2026-12-08)
+expect: jump sticker_pad#1 200..300 ms x 0..1 y 0..1: the pads pop from 0.85 scale and alpha 40 ms apart; one dropped vsync lands the second pad at 0.65 alpha on its first frame and the frames after it hold, nothing overlaps or leaves
+expect: flicker sticker_pad#2 100..200 ms x 0.30..0.45 y 0.78..0.90: the torn note flies up over the pink tray pad, covers its upper left for two frames and is gone, the pad underneath is unchanged

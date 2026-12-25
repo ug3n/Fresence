@@ -1,0 +1,19 @@
+# proto-file: fresence/content/v1/elements.proto
+# proto-message: fresence.content.v1.ElementRegistry
+
+elements { id: "battery" body: "battery" valid_for { seconds: 1800 } }
+elements { id: "cpu" body: "load" valid_for { seconds: 180 } }
+elements { id: "memory" body: "storage" valid_for { seconds: 180 } }
+elements { id: "disk" body: "storage" valid_for { seconds: 21600 } }
+elements { id: "uptime" body: "uptime" valid_for { seconds: 86400 } }
+elements { id: "steps" body: "steps" valid_for { seconds: 3600 } }
+elements { id: "sleep" body: "sleep" valid_for { seconds: 86400 } }
+elements { id: "app" body: "app" valid_for { seconds: 180 } }
+elements { id: "media" body: "media" valid_for { seconds: 180 } }
+elements { id: "game" body: "game" valid_for { seconds: 180 } }
+elements { id: "weather" body: "weather" valid_for { seconds: 172800 } }
+elements { id: "chess" body: "chess" valid_for { seconds: 21600 } }
+elements { id: "time_zone" body: "time_zone" valid_for { seconds: 86400 } }
+elements { id: "dnd" body: "dnd" valid_for { seconds: 180 } }
+elements { id: "air" body: "air" valid_for { seconds: 21600 } }
+elements { id: "flight" body: "flight" valid_for { seconds: 1800 } }

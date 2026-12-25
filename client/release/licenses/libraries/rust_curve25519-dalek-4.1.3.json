@@ -1,0 +1,21 @@
+{
+  "uniqueId": "crates.io:curve25519-dalek",
+  "artifactVersion": "4.1.3",
+  "name": "curve25519-dalek",
+  "description": "A pure-Rust implementation of group operations on ristretto255 and Curve25519.",
+  "website": "https://github.com/dalek-cryptography/curve25519-dalek",
+  "developers": [
+    {
+      "name": "Isis Lovecruft"
+    },
+    {
+      "name": "Henry de Valence"
+    }
+  ],
+  "licenses": [
+    "BSD-3-Clause"
+  ],
+  "scm": {
+    "url": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek"
+  }
+}

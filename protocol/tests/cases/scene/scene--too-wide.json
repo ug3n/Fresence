@@ -1,0 +1,22 @@
+{
+  "name": "scene: wider than the grid",
+  "scene": {
+    "version": 1,
+    "width": 100000,
+    "height": 72,
+    "plate": "primaryContainer",
+    "nodes": [
+      {
+        "id": "a",
+        "shape": {
+          "shape": "circle"
+        }
+      }
+    ]
+  },
+  "wire": "CAEVAFDDRx0AAJBCIhBwcmltYXJ5Q29udGFpbmVyKg0KAWFqCAoGY2lyY2xl",
+  "expect": {
+    "drawn": false,
+    "breaks": "size"
+  }
+}

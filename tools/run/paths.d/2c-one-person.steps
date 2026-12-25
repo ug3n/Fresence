@@ -1,0 +1,8 @@
+# A new install {x} takes the name Alice and copies an invite for one person into $link.
+include invite {x}
+# The "1" of People has no readable text for OCR.
+tap {x} 376 643
+sleep 2
+click {x} "Copy link"
+sleep 1
+clip {x} link

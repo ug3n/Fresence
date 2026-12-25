@@ -1,0 +1,35 @@
+{
+  "name": "account-merge: A copy two devices wrote differently keeps the later one",
+  "blob": "private",
+  "base": {},
+  "mine": {
+    "received": [
+      {
+        "provider": "iqair",
+        "key": "old",
+        "from": "02020202",
+        "received_at": "2026-11-13T12:00:10Z"
+      }
+    ]
+  },
+  "theirs": {
+    "received": [
+      {
+        "provider": "iqair",
+        "key": "new",
+        "from": "02020202",
+        "received_at": "2026-11-13T12:00:20Z"
+      }
+    ]
+  },
+  "expect": {
+    "received": [
+      {
+        "provider": "iqair",
+        "key": "new",
+        "from": "02020202",
+        "received_at": "2026-11-13T12:00:20Z"
+      }
+    ]
+  }
+}

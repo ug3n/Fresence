@@ -1,0 +1,4 @@
+note: open the demo counter clip from the pill and let it play for 4 s, then close by tap; judge the recording with `tools/perf/motion.py counter <mp4>` (the counter has to advance after the open and never step back)
+demo: Regular
+nav: 3button
+steps: tap:47%,80.6% | wait:4 | tap:74%,87.7% | wait:1.5

@@ -1,0 +1,150 @@
+package app.fresence.ui.factory
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.fresence.card.geometry.GridKind
+import app.fresence.media.LogError
+import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TileSize
+import app.fresence.uikit.attempt
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Scene
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
+
+private val TUNE_WRITTEN_AFTER = 500.milliseconds
+
+/** A cell of the card a tile was dropped on. */
+class TileDrop(val grid: GridKind, val col: Int, val row: Int, val id: String? = null)
+
+/** A tile that waits for the user to confirm its removal. */
+class TileRemoval(val tile: String, val name: String)
+
+/** A tile the card has to take: a new one, or the new look of the one in widget `from`. */
+class TileArrival(val ref: ElementRef, val size: TileSize, val from: String? = null)
+
+/** A look the user chose that the card may not draw yet; `written` once the account holds it, `drawn` what it looked like where it was chosen. */
+data class LookAhead(val look: TileLook, val written: Boolean, val drawn: Map<TileSize, Scene> = emptyMap())
+
+/** What the card editor does with the user's own tiles. */
+@OptIn(FlowPreview::class)
+class CardTiles(
+    val tiles: CustomTiles,
+    private val scope: CoroutineScope,
+    private val tuneRefused: (Throwable) -> Unit,
+    private val dropFromCards: (tile: String) -> Boolean,
+    private val tookTile: (tile: String) -> Unit,
+    private val logWarn: LogError,
+) {
+    var arrival by mutableStateOf<TileArrival?>(null)
+        private set
+
+    /** A tile that left the open card for good. */
+    var removed by mutableStateOf<String?>(null)
+        private set
+
+    var removal by mutableStateOf<TileRemoval?>(null)
+        private set
+
+    /** The tiles just placed or being tuned, one look of each, until the card draws it so. */
+    var ahead by mutableStateOf(emptyList<LookAhead>())
+        private set
+
+    private val unwritten = MutableStateFlow<TileLook?>(null)
+    private val writes = Mutex()
+
+    init {
+        scope.launch { unwritten.debounce(TUNE_WRITTEN_AFTER).collect { flush() } }
+    }
+
+    /** Throws when the account did not take the tile. */
+    suspend fun place(tile: MadeTile, approvedLine: String?, from: String? = null) {
+        val ref = writeLook(tile, approvedLine).getOrThrow()
+        arrival = TileArrival(ref, tile.look.size, from)
+    }
+
+    /** Writes a tile the card already shows; throws when the account did not take it. */
+    suspend fun write(tile: MadeTile) {
+        writeLook(tile, approvedLine = null).getOrThrow()
+    }
+
+    private suspend fun writeLook(tile: MadeTile, approvedLine: String?) = attempt { tiles.placeTile(tile.look, approvedLine) }
+        .onSuccess {
+            tookTile(tile.look.tile)
+            drawAhead(LookAhead(tile.look.copy(version = null, state = null), written = true, drawn = tile.drawings))
+        }
+        .onFailure { failed("tile_place_failed", tile.look.tile, it) }
+
+    fun aheadOf(tile: String): LookAhead? = ahead.firstOrNull { it.look.tile == tile }
+
+    private fun drawAhead(next: LookAhead) {
+        ahead = ahead.filterNot { it.look.tile == next.look.tile } + next
+    }
+
+    fun askToRemove(tile: String, name: String) {
+        removal = TileRemoval(tile, name)
+    }
+
+    fun keepTile() {
+        removal = null
+    }
+
+    /** Takes the tile off the cards once the account let it go; throws when the account kept it. */
+    suspend fun remove(tile: String) {
+        attempt { tiles.removeCustomTile(tile) }.onFailure { failed("tile_remove_failed", tile, it) }.getOrThrow()
+        if (unwritten.value?.tile == tile) unwritten.value = null
+        ahead = ahead.filterNot { it.look.tile == tile }
+        if (dropFromCards(tile)) removed = tile
+    }
+
+    fun left(tile: String) {
+        if (removed == tile) removed = null
+    }
+
+    fun arrived(taken: TileArrival) {
+        if (arrival === taken) arrival = null
+    }
+
+    fun tune(look: TileLook) {
+        if (unwritten.value?.tile != look.tile) flush()
+        unwritten.value = look
+        val drawn = aheadOf(look.tile)?.drawn.orEmpty()
+        drawAhead(LookAhead(look, written = false, drawn = drawn))
+    }
+
+    /** Writes what is tuned and not yet in the account, without waiting for the pause. */
+    fun flush() {
+        val look = unwritten.getAndUpdate { null } ?: return
+        scope.launch {
+            withContext(NonCancellable) {
+                val written = writes.withLock { attempt { tiles.tuneTile(look) } }.onFailure {
+                    failed("tile_tune_failed", look.tile, it)
+                    tuneRefused(it)
+                }.isSuccess
+                ahead = ahead.mapNotNull { if (it.look === look) it.copy(written = true).takeIf { written } else it }
+            }
+        }
+    }
+
+    fun caughtUp(shown: LookAhead) {
+        ahead = ahead.filterNot { it === shown }
+    }
+
+    private fun failed(event: String, tile: String, error: Throwable) = logWarn(event, arrayOf("tile" to tile), error)
+}
+
+/** What the Factory opens with: a tile of the user's or a new one, the tile of the card it takes the place of, the request already typed. */
+class FactoryVisit(val tile: String?, val size: TileSize, val from: String? = null, val request: String = "")
+
+class EditorTiles(val card: CardTiles, val onFactory: (FactoryVisit) -> Unit)

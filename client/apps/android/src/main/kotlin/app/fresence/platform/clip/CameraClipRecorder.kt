@@ -1,0 +1,486 @@
+package app.fresence.platform.clip
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.RectF
+import android.hardware.camera2.CameraCharacteristics
+import android.media.MediaMetadataRetriever
+import android.util.Rational
+import android.view.TextureView
+import androidx.activity.ComponentActivity
+import androidx.camera.camera2.interop.cameraCharacteristics
+import androidx.camera.camera2.interop.cameraId
+import androidx.camera.core.AspectRatio
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.DynamicRange
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.MirrorMode
+import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.ViewPort
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.lifecycle.awaitInstance
+import androidx.camera.video.AudioStats
+import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.RecordingStats
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.fresence.client.runtime.Logger
+import app.fresence.media.Leases
+import app.fresence.media.retriever
+import app.fresence.media.useValue
+import app.fresence.platform.newOutgoingFile
+import app.fresence.ui.clip.ClipCut
+import app.fresence.ui.clip.ClipHints
+import app.fresence.ui.platform.ClipCamera
+import app.fresence.ui.platform.ClipCapture
+import app.fresence.ui.platform.ClipHeld
+import app.fresence.ui.platform.ClipOutcome
+import app.fresence.ui.platform.ClipRecorder
+import app.fresence.ui.platform.ClipResult
+import app.fresence.ui.platform.ClipSession
+import app.fresence.ui.platform.ClipSlot
+import app.fresence.ui.platform.ClipTake
+import app.fresence.ui.room.clip.CLIP_AUDIO_BITRATE
+import app.fresence.ui.room.clip.CLIP_VIDEO_BITRATE
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
+
+private const val CLIP_PREFIX = "clip"
+private const val CLIP_SUFFIX = ".mp4"
+private const val DEFAULT_ZOOM = 1f
+private val SQUARE = Rational(1, 1)
+private val SwitchBlur = 24.dp
+private const val COVER_DOWNSCALE = 4
+
+// CameraX puts a keyframe every second, so frames this far apart need no decoding past their keyframe.
+private val KEYFRAME_SPACING = 1.seconds
+
+class CameraClipRecorder(private val context: Context, private val scope: CoroutineScope, private val log: Logger) : ClipRecorder {
+    private val permissions = ClipPermissions(context)
+    private val prefs = ClipPrefs(context)
+    private val sessions = ClipSlot { CameraClipSession(context, log) }
+
+    fun attach(activity: ComponentActivity) = permissions.attach(activity)
+
+    override var camera: ClipCamera by prefs::camera
+
+    override var hints: ClipHints by prefs::hints
+
+    override val permitted: Boolean get() = permissions.allGranted
+
+    override val cameraPermitted: Boolean get() = permissions.cameraGranted
+
+    override suspend fun requestPermissions(): Boolean = permissions.request()
+
+    override suspend fun requestCamera(): Boolean = permissions.requestCamera()
+
+    @Composable
+    override fun rememberSession(): ClipSession {
+        val owner = LocalLifecycleOwner.current
+        val session = remember(owner) { sessions.forScreen() }
+        DisposableEffect(session, owner) {
+            session.attach(owner)
+            onDispose { scope.launch(start = CoroutineStart.UNDISPATCHED) { session.leave() } }
+        }
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP, owner) { scope.launch(start = CoroutineStart.UNDISPATCHED) { session.stop() } }
+        return session
+    }
+
+    override fun release() = sessions.release(scope)
+}
+
+private fun clipLength(path: String): Duration? = try {
+    Leases.retriever().useValue { retriever ->
+        retriever.setDataSource(path)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.milliseconds
+    }
+} catch (_: RuntimeException) {
+    null
+}
+
+private val ClipCamera.selector: CameraSelector
+    get() = when (this) {
+        ClipCamera.FRONT -> CameraSelector.DEFAULT_FRONT_CAMERA
+        ClipCamera.BACK -> CameraSelector.DEFAULT_BACK_CAMERA
+    }
+
+private fun ProcessCameraProvider.selectorFor(camera: ClipCamera): CameraSelector =
+    listOf(camera, ClipCamera.entries.first { it != camera }).map { it.selector }.first { hasCamera(it) }
+
+private fun ProcessCameraProvider.describe(camera: ClipCamera): Array<Pair<String, Any?>> = runCatching {
+    val info = getCameraInfo(selectorFor(camera))
+    val video = Recorder.getVideoCapabilities(info)
+    val fields = arrayOf(
+        "camera_id" to info.cameraId,
+        "hardware_level" to info.cameraCharacteristics.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL),
+        "video_sizes" to video.getSupportedQualities(DynamicRange.SDR).map { video.getResolution(it, DynamicRange.SDR) },
+        "preview_stabilization" to Preview.getPreviewCapabilities(info).isStabilizationSupported,
+        "video_stabilization" to video.isStabilizationSupported,
+    )
+    fields
+}.getOrDefault(emptyArray())
+
+// PreviewView.getBitmap reads the layer back at full size and redraws it on the CPU, tens of ms on the main thread;
+// the child TextureView holds the raw frame, PreviewView sets its scale and mirror as view properties and the rotation fix as its transform.
+private fun PreviewView.coverFrame(): ImageBitmap? {
+    val texture = getChildAt(0) as? TextureView ?: return null
+    val coverWidth = width / COVER_DOWNSCALE
+    val coverHeight = height / COVER_DOWNSCALE
+    if (!texture.isAvailable || coverWidth == 0 || coverHeight == 0) return null
+    val raw = texture.getBitmap(texture.width / COVER_DOWNSCALE, texture.height / COVER_DOWNSCALE) ?: return null
+    val cover = Bitmap.createBitmap(coverWidth, coverHeight, Bitmap.Config.ARGB_8888)
+    Canvas(cover).apply {
+        scale(1f / COVER_DOWNSCALE, 1f / COVER_DOWNSCALE)
+        translate(texture.left.toFloat(), texture.top.toFloat())
+        concat(texture.matrix)
+        concat(texture.getTransform(null))
+        drawBitmap(raw, null, RectF(0f, 0f, texture.width.toFloat(), texture.height.toFloat()), null)
+    }
+    return cover.asImageBitmap()
+}
+
+private fun clipPreview(steady: Boolean): Preview = Preview.Builder().setPreviewStabilizationEnabled(steady).build()
+
+// A persistent recording keeps its VideoCapture across a camera switch, so it asks for stabilization only when every
+// camera supports it; preview stabilization, rebuilt per camera, stabilizes the recording as well.
+private fun ProcessCameraProvider.videoSteady(): Boolean = ClipCamera.entries.map { it.selector }.filter { hasCamera(it) }
+    .all { Recorder.getVideoCapabilities(getCameraInfo(it)).isStabilizationSupported }
+
+private fun clipVideoCapture(steady: Boolean, mime: String): VideoCapture<Recorder> = VideoCapture.Builder(
+    Recorder.Builder()
+        .setQualitySelector(QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
+        .setVideoMimeType(mime)
+        .setAspectRatio(AspectRatio.RATIO_4_3)
+        .setTargetVideoEncodingBitRate(CLIP_VIDEO_BITRATE)
+        .setTargetAudioChannelCount(1)
+        .setTargetAudioEncodingBitRate(CLIP_AUDIO_BITRATE)
+        .build(),
+).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY).setVideoStabilizationEnabled(steady).build()
+
+// CameraX closes the camera on its owner's ON_STOP, ahead of observers added before the first bind, and a persistent
+// recording stopped after that may never finalize: the camera is not bound to the screen, only the session releases it.
+private object ClipCameraOwner : LifecycleOwner {
+    override val lifecycle: Lifecycle by lazy { LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED } }
+}
+
+private class CameraClipSession(private val context: Context, private val log: Logger) :
+    ClipSession,
+    ClipHeld {
+    private var screen: LifecycleOwner? = null
+    private val mutex = Mutex()
+    private var part: Part? = null
+    private val parts = ClipParts(
+        newTarget = { newOutgoingFile(context, CLIP_PREFIX, CLIP_SUFFIX) },
+        joiner = { files, target -> joinClips(context, files, target, CLIP_VIDEO_BITRATE, clipVideoMime(log)).map { it.microseconds } },
+        lengthOf = { withContext(Dispatchers.IO) { clipLength(it.path) } },
+        log = log,
+    )
+    private var preview = clipPreview(steady = false)
+    private var previewSteady = false
+    private lateinit var video: VideoCapture<Recorder>
+    private var cameras: ProcessCameraProvider? = null
+    private val centered = CenteredRecording(ContextCompat.getMainExecutor(context), log)
+    private val binding = ClipBinding<CameraSelector, Camera> { cameras?.unbind(preview, video) }
+    override var zoomRatio by mutableFloatStateOf(DEFAULT_ZOOM)
+        private set
+    override var minZoom by mutableFloatStateOf(DEFAULT_ZOOM)
+        private set
+    override var maxZoom by mutableFloatStateOf(DEFAULT_ZOOM)
+        private set
+    private var flashUnit by mutableStateOf<Boolean?>(null)
+    private var torchOn by mutableStateOf(false)
+    override val torch: Boolean? get() = flashUnit?.let { torchOn }
+    override var level by mutableStateOf<Float?>(null)
+        private set
+    override var micBlocked by mutableStateOf(false)
+        private set
+    override var capture by mutableStateOf<ClipCapture>(ClipCapture.Idle)
+        private set
+    private var view: PreviewView? = null
+    private var lastFrame by mutableStateOf<ImageBitmap?>(null)
+    private var sent: File? = null
+    override val holdsTake: Boolean get() = part != null || !parts.isEmpty || mutex.isLocked
+
+    fun attach(owner: LifecycleOwner) {
+        screen = owner
+    }
+
+    suspend fun leave() {
+        screen = null
+        stop()
+    }
+
+    @Composable
+    override fun Viewfinder(modifier: Modifier) {
+        val owner = LocalLifecycleOwner.current
+        Box(modifier) {
+            AndroidView(
+                factory = { viewContext ->
+                    PreviewView(viewContext).apply {
+                        // SurfaceView, the default PERFORMANCE mode, ignores the Compose circle clip; TextureView respects it.
+                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        preview.setSurfaceProvider(surfaceProvider)
+                        previewStreamState.observe(owner) {
+                            if (it == PreviewView.StreamState.STREAMING) {
+                                lastFrame = null
+                                binding.streaming()
+                            }
+                        }
+                        view = this
+                    }
+                },
+                onRelease = {
+                    it.previewStreamState.removeObservers(owner)
+                    if (view == it) {
+                        preview.setSurfaceProvider(null)
+                        view = null
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            val reveal = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            AnimatedContent(lastFrame, Modifier.fillMaxSize(), transitionSpec = { EnterTransition.None togetherWith fadeOut(reveal) using null }) { frame ->
+                if (frame != null) Image(frame, null, Modifier.fillMaxSize().then(if (binding.switching) Modifier.blur(SwitchBlur) else Modifier))
+            }
+        }
+    }
+
+    override suspend fun use(camera: ClipCamera): ClipOutcome = mutex.withLock {
+        try {
+            val provider = cameras ?: ProcessCameraProvider.awaitInstance(context).also {
+                video = clipVideoCapture(it.videoSteady(), clipVideoMime(log))
+                cameras = it
+            }
+            if (screen?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != true) return@withLock ClipOutcome.FAILED
+            val selector = provider.selectorFor(camera)
+            centered.open()
+            val running = part
+            running?.switchCamera()
+            binding.bind(selector, cover = { lastFrame = view?.coverFrame() }, recording = running != null) { facing ->
+                val steady = Preview.getPreviewCapabilities(provider.getCameraInfo(facing)).isStabilizationSupported
+                if (steady != previewSteady) {
+                    preview.setSurfaceProvider(null)
+                    preview = clipPreview(steady)
+                    previewSteady = steady
+                    view?.let { preview.setSurfaceProvider(it.surfaceProvider) }
+                }
+                val rotation = ContextCompat.getDisplayOrDefault(context).rotation
+                preview.targetRotation = rotation
+                video.targetRotation = rotation
+                val group = UseCaseGroup.Builder()
+                    .setViewPort(ViewPort.Builder(SQUARE, rotation).build())
+                    .addUseCase(preview)
+                    .addUseCase(video)
+                    .addEffect(centered)
+                    .build()
+                provider.bindToLifecycle(ClipCameraOwner, facing, group).also(::adopt)
+            }
+            video.resolutionInfo?.let { log.info("clip_camera_bound", "camera" to camera, "size" to it.resolution, "crop" to it.cropRect) }
+            ClipOutcome.DONE
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (binding.camera == null) {
+                lastFrame = null
+                part?.cameraLost()
+            }
+            log.warn("clip_camera_bind_failed", "camera" to camera, *cameras?.describe(camera).orEmpty(), cause = e)
+            ClipOutcome.FAILED
+        }
+    }
+
+    // The front camera has no torch: the overlay lights the screen instead, so only the back one goes to CameraX.
+    private fun adopt(camera: Camera) {
+        val info = camera.cameraInfo
+        val zoom = info.zoomState.value
+        minZoom = zoom?.minZoomRatio ?: DEFAULT_ZOOM
+        maxZoom = zoom?.maxZoomRatio ?: DEFAULT_ZOOM
+        zoomRatio = DEFAULT_ZOOM
+        val front = info.lensFacing == CameraSelector.LENS_FACING_FRONT
+        flashUnit = front || info.hasFlashUnit()
+        if (!front && info.hasFlashUnit() && torchOn) camera.cameraControl.enableTorch(true)
+    }
+
+    override fun torch(on: Boolean) {
+        if (flashUnit != true) return
+        torchOn = on
+        val camera = binding.camera ?: return
+        if (camera.cameraInfo.lensFacing != CameraSelector.LENS_FACING_FRONT) camera.cameraControl.enableTorch(on)
+    }
+
+    override fun zoom(scale: Float) = zoomTo(zoomRatio * scale)
+
+    override fun zoomTo(ratio: Float) {
+        val camera = binding.camera ?: return
+        val range = camera.cameraInfo.zoomState.value ?: return
+        zoomRatio = ratio.coerceIn(range.minZoomRatio, range.maxZoomRatio)
+        camera.cameraControl.setZoomRatio(zoomRatio)
+    }
+
+    override fun focus(fraction: Offset) {
+        val camera = binding.camera ?: return
+        val finder = view ?: return
+        val point = finder.meteringPointFactory.createPoint(fraction.x * finder.width, fraction.y * finder.height)
+        camera.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+    }
+
+    @SuppressLint("MissingPermission")
+    override suspend fun start(): ClipOutcome = mutex.withLock {
+        if (screen == null || binding.camera == null) return@withLock ClipOutcome.FAILED
+        if (part != null) return@withLock ClipOutcome.DONE
+        capture = ClipCapture.Starting
+        val next = Part(newOutgoingFile(context, CLIP_PREFIX, CLIP_SUFFIX), log)
+        try {
+            next.recording = video.output.prepareRecording(context, FileOutputOptions.Builder(next.file).build())
+                .withAudioEnabled()
+                .asPersistentRecording()
+                .start(ContextCompat.getMainExecutor(context)) { event -> onEvent(next, event) }
+        } catch (e: Exception) {
+            log.warn("clip_recording_start_failed", cause = e)
+            next.file.delete()
+            capture = ClipCapture.Idle
+            return@withLock ClipOutcome.FAILED
+        }
+        part = next
+        ClipOutcome.DONE
+    }
+
+    private fun onEvent(source: Part, event: VideoRecordEvent) {
+        when (event) {
+            is VideoRecordEvent.Status -> onStatus(source, event.recordingStats)
+
+            is VideoRecordEvent.Finalize -> {
+                source.finalized(PartEnd(event.error, event.recordingStats.recordedDurationNanos.nanoseconds, event.cause))
+                if (part === source) capture = ClipCapture.Failed
+            }
+        }
+    }
+
+    private fun onStatus(source: Part, stats: RecordingStats) {
+        val nanos = stats.recordedDurationNanos
+        source.status(stats.numBytesRecorded, nanos, streaming = view == null || !binding.switching)
+        level = stats.audioStats.audioAmplitude.toFloat().coerceIn(0f, 1f)
+        val blocked = stats.audioStats.audioState != AudioStats.AUDIO_STATE_ACTIVE
+        if (blocked != micBlocked) log.info("clip_mic_state_changed", "audio_state" to stats.audioStats.audioState)
+        micBlocked = blocked
+        if (part === source && capture != ClipCapture.Failed && stats.numBytesRecorded > 0) capture = ClipCapture.Recording(parts.length + nanos.nanoseconds)
+    }
+
+    override suspend fun stop() = mutex.withLock { idle() }
+
+    override suspend fun pause(): ClipResult<ClipTake> = mutex.withLock {
+        idle()
+        parts.take()?.let { ClipResult.Done(it) } ?: lost()
+    }
+
+    override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> =
+        retrievedFrames(times, side, KEYFRAME_SPACING) { setDataSource(file) }
+
+    override suspend fun finish(cut: ClipCut?): ClipResult<String> = mutex.withLock {
+        closePart()
+        capture = ClipCapture.Idle
+        val recorded = parts.file() ?: return@withLock lost()
+
+        @Suppress("ktlint:standard:max-line-length")
+        val fitted =
+            fitClip(recorded, cut, {
+                newOutgoingFile(context, CLIP_PREFIX, CLIP_SUFFIX)
+            }, { source, target, part, bitrate -> trimClip(context, source, target, part, bitrate, clipVideoMime(log)) }, log)
+                ?: return@withLock ClipResult.Failed
+        sent?.let(parts::deleteUnlessPart)
+        sent = fitted
+        lastFrame = null
+        ClipResult.Done(fitted.path)
+    }
+
+    override suspend fun delivered() = mutex.withLock {
+        parts.clear(keep = sent)
+        sent = null
+    }
+
+    override suspend fun discard() = mutex.withLock {
+        takePart()?.let {
+            it.stop()
+            it.file.delete()
+        }
+        lastFrame = null
+        torchOn = false
+        parts.clear()
+        sent?.delete()
+        sent = null
+        capture = ClipCapture.Idle
+    }
+
+    private suspend fun idle() {
+        try {
+            closePart()
+            if (binding.camera != null) lastFrame = view?.coverFrame()
+        } finally {
+            binding.unbind()
+            centered.release()
+        }
+        level = 0f
+        micBlocked = false
+        capture = ClipCapture.Idle
+    }
+
+    private fun lost(): ClipResult<Nothing> = if (parts.isEmpty) ClipResult.Empty else ClipResult.Failed
+
+    private fun takePart(): Part? = part.also { part = null }
+
+    private suspend fun closePart() = withContext(NonCancellable) {
+        takePart()?.let { parts.close(it) }
+    }
+}

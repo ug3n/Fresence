@@ -1,0 +1,772 @@
+#!/usr/bin/env bash
+# Second desktopApp next to the regular one, built from the current tree: the Kotlin core as a separate
+# device with its config, state and cache under unsynced/desktop/core, and reaching the dev server's 10.0.2.2
+# address through a local HTTP CONNECT proxy.
+# It has its own runtime dir, so the single-instance socket does not hand the launch over to the running app;
+# -Dfresence.keyring-user keeps it off the owner's keyring entry. The dir sits in /tmp: a unix socket path
+# is capped at 108 bytes.
+# `up headless` runs the same app on its own Xvfb display (DEV_DESKTOP_DISPLAY, :0-:99) inside a private
+# session bus, so it reaches neither the owner's screen, tray nor keyring. The runtime dir and the proxy port
+# follow the display, so worktrees on different displays do not meet. shot/click/key/type only
+# ever target that display, `link` hands an invite or any launch arguments to the running app and, on the
+# headless display, clicks Join on the offer it opens.
+# An invite comes from an app: `up headless` a second instance on another DEV_DESKTOP_DISPLAY, `click` "Invite a
+# friend" and then "Copy link" there (a fresh one gets its room on the way), read it with `clip`, pass it to `link`.
+# The JVM flag -Dfresence.log-collected makes the app collect every few seconds with a config that references
+# every source and log one desktop_collected line, with or without a linked room; `collected` prints the last one.
+# `net off` cuts this instance from the stand by stopping its proxy: open connections drop, new ones are refused,
+# the stand and other instances are untouched. It holds over `down` and `up` until `net on` or `wipe`.
+# DEV_DESKTOP_IQAIR=1 points the app at tools/run/fake-iqair.py instead of api.airvisual.com (-Dfresence.iqair-api).
+# DEV_DESKTOP_WEATHER_ROW=N opens the editor's weather demo sheet on row N (1-based) and DEV_DESKTOP_WEATHER_HOLD=1 stops its
+# 3 s auto-step (-Dfresence.weather-demo-row, -Dfresence.weather-demo-hold); the chevrons still step it.
+# DEV_DESKTOP_SEASON_DATE=2026-12-25 makes the editor offer the season tiles of that date (-Dfresence.season-date).
+# DEV_DESKTOP_DARK=1 forces the dark scheme whatever the system says (-Dfresence.dark) and DEV_DESKTOP_LANG=ru sets the
+# UI language (-Duser.language). DEV_DESKTOP_DEMO=regular|edge opens that demo scenario at launch (-Dfresence.demo, regular when only a fault is set) and
+# DEV_DESKTOP_DEMO_FAULT=offline,reject,... puts it into the failure states of client/engine/demo DemoFault (-Dfresence.demo-fault).
+# DEV_DESKTOP_DEMO=studio DEV_DESKTOP_STUDIO=<report line> opens the tile studio at that frame.
+# FRESENCE_SENTRY_DSN from the environment goes into the build's fresence-build.properties; without it crash reports are off.
+# `up release` runs the build through its real jpackage launcher from a copy of the createDistributable
+# image in a fake $HOME, on the headless display: an agent-owned image whose cfg on disk is newer than the
+# running build, so the self-update restart can be exercised (jpackage.app-path, fresence.release, relaunch).
+# `cold [name] [seconds]` records a cold start on a virtual Hyprland monitor: `up cold` runs there on the owner's
+# Xwayland with a private bus (so the key comes from the same file as headless), mapped straight onto that
+# monitor's workspace, and the frames that change after the window maps go into a sheet next to the recording.
+# `hold x y` is a long press and `drag x1 y1 x2 y2` a slow pull on the headless display.
+# `up image [--flag|link]` runs the createDistributable image through its own launcher on the headless display, as
+# installed: its own HOME under unsynced/desktop, a private bus, -Dfresence.origin at the dev server and every https
+# request on a dead proxy, so it cannot reach production; DEV_SERVER_ORIGIN=https://... points it at a real server
+# instead, with no proxy. `open link|--flag...` hands arguments to that running app
+# through a second launch and clicks nothing; `down` keeps its storage, `wipe` drops it. It builds the image at
+# version 99.0.0 when there is none, without the AOT cache the public release trains. tools/run/paths drives it.
+# `decode [dir]` times reading, parsing and the first frame of every picture in a Coil disk cache (the owner's
+# ~/.cache/fresence/images by default) with the skia of the createDistributable image.
+# `burst ms [crop] [x y]` grabs the headless display in a loop (about 30 ms a frame), optionally after a click, and
+# prints the frames that differ from the one before, so a delay before something appears shows as a gap.
+# `journey` runs FirstRunJourneyTest: a fresh install through join, onboarding, the room and the editor, into its
+# own room and into a friend's room, over a matrix of scales and window sizes, with an image per step.
+# Usage: tools/run/desktop {build|up [opengl] [headless|release|cold]|up image [link]|open link|wipe|down|net off|net on|hide|show|probe [times]|fps|rss|collected|shot [png]|click x y|hold x y|drag x1 y1 x2 y2|key keysym...|type text|link {offer|--flag...}|clip [png]|decode [dir]|burst ms [WxH+X+Y] [x y]|cold [name] [seconds]|journey}
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+DIR="$ROOT/unsynced/desktop"
+APP="$DIR/app"
+DIST_IMAGE="$ROOT/unsynced/app/build/desktopApp/compose/binaries/main/app/Fresence"
+DIST="$DIST_IMAGE/lib/app"
+JARS="$ROOT/unsynced/app/build"
+RELEASE_HOME="$DIR/release"
+RELEASE_IMAGE="$RELEASE_HOME/.local/share/fresence/desktop"
+RELEASE_RUNNING=0.0.1
+RELEASE_INSTALLED=0.0.2
+DEAD_PROXY_PORT=9
+REAL_RUNTIME="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+RUNTIME="/tmp/fd"
+HEADLESS_DISPLAY="${DEV_DESKTOP_DISPLAY:-:99}"
+DISPLAY_NUMBER="${HEADLESS_DISPLAY#:}"
+[[ "$DISPLAY_NUMBER" =~ ^[0-9]+$ ]] && [ "$DISPLAY_NUMBER" -le 99 ] || { echo "error: DEV_DESKTOP_DISPLAY must be :0-:99" >&2; exit 1; }
+RUN="$DIR"
+[ "$DISPLAY_NUMBER" = 99 ] || RUN="$DIR/display-$DISPLAY_NUMBER"
+LOG="$RUN/app.log"
+PID_FILE="$RUN/app.pid"
+HEADLESS_RUNTIME="/tmp/fd-$DISPLAY_NUMBER"
+HEADLESS_SCREEN="${DEV_DESKTOP_SCREEN:-1280x900}x24"
+XVFB_PID_FILE="$RUN/xvfb.pid"
+XVFB_LOG="$RUN/xvfb.log"
+CORE_HOME="$RUN/core"
+SERVER_PORT="${DEV_SERVER_PORT:-18080}"
+PROXY_PORT="${DEV_DESKTOP_PROXY_PORT:-$((18082 + 99 - DISPLAY_NUMBER))}"
+PROXY_PID_FILE="$RUN/proxy.pid"
+NET_OFF="$RUN/net.off"
+IQAIR_PORT="${DEV_DESKTOP_IQAIR_PORT:-$((18200 + 99 - DISPLAY_NUMBER))}"
+IQAIR_PID_FILE="$RUN/iqair.pid"
+DEV_KEYRING_USER=-Dfresence.keyring-user=state-key-dev
+LOG_COLLECTED=-Dfresence.log-collected=true
+DEV_ORIGIN="-Dfresence.origin=${DEV_SERVER_ORIGIN:-http://10.0.2.2:$SERVER_PORT}"
+IMAGE_VERSION=99.0.0
+IMAGE="$RUN/image/Fresence"
+IMAGE_HOME="$RUN/home"
+IMAGE_ENV=(HOME="$IMAGE_HOME" XDG_CONFIG_HOME="$IMAGE_HOME/.config" XDG_CACHE_HOME="$IMAGE_HOME/.cache"
+  XDG_STATE_HOME="$IMAGE_HOME/.local/state" XDG_DATA_HOME="$IMAGE_HOME/.local/share")
+CORE_ENV=(XDG_CONFIG_HOME="$CORE_HOME/config" XDG_CACHE_HOME="$CORE_HOME/cache" XDG_STATE_HOME="$CORE_HOME/state" XDG_DATA_HOME="$CORE_HOME/data")
+JVM_FLAGS=(-XX:+UseSerialGC -Xms16m -Xmx256m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30
+  -XX:TieredStopAtLevel=1 -XX:TrimNativeHeapInterval=30000)
+AOT_CACHE="$APP/fresence.aot"
+AOT_RECORDED="$APP/fresence.aot.next"
+WORKSPACE="${DEV_WORKSPACE:-special:fresence-test}"
+WINDOW_TIMEOUT=60
+EXIT_TIMEOUT_TENTHS=900
+FIT_ATTEMPTS=20
+FIT_PAUSE_SECONDS=0.5
+FIT_HOLD_PASSES=4
+PROXY_TIMEOUT_TENTHS=30
+LONG_FRAME_MS=40
+JOURNEY_DIR="$DIR/journey"
+JOURNEY_TEST=app.fresence.desktop.FirstRunJourneyTest
+JOURNEY_FAILURES=failures.txt
+JOURNEY_RESULT=result.json
+COLD_OUTPUT=FRESENCE-COLD
+COLD_DIR="$DIR/cold"
+COLD_SECONDS=12
+COLD_RECORDER_WARMUP=1
+COLD_POLL_SECONDS=0.05
+COLD_LEAD=0.5
+COLD_SHEET=6x4
+XVFB_TIMEOUT=10
+PROBE_TIMEOUT_MS=5000
+PROBE_POLL_SECONDS=0.01
+PROBE_PAUSE_SECONDS=1
+OFFER_TIMEOUT_SECONDS=45
+SETTLE_TIMEOUT_SECONDS=15
+OFFER_POLL_SECONDS=0.3
+JOIN_PILL_STEPS=3
+JOIN_SCAN_TENTHS="5 7 6 4 8 3"
+JOIN_SCAN_TOP=48
+JOIN_MIN_HEIGHT=30
+JOIN_MAX_HEIGHT=80
+JOIN_MIN_WIDTH=100
+JOIN_GLYPH_GAP=12
+read -r SCREEN_WIDTH SCREEN_HEIGHT < <(DISPLAY="$HEADLESS_DISPLAY" xdotool getdisplaygeometry 2>/dev/null) || true
+if [ -z "${SCREEN_HEIGHT:-}" ]; then
+  SCREEN_WIDTH=${HEADLESS_SCREEN%%x*}
+  SCREEN_HEIGHT=${HEADLESS_SCREEN#*x}; SCREEN_HEIGHT=${SCREEN_HEIGHT%%x*}
+fi
+JOIN_SCAN_X=$((SCREEN_WIDTH * 7 / 10))
+JOIN_SCAN_HEIGHT=$((SCREEN_HEIGHT - JOIN_SCAN_TOP))
+DIALOG_CARD_MIN_GRAY=200
+DIALOG_TEXT_MAX_GRAY=110
+DIALOG_MAX_HEIGHT=400
+DIALOG_INSET=24
+DIALOG_BUTTON_BAND=24
+
+die() { echo "error: $*" >&2; exit 1; }
+
+running() { [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; }
+
+pid() { running || die "not running; run: tools/run/desktop up"; cat "$PID_FILE"; }
+
+now_ms() { echo $(($(date +%s%N) / 1000000)); }
+
+java_bin() {
+  local jdk
+  jdk="$(dirname "$(dirname "$(ls "$HOME"/.gradle/jdks/*-25-*/bin/java 2>/dev/null | head -1)")")"
+  [ -x "$jdk/bin/java" ] || die "no JDK 25 under ~/.gradle/jdks"
+  echo "$jdk/bin/java"
+}
+
+dev_release() { echo "99.0.0-dev+$(git -C "$ROOT" rev-parse --short HEAD)"; }
+
+# Every project module the distributable carries is rebuilt; it names their jars <module>[-jvm]-<hash>.jar.
+build_jars() {
+  local lib="$1" module jar name modules=() tasks=() targets=()
+  mapfile -t modules <<<"$(sed -n 's/^module("\([^"]*\)".*/\1/p' "$ROOT/client/settings.gradle.kts")"
+  for module in "${modules[@]}"; do
+    for jar in "$lib"/*.jar; do
+      name="$(basename "$jar")"
+      [[ "$name" =~ ^$module(-jvm)?-[0-9a-f]+\.jar$ ]] || continue
+      if [ -n "${BASH_REMATCH[1]}" ]; then tasks+=(":$module:jvmJar"); else tasks+=(":$module:jar"); fi
+      targets+=("$module/libs/$module${BASH_REMATCH[1]}.jar=$jar")
+    done
+  done
+  [ "${#targets[@]}" -gt 0 ] || die "no project jars in $lib"
+  "$ROOT/tools/build/gradle" -q "${tasks[@]}"
+  for jar in "${targets[@]}"; do cp "$JARS/${jar%%=*}" "${jar#*=}"; done
+}
+
+# Third-party jars come from the last createDistributable, the project's own jars are rebuilt.
+build() {
+  [ -d "$DIST" ] || die "no distributable at $DIST; run once: tools/build/gradle :desktopApp:createDistributable"
+  rm -rf "$APP" && mkdir -p "$DIR" && cp -r "$DIST" "$APP"
+  build_jars "$APP"
+  echo "built into $APP"
+}
+
+# The launcher reads its classpath from the cfg, so the fresh jars take the names of the ones they replace.
+release_image() {
+  [ -d "$DIST" ] || die "no distributable at $DIST; run once: tools/build/gradle :desktopApp:createDistributable"
+  rm -rf "$RELEASE_HOME"
+  mkdir -p "$RELEASE_HOME/xdg/config" "$RELEASE_HOME/xdg/cache" "$RELEASE_HOME/xdg/state" "$(dirname "$RELEASE_IMAGE")"
+  cp -a "$DIST_IMAGE" "$RELEASE_IMAGE"
+  local lib="$RELEASE_IMAGE/lib/app"
+  build_jars "$lib"
+  sed -i "s/fresence.release=$RELEASE_RUNNING/fresence.release=$RELEASE_INSTALLED/" "$lib/Fresence.cfg"
+}
+
+xvfb_running() {
+  [ -f "$XVFB_PID_FILE" ] && [ "$(cat "/proc/$(cat "$XVFB_PID_FILE")/comm" 2>/dev/null)" = Xvfb ]
+}
+
+require_headless() {
+  xvfb_running || die "headless display is not running; run: tools/run/desktop up headless"
+}
+
+xtool() { require_headless; DISPLAY="$HEADLESS_DISPLAY" xdotool "$@"; }
+
+# No window manager runs on the headless display, so the AWT file dialog never takes the keyboard by itself.
+focus_file_dialog() {
+  local dialog
+  dialog="$(xtool search --onlyvisible --name '^Choose a ' 2>/dev/null | tail -n 1)" || true
+  [ -z "$dialog" ] || xtool windowfocus --sync "$dialog"
+}
+
+# The pointer passes points on the way: the app does not take a single jump for a drag.
+drag() {
+  local mid_x=$((($1 + $3) / 2)) mid_y=$((($2 + $4) / 2))
+  xtool mousemove "$1" "$2" mousedown 1 sleep 0.2 mousemove "$(($1 + ($3 - $1) / 8))" "$(($2 + ($4 - $2) / 8))" sleep 0.1 \
+    mousemove "$mid_x" "$mid_y" sleep 0.1 mousemove "$3" "$4" sleep 0.3 mouseup 1
+}
+
+window_geometry() { DISPLAY="$HEADLESS_DISPLAY" xdotool getwindowgeometry "$1" 2>/dev/null | awk '/Position/ {print $2} /Geometry/ {print $2}' | paste -sd' '; }
+
+# Xvfb has no window manager, so the window keeps the size it saved for a real monitor and runs off the screen.
+# The app places its window once more after it maps and may map it late, so the windows are searched again on every
+# pass and the fit counts as held only when a real (not 1x1) window stays full-screen for FIT_HOLD_PASSES passes.
+fit_headless_windows() {
+  local id held=0 real
+  for _ in $(seq "$FIT_ATTEMPTS"); do
+    real=0
+    for id in $(DISPLAY="$HEADLESS_DISPLAY" xdotool search --name '^Fresence$' 2>/dev/null); do
+      case "$(window_geometry "$id")" in
+        *" 1x1") ;;
+        "0,0 ${SCREEN_WIDTH}x$SCREEN_HEIGHT") real=1 ;;
+        *) real=1; held=-1; DISPLAY="$HEADLESS_DISPLAY" xdotool windowmove "$id" 0 0 windowsize "$id" "$SCREEN_WIDTH" "$SCREEN_HEIGHT" ;;
+      esac
+    done
+    if [ "$real" -eq 1 ]; then held=$((held + 1)); else held=0; fi
+    [ "$held" -ge "$FIT_HOLD_PASSES" ] && return
+    sleep "$FIT_PAUSE_SECONDS"
+  done
+  echo "warning: the window does not hold ${SCREEN_WIDTH}x$SCREEN_HEIGHT at 0,0" >&2
+}
+
+start_xvfb() {
+  xvfb_running && return
+  [ -e "/tmp/.X11-unix/X${HEADLESS_DISPLAY#:}" ] && die "display $HEADLESS_DISPLAY is taken; set DEV_DESKTOP_DISPLAY"
+  setsid nohup Xvfb "$HEADLESS_DISPLAY" -screen 0 "$HEADLESS_SCREEN" -nolisten tcp >"$XVFB_LOG" 2>&1 &
+  echo $! >"$XVFB_PID_FILE"
+  for _ in $(seq "$XVFB_TIMEOUT"); do
+    DISPLAY="$HEADLESS_DISPLAY" xdotool getdisplaygeometry >/dev/null 2>&1 && return
+    sleep 1
+  done
+  die "Xvfb did not start, see $XVFB_LOG"
+}
+
+proxy_listener() { ss -Hltnp "sport = :$PROXY_PORT" | grep -o 'users:.*' || ss -Hltn "sport = :$PROXY_PORT"; }
+
+# Another listener on the port (a leftover socat, a relay of another worktree) answers CONNECT with the server's 404,
+# which the app shows as "No connection" with no request in the server log.
+start_proxy() {
+  [ -f "$PROXY_PID_FILE" ] && kill "$(cat "$PROXY_PID_FILE")" 2>/dev/null && sleep 0.2
+  [ -z "${DEV_SERVER_ORIGIN:-}" ] || return 0
+  [ ! -f "$NET_OFF" ] || { echo "net is off on $HEADLESS_DISPLAY until: tools/run/desktop net on"; return 0; }
+  local holder
+  holder="$(proxy_listener)"
+  [ -z "$holder" ] || die "proxy port $PROXY_PORT is taken by $holder; stop it or set DEV_DESKTOP_PROXY_PORT"
+  setsid nohup python3 "$ROOT/tools/run/connect-relay.py" "$PROXY_PORT" "$SERVER_PORT" >"$RUN/proxy.log" 2>&1 &
+  echo $! >"$PROXY_PID_FILE"
+  for _ in $(seq "$PROXY_TIMEOUT_TENTHS"); do
+    [ -n "$(proxy_listener)" ] && return
+    kill -0 "$(cat "$PROXY_PID_FILE")" 2>/dev/null || die "proxy exited, see $RUN/proxy.log"
+    sleep 0.1
+  done
+  die "proxy is not listening on $PROXY_PORT, see $RUN/proxy.log"
+}
+
+net() {
+  [ -z "${DEV_SERVER_ORIGIN:-}" ] || die "net needs the stand: there is no proxy with DEV_SERVER_ORIGIN"
+  case "${1:-}" in
+    off)
+      mkdir -p "$RUN" && touch "$NET_OFF"
+      [ -f "$PROXY_PID_FILE" ] && kill "$(cat "$PROXY_PID_FILE")" 2>/dev/null || true
+      rm -f "$PROXY_PID_FILE" ;;
+    on)
+      rm -f "$NET_OFF"
+      ! running || start_proxy ;;
+    *) die "usage: tools/run/desktop net off|on" ;;
+  esac
+}
+
+start_iqair() {
+  [ -f "$IQAIR_PID_FILE" ] && kill "$(cat "$IQAIR_PID_FILE")" 2>/dev/null && sleep 0.2
+  [ -z "$(ss -Hltn "sport = :$IQAIR_PORT")" ] || die "fake IQAir port $IQAIR_PORT is taken; set DEV_DESKTOP_IQAIR_PORT"
+  setsid nohup python3 -I "$ROOT/tools/run/fake-iqair.py" "$IQAIR_PORT" "$RUN/iqair.json" >"$RUN/iqair.log" 2>&1 &
+  echo $! >"$IQAIR_PID_FILE"
+  for _ in $(seq "$PROXY_TIMEOUT_TENTHS"); do
+    [ -n "$(ss -Hltn "sport = :$IQAIR_PORT")" ] && return
+    sleep 0.1
+  done
+  die "fake IQAir is not listening on $IQAIR_PORT, see $RUN/iqair.log"
+}
+
+# The first run of a build records a JDK AOT cache and assembles it on exit, the runs after it start from the cache.
+aot_flags() {
+  local recording="-XX:AOTCacheOutput=$AOT_RECORDED"
+  if ! pgrep -f -- "$recording" >/dev/null; then
+    [ ! -f "$AOT_RECORDED" ] || mv "$AOT_RECORDED" "$AOT_CACHE"
+    [ -f "$AOT_CACHE" ] || { echo "$recording" -XX:+UnlockDiagnosticVMOptions -XX:-AOTAdapterCaching -XX:-AOTStubCaching; return; }
+  fi
+  [ ! -f "$AOT_CACHE" ] || echo "-XX:AOTCache=$AOT_CACHE"
+}
+
+# Fills SESSION with the wrapper that keeps an app off the owner's session; the pid it runs as goes to PID_FILE.
+private_session() {
+  echo '<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><auth>EXTERNAL</auth><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>' >"$1/bus.conf"
+  SESSION=(env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_SESSION_TYPE -u DBUS_SESSION_BUS_ADDRESS
+    DISPLAY="$2" XDG_RUNTIME_DIR="$1"
+    dbus-run-session --config-file="$1/bus.conf" -- sh -c 'echo $$ >"$1"; shift; exec "$@"' sh "$PID_FILE")
+}
+
+image_java_options() {
+  local proxy="-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=$PROXY_PORT -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=$DEAD_PROXY_PORT"
+  [ -z "${DEV_SERVER_ORIGIN:-}" ] || proxy=
+  echo "$DEV_ORIGIN $DEV_KEYRING_USER -Duser.home=$IMAGE_HOME -Duser.language=${DEV_DESKTOP_LANG:-en} $proxy"
+}
+
+build_image() {
+  [ -x "$DIST_IMAGE/bin/Fresence" ] && grep -q "fresence.release=$IMAGE_VERSION$" "$DIST/Fresence.cfg" && return
+  "$ROOT/tools/build/gradle" :desktopApp:createDistributable -PreleaseVersionName="$IMAGE_VERSION"
+}
+
+up_image() {
+  running && { echo "already running, pid $(cat "$PID_FILE")"; return; }
+  build_image
+  rm -rf "$RUN/image" && mkdir -p "$RUN/image" "$IMAGE_HOME" && cp -a "$DIST_IMAGE" "$IMAGE"
+  start_xvfb
+  start_proxy
+  mkdir -p "$HEADLESS_RUNTIME/fresence" && chmod 700 "$HEADLESS_RUNTIME"
+  private_session "$HEADLESS_RUNTIME" "$HEADLESS_DISPLAY"
+  rm -f "$PID_FILE"
+  "${SESSION[@]}" env "${IMAGE_ENV[@]}" JAVA_TOOL_OPTIONS="$(image_java_options)" nohup "$IMAGE/bin/Fresence" "$@" >"$LOG" 2>&1 &
+  wait_headless_window
+}
+
+open_image() {
+  [ $# -ge 1 ] || die "usage: tools/run/desktop open {link|--flag...}"
+  running || die "not running; run: tools/run/desktop up image"
+  env DISPLAY="$HEADLESS_DISPLAY" XDG_RUNTIME_DIR="$HEADLESS_RUNTIME" "${IMAGE_ENV[@]}" JAVA_TOOL_OPTIONS="$(image_java_options)" \
+    timeout "$OFFER_TIMEOUT_SECONDS" "$IMAGE/bin/Fresence" "$@"
+}
+
+wait_headless_window() {
+  local _
+  for _ in $(seq "$WINDOW_TIMEOUT"); do
+    sleep 1
+    running || die "exited, see $LOG"
+    [ -n "$(DISPLAY="$HEADLESS_DISPLAY" xdotool search --name '^Fresence$' 2>/dev/null)" ] &&
+      { fit_headless_windows; echo "up, pid $(cat "$PID_FILE"), display $HEADLESS_DISPLAY, log $LOG"; return; }
+  done
+  die "no window in ${WINDOW_TIMEOUT}s, see $LOG"
+}
+
+window() { hyprctl -j clients | jq -r --argjson p "$1" --arg t "$2" '[.[] | select(.pid == $p and .title == $t)][0] // empty'; }
+
+up() {
+  [ "${1:-}" != image ] || { shift; up_image "$@"; return; }
+  running && { echo "already running, pid $(cat "$PID_FILE")"; return; }
+  local headless=false release=false cold=false runtime="$RUNTIME" runner=() mode=() env=() flags=() aot=() launch arg
+  for arg in "$@"; do
+    case "$arg" in
+      headless) headless=true ;;
+      release) release=true headless=true ;;
+      cold) cold=true ;;
+      opengl) mode=(-Dskiko.renderApi=OPENGL) ;;
+      --*) flags+=("$arg") ;;
+      *) die "unknown up mode: $arg; usage: tools/run/desktop up [opengl] [headless|release] [--app-flag...]" ;;
+    esac
+  done
+  $release || [ -d "$APP" ] || build
+  mkdir -p "$RUN"
+  if $headless || $cold; then
+    $cold || { runtime="$HEADLESS_RUNTIME"; start_xvfb; }
+    mkdir -p "$runtime" && chmod 700 "$runtime"
+    private_session "$runtime" "$($cold && echo "$DISPLAY" || echo "$HEADLESS_DISPLAY")"
+    runner=("${SESSION[@]}")
+  fi
+  mkdir -p "$runtime/fresence" && chmod 700 "$runtime"
+  if ! $headless && ! $cold; then
+    ln -sfn "$REAL_RUNTIME/hypr" "$runtime/hypr"
+    ln -sfn "$REAL_RUNTIME/bus" "$runtime/bus"
+  fi
+  if $release; then
+    release_image
+    env+=(HOME="$RELEASE_HOME" XDG_CONFIG_HOME="$RELEASE_HOME/xdg/config" XDG_CACHE_HOME="$RELEASE_HOME/xdg/cache" XDG_STATE_HOME="$RELEASE_HOME/xdg/state"
+      _JAVA_OPTIONS="$DEV_KEYRING_USER -Dfresence.release=$RELEASE_RUNNING -Duser.home=$RELEASE_HOME -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=$DEAD_PROXY_PORT")
+    launch=("$RELEASE_IMAGE/bin/Fresence" --tray)
+  else
+    mkdir -p "$CORE_HOME/config" "$CORE_HOME/cache" "$CORE_HOME/state" "$CORE_HOME/data"
+    start_proxy
+    mode+=("$DEV_KEYRING_USER" "$LOG_COLLECTED" "$DEV_ORIGIN" -Dfresence.devRelease="$(dev_release)" -Djpackage.app-path="$APP/Fresence" -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort="$PROXY_PORT")
+    env+=("${CORE_ENV[@]}")
+    [ -z "${DEV_DESKTOP_WEATHER_ROW:-}" ] || mode+=(-Dfresence.weather-demo-row="$DEV_DESKTOP_WEATHER_ROW")
+    [ "${DEV_DESKTOP_WEATHER_HOLD:-}" != 1 ] || mode+=(-Dfresence.weather-demo-hold=true)
+    [ -z "${DEV_DESKTOP_SEASON_DATE:-}" ] || mode+=(-Dfresence.season-date="$DEV_DESKTOP_SEASON_DATE")
+    [ "${DEV_DESKTOP_DARK:-}" != 1 ] || mode+=(-Dfresence.dark=true)
+    [ -z "${DEV_DESKTOP_DEMO:-${DEV_DESKTOP_DEMO_FAULT:+regular}}" ] || mode+=(-Dfresence.demo="${DEV_DESKTOP_DEMO:-regular}")
+    [ -z "${DEV_DESKTOP_DEMO_FAULT:-}" ] || mode+=(-Dfresence.demo-fault="$DEV_DESKTOP_DEMO_FAULT")
+    [ -z "${DEV_DESKTOP_STUDIO:-}" ] || mode+=(-Dfresence.studio="$DEV_DESKTOP_STUDIO")
+    [ -z "${DEV_DESKTOP_LANG:-}" ] || mode+=(-Duser.language="$DEV_DESKTOP_LANG")
+    if [ "${DEV_DESKTOP_IQAIR:-}" = 1 ]; then
+      start_iqair
+      mode+=(-Dfresence.iqair-api="http://127.0.0.1:$IQAIR_PORT")
+    fi
+    read -ra aot <<<"$(aot_flags)"
+    launch=("$(java_bin)" "${JVM_FLAGS[@]}" "${aot[@]}" "${mode[@]}" -Dskiko.fps.enabled=true -Dskiko.fps.longFrames.show=true -Dskiko.fps.longFrames.millis="$LONG_FRAME_MS"
+      -Dskiko.library.path="$APP" --enable-native-access=ALL-UNNAMED --add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED
+      -cp "$APP/*" app.fresence.desktop.MainKt "${flags[@]}")
+  fi
+  rm -f "$PID_FILE"
+  "${runner[@]}" env XDG_RUNTIME_DIR="$runtime" "${env[@]}" nohup "${launch[@]}" >"$LOG" 2>&1 &
+  $headless || $cold || echo $! >"$PID_FILE"
+  if $headless && ! $release; then
+    wait_headless_window
+    return
+  fi
+  for _ in $(seq "$WINDOW_TIMEOUT"); do
+    sleep 1
+    if $release; then
+      grep -q desktop_started_hidden "$LOG" && { echo "up, display $HEADLESS_DISPLAY, image $RELEASE_IMAGE, log $LOG"; return; }
+    fi
+    running || die "exited, see $LOG"
+    if $release; then
+      [ -n "$(DISPLAY="$HEADLESS_DISPLAY" xdotool search --name '^Fresence$' 2>/dev/null)" ] && { fit_headless_windows; echo "up, pid $(cat "$PID_FILE"), display $HEADLESS_DISPLAY, log $LOG"; return; }
+    else
+      [ -n "$(window "$(cat "$PID_FILE")" Fresence)" ] && { echo "up, pid $(cat "$PID_FILE"), log $LOG"; return; }
+    fi
+  done
+  die "no window in ${WINDOW_TIMEOUT}s, see $LOG"
+}
+
+# The run that records the AOT cache assembles it on exit for about 20 s, and losing the X server cuts that short.
+stop_app() {
+  local tenths
+  running || return 0
+  kill "$(cat "$PID_FILE")"
+  for ((tenths = 0; tenths < EXIT_TIMEOUT_TENTHS; tenths++)); do
+    running || return 0
+    sleep 0.1
+  done
+  echo "the app is still running, pid $(cat "$PID_FILE"), log $LOG" >&2
+}
+
+down() {
+  stop_app
+  rm -f "$PID_FILE"
+  pkill -f -- "$RELEASE_IMAGE/bin/Fresence" || true
+  pkill -f -- "^$IMAGE/bin/Fresence" || true
+  xvfb_running && kill "$(cat "$XVFB_PID_FILE")"
+  rm -f "$XVFB_PID_FILE"
+  [ -f "$PROXY_PID_FILE" ] && kill "$(cat "$PROXY_PID_FILE")" 2>/dev/null || true
+  rm -f "$PROXY_PID_FILE"
+  [ -f "$IQAIR_PID_FILE" ] && kill "$(cat "$IQAIR_PID_FILE")" 2>/dev/null || true
+  rm -f "$IQAIR_PID_FILE"
+}
+
+# Resident memory of the app and of its child processes, in MiB.
+rss() {
+  local p child
+  p="$(pid)"
+  echo "app $(($(awk '/VmRSS/ {print $2}' "/proc/$p/status") / 1024)) MiB"
+  for child in $(pgrep -P "$p"); do
+    echo "$(tr '\0' ' ' <"/proc/$child/cmdline" | cut -c1-60) $(($(awk '/VmRSS/ {print $2}' "/proc/$child/status") / 1024)) MiB"
+  done
+}
+
+move_window() {
+  local address
+  address="$(window "$(pid)" Fresence | jq -r .address)"
+  [ -n "$address" ] || die "the main window is not open"
+  hyprctl dispatch "hl.dsp.window.move({workspace = \"$1\", window = \"address:$address\", follow = false})" >/dev/null
+}
+
+flyout_mapped() { [ -n "$(window "$1" "Fresence flyout" | jq -r 'select(.mapped) | .address')" ]; }
+
+# Clicks the tray icon over D-Bus the way bars do (Activate 0 0) and times the flyout mapping change.
+probe() {
+  local p times="${1:-6}" was start elapsed
+  p="$(pid)"
+  for i in $(seq "$times"); do
+    flyout_mapped "$p" && was=open || was=closed
+    start="$(now_ms)"
+    busctl --user call "org.kde.StatusNotifierItem-$p-1" /StatusNotifierItem org.kde.StatusNotifierItem Activate ii 0 0
+    while :; do
+      elapsed=$(($(now_ms) - start))
+      if flyout_mapped "$p"; then [ "$was" = closed ] && break; else [ "$was" = open ] && break; fi
+      [ "$elapsed" -ge "$PROBE_TIMEOUT_MS" ] && { elapsed="timeout"; break; }
+      sleep "$PROBE_POLL_SECONDS"
+    done
+    [ "$was" = closed ] && echo "$i open ${elapsed}ms" || echo "$i close ${elapsed}ms"
+    sleep "$PROBE_PAUSE_SECONDS"
+  done
+}
+
+shot() {
+  local out="${1:-$RUN/shot-$(date +%H%M%S).png}"
+  require_headless
+  import -display "$HEADLESS_DISPLAY" -window root "$out"
+  echo "$out"
+}
+
+burst() {
+  local duration="${1:-}" crop="" x="" y=""
+  [[ "$duration" =~ ^[0-9]+$ ]] || die "usage: tools/run/desktop burst ms [WxH+X+Y] [x y]"
+  shift
+  [[ "${1:-}" =~ ^[0-9]+x[0-9]+\+[0-9]+\+[0-9]+$ ]] && { crop="$1"; shift; }
+  [ $# -eq 2 ] && { x="$1"; y="$2"; }
+  [ $# -eq 0 ] || [ $# -eq 2 ] || die "usage: tools/run/desktop burst ms [WxH+X+Y] [x y]"
+  require_headless
+  local out start t frame previous change
+  out="$RUN/burst/$(date +%H%M%S)"
+  mkdir -p "$out"
+  local grab=(import -display "$HEADLESS_DISPLAY" -window root ${crop:+-crop "$crop"})
+  "${grab[@]}" "$out/before.png"
+  [ -n "$x" ] && xtool mousemove "$x" "$y" click 1
+  start=$(now_ms)
+  while t=$(($(now_ms) - start)); [ "$t" -le "$duration" ]; do
+    "${grab[@]}" "$out/$(printf %05d "$t").png"
+  done
+  previous="$out/before.png"
+  for frame in "$out"/[0-9]*.png; do
+    change=$({ magick compare -metric RMSE "$previous" "$frame" null: 2>&1 || true; } | sed -E 's/.*\((.*)\)/\1/')
+    [ "$change" = 0 ] || printf '%6d ms  %s\n' "$((10#$(basename "$frame" .png)))" "$change"
+    previous="$frame"
+  done
+  echo "$(find "$out" -name '[0-9]*.png' | wc -l) frames, changed ones above: $out"
+}
+
+screen_hash() { import -display "$HEADLESS_DISPLAY" -window root rgb:- | md5sum; }
+
+# Waits for the second launch to reach the app, then for the Join button to be drawn: the same point on two scans in a row,
+# so a sheet still fading in (its card or pill moving, its text half drawn) is not clicked. Dies at the timeout.
+wait_offer_shown() {
+  local requests="$1" before="$2" png="$RUN/join-wait.png" last="" point=""
+  for _ in $(seq $((OFFER_TIMEOUT_SECONDS * 10 / 3))); do
+    sleep "$OFFER_POLL_SECONDS"
+    [ "$(grep -c desktop_launch_request "$LOG" || true)" -gt "$requests" ] || continue
+    [ "$(screen_hash)" != "$before" ] || continue
+    import -display "$HEADLESS_DISPLAY" -window root "$png"
+    point="$(join_button_point "$png")"
+    [ -n "$point" ] || point="$(join_dialog_point "$png")"
+    [ -n "$point" ] && [ "$point" = "$last" ] && return
+    last="$point"
+  done
+  die "no stable Join button on the offer in ${OFFER_TIMEOUT_SECONDS}s, see $(shot)"
+}
+
+wait_screen_settled() {
+  local before="$1" last="" now
+  for _ in $(seq $((SETTLE_TIMEOUT_SECONDS * 10 / 3))); do
+    sleep "$OFFER_POLL_SECONDS"
+    now="$(screen_hash)"
+    [ "$now" != "$before" ] && [ "$now" = "$last" ] && return
+    last="$now"
+  done
+}
+
+# A join takes seconds in a room with many members and shows a spinner in the pill meanwhile, so the sheet is polled until the
+# finder given as the argument sees no button, up to OFFER_TIMEOUT_SECONDS.
+offer_gone() {
+  local png="$RUN/join-scan.png" _
+  for _ in $(seq $((OFFER_TIMEOUT_SECONDS * 10 / 3))); do
+    import -display "$HEADLESS_DISPLAY" -window root "$png"
+    [ -z "$("$1" "$png")" ] && return 0
+    sleep "$OFFER_POLL_SECONDS"
+  done
+  return 1
+}
+
+# On first run Join, Done and the offer's Join are near-black pills 30-80 px tall (hover lightens them a little);
+# the label's glyphs split the run, hence the gap. Prints the middle of every such run in the column.
+join_button_ys() {
+  magick "$1" -crop "1x$JOIN_SCAN_HEIGHT+$2+$JOIN_SCAN_TOP" -depth 8 txt:- |
+    awk -v top="$JOIN_SCAN_TOP" -v min="$JOIN_MIN_HEIGHT" -v max="$JOIN_MAX_HEIGHT" -v gap="$JOIN_GLYPH_GAP" '
+      function flush() { if (first >= 0 && last - first + 1 >= min && last - first + 1 <= max) print top + int((first + last) / 2) }
+      BEGIN { first = -1 }
+      $3 ~ /^#[01][0-9A-F][01][0-9A-F][01][0-9A-F]/ { split($1, at, /[,:]/); y = at[2] + 0; if (first >= 0 && y - last > gap) { flush(); first = -1 } if (first < 0) first = y; last = y }
+      END { flush() }'
+}
+
+# Width of the near-black run through x on a row above the label, where a pill is flat and a dark photo tile is not.
+# A pill whose margin is not light is under a scrim (the "Invite a friend" pill behind the offer sheet) and counts as 0.
+join_pill_width() {
+  magick "$1" -crop "${SCREEN_WIDTH}x1+0+$(($3 - JOIN_MIN_HEIGHT / 3))" -depth 8 txt:- |
+    awk -v x="$2" '
+      { split($1, at, /[,:]/); px = at[1] + 0 }
+      $3 ~ /^#[01][0-9A-F][01][0-9A-F][01][0-9A-F]/ { dark[px] = 1 }
+      substr($3, 2, 1) ~ /[C-F]/ { lit[px] = 1 }
+      END {
+        left = x; right = x; while ((left - 1) in dark) left--; while ((right + 1) in dark) right++
+        scrimmed = left > 3 && !((left - 3) in lit)
+        print (x in dark) && !scrimmed ? right - left + 1 : 0
+      }'
+}
+
+# The first-run page is one centred column on a narrow window and sits right of an illustration on a wide one,
+# so the pill is looked for in several columns, the centre first. Prints "x y" of the first pill found.
+join_button_point() {
+  local tenth x y
+  for tenth in $JOIN_SCAN_TENTHS; do
+    x=$((SCREEN_WIDTH * tenth / 10))
+    for y in $(join_button_ys "$1" "$x"); do
+      [ "$(join_pill_width "$1" "$x" "$y")" -ge "$JOIN_MIN_WIDTH" ] && { echo "$x $y"; return; }
+    done
+  done
+  return 0
+}
+
+# Prints "first last" along the given axis (1 = x, 2 = y) of the pixels brighter than the card threshold in a 1-pixel crop anchored at 0,0 of the screen.
+light_extent() {
+  magick "$1" -crop "$2" -colorspace Gray -depth 8 txt:- |
+    awk -v axis="$3" -v min="$DIALOG_CARD_MIN_GRAY" '
+      NR > 1 { split($1, at, /[,:]/); gsub(/[()]/, "", $2); if ($2 + 0 > min) { if (first == "") first = at[axis] + 0; last = at[axis] + 0 } }
+      END { if (first != "") print first, last }'
+}
+
+# On an offer over a room the buttons are plain dark text at the bottom of a light card centred in the window.
+# The card is the light span of the centre column and of its middle row; Join is the last glyph cluster of the lowest text row inside it.
+join_dialog_point() {
+  local png="$1" top bottom left right
+  read -r top bottom < <(light_extent "$png" "1x$SCREEN_HEIGHT+$JOIN_SCAN_X+0" 2) || true
+  [ -n "${top:-}" ] && [ $((bottom - top)) -le "$DIALOG_MAX_HEIGHT" ] || return 0
+  read -r left right < <(light_extent "$png" "${SCREEN_WIDTH}x1+0+$(((top + bottom) / 2))" 1) || true
+  [ -n "${left:-}" ] || return 0
+  magick "$png" -crop "$((right - left - 2 * DIALOG_INSET))x$((bottom - top - DIALOG_INSET))+$((left + DIALOG_INSET))+$top" -colorspace Gray -depth 8 txt:- |
+    awk -v x0="$((left + DIALOG_INSET))" -v y0="$top" -v max="$DIALOG_TEXT_MAX_GRAY" -v band="$DIALOG_BUTTON_BAND" -v gap="$JOIN_GLYPH_GAP" '
+      NR > 1 { split($1, at, /[,:]/); gsub(/[()]/, "", $2); if ($2 + 0 < max) { x[n] = at[1] + 0; y[n] = at[2] + 0; n++; if (at[2] + 0 > lowest) lowest = at[2] + 0 } }
+      END {
+        for (i = 0; i < n; i++) if (y[i] > lowest - band) { cols[x[i]] = 1 }
+        for (c in cols) if (c + 0 > right) right = c + 0
+        for (c = right; c >= 0; c--) { if (c in cols) { start = c; miss = 0 } else if (++miss > gap) break }
+        for (i = 0; i < n; i++) if (y[i] > lowest - band && x[i] >= start) { ysum += y[i]; count++ }
+        if (count) print x0 + int((start + right) / 2), y0 + int(ysum / count)
+      }'
+}
+
+# A second launch forwards its arguments over the single-instance socket and exits.
+signed_in() { grep -q delivery_reset "$CORE_HOME/state/fresence/logs/fresence.log" 2>/dev/null; }
+
+# A headless instance has no way to click, so an offer is accepted here: the one-command path to a linked instance.
+# A fresh instance walks first run: Join on the invite, Done on the starter set, then Join on the offer it reopens.
+link() {
+  local args=("$@") runtime="$RUNTIME" joining=false requests before="" y=""
+  [ -n "${1:-}" ] || die "usage: tools/run/desktop link {offer|--flag...}; an invite is what \"Copy link\" gives in another instance (read it with clip)"
+  xvfb_running && runtime="$HEADLESS_RUNTIME"
+  running || die "not running; run: tools/run/desktop up"
+  xvfb_running && [[ "${args[0]}" != --* ]] && joining=true
+  if $joining; then
+    fit_headless_windows
+    requests="$(grep -c desktop_launch_request "$LOG" || true)"
+    before="$(screen_hash)"
+  fi
+  env XDG_RUNTIME_DIR="$runtime" "${CORE_ENV[@]}" "$(java_bin)" "$DEV_KEYRING_USER" -cp "$APP/*" app.fresence.desktop.MainKt "${args[@]}"
+  if $joining; then
+    wait_offer_shown "$requests" "$before"
+    local png="$RUN/join-scan.png" x step steps="$JOIN_PILL_STEPS"
+    signed_in && steps=1
+    for step in $(seq "$steps"); do
+      import -display "$HEADLESS_DISPLAY" -window root "$png"
+      read -r x y < <(join_button_point "$png") || true
+      if [ -z "${y:-}" ]; then
+        [ "$step" -gt 1 ] && return
+        read -r x y < <(join_dialog_point "$png") || true
+        [ -n "${y:-}" ] || die "no Join button on the offer, see $(shot)"
+        before="$(screen_hash)"
+        xtool mousemove "$x" "$y" click 1
+        wait_screen_settled "$before"
+        offer_gone join_dialog_point || die "the offer is still on screen ${OFFER_TIMEOUT_SECONDS}s after Join, the join did not go through, see $(shot)"
+        return
+      fi
+      before="$(screen_hash)"
+      xtool mousemove "$x" "$y" click 1
+      wait_screen_settled "$before"
+    done
+    offer_gone join_button_point || die "Join is still on screen ${OFFER_TIMEOUT_SECONDS}s after $steps clicks, the join did not go through, see $(shot)"
+  fi
+}
+
+decode() {
+  local dir="${1:-$HOME/.cache/fresence/images}"
+  [ -d "$dir" ] || die "no image cache at $dir"
+  [ -d "$DIST" ] || die "no distributable image; run: tools/build/gradle :desktopApp:createDistributable"
+  "$(java_bin)" --enable-native-access=ALL-UNNAMED -Dskiko.library.path="$DIST" -cp "$DIST/*" "$ROOT/tools/perf/Decode.java" "$dir"
+}
+
+clip() {
+  require_headless
+  if [ -n "${1:-}" ]; then
+    DISPLAY="$HEADLESS_DISPLAY" "$(java_bin)" "$ROOT/tools/run/Clip.java" "$1" || die "the clipboard of $HEADLESS_DISPLAY has no image"
+    return
+  fi
+  DISPLAY="$HEADLESS_DISPLAY" "$(java_bin)" "$ROOT/tools/run/Clip.java" || die "the clipboard of $HEADLESS_DISPLAY has no text"
+}
+
+journey() {
+  local run="$JOURNEY_DIR/$(date +%Y%m%d-%H%M%S)" status=0 head
+  mkdir -p "$run"
+  head=$(git -C "$ROOT" rev-parse --short HEAD)
+  [ -z "$(git -C "$ROOT" status --porcelain)" ] || head="$head+dirty"
+  "$ROOT/tools/build/gradle" :desktopApp:test --tests "$JOURNEY_TEST" -Pjourney="$run" || status=$?
+  [ ! -s "$run/$JOURNEY_FAILURES" ] || [ "$status" -ne 0 ] || status=1
+  jq -n --arg head "$head" --argjson failed "$([ "$status" -ne 0 ] && echo true || echo false)" \
+    '{head: $head, failed: $failed}' > "$run/$JOURNEY_RESULT"
+  echo "steps: $run"
+  if [ -s "$run/$JOURNEY_FAILURES" ]; then
+    cat "$run/$JOURNEY_FAILURES"
+  elif [ "$status" -eq 0 ]; then
+    echo "all cells passed"
+  fi
+  return "$status"
+}
+
+cold_output_workspace() { hyprctl -j monitors | jq -r --arg m "$COLD_OUTPUT" '.[] | select(.name == $m) | .activeWorkspace.id'; }
+
+cold() {
+  local name="${1:-cold}" seconds="${2:-$COLD_SECONDS}" workspace video sheet recorder started mapped=""
+  running && die "already running; a cold start needs it stopped: tools/run/desktop down"
+  [ -n "$(cold_output_workspace)" ] || hyprctl output create headless "$COLD_OUTPUT" >/dev/null
+  workspace="$(cold_output_workspace)"
+  [ -n "$workspace" ] || die "no virtual monitor $COLD_OUTPUT"
+  mkdir -p "$COLD_DIR"
+  video="$COLD_DIR/$name.mkv" sheet="$COLD_DIR/$name.png"
+  wf-recorder -y -o "$COLD_OUTPUT" -r 60 -c libx264 -p qp=0 -p preset=ultrafast -f "$video" >/dev/null 2>&1 &
+  recorder=$!
+  sleep "$COLD_RECORDER_WARMUP"
+  started="$(now_ms)"
+  hyprctl dispatch "hl.dsp.exec_cmd(\"env DEV_DESKTOP_PROXY_PORT=$PROXY_PORT $ROOT/tools/run/desktop up cold >$COLD_DIR/$name.up.log 2>&1\", {workspace = \"$workspace silent\"})" >/dev/null
+  while [ $(($(now_ms) - started)) -lt $((seconds * 1000)) ]; do
+    [ -z "$mapped" ] && [ -n "$(hyprctl -j clients | jq -r --argjson w "$workspace" '.[] | select(.workspace.id == $w and .title == "Fresence") | .address')" ] &&
+      mapped=$(($(now_ms) - started + COLD_RECORDER_WARMUP * 1000))
+    sleep "$COLD_POLL_SECONDS"
+  done
+  kill -INT "$recorder"; wait "$recorder" || true
+  down
+  hyprctl output remove "$COLD_OUTPUT" >/dev/null
+  [ -n "$mapped" ] || die "no window in ${seconds}s, see $COLD_DIR/$name.up.log and $LOG"
+  ffmpeg -y -loglevel error -i "$video" -fps_mode vfr -frames:v 1 -vf "select='gte(t,$(echo "$mapped / 1000 - $COLD_LEAD" | bc -l))',mpdecimate=hi=768:lo=320:frac=0.33,scale=480:-1,drawtext=text='%{pts\:flt}':x=5:y=5:fontcolor=red:fontsize=16,tile=$COLD_SHEET" "$sheet"
+  echo "window mapped at $((mapped))ms of $video, changed frames from there: $sheet"
+}
+
+case "${1:-}" in
+  build) build ;;
+  up) shift; up "$@" ;;
+  down) down ;;
+  wipe) running && die "stop it first: tools/run/desktop down"; rm -rf "$IMAGE_HOME" "$NET_OFF" ;;
+  net) net "${2:-}" ;;
+  open) shift; open_image "$@" ;;
+  hide) move_window "$WORKSPACE" ;;
+  show) move_window "$(hyprctl -j activeworkspace | jq -r .name)" ;;
+  probe) probe "${2:-}" ;;
+  fps) grep FPS "$LOG" | tail -1 ;;
+  collected) grep desktop_collected "$LOG" | tail -1 | grep . || die "no desktop_collected line yet, see $LOG" ;;
+  rss) rss ;;
+  shot) shot "${2:-}" ;;
+  click) [ $# -eq 3 ] || die "usage: tools/run/desktop click x y"; xtool mousemove "$2" "$3" click 1 ;;
+  hold) [ $# -eq 3 ] || die "usage: tools/run/desktop hold x y"; xtool mousemove "$2" "$3" mousedown 1 sleep 0.9 mouseup 1 ;;
+  drag) [ $# -eq 5 ] || die "usage: tools/run/desktop drag x1 y1 x2 y2"; drag "$2" "$3" "$4" "$5" ;;
+  key) [ $# -ge 2 ] || die "usage: tools/run/desktop key keysym..."; shift; focus_file_dialog; xtool key "$@" ;;
+  type) [ $# -ge 2 ] || die "usage: tools/run/desktop type text"; shift; focus_file_dialog; xtool type --delay 20 -- "$*" ;;
+  link) shift; link "$@" ;;
+  clip) clip "${2:-}" ;;
+  decode) decode "${2:-}" ;;
+  burst) shift; burst "$@" ;;
+  cold) shift; cold "$@" ;;
+  journey) journey ;;
+  *) die "usage: tools/run/desktop {build|up [opengl] [headless|release]|up image [link]|open link|wipe|down|net off|net on|hide|show|probe [times]|fps|rss|collected|shot [png]|click x y|key keysym...|type text|link {offer|--flag...}|clip [png]|decode [dir]|burst ms [WxH+X+Y] [x y]|cold [name] [seconds]|journey}" ;;
+esac

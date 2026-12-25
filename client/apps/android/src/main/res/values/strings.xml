@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Fresence</string>
+
+    <string name="permission_post_notifications">Notifications</string>
+    <string name="permission_unlocks_post_notifications">Shows an ongoing notification while presence is shared</string>
+    <string name="permission_open">Open</string>
+
+    <string name="widget_friends">Who is online</string>
+    <string name="widget_friends_description">Online friends and what they are doing</string>
+    <string name="widget_more">more</string>
+    <string name="widget_offline_one">+ %1$s, %2$s</string>
+    <string name="widget_offline_many">+%1$d offline</string>
+    <string name="widget_connection_lost">No connection</string>
+    <string name="widget_friend">Friend</string>
+    <string name="widget_friend_description">One friend and what they are up to now</string>
+    <string name="widget_setup_room">Choose a room</string>
+    <string name="widget_setup_friend">Choose a friend</string>
+    <string name="widget_friend_gone">This friend is no longer in your rooms</string>
+    <string name="widget_join">Open Fresence to join</string>
+    <string name="widget_photos">Room photos</string>
+    <string name="widget_photos_description">Live photos and clips of the room</string>
+    <string name="widget_photos_empty">No photos yet</string>
+    <string name="widget_photos_up_next">Up next</string>
+    <string name="widget_me">You</string>
+    <string name="widget_me_description">Photo, clip and incognito in one tap</string>
+    <string name="widget_me_seen">%1$d of %2$d see you</string>
+    <string name="widget_me_hidden_left">Hidden, %1$s</string>
+    <string name="widget_elapsed_hours_minutes">%1$dh %2$sm</string>
+    <string name="widget_expiry_hours">%1$dh</string>
+    <string name="widget_expiry_minutes">%1$dm</string>
+
+    <string name="status_online">Online</string>
+    <string name="status_offline">Offline</string>
+
+    <string name="service_channel">Presence sharing</string>
+    <string name="stickers_channel">Stickers</string>
+    <string name="posts_channel">Photos and clips</string>
+    <string name="service_notification_title">Sharing your presence</string>
+
+
+    <string name="incognito_go">Go hidden</string>
+    <string name="incognito_show">Show up</string>
+
+    <string name="tile_incognito">Incognito</string>
+    <string name="tile_incognito_hidden">Hidden</string>
+    <string name="tile_incognito_visible">Visible</string>
+    <string name="tile_incognito_unavailable">Not connected</string>
+
+    <string name="shortcut_incognito">Incognito</string>
+    <string name="shortcut_incognito_long">Hide or show up</string>
+    <string name="shortcut_photo">Photo</string>
+    <string name="shortcut_photo_long">Take a photo for friends</string>
+
+    <string name="update_channel">App updates</string>
+    <string name="friend_media_channel">Friends\' photos and videos</string>
+    <string name="friend_media_photo">New photo</string>
+    <string name="friend_media_clip">New video</string>
+    <string name="friend_media_unnamed">A friend</string>
+    <plurals name="friend_media_new">
+        <item quantity="one">%d new</item>
+        <item quantity="other">%d new</item>
+    </plurals>
+    <string name="update_ready_title">Fresence %1$s is ready</string>
+    <string name="update_ready_text">Tap to install the update</string>
+
+    <string name="qr_scan_hint">Point the camera at the QR code</string>
+    <string name="qr_scan_no_camera">No camera access. Pick a screenshot with the code instead</string>
+    <string name="qr_scan_not_found">No QR code found in that picture</string>
+</resources>

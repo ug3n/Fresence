@@ -1,0 +1,18 @@
+# The server is stopped, both desktops online: A posts a photo and a clip, both wait in the header panel and reach B
+# once each after the server is back.
+include pair-desktops
+net stand off
+sleep 8
+include post-photo A
+include post-clip A
+tap A 1204 23
+see A "server is unreachable"
+shot A pending
+sleep 1
+key A Escape
+gone A "server is unreachable"
+net stand on
+see B "New photo and clip" 120
+sleep 30
+shot B back
+shot A back

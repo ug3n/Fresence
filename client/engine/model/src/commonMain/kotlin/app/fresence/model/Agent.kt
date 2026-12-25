@@ -1,0 +1,19 @@
+package app.fresence.model
+
+import app.fresence.model.scene.CustomTiles
+
+interface Agent :
+    ModelSource,
+    AccountEditing,
+    PendingWrites,
+    DeviceLinking,
+    IntegrationKeyring,
+    RoomAdmin,
+    StickerBoard,
+    AvatarEditing,
+    MediaPosting,
+    CardTiles,
+    FeedbackReader,
+    AppUpdates {
+    val customTiles: CustomTiles
+}

@@ -1,0 +1,8 @@
+# 7b on two desktops: A removes B while B's app is open. A notice names the room and stays long enough to read.
+include pair-desktops
+include remove A
+stays B notice "You were removed from" 3 40
+gone B "You were removed from" 20
+shot B after-notice
+gone A "Robert"
+shot A kicked

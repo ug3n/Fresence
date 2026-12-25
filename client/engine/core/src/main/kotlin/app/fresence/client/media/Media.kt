@@ -1,0 +1,962 @@
+package app.fresence.client.media
+
+import app.fresence.client.collect.CLIP_PREFIX
+import app.fresence.client.collect.PHOTO_PREFIX
+import app.fresence.client.collect.isMedia
+import app.fresence.client.crypto.CryptoException
+import app.fresence.client.crypto.SEAL_OVERHEAD
+import app.fresence.client.crypto.durationOf
+import app.fresence.client.crypto.instantOf
+import app.fresence.client.crypto.photoOpener
+import app.fresence.client.crypto.sealPhoto
+import app.fresence.client.crypto.wireDuration
+import app.fresence.client.crypto.wireOf
+import app.fresence.client.delivery.RefusedWrites
+import app.fresence.client.delivery.publish.Publisher
+import app.fresence.client.delivery.publish.expiry
+import app.fresence.client.delivery.publish.liveAt
+import app.fresence.client.delivery.publish.withdrawnKey
+import app.fresence.client.delivery.roomsWithout
+import app.fresence.client.identity.Identity
+import app.fresence.client.identity.IdentityState
+import app.fresence.client.rooms.Rooms
+import app.fresence.client.rpc.IN_DOUBT_REASONS
+import app.fresence.client.rpc.LimitPasses
+import app.fresence.client.rpc.OutboxLoop
+import app.fresence.client.rpc.REASON_CONFLICT
+import app.fresence.client.rpc.SendOutcome
+import app.fresence.client.rpc.Session
+import app.fresence.client.rpc.await
+import app.fresence.client.rpc.isIoOutcome
+import app.fresence.client.rpc.limitKind
+import app.fresence.client.rpc.provesNotStored
+import app.fresence.client.rpc.toClientError
+import app.fresence.client.rpc.traced
+import app.fresence.client.runtime.Backoff
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.MAX_PHOTO_SOURCE_BYTES
+import app.fresence.client.runtime.PhotoEncoder
+import app.fresence.client.runtime.PhotoEncoding
+import app.fresence.client.runtime.RandomSource
+import app.fresence.client.runtime.Reconnect
+import app.fresence.client.runtime.RoomElements
+import app.fresence.client.runtime.ServerClock
+import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.runtime.derived
+import app.fresence.client.runtime.launchOwned
+import app.fresence.client.store.AtomicFile
+import app.fresence.client.store.OutboxStore
+import app.fresence.client.store.UPLOAD_DIR
+import app.fresence.model.AccountId
+import app.fresence.model.ClientError
+import app.fresence.model.LocalFile
+import app.fresence.model.MEDIA_MAX_BYTES
+import app.fresence.model.MediaId
+import app.fresence.model.MediaItem
+import app.fresence.model.MediaKind
+import app.fresence.model.MediaRef
+import app.fresence.model.MediaState
+import app.fresence.model.RoomId
+import app.fresence.model.UploadId
+import app.fresence.model.UploadStatus
+import app.fresence.model.UploadView
+import app.fresence.model.photoFormat
+import fresence.content.v1.Clip
+import fresence.content.v1.Element
+import fresence.local.v1.MediaOp
+import fresence.local.v1.PendingUpload
+import fresence.local.v1.WantedMedia
+import fresence.media.v1.DeleteMediaRequest
+import fresence.media.v1.GetMediaRequest
+import fresence.media.v1.MediaServiceClient
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.produce
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okio.Buffer
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import okio.Source
+import okio.buffer
+import okio.source
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.RandomAccessFile
+import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+private typealias WireInstant = com.squareup.wire.Instant
+
+const val MEDIA_CHUNK_BYTES = 1 shl 20
+
+private val MAX_TTL = 7.days
+private val UPLOAD_FIRST_WAIT = 1.seconds
+private val UPLOAD_MAX_WAIT = 1.minutes
+private val TRANSIENT_FAILURES = setOf(REASON_CONFLICT, "unavailable") + IN_DOUBT_REASONS
+private const val CLIP_EXTENSION = ".mp4"
+private const val PENDING_SUFFIX = ".new"
+private const val PARALLEL_DOWNLOADS = 2
+private const val DOWNLOAD_BUFFER = 64 * 1024
+private const val MAX_RESTARTS = 3
+private const val HTTP_NOT_FOUND = 404
+private const val OPEN_UPLOADS_REASON = "media_upload_quota"
+private const val STORAGE_REASON = "media_quota"
+
+internal fun ClientError.passesWhenFreed(): Boolean = this is ClientError.Limit && limitKind()?.passes == LimitPasses.WhenFreed
+
+// Takes the first frame of a clip as a ThumbHash, the platform's decoder.
+fun interface ClipThumbnails {
+    fun thumbhash(file: LocalFile): ByteString?
+}
+
+const val MAX_PHOTO_SIDE = 2048
+const val PHOTO_QUALITY = 88
+
+private class Running(val id: UploadId, val job: Job)
+
+// Photos and clips: an upload queue that survives restarts, the tus transfer, the elements that announce a post to
+// its rooms, and the download side. A post is sealed under its own key before anything leaves the device; the key
+// travels only inside the element, which reaches the rooms of the post.
+class Media internal constructor(
+    private val env: CoreEnv,
+    private val http: OkHttpClient,
+    origin: String,
+    private val rpc: MediaServiceClient,
+    private val session: Session,
+    private val identity: Identity,
+    private val synced: StateFlow<Boolean>,
+    private val rooms: Rooms,
+    private val publisher: Publisher,
+    private val outbox: OutboxStore,
+    private val serverClock: ServerClock,
+    private val random: RandomSource,
+    private val elements: StateFlow<RoomElements?>,
+    private val dir: File,
+    private val mediaDir: File,
+    private val thumbnails: ClipThumbnails? = null,
+    private val photos: PhotoEncoder? = null,
+    private val chunkBytes: Int = MEDIA_CHUNK_BYTES,
+    private val backoffRandom: Random = Random.Default,
+    private val reconnect: Reconnect = Reconnect(),
+) {
+    private val tus = Tus(http, origin)
+    private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
+    private val running = MutableStateFlow<Running?>(null)
+    private val failures = MutableStateFlow<Map<UploadId, ClientError>>(emptyMap())
+    private val progress = MutableStateFlow<Map<UploadId, Long>>(emptyMap())
+    private val expiryTicks = MutableStateFlow(0)
+    private val refused = RefusedWrites<UploadId>(env.pace, backoffRandom)
+    private val sentOp = MutableStateFlow<MediaOp?>(null)
+    private val uploads = OutboxLoop(
+        name = "media_uploads",
+        log = env.log,
+        pace = env.pace,
+        reconnect = reconnect,
+        first = UPLOAD_FIRST_WAIT,
+        cap = UPLOAD_MAX_WAIT,
+        random = backoffRandom,
+        next = ::nextUpload,
+        send = ::upload,
+        classify = ::uploadFailed,
+    )
+    private val mediaOps = OutboxLoop(
+        name = "media_operations",
+        log = env.log,
+        pace = env.pace,
+        reconnect = reconnect,
+        first = 1.seconds,
+        cap = 1.minutes,
+        random = backoffRandom,
+        next = ::nextOperation,
+        send = ::sendQueued,
+        classify = ::operationFailed,
+    )
+    private val screen = MutableStateFlow<Set<MediaId>>(emptySet())
+    private val fetchWake = Channel<Unit>(Channel.CONFLATED)
+    private val files = MutableStateFlow<Map<MediaId, String>>(emptyMap())
+    private val unavailable = MutableStateFlow<Set<MediaId>>(emptySet())
+    private val held = MutableStateFlow<Set<String>>(emptySet())
+
+    internal val sendingOp: StateFlow<MediaOp?> = sentOp
+
+    // Null until the first value computed from the stored sections: only then does an absent post mean it is gone.
+    private val delivered: StateFlow<Map<RoomId, List<MediaItem>>?> = combine(
+        elements,
+        publisher.posted,
+        identity.state.map { (it as? IdentityState.Ready)?.account }.distinctUntilChanged(),
+        expiryTicks,
+    ) { elements, posted, account, _ -> elements?.let { itemsOf(it, posted, account) } }.stateIn(env.scope, SharingStarted.Eagerly, null)
+
+    val state: StateFlow<MediaState> = env.derived(outbox.state.map { it.uploads }.distinctUntilChanged(), failures, progress, delivered, files, unavailable) {
+        MediaState(uploadViews(outbox.state.value.uploads, failures.value, progress.value), delivered.value.orEmpty(), files.value, unavailable.value)
+    }
+
+    internal fun start() {
+        launch { uploads.wake() }
+        launch { uploads.run() }
+        launch { refused.wakeWhenDue(uploads::wake) }
+        launch { mediaOps.run() }
+        launch { expiryLoop() }
+        launch { downloadLoop() }
+        launch { sizeLoop() }
+        launch { reconnect.count.drop(1).collect { wake() } }
+    }
+
+    fun close() {
+        jobs.cancel()
+    }
+
+    // Seals the file under a fresh key, queues the upload and returns at once; the transfer runs in the background.
+    // A refusal that does not depend on the network (size, lifetime, rooms, the 16 section limit) comes from here.
+    suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
+        if (kind != MediaKind.KIND_PHOTO && kind != MediaKind.KIND_CLIP) throw ClientError.Failed("media_kind_invalid")
+        if (ttl <= Duration.ZERO || ttl > MAX_TTL) throw ClientError.Failed("media_ttl_invalid")
+        if (rooms.isEmpty()) throw ClientError.Failed("media_rooms_invalid")
+        val known = this.rooms.state.value.rooms.keys
+        if (!known.containsAll(rooms)) throw ClientError.NotFound("media_not_member")
+        val sourceLimit = if (kind == MediaKind.KIND_PHOTO && photos != null) MAX_PHOTO_SOURCE_BYTES else MEDIA_MAX_BYTES
+        val source = withContext(env.dispatchers.io) { readFile(file, sourceLimit) }
+        val (plain, template) = withContext(env.dispatchers.default) { prepare(file, kind, source) }
+        val id = UploadId(random.bytes(UPLOAD_ID_BYTES).toByteString().hex())
+        val sealed = sealPhoto(random, plain)
+        val name = "$UPLOAD_DIR/${id.value}"
+        try {
+            withContext(env.dispatchers.io) { AtomicFile(File(dir, name)).write(sealed.blob) }
+        } catch (e: IOException) {
+            env.log.warn("media_file_write_failed", cause = e)
+            throw ClientError.Failed("media_unreadable")
+        }
+        val now = serverClock.now()
+        val body = template.withKey(sealed.key)
+        val upload = PendingUpload(
+            id = id.value,
+            kind = kind,
+            sealed_path = name,
+            rooms = rooms.map { it.bytes },
+            created_at = wireOf(now),
+            ttl = wireDuration(ttl),
+            notify_at = if (notify) wireOf(now) else null,
+            element = body,
+            size = sealed.blob.size.toLong(),
+        )
+        try {
+            outbox.edit { it.copy(uploads = it.uploads + upload) }
+        } catch (e: ClientError) {
+            finish(upload)
+            throw e
+        }
+        uploads.wake()
+        return id
+    }
+
+    suspend fun retry(id: UploadId) {
+        refused.accepted(id)
+        failures.update { it - id }
+        uploads.wake()
+    }
+
+    suspend fun cancel(id: UploadId) {
+        var upload = pending(id) ?: return
+        outbox.edit { box ->
+            upload = box.uploads.firstOrNull { it.id == id.value } ?: upload
+            val ids = elementIds(MediaId(upload.media_id))
+            val posted = box.media.firstOrNull { it.key in ids }
+            val element = posted?.element
+            val next = box.copy(uploads = box.uploads.filterNot { it.id == id.value })
+            if (element == null) {
+                if (upload.media_id.size == 0) {
+                    next
+                } else {
+                    next.copy(media_ops = next.media_ops + MediaOp(media_id = upload.media_id, delete = true, queued_at = wireOf(serverClock.now())))
+                }
+            } else {
+                val now = serverClock.now()
+                val expired = restamp(element.withExpiry(wireOf(now)), over = element, now)
+                next.copy(
+                    media = next.media.filterNot { it.key in ids } + posted.copy(key = withdrawnKey(element.id), element = expired),
+                    media_ops = next.media_ops + MediaOp(media_id = upload.media_id, delete = true, queued_at = wireOf(now)),
+                )
+            }
+        }
+        running.value?.takeIf { it.id == id }?.job?.cancelAndJoin()
+        finish(upload)
+        uploads.retryNow()
+        mediaOps.retryNow()
+        if (upload.location.isNotEmpty()) {
+            catchNonCancel({ e -> env.log.info("media_terminate_failed", "upload_id" to id.value, cause = e) }) {
+                session.call { tus.terminate(upload.location) }
+            }
+        }
+        release(OPEN_UPLOADS_REASON)
+    }
+
+    suspend fun delete(media: MediaId) {
+        val (element, audience) = requireOwnPost(media)
+        val now = serverClock.now()
+        val expired = restamp(element.withExpiry(wireOf(now)), over = element, now)
+        val op = MediaOp(media_id = media.bytes, delete = true, queued_at = wireOf(now))
+        val logged = roomsLogging(element)
+        outbox.edit { box ->
+            val left = audience.map { it.bytes }.toSet() - box.roomsWithout(element.id, logged)
+            val gone = left + box.media.firstOrNull { it.key == withdrawnKey(element.id) }?.rooms.orEmpty()
+            box.copy(
+                media = box.media.filterNot { it.key == element.id || it.key == withdrawnKey(element.id) } +
+                    WantedMedia(withdrawnKey(element.id), expired, gone.toList()),
+                media_ops = box.media_ops + op,
+            )
+        }
+        mediaOps.retryNow()
+    }
+
+    // A post another own device published keeps going to its old rooms from there: the rooms taken off get an
+    // expired copy, which a later republish from that device overrides.
+    suspend fun setRooms(media: MediaId, rooms: Set<RoomId>) {
+        if (rooms.isEmpty()) return delete(media)
+        if (!this.rooms.state.value.rooms.keys.containsAll(rooms)) throw ClientError.NotFound("media_not_member")
+        val (element, audience) = ownPost(media) ?: throw ClientError.NotFound("media_not_found")
+        if (rooms == audience) return
+        val now = serverClock.now()
+        val expired = if (otherDevicePost(elementIds(media)) == null) {
+            null
+        } else {
+            restamp(element.withExpiry(wireOf(now)), over = element, now)
+        }
+        publisher.moveMedia(element, rooms, update = { wanted ->
+            val current = checkNotNull(wanted.element)
+            wanted.copy(element = restamp(current, over = current, now), rooms = rooms.map { it.bytes })
+        }, expired = expired, left = audience - rooms, logged = roomsLogging(element))
+    }
+
+    private fun roomsLogging(element: Element): Set<ByteString> {
+        val here = publisher.ownSections().filterValues { section -> section.elements.any { it.id == element.id } }.keys
+        return (here + otherDevicePost(setOf(element.id))?.second.orEmpty()).mapTo(mutableSetOf()) { it.bytes }
+    }
+
+    private fun remainingOf(element: Element, now: Instant): Duration = maxOf(element.expiry?.minus(now) ?: Duration.ZERO, 1.seconds)
+
+    // Readers keep the copy with the newest observed_at, so a restamp must outrank the copy it replaces even when
+    // this device's clock is behind the one that stamped it.
+    private fun restamp(copy: Element, over: Element, now: Instant): Element {
+        val after = over.observed_at?.let { maxOf(now, instantOf(it) + 1.milliseconds) } ?: now
+        return copy.copy(observed_at = wireOf(after), valid_for = wireDuration(remainingOf(over, now)))
+    }
+
+    // Republishes the post with notify_at now; the viewers of its rooms treat a newer notify_at as a ping.
+    suspend fun notify(media: MediaId) {
+        val (element, audience) = ownPost(media) ?: throw ClientError.NotFound("media_not_found")
+        val now = serverClock.now()
+        val ping = { current: Element ->
+            restamp(current.withNotify(wireOf(now)), over = current, now)
+        }
+        publisher.submitMedia(ping(element), audience, null, update = { wanted -> wanted.copy(element = ping(checkNotNull(wanted.element))) })
+    }
+
+    // The plaintext of an object. Bytes are checked before the first one is returned: an object that fails its tag
+    // is Failed("media_corrupt"), nothing partial.
+    suspend fun open(item: MediaRef): Source {
+        val ids = elementIds(item.id)
+        val own = publisher.postedNow()
+        if (own.keys.none { it in ids } && own.values.any { (element, _) -> element.id in ids }) throw ClientError.NotFound("media_not_found")
+
+        if (isLive(item.id)) {
+            try {
+                return File(mediaDir, nameOf(item)).source().buffer()
+            } catch (_: FileNotFoundException) {
+                files.update { it - item.id }
+            }
+        }
+        return Buffer().write(download(item))
+    }
+
+    // The posts the screen shows now: they are fetched first.
+    fun onScreen(ids: Set<MediaId>) {
+        screen.value = ids
+    }
+
+    internal fun wake() {
+        uploads.wake()
+        mediaOps.wake()
+        fetchWake.trySend(Unit)
+    }
+
+    private fun launch(block: suspend () -> Unit) = env.launchOwned(jobs, block)
+
+    private fun requireOwnPost(media: MediaId): Pair<Element, Set<RoomId>> {
+        ownPost(media)?.let { return it }
+        val account = (identity.state.value as? IdentityState.Ready)?.account
+        if (state.value.items.values.flatten().any { it.ref.id == media && it.owner != account }) throw ClientError.NotAllowed("media_not_owner")
+        throw ClientError.NotFound("media_not_found")
+    }
+
+    private fun ownPost(media: MediaId): Pair<Element, Set<RoomId>>? {
+        val ids = elementIds(media)
+        val own = publisher.postedNow()
+        own.entries.firstOrNull { it.key in ids }?.let { return it.value }
+        if (own.values.any { (element, _) -> element.id in ids }) return null
+        return otherDevicePost(ids)
+    }
+
+    private fun elementIds(media: MediaId): Set<String> = media.bytes.hex().let { setOf("$PHOTO_PREFIX$it", "$CLIP_PREFIX$it") }
+
+    private fun otherDevicePost(ids: Set<String>): Pair<Element, Set<RoomId>>? {
+        val account = (identity.state.value as? IdentityState.Ready)?.account ?: return null
+        val copies = elements.value.orEmpty().flatMap { (room, byAccount) ->
+            byAccount[account].orEmpty().values.flatMap { it.values }.filter { it.id in ids }.map { room to it }
+        }
+        val newest = copies.maxByOrNull { (_, element) -> element.observed_at?.let(::instantOf) ?: Instant.DISTANT_PAST }?.second ?: return null
+        return newest to copies.filter { it.second.id == newest.id }.map { it.first }.toSet()
+    }
+
+    private fun readFile(file: LocalFile, limit: Int): ByteArray {
+        val source = File(file.path)
+        val length = try {
+            source.length()
+        } catch (e: SecurityException) {
+            throw ClientError.Failed("media_unreadable").also { env.log.warn("media_file_read_failed", cause = e) }
+        }
+        if (length + SEAL_OVERHEAD > limit) throw ClientError.Limit("media_too_large", null)
+        return try {
+            source.readBytes()
+        } catch (e: IOException) {
+            env.log.warn("media_file_read_failed", cause = e)
+            throw ClientError.Failed("media_unreadable")
+        }
+    }
+
+    private fun prepare(file: LocalFile, kind: MediaKind, source: ByteArray): Pair<ByteArray, Element> {
+        if (kind == MediaKind.KIND_CLIP) {
+            val thumbhash = thumbnails?.let { it.thumbhash(file) ?: throw ClientError.Failed("clip_unreadable") } ?: ByteString.EMPTY
+            return source to Element(clip = Clip(thumbhash = thumbhash))
+        }
+        val plain = photos?.let {
+            it.encode(source, MAX_PHOTO_SIDE, PHOTO_QUALITY, null, PhotoEncoding.AVIF) ?: throw ClientError.Failed("photo_unreadable")
+        } ?: source
+        if (plain.size + SEAL_OVERHEAD > MEDIA_MAX_BYTES) throw ClientError.Limit("media_too_large", null)
+        val format = photoFormat(plain) ?: throw ClientError.Failed("photo_unreadable")
+        return plain to Element(photo = fresence.content.v1.Photo(mime = format.mime, width = format.width, height = format.height))
+    }
+
+    private suspend fun upload(id: UploadId) {
+        var failed: ClientError? = null
+        val job = env.scope.launch(jobs + env.dispatchers.default, start = CoroutineStart.LAZY) {
+            failed = traced {
+                catchNonCancel({ e -> e.toClientError(env.log) }) {
+                    transfer(id)
+                    null
+                }
+            }
+        }
+        running.value = Running(id, job)
+        job.start()
+        job.join()
+        running.value = null
+        failed?.let { throw it }
+    }
+
+    private fun uploadFailed(id: UploadId, e: Exception): SendOutcome {
+        val failed = e.toClientError(env.log)
+        if (failed is ClientError.Limit && failed.limitKind()?.passes == LimitPasses.AfterWait) {
+            env.log.info("media_upload_limited", "upload_id" to id.value, "reason" to failed.reason, "retry_in" to failed.retryAfter)
+            failures.update { it - id }
+            return SendOutcome.Retry(failed.retryAfter?.coerceIn(UPLOAD_FIRST_WAIT, UPLOAD_MAX_WAIT), reconnectCuts = false)
+        }
+        failures.update { it + (id to failed) }
+        if (failed !is ClientError.Offline) {
+            env.log.warn("media_upload_failed", "upload_id" to id.value, cause = failed)
+            if (failed.passesWhenFreed()) refused.refuse(id, id, failed)
+            return SendOutcome.Done
+        }
+        env.log.info("media_upload_offline", "upload_id" to id.value)
+        return SendOutcome.Retry()
+    }
+
+    private suspend fun nextUpload(): List<UploadId> {
+        synced.first { it }
+        val head = outbox.state.value.uploads.firstOrNull { sendable(UploadId(it.id)) }
+        return listOfNotNull(head?.let { UploadId(it.id) })
+    }
+
+    private fun sendable(id: UploadId): Boolean {
+        val failed = failures.value[id] ?: return true
+        return failed == ClientError.Offline || (failed.passesWhenFreed() && !refused.holds(id, id))
+    }
+
+    private fun release(reason: String) {
+        failures.update { held -> held.filterValues { it !is ClientError.Limit || it.reason != reason } }
+        uploads.wake()
+    }
+
+    private class OpSend(val op: MediaOp) {
+        var markedNow = false
+    }
+
+    private suspend fun nextOperation(): List<OpSend> {
+        val op = outbox.state.value.media_ops.firstOrNull() ?: return emptyList()
+        synced.first { it }
+        return listOf(OpSend(op))
+    }
+
+    private suspend fun sendQueued(item: OpSend) {
+        item.markedNow = sentOp.value != item.op
+        if (!claim(item.op)) return
+        traced { sendOperation(item.op) }
+        sentOp.value = null
+        release(STORAGE_REASON)
+    }
+
+    private suspend fun operationFailed(item: OpSend, e: Exception): SendOutcome {
+        val outcome = e.toClientError(env.log)
+        if (outcome.refused() || (item.markedNow && outcome.provesNotStored())) sentOp.value = null
+        return settle(item.op, if (outcome == ClientError.NotSent) ClientError.Offline else outcome, e)
+    }
+
+    private suspend fun settle(op: MediaOp, failed: ClientError, cause: Exception): SendOutcome {
+        if (failed.refused()) {
+            env.log.error("media_operation_refused", "media_id" to op.media_id.hex(), cause = failed)
+            outbox.edit { box -> box.copy(media_ops = box.media_ops.filterNot { it == op }) }
+            return SendOutcome.Done
+        }
+        if (failed is ClientError.Offline) {
+            env.log.info("media_operation_offline", "media_id" to op.media_id.hex())
+            return SendOutcome.Retry()
+        }
+        if (cause.isIoOutcome()) {
+            env.log.warn("media_operation_failed", "media_id" to op.media_id.hex(), cause = cause)
+        } else {
+            env.log.error("media_operation_failed", "media_id" to op.media_id.hex(), cause = cause)
+        }
+        return SendOutcome.Retry((failed as? ClientError.Limit)?.retryAfter, reconnectCuts = false)
+    }
+
+    // Marked before the request goes; a failure after which it may be on the server leaves it marked until an answer
+    // comes, and only the attempt that set the mark may clear it on a failure.
+    private suspend fun claim(op: MediaOp): Boolean {
+        var queued = false
+        outbox.edit { box ->
+            queued = box.media_ops.firstOrNull() == op
+            if (queued) sentOp.value = op
+            box
+        }
+        return queued
+    }
+
+    private fun ClientError.refused() = this is ClientError.NotAllowed || (this is ClientError.Failed && reason !in TRANSIENT_FAILURES)
+
+    private suspend fun sendOperation(op: MediaOp) {
+        val ids = elementIds(MediaId(op.media_id))
+        try {
+            session.write { rpc.DeleteMedia().execute(DeleteMediaRequest(media_id = op.media_id)) }
+        } catch (e: ClientError.NotFound) {
+            env.log.info("media_delete_missing", "media_id" to op.media_id.hex())
+        }
+        outbox.edit { box ->
+            check(box.media_ops.firstOrNull() == op)
+            val later = box.media_ops.drop(1)
+            val media = box.media.map { wanted ->
+                val element = wanted.element
+                if (wanted.key !in ids || element == null) {
+                    wanted
+                } else {
+                    val now = serverClock.now()
+                    val expired = restamp(element.withExpiry(wireOf(now)), over = element, now)
+                    wanted.copy(key = withdrawnKey(element.id), element = expired)
+                }
+            }
+            val merged = media.groupBy { it.key }.values.map { copies ->
+                copies.maxBy { checkNotNull(it.element?.observed_at) }.copy(rooms = copies.flatMap { it.rooms }.distinct())
+            }
+            box.copy(media = merged, media_ops = later)
+        }
+    }
+
+    private suspend fun transfer(id: UploadId) {
+        var restarts = 0
+        while (true) {
+            var upload = pending(id) ?: return
+            if (upload.location.isEmpty()) upload = create(upload)
+            val received = session.call { tus.received(upload.location, upload.media_id) }
+            if (received == null) {
+                if (++restarts > MAX_RESTARTS) throw ClientError.Failed("upload_lost")
+                env.log.info("media_upload_restarted", "upload_id" to id.value, "attempt" to restarts)
+                change(id) { it.copy(location = "", media_id = ByteString.EMPTY, finishing_at = null, upload_token = ByteString.EMPTY) }
+                progress.update { it - id }
+                continue
+            }
+            try {
+                send(upload, received)
+            } catch (e: ClientError.Failed) {
+                if (e.reason == REASON_OFFSET_MISMATCH) continue
+                throw e
+            }
+            publish(pending(id) ?: return)
+            return
+        }
+    }
+
+    private suspend fun create(upload: PendingUpload): PendingUpload {
+        val audience = upload.rooms.map { RoomId(it) }
+        val ttl = upload.ttl?.let(::durationOf) ?: throw ClientError.Failed("media_ttl_invalid")
+        val token = upload.upload_token.takeIf { it.size > 0 } ?: random.bytes(UPLOAD_TOKEN_BYTES).toByteString()
+        if (upload.upload_token.size > 0) {
+            env.log.info("media_upload_token_discarded", "upload_id" to upload.id)
+            session.call { tus.discard(token) }
+        } else {
+            change(UploadId(upload.id)) { it.copy(upload_token = token) }
+        }
+        val created = session.call { tus.create(upload.size, upload.kind, audience, ttl, token) }
+        env.log.info("media_upload_created", "upload_id" to upload.id, "media_id" to created.mediaId.hex(), "bytes" to upload.size)
+        return change(UploadId(upload.id)) { it.copy(location = created.location, media_id = created.mediaId) } ?: upload
+    }
+
+    private suspend fun send(upload: PendingUpload, from: Received) {
+        val id = UploadId(upload.id)
+        var received = from
+        val start = received.of(upload)
+        if (start > 0) env.log.info("media_upload_resumed", "upload_id" to id.value, "offset" to start, "bytes" to upload.size)
+        progress.update { it + (id to start) }
+        withContext(env.dispatchers.io) { RandomAccessFile(File(dir, upload.sealed_path), "r") }.use { source ->
+            while (received is Received.Part) {
+                val offset = received.bytes
+                if (offset >= upload.size) {
+                    env.log.warn("media_upload_not_stored", "upload_id" to id.value, "media_id" to upload.media_id.hex())
+                    throw ClientError.Offline
+                }
+                val chunk = withContext(env.dispatchers.io) { readChunk(source, offset, minOf(chunkBytes.toLong(), upload.size - offset).toInt()) }
+                if (offset + chunk.size == upload.size) stampFinishing(id)
+                received = session.call { tus.append(upload.location, upload.media_id, offset, chunk) }
+                progress.update { it + (id to received.of(upload)) }
+                failures.update { it - id }
+            }
+        }
+    }
+
+    private fun Received.of(upload: PendingUpload): Long = when (this) {
+        is Received.Part -> bytes
+        Received.Stored -> upload.size
+    }
+
+    private fun readChunk(source: RandomAccessFile, offset: Long, length: Int): ByteArray {
+        source.seek(offset)
+        return ByteArray(length).also(source::readFully)
+    }
+
+    private suspend fun stampFinishing(id: UploadId) {
+        val at = wireOf(serverClock.now())
+        change(id) { if (it.finishing_at == null) it.copy(finishing_at = at) else it }
+    }
+
+    private suspend fun publish(upload: PendingUpload) {
+        val finished = upload.finishing_at?.let(::instantOf) ?: serverClock.now()
+        val ttl = upload.ttl?.let(::durationOf) ?: throw ClientError.Failed("media_ttl_invalid")
+        val audience = upload.rooms.map { RoomId(it) }.toSet()
+        val element = announced(upload, finished, ttl)
+        keepingSent(upload) { publisher.submitMedia(element, audience, upload.id, null) }
+        finish(upload)
+        release(OPEN_UPLOADS_REASON)
+        env.log.info("media_upload_done", "upload_id" to upload.id, "media_id" to upload.media_id.hex())
+    }
+
+    private fun announced(upload: PendingUpload, finished: Instant, ttl: Duration): Element {
+        val body = checkNotNull(upload.element) { "pending upload without element" }
+        val expires = wireOf(finished + ttl)
+        val at = wireOf(finished)
+        val notify = upload.notify_at?.let { at }
+        val hex = upload.media_id.hex()
+        return body.withPost(upload.media_id, expires, at, notify).copy(id = "${prefixOf(body)}$hex", observed_at = at, valid_for = wireDuration(ttl))
+    }
+
+    private fun finish(upload: PendingUpload) {
+        val id = UploadId(upload.id)
+        progress.update { it - id }
+        failures.update { it - id }
+        refused.accepted(id)
+        AtomicFile(File(dir, upload.sealed_path)).delete()
+    }
+
+    private fun pending(id: UploadId): PendingUpload? = outbox.state.value.uploads.firstOrNull { it.id == id.value }
+
+    private suspend fun change(id: UploadId, edit: (PendingUpload) -> PendingUpload): PendingUpload? {
+        outbox.edit { cache -> cache.copy(uploads = cache.uploads.map { if (it.id == id.value) edit(it) else it }) }
+        return pending(id)
+    }
+
+    private suspend fun download(item: MediaRef): ByteArray {
+        val url = session.call { rpc.GetMedia().execute(GetMediaRequest(media_id = item.id.bytes)) }.url
+        val response = try {
+            http.newCall(Request.Builder().url(url).build()).await()
+        } catch (e: IOException) {
+            throw ClientError.Offline.also { env.log.info("media_download_failed", "media_id" to item.id.bytes.hex(), cause = e) }
+        }
+        return response.use { r ->
+            if (r.code == HTTP_NOT_FOUND) throw ClientError.NotFound("media_not_found")
+            if (!r.isSuccessful) throw app.fresence.client.rpc.fromHttp(r.code)
+            withContext(env.dispatchers.io) { decrypt(item, r.body.source()) }
+        }
+    }
+
+    private fun decrypt(item: MediaRef, source: okio.BufferedSource): ByteArray {
+        val opener = photoOpener(item.key)
+        val buffer = ByteArray(DOWNLOAD_BUFFER)
+        try {
+            while (true) {
+                val read = source.read(buffer)
+                if (read < 0) break
+                opener.update(buffer, 0, read)
+            }
+            return opener.finish()
+        } catch (e: IOException) {
+            throw ClientError.Offline
+        } catch (e: CryptoException) {
+            env.log.warn("media_corrupt", "media_id" to item.id.bytes.hex(), "reason" to e.error.name.lowercase())
+            throw ClientError.Failed("media_corrupt")
+        }
+    }
+
+    private fun isLive(id: MediaId) = delivered.value.orEmpty().values.any { posts -> posts.any { it.ref.id == id } }
+
+    private fun nameOf(ref: MediaRef) = ref.id.bytes.hex() + if (ref.kind == MediaKind.KIND_CLIP) CLIP_EXTENSION else ""
+
+    private fun wanted(items: Map<RoomId, List<MediaItem>>): List<MediaItem> =
+        items.values.flatten().distinctBy { it.ref.id }.sortedByDescending { it.postedAt ?: Instant.DISTANT_PAST }
+
+    private suspend fun downloadLoop() {
+        val backoff = Backoff(1.seconds, 1.minutes, backoffRandom)
+        delivered.filterNotNull().map(::wanted).distinctUntilChangedBy { items -> items.map { it.ref.id } }.collectLatest { items ->
+            reconcile(items)
+            var since = reconnect.count.value
+            while (fetchMissing(items)) {
+                env.pace.race(backoff.next()) { fetchWake.receive() }
+                reconnect.resetIfSignalled(backoff, since)
+                since = reconnect.count.value
+            }
+            backoff.reset()
+        }
+    }
+
+    // Deletes the files of posts that are not live and publishes the paths of those that are. It runs only on a value
+    // computed from the stored sections, so a start with no network never clears the files.
+    private suspend fun reconcile(items: List<MediaItem>) {
+        val names = items.associate { nameOf(it.ref) to it.ref.id }
+        val keep = names.keys + held.value
+        val found = withContext(env.dispatchers.io) {
+            mediaDir.listFiles().orEmpty().filter { it.name.removeSuffix(PENDING_SUFFIX) !in keep }.forEach { it.delete() }
+            names.filter { (name, _) -> File(mediaDir, name).isFile }
+        }
+        files.update { current -> current.filterKeys { it in names.values } + found.entries.associate { (name, id) -> id to File(mediaDir, name).path } }
+        unavailable.update { missing -> missing.filterTo(HashSet()) { it in names.values } }
+    }
+
+    // Two at a time, the posts on screen first, then the newest. True when a failure is worth another pass.
+    private suspend fun fetchMissing(items: List<MediaItem>): Boolean {
+        val retry = MutableStateFlow(false)
+        coroutineScope {
+            val queue = produce {
+                val taken = HashSet<MediaId>()
+                while (!retry.value) {
+                    val onScreen = screen.value
+                    val next = items.filter { it.ref.id !in taken && it.ref.id !in files.value && it.ref.id !in unavailable.value }
+                        .minByOrNull { if (it.ref.id in onScreen) 0 else 1 } ?: break
+                    taken += next.ref.id
+                    send(next)
+                }
+            }
+            repeat(PARALLEL_DOWNLOADS) {
+                launch {
+                    for (item in queue) {
+                        val failure = fetch(item.ref)
+                        if (failure != null && !markUnavailable(item.ref, failure.first, failure.second)) retry.value = true
+                    }
+                }
+            }
+        }
+        return retry.value
+    }
+
+    private suspend fun fetch(ref: MediaRef): Pair<Exception, ClientError>? = traced {
+        catchNonCancel({ e -> e to e.toClientError(env.log) }) {
+            keep(ref, download(ref), force = false)
+            null
+        }
+    }
+
+    // A post the server does not have, or whose bytes fail their tag, will not come by waiting.
+    private fun markUnavailable(ref: MediaRef, cause: Exception, failed: ClientError): Boolean {
+        val permanent = failed is ClientError.NotFound || (failed is ClientError.Failed && failed.reason == "media_corrupt")
+        if (permanent) {
+            env.log.info("media_unavailable", "media_id" to ref.id.bytes.hex(), cause = failed)
+            unavailable.update { it + ref.id }
+        } else if (failed !is ClientError.Offline) {
+            if (cause.isIoOutcome()) {
+                env.log.warn("media_fetch_failed", "media_id" to ref.id.bytes.hex(), cause = cause)
+            } else {
+                env.log.error("media_fetch_failed", "media_id" to ref.id.bytes.hex(), cause = cause)
+            }
+        }
+        return permanent
+    }
+
+    private suspend fun keep(ref: MediaRef, plain: ByteArray, force: Boolean) {
+        if (!force && !isLive(ref.id)) return
+        val file = File(mediaDir, nameOf(ref))
+        withContext(env.dispatchers.io) { AtomicFile(file).write(plain) }
+        if (force || isLive(ref.id)) files.update { it + (ref.id to file.path) } else withContext(env.dispatchers.io) { file.delete() }
+    }
+
+    // The file of an own post is kept from the sealed upload before its post goes out, so it never has to come back from the server.
+    private suspend fun <T> keepingSent(upload: PendingUpload, submit: suspend () -> T): T {
+        val element = upload.element
+        val key = element?.photo?.key ?: element?.clip?.key
+        if (key == null) return submit()
+        val ref = MediaRef(MediaId(upload.media_id), upload.kind, key)
+        val name = nameOf(ref)
+        held.update { it + name }
+        try {
+            catchNonCancel({ e -> env.log.info("media_keep_failed", "media_id" to upload.media_id.hex(), cause = e) }) {
+                val plain = withContext(env.dispatchers.io) { File(dir, upload.sealed_path).source().buffer().use { decrypt(ref, it) } }
+                keep(ref, plain, force = true)
+            }
+            return submit()
+        } finally {
+            held.update { it - name }
+        }
+    }
+
+    private suspend fun sizeLoop() {
+        while (true) {
+            val kept = withContext(env.dispatchers.io) { mediaDir.listFiles().orEmpty().filter { it.isFile } }
+            env.log.info("media_files_size", "files" to kept.size, "bytes" to kept.sumOf { it.length() })
+            delay(1.days)
+        }
+    }
+
+    private suspend fun expiryLoop() {
+        state.map { s -> s.items.values.flatten().minOfOrNull { it.expiresAt } }.distinctUntilChanged().collectLatest { next ->
+            if (next == null) return@collectLatest
+            val wait = next - serverClock.now()
+            if (wait > Duration.ZERO) delay(wait)
+            publisher.dropExpiredMedia()
+            expiryTicks.update { it + 1 }
+        }
+    }
+
+    private fun uploadViews(uploads: List<PendingUpload>, failed: Map<UploadId, ClientError>, sent: Map<UploadId, Long>): List<UploadView> = uploads.map { u ->
+        val id = UploadId(u.id)
+        val status = failed[id]?.let { UploadStatus.Failed(it) }
+            ?: sent[id]?.let { UploadStatus.Uploading(it, u.size) }
+            ?: UploadStatus.Queued
+        UploadView(id, u.kind, u.rooms.map { RoomId(it) }.toSet(), status)
+    }
+
+    internal fun itemsNow(elements: RoomElements): Map<RoomId, List<MediaItem>> = itemsOf(
+        elements,
+        publisher.posted.value,
+        (identity.state.value as? IdentityState.Ready)?.account,
+    )
+
+    internal fun pending(ids: Collection<MediaId>): List<MediaId> = ids.filter { it !in files.value && it !in unavailable.value }
+
+    internal suspend fun awaitSettled(ids: Collection<MediaId>) {
+        state.first { now -> ids.all { it in now.files || it in now.unavailable } }
+    }
+
+    // Live posts per room, newest first: those of other devices as the rooms delivered them, and this device's own.
+    private fun itemsOf(delivered: RoomElements, own: Map<String, Pair<Element, Set<RoomId>>>, account: AccountId?): Map<RoomId, List<MediaItem>> {
+        val now = serverClock.now()
+        val seen = mutableListOf<Copy>()
+        val shown = own.values.toList()
+        val ownObserved = shown.groupBy { it.first.id }.mapValues { (_, copies) ->
+            copies.maxOf { checkNotNull(it.first.observed_at) }
+        }
+        for ((room, byAccount) in delivered) {
+            for ((owner, byDevice) in byAccount) {
+                byDevice.values.flatMap { it.values }.filter {
+                    val local = ownObserved[it.id]
+                    isMedia(it.id) && it.liveAt(now) && (owner != account || local == null || checkNotNull(it.observed_at) > local)
+                }.forEach { element ->
+                    seen += Copy(room, instantOf(checkNotNull(element.observed_at)), mediaIdOf(element), itemOf(element, owner, now))
+                }
+            }
+        }
+        if (account != null) {
+            for ((element, audience) in shown) {
+                val item = itemOf(element, account, now)
+                audience.forEach { room -> seen += Copy(room, instantOf(checkNotNull(element.observed_at)), mediaIdOf(element), item) }
+            }
+        }
+        return seen.groupBy { it.room }.mapValues { (_, entries) ->
+            entries.groupBy { it.id }.values.mapNotNull { copies -> copies.maxBy { it.observedAt }.item }
+                .sortedWith(compareByDescending<MediaItem> { it.postedAt }.thenBy { it.ref.id.bytes })
+        }
+    }
+
+    private class Copy(val room: RoomId, val observedAt: Instant, val id: ByteString, val item: MediaItem?)
+
+    private fun mediaIdOf(element: Element): ByteString = element.photo?.media_id ?: element.clip?.media_id ?: ByteString.EMPTY
+
+    private fun itemOf(element: Element, owner: AccountId, now: Instant): MediaItem? {
+        val photo = element.photo
+        val clip = element.clip
+        val (kind, id, key, expires, notify, posted) = when {
+            photo != null -> Posted(MediaKind.KIND_PHOTO, photo.media_id, photo.key, photo.expires_at, photo.notify_at, photo.posted_at)
+            clip != null -> Posted(MediaKind.KIND_CLIP, clip.media_id, clip.key, clip.expires_at, clip.notify_at, clip.posted_at)
+            else -> return null
+        }
+        val expiresAt = expires?.let(::instantOf) ?: return null
+        if (expiresAt <= now || id.size == 0) return null
+        return MediaItem(MediaRef(MediaId(id), kind, key), owner, posted?.let(::instantOf), expiresAt, notify?.let(::instantOf))
+    }
+
+    private data class Posted(
+        val kind: MediaKind,
+        val id: ByteString,
+        val key: ByteString,
+        val expires: com.squareup.wire.Instant?,
+        val notify: com.squareup.wire.Instant?,
+        val posted: com.squareup.wire.Instant?,
+    )
+
+    private companion object {
+        const val UPLOAD_ID_BYTES = 8
+        const val UPLOAD_TOKEN_BYTES = 16
+    }
+}
+
+private fun prefixOf(element: Element): String = if (element.clip != null) CLIP_PREFIX else PHOTO_PREFIX
+
+private fun Element.withKey(key: ByteString) = copy(clip = clip?.copy(key = key), photo = photo?.copy(key = key))
+
+private fun Element.withNotify(at: WireInstant?) = copy(clip = clip?.copy(notify_at = at), photo = photo?.copy(notify_at = at))
+
+private fun Element.withExpiry(at: WireInstant) = copy(clip = clip?.copy(expires_at = at), photo = photo?.copy(expires_at = at))
+
+private fun Element.withPost(id: ByteString, expires: WireInstant, posted: WireInstant, notify: WireInstant?) = copy(
+    clip = clip?.copy(media_id = id, expires_at = expires, posted_at = posted, notify_at = notify),
+    photo = photo?.copy(media_id = id, expires_at = expires, posted_at = posted, notify_at = notify),
+)

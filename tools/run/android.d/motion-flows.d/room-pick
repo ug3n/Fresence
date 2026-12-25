@@ -1,0 +1,8 @@
+note: the room before through the wrap picked from the room list of the title, then the one before it; both take the swipe's full page move, the arriving room coming from above; the panel open and close are timed under the `room_panel` mark; the expectations are the slide read on the job 20 and 20x frames
+demo: Regular
+steps: Friends | wait:1 | Office | wait:1.5 | Office | wait:1 | Weekend | wait:1.5
+expect: flicker room_switch 60..220 ms x 0.10..0.97 y 0.88..1.00: the leaving room's cards and sticker piles slide down past the clip button at the bottom edge
+expect: flicker room_switch 150..220 ms x 0.10..0.40 y 0.10..0.24: the arriving room's top card edges slide down under the header
+expect: placeholder room_switch 60..270 ms x 0.03..0.85 y 0.10..0.98: the arriving room slides in from above, the empty lower part of its short page carrying the room pill in the seam
+expect: flicker room_switch 0..120 ms x 0.50..0.95 y 0.40..0.52: the picked room's first frames show through the closing room list, whose fade is the spec's (gone at a quarter of a room of travel)
+budget redmi-note-12: hitches=5 freezes=0 start=109

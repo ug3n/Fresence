@@ -1,0 +1,21 @@
+{
+  "uniqueId": "crates.io:ff",
+  "artifactVersion": "0.13.1",
+  "name": "ff",
+  "description": "Library for building and interfacing with finite fields. Licence expression: MIT/Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/zkcrypto/ff",
+  "developers": [
+    {
+      "name": "Sean Bowe"
+    },
+    {
+      "name": "Jack Grigg"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/zkcrypto/ff"
+  }
+}

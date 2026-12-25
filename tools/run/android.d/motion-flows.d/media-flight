@@ -1,0 +1,6 @@
+note: open the own card photo tile directly into the fullscreen viewer, swipe to the next post and back, then drag down to close into the tile; the fixed header and bottom controls stay in place during paging (media_flight)
+demo: Regular
+nav: 3button
+setup: Details | wait:1.2 | seek:Photo | wait:0.8
+steps: Photo | wait:1.5 | drag:80%,40%,20%,40%,250 | wait:1 | drag:20%,40%,80%,40%,250 | wait:1 | drag:50%,40%,50%,75%,600 | wait:1.5
+after-tap: Photo

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:toml",
+  "artifactVersion": "1.2.3+spec-1.1.0",
+  "name": "toml",
+  "description": "A native Rust encoder and decoder of TOML-formatted files and streams. Provides implementations of the standard Serialize/Deserialize traits for TOML data to facilitate deserializing and serializing Rust structures. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/toml-rs/toml",
+  "developers": [
+    {
+      "name": "toml authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/toml-rs/toml"
+  }
+}

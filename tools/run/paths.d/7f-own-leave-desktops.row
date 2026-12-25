@@ -1,0 +1,22 @@
+# Leaving on your own is not a removal: B leaves, then A, the last member, and neither is told it was removed.
+include pair-desktops
+include leave-room B
+sleep 3
+shot B left
+gone B "You were removed from" 1
+gone A "Robert" 60
+shot A other-left
+gone A "You were removed from" 1
+include leave-room A
+sleep 3
+shot A last-left
+gone A "You were removed from" 1
+stop A
+start A
+stop B
+start B
+sleep 3
+shot A restarted
+shot B restarted
+gone A "You were removed from" 1
+gone B "You were removed from" 1

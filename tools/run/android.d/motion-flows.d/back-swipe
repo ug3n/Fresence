@@ -1,0 +1,7 @@
+note: Settings closed by a back swipe from the left edge (the commit case of back-log: 55% of the width in 900 ms, hold, release); Settings follows the finger, Home is drawn behind it from the first frame, the leave starts from the drawn place and Home does not pass its place
+demo: Regular
+setup: Settings | wait:1.2
+steps: back:commit | wait:1.2
+expect: jump back_swipe 1100..1250 ms x 0.0..1.0 y 0.0..1.0: the leave after the release is a spring that starts at the finger's speed, so its first 8 frames all change 26-34 RMS per frame against a median of 12.5 over the whole tail and no pan explains the page and the room page behind it together (job 42: the app's samples step 9.8, 23, 30, 36, 32, 30, 27, 26, 20 px per vsync with no step out of line, the video steps 28, 31, 34, 33, 31.5, 29, 29, 26 RMS, the flagged frame sits between 32.6 and 29.2; framestats vsync ids advance 15 per row, no vsync skipped, frames 9.4-12.5 ms)
+budget redmi-note-12: hitches=1 freezes=0
+budget pixel-6-pro: hitches=1 freezes=0

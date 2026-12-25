@@ -1,0 +1,3 @@
+note: Settings to the Rooms list, a room's page from its row and back out of both; every page pushes like a shell page
+demo: Regular
+steps: Settings | wait:1.2 | Rooms | wait:1.2 | Friends | wait:1.2 | Back | wait:1.2 | Back | wait:1.2

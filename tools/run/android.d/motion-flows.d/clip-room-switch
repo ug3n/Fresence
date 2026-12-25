@@ -1,0 +1,5 @@
+note: Maya's detail open with her clip playing, swiped to the neighbour room and back; the clip leaves and comes back with the room page
+demo: Regular
+setup: seek:Maya | Maya | wait:1.5 | tile:Photo | wait:1.5 | drag:80%,40%,20%,40%,250 | wait:1 | drag:80%,40%,20%,40%,250 | wait:1.5 | Close | wait:2
+steps: swipe:50%,22%,50%,85%,300 | wait:1.5 | swipe:50%,85%,50%,22%,300 | wait:1.5
+budget pixel-6-pro: hitches=1 freezes=0

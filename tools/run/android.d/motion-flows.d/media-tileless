@@ -1,0 +1,3 @@
+note: Ilya's lisbon photo (his card has no photo tile) opened from outside as the post notification does (the watch intent), full screen from a point at the card centre, then closed with back (back shrinks it into the card centre); the ids in watch: are the base64url of Sample.friends, Sample.ilya and photoElement seed 44 of SampleCast.kt (media_flight)
+demo: Regular
+steps: watch:ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVlc=,2Nna29zd3t_g4eLj5OXm5-jp6uvs7e7v8PHy8_T19vc=,Ae3u7_Dx8vP09fb3-Pn6-w== | wait:2 | key:4 | wait:1.5

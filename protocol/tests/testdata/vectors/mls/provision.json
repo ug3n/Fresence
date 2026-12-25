@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "channel_id": "e1e8eff6fd040b121920272e353c434a",
+      "ct": "9eb2bc5017b62e61d9261e399c905c5f9ec4947f1da6572368bb5f416767c180099fbeb4eacff17d35905b15414ff46d6b511fbcae398c7b29b300d9ce589a7efb849a3243f1e0082e037b3400b674b444e2eccb5f175b785bedcf89bac0b9e0",
+      "direction": 1,
+      "enc": "7b58eec214e5c43fbb33696b030ce7fc24e2f88f2d17517f53cafb257c903611",
+      "ikm_e": "61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a",
+      "ikm_r": "21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa",
+      "info": "66726573656e63652f70726f766973696f6e2f7631e1e8eff6fd040b121920272e353c434a01",
+      "name": "join to the live device",
+      "pk_r": "8fe12cb95d47a17082d9c46e8a778053e3c4a2d25e0a9bf5b93e787a41bb392e",
+      "plaintext": "31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a",
+      "psk": "a1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a",
+      "refused": {
+        "info_other_direction": "66726573656e63652f70726f766973696f6e2f7631e1e8eff6fd040b121920272e353c434a02",
+        "psk_changed": "a0a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a"
+      },
+      "sk_r": "6414b4e011aa6c79dfea329a078e711241ec98c50db9ea44b36d95c131a3dc41"
+    },
+    {
+      "channel_id": "e2e9f0f7fe050c131a21282f363d444b",
+      "ct": "7b046a7ff8bebb605cb74e71fff24b7f1722e3c1d536c98dda8ace5b66be4f9ea05f7ff603074c89eb8fa942ba0a6118227990451c1e50ce41bfe28675fc329a2b7ac9b997f8abcc6e0e255c9eee4ac6",
+      "direction": 2,
+      "enc": "a4cd24f010d490e716a13b70265129c0fd8b269c1df0de28976fa058e94c0469",
+      "ikm_e": "626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b",
+      "ikm_r": "222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb",
+      "info": "66726573656e63652f70726f766973696f6e2f7631e2e9f0f7fe050c131a21282f363d444b02",
+      "name": "offer to the new device",
+      "pk_r": "2102ef51f9c5245d8d30f0a5028e81183d9ad167041a3fb509a2ea70c7af1f20",
+      "plaintext": "323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4eb",
+      "psk": "a2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b",
+      "refused": {
+        "info_other_direction": "66726573656e63652f70726f766973696f6e2f7631e2e9f0f7fe050c131a21282f363d444b01",
+        "psk_changed": "a3a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b"
+      },
+      "sk_r": "e87f8eddcc24d76f5c291a1cbb58cac141f35be00fefff4c39a8d51fcc46aeef"
+    },
+    {
+      "channel_id": "e3eaf1f8ff060d141b222930373e454c",
+      "ct": "1411948de830e2066f2ac47cc7eaf8a1",
+      "direction": 1,
+      "enc": "7158696a75a11d1c5d7e4295be574970fa085ed58710759be4689d1e769a9255",
+      "ikm_e": "636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c",
+      "ikm_r": "232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc",
+      "info": "66726573656e63652f70726f766973696f6e2f7631e3eaf1f8ff060d141b222930373e454c01",
+      "name": "empty plaintext",
+      "pk_r": "4fa562aba4c6cf6464c1b5a53ad75874f0b0d1632ec67a09d448e3eb47731e65",
+      "plaintext": "",
+      "psk": "a3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c",
+      "refused": {
+        "info_other_direction": "66726573656e63652f70726f766973696f6e2f7631e3eaf1f8ff060d141b222930373e454c02",
+        "psk_changed": "a2aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c"
+      },
+      "sk_r": "dbb74e4bcedc51d8b4b25ebd03ab14dca9fa49fa1ebd53ea56ec2347897117e9"
+    }
+  ],
+  "description": "Provisioning messages: RFC 9180 mode_psk, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-128-GCM, empty aad. psk_id = label, info = label || channel_id (16) || direction (1 Join sealed to the live device, 2 Offer sealed to the new device). The ephemeral key is DeriveKeyPair(ikm_e), the receiver key DeriveKeyPair(ikm_r). The plaintexts are opaque bytes until the Offer and Join messages exist; opening with refused.info_other_direction or refused.psk_changed fails.",
+  "psk_id": "66726573656e63652f70726f766973696f6e2f7631"
+}

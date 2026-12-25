@@ -1,0 +1,457 @@
+package app.fresence.desktop.snapshot
+
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeUp
+import app.fresence.card.geometry.GridKind
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.desktop.editorState
+import app.fresence.desktop.renderImageLoader
+import app.fresence.desktop.roomsHome
+import app.fresence.desktop.withPostsOnDisk
+import app.fresence.ui.editor.CardEditor
+import app.fresence.ui.editor.EditorEdit
+import app.fresence.ui.editor.EditorScope
+import app.fresence.ui.editor.EditorState
+import app.fresence.ui.editor.GRID_TILE_TAG
+import app.fresence.ui.editor.fittedInto
+import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.rooms.RoomsScreen
+import app.fresence.uikit.SHEET_HANDLE_TAG
+import coil3.EventListener
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.Uri
+import coil3.annotation.DelicateCoilApi
+import coil3.fetch.Fetcher
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.Options
+import coil3.request.SuccessResult
+import fresence.content.v1.ComputerTile
+import fresence.content.v1.Form
+import fresence.content.v1.ImageTile
+import fresence.content.v1.Place
+import fresence.content.v1.SeasonKind
+import fresence.content.v1.SeasonTile
+import fresence.content.v1.Widget
+import kotlinx.coroutines.CoroutineScope
+import org.junit.Rule
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+private const val PHONE_WIDTH = 360
+private const val COMPUTER_INDEX = 1
+private const val WEATHER_INDEX = 4
+private const val PHOTO_INDEX = 5
+private const val CENTRE_TOLERANCE_DP = 40f
+private const val PHONE_HEIGHT = 760
+private const val PANEL_HEIGHT = 1000
+private const val DESKTOP_WIDTH = 1440
+private const val DESKTOP_HEIGHT = 900
+private const val FULL_HD_WIDTH = 1920
+private const val FULL_HD_HEIGHT = 1080
+private const val LAPTOP_WIDTH = 1366
+private const val LAPTOP_HEIGHT = 768
+private const val PICTURES_TIMEOUT_MS = 30_000L
+
+@OptIn(ExperimentalTestApi::class)
+class CardEditorSnapshotTest {
+    @get:Rule
+    val rule = SnapshotRule()
+
+    private val platform = SnapshotPlatform()
+
+    @Test
+    @Snapshot("client-card-editor#editor-edits-the-main-card-or-a-room-card/main-card")
+    fun mainCard() = editor(editorState(Sample.friends, platform.builtinSources)) { it.select(EditorScope.Main) }
+
+    @Test
+    @Snapshot("client-card-editor#editor-edits-the-main-card-or-a-room-card/room-on-the-main-card")
+    fun roomOnTheMainCard() = editor(editorState(Sample.friends, platform.builtinSources), still = true)
+
+    @Test
+    @Snapshot("client-card-editor#editor-edits-the-main-card-or-a-room-card/room-with-its-own-card")
+    fun roomWithItsOwnCard() = editor(editorState(Sample.weekend, platform.builtinSources))
+
+    @Test
+    @Snapshot("client-card-editor#editor-edits-the-main-card-or-a-room-card/only-room")
+    fun onlyRoom() = editor({ scope ->
+        val clock = DemoClock()
+        val model = sampleModel(clock.now())
+        val agent = SampleAgent(clock, model.copy(rooms = model.rooms.filter { it.id == Sample.friends })).withPostsOnDisk()
+        EditorState(agent, platform.builtinSources, Sample.friends)
+    })
+
+    @Test
+    @Snapshot("state-elements#unpublished-audiences-are-reported/section-over-the-limit")
+    fun roomNotFullyPublished() = editor({ scope ->
+        val clock = DemoClock()
+        val agent = SampleAgent(clock, sampleModel(clock.now()).copy(unpublished = setOf(Sample.weekend))).withPostsOnDisk()
+        EditorState(agent, platform.builtinSources, Sample.weekend)
+    })
+
+    @Test
+    @Snapshot("state-elements#unpublished-audiences-are-reported/section-over-the-limit")
+    fun roomNotFullyPublishedExplained() = rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark = true, make = { scope ->
+        val clock = DemoClock()
+        val agent = SampleAgent(clock, sampleModel(clock.now()).copy(unpublished = setOf(Sample.weekend))).withPostsOnDisk()
+        EditorState(agent, platform.builtinSources, Sample.weekend)
+    }, act = {
+        onNodeWithContentDescription("Not all of this card reaches", substring = true).performClick()
+        waitForIdle()
+    }, check = TextsLaidOut) { state -> CardEditor(state, platform, onBack = {}) }
+
+    @Test
+    @Snapshot("client-card-editor#sets-replace-the-edited-card/set-picked")
+    fun setPicked() = editor(editorState(Sample.friends, platform.builtinSources)) { it.applySet(it.sets.first().id) }
+
+    @Test
+    @Snapshot("client-media#starter-packs-carry-a-photos-and-videos-tile/first-post-on-a-starter-card")
+    fun starterSetFriends() = starterSet("friends")
+
+    @Test
+    @Snapshot("client-media#starter-packs-carry-a-photos-and-videos-tile/first-post-on-a-starter-card")
+    fun starterSetDeveloper() = starterSet("developer")
+
+    @OptIn(DelicateCoilApi::class)
+    private fun starterSet(id: String) {
+        val pictures = PendingPictures()
+        SingletonImageLoader.setUnsafe { renderImageLoader(it, pictures) }
+        rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark = true, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
+            state.applySet(state.sets.first { it.id == id }.id)
+            waitForIdle()
+            waitUntil(timeoutMillis = PICTURES_TIMEOUT_MS) { pictures.settled }
+        }, check = TextsLaidOut) { state -> CardEditor(state, platform, onBack = {}) }
+    }
+
+    @Test
+    @Snapshot("client-card-editor#hold-menu-on-the-own-card/hold-menu")
+    fun holdMenu() = rule.screen(
+        PHONE_WIDTH,
+        PHONE_HEIGHT,
+        dark = true,
+        make = roomsHome(Sample.friends),
+        act = { holdOwnCard() },
+        check = DialogTextsLaidOut,
+    ) { home ->
+        RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {})
+    }
+
+    @Test
+    @Snapshot("client-card-editor#hold-menu-on-the-own-card/hide-choices")
+    fun holdMenuHideChoices() = rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark = true, make = roomsHome(Sample.friends), act = {
+        holdOwnCard()
+        onNodeWithText("Hide").performClick()
+        waitForIdle()
+    }, check = DialogTextsLaidOut) { home ->
+        RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {})
+    }
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun tilePanel() = tilePanel(dark = true)
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun tilePanelLight() = tilePanel(dark = false)
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun notePanelAtMiddleStop() = panelAtMiddleStop("Back at six")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun notePanelAtFullStop() = panelAtFullStop("Back at six")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun musicPanelAtMiddleStop() = panelAtMiddleStop("Last Tram")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun musicPanelAtFullStop() = panelAtFullStop("Last Tram")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun batteryPanelAtMiddleStop() = panelAtMiddleStop("81%")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun batteryPanelAtFullStop() = panelAtFullStop("81%")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun stepsPanelAtMiddleStop() = panelAtMiddleStop("6,240")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun stepsPanelAtFullStop() = panelAtFullStop("6,240")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun weatherPanelAtMiddleStop() = panelAtMiddleStop("London")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun weatherPanelAtFullStop() = panelAtFullStop("London")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun photoPanelAtMiddleStop() = panelOf({ onAllNodesWithTag(GRID_TILE_TAG)[PHOTO_INDEX] })
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun photoPanelAtFullStop() = panelOf({ onAllNodesWithTag(GRID_TILE_TAG)[PHOTO_INDEX] }, dragSheetUp)
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun computerPanelAtMiddleStop() = panelAtMiddleStop("CPU")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun computerPanelAtFullStop() = panelAtFullStop("CPU")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun stampPanelAtMiddleStop() = panelAtMiddleStop("VPN")
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun stampPanelAtFullStop() = panelAtFullStop("VPN")
+
+    private val dragSheetUp: DesktopComposeUiTest.() -> Unit = {
+        onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).performTouchInput { swipeUp(centerY, centerY - 1200f, 300) }
+    }
+
+    private fun panelAtFullStop(tile: String) = panelAtMiddleStop(tile, dragSheetUp)
+
+    private fun panelAtMiddleStop(tile: String, then: DesktopComposeUiTest.() -> Unit = {}) =
+        panelOf({ onAllNodes(hasText(tile, substring = true) or hasContentDescription(tile)).onFirst() }, then)
+
+    private fun panelOf(tile: DesktopComposeUiTest.() -> SemanticsNodeInteraction, then: DesktopComposeUiTest.() -> Unit = {}) =
+        rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark = true, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
+            state.select(EditorScope.Main)
+            waitForIdle()
+            tile().performClick()
+            waitForIdle()
+            then()
+            waitForIdle()
+        }, check = SheetTextsLaidOut) { state ->
+            CardEditor(state, platform, onBack = {})
+        }
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/desktop-tile-panel")
+    fun desktopTilePanel() = desktopTilePanel(dark = true, tile = null)
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/desktop-tile-panel")
+    fun desktopTilePanelLight() = desktopTilePanel(dark = false, tile = null)
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/desktop-tile-panel")
+    fun desktopTilePanelComputer() = desktopTilePanel(dark = true, tile = computerTile)
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/desktop-tile-with-one-look")
+    fun desktopTilePanelOneLook() = desktopTilePanel(dark = true, tile = null, at = COMPUTER_INDEX)
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/desktop-tile-panel")
+    fun desktopTilePanelWeather() = desktopTilePanel(dark = true, tile = null, at = WEATHER_INDEX)
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/desktop-tile-panel")
+    fun desktopTilePanelNewYear() = desktopTilePanel(dark = true, tile = newYearTile, at = WEATHER_INDEX)
+
+    @Test
+    @Snapshot("client-card-editor#removing-a-tile/tile-removed-on-desktop")
+    fun desktopTileRemoved() = desktopTilePanel(dark = true, tile = null) {
+        onRoot().performKeyInput { pressKey(Key.Delete) }
+    }
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/no-tile-selected-on-desktop")
+    fun desktopNoTileSelected() = desktopTilePanel(dark = true, tile = null, selects = false)
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/no-tile-selected-on-desktop")
+    fun desktopNoTileSelectedLight() = desktopTilePanel(dark = false, tile = null, selects = false)
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-with-nothing-to-set")
+    fun desktopNothingToSet() = desktopTilePanel(dark = true, tile = newYearTile)
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-with-nothing-to-set")
+    fun tilePanelNothingToSet() = tilePanel(dark = true, tile = newYearTile)
+
+    @Test
+    @Snapshot("client-card-editor#an-invalid-edit-is-not-published/broken-image-link")
+    fun brokenImageLink() = brokenImageLink(dark = true)
+
+    @Test
+    @Snapshot("client-card-editor#an-invalid-edit-is-not-published/broken-image-link")
+    fun brokenImageLinkLight() = brokenImageLink(dark = false)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-at-full-hd")
+    fun desktopEditorFullHd() = desktopEditor(FULL_HD_WIDTH, FULL_HD_HEIGHT, roomLaneWidth = 463f)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun desktopEditorLaptop() = desktopEditor(LAPTOP_WIDTH, LAPTOP_HEIGHT, roomLaneWidth = 436f)
+
+    @Test
+    @Snapshot("client-card-editor#removing-a-tile/tile-removed-on-a-phone")
+    fun phoneTileRemoved() = panelAtMiddleStop("VPN") { onNodeWithContentDescription("Remove").performClick() }
+
+    private fun desktopEditor(width: Int, height: Int, roomLaneWidth: Float) =
+        rule.screen(width, height, dark = true, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
+            state.select(EditorScope.Main)
+            waitForIdle()
+            assertCardAtRoomSize(roomLaneWidth)
+            assertGalleryInColumns()
+            assertBarOnThePaneTitleLineAndCardCentred()
+        }, check = TextsLaidOut) { state -> CardEditor(state, platform, onBack = {}, layoutClass = LayoutClass.DESKTOP) }
+
+    private fun DesktopComposeUiTest.assertCardAtRoomSize(roomLaneWidth: Float) {
+        val tiles = onAllNodesWithTag(GRID_TILE_TAG).fetchSemanticsNodes().map { it.boundsInRoot }
+        val cardWidth = (tiles.maxOf { it.right } - tiles.minOf { it.left }) / density.density
+        assertTrue(cardWidth >= roomLaneWidth - 1f, "card is $cardWidth dp wide, a room card is $roomLaneWidth dp")
+    }
+
+    private fun DesktopComposeUiTest.assertGalleryInColumns() {
+        val labels = listOf("Computer", "Uptime").map { onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
+        assertTrue(labels[1].left > labels[0].left, "the gallery lists Computer and Uptime in one column: $labels")
+    }
+
+    private fun DesktopComposeUiTest.assertBarOnThePaneTitleLineAndCardCentred() {
+        val title = onNodeWithText("Add a tile").fetchSemanticsNode().boundsInRoot
+        val bar = onNodeWithText("All rooms").fetchSemanticsNode().boundsInRoot
+        val drift = abs(bar.center.y - title.center.y) / density.density
+        assertTrue(drift <= 2f, "the bar is $drift dp off the pane title line")
+        val tiles = onAllNodesWithTag(GRID_TILE_TAG).fetchSemanticsNodes().map { it.boundsInRoot }
+        val barEnd = tiles.maxOf { it.right } - onNodeWithText("Friends").fetchSemanticsNode().boundsInRoot.right
+        assertTrue(abs(barEnd) / density.density <= 2f, "the room switch ends $barEnd px before the right edge of the card")
+        val packs = onNodeWithText("Choose a pack").fetchSemanticsNode().boundsInRoot
+        val above = tiles.minOf { it.top } - bar.bottom
+        val below = onRoot().fetchSemanticsNode().boundsInRoot.bottom - packs.bottom
+        assertTrue(abs(above - below) / density.density <= CENTRE_TOLERANCE_DP, "$above px over the card, $below px under it")
+    }
+
+    @OptIn(DelicateCoilApi::class)
+    private fun brokenImageLink(dark: Boolean) {
+        SingletonImageLoader.setUnsafe { renderImageLoader(it) { add(RefusedHttp) } }
+        rule.screen(PHONE_WIDTH, PANEL_HEIGHT, dark = dark, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
+            state.select(EditorScope.Main)
+            waitForIdle()
+            val first = state.ui.layout.row.fittedInto(GridKind.ROW).first()
+            state.submit(EditorEdit.TileChange(GridKind.ROW, first.id, Widget(image = ImageTile(url = "http://example.com/cat.png"), place = first.place)))
+            waitForIdle()
+            onAllNodesWithTag(GRID_TILE_TAG).onFirst().performClick()
+            waitForIdle()
+        }, check = SheetTextsLaidOut) { state -> CardEditor(state, platform, onBack = {}) }
+    }
+
+    private val computerTile = { place: Place ->
+        Widget(computer = ComputerTile(device = Sample.theoPc.bytes, elements = listOf("cpu", "memory")), place = place)
+    }
+
+    private val newYearTile = { place: Place ->
+        Widget(season = SeasonTile(SeasonKind.SEASON_KIND_NEW_YEAR, 2027), forms = listOf(Form.FORM_GLOBE), place = place)
+    }
+
+    private fun tilePanel(dark: Boolean, tile: ((Place) -> Widget)? = null, then: DesktopComposeUiTest.() -> Unit = {}) =
+        rule.screen(PHONE_WIDTH, PANEL_HEIGHT, dark = dark, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
+            state.select(EditorScope.Main)
+            waitForIdle()
+            tile?.let { state.replaceFirstTile(it) }
+            onAllNodesWithTag(GRID_TILE_TAG).onFirst().performClick()
+            waitForIdle()
+            then()
+            waitForIdle()
+        }, check = SheetTextsLaidOut) { state -> CardEditor(state, platform, onBack = {}) }
+
+    private fun desktopTilePanel(dark: Boolean, tile: ((Place) -> Widget)?, selects: Boolean = true, at: Int = 0, then: DesktopComposeUiTest.() -> Unit = {}) =
+        rule.screen(DESKTOP_WIDTH, DESKTOP_HEIGHT, dark = dark, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
+            state.select(EditorScope.Main)
+            waitForIdle()
+            tile?.let { if (at == WEATHER_INDEX) state.replaceWeather(it) else state.replaceFirstTile(it) }
+            waitForIdle()
+            if (selects) onAllNodesWithTag(GRID_TILE_TAG)[at].performClick()
+            waitForIdle()
+            then()
+            waitForIdle()
+        }, check = TextsLaidOut) { state -> CardEditor(state, platform, onBack = {}, layoutClass = LayoutClass.DESKTOP) }
+
+    private fun EditorState.replaceWeather(tile: (Place) -> Widget) {
+        val weather = ui.layout.detail.fittedInto(GridKind.DETAIL).first { it.weather != null }
+        submit(EditorEdit.TileChange(GridKind.DETAIL, weather.id, tile(weather.place!!)))
+    }
+
+    private fun EditorState.replaceFirstTile(tile: (Place) -> Widget) {
+        val first = ui.layout.row.fittedInto(GridKind.ROW).first()
+        submit(EditorEdit.TileChange(GridKind.ROW, first.id, tile(first.place!!)))
+    }
+
+    private fun editor(make: (CoroutineScope) -> EditorState, still: Boolean = false, act: (EditorState) -> Unit = {}) =
+        (if (still) rule.still() else rule).screen(PHONE_WIDTH, PHONE_HEIGHT, dark = true, make = make, act = { act(it) }, check = TextsLaidOut) { state ->
+            CardEditor(state, platform, onBack = {})
+        }
+
+    private fun DesktopComposeUiTest.holdOwnCard() {
+        onAllNodesWithText(Sample.ME_NAME).onFirst().performTouchInput { longClick() }
+        waitForIdle()
+    }
+}
+
+private class PendingPictures : EventListener() {
+    private val started = AtomicInteger()
+    private val finished = AtomicInteger()
+    val settled get() = started.get() > 0 && started.get() == finished.get()
+
+    override fun onStart(request: ImageRequest) {
+        started.incrementAndGet()
+    }
+
+    override fun onSuccess(request: ImageRequest, result: SuccessResult) {
+        finished.incrementAndGet()
+    }
+
+    override fun onError(request: ImageRequest, result: ErrorResult) {
+        finished.incrementAndGet()
+    }
+
+    override fun onCancel(request: ImageRequest) {
+        finished.incrementAndGet()
+    }
+}
+
+private object RefusedHttp : Fetcher.Factory<Uri> {
+    override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? =
+        if (data.scheme == "http" || data.scheme == "https") Fetcher { throw IOException("snapshot_http_refused") } else null
+}

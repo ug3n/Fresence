@@ -1,0 +1,47 @@
+package app.fresence.card.media
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
+import app.fresence.card.tile.RoundedTileRadius
+import app.fresence.card.tile.SeriesItem
+import app.fresence.card.tile.TileSeries
+import app.fresence.media.SlotShape
+import app.fresence.media.mediaSlot
+import kotlin.math.roundToInt
+
+// A thumb at `bounds` that hosts the viewer the way a pill or a post thumb does: rememberMediaViewing, Registers, mediaSlot, ThumbPicture.
+@Suppress("ktlint:compose:modifier-missing-check")
+@Composable
+fun HostedViewer(
+    series: TileSeries,
+    start: Int,
+    bounds: Rect,
+    onFullscreen: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onClosing: (SeriesItem) -> Unit = {},
+    shape: SlotShape = SlotShape.rounded(RoundedTileRadius),
+) {
+    val density = LocalDensity.current
+    val size = remember(bounds) { with(density) { DpSize(bounds.width.toDp(), bounds.height.toDp()) } }
+    val viewing = rememberMediaViewing(series, start, size, onDismiss, onFullscreen, onClosing) ?: return
+    val drawn = LocalDrawnAlpha.current
+    viewing.Registers()
+    Box(
+        Modifier
+            .offset { IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt()) }
+            .size(size)
+            .graphicsLayer { alpha = drawn() }
+            .mediaSlot(viewing.slot, shape),
+    ) {
+        viewing.ThumbPicture()
+    }
+}

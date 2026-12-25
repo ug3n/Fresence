@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:toml_writer",
+  "artifactVersion": "1.2.0+spec-1.1.0",
+  "name": "toml_writer",
+  "description": "A low-level interface for writing out TOML. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/toml-rs/toml",
+  "developers": [
+    {
+      "name": "toml_writer authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/toml-rs/toml"
+  }
+}

@@ -1,0 +1,8 @@
+# From home: Settings, Advanced, the Local API switch (no text of its own), back home.
+tap {x} 1251 23
+click {x} "Advanced"
+see {x} "Local API"
+tap {x} 1057 403
+sleep 1
+tap {x} 204 31
+see {x} "Invite a friend"

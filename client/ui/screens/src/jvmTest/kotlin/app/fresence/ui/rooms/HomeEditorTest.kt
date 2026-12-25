@@ -1,0 +1,182 @@
+package app.fresence.ui.rooms
+
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.model.AccountContent
+import app.fresence.model.Agent
+import app.fresence.model.ClientError
+import app.fresence.ui.app.AppState
+import app.fresence.ui.app.BarePlatform
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.Recreation
+import app.fresence.ui.app.TestShell
+import app.fresence.ui.app.runSkikoOnMainClock
+import app.fresence.ui.editor.EDITOR_SAVE_DELAY_MS
+import app.fresence.ui.editor.GRID_TILE_TAG
+import app.fresence.ui.onboarding.sample.Sample
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlin.test.Test
+
+private const val NOTICE_SETTLE_MS = 1_000L
+
+private class RefusingAgent(sample: SampleAgent) : Agent by sample {
+    override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent): Unit = throw ClientError.Offline
+}
+
+@OptIn(ExperimentalTestApi::class)
+class HomeEditorTest : MainClockTest() {
+    private val actions = CoroutineScope(Dispatchers.Unconfined)
+
+    private fun ComposeUiTest.home() {
+        val state = AppState(SampleAgent(DemoClock()), "0.30.1", actions) {}
+        setContent { TestShell(state, BarePlatform(), actions, computer = false) }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.homeWithEditCardRequests(requests: Channel<Unit>) {
+        val state = AppState(SampleAgent(DemoClock()), "0.30.1", actions) {}
+        setContent { TestShell(state, BarePlatform(), actions, computer = true, editCards = requests.receiveAsFlow()) }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.nextRoom() {
+        onAllNodesWithText("Friends").onFirst().performMouseInput {
+            moveTo(center)
+            scroll(1f)
+        }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.editOwnCard() {
+        onAllNodesWithText(Sample.ME_NAME).onFirst().performMouseInput { rightClick() }
+        waitForIdle()
+        onNodeWithText("Edit card").performClick()
+        waitForIdle()
+    }
+
+    @Test
+    fun editCardInTheHoldMenuOpensTheEditorOnTheCurrentRoomAndBackReturnsHome() = runSkikoOnMainClock {
+        home()
+
+        editOwnCard()
+
+        onNodeWithText("All rooms").assertExists()
+        onAllNodesWithText("Friends").onFirst().assertExists()
+
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+
+        onNodeWithText("All rooms").assertDoesNotExist()
+        onNodeWithContentDescription("Settings").assertExists()
+    }
+
+    @Test
+    fun editCardLaunchRequestOpensEditor() = runSkikoOnMainClock {
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        homeWithEditCardRequests(requests)
+        onNodeWithText("All rooms").assertDoesNotExist()
+
+        requests.trySend(Unit)
+        waitForIdle()
+
+        onNodeWithText("All rooms").assertExists()
+    }
+
+    @Test
+    fun editCardLaunchRequestRepeatedOrWithTheEditorOpenKeepsOneEditorAndBackReturnsHome() = runSkikoOnMainClock {
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        homeWithEditCardRequests(requests)
+
+        requests.trySend(Unit)
+        requests.trySend(Unit)
+        waitForIdle()
+        requests.trySend(Unit)
+        waitForIdle()
+        onNodeWithText("All rooms").assertExists()
+
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+
+        onNodeWithText("All rooms").assertDoesNotExist()
+        onNodeWithContentDescription("Settings").assertExists()
+    }
+
+    @Test
+    fun theEditorStartsOnTheRoomTheHomeShowsNotTheFirstOne() = runSkikoOnMainClock {
+        home()
+        nextRoom()
+        onAllNodesWithText("Weekend").onFirst().assertExists()
+
+        editOwnCard()
+
+        onNodeWithText("All rooms").assertExists()
+        onAllNodesWithText("Weekend").onFirst().assertExists()
+    }
+
+    private fun ComposeUiTest.editorThatCannotSave(screen: Recreation) {
+        val state = AppState(RefusingAgent(SampleAgent(DemoClock())), "0.30.1", actions) {}
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        setContent { screen.Host { TestShell(state, BarePlatform(), actions, computer = false, editCards = requests.receiveAsFlow()) } }
+        waitForIdle()
+        requests.trySend(Unit)
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.runNoticeFrames() {
+        mainClock.advanceTimeBy(NOTICE_SETTLE_MS)
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.removeATileAndLeave() {
+        onAllNodesWithTag(GRID_TILE_TAG).onFirst().performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Remove").performClick()
+        mainClock.advanceTimeBy(EDITOR_SAVE_DELAY_MS)
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithContentDescription("Back").performClick()
+        runNoticeFrames()
+        onNodeWithText("Some changes were not saved").assertExists()
+    }
+
+    @Test
+    fun openEditorOnTheNotSavedNoticeWorksAfterTheActivityIsRecreated() = runSkikoOnMainClock {
+        val screen = Recreation()
+        editorThatCannotSave(screen)
+        screen.recreate(this)
+        removeATileAndLeave()
+
+        onNodeWithText("Open editor").performClick()
+        runNoticeFrames()
+
+        onNodeWithText("All rooms").assertExists()
+    }
+
+    @Test
+    fun theNotSavedNoticeShownBeforeARecreationStillOpensTheEditorAndThenStaysGone() = runSkikoOnMainClock {
+        val screen = Recreation()
+        editorThatCannotSave(screen)
+        removeATileAndLeave()
+        screen.recreate(this) { runNoticeFrames() }
+
+        onNodeWithText("Open editor").performClick()
+        runNoticeFrames()
+
+        onNodeWithText("All rooms").assertExists()
+        screen.recreate(this) { runNoticeFrames() }
+        onNodeWithText("Some changes were not saved").assertDoesNotExist()
+    }
+}

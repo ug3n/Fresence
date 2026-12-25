@@ -1,0 +1,209 @@
+syntax = "proto3";
+
+package fresence.identity.v1;
+
+import "fresence/identity/v1/chain.proto";
+import "fresence/options/v1/access.proto";
+import "google/protobuf/timestamp.proto";
+
+service AccountService {
+  rpc CreateAccount(CreateAccountRequest) returns (CreateAccountResponse) {
+    option (fresence.options.v1.access) = ACCESS_PUBLIC;
+  }
+  // Public: a device without an account asks for the proof of work parameters before it creates one.
+  rpc GetRegistrationChallenge(GetRegistrationChallengeRequest) returns (GetRegistrationChallengeResponse) {
+    option (fresence.options.v1.access) = ACCESS_PUBLIC;
+  }
+  // Public: a link is authenticated by its signatures, and a device joining by a link offer
+  // has no session yet.
+  rpc AppendLink(AppendLinkRequest) returns (AppendLinkResponse) {
+    option (fresence.options.v1.access) = ACCESS_PUBLIC;
+  }
+  // Public: a device joining by a link offer reads the head before it can sign in.
+  rpc GetChain(GetChainRequest) returns (GetChainResponse) {
+    option (fresence.options.v1.access) = ACCESS_PUBLIC;
+  }
+  // Publishes one-use KeyPackages of the calling device.
+  rpc PublishKeyPackages(PublishKeyPackagesRequest) returns (PublishKeyPackagesResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  // Deletes the calling device's unclaimed KeyPackages created before a cutoff, so the device replaces its stale stock.
+  rpc DeleteStaleKeyPackages(DeleteStaleKeyPackagesRequest) returns (DeleteStaleKeyPackagesResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  // Hands out at most one KeyPackage per requested active device of an account, each once.
+  rpc ClaimKeyPackages(ClaimKeyPackagesRequest) returns (ClaimKeyPackagesResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  // Public: the two parties of a pairing have no session; the server relays sealed bytes.
+  rpc SendProvision(SendProvisionRequest) returns (SendProvisionResponse) {
+    option (fresence.options.v1.access) = ACCESS_PUBLIC;
+  }
+  rpc ReceiveProvision(ReceiveProvisionRequest) returns (ReceiveProvisionResponse) {
+    option (fresence.options.v1.access) = ACCESS_PUBLIC;
+  }
+}
+
+service SessionService {
+  rpc Challenge(ChallengeRequest) returns (ChallengeResponse) {
+    option (fresence.options.v1.access) = ACCESS_PUBLIC;
+  }
+  rpc SignIn(SignInRequest) returns (SignInResponse) {
+    option (fresence.options.v1.access) = ACCESS_PUBLIC;
+  }
+}
+
+// Both proofs bind to SHA-256("fresence/registration/v1" || genesis bytes).
+message CreateAccountRequest {
+  SignedLink genesis = 1;
+  oneof proof {
+    PlayIntegrityProof integrity = 2;
+    PowProof pow = 3;
+  }
+}
+
+message PlayIntegrityProof {
+  bytes token = 1;
+}
+
+message PowProof {
+  bytes nonce = 1;
+  // As returned by GetRegistrationChallenge; the server recomputes it from its key, the window and the caller's network.
+  bytes challenge = 2;
+}
+
+message GetRegistrationChallengeRequest {}
+
+// The difficulty and the Argon2id cost are the server's to dial; a client takes them from here.
+message GetRegistrationChallengeResponse {
+  bytes challenge = 1;
+  uint32 difficulty_bits = 2;
+  uint32 memory_kib = 3;
+  uint32 iterations = 4;
+  uint32 parallelism = 5;
+  int64 expires_at_ms = 6;
+  // Empty while the server checks no proof; a client sends one of these kinds, or none when the list is empty.
+  repeated RegistrationProofKind accepted_kinds = 7;
+}
+
+enum RegistrationProofKind {
+  REGISTRATION_PROOF_KIND_UNSPECIFIED = 0;
+  REGISTRATION_PROOF_KIND_INTEGRITY = 1;
+  REGISTRATION_PROOF_KIND_POW = 2;
+}
+
+message CreateAccountResponse {
+  bytes account_id = 1;
+}
+
+message AppendLinkRequest {
+  bytes account_id = 1;
+  SignedLink signed_link = 2;
+}
+
+message AppendLinkResponse {
+  uint64 seq = 1;
+}
+
+message GetChainRequest {
+  bytes account_id = 1;
+  // Unset returns the chain from the genesis.
+  optional uint64 after_seq = 2;
+}
+
+message GetChainResponse {
+  repeated SignedLink links = 1;
+  // The operator erased the account; its links stay and no append is accepted.
+  bool erased = 2;
+}
+
+message PublishKeyPackagesRequest {
+  repeated bytes key_packages = 1;
+  // The device's last-resort KeyPackage (RFC 9420 section 16.8): one per device, replaces the previous one, and a
+  // claim hands it out, without consuming it, only when the one-use stock is empty. Optional; a request may carry
+  // only this.
+  bytes last_resort_key_package = 2;
+}
+
+message PublishKeyPackagesResponse {
+  // Unclaimed KeyPackages the device holds after this call.
+  uint32 stock = 1;
+}
+
+message DeleteStaleKeyPackagesRequest {
+  google.protobuf.Timestamp created_before = 1;
+}
+
+message DeleteStaleKeyPackagesResponse {
+  uint32 deleted = 1;
+  // Unclaimed KeyPackages the device holds after this call.
+  uint32 stock = 2;
+}
+
+message ClaimKeyPackagesRequest {
+  bytes account_id = 1;
+  repeated bytes device_ids = 2;
+}
+
+message ClaimedKeyPackage {
+  bytes device_id = 1;
+  bytes key_package = 2;
+}
+
+// A device that is revoked, not in the account, of a closed account or out of stock has no entry.
+message ClaimKeyPackagesResponse {
+  repeated ClaimedKeyPackage key_packages = 1;
+}
+
+message SendProvisionRequest {
+  bytes channel_id = 1; // 16 bytes
+  bytes message = 2;
+}
+
+message SendProvisionResponse {
+  uint32 seq = 1;
+}
+
+message ReceiveProvisionRequest {
+  bytes channel_id = 1;
+  // Messages with a seq above this one; unset returns all.
+  optional uint32 after_seq = 2;
+}
+
+message ProvisionMessage {
+  uint32 seq = 1;
+  bytes message = 2;
+}
+
+message ReceiveProvisionResponse {
+  repeated ProvisionMessage messages = 1;
+}
+
+message ChallengeRequest {}
+
+message ChallengeResponse {
+  bytes nonce = 1;
+}
+
+// Signatures cover "fresence/auth/v1" || 0x00 || proof.
+message AuthProof {
+  bytes device_id = 1;
+  bytes nonce = 2;
+  string server_origin = 3;
+  // Empty signs in to the account in which the device is active: a device added from its
+  // DeviceCode does not know its account yet.
+  bytes account_id = 4;
+}
+
+message SignInRequest {
+  bytes device_id = 1;
+  bytes proof = 2; // serialized AuthProof
+  bytes sig = 3;
+}
+
+message SignInResponse {
+  string token = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  bytes account_id = 3;
+  google.protobuf.Timestamp server_time = 4;
+}

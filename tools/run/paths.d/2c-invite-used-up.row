@@ -1,0 +1,18 @@
+# An invite for one person: the first new install joins, the second one must be told something.
+include invite A
+# The "1" of People has no readable text for OCR.
+tap A 376 643
+sleep 2
+click A "Copy link"
+clip A link
+fresh B $link
+see B "invited you" 60
+click B "Join"
+see B "Alice"
+gone B "invited you"
+fresh B $link
+see B "invited you" 60
+click B "Join"
+# Red while the joiner of a spent invite is left waiting for a welcome that never comes.
+see B "Invite expired"
+shot B second

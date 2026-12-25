@@ -1,0 +1,13 @@
+# From home on the desktop {x}: leaves the room through settings.
+tap {x} 1251 23
+sleep 1
+click {x} "Rooms"
+sleep 1
+tap {x} 791 108
+sleep 1
+click {x} "You"
+click {x} "Leave room"
+see {x} "Leave Friends"
+shot {x} leave-dialog
+click {x} "Leave" 2
+gone {x} "Leave Friends"

@@ -1,0 +1,5 @@
+note: app data cleared, then the launch: home with the own card, the samples header and each sample card rising in one after another; the hitches are a cold start with an empty shader cache (2026-11-13 Xiaomi: one RenderThread frame of 55-82 ms about 480 ms into the entry and one late vsync near 720 ms; the preview card has the starter set's shape since 2026-11-13, which left the frame times as they were: five-run medians hitches 4-5, freezes 2-3, freezes 0-6 per run on both builds); jump and flicker are ignored: the launcher's app-open zoom and a card going from the warm alpha to most of its fade in one frame under recording
+demo: none
+steps: launch | wait:3
+ignore: jump flicker
+budget redmi-note-12: hitches=9 freezes=1

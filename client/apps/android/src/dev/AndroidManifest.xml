@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
+    <application android:networkSecurityConfig="@xml/network_security_config">
+        <profileable android:shell="true" />
+
+        <service
+            android:name=".devcapture.DevCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <receiver android:name=".DevClipReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="app.fresence.action.DEV_POST_CLIP" />
+            </intent-filter>
+        </receiver>
+
+        <activity android:name=".DevHapticProbeActivity" android:exported="true" android:theme="@android:style/Theme.Material.NoActionBar" />
+    </application>
+</manifest>

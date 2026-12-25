@@ -1,0 +1,52 @@
+# While the phone P is cut from the network the desktop L renames, adds the Uptime tile, plays a track and posts a
+# photo; after the return P shows all four.
+include pair P
+see P "Alice"
+net P off
+sleep 8
+shot P before
+tap L 110 79
+sleep 1
+type L Alisa
+key L Return
+see L "Alisa"
+# The steps of o11-add-uptime without its look at L's own tiles: this row checks them on P. That look taps the own
+# card open, and a card that is already open (the person alone in the room) closes on the tap.
+hold L 150 87
+click L "Edit card"
+see L "Add a tile"
+click L "Uptime"
+settle L
+# The first Escape lets go of the added tile, the second closes the editor.
+key L Escape
+sleep 1
+key L Escape
+gone L "Add a tile"
+music L AwayBand AwaySong
+include post-photo L
+sleep 8
+shot L changed
+gone P "Alisa" 1
+shot P away
+net P on
+see P "Alisa" 60
+see P "AwaySong" 60
+sleep 5
+# The add button and its first-run label float over the end of the list until it is scrolled; the drag starts in the
+# margin, clear of the cards and the button.
+drag P 25 1500 25 300
+sleep 2
+# A friend's card starts with its highlights only: a tap on it shows the tiles.
+tap P 750 1080
+see P "Computer is on"
+see P "New photo" 60
+see P "AwaySong"
+sleep 2
+shot P back
+state P "Alisa"
+state P "AwaySong"
+state P "Computer is on"
+state P "New photo"
+click P "New photo"
+see P "PHOTO ONE" 30
+shot P photo

@@ -1,0 +1,1 @@
+# Tests the landing queue moved out of the full and scoped sets (-PnightlyTests=skip), run in `tools/test/verify --nightly`. One "Class.method" or "Class" per line.

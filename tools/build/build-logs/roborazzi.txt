@@ -1,0 +1,92 @@
+            at app.fresence.desktop.snapshot.SnapshotRule.scene(SnapshotRule.kt:91)
+            at app.fresence.desktop.snapshot.SnapshotRule.screen(SnapshotRule.kt:102)
+            at app.fresence.desktop.snapshot.SharedHeaderSnapshotTest.phone(SharedHeaderSnapshotTest.kt:115)
+            at app.fresence.desktop.snapshot.SharedHeaderSnapshotTest.idleLight(SharedHeaderSnapshotTest.kt:41)
+
+SharedHeaderSnapshotTest > newPollDark FAILED
+    java.lang.AssertionError: Roborazzi: /home/dev/fresence/unsynced/wt/verify-pool-0/client/apps/desktop/snapshots/SharedHeaderSnapshotTest/newPollDark.png is changed.
+    See the compare image at /home/dev/fresence/unsynced/wt/verify-pool-0/unsynced/app/build/desktopApp/outputs/roborazzi/newPollDark_compare.png
+        at com.github.takahirom.roborazzi.RoborazziOptions_commonKt.getAssertErrorOrNull(RoborazziOptions.common.kt:327)
+        at com.github.takahirom.roborazzi.RoborazziOptions_commonKt.access$getAssertErrorOrNull(RoborazziOptions.common.kt:1)
+        at com.github.takahirom.roborazzi.RoborazziOptions$CaptureResultReporter$VerifyCaptureResultReporter.report(RoborazziOptions.common.kt:244)
+        at com.github.takahirom.roborazzi.RoborazziOptions$CaptureResultReporter$DefaultCaptureResultReporter.report(RoborazziOptions.common.kt:170)
+        at com.github.takahirom.roborazzi.ProcessOutputImageAndReport_commonKt.processOutputImageAndReport(processOutputImageAndReport.common.kt:224)
+        at com.github.takahirom.roborazzi.ProcessOutputImageAndReportKt.processOutputImageAndReport(processOutputImageAndReport.kt:29)
+        at io.github.takahirom.roborazzi.RoborazziDesktopKt.processOutputImageAndReportWithDefaults(RoborazziDesktop.kt:140)
+        at io.github.takahirom.roborazzi.RoborazziDesktopKt.processOutputImageAndReportWithDefaults(RoborazziDesktop.kt:123)
+        at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage(RoborazziDesktop.kt:108)
+        at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage(RoborazziDesktop.kt:85)
+        at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage$default(RoborazziDesktop.kt:78)
+        at app.fresence.desktop.snapshot.SnapshotRule.snapshot(SnapshotRule.kt:139)
+
+        Caused by:
+        java.lang.AssertionError: Roborazzi: /home/dev/fresence/unsynced/wt/verify-pool-0/client/apps/desktop/snapshots/SharedHeaderSnapshotTest/newPollDark.png is changed.
+        See the compare image at /home/dev/fresence/unsynced/wt/verify-pool-0/unsynced/app/build/desktopApp/outputs/roborazzi/newPollDark_compare.png
+            at com.github.takahirom.roborazzi.RoborazziOptions_commonKt.getAssertErrorOrNull(RoborazziOptions.common.kt:327)
+            at com.github.takahirom.roborazzi.RoborazziOptions_commonKt.access$getAssertErrorOrNull(RoborazziOptions.common.kt:1)
+            at com.github.takahirom.roborazzi.RoborazziOptions$CaptureResultReporter$VerifyCaptureResultReporter.report(RoborazziOptions.common.kt:244)
+            at com.github.takahirom.roborazzi.RoborazziOptions$CaptureResultReporter$DefaultCaptureResultReporter.report(RoborazziOptions.common.kt:170)
+            at com.github.takahirom.roborazzi.ProcessOutputImageAndReport_commonKt.processOutputImageAndReport(processOutputImageAndReport.common.kt:224)
+            at com.github.takahirom.roborazzi.ProcessOutputImageAndReportKt.processOutputImageAndReport(processOutputImageAndReport.kt:29)
+            at io.github.takahirom.roborazzi.RoborazziDesktopKt.processOutputImageAndReportWithDefaults(RoborazziDesktop.kt:140)
+            at io.github.takahirom.roborazzi.RoborazziDesktopKt.processOutputImageAndReportWithDefaults(RoborazziDesktop.kt:123)
+            at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage(RoborazziDesktop.kt:108)
+            at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage(RoborazziDesktop.kt:85)
+            at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage$default(RoborazziDesktop.kt:78)
+            at app.fresence.desktop.snapshot.SnapshotRule.snapshot(SnapshotRule.kt:139)
+
+SharedHeaderSnapshotTest > desktopNoItemsLight FAILED
+    java.lang.AssertionError: Roborazzi: /home/dev/fresence/unsynced/wt/verify-pool-0/client/apps/desktop/snapshots/SharedHeaderSnapshotTest/desktopNoItemsLight.png is changed.
+    See the compare image at /home/dev/fresence/unsynced/wt/verify-pool-0/unsynced/app/build/desktopApp/outputs/roborazzi/desktopNoItemsLight_compare.png
+        at com.github.takahirom.roborazzi.RoborazziOptions_commonKt.getAssertErrorOrNull(RoborazziOptions.common.kt:327)
+        at com.github.takahirom.roborazzi.RoborazziOptions_commonKt.access$getAssertErrorOrNull(RoborazziOptions.common.kt:1)
+        at com.github.takahirom.roborazzi.RoborazziOptions$CaptureResultReporter$VerifyCaptureResultReporter.report(RoborazziOptions.common.kt:244)
+        at com.github.takahirom.roborazzi.RoborazziOptions$CaptureResultReporter$DefaultCaptureResultReporter.report(RoborazziOptions.common.kt:170)
+        at com.github.takahirom.roborazzi.ProcessOutputImageAndReport_commonKt.processOutputImageAndReport(processOutputImageAndReport.common.kt:224)
+        at com.github.takahirom.roborazzi.ProcessOutputImageAndReportKt.processOutputImageAndReport(processOutputImageAndReport.kt:29)
+        at io.github.takahirom.roborazzi.RoborazziDesktopKt.processOutputImageAndReportWithDefaults(RoborazziDesktop.kt:140)
+        at io.github.takahirom.roborazzi.RoborazziDesktopKt.processOutputImageAndReportWithDefaults(RoborazziDesktop.kt:123)
+        at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage(RoborazziDesktop.kt:108)
+        at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage(RoborazziDesktop.kt:85)
+        at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage$default(RoborazziDesktop.kt:78)
+        at app.fresence.desktop.snapshot.SnapshotRule.snapshot(SnapshotRule.kt:139)
+
+        Caused by:
+        java.lang.AssertionError: Roborazzi: /home/dev/fresence/unsynced/wt/verify-pool-0/client/apps/desktop/snapshots/SharedHeaderSnapshotTest/desktopNoItemsLight.png is changed.
+        See the compare image at /home/dev/fresence/unsynced/wt/verify-pool-0/unsynced/app/build/desktopApp/outputs/roborazzi/desktopNoItemsLight_compare.png
+            at com.github.takahirom.roborazzi.RoborazziOptions_commonKt.getAssertErrorOrNull(RoborazziOptions.common.kt:327)
+            at com.github.takahirom.roborazzi.RoborazziOptions_commonKt.access$getAssertErrorOrNull(RoborazziOptions.common.kt:1)
+            at com.github.takahirom.roborazzi.RoborazziOptions$CaptureResultReporter$VerifyCaptureResultReporter.report(RoborazziOptions.common.kt:244)
+            at com.github.takahirom.roborazzi.RoborazziOptions$CaptureResultReporter$DefaultCaptureResultReporter.report(RoborazziOptions.common.kt:170)
+            at com.github.takahirom.roborazzi.ProcessOutputImageAndReport_commonKt.processOutputImageAndReport(processOutputImageAndReport.common.kt:224)
+            at com.github.takahirom.roborazzi.ProcessOutputImageAndReportKt.processOutputImageAndReport(processOutputImageAndReport.kt:29)
+            at io.github.takahirom.roborazzi.RoborazziDesktopKt.processOutputImageAndReportWithDefaults(RoborazziDesktop.kt:140)
+            at io.github.takahirom.roborazzi.RoborazziDesktopKt.processOutputImageAndReportWithDefaults(RoborazziDesktop.kt:123)
+            at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage(RoborazziDesktop.kt:108)
+            at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage(RoborazziDesktop.kt:85)
+            at io.github.takahirom.roborazzi.RoborazziDesktopKt.captureRoboImage$default(RoborazziDesktop.kt:78)
+            at app.fresence.desktop.snapshot.SnapshotRule.snapshot(SnapshotRule.kt:139)
+
+30 tests completed, 25 failed
+
+> Task :desktopApp:test FAILED
+> Task :desktopApp:finalizeTestRoborazziJvm
+
+[Incubating] Problems report is available at: file:///home/dev/fresence/unsynced/wt/verify-pool-0/unsynced/app/build/root/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':desktopApp:test'.
+> There were failing tests. See the report at: file:///home/dev/fresence/unsynced/wt/verify-pool-0/unsynced/app/build/desktopApp/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 2m 30s

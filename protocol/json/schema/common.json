@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/common.json",
+  "title": "Common",
+  "$defs": {
+    "Key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "contentEncoding": "base64url"
+    },
+    "Bytes": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "contentEncoding": "base64url"
+    }
+  }
+}

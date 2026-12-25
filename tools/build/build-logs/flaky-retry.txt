@@ -1,0 +1,28 @@
+> Task :screens:jvmTest
+
+MediaFilesTest[jvm] > aFileLivesWhilePostIsLive[jvm] FAILED
+    androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 20000 ms
+        at app//app.fresence.ui.rooms.MediaFilesTest.until(MediaFilesTest.kt:32)
+
+NoticeTest[jvm] > aNewNoticeReplacesTheShownOneAtOnce[jvm] FAILED
+    java.lang.AssertionError: Failed: assertDoesNotExist.
+        at app.fresence.ui.NoticeTest.aNewNoticeReplacesTheShownOneAtOnce(NoticeTest.kt:110)
+
+NoticeTest[jvm] > aNewNoticeReplacesTheShownOneAtOnce[jvm] FAILED
+    java.lang.AssertionError: Failed: assertDoesNotExist.
+        at app.fresence.ui.NoticeTest.aNewNoticeReplacesTheShownOneAtOnce(NoticeTest.kt:110)
+
+NoticeTest[jvm] > aNewNoticeReplacesTheShownOneAtOnce[jvm] FAILED
+    java.lang.AssertionError: Failed: assertDoesNotExist.
+        at app.fresence.ui.NoticeTest.aNewNoticeReplacesTheShownOneAtOnce(NoticeTest.kt:110)
+flaky_test MediaFilesTest > aFileLivesWhilePostIsLive
+
+> Task :screens:jvmTest FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':screens:jvmTest'.
+> There were failing tests.
+
+BUILD FAILED in 6m 4s

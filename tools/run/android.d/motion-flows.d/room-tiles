@@ -1,0 +1,9 @@
+note: the room page's Mute tile toggled, the Incognito sheet opened and a duration picked, then a back swipe; the tiles change colour on the effects spec, the sheet rises like the other room sheets and leaves on its own hide with its rows unchanged
+demo: Regular
+setup: Friends | wait:0.8
+steps: Members | wait:1.2 | Mute | wait:0.6 | Incognito | wait:1.0 | 1 hour | wait:1.0 | back:commit | wait:1.2
+expect: jump route_push x 0.0..1.0 y 0.0..1.0: the room page is the brightest surface and slides in over the cards on the page spring; on the Pixel the 120 Hz steps recorded at 60 fps read 43 and 38 RMS, one way per frame with nothing stale (job of 2026-11-20)
+expect: jump sheet#1 x 0.0..1.0 y 0.0..1.0: the Incognito sheet rises on the Material sheet spring, its first step from under the Invite button is the largest; frames show its top edge moving up one way per frame
+expect: placeholder sheet x 0.0..1.0 y 0.84..1.0: the rising sheet covers and the leaving sheet uncovers the flat Invite button and the navigation bar band of the room page, as in notice-sheet-back
+expect: flicker sheet#2 x 0.0..1.0 y 0.84..1.0: the same band as the sheet's bottom edge passes over the Invite button's top
+expect: jump back_swipe x 0.0..1.0 y 0.0..1.0: seen in one of two Pixel runs; the page leaves on the page spring after the commit and uncovers the cards; one way per frame, nothing stale

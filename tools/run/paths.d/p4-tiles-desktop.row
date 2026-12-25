@@ -1,0 +1,36 @@
+# The desktop L adds, moves, restyles and removes a tile in its editor; the phone P sees each on L's card without leaving
+# the editor. A shot per state: the looks and places have no text to read.
+include pair P
+# The phone expands L's card and keeps its lower rows on screen.
+drag P 540 1500 540 300
+sleep 1
+tap P 540 1471
+sleep 2
+drag P 540 1500 540 300
+sleep 1
+see P "Nothing playing"
+shot P start
+hold L 150 87
+click L "Edit card"
+see L "Add a tile"
+click L "Uptime"
+see P "Computer is on" 40
+shot P added
+drag L 504 558 764 662
+changed P added 450x270+80+1560
+drag P 540 1500 540 1000
+see P "Computer is on"
+shot P moved
+# The clock, second of the two look choices: hands instead of digits.
+tap L 712 400
+see L "When there is no data"
+tap L 106 146
+changed P moved 440x440+556+440
+shot P look
+tap L 712 662
+sleep 1
+tap L 802 622
+gone P "Computer is on" 40
+shot P removed
+key L Escape
+shot L after

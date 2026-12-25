@@ -1,0 +1,29 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:AvifGrid.kt:internal fun avifGridFile: ByteArray</ID>
+    <ID>CyclomaticComplexMethod:CommandValues.kt:private fun schemaViolation: String?</ID>
+    <ID>CyclomaticComplexMethod:DesktopCore.kt:SkiaPhotoEncoder$override fun encode: ByteArray?</ID>
+    <ID>CyclomaticComplexMethod:DngPreview.kt:Tiff$private fun previews: List&lt;Span&gt;</ID>
+    <ID>CyclomaticComplexMethod:FfmpegClipDecoder.kt:FfmpegClipDecoder$private suspend fun playback</ID>
+    <ID>CyclomaticComplexMethod:FfmpegClipMaker.kt:private suspend fun transcode</ID>
+    <ID>CyclomaticComplexMethod:FfmpegPhoto.kt:private fun ffmpegAvifItem: ByteArray</ID>
+    <ID>CyclomaticComplexMethod:Flyout.kt:@Composable internal fun Flyout</ID>
+    <ID>CyclomaticComplexMethod:FlyoutActions.kt:@Composable internal fun FlyoutActions</ID>
+    <ID>CyclomaticComplexMethod:Main.kt:@Composable @Suppress("ktlint:compose:mutable-params-check") private fun ApplicationScope.AppWindow</ID>
+    <ID>CyclomaticComplexMethod:SteamAppInfo.kt:internal fun scanAssets: SteamAssets</ID>
+    <ID>LambdaParameterInRestartableEffect:Flyout.kt:cardHeight: () -&gt; Dp</ID>
+    <ID>LambdaParameterInRestartableEffect:Flyout.kt:onDismiss: () -&gt; Unit</ID>
+    <ID>LongMethod:AvifGrid.kt:fun meta</ID>
+    <ID>LongMethod:Flyout.kt:@Composable internal fun Flyout</ID>
+    <ID>LongMethod:FlyoutActions.kt:@Composable internal fun FlyoutActions</ID>
+    <ID>LongMethod:Main.kt:@Composable @Suppress("ktlint:compose:mutable-params-check") private fun ApplicationScope.AppWindow</ID>
+    <ID>LongMethod:Main.kt:fun main</ID>
+    <ID>MutableParams:Main.kt:windowShown: MutableStateFlow&lt;Boolean&gt;</ID>
+    <ID>NestedBlockDepth:DesktopCore.kt:SkiaPhotoEncoder$override fun encode: ByteArray?</ID>
+    <ID>NestedBlockDepth:FfmpegClipDecoder.kt:FfmpegClipDecoder$private suspend fun playback</ID>
+    <ID>NestedBlockDepth:FfmpegClipMaker.kt:private suspend fun transcode</ID>
+    <ID>NestedBlockDepth:JumpList.kt:private fun commit</ID>
+  </CurrentIssues>
+</SmellBaseline>

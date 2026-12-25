@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:hax-lib",
+  "artifactVersion": "0.3.7",
+  "name": "hax-lib",
+  "description": "Hax-specific helpers for Rust programs.",
+  "website": "https://github.com/hacspec/hax",
+  "developers": [
+    {
+      "name": "hax Authors"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ],
+  "scm": {
+    "url": "https://github.com/hacspec/hax"
+  }
+}

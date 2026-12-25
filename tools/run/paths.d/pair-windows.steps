@@ -1,0 +1,25 @@
+# Windows W (Alice) invites with the default limits, the phone {x} (Robert) with the app running opens the copied link
+# and joins; both see each other's card.
+fresh W
+see W "Invite a friend" 90
+set name Alice
+include rename-windows W
+include copy-invite W
+see W "People"
+see W "Days"
+shot W invite
+fresh {x}
+see {x} "Paste invite" 60
+include rename-phone Robert
+open {x} $link
+see {x} "invited you"
+shot {x} offer
+click {x} "Join"
+see {x} "Alice"
+gone {x} "invited you"
+shot {x} joined
+key W Escape
+see W "Robert"
+gone W "Copy link"
+server RoomService/RequestJoin
+shot W joined

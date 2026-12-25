@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package fresence.identity.v1;
+
+// A device is identified by its sign_key.
+message Device {
+  reserved 2;
+  bytes sign_key = 1; // Ed25519
+}
+
+message Genesis {
+  Device device = 1;
+}
+
+message AddDevice {
+  reserved 2;
+  Device device = 1;
+  bytes co_sig = 3; // by the added key over account_id || device_key, label fresence/add-device
+}
+
+message RevokeDevice {
+  bytes device_id = 1;
+}
+
+message Close {}
+
+message Link {
+  reserved 13;
+  uint64 seq = 1;
+  bytes prev = 2; // SHA-256 of the previous SignedLink.link, empty in the genesis
+  repeated string required_features = 3;
+  oneof body {
+    Genesis genesis = 10;
+    AddDevice add_device = 11;
+    RevokeDevice revoke_device = 12;
+    Close close = 14;
+  }
+}
+
+// Signatures cover "fresence/account-link/v1" || 0x00 || link.
+message SignedLink {
+  reserved 4;
+  bytes link = 1; // serialized Link
+  bytes signer = 2; // device_id of the signing device
+  bytes sig = 3;
+}
+
+// Serialized in base64url in the QR code of a new device; a live device scans it and appends AddDevice.
+message DeviceCode {
+  string server = 1;
+  Device device = 2;
+}

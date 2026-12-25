@@ -1,0 +1,1 @@
+{"id": 1, "result": {"sessions": [{"app_id": "Spotify.exe", "playing": true, "title": "Song", "artist": "Band", "start_ms": 0, "end_ms": 200000, "position_ms": 42000, "updated_at": "2026-09-28T09:00:00Z"}], "current": {"app_id": "Chrome", "playing": false, "video": true, "title": "Talk"}}}

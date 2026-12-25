@@ -1,0 +1,811 @@
+package app.fresence.client.delivery.publish
+
+import app.fresence.client.collect.CollectRequest
+import app.fresence.client.collect.Collector
+import app.fresence.client.collect.Elements
+import app.fresence.client.collect.PUSHED_PREFIX
+import app.fresence.client.collect.Readings
+import app.fresence.client.collect.isMedia
+import app.fresence.client.collect.isPublic
+import app.fresence.client.crypto.instantOf
+import app.fresence.client.crypto.wireDuration
+import app.fresence.client.crypto.wireOf
+import app.fresence.client.delivery.ContentStore
+import app.fresence.client.delivery.ContentWriter
+import app.fresence.client.delivery.RefusedWrites
+import app.fresence.client.delivery.Republish
+import app.fresence.client.delivery.SECTION_KEY
+import app.fresence.client.delivery.hasPostNotRefused
+import app.fresence.client.delivery.objectKey
+import app.fresence.client.delivery.roomsHaving
+import app.fresence.client.delivery.sceneKey
+import app.fresence.client.delivery.tileStateKey
+import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.lists
+import app.fresence.client.pushed.PushedValues
+import app.fresence.client.pushed.expiresAfter
+import app.fresence.client.refresh.REFRESHED_PREFIX
+import app.fresence.client.refresh.RefreshOutbox
+import app.fresence.client.rooms.RoomsState
+import app.fresence.client.rpc.IN_DOUBT_REASONS
+import app.fresence.client.rpc.LimitPasses
+import app.fresence.client.rpc.OutboxLoop
+import app.fresence.client.rpc.SendOutcome
+import app.fresence.client.rpc.isIoOutcome
+import app.fresence.client.rpc.limitKind
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.DEFAULT_PUBLISH_GAP
+import app.fresence.client.runtime.Privacy
+import app.fresence.client.runtime.ServerClock
+import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.runtime.launchOwned
+import app.fresence.client.runtime.pause
+import app.fresence.client.store.Stores
+import app.fresence.model.AccountContent
+import app.fresence.model.ClientError
+import app.fresence.model.DeviceId
+import app.fresence.model.ElementId
+import app.fresence.model.RoomId
+import app.fresence.model.cardFor
+import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.sceneElement
+import app.fresence.model.scene.size
+import fresence.content.v1.Content
+import fresence.content.v1.Element
+import fresence.content.v1.HideSettings
+import fresence.content.v1.Scene
+import fresence.content.v1.SceneDrawing
+import fresence.content.v1.SectionContent
+import fresence.local.v1.Config
+import fresence.local.v1.Outbox
+import fresence.local.v1.WantedMedia
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okio.ByteString
+import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+private val CLOSE_WAIT = 2.seconds
+private val DEFAULT_COLLECT = 60.seconds
+private val ABSENT_COLLECT = 5.minutes
+private val NEEDS_SCREEN = setOf("app", "game")
+private val KEPT_WHILE_AWAY = setOf("time_zone")
+private val QUOTA_PAUSE = 1.minutes
+private const val MAX_SECTION_BYTES = 64 * 1024
+
+// Publishes this device's elements as its section of each room and its tile scenes as objects of their own: stamps readings on server time, decides which rooms'
+// sections changed and writes each as one application message, at most one pass a second. What the log holds of this
+// device's own sections is the record of what was published. Nothing from a collector is published before the account
+// data was read after start, and nothing while incognito is on, nor, to a room the account holds by its own incognito
+// record, sensors or the day. Sections, the own card and the privacy rules follow the shown account content.
+class Publisher internal constructor(
+    private val env: CoreEnv,
+    private val store: ContentStore,
+    private val writer: ContentWriter,
+    private val catchUp: suspend (Collection<ByteString>) -> Unit,
+    private val shown: StateFlow<IdentityState>,
+    private val rooms: StateFlow<RoomsState>,
+    stores: Stores,
+    private val serverClock: ServerClock,
+    signals: PublishSignals,
+    private val collector: Collector?,
+    private val pushed: PushedValues,
+    private val backoffRandom: Random = Random.Default,
+    private val seams: PublishSeams = PublishSeams.None,
+) : RefreshOutbox {
+    private val identity: StateFlow<IdentityState> = shown
+    private val outbox = stores.outbox
+    private val config = stores.config.state
+    private val roomsLoaded = signals.roomsLoaded
+    private val synced = signals.synced
+    private val privacy = signals.privacy
+    private val present = signals.present
+    private val starterCard = signals.starterCard
+    private val ownCardBack = signals.ownCardBack
+    private val reconnect = signals.reconnect
+    private val tileReads = signals.tileReads
+    private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
+    private val latest = MutableStateFlow(Collected.None)
+    private val publics = MutableStateFlow<Map<String, Element>>(emptyMap())
+    private val observed = MutableStateFlow<Set<String>>(emptySet())
+    private val sectionResends = Republish()
+    private val sceneResends = Republish()
+    private val refused = RefusedWrites<Pair<RoomId, String>>(env.pace, backoffRandom)
+    private val media = outbox.state.map { recoverMedia() }.distinctUntilChanged()
+        .stateIn(env.scope, SharingStarted.Eagerly, recoverMedia())
+    private val refreshed = MutableStateFlow<Map<String, Pair<Element, Set<RoomId>>>>(emptyMap())
+    private val scenes = MutableStateFlow<Map<SceneOf, Map<TileSize, Drawn>>>(emptyMap())
+    private val settledAt = MutableStateFlow<Map<SceneOf, Duration>>(emptyMap())
+    private val sceneBudget = SceneBudget()
+    private val sceneHeldUntil = MutableStateFlow<Duration?>(null)
+    private val leftOut = MutableStateFlow<Set<RoomId>>(emptySet())
+    private val restoredRooms = mutableSetOf<RoomId>()
+    private val restored = MutableStateFlow(false)
+    private var earliest = Instant.DISTANT_PAST
+    private var refusedUnder: Any? = null
+    private val queue = OutboxLoop(
+        name = "publish",
+        log = env.log,
+        pace = env.pace,
+        reconnect = reconnect,
+        first = 1.seconds,
+        cap = QUOTA_PAUSE,
+        random = backoffRandom,
+        next = ::nextPass,
+        send = ::sendPass,
+        classify = ::failed,
+    )
+
+    val posted: StateFlow<Map<String, Pair<Element, Set<RoomId>>>> get() = media
+
+    val unpublished: StateFlow<Set<RoomId>> get() = leftOut
+
+    override val held: StateFlow<Set<String>> = refreshed.map { it.keys }.stateIn(env.scope, SharingStarted.Eagerly, refreshed.value.keys)
+
+    val own: StateFlow<Map<RoomId, Map<ElementId, Element>>> = merge(
+        latest.map { }, publics.map { }, media.map { }, refreshed.map { }, pushed.released.map { }, scenes.map { },
+        shown.map { }, rooms.map { }, config.map { }, privacy.map { },
+        outbox.state.map { it.media_ops }.distinctUntilChanged().map { },
+    ).map { ownCardNow() }.distinctUntilChanged().stateIn(env.scope, SharingStarted.Eagerly, ownCardNow())
+
+    internal val wanted = merge(identity.map { }, shown.map { }, rooms.map { }, config.map { }, starterCard.map { }, tileReads.map { })
+        .map { wantedNow() }.distinctUntilChanged().stateIn(env.scope, SharingStarted.Eagerly, wantedNow())
+
+    // This device's readings while the account is in no room, so the own card has values before any room exists. They stay
+    // until a room sends the own card back, so the first room made or joined does not empty the card meanwhile.
+    val roomless: StateFlow<Map<ElementId, Element>> = merge(
+        latest.map { },
+        publics.map { },
+        shown.map { },
+        rooms.map { },
+        config.map { },
+        privacy.map { },
+        starterCard.map { },
+        ownCardBack.map { },
+        pushed.released.map { },
+        scenes.map { },
+    ).map { roomlessNow() }.distinctUntilChanged().stateIn(env.scope, SharingStarted.Eagerly, roomlessNow())
+
+    internal fun start() {
+        launch { queue.run() }
+        launch { watchTriggers() }
+        launch { media.collect { queue.wake() } }
+        launch { pushed.run(queue::wake) }
+        launch { releaseHeldScenes() }
+        launch { refused.wakeWhenDue(queue::wake) }
+        launch { store.changed.collect { if (scenes.value.isNotEmpty()) queue.wake() } }
+        if (collector != null) launch { collectLoop(collector) }
+    }
+
+    suspend fun close() {
+        jobs.cancel()
+        withTimeoutOrNull(CLOSE_WAIT) { jobs.join() }
+    }
+
+    suspend fun submit(readings: Readings) {
+        val view = viewNow()
+        submit(readings, shareableUnder(view, synced.value), view.shownHide, present = true)
+    }
+
+    private fun shareableUnder(view: AccountView, syncedBefore: Boolean) = view.ready != null && syncedBefore && !view.incognito
+
+    private fun shownHide(): HideSettings? = (shown.value as? IdentityState.Ready)?.content?.hide
+
+    private fun viewNow(): AccountView {
+        val shownNow = shown.value
+        return AccountView(identity.value as? IdentityState.Ready, shownNow, privacy.at(shownNow), rooms.value, config.value)
+    }
+
+    private suspend fun submit(readings: Readings, shareable: Boolean, hide: HideSettings?, present: Boolean) {
+        val fresh = stamped(readings)
+        latest.value = Collected(if (present) fresh else keptWhileAway(fresh) + fresh, shareable, hide)
+        if (!shareable) return
+        observed.update { it + fresh.keys }
+        queue.wake()
+    }
+
+    private fun keptWhileAway(fresh: Map<String, Element>): Map<String, Element> {
+        val now = serverClock.now()
+        return latest.value.elements.filter { (id, element) -> id in KEPT_WHILE_AWAY && id !in fresh && element.liveAt(now) }
+    }
+
+    // The scenes a program drew for its tile, one per size, replacing all of them; none withdraws the tile. The rooms get
+    // them while the card has the tile and the account the program, once `settle` passed with no newer scene of the tile.
+    // A tile is drawn either once for all rooms or for each room apart; a scene of one kind drops those of the other.
+    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>) = submitScenes(tile, sizes, Duration.ZERO, null, 0)
+
+    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration) = submitScenes(tile, sizes, settle, null, 0)
+
+    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long) {
+        val of = SceneOf(tile, room)
+        fun replaced(other: SceneOf) = other.tile == tile && (other.room == null) != (room == null)
+        if (scenes.value[of]?.mapValues { it.value.scene } == sizes && scenes.value.keys.none(::replaced)) {
+            // The new state goes with the next write of these scenes and is no reason for one.
+            scenes.update { all -> all + (of to all[of].orEmpty().mapValues { it.value.copy(state = state) }) }
+            return
+        }
+        val now = serverClock.now()
+        settledAt.update { it + (of to env.pace.now() + settle) }
+        scenes.update { all ->
+            val next = sizes.mapValues { (size, scene) -> all[of]?.get(size)?.takeIf { it.scene == scene }?.copy(state = state) ?: Drawn(scene, now, state) }
+            all.filterKeys { !replaced(it) } + (of to next)
+        }
+        queue.wake()
+    }
+
+    // A fetched public element (weather, chess) lives beside the collector readings, which replace each other.
+    fun submitPublic(reading: Element) {
+        val element = stamped(Readings.of(reading)).values.singleOrNull() ?: return
+        publics.update { it + (element.id to element) }
+        observed.update { it + element.id }
+        queue.wake()
+    }
+
+    // Waits until the stored values of this device are back, so that an empty map before that is not read as nothing held.
+    suspend fun observedPublic(id: String): Instant? {
+        restored.first { it }
+        return publics.value[id]?.takeIf { it.liveAt(serverClock.now()) }?.observed_at?.let(::instantOf)
+    }
+
+    // What a tile program may read: null while nothing of this device may go out, so a drawing never holds what was seen
+    // in incognito.
+    internal val readings: Flow<Map<String, Element>?> = merge(latest.map { }, publics.map { }, shown.map { }).map { readingsNow() }.distinctUntilChanged()
+
+    private fun readingsNow(): Map<String, Element>? {
+        if (!latest.value.sendableUnder(shownHide())) return null
+        val now = serverClock.now()
+        return (latest.value.elements + publics.value).filterValues { it.liveAt(now) }
+    }
+
+    private fun stamped(readings: Readings): Map<String, Element> {
+        val now = serverClock.now()
+        val cfg = config.value
+        return Elements.assemble(readings, wantedNow(), cfg).mapValues { (id, element) ->
+            element.copy(observed_at = wireOf(now), valid_for = wireDuration(checkNotNull(Elements.validFor(id, cfg))))
+        }
+    }
+
+    // The element is final (stamped, valid until the media expires); the rooms are those it was uploaded for.
+    suspend fun submitMedia(element: Element, rooms: Set<RoomId>, upload: String?, update: ((WantedMedia) -> WantedMedia)?) =
+        putMedia(element.id, element, rooms, upload, update)
+
+    private suspend fun putMedia(key: String, element: Element, rooms: Set<RoomId>, upload: String? = null, update: ((WantedMedia) -> WantedMedia)? = null) {
+        require(isMedia(element.id) && element.observed_at != null && element.valid_for != null) { "media element not stamped" }
+        outbox.edit { box -> if (upload != null && box.uploads.none { it.id == upload }) box else box.withMedia(key, element, rooms, upload, update) }
+        queue.wake()
+    }
+
+    // Moves an own post to other rooms; when another own device keeps publishing it, the rooms it left get the
+    // expired copy in the same write, so a kill between the two cannot leave friends there seeing it. `logged` are the
+    // rooms whose log holds the post.
+    suspend fun moveMedia(
+        element: Element,
+        rooms: Set<RoomId>,
+        update: (WantedMedia) -> WantedMedia,
+        expired: Element?,
+        left: Set<RoomId>,
+        logged: Set<ByteString>,
+    ) {
+        outbox.edit { box ->
+            val moved = box.withMedia(element.id, element, rooms, null, update)
+            if (expired == null) return@edit moved
+            val key = withdrawnKey(element.id)
+            val before = box.media.firstOrNull { it.key == key }?.rooms?.map(::RoomId)?.toSet().orEmpty()
+            val having = box.roomsHaving(element.id, logged)
+            val gone = before + left.filter { it.bytes in having } - rooms
+            if (gone.isEmpty()) moved.copy(media = moved.media.filterNot { it.key == key }) else moved.withMedia(key, expired, gone, null, null)
+        }
+        queue.wake()
+    }
+
+    private fun Outbox.withMedia(key: String, element: Element, rooms: Set<RoomId>, upload: String?, update: ((WantedMedia) -> WantedMedia)?): Outbox {
+        val input = WantedMedia(key, element, rooms.map { it.bytes })
+        val current = media.firstOrNull { it.key == key }
+        if (update != null && current == null && media.any { it.element?.id == element.id }) throw ClientError.NotFound("media_not_found")
+        val next = (update?.invoke(current ?: input) ?: input).let { it.copy(refusals = it.refusals.filter { refusal -> refusal.room in it.rooms }) }
+        return copy(media = media.filterNot { it.key == key } + next, uploads = uploads.filterNot { it.id == upload })
+    }
+
+    fun resend(room: RoomId) {
+        sectionResends.request(room)
+        sceneResends.request(room)
+        queue.wake()
+    }
+
+    override fun put(element: Element, rooms: Set<RoomId>) {
+        require(element.id.startsWith(REFRESHED_PREFIX) && element.observed_at != null && element.valid_for != null) { "refreshed element not stamped" }
+        refreshed.update { it + (element.id to (element to rooms)) }
+        queue.wake()
+    }
+
+    override fun retarget(audience: Map<String, Set<RoomId>>) {
+        val now = serverClock.now()
+        val next = refreshed.value.mapNotNull { (id, held) ->
+            val rooms = audience[id].orEmpty()
+            if (rooms.isEmpty() || !held.first.liveAt(now)) null else id to (held.first to rooms)
+        }.toMap()
+        if (next == refreshed.value) return
+        refreshed.value = next
+        queue.wake()
+    }
+
+    suspend fun dropExpiredMedia() {
+        val now = serverClock.now()
+        outbox.edit { box ->
+            val pending = box.media_ops.map { it.media_id }.toSet()
+            box.copy(
+                media = box.media.filter { wanted ->
+                    val element = wanted.element
+                    element?.liveAt(now) == true || (element?.photo?.media_id ?: element?.clip?.media_id) in pending
+                },
+            )
+        }
+        queue.wake()
+    }
+
+    private fun launch(block: suspend () -> Unit) = env.launchOwned(jobs, block)
+
+    internal fun postedNow(): Map<String, Pair<Element, Set<RoomId>>> = recoverMedia()
+
+    private fun recoverMedia(): Map<String, Pair<Element, Set<RoomId>>> = outbox.state.value.media.mapNotNull { wanted ->
+        wanted.element?.let { wanted.key to (it to wanted.rooms.map(::RoomId).toSet()) }
+    }.toMap()
+
+    // The sections of this device the log holds, per room: the record of what was published.
+    internal fun ownSections(among: Set<RoomId> = rooms.value.rooms.keys): Map<RoomId, SectionContent> {
+        val me = identity.value as? IdentityState.Ready ?: return emptyMap()
+        return among.mapNotNull { room ->
+            val held = store.all(room.bytes).firstOrNull {
+                it.key == SECTION_KEY && it.author == me.account && it.device == me.device &&
+                    it.content.tombstone == null
+            }
+            held?.content?.section?.let { room to it }
+        }.toMap()
+    }
+
+    // What this device's scene objects of a room hold, queued writes counted as written.
+    private fun heldScenes(room: RoomId, me: IdentityState.Ready): Map<SceneSlot, HeldScene> {
+        val logged = store.all(room.bytes)
+            .filter { sceneKey(it.key) && it.author == me.account && it.device == me.device }
+            .associate { it.key to it.content }
+        val queued = writer.queued(room.bytes.toByteArray())
+            .mapNotNull { content -> objectKey(content)?.takeIf(::sceneKey)?.let { it to content } }
+            .toMap()
+        return scenesIn((logged + queued).values).mapValues { (_, held) ->
+            val key = held.full?.let { objectKey(Content(scene = it)) }
+            held.copy(logged = key != null && key in logged && key !in queued)
+        }
+    }
+
+    // The drawings of the account's other active devices in a room, one map per device.
+    private fun otherScenes(room: RoomId, me: IdentityState.Ready): List<Map<SceneSlot, SceneDrawing>> = store.all(room.bytes)
+        .filter { sceneKey(it.key) && it.author == me.account && it.device != me.device && me.chains.lists(me.account, it.device) }
+        .groupBy({ it.device }, { it.content })
+        .values.map { contents ->
+            scenesIn(contents).mapNotNull { (slot, held) -> held.drawing?.let { slot to it } }.toMap()
+        }
+
+    private fun scenesIn(contents: Collection<Content>): Map<SceneSlot, HeldScene> {
+        val objects = contents.filter { it.tombstone == null }
+        val full = objects.mapNotNull { it.scene }.associateBy { SceneSlot(it.tile, it.size) }
+        val patches = objects.mapNotNull { it.scene_patch }.associateBy { SceneSlot(it.tile, TileSize(it.cols, it.rows)) }
+        return (full.keys + patches.keys).associateWith { HeldScene(full[it], patches[it]) }
+    }
+
+    // A room that holds a state of a tile has a scene of its own for it, which no other room gets.
+    private fun recoverScenes(among: Set<RoomId>): Map<SceneOf, Map<TileSize, Drawn>> {
+        val me = identity.value as? IdentityState.Ready ?: return emptyMap()
+        val perRoom = among.flatMapTo(HashSet()) { room ->
+            store.all(room.bytes).filter { it.author == me.account && it.content.tile_snapshot != null }.map { it.key }
+        }
+        return among.flatMap { room -> heldScenes(room, me).values.mapNotNull { held -> held.drawing?.let { room to it } } }
+            .sortedBy { (_, drawing) -> instantOf(checkNotNull(drawing.observed_at)) }
+            .groupBy({ (room, drawing) -> SceneOf(drawing.tile, room.takeIf { tileStateKey(drawing.tile) in perRoom }) }, { it.second })
+            .mapValues { (_, drawings) ->
+                drawings.associate { it.size to Drawn(checkNotNull(it.scene), instantOf(checkNotNull(it.observed_at)), it.state) }
+            }
+    }
+
+    // The sizes of the tiles of this device each room may see: on its card for the room, with a program, under the
+    // section's rules.
+    private fun sceneAudience(view: AccountView): Map<RoomId, Map<String, Set<TileSize>>> {
+        val ready = view.ready ?: return emptyMap()
+        if (view.incognito) return emptyMap()
+        val programs = ready.content.tiles.keys
+        return (memberRooms(view.rooms, ready) - view.hidden).associateWith { room ->
+            Elements.sceneSizes(cardFor(ready.content, room), ready.device)
+                .filterKeys { it.startsWith(TILE_PREFIX) && it.removePrefix(TILE_PREFIX) in programs }
+                .mapKeys { it.key.removePrefix(TILE_PREFIX) }
+        }
+    }
+
+    private fun scenePlan(view: AccountView, rooms: Set<RoomId>, forced: Set<RoomId>): List<SceneWrite> {
+        val ready = view.ready ?: return emptyList()
+        val now = env.pace.now()
+        var heldUntil: Duration? = null
+        val drawn = scenes.value.entries
+        val writes = planScenes(
+            drawn.filter { it.key.room == null }.associate { it.key.tile to it.value },
+            sceneAudience(view),
+            roomDrawn = drawn.filter { it.key.room != null }.groupBy { checkNotNull(it.key.room) }
+                .mapValues { (_, own) -> own.associate { it.key.tile to it.value } },
+            held = rooms.associateWith { heldScenes(it, ready) },
+            others = rooms.associateWith { otherScenes(it, ready) },
+            forced = forced,
+            allowed = { room, slot ->
+                val settled = settledAt.value[SceneOf(slot.tile, room)] ?: settledAt.value[SceneOf(slot.tile, null)]
+                val at = maxOf(settled ?: Duration.ZERO, sceneBudget.readyAt(room, slot))
+                if (at > now) heldUntil = minOf(at, heldUntil ?: at)
+                at <= now
+            },
+        )
+        sceneHeldUntil.value = heldUntil
+        return writes
+    }
+
+    private suspend fun releaseHeldScenes() = sceneHeldUntil.filterNotNull().collectLatest { at ->
+        env.pace.pause(at - env.pace.now())
+        sceneHeldUntil.value = null
+        queue.wake()
+    }
+
+    private fun sceneElements(view: AccountView, audience: Map<String, Set<RoomId>>): List<Entry> {
+        val programs = view.ready?.content?.tiles?.keys.orEmpty()
+        return scenes.value.filterKeys { it.tile in programs }.mapNotNull { (of, sizes) ->
+            val drawings = sizes.map { (size, drawn) -> drawn.drawing(SceneSlot(of.tile, size)) }
+            val element = sceneElement(of.tile, drawings) ?: return@mapNotNull null
+            val reached = audience[element.id].orEmpty() - view.hidden
+            Entry(element, of.room?.let { room -> reached.filterTo(HashSet()) { it == room } } ?: reached, observed = false)
+        }
+    }
+
+    private fun recoverRefreshed(sections: Map<RoomId, SectionContent>) = buildMap<String, Pair<Element, Set<RoomId>>> {
+        val now = serverClock.now()
+        for ((room, section) in sections) {
+            for (element in section.elements.filter { it.id.startsWith(REFRESHED_PREFIX) && it.liveAt(now) }) {
+                put(element.id, element to (get(element.id)?.second.orEmpty() + room))
+            }
+        }
+    }
+
+    private fun recoverPublics(sections: Map<RoomId, SectionContent>): Map<String, Element> {
+        val now = serverClock.now()
+        return sections.values.flatMap { it.elements }
+            .filter { isPublic(it.id) && it.liveAt(now) }
+            .groupBy { it.id }
+            .mapValues { (_, copies) -> copies.maxBy { checkNotNull(it.expiry) } }
+    }
+
+    private suspend fun watchTriggers() {
+        val content = identity.map { id -> (id as? IdentityState.Ready)?.let { it.content to it.chains[it.account]?.activeDevices()?.map { d -> d.sign_key } } }
+            .distinctUntilChanged()
+        merge(content.map { }, rooms.map { }, roomsLoaded.map { }, config.map { }, privacy.map { }).collect {
+            val complete = identity.value !is IdentityState.Ready || roomsLoaded.value
+            restoreNewRooms()
+            restored.value = complete
+            queue.wake()
+        }
+    }
+
+    private fun restoreNewRooms() {
+        if (identity.value !is IdentityState.Ready) return
+        val fresh = rooms.value.rooms.keys - restoredRooms
+        if (fresh.isEmpty()) return
+        val sections = ownSections(fresh)
+        restoredRooms += fresh
+        scenes.update { recoverScenes(fresh) + it }
+        publics.update { recoverPublics(sections) + it }
+        refreshed.update { recoverRefreshed(sections) + it }
+    }
+
+    private fun memberRooms(ready: IdentityState.Ready): Set<RoomId> = memberRooms(rooms.value, ready)
+
+    private fun audience(view: AccountView, id: IdentityState?): Map<String, Set<RoomId>> {
+        val ready = id as? IdentityState.Ready ?: return emptyMap()
+        return Elements.audience(ready.content, memberRooms(view.rooms, ready), ready.device, view.config)
+    }
+
+    private fun wantedNow(): Set<String> = wantedIn(identity.value) + wantedIn(shown.value) + tileReads.value
+
+    // The ids anyone reads. With no room the own card still reads its main card, under a room id that matches nothing.
+    private fun wantedIn(id: IdentityState): Set<String> {
+        if (id is IdentityState.Gone) return emptySet()
+        val ready = id as? IdentityState.Ready
+        val rooms = ready?.let(::memberRooms).orEmpty()
+        val content = if (rooms.isEmpty() && ready?.content?.main_card?.layout == null && starterCard.value != null) {
+            AccountContent(main_card = starterCard.value)
+        } else {
+            ready?.content ?: AccountContent()
+        }
+        return Elements.audience(content, rooms.ifEmpty { setOf(RoomId(ByteString.EMPTY)) }, ready?.device ?: DeviceId(ByteString.EMPTY), config.value).keys
+    }
+
+    private fun roomlessNow(): Map<ElementId, Element> {
+        val id = shown.value
+        val ready = id as? IdentityState.Ready
+        val inRoom = ready?.let(::memberRooms).orEmpty().isNotEmpty()
+        if (id is IdentityState.Gone || privacy.at(id).incognito || (inRoom && ownCardBack.value)) return emptyMap()
+        val wanted = wantedIn(id)
+        val values = (pushedEntries(emptyMap()) + sceneElements(viewNow(), emptyMap())).map { it.element }
+        return ((latest.value.elements + publics.value).values + values).filter { it.id in wanted }.associateBy { ElementId(it.id) }
+    }
+
+    private fun ownCardNow(): Map<RoomId, Map<ElementId, Element>> {
+        val view = viewNow()
+        return ownNow(view, audience(view, view.shown), local = true)
+    }
+
+    private fun ownNow(
+        view: AccountView,
+        audience: Map<String, Set<RoomId>> = audience(view, view.ready),
+        local: Boolean = false,
+    ): Map<RoomId, Map<ElementId, Element>> = buildMap<RoomId, MutableMap<ElementId, Element>> {
+        for (entry in currentEntries(view, audience, local)) {
+            val element = entry.element
+            val expiry = element.photo?.expires_at ?: element.clip?.expires_at
+            val live = if (expiry != null && expiry <= checkNotNull(element.observed_at)) element.copy(valid_for = wireDuration(Duration.ZERO)) else element
+            for (room in entry.audience) getOrPut(room) { mutableMapOf() }[ElementId(element.id)] = live
+        }
+    }
+
+    // Readings collected before this run read the account data followed cached hide rules: they reach the own card only.
+    private fun currentEntries(view: AccountView, audience: Map<String, Set<RoomId>> = audience(view, view.ready), local: Boolean = false): List<Entry> {
+        val ready = view.ready
+        val hidden = view.hidden
+        val members = ready?.let { memberRooms(view.rooms, it) }
+        val sensors = if (view.incognito) {
+            emptyList()
+        } else {
+            val mine = members.orEmpty() - hidden
+            val collected = latest.value.takeIf { local || it.sendableUnder(view.shownHide) }?.elements.orEmpty()
+            val read = (collected + publics.value).values.map { Entry(it, audience[it.id].orEmpty() - hidden, it.id in observed.value) }
+            read + pushedEntries(audience, hidden) +
+                refreshed.value.values.map { (element, rooms) -> Entry(element, rooms.filter { it in mine }.toSet(), observed = false) }
+        }
+        val media = recoverMedia().values.map { (element, rooms) ->
+            Entry(element, rooms.filter { members == null || it in members }.toSet(), observed = false)
+        }
+        val drawn = if (local && !view.incognito) sceneElements(view, audience) else emptyList()
+        return sensors + media + drawn
+    }
+
+    private fun pushedEntries(audience: Map<String, Set<RoomId>>, hidden: Set<RoomId> = emptySet()): List<Entry> {
+        val now = serverClock.now()
+        return pushed.released.value.shown.filterValues { it.expiresAfter(now) }.map { (name, stored) ->
+            val id = PUSHED_PREFIX + name
+            pushedEntry(now, id, stored, audience[id].orEmpty() - hidden)
+        }
+    }
+
+    private suspend fun collectLoop(collector: Collector) {
+        var wasIncognito = false
+        val hide = shown.map { (it as? IdentityState.Ready)?.content?.hide }.distinctUntilChanged()
+        val accountData = combine(synced, hide) { _, _ -> }
+        combine(config, present, wanted, accountData, privacy) { cfg, here, _, _, _ -> cfg to here }.collectLatest { (cfg, here) ->
+            while (true) {
+                // Identity.refresh writes the account data before synced, so synced must be read before identity.
+                val syncedBefore = synced.value
+                val view = viewNow()
+                val hiding = view.incognito
+                if (hiding && !wasIncognito) {
+                    collector.incognitoStarted(env.clock.now())
+                    latest.update { it.localOnly() }
+                    queue.wake()
+                }
+                wasIncognito = hiding
+                if ((identity.value == IdentityState.NoAccount || view.ready != null) && !hiding) {
+                    val shareable = shareableUnder(view, syncedBefore)
+                    val request = CollectRequest(cfg, view.shownHide, here, wantedNow().let { if (here) it else it - NEEDS_SCREEN })
+                    catchNonCancel({ e -> collectFailed(e).also { releaseStale(request.hide) } }) {
+                        val readings = collector.collect(request)
+                        seams.reached(PublishSeam.Collected)
+                        submit(readings, shareable, request.hide, here)
+                    }
+                }
+                withTimeoutOrNull(collectInterval(cfg, here)) { merge(collector.changes, flow { awaitCancellation() }).first() }
+            }
+        }
+    }
+
+    private fun collectFailed(e: Exception) {
+        if (e.isIoOutcome()) env.log.warn("collect_failed", cause = e) else env.log.error("collect_failed", cause = e)
+    }
+
+    private fun releaseStale(failedUnder: HideSettings?) {
+        if (failedUnder != shownHide() || !latest.value.staleUnder(shownHide())) return
+        latest.update { if (it.staleUnder(shownHide())) it.localOnly() else it }
+        queue.wake()
+    }
+
+    private suspend fun nextPass(): List<PlannedPass> {
+        synced.first { it }
+        val gap = earliest - env.clock.now()
+        if (gap > Duration.ZERO) delay(gap)
+        val view = viewNow()
+        val epoch = epochOf(view) ?: return emptyList()
+        retryWhenPrivacyMoves(view)
+        val owed = sectionResends.snapshot()
+        val redraw = sceneResends.snapshot()
+        val waiting = waitingRooms()
+        val planned = plan(serverClock.now(), currentEntries(view), ownSections(), owed.keys - waiting).filterKeys { it in epoch.rooms }
+        val changed = planned.filter { (room, content) -> !held(SceneWrite(room, Content(section = content))) }
+        val sections = changed.filterValues { SectionContent.ADAPTER.encodedSize(it) <= MAX_SECTION_BYTES }
+        val tooLarge = changed.keys - sections.keys
+        leaveOut(tooLarge)
+        val scenes = scenePlan(view, epoch.rooms, redraw.keys - waiting).filterNot(::held)
+        val pass = PlannedPass(epoch, sections, scenes, owed - tooLarge - waiting, redraw - waiting)
+        if (sections.isEmpty() && pass.scenes.isEmpty()) {
+            settle(pass)
+            return emptyList()
+        }
+        seams.reached(PublishSeam.Planned)
+        if (epochOf(viewNow()) != epoch) {
+            queue.wake()
+            return emptyList()
+        }
+        return listOf(pass)
+    }
+
+    private fun refusalKey(write: SceneWrite): Pair<RoomId, String> = write.room to objectKey(write.content).orEmpty()
+
+    private fun held(write: SceneWrite): Boolean =
+        refused.holds(refusalKey(write), write.content.unstamped()) && !(refusalKey(write) in refused.waiting() && bringsNewPost(write))
+
+    // A post the server has not refused yet gets an answer of its own: a wait it is not marked with would look like a sent post.
+    private fun bringsNewPost(write: SceneWrite): Boolean = write.content.section?.let { outbox.state.value.hasPostNotRefused(write.room.bytes, it) } ?: false
+
+    // What goes under a new hide or incognito setting withdraws values, so it does not wait out an earlier refusal.
+    private fun retryWhenPrivacyMoves(view: AccountView) {
+        val privacyNow = Triple(view.shownHide, view.incognito, view.hidden)
+        if (privacyNow != refusedUnder) refused.forgetAll()
+        refusedUnder = privacyNow
+    }
+
+    private fun waitingRooms(): Set<RoomId> = refused.waiting().mapTo(mutableSetOf()) { it.first }
+
+    // A resend a room still owes stays owed while the room waits out a refusal, or when its section was dropped unsent.
+    private fun settle(pass: PlannedPass, refusedNow: Set<RoomId> = emptySet(), dropped: Set<RoomId> = emptySet()) {
+        val waiting = waitingRooms() + refusedNow
+        sectionResends.settle(pass.sectionsServed - waiting - dropped)
+        sceneResends.settle(pass.scenesServed - waiting)
+        observed.value = emptySet()
+    }
+
+    private fun leaveOut(tooLarge: Set<RoomId>) {
+        (tooLarge - leftOut.value).forEach { env.log.error("publish_section_too_large", "room_id" to it.bytes.hex()) }
+        leftOut.value = tooLarge
+    }
+
+    private suspend fun sendPass(pass: PlannedPass) {
+        earliest = env.clock.now() + env.publishGap
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) {
+            var failure: Exception? = null
+            // A wait may end while the pass is still sending, so the rooms refused in it are remembered here.
+            val refusedNow = mutableSetOf<RoomId>()
+            val dropped = mutableSetOf<RoomId>()
+            try {
+                val writes = pass.sections.map { (room, content) -> SceneWrite(room, Content(section = content)) } + pass.scenes
+                for (write in writes) {
+                    try {
+                        if (!writer.writeOrThrow(write.room.bytes.toByteArray(), write.content)) {
+                            dropped += write.room
+                            continue
+                        }
+                        refused.accepted(refusalKey(write))
+                        write.charged?.let { sceneBudget.spend(write.room, it, env.pace.now()) }
+                    } catch (e: ClientError) {
+                        if (refused.refuse(refusalKey(write), write.content.unstamped(), e)) {
+                            if (write.room in waitingRooms()) refusedNow += write.room
+                            env.log.warn("publish_refused", "room_id" to write.room.bytes.hex(), cause = e)
+                        } else {
+                            failure = failure ?: e
+                        }
+                    }
+                }
+            } finally {
+                catchUp(pass.sections.keys.map { it.bytes })
+            }
+            failure?.let { throw it }
+            settle(pass, refusedNow, dropped)
+        }
+        seams.reached(PublishSeam.Sent)
+    }
+
+    private fun failed(pass: PlannedPass, e: Exception): SendOutcome {
+        if (e !is ClientError) throw e
+        return onFailure(e)
+    }
+
+    private fun epochOf(view: AccountView): PublishEpoch? {
+        val ready = view.ready ?: return null
+        if (latest.value.staleUnder(view.shownHide)) return null
+        return PublishEpoch(ready, view.shownHide, view.incognito, view.hidden, memberRooms(view.rooms, ready))
+    }
+
+    private fun onFailure(e: ClientError): SendOutcome {
+        val limit = e as? ClientError.Limit
+        val wait = limit?.retryAfter ?: DEFAULT_PUBLISH_GAP.takeIf { limit?.limitKind()?.passes == LimitPasses.AfterWait }
+        if (limit != null && wait != null) {
+            env.log.info("publish_limited", "reason" to limit.reason, "retry_in" to wait)
+            return SendOutcome.Retry(wait, reconnectCuts = false)
+        }
+        return otherFailure(e)
+    }
+
+    private fun otherFailure(e: ClientError): SendOutcome = when {
+        e is ClientError.Offline -> {
+            env.log.info("publish_offline")
+            SendOutcome.Retry()
+        }
+        e is ClientError.Gone || e is ClientError.UpgradeRequired -> {
+            env.log.info("publish_halted", cause = e)
+            SendOutcome.Retry(QUOTA_PAUSE, reconnectCuts = false)
+        }
+        else -> {
+            if (e is ClientError.Failed && e.reason in IN_DOUBT_REASONS) {
+                env.log.warn("publish_failed", cause = e)
+            } else {
+                env.log.error("publish_failed", cause = e)
+            }
+            SendOutcome.Retry(reconnectCuts = false)
+        }
+    }
+}
+private fun collectInterval(config: Config, present: Boolean): Duration {
+    val tick = config.collect_interval_s.takeIf { it > 0 }?.seconds ?: DEFAULT_COLLECT
+    return if (present) tick else maxOf(tick, ABSENT_COLLECT)
+}
+
+private class Collected(val elements: Map<String, Element>, val shareable: Boolean, val hide: HideSettings?) {
+    fun staleUnder(current: HideSettings?) = shareable && hide != current
+
+    fun sendableUnder(current: HideSettings?) = shareable && hide == current
+
+    fun localOnly() = Collected(elements, shareable = false, hide)
+
+    companion object {
+        val None = Collected(emptyMap(), shareable = false, hide = null)
+    }
+}
+
+internal fun withdrawnKey(id: String) = "$id#withdrawn"
+
+// A tile as drawn: once for all rooms, or for one room.
+private data class SceneOf(val tile: String, val room: RoomId?)
+
+// The account inputs one pass plans with, read together so a pass never mixes two account revisions.
+private class AccountView(val ready: IdentityState.Ready?, val shown: IdentityState, val privacy: Privacy, val rooms: RoomsState, val config: Config) {
+    val incognito: Boolean get() = privacy.incognito
+    val hidden: Set<RoomId> get() = privacy.hiddenRooms
+    val shownHide: HideSettings? get() = (shown as? IdentityState.Ready)?.content?.hide
+}
+
+internal fun memberRooms(rooms: RoomsState, ready: IdentityState.Ready): Set<RoomId> =
+    rooms.rooms.filter { (_, entry) -> entry.policy?.members?.any { it.account == ready.account.bytes } == true }.keys

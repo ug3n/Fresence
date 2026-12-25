@@ -1,0 +1,56 @@
+# A third member leaves while B is started with no way to the server: B drops the card on the return and keeps it
+# dropped after a kill and start, also with no network.
+include pair-desktops
+fresh C
+see C "Invite a friend" 90
+sleep 6
+tap C 110 79
+sleep 2
+type C Carl
+key C Return
+see C "Carl" 60
+open C $link
+see C "invited you" 60
+click C "Join"
+gone C "invited you" 60
+see B "Carl" 90
+see A "Carl" 90
+shot B three
+net B off
+kill B
+start B
+see B "Carl" 60
+# Not leave-room: the first room in C's list is its own solo one.
+tap C 1251 23
+sleep 1
+click C "Rooms"
+sleep 2
+click C "Alice"
+sleep 1
+click C "You"
+click C "Leave room"
+see C "Leave Friends"
+shot C leave-dialog
+click C "Leave" 2
+gone C "Leave Friends"
+gone A "Carl" 90
+shot A left
+sleep 5
+see B "Carl"
+net B on
+gone B "Carl" 90
+see B "Alice"
+shot B back
+kill B
+start B
+see B "Alice" 60
+sleep 8
+gone B "Carl" 1
+shot B restarted
+net B off
+kill B
+start B
+see B "Alice" 60
+sleep 8
+gone B "Carl" 1
+shot B restarted-offline

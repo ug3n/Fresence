@@ -1,0 +1,45 @@
+# A, renamed Alina while cut, returns: A, C and the friend B show the name and the tile C added, then again after
+# every one of the three starts again.
+net A on
+see B "Alina" 90
+see C "Alina" 90
+see A "Alina"
+sleep 45
+see A "Alina"
+see B "Alina"
+see C "Alina"
+gone A "Vera" 1
+gone B "Vera" 1
+gone C "Vera" 1
+see C "Weather"
+see B "Weather"
+see C "Computer is on"
+see B "Computer is on"
+shot A back
+shot B back
+shot C back
+kill A
+start A
+kill C
+start C
+see A "Alina" 60
+see C "Alina" 60
+kill B
+start B
+see B "Alina" 60
+sleep 20
+gone A "Vera" 1
+gone B "Vera" 1
+gone C "Vera" 1
+tap A 220 238
+tap C 220 238
+tap B 638 238
+see A "Weather"
+see C "Weather"
+see B "Weather"
+see A "Computer is on"
+see B "Computer is on"
+see C "Computer is on"
+shot A restarted
+shot B restarted
+shot C restarted

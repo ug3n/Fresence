@@ -1,0 +1,168 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - unused
+    - ineffassign
+    - revive
+    - gosec
+    - errorlint
+    - bodyclose
+    - contextcheck
+    - noctx
+    - sloglint
+    - forbidigo
+    - depguard
+    - exhaustive
+    - nilerr
+    - forcetypeassert
+    - errchkjson
+    - musttag
+    - protogetter
+    - modernize
+    - intrange
+    - perfsprint
+    - unparam
+    - containedctx
+    - recvcheck
+    - wrapcheck
+    - err113
+    - cyclop
+    - gocognit
+    - thelper
+    - paralleltest
+  settings:
+    sloglint:
+      no-mixed-args: true
+      key-naming-case: snake
+      context: scope
+      static-msg: true
+      forbidden-keys: [time, level, msg, source]
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^log\.(Print|Fatal|Panic)(f|ln)?$
+        - pattern: ^fmt\.Print(f|ln)?$
+    cyclop:
+      max-complexity: 15
+    wrapcheck:
+      extra-ignore-sigs:
+        - connect.NewError(
+        - connect.Errorf(
+      ignore-package-globs:
+        # connect errors carry the wire code; handlers pass them through as is.
+        - connectrpc.com/connect/v2*
+    depguard:
+      rules:
+        server:
+          files:
+            - "**/server/**"
+          deny:
+            - pkg: connectrpc.com/connect$
+              desc: use connectrpc.com/connect/v2
+        application:
+          files:
+            - "**/server/internal/*/internal/application/**"
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: transactions go through platform.TxManager, queries through repository ports
+            - pkg: github.com/pressly/goose
+              desc: migrations are applied by platform
+        domain:
+          files:
+            - "**/server/internal/*/internal/domain/**"
+            - "!$test"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/ug3n/Fresence/protocol/go
+          deny:
+            - pkg: context
+              desc: domain is pure; IO and cancellation belong to the application layer
+            - pkg: database/sql
+              desc: storage belongs to the infrastructure layer
+            - pkg: net/http
+              desc: transport belongs to the presentation layer
+            - pkg: github.com/ug3n/Fresence/protocol/go/gen
+              desc: proto mapping belongs to the presentation layer
+    revive:
+      rules:
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: range
+        - name: receiver-naming
+        - name: redefines-builtin-id
+        - name: superfluous-else
+        - name: time-naming
+        - name: unexported-return
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: var-declaration
+        - name: var-naming
+    gosec:
+      excludes:
+        - G104
+  exclusions:
+    presets:
+      - common-false-positives
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+          - contextcheck
+          - bodyclose
+      - path: _test\.go
+        linters:
+          - wrapcheck
+          - err113
+      - path: _test\.go
+        text: "unused-parameter"
+        linters:
+          - revive
+      # Commands, generators and dev tools print their own output.
+      - path: (^|/)cmd/|^(dev|tools)/|^protocol/go/internal/kotlingen/|_test\.go$
+        linters:
+          - forbidigo
+      # kotlingen and the feedback sync are not held to the strict set; cli is the small command and Windows helper.
+      - path: ^(cli/|protocol/go/internal/kotlingen/|server/internal/feedback/)
+        linters:
+          - forcetypeassert
+          - errchkjson
+          - musttag
+          - protogetter
+          - modernize
+          - intrange
+          - perfsprint
+          - unparam
+          - containedctx
+          - recvcheck
+          - wrapcheck
+          - err113
+          - cyclop
+          - gocognit
+          - thelper
+          - paralleltest
+    paths:
+      - protocol/go/types.go
+      - ^unsynced/
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  exclusions:
+    paths:
+      - protocol/go/types.go
+      - ^unsynced/

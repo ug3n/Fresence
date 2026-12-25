@@ -1,0 +1,246 @@
+package app.fresence.desktop.tileagent
+
+import app.fresence.client.runtime.Logger
+import app.fresence.client.tiles.TileBench
+import app.fresence.client.tiles.TileDrawing
+import app.fresence.client.tiles.TileFinding
+import app.fresence.client.tiles.TileGuide
+import app.fresence.client.tiles.TilePlace
+import app.fresence.client.tiles.TilePut
+import app.fresence.client.tiles.TileResult
+import app.fresence.client.tiles.TileSummary
+import app.fresence.client.tiles.TileWishHeld
+import app.fresence.client.tiles.describe
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+private val WISH_WAIT = 10.minutes
+private val SHORTEST_WAIT = 5.seconds
+
+internal const val WISHES_TOOL = "tile_wishes"
+private const val CALL_AGAIN = "and tell the user they can call you again when they have asked for something in the app."
+
+internal class ToolResult(val text: String, val failed: Boolean = false, val image: ByteArray? = null)
+
+internal val toolList: JsonArray = buildJsonArray {
+    tool(
+        "tile_guide",
+        "Read this first. A tile is a small live picture on the user's card that friends see, drawn by a JavaScript program you write. " +
+            "Returns how to write one and the names of the examples; with `example` returns that example's code.",
+    ) {
+        field("example", "string", "Name of an example")
+    }
+    tool(
+        "tile_put",
+        "Add a version of a tile: the program is checked in every size and stored, the user then decides whether to show it. " +
+            "Returns the problems found and a PNG of the tile as it is drawn.",
+        required = listOf("id", "code"),
+    ) {
+        field("id", "string", "The tile id a wish gave, or a short new one of a-z, 0-9, _ and -")
+        field("code", "string", "The whole tile.js, the view")
+        field(
+            "source",
+            "string",
+            "The whole source.js, when the tile has a source. A new version of a tile that has one sends it again, or \"\" to drop it",
+        )
+        field("name", "string", "Name the user sees, if not the one in the program")
+        field("note", "string", "What the user will see changed, one short plain line in their language, no code, sizes or field names")
+        field("printed", "string", "Sample output of the program's source, to check how it is read")
+    }
+    tool("tile_list", "The user's tiles and their versions. With `id` also returns tile.js, source.js and a PNG of it as it is drawn.") {
+        field("id", "string", "Tile id")
+        field("version", "integer", "Version whose code to return; without it the one on the card")
+    }
+    tool(
+        WISHES_TOOL,
+        "What the user asked for in the app: new tiles and changes to existing ones. With `wait` true it waits up to 10 minutes for a wish.",
+    ) {
+        field("wait", "boolean", "Wait for a wish when there is none")
+    }
+}
+
+private fun kotlinx.serialization.json.JsonArrayBuilder.tool(
+    name: String,
+    description: String,
+    required: List<String> = emptyList(),
+    fields: JsonObjectBuilder.() -> Unit,
+) = addJsonObject {
+    put("name", name)
+    put("description", description)
+    putJsonObject("inputSchema") {
+        put("type", "object")
+        putJsonObject("properties", fields)
+        if (required.isNotEmpty()) putJsonArray("required") { required.forEach(::add) }
+    }
+}
+
+private fun JsonObjectBuilder.field(name: String, type: String, description: String) {
+    putJsonObject(name) {
+        put("type", type)
+        put("description", description)
+    }
+}
+
+private fun JsonObject.string(name: String): String? = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+internal fun JsonObject.waits(): Boolean = (get("wait") as? JsonPrimitive)?.booleanOrNull == true
+
+/** `longest` is what the agent's program lets a call last, by the address it was given. */
+internal fun wishWait(arguments: JsonObject, longest: Duration?): Duration = when {
+    !arguments.waits() -> Duration.ZERO
+    longest != null -> longest.coerceIn(SHORTEST_WAIT, WISH_WAIT)
+    else -> WISH_WAIT
+}
+
+internal class TileAgentTools(private val bench: TileBench, private val log: Logger, private val painter: TilePainter) {
+    /** Every tool but [WISHES_TOOL], whose answer has to be taken back when it is not delivered; null for an unknown name. */
+    suspend fun call(name: String, arguments: JsonObject, session: String?): ToolResult? = when (name) {
+        "tile_guide" -> guide(arguments.string("example"))
+        "tile_list" -> list(arguments.string("id"), (arguments["version"] as? JsonPrimitive)?.intOrNull)
+        "tile_put" -> put(arguments, session)
+        else -> null
+    }
+
+    fun wishes(taken: List<TileWishHeld>, waited: Duration): ToolResult {
+        if (taken.isEmpty()) return ToolResult(noWishes(waited))
+        val known = bench.list().associateBy { it.tile }
+        val lines = taken.joinToString("\n") { wish ->
+            val tile = known[wish.tile]
+            val kind = if (tile == null) "a new tile, put it under id ${wish.tile}" else "a change to tile ${wish.tile} (${tile.name})"
+            "- $kind: ${wish.text}" + if (wish.problem.isEmpty()) "" else "\n  Your last program for it was not stored: ${wish.problem}"
+        }
+        return ToolResult(
+            "${taken.size} waiting:\n$lines\n" +
+                "Next: tile_guide if you have not read it, tile_list with the id for the code of a change, then tile_put.",
+        )
+    }
+
+    private fun noWishes(waited: Duration): String = when {
+        waited == Duration.ZERO -> "No wishes are waiting.\nNext: call $WISHES_TOOL with wait true, or stop."
+
+        waited < WISH_WAIT ->
+            "No wish came yet.\nNext: call $WISHES_TOOL with wait true again. After ${(WISH_WAIT / waited).toInt()} empty answers in a row stop, $CALL_AGAIN"
+
+        else -> "No wish came in 10 minutes.\nNext: stop, $CALL_AGAIN"
+    }
+
+    private fun guide(example: String?): ToolResult {
+        if (example == null) {
+            val names = TileGuide.examples.joinToString(", ")
+            return ToolResult("${TileGuide.text()}\n\nExamples, each by tile_guide with `example`: $names")
+        }
+        return TileGuide.example(example)?.let { ToolResult(texts(it, TileGuide.exampleSource(example))) }
+            ?: ToolResult("No example `$example`. There are: ${TileGuide.examples.joinToString(", ")}", failed = true)
+    }
+
+    private suspend fun list(id: String?, version: Int?): ToolResult {
+        val tiles = bench.list()
+        if (id == null) {
+            if (tiles.isEmpty()) return ToolResult("There are no tiles yet.\nNext: call $WISHES_TOOL.")
+            return ToolResult(tiles.joinToString("\n") { it.line() })
+        }
+        val tile = tiles.firstOrNull { it.tile == id } ?: return ToolResult("No tile `$id`.\nNext: call tile_list without an id.", failed = true)
+        val program = bench.program(id, version) ?: return ToolResult("Tile $id has no version $version.\n${tile.line()}", failed = true)
+        val which = version?.let { "Version $it" } ?: "Current code"
+        val answer = ToolResult("${tile.line()}\n\n$which:\n${texts(program.code, program.source)}")
+        return pictured(answer, bench.drawings(id, version))
+    }
+
+    private fun texts(code: String, source: String) = if (source.isEmpty()) code else "tile.js:\n$code\n\nsource.js:\n$source"
+
+    private fun TileSummary.line(): String {
+        val held = versions.joinToString("; ") { "${it.number}" + if (it.note.isEmpty()) "" else " (${it.note})" }
+        return "$tile: $name, ${if (placed) "on the card" else "not on the card"}, versions: ${held.ifEmpty { "none" }}"
+    }
+
+    private suspend fun put(arguments: JsonObject, session: String?): ToolResult {
+        val id = arguments.string("id")
+        val code = arguments.string("code")
+        if (id == null || code == null) return ToolResult("tile_put needs the strings `id` and `code`.", failed = true)
+        val name = arguments.string("name")
+        val note = arguments.string("note").orEmpty()
+        val printed = arguments.string("printed")
+        val put = bench.put(id, code, name, note, printed, tilePalettes, session, source = arguments.string("source"))
+        return when (put) {
+            is TilePut.Added -> pictured(added(put), put.drawings)
+            is TilePut.Refused -> pictured(
+                ToolResult(
+                    "Not stored: ${put.reason}.${problems(
+                        put.findings,
+                    )}\nNext: fix that and call tile_put again. The user does not see this problem, only that you are still at work.",
+                    failed = true,
+                ),
+                put.drawings,
+            )
+        }
+    }
+
+    private suspend fun pictured(answer: ToolResult, drawings: List<TileDrawing>): ToolResult {
+        if (drawings.isEmpty()) return answer
+        val picture = try {
+            painter.paint(drawings)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("tile_picture_failed", cause = e)
+            return answer
+        }
+        val leftOut = if (picture.leftOut.isEmpty()) "" else "\nNot in the picture: ${picture.leftOut.joinToString(", ")}."
+        return ToolResult(answer.text + leftOut, answer.failed, picture.png)
+    }
+
+    private fun added(put: TilePut.Added): ToolResult {
+        val read = when (val result = put.read) {
+            null -> ""
+            is TileResult.Ok -> "\nThe printed output reads as ${result.value}"
+            is TileResult.Failed -> "\nThe printed output cannot be read: ${result.problem.describe()}"
+        }
+        val approval = put.approval?.let {
+            "\nThis shell line runs only after the user approves it in the app: $it"
+        }.orEmpty()
+        val next = if (put.findings.none { it.fault }) {
+            "if you can make it better, call tile_put again, the user keeps one version for one wish. When you are done, call $WISHES_TOOL with wait true."
+        } else {
+            "fix the problems and call tile_put again, at most three times, then call $WISHES_TOOL."
+        }
+        return ToolResult("Added version ${put.version} of tile ${put.tile}.${problems(put.findings)}$read$approval\nNext: $next")
+    }
+
+    private fun problems(findings: List<TileFinding>): String {
+        val (faults, notes) = findings.partition { it.fault }
+        val weighed = if (notes.isEmpty()) "" else "\nNotes on the composition, weigh each:${lines(notes)}"
+        return lines(faults) + weighed
+    }
+
+    private fun lines(findings: List<TileFinding>): String = findings.joinToString("") { finding ->
+        val seen = finding.seen.groupBy { it.state }.entries.joinToString("; ") { (state, places) ->
+            "${state.named()}: ${places.sizes()}"
+        }
+        "\n- ${finding.problem.describe()}" + if (seen.isEmpty()) "" else " [$seen]"
+    }
+
+    private fun List<TilePlace>.sizes(): String = groupBy { it.size }.entries.joinToString(", ") { (size, places) ->
+        val only = places.singleOrNull()?.let { if (it.living) " living" else " still" }.orEmpty()
+        "${size.cols}x${size.rows}$only"
+    }
+}
+
+internal fun String?.named(): String = when {
+    this == null -> "sample"
+    startsWith("after ") -> this
+    else -> "state $this"
+}

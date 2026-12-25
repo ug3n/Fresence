@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:rayon-core",
+  "artifactVersion": "1.13.0",
+  "name": "rayon-core",
+  "description": "Core APIs for Rayon. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/rayon-rs/rayon",
+  "developers": [
+    {
+      "name": "rayon-core authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/rayon-rs/rayon"
+  }
+}

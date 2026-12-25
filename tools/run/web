@@ -1,0 +1,946 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["playwright", "brotli", "pillow", "cryptography"]
+# ///
+"""Web demo (/try): build it into unsynced/site/try, serve unsynced/site, click through it in headless Chromium.
+
+build --precompress also writes .br and .gz next to every wasm, js and ttf for Caddy's `file_server { precompressed }`,
+which takes half a minute and only deploy needs.
+shot opens the site root, then the demo, and plays steps one by one (x,y taps a css-pixel point, wN wheels N px down, pMS pauses, as in rec;
+back is the browser back gesture, tTEXT types TEXT, kKEY presses a key such as kEnter;
+fPATH hands PATH to the next file chooser the page opens) and saves a screenshot after each into unsynced/web/<name>-<n>.png, printing the url
+and history.length; a pushState without a user gesture prints history_push_without_gesture (a tap counts as a gesture for 5 s, so put p6000
+before back to catch it), a beforeunload dialog prints and is dismissed;
+--locale sets the browser language, --at takes the first screenshot that many ms after the loader is gone.
+pack encrypts a serialized fresence.content.v1.Pack file into unsynced/site/packs/<id> as the server would store it (or takes a
+https://fresence.ug3n.com/p#... link as is), serves unsynced/site and screenshots /try/#pack=<payload> into
+unsynced/web/pack-phone.png and pack-desk.png, printing the preview url and pack_* console lines.
+loader screenshots the loading screen with demo.js held back: ru and en at start and after the slow-network
+line shows, plus the failure with the wasm blocked, into unsynced/web/loader-*.png.
+flicker records a CDP screencast and prints transient flashes: a grid cell that jumps in brightness and comes
+back within a few frames is a blank or half-drawn frame the eye sees as a blink. `cold` loads with the cache off
+over an emulated 200 ms, 1.5 MB/s link with the loader's fade cut, and fails when the first frame after the loader differs
+from the frame once the network went quiet by more than a ticking clock: a font, icon or picture that arrived late (first.png, settled.png
+and first-diff.png beside the frames);
+`idle` watches 20 s, `scroll` wheels down and up, `tap` taps the given points. Frames land in unsynced/web/flicker.
+rec records the demo as a silent VP9 loop: steps are x,y (tap), wN (wheel N px down), pMS (pause),
+then it holds --tail seconds; it opens /try/?film, which drops the demo notice and the locks; --clock starts the browser clock at an ISO time. Writes unsynced/web/<name>.webm
+and its first frame <name>.webp.
+phone opens the demo in Chrome on the adb device (ANDROID_SERIAL picks one of several, under its tools/run/android lock) through adb reverse and plays steps with
+real input: x,y taps, x1,y1,x2,y2 swipes, pMS pauses, back; coordinates are screen pixels as in the screenshots
+unsynced/web/phone-<n>.png. After each step it prints the touchmoves, how many Compose cancelled and the pointercancels:
+an uncancelled touchmove hands the gesture to the browser, which headless Chromium does not reproduce.
+page checks a directory (fonts and icons from unsynced/site, served on a free port) or any url at 280-1280 px,
+before and after clicking every [aria-expanded=false] toggle: horizontal overflow (index and the text pages), images without
+width/height, script errors and failed requests. For a directory it also runs: the overflow pass again with overflow: clip
+declarations dropped from the stylesheets, as Safari before 16 does, at 390 and 1280; elements still at opacity 0 at 3 s and 0.6 s later with the page as is, with site.js blocked
+and with images and video blocked; no javascript (#download must have a real href, the Linux command must be reachable); a rejected
+clipboard write (the Copy button must react, no page error); a user agent table for the hero #download (Windows, Android phone and
+tablet in desktop mode, ChromeOS, Linux desktop and touch laptop, iPhone, iPad, Mac). Prints only the checks with problems,
+exits 1 on any, screenshots the opened state full-page into unsynced/web/page-<w>.png.
+look NAME=URL|PATH... screenshots each page at 1440 and 390 px in light and dark (--views, --schemes) into unsynced/web/look
+(--out) as <name>-<part>-<view>-<scheme>.png: the first screen and the full page, or each --part (a css selector shoots the
+element, top:<selector> the screen scrolled to it). A path is served on a free port with the fonts and icons of unsynced/site, as page does. --route GLOB=FILE.json
+answers matching requests with the file, merged over a real JSON object response, so a board room shows a fixture state.
+Prints one JSON line per load with the page height, the shots and its problems (script errors, failed requests,
+horizontal overflow), exits 1 on any.
+serve answers PackService/GetPack from unsynced/site/packs, the rest from unsynced/site (demo, pack blobs, fonts).
+net loads the deployed demo (or the given url) after its front page, the way a visitor comes, and prints every request with
+its start and end in seconds, protocol and bytes, the ones still in flight after --wait seconds, then whether the slow-network
+line showed and when the loader went; --no-quic keeps Chromium on TCP to compare against HTTP/3.
+shot, flicker and rec open DEV_WEB_PORT (8770 by default). Needs /usr/bin/chromium and ffmpeg, python packages come from the
+script header (uv). `tools/run/web <command> --help` lists the flags of a command.
+"""
+import argparse
+import asyncio
+import base64
+import functools
+import gzip
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import NamedTuple
+
+ROOT = Path(__file__).resolve().parents[2]
+SITE = ROOT / "unsynced/site"
+OUT = ROOT / "unsynced/web"
+DIST = ROOT / "unsynced/app/build/webDemo/dist/wasmJs/productionExecutable"
+ART = ROOT / "unsynced/app/build/webDemo/art"
+PORT = int(os.environ.get("DEV_WEB_PORT", 8770))
+PRECOMPRESSED = ("*.wasm", "*.js", "*.ttf")
+PHONE = {"width": 390, "height": 844}
+DESK = {"width": 1280, "height": 800}
+CHROMIUM = "/usr/bin/chromium"
+DEMO_LAUNCH_ARGS = ["--use-gl=angle", "--disable-accelerated-video-decode"]
+SETTLE_MS = 1500
+LOADER_START_MS = 800
+LOADER_SLOW_MS = 6800
+LIVE_DEMO = "https://fresence.ug3n.com/try/"
+FILM_ORIGIN = "https://fresence.test"
+NET_WAIT_S = 15
+NET_POLL_MS = 100
+CELL = 24
+JUMP = 25
+BACK = 8
+PHONE_DEVTOOLS_PORT = 9333
+PHONE_SWIPE_MS = 120
+MAX_FLASH_FRAMES = 15
+COLD_RTT_MS = 200
+COLD_BYTES_PER_S = 1_500_000
+COLD_WAIT_S = 30
+COLD_SETTLE_S = 1.5
+FIRST_FRAME_CHANGED_CELLS = 6
+INSTANT_LOADER = """document.addEventListener("DOMContentLoaded", () => document.head.append(
+  Object.assign(document.createElement("style"), { textContent: "#loading { transition: none !important }" })));"""
+
+
+def build(compress=False):
+    subprocess.run([ROOT / "tools/build/gradle", "-q", ":webDemo:wasmJsBrowserDistribution"], check=True)
+    try_dir = SITE / "try"
+    shutil.rmtree(try_dir, ignore_errors=True)
+    shutil.copytree(DIST, try_dir, ignore=shutil.ignore_patterns("*.map"))
+    subprocess.run([sys.executable, ROOT / "client/apps/web/fetch-art.py", ART], check=True)
+    shutil.copytree(ART, try_dir, dirs_exist_ok=True)
+    if compress:
+        precompress(try_dir)
+
+
+def precompress(root):
+    import brotli
+    for pattern in PRECOMPRESSED:
+        for path in root.rglob(pattern):
+            data = path.read_bytes()
+            path.with_name(path.name + ".br").write_bytes(brotli.compress(data, quality=11))
+            path.with_name(path.name + ".gz").write_bytes(gzip.compress(data, compresslevel=9, mtime=0))
+
+
+def serve(port):
+    import http.server
+    print(f"http://localhost:{port}/try/")
+    http.server.ThreadingHTTPServer(("localhost", port), site_handler()).serve_forever()
+
+
+def url(port=PORT):
+    return f"http://localhost:{port}/try/"
+
+
+async def film_origin(ctx, served):
+    async def proxy(route):
+        await route.fulfill(response=await route.fetch(url=route.request.url.replace(FILM_ORIGIN, served, 1)))
+    await ctx.route(f"{FILM_ORIGIN}/**", proxy)
+
+
+# Chrome marks the current entry skipped by the back button when pushState runs without transient
+# user activation, and headless back does not skip, so the push itself is what gets reported.
+PUSH_WITHOUT_GESTURE_EVENT = "history_push_without_gesture"
+PUSH_WITHOUT_GESTURE = f"""
+const push = history.pushState.bind(history);
+history.pushState = (...args) => {{
+  if (!navigator.userActivation.isActive) console.warn("{PUSH_WITHOUT_GESTURE_EVENT}");
+  return push(...args);
+}};
+"""
+
+
+# Window listeners in the bubble phase run after Compose's canvas listeners, so defaultPrevented shows its decision.
+PHONE_TOUCH_LOG = """() => {
+  window.touchLog = [0, 0, 0];
+  addEventListener("touchmove", (e) => { window.touchLog[0]++; if (e.defaultPrevented) window.touchLog[1]++; }, { passive: true });
+  addEventListener("pointercancel", () => window.touchLog[2]++);
+}"""
+
+
+@asynccontextmanager
+async def browser(**launch):
+    from playwright.async_api import async_playwright
+    async with async_playwright() as p:
+        chromium = await p.chromium.launch(executable_path=CHROMIUM, **launch)
+        try:
+            yield chromium
+        finally:
+            await chromium.close()
+
+
+@asynccontextmanager
+async def page(desk, **context):
+    async with browser(args=DEMO_LAUNCH_ARGS) as chromium:
+        ctx = await chromium.new_context(**{"viewport": DESK if desk else PHONE, "device_scale_factor": 1 if desk else 2, **context})
+        pg = await ctx.new_page()
+        await pg.add_init_script(PUSH_WITHOUT_GESTURE)
+        pg.on("console", lambda m: print(m.text) if m.text == PUSH_WITHOUT_GESTURE_EVENT else None)
+        pg.on("dialog", lambda d: print("dialog", d.type) or asyncio.ensure_future(d.dismiss()))
+        pg.on("pageerror", lambda e: print("page_error", str(e)[:300]))
+        pg.on("requestfailed", lambda r: print("request_failed", r.url[:160]))
+        yield ctx, pg
+
+
+async def play_step(pg, vp, step):
+    if step == "back":
+        await pg.evaluate("history.back()")
+        await pg.wait_for_timeout(1400)
+        return
+    if step.startswith("t"):
+        await pg.keyboard.type(step[1:])
+        return
+    if step.startswith("k"):
+        await pg.keyboard.press(step[1:])
+        await pg.wait_for_timeout(1400)
+        return
+    if step.startswith("f"):
+        path = Path(step[1:]).resolve()
+        pg.once("filechooser", lambda chooser: asyncio.ensure_future(chooser.set_files(path)))
+        return
+    if step.startswith("p"):
+        await pg.wait_for_timeout(int(step[1:]))
+        return
+    if step.startswith("w"):
+        await pg.mouse.move(vp["width"] / 2, vp["height"] * 0.75)
+        for _ in range(10):
+            await pg.mouse.wheel(0, int(step[1:]) / 10)
+            await pg.wait_for_timeout(40)
+    else:
+        x, y = (int(v) for v in step.split(","))
+        await pg.mouse.move(x, y)
+        await pg.mouse.click(x, y)
+    await pg.wait_for_timeout(1400)
+
+
+async def shot(name, desk, steps, locale, at):
+    OUT.mkdir(parents=True, exist_ok=True)
+    async with page(desk, locale=locale) as (_, pg):
+        await pg.goto(url().removesuffix("try/"))
+        await pg.goto(url())
+        await pg.wait_for_selector("#loading.gone", state="attached")
+        await pg.wait_for_timeout(at)
+        await pg.screenshot(path=OUT / f"{name}-0.png")
+        for n, step in enumerate(steps, 1):
+            await play_step(pg, DESK if desk else PHONE, step)
+            print(n, step, pg.url, "history", await pg.evaluate("history.length"))
+            await pg.screenshot(path=OUT / f"{name}-{n}.png")
+
+
+async def loader(desk):
+    OUT.mkdir(parents=True, exist_ok=True)
+    for locale in ("ru-RU", "en-US"):
+        async with page(desk, locale=locale) as (_, pg):
+            await pg.route("**/demo.js", lambda r: r.fulfill(body="", content_type="text/javascript"))
+            await pg.goto(url())
+            await pg.wait_for_timeout(LOADER_START_MS)
+            await pg.screenshot(path=OUT / f"loader-{locale}-start.png")
+            await pg.wait_for_timeout(LOADER_SLOW_MS - LOADER_START_MS)
+            await pg.screenshot(path=OUT / f"loader-{locale}-slow.png")
+    async with page(desk) as (_, pg):
+        await pg.route("**/*.wasm", lambda r: r.abort())
+        await pg.goto(url())
+        await pg.wait_for_timeout(SETTLE_MS)
+        await pg.screenshot(path=OUT / "loader-failed.png")
+    print(f"loader screenshots in {OUT}/loader-*.png")
+
+
+async def net(target, wait_s, quic):
+    async with browser(args=[] if quic else ["--disable-quic"]) as chromium:
+        pg = await chromium.new_page()
+        await pg.goto(target.removesuffix("try/"))
+        started, ended = {}, {}
+        pg.on("request", lambda r: started.setdefault(r, time.monotonic()))
+        pg.on("requestfinished", lambda r: ended.setdefault(r, time.monotonic()))
+
+        def failed(request):
+            ended.setdefault(request, time.monotonic())
+            print("request_failed", request.url[:160], request.failure)
+        pg.on("requestfailed", failed)
+        origin = time.monotonic()
+        await pg.goto(target, wait_until="commit")
+        loader_gone_s = None
+        while time.monotonic() - origin < wait_s:
+            if loader_gone_s is None and await pg.evaluate("!!document.querySelector('#loading.gone')"):
+                loader_gone_s = round(time.monotonic() - origin, 2)
+            await pg.wait_for_timeout(NET_POLL_MS)
+        entries = await pg.evaluate("Object.fromEntries(performance.getEntriesByType('resource').concat(performance.getEntriesByType('navigation')).map(e => [e.name, [e.nextHopProtocol, e.transferSize]]))")
+        for request, start in sorted(started.items(), key=lambda item: item[1]):
+            end = f"{ended[request] - origin:6.2f}" if request in ended else "  open"
+            protocol, size = entries.get(request.url, ["", ""])
+            print(f"{start - origin:6.2f} {end} {protocol:>5} {size:>9} {request.url[-80:]}")
+        slow_shown = await pg.evaluate("!!document.querySelector('#slow.shown')")
+        print(f"slow_shown={slow_shown} loader_gone_s={loader_gone_s}")
+
+
+async def flicker(scenario, desk, taps):
+    frames = []
+    async with page(desk, has_touch=not desk, is_mobile=not desk) as (ctx, pg):
+        cdp = await ctx.new_cdp_session(pg)
+        if scenario == "cold":
+            await cdp.send("Network.enable")
+            await cdp.send("Network.setCacheDisabled", {"cacheDisabled": True})
+            await cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": COLD_RTT_MS,
+                                                                 "downloadThroughput": COLD_BYTES_PER_S, "uploadThroughput": COLD_BYTES_PER_S})
+            await pg.add_init_script(INSTANT_LOADER)
+        else:
+            await pg.goto(url())
+            await pg.wait_for_selector("#loading.gone", state="attached")
+            await pg.wait_for_timeout(SETTLE_MS)
+
+        def on_frame(ev):
+            frames.append((time.time(), ev["data"]))
+            asyncio.ensure_future(cdp.send("Page.screencastFrameAck", {"sessionId": ev["sessionId"]}))
+
+        cdp.on("Page.screencastFrame", on_frame)
+        vp = DESK if desk else PHONE
+        await cdp.send("Page.startScreencast", {"format": "png", "maxWidth": vp["width"], "maxHeight": vp["height"]})
+        tap = pg.mouse.click if desk else pg.touchscreen.tap
+        loader_gone = settled = None
+        in_flight = set()
+        pg.on("request", lambda r: in_flight.add(r))
+        pg.on("requestfinished", lambda r: in_flight.discard(r))
+        pg.on("requestfailed", lambda r: in_flight.discard(r))
+        if scenario == "cold":
+            await pg.goto(url(), wait_until="commit")
+            await pg.wait_for_selector("#loading.gone", state="attached", timeout=COLD_WAIT_S * 1000)
+            loader_gone = time.time()
+            await network_idle(pg, in_flight)
+            settled = time.time()
+        elif scenario == "idle":
+            await pg.wait_for_timeout(20000)
+        elif scenario == "scroll":
+            for i in range(30):
+                await pg.mouse.wheel(0, 60 if i < 15 else -60)
+                await pg.wait_for_timeout(120)
+        for x, y in taps:
+            await tap(x, y)
+            await pg.wait_for_timeout(2000)
+        await pg.wait_for_timeout(SETTLE_MS)
+        await cdp.send("Page.stopScreencast")
+    report(scenario, frames, vp["width"])
+    if loader_gone is not None and not first_frame_settled(frames, loader_gone, settled, vp["width"]):
+        sys.exit(1)
+
+
+async def network_idle(pg, in_flight):
+    quiet_since = time.time()
+    deadline = quiet_since + COLD_WAIT_S
+    while time.time() < deadline:
+        if in_flight:
+            quiet_since = time.time()
+        elif time.time() - quiet_since > COLD_SETTLE_S:
+            return
+        await pg.wait_for_timeout(NET_POLL_MS)
+
+
+def first_frame_settled(frames, loader_gone, settled_at, width):
+    from PIL import Image, ImageChops
+    after = [(t, d) for t, d in frames if t > loader_gone]
+    first = Image.open(io.BytesIO(base64.b64decode(after[0][1]))).convert("RGB")
+    settled = Image.open(io.BytesIO(base64.b64decode([d for t, d in after if t <= settled_at][-1]))).convert("RGB")
+    out = OUT / "flicker"
+    first.save(out / "first.png")
+    settled.save(out / "settled.png")
+    ImageChops.difference(first, settled).point(lambda v: min(255, v * 4)).save(out / "first-diff.png")
+    columns = width // CELL
+    grid = lambda i: list(i.convert("L").resize((i.width // CELL, i.height // CELL), Image.BOX).get_flattened_data())
+    changed = [n for n, (a, b) in enumerate(zip(grid(first), grid(settled))) if abs(a - b) > JUMP]
+    for n in changed:
+        print(f"first_frame_changed cell=({n % columns * CELL},{n // columns * CELL})")
+    print(f"first frame: {len(changed)} cells differ from {settled_at - loader_gone:.1f} s later, once the network went quiet (allowed {FIRST_FRAME_CHANGED_CELLS})")
+    return len(changed) <= FIRST_FRAME_CHANGED_CELLS
+
+
+def adb(*args):
+    return subprocess.run(["adb", *args], check=True, stdout=subprocess.PIPE).stdout
+
+
+def hold_phone():
+    if not os.environ.get("DEV_ANDROID_LOCKED"):
+        os.execv(ROOT / "tools/run/android", [str(ROOT / "tools/run/android"), "hold", "--", str(Path(__file__).resolve()), *sys.argv[1:]])
+
+
+async def phone(steps):
+    from playwright.async_api import async_playwright
+    OUT.mkdir(parents=True, exist_ok=True)
+    adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
+    adb("forward", f"tcp:{PHONE_DEVTOOLS_PORT}", "localabstract:chrome_devtools_remote")
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    target = f"{url()}?phone={int(time.time())}"
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", target, "com.android.chrome")
+    async with async_playwright() as p:
+        browser = await p.chromium.connect_over_cdp(f"http://localhost:{PHONE_DEVTOOLS_PORT}")
+        pg = None
+        while pg is None:
+            await asyncio.sleep(0.5)
+            pg = next((x for c in browser.contexts for x in c.pages if x.url == target), None)
+        await pg.wait_for_selector("#loading.gone", state="attached", timeout=60000)
+        await pg.wait_for_timeout(SETTLE_MS)
+        await pg.evaluate(PHONE_TOUCH_LOG)
+        (OUT / "phone-0.png").write_bytes(adb("exec-out", "screencap", "-p"))
+        for n, step in enumerate(steps, 1):
+            if step == "back":
+                adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            elif step.startswith("p"):
+                await pg.wait_for_timeout(int(step[1:]))
+            else:
+                xy = step.split(",")
+                adb("shell", "input", *(["tap", *xy] if len(xy) == 2 else ["swipe", *xy, str(PHONE_SWIPE_MS)]))
+            await pg.wait_for_timeout(1400)
+            moves, prevented, cancels = await pg.evaluate("(() => { const log = window.touchLog; window.touchLog = [0, 0, 0]; return log; })()")
+            print(n, step, "touchmove", moves, "prevented", prevented, "pointercancel", cancels)
+            (OUT / f"phone-{n}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+
+
+def report(scenario, frames, width):
+    from PIL import Image
+    out = OUT / "flicker"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    t0 = frames[0][0]
+    images = [(t - t0, Image.open(io.BytesIO(base64.b64decode(d))).convert("RGB")) for t, d in frames]
+    for n, (t, image) in enumerate(images):
+        image.save(out / f"{n:04d}-{t:06.2f}.png")
+    grids = [list(i.convert("L").resize((i.width // CELL, i.height // CELL), Image.BOX).get_flattened_data()) for _, i in images]
+    columns = width // CELL
+    flashes = 0
+    for n in range(1, len(grids) - 1):
+        before = grids[n - 1]
+        cells = []
+        for i, was in enumerate(before):
+            if len(grids[n]) != len(before) or abs(grids[n][i] - was) <= JUMP:
+                continue
+            for m in range(n + 1, min(n + 1 + MAX_FLASH_FRAMES, len(grids))):
+                if abs(grids[m][i] - was) < BACK:
+                    cells.append(i)
+                    break
+                if abs(grids[m][i] - was) <= JUMP:
+                    break
+        if cells:
+            flashes += 1
+            xs = [(i % columns) * CELL for i in cells]
+            ys = [(i // columns) * CELL for i in cells]
+            print(f"flash t={images[n][0]:.2f} frame={n} cells={len(cells)} box=({min(xs)},{min(ys)})-({max(xs) + CELL},{max(ys) + CELL})")
+    print(f"{scenario}: {len(images)} frames over {images[-1][0]:.1f}s, {flashes} transient flashes, frames in {out}")
+
+
+async def rec(name, desk, tail, clock, steps, served=f"http://localhost:{PORT}", out=OUT, height=None):
+    from datetime import datetime
+    frames = []
+    vp = {**(DESK if desk else PHONE), **({"height": height} if height else {})}
+    async with page(desk, viewport=vp) as (ctx, pg):
+        if clock:
+            await pg.clock.install(time=datetime.fromisoformat(clock))
+        await film_origin(ctx, served.rstrip("/"))
+        await pg.goto(f"{FILM_ORIGIN}/try/?film")
+        await pg.wait_for_selector("#loading.gone", state="attached")
+        await pg.wait_for_timeout(SETTLE_MS)
+        cdp = await ctx.new_cdp_session(pg)
+
+        def on_frame(ev):
+            frames.append((ev["metadata"]["timestamp"], base64.b64decode(ev["data"])))
+            asyncio.ensure_future(cdp.send("Page.screencastFrameAck", {"sessionId": ev["sessionId"]}))
+
+        cdp.on("Page.screencastFrame", on_frame)
+        scale = 1 if desk else 2
+        await cdp.send("Page.startScreencast", {"format": "png", "maxWidth": vp["width"] * scale, "maxHeight": vp["height"] * scale})
+        for step in steps:
+            await play_step(pg, vp, step)
+        await pg.wait_for_timeout(int(tail * 1000))
+        await cdp.send("Page.stopScreencast")
+        stop = time.time()
+    encode(name, frames, stop, vp["width"] * scale, out)
+
+
+def encode(name, frames, stop, width, out):
+    raw = OUT / "rec" / name
+    shutil.rmtree(raw, ignore_errors=True)
+    raw.mkdir(parents=True)
+    lines = []
+    for n, (t, data) in enumerate(frames):
+        (raw / f"{n:05d}.png").write_bytes(data)
+        end = frames[n + 1][0] if n + 1 < len(frames) else stop
+        lines += [f"file '{raw}/{n:05d}.png'", f"duration {max(end - t, 0.001):.3f}"]
+    lines.append(f"file '{raw}/{len(frames) - 1:05d}.png'")
+    (raw / "list.txt").write_text("\n".join(lines))
+    webm = out / f"{name}.webm"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", raw / "list.txt", "-an", "-vf", f"scale={width}:-2,fps=30",
+                    "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "40", "-row-mt", "1", "-deadline", "good", webm], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", webm, "-frames:v", "1", "-quality", "80", out / f"{name}.webp"], check=True)
+    print(f"{webm} {stop - frames[0][0]:.1f}s {webm.stat().st_size // 1024} KB")
+
+
+OVERFLOW = """w => {
+  const scrolled = e => { for (let p = e.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false };
+  return [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > w + 1 || r.left < -1) && !scrolled(e) })
+    .slice(0, 8).map(e => e.tagName + '.' + e.className + (e.id ? '#' + e.id : '') + ' ' + Math.round(e.getBoundingClientRect().left) + '..' + Math.round(e.getBoundingClientRect().right)) }"""
+UNSIZED = "() => [...document.images].filter(i => !i.getAttribute('width') || !i.getAttribute('height')).map(i => i.src)"
+LOAD_LAZY = "async () => { for (let y = 0; y < document.body.scrollHeight; y += 400) { scrollTo(0, y); await new Promise(r => setTimeout(r, 60)) } scrollTo(0, 0) }"
+PAGE_WIDTHS = (280, 320, 360, 390, 768, 1280)
+CLIP_WIDTHS = (390, 1280)
+PARALLEL_CONTEXTS = 8
+INVISIBLE_SETTLE_MS = 3000
+INVISIBLE_RECHECK_MS = 600
+TOGGLES = "[aria-expanded=false]"
+STATS = "https://stats.ug3n.com/**"
+UNSUPPORTED_CLIP = re.compile(r"overflow(-x|-y)?\s*:\s*[^;}]*clip[^;}]*;?")
+INVISIBLE = """() => {
+  const hidden = new Set();
+  for (const e of document.querySelectorAll('body *')) {
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || e.closest('[aria-hidden=true]')) continue;
+    for (let a = e; a; a = a.parentElement) if (getComputedStyle(a).opacity === '0') { hidden.add(a); break }
+  }
+  return [...hidden].slice(0, 8).map(e => e.tagName + '.' + e.getAttribute('class') + (e.id ? '#' + e.id : '') + (e.src ? ' ' + e.src.split('/').pop() : '')) }"""
+INVISIBLE_CONTEXTS = (
+    ("normal", ()),
+    ("site.js blocked", ("**/site.js",)),
+    ("images and video blocked", ("**/*.webp", "**/*.webm", "**/*.mp4")),
+)
+BREAK_CLIPBOARD = "Clipboard.prototype.writeText = () => Promise.reject(new DOMException('denied', 'NotAllowedError'))"
+TOUCH_LAPTOP = "Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5 })"
+INSTALL_LINUX = "Install on Linux"
+NO_APP_NOTE = re.compile(r"iOS|iPhone|Mac", re.I)
+WINDOWS_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
+LINUX_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+CHROMEOS_UA = "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+class UaCase(NamedTuple):
+    name: str
+    ua: str
+    touch: str
+    mobile: bool
+    expect: str
+
+
+UA_MATRIX = (
+    UaCase("windows chrome", WINDOWS_UA, "", False, "href:fresence-windows-amd64-setup.exe"),
+    UaCase("android phone", ANDROID_UA, "screen", True, "href:fresence-android.apk"),
+    UaCase("android tablet, desktop site", LINUX_UA, "screen", True, "href:fresence-android.apk"),
+    UaCase("chromeos", CHROMEOS_UA, "", False, "linux"),
+    UaCase("linux desktop", LINUX_UA, "", False, "linux"),
+    UaCase("linux touch laptop", LINUX_UA, "laptop", False, "linux"),
+    UaCase("iphone safari", IPHONE_UA, "screen", True, "none"),
+    UaCase("ipad safari", MAC_UA, "screen", True, "none"),
+    UaCase("mac safari", MAC_UA, "", False, "none"),
+)
+
+
+def main_tree_site():
+    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    return Path(common).parent / "unsynced/site"
+
+
+def serve_site(tracked_dir):
+    import http.server
+    import threading
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def translate_path(self, path):
+            tracked = super().translate_path(path)
+            if os.path.exists(tracked):
+                return tracked
+            return tracked.replace(str(tracked_dir), str(SITE if SITE.exists() else main_tree_site()), 1)
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("localhost", 0), functools.partial(Handler, directory=str(tracked_dir)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"http://localhost:{server.server_port}/"
+
+
+async def overflow(pg, width, state):
+    scroll = await pg.evaluate("document.documentElement.scrollWidth")
+    if scroll <= width:
+        return []
+    found = await pg.evaluate(OVERFLOW, width)
+    culprits = ", ".join(found) or "a pseudo-element or a negative margin"
+    return [f"  overflow: {state} scrollWidth {scroll} > {width}: {culprits}"]
+
+
+async def open_toggles(pg):
+    toggles = pg.locator(TOGGLES)
+    while await toggles.count():
+        await toggles.first.click()
+    await pg.wait_for_timeout(300)
+
+
+async def open_page(browser, url, width, script=True, abort=(), init=None, css=None, **options):
+    ctx = await browser.new_context(viewport={"width": width, "height": 844 if width < 500 else 900}, java_script_enabled=script, **options)
+    await ctx.route(STATS, lambda route: route.fulfill(body=""))
+    if init:
+        await ctx.add_init_script(init)
+    if css:
+        async def rewrite(route):
+            response = await route.fetch()
+            await route.fulfill(response=response, body=css(await response.text()))
+        await ctx.route("**/*.css", rewrite)
+    for pattern in abort:
+        await ctx.route(pattern, lambda route: route.abort())
+    pg = await ctx.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(f"  page_error: {str(e)[:300]}"))
+    pg.on("requestfailed", lambda r: errors.append(f"  request_failed: {r.url[:160]}"))
+    await pg.goto(url)
+    return ctx, pg, errors
+
+
+async def scroll_through(pg, settle_ms=800):
+    await pg.evaluate(LOAD_LAZY)
+    await pg.wait_for_timeout(settle_ms)
+
+
+async def check_layout(browser, url, width, doc):
+    ctx, pg, errors = await open_page(browser, url, width)
+    await scroll_through(pg)
+    found = await overflow(pg, width, "loaded")
+    if await pg.locator(TOGGLES).count():
+        await open_toggles(pg)
+        found += await overflow(pg, width, "toggles open")
+    found += [f"  unsized: {src}" for src in await pg.evaluate(UNSIZED)]
+    if not doc:
+        await pg.screenshot(path=OUT / f"page-{width}.png", full_page=True)
+    await ctx.close()
+    return f"{width} {doc or 'index'}", found + errors
+
+
+async def check_without_clip(browser, url, width):
+    ctx, pg, _ = await open_page(browser, url, width, css=lambda text: UNSUPPORTED_CLIP.sub("", text))
+    await scroll_through(pg)
+    found = await overflow(pg, width, "no overflow-clip, loaded")
+    await open_toggles(pg)
+    found += await overflow(pg, width, "no overflow-clip, toggles open")
+    await ctx.close()
+    return f"{width} without overflow clip", found
+
+
+async def check_invisible(browser, url, width, label, abort):
+    ctx, pg, _ = await open_page(browser, url, width, abort=abort)
+    await scroll_through(pg, INVISIBLE_SETTLE_MS)
+    first = await pg.evaluate(INVISIBLE)
+    await pg.wait_for_timeout(INVISIBLE_RECHECK_MS)
+    stuck = set(await pg.evaluate(INVISIBLE))
+    found = [f"  invisible: {line}" for line in first if line in stuck]
+    await ctx.close()
+    return f"{width} {label}", found
+
+
+async def check_no_js(browser, url):
+    ctx, pg, _ = await open_page(browser, url, 390, script=False)
+    found = []
+    href = await pg.evaluate("document.getElementById('download')?.getAttribute('href')")
+    if href in (None, "", "#"):
+        found.append(f'  no_js: #download href is "{href or ""}"')
+    if not await pg.locator("#hero-get code").is_visible():
+        found.append("  no_js: the Linux install command is not reachable")
+    await ctx.close()
+    return "no javascript", found
+
+
+async def check_clipboard(browser, url):
+    ctx, pg, errors = await open_page(browser, url, 390, init=BREAK_CLIPBOARD)
+    await open_toggles(pg)
+    copy = pg.locator(".copy:visible").first
+    await copy.click()
+    await pg.wait_for_timeout(1000)
+    label = (await copy.text_content()).strip()
+    found = [e for e in errors if e.startswith("  page_error")]
+    if label == "Copy" and not await pg.evaluate("getSelection().toString().trim() !== ''"):
+        found.append('  clipboard: button still says "Copy" and nothing is selected after a rejected write')
+    await ctx.close()
+    return "clipboard rejects", found
+
+
+async def check_ua(browser, url, row):
+    name, ua, touch, mobile, expect = row
+    init = TOUCH_LAPTOP if touch == "laptop" else None
+    ctx, pg, _ = await open_page(browser, url, 390 if mobile else 1280, init=init, user_agent=ua, has_touch=touch == "screen", is_mobile=mobile)
+    found = []
+    fine_pointer = await pg.evaluate("matchMedia('(any-pointer: fine)').matches")
+    if fine_pointer == (touch == "screen"):
+        found.append(f"  ua: emulation gives any-pointer fine {fine_pointer} for {touch or 'no'} touch")
+    href = await pg.evaluate("document.getElementById('download')?.getAttribute('href') ?? ''")
+    text = await pg.evaluate("document.getElementById('download')?.textContent ?? ''")
+    if expect.startswith("href:"):
+        if not href.endswith(expect[5:]):
+            found.append(f'  ua: #download is "{text}" -> "{href}", expected {expect[5:]}')
+    elif expect == "linux":
+        if text != INSTALL_LINUX:
+            found.append(f'  ua: #download says "{text}", expected "{INSTALL_LINUX}"')
+        else:
+            await pg.click("#download")
+            if not await pg.locator("#hero-get").is_visible():
+                found.append("  ua: #download does not open #hero-get")
+    else:
+        downloads = await pg.evaluate("[...document.querySelectorAll('.hero [href]')].map(a => a.getAttribute('href')).filter(h => /[.](apk|exe)$/.test(h))")
+        if downloads:
+            found.append(f"  ua: the buttons link to {', '.join(downloads)}")
+        if not NO_APP_NOTE.search(await pg.locator(".hero .ctas").inner_text()):
+            found.append("  ua: the buttons do not say there is no app for this system")
+    await ctx.close()
+    return f"ua {name}", found
+
+
+async def shoot_page(target):
+    OUT.mkdir(parents=True, exist_ok=True)
+    landing = os.path.isdir(target)
+    if landing:
+        target = serve_site(Path(target).resolve())
+    docs = ("", "developers.html", "privacy.html", "security.html", "delete-account.html") if landing else ("",)
+    async with browser() as chromium:
+        checks = [check_layout(chromium, target + doc, width, doc) for width in PAGE_WIDTHS for doc in docs]
+        if landing:
+            checks += [check_without_clip(chromium, target, width) for width in CLIP_WIDTHS]
+            checks += [check_invisible(chromium, target, width, label, abort) for width in CLIP_WIDTHS for label, abort in INVISIBLE_CONTEXTS]
+            checks += [check_no_js(chromium, target), check_clipboard(chromium, target)]
+            checks += [check_ua(chromium, target, row) for row in UA_MATRIX]
+        slots = asyncio.Semaphore(PARALLEL_CONTEXTS)
+
+        async def limited(check):
+            async with slots:
+                return await check
+
+        results = await asyncio.gather(*map(limited, checks))
+    problems = 0
+    for title, found in results:
+        if found:
+            print(f"{title}:")
+            print("\n".join(found))
+            problems += len(found)
+    print(f"{problems} problems, screenshots in {OUT}/page-*.png")
+    if problems:
+        sys.exit(1)
+
+
+LOOK_VIEWS = {"desktop": 1440, "phone": 390}
+LOOK_SCHEMES = ("light", "dark")
+
+
+def look_target(target):
+    path = Path(target).resolve()
+    if path.is_dir():
+        return serve_site(path)
+    return serve_site(path.parent) + path.name if path.exists() else target
+
+
+def part_label(part):
+    return part if part in ("fold", "full") else re.sub(r"\W+", "-", part).strip("-")
+
+
+async def route_json(ctx, pattern, file):
+    fixture = json.loads(Path(file).read_text())
+
+    async def fulfill(route):
+        body = fixture
+        try:
+            real = json.loads(await (await route.fetch()).text())
+            if isinstance(real, dict) and isinstance(fixture, dict):
+                body = real | fixture
+        except Exception:
+            pass
+        await route.fulfill(body=json.dumps(body), content_type="application/json")
+    await ctx.route(pattern, fulfill)
+
+
+async def look_one(chromium, out, name, url, view, scheme, parts, wait_ms, scale, routes):
+    ctx, pg, errors = await open_page(chromium, "about:blank", LOOK_VIEWS[view], color_scheme=scheme, device_scale_factor=scale)
+    for pattern, file in routes:
+        await route_json(ctx, pattern, file)
+    await pg.goto(url)
+    await scroll_through(pg, wait_ms)
+    await pg.evaluate("scrollTo(0, 0)")
+    shots, missing = [], []
+    for part in parts:
+        path = out / f"{name}-{part_label(part)}-{view}-{scheme}.png"
+        selector = part.removeprefix("top:")
+        if part not in ("fold", "full") and not await pg.locator(selector).count():
+            missing.append(f"no element {selector}")
+        elif part in ("fold", "full"):
+            await pg.screenshot(path=path, full_page=part == "full")
+        elif part.startswith("top:"):
+            await pg.evaluate("s => scrollTo(0, document.querySelector(s).getBoundingClientRect().top + scrollY - 16)", part[4:])
+            await pg.wait_for_timeout(300)
+            await pg.screenshot(path=path)
+        else:
+            element = pg.locator(part).first
+            await element.scroll_into_view_if_needed()
+            await element.screenshot(path=path)
+        if path.exists():
+            shots.append(path.name)
+    width = LOOK_VIEWS[view]
+    found = errors + missing + await overflow(pg, width, "loaded")
+    height = await pg.evaluate("document.documentElement.scrollHeight")
+    await ctx.close()
+    print(json.dumps({"name": name, "view": view, "scheme": scheme, "height": height, "shots": shots,
+                      "problems": [line.strip() for line in found]}))
+    return len(found)
+
+
+async def look(targets, out, views, schemes, parts, wait_ms, scale, routes):
+    out.mkdir(parents=True, exist_ok=True)
+    pages = [(name, look_target(target)) for name, target in (t.split("=", 1) for t in targets)]
+    async with browser() as chromium:
+        slots = asyncio.Semaphore(PARALLEL_CONTEXTS)
+
+        async def limited(*load):
+            async with slots:
+                return await look_one(chromium, out, *load, parts, wait_ms, scale, routes)
+
+        problems = sum(await asyncio.gather(*(limited(name, url, view, scheme) for name, url in pages for view in views for scheme in schemes)))
+    print(f"{problems} problems, screenshots in {out}")
+    if problems:
+        sys.exit(1)
+
+
+def site_handler():
+    import functools
+    import http.server
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def handle(self):
+            try:
+                super().handle()
+            except ConnectionError:
+                pass
+
+        def do_POST(self):
+            if self.path != PACK_RPC:
+                return self.send_error(404)
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            stored = SITE / "packs" / b64url(base64.b64decode(request["packId"]))
+            if not stored.exists():
+                return self.send_error(404)
+            body = json.dumps({"ciphertext": base64.b64encode(stored.read_bytes()).decode()}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    return functools.partial(Handler, directory=str(SITE))
+
+
+PACK_RPC = "/fresence.catalog.v1.PackService/GetPack"
+PACK_LINK_PREFIX = "https://fresence.ug3n.com/p#"
+PACK_SETTLE_MS = 3000
+
+
+def b64url(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def hkdf(secret, info, length):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    return HKDF(algorithm=hashes.SHA256(), length=length, salt=None, info=info.encode()).derive(secret)
+
+
+def publish_local_pack(pack_file):
+    return publish_pack(Path(pack_file).read_bytes())
+
+
+# Mirrors PackBox in client/engine/core/src/main/kotlin/app/fresence/client/crypto/Pack.kt.
+def publish_pack(plaintext):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    secret = hkdf(plaintext, "fresence/pack/secret/v1", 16)
+    nonce = os.urandom(12)
+    packs = SITE / "packs"
+    packs.mkdir(parents=True, exist_ok=True)
+    (packs / b64url(hkdf(secret, "fresence/pack/id/v1", 32))).write_bytes(nonce + AESGCM(hkdf(secret, "fresence/pack/enc/v1", 32)).encrypt(nonce, plaintext, None))
+    return b64url(secret)
+
+
+async def pack(source, locale):
+    payload = source.removeprefix(PACK_LINK_PREFIX) if source.startswith(PACK_LINK_PREFIX) else publish_local_pack(source)
+    preview = serve_site(SITE) + "try/#pack=" + payload
+    print(preview)
+    OUT.mkdir(parents=True, exist_ok=True)
+    for desk in (False, True):
+        async with page(desk, locale=locale) as (_, pg):
+            pg.on("console", lambda m: print(m.text) if "pack_" in m.text else None)
+            pg.on("pageerror", lambda e: print("page_error", e))
+            await pg.goto(preview)
+            await pg.wait_for_selector("#loading.gone", state="attached")
+            await pg.wait_for_timeout(PACK_SETTLE_MS)
+            await pg.screenshot(path=OUT / f"pack-{'desk' if desk else 'phone'}.png")
+    print(f"screenshots in {OUT}/pack-phone.png and pack-desk.png")
+
+
+def point(text):
+    x, y = text.split(",")
+    return int(x), int(y)
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(prog="tools/run/web", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+
+    def command(name, summary, run):
+        sub = commands.add_parser(name, help=summary, description=summary)
+        sub.set_defaults(run=run)
+        return sub
+
+    def desk(sub):
+        sub.add_argument("--desk", action="store_true", help="desktop viewport instead of the phone one")
+
+    command("build", "build the demo into unsynced/site/try", lambda a: build(a.precompress)).add_argument(
+        "--precompress", action="store_true", help="also write .br and .gz for Caddy")
+    command("serve", "serve unsynced/site and the pack RPC", lambda a: serve(a.port)).add_argument(
+        "port", nargs="?", type=int, default=PORT)
+    sub = command("shot", "screenshot the demo after each step", lambda a: asyncio.run(shot(a.name, a.desk, a.steps, a.locale, a.at)))
+    sub.add_argument("name")
+    sub.add_argument("steps", nargs="*")
+    sub.add_argument("--locale", help="browser language, e.g. ru-RU")
+    sub.add_argument("--at", type=int, default=SETTLE_MS, help="ms after the loader is gone for the first screenshot")
+    desk(sub)
+    desk(command("loader", "screenshot the loading screen", lambda a: asyncio.run(loader(a.desk))))
+    sub = command("pack", "preview a card pack file or link in the demo", lambda a: asyncio.run(pack(a.source, a.locale)))
+    sub.add_argument("source", help="serialized content.v1.Pack file or a https://fresence.ug3n.com/p# link")
+    sub.add_argument("--locale")
+    sub = command("rec", "record the demo as a silent VP9 loop", lambda a: asyncio.run(rec(a.name, a.desk, a.tail, a.clock, a.steps)))
+    sub.add_argument("name")
+    sub.add_argument("steps", nargs="*")
+    sub.add_argument("--tail", type=float, default=2.0, help="seconds to hold after the last step")
+    sub.add_argument("--clock", help="ISO time to start the browser clock at")
+    desk(sub)
+    command("phone", "play steps in Chrome on the adb device", lambda a: (hold_phone(), asyncio.run(phone(a.steps)))).add_argument("steps", nargs="*")
+    command("page", "check a page at 280-1280 px", lambda a: asyncio.run(shoot_page(a.target))).add_argument(
+        "target", help="url or directory")
+    sub = command("look", "screenshot pages at desktop and phone width in light and dark", lambda a: asyncio.run(look(
+        a.targets, a.out, a.views.split(","), a.schemes.split(","), a.part or ["fold", "full"], a.wait, a.scale,
+        [r.split("=", 1) for r in a.route])))
+    sub.add_argument("targets", nargs="+", metavar="NAME=URL|PATH")
+    sub.add_argument("--out", type=Path, default=OUT / "look")
+    sub.add_argument("--views", default=",".join(LOOK_VIEWS), help=f"comma separated, of {', '.join(LOOK_VIEWS)}")
+    sub.add_argument("--schemes", default=",".join(LOOK_SCHEMES), help="comma separated prefers-color-scheme values")
+    sub.add_argument("--part", action="append", default=[], help="fold, full, a css selector or top:<selector>; repeatable, fold and full by default")
+    sub.add_argument("--wait", type=int, default=SETTLE_MS, help="ms to settle after the lazy content loads")
+    sub.add_argument("--scale", type=float, default=1, help="device scale factor")
+    sub.add_argument("--route", action="append", default=[], metavar="GLOB=FILE.json",
+                     help="answer requests matching GLOB with the json file, merged over the real object response when there is one")
+    sub = command("net", "load the deployed demo and print every request", lambda a: asyncio.run(net(a.url, a.wait, not a.no_quic)))
+    sub.add_argument("url", nargs="?", default=LIVE_DEMO)
+    sub.add_argument("--wait", type=float, default=NET_WAIT_S, help="seconds to watch")
+    sub.add_argument("--no-quic", action="store_true", help="keep Chromium on TCP")
+    sub = command("flicker", "record a screencast and report transient flashes", lambda a: asyncio.run(flicker(a.scenario, a.desk, a.points)))
+    sub.add_argument("scenario", choices=["cold", "idle", "scroll", "tap"])
+    sub.add_argument("points", nargs="*", type=point, metavar="x,y")
+    desk(sub)
+
+    if not argv or argv[0] in ("-h", "--help"):
+        parser.parse_args(["--help"])
+    sub = commands.choices.get(argv[0])
+    if sub is None:
+        parser.error(f"unknown command {argv[0]!r}")
+    return sub.parse_intermixed_args(argv[1:])
+
+
+args = parse_args(sys.argv[1:])
+args.run(args)

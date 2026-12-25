@@ -1,0 +1,6 @@
+note: the invite sheet from the room page; its options open, Other for people eases the stepper in, the title row closes the options again; proves the disclosure and the sheet scroll that follows the growing end (disclosure)
+demo: Regular
+setup: Friends | wait:0.8 | Members | wait:1.2 | Invite | wait:1.5
+steps: press:3 people, 30 days | wait:1.2 | press:Other | wait:1.2 | press:Invite options | wait:1.2
+judge: disclosure
+budget redmi-note-12: hitches=10 freezes=0

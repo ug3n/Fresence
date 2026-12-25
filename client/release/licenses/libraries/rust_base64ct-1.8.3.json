@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:base64ct",
+  "artifactVersion": "1.8.3",
+  "name": "base64ct",
+  "description": "Pure Rust implementation of Base64 (RFC 4648) which avoids any usages of data-dependent branches/LUTs and thereby provides portable \"best effort\" constant-time operation and embedded-friendly no_std support. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/formats/tree/master/base64ct",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/formats"
+  }
+}

@@ -1,0 +1,350 @@
+package app.fresence.client.tiles
+
+import app.fresence.client.testEnv
+import app.fresence.model.AccountContent
+import app.fresence.model.scene.TileAgentStatus
+import app.fresence.model.scene.TileSize
+import app.fresence.model.tileVersions
+import fresence.content.v1.TileAgentLink
+import fresence.content.v1.TileProgram
+import fresence.content.v1.TileState
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.ZERO
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+private const val DRAWS = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
+private const val BROKEN = "tile({ name: \"Cups\", sample: {}, render: () => missing() });"
+
+internal class Workbench(scope: TestScope, approved: Map<String, String> = emptyMap()) {
+    val env = scope.testEnv()
+    val account = MutableStateFlow<AccountContent?>(AccountContent())
+    val bench = TileBench(
+        env,
+        account,
+        { approved },
+        { "device".encodeUtf8() },
+        { block -> account.update { block(it!!) } },
+        StandardTestDispatcher(scope.testScheduler),
+    )
+
+    val wishes get() = account.value!!.tile_wishes
+
+    fun stage(tile: String) = wishes[tile]?.stage(env.clock.now())
+}
+
+class TileBenchTest {
+    @Test
+    fun theFinishedTilesInTheTaskForAChatHaveNoFaults() = runTest {
+        val held = Workbench(this)
+        val shown = Regex("```js\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(TileGuide.chatText()).map { it.groupValues[1] }.toList()
+
+        assertEquals(3, shown.size)
+        for ((at, code) in shown.withIndex()) {
+            val put = assertIs<TilePut.Added>(held.bench.put("shown$at", code), code)
+            assertEquals(emptyList(), put.findings.filter { it.fault }.map { it.problem.describe() }, code)
+        }
+    }
+
+    @Test
+    fun aWidgetHasNoFaultsInAnyLookColourOrSizeWithTheLongestWordsAllowed() = runTest {
+        val held = Workbench(this)
+        val looks = listOf("bold" to "cake", "band" to "flight", "soft" to "cat", "soft" to "dog")
+        val colours = listOf("red", "orange", "green", "teal", "blue", "indigo", "purple", "pink")
+        for ((at, colour) in colours.withIndex()) {
+            val (look, sign) = looks[at % looks.size]
+            for (value in listOf("0", "88888")) {
+                val number = "label: 'Не занимался', value: '$value', unit: 'километров', foot: 'до Нового года'"
+                val options = "look: '$look', color: '$colour', icon: '$sign', $number"
+                val put = assertIs<TilePut.Added>(held.bench.put("widget$at$value", "tile({ name: 'W', render: t => widget(t, { $options }) });"), options)
+                assertEquals(emptyList(), put.findings.filter { it.fault }.map { it.problem.describe() }, options)
+            }
+        }
+    }
+
+    @Test
+    fun aNewLookOfATileWithASourceNeverLosesItSilently() = runTest {
+        val held = Workbench(this, approved = mapOf("cups" to "cups-today"))
+        val source = "source({ shell: 'cups-today', read: printed => ({ cups: +printed }) });"
+        val first = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = source, printed = "5"))
+        assertEquals("""{"cups":5}""", assertIs<TileResult.Ok<*>>(first.read).value.toString())
+
+        val left = assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS))
+        assertTrue("source.js" in left.reason, left.reason)
+        assertNull(assertIs<TilePut.Added>(held.bench.put("cups", DRAWS.replace("#000000", "#ffffff"), source = source)).approval)
+        assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = ""))
+
+        assertEquals(listOf(source, source, ""), held.account.value!!.tileVersions("cups").map { it.second.program?.source })
+    }
+
+    @Test
+    fun aNewVersionWithTheUsersWordsInItIsRefusedAndAStoredOneKeepsWorking() = runTest {
+        val held = Workbench(this)
+        val worded = DRAWS.replace("sample", "request: \"count my cups\", sample")
+
+        val refused = assertIs<TilePut.Refused>(held.bench.put("cups", worded))
+        assertTrue("request: the user" in refused.findings.single().problem.describe())
+
+        held.account.value = AccountContent(tiles = mapOf("cups" to TileProgram(code = worded)))
+        assertEquals(10, held.bench.drawings("cups").size)
+    }
+
+    @Test
+    fun aTileThatNamedItsSourceInsideTheViewIsAskedForItToo() = runTest {
+        val held = Workbench(this)
+        val old = DRAWS.replace("sample", "source: { shell: \"cups-today\" }, sample")
+        held.account.value = AccountContent(tiles = mapOf("cups" to TileProgram(code = old)))
+
+        val left = assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS))
+        assertTrue("source.js" in left.reason, left.reason)
+        assertIs<TilePut.Added>(held.bench.paste("cups", DRAWS, request = null, source = "source({});"))
+
+        assertEquals(listOf(""), held.account.value!!.tileVersions("cups").map { it.second.program?.source })
+    }
+
+    @Test
+    fun aPutAddsAVersionAndTheWishIsDoneWhenTheAgentAsksForTheNext() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        val put = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, note = "first"))
+
+        val (number, draft) = held.account.value!!.tileVersions("cups").single()
+        assertEquals(1 to 1, put.version to number)
+        assertEquals("count my cups", draft.program?.request)
+        assertEquals("Cups", draft.program?.name)
+        assertEquals(emptyList(), put.findings.filter { it.fault })
+        assertEquals(WishStage.IMPROVING, held.stage("cups"))
+        assertEquals(emptyList(), held.bench.wishes(ZERO))
+        assertEquals(emptyMap(), held.wishes)
+    }
+
+    @Test
+    fun anActThatGivesAnotherStateInAUsedEngineIsAProblemThatNamesIt() = runTest {
+        fun cups(count: Double) = TileResult.Ok(TileTurn(TileState(), TileState(keys = mapOf("cups" to count))))
+        var runs = 0
+        assertEquals(cups(1.0).value.after, assertIs<TileResult.Ok<TileTurn>>(agreedTurn("cup", { cups(1.0) }, { cups(1.0) })).value.after)
+
+        val drifted = agreedTurn("cup", { cups(1.0) }, { cups((++runs).toDouble()) })
+
+        val problem = assertIs<TileResult.Failed>(drifted).problem
+        assertEquals(TileProblem.Unrepeatable("cup"), problem)
+        assertTrue("act \"cup\"" in problem.describe(), problem.describe())
+    }
+
+    @Test
+    fun aProgramThatDrawsNowhereIsRefusedAndTheWishSaysWhy() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        val put = assertIs<TilePut.Refused>(held.bench.put("cups", BROKEN))
+
+        assertEquals(emptyList(), held.account.value!!.tileVersions("cups"))
+        assertTrue("missing" in held.wishes.getValue("cups").problem)
+        assertEquals(10, put.findings.single().seen.size)
+    }
+
+    @Test
+    fun aBrokenProgramGoesBackToTheAgentWithItsProblemAndNotToTheUser() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO)
+        assertIs<TilePut.Refused>(held.bench.put("cups", BROKEN))
+        assertEquals(WishStage.MAKING, held.stage("cups"))
+
+        val again = held.bench.wishes(ZERO).single()
+        assertEquals("count my cups", again.text)
+        assertTrue("missing" in again.problem, again.problem)
+        assertIs<TilePut.Added>(held.bench.put("cups", DRAWS))
+        assertEquals(WishStage.IMPROVING, held.stage("cups"))
+    }
+
+    @Test
+    fun anAgentThatGivesUpThreeTimesIsNotAskedAgain() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        repeat(3) {
+            assertEquals("cups", held.bench.wishes(ZERO).single().tile)
+            held.bench.put("cups", BROKEN)
+        }
+
+        assertEquals(emptyList(), held.bench.wishes(ZERO))
+        assertEquals(WishStage.FAILED, held.stage("cups"))
+        held.bench.wish("cups", "count my cups")
+        assertEquals("cups", held.bench.wishes(ZERO).single().tile)
+    }
+
+    @Test
+    fun aBetterProgramForTheSameWishTakesThePlaceOfItsVersion() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO)
+        held.bench.put("cups", DRAWS)
+        val better = DRAWS.replace("#000000", "#ffffff")
+        assertEquals(1, assertIs<TilePut.Added>(held.bench.put("cups", better)).version)
+        assertEquals(better, held.account.value!!.tileVersions("cups").single().second.program?.code)
+        held.bench.put("cups", BROKEN)
+        assertEquals(better, held.account.value!!.tileVersions("cups").single().second.program?.code)
+        assertEquals(WishStage.IMPROVING, held.stage("cups"))
+
+        held.bench.wishes(ZERO)
+        held.bench.wish("cups", "make them red")
+        held.bench.wishes(ZERO)
+        assertEquals(2, assertIs<TilePut.Added>(held.bench.put("cups", DRAWS)).version)
+    }
+
+    @Test
+    fun aVersionIsDoneFiveMinutesAfterASilentAgentMadeIt() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO)
+        held.bench.put("cups", DRAWS)
+        advanceTimeBy(5.minutes + 1.seconds)
+
+        assertEquals(WishStage.MADE, held.stage("cups"))
+        assertEquals(2, assertIs<TilePut.Added>(held.bench.put("cups", DRAWS)).version)
+    }
+
+    @Test
+    fun aProblemOfOneSizeNamesWhereItWasSeen() = runTest {
+        val code = "tile({ sample: {}, render: ({ cols }) => cols === 4 ? missing() : ({ plate: \"#000000\", nodes: [] }) });"
+        val put = assertIs<TilePut.Added>(Workbench(this).bench.put("cups", code))
+
+        assertEquals(setOf(TileSize(4, 1), TileSize(4, 2)), put.findings.single { it.fault }.seen.map { it.size }.toSet())
+    }
+
+    @Test
+    fun aWaitEndsWhenAWishComesAndTakesIt() = runTest {
+        val held = Workbench(this)
+        val waiting = async { held.bench.wishes(10.minutes) }
+        advanceTimeBy(30.seconds)
+        runCurrent()
+        assertEquals(TileAgentStatus.LISTENING, held.bench.status.value)
+        held.bench.wish("cups", "count my cups")
+
+        assertEquals(listOf(TileWishHeld("cups", "count my cups")), waiting.await())
+        assertEquals(30.seconds.inWholeMilliseconds, currentTime)
+        assertEquals(emptyList(), held.bench.wishes(ZERO))
+    }
+
+    @Test
+    fun aWaitWithNoWishEndsInTime() = runTest {
+        assertEquals(emptyList(), Workbench(this).bench.wishes(10.minutes))
+        assertEquals(10.minutes.inWholeMilliseconds, currentTime)
+    }
+
+    @Test
+    fun aWishTakenByAClientThatLeftIsGivenAgain() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO)
+
+        assertEquals(listOf("cups"), held.bench.wishes(15.minutes).map { it.tile })
+        assertEquals(10.minutes.inWholeMilliseconds, currentTime)
+    }
+
+    @Test
+    fun aWishMadeWhileTheAgentWorkedOutlivesThePut() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO)
+        val put = async { held.bench.put("cups", DRAWS) }
+        runCurrent()
+        held.bench.wish("cups", "make them red")
+        put.await()
+
+        assertEquals("make them red", held.wishes.getValue("cups").text)
+        assertNull(held.wishes.getValue("cups").taken_at)
+    }
+
+    @Test
+    fun theAgentIsAwayTwoMinutesAfterItsLastCall() = runTest {
+        val held = Workbench(this)
+        held.bench.called("agent")
+        runCurrent()
+        assertEquals(TileAgentStatus.WORKING, held.bench.status.value)
+        advanceTimeBy(3.minutes)
+
+        assertEquals(TileAgentStatus.AWAY, held.bench.status.value)
+    }
+
+    @Test
+    fun anAgentWhoseWaitBroughtNothingIsReadyForHalfAMinuteAndThenAway() = runTest {
+        val held = Workbench(this)
+        held.bench.wishes(1.minutes)
+        runCurrent()
+        assertEquals(TileAgentStatus.LISTENING, held.bench.status.value)
+        advanceTimeBy(31.seconds)
+
+        assertEquals(TileAgentStatus.AWAY, held.bench.status.value)
+    }
+
+    @Test
+    fun anAgentClosedWhileItWaitedIsAwayAtOnce() = runTest {
+        val held = Workbench(this)
+        val waiting = async { held.bench.wishes(10.minutes, "first") }
+        advanceTimeBy(30.seconds)
+        waiting.cancel()
+        runCurrent()
+
+        assertEquals(TileAgentStatus.AWAY, held.bench.status.value)
+    }
+
+    @Test
+    fun anAgentThatLeftGivesBackOnlyTheWishesItTook() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO, "first")
+        held.bench.wish("sleep", "show my sleep")
+        held.bench.wishes(ZERO, "second")
+        held.bench.left("first")
+        runCurrent()
+
+        assertNull(held.wishes.getValue("cups").taken_at)
+        assertTrue(held.wishes.getValue("sleep").taken_at != null)
+        assertEquals(TileAgentStatus.WORKING, held.bench.status.value)
+        held.bench.left("second")
+        runCurrent()
+        assertEquals(TileAgentStatus.AWAY, held.bench.status.value)
+    }
+
+    @Test
+    fun unlinkForgetsTheAgentOfThisComputerOnly() = runTest {
+        val held = Workbench(this)
+        held.bench.called("agent")
+        held.bench.unlink()
+        assertNull(held.account.value!!.tile_agent)
+
+        val other = TileAgentLink(client = "agent", device = "laptop".encodeUtf8())
+        held.account.update { it!!.copy(tile_agent = other) }
+        held.bench.unlink()
+        assertEquals(other, held.account.value!!.tile_agent)
+    }
+
+    @Test
+    fun theAgentLinkIsWrittenAtMostOnceAnHour() = runTest {
+        val held = Workbench(this)
+        held.bench.called("agent")
+        val first = held.account.value!!.tile_agent
+        advanceTimeBy(30.minutes)
+        held.bench.called()
+        assertEquals(first, held.account.value!!.tile_agent)
+        advanceTimeBy(31.minutes)
+        held.bench.called()
+
+        assertEquals("agent", held.account.value!!.tile_agent?.client)
+        assertTrue(held.account.value!!.tile_agent!!.seen_at!! > first!!.seen_at)
+    }
+}

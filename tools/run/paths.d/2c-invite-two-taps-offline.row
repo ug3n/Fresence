@@ -1,0 +1,26 @@
+# Two new installs, the desktop B and the phone P, tap Join on a one-person invite while its inviter A is closed.
+# A comes back, admits B and refuses P.
+include 2c-one-person A
+stop A
+fresh B $link
+see B "invited you" 60
+click B "Join"
+see B "once they are online" 60
+shot B offline
+fresh P $link
+see P "invited you" 60
+click P "Join"
+see P "once they are online" 60
+shot P offline
+start A
+gone B "once they are online" 90
+gone P "once they are online" 90
+shot A returned
+shot B returned
+shot P returned
+# The phone switches to its own room after the refusal, so the refused one is reached through the room switcher.
+tap P 105 125
+sleep 2
+tap P 160 260
+see P "Couldn't join"
+shot P refused

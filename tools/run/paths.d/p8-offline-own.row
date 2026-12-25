@@ -1,0 +1,64 @@
+# The phone P, cut from the network, renames, adds a note tile and hides; after the return the desktop L gets the
+# last state, P gets L's new name, and showing up brings the tile.
+include pair P
+net P off
+sleep 8
+shot P trouble
+tap P 320 273
+sleep 1
+key P MOVE_END BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace
+type P Offlena
+key P Return
+see P "Offlena"
+hold P 540 400
+click P "Edit card"
+sleep 3
+tap P 159 1130
+sleep 3
+drag P 540 1800 540 600
+sleep 1
+drag P 540 1800 540 600
+sleep 1
+drag P 540 1800 540 300
+sleep 1
+drag P 540 1800 540 300
+sleep 1
+drag P 540 1800 540 500
+sleep 1
+drag P 540 1800 540 500
+sleep 2
+click P "Buy milk"
+sleep 3
+key P Escape
+sleep 2
+key P Escape
+see P "Buy milk"
+hold P 540 400
+click P "Hide"
+sleep 3
+# "1 hour", the second of the terms.
+tap P 353 535
+see P "Hidden"
+tap P 878 126
+see P "wait for the network"
+shot P pending
+sleep 1
+key P Escape
+gone P "wait for the network"
+tap L 110 79
+sleep 1
+type L Alisa
+key L Return
+see L "Alisa"
+net P on
+see P "Alisa" 30
+see L "Offlena" 60
+see L "Hidden" 60
+shot P back
+shot L hidden
+hold P 540 290
+click P "Show up"
+gone L "Hidden" 60
+tap L 638 238
+see L "Buy milk" 40
+shot L shown

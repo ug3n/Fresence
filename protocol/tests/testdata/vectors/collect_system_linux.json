@@ -1,0 +1,254 @@
+{
+  "cpu_stat": [
+    {
+      "name": "total and cores",
+      "text": "cpu  30 0 0 70 0 0 0 0 0 0\ncpu0 10 0 0 40 0 0 0 0 0 0\ncpu1 20 0 0 30 0 0 0 0 0 0\nintr 12345\nctxt 99\n",
+      "total": {
+        "idle": 70,
+        "total": 100
+      },
+      "cores": [
+        {
+          "idle": 40,
+          "total": 50
+        },
+        {
+          "idle": 30,
+          "total": 50
+        }
+      ]
+    },
+    {
+      "name": "iowait counts as idle",
+      "text": "cpu  1000 100 500 10000 30000 10 10 0 0 0\n",
+      "total": {
+        "idle": 40000,
+        "total": 41620
+      }
+    },
+    {
+      "name": "guest time is not counted twice",
+      "text": "cpu  1000 100 500 10000 0 10 10 0 900 0\n",
+      "total": {
+        "idle": 10000,
+        "total": 11620
+      }
+    },
+    {
+      "name": "an older kernel with five fields",
+      "text": "cpu 1 2 3 4 5\n",
+      "total": {
+        "idle": 9,
+        "total": 15
+      }
+    },
+    {
+      "name": "a short line is ignored",
+      "text": "cpu 1 2 3\ncpu0 1 2 3\n",
+      "total": {
+        "idle": 0,
+        "total": 0
+      },
+      "cores": [
+        {
+          "idle": 0,
+          "total": 0
+        }
+      ]
+    },
+    {
+      "name": "non numeric fields count as zero",
+      "text": "cpu 10 x 10 70 y 0 0 0\n",
+      "total": {
+        "idle": 70,
+        "total": 90
+      }
+    },
+    {
+      "name": "no cpu lines",
+      "text": "intr 1\nbtime 5\n",
+      "total": {
+        "idle": 0,
+        "total": 0
+      }
+    }
+  ],
+  "meminfo": [
+    {
+      "name": "used is total minus available",
+      "text": "MemTotal:       32768000 kB\nMemFree:          100000 kB\nMemAvailable:   16384000 kB\nBuffers:           1000 kB\n",
+      "value": {
+        "fill": 0.5,
+        "text": "15.6/31.2 GB",
+        "total_bytes": 33554432000,
+        "used_bytes": 16777216000
+      }
+    },
+    {
+      "name": "no MemAvailable gives no value",
+      "text": "MemTotal:       32768000 kB\nMemFree:          100000 kB\n"
+    },
+    {
+      "name": "available above total gives no value",
+      "text": "MemTotal: 1000 kB\nMemAvailable: 2000 kB\n"
+    },
+    {
+      "name": "no MemTotal gives no value",
+      "text": "MemAvailable: 2000 kB\n"
+    },
+    {
+      "name": "unreadable file gives no value",
+      "text": null
+    }
+  ],
+  "boot": [
+    {
+      "name": "btime line",
+      "text": "cpu  1 2 3 4\nbtime 1785411463\nprocesses 900\n",
+      "time": "2026-07-30T11:37:43Z"
+    },
+    {
+      "name": "no btime line",
+      "text": "cpu 1 2 3\n"
+    },
+    {
+      "name": "btime that is no number",
+      "text": "btime soon\n"
+    },
+    {
+      "name": "unreadable file",
+      "text": null
+    }
+  ],
+  "power_supply": [
+    {
+      "name": "no power supply directory",
+      "files": null,
+      "device_kind": "desktop"
+    },
+    {
+      "name": "empty power supply directory",
+      "files": {},
+      "device_kind": "desktop"
+    },
+    {
+      "name": "only a mains adapter",
+      "files": {
+        "AC/online": "1\n"
+      },
+      "device_kind": "desktop"
+    },
+    {
+      "name": "discharging battery",
+      "files": {
+        "BAT0/capacity": "76\n",
+        "BAT0/status": "Discharging\n"
+      },
+      "battery": {
+        "fill": 0.76,
+        "text": "76%"
+      },
+      "device_kind": "laptop"
+    },
+    {
+      "name": "charging battery",
+      "files": {
+        "AC/online": "1\n",
+        "BAT0/capacity": "50\n",
+        "BAT0/status": "Charging\n"
+      },
+      "battery": {
+        "fill": 0.5,
+        "subtext": "charging",
+        "text": "50%"
+      },
+      "device_kind": "laptop"
+    },
+    {
+      "name": "full battery on mains is not charging",
+      "files": {
+        "BAT0/capacity": "100\n",
+        "BAT0/status": "Full\n"
+      },
+      "battery": {
+        "fill": 1,
+        "text": "100%"
+      },
+      "device_kind": "laptop"
+    },
+    {
+      "name": "not charging status",
+      "files": {
+        "BAT0/capacity": "80\n",
+        "BAT0/status": "Not charging\n"
+      },
+      "battery": {
+        "fill": 0.8,
+        "text": "80%"
+      },
+      "device_kind": "laptop"
+    },
+    {
+      "name": "missing status is not charging",
+      "files": {
+        "BAT0/capacity": "42\n"
+      },
+      "battery": {
+        "fill": 0.42,
+        "text": "42%"
+      },
+      "device_kind": "laptop"
+    },
+    {
+      "name": "the first battery by name wins",
+      "files": {
+        "BAT0/capacity": "90\n",
+        "BAT1/capacity": "10\n"
+      },
+      "battery": {
+        "fill": 0.9,
+        "text": "90%"
+      },
+      "device_kind": "laptop"
+    },
+    {
+      "name": "a battery without capacity is skipped",
+      "files": {
+        "BAT0/status": "Unknown\n",
+        "BAT1/capacity": "33\n"
+      },
+      "battery": {
+        "fill": 0.33,
+        "text": "33%"
+      },
+      "device_kind": "laptop"
+    },
+    {
+      "name": "unparsable capacity is skipped",
+      "files": {
+        "BAT0/capacity": "n/a\n",
+        "BAT1/capacity": "33\n"
+      },
+      "battery": {
+        "fill": 0.33,
+        "text": "33%"
+      },
+      "device_kind": "laptop"
+    },
+    {
+      "name": "a battery without any reading is still a laptop",
+      "files": {
+        "BAT0/status": "Unknown\n"
+      },
+      "device_kind": "laptop"
+    },
+    {
+      "name": "peripheral batteries are not the system battery",
+      "files": {
+        "hidpp_battery_0/capacity": "55\n",
+        "hidpp_battery_0/status": "Discharging\n"
+      },
+      "device_kind": "desktop"
+    }
+  ]
+}

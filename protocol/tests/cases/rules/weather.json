@@ -1,0 +1,128 @@
+{
+  "type": "weather",
+  "layouts": [
+    {"form": "temp", "sizes": ["1x1"], "if": "reading", "slots": [
+      {"id": "temp", "role": "value", "style": "value", "fit": [11, 40]},
+      {"id": "weather", "role": "icon"},
+      {"id": "face", "role": "icon"}
+    ]},
+    {"form": "temp", "sizes": ["2x1"], "if": "reading", "slots": [
+      {"id": "weather", "role": "icon"},
+      {"id": "face", "role": "icon"},
+      {"id": "temp", "role": "value", "style": "value", "fit": [11, 80]},
+      {"id": "place", "role": "label", "style": "label", "fit": [11, 12], "cut": "ellipsis", "drop": 1}
+    ]},
+    {"form": "temp", "sizes": ["2x2"], "if": "reading", "slots": [
+      {"id": "temp", "role": "value", "style": "value", "fit": [11, 80]},
+      {"id": "place", "role": "label", "style": "label", "fit": [11, 12], "cut": "ellipsis", "maxLines": 2, "drop": 1},
+      {"id": "weather", "role": "icon"},
+      {"id": "face", "role": "icon"}
+    ]},
+    {"form": "temp", "sizes": ["4x1"], "if": "ahead", "slots": [
+      {"id": "face", "role": "icon"},
+      {"id": "hour", "role": "subtext", "style": "caption", "fallbacks": ["short"]},
+      {"id": "temp", "role": "value", "style": "value", "fit": [11, 14]},
+      {"id": "forecast", "role": "value", "style": "value", "fit": [11, 14]}
+    ]},
+    {"form": "temp", "sizes": ["4x1"], "if": "reading", "slots": [
+      {"id": "weather", "role": "icon"},
+      {"id": "face", "role": "icon"},
+      {"id": "temp", "role": "value", "style": "value", "fit": [11, 80]},
+      {"id": "place", "role": "label", "style": "label", "fit": [11, 12], "cut": "ellipsis", "drop": 1}
+    ]},
+    {"form": "temp", "sizes": ["4x2"], "if": "reading", "slots": [
+      {"id": "weather", "role": "icon"},
+      {"id": "face", "role": "icon"},
+      {"id": "temp", "role": "value", "style": "value", "fit": [11, 80]},
+      {"id": "word", "role": "subtext", "style": "value", "fit": [11, 22], "cut": "ellipsis", "drop": 1},
+      {"id": "place", "role": "label", "style": "label", "fit": [11, 12], "cut": "ellipsis", "drop": 1}
+    ]},
+    {"form": "temp", "sizes": ["4x1"], "slots": [
+      {"id": "missing", "role": "value", "style": "value", "fit": [11, 40]},
+      {"id": "face", "role": "icon"}
+    ]},
+    {"form": "temp", "slots": [
+      {"id": "missing", "role": "value", "style": "value", "fit": [11, 22], "fallbacks": ["short"]},
+      {"id": "face", "role": "icon"}
+    ]},
+    {"form": "sky", "sizes": ["2x1"], "if": "reading", "slots": [
+      {"id": "place", "role": "label", "style": "label", "fit": [11, 12], "cut": "ellipsis", "drop": 1},
+      {"id": "temp", "role": "value", "style": "value", "fit": [11, 40]}
+    ]},
+    {"form": "sky", "sizes": ["2x2"], "shape": "polygon", "if": "reading", "slots": [
+      {"id": "place", "role": "label", "style": "label", "fit": [11, 12], "cut": "ellipsis", "drop": 1},
+      {"id": "temp", "role": "value", "style": "value", "fit": [11, 40]}
+    ]},
+    {"form": "sky", "sizes": ["2x2"], "if": "reading", "slots": [
+      {"id": "temp", "role": "value", "style": "value", "fit": [11, 64]},
+      {"id": "place", "role": "label", "style": "label", "fit": [11, 12], "cut": "ellipsis", "drop": 1}
+    ]},
+    {"form": "sky", "sizes": ["4x2"], "if": "ahead", "slots": [
+      {"id": "place", "role": "label", "style": "label", "fit": [11, 12], "cut": "ellipsis", "drop": 2},
+      {"id": "temp", "role": "value", "style": "value", "fit": [11, 48]},
+      {"id": "word", "role": "subtext", "style": "label", "fit": [11, 14], "maxLines": 2, "fallbacks": ["short"], "drop": 1},
+      {"id": "hour", "role": "subtext", "style": "caption", "fallbacks": ["short"]},
+      {"id": "forecast", "role": "subtext", "style": "label", "fit": [11, 12]}
+    ]},
+    {"form": "sky", "sizes": ["4x1", "4x2"], "if": "reading", "slots": [
+      {"id": "place", "role": "label", "style": "label", "fit": [11, 12], "cut": "ellipsis", "drop": 2},
+      {"id": "temp", "role": "value", "style": "value", "fit": [11, 48]},
+      {"id": "word", "role": "subtext", "style": "label", "fit": [11, 14], "maxLines": 2, "fallbacks": ["short"], "drop": 1}
+    ]},
+    {"form": "sky", "slots": [
+      {"id": "missing", "role": "value", "style": "value", "fit": [11, 64]}
+    ]},
+    {"form": "sun", "sizes": ["1x1"], "if": "reading", "slots": [
+      {"id": "wave", "role": "icon"},
+      {"id": "time", "role": "value", "style": "value", "fit": [11, 16]}
+    ]},
+    {"form": "sun", "sizes": ["2x1"], "if": "reading", "slots": [
+      {"id": "time", "role": "value", "style": "value", "fit": [11, 22]},
+      {"id": "event", "role": "label", "style": "label", "fit": [11, 12]},
+      {"id": "wave", "role": "icon"}
+    ]},
+    {"form": "sun", "sizes": ["3x1"], "if": "reading", "slots": [
+      {"id": "time", "role": "value", "style": "value", "fit": [11, 22]},
+      {"id": "event", "role": "label", "style": "label", "fit": [11, 12]},
+      {"id": "wave", "role": "icon"}
+    ]},
+    {"form": "sun", "sizes": ["2x2"], "shape": "polygon", "if": "reading", "slots": [
+      {"id": "event", "role": "label", "style": "label", "fit": [11, 12]},
+      {"id": "time", "role": "value", "style": "value", "fit": [11, 34]},
+      {"id": "wave", "role": "icon"}
+    ]},
+    {"form": "sun", "sizes": ["2x2"], "if": "reading", "slots": [
+      {"id": "event", "role": "label", "style": "label", "fit": [11, 12]},
+      {"id": "time", "role": "value", "style": "value", "fit": [11, 34]},
+      {"id": "wave", "role": "icon"},
+      {"id": "rise", "role": "subtext", "style": "label", "fit": [11, 12]},
+      {"id": "set", "role": "subtext", "style": "label", "fit": [11, 12]}
+    ]},
+    {"form": "sun", "sizes": ["4x1"], "if": "reading", "slots": [
+      {"id": "time", "role": "value", "style": "value", "fit": [11, 22]},
+      {"id": "until", "role": "label", "style": "label", "fit": [11, 12], "fallbacks": ["short"]},
+      {"id": "wave", "role": "icon"}
+    ]},
+    {"form": "sun", "slots": [
+      {"id": "wave", "role": "icon"},
+      {"id": "missing", "role": "value", "style": "value", "fit": [11, 34]}
+    ]}
+  ],
+  "edges": [
+    {"name": "clear and hot in a city with a long name", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Llanfairpwllgwyngyll", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": 34.0, "condition": "WEATHER_CONDITION_CLEAR", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": 34.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T11:00:00Z", "tempC": 33.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T12:00:00Z", "tempC": 33.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T13:00:00Z", "tempC": 32.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T14:00:00Z", "tempC": 32.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T15:00:00Z", "tempC": 31.0, "condition": "WEATHER_CONDITION_CLEAR"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "thunderstorm, the longest condition word", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Paris", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": 18.0, "condition": "WEATHER_CONDITION_THUNDER", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": 18.0, "condition": "WEATHER_CONDITION_THUNDER"}, {"at": "2026-09-30T11:00:00Z", "tempC": 17.0, "condition": "WEATHER_CONDITION_THUNDER"}, {"at": "2026-09-30T12:00:00Z", "tempC": 17.0, "condition": "WEATHER_CONDITION_THUNDER"}, {"at": "2026-09-30T13:00:00Z", "tempC": 16.0, "condition": "WEATHER_CONDITION_CLOUDS"}, {"at": "2026-09-30T14:00:00Z", "tempC": 16.0, "condition": "WEATHER_CONDITION_CLOUDS"}, {"at": "2026-09-30T15:00:00Z", "tempC": 15.0, "condition": "WEATHER_CONDITION_CLOUDS"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "snow showers below zero in a long city name", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Saint Petersburg", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": -15.0, "condition": "WEATHER_CONDITION_SNOW_SHOWERS", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": -15.0, "condition": "WEATHER_CONDITION_SNOW_SHOWERS"}, {"at": "2026-09-30T11:00:00Z", "tempC": -16.0, "condition": "WEATHER_CONDITION_SNOW_SHOWERS"}, {"at": "2026-09-30T12:00:00Z", "tempC": -16.0, "condition": "WEATHER_CONDITION_SNOW_SHOWERS"}, {"at": "2026-09-30T13:00:00Z", "tempC": -17.0, "condition": "WEATHER_CONDITION_CLOUDS"}, {"at": "2026-09-30T14:00:00Z", "tempC": -17.0, "condition": "WEATHER_CONDITION_CLOUDS"}, {"at": "2026-09-30T15:00:00Z", "tempC": -18.0, "condition": "WEATHER_CONDITION_CLOUDS"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "rain with two forecast hours", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "London", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": 9.0, "condition": "WEATHER_CONDITION_RAIN", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": 9.0, "condition": "WEATHER_CONDITION_RAIN"}, {"at": "2026-09-30T11:00:00Z", "tempC": 8.0, "condition": "WEATHER_CONDITION_RAIN"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "fog", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Oslo", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": 6.0, "condition": "WEATHER_CONDITION_FOG", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": 6.0, "condition": "WEATHER_CONDITION_FOG"}, {"at": "2026-09-30T11:00:00Z", "tempC": 5.0, "condition": "WEATHER_CONDITION_FOG"}, {"at": "2026-09-30T12:00:00Z", "tempC": 5.0, "condition": "WEATHER_CONDITION_FOG"}, {"at": "2026-09-30T13:00:00Z", "tempC": 4.0, "condition": "WEATHER_CONDITION_FOG"}, {"at": "2026-09-30T14:00:00Z", "tempC": 4.0, "condition": "WEATHER_CONDITION_FOG"}, {"at": "2026-09-30T15:00:00Z", "tempC": 3.0, "condition": "WEATHER_CONDITION_FOG"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "mostly clear at the sunglasses threshold", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Madrid", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": 20.0, "condition": "WEATHER_CONDITION_MOSTLY_CLEAR", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": 20.0, "condition": "WEATHER_CONDITION_MOSTLY_CLEAR"}, {"at": "2026-09-30T11:00:00Z", "tempC": 19.0, "condition": "WEATHER_CONDITION_MOSTLY_CLEAR"}, {"at": "2026-09-30T12:00:00Z", "tempC": 19.0, "condition": "WEATHER_CONDITION_MOSTLY_CLEAR"}, {"at": "2026-09-30T13:00:00Z", "tempC": 18.0, "condition": "WEATHER_CONDITION_MOSTLY_CLEAR"}, {"at": "2026-09-30T14:00:00Z", "tempC": 18.0, "condition": "WEATHER_CONDITION_MOSTLY_CLEAR"}, {"at": "2026-09-30T15:00:00Z", "tempC": 17.0, "condition": "WEATHER_CONDITION_MOSTLY_CLEAR"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "partly cloudy with no sunrise or sunset", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Berlin", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_PARTLY", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_PARTLY"}, {"at": "2026-09-30T11:00:00Z", "tempC": 11.0, "condition": "WEATHER_CONDITION_PARTLY"}, {"at": "2026-09-30T12:00:00Z", "tempC": 11.0, "condition": "WEATHER_CONDITION_PARTLY"}, {"at": "2026-09-30T13:00:00Z", "tempC": 10.0, "condition": "WEATHER_CONDITION_PARTLY"}, {"at": "2026-09-30T14:00:00Z", "tempC": 10.0, "condition": "WEATHER_CONDITION_PARTLY"}, {"at": "2026-09-30T15:00:00Z", "tempC": 9.0, "condition": "WEATHER_CONDITION_PARTLY"}]}}]}},
+    {"name": "clear after sunset", "now": "2026-09-30T20:30:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Tbilisi", "hours": [{"at": "2026-09-30T20:30:00Z", "tempC": 8.0, "condition": "WEATHER_CONDITION_CLEAR", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": 8.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T11:00:00Z", "tempC": 7.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T12:00:00Z", "tempC": 7.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T13:00:00Z", "tempC": 6.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T14:00:00Z", "tempC": 6.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T15:00:00Z", "tempC": 5.0, "condition": "WEATHER_CONDITION_CLEAR"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "negative twelve degrees in a long place name", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Llanfairpwllgwyngyll", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_RAIN", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_RAIN"}, {"at": "2026-09-30T11:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_RAIN"}, {"at": "2026-09-30T12:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_RAIN"}, {"at": "2026-09-30T13:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_RAIN"}, {"at": "2026-09-30T14:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_RAIN"}, {"at": "2026-09-30T15:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_RAIN"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "negative forty degrees in a long place name", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Llanfairpwllgwyngyll", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": -40.0, "condition": "WEATHER_CONDITION_SNOW", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": -40.0, "condition": "WEATHER_CONDITION_SNOW"}, {"at": "2026-09-30T11:00:00Z", "tempC": -40.0, "condition": "WEATHER_CONDITION_SNOW"}, {"at": "2026-09-30T12:00:00Z", "tempC": -40.0, "condition": "WEATHER_CONDITION_SNOW"}, {"at": "2026-09-30T13:00:00Z", "tempC": -40.0, "condition": "WEATHER_CONDITION_SNOW"}, {"at": "2026-09-30T14:00:00Z", "tempC": -40.0, "condition": "WEATHER_CONDITION_SNOW"}, {"at": "2026-09-30T15:00:00Z", "tempC": -40.0, "condition": "WEATHER_CONDITION_SNOW"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "three digit temperature in a long place name", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Llanfairpwllgwyngyll", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": 104.0, "condition": "WEATHER_CONDITION_CLEAR", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": 104.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T11:00:00Z", "tempC": 104.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T12:00:00Z", "tempC": 104.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T13:00:00Z", "tempC": 104.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T14:00:00Z", "tempC": 104.0, "condition": "WEATHER_CONDITION_CLEAR"}, {"at": "2026-09-30T15:00:00Z", "tempC": 104.0, "condition": "WEATHER_CONDITION_CLEAR"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "drizzle window", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Llanfairpwllgwyngyll", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_DRIZZLE", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_DRIZZLE"}, {"at": "2026-09-30T11:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_DRIZZLE"}, {"at": "2026-09-30T12:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_DRIZZLE"}, {"at": "2026-09-30T13:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_DRIZZLE"}, {"at": "2026-09-30T14:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_DRIZZLE"}, {"at": "2026-09-30T15:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_DRIZZLE"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "showers window", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Llanfairpwllgwyngyll", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_SHOWERS", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_SHOWERS"}, {"at": "2026-09-30T11:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_SHOWERS"}, {"at": "2026-09-30T12:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_SHOWERS"}, {"at": "2026-09-30T13:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_SHOWERS"}, {"at": "2026-09-30T14:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_SHOWERS"}, {"at": "2026-09-30T15:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_SHOWERS"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "hail window", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Llanfairpwllgwyngyll", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_HAIL", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_HAIL"}, {"at": "2026-09-30T11:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_HAIL"}, {"at": "2026-09-30T12:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_HAIL"}, {"at": "2026-09-30T13:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_HAIL"}, {"at": "2026-09-30T14:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_HAIL"}, {"at": "2026-09-30T15:00:00Z", "tempC": 12.0, "condition": "WEATHER_CONDITION_HAIL"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}},
+    {"name": "snow_grains window", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "weather", "weather": {"place": "Llanfairpwllgwyngyll", "hours": [{"at": "2026-09-30T09:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_SNOW_GRAINS", "precipMm": 0.0, "windKmh": 14, "windDirDeg": 220}, {"at": "2026-09-30T10:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_SNOW_GRAINS"}, {"at": "2026-09-30T11:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_SNOW_GRAINS"}, {"at": "2026-09-30T12:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_SNOW_GRAINS"}, {"at": "2026-09-30T13:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_SNOW_GRAINS"}, {"at": "2026-09-30T14:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_SNOW_GRAINS"}, {"at": "2026-09-30T15:00:00Z", "tempC": -12.0, "condition": "WEATHER_CONDITION_SNOW_GRAINS"}], "days": [{"sunrise": "2026-09-30T04:00:00Z", "sunset": "2026-09-30T16:00:00Z"}]}}]}}
+  ]
+}

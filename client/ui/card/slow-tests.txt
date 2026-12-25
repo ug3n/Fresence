@@ -1,0 +1,5 @@
+# A class that renders frames of a painter and has never been red.
+# tools/test/verify skips it in a scoped run (-PslowTests=skip) unless a touched file's name starts its class name or a touched path matches its "# inputs" line,
+# and keeps it in the full set. One "Class.method" or "Class" (its nested classes too) per line.
+PrecipitationEdgeTest
+# inputs PrecipitationEdgeTest client/ui/card/src/commonMain/kotlin/app/fresence/card/sky/Sky*.kt

@@ -1,0 +1,51 @@
+# The desktop A is cut from the stand while B stays online: B sees A leave, then gets only the last name, tiles and
+# track; an incognito turned on offline reaches B with nothing played under it.
+include pair-desktops
+music A OpenBand OpenSong
+see B "OpenSong" 90
+net A off
+sleep 8
+# The header's trouble icon.
+tap A 1204 23
+see A "server is unreachable"
+shot A trouble
+sleep 1
+key A Escape
+gone A "server is unreachable"
+see B "Last seen" 60
+shot B away
+include offline-edits
+tap A 1204 23
+see A "wait for the network"
+shot A pending
+sleep 1
+key A Escape
+gone A "wait for the network"
+net A on
+see B "OffLast" 90
+see B "Alina" 90
+gone B "Last seen" 90
+# Alice's card on B.
+tap B 638 238
+see B "Computer is on"
+sleep 15
+see B "Alina"
+see B "OffLast"
+gone B "OffFirst"
+gone B "OpenSong"
+shot B back
+shot A back
+net A off
+hold A 150 87
+click A "Hide"
+sleep 4
+# "15 min", the first of the terms.
+tap A 67 143
+see A "Hidden"
+music A SecretBand SecretSong
+sleep 8
+net A on
+see B "Hidden" 90
+sleep 20
+gone B "Secret"
+shot B hidden

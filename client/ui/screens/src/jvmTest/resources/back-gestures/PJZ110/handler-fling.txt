@@ -1,0 +1,7 @@
+back_gesture_started source=handler progress=0.0000 edge=left touch_x=32.3 frame_ms=0 t_ms=681540938
+back_gesture_progressed source=handler progress=0.0000 edge=left touch_x=32.3 frame_ms=681540939 t_ms=681540939
+back_gesture_progressed source=handler progress=0.0000 edge=left touch_x=90.9 frame_ms=681540950 t_ms=681540951
+back_gesture_progressed source=handler progress=0.0026 edge=left touch_x=90.9 frame_ms=681540968 t_ms=681540968
+back_gesture_progressed source=handler progress=0.0160 edge=left touch_x=153.7 frame_ms=681540984 t_ms=681540985
+back_gesture_progressed source=handler progress=0.0414 edge=left touch_x=207.4 frame_ms=681541001 t_ms=681541002
+back_gesture_completed source=handler t_ms=681541017

@@ -1,0 +1,17 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:Common.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun FresenceSheet</ID>
+    <ID>CyclomaticComplexMethod:Failure.kt:suspend fun describe: String</ID>
+    <ID>CyclomaticComplexMethod:LayerBack.kt:@Composable fun LayerBackHandler</ID>
+    <ID>CyclomaticComplexMethod:Notice.kt:@Composable @Suppress("ktlint:compose:modifier-without-default-check") private fun DismissibleNotice</ID>
+    <ID>CyclomaticComplexMethod:PageScrubber.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun PageScrubber</ID>
+    <ID>LambdaParameterInRestartableEffect:FrameMarks.kt:active: () -&gt; Boolean</ID>
+    <ID>LambdaParameterInRestartableEffect:FrameMarks.kt:shown: () -&gt; Boolean</ID>
+    <ID>LongMethod:Common.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun FresenceSheet</ID>
+    <ID>LongMethod:LayerBack.kt:@Composable fun LayerBackHandler</ID>
+    <ID>LongMethod:Notice.kt:@Composable @Suppress("ktlint:compose:modifier-without-default-check") private fun DismissibleNotice</ID>
+    <ID>LongMethod:PageScrubber.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun PageScrubber</ID>
+  </CurrentIssues>
+</SmellBaseline>

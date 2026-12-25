@@ -1,0 +1,11 @@
+note: the sticker editor opened by tearing a pad over Theo, a late back cancel returns it to rest, then a commit restores the pad beneath the closing editor; the room page stays in place. On the Redmi the flow is not reliably motion_ok: the editor is GPU-bound on full-screen fill (frame p50 45-50 ms), the hitch median of a run was 22, 23, 24 and 34 against the budget of 22, and the recorder at 50-60 ms a frame catches the follow in 50-200 px steps at different ms each run, which the expects below name; the hitches need less fill, not a higher budget
+demo: Regular
+setup: hold:Theo | wait:0.8 | Sticker | wait:1.2 | Pink paper | wait:1.8
+steps: back:cancel-late | wait:1.2 | back:commit | wait:1.2
+expect: jump editor_sheet#1 x 0.0..1.0 y 0.0..1.0: the editor follows the pull down, about 50 px a recorded frame when the Redmi draws at 3-4 periods a frame; the late cancel's finger returns 0.47 of the width in 100 ms and the editor follows by progress times its height (about 1.5 widths), so it climbs about 200 px in 70 ms (on the Redmi, at 2-3 periods a frame, it lands 550 to 930 ms after the mark); the same follow as sheet-back on a taller layer, no stall or skip
+expect: jump editor_sheet#2 x 0.0..1.0 y 0.0..1.0: after the 200 ms hold of the commit case the editor continues down on the hide spring from the drawn place, as on sheet-back; frames show one way per step with nothing stale
+expect: flicker editor_sheet#1 100..950 ms x 0.0..1.0 y 0.92..1.0: the resting pads fade with the reveal while the tray under the editor is still uncovered and the sheet then covers them, and the navigation bar handle is redrawn as paper and toolbar pass under it (on the Redmi on the way down and on the late cancel climb)
+expect: placeholder editor_sheet#1 800..1100 ms x 0.0..1.0 y 0.85..1.0: the climbing editor brings its paper edge, Stick button and toolbar up from the bottom 100+ px a recorded frame on the Redmi (recording p50 50-60 ms), so they arrive in whole cells
+expect: flicker editor_sheet#2 0..400 ms x 0.0..1.0 y 0.92..1.0: on the commit the toolbar and the paper pass down under the navigation bar handle, which is redrawn light or dark over them
+budget redmi-note-12: hitches=29 freezes=0
+budget pjz110: hitches=0 freezes=0

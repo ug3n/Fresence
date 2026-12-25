@@ -1,0 +1,262 @@
+{
+  "name": "scene: every node kind with every field",
+  "scene": {
+    "version": 1,
+    "width": 152,
+    "height": 72,
+    "plate": "primaryContainer",
+    "nodes": [
+      {
+        "id": "g",
+        "x": {
+          "value": 4
+        },
+        "y": {
+          "loop": {
+            "keys": [
+              0,
+              4
+            ],
+            "seconds": 6,
+            "phase": 0.5,
+            "ease": "EASE_STEP"
+          }
+        },
+        "alpha": {
+          "value": 0.9
+        },
+        "rotate": {
+          "value": 10
+        },
+        "scale": {
+          "value": 1.1
+        },
+        "delay": 120,
+        "group": {
+          "children": [
+            {
+              "id": "s",
+              "x": {
+                "value": 0
+              },
+              "fill": "primary",
+              "fill2": "mix(primary,surface,0.5)",
+              "clip": {
+                "id": "c",
+                "out": true,
+                "shape": {
+                  "shape": "circle",
+                  "w": {
+                    "value": 20
+                  }
+                }
+              },
+              "shape": {
+                "shape": "round:2.000:0.250",
+                "w": {
+                  "span": {
+                    "from": 0,
+                    "to": 40,
+                    "startMs": "1",
+                    "endMs": "2"
+                  }
+                },
+                "h": {
+                  "value": 20
+                },
+                "width": {
+                  "value": 3
+                },
+                "stroke": "outline",
+                "trim": [
+                  {
+                    "value": 0
+                  },
+                  {
+                    "value": 0.5
+                  }
+                ],
+                "gradient": "radial",
+                "angle": {
+                  "value": 45
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "p",
+        "fill": "#ff8800",
+        "path": {
+          "d": "M0 0L10 10Z"
+        }
+      },
+      {
+        "id": "l",
+        "fill": "primary@0.5",
+        "line": {
+          "points": [
+            0,
+            0,
+            10,
+            5,
+            20,
+            0
+          ],
+          "width": {
+            "value": 4
+          },
+          "width2": {
+            "value": 1
+          },
+          "floor": {
+            "value": 60
+          },
+          "straight": true
+        }
+      },
+      {
+        "id": "o",
+        "fill": "apart(primary,surface,0.3)",
+        "goo": {
+          "blobs": [
+            {
+              "value": 10
+            },
+            {
+              "value": 10
+            },
+            {
+              "loop": {
+                "keys": [
+                  0,
+                  4
+                ],
+                "seconds": 6,
+                "phase": 0.5,
+                "ease": "EASE_STEP"
+              }
+            }
+          ],
+          "blend": {
+            "value": 12
+          },
+          "floor": {
+            "value": 60
+          },
+          "wave": {
+            "value": 2
+          },
+          "speed": {
+            "value": 1
+          },
+          "inset": {
+            "value": 6
+          }
+        }
+      },
+      {
+        "id": "w",
+        "fill": "tertiary",
+        "liquid": {
+          "level": {
+            "value": 30
+          },
+          "amp": {
+            "value": 3
+          },
+          "length": {
+            "value": 80
+          },
+          "speed": {
+            "value": 1
+          }
+        }
+      },
+      {
+        "id": "t",
+        "fill": "onSurface",
+        "text": {
+          "text": "{until:1800000000000:ms}",
+          "face": "hero",
+          "size": {
+            "value": 24
+          },
+          "maxW": {
+            "value": 100
+          },
+          "align": "end",
+          "base": "top"
+        }
+      },
+      {
+        "fill": "onSurface",
+        "icon": {
+          "text": "bolt",
+          "face": "icon",
+          "size": {
+            "value": 16
+          }
+        }
+      }
+    ]
+  },
+  "wire": "CAEVAAAYQx0AAJBCIhBwcmltYXJ5Q29udGFpbmVyKt8BCgFnEgUNAACAQBoYEhYKCAAAAAAAAIBAFQAAwEAdAAAAPyACIgUNZmZmPyoFDQAAIEEyBQ3NzIw/VQAA8EJingEKmwEKAXMSBQ0AAAAAOgdwcmltYXJ5QhhtaXgocHJpbWFyeSxzdXJmYWNlLDAuNSlKFgoBY1gBag8KBmNpcmNsZRIFDQAAoEFqVAoRcm91bmQ6Mi4wMDA6MC4yNTASCxoJFQAAIEIYASACGgUNAACgQSIFDQAAQEAqB291dGxpbmUyBQ0AAAAAMgUNAAAAPzoGcmFkaWFsQgUNAAA0QiobCgFwOgcjZmY4ODAwcg0KC00wIDBMMTAgMTBaKkMKAWw6C3ByaW1hcnlAMC41ejEKGAAAAAAAAAAAAAAgQQAAoEAAAKBBAAAAABIFDQAAgEAaBQ0AAIA/IgUNAABwQigBKm0KAW86GmFwYXJ0KHByaW1hcnksc3VyZmFjZSwwLjMpggFLCgUNAAAgQQoFDQAAIEEKGBIWCggAAAAAAACAQBUAAMBAHQAAAD8gAhIFDQAAQEEaBQ0AAHBCIgUNAAAAQCoFDQAAgD8yBQ0AAMBAKiwKAXc6CHRlcnRpYXJ5igEcCgUNAADwQRIFDQAAQEAaBQ0AAKBCIgUNAACAPypJCgF0OglvblN1cmZhY2WSATgKGHt1bnRpbDoxODAwMDAwMDAwMDAwOm1zfRIEaGVybxoFDQAAwEEiBQ0AAMhCKgNlbmQyA3RvcCohOglvblN1cmZhY2WaARMKBGJvbHQSBGljb24aBQ0AAIBB",
+  "expect": {
+    "drawn": true,
+    "nodes": [
+      "g",
+      "s",
+      "c",
+      "p",
+      "l",
+      "o",
+      "w",
+      "t",
+      "/6:icon"
+    ],
+    "nums": {
+      "g": [
+        "alpha",
+        "delay",
+        "rotate",
+        "scale",
+        "x",
+        "y"
+      ],
+      "s": [
+        "angle",
+        "h",
+        "w",
+        "width",
+        "x"
+      ],
+      "c": [
+        "w"
+      ],
+      "l": [
+        "floor",
+        "width",
+        "width2"
+      ],
+      "o": [
+        "blend",
+        "floor",
+        "inset",
+        "speed",
+        "wave"
+      ],
+      "w": [
+        "amp",
+        "length",
+        "level",
+        "speed"
+      ],
+      "t": [
+        "maxW",
+        "size"
+      ]
+    }
+  }
+}

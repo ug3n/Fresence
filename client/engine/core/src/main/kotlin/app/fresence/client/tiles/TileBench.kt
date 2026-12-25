@@ -1,0 +1,505 @@
+package app.fresence.client.tiles
+
+import app.fresence.client.crypto.SecureRandomSource
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.model.AccountContent
+import app.fresence.model.ClientError
+import app.fresence.model.scene.TILE_SIZES
+import app.fresence.model.scene.TileAgentStatus
+import app.fresence.model.scene.TileSize
+import app.fresence.model.tileVersions
+import app.fresence.model.withDraft
+import app.fresence.protocol.TILE_CODE_MAX_BYTES
+import fresence.content.v1.Scene
+import fresence.content.v1.Tap
+import fresence.content.v1.TileAgentLink
+import fresence.content.v1.TileDraft
+import fresence.content.v1.TileProgram
+import fresence.content.v1.TileState
+import fresence.content.v1.TileWish
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
+import kotlin.time.toKotlinInstant
+
+private val WORKING_FOR = 2.minutes
+private val READY_FOR = 30.seconds
+private val LINK_EVERY = 1.hours
+private const val UNNAMED_AGENT = "agent"
+private const val MAX_PROBLEM_CHARS = 300
+private const val TIMEOUTS_TO_GIVE_UP = 3
+private const val NEAR_MISSES_TOLD = 3
+
+/** Programs stored before a tile was two texts name their source inside `tile({ ... })`. */
+private val oldSource = Regex("""\bsource\s*:\s*\{""")
+
+enum class TileAgentStatus { AWAY, LISTENING, WORKING }
+
+/** `problem` is why the last program for this wish was refused, empty when there was none. */
+data class TileWishHeld(val tile: String, val text: String, val problem: String = "")
+
+/** One drawing of the check; a null `state` is the sample. */
+data class TilePlace(val size: TileSize, val living: Boolean, val state: String?)
+
+/** A problem and every drawing it was seen in; none when the program fails before it draws. */
+data class TileFinding(val problem: TileProblem, val seen: List<TilePlace>) {
+    /** A note is weighed by the agent; everything else it has to fix. */
+    val fault: Boolean get() = (problem as? TileLook)?.fault != false
+}
+
+/** A drawing the check made. */
+data class TileDrawing(val place: TilePlace, val scene: Scene)
+
+sealed interface TilePut {
+    /** `approval` is the shell line the user has not approved here; `read` is what the program makes of the printed output. */
+    data class Added(
+        val tile: String,
+        val version: Int,
+        val findings: List<TileFinding>,
+        val approval: String?,
+        val read: TileResult<JsonObject>?,
+        val drawings: List<TileDrawing>,
+    ) : TilePut
+
+    /** Nothing was stored. */
+    data class Refused(val tile: String, val findings: List<TileFinding>, val reason: String, val drawings: List<TileDrawing> = emptyList()) : TilePut
+}
+
+data class TileVersionSummary(val number: Int, val name: String, val note: String)
+
+data class TileSummary(val tile: String, val name: String, val placed: Boolean, val versions: List<TileVersionSummary>)
+
+/** Where the user's agent and the screen meet the custom tiles of the account: wishes, versions and the check of one. */
+class TileBench(
+    private val env: CoreEnv,
+    private val content: StateFlow<AccountContent?>,
+    private val approvedLines: () -> Map<String, String>,
+    private val device: () -> ByteString?,
+    private val edit: suspend ((AccountContent) -> AccountContent) -> Unit,
+    private val engine: CoroutineDispatcher = TileRunner.engineThread,
+) {
+    /** The end of a call; an `idle` one was a wait that brought nothing, so the agent asks again or stops. */
+    private class Call(val at: Instant, val idle: Boolean = false)
+
+    private data class Calls(val listening: Int = 0, val last: Map<String?, Call> = emptyMap(), val takenBy: Map<String, String?> = emptyMap())
+
+    private val calls = MutableStateFlow(Calls())
+
+    val status: StateFlow<TileAgentStatus> = combine(calls, content) { calls, content -> calls to content }
+        .transformLatest { (calls, content) ->
+            if (calls.listening > 0) {
+                emit(TileAgentStatus.LISTENING)
+                return@transformLatest
+            }
+            val taken = content?.tile_wishes?.values.orEmpty().mapNotNull { it.heldUntil() }
+            val (idle, busy) = calls.last.values.partition { it.idle }
+            val works = (taken + busy.map { it.at + WORKING_FOR }).maxOrNull()
+            val ready = idle.maxOfOrNull { it.at + READY_FOR }
+            for ((status, until) in listOf(TileAgentStatus.WORKING to works, TileAgentStatus.LISTENING to ready)) {
+                val left = until?.minus(env.clock.now())?.takeIf { it.isPositive() } ?: continue
+                emit(status)
+                delay(left)
+            }
+            emit(TileAgentStatus.AWAY)
+        }
+        .stateIn(env.scope, SharingStarted.Eagerly, TileAgentStatus.AWAY)
+
+    fun newTileId(): String = "t" + SecureRandomSource().bytes(5).joinToString("") { "%02x".format(it) }
+
+    suspend fun wish(tile: String, text: String) = edit {
+        it.withoutMade(env.clock.now()).withWish(tile, TileWish(text = text, made_at = now()))
+    }
+
+    suspend fun stop(tile: String) = edit { it.copy(tile_wishes = it.tile_wishes - tile) }
+
+    /** A call of the agent; `client` names the program when it is known, `session` tells one run of it from another. */
+    suspend fun called(client: String? = null, session: String? = null) {
+        calls.update { it.copy(last = it.last + (session to Call(env.clock.now()))) }
+        val here = device() ?: return
+        val held = content.value ?: return
+        val link = held.tile_agent
+        val name = client ?: link?.client ?: UNNAMED_AGENT
+        val fresh = link != null && link.client == name && link.device == here &&
+            link.seen_at?.toKotlinInstant()?.let { env.clock.now() - it < LINK_EVERY } == true
+        if (!fresh) edit { it.copy(tile_agent = TileAgentLink(client = name, device = here, seen_at = now())) }
+    }
+
+    /** The program behind `session` is gone: it works on nothing, and the wishes it left without a version wait again. */
+    suspend fun left(session: String) {
+        val took = release(session)
+        calls.update { it.copy(last = it.last - session) }
+        putBack(took)
+    }
+
+    private fun hold(tiles: Collection<String>, session: String?) = calls.update { it.copy(takenBy = it.takenBy + tiles.associateWith { session }) }
+
+    private fun release(session: String?): Set<String> {
+        val took = calls.value.takenBy.filterValues { it == session }.keys
+        calls.update { it.copy(takenBy = it.takenBy - took) }
+        return took
+    }
+
+    /** Forgets the agent of this computer; one linked to another computer stays. */
+    suspend fun unlink() {
+        val here = device() ?: return
+        if (content.value?.tile_agent?.device == here) edit { it.copy(tile_agent = null) }
+    }
+
+    /** The waiting wishes, now marked taken; with none it waits up to `wait` for one. */
+    suspend fun wishes(wait: Duration, session: String? = null): List<TileWishHeld> {
+        called(session = session)
+        val worked = release(session)
+        change { it.settled(worked) }
+        calls.update { it.copy(listening = it.listening + 1) }
+        var ended: Call? = null
+        try {
+            val deadline = env.clock.monotonic() + wait
+            while (true) {
+                val taken = take()
+                val left = deadline - env.clock.monotonic()
+                if (taken.isNotEmpty() || !left.isPositive()) {
+                    hold(taken.map { it.tile }, session)
+                    ended = Call(env.clock.now(), idle = taken.isEmpty() && wait.isPositive())
+                    return taken
+                }
+                val lapse = content.value?.tile_wishes?.values.orEmpty()
+                    .filter { it.stage(env.clock.now()) == WishStage.MAKING }
+                    .mapNotNull { it.heldUntil() }
+                    .minOfOrNull { it - env.clock.now() }
+                withTimeoutOrNull(minOf(left, lapse ?: left)) { content.first { held -> held?.tile_wishes?.values.orEmpty().any(::waits) } }
+            }
+        } finally {
+            calls.update { it.copy(listening = it.listening - 1, last = ended?.let { end -> it.last + (session to end) } ?: (it.last - session)) }
+        }
+    }
+
+    private fun waits(wish: TileWish): Boolean = wish.stage(env.clock.now()) == WishStage.WAITING
+
+    private suspend fun change(edited: (AccountContent) -> AccountContent) {
+        val held = content.value ?: return
+        if (edited(held) != held) edit(edited)
+    }
+
+    /** Returns taken wishes to waiting, for an answer that never reached the agent. */
+    suspend fun putBack(tiles: Collection<String>) = change { it.givenBack(tiles) }
+
+    private suspend fun take(): List<TileWishHeld> {
+        if (content.value?.tile_wishes?.values.orEmpty().none(::waits)) return emptyList()
+        var taken = emptyList<TileWishHeld>()
+        try {
+            edit { held ->
+                val waiting = held.tile_wishes.filterValues(::waits)
+                taken = waiting.entries.sortedBy { it.value.made_at }.map { TileWishHeld(it.key, it.value.text, it.value.problem) }
+                held.copy(tile_wishes = held.tile_wishes + waiting.mapValues { it.value.copy(taken_at = now()) })
+            }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { putBack(taken.map { it.tile }) }
+            throw e
+        }
+        return taken
+    }
+
+    fun list(): List<TileSummary> {
+        val held = content.value ?: return emptyList()
+        val drafted = held.tile_drafts.keys.map { it.substringBeforeLast('/') }
+        return (held.tiles.keys + drafted).distinct().sorted().map { tile ->
+            val versions = held.tileVersions(tile).map { (number, draft) ->
+                TileVersionSummary(number, draft.program?.name.orEmpty(), draft.note)
+            }
+            TileSummary(tile, held.tiles[tile]?.name ?: versions.lastOrNull()?.name.orEmpty(), tile in held.tiles, versions)
+        }
+    }
+
+    /** The program of one version, or of the one on the card when no number is given. */
+    fun program(tile: String, version: Int? = null): TileProgram? {
+        val held = content.value ?: return null
+        if (version == null) return held.tiles[tile] ?: held.tileVersions(tile).lastOrNull()?.second?.program
+        return held.program(tile, version)
+    }
+
+    suspend fun drawings(tile: String, version: Int? = null): List<TileDrawing> {
+        val program = program(tile, version) ?: return emptyList()
+        val runner = TileRunner(tile, program.code, program.source, engine)
+        val now = env.clock.now().toEpochMilliseconds()
+        val declared = runner.describe(now) as? TileResult.Ok ?: return emptyList()
+        return check(runner, declared.value, now).drawings
+    }
+
+    /** A program from the agent. It answers the wish in work, and the agent may put a better one in its place until it asks for the next wish. */
+    suspend fun put(
+        tile: String,
+        code: String,
+        name: String? = null,
+        note: String = "",
+        printed: String? = null,
+        schemes: Map<String, TilePalette> = emptyMap(),
+        session: String? = null,
+        source: String? = null,
+    ): TilePut {
+        val wish = content.value?.wishInWork(tile, env.clock.now())
+        val put = store(Offer(tile, code, source, name, note, printed, schemes, wish?.text, wish?.version?.takeIf { it > 0 })) { version ->
+            if (wish != null && tile_wishes[tile] == wish) withWish(tile, wish.madeAs(version, env.clock.now())) else this
+        }
+        if (wish == null) return put
+        hold(listOf(tile), session)
+        if (put is TilePut.Refused) {
+            val broken = wish.brokenBy(put.problem(), env.clock.now())
+            change { if (it.tile_wishes[tile] == wish) it.withWish(tile, broken) else it }
+        }
+        return put
+    }
+
+    /** A program the user brought from a chat; `request` is what they asked there. */
+    suspend fun paste(tile: String, code: String, request: String?, source: String? = null): TilePut {
+        val wish = content.value?.tile_wishes?.get(tile)
+        val offer = Offer(tile, code, source, request = request ?: wish?.text)
+        return store(offer) { if (tile_wishes[tile] == wish) copy(tile_wishes = tile_wishes - tile) else this }
+    }
+
+    private class Offer(
+        val tile: String,
+        val code: String,
+        /** Null when it was left out, empty to have none. */
+        val source: String?,
+        val name: String? = null,
+        val note: String = "",
+        val printed: String? = null,
+        val schemes: Map<String, TilePalette> = emptyMap(),
+        val request: String? = null,
+        val replaces: Int? = null,
+    )
+
+    private suspend fun store(offer: Offer, answer: AccountContent.(Int) -> AccountContent): TilePut {
+        val tile = offer.tile
+        fun refused(reason: String, findings: List<TileFinding> = emptyList(), drawings: List<TileDrawing> = emptyList()) =
+            TilePut.Refused(tile, findings, reason, drawings)
+        val held = content.value ?: return refused("no account is signed in on this device")
+        if (!tileId.matches(tile)) return refused("a tile id is 1-40 of a-z, 0-9, _ and -")
+        held.textsRefusal(offer)?.let { return refused(it) }
+        val source = offer.source.orEmpty()
+        val runner = TileRunner(tile, offer.code, source, engine)
+        val now = env.clock.now().toEpochMilliseconds()
+        val declared = when (val described = runner.describeNew(now)) {
+            is TileResult.Failed -> return refused("the program does not start", listOf(TileFinding(described.problem, emptyList())))
+            is TileResult.Ok -> described.value
+        }
+        val check = check(runner, declared, now, offer.schemes)
+        if (check.drawings.isEmpty()) return refused("the program draws in no size", check.findings)
+        val asked = offer.request ?: held.tileVersions(tile).lastOrNull()?.second?.program?.request ?: held.tiles[tile]?.request.orEmpty()
+        val program = TileProgram(name = offer.name ?: declared.name, request = asked, code = offer.code, source = declared.kept(source))
+        val draft = TileDraft(program = program, note = offer.note, put_at = now())
+        val before = offer.replaces?.let { held.program(tile, it) }?.takeIf { sameSource(tile, it, declared, now) }
+        var version = 0
+        try {
+            edit { account ->
+                val after = account.withoutMade(env.clock.now()).withDraft(tile, draft, offer.replaces).replacedOnCard(tile, before, program)
+                version = offer.replaces?.takeIf { after.program(tile, it) == program } ?: after.tileVersions(tile).last().first
+                after.answer(version)
+            }
+        } catch (e: ClientError.Limit) {
+            return refused("the account refuses the version: ${e.message}", check.findings, check.drawings)
+        }
+        val approval = declared.shell?.takeIf { approvedLines()[tile] != it }
+        return TilePut.Added(tile, version, check.findings, approval, offer.printed?.let { runner.read(it, declared.keys, now) }, check.drawings)
+    }
+
+    private suspend fun TileRunner.describeNew(now: Long): TileResult<TileDeclaration> {
+        val described = describe(now)
+        if ((described as? TileResult.Ok)?.value?.holdsRequest != true) return described
+        val why = "request: the user's words are not part of a program, the whole room can read tile.js; leave it out"
+        return TileResult.Failed(TileProblem.Thrown(why, null))
+    }
+
+    private fun AccountContent.textsRefusal(offer: Offer): String? {
+        val known = listOfNotNull(tiles[offer.tile], tileVersions(offer.tile).lastOrNull()?.second?.program)
+        return when {
+            offer.source == null && known.any { it.source.isNotEmpty() || oldSource.containsMatchIn(it.code) } ->
+                "the tile has a source and this version came without source.js: send it too, or `source({})` to drop the source"
+            offer.code.encodeUtf8().size + offer.source.orEmpty().encodeUtf8().size > TILE_CODE_MAX_BYTES ->
+                "tile.js and source.js together are over $TILE_CODE_MAX_BYTES bytes"
+            else -> null
+        }
+    }
+
+    private suspend fun sameSource(tile: String, program: TileProgram, declared: TileDeclaration, now: Long): Boolean {
+        val before = (TileRunner(tile, program.code, program.source, engine).describe(now) as? TileResult.Ok)?.value
+        return before != null && before.shell == declared.shell && before.app == declared.app
+    }
+
+    private class Check(val findings: List<TileFinding>, val drawings: List<TileDrawing>)
+
+    private class Drawings(private val now: Long, val runner: TileRunner, private val schemes: Map<String, TilePalette>) {
+        val found = Findings()
+        val drawn = mutableListOf<TileDrawing>()
+        private var timeouts = 0
+
+        val givenUp get() = timeouts >= TIMEOUTS_TO_GIVE_UP
+
+        suspend fun draw(place: TilePlace, data: JsonObject? = null, remembered: TileState? = null): Scene? {
+            if (givenUp) return null
+            val input = TileInput(place.size.cols, place.size.rows, now, data = data, living = place.living, remembered = remembered)
+            return when (val result = runner.render(input)) {
+                is TileResult.Ok -> result.value
+
+                is TileResult.Failed -> {
+                    found.add(result.problem, place)
+                    if (result.problem == TileProblem.Timeout) timeouts++
+                    null
+                }
+            }
+        }
+
+        fun look(place: TilePlace, scene: Scene, own: Boolean) {
+            drawn += TileDrawing(place, scene)
+            val colours = schemes.flatMap { (name, palette) -> lookAtColours(scene, name, palette) }
+            (lookAtScene(scene, place.size == TileSize(1, 1), own) + colours).forEach { found.add(it, place) }
+        }
+    }
+
+    private suspend fun check(runner: TileRunner, declared: TileDeclaration, now: Long, schemes: Map<String, TilePalette> = emptyMap()): Check {
+        val drawings = Drawings(now, runner, schemes)
+        val states = when (val named = runner.states(now)) {
+            is TileResult.Ok -> named.value
+            is TileResult.Failed -> emptyMap<String, JsonObject>().also { drawings.found.add(named.problem) }
+        }
+        for (state in listOf(null) + states.keys) {
+            for (place in places(state)) {
+                drawings.draw(place, data = state?.let(states::get))?.let { drawings.look(place, it, declared.own) }
+            }
+        }
+        val taps = drawings.drawn.filter { it.place.state == null }.flatMap { it.scene.taps() }
+        runner.actEngine().use { kept ->
+            for (act in declared.acts.keys) {
+                if (drawings.givenUp) break
+                afterAct(drawings, kept, declared.own, act, taps.firstOrNull { it.act == act }, now)
+            }
+        }
+        if (!declared.own) weak(drawings)
+        return Check(drawings.found.list(), drawings.drawn)
+    }
+
+    private fun places(state: String?) = TILE_SIZES.flatMap { size -> listOf(true, false).map { living -> TilePlace(size, living, state) } }
+
+    private suspend fun afterAct(drawings: Drawings, kept: TileEngine, own: Boolean, act: String, tap: Tap?, now: Long) {
+        val value = tap?.number?.let(::JsonPrimitive) ?: tap?.text?.let(::JsonPrimitive)
+        val sample = TileAct(act, now, value)
+        val turn = when (val result = agreedTurn(act, { drawings.runner.act(TileState(), sample) }, { kept.act(TileState(), sample) })) {
+            is TileResult.Ok -> result.value
+            is TileResult.Failed -> return drawings.found.add(result.problem)
+        }
+        var changed = false
+        var compared = false
+        for (place in places("after $act")) {
+            val after = drawings.draw(place, remembered = turn.after) ?: continue
+            drawings.look(place, after, own)
+            val before = drawings.draw(place, remembered = turn.before) ?: continue
+            compared = true
+            if (before != after) changed = true
+        }
+        if (compared && !changed) drawings.found.add(TileLook.UnchangedByAct(act))
+    }
+
+    private fun weak(drawings: Drawings) {
+        val tallest = drawings.drawn.groupBy { it.place.size }.mapValues { (_, drawn) -> drawn.maxOf { largestForm(it.scene) } }
+        for ((size, share) in tallest) {
+            val note = noBigForm(share) ?: continue
+            drawings.drawn.filter { it.place.size == size }.forEach { drawings.found.add(note, it.place) }
+        }
+    }
+
+    private class Findings {
+        private val held = LinkedHashMap<Any, Pair<TileProblem, LinkedHashSet<TilePlace>>>()
+
+        /** One finding for a node however many drawings show it, worded after the worst of them. */
+        fun add(problem: TileProblem, place: TilePlace? = null) {
+            val key = if (problem is TileLook) {
+                listOf(problem.javaClass, problem.node, (problem as? TileLook.TextOverText)?.other)
+            } else {
+                problem
+            }
+            val known = held[key]
+            val kept = known?.first
+            val worse = kept == null || (problem is TileLook && kept is TileLook && problem.amount > kept.amount)
+            val seen = known?.second ?: LinkedHashSet()
+            place?.let(seen::add)
+            held[key] = (if (worse) problem else kept) to seen
+        }
+
+        fun list(): List<TileFinding> = held.values.map { (problem, seen) -> TileFinding(problem, seen.toList()) }
+            .sortedBy { !it.fault }
+            .let { all -> all - all.filter { it.problem is TileLook.NearMiss }.drop(NEAR_MISSES_TOLD).toSet() }
+    }
+
+    private fun now() = env.clock.now().toJavaInstant()
+
+    private companion object {
+        val tileId = Regex("[a-z0-9_-]{1,40}")
+    }
+}
+
+/** The turn of a new engine, unless one that has already run the act gives another state. */
+internal suspend fun agreedTurn(act: String, fresh: suspend () -> TileResult<TileTurn>, kept: suspend () -> TileResult<TileTurn>): TileResult<TileTurn> {
+    val first = fresh()
+    if (first !is TileResult.Ok) return first
+    kept()
+    return when (val again = kept()) {
+        is TileResult.Failed -> again
+
+        is TileResult.Ok ->
+            if (again.value.before == first.value.before && again.value.after == first.value.after) {
+                first
+            } else {
+                TileResult.Failed(TileProblem.Unrepeatable(act))
+            }
+    }
+}
+
+private fun TilePut.Refused.problem(): String = (findings.firstOrNull { it.fault }?.problem?.describe() ?: reason).take(MAX_PROBLEM_CHARS)
+
+private fun AccountContent.program(tile: String, version: Int): TileProgram? = tileVersions(tile).firstOrNull { it.first == version }?.second?.program
+
+/** The card shows the version that was put in place of `before`, with the settings the user gave it there. */
+private fun AccountContent.replacedOnCard(tile: String, before: TileProgram?, program: TileProgram): AccountContent {
+    val placed = tiles[tile]
+    if (before == null || placed == null || placed.code != before.code || placed.source != before.source) return this
+    return copy(tiles = tiles + (tile to placed.copy(name = program.name, request = program.request, code = program.code, source = program.source)))
+}
+
+/** One line for the screen and the agent. */
+fun TileProblem.describe(): String = when (this) {
+    is TileProblem.Syntax -> message + at(file, line)
+    is TileProblem.Thrown -> message + at(file, line)
+    TileProblem.Timeout -> "a call ran out of time"
+    TileProblem.Memory -> "out of memory"
+    is TileProblem.Crashed -> "the engine stopped, look for calls that go too deep: $message"
+    TileProblem.StateTooLarge -> "the state is too large"
+    TileProblem.DataTooLarge -> "the data is too large"
+    is TileProblem.OverBound -> "the scene is over a bound" + bound?.let { ": $it" }.orEmpty()
+    is TileProblem.Unrepeatable ->
+        "act \"$act\" gives another state when it runs again, so friends would not see yours: " +
+            "make the new state from the state, the event, Math.random and Date only"
+    is TileLook -> line()
+}
+
+private fun at(file: String, line: Int?) = line?.let { " ($file line $it)" }.orEmpty()

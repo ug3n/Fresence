@@ -1,0 +1,12 @@
+# The desktop L plays, changes the track and closes the player; the phone P sees each on L's media tile, which keeps the last track after the close.
+include pair P
+see P "Nothing playing"
+music L AdaBand FirstSong
+see P "FirstSong" 60
+shot P music-start
+music L AdaBand OtherTune
+see P "OtherTune" 60
+shot P music-track
+music L stop
+see P "just now" 60
+shot P music-stop

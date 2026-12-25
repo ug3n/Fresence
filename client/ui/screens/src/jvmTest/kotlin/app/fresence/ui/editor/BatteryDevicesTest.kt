@@ -1,0 +1,332 @@
+package app.fresence.ui.editor
+
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import app.fresence.card.geometry.GridKind
+import app.fresence.card.tile.WidgetKind
+import app.fresence.model.DeviceId
+import app.fresence.model.ElementId
+import app.fresence.model.toWire
+import fresence.content.v1.Battery
+import fresence.content.v1.BatteryTile
+import fresence.content.v1.Color
+import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
+import fresence.content.v1.Element
+import fresence.content.v1.Layout
+import fresence.content.v1.Place
+import fresence.content.v1.TextTile
+import fresence.content.v1.Widget
+import okio.ByteString.Companion.decodeHex
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+
+class BatteryDevicesTest {
+    private val devices = List(5) { "device-$it".encodeUtf8() }
+
+    private fun tile(count: Int = 1, cols: Int = 2, rows: Int = 1) = Widget(
+        battery = BatteryTile(devices = devices.take(count)),
+        place = Place(cols = cols, rows = rows),
+    )
+
+    @Test
+    fun aNewBatteryListsTheDeviceItWasAddedFrom() {
+        val tile = assertNotNull(newTile(WidgetKind.BATTERY, "battery", device = devices[0]))
+        assertEquals(listOf(devices[0]), tile.battery?.devices)
+    }
+
+    @Test
+    fun turningDevicesOnAppendsThemInTheOwnersOrder() {
+        val changed = tile().togglingBattery(devices[2]).togglingBattery(devices[1])
+        assertEquals(listOf(devices[0], devices[2], devices[1]), changed.battery?.devices)
+    }
+
+    @Test
+    fun theLastDeviceCannotBeTurnedOffAndAFifthCannotBeTurnedOn() {
+        assertEquals(tile(), tile().togglingBattery(devices[0]))
+        assertEquals(tile(4, 2, 2), tile(4, 2, 2).togglingBattery(devices[4]))
+    }
+
+    @Test
+    fun aThirdDeviceSnapsAWideBatteryToTwoByTwo() {
+        val changed = tile(2).togglingBattery(devices[2])
+        assertEquals(Place(cols = 2, rows = 2), changed.place)
+    }
+
+    @Test
+    fun removingTheThirdDeviceKeepsTheWidthAndSnapsToTwoByOne() {
+        val changed = tile(3, 2, 2).togglingBattery(devices[2])
+        assertEquals(Place(cols = 2, rows = 1), changed.place)
+        assertEquals(devices.take(2), changed.battery?.devices)
+    }
+
+    @Test
+    fun aFourthDeviceKeepsATwoByTwoSizeAndARemovedFourthShrinksFourByOne() {
+        assertEquals(Place(cols = 2, rows = 2), tile(3, 2, 2).togglingBattery(devices[3]).place)
+        assertEquals(Place(cols = 2, rows = 2), tile(4, 4, 1).togglingBattery(devices[3]).place)
+    }
+
+    @Test
+    fun aDeviceEditKeepsTheStylePlaceAndUnknownFields() {
+        val unknown = "a00601".decodeHex()
+        val original = tile().copy(
+            color = Color.COLOR_SECONDARY_CONTAINER,
+            label = "Battery",
+            unknownFields = unknown,
+            battery = BatteryTile(devices = devices.take(1), unknownFields = unknown),
+            place = Place(col = 2, row = 1, cols = 2, rows = 1),
+        )
+        assertEquals(original.copy(battery = original.battery!!.copy(devices = devices.take(2))), original.togglingBattery(devices[1]))
+    }
+
+    @Test
+    fun aThirdDeviceInTheTopRowIsRefusedInsteadOfMovingTheTileIntoDetail() {
+        val original = Layout(row = listOf(tile(2)))
+        assertNull(original.togglingBattery(GridKind.ROW, 0, devices[2]))
+    }
+
+    @Test
+    fun aToggleThatCannotFitLeavesTheLayoutAlone() {
+        val full = Layout(row = listOf(tile(2)), detail = listOf(Widget(place = Place(cols = 4, rows = 4))))
+        assertNull(full.togglingBattery(GridKind.ROW, 0, devices[2]))
+        assertEquals(devices.take(2), full.row.single().battery?.devices)
+    }
+
+    @Test
+    fun aDeviceThatNeedsMoreRoomThanTheTileHasInPlaceIsRefusedInsteadOfMovingIt() {
+        val obstacle = Widget(place = Place(col = 0, row = 1, cols = 2, rows = 1))
+        val original = Layout(detail = listOf(tile(2), obstacle))
+        assertNull(original.togglingBattery(GridKind.DETAIL, 0, devices[2]))
+    }
+
+    @Test
+    fun aDeviceThatFitsInPlaceKeepsTheTilePosition() {
+        val original = Layout(detail = listOf(tile(2).copy(place = Place(col = 2, row = 0, cols = 2, rows = 1))))
+        val changed = assertNotNull(original.togglingBattery(GridKind.DETAIL, 0, devices[2]))
+        assertEquals(Place(col = 2, cols = 2, rows = 2), changed.detail[0].place)
+        assertEquals(devices.take(3), changed.detail[0].battery?.devices)
+    }
+
+    @Test
+    fun theChoicesIncludeOnlyActiveListedDevicesThatReportABattery() {
+        val ids = devices.map(::DeviceId)
+        val readings = OwnReadings(
+            listed = devices.take(4).map { Device(device_id = it) },
+            active = setOf(ids[0], ids[1], ids[3], ids[4]),
+            elements = mapOf(
+                ids[0] to mapOf(ElementId("battery") to Element(battery = Battery(level = 0.5f))),
+                ids[2] to mapOf(ElementId("battery") to Element(battery = Battery(level = 0.5f))),
+                ids[4] to mapOf(ElementId("battery") to Element(battery = Battery(level = 0.5f))),
+            ),
+        )
+        assertEquals(devices.take(1), readings.batteryDevices.map { it.device_id })
+    }
+
+    @Test
+    fun aLaptopThatNoTileNamesYetIsAChoiceBeforeItReportsABattery() {
+        val ids = devices.map(::DeviceId)
+        val readings = OwnReadings(
+            listed = listOf(
+                Device(device_id = devices[0], kind = DeviceKind.DEVICE_KIND_LAPTOP),
+                Device(device_id = devices[1], kind = DeviceKind.DEVICE_KIND_DESKTOP),
+            ),
+            active = setOf(ids[0], ids[1]),
+        )
+        assertEquals(listOf(devices[0]), readings.batteryDevices.map { it.device_id })
+    }
+
+    @Test
+    fun aNewBatteryFromADeviceWithoutOneListsTheAccountsBatteryDevice() {
+        val ids = devices.map(::DeviceId)
+        val readings = OwnReadings(
+            listed = devices.take(2).map { Device(device_id = it) },
+            active = setOf(ids[0], ids[1]),
+            currentDevice = ids[0],
+            elements = mapOf(ids[1] to mapOf(ElementId("battery") to Element(battery = Battery(level = 0.5f)))),
+        )
+        assertEquals(devices[1], readings.newBatteryDevice)
+        assertEquals(devices[0], OwnReadings(currentDevice = ids[0]).newBatteryDevice)
+    }
+
+    @Test
+    fun aRevokedDeviceOnTheTileStaysInTheChoicesToBeTurnedOff() {
+        val ids = devices.map(::DeviceId)
+        val readings = OwnReadings(
+            listed = devices.take(2).map { Device(device_id = it, name = "d$it") },
+            active = setOf(ids[0]),
+            elements = mapOf(ids[0] to mapOf(ElementId("battery") to Element(battery = Battery(level = 0.5f)))),
+        )
+        assertEquals(listOf(devices[1], devices[2]), readings.batteryGone(BatteryTile(devices = devices.take(3))).map { it.device_id })
+    }
+}
+
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+class WidgetPanelBatteryTest {
+    @Test
+    fun togglesKeepOneDeviceAndSnapWhenAThirdIsSelected() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val devices = listOf("Pixel 8", "Laptop", "iPad").map { Device(device_id = it.encodeUtf8(), name = it) }
+        val widget = androidx.compose.runtime.mutableStateOf(
+            Widget(
+                battery = BatteryTile(devices = devices.take(2).map { it.device_id }),
+                place = Place(cols = 2, rows = 1),
+            ),
+        )
+        setContent {
+            app.fresence.ui.app.TileTime(kotlin.time.Instant.parse("2026-12-04T12:00:00Z")) {
+                androidx.compose.material3.MaterialTheme {
+                    LazyColumn {
+                        widgetPanel(
+                            widget.value,
+                            PanelContent(batteryDevices = devices),
+                            PanelActions(onChange = { widget.value = it }, onBatteryToggle = { widget.value = widget.value.togglingBattery(it) }),
+                            tile = "tile",
+                        )
+                    }
+                }
+            }
+        }
+        onNodeWithText("Laptop").performClick()
+        assertEquals(listOf(devices[0].device_id), widget.value.battery?.devices)
+        onNodeWithText("Pixel 8").assertIsNotEnabled()
+        onNodeWithText("Laptop").performClick()
+        onNodeWithText("iPad").performClick()
+        assertEquals(devices.map { it.device_id }, widget.value.battery?.devices)
+        assertEquals(Place(cols = 2, rows = 2), widget.value.place)
+    }
+
+    @Test
+    fun leavingABatteryTileForAnotherKeepsItsDevicesWhileTheRowCloses() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val devices = listOf("Pixel 8", "Laptop").map { Device(device_id = it.encodeUtf8(), name = it) }
+        val battery = Widget(battery = BatteryTile(devices = devices.take(1).map { it.device_id }), place = Place(cols = 2, rows = 1))
+        val text = Widget(text = TextTile(text = "Hello"), place = Place(cols = 2, rows = 1))
+        val shown = androidx.compose.runtime.mutableStateOf(battery to PanelContent(batteryDevices = devices))
+        setContent {
+            app.fresence.ui.app.TileTime(kotlin.time.Instant.parse("2026-12-04T12:00:00Z")) {
+                androidx.compose.material3.MaterialTheme {
+                    LazyColumn { widgetPanel(shown.value.first, shown.value.second, PanelActions(onChange = {}), tile = "tile") }
+                }
+            }
+        }
+        onNodeWithText("Laptop").assertExists()
+        mainClock.autoAdvance = false
+        shown.value = text to PanelContent()
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("Laptop").assertExists()
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNodeWithText("Laptop").assertDoesNotExist()
+    }
+
+    @Test
+    fun theLastLiveDeviceCannotBeTurnedOffBesideARevokedOne() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val devices = listOf("Pixel 8", "Old tablet").map { Device(device_id = it.encodeUtf8(), name = it) }
+        val widget = androidx.compose.runtime.mutableStateOf(
+            Widget(
+                battery = BatteryTile(devices = devices.map { it.device_id }),
+                place = Place(cols = 2, rows = 1),
+            ),
+        )
+        setContent {
+            app.fresence.ui.app.TileTime(kotlin.time.Instant.parse("2026-12-04T12:00:00Z")) {
+                androidx.compose.material3.MaterialTheme {
+                    LazyColumn {
+                        widgetPanel(
+                            widget.value,
+                            PanelContent(batteryDevices = devices, batteryGone = setOf(devices[1].device_id)),
+                            PanelActions(onChange = { widget.value = it }, onBatteryToggle = { widget.value = widget.value.togglingBattery(it) }),
+                            tile = "tile",
+                        )
+                    }
+                }
+            }
+        }
+        onNodeWithText("Pixel 8").assertIsNotEnabled()
+        onNodeWithText("Old tablet").performClick()
+        assertEquals(listOf(devices[0].device_id), widget.value.battery?.devices)
+    }
+
+    @Test
+    fun theDisabledLastDeviceSaysATileKeepsOneDevice() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val devices = listOf("Pixel 8", "Laptop").map { Device(device_id = it.encodeUtf8(), name = it) }
+        setContent {
+            app.fresence.ui.app.TileTime(kotlin.time.Instant.parse("2026-12-04T12:00:00Z")) {
+                androidx.compose.material3.MaterialTheme {
+                    LazyColumn {
+                        widgetPanel(
+                            Widget(battery = BatteryTile(devices = devices.take(1).map { it.device_id }), place = Place(cols = 2, rows = 1)),
+                            PanelContent(batteryDevices = devices),
+                            PanelActions(onChange = {}),
+                            tile = "tile",
+                        )
+                    }
+                }
+            }
+        }
+        onNodeWithText("A tile keeps at least one device").assertExists()
+        onAllNodesWithText("A tile keeps at least one device").assertCountEquals(1)
+    }
+
+    @Test
+    fun anOfflineDeviceRowInThePanelSaysWhenItWasLastSeen() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val now = kotlin.time.Instant.parse("2026-12-04T12:00:00Z")
+        val ids = listOf("Pixel 8", "iPad").map { it.encodeUtf8() }
+        fun reading(hoursAgo: Int) = mapOf(
+            ElementId("battery") to Element(
+                battery = Battery(level = 0.4f),
+                observed_at = (now - hoursAgo.hours).toWire(),
+                valid_for = 10.minutes.toWire(),
+            ),
+        )
+        val own = OwnReadings(
+            listed = ids.map { Device(device_id = it, name = it.utf8()) },
+            active = ids.mapTo(HashSet(), ::DeviceId),
+            elements = mapOf(DeviceId(ids[0]) to reading(0), DeviceId(ids[1]) to reading(3)),
+        )
+        setContent {
+            app.fresence.ui.app.TileTime(now) {
+                androidx.compose.material3.MaterialTheme {
+                    LazyColumn {
+                        widgetPanel(
+                            Widget(battery = BatteryTile(devices = ids.take(1)), place = Place(cols = 2, rows = 1)),
+                            PanelContent(batteryDevices = own.batteryDevices, batteryLastSeen = own.batteryLastSeen(now)),
+                            PanelActions(onChange = {}),
+                            tile = "tile",
+                        )
+                    }
+                }
+            }
+        }
+        onNodeWithText("Pixel 8").assertExists()
+        onNodeWithText("iPad · 3h").assertExists()
+    }
+
+    @Test
+    fun aTabletRowInThePanelDrawsTheTabletOutlineOfTheTile() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val tablet = Device(device_id = "iPad".encodeUtf8(), name = "iPad", kind = DeviceKind.DEVICE_KIND_TABLET)
+        setContent {
+            app.fresence.ui.app.TileTime(kotlin.time.Instant.parse("2026-12-04T12:00:00Z")) {
+                androidx.compose.material3.MaterialTheme {
+                    LazyColumn {
+                        widgetPanel(
+                            Widget(battery = BatteryTile(devices = listOf(tablet.device_id)), place = Place(cols = 2, rows = 1)),
+                            PanelContent(batteryDevices = listOf(tablet)),
+                            PanelActions(onChange = {}),
+                            tile = "tile",
+                        )
+                    }
+                }
+            }
+        }
+        val outline = androidx.compose.ui.test.SemanticsMatcher("tablet outline") { node -> node.config.any { it.key.name == "TabletOutline" } }
+        onNode(outline, useUnmergedTree = true).assertExists()
+    }
+}

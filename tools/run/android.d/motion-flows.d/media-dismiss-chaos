@@ -1,0 +1,6 @@
+note: the own card's photo opened as in media-dismiss, then 40 seeded twitchy touches over it (chaos:); every up must head for a rest state beside where it was let go (chaos_landing); the first touches that throw the photo end the viewer, so most later ups land room switches, judged too (2026-11-19 Pixel 6 Pro: media_flight 235 samples, room_switch 3266); video findings are ignored: random flings, the viewer leaving and the room switches the later touches drive are the input, not a scripted transition (2026-11-19 Pixel 6 Pro run: flicker, jump, snap and placeholder across the run, chaos_landing 0 over 29-33 ups)
+demo: Regular
+nav: 3button
+setup: Details | wait:1.2 | seek:Photo | wait:0.8 | Photo | wait:1.5
+steps: chaos:20261118,40,10%,25%,90%,85% | wait:1.5
+ignore: flicker jump placeholder snap

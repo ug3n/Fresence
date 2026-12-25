@@ -1,0 +1,9 @@
+note: a card expanded and collapsed
+demo: Regular
+setup: wait:1
+steps: press:Details | wait:1.5 | press:Details | wait:1.5
+after-tap: press:Details
+judge: card_toggle
+expect: flicker card_toggle#1 0..250 ms x 0.3..0.7 y 0.9..1.0: the list is at its end, so the opening card pushes the cards below down rigidly and the fresh pill of the card below leaves through the bottom edge, clipped in two or three frames (b39 frames 1940-1981: one pill, the same pixels shifted by 20-60 px per frame)
+budget redmi-note-12: hitches=4 freezes=0 start=69
+budget pixel-6-pro: hitches=1 freezes=0 start=100

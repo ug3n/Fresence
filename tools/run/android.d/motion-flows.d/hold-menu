@@ -1,0 +1,5 @@
+note: the hold menu opened by a hold on the own card and dismissed with back
+demo: Regular
+steps: hold:Nika | wait:1.0 | key:4 | wait:1.0
+budget pixel-6-pro: hitches=1 freezes=0
+budget redmi-note-12: hitches=13 freezes=0

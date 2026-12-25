@@ -1,0 +1,487 @@
+package app.fresence.desktop
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.platform.LocalWindowInfo
+import app.fresence.client.runtime.Logger
+import app.fresence.desktop.ffmpeg.FfmpegClipMaker
+import app.fresence.desktop.ffmpeg.ffmpegPhoto
+import app.fresence.desktop.ffmpeg.image
+import app.fresence.desktop.ffmpeg.photoScratchFile
+import app.fresence.desktop.ffmpeg.toSkiaBitmap
+import app.fresence.desktop.os.HostOs
+import app.fresence.desktop.os.osCapabilities
+import app.fresence.media.Leases
+import app.fresence.media.useValue
+import app.fresence.model.photoFormat
+import app.fresence.protocol.Base64Url
+import app.fresence.protocol.HelperApp
+import app.fresence.ui.SettingsGroup
+import app.fresence.ui.builtinSources
+import app.fresence.ui.feedback.FEEDBACK_SCREENSHOT_QUALITY
+import app.fresence.ui.feedback.LogFile
+import app.fresence.ui.feedback.SentReportsFile
+import app.fresence.ui.feedback.feedbackScreenshotScale
+import app.fresence.ui.feedback.sendFeedback
+import app.fresence.ui.platform.AppIcon
+import app.fresence.ui.platform.AppIcons
+import app.fresence.ui.platform.AppOnly
+import app.fresence.ui.platform.BackgroundSharing
+import app.fresence.ui.platform.ClipMaker
+import app.fresence.ui.platform.ClipRecorder
+import app.fresence.ui.platform.DeviceAccess
+import app.fresence.ui.platform.DeviceToggle
+import app.fresence.ui.platform.Energy
+import app.fresence.ui.platform.FeedbackChannel
+import app.fresence.ui.platform.HomeWidgets
+import app.fresence.ui.platform.ImageClipboard
+import app.fresence.ui.platform.InstalledApp
+import app.fresence.ui.platform.InstalledApps
+import app.fresence.ui.platform.LogSharing
+import app.fresence.ui.platform.MediaPicker
+import app.fresence.ui.platform.MediaShare
+import app.fresence.ui.platform.MediaShared
+import app.fresence.ui.platform.PhotoSource
+import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.platform.Platform
+import app.fresence.ui.platform.QrScanner
+import app.fresence.ui.platform.ScreenshotSource
+import app.fresence.ui.platform.ScrollRestore
+import app.fresence.ui.platform.SeenMedia
+import app.fresence.ui.platform.SelfUpdate
+import app.fresence.ui.platform.ShakeToReport
+import app.fresence.ui.platform.ShakeTrigger
+import app.fresence.ui.platform.Sharing
+import app.fresence.ui.platform.StagedUpdate
+import app.fresence.ui.platform.TakenMedia
+import app.fresence.ui.report.FeedbackReport
+import app.fresence.ui.report.SentReports
+import app.fresence.ui.room.SeenMediaFile
+import app.fresence.ui.season.activeSeason
+import app.fresence.uikit.DynamicColors
+import app.fresence.uikit.HapticEngine
+import com.materialkolor.material3.dynamicColorScheme
+import fresence.content.v1.DeviceKind
+import fresence.content.v1.PhotoMime
+import io.sentry.Sentry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.SamplingMode
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.math.roundToInt
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
+import org.jetbrains.skia.Color as SkiaColor
+import org.jetbrains.skia.Image as SkiaImage
+import org.jetbrains.skia.Surface as SkiaSurface
+
+internal const val APP_DIR = "fresence"
+internal const val CONFIG_FILE = "config.json"
+internal val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+private const val SENT_REPORTS_FILE = "desktop-feedback.json"
+private const val SEEN_MEDIA_FILE = "desktop-seen-media.json"
+private const val TELEGRAM_URI = "tg://"
+private const val SHARED_LOG_FILE = "fresence-log.txt"
+private const val LICENSES_RESOURCE = "/aboutlibraries.json"
+private val INTERNET_PROBES = listOf(
+    InternetProbe("http://connectivitycheck.gstatic.com/generate_204") { it.code == HttpURLConnection.HTTP_NO_CONTENT },
+    InternetProbe("http://www.msftconnecttest.com/connecttest.txt") {
+        it.code == HttpURLConnection.HTTP_OK && it.body.string() == "Microsoft Connect Test"
+    },
+)
+private val INTERNET_PROBE_TIMEOUT = 3.seconds
+private val INTERNET_PROBE_INTERVAL = 10.seconds
+private val DAY_CHECK = 1.hours
+
+internal fun interface AccentSource {
+    fun current(): Color?
+}
+
+class DesktopPlatform(
+    private val agentApps: suspend () -> List<HelperApp> = { emptyList() },
+    canSelfUpdate: Boolean = true,
+    private val updates: DesktopUpdates? = null,
+    private val autostart: Autostart? = null,
+    private val logFile: LogFile? = null,
+    private val log: Logger = ProcessLog,
+    private val cursorShakeOff: Path? = null,
+    private val probing: Flow<Boolean> = flowOf(true),
+    private val slowFrames: SlowFrames? = null,
+    internal val http: OkHttpClient = OkHttpClient(),
+    override val crashReports: DeviceToggle? = null,
+    override val coverLookup: DeviceToggle? = null,
+) : Platform {
+    private val cursorShakeSetting = OffMarker(cursorShakeOff)
+    override val appOnly = emptySet<AppOnly>()
+    override val seasonDate = System.getProperty("fresence.season-date")?.let(LocalDate::parse)
+
+    override val shakeToReport: ShakeToReport = object : ShakeToReport {
+        override val enabled: StateFlow<Boolean> = cursorShakeSetting.enabled
+        override val trigger = ShakeTrigger.Cursor
+
+        override fun set(enabled: Boolean) = cursorShakeSetting.set(enabled)
+    }
+
+    override val automaticUpdates: DeviceToggle? = updates?.automatic.takeIf { canSelfUpdate }
+
+    override val selfUpdate: SelfUpdate? = if (canSelfUpdate) {
+        object : SelfUpdate {
+            override val staged: StagedUpdate? = updates?.let { staging ->
+                object : StagedUpdate {
+                    override val ready = staging.ready
+                    override val installerBlocked = staging.blocked
+
+                    override fun restart() {
+                        staging.requestRestart()
+                    }
+
+                    override fun showInstaller() {
+                        val installer = staging.installer ?: return
+                        try {
+                            revealFile(installer)
+                        } catch (e: IOException) {
+                            log.warn("desktop_update_installer_reveal_failed", cause = e)
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        null
+    }
+
+    override val deviceKind: DeviceKind get() = ThisDevice.kind
+    override val builtinSources by lazy { deviceKind.builtinSources() }
+    override val commandShell = osCapabilities.shell.kind
+    override val deviceName: String? get() = ThisDevice.name
+    override val osName = HostOs.current.label
+    override val detectsDnd = false
+    override val privacyRequests: Flow<Unit>? = null
+    override val hasHover = true
+    override val hasShortcuts = true
+    override val shellModule: String? by lazy {
+        System.getProperty("compose.application.resources.dir")?.let { File(it, "shell") }?.takeIf { it.isDirectory }?.path
+    }
+    private val probeClient = http.newBuilder()
+        .connectTimeout(INTERNET_PROBE_TIMEOUT.toJavaDuration())
+        .readTimeout(INTERNET_PROBE_TIMEOUT.toJavaDuration())
+        .followRedirects(false)
+        .build()
+    override val deviceOnline: Flow<Boolean> = probedWhile(probing, INTERNET_PROBE_INTERVAL) { internetReachable(probeClient) }
+
+    override val qrScanner: QrScanner? = null
+    override val copiedLink: Flow<Boolean>? = null
+    override val photoSources: PhotoSources = object : PhotoSources {
+        override val sources = listOf(PhotoSource.FILE)
+
+        override suspend fun pick(source: PhotoSource): String? = withContext(Dispatchers.IO) { chooseFile("Choose a photo", PHOTO_EXTENSIONS)?.absolutePath }
+
+        override fun decode(bytes: ByteArray): ImageBitmap = requireNotNull(decodedImage(bytes)) { "photo_unreadable" }
+    }
+    override val clipRecorder: ClipRecorder? = null
+    override val clipMaker: ClipMaker = FfmpegClipMaker
+    private val taken = Channel<TakenMedia>(Channel.UNLIMITED)
+    override val mediaPicker: MediaPicker = object : MediaPicker {
+        override val takesDrops = osCapabilities.takesDrops()
+        override val taken: Flow<TakenMedia> = this@DesktopPlatform.taken.receiveAsFlow()
+        override val recovered: Flow<TakenMedia> = emptyFlow()
+
+        @Suppress("ktlint:standard:max-line-length")
+        override suspend fun pick(): TakenMedia? = withContext(Dispatchers.IO) {
+            chooseFile("Choose a photo or video", PHOTO_EXTENSIONS + CLIP_SOURCE_EXTENSIONS)?.let(::pickedMedia)
+        }
+    }
+
+    internal fun take(media: TakenMedia) {
+        taken.trySend(media)
+    }
+
+    override val installedApps: InstalledApps = object : InstalledApps {
+        override suspend fun list(): List<InstalledApp> {
+            val apps = try {
+                agentApps()
+            } catch (_: IOException) {
+                emptyList()
+            }
+            return withContext(Dispatchers.Default) {
+                apps.map { InstalledApp(it.id, it.label, it.icon?.let(::appIcon)) }
+            }
+        }
+    }
+    override val sharing: Sharing? = null
+    override val imageClipboard: ImageClipboard = object : ImageClipboard {
+        override fun copy(image: ImageBitmap) = copyToClipboard(image.toAwtImage())
+    }
+    override val mediaShare: MediaShare = object : MediaShare {
+        override suspend fun share(file: String, mime: String): MediaShared = withContext(Dispatchers.IO) {
+            val source = File(file)
+            if (mime.startsWith("video/")) {
+                if (saveCopy(source)) MediaShared.SAVED else MediaShared.CANCELLED
+            } else {
+                imageClipboard.copy(requireNotNull(decodedImage(source)) { "photo_undecodable" })
+                runCatching { BrowserUriHandler.openUri(TELEGRAM_URI) }
+                MediaShared.COPIED
+            }
+        }
+    }
+    override val haptics: HapticEngine? = null
+    override val energy: Energy? = null
+    override val deviceAccess: DeviceAccess? = null
+    override val homeWidgets: HomeWidgets? = null
+    override val appIcons: AppIcons? = null
+    override val backgroundSharing: BackgroundSharing? = null
+
+    fun appIcon(seasonOff: Flow<Boolean>): Flow<AppIcon> = combine(seasonOff.distinctUntilChanged(), days()) { off, today ->
+        activeSeason(seasonDate ?: today)?.takeUnless { off }?.icon ?: AppIcon.RINGS
+    }.distinctUntilChanged()
+
+    private fun days(): Flow<LocalDate> = flow {
+        while (true) {
+            emit(Clock.System.todayIn(TimeZone.currentSystemDefault()))
+            delay(DAY_CHECK)
+        }
+    }.distinctUntilChanged()
+
+    override val feedback: FeedbackChannel? get() = if (Sentry.isEnabled()) sentryChannel else null
+
+    private val sentryChannel = object : FeedbackChannel {
+        override suspend fun send(report: FeedbackReport): String = withContext(Dispatchers.IO) {
+            sendFeedback(report, if (report.attachLog) logSharing?.logs() else null, report.screenshot?.let(::screenshotJpeg))
+        }
+    }
+
+    override val logSharing: LogSharing? get() = if (logFile != null) fileLogs else null
+
+    private val fileLogs = object : LogSharing {
+        override suspend fun logs(): String = withContext(Dispatchers.IO) {
+            val file = logFile ?: return@withContext ""
+            ByteArrayOutputStream().also(file::export).toString(Charsets.UTF_8)
+        }
+
+        override suspend fun share(description: String) {
+            val shared = userCacheDir().resolve(APP_DIR).resolve(SHARED_LOG_FILE)
+            val log = logs()
+            withContext(Dispatchers.IO) {
+                Files.createDirectories(shared.parent)
+                Files.writeString(shared, log)
+                revealFile(shared)
+            }
+        }
+    }
+
+    override fun logError(event: String, vararg fields: Pair<String, Any?>, cause: Throwable?) {
+        log.error(event, *fields, cause = cause)
+    }
+
+    override fun logWarn(event: String, vararg fields: Pair<String, Any?>, cause: Throwable?) {
+        log.warn(event, *fields, cause = cause)
+    }
+
+    override val scrollRestore: ScrollRestore? = null
+
+    override fun markFrameState(key: String, value: String?) {
+        slowFrames?.mark(key, value)
+    }
+
+    override val screenshots: ScreenshotSource = object : ScreenshotSource {
+        override suspend fun pick(): ImageBitmap? = withContext(Dispatchers.IO) { chooseFile("Choose a screenshot", PHOTO_EXTENSIONS)?.let(::decodedImage) }
+
+        override fun pasted(): ImageBitmap? = runCatching { clipboardContents()?.let(::photoOf) }.getOrNull()?.let { decodedImage(File(it)) }
+    }
+
+    override val sentReports: SentReports by lazy {
+        SentReportsFile(configPath().resolveSibling(SENT_REPORTS_FILE)) { ProcessLog.error("feedback_reports_read_failed", cause = it) }
+    }
+
+    override val seenMedia: SeenMedia by lazy {
+        SeenMediaFile(
+            configPath().resolveSibling(SEEN_MEDIA_FILE),
+            { ProcessLog.error("seen_media_read_failed", cause = it) },
+        ) { ProcessLog.warn("seen_media_write_failed", cause = it) }
+    }
+
+    override fun takeCrashedLastRun(): Boolean = Sentry.isEnabled() && Sentry.isCrashedLastRun() == true
+
+    private val accent = MutableStateFlow<Color?>(null)
+
+    suspend fun refreshAccent() {
+        val source = osCapabilities.accent ?: return
+        accent.value = withContext(Dispatchers.IO) { source.current() }
+    }
+
+    override val dynamicColors: DynamicColors = object : DynamicColors {
+        @Composable
+        override fun scheme(dark: Boolean): ColorScheme? {
+            val focused = LocalWindowInfo.current.isWindowFocused
+            LaunchedEffect(focused) { if (focused) refreshAccent() }
+            val seed by accent.collectAsState()
+            return seed?.let { remember(it, dark) { dynamicColorScheme(seedColor = it, isDark = dark) } }
+        }
+    }
+
+    override suspend fun openSourceLicenses(): String? = withContext(Dispatchers.IO) {
+        DesktopPlatform::class.java.getResource(LICENSES_RESOURCE)?.readText()
+    }
+
+    @Composable
+    override fun DeviceSettings(title: String) {
+        autostart?.let { SettingsGroup(title) { AutostartRows(it) } }
+    }
+}
+
+/** On unless [off] exists. */
+internal class OffMarker(private val off: Path?) : DeviceToggle {
+    private val state = MutableStateFlow(off?.let(Files::exists) != true)
+
+    override val enabled: StateFlow<Boolean> = state
+
+    override fun set(enabled: Boolean) {
+        off?.let {
+            if (enabled) {
+                Files.deleteIfExists(it)
+            } else if (!Files.exists(it)) {
+                Files.createDirectories(it.parent)
+                Files.createFile(it)
+            }
+        }
+        state.value = enabled
+    }
+}
+
+internal object ThisDevice {
+    val name: String? by lazy { hostName() }
+    val kind: DeviceKind by lazy { systemMetrics().deviceKind() }
+}
+
+internal interface MachineInfo {
+    fun hostName(): String?
+
+    fun model(): String?
+}
+
+internal fun hostName(): String? = runCatching { osCapabilities.machine.hostName() }.getOrNull()?.takeIf { it.isNotBlank() }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun probedWhile(active: Flow<Boolean>, interval: Duration, probe: suspend () -> Boolean): Flow<Boolean> =
+    active.distinctUntilChanged().transformLatest { on ->
+        while (on) {
+            emit(probe())
+            delay(interval)
+        }
+    }
+
+private class InternetProbe(val url: String, val answered: (Response) -> Boolean)
+
+private suspend fun internetReachable(http: OkHttpClient): Boolean = withContext(Dispatchers.IO) {
+    INTERNET_PROBES.any { it.passes(http) }
+}
+
+private fun InternetProbe.passes(http: OkHttpClient): Boolean = try {
+    http.newCall(Request.Builder().url(url).build()).execute().use(answered)
+} catch (_: IOException) {
+    false
+}
+
+private fun chooseFile(title: String, extensions: Set<String>): File? {
+    val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD)
+    dialog.setFilenameFilter { _, name -> name.substringAfterLast('.', "").lowercase() in extensions }
+    dialog.isVisible = true
+    val file = dialog.file ?: return null
+    return File(dialog.directory, file)
+}
+
+private fun saveCopy(source: File): Boolean {
+    val dialog = FileDialog(null as Frame?, "Save the clip", FileDialog.SAVE)
+    dialog.file = source.name
+    dialog.isVisible = true
+    val name = dialog.file ?: return false
+    source.copyTo(File(dialog.directory, name), overwrite = true)
+    return true
+}
+
+internal fun decodedImage(file: File): ImageBitmap? = runCatching {
+    val bytes = file.readBytes()
+    if (photoFormat(bytes)?.mime == PhotoMime.PHOTO_MIME_AVIF) {
+        ffmpegPhoto(file)?.toSkiaBitmap()?.use { SkiaImage.makeFromBitmap(it).toComposeImageBitmap() }
+    } else {
+        Leases.image(bytes).useValue { it.toComposeImageBitmap() }
+    }
+}.getOrNull()
+
+internal fun decodedImage(bytes: ByteArray, workFile: () -> File = ::photoScratchFile): ImageBitmap? {
+    if (photoFormat(bytes)?.mime != PhotoMime.PHOTO_MIME_AVIF) return runCatching { Leases.image(bytes).useValue { it.toComposeImageBitmap() } }.getOrNull()
+    val file = workFile()
+    try {
+        file.writeBytes(bytes)
+        return decodedImage(file)
+    } finally {
+        file.delete()
+    }
+}
+
+internal fun screenshotJpeg(screenshot: ImageBitmap): ByteArray = SkiaImage.makeFromBitmap(screenshot.asSkiaBitmap()).use { source ->
+    val scale = feedbackScreenshotScale(source.width, source.height)
+    val width = (source.width * scale).roundToInt()
+    val height = (source.height * scale).roundToInt()
+    SkiaSurface.makeRasterN32Premul(width, height).use { surface ->
+        surface.canvas.clear(SkiaColor.WHITE)
+        surface.canvas.drawImageRect(
+            source,
+            Rect.makeWH(source.width.toFloat(), source.height.toFloat()),
+            Rect.makeWH(width.toFloat(), height.toFloat()),
+            SamplingMode.LINEAR,
+            null,
+            true,
+        )
+        surface.makeImageSnapshot().use { snapshot ->
+            requireNotNull(snapshot.encodeToData(EncodedImageFormat.JPEG, FEEDBACK_SCREENSHOT_QUALITY)).use { it.bytes }
+        }
+    }
+}
+
+private fun revealFile(file: Path) {
+    ProcessBuilder(osCapabilities.revealCommand(file)).start()
+}
+
+private fun appIcon(png: String): ImageBitmap? = runCatching { Leases.image(Base64Url.decode(png)).useValue { it.toComposeImageBitmap() } }.getOrNull()

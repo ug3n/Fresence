@@ -1,0 +1,21 @@
+{
+  "ac": [
+    {
+      "hex": "155a88",
+      "type": "adsb_icao",
+      "flight": "AFL1234 ",
+      "alt_baro": "ground",
+      "gs": 12.4,
+      "track": 88.0,
+      "lat": 59.802112,
+      "lon": 30.261034,
+      "seen_pos": 3.0,
+      "seen": 2.1
+    }
+  ],
+  "msg": "No error",
+  "now": 1800003600123,
+  "total": 1,
+  "ctime": 1800003600123,
+  "ptime": 0
+}

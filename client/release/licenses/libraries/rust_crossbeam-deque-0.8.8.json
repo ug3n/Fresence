@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:crossbeam-deque",
+  "artifactVersion": "0.8.8",
+  "name": "crossbeam-deque",
+  "description": "Concurrent work-stealing deque. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/crossbeam-rs/crossbeam/tree/master/crossbeam-deque",
+  "developers": [
+    {
+      "name": "crossbeam-deque authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/crossbeam-rs/crossbeam"
+  }
+}

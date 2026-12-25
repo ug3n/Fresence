@@ -1,0 +1,43 @@
+{
+  "name": "scene: a tap on the tile and on a node",
+  "scene": {
+    "version": 1,
+    "width": 152,
+    "height": 72,
+    "plate": "primaryContainer",
+    "tap": {
+      "act": "cup"
+    },
+    "nodes": [
+      {
+        "id": "a",
+        "shape": {
+          "shape": "circle"
+        },
+        "tap": {
+          "act": "pick",
+          "number": 2
+        }
+      },
+      {
+        "id": "b",
+        "shape": {
+          "shape": "circle"
+        },
+        "tap": {
+          "act": "wave",
+          "text": "hi",
+          "friends": true
+        }
+      }
+    ]
+  },
+  "wire": "CAEVAAAYQx0AAJBCIhBwcmltYXJ5Q29udGFpbmVyKh8KAWGiAQ8KBHBpY2sRAAAAAAAAAEBqCAoGY2lyY2xlKhwKAWKiAQwKBHdhdmUgARoCaGlqCAoGY2lyY2xlMgUKA2N1cA==",
+  "expect": {
+    "drawn": true,
+    "nodes": [
+      "a",
+      "b"
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "uniqueId": "androidx.camera:camera-core",
+  "artifactVersion": "1.7.0",
+  "name": "Camera Core",
+  "description": "Core components for the Jetpack Camera Library, a library providing a consistent and reliable camera foundation that enables great camera driven experiences across all of Android. This library includes code from libyuv, which is licensed under the BSD-3-Clause license.",
+  "website": "https://developer.android.com/jetpack/androidx/releases/camera#1.7.0",
+  "developers": [
+    {
+      "name": "The Android Open Source Project"
+    }
+  ],
+  "organization": {
+    "name": "The Android Open Source Project"
+  },
+  "scm": {
+    "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
+    "url": "https://cs.android.com/androidx/platform/frameworks/support"
+  },
+  "licenses": [
+    "Apache-2.0",
+    "BSD-3-Clause"
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "name": "account-merge: A room card removed on one side stays removed while the other side edits another",
+  "blob": "content",
+  "base": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home"
+      }
+    }
+  },
+  "mine": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "bb": {
+        "name": "Home"
+      }
+    }
+  },
+  "theirs": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home 2"
+      }
+    }
+  },
+  "expect": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "bb": {
+        "name": "Home 2"
+      }
+    }
+  }
+}

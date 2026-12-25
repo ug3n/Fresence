@@ -1,0 +1,19 @@
+# A, on home, links the computer C that offers "Link to phone". Ends with A on the "Device added" screen.
+click C "Link to phone"
+see C "Link this computer" 60
+settle C
+tap C 790 713
+settle C
+clip C code
+tap A 1251 23
+click A "Devices"
+click A "Link a device"
+see A "Code from the new device" 60
+settle A
+type A $code
+settle A 2
+# OCR misses the white label; the field of a whole code puts the button here.
+tap A 791 408
+see C "Robert" 120
+see C "Alice"
+server AccountService/SendProvision

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:curve25519-dalek-derive",
+  "artifactVersion": "0.1.1",
+  "name": "curve25519-dalek-derive",
+  "description": "curve25519-dalek Derives. Licence expression: MIT/Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/dalek-cryptography/curve25519-dalek",
+  "developers": [
+    {
+      "name": "curve25519-dalek-derive authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/dalek-cryptography/curve25519-dalek"
+  }
+}

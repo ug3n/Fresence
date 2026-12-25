@@ -1,0 +1,215 @@
+syntax = "proto3";
+
+package fresence.rooms.v1;
+
+import "fresence/options/v1/access.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+service RoomService {
+  rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc SendCommit(SendCommitRequest) returns (SendCommitResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc GetLog(GetLogRequest) returns (GetLogResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc GetWelcomes(GetWelcomesRequest) returns (GetWelcomesResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc AckWelcomes(AckWelcomesRequest) returns (AckWelcomesResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc RegisterInvite(RegisterInviteRequest) returns (RegisterInviteResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc RevokeInvite(RevokeInviteRequest) returns (RevokeInviteResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc RequestJoin(RequestJoinRequest) returns (RequestJoinResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc ListJoinRequests(ListJoinRequestsRequest) returns (ListJoinRequestsResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  // Turns the request away for good: its sender learns it from GetWelcomes. Only the device that registered the invite.
+  rpc RefuseJoin(RefuseJoinRequest) returns (RefuseJoinResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc ListRooms(ListRoomsRequest) returns (ListRoomsResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+}
+
+message DeviceRef {
+  bytes account_id = 1;
+  bytes device_id = 2;
+}
+
+// Routing hint of a commit: push fanout and fetch access follow it, nothing else.
+message Meta {
+  repeated DeviceRef added = 1;
+  repeated DeviceRef removed = 2;
+}
+
+message WelcomeSend {
+  DeviceRef to = 1;
+  bytes key_package_ref = 2;
+  bytes welcome = 3;
+}
+
+enum EntryKind {
+  ENTRY_KIND_UNSPECIFIED = 0;
+  ENTRY_KIND_APPLICATION = 1;
+  ENTRY_KIND_PROPOSAL = 2;
+  ENTRY_KIND_COMMIT = 3;
+}
+
+message LogEntry {
+  uint64 seq = 1;
+  uint64 epoch = 2;
+  EntryKind kind = 3;
+  bytes message = 4;
+  google.protobuf.Timestamp at = 5;
+}
+
+message CreateGroupRequest {
+  bytes group_id = 1;
+}
+
+message CreateGroupResponse {}
+
+message SendCommitRequest {
+  bytes group_id = 1;
+  uint64 epoch = 2;
+  bytes commit = 3;
+  repeated WelcomeSend welcomes = 4;
+  Meta meta = 5;
+}
+
+message SendCommitResponse {
+  uint64 seq = 1;
+  uint64 epoch = 2; // the epoch after the commit
+}
+
+message SendMessageRequest {
+  bytes group_id = 1;
+  uint64 epoch = 2;
+  bytes message = 3;
+  // Empty or 16 bytes, application messages only: replaces the entry this device sent to the group with the same slot.
+  bytes slot = 4;
+}
+
+message SendMessageResponse {
+  uint64 seq = 1;
+}
+
+message GetLogRequest {
+  bytes group_id = 1;
+  uint64 after_seq = 2;
+}
+
+message GetLogResponse {
+  repeated LogEntry entries = 1;
+  uint64 epoch = 2;
+  uint64 head_seq = 3;
+  // The highest seq removed by age. Entries replaced through a slot leave gaps in seq and do not move it.
+  uint64 expired_seq = 4;
+}
+
+message PendingWelcome {
+  uint64 id = 1;
+  bytes group_id = 2;
+  bytes key_package_ref = 3;
+  bytes welcome = 4;
+}
+
+// A join request of the calling device that will not be answered.
+message JoinRefusal {
+  bytes group_id = 1;
+  bytes request_id = 2;
+}
+
+message GetWelcomesRequest {}
+
+message GetWelcomesResponse {
+  repeated PendingWelcome welcomes = 1;
+  repeated JoinRefusal refusals = 2;
+}
+
+message AckWelcomesRequest {
+  reserved 1;
+  repeated uint64 joined_ids = 2;
+  repeated uint64 rejected_ids = 3;
+}
+
+message AckWelcomesResponse {}
+
+message RegisterInviteRequest {
+  bytes group_id = 1;
+  bytes invite_id = 2;
+  reserved 3;
+  google.protobuf.Duration lifetime = 4;
+}
+
+message RegisterInviteResponse {
+  google.protobuf.Timestamp expires_at = 1;
+}
+
+message RevokeInviteRequest {
+  bytes group_id = 1;
+  bytes invite_id = 2;
+}
+
+message RevokeInviteResponse {}
+
+message RequestJoinRequest {
+  bytes group_id = 1;
+  bytes invite_id = 2;
+  bytes request_id = 3;
+  bytes joiner_account_id = 4;
+  bytes joiner_device_key = 5;
+  bytes mac = 6;
+}
+
+message RequestJoinResponse {}
+
+message JoinRequest {
+  bytes group_id = 1;
+  bytes invite_id = 2;
+  bytes request_id = 3;
+  bytes joiner_account_id = 4;
+  bytes joiner_device_key = 5;
+  bytes mac = 6;
+}
+
+message ListJoinRequestsRequest {}
+
+message ListJoinRequestsResponse {
+  repeated JoinRequest requests = 1;
+}
+
+message RefuseJoinRequest {
+  bytes group_id = 1;
+  bytes invite_id = 2;
+  bytes request_id = 3;
+}
+
+message RefuseJoinResponse {}
+
+message ListRoomsRequest {}
+
+message RoomHead {
+  bytes group_id = 1;
+  uint64 epoch = 2;
+  uint64 head_seq = 3;
+}
+
+message ListRoomsResponse {
+  repeated RoomHead rooms = 1;
+}

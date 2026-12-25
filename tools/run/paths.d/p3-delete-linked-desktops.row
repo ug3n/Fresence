@@ -1,0 +1,58 @@
+# A (Alice, with friend B) links the computer C and deletes the account. C says it was signed out: first when it was
+# stopped during the deletion and starts after it, then, on new accounts, while it runs. B stays usable.
+# The running case goes last: its order of the server's refusal and the closed chain varies, and C.log is its log.
+include p3-link
+# "Device added" goes back to the list, the list to home.
+key A Escape
+see A "This device" 30
+see A "Online"
+key A Escape
+see A "Robert" 30
+see C "Robert" 30
+shot C linked
+stop C
+tap A 1251 23
+settle A 2
+# Settings open on the page left last, Devices here.
+click A "Profile"
+settle A 2
+click A "Delete account"
+see A "Delete your account"
+settle A 2
+# "Delete" of the confirmation, red on grey.
+tap A 858 564
+see A "Account deleted" 60
+shot A deleted
+sleep 10
+start C
+see C "signed out" 60
+shot C signed-out-after-start
+gone B "Alice" 60
+shot B after-delete-stopped
+include p3-link
+key A Escape
+see A "This device" 30
+see A "Online"
+key A Escape
+see A "Robert" 30
+see C "Robert" 30
+tap A 1251 23
+settle A 2
+click A "Profile"
+settle A 2
+click A "Delete account"
+see A "Delete your account"
+settle A 2
+tap A 858 564
+see C "signed out" 60
+shot C signed-out
+see A "Account deleted" 60
+gone B "Alice" 60
+shot B after-delete
+# B still renames itself after its friend left.
+tap B 110 79
+settle B 2
+type B Boris
+key B Return
+see B "Boris" 60
+shot B usable

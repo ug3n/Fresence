@@ -1,0 +1,24 @@
+{
+  "uniqueId": "crates.io:ed25519-dalek",
+  "artifactVersion": "2.2.0",
+  "name": "ed25519-dalek",
+  "description": "Fast and efficient ed25519 EdDSA key generations, signing, and verification in pure Rust.",
+  "website": "https://github.com/dalek-cryptography/curve25519-dalek",
+  "developers": [
+    {
+      "name": "isis lovecruft"
+    },
+    {
+      "name": "Tony Arcieri"
+    },
+    {
+      "name": "Michael Rosenberg"
+    }
+  ],
+  "licenses": [
+    "BSD-3-Clause"
+  ],
+  "scm": {
+    "url": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek"
+  }
+}

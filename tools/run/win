@@ -1,0 +1,1136 @@
+#!/usr/bin/env bash
+# Windows 11 guest for the test bed: dockur/windows in docker, headless, built from the current tree.
+# The VM runs on the offload host, every command goes there (DEV_WIN_HOST, empty runs it here).
+# Commands that drive the guest hold a lock shared by all worktrees (tools/run/lock.sh), the rest (ssh, put, get, logs, shot, sound, mem, view) do not.
+# The guest reaches the host as 10.0.2.2. Usage: tools/run/win [--no-wait] {who|create|up|ssh|install|first-run|run [nmt]|itrun|click|drag|scroll|sound|clip|explorer|link|key|record|unlock|mem|put|get|logs|shot|update|wipe|view|snapshot|reset|down}
+# A stand on this machine: DEV_SERVER_PORT=<port> on up, install, update. `up` points 10.0.2.2 of the VM container at this
+# machine over Tailscale, so the guest, the emulator and tools/run/desktop share the origin http://10.0.2.2:<port>.
+# A new user without a rebuild: wipe, update, run. Typing goes through `key` (one qemu key per letter).
+# first-run also opens an invite when DEV_WIN_INVITE holds one (tools/run/desktop says where it comes from).
+set -euo pipefail
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+MAIN_ROOT="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | sed 's|/\.git$||' || true)"
+export DEV_WIN_DIR="${DEV_WIN_DIR:-${MAIN_ROOT:-$ROOT}/unsynced/win}"
+export DEV_WIN_MEMORY="${DEV_WIN_MEMORY:-4G}"
+export DEV_WIN_SSH_PORT="${DEV_WIN_SSH_PORT:-22220}"
+WIN_HOST="${DEV_WIN_HOST-${FRESENCE_OFFLOAD_HOST-$(git -C "$ROOT" config --get fresence.offloadHost || true)}}"
+PROJECT=fresence-win
+CONTAINER=fresence-win
+IMAGE=dockurr/windows
+SSH_KEY="$DEV_WIN_DIR/ssh_key"
+OEM_TEMPLATES="$ROOT/tools/run/win.d/oem"
+COMPOSE_FILE="$ROOT/tools/run/win.d/compose.yaml"
+MONITOR_SOCKET=/run/shm/monitor.sock
+GUEST_PASSWORD=admin
+KEY_PAUSE_SECONDS=0.3
+JDK_URL=https://api.adoptium.net/v3/installer/latest/25/ga/windows/x64/jdk/hotspot/normal/eclipse
+INNO_URL=https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe
+FFMPEG_URL=https://github.com/GyanD/codexffmpeg/releases/download/8.0/ffmpeg-8.0-essentials_build.zip
+GO_VERSION="$(sed -n 's/^go \([0-9.]*\)$/\1/p' "$ROOT/go.mod")"
+SNAPSHOT_DEFAULT=clean
+INSTALL_TIMEOUT=5400
+BOOT_TIMEOUT=600
+GUEST_USER=Docker
+GUEST_HOME="C:\\Users\\$GUEST_USER"
+GUEST_SRC="$GUEST_HOME\\fresence-tree"
+GUEST_APP="$GUEST_HOME\\AppData\\Local\\Programs\\Fresence"
+GUEST_SETUP="$GUEST_SRC\\unsynced\\dist\\fresence-windows-amd64-setup.exe"
+GUEST_DESKTOP="$GUEST_APP\\desktop\\Fresence.exe"
+GUEST_LOGS="$GUEST_HOME\\AppData\\Local\\fresence"
+GUEST_CFG="$GUEST_APP\\desktop\\app\\Fresence.cfg"
+GUEST_CLICK="$GUEST_HOME\\fresence-click.ps1"
+GUEST_DRAG="$GUEST_HOME\\fresence-drag.ps1"
+GUEST_SCROLL="$GUEST_HOME\\fresence-scroll.ps1"
+GUEST_SOUND="$GUEST_HOME\\fresence-sound.ps1"
+NO_AUDIO_EXIT=3
+GUEST_EXPLORER="$GUEST_HOME\\fresence-explorer.ps1"
+GUEST_CLIP="$GUEST_HOME\\fresence-clip.ps1"
+GUEST_CLIP_OUT="$GUEST_HOME\\fresence-clip.txt"
+GUEST_FFMPEG="$GUEST_HOME\\ffmpeg.exe"
+GUEST_RECORD="$GUEST_HOME\\fresence-record.ps1"
+GUEST_RECORD_MP4="$GUEST_HOME\\fresence-record.mp4"
+GUEST_RECORD_LOG="$GUEST_HOME\\fresence-record.log"
+GUEST_ITRUN="$GUEST_HOME\\fresence-itrun.cmd"
+GUEST_ITRUN_EXIT="$GUEST_HOME\\fresence-itrun.exit"
+SILENT_SETUP_ARGS="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+GUEST_WIPE="$GUEST_HOME\\fresence-wipe.ps1"
+GUEST_DISPLAY="$GUEST_HOME\\fresence-display.ps1"
+GUEST_WINDOW="$GUEST_HOME\\fresence-window.ps1"
+GUEST_WINDOW_OUT="$GUEST_HOME\\fresence-window.txt"
+SCREENSHOT_DIR="$ROOT/unsynced/shots"
+RECORD_DIR="$DEV_WIN_DIR/record"
+RECORD_LEAD_SECONDS=1
+RECORD_TAIL_SECONDS=2
+RECORD_ACTION_SECONDS=0.5
+RECORD_FPS=10
+RECORD_FRAME_WIDTH=320
+RECORD_SHEET_COLUMNS=6
+RECORD_STEP_PATTERN='^(wait:[0-9.]+|(click|move|down|up):[0-9]+,[0-9]+|key:[a-z0-9]+(-[a-z0-9]+)*)$'
+PRISTINE_SNAPSHOT=pristine
+FIRST_RUN_DIR="$ROOT/unsynced/first-run"
+FIRST_RUN_SETTLE_SECONDS=20
+FIRST_RUN_RESULT=result.json
+LINK_USAGE="usage: tools/run/win link <offer>; an invite is what \"Copy link\" gives in the app that invites"
+INSTALLED_HEAD="$DEV_WIN_DIR/installed-head"
+BASE_DPI=96
+# ChangeDisplaySettings returns -2 for a mode the driver does not list, schtasks reports it as unsigned.
+DISP_CHANGE_BADMODE=4294967294
+# Compose Desktop shows an uncaught UI exception in a dialog with this title and keeps the process alive.
+ERROR_DIALOG_TITLE=Error
+APP_WINDOW_TITLE=Fresence
+RELEASE_REPO=ug3n/Fresence
+SETUP_NAME=fresence-windows-amd64-setup.exe
+SOURCE_EXCLUDES=(--anchored --exclude=.github --exclude=landing --exclude=dev)
+
+die() { echo "error: $*" >&2; exit 1; }
+
+LOCK_TOOL=tools/run/win
+LOCK_NAME=$CONTAINER
+LOCK_BASE="${MAIN_ROOT:-$ROOT}/unsynced/win/locks/$CONTAINER"
+LOCK_HELD_ENV=DEV_WIN_LOCKED
+LOCKING_COMMANDS=" create up install first-run run itrun click drag scroll clip explorer link key record unlock update wipe snapshot reset down "
+# shellcheck source=tools/run/lock.sh
+. "$ROOT/tools/run/lock.sh"
+
+compose() {
+  local files=(-f "$COMPOSE_FILE")
+  [ -f "$DEV_WIN_DIR/iso.yaml" ] && files+=(-f "$DEV_WIN_DIR/iso.yaml")
+  docker compose -p "$PROJECT" "${files[@]}" "$@"
+}
+
+vm_running() { [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" = true ]; }
+
+SSH_OPTS=(-q -i "$SSH_KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=5)
+
+guest() { ssh "${SSH_OPTS[@]}" -p "$DEV_WIN_SSH_PORT" "$GUEST_USER@localhost" "$@"; }
+
+guest_path() { echo "$GUEST_USER@localhost:${1//\\//}"; }
+
+put() { scp "${SSH_OPTS[@]}" -P "$DEV_WIN_SSH_PORT" "$1" "$(guest_path "$2")"; }
+
+get() { scp "${SSH_OPTS[@]}" -P "$DEV_WIN_SSH_PORT" "$(guest_path "$1")" "$2"; }
+
+ps_quote() { printf "'%s'" "${1//\'/\'\'}"; }
+
+# Reads a PowerShell script from stdin; $1 is a prefix with variable assignments.
+guest_script() {
+  local script encoded
+  script="\$ErrorActionPreference='Stop'; \$ProgressPreference='SilentlyContinue'
+function Run { & \$args[0] \$args[1..(\$args.Length - 1)]; if (\$LASTEXITCODE) { throw \"failed: \$args\" } }
+function Install(\$file, \$arguments) { if ((Start-Process \$file -ArgumentList \$arguments -Wait -PassThru).ExitCode) { throw \"installer failed: \$file\" } }
+try {
+${1:-}
+$(cat)
+} catch { [Console]::Error.WriteLine(\$_.Exception.Message); exit 1 }
+# A cmdlet that found nothing under -EA 0 leaves \$? false, and powershell would exit 1 with it.
+exit 0"
+  encoded="$(printf '%s' "$script" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)"
+  guest "powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $encoded"
+}
+
+wait_ssh() {
+  local timeout="$1"
+  for attempt in $(seq $((timeout / 10))); do
+    guest 'echo up' 2>/dev/null | grep -q up && return 0
+    [ "$attempt" -gt 3 ] && ! vm_running && die "container exited, see: docker logs $CONTAINER"
+    sleep 10
+  done
+  die "ssh did not come up in ${timeout}s, see: docker logs $CONTAINER"
+}
+
+require_vm() { [ -d "$DEV_WIN_DIR/storage" ] || die "no vm in $DEV_WIN_DIR; run: tools/run/win create"; }
+
+storage_shell() { docker run --rm --entrypoint bash -v "$DEV_WIN_DIR":/vm "$IMAGE" -c "$1"; }
+
+create() {
+  local iso="${1:-${DEV_WIN_ISO:-}}"
+  if [ -d "$DEV_WIN_DIR/storage" ]; then
+    echo "vm already exists in $DEV_WIN_DIR"
+    return
+  fi
+  for tool in docker ssh scp ssh-keygen iconv base64 magick; do
+    command -v "$tool" >/dev/null || die "missing on the host: $tool"
+  done
+  [ -w /dev/kvm ] || die "/dev/kvm is not writable for this user"
+  mkdir -p "$DEV_WIN_DIR/storage" "$DEV_WIN_DIR/oem"
+  [ -f "$SSH_KEY" ] || ssh-keygen -q -t ed25519 -N "" -C winvm -f "$SSH_KEY"
+  cp "$OEM_TEMPLATES"/* "$SSH_KEY.pub" "$DEV_WIN_DIR/oem/"
+  if [ -n "$iso" ]; then
+    [ -f "$iso" ] || die "no such iso: $iso"
+    printf 'services:\n  windows:\n    volumes:\n      - %s:/custom.iso\n' "$(realpath "$iso")" > "$DEV_WIN_DIR/iso.yaml"
+  fi
+  compose up -d
+  echo "dockur downloads and installs Windows 11, 15-40 minutes; progress: docker logs -f $CONTAINER"
+  echo "if Microsoft blocks the download, get a Windows 11 x64 ISO in a browser and run: tools/run/win create /path/to/Win11.iso"
+  wait_ssh "$INSTALL_TIMEOUT"
+  ensure_tools
+  echo "vm created in $DEV_WIN_DIR; next: tools/run/win install"
+}
+
+ensure_tools() {
+  echo "checking build tools in the guest"
+  guest_script "\$goVersion='${GO_VERSION}'; \$jdkUrl='$JDK_URL'; \$innoUrl='$INNO_URL'; \$ffmpegUrl='$FFMPEG_URL'; \$ffmpegExe='$GUEST_FFMPEG'" <<'PS'
+$downloads = "$env:USERPROFILE\Downloads"
+function Fetch($url, $name) {
+  $path = "$downloads\$name"
+  if (-not (Test-Path $path)) {
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile "$path.part"
+    Move-Item "$path.part" $path
+  }
+  $path
+}
+if (-not (Test-Path 'C:\Program Files\Eclipse Adoptium\jdk-25*\bin\jpackage.exe')) {
+  $msi = Fetch $jdkUrl 'temurin25.msi'
+  Install msiexec "/i $msi /qn /norestart ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJavaHome"
+}
+if (-not (Test-Path 'C:\Program Files\Go\bin\go.exe')) {
+  if ($goVersion -notmatch '^\d+\.\d+\.\d+$') { $goVersion = "$goVersion.0" }
+  $msi = Fetch "https://go.dev/dl/go$goVersion.windows-amd64.msi" "go$goVersion.msi"
+  Install msiexec "/i $msi /qn /norestart"
+}
+if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+  $exe = Fetch $innoUrl 'innosetup.exe'
+  Install $exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+}
+if (-not (Test-Path $ffmpegExe)) {
+  $zipPath = Fetch $ffmpegUrl 'ffmpeg.zip'
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+  try {
+    $entry = $zip.Entries | Where-Object FullName -like '*/bin/ffmpeg.exe' | Select-Object -First 1
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $ffmpegExe, $true)
+  } finally { $zip.Dispose() }
+  Remove-Item $zipPath
+}
+Run powercfg /change monitor-timeout-ac 0
+Run powercfg /change standby-timeout-ac 0
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.gradle" | Out-Null
+"org.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8`nkotlin.daemon.jvmargs=-Xmx1g`norg.gradle.daemon=false" |
+  Set-Content "$env:USERPROFILE\.gradle\gradle.properties"
+PS
+}
+
+boot() {
+  require_vm
+  if vm_running; then
+    echo "vm is already running"
+  else
+    compose up -d
+  fi
+  wait_ssh "$BOOT_TIMEOUT"
+  echo "vm is up (ssh -p $DEV_WIN_SSH_PORT $GUEST_USER@localhost)"
+  sync_clock
+  host_alias
+}
+
+up() {
+  boot
+  check_server
+  check_linked
+}
+
+# The guest keeps its clock across snapshots and restores, so tokens and expiries would drift from the server.
+sync_clock() {
+  guest_script "\$now='$(date -u +%Y-%m-%dT%H:%M:%SZ)'" <<'PS'
+Set-TimeZone -Id 'UTC'
+Set-Date -Date ([datetime]::Parse($now).ToUniversalTime()) | Out-Null
+PS
+}
+
+host_alias() {
+  local gateway
+  gateway="$(docker network inspect "${PROJECT}_default" -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}')"
+  docker exec "$CONTAINER" bash -c "rule='PREROUTING -d 10.0.2.2 -j DNAT --to-destination ${DEV_WIN_SERVER:-$gateway}'; iptables -t nat -C \$rule 2>/dev/null || iptables -t nat -A \$rule"
+}
+
+# DEV_WIN_SERVER_CHECKED: run_on_host checked the server on its own machine before this host-side run, whose localhost has none.
+check_server() { [ -n "${DEV_WIN_SERVER_CHECKED:-}" ] || "$ROOT/tools/run/server" check; }
+
+check_linked() {
+  echo "check the link in the app window: tools/run/win shot"
+}
+
+dev_release() { echo "${DEV_WIN_RELEASE:-99.0.0-dev+$(git -C "$ROOT" rev-parse --short HEAD)}"; }
+
+# Without these options in Fresence.cfg the app talks to production and the server rejects the client header.
+# install writes them into the app image before ISCC, so no start of a dev installer is without them;
+# update writes them again for a DEV_SERVER_PORT other than the built one.
+dev_options_ps() {
+  printf '$origin=%s; $release=%s\n' "$(ps_quote "http://10.0.2.2:${DEV_SERVER_PORT:-18080}")" "$(ps_quote "$(dev_release)")"
+  cat <<'PS'
+function SetDevOptions($cfg) {
+  $text = Get-Content -Raw $cfg
+  $text = $text -replace '(?m)^java-options=-Dfresence\.(origin|devRelease)=.*\r?\n', ''
+  $options = "java-options=-Dfresence.origin=$origin`njava-options=-Dfresence.devRelease=$release`n"
+  [IO.File]::WriteAllText($cfg, ($text -replace '\[JavaOptions\]\r?\n', "[JavaOptions]`n$options"))
+  Select-String -Path $cfg -Pattern '^java-options=-Dfresence\.' | ForEach-Object Line
+}
+PS
+}
+
+configure_dev() {
+  guest_script "\$cfg='$GUEST_CFG'; $(dev_options_ps)" <<'PS'
+SetDevOptions $cfg
+PS
+}
+
+# The guest has no cargo, so the machine that runs the VM builds the MLS library and its bindings from the tree being installed.
+build_mls_natives() {
+  local out="$1" target="$DEV_WIN_DIR/mls-target"
+  for tool in cargo x86_64-w64-mingw32-gcc; do
+    command -v "$tool" >/dev/null || die "missing on the machine of the VM: $tool"
+  done
+  rm -rf "$out"
+  mkdir -p "$out/libs"
+  (
+    cd "$ROOT/client/engine/core/native"
+    export CARGO_TARGET_DIR="$target" CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+    cargo build -q --locked --release -p fresence-mls --target x86_64-pc-windows-gnu
+    cargo build -q --locked -p fresence-mls
+    cargo run -q --locked -p uniffi-bindgen -- generate --library "$target/debug/libfresence_mls.so" --language kotlin --out-dir "$out/uniffi" --no-format
+  )
+  cp "$target/x86_64-pc-windows-gnu/release/fresence_mls.dll" "$out/libs/win32-x86-64-fresence_mls.dll"
+}
+
+source_head() {
+  [ -z "${DEV_WIN_SOURCE_HEAD:-}" ] || { echo "$DEV_WIN_SOURCE_HEAD"; return; }
+  local head
+  head=$(git -C "$ROOT" rev-parse --short HEAD)
+  [ -z "$(git -C "$ROOT" status --porcelain)" ] || head="$head+dirty"
+  echo "$head"
+}
+
+setup_head() {
+  case $1 in
+    release) gh release view -R "$RELEASE_REPO" --json tagName -q .tagName ;;
+    "") cat "$INSTALLED_HEAD" 2>/dev/null || true ;;
+  esac
+}
+
+package_source() {
+  local archive="$1"
+  (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard | tar --null --ignore-failed-read "${SOURCE_EXCLUDES[@]}" -cf "$archive" -T -)
+}
+
+install() {
+  check_server
+  vm_running || die "vm is not running; run: tools/run/win up"
+  ensure_tools
+  local archive="$ROOT/unsynced/vm-source.tar"
+  mkdir -p "$(dirname "$archive")"
+  package_source "$archive"
+  build_mls_natives "$ROOT/unsynced/mls-natives"
+  tar -rf "$archive" -C "$ROOT" unsynced/mls-natives
+  guest_script "\$src='$GUEST_SRC'" <<'PS'
+Get-Process Fresence, fresence-helper -EA 0 | Stop-Process -Force
+# A java left over from an interrupted build keeps gradle-wrapper.jar open, and tar then extracts a partial tree.
+Get-Process java -EA 0 | Stop-Process -Force
+if (Test-Path $src) { Get-ChildItem $src -Force | Where-Object Name -ne 'unsynced' | Remove-Item -Recurse -Force }
+if (Test-Path "$src\unsynced\mls-natives") { Remove-Item -Recurse -Force "$src\unsynced\mls-natives" }
+New-Item -ItemType Directory -Force $src | Out-Null
+PS
+  put "$archive" "$GUEST_SRC\\source.tar"
+  local started=$SECONDS
+  guest_script "\$src='$GUEST_SRC'; $(dev_options_ps)" <<'PS'
+Set-Location $src
+Run tar -xf source.tar
+Remove-Item source.tar
+$jdk = (Get-ChildItem 'C:\Program Files\Eclipse Adoptium\jdk-25*')[0].FullName
+$env:JAVA_HOME = $jdk
+$env:PATH = "C:\Program Files\Go\bin;$jdk\bin;C:\Program Files (x86)\Inno Setup 6;$env:PATH"
+Set-Location client
+$log = "$src\unsynced\install-gradle.log"
+New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
+cmd /c ".\gradlew.bat :desktopApp:createDistributable -Pfresence.mlsNatives=$src\unsynced\mls-natives > `"$log`" 2>&1"
+if ($LASTEXITCODE) {
+  Get-Content $log -Tail 40 | ForEach-Object { [Console]::Error.WriteLine($_) }
+  throw "failed: gradlew :desktopApp:createDistributable, full log in $log"
+}
+Set-Location ..
+SetDevOptions "$src\unsynced\app\build\desktopApp\compose\binaries\main\app\Fresence\app\Fresence.cfg"
+Run ISCC.exe /Q -DMyAppVersion=dev packaging\windows\fresence.iss
+PS
+  echo "built in the guest in $((SECONDS - started))s"
+  source_head > "$INSTALLED_HEAD"
+  update
+  desktop_running || run
+  check_linked
+}
+
+desktop_running() {
+  guest_script "\$exe='$GUEST_DESKTOP'" <<'PS' | grep -q True
+[bool](Get-Process Fresence -EA 0 | Where-Object Path -eq $exe)
+PS
+}
+
+run() {
+  vm_running || die "vm is not running; run: tools/run/win up"
+  guest_script "\$exe='$GUEST_DESKTOP'; \$cfg='$GUEST_CFG'; \$nmt=\$$([ "${1:-}" = nmt ] && echo true || echo false)" <<'PS'
+Get-Process Fresence -EA 0 | Where-Object Path -eq $exe | Stop-Process -Force
+$text = Get-Content -Raw $cfg
+if ($nmt -and $text -notmatch 'NativeMemoryTracking') {
+  [IO.File]::WriteAllText($cfg, ($text -replace '\[JavaOptions\]\r?\n', "[JavaOptions]`njava-options=-XX:NativeMemoryTracking=summary`n"))
+}
+PS
+  itrun "cmd /c start $GUEST_DESKTOP"
+}
+
+# A process started over SSH gets no desktop: the desktop app would fail with HeadlessException.
+# schtasks /tr takes at most 261 characters, so the command goes through a .cmd file, where % must be doubled.
+itrun() {
+  vm_running || die "vm is not running; run: tools/run/win up"
+  [ -n "$1" ] || die "usage: tools/run/win itrun <command>"
+  guest_script "\$command=$(ps_quote "$1"); \$user='$GUEST_USER'; \$file='$GUEST_ITRUN'; \$exitFile='$GUEST_ITRUN_EXIT'" <<'PS'
+$task = 'fresence-itrun'
+$notYetRun = 267011
+$running = 267009
+Remove-Item $exitFile -EA 0
+Set-Content $file @(($command -replace '%', '%%'), "@>$exitFile echo %ERRORLEVEL%")
+Run schtasks /create /tn $task /tr "conhost.exe --headless cmd /c $file" /sc once /st 00:00 /it /ru $user /f | Out-Null
+Run schtasks /run /tn $task | Out-Null
+do { Start-Sleep 1; $result = (Get-ScheduledTaskInfo $task).LastTaskResult } while ($result -eq $notYetRun -or $result -eq $running)
+Run schtasks /delete /tn $task /f | Out-Null
+$exitCode = [int](Get-Content $exitFile -EA 0)
+"exit_code=$([BitConverter]::ToUInt32([BitConverter]::GetBytes($exitCode), 0))"
+PS
+}
+
+click() {
+  [ $# -eq 2 ] || die "usage: tools/run/win click <x> <y>"
+  guest_script "\$path='$GUEST_CLICK'" <<'PS'
+Set-Content $path @'
+param([int]$x, [int]$y)
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Mouse {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, IntPtr extra);
+}
+"@
+[Mouse]::SetProcessDPIAware() | Out-Null
+[Mouse]::SetCursorPos($x, $y) | Out-Null
+Start-Sleep -Milliseconds 200
+[Mouse]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero)
+Start-Sleep -Milliseconds 80
+[Mouse]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
+'@
+PS
+  itrun "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $GUEST_CLICK $1 $2"
+}
+
+drag() {
+  [ $# -eq 4 ] || die "usage: tools/run/win drag <x1> <y1> <x2> <y2>"
+  guest_script "\$path='$GUEST_DRAG'" <<'PS'
+Set-Content $path @'
+param([int]$x1, [int]$y1, [int]$x2, [int]$y2)
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Mouse {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, IntPtr extra);
+}
+"@
+[Mouse]::SetProcessDPIAware() | Out-Null
+[Mouse]::SetCursorPos($x1, $y1) | Out-Null
+Start-Sleep -Milliseconds 300
+[Mouse]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero)
+Start-Sleep -Milliseconds 300
+$steps = 30
+foreach ($i in 1..$steps) {
+  [Mouse]::SetCursorPos([int]($x1 + ($x2 - $x1) * $i / $steps), [int]($y1 + ($y2 - $y1) * $i / $steps)) | Out-Null
+  Start-Sleep -Milliseconds 40
+}
+Start-Sleep -Milliseconds 600
+[Mouse]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
+'@
+PS
+  itrun "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $GUEST_DRAG $1 $2 $3 $4"
+}
+
+scroll() {
+  [ $# -ge 3 ] && [ $# -le 5 ] || die "usage: tools/run/win scroll <x> <y> <clicks> [v|h] [step]"
+  guest_script "\$path='$GUEST_SCROLL'" <<'PS'
+Set-Content $path @'
+param([int]$x, [int]$y, [int]$clicks, [string]$axis = 'v', [int]$step = 120)
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Mouse {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, int data, IntPtr extra);
+}
+"@
+$flag, $sign = if ($axis -eq 'h') { 0x1000, 1 } else { 0x800, -1 }
+[Mouse]::SetProcessDPIAware() | Out-Null
+[Mouse]::SetCursorPos($x, $y) | Out-Null
+Start-Sleep -Milliseconds 200
+foreach ($i in 1..[Math]::Abs($clicks)) {
+  [Mouse]::mouse_event($flag, 0, 0, $sign * $step * [Math]::Sign($clicks), [IntPtr]::Zero)
+  Start-Sleep -Milliseconds ([Math]::Max(10, 80 * $step / 120))
+}
+'@
+PS
+  itrun "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $GUEST_SCROLL -x $1 -y $2 -clicks $3 -axis ${4:-v} -step ${5:-120}"
+}
+
+sound() {
+  [ $# -le 1 ] || die "usage: tools/run/win sound [seconds]"
+  vm_running || die "vm is not running; run: tools/run/win up"
+  guest_script "\$path='$GUEST_SOUND'" <<'PS'
+Set-Content $path @'
+param([double]$seconds = 0, [int]$noAudio = 3)
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IMMDeviceEnumerator {
+  int NotImpl1();
+  int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
+}
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IMMDevice {
+  int Activate(ref Guid id, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object meter);
+}
+[Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioMeterInformation { int GetPeakValue(out float peak); }
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] public class MMDeviceEnumeratorComObject { }
+public static class Sound {
+  static IAudioMeterInformation meter;
+  public static void Open() {
+    var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+    IMMDevice device; enumerator.GetDefaultAudioEndpoint(0, 1, out device);
+    var iid = typeof(IAudioMeterInformation).GUID; object o; device.Activate(ref iid, 23, IntPtr.Zero, out o);
+    meter = (IAudioMeterInformation)o;
+  }
+  public static float Peak() {
+    float peak = 0;
+    for (int i = 0; i < 5; i++) { float sample; meter.GetPeakValue(out sample); if (sample > peak) peak = sample; System.Threading.Thread.Sleep(40); }
+    return peak;
+  }
+}
+"@
+try { [Sound]::Open() } catch { [Console]::Error.WriteLine("no audio endpoint: $($_.Exception.Message)"); exit $noAudio }
+$culture = [Globalization.CultureInfo]::InvariantCulture
+if ($seconds -le 0) { [Sound]::Peak().ToString('0.0000', $culture); exit 0 }
+$end = (Get-Date).AddSeconds($seconds)
+while ((Get-Date) -lt $end) { '{0} {1}' -f (Get-Date -Format 'HH:mm:ss.fff'), [Sound]::Peak().ToString('0.0000', $culture) }
+'@
+PS
+  local code=0
+  guest "powershell -NoProfile -ExecutionPolicy Bypass -File $GUEST_SOUND -seconds ${1:-0} -noAudio $NO_AUDIO_EXIT" || code=$?
+  [ "$code" -ne "$NO_AUDIO_EXIT" ] || die "the guest has no audio endpoint: the virtual sound card from tools/run/win.d/compose.yaml is missing; after changing the compose file run: tools/run/win down && tools/run/win up"
+  return "$code"
+}
+
+clip() {
+  guest_script "\$path='$GUEST_CLIP'; \$out='$GUEST_CLIP_OUT'" <<'PS'
+Set-Content $path @'
+param([string]$out)
+Add-Type -AssemblyName PresentationCore
+[System.Windows.Clipboard]::GetText() | Set-Content -NoNewline -Encoding UTF8 $out
+'@
+PS
+  # The clipboard lives in the interactive session and WPF reads it only from an STA thread.
+  itrun "powershell -STA -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $GUEST_CLIP -out $GUEST_CLIP_OUT" > /dev/null
+  guest "Get-Content -Raw '$GUEST_CLIP_OUT'" | tr -d '\r\n'
+}
+
+explorer() {
+  local folder="${1:-$GUEST_HOME\\Pictures}"
+  guest_script "\$path='$GUEST_EXPLORER'" <<'PS'
+Set-Content $path @'
+param([string]$folder)
+Start-Process explorer $folder
+Start-Sleep 4
+$name = Split-Path $folder -Leaf
+foreach ($w in (New-Object -ComObject Shell.Application).Windows()) {
+  if ($w.LocationURL -like "*$name") { $w.Left = 860; $w.Top = 50; $w.Width = 420; $w.Height = 600 }
+}
+'@
+PS
+  itrun "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $GUEST_EXPLORER $folder"
+}
+
+link() {
+  local offer="${1:-}"
+  [ -n "$offer" ] || die "$LINK_USAGE"
+  itrun "start \"\" \"$GUEST_DESKTOP\" \"$offer\""
+}
+
+ffmpeg_present() {
+  guest_script "\$exe='$GUEST_FFMPEG'" <<'PS' | grep -q True
+Test-Path $exe
+PS
+}
+
+record_script() {
+  guest_script "\$path='$GUEST_RECORD'" <<'PS'
+Set-Content $path @'
+param([string]$ffmpeg, [string]$out, [string]$log, [double]$duration, [double]$lead, [string]$steps)
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class In {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, IntPtr extra);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+}
+"@
+[In]::SetProcessDPIAware() | Out-Null
+$modifiers = @{ ctrl = 0x11; alt = 0x12; shift = 0x10 }
+$keys = @{ esc = 0x1B; ret = 0x0D; spc = 0x20; tab = 0x09; backspace = 0x08; delete = 0x2E; home = 0x24; end = 0x23; pgup = 0x21; pgdn = 0x22; left = 0x25; up = 0x26; right = 0x27; down = 0x28 }
+$keyUp = 2
+$buttonDown = 2
+$buttonUp = 4
+function Mouse($flags) { [In]::mouse_event($flags, 0, 0, 0, [IntPtr]::Zero) }
+function MoveTo($point) { [In]::SetCursorPos([int]$point[0], [int]$point[1]) | Out-Null; Start-Sleep -Milliseconds 150 }
+function Press($spec) {
+  $parts = $spec.Split('-')
+  $name = $parts[-1]
+  $held = if ($parts.Length -gt 1) { @($parts[0..($parts.Length - 2)] | ForEach-Object { [byte]$modifiers[$_] }) } else { @() }
+  $vk = if ($keys.ContainsKey($name)) { [byte]$keys[$name] } else { [byte][char]$name.ToUpper() }
+  foreach ($m in $held) { [In]::keybd_event($m, 0, 0, [IntPtr]::Zero) }
+  [In]::keybd_event($vk, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 50
+  [In]::keybd_event($vk, 0, $keyUp, [IntPtr]::Zero)
+  foreach ($m in $held) { [In]::keybd_event($m, 0, $keyUp, [IntPtr]::Zero) }
+}
+Remove-Item $out, $log -EA 0
+$ffmpegArgs = "-y -loglevel error -f gdigrab -framerate 30 -t $duration -i desktop -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p $out"
+$process = Start-Process $ffmpeg -WindowStyle Hidden -PassThru -ArgumentList $ffmpegArgs
+$clock = [Diagnostics.Stopwatch]::StartNew()
+Start-Sleep -Milliseconds ([int]($lead * 1000))
+foreach ($step in $steps.Split(';')) {
+  $kind, $arg = $step.Split(':', 2)
+  "{0:N2} {1}" -f $clock.Elapsed.TotalSeconds, $step | Add-Content $log
+  switch ($kind) {
+    'wait' { Start-Sleep -Milliseconds ([int]([double]$arg * 1000)) }
+    'click' { MoveTo $arg.Split(','); Mouse $buttonDown; Start-Sleep -Milliseconds 60; Mouse $buttonUp }
+    'move' { MoveTo $arg.Split(',') }
+    'down' { MoveTo $arg.Split(','); Mouse $buttonDown }
+    'up' { MoveTo $arg.Split(','); Mouse $buttonUp }
+    'key' { Press $arg }
+  }
+}
+$process.WaitForExit()
+"{0:N2} done" -f $clock.Elapsed.TotalSeconds | Add-Content $log
+'@
+PS
+}
+
+record() {
+  local usage="usage: tools/run/win record <name> [-t seconds] <step>... (wait:s click:x,y move:x,y down:x,y up:x,y key:<qemu key>)"
+  local name=${1:?$usage} seconds="" step frame prev="" index frames=()
+  shift
+  if [ "${1:-}" = -t ]; then
+    seconds=${2:?$usage}
+    shift 2
+  fi
+  [ $# -gt 0 ] || die "$usage"
+  for step in "$@"; do
+    [[ $step =~ $RECORD_STEP_PATTERN ]] || die "bad step '$step'; $usage"
+  done
+  vm_running || die "vm is not running; run: tools/run/win up"
+  ffmpeg_present || ensure_tools
+  [ -n "$seconds" ] || seconds=$(printf '%s\n' "$@" | awk -F: -v lead="$RECORD_LEAD_SECONDS" -v tail="$RECORD_TAIL_SECONDS" -v action="$RECORD_ACTION_SECONDS" '
+    $1 == "wait" { total += $2; next }
+    { total += action }
+    END { total += lead + tail; print int(total) + (total > int(total)) }')
+  local dir="$RECORD_DIR/$name" steps
+  steps="$(IFS=";"; echo "$*")"
+  record_script
+  itrun "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $GUEST_RECORD -ffmpeg $GUEST_FFMPEG -out $GUEST_RECORD_MP4 -log $GUEST_RECORD_LOG -duration $seconds -lead $RECORD_LEAD_SECONDS -steps \"$steps\"" > /dev/null
+  rm -rf "$dir" && mkdir -p "$dir/frames"
+  get "$GUEST_RECORD_MP4" "$dir/$name.mp4"
+  get "$GUEST_RECORD_LOG" "$dir/$name.log"
+  ffmpeg -loglevel error -i "$dir/$name.mp4" -vf "fps=$RECORD_FPS,scale=$RECORD_FRAME_WIDTH:-1" "$dir/frames/%03d.png"
+  for frame in "$dir"/frames/*.png; do
+    if [ -z "$prev" ] || ! cmp -s "$frame" "$prev"; then
+      index=$((10#$(basename "$frame" .png) - 1))
+      frames+=(-label "$(awk -v i="$index" -v fps="$RECORD_FPS" 'BEGIN { printf "%.1fs", i / fps }')" "$frame")
+    fi
+    prev=$frame
+  done
+  magick montage -font "$(fc-match -f "%{file}" sans)" "${frames[@]}" -tile "${RECORD_SHEET_COLUMNS}x" -geometry +2+2 "$dir/$name.png"
+  tr -d '\r' < "$dir/$name.log"
+  echo "$dir/$name.png"
+}
+
+mem() {
+  vm_running || die "vm is not running; run: tools/run/win up"
+  guest_script "\$exe='$GUEST_DESKTOP'" <<'PS'
+$p = Get-Process Fresence -EA 0 | Where-Object Path -eq $exe | Sort-Object WorkingSet64 -Descending | Select-Object -First 1
+if (-not $p) { throw 'the desktop app is not running' }
+$private = ((Get-Counter "\Process(Fresence*)\Working Set - Private").CounterSamples | Measure-Object CookedValue -Maximum).Maximum
+$jcmd = (Get-ChildItem 'C:\Program Files\Eclipse Adoptium\jdk-25*')[0].FullName + '\bin\jcmd.exe'
+$nmt = & $jcmd $p.Id VM.native_memory summary scale=MB 2>$null
+$committed = { param($line) if ($line) { $line -replace '.*committed=(\d+)MB.*', '$1' } else { '-' } }
+'ws_mb={0} private_ws_mb={1} commit_mb={2} jvm_mb={3} heap_mb={4} threads={5} handles={6}' -f [int]($p.WorkingSet64 / 1MB), [int]($private / 1MB),
+  [int]($p.PrivateMemorySize64 / 1MB), (& $committed ($nmt | Select-String '^Total:').Line), (& $committed ($nmt | Select-String 'Java Heap \(').Line),
+  $p.Threads.Count, $p.HandleCount
+PS
+}
+
+update() {
+  vm_running || die "vm is not running; run: tools/run/win up"
+  guest "Test-Path '$GUEST_SETUP'" | grep -q True || die "no installer at $GUEST_SETUP; run: tools/run/win install"
+  itrun "\"$GUEST_SETUP\" $SILENT_SETUP_ARGS"
+  configure_dev
+  guest_script <<'PS'
+Get-CimInstance Win32_Process -Filter "Name = 'Fresence.exe' OR Name = 'fresence-helper.exe'" | ForEach-Object { $_.CommandLine }
+PS
+}
+
+logs() {
+  vm_running || die "vm is not running; run: tools/run/win up"
+  guest_script "\$dir='$GUEST_LOGS\\logs'; \$lines=${1:-40}" <<'PS'
+foreach ($name in 'fresence.log') {
+  $path = Join-Path $dir $name
+  if (-not (Test-Path $path)) { "== ${name}: missing"; continue }
+  "== $name"
+  Get-Content $path -Tail $lines
+}
+PS
+}
+
+view() {
+  vm_running || die "vm is not running; run: tools/run/win up"
+  echo "http://$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$CONTAINER"):8006"
+}
+
+shot() {
+  vm_running || die "vm is not running; run: tools/run/win up"
+  mkdir -p "$SCREENSHOT_DIR"
+  local out="${1:-$SCREENSHOT_DIR/win-$(date +%H%M%S).png}" ppm
+  ppm="$(mktemp --suffix=.ppm)"
+  docker exec "$CONTAINER" bash -c "(echo 'screendump /tmp/screen.ppm'; sleep 2) | nc -U -w 3 $MONITOR_SOCKET >/dev/null"
+  docker cp "$CONTAINER:/tmp/screen.ppm" "$ppm"
+  magick "$ppm" "$out"
+  rm -f "$ppm"
+  echo "$out"
+}
+
+save_storage() {
+  compose stop
+  storage_shell "rm -rf /vm/snapshots/$1 && mkdir -p /vm/snapshots && cp -a --reflink=auto /vm/storage /vm/snapshots/$1"
+  echo "snapshot $1 saved"
+}
+
+restore_storage() {
+  [ -d "$DEV_WIN_DIR/snapshots/$1" ] || die "no snapshot $1; make one with: tools/run/win snapshot $1"
+  compose stop
+  storage_shell "rm -rf /vm/storage && cp -a --reflink=auto /vm/snapshots/$1 /vm/storage"
+}
+
+snapshot() {
+  local name="${1:-$SNAPSHOT_DEFAULT}" was_running=0
+  require_vm
+  vm_running && was_running=1
+  save_storage "$name"
+  [ "$was_running" = 1 ] && up
+  return 0
+}
+
+reset() {
+  local name="${1:-$SNAPSHOT_DEFAULT}" was_running=0 started=$SECONDS
+  require_vm
+  vm_running && was_running=1
+  restore_storage "$name"
+  echo "storage restored in $((SECONDS - started))s"
+  [ "$was_running" = 1 ] && up
+  echo "reset to $name took $((SECONDS - started))s"
+}
+
+# The interactive session comes up after SSH does, and itrun needs it.
+wait_desktop() {
+  for _ in $(seq $((BOOT_TIMEOUT / 5))); do
+    guest_script <<'PS' | grep -q True && return 0
+[bool](Get-Process explorer -EA 0 | Where-Object SessionId -gt 0)
+PS
+    sleep 5
+  done
+  die "no interactive session in the guest after ${BOOT_TIMEOUT}s"
+}
+
+# Uninstalls Fresence and drops its state and credentials; the built installer stays for update.
+wipe() {
+  vm_running || die "vm is not running; run: tools/run/win up"
+  guest_script "\$path='$GUEST_WIPE'" <<'PS'
+Set-Content $path @'
+param([string]$app)
+Get-Process Fresence, fresence-helper -EA 0 | Stop-Process -Force
+$uninstaller = Join-Path $app 'unins000.exe'
+if (Test-Path $uninstaller) { Start-Process $uninstaller '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait }
+Unregister-ScheduledTask -TaskName Fresence -Confirm:$false -EA 0
+Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Fresence -EA 0
+Remove-Item -Recurse -Force -EA 0 'HKCU:\Software\Classes\fresence', $app, "$env:LOCALAPPDATA\fresence", "$env:APPDATA\fresence"
+cmdkey /list | Select-String 'Target: (?:LegacyGeneric:target=)?(.*fresence.*)' | ForEach-Object { cmdkey "/delete:$($_.Matches[0].Groups[1].Value.Trim())" | Out-Null }
+'@
+PS
+  itrun "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $GUEST_WIPE $GUEST_APP"
+  guest_script "\$app='$GUEST_APP'; \$state='$GUEST_LOGS'" <<'PS'
+if ((Test-Path $app) -or (Test-Path $state)) { throw "fresence is still in the guest: $app or $state" }
+if (cmdkey /list | Select-String -Quiet fresence) { throw 'a fresence credential is left in Credential Manager' }
+PS
+}
+
+# Windows with the build tools and without Fresence: the machine of a new user.
+make_pristine() {
+  echo "making snapshot $PRISTINE_SNAPSHOT from $SNAPSHOT_DEFAULT"
+  restore_storage "$SNAPSHOT_DEFAULT"
+  boot
+  wait_desktop
+  wipe
+  save_storage "$PRISTINE_SNAPSHOT"
+}
+
+# Scale in percent goes to the system DPI, which Windows applies only at sign-in.
+set_scale() {
+  local dpi=$((BASE_DPI * $1 / 100)) current
+  current="$(guest_script <<'PS'
+(Get-ItemProperty 'HKCU:\Control Panel\Desktop').LogPixels
+PS
+)"
+  current="${current//$'\r'/}"
+  [ "${current:-$BASE_DPI}" = "$dpi" ] && return
+  guest_script "\$dpi=$dpi; \$custom=$([ "$dpi" = "$BASE_DPI" ] && echo 0 || echo 1)" <<'PS'
+Set-ItemProperty 'HKCU:\Control Panel\Desktop' LogPixels $dpi -Type DWord
+Set-ItemProperty 'HKCU:\Control Panel\Desktop' Win8DpiScaling $custom -Type DWord
+Restart-Computer -Force
+PS
+  sleep 20
+  wait_ssh "$BOOT_TIMEOUT"
+  sync_clock
+}
+
+set_resolution() {
+  guest_script "\$path='$GUEST_DISPLAY'" <<'PS'
+Set-Content $path @'
+param([int]$width, [int]$height)
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Display {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct DEVMODE {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+    public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+    public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+    public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+    public short dmLogPixels;
+    public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+    public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+  }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettings(ref DEVMODE dm, int flags);
+}
+"@
+$dm = New-Object Display+DEVMODE
+$dm.dmSize = [Runtime.InteropServices.Marshal]::SizeOf($dm)
+[Display]::EnumDisplaySettings($null, -1, [ref]$dm) | Out-Null
+$dm.dmPelsWidth = $width
+$dm.dmPelsHeight = $height
+$dm.dmFields = 0x180000
+$updateRegistry = 1
+exit [Display]::ChangeDisplaySettings([ref]$dm, $updateRegistry)
+'@
+PS
+  local result actual
+  result="$(itrun "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $GUEST_DISPLAY $1 $2" | tr -d '\r')"
+  [[ $result == *exit_code=$DISP_CHANGE_BADMODE* ]] && die "the guest display has no mode $1x$2"
+  actual="$(guest_script <<'PS'
+$v = Get-CimInstance Win32_VideoController | Select-Object -First 1
+"$($v.CurrentHorizontalResolution)x$($v.CurrentVerticalResolution)"
+PS
+)"
+  actual="${actual//$'\r'/}"
+  [ "$actual" = "$1x$2" ] || die "the guest display did not take $1x$2, it is $actual"
+}
+
+# Window bounds in physical pixels, as the user sees them against the screen.
+window_report() {
+  guest_script "\$path='$GUEST_WINDOW'" <<'PS'
+Set-Content $path @'
+param([string]$exe, [string]$out)
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Win {
+  public struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  public delegate bool EnumProc(IntPtr hwnd, IntPtr param);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc proc, IntPtr param);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int max);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+}
+"@
+[Win]::SetProcessDPIAware() | Out-Null
+Add-Type -AssemblyName System.Windows.Forms
+$work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$pids = @(Get-Process Fresence -EA 0 | Where-Object Path -eq $exe | ForEach-Object Id)
+$lines = [Collections.Generic.List[string]]@("screen=$([Win]::GetSystemMetrics(0))x$([Win]::GetSystemMetrics(1)) workarea=$($work.Width)x$($work.Height) at $($work.X),$($work.Y)")
+[Win]::EnumWindows({
+  param($hwnd, $param)
+  $owner = 0
+  [Win]::GetWindowThreadProcessId($hwnd, [ref]$owner) | Out-Null
+  if ($pids -contains $owner -and [Win]::IsWindowVisible($hwnd)) {
+    $title = New-Object System.Text.StringBuilder 256
+    [Win]::GetWindowText($hwnd, $title, 256) | Out-Null
+    $r = New-Object Win+RECT
+    [Win]::GetWindowRect($hwnd, [ref]$r) | Out-Null
+    $fits = $r.Left -ge $work.Left -and $r.Top -ge $work.Top -and $r.Right -le $work.Right -and $r.Bottom -le $work.Bottom
+    $lines.Add("window=$($r.Right - $r.Left)x$($r.Bottom - $r.Top) at $($r.Left),$($r.Top) fits=$("$fits".ToLower()) title=$title")
+  }
+  $true
+}, [IntPtr]::Zero) | Out-Null
+Set-Content $out $lines
+'@
+PS
+  itrun "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $GUEST_WINDOW $GUEST_DESKTOP $GUEST_WINDOW_OUT" >/dev/null
+  guest "Get-Content '$GUEST_WINDOW_OUT'" | tr -d '\r'
+}
+
+error_dialog_shown() { grep -q "title=$ERROR_DIALOG_TITLE\$" "$1"; }
+
+window_cut_off() { grep -q " fits=false title=$APP_WINDOW_TITLE\$" "$1"; }
+
+fetch_setup() {
+  local source="$1" dest="$2"
+  case $source in
+    release) gh release download -R "$RELEASE_REPO" -p "$SETUP_NAME" -O "$dest" ;;
+    "")
+      vm_running || die "vm is not running; run: tools/run/win up, or pass --setup release|<exe>"
+      guest "Test-Path '$GUEST_SETUP'" | grep -q True || die "no installer at $GUEST_SETUP; run: tools/run/win install, or pass --setup release|<exe>"
+      guest "(Get-Item '$GUEST_SETUP').LastWriteTime.ToString('yyyy-MM-dd HH:mm')" | sed 's/^/installer from dev\/win install at /'
+      get "$GUEST_SETUP" "$dest"
+      ;;
+    *) cp "$source" "$dest" ;;
+  esac
+}
+
+check_alive() {
+  desktop_running && return 0
+  echo "the desktop app is not running after: $1" >&2
+  return 1
+}
+
+first_run() {
+  local usage="usage: tools/run/win first-run [WxH[@scale]] [--setup release|<exe>]" display="" source=""
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --setup) [ $# -ge 2 ] || die "$usage"; source="$2"; shift 2 ;;
+      *) display="$1"; shift ;;
+    esac
+  done
+  local width="" height="" scale=100
+  if [ -n "$display" ]; then
+    [[ $display =~ ^([0-9]+)x([0-9]+)(@([0-9]+))?$ ]] || die "$usage"
+    width=${BASH_REMATCH[1]} height=${BASH_REMATCH[2]} scale=${BASH_REMATCH[4]:-100}
+  fi
+  check_server
+  require_vm
+  local out
+  out="$FIRST_RUN_DIR/$(date +%m%d-%H%M%S)-${display:-default}"
+  mkdir -p "$out"
+  fetch_setup "$source" "$out/$SETUP_NAME"
+  local head
+  head=$(setup_head "$source")
+  [ -d "$DEV_WIN_DIR/snapshots/$PRISTINE_SNAPSHOT" ] || make_pristine
+  restore_storage "$PRISTINE_SNAPSHOT"
+  boot
+  wait_desktop
+  set_scale "$scale"
+  wait_desktop
+  [ -n "$width" ] && set_resolution "$width" "$height"
+  put "$out/$SETUP_NAME" "$GUEST_HOME\\Downloads\\$SETUP_NAME"
+  rm "$out/$SETUP_NAME"
+  itrun "\"$GUEST_HOME\\Downloads\\$SETUP_NAME\" $SILENT_SETUP_ARGS /LAUNCH=window" >/dev/null
+  sleep "$FIRST_RUN_SETTLE_SECONDS"
+  local failed=0
+  shot "$out/1-welcome.png" >/dev/null
+  window_report > "$out/window.txt"
+  if error_dialog_shown "$out/window.txt"; then
+    echo "the desktop app shows an error dialog, see $out/logs.txt" >&2
+    failed=1
+  fi
+  if window_cut_off "$out/window.txt"; then
+    echo "the desktop app window does not fit the work area, see $out/window.txt" >&2
+    failed=1
+  fi
+  if ! check_alive "install"; then
+    failed=1
+  elif [ -n "${DEV_WIN_INVITE:-}" ]; then
+    link "$DEV_WIN_INVITE" >/dev/null
+    sleep "$FIRST_RUN_SETTLE_SECONDS"
+    shot "$out/2-invite.png" >/dev/null
+    window_report > "$out/window-invite.txt"
+    error_dialog_shown "$out/window-invite.txt" && failed=1
+    check_alive "invite link" || failed=1
+  fi
+  guest_script "\$dir='$GUEST_LOGS'; \$app='$GUEST_APP'" <<'PS' > "$out/logs.txt"
+@(Get-ChildItem $dir -Recurse -Filter *.log -EA 0) + @(Get-ChildItem $app, $home -Recurse -Depth 2 -Filter 'hs_err_pid*.log' -EA 0) | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName }
+PS
+  jq -n --arg head "$head" --argjson failed "$failed" '{head: (if $head == "" then null else $head end), failed: ($failed == 1)}' > "$out/$FIRST_RUN_RESULT"
+  cat "$out/window.txt"
+  echo "$out"
+  return "$failed"
+}
+
+send_keys() {
+  local key
+  {
+    sleep 1
+    for key in "$@"; do echo "sendkey $key"; sleep "$KEY_PAUSE_SECONDS"; done
+    sleep 1
+  } | docker exec -i "$CONTAINER" nc -U -w 3 "$MONITOR_SOCKET" >/dev/null
+}
+
+key() {
+  [ $# -gt 0 ] || die "usage: tools/run/win key <qemu key>... (esc, left, right, ret, spc, tab, ctrl-w)"
+  vm_running || die "vm is not running; run: tools/run/win up"
+  send_keys "$@"
+}
+
+unlock() {
+  local password_keys
+  mapfile -t password_keys < <(printf %s "$GUEST_PASSWORD" | fold -w1)
+  send_keys spc "${password_keys[@]}" ret
+}
+
+down() {
+  vm_running || { echo "vm is not running"; return; }
+  compose stop
+}
+
+# The VM lives on the offload host and the server stays here, so this side checks the server. Files
+# named in arguments and the ones a command writes travel with rsync, their host paths in the output become local ones.
+run_on_host() {
+  local OFFLOAD_HOST="$WIN_HOST" id commit io host_io host_wt host_win args=("$@") env=() fetch=() rewrite=() i tty=()
+  # shellcheck source=tools/build/offload.sh
+  . "$ROOT/tools/build/offload.sh"
+  id="win-$(date +%s)-$$"
+  io="$OFFLOAD_DIR/unsynced/win-io/$id"
+  host_io="$HOME/$io" host_wt="$HOME/$OFFLOAD_DIR/unsynced/wt/$id" host_win="$HOME/$OFFLOAD_DIR/unsynced/win"
+  upload() {
+    rsync -a --mkpath -e "tailscale ssh" "$1" "$OFFLOAD_HOST:$io/" >&2 || die "could not copy $1 to $OFFLOAD_HOST"
+    echo "$host_io/$(basename "$1")"
+  }
+  # Snapshots left here move on first use; rsync sends only the blocks that differ from a reflink copy of clean.
+  copy_snapshot() {
+    local dir="$OFFLOAD_DIR/unsynced/win/snapshots"
+    [ -d "$DEV_WIN_DIR/snapshots/$1" ] || return 0
+    on_host "test -d $dir/$1" && return 0
+    echo "copying snapshot $1 to $OFFLOAD_HOST, this takes minutes" >&2
+    on_host "rm -rf $dir/$1.part && cp -a --reflink=always $dir/$SNAPSHOT_DEFAULT $dir/$1.part" &&
+      rsync -aS --inplace --no-whole-file --compress-choice=zstd -e "tailscale ssh" "$DEV_WIN_DIR/snapshots/$1/" "$OFFLOAD_HOST:$dir/$1.part/" &&
+      on_host "mv $dir/$1.part $dir/$1"
+  }
+  case "${1:-}" in
+    up | install | first-run) check_server ;;
+  esac
+  env=(DEV_WIN_HOST= DEV_WIN_SERVER_CHECKED=1 "DEV_WIN_SERVER=$(tailscale ip -4 | head -1)" "DEV_WIN_SOURCE_HEAD=$(source_head)" "DEV_WIN_RELEASE=$(dev_release)" "DEV_SERVER_PORT=${DEV_SERVER_PORT:-18080}" "DEV_WIN_NO_WAIT=${DEV_WIN_NO_WAIT:-}")
+  case "${1:-}" in
+    link) [ -n "${2:-}" ] || die "$LINK_USAGE" ;;
+    put) [ $# -ne 3 ] || args[1]="$(upload "$2")" || return 1 ;;
+    get) [ $# -eq 3 ] && args[2]="$host_io/$(basename "$3")" && fetch+=("${args[2]}" "$3") ;;
+    shot)
+      args=(shot "$host_io/win.png")
+      fetch+=("${args[1]}" "${2:-$SCREENSHOT_DIR/win-$(date +%H%M%S).png}") ;;
+    record) [ -n "${2:-}" ] && fetch+=("$host_win/record/$2/" "$DEV_WIN_DIR/record/$2/") ;;
+    create) [ ! -f "${2:-}" ] || args[1]="$(upload "$2")" || return 1 ;;
+    first-run)
+      env+=("DEV_WIN_INVITE=${DEV_WIN_INVITE:-}")
+      fetch+=("$host_io/first-run/" "$ROOT/unsynced/first-run/")
+      for ((i = 1; i < ${#args[@]} - 1; i++)); do
+        [[ "${args[i]}" != --setup || ! -f "${args[i + 1]}" ]] || args[i + 1]="$(upload "${args[i + 1]}")" || return 1
+      done ;;
+    ssh) [[ $# -eq 1 && -t 0 ]] && tty=(-t) ;;
+    reset) copy_snapshot "${2:-$SNAPSHOT_DEFAULT}" || return 1 ;;
+  esac
+  for ((i = 0; i < ${#fetch[@]}; i += 2)); do rewrite+=(-e "s|${fetch[i]%/}|${fetch[i + 1]%/}|g"); done
+  rewrite+=(-e "s|$host_wt|$ROOT|g" -e "s|$host_win|$DEV_WIN_DIR|g")
+  commit="$(push_tree "refs/offload/$id")" || die "could not send the tree to $OFFLOAD_HOST; DEV_WIN_HOST= runs the vm here"
+  local script
+  script="$(cat <<EOF
+cd $OFFLOAD_DIR || exit $OFFLOAD_UNREACHED
+find unsynced/win-io -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf {} + 2>/dev/null
+mkdir -p ~/$io && git worktree add -q --detach unsynced/wt/$id $commit || exit $OFFLOAD_UNREACHED
+(cd unsynced/wt/$id && env $(printf '%q ' "${env[@]}") tools/run/win $(printf '%q ' "${args[@]}"))
+status=\$?
+[ ! -d unsynced/wt/$id/unsynced/first-run ] || cp -a unsynced/wt/$id/unsynced/first-run ~/$io/
+git worktree remove --force unsynced/wt/$id
+git update-ref -d refs/offload/$id
+exit \$status
+EOF
+)"
+  set +e
+  if ((${#tty[@]})); then
+    tailscale ssh "$OFFLOAD_HOST" -t "bash -c \"\$(echo $(base64 -w0 <<<"$script") | base64 -d)\""
+  else
+    on_host "$script" 2> >(sed -u "${rewrite[@]}" >&2) | sed -u "${rewrite[@]}"
+  fi
+  local status=${PIPESTATUS[0]}
+  set -e
+  for ((i = 0; i < ${#fetch[@]}; i += 2)); do
+    mkdir -p "$(dirname "${fetch[i + 1]}")"
+    rsync -a -e "tailscale ssh" "$OFFLOAD_HOST:${fetch[i]}" "${fetch[i + 1]}" 2>/dev/null || true
+  done
+  return "$status"
+}
+
+while [[ ${1:-} == -* ]]; do
+  case $1 in
+    --no-wait) export DEV_WIN_NO_WAIT=1 ;;
+    -h|--help) sed -n '5s/.*Usage: /usage: /p' "$0"; exit 0 ;;
+    *) die "unknown option $1" ;;
+  esac
+  shift
+done
+
+if [[ -n "$WIN_HOST" && "$WIN_HOST" != "$(hostname)" ]]; then
+  status=0
+  run_on_host "$@" || status=$?
+  exit "$status"
+fi
+
+LOCK_NO_WAIT="${DEV_WIN_NO_WAIT:-}"
+[[ $LOCKING_COMMANDS != *" ${1:-} "* || -n "${DEV_WIN_LOCKED:-}" ]] || take_lock "$@"
+
+case "${1:-}" in
+  who) who ;;
+  create) create "${2:-}" ;;
+  up) up ;;
+  ssh)
+    shift
+    if [ $# -eq 0 ]; then guest -t; else guest "$@"; fi ;;
+  install) install ;;
+  first-run) shift; first_run "$@" ;;
+  run) run "${2:-}" ;;
+  itrun) shift; itrun "$*" ;;
+  click) shift; click "$@" ;;
+  drag) shift; drag "$@" ;;
+  scroll) shift; scroll "$@" ;;
+  sound) shift; sound "$@" ;;
+  explorer) explorer "${2:-}" ;;
+  clip) clip ;;
+  link) link "${2:-}" ;;
+  key) shift; key "$@" ;;
+  record) shift; record "$@" ;;
+  unlock) unlock ;;
+  mem) mem ;;
+  put) [ $# -eq 3 ] || die "usage: tools/run/win put <local> <remote>"; put "$2" "$3" ;;
+  get) [ $# -eq 3 ] || die "usage: tools/run/win get <remote> <local>"; get "$2" "$3" ;;
+  logs) logs "${2:-}" ;;
+  shot) shot "${2:-}" ;;
+  update) update ;;
+  wipe) wipe ;;
+  view) view ;;
+  snapshot) snapshot "${2:-}" ;;
+  reset) reset "${2:-}" ;;
+  down) down ;;
+  *) die "usage: tools/run/win [--no-wait] {who|create|up|ssh|install|first-run [WxH[@scale]] [--setup release|<exe>]|run [nmt]|itrun|click x y|drag x1 y1 x2 y2|scroll x y clicks [v|h] [step]|sound [seconds]|clip|explorer [folder]|link <offer>|key <qemu key>...|record <name> [-t seconds] <step>...|mem|put|get|logs|shot|update|wipe|view|snapshot|reset|down}" ;;
+esac

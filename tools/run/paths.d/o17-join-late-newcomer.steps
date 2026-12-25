@@ -1,0 +1,13 @@
+# A (Alice) makes an invite; a new install B (Robert) opens the link and stands on the offer.
+include invite A
+key A Escape
+gone A "Copy link"
+fresh B
+see B "Invite a friend" 60
+tap B 110 79
+sleep 1
+type B Robert
+key B Return
+see B "Robert"
+open B $link
+see B "invited you" 60

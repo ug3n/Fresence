@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:sha2",
+  "artifactVersion": "0.10.9",
+  "name": "sha2",
+  "description": "Pure Rust implementation of the SHA-2 hash function family including SHA-224, SHA-256, SHA-384, and SHA-512. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/hashes",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/hashes"
+  }
+}

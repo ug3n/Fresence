@@ -1,0 +1,17 @@
+# {x} sends a photo from a file to the only room. The add menu is at the bottom centre of the window; the send
+# button's white label is not read by OCR.
+file photo post.jpg magick -size 1200x900 "gradient:#d32f2f-#1976d2" -fill white -pointsize 120 -gravity center -annotate 0 "PHOTO ONE"
+tap {x} 640 858
+click {x} "Choose a file"
+see {x} "Other Locations"
+sleep 1
+# The first characters are lost while GTK opens its location bar, so it is opened beforehand.
+key {x} ctrl+l
+sleep 1
+type {x} $photo
+sleep 1
+key {x} Return
+see {x} "Send a photo or clip"
+sleep 1
+tap {x} 835 506
+gone {x} "Send a photo or clip"

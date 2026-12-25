@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="permission_post_notifications">Показ уведомлений</string>
+    <string name="permission_unlocks_post_notifications">Показывает постоянное уведомление о трансляции присутствия</string>
+    <string name="permission_open">Открыть</string>
+
+    <string name="widget_friends">Кто онлайн</string>
+    <string name="widget_friends_description">Друзья онлайн и чем они заняты</string>
+    <string name="widget_more">еще</string>
+    <string name="widget_offline_one">+ %1$s, %2$s</string>
+    <string name="widget_offline_many">+%1$d офлайн</string>
+    <string name="widget_connection_lost">Нет связи</string>
+    <string name="widget_friend">Друг</string>
+    <string name="widget_friend_description">Один друг и чем он сейчас занят</string>
+    <string name="widget_setup_room">Выберите комнату</string>
+    <string name="widget_setup_friend">Выберите друга</string>
+    <string name="widget_friend_gone">Этого друга больше нет в ваших комнатах</string>
+    <string name="widget_join">Откройте Fresence, чтобы присоединиться</string>
+    <string name="widget_photos">Фото комнаты</string>
+    <string name="widget_photos_description">Живые фото и видео комнаты</string>
+    <string name="widget_photos_empty">Пока нет фото</string>
+    <string name="widget_photos_up_next">Дальше</string>
+    <string name="widget_me">Вы</string>
+    <string name="widget_me_description">Фото, видео и инкогнито в одно касание</string>
+    <string name="widget_me_seen">видят %1$d из %2$d</string>
+    <string name="widget_me_hidden_left">Скрыты, %1$s</string>
+    <string name="widget_elapsed_hours_minutes">%1$dч %2$sм</string>
+    <string name="widget_expiry_hours">%1$dч</string>
+    <string name="widget_expiry_minutes">%1$dм</string>
+
+    <string name="status_online">В сети</string>
+    <string name="status_offline">Не в сети</string>
+
+    <string name="service_channel">Трансляция присутствия</string>
+    <string name="stickers_channel">Стикеры</string>
+    <string name="posts_channel">Фото и видео</string>
+    <string name="service_notification_title">Транслируем ваше присутствие</string>
+
+
+    <string name="incognito_go">Скрыться</string>
+    <string name="incognito_show">Показаться</string>
+
+    <string name="tile_incognito">Инкогнито</string>
+    <string name="tile_incognito_hidden">Скрыты</string>
+    <string name="tile_incognito_visible">Видны</string>
+    <string name="tile_incognito_unavailable">Нет соединения</string>
+
+    <string name="shortcut_incognito">Инкогнито</string>
+    <string name="shortcut_incognito_long">Скрыться или показаться</string>
+    <string name="shortcut_photo">Фото</string>
+    <string name="shortcut_photo_long">Сфотографировать для друзей</string>
+
+    <string name="update_channel">Обновления приложения</string>
+    <string name="friend_media_channel">Фото и видео друзей</string>
+    <string name="friend_media_photo">Новое фото</string>
+    <string name="friend_media_clip">Новое видео</string>
+    <string name="friend_media_unnamed">Друг</string>
+    <plurals name="friend_media_new">
+        <item quantity="one">%d новое</item>
+        <item quantity="few">%d новых</item>
+        <item quantity="many">%d новых</item>
+        <item quantity="other">%d новых</item>
+    </plurals>
+    <string name="update_ready_title">Fresence %1$s готов к установке</string>
+    <string name="update_ready_text">Нажмите, чтобы установить обновление</string>
+
+    <string name="qr_scan_hint">Наведите камеру на QR-код</string>
+    <string name="qr_scan_no_camera">Нет доступа к камере. Можно выбрать скриншот с кодом</string>
+    <string name="qr_scan_not_found">На этой картинке не нашлось QR-кода</string>
+</resources>

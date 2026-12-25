@@ -1,0 +1,28 @@
+[
+  {
+    "address": "0x66bb",
+    "mapped": true,
+    "hidden": false,
+    "workspace": {"id": 1, "name": "1"},
+    "floating": false,
+    "monitor": 0,
+    "class": "kitty",
+    "title": "~/notes",
+    "pid": 1000,
+    "xwayland": false,
+    "pinned": false
+  },
+  {
+    "address": "0x55aa",
+    "mapped": true,
+    "hidden": false,
+    "workspace": {"id": 3, "name": "3"},
+    "floating": false,
+    "monitor": 0,
+    "class": "fresence",
+    "title": "Fresence",
+    "pid": 4242,
+    "xwayland": true,
+    "pinned": false
+  }
+]

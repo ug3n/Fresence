@@ -1,0 +1,49 @@
+# The short walk of a release against a real server (DEV_SERVER_ORIGIN): two new accounts, deleted by hand in
+# Settings, Profile after it. A (Alice) invites, B (Robert) joins.
+include pair-desktops
+shot A joined
+shot B joined
+# A photo each way.
+include post-photo A
+see B "New photo" 40
+shot B unseen
+click B "New photo"
+see B "just now"
+shot B viewer
+tap B 720 750
+gone B "New photo"
+shot B seen
+include post-photo B
+see A "New photo" 40
+shot A unseen
+click A "New photo"
+see A "just now"
+shot A viewer
+tap A 720 750
+gone A "New photo"
+shot B own-post
+shot A friend-post
+# B deletes its own photo from "Your posts" in the add menu; A loses it.
+tap B 640 858
+click B "1 of 10"
+see B "Your posts"
+tap B 640 778
+see B "Delete photo"
+shot B delete-offer
+click B "Delete photo"
+settle B
+# OCR misses the labels of the confirmation; the red Delete is the right one.
+tap B 744 798
+gone A "Photo" 40
+shot B deleted
+shot A deleted
+# B renames; A sees it. The add menu stays open after the delete.
+key B Escape
+sleep 2
+tap B 110 79
+sleep 2
+type B Boris
+key B Return
+see A "Boris" 60
+see B "Boris"
+shot A renamed

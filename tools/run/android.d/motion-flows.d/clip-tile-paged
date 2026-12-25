@@ -1,0 +1,5 @@
+note: Nora's media tile (cat photo, then a clip) opened on the photo, paged to the clip and closed with Close, so the tile lands on a clip it was not showing and plays it on; the viewer's player draws through a layer that changes size at the landing, and the tile's first frame there must not show the clip shrunk into its corner (2026-12-03 emulator: one such frame in 4 of 4 runs before the fix)
+demo: Regular
+setup: seek:Nora | Nora | wait:1.5
+expect: jump media_flight#2 0..500 ms x 0.0..1.0 y 0.0..1.0: the emulator drops the close flight's first frame, so the photo goes from full screen to mid-flight in one step; the base build shows it too (2026-12-03 emulator: RMS 27-50 in 2 runs before the fix and 2 after)
+steps: tile:Photo | wait:1.5 | drag:80%,40%,20%,40%,250 | wait:1.5 | Close | wait:2

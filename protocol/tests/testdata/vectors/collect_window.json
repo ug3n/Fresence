@@ -1,0 +1,483 @@
+[
+  {
+    "name": "no window",
+    "reply": "{}",
+    "title": "",
+    "app": ""
+  },
+  {
+    "name": "empty class and title",
+    "reply": "{\"class\": \"\", \"title\": \"\"}",
+    "title": "",
+    "app": ""
+  },
+  {
+    "name": "title without a class",
+    "reply": "{\"class\": \"\", \"title\": \"Untitled\"}",
+    "title": "Untitled",
+    "app": "",
+    "value": {
+      "text": "Untitled"
+    }
+  },
+  {
+    "name": "class without a title",
+    "reply": "{\"class\": \"kitty\", \"title\": \"\"}",
+    "title": "",
+    "app": "Kitty"
+  },
+  {
+    "name": "a title with a comma",
+    "reply": "{\"class\": \"firefox\", \"title\": \"Inbox, 12 unread - Gmail\"}",
+    "title": "Inbox, 12 unread - Gmail",
+    "app": "Firefox",
+    "value": {
+      "subtext": "Firefox",
+      "text": "Inbox, 12 unread - Gmail"
+    }
+  },
+  {
+    "name": "the app is dropped from the title end",
+    "reply": "{\"class\": \"firefox\", \"title\": \"YouTube — Mozilla Firefox\"}",
+    "title": "YouTube — Mozilla Firefox",
+    "app": "Firefox",
+    "value": {
+      "subtext": "Firefox",
+      "text": "YouTube"
+    }
+  },
+  {
+    "name": "a zero-width space inside the app name",
+    "reply": "{\"class\": \"Microsoft Edge\", \"title\": \"Probe Page and 2 more pages - Profile 1 - Microsoft\\u200b Edge\"}",
+    "title": "Probe Page and 2 more pages - Profile 1 - Microsoft​ Edge",
+    "app": "Microsoft Edge",
+    "value": {
+      "subtext": "Microsoft Edge",
+      "text": "Probe Page and 2 more pages - Profile 1"
+    }
+  },
+  {
+    "name": "a format character before the cut",
+    "reply": "{\"class\": \"firefox\", \"title\": \"Inbox\\u200e - Mozilla Firefox\"}",
+    "title": "Inbox‎ - Mozilla Firefox",
+    "app": "Firefox",
+    "value": {
+      "subtext": "Firefox",
+      "text": "Inbox"
+    }
+  },
+  {
+    "name": "another app in the title end stays",
+    "reply": "{\"class\": \"code\", \"title\": \"Fresence - App.kt\"}",
+    "title": "Fresence - App.kt",
+    "app": "VS Code",
+    "value": {
+      "subtext": "VS Code",
+      "text": "Fresence - App.kt"
+    }
+  },
+  {
+    "name": "extra fields are ignored",
+    "reply": "{\"address\": \"0x55aa\", \"class\": \"kitty\", \"title\": \"~/Projects\", \"pid\": 4242, \"floating\": false}",
+    "title": "~/Projects",
+    "app": "Kitty",
+    "value": {
+      "subtext": "Kitty",
+      "text": "~/Projects"
+    }
+  },
+  {
+    "name": "a null class",
+    "reply": "{\"class\": null, \"title\": \"Untitled\"}",
+    "title": "Untitled",
+    "app": "",
+    "value": {
+      "text": "Untitled"
+    }
+  },
+  {
+    "name": "a class that is not a string",
+    "reply": "{\"class\": 5, \"title\": \"Untitled\"}",
+    "title": "Untitled",
+    "app": "",
+    "value": {
+      "text": "Untitled"
+    }
+  },
+  {
+    "name": "a title that is not a string",
+    "reply": "{\"class\": \"kitty\", \"title\": [\"a\"]}",
+    "title": "",
+    "app": "Kitty"
+  },
+  {
+    "name": "a prefix match",
+    "reply": "{\"class\": \"obsidian-nightly\", \"title\": \"notes.md - Obsidian v1.6\"}",
+    "title": "notes.md - Obsidian v1.6",
+    "app": "Obsidian",
+    "value": {
+      "subtext": "Obsidian",
+      "text": "notes.md"
+    }
+  },
+  {
+    "name": "the longest prefix wins",
+    "reply": "{\"class\": \"steamwebhelper\", \"title\": \"Friends List\"}",
+    "title": "Friends List",
+    "app": "Steam",
+    "value": {
+      "subtext": "Steam",
+      "text": "Friends List"
+    }
+  },
+  {
+    "name": "the last class component",
+    "reply": "{\"class\": \"org.gnome.Calculator\", \"title\": \"Calculator\"}",
+    "title": "Calculator",
+    "app": "Calculator",
+    "value": {
+      "subtext": "Calculator",
+      "text": "Calculator"
+    }
+  },
+  {
+    "name": "an org prefix without a dot to cut",
+    "reply": "{\"class\": \"org.verylongverylongverylongverylongverylongname\", \"title\": \"x\"}",
+    "title": "x",
+    "app": "verylongverylongverylongverylongverylongname",
+    "value": {
+      "subtext": "verylongverylongverylongverylongverylongname",
+      "text": "x"
+    }
+  },
+  {
+    "name": "a vendor prefix",
+    "reply": "{\"class\": \"com.github.Foo\", \"title\": \"x\"}",
+    "title": "x",
+    "app": "Foo",
+    "value": {
+      "subtext": "Foo",
+      "text": "x"
+    }
+  },
+  {
+    "name": "an underscore suffix",
+    "reply": "{\"class\": \"my_app_1\", \"title\": \"x\"}",
+    "title": "x",
+    "app": "my",
+    "value": {
+      "subtext": "my",
+      "text": "x"
+    }
+  },
+  {
+    "name": "a class with no dots",
+    "reply": "{\"class\": \"Alacritty\", \"title\": \"x\"}",
+    "title": "x",
+    "app": "Alacritty",
+    "value": {
+      "subtext": "Alacritty",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class Code",
+    "reply": "{\"class\":\"Code\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "VS Code",
+    "value": {
+      "subtext": "VS Code",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class alacritty",
+    "reply": "{\"class\":\"alacritty\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Alacritty",
+    "value": {
+      "subtext": "Alacritty",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class blender",
+    "reply": "{\"class\":\"blender\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Blender",
+    "value": {
+      "subtext": "Blender",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class brave-browser",
+    "reply": "{\"class\":\"brave-browser\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Brave",
+    "value": {
+      "subtext": "Brave",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class chromium",
+    "reply": "{\"class\":\"chromium\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Chromium",
+    "value": {
+      "subtext": "Chromium",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class code",
+    "reply": "{\"class\":\"code\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "VS Code",
+    "value": {
+      "subtext": "VS Code",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class com.discordapp.Discord",
+    "reply": "{\"class\":\"com.discordapp.Discord\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Discord",
+    "value": {
+      "subtext": "Discord",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class com.obsproject.Studio",
+    "reply": "{\"class\":\"com.obsproject.Studio\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "OBS",
+    "value": {
+      "subtext": "OBS",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class com.slack.Slack",
+    "reply": "{\"class\":\"com.slack.Slack\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Slack",
+    "value": {
+      "subtext": "Slack",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class com.spotify.Client",
+    "reply": "{\"class\":\"com.spotify.Client\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Spotify",
+    "value": {
+      "subtext": "Spotify",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class discord",
+    "reply": "{\"class\":\"discord\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Discord",
+    "value": {
+      "subtext": "Discord",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class firefox",
+    "reply": "{\"class\":\"firefox\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Firefox",
+    "value": {
+      "subtext": "Firefox",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class gimp",
+    "reply": "{\"class\":\"gimp\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "GIMP",
+    "value": {
+      "subtext": "GIMP",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class google-chrome",
+    "reply": "{\"class\":\"google-chrome\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Chrome",
+    "value": {
+      "subtext": "Chrome",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class kitty",
+    "reply": "{\"class\":\"kitty\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Kitty",
+    "value": {
+      "subtext": "Kitty",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class libreoffice",
+    "reply": "{\"class\":\"libreoffice\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "LibreOffice",
+    "value": {
+      "subtext": "LibreOffice",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class mpv",
+    "reply": "{\"class\":\"mpv\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "mpv",
+    "value": {
+      "subtext": "mpv",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class nautilus",
+    "reply": "{\"class\":\"nautilus\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Files",
+    "value": {
+      "subtext": "Files",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class obs",
+    "reply": "{\"class\":\"obs\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "OBS",
+    "value": {
+      "subtext": "OBS",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class obsidian",
+    "reply": "{\"class\":\"obsidian\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Obsidian",
+    "value": {
+      "subtext": "Obsidian",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class org.gnome.Nautilus",
+    "reply": "{\"class\":\"org.gnome.Nautilus\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Files",
+    "value": {
+      "subtext": "Files",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class org.mozilla.firefox",
+    "reply": "{\"class\":\"org.mozilla.firefox\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Firefox",
+    "value": {
+      "subtext": "Firefox",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class org.telegram.desktop",
+    "reply": "{\"class\":\"org.telegram.desktop\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Telegram",
+    "value": {
+      "subtext": "Telegram",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class org.wezfurlong.wezterm",
+    "reply": "{\"class\":\"org.wezfurlong.wezterm\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "WezTerm",
+    "value": {
+      "subtext": "WezTerm",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class slack",
+    "reply": "{\"class\":\"slack\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Slack",
+    "value": {
+      "subtext": "Slack",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class spotify",
+    "reply": "{\"class\":\"spotify\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Spotify",
+    "value": {
+      "subtext": "Spotify",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class steam",
+    "reply": "{\"class\":\"steam\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Steam",
+    "value": {
+      "subtext": "Steam",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class telegram-desktop",
+    "reply": "{\"class\":\"telegram-desktop\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Telegram",
+    "value": {
+      "subtext": "Telegram",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class thunar",
+    "reply": "{\"class\":\"thunar\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "Thunar",
+    "value": {
+      "subtext": "Thunar",
+      "text": "x"
+    }
+  },
+  {
+    "name": "known class vlc",
+    "reply": "{\"class\":\"vlc\",\"title\":\"x\"}",
+    "title": "x",
+    "app": "VLC",
+    "value": {
+      "subtext": "VLC",
+      "text": "x"
+    }
+  }
+]

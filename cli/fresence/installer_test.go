@@ -1,0 +1,341 @@
+//go:build linux
+
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+)
+
+type installBench struct {
+	t      *testing.T
+	home   string
+	tmp    string
+	script string
+	key    ed25519.PrivateKey
+
+	mu     sync.Mutex
+	tag    string
+	assets map[string][]byte
+}
+
+func newInstallBench(t *testing.T) *installBench {
+	t.Helper()
+	if os.Getuid() == 0 {
+		t.Skip("root writes into read-only directories")
+	}
+	public, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spki, err := x509.MarshalPKIXPublicKey(public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &installBench{t: t, home: t.TempDir(), tmp: t.TempDir(), key: private}
+	server := httptest.NewServer(http.HandlerFunc(b.serve))
+	t.Cleanup(server.Close)
+	raw, err := os.ReadFile(installer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range map[string]string{
+		"RELEASES":                server.URL + "/releases",
+		"RELEASE_PUBLIC_KEY_SPKI": base64.StdEncoding.EncodeToString(spki),
+	} {
+		line := regexp.MustCompile(`(?m)^` + name + `=".*"$`)
+		if !line.Match(raw) {
+			t.Fatalf("install.sh has no %s line", name)
+		}
+		raw = line.ReplaceAllLiteral(raw, []byte(name+`="`+value+`"`))
+	}
+	b.script = filepath.Join(t.TempDir(), "install.sh")
+	b.must(os.WriteFile(b.script, raw, 0o755))
+	b.publish("1.0.0")
+	return b
+}
+
+func (b *installBench) must(err error) {
+	b.t.Helper()
+	if err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+// The launcher of the fake app is a shell: the installer runs it without arguments and it exits.
+func (b *installBench) publish(version string) {
+	b.t.Helper()
+	shell, err := os.ReadFile("/bin/bash")
+	b.must(err)
+	var archive bytes.Buffer
+	zip := gzip.NewWriter(&archive)
+	files := tar.NewWriter(zip)
+	add := func(name string, mode int64, body []byte) {
+		b.must(files.WriteHeader(&tar.Header{Name: name, Mode: mode, Size: int64(len(body)), Typeflag: tar.TypeReg}))
+		_, err := files.Write(body)
+		b.must(err)
+	}
+	add("Fresence/bin/Fresence", 0o755, shell)
+	add("Fresence/lib/app/Fresence.cfg", 0o644, []byte("java-options=-Dfresence.release="+version+"\n"))
+	add("Fresence/lib/app/libskiko-linux-x64.so", 0o644, nil)
+	b.must(files.Close())
+	b.must(zip.Close())
+	const asset = "fresence-desktop-linux-amd64.tar.gz"
+	sums := fmt.Appendf(nil, "release v%s\n%x  %s\n", version, sha256.Sum256(archive.Bytes()), asset)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.tag = "v" + version
+	b.assets = map[string][]byte{asset: archive.Bytes(), "checksums.txt": sums, "checksums.txt.sig": ed25519.Sign(b.key, sums)}
+}
+
+func (b *installBench) serve(w http.ResponseWriter, r *http.Request) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	switch path := r.URL.Path; path {
+	case "/releases/latest":
+		http.Redirect(w, r, "/releases/tag/"+b.tag, http.StatusFound)
+	case "/releases/tag/" + b.tag:
+	default:
+		body, found := b.assets[strings.TrimPrefix(path, "/releases/download/"+b.tag+"/")]
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(body)
+	}
+}
+
+func (b *installBench) path(name string) string { return filepath.Join(b.home, name) }
+
+func (b *installBench) install(env ...string) (string, error) {
+	cmd := exec.CommandContext(b.t.Context(), "bash", b.script)
+	cmd.Env = append([]string{"HOME=" + b.home, "TMPDIR=" + b.tmp, "PATH=/usr/bin:/bin", "TERM=dumb", "DISPLAY=:99"}, env...)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func (b *installBench) mustInstall() string {
+	b.t.Helper()
+	out, err := b.install()
+	if err != nil {
+		b.t.Fatalf("install failed: %v\n%s", err, out)
+	}
+	return out
+}
+
+func (b *installBench) installed() string {
+	b.t.Helper()
+	cfg, err := os.ReadFile(b.path(".local/share/fresence/desktop/lib/app/Fresence.cfg"))
+	b.must(err)
+	_, version, _ := strings.Cut(strings.TrimSpace(string(cfg)), "fresence.release=")
+	return version
+}
+
+func (b *installBench) names(dir string) []string {
+	b.t.Helper()
+	entries, err := os.ReadDir(dir)
+	if !os.IsNotExist(err) {
+		b.must(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
+func (b *installBench) assertRefused(readOnly, version string) {
+	b.t.Helper()
+	dir := b.path(readOnly)
+	b.must(os.Chmod(dir, 0o500))
+	b.t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	out, err := b.install()
+	if err == nil || !strings.Contains(out, "error: cannot write to ~/"+readOnly) {
+		b.t.Errorf("want one refusal about %s, got %v\n%s", readOnly, err, out)
+	}
+	for _, raw := range []string{"rm:", "mv:", "ln:", "Permission denied"} {
+		if strings.Contains(out, raw) {
+			b.t.Errorf("a raw %q reached the output:\n%s", raw, out)
+		}
+	}
+	if got := b.installed(); got != version {
+		b.t.Errorf("installed version is %q, want the old %q", got, version)
+	}
+	if _, err := os.Stat(b.path(".local/share/fresence/desktop/bin/Fresence")); err != nil {
+		b.t.Errorf("the old app cannot start: %v", err)
+	}
+	if left := b.names(b.tmp); len(left) != 0 {
+		b.t.Errorf("temporary files left: %v", left)
+	}
+}
+
+func TestReadOnlyDataDirDoesNotEmptyTheInstalledApp(t *testing.T) {
+	b := newInstallBench(t)
+	b.mustInstall()
+	b.publish("2.0.0")
+	b.assertRefused(".local/share/fresence", "1.0.0")
+}
+
+func TestReadOnlyBinDirDoesNotReplaceTheAppHalfway(t *testing.T) {
+	b := newInstallBench(t)
+	b.mustInstall()
+	b.publish("2.0.0")
+	b.assertRefused(".local/bin", "1.0.0")
+}
+
+func TestHalfCopyIsNotCalledAlreadyInstalled(t *testing.T) {
+	b := newInstallBench(t)
+	b.mustInstall()
+	b.must(os.Remove(b.path(".local/bin/fresence-desktop")))
+	b.must(os.Remove(b.path(".local/share/fresence/desktop/bin/Fresence")))
+	out := b.mustInstall()
+	if strings.Contains(out, "already installed") {
+		t.Fatalf("a half copy passed for an install:\n%s", out)
+	}
+	if _, err := os.Stat(b.path(".local/bin/fresence-desktop")); err != nil {
+		t.Fatalf("the half copy was not repaired: %v", err)
+	}
+	if out = b.mustInstall(); !strings.Contains(out, "already installed") {
+		t.Fatalf("a complete install was installed again:\n%s", out)
+	}
+}
+
+func TestUpgradeLeavesOnlyTheNewApp(t *testing.T) {
+	b := newInstallBench(t)
+	b.mustInstall()
+	b.publish("2.0.0")
+	b.must(os.Mkdir(b.path(".local/share/fresence/.install.killed"), 0o700))
+	out := b.mustInstall()
+	if !strings.Contains(out, "Fresence is starting") {
+		t.Errorf("the new app was not started:\n%s", out)
+	}
+	if got := b.installed(); got != "2.0.0" {
+		t.Errorf("installed version is %q", got)
+	}
+	if left := b.names(b.path(".local/share/fresence")); strings.Join(left, " ") != "desktop" {
+		t.Errorf("the data directory holds %v", left)
+	}
+	if left := b.names(b.tmp); len(left) != 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
+}
+
+func TestQuittingTheOldAppCannotSwapItsStagedUpdateOverTheUpgrade(t *testing.T) {
+	b := newInstallBench(t)
+	b.mustInstall()
+	staged := b.path(".local/share/fresence/desktop.staged/Fresence/bin")
+	b.must(os.MkdirAll(staged, 0o700))
+	b.must(os.WriteFile(filepath.Join(staged, "Fresence"), nil, 0o700))
+	b.publish("2.0.0")
+	b.mustInstall()
+	if left := b.names(b.path(".local/share/fresence")); strings.Join(left, " ") != "desktop" {
+		t.Errorf("the data directory holds %v", left)
+	}
+}
+
+func (b *installBench) start() {
+	b.t.Helper()
+	running := exec.CommandContext(b.t.Context(), b.path(".local/share/fresence/desktop/bin/Fresence"), "-c", "read")
+	stdin, err := running.StdinPipe()
+	b.must(err)
+	b.must(running.Start())
+	b.t.Cleanup(func() {
+		_ = stdin.Close()
+		_ = running.Wait()
+	})
+}
+
+func TestSecondRunUnderTheReplacedAppSaysToQuitIt(t *testing.T) {
+	b := newInstallBench(t)
+	b.mustInstall()
+	b.start()
+	if out := b.mustInstall(); strings.Contains(out, "quit the running") || strings.Contains(out, "Quit the running") {
+		t.Errorf("the running app is the installed one, yet:\n%s", out)
+	}
+	b.publish("2.0.0")
+	b.mustInstall()
+	out := b.mustInstall()
+	if !strings.Contains(out, "already installed") || !strings.Contains(out, "Quit the running Fresence and open it again") {
+		t.Errorf("second run under the old app said:\n%s", out)
+	}
+}
+
+func TestEveryMissingToolIsNamedAtOnce(t *testing.T) {
+	b := newInstallBench(t)
+	bin := t.TempDir()
+	for _, tool := range []string{"bash", "date", "uname"} {
+		path, err := exec.LookPath(tool)
+		b.must(err)
+		b.must(os.Symlink(path, filepath.Join(bin, tool)))
+	}
+	out, err := b.install("PATH=" + bin)
+	if err == nil || !strings.HasPrefix(out, "error: missing tools: curl openssl. ") {
+		t.Errorf("got %v\n%s", err, out)
+	}
+	if left := b.names(b.home); len(left) != 0 {
+		t.Errorf("a refused install wrote %v", left)
+	}
+}
+
+func TestMissingLibraryIsNamedAndTheAppIsNotStarted(t *testing.T) {
+	b := newInstallBench(t)
+	bin := t.TempDir()
+	ldd := "#!/bin/bash\nprintf '\\tlibX11.so.6 => not found\\n\\tlibc.so.6 => /usr/lib/libc.so.6\\n\\tlibGL.so.1 => not found\\n'\n"
+	b.must(os.WriteFile(filepath.Join(bin, "ldd"), []byte(ldd), 0o755))
+	for range 2 {
+		out, err := b.install("PATH=" + bin + ":/usr/bin:/bin")
+		if err != nil || !strings.Contains(out, "cannot open its window without libGL.so.1 libX11.so.6, install them") {
+			t.Errorf("got %v\n%s", err, out)
+		}
+		if strings.Contains(out, "Fresence is starting") {
+			t.Errorf("an app that cannot open a window was called starting:\n%s", out)
+		}
+	}
+}
+
+func TestDamagedDownloadPrintsOneError(t *testing.T) {
+	b := newInstallBench(t)
+	b.mu.Lock()
+	b.assets["fresence-desktop-linux-amd64.tar.gz"] = []byte("damaged")
+	b.mu.Unlock()
+	out, err := b.install()
+	if err == nil || !strings.Contains(out, "error: the download is damaged") {
+		t.Errorf("got %v\n%s", err, out)
+	}
+	for _, raw := range []string{"FAILED", "sha256sum:"} {
+		if strings.Contains(out, raw) {
+			t.Errorf("a raw %q reached the output:\n%s", raw, out)
+		}
+	}
+}
+
+func TestUpgradeUnderARunningAppDoesNotClaimItIsStarting(t *testing.T) {
+	b := newInstallBench(t)
+	b.mustInstall()
+	b.start()
+	for _, version := range []string{"2.0.0", "3.0.0"} {
+		b.publish(version)
+		out := b.mustInstall()
+		if strings.Contains(out, "Fresence is starting") || !strings.Contains(out, "quit the running Fresence and open it again") {
+			t.Errorf("upgrade to %s under a running app said:\n%s", version, out)
+		}
+		if got := b.installed(); got != version {
+			t.Errorf("installed version is %q, want %q", got, version)
+		}
+	}
+}

@@ -1,0 +1,173 @@
+// tools/build/gradle adds this init script to every run. Gradle 9 keys the configuration cache on --tests and on every -P value, so tools/build/gradle passes the
+// test filters as system properties that are read at execution time and the cached configuration stays the plain task's.
+// skipTests and tests arrive as @<file> of the list (a list passes the 128 KB of one argument), and the list is the task input:
+//   -Dfresence.skipTests=A,B  every Test task leaves these classes out (tools/test/verify names the classes the red master record holds), a Class#method unit only that method
+//   -Dfresence.tests=<task>=P1,P2;<task>=P3  the --tests patterns of the named Test tasks, <task> a path (:screens:jvmTest) or a name (jvmTest), Class#method read as Class.method, a !-prefixed pattern excluded
+//   -Dfresence.failFast=1  every Test task stops at its first failed test and retries nothing (tools/test/verify, the scoped set)
+//   <checkout>/unsynced/task-times.tsv  one line per finished task of 50 ms or more (end epoch, path, executed|up-to-date|from-cache|failed, millis); tools/build/gradle clears it before a run and moves the lines to build-tasks.tsv under the run id after it (no environment variable or property carries the id: each would be a configuration cache input)
+//   -PimpactLog=<dir>  every finished top-level test class appends "<fully qualified class>\t<seconds>\t<1 if failed>" to <dir>/done.tsv: Gradle writes the JUnit XML only when the whole task ends, a cut recording keeps its finished classes here (tools/build/gradle skips them on the retry, impact_map.py record merges them); a name of -Dfresence.skipTests with a dot is a fully qualified class
+//   FRESENCE_BUILD_CACHE=<url>  the shared build cache node (tools/build/offload.d/build-cache.py); unset, FRESENCE_BUILD_CACHE_DEFAULT (tools/build/gradle: git config fresence.buildCache);
+//   a node that does not answer within 1 s leaves the local cache alone, and the answer is a configuration cache input
+import org.gradle.api.provider.Property
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+import org.gradle.build.event.BuildEventsListenerRegistry
+import org.gradle.tooling.events.FinishEvent
+import org.gradle.tooling.events.OperationCompletionListener
+import org.gradle.tooling.events.task.TaskFailureResult
+import org.gradle.tooling.events.task.TaskFinishEvent
+import org.gradle.tooling.events.task.TaskSkippedResult
+import java.nio.file.Files
+import java.nio.file.Paths
+import java.nio.file.StandardOpenOption
+import javax.inject.Inject
+
+interface TaskTimesParameters extends BuildServiceParameters {
+    Property<String> getFile()
+}
+
+abstract class TaskTimes implements BuildService<TaskTimesParameters>, OperationCompletionListener {
+    void onFinish(FinishEvent event) {
+        if (!(event instanceof TaskFinishEvent) || event.result instanceof TaskSkippedResult) return
+        def result = event.result
+        def millis = result.endTime - result.startTime
+        if (millis < 50) return
+        def outcome = result instanceof TaskFailureResult ? "failed" : result.fromCache ? "from-cache" : result.upToDate ? "up-to-date" : "executed"
+        def line = "${(long) (result.endTime / 1000)}\t${event.descriptor.taskPath}\t${outcome}\t${millis}\n"
+        Files.write(Paths.get(parameters.file.get()), line.getBytes("UTF-8"), StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+    }
+}
+
+abstract class TaskTimesRegistrar {
+    @Inject abstract BuildEventsListenerRegistry getRegistry()
+}
+
+abstract class CacheNodeAnswers implements ValueSource<Boolean, Parameters> {
+    interface Parameters extends ValueSourceParameters {
+        Property<String> getUrl()
+    }
+
+    Boolean obtain() {
+        try {
+            def connection = new URL(parameters.url.get() + "0000000000000000").openConnection()
+            connection.connectTimeout = 1000
+            connection.readTimeout = 1000
+            connection.responseCode
+            return true
+        } catch (IOException ignored) {
+            return false
+        }
+    }
+}
+def cacheNodeUrl = System.getenv("FRESENCE_BUILD_CACHE") ?: System.getenv("FRESENCE_BUILD_CACHE_DEFAULT")
+if (cacheNodeUrl && providers.of(CacheNodeAnswers) { it.parameters.url.set(cacheNodeUrl) }.get()) {
+    gradle.settingsEvaluated { settings ->
+        settings.buildCache {
+            remote(HttpBuildCache) {
+                url = cacheNodeUrl
+                push = true
+                allowInsecureProtocol = true
+            }
+        }
+    }
+}
+if (gradle.parent == null) {
+    gradle.rootProject { root ->
+        def times = gradle.sharedServices.registerIfAbsent("fresenceTaskTimes", TaskTimes) {
+            it.parameters.file.set(new File(root.projectDir.parentFile, "unsynced/task-times.tsv").path)
+        }
+        root.objects.newInstance(TaskTimesRegistrar).registry.onTaskCompletion(times)
+    }
+}
+allprojects {
+    // <test task>Repeat: ten copies of the task, run side by side with the rest of the build. They write no XML, so recorded class times stay whole.
+    tasks.addRule("<test task>Repeat runs the tests of the task ten times") { String name ->
+        if (!name.endsWith("Repeat")) return
+        def source = tasks.findByName(name.substring(0, name.length() - "Repeat".length()))
+        if (!(source instanceof Test)) return
+        def copies = (1..10).collect { i ->
+            tasks.create("${name}${i}", Test) { copy ->
+                copy.testClassesDirs = source.testClassesDirs
+                copy.classpath = source.classpath
+                copy.workingDir = source.workingDir
+                copy.jvmArgs = source.jvmArgs
+                copy.jvmArgumentProviders.addAll(source.jvmArgumentProviders)
+                copy.systemProperties = source.systemProperties
+                // A value the copy was already configured with by name (its own XDG dirs) stays; the source adds what only its own block sets.
+                def inherited = System.getenv()
+                source.environment.each { key, value ->
+                    if (copy.environment[key] == null || copy.environment[key] == inherited[key]) copy.environment(key, value)
+                }
+                copy.dependsOn(source.dependsOn)
+                copy.maxHeapSize = source.maxHeapSize
+                copy.javaLauncher.set(source.javaLauncher)
+                copy.binaryResultsDirectory.set(layout.buildDirectory.dir("repeat/${name}${i}/binary"))
+                copy.reports.junitXml.required.set(false)
+                copy.reports.junitXml.outputLocation.set(layout.buildDirectory.dir("repeat/${name}${i}/xml"))
+                copy.reports.html.required.set(false)
+                copy.reports.html.outputLocation.set(layout.buildDirectory.dir("repeat/${name}${i}/html"))
+                copy.outputs.upToDateWhen { false }
+                copy.outputs.doNotCacheIf("a repeat has to run") { true }
+            }
+        }
+        tasks.create(name) { dependsOn(copies) }
+    }
+    tasks.withType(Test).configureEach { testTask ->
+        def skipped = providers.systemProperty("fresence.skipTests")
+            .map { it.startsWith("@") ? new File(it.substring(1)).text : it }.orElse("")
+        def wanted = providers.systemProperty("fresence.tests")
+            .map { it.startsWith("@") ? new File(it.substring(1)).text : it }.map { spec ->
+            spec.split(";").collect { it.trim() }.findAll { it }.findAll { entry ->
+                def task = entry.substring(0, entry.indexOf("="))
+                task == testTask.path.replaceFirst(/Repeat\d+$/, "Repeat") || task == testTask.name.replaceFirst(/Repeat\d+$/, "Repeat")
+            }.collect { it.substring(it.indexOf("=") + 1) }.join(",")
+        }.orElse("")
+        testTask.inputs.property("skipTests", skipped)
+        testTask.inputs.property("fresenceTests", wanted)
+        def impactDir = providers.gradleProperty("impactLog").orElse("")
+        testTask.doFirst {
+            def done = impactDir.get()
+            if (done) {
+                def file = Paths.get(done, "done.tsv")
+                testTask.afterSuite { descriptor, result ->
+                    if (descriptor.className == null || descriptor.parent == null || descriptor.parent.className != null) return
+                    def line = "${descriptor.className}\t${(result.endTime - result.startTime) / 1000.0}\t${result.resultType == TestResult.ResultType.FAILURE ? 1 : 0}\n"
+                    Files.write(file, line.getBytes("UTF-8"), StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+                }
+            }
+            def names = skipped.get().split(",").collect { it.trim() }.findAll { it }
+            names.each { name ->
+                if (name.contains("#")) {
+                    testTask.filter.excludeTestsMatching("*.${name.replace('#', '.')}")
+                } else if (name.contains(".") && !name.startsWith("*")) {
+                    testTask.filter.excludeTestsMatching(name)
+                    testTask.filter.excludeTestsMatching("${name}\$*")
+                } else {
+                    testTask.filter.excludeTestsMatching("*.${name}")
+                    testTask.filter.excludeTestsMatching("*.${name}\$*")
+                }
+            }
+            if (names) testTask.filter.failOnNoMatchingTests = false
+            def patterns = wanted.get().split(",").collect { it.trim().replace('#', '.') }.findAll { it }
+            patterns.findAll { it.startsWith("!") }.each { testTask.filter.excludeTestsMatching(it.substring(1)) }
+            def includes = patterns.findAll { !it.startsWith("!") }
+            // As --tests: narrows the task's own include filter (renderExplore's explore.*) instead of joining it.
+            if (includes) testTask.filter.commandLineIncludePatterns = includes
+        }
+    }
+}
+gradle.projectsEvaluated {
+    allprojects {
+        tasks.withType(Test).configureEach { testTask ->
+            def failFast = providers.systemProperty("fresence.failFast").orElse("")
+            def retry = testTask.extensions.findByName("retry")
+            def maxRetries = retry != null ? retry.maxRetries : null
+            testTask.doFirst {
+                if (failFast.get() == "1" || testTask.name ==~ /.*Repeat\d+/) {
+                    testTask.failFast = true
+                    if (maxRetries != null) maxRetries.set(0)
+                }
+            }
+        }
+    }
+}

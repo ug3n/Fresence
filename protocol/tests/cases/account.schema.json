@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/cases/account.json",
+  "title": "Account data merge vector",
+  "description": "The three-way merge of one account data blob after a write lost to another device: base is the copy both devices started from, mine is the edit being saved, theirs is what the other device stored. A field a state leaves out is empty. Bytes are lowercase hex, times are UTC seconds.",
+  "type": "object",
+  "required": ["name", "blob", "base", "mine", "theirs", "expect"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {"type": "string", "pattern": "^account-merge: .+"},
+    "blob": {"enum": ["content", "private"]},
+    "base": {"type": "object"},
+    "mine": {"type": "object"},
+    "theirs": {"type": "object"},
+    "expect": {"type": "object"}
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "blob": {"const": "content"},
+        "base": {"$ref": "#/$defs/Content"},
+        "mine": {"$ref": "#/$defs/Content"},
+        "theirs": {"$ref": "#/$defs/Content"},
+        "expect": {"$ref": "#/$defs/Content"}
+      }
+    },
+    {
+      "properties": {
+        "blob": {"const": "private"},
+        "base": {"$ref": "#/$defs/Private"},
+        "mine": {"$ref": "#/$defs/Private"},
+        "theirs": {"$ref": "#/$defs/Private"},
+        "expect": {"$ref": "#/$defs/Private"}
+      }
+    }
+  ],
+  "$defs": {
+    "Hex": {"type": "string", "pattern": "^([0-9a-f]{2})+$"},
+    "Time": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "CardName": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {"name": {"type": "string"}}
+    },
+    "Content": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "main_card": {"$ref": "#/$defs/CardName"},
+        "room_cards": {"type": "object", "additionalProperties": {"$ref": "#/$defs/CardName"}},
+        "chess_user": {"type": "string", "description": "settings.chess_user"},
+        "packs_hidden": {"type": "array", "items": {"type": "string"}},
+        "room_incognito": {"type": "object", "additionalProperties": {"type": "string", "description": "the note of the room's incognito"}},
+        "slot_secret": {"$ref": "#/$defs/Hex"},
+        "name_secret": {"$ref": "#/$defs/Hex"}
+      }
+    },
+    "Key": {
+      "type": "object",
+      "required": ["provider", "key"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {"type": "string", "minLength": 1},
+        "key": {"type": "string"},
+        "shared_with": {"type": "array", "items": {"$ref": "#/$defs/Hex"}}
+      }
+    },
+    "Received": {
+      "type": "object",
+      "required": ["provider", "key", "from", "received_at"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {"type": "string", "minLength": 1},
+        "key": {"type": "string"},
+        "from": {"$ref": "#/$defs/Hex"},
+        "received_at": {"$ref": "#/$defs/Time"}
+      }
+    },
+    "Private": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "feedback_devices": {"type": "object", "additionalProperties": {"type": "string"}},
+        "feedback_seen": {"type": "object", "additionalProperties": {"$ref": "#/$defs/Time"}},
+        "keys": {"type": "array", "items": {"$ref": "#/$defs/Key"}},
+        "received": {"type": "array", "items": {"$ref": "#/$defs/Received"}}
+      }
+    }
+  }
+}

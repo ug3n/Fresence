@@ -1,0 +1,14 @@
+{
+  "uniqueId": "org.openflights:airlines",
+  "name": "OpenFlights airline data",
+  "description": "Airline codes for flight callsigns",
+  "website": "https://openflights.org/data.php",
+  "developers": [
+    {
+      "name": "OpenFlights contributors"
+    }
+  ],
+  "licenses": [
+    "ODbL-1.0"
+  ]
+}

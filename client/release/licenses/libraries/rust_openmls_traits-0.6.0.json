@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:openmls_traits",
+  "artifactVersion": "0.6.0",
+  "name": "openmls_traits",
+  "description": "Traits used by OpenMLS.",
+  "website": "https://github.com/openmls/openmls/tree/main/traits",
+  "developers": [
+    {
+      "name": "OpenMLS Authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/openmls/openmls/tree/main/traits"
+  }
+}

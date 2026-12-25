@@ -1,0 +1,869 @@
+[
+  {
+    "name": "nothing hidden",
+    "installed": [
+      {
+        "icon": "iVBOR_8",
+        "id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "label": "Calculator"
+      },
+      {
+        "exe": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        "id": "{6D809377-6AF0-444B-8957-A3773F02200E}\\Mozilla Firefox\\firefox.exe",
+        "label": "Firefox"
+      },
+      {
+        "exe": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "id": "Spotify",
+        "label": "Spotify"
+      },
+      {
+        "exe": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        "id": "VideoLAN.VLC",
+        "label": "VLC media player"
+      }
+    ],
+    "windows": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "exe": "C:\\Program Files\\WindowsApps\\Calculator\\CalculatorApp.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "microsoft.windowscalculator_8wekyb3d8bbwe!app",
+        "exe": "",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "c:\\program files\\mozilla firefox\\FIREFOX.EXE",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify",
+        "exe": "",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Other\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "",
+        "hidden": false
+      }
+    ],
+    "media": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "spotify",
+        "hidden": false
+      },
+      {
+        "app_id": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "FIREFOX",
+        "hidden": false
+      },
+      {
+        "app_id": "C:/Program Files/Mozilla Firefox/firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "308046B0AF4A39CB",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "hidden": false
+      }
+    ],
+    "apps": [
+      {
+        "icon": "iVBOR_8",
+        "id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "label": "Calculator"
+      },
+      {
+        "id": "{6D809377-6AF0-444B-8957-A3773F02200E}\\Mozilla Firefox\\firefox.exe",
+        "label": "Firefox"
+      },
+      {
+        "id": "Spotify",
+        "label": "Spotify"
+      },
+      {
+        "id": "VideoLAN.VLC",
+        "label": "VLC media player"
+      }
+    ]
+  },
+  {
+    "name": "hidden by entry",
+    "installed": [
+      {
+        "icon": "iVBOR_8",
+        "id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "label": "Calculator"
+      },
+      {
+        "exe": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        "id": "{6D809377-6AF0-444B-8957-A3773F02200E}\\Mozilla Firefox\\firefox.exe",
+        "label": "Firefox"
+      },
+      {
+        "exe": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "id": "Spotify",
+        "label": "Spotify"
+      },
+      {
+        "exe": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        "id": "VideoLAN.VLC",
+        "label": "VLC media player"
+      }
+    ],
+    "hide_apps": [
+      "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+      "{6D809377-6AF0-444B-8957-A3773F02200E}\\Mozilla Firefox\\firefox.exe",
+      "spotify"
+    ],
+    "windows": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "exe": "C:\\Program Files\\WindowsApps\\Calculator\\CalculatorApp.exe",
+        "hidden": true
+      },
+      {
+        "app_id": "microsoft.windowscalculator_8wekyb3d8bbwe!app",
+        "exe": "",
+        "hidden": true
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        "hidden": true
+      },
+      {
+        "app_id": "",
+        "exe": "c:\\program files\\mozilla firefox\\FIREFOX.EXE",
+        "hidden": true
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": true
+      },
+      {
+        "app_id": "Spotify",
+        "exe": "",
+        "hidden": true
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Other\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "",
+        "hidden": false
+      }
+    ],
+    "media": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "hidden": true
+      },
+      {
+        "app_id": "Spotify.exe",
+        "hidden": true
+      },
+      {
+        "app_id": "spotify",
+        "hidden": true
+      },
+      {
+        "app_id": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": true
+      },
+      {
+        "app_id": "firefox.exe",
+        "hidden": true
+      },
+      {
+        "app_id": "FIREFOX",
+        "hidden": true
+      },
+      {
+        "app_id": "C:/Program Files/Mozilla Firefox/firefox.exe",
+        "hidden": true
+      },
+      {
+        "app_id": "vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "308046B0AF4A39CB",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "hidden": false
+      }
+    ],
+    "apps": [
+      {
+        "icon": "iVBOR_8",
+        "id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "label": "Calculator"
+      },
+      {
+        "id": "{6D809377-6AF0-444B-8957-A3773F02200E}\\Mozilla Firefox\\firefox.exe",
+        "label": "Firefox"
+      },
+      {
+        "id": "Spotify",
+        "label": "Spotify"
+      },
+      {
+        "id": "VideoLAN.VLC",
+        "label": "VLC media player"
+      }
+    ]
+  },
+  {
+    "name": "hidden without a start menu entry",
+    "hide_apps": [
+      "Spotify",
+      "VideoLAN.VLC"
+    ],
+    "windows": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "exe": "C:\\Program Files\\WindowsApps\\Calculator\\CalculatorApp.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "microsoft.windowscalculator_8wekyb3d8bbwe!app",
+        "exe": "",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "c:\\program files\\mozilla firefox\\FIREFOX.EXE",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify",
+        "exe": "",
+        "hidden": true
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Other\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "",
+        "hidden": false
+      }
+    ],
+    "media": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "spotify",
+        "hidden": true
+      },
+      {
+        "app_id": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "FIREFOX",
+        "hidden": false
+      },
+      {
+        "app_id": "C:/Program Files/Mozilla Firefox/firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "308046B0AF4A39CB",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "hidden": false
+      }
+    ],
+    "apps": []
+  },
+  {
+    "name": "an entry without an exe hides by id only",
+    "installed": [
+      {
+        "id": "VideoLAN.VLC",
+        "label": "VLC media player"
+      }
+    ],
+    "hide_apps": [
+      "VideoLAN.VLC"
+    ],
+    "windows": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "exe": "C:\\Program Files\\WindowsApps\\Calculator\\CalculatorApp.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "microsoft.windowscalculator_8wekyb3d8bbwe!app",
+        "exe": "",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "c:\\program files\\mozilla firefox\\FIREFOX.EXE",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify",
+        "exe": "",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Other\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "",
+        "hidden": false
+      }
+    ],
+    "media": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "spotify",
+        "hidden": false
+      },
+      {
+        "app_id": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "FIREFOX",
+        "hidden": false
+      },
+      {
+        "app_id": "C:/Program Files/Mozilla Firefox/firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "308046B0AF4A39CB",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "hidden": false
+      }
+    ],
+    "apps": [
+      {
+        "id": "VideoLAN.VLC",
+        "label": "VLC media player"
+      }
+    ]
+  },
+  {
+    "name": "an empty chosen id is skipped",
+    "installed": [
+      {
+        "exe": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        "id": "",
+        "label": "Nameless"
+      }
+    ],
+    "hide_apps": [
+      ""
+    ],
+    "windows": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "exe": "C:\\Program Files\\WindowsApps\\Calculator\\CalculatorApp.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "microsoft.windowscalculator_8wekyb3d8bbwe!app",
+        "exe": "",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "c:\\program files\\mozilla firefox\\FIREFOX.EXE",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify",
+        "exe": "",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Other\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "",
+        "hidden": false
+      }
+    ],
+    "media": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "spotify",
+        "hidden": false
+      },
+      {
+        "app_id": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "FIREFOX",
+        "hidden": false
+      },
+      {
+        "app_id": "C:/Program Files/Mozilla Firefox/firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "308046B0AF4A39CB",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "hidden": false
+      }
+    ],
+    "apps": []
+  },
+  {
+    "name": "the list is sorted by label, without duplicates and nameless entries",
+    "installed": [
+      {
+        "id": "VideoLAN.VLC",
+        "label": "VLC media player"
+      },
+      {
+        "icon": "iVBOR_8",
+        "id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "label": "Calculator"
+      },
+      {
+        "id": "VideoLAN.VLC",
+        "label": "VLC again"
+      },
+      {
+        "id": "Microsoft.AutoGenerated.{ABC}",
+        "label": ""
+      },
+      {
+        "id": "",
+        "label": "Nameless"
+      },
+      {
+        "exe": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        "id": "{6D809377-6AF0-444B-8957-A3773F02200E}\\Mozilla Firefox\\firefox.exe",
+        "label": "firefox"
+      },
+      {
+        "id": "Zed",
+        "label": "Zed"
+      },
+      {
+        "id": "Alacritty",
+        "label": "alacritty"
+      }
+    ],
+    "windows": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "exe": "C:\\Program Files\\WindowsApps\\Calculator\\CalculatorApp.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "microsoft.windowscalculator_8wekyb3d8bbwe!app",
+        "exe": "",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "c:\\program files\\mozilla firefox\\FIREFOX.EXE",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify",
+        "exe": "",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Other\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "",
+        "hidden": false
+      }
+    ],
+    "media": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "spotify",
+        "hidden": false
+      },
+      {
+        "app_id": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "FIREFOX",
+        "hidden": false
+      },
+      {
+        "app_id": "C:/Program Files/Mozilla Firefox/firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "308046B0AF4A39CB",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "hidden": false
+      }
+    ],
+    "apps": [
+      {
+        "id": "Alacritty",
+        "label": "alacritty"
+      },
+      {
+        "icon": "iVBOR_8",
+        "id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "label": "Calculator"
+      },
+      {
+        "id": "{6D809377-6AF0-444B-8957-A3773F02200E}\\Mozilla Firefox\\firefox.exe",
+        "label": "firefox"
+      },
+      {
+        "id": "VideoLAN.VLC",
+        "label": "VLC media player"
+      },
+      {
+        "id": "Zed",
+        "label": "Zed"
+      }
+    ]
+  },
+  {
+    "name": "fresence itself is left out",
+    "install_dir": "C:\\Users\\me\\AppData\\Local\\Programs\\Fresence\\desktop",
+    "installed": [
+      {
+        "exe": "c:\\users\\me\\appdata\\local\\programs\\fresence\\desktop\\Fresence.exe",
+        "id": "Fresence.Desktop",
+        "label": "Fresence"
+      },
+      {
+        "exe": "C:\\Users\\me\\AppData\\Local\\Programs\\Fresence\\desktopTools\\tools.exe",
+        "id": "FresenceTools",
+        "label": "Fresence Tools"
+      },
+      {
+        "exe": "C:\\Users\\me\\AppData\\Local\\Programs\\Fresence\\unins000.exe",
+        "id": "Uninstall",
+        "label": "Uninstall Fresence"
+      },
+      {
+        "exe": "C:\\Users\\me\\AppData\\Local\\Programs\\Fresence\\desktop",
+        "id": "Exact",
+        "label": "Exact dir"
+      },
+      {
+        "exe": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        "id": "{6D809377-6AF0-444B-8957-A3773F02200E}\\Mozilla Firefox\\firefox.exe",
+        "label": "Firefox"
+      }
+    ],
+    "windows": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "exe": "C:\\Program Files\\WindowsApps\\Calculator\\CalculatorApp.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "microsoft.windowscalculator_8wekyb3d8bbwe!app",
+        "exe": "",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "c:\\program files\\mozilla firefox\\FIREFOX.EXE",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify",
+        "exe": "",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "C:\\Other\\firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "exe": "",
+        "hidden": false
+      }
+    ],
+    "media": [
+      {
+        "app_id": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "hidden": false
+      },
+      {
+        "app_id": "Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "spotify",
+        "hidden": false
+      },
+      {
+        "app_id": "C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "FIREFOX",
+        "hidden": false
+      },
+      {
+        "app_id": "C:/Program Files/Mozilla Firefox/firefox.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "vlc.exe",
+        "hidden": false
+      },
+      {
+        "app_id": "308046B0AF4A39CB",
+        "hidden": false
+      },
+      {
+        "app_id": "",
+        "hidden": false
+      }
+    ],
+    "apps": [
+      {
+        "id": "Exact",
+        "label": "Exact dir"
+      },
+      {
+        "id": "{6D809377-6AF0-444B-8957-A3773F02200E}\\Mozilla Firefox\\firefox.exe",
+        "label": "Firefox"
+      },
+      {
+        "id": "FresenceTools",
+        "label": "Fresence Tools"
+      },
+      {
+        "id": "Uninstall",
+        "label": "Uninstall Fresence"
+      }
+    ]
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:uniffi-generated-kotlin",
+  "artifactVersion": "0.33.0",
+  "name": "uniffi generated Kotlin",
+  "description": "Kotlin bindings of the Rust library, generated at build time by uniffi_bindgen 0.33.0, whose templates the generated code carries. Source at this version: https://static.crates.io/crates/uniffi_bindgen/uniffi_bindgen-0.33.0.crate",
+  "website": "https://github.com/mozilla/uniffi-rs",
+  "developers": [
+    {
+      "name": "Mozilla"
+    }
+  ],
+  "scm": {
+    "url": "https://static.crates.io/crates/uniffi_bindgen/uniffi_bindgen-0.33.0.crate"
+  },
+  "licenses": [
+    "MPL-2.0"
+  ]
+}

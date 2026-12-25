@@ -1,0 +1,39 @@
+# The phone opens the desktop L's invite as the fresence: link of the join page: with the app running, with the app
+# stopped and an account, and on a new install.
+include invite L
+scheme $link applink
+fresh P
+see P "Paste invite" 60
+include rename-phone Robert
+open P $applink
+see P "invited you"
+shot P running-offer
+click P "Join"
+see P "Alice"
+gone P "invited you"
+shot P running-joined
+key L Escape
+see L "Robert"
+gone L "Copy link"
+shot L running-joined
+fresh P
+see P "Paste invite" 60
+include rename-phone Carol
+stop P
+open P $applink
+see P "invited you" 60
+shot P stopped-offer
+click P "Join"
+see P "Alice"
+gone P "invited you"
+shot P stopped-joined
+see L "Carol"
+shot L stopped-joined
+fresh P $applink
+see P "invited you" 60
+shot P new-offer
+click P "Join"
+see P "Alice"
+gone P "invited you"
+shot P new-joined
+server RoomService/RequestJoin

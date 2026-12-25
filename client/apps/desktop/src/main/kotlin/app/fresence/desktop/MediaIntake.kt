@@ -1,0 +1,72 @@
+package app.fresence.desktop
+
+import app.fresence.ui.feedback.LogReports
+import app.fresence.ui.platform.TakenMedia
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.flyout_drop_not_photo
+import app.fresence.ui.resources.flyout_paste_empty
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import org.jetbrains.compose.resources.StringResource
+import java.awt.datatransfer.Transferable
+import java.net.URI
+
+internal enum class IntakeWay(val event: String, val missing: StringResource, val followsLinks: Boolean) {
+    PASTE("paste", Res.string.flyout_paste_empty, followsLinks = false),
+    DROP("drop", Res.string.flyout_drop_not_photo, followsLinks = true),
+}
+
+internal sealed interface Intake {
+    data class Found(val media: TakenMedia) : Intake
+    data class Linked(val links: List<URI>, val types: List<String>) : Intake
+    data object Missing : Intake
+}
+
+internal class MediaIntake(private val reports: LogReports, private val place: String, private val http: OkHttpClient) {
+    fun read(way: IntakeWay, read: () -> Transferable?): Intake {
+        var contents: Transferable? = null
+        return try {
+            contents = read()
+            val media = contents?.let(::mediaOf)
+            val links = if (media == null && way.followsLinks && contents != null) imageLinks(contents) else emptyList()
+            when {
+                media != null -> Intake.Found(media)
+                links.isNotEmpty() -> Intake.Linked(links, mimeTypes(contents!!))
+                else -> {
+                    contents?.let { unrecognized(way, it) }
+                    Intake.Missing
+                }
+            }
+        } catch (e: Exception) {
+            log(way, "failed", "types" to contents?.let(::mimeTypes)?.joinToString(","), cause = e)
+            Intake.Missing
+        }
+    }
+
+    suspend fun download(way: IntakeWay, linked: Intake.Linked): TakenMedia? = try {
+        withContext(Dispatchers.IO) { downloadPhoto(linked.links, http) }?.absolutePath?.let(TakenMedia::Photo)
+            .also { if (it == null) log(way, "unknown_format", "types" to linked.types.joinToString(",")) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log(way, "failed", "types" to linked.types.joinToString(","), cause = e)
+        null
+    }
+
+    // Text on the clipboard is a plain mistake; anything else may be a format worth learning.
+    private fun unrecognized(way: IntakeWay, contents: Transferable) {
+        val files = copiedFiles(contents)
+        if (files.isNotEmpty()) return log(way, "not_media", "extensions" to files.joinToString(",") { it.extension })
+        val types = mimeTypes(contents)
+        if (way == IntakeWay.PASTE && types.none { it.startsWith("image/") || it.startsWith("video/") }) return
+        log(way, "unknown_format", "types" to types.joinToString(","))
+    }
+
+    private fun log(way: IntakeWay, what: String, vararg fields: Pair<String, Any?>, cause: Throwable? = null) {
+        val event = "${place}_${way.event}_$what"
+        ProcessLog.info(event, *fields, cause = cause)
+        reports.report(event, fields, cause)
+    }
+}

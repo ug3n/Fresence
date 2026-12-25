@@ -1,0 +1,365 @@
+syntax = "proto3";
+
+package fresence.content.v1;
+
+import "fresence/content/v1/scene.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// The plaintext of one state section of a device.
+message SectionContent {
+  repeated Element elements = 1;
+}
+
+// A viewer treats an element past observed_at + valid_for as absent. The registry in elements.textproto lists
+// the built-in ids with their body and initial valid_for.
+message Element {
+  string id = 1; // battery, cpu, memory, disk, uptime, steps, sleep, app, media, game, weather, chess, time_zone, dnd, air, flight, photo:<id>, clip:<id>, refreshed:<owner account hex>:<element id>, cmd_<id>, tile_<id>
+  google.protobuf.Timestamp observed_at = 2; // server time learned on Subscribe
+  google.protobuf.Duration valid_for = 3;
+  oneof body {
+    Battery battery = 10;
+    Load load = 11;
+    Storage storage = 12;
+    Uptime uptime = 13;
+    Steps steps = 14;
+    Sleep sleep = 15;
+    App app = 16;
+    Media media = 17;
+    Game game = 18;
+    Weather weather = 19;
+    Chess chess = 20;
+    TimeZone time_zone = 21;
+    Dnd dnd = 22;
+    Photo photo = 23;
+    Clip clip = 24;
+    Value value = 25; // only for sources set on the device itself
+    AirQuality air = 27;
+    Flight flight = 28;
+    Refreshed refreshed = 29; // a member's refresh of the owner's air or flight element
+    SceneSizes scene = 30; // never sent in a section: a viewer fills it from the device's SceneDrawing objects
+  }
+  reserved 26;
+  reserved "day";
+}
+
+message Battery {
+  float level = 1; // 0-1
+  bool charging = 2;
+}
+
+message Load {
+  float fraction = 1; // 0-1
+  repeated float per_core = 2;
+}
+
+message Storage {
+  uint64 used_bytes = 1;
+  uint64 total_bytes = 2;
+}
+
+message Uptime {
+  google.protobuf.Timestamp since = 1;
+}
+
+message Steps {
+  uint32 count = 1;
+  uint32 goal = 2;
+  repeated uint32 per_hour = 3; // today, index = local hour
+}
+
+message Sleep {
+  google.protobuf.Duration duration = 1; // last night
+  repeated uint32 past_minutes = 2; // up to 9 nights before last night, oldest first, 0 = no record
+}
+
+message App {
+  string name = 1;
+}
+
+message TimeZone {
+  int32 utc_offset_s = 1;
+}
+
+message Dnd {
+  google.protobuf.Timestamp until = 1;
+}
+
+enum MediaKind {
+  MEDIA_KIND_UNSPECIFIED = 0;
+  MEDIA_KIND_MUSIC = 1;
+  MEDIA_KIND_VIDEO = 2;
+}
+
+message Media {
+  MediaKind kind = 1;
+  bool playing = 2;
+  string title = 3;
+  string artist = 4;
+  string album = 5;
+  string art_url = 6; // https
+  string url = 7;
+  string player = 8;
+  google.protobuf.Duration length = 9;
+  google.protobuf.Duration position = 10; // at position_at
+  google.protobuf.Timestamp position_at = 11;
+  repeated RecentTrack recent = 12; // up to 3, newest first
+}
+
+message RecentTrack {
+  string title = 1;
+  string artist = 2;
+  string art_url = 3; // https
+  google.protobuf.Timestamp ended_at = 4;
+}
+
+// IQAir for the cell the owner's device was in. The cell is tenths of a degree, so no finer location can be held.
+message AirQuality {
+  int32 us_aqi = 1; // 0-500
+  string main_pollutant = 2; // IQAir code: p2, p1, o3, n2, s2, co
+  sint32 lat_e1 = 3; // tenths of a degree, -900 to 900
+  sint32 lon_e1 = 4; // tenths of a degree, -1800 to 1800
+  string city = 5; // as IQAir named it for the cell
+}
+
+// ADS-B state of the aircraft flying the callsign of a FlightTile.
+message Flight {
+  string callsign = 1;
+  float lat_deg = 2;
+  float lon_deg = 3;
+  float altitude_m = 4; // barometric
+  float ground_speed_kmh = 5;
+  float track_deg = 6; // 0-360
+  bool on_ground = 7;
+}
+
+// A member's fetch for another account's element, id refreshed:<owner account hex>:<element id>. A viewer compares it
+// with the owner's own element by fetch time; it is valid for the source's valid_for.
+message Refreshed {
+  bytes owner_account = 1;
+  string element = 2; // the owner's element id
+  google.protobuf.Timestamp fetched_at = 3;
+  oneof value {
+    AirQuality air = 4;
+    Flight flight = 5;
+  }
+}
+
+enum GameSource {
+  GAME_SOURCE_UNSPECIFIED = 0;
+  GAME_SOURCE_STEAM = 1;
+  GAME_SOURCE_ANDROID = 2;
+}
+
+message Game {
+  string name = 1;
+  GameSource source = 2;
+  string id = 3;
+  google.protobuf.Timestamp started_at = 4;
+  GameArt art = 5;
+  repeated GameSession today = 6; // up to 12
+}
+
+message GameSession {
+  string name = 1;
+  google.protobuf.Timestamp started_at = 2;
+  google.protobuf.Timestamp ended_at = 3;
+}
+
+message GameArt {
+  string header = 1; // https
+  string cover = 2;
+  string hero = 3;
+  string logo = 4;
+}
+
+enum WeatherCondition {
+  WEATHER_CONDITION_UNSPECIFIED = 0;
+  WEATHER_CONDITION_CLEAR = 1;
+  WEATHER_CONDITION_MOSTLY_CLEAR = 2;
+  WEATHER_CONDITION_PARTLY = 3;
+  WEATHER_CONDITION_CLOUDS = 4;
+  WEATHER_CONDITION_FOG = 5;
+  WEATHER_CONDITION_DRIZZLE = 6;
+  WEATHER_CONDITION_RAIN = 7;
+  WEATHER_CONDITION_SHOWERS = 8;
+  WEATHER_CONDITION_SNOW = 9;
+  WEATHER_CONDITION_SNOW_GRAINS = 10;
+  WEATHER_CONDITION_SNOW_SHOWERS = 11;
+  WEATHER_CONDITION_THUNDER = 12;
+  WEATHER_CONDITION_HAIL = 13;
+  WEATHER_CONDITION_SLEET = 14;
+  WEATHER_CONDITION_FREEZING_RAIN = 15;
+}
+
+// An hourly forecast; a viewer shows the hour matching its clock.
+message Weather {
+  string place = 1;
+  repeated WeatherHour hours = 2; // up to 48
+  repeated WeatherDay days = 3; // one per local day the hours cover
+}
+
+message WeatherHour {
+  google.protobuf.Timestamp at = 1;
+  float temp_c = 2;
+  WeatherCondition condition = 3;
+  float precip_mm = 4; // the hour starting at `at`
+  uint32 wind_kmh = 5;
+  uint32 wind_dir_deg = 6; // 0-360
+  float snow_cm = 7; // the hour starting at `at`, zero when not snowing
+  uint32 visibility_hm = 8; // 100 m units, zero (absent) from 10 km up
+  uint32 gust_kmh = 9; // the hour starting at `at`
+  sint32 feels_c = 10;
+  uint32 cloud_pct = 11; // steps of 5
+  uint32 cloud_low_pct = 12; // steps of 5
+}
+
+message WeatherDay {
+  google.protobuf.Timestamp sunrise = 1;
+  google.protobuf.Timestamp sunset = 2;
+}
+
+enum ChessMode {
+  CHESS_MODE_UNSPECIFIED = 0;
+  CHESS_MODE_RAPID = 1;
+  CHESS_MODE_BLITZ = 2;
+  CHESS_MODE_BULLET = 3;
+  CHESS_MODE_DAILY = 4;
+}
+
+enum ChessColor {
+  CHESS_COLOR_UNSPECIFIED = 0;
+  CHESS_COLOR_WHITE = 1;
+  CHESS_COLOR_BLACK = 2;
+}
+
+enum ChessResult {
+  CHESS_RESULT_UNSPECIFIED = 0;
+  CHESS_RESULT_WIN = 1;
+  CHESS_RESULT_LOSS = 2;
+  CHESS_RESULT_DRAW = 3;
+}
+
+enum ChessEnding {
+  CHESS_ENDING_UNSPECIFIED = 0;
+  CHESS_ENDING_CHECKMATE = 1;
+  CHESS_ENDING_RESIGN = 2;
+  CHESS_ENDING_TIMEOUT = 3;
+  CHESS_ENDING_ABANDON = 4;
+  CHESS_ENDING_DRAW = 5;
+}
+
+message Chess {
+  string user = 1;
+  ChessMode mode = 2;
+  int32 rating = 3;
+  int32 best = 4;
+  repeated int32 history = 5; // ratings, up to 40
+  ChessGame last = 6;
+}
+
+message ChessGame {
+  string fen = 1;
+  ChessColor color = 2;
+  ChessResult result = 3;
+  ChessEnding ending = 4;
+  string opponent = 5;
+  int32 opponent_rating = 6;
+  uint32 moves = 7;
+  int32 delta = 8;
+  google.protobuf.Timestamp ended_at = 9;
+  string url = 10; // https
+}
+
+enum PhotoMime {
+  PHOTO_MIME_UNSPECIFIED = 0;
+  PHOTO_MIME_JPEG = 1;
+  PHOTO_MIME_WEBP = 2;
+  PHOTO_MIME_AVIF = 3;
+}
+
+// One post, element id photo:<media_id>; valid until expires_at.
+message Photo {
+  bytes media_id = 1;
+  bytes key = 2; // 32 bytes, AES-256-GCM
+  PhotoMime mime = 3;
+  uint32 width = 4;
+  uint32 height = 5;
+  google.protobuf.Timestamp expires_at = 6;
+  google.protobuf.Timestamp notify_at = 7;
+  google.protobuf.Timestamp posted_at = 8; // orders the series
+}
+
+// One post, element id clip:<media_id>; valid until expires_at.
+message Clip {
+  bytes media_id = 1;
+  bytes key = 2; // 32 bytes, AES-256-GCM
+  google.protobuf.Timestamp expires_at = 3;
+  bytes thumbhash = 4;
+  google.protobuf.Timestamp notify_at = 5;
+  google.protobuf.Timestamp posted_at = 6; // orders the series
+}
+
+// Output of a source set on the device. The kind follows what the source prints.
+message Value {
+  oneof body {
+    TextValue text = 1;
+    Fraction fraction = 2;
+    Bytes bytes = 3;
+    TimePoint time = 4;
+  }
+  ValueView view = 5; // unspecified: chosen from the other fields
+  ValueColor color = 6;
+  ValueMood mood = 7;
+  uint32 count = 8;
+  uint32 max = 9; // 0: no count
+}
+
+enum ValueView {
+  VALUE_VIEW_UNSPECIFIED = 0;
+  VALUE_VIEW_DAYS = 1; // parts of the fraction are one per day, its text is today
+  VALUE_VIEW_SLOTS = 2;
+  VALUE_VIEW_AGENT = 3;
+  VALUE_VIEW_LEVEL = 4;
+  VALUE_VIEW_BARS = 5;
+  VALUE_VIEW_PLAIN = 6;
+}
+
+// A role of the viewer's theme.
+enum ValueColor {
+  VALUE_COLOR_UNSPECIFIED = 0;
+  VALUE_COLOR_PRIMARY = 1;
+  VALUE_COLOR_SECONDARY = 2;
+  VALUE_COLOR_TERTIARY = 3;
+}
+
+enum ValueMood {
+  VALUE_MOOD_UNSPECIFIED = 0;
+  VALUE_MOOD_WORKING = 1;
+  VALUE_MOOD_WAITING = 2;
+  VALUE_MOOD_DONE = 3;
+}
+
+message TextValue {
+  string text = 1;
+  string subtext = 2;
+  bool estimate = 3;
+}
+
+message Fraction {
+  TextValue label = 1;
+  float fill = 2; // 0-1
+  repeated float parts = 3; // 0-1 each, up to 256
+}
+
+message Bytes {
+  Fraction fraction = 1;
+  uint64 used_bytes = 2;
+  uint64 total_bytes = 3;
+}
+
+// A moment, or a span running since one.
+message TimePoint {
+  google.protobuf.Timestamp time = 1;
+  google.protobuf.Timestamp since = 2;
+}

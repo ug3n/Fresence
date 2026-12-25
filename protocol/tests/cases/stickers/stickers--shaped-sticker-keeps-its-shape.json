@@ -1,0 +1,86 @@
+{
+  "name": "stickers: A shaped sticker keeps its shape and its paper",
+  "members": {
+    "anna": 1,
+    "lesha": 3
+  },
+  "entries": [
+    {
+      "author": "anna",
+      "slot": "01010101010101010101010101010101",
+      "seq": 1,
+      "first_seq": 1,
+      "received_at": "2026-12-20T12:01:00Z",
+      "first_received_at": "2026-12-20T12:01:00Z",
+      "content": {
+        "note": {
+          "target": "bGVzaGE=",
+          "sticker": {
+            "id": "AQEBAQEBAQEBAQEBAQEBAQ==",
+            "madeAt": "2026-12-20T12:01:00Z",
+            "paper": "PAPER_BLUE",
+            "shape": "STICKER_SHAPE_SNOWFLAKE",
+            "items": [
+              {
+                "ink": "INK_BLACK",
+                "text": {
+                  "text": "hi",
+                  "x": 500,
+                  "y": 500,
+                  "size": 120
+                }
+              }
+            ]
+          },
+          "target_since_epoch": 3
+        }
+      }
+    },
+    {
+      "author": "anna",
+      "slot": "02020202020202020202020202020202",
+      "seq": 2,
+      "first_seq": 2,
+      "received_at": "2026-12-20T12:02:00Z",
+      "first_received_at": "2026-12-20T12:02:00Z",
+      "content": {
+        "note": {
+          "target": "bGVzaGE=",
+          "sticker": {
+            "id": "AgICAgICAgICAgICAgICAg==",
+            "madeAt": "2026-12-20T12:02:00Z",
+            "paper": "PAPER_PINK",
+            "shape": "STICKER_SHAPE_BAUBLE",
+            "items": [
+              {
+                "ink": "INK_RED",
+                "text": {
+                  "text": "hi",
+                  "x": 500,
+                  "y": 500,
+                  "size": 120
+                }
+              }
+            ]
+          },
+          "target_since_epoch": 3
+        }
+      }
+    }
+  ],
+  "expect": {
+    "stacks": {
+      "lesha": {
+        "shown": [
+          "01010101010101010101010101010101",
+          "02020202020202020202020202020202"
+        ],
+        "waiting": [],
+        "shapes": [
+          "STICKER_SHAPE_SNOWFLAKE",
+          "STICKER_SHAPE_BAUBLE"
+        ]
+      }
+    }
+  }
+}

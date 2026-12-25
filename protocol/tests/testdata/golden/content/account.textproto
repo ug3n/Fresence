@@ -1,0 +1,6 @@
+# proto-message: fresence.content.v1.AccountContent
+main_card { name: "Ann" }
+room_cards { key: "0a0b" value { name: "Work" } }
+packs_hidden: "pack-1"
+slot_secret: "\377\376\375\374\373\372\371\370\367\366\365\364\363\362\361\360\357\356\355\354\353\352\351\350\347\346\345\344\343\342\341\340"
+write_id: "\001\002\003\004\005\006\007\010"

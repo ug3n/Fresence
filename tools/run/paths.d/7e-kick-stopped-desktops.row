@@ -1,0 +1,18 @@
+# 7c on two desktops: B's app is closed while A removes it. The next start says which room it was, once.
+include pair-desktops
+stop B
+include remove A
+gone A "Robert"
+shot A kicked
+sleep 5
+start B
+stays B notice "You were removed from" 3 60
+gone B "You were removed from" 20
+shot B after-notice
+stop B
+start B
+see B "Robert" 60
+gone B "You were removed from" 1
+sleep 2
+gone B "You were removed from" 1
+shot B second-start

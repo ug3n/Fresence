@@ -1,0 +1,28 @@
+/unsynced/
+build/
+!tools/build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+__pycache__/
+.cache/
+.env
+*.jks
+*.keystore
+/.claude
+/dev
+CLAUDE.md
+AGENTS.md
+Taskfile.yml
+CLAUDE.local.md
+
+# rapid failure replays
+testdata/rapid/
+
+# Local design references
+/design/
+.codex
+.pytest_cache
+.ruff_cache

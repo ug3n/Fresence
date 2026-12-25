@@ -1,0 +1,881 @@
+package app.fresence.client.rooms
+
+import app.fresence.client.crypto.MlsCrypto
+import app.fresence.client.crypto.MlsStateLost
+import app.fresence.client.crypto.RefusalNames
+import app.fresence.client.crypto.sha256
+import app.fresence.client.crypto.wireDuration
+import app.fresence.client.crypto.wireOf
+import app.fresence.client.identity.Addressed
+import app.fresence.client.identity.Claimed
+import app.fresence.client.identity.Identity
+import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.accountGroupId
+import app.fresence.client.identity.requireReady
+import app.fresence.client.identity.sendOrClear
+import app.fresence.client.identity.sendStaged
+import app.fresence.client.rpc.REASON_DEVICE_REMOVED
+import app.fresence.client.rpc.REASON_EPOCH_MOVED
+import app.fresence.client.rpc.Session
+import app.fresence.client.rpc.namedWait
+import app.fresence.client.rpc.tellingLost
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.RandomSource
+import app.fresence.client.runtime.Serial
+import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.store.MlsStore
+import app.fresence.client.store.RowWrite
+import app.fresence.mls.CommitIntent
+import app.fresence.mls.GroupExtension
+import app.fresence.mls.Leaf
+import app.fresence.mls.MlsException
+import app.fresence.mls.Processed
+import app.fresence.mls.ProposalKind
+import app.fresence.mls.ProposalView
+import app.fresence.mls.Refusal
+import app.fresence.mls.Verdict
+import app.fresence.mls.WelcomeView
+import app.fresence.mls.joinRequestMac
+import app.fresence.model.AccountId
+import app.fresence.model.AccountName
+import app.fresence.model.ClientError
+import app.fresence.model.DeviceId
+import app.fresence.model.INVITE_ID_SIZE
+import app.fresence.model.INVITE_SECRET_SIZE
+import app.fresence.model.InvitePreviewView
+import app.fresence.model.InviteSeq
+import app.fresence.model.MAX_INVITE_DAYS
+import app.fresence.model.MAX_INVITE_USES
+import app.fresence.model.RoomId
+import app.fresence.model.RoomName
+import app.fresence.model.parseInviteLink
+import app.fresence.model.toText
+import fresence.local.v1.CommitTag
+import fresence.local.v1.GroupRow
+import fresence.local.v1.InviteRow
+import fresence.local.v1.OpenJoin
+import fresence.rooms.v1.AckWelcomesRequest
+import fresence.rooms.v1.CreateGroupRequest
+import fresence.rooms.v1.DeviceRef
+import fresence.rooms.v1.GetLogRequest
+import fresence.rooms.v1.GetWelcomesRequest
+import fresence.rooms.v1.InviteLink
+import fresence.rooms.v1.JoinRequest
+import fresence.rooms.v1.ListJoinRequestsRequest
+import fresence.rooms.v1.PendingWelcome
+import fresence.rooms.v1.RegisterInviteRequest
+import fresence.rooms.v1.RequestJoinRequest
+import fresence.rooms.v1.RevokeInviteRequest
+import fresence.rooms.v1.RoomServiceClient
+import fresence.rooms.v1.SendMessageRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import java.security.MessageDigest
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+
+private const val GROUP = "group"
+internal const val INVITE = "invite"
+private const val JOIN = "join"
+internal const val ANSWER = "answer"
+private const val EDIT = "edit"
+private const val GROUP_ID_SIZE = 32
+private const val COMMIT_TRIES = 16
+private const val SEQ_UNSTATED = 0L
+private const val ALL_GROUPS = "all groups"
+
+internal object RoomReason {
+    const val BROKEN = "room_broken"
+    const val BUSY = "room_busy"
+    const val CREATE_REFUSED = "room_create_refused"
+    const val NOT_FOUND = "room_not_found"
+    const val NOT_ADMIN = "not_admin"
+    const val NAME_EMPTY = "name_empty"
+    const val KICK_SELF = "kick_self"
+    const val RECONNECT_TARGET = "reconnect_target"
+    const val OTHER_SERVER = "other_server"
+    const val INVITE_NOT_ALLOWED = "invite_not_allowed"
+    const val INVITE_OPTIONS = "invite_options"
+    const val INVITE_MISSING = "invite_missing"
+    const val INVITE_GONE = "invite_not_found"
+}
+
+// The server deletes a revoked invite and only the registering device holds its row: a retry after a lost reply lands here.
+private inline fun unlessGone(revoke: () -> Unit) = try {
+    revoke()
+} catch (e: ClientError.NotFound) {
+    if (e.reason != RoomReason.INVITE_GONE) throw e else Unit
+}
+
+@JvmInline
+value class JoinRequestId(val bytes: ByteString)
+
+private class Plan(
+    val add: List<Claimed> = emptyList(),
+    val remove: List<UInt> = emptyList(),
+    val policy: (RoomPolicy) -> RoomPolicy = { it },
+    val tag: CommitTag = CommitTag(kind = EDIT),
+)
+
+private fun joinedRow(open: OpenJoin?) = GroupRow(
+    leaving = open?.withdrawn == true,
+    withdrawn = open?.withdrawn == true,
+    inviter_account = open?.inviter_account ?: ByteString.EMPTY,
+    inviter_name = open?.inviter_name.orEmpty(),
+)
+
+private fun joinedRows(group: ByteString, open: OpenJoin?): List<RowWrite> =
+    listOf(RowWrite(GROUP, group, GroupRow.ADAPTER.encodeByteString(joinedRow(open))), RowWrite(JOIN, group, null))
+
+private fun policyIn(extensions: List<GroupExtension>, leaves: List<Leaf>): RoomPolicy? =
+    extensions.firstOrNull { it.kind == ROOM_POLICY_KIND }?.let { RoomPolicy.decode(it.data, leaves.map { leaf -> leaf.account.toByteString() }) }
+
+private fun MlsStore.markRefused(group: ByteString, open: OpenJoin) = putRow(JOIN, group, OpenJoin.ADAPTER.encodeByteString(open.copy(refused = true)))
+
+private fun MlsStore.markWithdrawn(group: ByteString, open: OpenJoin) = putRow(JOIN, group, OpenJoin.ADAPTER.encodeByteString(open.copy(withdrawn = true)))
+
+// Rooms are MLS groups. Everything MLS knows of a group (epoch, members, extensions, cursor, broken reason, pending proposals
+// and the tag of a pending commit) is read from MlsCrypto. The rows of MlsStore only mark the groups this device holds and
+// keep what MLS cannot: leaving, invites and open join requests. Every use case first brings the group to the head of its
+// log, builds its intent from that state, and a commit that lost the epoch race is built again.
+class Rooms(
+    private val env: CoreEnv,
+    private val rooms: RoomServiceClient,
+    private val session: Session,
+    private val identity: Identity,
+    private val store: MlsStore,
+    private val random: RandomSource,
+    private val origin: String,
+    private val inviterName: () -> String,
+    private val sink: LogSink = LogSink.None,
+) {
+    private val serial = Serial()
+    private val removals = Removals(store)
+    private val mutableState = MutableStateFlow(RoomsState())
+    private var publishing: Job? = null
+
+    val state: StateFlow<RoomsState> = mutableState.asStateFlow()
+
+    private val mutableSynced = MutableStateFlow(false)
+
+    val synced: StateFlow<Boolean> = mutableSynced.asStateFlow()
+
+    private val mutableLoaded = MutableStateFlow(false)
+
+    internal val loaded: StateFlow<Boolean> = mutableLoaded.asStateFlow()
+
+    private val mutableStale = MutableStateFlow(emptyMap<ByteString, Duration?>())
+
+    // The held groups whose last catch-up failed for a reason of their own, each with the wait that failure named.
+    internal val stale: StateFlow<Map<ByteString, Duration?>> = mutableStale.asStateFlow()
+
+    private val crypto: MlsCrypto get() = identity.crypto
+
+    private val logs = RoomLogs(env, rooms, session, identity, ::markDiverged)
+
+    val transport = RoomCommits(rooms, session, store)
+
+    fun start() {
+        publishing = env.scope.launch(env.dispatchers.default) {
+            RoomsPublishing(env, identity).run(
+                publish = { section(ALL_GROUPS) {} },
+                reopened = { groupRows().keys.forEach { sink.reopened(it.toByteArray()) } },
+            )
+        }
+    }
+
+    fun close() {
+        publishing?.cancel()
+    }
+
+    suspend fun create(name: String): RoomId {
+        if (name.isBlank()) throw ClientError.Failed(RoomReason.NAME_EMPTY)
+        val group = random.bytes(GROUP_ID_SIZE)
+        val id = group.toByteString()
+        return section(id.hex()) {
+            val me = identity.state.value.requireReady().account
+            val policy = RoomPolicy(name, listOf(PolicyMember(me.bytes, Role.ADMIN, 0)), InvitePolicy.MEMBERS, emptyList())
+            val extensions = roomGroupExtensions(policy)
+            val own = Leaf(0u, me.bytes.toByteArray(), identity.state.value.requireReady().device.bytes.toByteArray())
+            if (RoomRules.created(extensions, listOf(own), 0) != Verdict.Accept) throw ClientError.Failed(RoomReason.CREATE_REFUSED)
+            session.call { rooms.CreateGroup().execute(CreateGroupRequest(group_id = id)) }
+            crypto.createGroup(group, extensions, listOf(heldRow(group)))
+            RoomId(id)
+        }
+    }
+
+    suspend fun invite(room: RoomId, maxUses: Int, ttl: Duration): String = section(room.bytes.hex()) {
+        if (maxUses !in 1..MAX_INVITE_USES || ttl <= Duration.ZERO || ttl > MAX_INVITE_DAYS.days) throw ClientError.Failed(RoomReason.INVITE_OPTIONS)
+        val me = identity.state.value.requireReady().account
+        syncGroup(room.bytes)
+        requireLive(room.bytes)
+        val policy = policyOf(room.bytes.toByteArray()) ?: throw ClientError.Failed(RoomReason.BROKEN)
+        if (!mayAdd(policy, me)) throw ClientError.NotAllowed(RoomReason.INVITE_NOT_ALLOWED)
+        val inviteId = random.bytes(INVITE_ID_SIZE).toByteString()
+        val secret = random.bytes(INVITE_SECRET_SIZE).toByteString()
+        val expected = env.clock.now() + ttl
+        val seq = (invites().maxOfOrNull { it.seq } ?: 0L) + 1
+        val epoch = crypto.epoch(room.bytes.toByteArray()).toLong()
+        val invite = InviteRow(inviteId, room.bytes, secret, maxUses, wireOf(expected), 0, emptyList(), seq, false, me.bytes, epoch)
+        store.putRow(INVITE, inviteId, InviteRow.ADAPTER.encodeByteString(invite))
+        try {
+            val request = RegisterInviteRequest(group_id = room.bytes, invite_id = inviteId, lifetime = wireDuration(ttl))
+            val registered = session.call { rooms.RegisterInvite().execute(request) }
+            val expires = registered.expires_at ?: throw ClientError.Failed(RoomReason.INVITE_OPTIONS)
+            store.putRow(INVITE, inviteId, InviteRow.ADAPTER.encodeByteString(invite.copy(expires_at = expires)))
+        } catch (e: ClientError) {
+            store.removeRow(INVITE, inviteId)
+            throw e
+        }
+        InviteLink(origin, room.bytes, inviteId, secret, me.bytes, policy.name, inviterName()).toText()
+    }
+
+    suspend fun revokeInvite(room: RoomId, invite: InviteSeq) = section(room.bytes.hex()) {
+        val row = invites().firstOrNull { it.group_id == room.bytes && it.seq == invite.value } ?: throw ClientError.Failed(RoomReason.INVITE_MISSING)
+        unlessGone { retire(row) }
+        store.putRow(INVITE, row.invite_id, InviteRow.ADAPTER.encodeByteString(row.copy(revoked = true)))
+    }
+
+    suspend fun dismissRemoval(room: RoomId) = section(room.bytes.hex()) { removals.dismiss(room.bytes) }
+
+    suspend fun dismissRefusal(room: RoomId) = section(room.bytes.hex()) {
+        val open = openJoin(room.bytes)?.takeIf { it.refused } ?: return@section
+        store.putRow(JOIN, room.bytes, OpenJoin.ADAPTER.encodeByteString(open.copy(refusal_seen = true)))
+    }
+
+    fun preview(link: String): InvitePreviewView {
+        val parsed = parseInviteLink(link)
+        return InvitePreviewView(parsed.server, RoomName(parsed.room_name), AccountName(parsed.inviter_name))
+    }
+
+    fun newRequestId(): JoinRequestId = JoinRequestId(random.bytes(INVITE_ID_SIZE).toByteString())
+
+    // Sends the join request and keeps it open; the room shows as joining until the inviter's Welcome is accepted.
+    suspend fun join(link: String, requestId: JoinRequestId, sent: suspend (RoomId) -> Unit): RoomId {
+        val parsed = parseInviteLink(link)
+        if (parsed.server.trimEnd('/') != origin.trimEnd('/')) throw ClientError.InvalidCode(RoomReason.OTHER_SERVER)
+        return section(parsed.group_id.hex()) {
+            val me = identity.state.value.requireReady()
+            if (groupRow(parsed.group_id) != null && crypto.broken(parsed.group_id.toByteArray()) == null && stillHeld(parsed.group_id)) {
+                return@section RoomId(parsed.group_id).also { sent(it) }
+            }
+            val mac = joinRequestMac(
+                parsed.secret.toByteArray(),
+                parsed.group_id.toByteArray(),
+                parsed.invite_id.toByteArray(),
+                requestId.bytes.toByteArray(),
+                me.account.bytes.toByteArray(),
+                me.device.bytes.toByteArray(),
+            ).toByteString()
+            val open = OpenJoin(
+                parsed.group_id,
+                parsed.invite_id,
+                requestId.bytes,
+                parsed.inviter_account_id,
+                parsed.room_name,
+                parsed.inviter_name,
+                wireOf(env.clock.now()),
+            )
+            val earlier = store.row(JOIN, parsed.group_id)
+            store.putRow(JOIN, parsed.group_id, OpenJoin.ADAPTER.encodeByteString(open))
+            try {
+                session.call {
+                    rooms.RequestJoin().execute(RequestJoinRequest(parsed.group_id, parsed.invite_id, requestId.bytes, me.account.bytes, me.device.bytes, mac))
+                }
+            } catch (e: ClientError) {
+                store.writeRows(listOf(RowWrite(JOIN, parsed.group_id, earlier)))
+                throw e
+            }
+            if (groupRow(parsed.group_id) != null) forget(parsed.group_id)
+            RoomId(parsed.group_id).also { sent(it) }
+        }
+    }
+
+    // The request may have reached the server: the row stays, so that the Welcome is taken and the own leaf leaves.
+    suspend fun withdrawJoin(room: RoomId, requestId: JoinRequestId) = section(room.bytes.hex()) {
+        openJoin(room.bytes)?.takeIf { it.request_id == requestId.bytes }?.let { store.markWithdrawn(room.bytes, it) }
+    }
+
+    // Own siblings leave inline first, then the own leaf is proposed; every epoch proposes it again until a commit removes it.
+    // The last account in the group deletes its state.
+    suspend fun leave(room: RoomId) = section(room.bytes.hex()) { leaveLocked(room.bytes) }
+
+    suspend fun leaveAll() = section(ALL_GROUPS) {
+        val accountGroup = accountGroupId(identity.state.value.requireReady().account).toByteString()
+        for (id in groupRows().keys - accountGroup) {
+            try {
+                leaveLocked(id)
+            } catch (e: ClientError.Offline) {
+                throw e
+            } catch (e: ClientError) {
+                env.log.info("rooms_leave_failed", cause = e)
+            }
+        }
+    }
+
+    suspend fun kick(room: RoomId, account: AccountId) = admin(room) { _, members ->
+        if (account == identity.state.value.requireReady().account) throw ClientError.Failed(RoomReason.KICK_SELF)
+        val gone = members.filter { it.account.toByteString() == account.bytes }.map { it.index }
+        val epoch = crypto.epoch(room.bytes.toByteArray()).toLong() + 1
+        if (gone.isEmpty()) null else Plan(remove = gone, policy = { it.kicking(account.bytes, epoch) })
+    }
+
+    suspend fun removeOwnDevice(room: RoomId, device: DeviceId) = section(room.bytes.hex()) {
+        val me = identity.state.value.requireReady().account
+        commit(room.bytes) { _, members ->
+            val own = crypto.ownLeaf(room.bytes.toByteArray())
+            val leaves = members.filter { it.account.toByteString() == me.bytes && it.key.toByteString() == device.bytes && it.index != own }.map { it.index }
+            Plan(remove = leaves).takeIf { leaves.isNotEmpty() }
+        }
+        tend(room.bytes)
+    }
+
+    suspend fun setRole(room: RoomId, account: AccountId, role: Role) = admin(room) { policy, _ ->
+        if (policy.role(account.bytes) == null || policy.role(account.bytes) == role) {
+            null
+        } else {
+            Plan(policy = { p -> p.copy(members = p.members.map { if (it.account == account.bytes) it.copy(role = role) else it }) })
+        }
+    }
+
+    // Takes the device out of the account group and adds it back with a fresh Welcome. A failure after the removal leaves the
+    // device out until the next try or the next pass over the group; both add it.
+    suspend fun readdToAccountGroup(device: DeviceId) {
+        val group = accountGroupId(identity.state.value.requireReady().account)
+        val id = group.toByteString()
+        section(id.hex()) {
+            if (!identity.upkeep.isOtherOwnDevice(device)) throw ClientError.Failed(RoomReason.RECONNECT_TARGET)
+            var removed = false
+            repeat(COMMIT_TRIES) {
+                syncGroup(id)
+                requireLive(id)
+                removed = removed || identity.upkeep.removeLeafOf(group, device)
+                if (removed) {
+                    tend(id)
+                    if (identity.upkeep.holdsLeafOf(group, device)) return@section
+                }
+            }
+            throw ClientError.Failed(RoomReason.BUSY)
+        }
+    }
+
+    suspend fun setName(room: RoomId, name: String) {
+        if (name.isBlank()) throw ClientError.Failed(RoomReason.NAME_EMPTY)
+        admin(room) { policy, _ -> if (policy.name == name) null else Plan(policy = { it.copy(name = name) }) }
+    }
+
+    // The row of a group this device creates, written in the same write as the group's MLS state.
+    internal fun heldRow(group: ByteArray): RowWrite = RowWrite(GROUP, group.toByteString(), GroupRow.ADAPTER.encodeByteString(renewedRow(env.clock.now())))
+
+    // Every commit of a group runs inside committing; transport.send and syncCommitted are reached only from there.
+    // No publish on exit: identity upkeep gets here before start(). readLog publishes the one field read from the account group.
+    internal suspend fun <T> committing(group: ByteArray, block: suspend () -> T): T = serial.run(group.toByteString().hex()) { block() }
+
+    internal suspend fun syncCommitted(group: ByteArray) {
+        readLog(group.toByteString())
+    }
+
+    // The full pass, on a stream open: the logs of the held groups first, then the Welcomes, so a Welcome that re-adds this
+    // device finds the old state gone. A group that throws is logged and the others go on.
+    internal suspend fun refresh(): ClientError? {
+        val unanswered = section(ALL_GROUPS) {
+            for (id in groupRows().keys) tendGroup(id)
+            acceptWelcomes()
+            answerJoinRequests()
+        }
+        mutableSynced.value = true
+        return unanswered
+    }
+
+    // The logs of the groups a writer touched, without the full pass.
+    internal suspend fun catchUp(groups: Collection<ByteString>) = section(ALL_GROUPS) {
+        for (id in groups) tendGroup(id)
+    }
+
+    // A log notice of one group. A held one is tended even with the cursor already at seq: whoever read the log that far may
+    // have left a proposal uncommitted. A group not held after that, broken or just removed, may have a Welcome waiting.
+    internal suspend fun onGroupLog(group: ByteArray, seq: Long) = section(group.toByteString().hex()) {
+        val id = group.toByteString()
+        if (groupRow(id) != null) tendGroup(id, fetch = id in stale.value || seq == SEQ_UNSTATED || seq > (crypto.cursor(group) ?: 0L))
+        if (groupRow(id) == null || !held(id)) acceptWelcomes()
+    }
+
+    internal suspend fun retend(id: ByteString) = section(id.hex()) {
+        val failure = tendGroup(id)
+        if (failure == null && !held(id)) acceptWelcomes()
+        if (failure != null) throw failure
+    }
+
+    internal suspend fun onJoinRequest(): ClientError? = section(ALL_GROUPS) { answerJoinRequests() }
+
+    private suspend fun tendGroup(id: ByteString, fetch: Boolean = true): Exception? = contained(id) {
+        if (fetch) syncGroup(id)
+        tend(id)
+    }
+
+    // A lost connection and a lost MLS state are not the group's own failures, so they reach the caller.
+    private suspend fun contained(id: ByteString, block: suspend () -> Unit): Exception? = tellingLost({ e, lost ->
+        groupFailed(id, e, lost)
+        e
+    }) {
+        block()
+        mutableStale.update { it - id }
+        null
+    }
+
+    private fun groupFailed(id: ByteString, e: Exception, lost: Boolean) {
+        if (lost || e is CancellationException || e is MlsStateLost) throw e
+        env.log.warn("rooms_group_failed", "group" to id.hex(), cause = e)
+        mutableStale.update { it + (id to e.namedWait()) }
+    }
+
+    private suspend fun admin(room: RoomId, build: suspend (RoomPolicy, List<Leaf>) -> Plan?) = section(room.bytes.hex()) {
+        val me = identity.state.value.requireReady().account
+        commit(room.bytes) { policy, members ->
+            if (policy.role(me.bytes) != Role.ADMIN) throw ClientError.NotAllowed(RoomReason.NOT_ADMIN)
+            build(policy, members)
+        }
+    }
+
+    private suspend fun leaveLocked(id: ByteString) {
+        val me = identity.state.value.requireReady().account
+        val open = openJoin(id)?.takeIf { !it.withdrawn }
+        if (open != null) store.markWithdrawn(id, open)
+        if (groupRow(id) == null) {
+            if (open == null) throw ClientError.NotFound(RoomReason.NOT_FOUND)
+            return
+        }
+        val group = id.toByteArray()
+        syncGroup(id)
+        if (groupRow(id) == null) return
+        if (crypto.broken(group) != null) return forget(id)
+        val members = crypto.members(group)
+        if (members.map { it.account.toByteString() }.distinct().size <= 1) return forget(id)
+        val own = crypto.ownLeaf(group)
+        val siblings = members.filter { it.account.toByteString() == me.bytes && it.index != own }.map { it.index }
+        if (siblings.isNotEmpty()) commit(id) { _, _ -> Plan(remove = siblings) }
+        updateGroup(id) { it.copy(leaving = true) }
+        if (held(id)) propose(id)
+    }
+
+    private suspend fun propose(id: ByteString) {
+        val group = id.toByteArray()
+        val out = crypto.proposeLeave(group)
+        try {
+            session.call { rooms.SendMessage().execute(SendMessageRequest(group_id = id, epoch = out.epoch, message = out.wire.toByteString())) }
+        } catch (e: ClientError.Failed) {
+            if (e.reason != REASON_EPOCH_MOVED) throw e
+        }
+    }
+
+    private suspend fun tend(id: ByteString) {
+        val row = groupRow(id) ?: return
+        val group = id.toByteArray()
+        if (!held(id)) return
+        val own = crypto.ownLeaf(group)
+        val proposed = proposedLeaves(group)
+        when {
+            row.leaving && crypto.members(group).all { it.index in proposed } -> {
+                forget(id)
+                return
+            }
+            row.leaving -> if (own !in proposed) propose(id)
+            proposed.isNotEmpty() -> commit(id) { _, _ -> Plan() }
+        }
+        removeGone(id)
+        if (!held(id) || row.leaving) return
+        if (accountGroupId(identity.state.value.requireReady().account).contentEquals(group)) {
+            identity.upkeep.addMissingOwnDevices(group)
+            if (leafDue(id)) identity.upkeep.renewLeaf(group)
+        } else {
+            val claimed = identity.upkeep.missingOwnDevices(group)
+            if (claimed.isNotEmpty() || leafDue(id)) identity.upkeep.aloneOnRefusal(claimed) { batch -> commit(id) { _, _ -> Plan(add = batch) } }
+        }
+    }
+
+    // Read after the other commits of the pass: any of them that merged has renewed the leaf already.
+    private suspend fun leafDue(id: ByteString): Boolean {
+        val row = groupRow(id) ?: return false
+        return held(id) && row.leafDue(env.clock.now(), crypto.epochSends(id.toByteArray()), env.sendsPerLeaf)
+    }
+
+    // The groups no notice or reconnect has tended since their leaf fell due.
+    internal suspend fun renewDueLeaves() = section(ALL_GROUPS) {
+        for (id in groupRows().keys.filter { leafDue(it) }) tendGroup(id)
+    }
+
+    private suspend fun removeGone(id: ByteString) {
+        val group = id.toByteArray()
+        if (!held(id)) return
+        val ownIndex = crypto.ownLeaf(group)
+        val gone = crypto.members(group).filter { it.index != ownIndex && leftTheChain(it) }.map { it.index }
+        if (gone.isEmpty()) return
+        commit(id) { _, members ->
+            val leaves = members.filter { it.index in gone && leftTheChain(it) }.map { it.index }
+            Plan(remove = leaves).takeIf { leaves.isNotEmpty() }
+        }
+    }
+
+    private fun leftTheChain(leaf: Leaf): Boolean = identity.upkeep.leftTheChain(leaf)
+
+    // The leaves with a pending by-reference Remove in the current epoch; a leave proposal is the Remove of its own leaf.
+    private suspend fun proposedLeaves(group: ByteArray): List<UInt> = removeProposals(crypto.pendingProposals(group))
+
+    private fun removeProposals(proposals: List<ProposalView>): List<UInt> = proposals.mapNotNull { (it.kind as? ProposalKind.Remove)?.leaf }
+
+    // The intent is derived from the group at the head of its log; a commit the DS refused as stale is built again.
+    private suspend fun commit(id: ByteString, build: suspend (RoomPolicy, List<Leaf>) -> Plan?) {
+        val group = id.toByteArray()
+        repeat(COMMIT_TRIES) {
+            syncGroup(id)
+            requireLive(id)
+            val view = crypto.view(group)
+            val held = view.extensions
+            val policy = policyIn(held, view.members) ?: throw ClientError.Failed(RoomReason.BROKEN)
+            val members = view.members
+            val plan = build(policy, members) ?: return
+            val own = view.ownLeaf
+            val byReference = removeProposals(view.proposals).filter { it != own && members.any { m -> m.index == it } }
+            val remove = (plan.remove + byReference).distinct()
+            val inline = plan.remove.filter { it !in byReference }
+            val added = plan.add.map { it.leaf }
+            val after = plan.policy(
+                derivedPolicy(
+                    policy,
+                    (members.filter { it.index !in remove } + added).map { it.account.toByteString() }.toSet(),
+                    added.map { it.account.toByteString() },
+                    view.epoch + 1,
+                ),
+            )
+            val extensions = held.filter { it.kind != ROOM_POLICY_KIND } + GroupExtension(ROOM_POLICY_KIND, after.encode())
+            val addressed = plan.add.map { Addressed(it.device, it.leaf.account, sha256(it.keyPackage)) }
+            val dropped = members.filter { it.index in remove }
+            crypto.commit(
+                group,
+                CommitIntent(
+                    plan.add.map {
+                        it.keyPackage
+                    },
+                    inline,
+                    extensions,
+                    true,
+                ),
+                CommitTag.ADAPTER.encode(plan.tag),
+                transport.stage(group, addressed, dropped.map { DeviceRef(it.account.toByteString(), it.key.toByteString()) }),
+            )
+            if (identity.upkeep.adding(group, plan.add) { transport.sendOrClear(crypto, group) }) {
+                readLog(id)
+                return
+            }
+        }
+        throw ClientError.Failed(RoomReason.BUSY)
+    }
+
+    private suspend fun syncGroup(id: ByteString) {
+        if (groupRow(id) == null) return
+        val group = id.toByteArray()
+        if (crypto.broken(group) != null) return dropQueue(id)
+        if (crypto.commitTag(group) != null) transport.sendStaged(crypto, group, env.log)
+        readLog(id)
+    }
+
+    // Whether every entry up to the head of the log was read; a run that stalls returns false and throws nothing.
+    private suspend fun readLog(id: ByteString): Boolean {
+        if (groupRow(id) == null) return false
+        val group = id.toByteArray()
+        if (crypto.broken(group) != null) return false
+        val cursor = crypto.cursor(group)
+        if (cursor == null) {
+            forget(id)
+            return false
+        }
+        val run = try {
+            val fetched = logs.fetch(id, cursor)
+            logs.of(group).run(group, fetched.entries, countingSink, fetched.expiredSeq)
+        } catch (e: ClientError.NotAllowed) {
+            if (e.reason != REASON_DEVICE_REMOVED) throw e
+            forgetRemoved(id)
+            return false
+        }
+        sink.applied(group, run.events)
+        if (run.ending is LogEnding.Removed) forget(id)
+        if (run.ending is LogEnding.Broken) dropQueue(id)
+        publish()
+        return run.ending is LogEnding.Done
+    }
+
+    private suspend fun forgetRemoved(id: ByteString) {
+        forget(id)
+        publish()
+    }
+
+    private suspend fun stillHeld(id: ByteString): Boolean {
+        readLog(id)
+        if (groupRow(id)?.withdrawn != false) return false
+        val cursor = crypto.cursor(id.toByteArray()) ?: return false
+        try {
+            session.call { rooms.GetLog().execute(GetLogRequest(group_id = id, after_seq = cursor)) }
+        } catch (e: ClientError.NotAllowed) {
+            if (e.reason != REASON_DEVICE_REMOVED) throw e
+            forgetRemoved(id)
+            return false
+        }
+        return true
+    }
+
+    // A group leaves the device here: queued writes and content first, then the MLS state and the rows in one write. A
+    // broken group keeps its row; dropQueue clears what was queued for it.
+    private suspend fun forget(id: ByteString) {
+        val group = id.toByteArray()
+        sink.gone(group)
+        logs.drop(id)
+        crypto.deleteGroup(group, rows = listOf(RowWrite(GROUP, id, null)) + transport.unstage(group))
+    }
+
+    // outbox.pb is a file of its own, so the queue cannot go in the write that breaks the group. Once only: what the person
+    // writes into a broken account group later is shown from the queue.
+    private suspend fun dropQueue(id: ByteString) {
+        if (groupRow(id)?.drop_queue != true) return
+        sink.gone(id.toByteArray())
+        updateGroup(id) { it.copy(drop_queue = false) }
+    }
+
+    private fun unstageRows(group: ByteArray, event: LogEvent): List<RowWrite> =
+        if (event.processed is Processed.Commit || event.processed is Processed.OwnCommitMerged) transport.unstage(group) else emptyList()
+
+    private fun groupStampRows(group: ByteArray, event: LogEvent): List<RowWrite> {
+        val id = group.toByteString()
+        val row = groupRow(id) ?: return emptyList()
+        val stamped = row.after(event, env.clock.now()).takeIf { it != row } ?: return emptyList()
+        return listOf(RowWrite(GROUP, id, GroupRow.ADAPTER.encodeByteString(stamped)))
+    }
+
+    private val countingSink = object : LogSink by sink {
+        override fun rows(group: ByteArray, event: LogEvent): List<RowWrite> {
+            val id = group.toByteString()
+            val roomRows = unstageRows(group, event) + groupStampRows(group, event) + removals.rows(id, groupRow(id), event)
+            return sink.rows(group, event) + inviteUseRows(event, invites()) + roomRows
+        }
+
+        override suspend fun broken(group: ByteArray): List<RowWrite> {
+            val id = group.toByteString()
+            val name = policyOf(group)?.name.orEmpty()
+            val row = groupRow(id)?.copy(name = name, drop_queue = true)
+            return transport.unstage(group) + listOfNotNull(row?.let { RowWrite(GROUP, id, GroupRow.ADAPTER.encodeByteString(it)) })
+        }
+    }
+
+    private suspend fun acceptWelcomes() {
+        val pending = session.call { rooms.GetWelcomes().execute(GetWelcomesRequest()) }
+        val outcomes = pending.welcomes.associate { it.id to accept(it) }
+        val joined = outcomes.filterValues { it == Outcome.HELD }.keys.toList()
+        val rejected = outcomes.filterValues { it == Outcome.REJECTED }.keys.toList()
+        if (joined.isNotEmpty() || rejected.isNotEmpty()) ack(joined, rejected)
+        for (refusal in pending.refusals) {
+            openJoin(refusal.group_id)?.takeIf { it.request_id == refusal.request_id }?.let { store.markRefused(refusal.group_id, it) }
+        }
+    }
+
+    private suspend fun ack(joined: List<Long>, rejected: List<Long>) {
+        session.call { rooms.AckWelcomes().execute(AckWelcomesRequest(joined_ids = joined, rejected_ids = rejected)) }
+    }
+
+    // ACKED: joined and reported before the first write, because the server refuses a write of a device it has not
+    // confirmed. HELD: the group was already held. RETRY stays unreported and pending on the server.
+    private enum class Outcome { ACKED, HELD, REJECTED, RETRY }
+
+    // A Welcome is accepted only for a group this device holds no state of, from the inviter of an open request or from an
+    // active device of its own account; anything else is refused and its KeyPackage key goes with the refused join.
+    private suspend fun accept(welcome: PendingWelcome): Outcome {
+        val me = identity.state.value.requireReady()
+        val open = openJoin(welcome.group_id)
+        if (held(welcome.group_id)) {
+            // The held state may end at a removal not read yet, and this Welcome is the way back in: only the whole log
+            // tells. It is read and not tended: the server refuses the commits of a device it has not confirmed.
+            val current = tellingLost({ e, lost ->
+                groupFailed(welcome.group_id, e, lost)
+                false
+            }) { readLog(welcome.group_id) }
+            if (held(welcome.group_id)) return if (current) Outcome.HELD else Outcome.RETRY
+        }
+        val own = Leaf(0u, me.account.bytes.toByteArray(), me.device.bytes.toByteArray())
+        var seen: WelcomeView? = null
+        for (fresh in listOf(false, true)) {
+            val leafFacts = logs.factsOf(fresh)
+            val rules = groupRules(
+                onCommit = { Verdict.Refuse(Refusal.GROUP_KIND_MISMATCH) },
+                onWelcome = { view ->
+                    seen = view
+                    logs.welcomeVerdict(view, own, open?.inviter_account, fresh, leafFacts)
+                },
+            )
+            try {
+                crypto.join(welcome.welcome.toByteArray(), 0L, rules, joinedRows(welcome.group_id, open) + removals.cleared(welcome.group_id))
+                ack(listOf(welcome.id), emptyList())
+                tendGroup(welcome.group_id)
+                return Outcome.ACKED
+            } catch (e: MlsException.GroupExists) {
+                putGroup(welcome.group_id, groupRow(welcome.group_id) ?: joinedRow(open))
+                return Outcome.HELD
+            } catch (e: MlsException.Retry) {
+                val signer = seen?.let { AccountId(it.signer.account.toByteString()) }
+                if (!fresh && !logs.refreshChains(leafFacts.missed() + setOfNotNull(signer))) return Outcome.RETRY
+            } catch (e: MlsException) {
+                open?.let { store.markRefused(welcome.group_id, it) }
+                env.log.warn("rooms_welcome_refused", cause = e)
+                return Outcome.REJECTED
+            }
+        }
+        return Outcome.RETRY
+    }
+
+    // A request the server fails does not hold the others back. Its failure is returned, not thrown: only here is it known
+    // to be an answer. One refused with a named wait is returned too, or nothing would answer it again.
+    private suspend fun answerJoinRequests(): ClientError? {
+        val requests = session.call { rooms.ListJoinRequests().execute(ListJoinRequestsRequest()).requests }
+        var unanswered: ClientError? = null
+        for (request in requests) {
+            try {
+                tellingLost({ e, lost ->
+                    if (lost || e !is ClientError.Offline) throw e
+                    env.log.info("rooms_join_answer_failed", cause = e)
+                    unanswered = e
+                }) { answer(request) }
+            } catch (e: ClientError.Offline) {
+                throw e
+            } catch (e: ClientError) {
+                env.log.info("rooms_join_answer_failed", cause = e)
+                if (e.namedWait() != null) unanswered = e
+            } catch (e: MlsException) {
+                env.log.info("rooms_join_answer_failed", cause = e)
+            }
+        }
+        return unanswered
+    }
+
+    private suspend fun answer(request: JoinRequest) {
+        val invite = invites().firstOrNull { it.invite_id == request.invite_id && it.group_id == request.group_id } ?: return
+        if (!invite.usable(env.clock.now())) return retire(invite)
+        val expected = joinRequestMac(
+            invite.secret.toByteArray(),
+            request.group_id.toByteArray(),
+            request.invite_id.toByteArray(),
+            request.request_id.toByteArray(),
+            request.joiner_account_id.toByteArray(),
+            request.joiner_device_key.toByteArray(),
+        )
+        if (!MessageDigest.isEqual(expected, request.mac.toByteArray())) {
+            env.log.warn("rooms_join_request_mac_refused", "group_id" to request.group_id.hex())
+            return
+        }
+        val me = identity.state.value.requireReady().account
+        if (!admit(request, me)) return session.refuseJoin(rooms, request, env.log)
+        invites().firstOrNull { it.invite_id == invite.invite_id && !it.usable(env.clock.now()) }?.let { retire(it) }
+    }
+
+    // False when the invite will never admit this request. The group may leave this device before the commit or while the
+    // commit reads the log: such an invite admits nobody.
+    private suspend fun admit(request: JoinRequest, me: AccountId): Boolean {
+        var claimed: List<Claimed>? = null
+        var refused = false
+        if (groupRow(request.group_id) != null) {
+            try {
+                commit(request.group_id) { policy, members ->
+                    val current = invites().firstOrNull { it.invite_id == request.invite_id } ?: return@commit null
+                    refused = neverAdmitted(request, current, policy, members, me)
+                    val replaced = replacedByAdmitting(request, current, policy, members, me, env.clock.now()) ?: return@commit null
+                    val joiner = listOf(DeviceId(request.joiner_device_key))
+                    val keyPackages = claimed
+                        ?: identity.upkeep.claim(request.group_id.toByteArray(), AccountId(request.joiner_account_id), joiner).also { claimed = it }
+                    val tag = CommitTag(kind = ANSWER, invite_id = request.invite_id, request_id = request.request_id)
+                    if (keyPackages.isEmpty()) null else Plan(add = keyPackages, remove = replaced.map { it.index }, tag = tag)
+                }
+            } catch (e: ClientError.NotFound) {
+                if (groupRow(request.group_id) != null) throw e
+            }
+        }
+        return !refused && groupRow(request.group_id) != null
+    }
+
+    // The server holds no use count: it refuses the next request only once the invite is gone there.
+    private suspend fun retire(invite: InviteRow) {
+        session.call { rooms.RevokeInvite().execute(RevokeInviteRequest(group_id = invite.group_id, invite_id = invite.invite_id)) }
+    }
+
+    private suspend fun requireLive(id: ByteString) {
+        if (groupRow(id) == null) throw ClientError.NotFound(RoomReason.NOT_FOUND)
+        if (crypto.broken(id.toByteArray()) != null) throw ClientError.Failed(RoomReason.BROKEN)
+    }
+
+    private suspend fun held(id: ByteString): Boolean = crypto.held(id.toByteArray())
+
+    private suspend fun policyOf(group: ByteArray): RoomPolicy? = try {
+        policyIn(crypto.extensions(group), crypto.members(group))
+    } catch (e: MlsException.UnknownGroup) {
+        null
+    }
+
+    private suspend fun policyOf(id: ByteString): RoomPolicy? = policyOf(id.toByteArray())
+
+    private fun groupRow(id: ByteString): GroupRow? = store.row(GROUP, id)?.let { GroupRow.ADAPTER.decode(it) }
+
+    private fun groupRows(): Map<ByteString, GroupRow> = store.rows(GROUP).mapValues { GroupRow.ADAPTER.decode(it.value) }
+
+    private fun markDiverged(id: ByteString, name: String) {
+        updateGroup(id) { it.copy(diverged = name) }
+    }
+
+    private fun putGroup(id: ByteString, row: GroupRow) = store.putRow(GROUP, id, GroupRow.ADAPTER.encodeByteString(row))
+
+    // A held row is changed only here: one read before a suspension is stale, the log run stamps it.
+    private fun updateGroup(id: ByteString, change: (GroupRow) -> GroupRow) {
+        val row = groupRow(id) ?: return
+        val changed = change(row)
+        if (changed != row) putGroup(id, changed)
+    }
+
+    private fun invites(): List<InviteRow> = store.rows(INVITE).values.map { InviteRow.ADAPTER.decode(it) }
+
+    private fun openJoin(group: ByteString): OpenJoin? = store.row(JOIN, group)?.let { OpenJoin.ADAPTER.decode(it) }
+
+    // What a section wrote is published on every way out of it, so a mutation of the listed rooms runs here and not in serial.
+    private suspend fun <T> section(label: String, block: suspend () -> T): T = serial.run(label) {
+        var done = false
+        try {
+            block().also { done = true }
+        } finally {
+            withContext(NonCancellable) { if (done) publish() else publishAfterFailure() }
+        }
+    }
+
+    private suspend fun publishAfterFailure() = catchNonCancel({ e -> env.log.warn("rooms_publish_failed", cause = e) }) { publish() }
+
+    private suspend fun publish() {
+        val byGroup = invites().groupBy { it.group_id }
+        val ready = identity.state.value as? IdentityState.Ready
+        val held = if (ready != null) {
+            groupRows().filter { (id, row) -> !row.withdrawn && !accountGroupId(ready.account).contentEquals(id.toByteArray()) }.map { (id, row) ->
+                val group = id.toByteArray()
+                val broken = crypto.broken(group)
+                RoomId(id) to row.toEntry(policyOf(group), broken?.let(RefusalNames::of), byGroup[id].orEmpty())
+            }
+        } else {
+            emptyList()
+        }
+        val open = store.rows(JOIN).filterKeys { groupRow(it)?.withdrawn != false }.mapValues { OpenJoin.ADAPTER.decode(it.value) }
+        val waiting = open.filterValues { !it.withdrawn }.map { (id, join) -> RoomId(id) to join.toEntry() }
+        val accountGroupAddSeq = ready?.let { groupRow(accountGroupId(it.account).toByteString())?.last_add_seq } ?: 0
+        val published = RoomsState((held + waiting).toMap(), accountGroupAddSeq, removals.shown(groupRows().keys))
+        mutableState.value = published
+        if (ready != null) mutableLoaded.value = true
+    }
+}

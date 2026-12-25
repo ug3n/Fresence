@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:signature",
+  "artifactVersion": "2.2.0",
+  "name": "signature",
+  "description": "Traits for cryptographic signature algorithms (e.g. ECDSA, Ed25519). Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/traits/tree/master/signature",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/traits/tree/master/signature"
+  }
+}

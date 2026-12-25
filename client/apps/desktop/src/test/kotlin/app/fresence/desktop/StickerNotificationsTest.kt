@@ -1,0 +1,108 @@
+package app.fresence.desktop
+
+import app.fresence.client.media.PostArrival
+import app.fresence.client.stickers.StickerArrival
+import app.fresence.model.AccountId
+import app.fresence.model.AppModel
+import app.fresence.model.MediaId
+import app.fresence.model.MediaItem
+import app.fresence.model.MediaRef
+import app.fresence.model.RoomId
+import app.fresence.ui.rooms.StickerNotice
+import fresence.content.v1.Sticker
+import fresence.local.v1.Config
+import fresence.media.v1.Kind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+private val home = RoomId("home".encodeUtf8())
+private val lesha = AccountId("lesha".encodeUtf8())
+private val anna = AccountId("anna".encodeUtf8())
+
+class StickerNotificationsTest {
+    private val shown = mutableListOf<StickerNotice>()
+    private val show: suspend (StickerNotice) -> Unit = { shown += it }
+    private val muted = Config(muted_rooms = listOf(home.bytes.hex()))
+
+    @Test
+    fun aStickerInAMutedRoomRaisesNoDesktopNotification() = runBlocking {
+        val model = MutableStateFlow(AppModel.initial(muted))
+
+        notifyStickers(flowOf(StickerArrival(home, anna, Sticker(id = "s1".encodeUtf8()))), model, show)
+
+        assertEquals(emptyList(), shown)
+    }
+
+    @Test
+    fun aPostInAnUnmutedRoomRaisesOneDesktopNotificationNamingTheFriend() = runBlocking {
+        val model = MutableStateFlow(AppModel.initial(Config()))
+
+        notifyPosts(flowOf(PostArrival(home, post("p1", Kind.KIND_PHOTO))), model, show)
+
+        assertEquals(listOf(StickerNotice(home, "New photo from Friend", "", "p1".encodeUtf8().hex())), shown)
+    }
+
+    @Test
+    fun aClipPostSaysClip() = runBlocking {
+        val model = MutableStateFlow(AppModel.initial(Config()))
+
+        notifyPosts(flowOf(PostArrival(home, post("p2", Kind.KIND_CLIP))), model, show)
+
+        assertEquals(listOf("New clip from Friend"), shown.map { it.title })
+    }
+
+    @Test
+    fun aPostInAMutedRoomRaisesNoDesktopNotification() = runBlocking {
+        val model = MutableStateFlow(AppModel.initial(muted))
+
+        notifyPosts(flowOf(PostArrival(home, post("p1", Kind.KIND_PHOTO))), model, show)
+
+        assertEquals(emptyList(), shown)
+    }
+
+    @Test
+    fun aStickerAndAPostBothReachTheOneSinkOfTheTray() = runBlocking {
+        val sources = NoticeSources(
+            MutableStateFlow(AppModel.initial(Config())),
+            flowOf(StickerArrival(home, anna, Sticker(id = "s1".encodeUtf8()))),
+            flowOf(PostArrival(home, post("p1", Kind.KIND_PHOTO))),
+        )
+        val delivered = Channel<StickerNotice>(Channel.UNLIMITED)
+        val scope = CoroutineScope(coroutineContext + Job())
+        val notifier = Notifier(flowOf(sources), scope)
+
+        notifier.showThrough { delivered.trySend(it) }
+        notifier.start()
+        val keys = withTimeout(20.seconds) { List(2) { delivered.receive().collapseKey } }
+        scope.cancel()
+
+        assertEquals(setOf(null, "p1".encodeUtf8().hex()), keys.toSet())
+    }
+
+    private fun post(id: String, kind: Kind): MediaItem {
+        val noon = Instant.fromEpochSeconds(12 * 3600)
+        return MediaItem(MediaRef(MediaId(id.encodeUtf8()), kind, ByteString.EMPTY), lesha, noon, noon + 1.days, noon)
+    }
+
+    @Test
+    fun aStickerInAnUnmutedRoomRaisesADesktopNotification() = runBlocking {
+        val model = MutableStateFlow(AppModel.initial(Config()))
+
+        notifyStickers(flowOf(StickerArrival(home, anna, Sticker(id = "s1".encodeUtf8()))), model, show)
+
+        assertEquals(listOf(home), shown.map { it.room })
+    }
+}

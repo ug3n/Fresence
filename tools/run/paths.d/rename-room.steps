@@ -1,0 +1,15 @@
+# From home on the desktop {x}: renames the only room to Crew on its page and returns home.
+tap {x} 1251 23
+sleep 1
+click {x} "Rooms"
+sleep 2
+tap {x} 791 108
+sleep 2
+tap {x} 1236 104
+sleep 2
+key {x} ctrl+a
+type {x} Crew
+key {x} Return
+see {x} "Crew"
+sleep 2
+tap {x} 884 36

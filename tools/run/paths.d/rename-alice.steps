@@ -1,0 +1,6 @@
+# From home. The name is random, so the tap lands on its text, not on the pencil after it.
+tap {x} 110 79
+sleep 1
+type {x} Alice
+key {x} Return
+see {x} "Alice"

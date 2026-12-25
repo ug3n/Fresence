@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+# Parallel sessions can share a working tree and its index, so a plain commit can carry
+# another session's staged change. A commit made from Claude Code names its paths in
+# COMMIT_PATHS (space separated, a trailing / covers a directory); anything else staged blocks it.
+# Another session's edit inside a named file passes, so the hook lists the hunks of every staged file.
+# Staged .kt and .kts files under client/ go through the ktlint CLI (tools/test/ktlint_check.py, the staged blobs, a second or two) and a violation blocks, for everyone.
+# Staged .kt files of the main source sets also go through the detekt CLI (tools/test/detekt_check.py, config and baselines of the index) and a violation blocks, for everyone.
+# Staged changes go through gitleaks with tools/hooks/gitleaks.toml (secrets everywhere, personal data in published paths); a finding or a scan that cannot run blocks, for everyone.
+# A staged client/apps/desktop/snapshots.manifest blocks unless the master loop commits it (FRESENCE_SNAPSHOT_LOOP=1), and then every image it names must be in the snapshot store.
+# A red HEAD tree (its newest whole-task tools/test/verify stamp in the main checkout's unsynced/check/stamps) is listed first, without blocking.
+# Added lines that touch a known platform quirk get a hint from `tools/test/quirks`, for everyone, without blocking.
+# Install once: ln -s ../../tools/hooks/pre-commit "$(git rev-parse --git-common-dir)/hooks/pre-commit"
+
+check_signing() {
+	[ "$(git config --bool commit.gpgsign)" = true ] || return 0
+	[ "$(git config gpg.format)" = ssh ] || return 0
+	local key public type blob rest
+	key=$(git config --path user.signingkey)
+	case "$key" in
+	key::*) public=${key#key::} ;;
+	*)
+		[ ! -f "$key.pub" ] || key="$key.pub"
+		public=$(cat "$key" 2>/dev/null)
+		;;
+	esac
+	read -r type blob rest <<<"$public"
+	if [[ "$type" == ssh-* || "$type" == ecdsa-* ]] && [ -n "$blob" ] &&
+		ssh-add -L 2>/dev/null | awk '{print $1 " " $2}' | grep -qxF "$type $blob"; then
+		return 0
+	fi
+	echo "pre-commit blocked: SSH signing key is not loaded in ssh-agent." >&2
+	echo "Ask the author to run: ! ssh-add ~/.ssh/id_rsa" >&2
+	echo "Continue other work instead of retrying the commit." >&2
+	return 1
+}
+check_signing || exit 1
+
+staged=$(git diff --cached --name-only --no-renames)
+[ -n "$staged" ] || exit 0
+
+check_leaks() {
+	local source top output status
+	source=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..
+	top=$(git rev-parse --show-toplevel)
+	output=$(go -C "$source" tool gitleaks git --staged --no-banner --no-color --redact -v --log-level warn --exit-code 7 -c tools/hooks/gitleaks.toml "$top" 2>&1)
+	status=$?
+	[ $status -eq 0 ] && return 0
+	if [ $status -eq 7 ]; then
+		echo "pre-commit blocked: gitleaks found a secret or personal data in the staged changes:" >&2
+		grep -E '^(RuleID|File|Line):' <<<"$output" >&2
+		echo "remove the value; a false positive gets a narrow allowlist entry in tools/hooks/gitleaks.toml" >&2
+	else
+		echo "pre-commit blocked: the gitleaks scan did not run (exit $status):" >&2
+		tail -5 <<<"$output" >&2
+	fi
+	return 1
+}
+check_leaks || exit 1
+
+# The hook of one checkout runs in every worktree, also in one from before tools/.
+top=$(git rev-parse --show-toplevel)
+if [ -f "$top/tools/test/quirks" ]; then "$top/tools/test/quirks" >&2; else "$top/dev/quirks" >&2; fi
+
+tree_tool() {
+	if [ -f "$1/tools/test/$2" ]; then echo "$1/tools/test/$2"; else echo "$1/dev/tools/$2"; fi
+}
+
+warn_red_head() {
+	local root main tree stamps
+	root=$(git rev-parse --show-toplevel)
+	main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+	stamps="${VERIFY_STAMPS:-$main/unsynced/check/stamps}"
+	[ -d "$stamps" ] && tree=$(git rev-parse -q --verify 'HEAD^{tree}') || return 0
+	python3 -I "$(tree_tool "$root" verify_stamps.py)" red "$stamps" "$tree" >&2 || true
+}
+warn_red_head
+
+check_manifest_writer() {
+	local manifest=client/apps/desktop/snapshots.manifest
+	grep -qxF "$manifest" <<<"$staged" || return 0
+	[ "${FRESENCE_SNAPSHOT_LOOP:-}" = 1 ] && return 0
+	echo "pre-commit blocked: $manifest is written by the master loop only (tools/test/verify --master), it commits moved goldens itself." >&2
+	echo "unstage it: git restore --staged $manifest; a record run's lines are in unsynced/app/snapshots.local.manifest" >&2
+	return 1
+}
+check_manifest_writer || exit 1
+
+check_snapshot_blobs() {
+	local manifest=client/apps/desktop/snapshots.manifest store missing
+	grep -qxF "$manifest" <<<"$staged" && git cat-file -e ":$manifest" 2>/dev/null || return 0
+	store="${FRESENCE_SNAPSHOT_STORE:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/unsynced/snapshots}"
+	missing=$(git show ":$manifest" | while read -r sha name; do
+		[ -f "$store/blobs/${sha:0:2}/$sha.png" ] || echo "$name"
+	done)
+	[ -z "$missing" ] && return 0
+	echo "pre-commit blocked: the staged $manifest names images missing from the snapshot store $store:" >&2
+	sed 's/^/  /' <<<"$missing" >&2
+	echo "run tools/test/snapshot_store.py capture (or seed) in the tree that produced them, or restore the store" >&2
+	return 1
+}
+check_snapshot_blobs || exit 1
+
+check_ktlint() {
+	local root tool snapshot output status files=()
+	root=$(git rev-parse --show-toplevel)
+	tool=$(tree_tool "$root" ktlint_check.py)
+	mapfile -t files < <(git diff --cached --name-only --no-renames --diff-filter=ACMR | grep -E '^client/.*\.kts?$')
+	[ ${#files[@]} -gt 0 ] && [ -f "$tool" ] || return 0
+	snapshot=$(mktemp -d)
+	git checkout-index --prefix="$snapshot/" -- "${files[@]}" client/.editorconfig
+	output=$(python3 -I "$tool" --root "$snapshot" --relative -- "${files[@]}" 2>&1)
+	status=$?
+	rm -rf "$snapshot"
+	case $status in
+	0) return 0 ;;
+	1)
+		echo "pre-commit blocked: ktlint found violations in the staged files:" >&2
+		grep -v '^> Task ' <<<"$output" >&2
+		return 1
+		;;
+	*)
+		echo "pre-commit: ktlint check skipped (exit $status):" >&2
+		echo "$output" >&2
+		return 0
+		;;
+	esac
+}
+check_ktlint || exit 1
+
+check_detekt() {
+	local root tool snapshot output status files=() settings=()
+	root=$(git rev-parse --show-toplevel)
+	tool=$(tree_tool "$root" detekt_check.py)
+	mapfile -t files < <(git diff --cached --name-only --no-renames --diff-filter=ACMR | grep -E '^client/([^/]+/)+src/[^/]*[mM]ain/.*\.kt$')
+	[ ${#files[@]} -gt 0 ] && [ -f "$tool" ] || return 0
+	snapshot=$(mktemp -d)
+	mapfile -t settings < <(git ls-files client/detekt.yml 'client/*/detekt.yml' 'client/*/detekt-baseline.xml')
+	git checkout-index --prefix="$snapshot/" -- "${files[@]}" "${settings[@]}"
+	output=$(python3 -I "$tool" --root "$snapshot" -- "${files[@]}" 2>&1)
+	status=$?
+	rm -rf "$snapshot"
+	case $status in
+	0) return 0 ;;
+	1)
+		echo "pre-commit blocked: detekt found violations in the staged files:" >&2
+		echo "$output" >&2
+		return 1
+		;;
+	*)
+		echo "pre-commit: detekt check skipped (exit $status):" >&2
+		echo "$output" >&2
+		return 0
+		;;
+	esac
+}
+check_detekt || exit 1
+
+[ -n "$CLAUDECODE" ] || exit 0
+
+if [ -z "$COMMIT_PATHS" ]; then
+	echo "pre-commit blocked: name the paths of this commit, COMMIT_PATHS=\"<paths>\" git commit ..." >&2
+	echo "staged now:" >&2
+	printf '  %s\n' $staged >&2
+	exit 1
+fi
+
+foreign=()
+for path in $staged; do
+	ok=
+	for allowed in $COMMIT_PATHS; do
+		case "$allowed" in
+		*/) [[ "$path" == "$allowed"* ]] && ok=1 ;;
+		*) [[ "$path" == "$allowed" ]] && ok=1 ;;
+		esac
+	done
+	[ -n "$ok" ] || foreign+=("$path")
+done
+
+if [ ${#foreign[@]} -gt 0 ]; then
+	echo "pre-commit blocked: staged paths outside COMMIT_PATHS, likely another session's work:" >&2
+	printf '  %s\n' "${foreign[@]}" >&2
+	echo "unstage them (git restore --staged <path>) or add them to COMMIT_PATHS if they are yours" >&2
+	exit 1
+fi
+
+# `git commit -- <paths>` builds next-index-*.lock from HEAD and the working tree, dropping a version
+# curated in the real index (HEAD + only yours via update-index).
+if [[ "$(basename "${GIT_INDEX_FILE:-}")" == next-index-*.lock ]]; then
+	real_index="$(git rev-parse --git-dir)/index"
+	overridden=()
+	for path in $staged; do
+		committed=$(git ls-files -s -- "$path" | cut -d' ' -f2)
+		curated=$(GIT_INDEX_FILE="$real_index" git ls-files -s -- "$path" | cut -d' ' -f2)
+		head=$(git rev-parse -q --verify "HEAD:$path" 2>/dev/null)
+		[ -n "$curated" ] && [ "$curated" != "$committed" ] && [ "$curated" != "$head" ] && overridden+=("$path")
+	done
+	if [ ${#overridden[@]} -gt 0 ]; then
+		echo "pre-commit blocked: committing with paths takes these files from the working tree, not their staged version:" >&2
+		printf '  %s\n' "${overridden[@]}" >&2
+		echo "commit the staged version from a temporary index: GIT_INDEX_FILE=<tmp> git read-tree HEAD, update-index, GIT_INDEX_FILE=<tmp> git commit" >&2
+		exit 1
+	fi
+fi
+
+# A version "HEAD + only yours" built on a HEAD that has moved since drops the newer commit's lines:
+# the staged diff removes them and the working tree diff does not.
+reverted=()
+for path in $staged; do
+	[ -f "$path" ] && git cat-file -e "HEAD:$path" 2>/dev/null && git cat-file -e ":$path" 2>/dev/null || continue
+	lost=$(awk -v f=0 'FNR == 1 { f++ } !/^-/ || /^---/ { next } { line = substr($0, 2); gsub(/^[ \t]+|[ \t]+$/, "", line) } length(line) < 8 { next }
+		f == 1 { staged[line]++ } f == 2 { tree[line]++ }
+		END { for (l in staged) if (staged[l] > tree[l]) n++; print n + 0 }' \
+		<(git diff --cached -U0 --no-renames -- "$path") <(git diff HEAD -U0 --no-renames -- "$path"))
+	[ "$lost" -gt 0 ] && reverted+=("$path ($lost lines)")
+done
+if [ ${#reverted[@]} -gt 0 ]; then
+	echo "pre-commit blocked: the staged version drops lines that HEAD and the working tree both have, likely built on an older HEAD:" >&2
+	printf '  %s\n' "${reverted[@]}" >&2
+	echo "rebuild \"HEAD + only yours\" from the current HEAD" >&2
+	exit 1
+fi
+
+echo "pre-commit: staged hunks, check that each one is yours:" >&2
+git diff --cached --numstat --no-renames | while read -r added deleted path; do
+	lines=$(git diff --cached -U0 --no-renames -- "$path" | sed -n 's/^@@ -[0-9,]* +\([0-9]*\).*/\1/p' | tr '\n' ' ')
+	printf '  %s +%s -%s, lines %s\n' "$path" "$added" "$deleted" "${lines% }" >&2
+done
+exit 0

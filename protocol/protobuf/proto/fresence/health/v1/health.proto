@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package fresence.health.v1;
+
+import "fresence/options/v1/access.proto";
+
+service HealthService {
+  rpc Check(CheckRequest) returns (CheckResponse) {
+    option (fresence.options.v1.access) = ACCESS_PUBLIC;
+  }
+}
+
+message CheckRequest {}
+
+message CheckResponse {
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    STATUS_SERVING = 1;
+    STATUS_NOT_SERVING = 2;
+  }
+  Status status = 1;
+}

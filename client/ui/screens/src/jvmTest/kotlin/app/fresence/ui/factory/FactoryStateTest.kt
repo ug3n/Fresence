@@ -1,0 +1,892 @@
+package app.fresence.ui.factory
+
+import androidx.compose.runtime.saveable.SaverScope
+import app.fresence.model.ClientError
+import app.fresence.model.DeviceId
+import app.fresence.model.RoomId
+import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.CustomTilesView
+import app.fresence.model.scene.FriendTile
+import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.scene.TileAgentState
+import app.fresence.model.scene.TileAgentStatus
+import app.fresence.model.scene.TileAgentView
+import app.fresence.model.scene.TileIdea
+import app.fresence.model.scene.TileKnob
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TilePasted
+import app.fresence.model.scene.TilePreview
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileTone
+import app.fresence.model.scene.TileTouched
+import app.fresence.model.scene.TileUndo
+import app.fresence.model.scene.TileVersion
+import app.fresence.model.scene.TileWishView
+import app.fresence.ui.app.HomeOpened
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.closing
+import app.fresence.ui.app.runTestOnMain
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Scene
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+private val NOW = Instant.parse("2026-01-15T12:00:00Z")
+private val SIZE = TileSize(2, 2)
+private const val TILE = "steps"
+private const val LINE = "date +%s"
+
+private class Host : TileAgentHost {
+    override val state = MutableStateFlow<TileAgentState>(TileAgentState.Off)
+
+    override suspend fun connect() {
+        state.value = TileAgentState.Serving("url", "token")
+    }
+
+    override suspend fun disconnect() {
+        state.value = TileAgentState.Off
+    }
+}
+
+private class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : CustomTiles {
+    override val view = MutableStateFlow(CustomTilesView())
+    val drawn = MutableStateFlow(TilePreview())
+    val asked = mutableListOf<String>()
+    var stops = 0
+    var pasted: TilePasted = TilePasted.Problem("no program")
+
+    fun link(here: TileAgentStatus?, client: String = "claude-code") = view.update {
+        it.copy(agent = TileAgentView(client, DeviceId("desk".encodeUtf8()), here))
+    }
+
+    fun hold(vararg notes: String, wish: TileWishView? = null) = view.update {
+        val versions = notes.mapIndexed { index, note -> TileVersion(index + 1, note, NOW) }
+        it.copy(tiles = listOf(CustomTile(TILE, "Steps", null, versions, wish, null)))
+    }
+
+    override fun newCustomTile() = TILE
+
+    override suspend fun exampleTiles() = listOf(Scene())
+
+    var wishRefusal: ClientError? = null
+
+    override suspend fun askForTile(tile: String, text: String) {
+        wishRefusal?.let { throw it }
+        asked += text
+    }
+
+    override suspend fun stopAsking(tile: String) {
+        stops++
+    }
+
+    override fun tilePreview(looks: Flow<TileLook>): Flow<TilePreview> = combine(looks, drawn) { _, preview -> preview }
+
+    override fun tilePreviews(looks: Flow<TileLook>) = emptyFlow<Map<TileSize, TilePreview>>()
+
+    var checks: suspend () -> Unit = {}
+
+    override suspend fun pasteTile(tile: String, answer: String) = checks().let { pasted }
+
+    val tasked = mutableListOf<String>()
+
+    override suspend fun tileTask(tile: String, text: String) = "task: $text".also { tasked += text }
+
+    override suspend fun tileRef(look: TileLook): ElementRef = error("the page calls back")
+
+    override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef = error("the page calls back")
+
+    override suspend fun tuneTile(look: TileLook) = Unit
+
+    override suspend fun approveTileLine(tile: String, line: String) = Unit
+
+    override suspend fun removeCustomTile(tile: String) = Unit
+
+    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileUndo? = null
+
+    override suspend fun touchTile(of: FriendTile, act: String, value: KnobValue?): TileTouched? = null
+
+    override suspend fun keepTileOpen(of: FriendTile): Nothing = awaitCancellation()
+
+    override fun undoTile(undo: TileUndo) = Unit
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class FactoryStateTest : MainClockTest() {
+    private fun TestScope.factory(tiles: Tiles, request: String = "", draft: FactoryDraft? = null, tile: String = TILE) = closing(
+        FactoryState(
+            tiles,
+            tile,
+            SIZE,
+            object : Clock {
+                override fun now() = NOW
+            },
+            request,
+            draft,
+        ),
+    ).also { runCurrent() }
+
+    @Test
+    fun theAnswerStepIsNotLostWithTheProcessOrThePage() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        val before = factory(tiles)
+        before.text = "steps"
+        before.handOut {}
+        runCurrent()
+        val opened = HomeOpened()
+        opened.keepFactoryDraft(TILE, before.draft(before.page.value))
+        val restored = restored(opened)
+        assertEquals(TILE, restored.factoryTile(FactoryVisit(null, SIZE)))
+        assertNull(restored.factoryTile(FactoryVisit(null, SIZE, request = "Weather, my way: ")))
+
+        val after = factory(tiles, draft = restored.factoryDraft)
+        assertEquals(FactoryPage.Handoff(listOf(Scene()), handed = true), after.page.value)
+        assertEquals("steps", after.text)
+
+        tiles.tasked.clear()
+        tiles.pasted = TilePasted.Added(1)
+        tiles.hold("Pasted")
+        after.paste("tile({})")
+        stage(after)
+        assertEquals(listOf("steps"), tiles.tasked)
+        restored.keepFactoryDraft(TILE, after.draft(after.page.value))
+        assertNull(restored.factoryDraft)
+    }
+
+    @Test
+    fun aRemakeDoesNotOverwriteTheAnswerStillAwaited() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        val waiting = factory(tiles)
+        waiting.text = "steps"
+        waiting.handOut {}
+        runCurrent()
+        val opened = HomeOpened()
+        opened.keepFactoryDraft(TILE, waiting.draft(waiting.page.value))
+
+        val remake = factory(tiles, request = "Weather, my way: ", tile = "remake")
+        opened.keepFactoryDraft("remake", remake.draft(remake.page.value))
+        assertEquals(TILE, opened.factoryTile(FactoryVisit(null, SIZE)))
+
+        remake.handOut {}
+        runCurrent()
+        opened.keepFactoryDraft("remake", remake.draft(remake.page.value))
+        assertEquals("remake", opened.factoryTile(FactoryVisit(null, SIZE)))
+    }
+
+    @Test
+    fun theIdeaIsNotErasedOnTheWayToAnAgentOnAComputer() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        val state = factory(tiles)
+        val opened = HomeOpened()
+        fun keep() = opened.keepFactoryDraft(TILE, state.draft(state.page.value))
+        state.text = "steps"
+        keep()
+
+        state.connect()
+        runCurrent()
+        assertIs<FactoryPage.Connecting>(state.page.value)
+        keep()
+        assertEquals("steps", opened.factoryDraft?.text)
+
+        tiles.link(TileAgentStatus.LISTENING)
+        runCurrent()
+        assertIs<FactoryPage.FirstRequest>(state.page.value)
+        keep()
+        assertEquals("steps", opened.factoryDraft?.text)
+
+        state.ask()
+        runCurrent()
+        keep()
+        assertNull(opened.factoryDraft)
+    }
+
+    @Test
+    fun aRemovedTileDoesNotComeBackAsAnUnsentDraft() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        tiles.hold("one")
+        val state = factory(tiles)
+        val opened = HomeOpened()
+        fun keep() = opened.keepFactoryDraft(TILE, state.draft(state.page.value))
+        state.text = "make it red"
+        keep()
+
+        state.markRemoved()
+        tiles.view.update { it.copy(tiles = emptyList()) }
+        runCurrent()
+        keep()
+
+        assertNull(opened.factoryDraft)
+    }
+
+    @Test
+    fun aRefusedAnswerDoesNotTurnBackIntoThePlainAnswerStepAfterTheProcessDies() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        val before = factory(tiles)
+        before.text = "steps"
+        before.handOut {}
+        before.paste("tile({ cups: 0 })")
+        runCurrent()
+        val opened = HomeOpened()
+        opened.keepFactoryDraft(TILE, before.draft(before.page.value))
+
+        val after = factory(tiles, draft = restored(opened).factoryDraft)
+        assertEquals(before.page.value, after.page.value)
+        val sent = mutableListOf<String>()
+        after.sendProblem(sent::add)
+        for (part in listOf("task: steps", "tile({ cups: 0 })", "no program")) assertTrue(part in sent.single(), sent.single())
+
+        after.paste("tile({" + "x".repeat(1_000_000))
+        runCurrent()
+        opened.keepFactoryDraft(TILE, after.draft(after.page.value))
+        val saved = checkNotNull(with(HomeOpened.Saver) { SaverScope { true }.save(opened) })
+        assertTrue(saved.toString().length < 100_000, "a saved instance state has about half a megabyte for the whole app")
+    }
+
+    private fun restored(opened: HomeOpened): HomeOpened {
+        val saved = checkNotNull(with(HomeOpened.Saver) { SaverScope { true }.save(opened) })
+        return checkNotNull(HomeOpened.Saver.restore(saved))
+    }
+
+    @Test
+    fun theCopiedTaskPastedBackSaysItIsNotTheAnswer() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        val state = factory(tiles)
+        state.text = "steps"
+        var copied = ""
+        state.handOut { copied = it }
+        runCurrent()
+        tiles.pasted = TilePasted.Problem("no program", quotesTask = true)
+
+        state.paste(copied.replace(" ", "\r\n"))
+        runCurrent()
+
+        assertEquals(FactoryPage.Handoff(listOf(Scene()), handed = true, refusal = Refusal.Task()), state.page.value)
+        assertEquals("steps", state.text)
+
+        val opened = HomeOpened()
+        opened.keepFactoryDraft(TILE, state.draft(state.page.value))
+        val after = factory(tiles, draft = restored(opened).factoryDraft)
+        assertEquals(state.page.value, after.page.value)
+    }
+
+    @Test
+    fun anAnswerThatQuotesTheTaskIsTakenWhenItsProgramIs() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        val state = factory(tiles)
+        state.text = "steps"
+        var copied = ""
+        state.handOut { copied = it }
+        runCurrent()
+        tiles.pasted = TilePasted.Added(1)
+
+        state.paste("$copied\ntile({})")
+        runCurrent()
+
+        assertEquals("", state.text)
+    }
+
+    @Test
+    fun unrelatedClipboardTextPastedByMistakeIsNeitherSavedNorSentBack() = runTestOnMain {
+        val state = factory(Tiles(tileAgentHost = null))
+        state.text = "steps"
+        state.handOut {}
+        state.paste("my card number is 4111")
+        runCurrent()
+
+        val draft = state.draft(state.page.value)
+        assertFalse("4111" in draft.toString(), draft.toString())
+        val sent = mutableListOf<String>()
+        state.sendProblem(sent::add)
+        assertFalse("4111" in sent.single(), sent.single())
+        assertTrue("no program" in sent.single(), sent.single())
+    }
+
+    @Test
+    fun pastingBackWhatIsWrongDoesNotLoseTheRefusedAnswer() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        val state = factory(tiles)
+        state.text = "steps"
+        state.handOut {}
+        state.paste("tile({ cups: 0 })")
+        runCurrent()
+        var copied = ""
+        state.sendProblem { copied = it }
+        tiles.pasted = TilePasted.Problem("no program", quotesTask = true)
+
+        state.paste(copied)
+        runCurrent()
+
+        val opened = HomeOpened()
+        opened.keepFactoryDraft(TILE, state.draft(state.page.value))
+        val after = factory(tiles, draft = restored(opened).factoryDraft)
+        assertEquals(state.page.value, after.page.value)
+        val sent = mutableListOf<String>()
+        after.sendProblem(sent::add)
+        assertEquals(listOf(copied), sent)
+    }
+
+    @Test
+    fun aHugeIdeaDoesNotSwellTheSavedState() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        val state = factory(tiles, request = "r".repeat(1_000_000))
+        assertEquals(2000, state.text.length)
+
+        state.text = "x".repeat(1_000_000)
+        assertEquals(2000, state.text.length)
+
+        val opened = HomeOpened()
+        opened.keepFactoryDraft(TILE, state.draft(state.page.value))
+        assertEquals(2000, restored(opened).factoryDraft?.text?.length)
+    }
+
+    @Test
+    fun aRefusedAnswerSentToANewChatCarriesTheWholeTask() = runTestOnMain {
+        val state = factory(Tiles(tileAgentHost = null))
+        state.text = "steps"
+        state.handOut {}
+        state.paste("tile({ cups: 0 })")
+        runCurrent()
+
+        val sent = mutableListOf<String>()
+        state.sendProblem(sent::add)
+        val message = sent.single()
+        for (part in listOf("task: steps", "tile({ cups: 0 })", "no program")) assertTrue(part in message, message)
+    }
+
+    @Test
+    fun theTilePageSaysWhenSendLeavesForAnAiApp() = runTestOnMain {
+        for (linked in listOf(false, true)) {
+            val tiles = Tiles(tileAgentHost = null)
+            tiles.hold("one")
+            if (linked) tiles.link(TileAgentStatus.LISTENING)
+            assertEquals(!linked, stage(factory(tiles)).handsOut)
+        }
+    }
+
+    private fun TestScope.stage(state: FactoryState): FactoryPage.Stage {
+        runCurrent()
+        return assertIs<FactoryPage.Stage>(state.page.value)
+    }
+
+    private fun TestScope.firstWish(state: FactoryState): FirstWish? {
+        runCurrent()
+        return assertIs<FactoryPage.FirstRequest>(state.page.value).wish
+    }
+
+    @Test
+    fun connectingAgainReplacesTheOldConnectionAndStartsTheAgent() {
+        val lines = programOf("claude-code").setup(AgentTask("http://127.0.0.1:1/mcp", "secret", "wait for wishes")).lines()
+        assertEquals("claude mcp remove --scope user fresence", lines[0])
+        assertEquals("claude mcp add --transport http --scope user fresence http://127.0.0.1:1/mcp --header \"Authorization: Bearer secret\"", lines[1])
+        assertEquals("claude \"wait for wishes\"", lines[2])
+        assertEquals(3, lines.size)
+    }
+
+    @Test
+    fun everyAgentGetsTheAddressAndTheTokenAndOnlyTheUnknownOneNoCommand() {
+        val task = AgentTask("http://127.0.0.1:1/mcp", "secret", "wait for wishes")
+        for (program in AGENTS) {
+            val setup = program.setup(task)
+            assertTrue(task.url in setup && "Bearer secret" in setup, setup)
+            assertEquals(program.name != null, setup.endsWith("\"wait for wishes\""), setup)
+        }
+    }
+
+    @Test
+    fun theConnectionPageOpensWithTheAgentThatWasConnectedAndKeepsTheOneChosen() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.AWAY, client = "codex-mcp-client")
+        val state = factory(tiles)
+        fun program() = assertIs<FactoryPage.Connecting>(state.page.value).program.name
+
+        state.connect()
+        runCurrent()
+        assertEquals("Codex", program())
+
+        state.choose(programOf("opencode"))
+        runCurrent()
+        assertEquals("OpenCode", program())
+        assertNull(programOf("some-other-agent").name)
+    }
+
+    @Test
+    fun theColoursAreTheTileInEachToneOnceTheKnobsRest() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.hold("A tap adds one")
+        tiles.drawn.value = TilePreview(scene = Scene(), toned = true)
+        val state = factory(tiles)
+        assertEquals(emptyMap(), stage(state).tones)
+
+        advanceTimeBy(1.seconds)
+        assertEquals<Set<TileTone>>(TileTone.Named.entries.toSet(), stage(state).tones.keys)
+    }
+
+    @Test
+    fun aPageWithNoAgentGoesFromTheIntroThroughConnectingToTheFirstRequest() = runTestOnMain {
+        val tiles = Tiles()
+        val state = factory(tiles)
+        assertEquals(FactoryPage.Intro(listOf(Scene())), state.page.value)
+
+        state.connect()
+        runCurrent()
+        assertEquals(FactoryPage.Connecting(TileAgentState.Serving("url", "token"), listOf(Scene())), state.page.value)
+
+        tiles.link(TileAgentStatus.LISTENING)
+        runCurrent()
+        assertEquals(FactoryPage.FirstRequest(away = false), state.page.value)
+    }
+
+    @Test
+    fun theIdeasOfTheAgentStayOnThePageWhileOneIsSent() = runTestOnMain {
+        val tiles = Tiles()
+        val ideas = listOf(TileIdea("Water", "a glass of water"))
+        tiles.view.update { it.copy(ideas = ideas) }
+        tiles.link(TileAgentStatus.LISTENING)
+        val state = factory(tiles)
+        assertEquals(FactoryPage.FirstRequest(away = false, ideas = ideas), state.page.value)
+
+        tiles.hold(wish = TileWishView.Waiting("a glass of water", NOW))
+        runCurrent()
+
+        assertEquals(ideas, assertIs<FactoryPage.FirstRequest>(state.page.value).ideas)
+    }
+
+    @Test
+    fun aRequestBegunForTheUserHasNoIdeasThatWouldReplaceIt() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.LISTENING)
+        val state = factory(tiles, request = "Weather, my way: ")
+
+        assertEquals(FactoryPage.FirstRequest(away = false, begun = true), state.page.value)
+        assertEquals("Weather, my way: ", state.text)
+    }
+
+    @Test
+    fun theConnectionOpensAgainAfterAnAgentWasThereAndClosesWhenItIsBack() = runTestOnMain {
+        val serving = TileAgentState.Serving("url", "token")
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.AWAY)
+        val state = factory(tiles)
+        state.connect()
+        runCurrent()
+        assertEquals(FactoryPage.Connecting(serving, listOf(Scene())), state.page.value)
+
+        tiles.link(TileAgentStatus.LISTENING)
+        runCurrent()
+        assertEquals(FactoryPage.FirstRequest(away = false), state.page.value)
+
+        state.connect()
+        runCurrent()
+        assertEquals(FactoryPage.Connecting(serving, listOf(Scene()), connected = true), state.page.value)
+
+        tiles.link(TileAgentStatus.WORKING)
+        runCurrent()
+        assertIs<FactoryPage.Connecting>(state.page.value)
+    }
+
+    @Test
+    fun aDeviceThatCannotServeSaysSoAndCancelGoesBack() = runTestOnMain {
+        val state = factory(Tiles(tileAgentHost = null))
+        state.connect()
+        runCurrent()
+        assertEquals(FactoryPage.Connecting(null, listOf(Scene())), state.page.value)
+
+        state.cancelConnecting()
+        runCurrent()
+        assertEquals(FactoryPage.Handoff(listOf(Scene())), state.page.value)
+    }
+
+    @Test
+    fun anIdeaGoesOutToAnAiAppAndThePastedAnswerOpensTheTile() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        val state = factory(tiles)
+        val sent = mutableListOf<String>()
+        assertEquals(FactoryPage.Handoff(listOf(Scene())), state.page.value)
+        assertTrue(state.page.value.handsOut)
+
+        state.text = " steps "
+        state.handOut(sent::add)
+        runCurrent()
+        assertEquals(listOf("task: steps"), sent)
+        assertEquals(FactoryPage.Handoff(listOf(Scene()), handed = true), state.page.value)
+
+        tiles.pasted = TilePasted.Added(1)
+        tiles.hold("Pasted")
+        state.paste("tile({})")
+        assertEquals(FactoryLine.Note("Pasted"), stage(state).line)
+        assertEquals("", state.text)
+        assertEquals(emptyList(), tiles.asked)
+    }
+
+    @Test
+    fun aBlankIdeaSendsNothing() = runTestOnMain {
+        val state = factory(Tiles(tileAgentHost = null))
+        state.text = "  \n "
+        state.handOut { error("sent $it") }
+        runCurrent()
+        assertEquals(FactoryPage.Handoff(listOf(Scene())), state.page.value)
+    }
+
+    @Test
+    fun theSystemBackStepsFromARefusedAnswerToTheIdeaAndOnlyThenLeaves() = runTestOnMain {
+        val state = factory(Tiles(tileAgentHost = null))
+        assertNull(state.backWithin(state.page.value))
+
+        state.text = "steps"
+        state.handOut {}
+        state.paste("junk")
+        runCurrent()
+        assertEquals(FactoryPage.Handoff(listOf(Scene()), handed = true, refusal = Refusal.Answer.of("no program", "junk")), state.page.value)
+
+        assertNotNull(state.backWithin(state.page.value)).invoke()
+        runCurrent()
+        assertEquals(FactoryPage.Handoff(listOf(Scene())), state.page.value)
+        assertEquals("steps", state.text)
+        assertNull(state.backWithin(state.page.value))
+    }
+
+    @Test
+    fun aChangeAskedWithNoAgentGoesOutAndBackReturnsToTheTile() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        tiles.hold("one")
+        val state = factory(tiles)
+        state.text = "bigger"
+        assertTrue(state.page.value.handsOut)
+
+        val sent = mutableListOf<String>()
+        state.handOut(sent::add)
+        runCurrent()
+        assertEquals(listOf("task: bigger"), sent)
+        assertTrue(assertIs<FactoryPage.Handoff>(state.page.value).handed)
+
+        assertNotNull(state.backWithin(state.page.value)).invoke()
+        assertEquals("one", assertIs<FactoryLine.Note>(stage(state).line).text)
+        assertEquals("bigger", state.text)
+    }
+
+    @Test
+    fun anAgentIsAskedDirectlyFromAComputerAndFromAPhoneLinkedToOne() = runTestOnMain {
+        for (host in listOf(Host(), null)) {
+            val tiles = Tiles(host)
+            tiles.link(TileAgentStatus.LISTENING)
+            val state = factory(tiles)
+            assertFalse(state.page.value.handsOut)
+
+            state.text = "steps"
+            state.ask()
+            runCurrent()
+            assertEquals(listOf("steps"), tiles.asked)
+        }
+    }
+
+    @Test
+    fun anAgentThatTurnsUpWhileTheAnswerIsAwaitedDoesNotTakeSendAgain() = runTestOnMain {
+        val tiles = Tiles(tileAgentHost = null)
+        val state = factory(tiles)
+        state.text = "steps"
+        state.handOut {}
+        tiles.link(TileAgentStatus.LISTENING)
+        runCurrent()
+
+        assertIs<FactoryPage.Handoff>(state.page.value)
+        assertTrue(state.page.value.handsOut)
+    }
+
+    @Test
+    fun theChatPathKeepsTheProblemAndLeavesForTheStageWithAVersion() = runTestOnMain {
+        val tiles = Tiles()
+        val state = factory(tiles)
+        state.openChat()
+        state.text = " steps "
+        assertEquals("task: steps", state.task())
+        state.paste("nothing")
+        runCurrent()
+        assertEquals(FactoryPage.Chat("no program", listOf(Scene())), state.page.value)
+
+        tiles.pasted = TilePasted.Added(1)
+        tiles.hold("Pasted")
+        state.paste("tile({})")
+        assertEquals(FactoryLine.Note("Pasted"), stage(state).line)
+    }
+
+    @Test
+    fun aPastedAnswerShowsThatItIsCheckedOverTheOldProblem() = runTestOnMain {
+        val tiles = Tiles()
+        val state = factory(tiles)
+        state.openChat()
+        state.paste("nothing")
+        runCurrent()
+        tiles.checks = { delay(2.seconds) }
+        state.paste("tile({})")
+        runCurrent()
+        assertEquals(FactoryPage.Chat("no program", listOf(Scene()), checking = true), state.page.value)
+
+        advanceTimeBy(3.seconds)
+        assertEquals(FactoryPage.Chat("no program", listOf(Scene())), state.page.value)
+    }
+
+    @Test
+    fun aChangeTakenBackReturnsToTheField() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.LISTENING)
+        tiles.hold("one", wish = TileWishView.Waiting("a red cup", NOW))
+        val state = factory(tiles)
+        runCurrent()
+        state.stop()
+        assertEquals("a red cup", state.text)
+    }
+
+    @Test
+    fun theSystemBackLeavesTheChatAndNotAToolOfTheTile() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.hold("one")
+        val state = factory(tiles)
+        state.open(FactoryTool.DETAILS)
+        runCurrent()
+        assertNull(state.backWithin(state.page.value))
+
+        state.openChat()
+        runCurrent()
+        assertNotNull(state.backWithin(state.page.value))
+    }
+
+    @Test
+    fun theVersionsBesideTheShownOneAreDrawn() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.hold("one", "two", "three")
+        tiles.drawn.value = TilePreview(scene = Scene())
+        val state = factory(tiles)
+        assertEquals(setOf(2, 3), stage(state).scenes.keys)
+
+        state.turnTo(2)
+        assertEquals(setOf(1, 2, 3), stage(state).scenes.keys)
+    }
+
+    @Test
+    fun aVersionKeepsItsLastSceneWhileANewOneIsComputed() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.hold("one", "two", "three")
+        tiles.drawn.value = TilePreview(scene = Scene())
+        val state = factory(tiles)
+        assertEquals(setOf(2, 3), stage(state).scenes.keys)
+
+        tiles.drawn.value = TilePreview()
+        state.turnTo(1)
+        assertEquals(setOf(2, 3), stage(state).scenes.keys)
+
+        tiles.drawn.value = TilePreview(scene = Scene())
+        assertEquals(setOf(1, 2, 3), stage(state).scenes.keys)
+    }
+
+    @Test
+    fun aNewVersionTurnsThePageOnlyFromTheNewestOne() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.LISTENING)
+        tiles.hold("one", "two")
+        val state = factory(tiles)
+        assertEquals(2, stage(state).shown)
+
+        tiles.hold("one", "two", "three")
+        assertEquals(3, stage(state).shown)
+
+        state.turnTo(1)
+        tiles.hold("one", "two", "three", "four")
+        assertEquals(1, stage(state).shown)
+
+        state.turnTo(4)
+        tiles.hold("one", "two", "three", "four", "five")
+        assertEquals(5, stage(state).shown)
+    }
+
+    @Test
+    fun theStatusLineAndTheButtonFollowTheWish() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.WORKING)
+        tiles.hold("one", wish = TileWishView.Working("a cup"))
+        val state = factory(tiles)
+        assertEquals(FactoryLine.Working, stage(state).line)
+        assertEquals(FactoryButton.STOP, stage(state).button)
+
+        state.stop()
+        runCurrent()
+        assertEquals(1, tiles.stops)
+
+        tiles.hold("one", wish = TileWishView.Failed("a cup"))
+        assertEquals(FactoryLine.Failed, stage(state).line)
+        assertEquals(FactoryButton.PLACE, stage(state).button)
+        state.retry()
+        runCurrent()
+        assertEquals(listOf("a cup"), tiles.asked)
+
+        tiles.link(TileAgentStatus.AWAY)
+        tiles.hold("one", wish = TileWishView.Waiting("a cup", NOW))
+        assertEquals(FactoryLine.Away, stage(state).line)
+        tiles.hold("one")
+        assertIs<FactoryLine.Note>(stage(state).line)
+    }
+
+    @Test
+    fun anAgentStillAtItsVersionShowsAsAtWorkAndLeavesThePageOpen() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.WORKING)
+        tiles.hold("one", wish = TileWishView.Working("a cup"))
+        val state = factory(tiles)
+        assertTrue(stage(state).atWork)
+        assertTrue(stage(state).working)
+
+        tiles.hold("one", "two", wish = TileWishView.Improving("a cup"))
+        assertIs<FactoryLine.Improving>(stage(state).line)
+        assertTrue(stage(state).atWork)
+        assertFalse(stage(state).working)
+        assertEquals(FactoryButton.PLACE, stage(state).button)
+
+        tiles.hold("one", "two")
+        assertFalse(stage(state).atWork)
+    }
+
+    @Test
+    fun aWishAnUnseenAgentDoesNotTakeInFifteenSecondsSaysItIsAway() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(here = null)
+        tiles.hold("one", wish = TileWishView.Waiting("a cup", NOW))
+        val state = factory(tiles)
+        advanceTimeBy(14_000)
+        assertEquals(FactoryLine.Waiting, stage(state).line)
+
+        advanceTimeBy(1_001)
+        assertEquals(FactoryLine.Away, stage(state).line)
+    }
+
+    @Test
+    fun theFirstRequestIsOnThePageFromTheTapToTheFirstVersion() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.LISTENING)
+        val state = factory(tiles)
+        state.text = " a cup "
+        state.ask()
+        runCurrent()
+        assertEquals(FirstWish("a cup", FactoryLine.Waiting), firstWish(state))
+        assertEquals("", state.text)
+
+        tiles.hold(wish = TileWishView.Working("a cup"))
+        assertEquals(FirstWish("a cup", FactoryLine.Working), firstWish(state))
+
+        tiles.hold("one")
+        assertEquals(1, stage(state).shown)
+    }
+
+    @Test
+    fun aFirstRequestTakenBackReturnsToTheField() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.LISTENING)
+        val state = factory(tiles)
+        state.text = "a cup"
+        state.ask()
+        runCurrent()
+        state.stop()
+        runCurrent()
+        assertNull(firstWish(state))
+        assertEquals("a cup", state.text)
+    }
+
+    @Test
+    fun askingForAThirteenthTileDoesNotCrashTheFactory() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.LISTENING)
+        tiles.wishRefusal = ClientError.Limit("tile_wishes_full", null)
+        val state = factory(tiles)
+        state.text = "a cup"
+        val asked = state.ask()
+        runCurrent()
+        assertNull(firstWish(state))
+        assertEquals("a cup", state.text)
+        assertFailsWith<ClientError.Limit> { asked?.await() }
+    }
+
+    @Test
+    fun aRefusedChangeStaysInTheField() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.LISTENING)
+        tiles.hold("one")
+        tiles.wishRefusal = ClientError.Limit("tile_wishes_full", null)
+        val state = factory(tiles)
+        state.text = "a cup"
+        val asked = state.ask()
+        runCurrent()
+        assertEquals("a cup", state.text)
+        assertFailsWith<ClientError.Limit> { asked?.await() }
+    }
+
+    @Test
+    fun aSecondTapClosesTheOpenTool() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.hold("one")
+        val state = factory(tiles)
+        assertNull(stage(state).tool)
+
+        state.open(FactoryTool.SIZE)
+        assertEquals(FactoryTool.SIZE, stage(state).tool)
+        state.open(FactoryTool.SIZE)
+        assertNull(stage(state).tool)
+    }
+
+    @Test
+    fun turnedKnobsOutliveANewVersionAndToolsFollowTheProgram() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.LISTENING)
+        tiles.hold("one")
+        tiles.drawn.value = TilePreview(knobs = listOf(TileKnob.Switch("laces", "Laces", false)))
+        val state = factory(tiles)
+        assertEquals(listOf(FactoryTool.DETAILS, FactoryTool.SIZE), stage(state).tools)
+
+        state.turn("laces", KnobValue.Flag(true))
+        tiles.hold("one", "two")
+        assertEquals(listOf(TileKnob.Switch("laces", "Laces", true)), stage(state).knobs)
+
+        tiles.drawn.value = TilePreview(toned = true, states = listOf("Goal"))
+        assertEquals(listOf(FactoryTool.TONE, FactoryTool.SIZE, FactoryTool.STATES), stage(state).tools)
+    }
+
+    @Test
+    fun aShellLineIsAskedAboutBeforeTheTileIsPlaced() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.hold("one")
+        tiles.drawn.value = TilePreview(approval = LINE)
+        val state = factory(tiles)
+        val placed = mutableListOf<Pair<Int?, String?>>()
+        fun place() = state.place { tile, line -> placed += tile.look.version to line }
+
+        place()
+        assertEquals(LINE, stage(state).approving)
+        state.dismissApproval()
+        assertEquals(null, stage(state).approving)
+        assertEquals(emptyList(), placed)
+
+        place()
+        stage(state)
+        place()
+        assertEquals(listOf<Pair<Int?, String?>>(1 to LINE), placed)
+    }
+}

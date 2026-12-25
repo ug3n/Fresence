@@ -1,0 +1,30 @@
+{
+  "status": "success",
+  "data": {
+    "city": "Moscow",
+    "state": "Moscow",
+    "country": "Russia",
+    "location": {
+      "type": "Point",
+      "coordinates": [37.6, 55.8]
+    },
+    "current": {
+      "pollution": {
+        "ts": "2027-01-15T07:00:00.000Z",
+        "aqius": 160,
+        "mainus": "p2",
+        "aqicn": 78,
+        "maincn": "p2"
+      },
+      "weather": {
+        "ts": "2027-01-15T08:00:00.000Z",
+        "tp": -6,
+        "pr": 1012,
+        "hu": 84,
+        "ws": 3.1,
+        "wd": 240,
+        "ic": "13n"
+      }
+    }
+  }
+}

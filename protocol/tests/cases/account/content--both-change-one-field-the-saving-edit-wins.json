@@ -1,0 +1,59 @@
+{
+  "name": "account-merge: Both devices change one field, the edit being saved wins",
+  "blob": "content",
+  "base": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home"
+      }
+    }
+  },
+  "mine": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home"
+      }
+    },
+    "chess_user": "mine"
+  },
+  "theirs": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home"
+      }
+    },
+    "chess_user": "theirs"
+  },
+  "expect": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home"
+      }
+    },
+    "chess_user": "mine"
+  }
+}

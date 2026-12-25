@@ -1,0 +1,30 @@
+# The phone P invites, the desktop L with the app running joins by the copied link; both see each other's card.
+fresh P
+see P "Invite a friend" 60
+include rename-phone Alice
+click P "Invite a friend"
+see P "Copy link"
+qr P code
+shot P invite
+click P "Copy link"
+clip P link
+same link code
+fresh L
+see L "Invite a friend" 60
+tap L 110 79
+sleep 1
+type L Robert
+key L Return
+see L "Robert"
+open L $link
+see L "invited you"
+shot L offer
+click L "Join"
+see L "Alice"
+gone L "invited you"
+shot L joined
+key P Escape
+see P "Robert"
+gone P "Copy link"
+server RoomService/RequestJoin
+shot P joined

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:linux-raw-sys",
+  "artifactVersion": "0.12.1",
+  "name": "linux-raw-sys",
+  "description": "Generated bindings for Linux's userspace API. Licence expression: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/sunfishcode/linux-raw-sys",
+  "developers": [
+    {
+      "name": "Dan Gohman"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/sunfishcode/linux-raw-sys"
+  }
+}

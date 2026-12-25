@@ -1,0 +1,5 @@
+note: the sticker grid pile over Theo (opened by a tap on the row) scrubs part of its close under a late back cancel and returns with the grid still open, then a commit closes it into the row from the drawn pose; the room page stays in place
+demo: Regular
+setup: lunch?, Maya | wait:1.2
+steps: back:cancel-late | wait:1.2 | back:commit | wait:1.2
+expect: jump sticker_pile x 0.0..1.0 y 0.0..1.0: the pile slides to the row on the hide spring after the 200 ms hold, about 14 RMS per frame at 120 Hz recorded at 60 fps, one way per frame with nothing stale

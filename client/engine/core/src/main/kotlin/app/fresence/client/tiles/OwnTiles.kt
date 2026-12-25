@@ -1,0 +1,156 @@
+package app.fresence.client.tiles
+
+import app.fresence.client.delivery.publish.Publisher
+import app.fresence.client.identity.AccountData
+import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.PrivacyFlow
+import app.fresence.client.refresh.RefreshHost
+import app.fresence.client.refresh.RefreshSight
+import app.fresence.client.rpc.BoundedText
+import app.fresence.client.rpc.BoundedTextFailure
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.RoomElements
+import app.fresence.client.runtime.ServerClock
+import app.fresence.client.runtime.derived
+import app.fresence.client.runtime.launchOwned
+import app.fresence.model.RoomId
+import fresence.local.v1.Config
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlin.time.Duration.Companion.seconds
+
+private val FLUSH_WAIT = 2.seconds
+
+// The custom tiles of the account on this device: the programs of its cards drawn into scenes, and the taps on them.
+internal class OwnTiles(
+    private val env: CoreEnv,
+    shown: StateFlow<IdentityState>,
+    config: StateFlow<Config>,
+    privacy: PrivacyFlow,
+    present: StateFlow<Boolean>,
+    sight: StateFlow<RefreshSight>,
+    serverClock: ServerClock,
+    publisher: Publisher,
+    accountData: AccountData,
+    private val reads: MutableStateFlow<Set<String>>,
+    shell: TileShell?,
+    private val addresses: BoundedText,
+    editConfig: suspend ((Config) -> Config) -> Unit,
+    rooms: TileRooms,
+    delivered: StateFlow<RoomElements>,
+    online: Flow<*>,
+) {
+    private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
+
+    private val shared =
+        SharedTiles(env, rooms, serverClock::now, online, { memory.states.first()[it] }, { tile, code -> TileEngine(tile, code, atOwner = true) })
+
+    private val attention = env.derived(present, privacy) {
+        when {
+            privacy.value.incognito -> TileAttention.INCOGNITO
+            present.value -> TileAttention.PRESENT
+            else -> TileAttention.AWAY
+        }
+    }
+
+    private val atHand = env.derived(attention, sight) {
+        attention.value == TileAttention.PRESENT && sight.value.host == RefreshHost.Foreground
+    }
+
+    val friends = FriendTiles(env, rooms, delivered, atHand, serverClock::now, { tile, code -> TileEngine(tile, code) })
+
+    private val content = env.derived(shown) { (shown.value as? IdentityState.Ready)?.content }
+
+    private val memory = TileMemory(
+        env,
+        content,
+        atHand,
+        serverClock::now,
+        { tile, state -> accountData.edit { it.copy(tile_states = it.tile_states + (tile to state)) } },
+    )
+
+    private suspend fun fetched(url: String): String = try {
+        withContext(env.dispatchers.io) { addresses.fetch(url) }
+    } catch (e: BoundedTextFailure) {
+        throw TileSourceFailure(e.message)
+    }
+
+    private val runtime = TileRuntime(
+        env,
+        merge(shown.map { }, config.map { }).map { ownTiles(shown.value, config.value) }.distinctUntilChanged(),
+        memory.states,
+        publisher.readings,
+        attention,
+        shell,
+        ::fetched,
+        publisher::submitScenes,
+        sharing = shared,
+    )
+
+    val status: StateFlow<Map<String, TileStatus>> get() = runtime.status
+
+    val bench = TileBench(
+        env,
+        content,
+        { config.value.tile_shells },
+        { (shown.value as? IdentityState.Ready)?.device?.bytes },
+        { accountData.edit(it) },
+    )
+
+    val custom: CustomTileFacade by lazy {
+        CustomTileFacade(
+            env,
+            content,
+            config,
+            { (shown.value as? IdentityState.Ready)?.device?.bytes },
+            hasShell = shell != null,
+            bench,
+            status,
+            combine(runtime.data, memory.states, shared.newest) { data, kept, inRooms -> LiveTiles(data, kept + inRooms) },
+            runtime::readingsFor,
+            { tile, name, value, room -> act(tile, name, value, room) },
+            ::undo,
+            friends,
+            { accountData.edit(it) },
+            editConfig,
+        )
+    }
+
+    fun start() {
+        env.launchOwned(jobs) { memory.run() }
+        env.launchOwned(jobs) { shared.run() }
+        env.launchOwned(jobs) { friends.run() }
+        env.launchOwned(jobs) { runtime.reads.collect { reads.value = it } }
+        env.launchOwned(jobs) { runtime.run() }
+    }
+
+    /** `room` is where the tap was made; without one a shared tile takes the room acted on last. */
+    suspend fun act(tile: String, name: String, value: JsonPrimitive? = null, room: RoomId? = null): TileResult<TileTurn>? =
+        if (shared.holds(tile)) shared.act(tile, name, value, room) else memory.act(tile, name, value)
+
+    fun undo(tile: String, turn: TileTurn) {
+        val tapped = turn.touch
+        if (tapped == null) memory.undo(tile, turn) else shared.undo(tile, tapped)
+    }
+
+    suspend fun close() {
+        jobs.cancel()
+        withTimeoutOrNull(FLUSH_WAIT) {
+            jobs.join()
+            memory.flush()
+            shared.flush()
+            friends.flush()
+        }
+    }
+}

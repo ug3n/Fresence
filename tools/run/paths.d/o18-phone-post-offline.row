@@ -1,0 +1,55 @@
+# The phone P, cut from the network, posts a photo from its gallery, is killed and started again before the network
+# returns: after the return the desktop L gets the photo once.
+include pair P
+file photo k3.jpg magick -size 900x1200 "gradient:#2e7d32-#f9a825" -fill white -pointsize 120 -gravity center -annotate 0 "PHOTO ONE"
+# A pushed file stays pending, and hidden from the photo picker, until the media store scans it.
+file pushed push.log sh -c 'tools/run/android adb push "${1}" /sdcard/Pictures/k3.jpg && tools/run/android adb shell content call --uri content://media --method scan_file --arg /storage/emulated/0/Pictures/k3.jpg' sh $photo
+net P off
+sleep 8
+tap P 540 1677
+# The menu slides up: a label read while it moves is not where the finger lands.
+see P "Gallery"
+settle P
+click P "Gallery"
+see P "Recent"
+settle P
+tap P 177 1392
+see P "Send"
+settle P
+shot P compose
+tap P 455 1662
+gone P "Send"
+sleep 8
+shot P sent
+# The header's trouble icon opens what waits.
+tap P 877 125
+see P "for the network"
+shot P pending
+key P Escape
+sleep 2
+kill P
+start P
+see P "Alice" 40
+sleep 8
+shot P cold
+tap P 877 125
+see P "for the network"
+shot P cold-pending
+key P Escape
+gone L "New photo" 1
+shot L away
+net P on
+see L "New photo" 90
+sleep 30
+shot L once
+# The add menu counts the posts that are out: one here, and one page in the friend's viewer.
+tap P 540 1677
+see P "1 of 10"
+settle P
+shot P count
+key P Escape
+click L "New photo"
+see L "just now"
+settle L
+shot L viewer
+key L Escape

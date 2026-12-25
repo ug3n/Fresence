@@ -1,0 +1,5 @@
+note: the sticker pad over Theo follows a late back cancel to rest, then a commit carries the tray off and fades its dim; the room page stays in place
+demo: Regular
+setup: hold:Theo | wait:0.8 | Sticker | wait:1.2
+steps: back:cancel-late | wait:1.2 | back:commit | wait:1.2
+expect: jump sticker_pad x 0.0..1.0 y 0.0..1.0: the tray follows the finger by progress times its height and continues on the hide spring after the 200 ms hold of the commit case; on the Pixel each 120 Hz step is 13-19 RMS against a still background, frames show one way per step with nothing stale

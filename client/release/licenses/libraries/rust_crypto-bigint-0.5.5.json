@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:crypto-bigint",
+  "artifactVersion": "0.5.5",
+  "name": "crypto-bigint",
+  "description": "Pure Rust implementation of a big integer library which has been designed from the ground-up for use in cryptographic applications. Provides constant-time, no_std-friendly implementations of modern formulas using const generics. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/crypto-bigint",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/crypto-bigint"
+  }
+}

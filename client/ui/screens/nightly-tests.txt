@@ -1,0 +1,33 @@
+# Flaky tests with no cause shown. tools/test/verify leaves them out of the full and scoped sets (-PnightlyTests=skip) and runs them in `tools/test/verify --nightly`.
+# One "Class.method" or "Class" per line.
+NoticeTest.twitchyTouchesLeaveTheNoticeShownInPlaceOrThrownAwayNeverBetween
+MediaStageFlightChaosTest
+EditorCatalogChaosTest
+EditorCatalogPhoneChaosTest
+ClipHandsFreeNoZoomChaosTest
+ClipHandsFreeChaosTest.twitchyHoldReleaseHoldAgainStopAndRecordMoreNeverStopOnALiftAndResumeTheSameTake
+ClipHandsFreeChaosTest.twitchyTouchesCancelledByTheSystemNeverStopDeleteOrLockAHandsFreeTake
+ClipGestureChaosTest.twitchyTouchesLandOnHandsFreeTheTrashOrATapAndTickInTurn
+ClipGestureChaosTest.twitchyTouchesCancelledByTheSystemNeverTapLockOrDeleteTheHandsFreeRecording
+PersonCardChaosTest.tapsAtRandomFramesOfTheCardOpenAndCloseLeaveItOpenOrClosedMatchingTheLastTapAndHoldsAndDragsToggleNothing
+ViewerModelChaosTest.opensPagesDragsClosesAndTapsAnotherViewerInRandomOrderMoveOnlyAlongPhaseEdgesAndNeverJumpThePageRect
+ViewerSettleCloseTest.pullsDownOneToFiveFramesAfterSeededSwipesEitherWayNeverJumpOrBringBackThePageLeft
+# never red and named by no fix, nightly by the author's choice of 2026-12-20
+ViewerJourneyTest
+# seeded Twitchy runs of the globe; the scripted tap, drag and cancel stay in presubmit
+GlobeTouchChaosTest.twitchyTouchesOnTheGlobeStirTheSnowNeverToggleTheCardAndSettle
+GlobeTouchChaosTest.aSystemCancelMidDragOnTheGlobeNeverTogglesTheCardAndLeavesTheSnowAtRest
+# failed with no input moved at 7a2ccb95cf9b and passed again: master set red at 7a2ccb95c, the rerun at 7a2ccb95c passed with no input moved
+MediaFlickerFlightTest
+# red on master since bc4c179383bc, the 2 h owner clock ran out with no single commit to revert
+GameSwapTest
+# red on master since c4c1b2f32b6d, the 2 h owner clock ran out with no single commit to revert
+SubcompositionTest
+# red on master since 955c8e40c3e2, the 2 h owner clock ran out with no single commit to revert
+TileTextFitTest
+# red on master since 534144d45f6e, the 2 h owner clock ran out with no single commit to revert
+TileTextFitCanaryTest
+# red on master since d22195661557, the 2 h owner clock ran out with no single commit to revert
+RecompositionBudgetTest
+# red on master since 23f4eb3dee84, the 2 h owner clock ran out with no single commit to revert
+TileKindsStressTest

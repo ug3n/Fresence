@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:libcrux-ml-kem",
+  "artifactVersion": "0.0.10",
+  "name": "libcrux-ml-kem",
+  "description": "Libcrux ML-KEM & Kyber implementations.",
+  "website": "https://github.com/cryspen/libcrux",
+  "developers": [
+    {
+      "name": "Cryspen"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ],
+  "scm": {
+    "url": "https://github.com/cryspen/libcrux"
+  }
+}

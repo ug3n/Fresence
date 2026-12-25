@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Local fresence-server for the test bed, built from the current code, with Postgres, NATS and Garage.
+# Clients in the QEMU guest and in the Android emulator reach the host as 10.0.2.2, and that URL is
+# the origin clients sign into their proofs. test-env is server/testenv/test-env, the database
+# and bucket of one Kotlin scenario harness, exported with the server.
+# qa holds the test accounts of the server-qa skill (tools/run/server.d/qa). Server spans go to a Jaeger
+# beside it; trace prints its UI link, with an id the link to that trace.
+# Usage: tools/run/server {up|down|reset|url|check|trace [id]|test-env [drop <id>]|qa <args>|load [down]}
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+PROJECT="${DEV_SERVER_PROJECT:-fresence-dev}"
+HOST_PORT="${DEV_SERVER_PORT:-18080}"
+PUBLIC_URL="http://10.0.2.2:$HOST_PORT"
+HEALTH_TIMEOUT=90
+TRACES_PORT="${DEV_SERVER_TRACES_PORT:-$((HOST_PORT - 1394))}"
+
+FCM_KEY="${DEV_SERVER_FCM_KEY:-$ROOT/unsynced/secrets/fcm-service-account.json}"
+
+die() { echo "error: $*" >&2; exit 1; }
+
+compose() {
+  local fcm=()
+  if [ "${DEV_SERVER_FCM:-}" = 1 ]; then
+    [ -f "$FCM_KEY" ] || die "DEV_SERVER_FCM=1 needs the service account file at $FCM_KEY"
+    mkdir -p "$ROOT/unsynced/server"
+    cat >"$ROOT/unsynced/server/fcm.yaml" <<OVERRIDE
+services:
+  server:
+    user: "$(id -u):$(id -g)"
+    environment:
+      FRESENCE_FCM_CREDENTIALS: /run/secrets/fcm.json
+    volumes:
+      - "$FCM_KEY:/run/secrets/fcm.json:ro"
+OVERRIDE
+    fcm=(-f "$ROOT/unsynced/server/fcm.yaml")
+  fi
+  docker compose -p "$PROJECT" -f "$ROOT/server/compose.yaml" "${fcm[@]}" -f <(cat <<OVERRIDE
+services:
+  server:
+    image: fresence-server:$PROJECT
+    restart: "no"
+    environment:
+      FRESENCE_ORIGIN: "$PUBLIC_URL"
+      FRESENCE_REGISTRATION_LIMIT: "${DEV_SERVER_REGISTRATION_LIMIT:-1000}"
+      FRESENCE_REGISTRATION_PROOF: "${DEV_SERVER_REGISTRATION_PROOF:-off}"
+      FRESENCE_REGISTRATION_KEY: "fresence-dev-registration-key"
+      FRESENCE_OTLP_ENDPOINT: "jaeger:4317"
+    ports: !override
+      - "$HOST_PORT:8080"
+      - "127.0.0.1:$((HOST_PORT + 1000)):9090"
+  jaeger:
+    image: jaegertracing/jaeger:2.12.0
+    restart: "no"
+    ports:
+      - "127.0.0.1:$TRACES_PORT:16686"
+OVERRIDE
+  ) "$@"
+}
+
+healthy() {
+  curl -fsS -X POST -H 'Content-Type: application/json' -d '{}' \
+    "http://127.0.0.1:$HOST_PORT/fresence.health.v1.HealthService/Check" 2>/dev/null | grep -q STATUS_SERVING
+}
+
+up() {
+  compose up -d --build
+  for _ in $(seq "$HEALTH_TIMEOUT"); do
+    healthy && { echo "server is up at $PUBLIC_URL"; return; }
+    sleep 1
+  done
+  die "server did not become healthy in ${HEALTH_TIMEOUT}s: docker compose -p $PROJECT logs"
+}
+
+check() {
+  healthy || die "local test server is not running; run: tools/run/server up"
+}
+
+qa() {
+  (cd "$ROOT" && go build -o unsynced/dev/qa ./tools/run/server.d/qa)
+  exec "$ROOT/unsynced/dev/qa" -upstream "http://127.0.0.1:$HOST_PORT" -origin "$PUBLIC_URL" "$@"
+}
+
+case "${1:-}" in
+  up) up ;;
+  down) compose down ;;
+  reset) compose down --volumes ;;
+  url) echo "$PUBLIC_URL" ;;
+  trace) echo "http://127.0.0.1:$TRACES_PORT${2:+/trace/$2}" ;;
+  check) check ;;
+  test-env) shift; exec "$ROOT/server/testenv/test-env" "$@" ;;
+  qa) shift; qa "$@" ;;
+  load) shift; exec "$ROOT/tools/run/server.d/load" "$@" ;;
+  *) die "usage: tools/run/server {up|down|reset|url|check|trace [id]|test-env [drop <id>]|qa <args>|load [down]}" ;;
+esac

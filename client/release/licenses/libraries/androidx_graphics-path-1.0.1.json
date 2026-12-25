@@ -1,0 +1,22 @@
+{
+  "uniqueId": "androidx.graphics:graphics-path",
+  "artifactVersion": "1.0.1",
+  "name": "Android Graphics Path",
+  "description": "Query segment data for android.graphics.Path objects",
+  "website": "https://developer.android.com/jetpack/androidx/releases/graphics#1.0.1",
+  "developers": [
+    {
+      "name": "The Android Open Source Project"
+    }
+  ],
+  "organization": {
+    "name": "The Android Open Source Project"
+  },
+  "scm": {
+    "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
+    "url": "https://cs.android.com/androidx/platform/frameworks/support"
+  },
+  "licenses": [
+    "Apache-2.0"
+  ]
+}

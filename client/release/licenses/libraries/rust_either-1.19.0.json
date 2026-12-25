@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:either",
+  "artifactVersion": "1.19.0",
+  "name": "either",
+  "description": "The enum `Either` with variants `Left` and `Right` is a general purpose sum type with two cases. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/rayon-rs/either",
+  "developers": [
+    {
+      "name": "either authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/rayon-rs/either"
+  }
+}

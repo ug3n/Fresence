@@ -1,0 +1,109 @@
+syntax = "proto3";
+
+package fresence.delivery.v1;
+
+import "fresence/options/v1/access.proto";
+import "google/protobuf/timestamp.proto";
+
+service DeliveryService {
+  rpc Subscribe(SubscribeRequest) returns (stream SubscribeResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc SetPresence(SetPresenceRequest) returns (SetPresenceResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc SetPushTarget(SetPushTargetRequest) returns (SetPushTargetResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc ClearPushTarget(ClearPushTargetRequest) returns (ClearPushTargetResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+}
+
+// Also the client's sign of life: it answers every Heartbeat with its current flags, and the server ends a stream
+// whose device stays silent for 60 s as unavailable.
+message SetPresenceRequest {
+  bool present = 1;
+}
+
+message SetPresenceResponse {}
+
+enum PushProvider {
+  PUSH_PROVIDER_UNSPECIFIED = 0;
+  PUSH_PROVIDER_FCM = 1;
+}
+
+// The device's one push target; a new one replaces the old, and a token held by another device moves to the caller.
+message SetPushTargetRequest {
+  PushProvider provider = 1;
+  string token = 2;
+}
+
+message SetPushTargetResponse {}
+
+message ClearPushTargetRequest {}
+
+message ClearPushTargetResponse {}
+
+message SubscribeRequest {
+  bool present = 1;
+}
+
+// The group's log reached seq; the device reads the entries with GetLog. A stream open sends one for every
+// group the account is routed to, with seq 0, so a device fetches every group it holds on connect.
+message GroupLogItem {
+  bytes group_id = 1;
+  uint64 seq = 2;
+}
+
+// A join request for an invite of this device is waiting; the device lists them with ListJoinRequests. Live only:
+// a stream open sends GroupLogItem for every group, and the device's pass lists its requests then.
+message JoinRequestItem {
+  bytes group_id = 1;
+}
+
+message ChainNotice {
+  bytes account_id = 1;
+  uint64 seq = 2;
+}
+
+message Presence {
+  bytes account_id = 1;
+  bool online = 2;
+  google.protobuf.Timestamp last_seen = 3;
+  uint64 version = 4; // grows with every change of the account's presence; a client ignores a lower one than it holds
+  // The devices the server has seen a stream of. Filled only for the account of the caller.
+  repeated DevicePresence devices = 5;
+}
+
+message DevicePresence {
+  bytes device_id = 1;
+  bool online = 2; // it holds a stream
+  google.protobuf.Timestamp last_seen = 3; // unset while online
+}
+
+// The client answers each one with SetPresence.
+message Heartbeat {
+  google.protobuf.Timestamp server_time = 1;
+}
+
+// The server owner's one live notice to everybody, plain text. A stream open sends it, and so does a change
+// while the stream is up; it replaces the one a client holds. Every field is unset when there is no notice.
+// A client stops showing it at ends_at.
+message ServerNotice {
+  bytes id = 1;
+  string text = 2; // at most 280 characters
+  google.protobuf.Timestamp sent_at = 3;
+  google.protobuf.Timestamp ends_at = 4;
+}
+
+message SubscribeResponse {
+  oneof body {
+    GroupLogItem group_log = 1;
+    ChainNotice chain_notice = 2;
+    Presence presence = 3;
+    Heartbeat heartbeat = 4;
+    JoinRequestItem join_request = 5;
+    ServerNotice server_notice = 6;
+  }
+}

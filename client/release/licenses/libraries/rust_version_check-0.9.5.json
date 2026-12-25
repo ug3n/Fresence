@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:version_check",
+  "artifactVersion": "0.9.5",
+  "name": "version_check",
+  "description": "Tiny crate to check the version of the installed/running rustc. Licence expression: MIT/Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/SergioBenitez/version_check",
+  "developers": [
+    {
+      "name": "Sergio Benitez"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/SergioBenitez/version_check"
+  }
+}

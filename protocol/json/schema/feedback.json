@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/feedback.json",
+  "title": "Feedback",
+  "$defs": {
+    "FeedbackReport": {
+      "type": "object",
+      "required": [
+        "code",
+        "kind",
+        "title",
+        "status",
+        "created_at",
+        "updated_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "bug or idea, as the app sent it"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "received",
+            "planned",
+            "in_progress",
+            "done",
+            "wont_do"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Author's short answer"
+        },
+        "fix": {
+          "$ref": "#/$defs/FeedbackFix",
+          "description": "Present when a commit closed the issue as completed"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last change of status, note or fix"
+        }
+      }
+    },
+    "FeedbackFix": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "First release containing the commit, without the v; absent until it ships"
+        }
+      }
+    }
+  }
+}

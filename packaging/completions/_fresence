@@ -1,0 +1,10 @@
+#compdef fresence
+
+local line word
+local -a found
+for line in "${(@f)$(fresence __complete "${(@)words[2,CURRENT]}" 2>/dev/null)}"; do
+    [[ -n $line ]] || continue
+    word=${line%%$'\t'*}
+    found+=("${word//:/\\:}:${line#*$'\t'}")
+done
+_describe -V fresence found

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/cases/scene.json",
+  "title": "Custom tile scene case",
+  "description": "A scene as a viewer receives it. scene is fresence.content.v1.Scene in proto JSON and wire its encoded bytes in base64; a case with no scene holds bytes that proto JSON cannot say. pad appends count copies of node to the scene. expect.drawn false means the viewer draws the widget's fallback because of the bound named in breaks. expect.nodes lists the ids of the nodes read, depth first, a clip after its owner, those of the back aside; expect.nums lists the numbers kept on a node. GOLDEN_UPDATE=1 go test ./proto rewrites wire.",
+  "type": "object",
+  "required": ["name", "wire", "expect"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {"type": "string", "pattern": "^scene: .+"},
+    "scene": {"type": "object"},
+    "wire": {"$ref": "#/$defs/Bytes"},
+    "pad": {
+      "type": "object",
+      "required": ["count", "node", "wire"],
+      "additionalProperties": false,
+      "properties": {
+        "count": {"type": "integer", "minimum": 1},
+        "node": {"type": "object"},
+        "wire": {"$ref": "#/$defs/Bytes"}
+      }
+    },
+    "expect": {
+      "type": "object",
+      "required": ["drawn"],
+      "additionalProperties": false,
+      "properties": {
+        "drawn": {"type": "boolean"},
+        "breaks": {"enum": ["version", "bytes", "nodes", "loopKeys", "goo", "gooBlobs", "text", "path", "tap", "size"]},
+        "nodes": {"type": "array", "items": {"type": "string"}},
+        "nums": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}
+      },
+      "if": {"properties": {"drawn": {"const": false}}},
+      "then": {"required": ["breaks"]},
+      "else": {"required": ["nodes"], "not": {"required": ["breaks"]}}
+    }
+  },
+  "$defs": {
+    "Bytes": {"type": "string", "pattern": "^[A-Za-z0-9+/]+={0,2}$"}
+  }
+}

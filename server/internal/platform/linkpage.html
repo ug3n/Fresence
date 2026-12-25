@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Fresence</title>
+<link rel="icon" href="data:,">
+<style>
+:root { --fg: #1b1b1b; --bg: #f9f9f9; --muted: #474747; --outline: #777777; --panel: #e8e8e8; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #e2e2e2; --bg: #131313; --muted: #c6c6c6; --outline: #919191; --panel: #2a2a2a; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+main { max-width: 480px; margin: 0 auto; padding: 24px 16px 40px; display: flex; flex-direction: column; gap: 12px; }
+p, h1, h2 { margin: 0; }
+h1 { font-size: 36px; font-weight: 500; line-height: 1.15; margin: 16px 0 8px; text-wrap: balance; }
+h2 { font-size: 18px; font-weight: 500; }
+.brand { font-size: 18px; font-weight: 500; }
+.hint { color: var(--muted); }
+.btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; padding: 0 24px; border: 1px solid var(--fg); border-radius: 999px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 500; text-align: center; text-decoration: none; cursor: pointer; }
+.btn.secondary { background: transparent; color: var(--fg); border-color: var(--outline); }
+code { display: block; padding: 10px 12px; border-radius: 12px; background: var(--panel); color: var(--muted); font: 12px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
+section { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding: 20px; border-radius: 26px; background: var(--panel); }
+section code { background: var(--bg); }
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Fresence</p>
+  <h1 id="title">Fresence</h1>
+  <p class="hint" id="note" hidden></p>
+  <a class="btn" id="open" hidden>Open in Fresence</a>
+  <button class="btn secondary" id="copy" type="button" hidden>Copy link</button>
+  <code id="link" hidden></code>
+  <noscript><p class="hint">Copy the address of this page and paste it into Fresence.</p></noscript>
+  <section>
+    <h2 id="get">Get the app</h2>
+    <a class="btn secondary" id="android" href="https://github.com/ug3n/Fresence/releases/latest/download/fresence-android.apk">Download for Android</a>
+    <a class="btn secondary" id="windows" href="https://github.com/ug3n/Fresence/releases/latest/download/fresence-windows-amd64-setup.exe">Download for Windows</a>
+    <p class="hint">Linux</p>
+    <code>curl -fsSL https://raw.githubusercontent.com/ug3n/Fresence/master/packaging/install.sh | bash</code>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+
+  var TEXT = {
+    en: {
+      join: "Room invite",
+      link: "Add a device",
+      linkNote: "Open this on a device where you are already signed in. After installing the app, sign in and scan the QR again.",
+      missing: "Fresence did not open. Install it below, then try again.",
+      broken: "This link is incomplete. Ask for a new one.",
+      open: "Open in Fresence",
+      copy: "Copy link",
+      copied: "Copied",
+      get: "Get the app",
+      android: "Download for Android",
+      windows: "Download for Windows"
+    },
+    ru: {
+      join: "Приглашение в комнату",
+      link: "Добавить устройство",
+      linkNote: "Откройте это на устройстве, где вы уже вошли. Если приложения не было, установите его, войдите и отсканируйте QR снова.",
+      missing: "Fresence не открылся. Установите его ниже и попробуйте снова.",
+      broken: "Ссылка неполная. Попросите новую.",
+      open: "Открыть в Fresence",
+      copy: "Скопировать ссылку",
+      copied: "Скопировано",
+      get: "Скачать приложение",
+      android: "Скачать для Android",
+      windows: "Скачать для Windows"
+    }
+  };
+
+  var lang = (navigator.languages || [navigator.language || "en"])
+    .map(function (tag) { return tag.split("-")[0].toLowerCase(); })
+    .find(function (tag) { return tag in TEXT; }) || "en";
+  var t = TEXT[lang];
+  document.documentElement.lang = lang;
+
+  function $(id) { return document.getElementById(id); }
+
+  var kind = location.pathname === "/link" ? "link" : "join";
+  var missing = /[?&]missing\b/.test(location.search);
+
+  function note(text) {
+    $("note").textContent = text;
+    $("note").hidden = !text;
+  }
+
+  function render() {
+    var payload = location.hash.slice(1);
+    var valid = /^[A-Za-z0-9_-]+$/.test(payload);
+    var url = valid ? location.origin + location.pathname + "#" + payload : "";
+
+    document.title = $("title").textContent = t[kind];
+    ["open", "copy", "get", "android", "windows"].forEach(function (id) { $(id).textContent = t[id]; });
+    note(!valid ? t.broken : missing ? t.missing : kind === "link" ? t.linkNote : "");
+
+    $("open").hidden = !valid;
+    $("copy").hidden = !valid || !navigator.clipboard;
+    $("link").hidden = !valid;
+    $("link").textContent = url;
+    if (!valid) {
+      $("open").removeAttribute("href");
+      return;
+    }
+
+    var target = kind + "#" + payload;
+    if (/android/i.test(navigator.userAgent || "")) {
+      var fallback = location.origin + location.pathname + "?missing#" + payload;
+      $("open").href = "intent://" + target + "#Intent;scheme=fresence;package=app.fresence;S.browser_fallback_url=" +
+        encodeURIComponent(fallback) + ";end";
+    } else {
+      $("open").href = "fresence://" + target;
+    }
+  }
+
+  $("copy").addEventListener("click", function () {
+    navigator.clipboard.writeText($("link").textContent).then(function () {
+      $("copy").textContent = t.copied;
+      setTimeout(function () { $("copy").textContent = t.copy; }, 2000);
+    }, function () {});
+  });
+
+  window.addEventListener("hashchange", render);
+  render();
+})();
+</script>
+</body>
+</html>

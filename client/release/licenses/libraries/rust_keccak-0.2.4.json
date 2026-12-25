@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:keccak",
+  "artifactVersion": "0.2.4",
+  "name": "keccak",
+  "description": "Pure Rust implementation of the Keccak sponge functions. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/sponges",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/sponges"
+  }
+}

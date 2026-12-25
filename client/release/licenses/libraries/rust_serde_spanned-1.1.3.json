@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:serde_spanned",
+  "artifactVersion": "1.1.3",
+  "name": "serde_spanned",
+  "description": "Serde-compatible spanned Value. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/toml-rs/toml",
+  "developers": [
+    {
+      "name": "serde_spanned authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/toml-rs/toml"
+  }
+}

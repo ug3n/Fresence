@@ -1,0 +1,20 @@
+{
+  "type": "game",
+  "layouts": [
+    {"if": "reading", "slots": [
+      {"id": "name", "role": "label", "style": "label", "fit": [11, 14], "maxLines": 2, "drop": 1},
+      {"id": "time", "role": "value", "style": "label", "fit": [11, 14], "fallbacks": ["short"]}
+    ]},
+    {"slots": [
+      {"id": "missing", "role": "label", "style": "label", "maxLines": 2, "drop": 1}
+    ]}
+  ],
+  "edges": [
+    {"name": "no game", "now": "2026-09-30T09:00:00Z", "state": {"elements": []}},
+    {"name": "a long English name with no art", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "game", "game": {"name": "The Elder Scrolls V: Skyrim Special Edition - Anniversary Upgrade", "source": "GAME_SOURCE_STEAM", "startedAt": "2026-09-30T07:53:00Z"}}]}},
+    {"name": "a long Russian name with no art", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "game", "game": {"name": "Властелин колец: Война на Севере - расширенное издание", "source": "GAME_SOURCE_STEAM", "startedAt": "2026-09-30T07:53:00Z"}}]}},
+    {"name": "several short words", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "game", "game": {"name": "Call of Duty: Modern Warfare III Zombies Mode Beta Weekend", "source": "GAME_SOURCE_STEAM", "startedAt": "2026-09-30T07:53:00Z"}}]}},
+    {"name": "one word too long for a line", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "game", "game": {"name": "Pneumonoultramicroscopicsilicovolcanoconiosis", "source": "GAME_SOURCE_ANDROID", "startedAt": "2026-09-30T07:53:00Z"}}]}},
+    {"name": "played for a day and a half", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "game", "game": {"name": "Dota 2", "source": "GAME_SOURCE_STEAM", "startedAt": "2026-09-28T21:00:00Z"}}]}}
+  ]
+}

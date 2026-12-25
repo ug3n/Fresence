@@ -1,0 +1,21 @@
+{
+  "uniqueId": "crates.io:errno",
+  "artifactVersion": "0.3.15",
+  "name": "errno",
+  "description": "Cross-platform interface to the `errno` variable. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/lambda-fairy/rust-errno",
+  "developers": [
+    {
+      "name": "Chris Wong"
+    },
+    {
+      "name": "Dan Gohman"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/lambda-fairy/rust-errno"
+  }
+}

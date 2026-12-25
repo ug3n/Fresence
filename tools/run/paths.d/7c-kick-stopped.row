@@ -1,0 +1,18 @@
+# The phone app is force-stopped while the desktop L removes it: the next start says which room it was, once.
+include pair P
+stop P
+include remove L
+gone L "Robert"
+shot L kicked
+sleep 5
+start P
+stays P notice "You were removed from" 3 60
+gone P "You were removed from" 20
+shot P after-notice
+stop P
+start P
+see P "Robert" 60
+gone P "You were removed from" 1
+sleep 2
+gone P "You were removed from" 1
+shot P second-start

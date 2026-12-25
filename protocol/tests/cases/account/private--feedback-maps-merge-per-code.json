@@ -1,0 +1,32 @@
+{
+  "name": "account-merge: The feedback maps merge per report code",
+  "blob": "private",
+  "base": {
+    "feedback_devices": {
+      "f1": "phone"
+    }
+  },
+  "mine": {
+    "feedback_devices": {
+      "f1": "phone"
+    },
+    "feedback_seen": {
+      "f1": "2026-11-13T12:00:01Z"
+    }
+  },
+  "theirs": {
+    "feedback_devices": {
+      "f1": "phone",
+      "f2": "desktop"
+    }
+  },
+  "expect": {
+    "feedback_devices": {
+      "f1": "phone",
+      "f2": "desktop"
+    },
+    "feedback_seen": {
+      "f1": "2026-11-13T12:00:01Z"
+    }
+  }
+}

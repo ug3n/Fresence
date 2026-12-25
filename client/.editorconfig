@@ -1,0 +1,27 @@
+[*.{kt,kts}]
+ktlint_code_style = intellij_idea
+ktlint_function_naming_ignore_when_annotated_with = Composable
+# 10 files hold one class under a topic name (Battery.kt, Offer.kt); a rename touches docs and baselines
+ktlint_standard_filename = disabled
+# 60 PascalCase vals are specs and shared values (Motion.kt, MediaMenu.kt), not constants
+ktlint_standard_property-naming = disabled
+# 101 conditions mix && and || on purpose; the rule only asks for parentheses and cannot autocorrect
+ktlint_standard_mixed-condition-operators = disabled
+# 761 findings; the blank lines it adds between when branches push 40-line functions over the ArchRulesTest ratchet
+ktlint_standard_blank-line-between-when-conditions = disabled
+# kept on explicitly: the intellij_idea style leaves these off
+ktlint_standard_no-unused-imports = enabled
+ktlint_standard_no-wildcard-imports = enabled
+ktlint_standard_no-semi = enabled
+ktlint_standard_no-trailing-spaces = enabled
+ktlint_standard_final-newline = enabled
+ktlint_standard_max-line-length = enabled
+max_line_length = 160
+compose_allowed_composition_locals = LocalNow,LocalMinute,LocalZone,LocalAnimationLimit,LocalPalette,LocalTileShape,LocalViewfinderShape,LocalTileFill,LocalSymbolFamily,LocalTicketColor,LocalActionHeight,LocalPlacesGrow,LocalRoutePush,LocalPageBack,LocalMenuShared,LocalTileHover,LocalSeason,LocalSwapSeek,LocalArrivals,LocalEntering,LocalKeyboardInsets,LocalWeatherAwaited
+
+# DBus method names are the wire names; Settle() is a factory of a typealias
+[apps/desktop/src/main/kotlin/app/fresence/desktop/{Notifier,linux/LinuxAway}.kt]
+ktlint_standard_function-naming = disabled
+
+[ui/design/src/commonMain/kotlin/app/fresence/uikit/theme/Settle.kt]
+ktlint_standard_function-naming = disabled

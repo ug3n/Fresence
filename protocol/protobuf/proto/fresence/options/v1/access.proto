@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package fresence.options.v1;
+
+import "google/protobuf/descriptor.proto";
+
+enum Access {
+  ACCESS_UNSPECIFIED = 0;
+  ACCESS_PUBLIC = 1;
+  ACCESS_AUTHENTICATED = 2;
+}
+
+extend google.protobuf.MethodOptions {
+  Access access = 50000;
+}

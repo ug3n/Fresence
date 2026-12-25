@@ -1,0 +1,20 @@
+[
+  {
+    "id": 0,
+    "name": "eDP-1",
+    "description": "Panel",
+    "width": 2880,
+    "height": 1800,
+    "refreshRate": 120.0,
+    "x": 0,
+    "y": 0,
+    "activeWorkspace": {"id": 1, "name": "1"},
+    "specialWorkspace": {"id": 0, "name": ""},
+    "reserved": [0, 40, 0, 0],
+    "scale": 1.6,
+    "transform": 0,
+    "focused": true,
+    "dpmsStatus": true,
+    "disabled": false
+  }
+]

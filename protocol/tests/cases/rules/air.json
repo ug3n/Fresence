@@ -1,0 +1,41 @@
+{
+  "type": "air",
+  "layouts": [
+    {"sizes": ["1x1"], "if": "reading", "slots": [
+      {"id": "aqi", "role": "value", "style": "value", "fit": [11, 15]},
+      {"id": "unit", "role": "label", "style": "caption", "drop": 1},
+      {"id": "face", "role": "icon"}
+    ]},
+    {"sizes": ["2x1"], "if": "reading", "slots": [
+      {"id": "face", "role": "icon"},
+      {"id": "aqi", "role": "value", "style": "value", "fit": [11, 22]},
+      {"id": "unit", "role": "label", "style": "caption", "drop": 1},
+      {"id": "word", "role": "subtext", "style": "label", "fit": [10, 12], "drop": 1},
+      {"id": "scale", "role": "icon"}
+    ]},
+    {"sizes": ["2x2"], "if": "reading", "slots": [
+      {"id": "place", "role": "label", "style": "value", "fit": [11, 14], "cut": "ellipsis"},
+      {"id": "aqi", "role": "value", "style": "value", "fit": [11, 22]},
+      {"id": "unit", "role": "label", "style": "caption"},
+      {"id": "scale", "role": "icon"},
+      {"id": "face", "role": "icon"}
+    ]},
+    {"sizes": ["1x1"], "slots": [
+      {"id": "missing", "role": "value", "style": "label", "fit": [11, 12], "drop": 1},
+      {"id": "face", "role": "icon"}
+    ]},
+    {"slots": [
+      {"id": "face", "role": "icon"},
+      {"id": "missing", "role": "value", "style": "label", "fit": [11, 12], "drop": 1},
+      {"id": "scale", "role": "icon"}
+    ]}
+  ],
+  "edges": [
+    {"name": "good air in a city with a long name", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "air", "air": {"usAqi": 42, "mainPollutant": "p2", "city": "Llanfairpwllgwyngyll"}, "observedAt": "2026-09-30T08:35:00Z", "validFor": "21600s"}]}},
+    {"name": "unhealthy for sensitive groups, the longest category", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "air", "air": {"usAqi": 125, "mainPollutant": "o3", "city": "Paris"}, "observedAt": "2026-09-30T08:35:00Z", "validFor": "21600s"}]}},
+    {"name": "very unhealthy", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "air", "air": {"usAqi": 260, "mainPollutant": "p1", "city": "Delhi"}, "observedAt": "2026-09-30T08:35:00Z", "validFor": "21600s"}]}},
+    {"name": "hazardous at the top of the scale", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "air", "air": {"usAqi": 500, "mainPollutant": "co", "city": "Lahore"}, "observedAt": "2026-09-30T08:35:00Z", "validFor": "21600s"}]}},
+    {"name": "stale, a friend with a long name refreshed it 7 hours ago", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "air", "air": {"usAqi": 42, "mainPollutant": "p2", "city": "Berlin"}, "observedAt": "2026-09-30T02:00:00Z", "validFor": "21600s"}, {"id": "refreshed:4b6f6e7374616e74696e204b6f6e7374616e74696e6f706f6c736b79:air", "observedAt": "2026-09-30T02:00:00Z", "refreshed": {"ownerAccount": "S29uc3RhbnRpbiBLb25zdGFudGlub3BvbHNreQ==", "element": "air", "fetchedAt": "2026-09-30T02:00:00Z"}}]}},
+    {"name": "stale for a day and a half, nobody refreshed it", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "air", "air": {"usAqi": 160, "mainPollutant": "p2", "city": "Moscow"}, "observedAt": "2026-09-28T21:00:00Z", "validFor": "21600s"}]}}
+  ]
+}

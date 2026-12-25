@@ -1,0 +1,4 @@
+note: Settings to the Widgets page and back; a plain route push on PageHost whose body draws the widget previews
+demo: Regular
+setup: Settings | wait:1.2
+steps: Widgets | wait:1.2 | Back | wait:1.2

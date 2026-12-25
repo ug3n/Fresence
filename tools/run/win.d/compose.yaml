@@ -1,0 +1,25 @@
+services:
+  windows:
+    image: dockurr/windows
+    container_name: fresence-win
+    environment:
+      VERSION: "11"
+      LANGUAGE: English
+      REGION: en-US
+      KEYBOARD: en-US
+      RAM_SIZE: ${DEV_WIN_MEMORY:-4G}
+      CPU_CORES: "4"
+      DISK_SIZE: 64G
+      USER_PORTS: "22"
+      ARGUMENTS: "-audiodev none,id=sound -device intel-hda -device hda-duplex,audiodev=sound"
+    devices:
+      - /dev/kvm
+      - /dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    ports:
+      - 127.0.0.1:${DEV_WIN_SSH_PORT:-22220}:22
+    volumes:
+      - ${DEV_WIN_DIR}/storage:/storage
+      - ${DEV_WIN_DIR}/oem:/oem
+    stop_grace_period: 2m

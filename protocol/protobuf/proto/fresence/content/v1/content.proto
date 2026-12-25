@@ -1,0 +1,118 @@
+syntax = "proto3";
+
+package fresence.content.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "fresence/content/v1/account.proto";
+import "fresence/content/v1/card.proto";
+import "fresence/content/v1/scene.proto";
+import "fresence/content/v1/state.proto";
+
+// The plaintext of an MLS application message: a feed op in a room group, a card or a section of its sender, account data in the account group. A viewer that knows no body draws the fallback.
+// Bodies join as one oneof; 20-29 are the feed and its notes, 30 is the card of an account.
+message Content {
+  reserved 2, 10, 11, 12, 22, 23, 24 to 29, 43;
+  reserved "item", "entry", "act", "reaction", "reply", "private_data";
+  Fallback fallback = 1; // filled by the author's client
+  // The log seq of the write this one repeats for a device added later, 0 for a new value. Readers order the objects by it.
+  int64 repeats_seq = 3;
+  oneof body {
+    Note note = 20;
+    Hidden hidden = 21;
+    Avatar avatar = 30;
+    Card card = 40; // the sender's card for this room
+    SectionContent section = 41; // the sender device's state section
+    AccountEntry account = 42; // account group only
+    SceneDrawing scene = 44;
+    ScenePatch scene_patch = 45;
+    TileView tile_view = 46;
+    TileSnapshot tile_snapshot = 47;
+    TileTouches tile_touches = 48;
+    Tombstone tombstone = 50; // the write of an object that removes it
+  }
+}
+
+// The view half of a tile that friends act on, a room object of the tile's owner, tile-program/<tile>.
+message TileView {
+  string tile = 1;
+  string code = 2; // render, on and the knobs they use; never the source part
+  google.protobuf.Struct knobs = 3;
+  fixed64 rev = 4; // hash of code and knobs
+  uint32 runtime = 5; // grows when `on` could behave differently; a viewer with another one draws the scene
+  string tone = 6; // the owner's look, as in TileProgram; not part of rev
+  optional bool living = 7;
+}
+
+// The owner's state of that tile in one room, tile-state/<tile>. Of two, the higher (round, upto) wins, then the later
+// in the log.
+message TileSnapshot {
+  string tile = 1;
+  fixed64 rev = 2; // of the view the state was made with
+  uint32 round = 3; // only a reset raises it; a touch of another round has no effect
+  uint64 upto = 4; // the log seq the touches were folded to
+  repeated TileFolded folded = 5;
+  google.protobuf.Struct state = 6;
+  google.protobuf.Struct data = 7; // what render gets
+  sint32 zone_minutes = 8; // the owner's
+  google.protobuf.Timestamp acted_at = 9; // the clock of the state, a daily reset counts from it
+}
+
+// The last touch of a device that the state covers.
+message TileFolded {
+  bytes device = 1;
+  uint64 n = 2;
+}
+
+// One device's touches of a tile of `owner` that wait for a fold, the room object touches/<owner>/<tile> of that device.
+message TileTouches {
+  bytes owner = 1; // account id
+  string tile = 2;
+  repeated TileTouch touches = 3;
+}
+
+message TileTouch {
+  uint64 n = 1; // only grows within a device, above folded
+  uint64 seq = 2; // 0 in the write that first carries the touch, later the log seq that write got
+  google.protobuf.Timestamp at = 3; // server time of the touch
+  uint32 round = 4;
+  string act = 5;
+  oneof value {
+    double number = 6;
+    string text = 7;
+  }
+}
+
+// A deletion marker: `removed` is the body of the last write of the object, which names it.
+message Tombstone {
+  Content removed = 1;
+}
+
+// A sticker its author put on another member's card. Its slot is random and is also the sticker id.
+message Note {
+  bytes target = 1; // account id
+  Sticker sticker = 2;
+  uint64 target_since_epoch = 3; // the target's since_epoch in the room policy when stuck; a rejoin hides older notes
+}
+
+// One per account and room: the sticker ids peeled from its own card,
+// grouped by the author of the hidden op, so an id goes when that author leaves or tombstones it.
+message Hidden {
+  repeated HiddenOf authors = 1;
+}
+
+message HiddenOf {
+  bytes author = 1; // account id
+  repeated bytes ids = 2;
+}
+
+message Avatar {
+  bytes image = 1; // empty = removed
+  // Feed op only: the account data seqs of the main and the room avatar blobs the image was chosen from, so a
+  // device that holds older blobs fetches them instead of putting its stale avatar back.
+  uint64 main_seq = 2;
+  uint64 room_seq = 3;
+  bytes write_id = 4; // account data blob only, as in AccountContent
+  repeated bytes written_on = 5;
+  bytes name = 6; // account group only: the avatar blob name of the main or a room avatar
+}

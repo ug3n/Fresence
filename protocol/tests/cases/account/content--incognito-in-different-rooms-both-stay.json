@@ -1,0 +1,34 @@
+{
+  "name": "account-merge: Incognito set in different rooms on two devices is kept on both",
+  "blob": "content",
+  "base": {
+    "main_card": {
+      "name": "Ann"
+    }
+  },
+  "mine": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_incognito": {
+      "aa": "work"
+    }
+  },
+  "theirs": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_incognito": {
+      "bb": "game"
+    }
+  },
+  "expect": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_incognito": {
+      "aa": "work",
+      "bb": "game"
+    }
+  }
+}

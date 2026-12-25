@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:winnow",
+  "artifactVersion": "1.0.5",
+  "name": "winnow",
+  "description": "A byte-oriented, zero-copy, parser combinators library.",
+  "website": "https://github.com/winnow-rs/winnow",
+  "developers": [
+    {
+      "name": "winnow authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/winnow-rs/winnow"
+  }
+}

@@ -1,0 +1,1179 @@
+#!/usr/bin/env bash
+# Checks only your own change: a temporary worktree at HEAD gets a copy of the named paths
+# (a path missing here is deleted there), runs the given gradle tasks, the tasks scoped to the paths or, with --full, the full set (FULL_SET).
+# Scoped (paths, no -- tasks) is the landing tier: for each touched module under client/ (and protocol/) its own tests, lint and ktlintCheck, plus the compile
+# tasks of the modules that depend on it (tools/test/verify_scope.py); the ktlint of a scoped set lints the touched files with the CLI (tools/test/ktlint_check.py) before gradle starts, and --full does the same for its paths or the files the tree changes since master (the gradle ktlintCheck of the whole tree is in the nightly set; the CLI missing, --full runs it). A build file, the version catalog or client/build-logic/ compiles every module (the build class of verify_scope.py), and the landing queue runs the full set for it; another path in client/ outside a module (watchdog, baselineprofile) means the full set. The tests in <module dir>/slow-tests.txt stay for the full set unless a touched file names their class.
+# verify_scope.py also names the change class (docs, ui-test, ui-private, phase, gesture, public-api, protocol, storage-sync-e2ee, server, build): docs paths without executable inputs run `git diff --check` and nothing else, no gradle and no Go; a Kotlin edit of screens, design, card or media that removes no public declaration compiles only its module (consumers, snapshot sources included, are the landing queue's); no diff for a file means public-api, the old consumer compiles.
+# A scoped set also runs :desktopApp:recordRoborazziJvm for the snapshot classes the change reaches (impact map, within the 60 s budget; a larger selection is left to the landing queue); the full set has no snapshot suite, the nightly one has verifyRoborazziJvm and snapshotStability.
+# The line "tools/test/verify: scoped set" at the start names the chosen tasks.
+# --nightly runs the moved set (NIGHTLY_SET) instead: the tests listed in <module dir>/nightly-tests.txt (frozen snapshot classes, flaky tests; the other sets pass -PnightlyTests=skip, also for a class whose file is touched), every SeededRunner class of :core:test with 50 seeds (the other sets run them too, with 5; client/engine/core/build.gradle.kts), Android assemble and lint, the gradle ktlintCheck. After the gradle batches it runs tools/test/variant-parity.py on the dev and release APKs it built (a release APK built without a keystore is unsigned, it is only compared) (dev/tools/variant-parity.allow), a difference outside the allowlist fails the run. It then restamps the TileTextFit goldens (tools/test/tilefit_refresh.py) and runs the 100-seed `random_ops` test of client/engine/core/native (cargo, about 2 min). Nothing schedules it: run it before a release or from a timer of your own.
+# A scoped set runs each new or changed @Test method of a JVM test ten times in the same batch ("<task>Repeat", verify_scope.py), one failure red; the repeats come out of FRESENCE_LANDING_SECONDS, and those too slow for it or with no measured time go to unsynced/check/repeat-nightly.tsv of the main checkout, which --nightly runs and drops when green.
+# The worktree comes from a pool in unsynced/wt/verify-pool-N and keeps its build dir, so gradle builds incrementally;
+# --keep makes a fresh one and leaves it. Paths touching no gradle module (server/, cli/, packaging/, docs/, dev/, go.mod/go.sum) skip gradle and run Go alone. Go checks run when a named path is Go code or protocol/. Without paths and tasks it checks HEAD with the scoped set of the paths the branch changed since master (on master, of the last commit), and with --full alone the full set, Go included; with tasks only, Go runs when "go" is among them.
+# A file that also holds another session's edit is copied whole unless --foreign <regex> drops each hunk with any
+# changed line matching, so '^$' drops nearly every multi-line hunk; --skip-staged instead gives a file with a staged foreign edit HEAD plus its unstaged diff.
+# Images from :desktopRender:renderExplore (-- :desktopRender:renderExplore --tests '*X*') land in unsynced/app/explore here.
+# Scoped runs share the main checkout's locked pool so a new lane inherits warm Gradle and Kotlin state. Explicit tasks, kept trees,
+# full sets and remote hosts use their checkout's own pool.
+# Each run, from any worktree, leaves a stamp for dev/board in unsynced/check/stamps of the main checkout (the parent of git's common dir): the tested tree, the checks and the result of every task, and "from_store" when the result store answered :screens:jvmTest classes (the board card says "N classes from store"). Its check log ends with a "phases" line, the wall seconds of each step (scope, pool, copy, impact, stamps, go, ktlint, every batch with its queue wait, report, finish; a sharded batch ends with its shard 1 and "shards" is the wait for the others); a run on an offload host prints that line too, so it reaches the sender's log.
+# The same checks on the same tree within 24 hours answer from that stamp without building, failures too, unless a build was
+# cancelled, killed or lost its worker or host; --no-reuse builds anyway, and --at, --keep, --forks and render* or record*
+# tasks always build (tools/test/verify_stamps.py). A green verdict of the same tasks on a tree that differs only in files
+# reaching none of the checks answers too (after a rebase); files reaching some of them run only those (verify_stamps.py rebased).
+# A green run also stores an input key per check (verify_stamps.py inputs): the same keys on any tree or commit, with every named path among the stamp's, are a "stamp hit", so a scoped run before the commit answers the --submit of that commit. The queue does the lookup once. FRESENCE_VERIFY_PROBE=1 tools/test/verify <paths> runs only that lookup.
+# The task "go" among the gradle tasks runs the Go checks, alone it skips gradle.
+# A failed run is sorted against the red master record (unsynced/check/master/red.json of the main checkout, written by the master loop): a failure
+# with the check name and first line of an entry first seen red at the base commit or an ancestor of it is master's. All master's ends with
+# "no new failures, N also red on master since <sha>, record <path>" and exit 4; otherwise the new ones come first under "new against master <sha>:"
+# and exit 1. The stamp keeps the entries it was sorted against, a reused verdict prints the same. A test that passed on retry is no failure.
+# The slow-test ratchet of the run (slow_test_ratchet.py) leaves out a rise the record holds as an entry of kind "ratchet" with the same rule and at most 1.2x
+# its seconds (slow_test_ratchet_left_out, "left out, slow-test rise held by master"): when only left-out rises remain the exit is 4, a worse rise stays red.
+# A time rise of a class whose test file the range does not add or edit is one slow_test_ratchet_warning line and no failure (slow_test_ratchet.py).
+# The master loop judges every class a full set timed against the baseline and keeps each violation in the record (train.py); --all does not run the ratchet.
+# When every new failure is a test case (at most 8 classes; not the snapshot suite or the arch rules), a run that is not --all or nightly runs those classes once more, on the host of the red run when it had one, on the merge base of HEAD with master
+# (--on <commit> -- <gradle tasks>: a normal run of the tasks on that pristine commit, so its stamp answers the next branch with the same base); a class red there too, though the record lacks it yet, is master's ("red at base, not in the record yet"). A class that passes there stays new.
+# A scoped or full set without named tasks leaves out the test classes of the red master record (-PskipTests=A,B, tools/test/skip-tests.init.gradle): a red verdict is final until an input moves or, in the master loop, its entry was last checked over FRESENCE_RED_RECHECK_HOURS (6) ago and the loop reruns it (tools/merge/train.py). Without --all a class stays when a path of the run is its test file or a source the impact map ties to it alone; with --all (the master loop) when a path changed since the class last ran is its test file, a file it loaded or a build file (verify_stamps.py skip-red). The start of the run and its verdict line name the classes left out.
+# FRESENCE_VERIFY_MAX_SECONDS (default 5400) limits the build time of the run, queue wait not counted (each batch waits at most
+# FRESENCE_GRADLE_MAX_WAIT): past it the running tools/build/gradle batch is stopped, the rest skipped, the stamp is never reused and the exit status is 124.
+# Under tools/build/gradle --hush on the Go checks wait for hush to end (at most FRESENCE_GRADLE_MAX_WAIT, then they fail with 3); the gradle batches follow tools/build/gradle.
+# The batches run in order: ktlint, the main one, Roborazzi (a scoped set has its selected classes, the nightly set the whole suite). A failed batch skips the ones after it (the summary says so, the stamp leaves their tasks out); --all runs them anyway and never reuses a stamp. A run with --at (a base verdict, a batch tools/build/gradle offloads) is --all: its caller already reran the failed classes and decides what to skip.
+# With a free slot on a host listed for snapshots, Roborazzi starts beside the main batch there (tools/build/gradle FRESENCE_OFFLOAD_ONLY: two builds in one build dir
+# break each other); its log joins after the main batch, a red main batch stops it unless it is done, and with no host taking it it runs after the main batch here.
+# --forks prints how long each test fork was busy and its classes over 12 s: Gradle deals test classes to forks round-robin by name, so one heavy class sets the time of the whole task.
+# A HEAD that master is not an ancestor of gets a line at the start and after "ok": a fast-forward needs a rebase and a new run.
+# A scoped set is one fail-fast batch: -Dfresence.failFast=1 (tools/test/skip-tests.init.gradle) stops each Test task at its first failed test and turns its retries off; --all and --at keep every failure, unless FRESENCE_VERIFY_FAIL_FAST=1 (the landing queue's and the master loop's sets) makes any set but --at and --nightly fail-fast too: a red set names its first red per task and the classes it did not reach have no verdict. A scoped :screens:jvmTest and :core:test run only the classes that loaded a changed file as --tests filters (core has its own map core-test-<sha>.json and its own budget; a change of protocol/, server/ or tools/run/server runs the core classes that start the real server or name protocol/tests/testdata, and every core class when none does, a core change with no map runs the whole task) (the 8 latest maps in unsynced/impact/ of the main checkout, the newest one that is an ancestor of HEAD, tools/test/impact_map.py). The change is the tested tree against merge-base(HEAD, master) and against HEAD, not against the map commit: what master changed since the map is the master loop's, not this run's. A changed source the map does not know selects the classes that loaded another file of its directory. The selection fits FRESENCE_LANDING_SECONDS (default 60) of recorded test seconds: the classes of touched test files and the source-scan guards always run, a class whose median in costs.tsv is over 60 s is postsubmit (the start of the run and the verdict line name it: "postsubmit: <classes>"), the rest go by their failures in the stamps of the last 28 days per test second (costs.tsv, else the map) until the budget is full; a file the map cannot judge (an inline declaration whose name does not parse, a test resource; the public const, inline and typealias names of a file no test loaded select the classes whose source names them) makes every class a candidate instead of running the whole task. A line says how many classes ran and how many classes and seconds are left to the master loop, or why all run (no map, a file no class names). --all, --full and FRESENCE_VERIFY_IMPACT=0 run them all. Stamps and their logs are kept 28 days.
+# In the plain batch of a scoped set (no --all, nightly, shards or side run) a static check that fails (detekt, a compile task, :architecture:test; one the red master record already holds does not count) stops the batch FRESENCE_STATIC_RED_GRACE seconds later (default 10, for the sibling static tasks to report): tools/test/verify_stamps.py watch-static sends SIGTERM to tools/build/gradle, the exit is an ordinary red, the tasks that had not failed are skipped, not failed.
+# --record-impact runs :screens:jvmTest, then :core:test, then :desktopApp:verifyRoborazziJvm (-PnightlyTests=skip), here at HEAD (client/ and protocol/ clean) with one fork per class and a class-load log, and writes both maps; the master loop does it after a green cycle when a map is over 12 hours old. Each task goes to a free offload host first (the host digests the logs there, tools/build/gradle pulls the digests and the JUnit XML back) and runs here at nice 19 when none is free; a recording is stopped at 2700 s of running time in total, yields included (exit 124, no map) and the next one waits 2 hours (exit 3), then resumes from the classes the cut one finished (done.tsv, kept in unsynced/impact-resume of the main checkout unless test sources moved).
+# --at <commit> checks that commit instead of HEAD, and --out <dir> takes its images instead of unsynced/app: this is how tools/build/gradle runs a build on the offload host.
+# --train queues the branch of this clean worktree for the machine-wide merge train and waits for its verdict (tools/merge/train.py): the branches queued while a window is open (on an idle queue the window cuts at once, FRESENCE_TRAIN_IDLE_WINDOW, default 0; behind a running train, as soon as it is done) share one train in the persistent worktree unsynced/wt/train of the main checkout: members whose presubmit passed land with no run, unchecked members run the scoped set of their paths, a --train entry with no paths the delta of the full set; a green train fast-forwards master, a red one is localized by the leader (the failing tasks rerun at master, then on halves of the members down to the culprit, which gets 1; the green members land in the same pass). The train code is master's dev/tools/*.py, extracted per master commit into the queue directory, not the branch's. Exit statuses of --train: 0 landed or already on master; 1 red, the verdict names the culprit and "fails alone" or "fails together with <branches>", or "needs a human"; 2 refused (dirty worktree, merge commits, signing needs `ssh-add`); 4 master itself is red; 5 green but not landed, the foreign edits of the main checkout overlap and do not merge three-way into the train's version, the index lock outlasted the retries, or it is not on master, the verdict names the leader's session as the one to fast-forward `train-<n>`; 6 conflict with master (rebase and queue again; a branch that conflicts only with an earlier member of the train waits for the next one, once); 7 the train broke (git failure, unexpected status of the set, in the message); 124 time limit. The leader itself re-picks onto a master that moved during the set and runs the scoped `tools/test/verify <paths>` of master's new commits before landing.
+# --submit refuses (exit 2) a branch whose history holds a commit that master later reverted (verify_stamps.py reverted-base: a commit of master not in HEAD that says "Reverts: <sha>" or "This reverts commit <sha>" of an ancestor of HEAD), for test sources or the slow-test baseline runs the static slow-test ratchet (0.3 s: Compose class counts, a raised baseline without its Slow-Test trailer), and for paths under client/ runs tools/build/gradle :architecture:test first (about 20 s); each refuses with the failing rule (exit 1). detekt and ktlint of the sources block earlier, in tools/hooks/pre-commit.
+# --submit <paths> records a request for the committed paths at HEAD and returns at once (about a second, no build): unsynced/check/submit/<id>.json of the main checkout holds id, time, sha, tree, branch and pid of the lane, merge-base with master (base), scope label (the class of verify_scope.py), worktree (root), paths. It then starts master's train.py submitted detached (FRESENCE_SUBMIT_RUN=0 turns that off), which puts every request with no verdict on the landing queue of --train as the request's sha on the branch it recorded (any local branch that still holds the sha when the lane switched), in the same windows as --train entries; the verdict goes to <id>.verdict.json (the exit statuses of --train, 2 also for a request whose worktree or sha is gone) and a red one shows on the board's red card with its request id. --submit-run <id> <sha> <paths> runs the scoped presubmit of a request by hand into <id>.log and <id>.result.json (verdict green, red, red-on-master, timeout, refused, stale or error). The paths must be committed (exit 2 otherwise). A blocking tools/test/verify <paths> keeps working.
+# --wait <id or sha prefix> is optional for callers that explicitly need a synchronous verdict. It blocks until <id>.verdict.json of the main checkout exists, up to FRESENCE_WAIT_SECONDS (580), prints its exit, message and train and exits with its exit status. A sha prefix takes the newest request holding it. Exit 124 means still waiting. Exit 3 means the request has no live submit process and no queue entry (submit again), 2 that no request matches (tools/test/verify_stamps.py wait).
+# Exit 75 means machine sleep made the run inconclusive; the train retries once, then returns 75 if it sleeps again.
+# A run that did not reuse a verdict also appends its costs to unsynced/check/costs.tsv of the main checkout, header time, stamp, kind, task, name, seconds, outcome: one "class" row per test class (task ":module:task", the seconds of its JUnit XML, outcome "pass" or "fail") and one "run" row (task "-", name "scoped set", "full set", "nightly set" or "tasks", the wall seconds of the run, queue wait included, outcome "pass", "fail", or "cut" for a red fail-fast set).
+# FRESENCE_VERIFY_STAMPS replaces the stamps directory (default unsynced/check/stamps of the main checkout; the train points it there too).
+# FRESENCE_VERIFY_PARENT names the parent of the run's row in unsynced/board/build-runs.tsv (the master loop's cycle) without making it an inner run.
+# --master runs the master loop here (tools/merge/train.py master of master's commit, which tools/hooks/reference-transaction starts detached after every move of master): full sets of master's head in unsynced/wt/master until the head has a verdict, the branch green moved to each head that passed; a running loop makes it return at once, and it prints the verdict of the head and exits 0 (130 or 143 when stopped).
+# When master moved over 30 minutes ago, its head has no verdict of the loop and no loop runs, every run prints a line naming tools/test/verify --master and goes on.
+# While the red master record exists, every run prints one line: the first red head, the number of failed checks, the first suspect and the record path; a passing run still exits 0.
+# Usage: tools/test/verify [--full | --nightly] [--keep] [--forks] [--all] [--no-reuse] [--skip-staged] [--foreign <regex>] [--file <path>=<copy>]... [--at <commit> [--out <dir>]] [--on <commit> -- <gradle tasks>] [<paths>...] [-- <gradle tasks>]
+#        tools/test/verify --record-impact
+#        tools/test/verify --submit <paths>...
+#        tools/test/verify --wait <request id or sha prefix>
+#        tools/test/verify --train
+#        tools/test/verify --master
+set -euo pipefail
+
+# tools/build/scratch_sweep.py removes what a killed run leaves under this name.
+scratch_file() { mktemp --tmpdir fresence-scratch-verify.XXXXXXXXXX; }
+# bash reads a script while running it, so another session editing this file would break a run minutes in.
+if [[ -z "${VERIFY_COPY:-}" ]]; then
+  copy="$(scratch_file)"
+  cp "$0" "$copy"
+  VERIFY_COPY="$copy" VERIFY_ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)" exec bash "$copy" "$@"
+fi
+trap 'rm -f "$VERIFY_COPY"' EXIT
+# A lane that pins tools/build/gradle to its worktree must not pin the pool and train worktrees built here.
+unset FRESENCE_GRADLE_TREE FRESENCE_GRADLE_HARNESS
+ROOT="$VERIFY_ROOT"
+gradle_in() { [[ -e "$1/tools/build/gradle" ]] && echo tools/build/gradle || echo dev/gradle; }
+verify_in() { [[ -e "$1/tools/test/verify" ]] && echo tools/test/verify || echo dev/verify; }
+# Exit 75 means the machine slept: no verdict, never reused or sorted against master. The train retries it once.
+# tools/build/gradle ends with 0-3, 69 (FRESENCE_OFFLOAD_ONLY, no host), 75, 124 (its FRESENCE_GRADLE_RUN_SECONDS), 129, 130, 143 or 255, so 4 is free; 124 is also timeout(1)'s.
+NO_NEW_FAILURES=4 TIMED_OUT=124 OFFLOAD_NO_HOST=69
+MAX_SHARDS=3
+LOCAL_SHARD_SHARE=6 OFFLOAD_SHARD_SHARE=5
+MAX_SECONDS="${FRESENCE_VERIFY_MAX_SECONDS:-5400}"
+[[ "$MAX_SECONDS" =~ ^[0-9]+$ ]] || { echo "tools/test/verify: FRESENCE_VERIFY_MAX_SECONDS is not a number of seconds" >&2; exit 2; }
+QUEUE_WAIT_CAP="${FRESENCE_GRADLE_MAX_WAIT:-3600}"
+deadline=$((SECONDS + MAX_SECONDS))
+seconds_left() { local left=$((deadline - SECONDS)); echo $((left > $1 ? left : $1)); }
+backstop_seconds() { echo $(($(seconds_left 1) + QUEUE_WAIT_CAP + 300)); }
+# tools/build/gradle --hush on keeps builds off this box; the Go checks have no host to go to, so they wait for it, the wait not counted.
+if [[ -z "${XDG_RUNTIME_DIR:-}" && -d /run/user/$UID && -O /run/user/$UID ]]; then export XDG_RUNTIME_DIR="/run/user/$UID"; fi
+HUSH="${XDG_RUNTIME_DIR:-/tmp}/fresence-gradle/hush"
+HUSH_POLL_SECONDS=5
+HUSH_GAVE_UP=3
+hush_wait() {
+  local waited=0
+  [[ -e "$HUSH" ]] || return 0
+  echo "tools/test/verify: hush is on, the Go checks wait for tools/build/gradle --hush off" >&2
+  while [[ -e "$HUSH" ]]; do
+    ((waited < QUEUE_WAIT_CAP)) || return 1
+    sleep "$HUSH_POLL_SECONDS"
+    waited=$((waited + HUSH_POLL_SECONDS))
+  done
+  deadline=$((deadline + waited))
+}
+credited_rows=0
+# Builds that run side by side (a batch and its shards) wait side by side, so a batch moves the deadline by its longest wait.
+credit_queue_wait() {
+  batch_waited=$(tail -n +$((credited_rows + 1)) "$build_info" | awk -F'\t' '$1 + 0 > m {m = $1 + 0} END {print m + 0}')
+  credited_rows=$(wc -l <"$build_info")
+  deadline=$((deadline + batch_waited))
+}
+phases=() phase_mark=${EPOCHREALTIME//[.,]/}
+phase() {
+  local now=${EPOCHREALTIME//[.,]/} tenths
+  tenths=$(((now - phase_mark) / 100000))
+  phases+=("$1 $((tenths / 10)).$((tenths % 10))s${2:+ ($2)}")
+  phase_mark=$now
+}
+FULL_SET=(:model:jvmTest :core:test :demo:jvmTest :design:jvmTest :media:jvmTest :card:jvmTest :screens:jvmTest :androidApp:testDebugUnitTest
+  :desktopApp:test :desktopRender:compileKotlin :webDemo:compileKotlinWasmJs detekt :architecture:test)
+NIGHTLY_SET=(-PnightlyTests=only -PchaosSeeds=50 -PtestCaseTimeoutSeconds=1500 :core:test :screens:jvmTest :card:jvmTest :desktopApp:verifyRoborazziJvm :desktopApp:snapshotStability :androidApp:assembleDebug :androidApp:assembleDev :androidApp:assembleGithubRelease :androidApp:lintVitalGithubRelease :androidApp:verifyDistribution
+  :design:lintAndroidMain :media:lintAndroidMain :card:lintAndroidMain :screens:lintAndroidMain ktlintCheck)
+
+args=("$@")
+probe="${FRESENCE_VERIFY_PROBE:-}"
+wait_for="" nightly=false full=false keep=false forks=false run_all=false record_impact=false train=false submit=false submit_run="" submit_sha="" master_loop=false reuse=true skip_staged=false foreign="" paths=() tasks=() at="" on="" images="$ROOT/unsynced/app"
+declare -A copies=()
+while (($#)); do
+  case "$1" in
+    --full) full=true ;;
+    --nightly) nightly=true ;;
+    --keep) keep=true ;;
+    --forks) forks=true ;;
+    --all) run_all=true ;;
+    --record-impact) record_impact=true ;;
+    --no-reuse) reuse=false ;;
+    --skip-staged) skip_staged=true ;;
+    --foreign) shift; foreign="$1" ;;
+    --file) shift; copies["${1%%=*}"]="$(realpath "${1#*=}")"; paths+=("${1%%=*}") ;;
+    --at) shift; at="$1" ;;
+    --on) shift; on="$1" ;;
+    --out) shift; images="$(realpath -m "$1")" ;;
+    --) shift; tasks=("$@"); break ;;
+    --train) train=true ;;
+    --submit) submit=true ;;
+    --wait) wait_for="${2:?tools/test/verify: --wait takes a request id or a sha prefix}"; shift ;;
+    --submit-run) submit=true submit_run="$2" submit_sha="$3"; shift 2 ;;
+    --master) master_loop=true ;;
+    -h|--help) sed -n '2,55s/^# //p' "$0"; exit 0 ;;
+    -*) echo "tools/test/verify: unknown option $1" >&2; exit 2 ;;
+    *) read -ra named <<<"$1"; for p in "${named[@]}"; do paths+=("${p%/}"); done ;;
+  esac
+  shift
+done
+if ! $reuse || $nightly; then export FRESENCE_RESULT_STORE="${FRESENCE_RESULT_STORE:-write}"; fi
+master_train_tools() {
+  local sha queue dir tmp spec=':(glob)dev/tools/*.py' strip=2 entry=train.py
+  sha="$(git -C "$ROOT" rev-parse master)"
+  queue="${FRESENCE_TRAIN_DIR:-${XDG_RUNTIME_DIR:-/tmp/fresence-train-$(id -u)}/fresence-train}"
+  dir="$queue/tools-$sha"
+  if git -C "$ROOT" cat-file -e "$sha:tools/merge/train.py" 2>/dev/null; then
+    spec=':(glob)tools/**/*.py' strip=1 entry=merge/train.py dir="$dir.tree"
+  fi
+  if [[ ! -d "$dir" ]]; then
+    mkdir -p "$queue"
+    find "$queue" -maxdepth 1 -name 'tools-*' -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
+    tmp="$(mktemp -d "$dir.XXXXXX")"
+    git -C "$ROOT" archive "$sha" -- "$spec" | tar -x -C "$tmp" --strip-components="$strip"
+    mv -T "$tmp" "$dir" 2>/dev/null || rm -rf "$tmp"
+  fi
+  echo "$dir/$entry"
+}
+# A tested commit from before tools/ has these scripts in dev/tools.
+wt_tool() {
+  if [[ -f "$wt/tools/test/$1" ]]; then echo "$wt/tools/test/$1"; else echo "$wt/dev/tools/$1"; fi
+}
+if $train || $master_loop; then
+  $train && train_command=(enqueue) flag=--train || train_command=(master) flag=--master
+  { ((${#paths[@]} + ${#tasks[@]} == 0)) && ! $full && ! $nightly && ! $run_all && ! $record_impact && [[ -z "$at" ]] && ! { $train && $master_loop; }; } ||
+    { echo "tools/test/verify: $flag takes no other arguments" >&2; exit 2; }
+  train_py="$(master_train_tools)"
+  rm -f "$VERIFY_COPY"
+  exec python3 -I "$train_py" "${train_command[@]}" --root "$ROOT"
+fi
+MAIN="$(cd "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
+if [[ -n "$wait_for" ]]; then
+  ((${#paths[@]} + ${#tasks[@]} == 0)) && ! $full && ! $nightly && ! $run_all && ! $record_impact && ! $submit && [[ -z "$at" ]] ||
+    { echo "tools/test/verify: --wait takes a request id and nothing else" >&2; exit 2; }
+  rm -f "$VERIFY_COPY"
+  exec python3 -I "$ROOT/tools/test/verify_stamps.py" wait "$MAIN/unsynced/check/submit" "$wait_for"
+fi
+STAMPS="${FRESENCE_VERIFY_STAMPS:-$MAIN/unsynced/check/stamps}"
+COSTS="$MAIN/unsynced/check/costs.tsv"
+impact_map_dir() {
+  echo "${FRESENCE_IMPACT_DIR:-$MAIN/unsynced/impact}"
+}
+if $submit; then
+  { ((${#paths[@]})) && ((${#tasks[@]} == 0)) && ! $full && ! $nightly && ! $run_all && ! $record_impact && [[ -z "$at" ]]; } ||
+    { echo "tools/test/verify: --submit takes committed paths and nothing else" >&2; exit 2; }
+  submit_dir="$MAIN/unsynced/check/submit"
+  if [[ -n "$submit_run" ]]; then
+    head_now="$(git -C "$ROOT" rev-parse HEAD)"
+    set +e
+    if [[ "$head_now" == "$submit_sha" ]]; then
+      env -u VERIFY_COPY -u VERIFY_ROOT "$ROOT/$(verify_in "$ROOT")" "${paths[@]}" >"$submit_dir/$submit_run.log" 2>&1
+      submit_code=$?
+    else
+      echo "tools/test/verify: submit_head_moved, request at $submit_sha, HEAD at $head_now" >"$submit_dir/$submit_run.log"
+      submit_code=3
+    fi
+    python3 -I "$ROOT/tools/test/verify_stamps.py" submit-result "$submit_dir" "$submit_run" "$submit_code" >/dev/null
+    exit 0
+  fi
+  dirty="$(git -C "$ROOT" status --porcelain --untracked-files=all -- "${paths[@]}")"
+  [[ -z "$dirty" ]] || { printf 'tools/test/verify: --submit needs the paths committed:\n%s\n' "$dirty" >&2; exit 2; }
+  submit_base="$(git -C "$ROOT" merge-base HEAD master 2>/dev/null || git -C "$ROOT" rev-parse HEAD)"
+  if reverted_in_base="$(python3 -I "$ROOT/tools/test/verify_stamps.py" reverted-base "$ROOT")"; then :; else
+    printf 'tools/test/verify: --submit refused, the branch is built on a commit master reverted:\n%s\nrebase onto master and submit again\n' "$reverted_in_base" >&2
+    exit 2
+  fi
+  # The static half of the slow-test ratchet (Compose class counts, a raised baseline without its trailer): only a test source or the
+  # baseline can turn it red.
+  if grep -qE '^client/([^/]+/)+src/[^/]*[Tt]est|^(dev/tools|tools/test)/slow-test-baseline\.json$' < <(printf '%s\n' "${paths[@]}"); then
+    if ! ratchet_out="$(python3 -I "$ROOT/tools/test/slow_test_ratchet.py" --root "$ROOT" --base "$submit_base" 2>&1)"; then
+      printf 'tools/test/verify: --submit refused, the slow-test ratchet is red (a rise needs a "Slow-Test: <reason>" trailer and a raised baseline):\n%s\n' "$ratchet_out" >&2
+      exit 1
+    fi
+  fi
+  if grep -q '^client/' < <(printf '%s\n' "${paths[@]}"); then
+    arch_log="$(scratch_file)"
+    if ! (cd "$ROOT" && "$(gradle_in "$ROOT")" :architecture:test) >"$arch_log" 2>&1; then
+      echo "tools/test/verify: --submit refused, :architecture:test is red ($arch_log):" >&2
+      { grep -E ' FAILED$' "$arch_log" || tail -n 5 "$arch_log"; } | head -n 10 >&2
+      exit 1
+    fi
+    rm -f "$arch_log"
+  fi
+  submit_scope=0
+  submit_out="$(python3 -I "$ROOT/tools/test/verify_scope.py" "${paths[@]}" --base "$submit_base" --head HEAD)" || submit_scope=$?
+  ((submit_scope == 0)) || exit "$submit_scope"
+  submit_label="$(sed -n 's/^@ //p' <<<"$submit_out" | head -n 1)"
+  mkdir -p "$submit_dir"
+  submit_id="$(python3 -I "$ROOT/tools/test/verify_stamps.py" submit-request "$submit_dir" "$(git -C "$ROOT" rev-parse HEAD)" \
+    "$(git -C "$ROOT" rev-parse 'HEAD^{tree}')" "${submit_label:-unknown}" "$ROOT" "$submit_base" -- "${paths[@]}")"
+  jq --arg branch "$(git -C "$ROOT" symbolic-ref --short -q HEAD)" --argjson pid "$PPID" --arg terminal "${HC_TERMINAL_ID:-}" \
+    '. + {branch: $branch, pid: $pid} + (if $terminal == "" then {} else {terminal: $terminal} end)' \
+    "$submit_dir/$submit_id.json" >"$submit_dir/$submit_id.json.tmp" && mv "$submit_dir/$submit_id.json.tmp" "$submit_dir/$submit_id.json"
+  echo "tools/test/verify: submitted $submit_id:${submit_label:-unknown}, ${#paths[@]} path(s) at $(git -C "$ROOT" rev-parse --short HEAD)" >&2
+  echo "tools/test/verify: request $submit_dir/$submit_id.json" >&2
+  if [[ "${FRESENCE_SUBMIT_RUN:-1}" != 0 ]]; then
+    if [[ "${CLAUDE_CODE_SESSION_ID:-}" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+      pending="$submit_dir/sessions/$CLAUDE_CODE_SESSION_ID"
+      mkdir -p "$pending" && touch "$pending/$submit_id" || echo "tools/test/verify: could not register the session notification" >&2
+    fi
+    train_py="$(master_train_tools)"
+    setsid -f env -u VERIFY_COPY -u VERIFY_ROOT python3 -I "$train_py" submitted --root "$ROOT" </dev/null >/dev/null 2>&1
+    echo "tools/test/verify: verdict $submit_dir/$submit_id.verdict.json once the landing queue is done (exit statuses of --train; a red one is on the board's red card)" >&2
+  fi
+  exit 0
+fi
+if $record_impact; then
+  { ((${#paths[@]} + ${#tasks[@]} == 0)) && ! $full && ! $run_all && [[ -z "$at" ]]; } ||
+    { echo "tools/test/verify: --record-impact takes no other arguments" >&2; exit 2; }
+  dirty="$(git -C "$ROOT" status --porcelain -- client protocol)"
+  [[ -z "$dirty" ]] || { printf 'tools/test/verify: --record-impact needs client/ and protocol/ clean at HEAD:\n%s\n' "$dirty" >&2; exit 2; }
+  # The load logs of 243 test classes take 290 MB; /tmp is RAM here. A suite cut by the run limit keeps its dir for the next recording.
+  impact_logs="$MAIN/unsynced/impact-resume"
+  record_commit="$(git -C "$ROOT" rev-parse HEAD)"
+  trap 'rm -f "$VERIFY_COPY"' EXIT
+  record_status=0
+  for suite in ui core desktopApp; do
+    if [[ "$suite" == ui ]]; then task=:screens:jvmTest results=screens/test-results/jvmTest nightly=()
+    elif [[ "$suite" == core ]]; then task=:core:test results=core/test-results/test nightly=()
+    else task=:desktopApp:verifyRoborazziJvm results=desktopApp/test-results/test nightly=(-PnightlyTests=skip); fi
+    mkdir -p "$impact_logs/$suite"
+    python3 -I "$ROOT/tools/test/impact_map.py" resume --logs "$impact_logs/$suite" --commit "$record_commit" --root "$ROOT" >&2
+    status=0
+    (cd "$ROOT" && "$(gradle_in "$ROOT")" --no-reuse "-PimpactLog=$impact_logs/$suite" "${nightly[@]}" "$task" --rerun) || status=$?
+    if ((status != 0 && status != 1)); then
+      echo "tools/test/verify: --record-impact: $task ended $status, no map written for it" >&2
+      exit "$status"
+    fi
+    xml="$impact_logs/$suite/results/$results"
+    [[ -d "$xml" ]] || xml="$ROOT/unsynced/app/build/$results"
+    python3 -I "$ROOT/tools/test/impact_map.py" record --suite "$suite" --logs "$impact_logs/$suite" --xml "$xml" \
+      --commit "$record_commit" --root "$ROOT" --out-dir "$(impact_map_dir)" --clear-logs || { rm -rf "${impact_logs:?}/$suite"; exit 1; }
+    if ((status != 0)); then
+      record_status=$status
+      echo "tools/test/verify: --record-impact: $task failed; the map marks its failing classes, every scoped run selects them" >&2
+    fi
+  done
+  exit "$record_status"
+fi
+tasks_given=true no_gradle=false no_go=false postsubmit="" scope_label="" scope_class="" scope_base="" scope_notes=() scope_args=() scope_paths=("${paths[@]}")
+if ((${#tasks[@]} == 0)) && ! $full && ! $nightly && ((${#paths[@]} == 0)) && [[ -z "$at" ]]; then
+  from="$(git -C "$ROOT" merge-base master HEAD 2>/dev/null || true)"
+  [[ -n "$from" && "$from" != "$(git -C "$ROOT" rev-parse HEAD)" ]] || from="HEAD^"
+  scope_base="$from"
+  mapfile -t scope_paths < <(git -C "$ROOT" diff --name-only --no-renames "$from" HEAD 2>/dev/null)
+  ((${#scope_paths[@]} == 0)) ||
+    echo "tools/test/verify: no paths, so HEAD is checked with the scoped set of the ${#scope_paths[@]} paths since $(git -C "$ROOT" rev-parse --short "$from"); --full runs the full set" >&2
+fi
+if $nightly; then
+  { ((${#tasks[@]} + ${#paths[@]} == 0)) && ! $full && [[ -z "$at" ]]; } ||
+    { echo "tools/test/verify: --nightly takes no other arguments" >&2; exit 2; }
+  scope_label="nightly set" tasks=("${NIGHTLY_SET[@]}") reuse=false
+elif ((${#tasks[@]} == 0)); then
+  tasks_given=false scope_label="full set"
+  tasks=("${FULL_SET[@]}")
+  if ! $full && ((${#scope_paths[@]})); then
+    scoped=()
+    scope_out="$(python3 -I "$ROOT/tools/test/verify_scope.py" "${scope_paths[@]}" ${scope_base:+--base "$scope_base" --head HEAD} --costs "$COSTS")" || exit $?
+    while IFS= read -r line; do
+      case "$line" in
+        "") ;;
+        "@ "*) scope_class="${line#@ }" ;;
+        "^ "*) export FRESENCE_LANDING_SECONDS=$((${FRESENCE_LANDING_SECONDS:-60} - ${line#^ })) ;;
+        "~ "*)
+          mkdir -p "$MAIN/unsynced/check"
+          echo "${line#\~ }" >>"$MAIN/unsynced/check/repeat-nightly.tsv"
+          ;;
+        "# "*) scope_notes+=("${line#\# }") ;;
+        "+ "*) scope_args+=("${line#+ }") ;;
+        "! no-go") no_go=true ;;
+        *) scoped+=("$line") ;;
+      esac
+    done <<<"$scope_out"
+    if ((${#scoped[@]} == 0)); then no_gradle=true
+    elif [[ "${scoped[0]}" != --full ]]; then tasks=("${scoped[@]}") scope_label="scoped set"; else scope_args=(); fi
+  fi
+  scope_args+=(-PnightlyTests=skip)
+  [[ "$scope_label" != "scoped set" ]] || $run_all || scope_args+=(-Dfresence.failFast=1)
+fi
+go_asked=false gradle_tasks=()
+for t in "${tasks[@]}"; do
+  if [[ "$t" == go ]]; then go_asked=true; else gradle_tasks+=("$t"); fi
+done
+tasks=("${gradle_tasks[@]}")
+if ! $tasks_given && ((${#scope_paths[@]})) && { $no_gradle || ! grep -qvE '^(server|cli|packaging|docs)/|^go\.(mod|sum)$' < <(printf '%s\n' "${scope_paths[@]}"); }; then
+  tasks=() go_asked=true
+  [[ "$scope_class" != docs ]] && ! $no_go || go_asked=false
+fi
+go_runs=false
+if $go_asked || { ! $tasks_given && ((${#scope_paths[@]} == 0)); } || grep -qE '\.go$|^protocol(/|$)' < <(printf '%s\n' "${scope_paths[@]}"); then
+  go_runs=true
+fi
+checks=("${tasks[@]}")
+$go_runs && checks+=(go)
+if [[ "${FRESENCE_VERIFY_FAIL_FAST:-}" == 1 && -z "$at" ]] && ! $nightly && [[ " ${scope_args[*]} " != *" -Dfresence.failFast=1 "* ]]; then
+  scope_args+=(-Dfresence.failFast=1)
+fi
+[[ -z "$at" ]] || run_all=true
+[[ -z "$at" ]] && ! $keep && ! $forks && ! $run_all || reuse=false
+prev=""
+for t in "${tasks[@]}"; do
+  [[ "$t" == -* || "$prev" == --tests ]] || [[ "${t##*:}" != render* && "${t##*:}" != record* ]] || reuse=false
+  prev="$t"
+done
+
+if [[ -n "$scope_label" ]]; then
+  if [[ "$scope_class" == docs ]]; then echo "tools/test/verify: docs only, no gradle and no Go" >&2
+  elif ((${#tasks[@]} == 0)); then echo "tools/test/verify: no gradle module touched, Go alone" >&2
+  elif [[ "$scope_label" == "scoped set" ]]; then echo "tools/test/verify: scoped set: ${checks[*]}${scope_args[*]:+ (${scope_args[*]})}" >&2
+  else echo "tools/test/verify: $scope_label, ${#tasks[@]} gradle tasks" >&2; fi
+  for note in "${scope_notes[@]}"; do echo "tools/test/verify: $note" >&2; done
+fi
+
+cd "$ROOT"
+for p in "${paths[@]}"; do
+  [[ -e "$p" || -n "${copies[$p]:-}" ]] || git cat-file -e "HEAD:$p" 2>/dev/null || [[ -n "$(git log -1 --format=%H -- "$p" 2>/dev/null)" ]] ||
+    { echo "tools/test/verify: $p is neither in the tree nor in HEAD" >&2; exit 2; }
+done
+[[ -z "$on" ]] || { ((${#tasks[@]} && ${#paths[@]} == 0)) && [[ -z "$at" ]] && ! $full && ! $nightly; } ||
+  { echo "tools/test/verify: --on takes a commit and gradle tasks after --" >&2; exit 2; }
+base="$(git rev-parse "${at:-${on:-HEAD}}^{commit}")"
+POOL="$ROOT/unsynced/wt"
+if { [[ "$scope_label" == "scoped set" && -z "$at" ]] || [[ -n "$on" ]]; } && ! $keep; then
+  POOL="$MAIN/unsynced/wt"
+fi
+
+master_note() {
+  [[ -z "$at" && -z "$on" ]] && git rev-parse -q --verify master >/dev/null && ! git merge-base --is-ancestor master "$base" || return 0
+  echo "tools/test/verify: ${base:0:8} is not on master: master has $(git rev-list --count "$base..master") commits it lacks, rebase before this run if it is meant for a fast-forward" >&2
+}
+master_note
+if [[ -z "$at" && -z "$on" ]] && proto_base="$(git merge-base master HEAD 2>/dev/null)" &&
+  ! git diff --quiet "$proto_base" HEAD -- protocol/protobuf/proto; then
+  "$ROOT/tools/test/proto-breaking.sh" "$proto_base" || exit 1
+fi
+[[ -n "$at" || -n "$on" || -n "${FRESENCE_BUILD_PARENT:-}" ]] ||
+  python3 -I "$ROOT/tools/test/verify_stamps.py" master "$MAIN" >&2 || true
+
+if [[ "$scope_class" == docs && -z "$at" ]] && ! $keep && ! $forks; then
+  docs_base="${scope_base:-$(git merge-base master HEAD 2>/dev/null || echo HEAD)}"
+  if git diff --check "$docs_base" -- "${scope_paths[@]}" >&2; then
+    echo "tools/test/verify: docs only, paths and whitespace checked, no build"
+    echo "tools/test/verify: ok on ${base:0:8}"
+    if [[ $skip_staged == false && -z $foreign && ${#copies[@]} == 0 && ${#paths[@]} -gt 0 ]]; then
+      echo "tools/test/verify: commit with COMMIT_PATHS=\"${paths[*]}\" git commit -m '...' -- ${paths[*]}"
+    fi
+    exit 0
+  fi
+  echo "tools/test/verify: whitespace errors in the docs paths above" >&2
+  exit 1
+fi
+
+# The lock is held by an fd of this shell until exit, so the result goes into a named variable, not through $(...).
+pooled_worktree() {
+  local n=0 dir fd
+  mkdir -p "$POOL"
+  while :; do
+    dir="$POOL/verify-pool-$n"
+    exec {fd}>"$dir.lock"
+    flock -n "$fd" && break
+    exec {fd}>&-
+    n=$((n + 1))
+  done
+  # Without its own .git file, git -C would walk up and reset the shared tree.
+  if [[ ! -f "$dir/.git" ]] || ! git -C "$dir" checkout -q -f --detach "$base"; then
+    rm -rf "$dir"
+    git worktree prune
+    git worktree add -q --detach "$dir" "$base"
+  fi
+  git -C "$dir" clean -fdq
+  rm -rf "$dir/unsynced/app/explore" "$dir/unsynced/gradle.log" "$dir/unsynced/render.log"
+  printf -v "$1" %s "$dir"
+}
+
+phase scope
+if $keep; then
+  wt="$POOL/verify-$$"
+  git worktree add -q --detach "$wt" "$base"
+  echo "tools/test/verify: keeping $wt" >&2
+else
+  pooled_worktree wt
+fi
+phase pool
+echo "tools/test/verify: worktree $wt" >&2
+
+own_hunks() {
+  python3 -I -c '
+import re, sys
+foreign, path = re.compile(sys.argv[1]), sys.argv[2]
+header = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@(.*)$")
+lines = sys.stdin.read().splitlines()
+start = next((i for i, l in enumerate(lines) if l.startswith("@@")), None)
+if start is None:
+    sys.exit()
+out, hunk, delta = lines[:start], [], 0
+def flush():
+    global delta
+    if not hunk:
+        return
+    if any(foreign.search(l[1:]) for l in hunk[1:] if l[:1] in "+-"):
+        print("tools/test/verify: --foreign drops", path, hunk[0], file=sys.stderr)
+        return
+    m = header.match(hunk[0])
+    old, old_n, new_n = int(m[1]), int(m[2] or 1), int(m[3] or 1)
+    new = old + delta + (old_n == 0) - (new_n == 0)
+    out.append(f"@@ -{old},{old_n} +{new},{new_n} @@{m[4]}")
+    out.extend(hunk[1:])
+    delta += new_n - old_n
+for line in lines[start:]:
+    if line.startswith("@@"):
+        flush()
+        hunk = [line]
+    else:
+        hunk.append(line)
+flush()
+if len(out) > start:
+    print("\n".join(out))
+' "$foreign" "$1"
+}
+
+for p in "${paths[@]}"; do
+  if [[ -n "${copies[$p]:-}" ]]; then
+    mkdir -p "$wt/$(dirname "$p")"
+    cp "${copies[$p]}" "$wt/$p"
+  elif [[ -n "$foreign" && -f "$p" ]] && git cat-file -e "HEAD:$p" 2>/dev/null; then
+    patch="$(git diff -U0 HEAD -- "$p" | own_hunks "$p")"
+    [[ -z "$patch" ]] || git -C "$wt" apply --unidiff-zero <<<"$patch"
+  elif $skip_staged && [[ -f "$p" ]] && git cat-file -e "HEAD:$p" 2>/dev/null && ! git diff --cached --quiet -- "$p"; then
+    git diff --quiet -- "$p" || git diff -- "$p" | git -C "$wt" apply
+  elif [[ -e "$p" ]]; then
+    mkdir -p "$wt/$(dirname "$p")"
+    [[ -d "$p" ]] && rm -rf "${wt:?}/$p"
+    cp -a "$p" "$wt/$(dirname "$p")/"
+  else
+    rm -rf "${wt:?}/$p"
+  fi
+done
+
+tested_tree="$(git -C "$wt" add -A && git -C "$wt" write-tree)"
+phase copy
+
+# A Slow-Test trailer changes the decision even when the tree is identical. Check it before selecting tests or using a stamp.
+ratchet_status=0 ratchet_output=""
+if [[ -n "$scope_label" && "$scope_label" != "nightly set" && "$scope_class" != docs ]]; then
+  ratchet_output="$(python3 -I "$(wt_tool slow_test_ratchet.py)" --root "$wt" --costs "$COSTS" ${scope_base:+--base "$scope_base"} 2>&1)" || ratchet_status=$?
+  ((ratchet_status == 0)) || reuse=false
+  phase slow-test-ratchet
+fi
+
+# The map is read against the tested tree in $wt (HEAD plus the copied paths).
+if ((ratchet_status == 0)) && [[ "$scope_label" == "scoped set" && -z "$at" && "${FRESENCE_VERIFY_IMPACT:-1}" != 0 ]] && ! $run_all; then
+  for impact_suite in ui core; do
+    impact_task=:screens:jvmTest
+    [[ "$impact_suite" == ui ]] || impact_task=:core:test
+    [[ " ${tasks[*]} " == *" $impact_task "* ]] || continue
+    impact_args=(--suite "$impact_suite" --map-dir "$(impact_map_dir)" --root "$wt" --stamps "$STAMPS" --costs "$COSTS")
+    ! $reuse || [[ "${FRESENCE_RESULT_STORE:-on}" != on ]] || [[ "$impact_suite" != ui ]] || impact_args+=(--store "$MAIN")
+    for a in "${scope_args[@]}"; do
+      case "$a" in
+        -PslowTests=skip) impact_args+=(--slow-skip) ;;
+        -PslowTestsKeep=*) impact_args+=(--keep "${a#-PslowTestsKeep=}") ;;
+      esac
+    done
+    if mapfile -t impact_out < <(python3 -I "$ROOT/tools/test/impact_map.py" select "${impact_args[@]}") && ((${#impact_out[@]})); then
+      echo "${impact_out[0]}" >&2
+      if [[ "${impact_out[-1]}" == "# postsubmit "* ]]; then
+        postsubmit="${postsubmit:+$postsubmit, }${impact_out[-1]#\# postsubmit }"
+        unset 'impact_out[-1]'
+        echo "tools/test/verify: postsubmit, left to the landing queue: ${postsubmit}" >&2
+      fi
+      if ((${#impact_out[@]} > 1)); then
+        filtered=()
+        for t in "${tasks[@]}"; do
+          if [[ "$t" == "$impact_task" && "${impact_out[1]}" == --skip ]]; then continue; fi
+          filtered+=("$t")
+          if [[ "$t" == "$impact_task" ]]; then for p in "${impact_out[@]:1}"; do filtered+=(--tests "$p"); done; fi
+        done
+        tasks=("${filtered[@]}")
+        checks=("${tasks[@]}")
+        ! $go_runs || checks+=(go)
+      fi
+    else
+      echo "tools/test/verify: impact selection failed, $impact_task runs whole" >&2
+    fi
+  done
+  if mapfile -t snapshot_out < <(python3 -I "$ROOT/tools/test/impact_map.py" select --suite desktopApp --map-dir "$(impact_map_dir)" --root "$wt" --stamps "$STAMPS" --costs "$COSTS") && ((${#snapshot_out[@]})); then
+    echo "${snapshot_out[0]}" >&2
+    if [[ "${snapshot_out[-1]}" == "# postsubmit "* ]]; then
+      postsubmit="${postsubmit:+$postsubmit, }${snapshot_out[-1]#\# postsubmit }"
+      unset 'snapshot_out[-1]'
+      echo "tools/test/verify: postsubmit, left to the landing queue: ${postsubmit}" >&2
+    fi
+    if ((${#snapshot_out[@]} > 1)) && [[ "${snapshot_out[1]}" != --skip ]]; then
+      tasks+=(:desktopApp:recordRoborazziJvm)
+      for p in "${snapshot_out[@]:1}"; do
+        tasks+=(--tests "$p")
+      done
+      checks=("${tasks[@]}")
+      ! $go_runs || checks+=(go)
+    fi
+  fi
+  phase impact
+fi
+# A red class of the master record is a verdict: a landing run leaves it out unless its change owns the class, a run with --all (the master loop) until an input of the class moved since it last ran; a named task runs it.
+red_skipped=() skip_list=""
+if { ((ratchet_status == 0)) || $run_all; } && [[ -z "$at" && "$tasks_given" == false ]] && ((${#tasks[@]})) && [[ "$scope_label" == "scoped set" || "$scope_label" == "full set" ]]; then
+  if $run_all; then
+    mapfile -t red_skipped < <(python3 -I "$ROOT/tools/test/verify_stamps.py" skip-red "$MAIN" "$wt" "$base" --since-checked || true)
+  else
+    merge_base="$(git -C "$wt" merge-base master "$base" 2>/dev/null || echo "$base")"
+    mapfile -t changed_files < <(git -C "$wt" diff --cached --name-only --no-renames "$merge_base")
+    mapfile -t red_skipped < <(python3 -I "$ROOT/tools/test/verify_stamps.py" skip-red "$MAIN" "$wt" "$base" "${changed_files[@]}" || true)
+  fi
+  if ((${#red_skipped[@]})); then
+    skip_list="$(IFS=,; echo "${red_skipped[*]}")"
+    scope_args+=("-PskipTests=$skip_list")
+    echo "tools/test/verify: ${#red_skipped[@]} test classes red on master are left out of this run: ${red_skipped[*]} (a named task runs them)" >&2
+  fi
+fi
+STAMP_DAYS=28
+stamp_id="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+check_log="$STAMPS/$stamp_id.log"
+mkdir -p "$STAMPS"
+find "$STAMPS" -maxdepth 1 \( -name '*.json' -o -name '*.log' \) -mmin +$((STAMP_DAYS * 1440)) -delete 2>/dev/null || true
+[[ ! -f "$ROOT/tools/build/scratch_sweep.py" ]] || python3 -I "$ROOT/tools/build/scratch_sweep.py" >&2 || true
+# Each tools/build/gradle batch appends its wait, host and seconds here instead of printing its own digest and summary.
+build_info="$(scratch_file)"
+# An offloaded verify runs as a copy whose ROOT is the host's offload repo, which has no tools/ checked out.
+# Same numbers as tools/build/gradle_peak.py --clock: active seconds, seconds asleep.
+verify_clock() {
+  python3 -I -c 'import time; a = time.clock_gettime(time.CLOCK_MONOTONIC); print(int(a), round(time.clock_gettime(time.CLOCK_BOOTTIME) - a))'
+}
+read -r active_started sleep_started < <(verify_clock)
+outer=true
+[[ -z "${FRESENCE_BUILD_PARENT:-}" ]] || outer=false
+# The outer run limits the whole; a run inside one is stopped with it.
+$outer || deadline=$((SECONDS + 31536000))
+timed_out_in=""
+
+print_commit_hint() {
+  if [[ $skip_staged == false && -z $foreign && ${#copies[@]} == 0 && ${#paths[@]} -gt 0 ]]; then echo "tools/test/verify: commit with COMMIT_PATHS=\"${paths[*]}\" git commit -m '...' -- ${paths[*]}"; fi
+}
+
+run_hosts() {
+  { cut -f2 "$build_info"; [[ -z "$go_result" ]] || hostname; } | awk 'NF && !seen[$0]++' | paste -sd+
+}
+
+# shellcheck disable=SC2329
+finish() {
+  local status=$1 result waited hosts note="" digest_args active_finished sleep_finished elapsed slept_seconds line since
+  phase report
+  read -r active_finished sleep_finished < <(verify_clock)
+  elapsed=$((active_finished - active_started))
+  slept_seconds=$((sleep_finished - sleep_started))
+  ((slept_seconds > 1)) || slept_seconds=0
+  rm -f "$VERIFY_COPY"
+  ((${#shard_pids[@]} == 0)) || kill -TERM "${shard_pids[@]}" 2>/dev/null || true
+  [[ -z "$side_pid" ]] || kill -TERM "$side_pid" 2>/dev/null || true
+  rm -f "${shard_logs[@]}" "$side_log"
+  if $outer && ((status == TIMED_OUT)); then
+    echo "tools/test/verify: timed out after ${SECONDS}s in $timed_out_in, log $check_log" >&2
+  elif $outer; then
+    case "$status" in
+      75) result="no verdict (machine slept), rerun" ;;
+      130) result=cancelled ;;
+      *) ((status == 0)) && result=passed || result="failed (exit $status)"
+         digest_args=("$check_log")
+         [[ "$compare_mode" != same && "$compare_mode" != new ]] || digest_args+=("$compare_against" "$compare_since")
+         python3 -I "$ROOT/tools/build/build_digest.py" "${digest_args[@]}" >&2 || true
+         if [[ "$compare_mode" == same ]]; then
+           at_base_note=""
+           ((compare_at_base == 0)) || at_base_note=" ($compare_at_base red at base, not in the record yet)"
+           note="no new failures, $compare_also also red on master since $compare_since$at_base_note, record $MAIN/unsynced/check/master/red.json; "
+         fi ;;
+    esac
+    ((${#skipped_groups[@]} == 0)) || note+="${skipped_groups[*]} batch skipped: an earlier batch failed (--all runs it); "
+    ((${#red_skipped[@]} == 0)) || note+="left out, red on master: ${red_skipped[*]}; "
+    mapfile -t ratchet_left_out < <(sed -n 's/^slow_test_ratchet_left_out subject=\([^ ]*\) .*/\1/p' "$check_log" 2>/dev/null)
+    ((${#ratchet_left_out[@]} == 0)) || note+="left out, slow-test rise held by master: ${ratchet_left_out[*]}; "
+    [[ -z "$postsubmit" ]] || note+="postsubmit: $postsubmit; "
+    if [[ -n "$reused_at" ]]; then
+      echo "tools/test/verify: $note$result at $reused_at, reused, on $reused_hosts, log $check_log; --no-reuse builds again" >&2
+    else
+      waited=$(awk -F'\t' '{s += $1} END {print s + 0}' "$build_info")
+      ((waited <= elapsed)) || waited=$elapsed
+      hosts=$(run_hosts)
+      echo "tools/test/verify: $note$result in $((elapsed - waited))s, waited ${waited}s, on ${hosts:-$(hostname)}, log $check_log" >&2
+    fi
+  fi
+  ! $outer || (cd "$ROOT" && python3 -I tools/test/snapshot_store.py gc --daily) >&2 || true
+  if [[ -z "$reused_at" ]]; then
+    phase finish
+    printf -v line '%s, ' "${phases[@]}"
+    line="tools/test/verify: phases ${line%, }"
+    echo "$line" >>"$check_log"
+    $outer || echo "$line" >&2
+  fi
+  if $outer && [[ -z "$reused_at" ]]; then
+    since="$wt/unsynced/gradle.start"
+    $gradle_started || since=-
+    python3 -I "$ROOT/tools/test/verify_stamps.py" costs "$COSTS" "$stamp_id" "$wt/unsynced/app/build:$wt/unsynced/offload-out" "$since" "${scope_label:-tasks}" "$elapsed" "$status" "$([[ " ${scope_args[*]} " == *" -Dfresence.failFast=1 "* ]] && echo 1 || echo 0)" >&2 || true
+  fi
+  record_run "$status"
+  rm -f "$build_info"
+}
+
+probe_done() {
+  trap - EXIT
+  rm -f "$VERIFY_COPY" "$build_info"
+  echo "tools/test/verify: probe $1"
+  exit "${2:-0}"
+}
+
+# The line format of tools/build/gradle's record_run; a reused verdict is recorded with the host "reused".
+# A host-side run (the host's repo is unsynced/offload of its main checkout) is recorded by the tools/build/gradle that sent it.
+record_run() {
+  local main="$MAIN" slot memory dir heavy peak hosts
+  [[ "$main" != */unsynced/offload ]] || return 0
+  read -r slot memory dir heavy peak < <(awk -F'\t' '{s += $4; m += $5; d += $6; h = h || $7} $8 ~ /^[0-9]+$/ && $8 + 0 > p {p = $8 + 0} END {printf "%d %d %d %d %s\n", s, m, d, h, p ? p : "-"}' "$build_info")
+  if [[ -n "$reused_at" ]]; then
+    hosts=reused
+  else
+    hosts=$(run_hosts | tr + '\n' | sed "s/^$(hostname)\$/local/" | paste -sd+)
+  fi
+  mkdir -p "$main/unsynced/board" &&
+    printf '%s\tverify\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$stamp_id" "${FRESENCE_BUILD_PARENT:-${FRESENCE_VERIFY_PARENT:--}}" \
+      "$slot" "$memory" "$dir" "$((elapsed > slot + memory + dir ? elapsed - slot - memory - dir : 0))" "${hosts:-local}" "$heavy" "$1" "$(basename "$ROOT")" \
+      "${args[*]//$'\t'/ }" "$peak" "$slept_seconds" >>"$main/unsynced/board/build-runs.tsv" || true
+}
+gradle_started=false go_result="" reused_at="" compare_mode=plain compare_since="" compare_against="" compare_also=0 compare_at_base=0 skipped_tasks=() skipped_groups=() shard_pids=() shard_logs=() shard_n=1 shard_one_here=false side_pid="" side_log="" side_done=false
+roborazzi_report_dirs=(reports/roborazzi outputs/roborazzi test-results/roborazzi)
+
+# The first argument is the stamp of a reused verdict, whose entries it was sorted against, or -; the others, the log of the run at the base and its sha.
+sort_against_master() {
+  local sorted
+  sorted="$(python3 -I "$(wt_tool verify_stamps.py)" sort "$check_log" "$MAIN" "$base" "$@" || true)"
+  { IFS=$'\t' read -r compare_mode compare_also compare_since && IFS= read -r compare_against; } <<<"$sorted" || true
+  compare_mode="${compare_mode:-plain}"
+  compare_at_base="$(jq -r '[.entries[]? | select(.at_base)] | length' <<<"${compare_against:-null}" 2>/dev/null || echo 0)"
+}
+
+red_at_base() {
+  local from checks_at_base=() hit stamp_id red_host on_red_host=()
+  [[ "$compare_mode" != same && -z "$on" && "$go_result" != fail ]] && ((ratchet_status == 0)) && ! $run_all && ! $nightly || return 0
+  mapfile -t checks_at_base < <(python3 -I "$(wt_tool verify_stamps.py)" base-tests "$check_log" "$MAIN" "$base" || true)
+  ((${#checks_at_base[@]})) || return 0
+  from="$(git -C "$ROOT" merge-base master "$base" 2>/dev/null || echo "$base")"
+  red_host="$(run_hosts)"
+  case "$red_host" in
+    ""|store|*[+,]*) red_host="" ;;
+    "$(hostname)") on_red_host=(FRESENCE_OFFLOAD_OFF=1) ;;
+    *) on_red_host=(FRESENCE_OFFLOAD_ONLY=1 FRESENCE_OFFLOAD_HOST="$red_host") ;;
+  esac
+  echo "tools/test/verify: every new failure is a test case, running them at the base ${from:0:9}${red_host:+ on $red_host}: ${checks_at_base[*]}" | tee -a "$check_log" >&2
+  if [[ -n "$red_host" ]] && ! base_verdict_is_from "$red_host"; then
+    verify_base --no-reuse
+    base_verdict_is_from "$red_host" || { echo "tools/test/verify: $red_host did not run the base, any host may" | tee -a "$check_log" >&2; on_red_host=(); }
+  fi
+  [[ -n "$red_host" ]] && base_verdict_is_from "$red_host" || verify_base
+  hit="$(find_base_verdict)" || return 0
+  IFS=$'\t' read -r stamp_id _ <<<"$hit"
+  sort_against_master - "$STAMPS/$stamp_id.log" "$from"
+}
+
+# These three read from, checks_at_base and on_red_host of red_at_base.
+find_base_verdict() {
+  python3 -I "$(wt_tool verify_stamps.py)" find "$STAMPS" "$(git -C "$ROOT" rev-parse "$from^{tree}")" "${checks_at_base[@]}"
+}
+
+base_verdict_is_from() {
+  local hosts
+  IFS=$'\t' read -r _ _ _ hosts < <(find_base_verdict) && [[ "$hosts" == "$1" ]]
+}
+
+verify_base() {
+  local base_out
+  base_out="$(scratch_file)"
+  env -u VERIFY_COPY -u VERIFY_ROOT FRESENCE_VERIFY_MAX_SECONDS=900 "${on_red_host[@]}" "$ROOT/$(verify_in "$ROOT")" "$@" --on "$from" -- "${checks_at_base[@]}" >"$base_out" 2>&1 || true
+  tail -n 1 "$base_out" | tee -a "$check_log" >&2
+  rm -f "$base_out"
+}
+trap 'finish $?' EXIT
+# Without these the EXIT trap of a killed run sees status 0.
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+stamp_kind=tree hit=""
+if $reuse && ! hit="$(python3 -I "$(wt_tool verify_stamps.py)" find "$STAMPS" "$tested_tree" "${checks[@]}")"; then
+  stamp_kind=inputs
+  hit="$(python3 -I "$(wt_tool verify_stamps.py)" inputs "$STAMPS" "$ROOT" "$tested_tree" "${#paths[@]}" "${paths[@]}" "${checks[@]}")" || hit=""
+fi
+if $reuse && [[ -n "$hit" ]]; then
+  IFS=$'\t' read -r reused_id reused_at reused_status reused_hosts <<<"$hit"
+  check_log="$STAMPS/$reused_id.log"
+  if [[ -n "$probe" ]]; then
+    probe_done "stamp hit ($stamp_kind, $reused_id)"
+  elif [[ "$stamp_kind" == inputs ]]; then
+    echo "tools/test/verify: stamp hit: green at $reused_at on the same inputs of every check (another tree or commit), not building again" >&2
+  else
+    echo "tools/test/verify: same tree checked at $reused_at with the same checks, not building again" >&2
+  fi
+  if ((reused_status != 0)) && grep -q 'verifyRoborazziJvm.*FAILED\|snapshotTest.*FAILED' "$check_log" 2>/dev/null; then
+    echo "tools/test/verify: snapshot report not written again, unsynced/app/snapshot-report may be from another run" >&2
+  fi
+  if ((reused_status != 0)) && $outer; then
+    sort_against_master "$STAMPS/$reused_id.json"
+    if [[ "$compare_mode" == same ]]; then reused_status=$NO_NEW_FAILURES; elif ((reused_status == NO_NEW_FAILURES)); then reused_status=1; fi
+  fi
+  if ((reused_status == 0)); then
+    echo "tools/test/verify: ok on ${base:0:8}"
+    print_commit_hint
+    master_note
+  fi
+  exit "$reused_status"
+fi
+
+carried=() stamp_checks=("${checks[@]}") rerun_checks=()
+if $reuse && plan="$(python3 -I "$(wt_tool verify_stamps.py)" rebased "$STAMPS" "$ROOT" "$tested_tree" "${checks[@]}")"; then
+  { IFS=$'\t' read -r carried_id carried_at carried_hosts carried_changed; IFS=$'\t' read -ra rerun_checks || true; } <<<"$plan"
+  if ((${#rerun_checks[@]} == 0)); then
+    reused_at="$carried_at" reused_hosts="$carried_hosts" check_log="$STAMPS/$carried_id.log"
+    [[ -z "$probe" ]] || probe_done "stamp hit (rebased, $carried_id)"
+    echo "tools/test/verify: rebased over $carried_changed files outside the checks, green at $carried_at reused" >&2
+    echo "tools/test/verify: ok on ${base:0:8}"
+    print_commit_hint
+    master_note
+    exit 0
+  fi
+  echo "tools/test/verify: green at $carried_at on a tree $carried_changed files away, only what they reach runs: ${rerun_checks[*]}" >&2
+  carried=(--carried "$carried_id" --ran "${rerun_checks[*]}")
+  go_runs=false tasks=()
+  for c in "${rerun_checks[@]}"; do
+    if [[ "$c" == go ]]; then go_runs=true; else tasks+=("$c"); fi
+  done
+  checks=("${rerun_checks[@]}")
+fi
+[[ -z "$probe" ]] || probe_done "stamp miss" 10
+phase stamps
+
+status=0 statuses=()
+if $go_runs && ! hush_wait; then
+  go_result=fail status=$HUSH_GAVE_UP statuses+=("$status")
+  echo "tools/test/verify: hush is still on after ${QUEUE_WAIT_CAP}s, the Go checks did not run" | tee -a "$check_log" >&2
+  phase go
+elif $go_runs; then
+  go_result=pass
+  # shellcheck disable=SC2016
+  timeout --foreground -s TERM -k 30 "$(seconds_left 1)" bash -c 'cd "$1" && go build ./... && go vet ./... && GOOS=windows go vet ./... && go test ./... && "$(go env GOPATH)/bin/golangci-lint" run --allow-parallel-runners ./...' _ "$wt" 2>&1 |
+    tee -a "$check_log" || { status=$?; go_result=fail; statuses+=("$status"); }
+  ((status != TIMED_OUT)) || timed_out_in=go
+  phase go
+fi
+[[ -z "$ratchet_output" ]] || printf '%s\n' "$ratchet_output" | tee -a "$check_log" >&2
+if ((ratchet_status != 0)); then
+  statuses+=("$ratchet_status")
+  status=$ratchet_status
+  if ! $run_all && ((${#tasks[@]})); then
+    skipped_tasks+=("${tasks[@]}") skipped_groups+=(gradle) tasks=()
+    echo "tools/test/verify: gradle batches skipped: slow-test ratchet failed (--all runs them)" | tee -a "$check_log" >&2
+  fi
+fi
+gradle_status=0
+# A scoped set lints its touched files with the ktlint CLI (tools/test/ktlint_check.py, about a second) instead of the gradle ktlint batch of the whole module;
+# the CLI's task lines stand in for the gradle ones in the log. Not downloadable (exit 3): the gradle batch stays.
+ktlint_tasks=() cli_paths=("${scope_paths[@]}") full_cli=false
+if [[ "$scope_label" == "scoped set" ]]; then
+  for t in "${tasks[@]}"; do [[ "$t" == :*:ktlintCheck ]] && ktlint_tasks+=("$t"); done
+elif [[ "$scope_label" == "full set" ]] && ((${#tasks[@]})); then
+  full_cli=true
+  if ((${#cli_paths[@]} == 0)); then
+    from="$(git -C "$wt" merge-base master HEAD 2>/dev/null || true)"
+    [[ -n "$from" && "$from" != "$(git -C "$wt" rev-parse HEAD)" ]] || from="HEAD^"
+    mapfile -t cli_paths < <(git -C "$wt" diff --cached --name-only --no-renames --diff-filter=d "$from" 2>/dev/null)
+  fi
+fi
+if ((${#ktlint_tasks[@]})) || $full_cli; then
+  ktlint_args=(--root "$wt")
+  for t in "${ktlint_tasks[@]}"; do ktlint_args+=(--task "$t"); done
+  ktlint_status=0
+  python3 -I "$ROOT/tools/test/ktlint_check.py" "${ktlint_args[@]}" -- "${cli_paths[@]}" 2>&1 | tee -a "$check_log" || ktlint_status=$?
+  if ((ktlint_status == 3)); then
+    if $full_cli; then
+      tasks+=(ktlintCheck)
+      echo "tools/test/verify: ktlint CLI not available, the gradle ktlintCheck runs instead" | tee -a "$check_log" >&2
+    else
+      echo "tools/test/verify: ktlint CLI not available, the gradle ktlint batch runs instead" | tee -a "$check_log" >&2
+    fi
+  else
+    remaining=()
+    for t in "${tasks[@]}"; do [[ "$t" == :*:ktlintCheck ]] || remaining+=("$t"); done
+    tasks=("${remaining[@]}")
+    if ((ktlint_status != 0)); then
+      statuses+=("$ktlint_status") gradle_status=$ktlint_status
+      if ! $run_all; then
+        skipped_tasks+=("${tasks[@]}") skipped_groups+=(gradle) tasks=()
+        echo "tools/test/verify: gradle batches skipped: ktlint failed (--all runs them)" | tee -a "$check_log" >&2
+      fi
+    fi
+  fi
+  phase ktlint
+fi
+# Not a gradle task (verify_scope.CARGO_DENY): the script writes the task line into the log.
+if [[ " ${tasks[*]} " == *" :core:cargoDeny "* ]]; then
+  remaining=()
+  for t in "${tasks[@]}"; do [[ "$t" == :core:cargoDeny ]] || remaining+=("$t"); done
+  tasks=("${remaining[@]}")
+  deny_status=0
+  python3 -I "$(wt_tool cargo_deny.py)" --root "$wt" 2>&1 | tee -a "$check_log" || deny_status=$?
+  ((deny_status == 0)) || statuses+=("$deny_status") gradle_status=$deny_status
+  phase cargo-deny
+fi
+if ((${#tasks[@]})); then
+  set +e
+  mkdir -p "$wt/unsynced"
+  touch "$wt/unsynced/gradle.start"
+  gradle_started=true
+  trace=()
+  $forks && rm -f "$wt/unsynced/optrace-log.txt" && trace=("-Dorg.gradle.internal.operations.trace=$wt/unsynced/optrace")
+  # The Roborazzi plugin turns :desktopApp:test into the snapshot suite for the whole invocation, so its tasks run apart.
+  # ktlint runs first and apart: a style error found after 15 minutes of tests costs a whole rerun.
+  # A task keeps the options after it (--tests '*X*'), options before the first task go to every run.
+  lint=() lint_tasks=() plain=() plain_tasks=() roborazzi=() roborazzi_tasks=() leading=("${scope_args[@]}") unit=() prev=""
+  ui_whole=false
+  place() {
+    ((${#unit[@]})) || return 0
+    [[ "${unit[0]}" != :screens:jvmTest || " ${unit[*]} " == *" --tests "* || " ${unit[*]} " == *testShard* ]] || $nightly || ui_whole=true
+    case "${unit[0]}" in
+      *Roborazzi*) roborazzi+=("${unit[@]}") roborazzi_tasks+=("${unit[0]}") ;;
+      *ktlint*) lint+=("${unit[@]}") lint_tasks+=("${unit[0]}") ;;
+      *) plain+=("${unit[@]}") plain_tasks+=("${unit[0]}") ;;
+    esac
+    unit=()
+  }
+  for t in "${tasks[@]}"; do
+    if [[ "$t" != -* && "$prev" != --tests ]]; then place; unit=("$t")
+    elif ((${#unit[@]})); then unit+=("$t")
+    else leading+=("$t"); fi
+    prev="$t"
+  done
+  place
+  : >"$wt/unsynced/gradle.log"
+  # A whole :screens:jvmTest splits into shards by test time (tools/test/test_shard.py), one per place a heavy run can start in now: this box
+  # when no test set builds here and memory holds, and every free heavy slot of an offload host. Shard 1 rides in the batch, the others go to hosts first.
+  # With one place the shards would queue behind each other, so the run stays whole. The logs of the others join the check log after
+  # the batch, so the digest and the stamp read each shard as a run of its own. With a place here shard 1 builds here and gets the larger
+  # share (LOCAL_SHARD_SHARE against OFFLOAD_SHARD_SHARE per host shard), also in the landing queue, whose FRESENCE_OFFLOAD_FIRST would
+  # otherwise send the batch to a host slot a shard counted on.
+  plan_shards() {
+    local here free places k t spec rebuilt=()
+    read -r here free < <(cd "$wt" && "$(gradle_in "$wt")" --heavy-places 2>/dev/null) || return 0
+    [[ "$here" =~ ^[01]$ && "$free" =~ ^[0-9]+$ ]] || return 0
+    [[ -z "$side_pid" ]] || ((free == 0)) || free=$((free - 1))
+    places=$((here + free))
+    ((places >= 2)) || return 0
+    shard_n=$((places > MAX_SHARDS ? MAX_SHARDS : places))
+    spec=$shard_n
+    if ((here)); then
+      shard_one_here=true
+      spec+=":$LOCAL_SHARD_SHARE"
+      for ((k = 2; k <= shard_n; k++)); do spec+=",$OFFLOAD_SHARD_SHARE"; done
+    fi
+    for t in "${plain[@]}"; do
+      rebuilt+=("$t")
+      [[ "$t" != :screens:jvmTest ]] || rebuilt+=("-PtestShard=1/$spec")
+    done
+    plain=("${rebuilt[@]}")
+    echo "tools/test/verify: :screens:jvmTest in $shard_n shards ($here place here, $free on offload hosts)" | tee -a "$check_log" >&2
+    for ((k = 2; k <= shard_n; k++)); do
+      shard_logs+=("$(scratch_file)")
+      (cd "$wt" && FRESENCE_OFFLOAD_FIRST=1 FRESENCE_BUILD_PARENT="$stamp_id" FRESENCE_BUILD_INFO="$build_info" FRESENCE_GRADLE_RUN_SECONDS="$(seconds_left 1)" timeout --foreground -s TERM -k 60 "$(backstop_seconds)" "$(gradle_in "$wt")" --continue "${leading[@]}" :screens:jvmTest "-PtestShard=$k/$spec" >"${shard_logs[-1]}" 2>&1) &
+      shard_pids+=("$!")
+    done
+  }
+  drop_snapshot_report() {
+    local d
+    for d in "${roborazzi_report_dirs[@]}"; do rm -rf "$wt/unsynced/app/build/desktopApp/$d"; done
+  }
+  start_side_snapshots() {
+    local free here
+    ((${#roborazzi[@]})) || return 0
+    # A whole :screens:jvmTest unsharded took 1245 s against 680 s sharded, so the side run takes a host only when two shard places stay.
+    if $ui_whole; then
+      read -r here free < <(cd "$wt" && "$(gradle_in "$wt")" --heavy-places 2>/dev/null) || return 0
+      [[ "$here" =~ ^[01]$ && "$free" =~ ^[0-9]+$ ]] && ((here + free >= 3)) || return 0
+    fi
+    read -r _ free < <(cd "$wt" && "$(gradle_in "$wt")" --heavy-places "${trace[@]}" "${leading[@]}" "${roborazzi[@]}" 2>/dev/null) || return 0
+    [[ "$free" =~ ^[1-9][0-9]*$ ]] || return 0
+    drop_snapshot_report
+    side_log="$(scratch_file)"
+    echo "tools/test/verify: roborazzi batch runs beside the main batch on a snapshot host" | tee -a "$check_log" >&2
+    (cd "$wt" && FRESENCE_OFFLOAD_ONLY=1 FRESENCE_BUILD_PARENT="$stamp_id" FRESENCE_BUILD_INFO="$build_info" FRESENCE_GRADLE_RUN_SECONDS="$(seconds_left 1)" timeout --foreground -s TERM -k 60 "$(backstop_seconds)" "$(gradle_in "$wt")" --continue "${trace[@]}" "${leading[@]}" "${roborazzi[@]}" >"$side_log" 2>&1) &
+    side_pid=$!
+  }
+  # A side run still going when the main batch failed or stopped is stopped and counts as not run; a finished one keeps its verdict.
+  collect_side() {
+    local side_status
+    if kill -0 "$side_pid" 2>/dev/null && { ((batch_status == 75 || batch_status == 130 || batch_status == TIMED_OUT)) || { ((gradle_status != 0)) && ! $run_all; }; }; then
+      kill -TERM "$side_pid" 2>/dev/null || true
+      wait "$side_pid" 2>/dev/null || true
+      side_pid="" side_done=true
+      rm -f "$side_log"
+      if ((batch_status != 75 && batch_status != 130 && batch_status != TIMED_OUT)); then
+        skipped_tasks+=("${roborazzi_tasks[@]}") skipped_groups+=(roborazzi)
+        echo "tools/test/verify: roborazzi batch stopped: an earlier batch failed (--all runs it)" | tee -a "$check_log" >&2
+      fi
+      return 0
+    fi
+    wait "$side_pid" && side_status=0 || side_status=$?
+    if kill -0 "$side_pid" 2>/dev/null; then
+      kill -TERM "$side_pid" 2>/dev/null || true
+      wait "$side_pid" 2>/dev/null || true
+      side_status=130
+    fi
+    side_pid=""
+    if ((side_status == OFFLOAD_NO_HOST)); then
+      echo "tools/test/verify: no snapshot host took the roborazzi batch ($(grep -E '^(tools/build|dev)/gradle: ' "$side_log" | tail -n 1)), it runs after the main batch" | tee -a "$check_log" >&2
+      rm -f "$side_log"
+      return 0
+    fi
+    side_done=true
+    ((side_status != 137 || SECONDS < deadline)) || side_status=$TIMED_OUT
+    echo "tools/test/verify: roborazzi batch beside the main batch finished with exit $side_status" | tee -a "$check_log" >&2
+    tee -ia "$wt/unsynced/gradle.log" <"$side_log" | tee -ia "$check_log"
+    rm -f "$side_log"
+    statuses+=("$side_status")
+    ((side_status == 0)) || gradle_status=$side_status
+    if ((side_status == TIMED_OUT || side_status == 130)); then
+      batch_status=$side_status
+      ((side_status != TIMED_OUT)) || timed_out_in="${timed_out_in:-${roborazzi[*]}}"
+    fi
+  }
+  stop_shards() { kill -TERM "${shard_pids[@]}" 2>/dev/null || true; }
+  collect_shards() {
+    local i shard_status
+    for i in "${!shard_pids[@]}"; do
+      wait "${shard_pids[i]}" && shard_status=0 || shard_status=$?
+      ((shard_status != 137 || SECONDS < deadline)) || shard_status=$TIMED_OUT
+      echo "tools/test/verify: shard $((i + 2))/$shard_n finished with exit $shard_status" | tee -a "$check_log" >&2
+      tee -ia "$wt/unsynced/gradle.log" <"${shard_logs[i]}" | tee -ia "$check_log"
+      rm -f "${shard_logs[i]}"
+      statuses+=("$shard_status")
+      ((shard_status == 0)) || gradle_status=$shard_status
+      ((shard_status != TIMED_OUT)) || { batch_status=$TIMED_OUT timed_out_in="${timed_out_in:-:screens:jvmTest}"; }
+    done
+    shard_pids=() shard_logs=() shard_one_here=false
+  }
+  # Ctrl-C reaches tools/build/gradle, which cancels its build and exits 130; with a trap this shell lives on to skip the next batch and write the stamp.
+  trap : INT
+  for group in lint plain roborazzi; do
+    declare -n batch=$group tasks_of=${group}_tasks
+    ((${#batch[@]})) || continue
+    [[ $group != roborazzi ]] || ! $side_done || continue
+    if ((gradle_status != 0)) && ! $run_all; then
+      skipped_tasks+=("${tasks_of[@]}")
+      skipped_groups+=("$group")
+      echo "tools/test/verify: $group batch skipped: an earlier batch failed (--all runs it)" | tee -a "$check_log" >&2
+      continue
+    fi
+    if ((deadline <= SECONDS)); then
+      statuses+=("$TIMED_OUT") gradle_status=$TIMED_OUT timed_out_in="${timed_out_in:-${batch[*]}}"
+      break
+    fi
+    [[ $group != plain ]] || start_side_snapshots
+    [[ $group != roborazzi ]] || drop_snapshot_report
+    [[ $group != plain ]] || ! $ui_whole || plan_shards
+    gradle_runner=() watcher_pid="" static_marker="$wt/unsynced/static-red"
+    if [[ $group == plain && "$scope_label" == "scoped set" ]] && ! $run_all && ((${#shard_pids[@]} == 0)) && [[ -z "$side_pid" ]]; then
+      rm -f "$static_marker" "$wt/unsynced/gradle.pid"
+      gradle_runner=(bash -c 'echo $$ >"$1"; shift; exec "$@"' _ "$wt/unsynced/gradle.pid")
+      python3 -I "$ROOT/tools/test/verify_stamps.py" watch-static "$wt/unsynced/gradle.log" "$wt/unsynced/gradle.pid" "$static_marker" "$MAIN" "$base" "${FRESENCE_STATIC_RED_GRACE:-10}" &
+      watcher_pid=$!
+    fi
+    # SIGTERM to tools/build/gradle cancels its build as Ctrl-C does; SIGINT does not reach a background pipeline.
+    (cd "$wt" && { ! $shard_one_here || unset FRESENCE_OFFLOAD_FIRST; } && FRESENCE_BUILD_PARENT="$stamp_id" FRESENCE_BUILD_INFO="$build_info" FRESENCE_GRADLE_RUN_SECONDS="$(seconds_left 1)" timeout --foreground -s TERM -k 60 "$(backstop_seconds)" "${gradle_runner[@]}" "$(gradle_in "$wt")" --continue "${trace[@]}" "${leading[@]}" "${batch[@]}") 2>&1 | tee -ia "$wt/unsynced/gradle.log" | tee -ia "$check_log"
+    batch_status=${PIPESTATUS[0]}
+    ((batch_status != 137 || SECONDS < deadline)) || batch_status=$TIMED_OUT
+    if [[ -n "$watcher_pid" ]]; then
+      kill "$watcher_pid" 2>/dev/null || true
+      wait "$watcher_pid" 2>/dev/null || true
+      if [[ -s "$static_marker" ]]; then
+        batch_status=1
+        for t in "${tasks_of[@]}"; do grep -qxF "> Task $t FAILED" "$wt/unsynced/gradle.log" || skipped_tasks+=("$t"); done
+        echo "tools/test/verify: $(<"$static_marker") failed, the rest of the $group batch was stopped (--all runs it)" | tee -a "$check_log" >&2
+      fi
+    fi
+    statuses+=("$batch_status")
+    ((batch_status == 0)) || gradle_status=$batch_status
+    ((batch_status != TIMED_OUT)) || timed_out_in="${batch[*]}"
+    if ((${#shard_pids[@]})) || [[ -n "$side_pid" ]]; then
+      phase "$group"
+      last_phase=shards
+      if ((${#shard_pids[@]})); then
+        ((batch_status != 75 && batch_status != 130 && batch_status != TIMED_OUT)) || stop_shards
+        collect_shards
+        [[ -z "$side_pid" ]] || phase shards
+      fi
+      [[ -z "$side_pid" ]] || { collect_side; last_phase="roborazzi-beside"; }
+      credit_queue_wait
+      phase "$last_phase" "queued ${batch_waited}s"
+    else
+      credit_queue_wait
+      phase "$group" "queued ${batch_waited}s"
+    fi
+    [[ " ${statuses[*]} " != *" 75 "* ]] || break
+    ((batch_status != 75 && batch_status != 130 && batch_status != TIMED_OUT)) || break
+  done
+  trap 'exit 130' INT
+  set -e
+fi
+((gradle_status == 0)) || status=$gradle_status
+if $nightly && ((gradle_status == 0)) && [[ " ${tasks[*]} " == *" :androidApp:assembleGithubRelease "* ]]; then
+  apk_dir="$wt/unsynced/app/build/androidApp/outputs/apk"
+  parity_status=0
+  python3 -I "$(wt_tool variant-parity.py)" "$apk_dir/github/dev/androidApp-github-dev.apk" "$apk_dir"/github/release/androidApp-github-release*.apk 2>&1 | tee -a "$check_log" >&2 || parity_status=$?
+  ((parity_status == 0)) || { statuses+=("$parity_status"); status=$parity_status; }
+  phase variant-parity
+fi
+if $nightly && [[ " ${statuses[*]} " != *" 75 "* ]] && ((gradle_status != 130 && gradle_status != TIMED_OUT)); then
+  tilefit_status=0
+  python3 -I "$(wt_tool tilefit_refresh.py)" "$wt" "$ROOT" 2>&1 | tee -a "$check_log" >&2 || tilefit_status=$?
+  ((tilefit_status == 0)) || { statuses+=("$tilefit_status"); status=$tilefit_status; }
+  phase tilefit-refresh
+  random_ops_status=0
+  (cd "$wt/client/engine/core/native" && timeout --foreground -s TERM -k 30 1200 cargo test --locked --test random_ops -- --ignored random_ops) 2>&1 | tee -a "$check_log" >&2 || random_ops_status=$?
+  ((random_ops_status == 0)) || { statuses+=("$random_ops_status"); status=$random_ops_status; }
+  phase mls-random-ops
+  # The repeats scoped runs left to this set: each method runs ten times, and the list is dropped only when all of them passed.
+  deferred="$MAIN/unsynced/check/repeat-nightly.tsv"
+  if [[ -s "$deferred" ]]; then
+    mapfile -t repeat_args < <(python3 -I "$(wt_tool verify_scope.py)" --deferred "$deferred")
+    repeat_status=0
+    [[ -z "${repeat_args[*]}" ]] ||
+      (cd "$wt" && "$(gradle_in "$wt")" --continue "${repeat_args[@]}") 2>&1 | tee -a "$check_log" >&2 || repeat_status=$?
+    if ((repeat_status == 0)); then rm -f "$deferred"; else statuses+=("$repeat_status") status=$repeat_status; fi
+    phase nightly-repeats
+  fi
+fi
+[[ " ${statuses[*]} " != *" 75 "* ]] || status=75
+if $outer && $gradle_started && ! $run_all && [[ -z $at && -n "$scope_label" && "$scope_label" != "nightly set" && "$scope_class" != docs ]] &&
+  ((gradle_status == 0 && status != 75 && status != TIMED_OUT)); then
+  ratchet_status=0
+  python3 -I "$(wt_tool slow_test_ratchet.py)" --root "$wt" --costs "$COSTS" ${scope_base:+--base "$scope_base"} --run-stamp "$stamp_id" --run-wall "$SECONDS" \
+    --run-build "$wt/unsynced/app/build:$wt/unsynced/offload-out" --run-since "$wt/unsynced/gradle.start" 2>&1 | tee -a "$check_log" >&2 || ratchet_status=$?
+  if ((ratchet_status != 0)); then
+    statuses+=("$ratchet_status")
+    if ((ratchet_status != NO_NEW_FAILURES || status == 0)); then status=$ratchet_status; fi
+  fi
+  phase slow-test-times
+fi
+snapshot_build="$(find "$wt/unsynced/offload-out" -maxdepth 5 -path '*/desktopApp/reports/roborazzi/jvm' -newer "$wt/unsynced/gradle.start" 2>/dev/null | sort | tail -1 || true)"
+snapshot_build="${snapshot_build%/desktopApp/reports/roborazzi/jvm}"
+snapshot_build="${snapshot_build:-$wt/unsynced/app/build}"
+if [[ -d "$snapshot_build/desktopApp/reports/roborazzi/jvm" && " ${tasks[*]} " == *verifyRoborazzi* ]] && grep -q 'verifyRoborazziJvm.*FAILED\|snapshotTest.*FAILED' "$wt/unsynced/gradle.log"; then
+  rm -rf "$ROOT/unsynced/app/snapshot-report"
+  mkdir -p "$ROOT/unsynced/app"
+  cp -R "$snapshot_build/desktopApp/reports/roborazzi" "$ROOT/unsynced/app/snapshot-report"
+  cp -R "$snapshot_build/desktopApp/outputs/roborazzi" "$ROOT/unsynced/app/snapshot-report/images" 2>/dev/null || true
+  cp -R "$snapshot_build/desktopApp/test-results/roborazzi/jvm/results" "$ROOT/unsynced/app/snapshot-report/results" 2>/dev/null || true
+  echo "tools/test/verify: snapshots differ, report in unsynced/app/snapshot-report/jvm/index.html" >&2
+fi
+if $forks && [[ -f "$wt/unsynced/optrace-log.txt" ]]; then
+  python3 -I - "$wt/unsynced/optrace-log.txt" <<'PY'
+import collections, json, sys
+HEAVY_MS = 12_000
+classes, ends = {}, {}
+for line in open(sys.argv[1], errors="replace"):
+    op = json.loads(line)
+    if "endTime" in op:
+        ends[op["id"]] = op["endTime"]
+    test = (op.get("details") or {}).get("testDescriptor") if isinstance(op.get("details"), dict) else None
+    if test and test["descriptor"].get("composite") and test["descriptor"].get("className"):
+        fork = test["parent"]
+        task = ((fork.get("parent") or {}).get("descriptor") or {}).get("name", "?").removeprefix("Gradle Test Run ")
+        classes[op["id"]] = (task, fork["descriptor"]["name"].removeprefix("Gradle Test Executor "), test["descriptor"]["className"], op["startTime"])
+forks = collections.defaultdict(list)
+for op_id, (task, fork, name, start) in classes.items():
+    if op_id in ends:
+        forks[task, fork].append((ends[op_id] - start, ".".join(part for part in name.split(".") if not part[:1].islower())))
+for (task, fork), runs in sorted(forks.items()):
+    heavy = " ".join(f"{name} {ms / 1000:.0f}s" for ms, name in sorted(runs, reverse=True) if ms > HEAVY_MS)
+    print(f"tools/test/verify: {task} fork {fork}: {len(runs)} classes, busy {sum(ms for ms, _ in runs) / 1000:.0f}s {heavy}".rstrip())
+PY
+  rm -f "$wt/unsynced/optrace-log.txt"
+fi
+
+against_stamp=() skipped_stamp=()
+((${#skipped_tasks[@]} == 0)) || skipped_stamp=(--skipped "${skipped_tasks[*]}")
+if $outer && [[ -z $at ]]; then
+  case "$status" in
+    0|75|"$TIMED_OUT"|129|130|137|143|255) ;;
+    *) sort_against_master -
+       red_at_base ;;
+  esac
+  [[ "$compare_mode" != same ]] || status=$NO_NEW_FAILURES
+  [[ -z "$compare_against" ]] || against_stamp=(--against "$compare_against")
+fi
+
+python3 -I "$(wt_tool verify_stamps.py)" write "$STAMPS/$stamp_id.json" "$check_log" "$base" "$tested_tree" "$status" \
+  "${statuses[*]}" "$go_result" "$(run_hosts)" --repo "$ROOT" "${against_stamp[@]}" "${skipped_stamp[@]}" "${carried[@]}" "${stamp_checks[@]}" -- "${paths[@]}"
+if [[ " ${tasks[*]} " == *:renderExplore* && -d "$wt/unsynced/app/explore" ]]; then
+  mkdir -p "$images/explore"
+  cp -R --preserve=mode "$wt/unsynced/app/explore/." "$images/explore/"
+fi
+if [[ -n "$at" && "$images" != "$ROOT/unsynced/app" ]]; then
+  mkdir -p "$images/build" && (cd "$wt/unsynced/app" && find build -path '*/test-results/*' -name '*.xml' -newer "$wt/unsynced/gradle.start" -exec cp --parents {} "$images/" \;) 2>/dev/null || true
+  python3 -I "$(wt_tool verify_stamps.py)" host-load "$images/build/box.load" 2>/dev/null || true
+  # The sender's snapshot report copy reads them from unsynced/offload-out, where tools/build/gradle pulls $images/build.
+  if ((status != 0)); then
+    for d in "${roborazzi_report_dirs[@]}"; do
+      [[ ! -d "$wt/unsynced/app/build/desktopApp/$d" ]] ||
+        (cd "$wt/unsynced/app" && find "build/desktopApp/$d" -type f -newer "$wt/unsynced/gradle.start" -exec cp --parents {} "$images/" \;) 2>/dev/null || true
+    done
+  fi
+fi
+
+[[ -z $at ]] || exit "$status"
+((status == 0)) || { echo "tools/test/verify: failed, worktree base ${base:0:8}" >&2; exit "$status"; }
+
+echo "tools/test/verify: ok on ${base:0:8}"
+print_commit_hint
+master_note

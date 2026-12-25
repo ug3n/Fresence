@@ -1,0 +1,10 @@
+{
+  "uniqueId": "org.ffmpeg:ffmpeg",
+  "artifactVersion": "${ffmpeg}",
+  "name": "FFmpeg",
+  "description": "Used as separate shared libraries that are loaded at runtime and can be replaced with a compatible build. Source: https://ffmpeg.org/releases/ffmpeg-${ffmpeg}.tar.xz. Build scripts: https://github.com/bytedeco/javacpp-presets/tree/${javacpp}/ffmpeg",
+  "website": "https://ffmpeg.org",
+  "developers": [{ "name": "The FFmpeg developers" }],
+  "scm": { "url": "https://ffmpeg.org/releases/ffmpeg-${ffmpeg}.tar.xz" },
+  "licenses": ["LGPL-3.0-or-later"]
+}

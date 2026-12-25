@@ -1,0 +1,19 @@
+{
+  "address": "0x66bb",
+  "mapped": true,
+  "hidden": false,
+  "at": [10, 50],
+  "size": [1780, 1065],
+  "workspace": {"id": 1, "name": "1"},
+  "floating": false,
+  "monitor": 0,
+  "class": "kitty",
+  "title": "~/notes",
+  "initialClass": "kitty",
+  "initialTitle": "kitty",
+  "pid": 1000,
+  "xwayland": false,
+  "pinned": false,
+  "fullscreen": 0,
+  "focusHistoryID": 0
+}

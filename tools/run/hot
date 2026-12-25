@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# desktopApp of this checkout under Compose Hot Reload on its own Xvfb display, for the MCP server of tools/run/hot-mcp
+# (semantic tree, clicks, in-process screenshots, logs).
+# The app starts through `tools/build/gradle :desktopApp:hotRunAsync`, so the build waits in the machine-wide queue. Config, data,
+# state and cache live in unsynced/hotreload/xdg, the session bus is unset (the key goes to a file next to the state, the
+# owner's keyring stays untouched) and XDG_RUNTIME_DIR is a private dir in /tmp that links only the systemd socket and the
+# tools/build/gradle lock dir, which tools/build/gradle needs. The app reaches the dev server of tools/run/server (-Dfresence.origin,
+# DEV_SERVER_PORT, default 18080) through tools/run/connect-relay.py on a free local port, like tools/run/desktop.
+# `up` blocks until the app is running (HOT_UP_TIMEOUT seconds, default 900): run it in the background or with a long timeout.
+# One run per checkout: the pid file of the hot run sits in the build dir. `shot` grabs the X display; the MCP
+# take_screenshot renders the Compose scene instead.
+# HOT_DEMO=regular|edge|studio opens that demo at launch, HOT_STUDIO=<report line> the tile studio at that frame.
+# Usage: tools/run/hot {up|down|status|shot [png]}
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+DIR="$ROOT/unsynced/hotreload"
+XDG="$DIR/xdg"
+RUN_PID_FILE="$ROOT/unsynced/app/build/desktopApp/run/main/main.pid"
+GRADLE_LOG="$DIR/hotrun.log"
+GRADLE_PID_FILE="$DIR/gradle.pid"
+XVFB_PID_FILE="$DIR/xvfb.pid"
+XVFB_LOG="$DIR/xvfb.log"
+DISPLAY_FILE="$DIR/display"
+PROXY_PID_FILE="$DIR/proxy.pid"
+PROXY_PORT_FILE="$DIR/proxy.port"
+PROXY_LOG="$DIR/proxy.log"
+RUNTIME="${TMPDIR:-/tmp}/fresence-hot-$(printf %s "$ROOT" | sha1sum | cut -c1-8)"
+REAL_RUNTIME="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+FIRST_DISPLAY=80
+LAST_DISPLAY=95
+SCREEN=1280x900x24
+SERVER_PORT="${DEV_SERVER_PORT:-18080}"
+UP_TIMEOUT="${HOT_UP_TIMEOUT:-900}"
+STOP_TIMEOUT=10
+KEYRING_USER=state-key-hot
+
+die() { echo "error: $*" >&2; exit 1; }
+
+alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
+
+pid_of() { [ -f "$1" ] && cat "$1" || true; }
+
+run_value() { [ -f "$RUN_PID_FILE" ] && sed -n "s/^$1=//p" "$RUN_PID_FILE" | head -1 || true; }
+
+app_pid() { local pid; pid="$(run_value pid)"; alive "$pid" && echo "$pid" || true; }
+
+xvfb_running() {
+  local pid
+  pid="$(pid_of "$XVFB_PID_FILE")"
+  alive "$pid" && [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = Xvfb ]
+}
+
+display() { cat "$DISPLAY_FILE"; }
+
+free_display() {
+  local n
+  for n in $(seq "$FIRST_DISPLAY" "$LAST_DISPLAY"); do
+    [ -e "/tmp/.X11-unix/X$n" ] || [ -e "/tmp/.X$n-lock" ] || { echo ":$n"; return; }
+  done
+  die "no free display in :$FIRST_DISPLAY-:$LAST_DISPLAY"
+}
+
+start_xvfb() {
+  local disp
+  disp="$(free_display)"
+  setsid nohup Xvfb "$disp" -screen 0 "$SCREEN" -nolisten tcp >"$XVFB_LOG" 2>&1 &
+  echo $! >"$XVFB_PID_FILE"
+  echo "$disp" >"$DISPLAY_FILE"
+  for _ in $(seq 100); do
+    [ -e "/tmp/.X11-unix/X${disp#:}" ] && return
+    alive "$(pid_of "$XVFB_PID_FILE")" || die "Xvfb did not start on $disp, see $XVFB_LOG"
+    sleep 0.1
+  done
+  die "Xvfb is not listening on $disp, see $XVFB_LOG"
+}
+
+start_proxy() {
+  local port
+  port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+  setsid nohup python3 "$ROOT/tools/run/connect-relay.py" "$port" "$SERVER_PORT" >"$PROXY_LOG" 2>&1 &
+  echo $! >"$PROXY_PID_FILE"
+  echo "$port" >"$PROXY_PORT_FILE"
+  for _ in $(seq 50); do
+    ss -Hltn "sport = :$port" | grep -q . && return
+    alive "$(pid_of "$PROXY_PID_FILE")" || die "proxy exited, see $PROXY_LOG"
+    sleep 0.1
+  done
+  die "proxy is not listening on $port, see $PROXY_LOG"
+}
+
+dev_release() { echo "99.0.0-dev+$(git -C "$ROOT" rev-parse --short HEAD)"; }
+
+prepare_runtime() {
+  mkdir -p "$REAL_RUNTIME/fresence-gradle" "$XDG/config" "$XDG/data" "$XDG/state" "$XDG/cache"
+  rm -rf "$RUNTIME"
+  mkdir -p "$RUNTIME" && chmod 700 "$RUNTIME"
+  ln -s "$REAL_RUNTIME/systemd" "$RUNTIME/systemd"
+  ln -s "$REAL_RUNTIME/fresence-gradle" "$RUNTIME/fresence-gradle"
+}
+
+stop_pid() {
+  local pid="$1" _
+  alive "$pid" || return 0
+  kill "$pid" 2>/dev/null || true
+  for _ in $(seq $((STOP_TIMEOUT * 10))); do alive "$pid" || return 0; sleep 0.1; done
+  kill -9 "$pid" 2>/dev/null || true
+}
+
+up() {
+  [ -z "$(app_pid)" ] || { echo "already running, pid $(app_pid)"; status; return; }
+  down
+  mkdir -p "$DIR"
+  start_xvfb
+  start_proxy
+  prepare_runtime
+  local disp proxy_port opts
+  disp="$(display)"
+  proxy_port="$(cat "$PROXY_PORT_FILE")"
+  opts="-Dfresence.origin=http://10.0.2.2:$SERVER_PORT -Dfresence.devRelease=$(dev_release) -Dfresence.keyring-user=$KEYRING_USER -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=$proxy_port"
+  [ -z "${HOT_DEMO:-}" ] || opts+=" -Dfresence.demo=$HOT_DEMO"
+  [ -z "${HOT_STUDIO:-}" ] || opts+=" -Dfresence.studio=$HOT_STUDIO"
+  rm -f "$RUN_PID_FILE"
+  setsid nohup env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_SESSION_TYPE -u DBUS_SESSION_BUS_ADDRESS \
+    DISPLAY="$disp" XDG_RUNTIME_DIR="$RUNTIME" XDG_CONFIG_HOME="$XDG/config" XDG_DATA_HOME="$XDG/data" \
+    XDG_STATE_HOME="$XDG/state" XDG_CACHE_HOME="$XDG/cache" JAVA_TOOL_OPTIONS="$opts" FRESENCE_OFFLOAD_OFF=1 \
+    "$ROOT/tools/build/gradle" :desktopApp:hotRunAsync --mainClass=app.fresence.desktop.MainKt --console=plain \
+    >"$GRADLE_LOG" 2>&1 </dev/null &
+  echo $! >"$GRADLE_PID_FILE"
+  local waited=0
+  while [ "$waited" -lt "$UP_TIMEOUT" ]; do
+    sleep 1
+    waited=$((waited + 1))
+    [ -n "$(app_pid)" ] && { echo "up in ${waited}s, pid $(app_pid), display $disp"; return; }
+    alive "$(pid_of "$GRADLE_PID_FILE")" || { sleep 1; [ -n "$(app_pid)" ] && continue; tail -20 "$GRADLE_LOG" >&2; down; die "the hot run failed, see $GRADLE_LOG"; }
+  done
+  down
+  die "no app after ${UP_TIMEOUT}s, see $GRADLE_LOG"
+}
+
+down() {
+  local pid devtools
+  pid="$(app_pid)"
+  [ -n "$pid" ] && stop_pid "$pid"
+  for devtools in $(pgrep -f "hot-reload-devtools.*$ROOT/unsynced/app/build" || true); do stop_pid "$devtools"; done
+  stop_pid "$(pid_of "$GRADLE_PID_FILE")"
+  xvfb_running && stop_pid "$(pid_of "$XVFB_PID_FILE")"
+  stop_pid "$(pid_of "$PROXY_PID_FILE")"
+  rm -f "$RUN_PID_FILE" "$GRADLE_PID_FILE" "$XVFB_PID_FILE" "$DISPLAY_FILE" "$PROXY_PID_FILE" "$PROXY_PORT_FILE"
+  rm -rf "$RUNTIME"
+}
+
+status() {
+  local pid
+  pid="$(app_pid)"
+  if [ -z "$pid" ]; then echo "app: down"; else echo "app: pid $pid, orchestration port $(run_value orchestration.port)"; fi
+  if xvfb_running; then echo "display: $(display)"; else echo "display: down"; fi
+  [ -f "$PROXY_PORT_FILE" ] && echo "proxy: 127.0.0.1:$(cat "$PROXY_PORT_FILE") to server port $SERVER_PORT"
+  echo "state: $XDG, log: $GRADLE_LOG"
+}
+
+shot() {
+  local out="${1:-$DIR/shot-$(date +%H%M%S).png}"
+  xvfb_running || die "no display; run: tools/run/hot up"
+  import -display "$(display)" -window root "$out"
+  echo "$out"
+}
+
+case "${1:-}" in
+  up) up ;;
+  down) down ;;
+  status) status ;;
+  shot) shot "${2:-}" ;;
+  *) die "usage: tools/run/hot {up|down|status|shot [png]}" ;;
+esac

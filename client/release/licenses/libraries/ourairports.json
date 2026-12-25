@@ -1,0 +1,14 @@
+{
+  "uniqueId": "com.ourairports:airports",
+  "name": "OurAirports data",
+  "description": "Airport coordinates and codes",
+  "website": "https://ourairports.com/data/",
+  "developers": [
+    {
+      "name": "David Megginson"
+    }
+  ],
+  "licenses": [
+    "public-domain"
+  ]
+}

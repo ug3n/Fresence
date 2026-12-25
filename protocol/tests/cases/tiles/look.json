@@ -1,0 +1,1009 @@
+[
+  {
+    "name": "a form foreign or unknown to the type falls back to the first form of the type",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "photo_file": "/tmp/photo.jpg",
+      "card": {
+        "row": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              99
+            ],
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_BANNER"
+            ],
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          }
+        ],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_VINYL"
+            ],
+            "weather": {}
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              100
+            ],
+            "weather": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "weather": {}
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_MOON"
+            ],
+            "weather": {}
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 1,
+              "cols": 1,
+              "rows": 1
+            },
+            "media": {}
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 1,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_RING"
+            ],
+            "media": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 1,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_POSTER"
+            ],
+            "media": {}
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 1,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_WAVE"
+            ],
+            "media": {}
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 2,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_TEXT"
+            ],
+            "game": {}
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 2,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_RING"
+            ],
+            "game": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 2,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_VINYL"
+            ],
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 2,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_TIMER"
+            ],
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 3,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_SKY"
+            ],
+            "chess": {}
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 3,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_RATING"
+            ],
+            "chess": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 3,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_RING"
+            ],
+            "photos": {}
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 3,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_RING"
+            ],
+            "clock": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "17%"
+              }
+            }
+          },
+          {
+            "id": "media",
+            "media": {
+              "kind": "MEDIA_KIND_MUSIC",
+              "playing": true,
+              "title": "song"
+            }
+          },
+          {
+            "id": "game",
+            "game": {
+              "name": "game",
+              "startedAt": "2026-09-27T11:00:00Z"
+            }
+          },
+          {
+            "id": "chess",
+            "chess": {
+              "user": "magnus",
+              "rating": 1200,
+              "mode": "CHESS_MODE_RAPID",
+              "last": {
+                "fen": "8/8/8/8/8/8/8/8 w - - 0 1",
+                "endedAt": "2026-09-27T11:00:00Z",
+                "color": "CHESS_COLOR_WHITE",
+                "result": "CHESS_RESULT_WIN"
+              }
+            }
+          },
+          {
+            "id": "weather",
+            "weather": {
+              "hours": [
+                {
+                  "at": "2026-09-27T12:00:00Z",
+                  "tempC": 20,
+                  "condition": "WEATHER_CONDITION_CLEAR"
+                }
+              ]
+            }
+          },
+          {
+            "id": "photo:7031",
+            "photo": {
+              "mediaId": "cDE=",
+              "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "mime": "PHOTO_MIME_JPEG",
+              "width": 100,
+              "height": 100,
+              "expiresAt": "2026-09-27T13:00:00Z"
+            }
+          },
+          {
+            "id": "clip:6331",
+            "clip": {
+              "mediaId": "YzE=",
+              "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "expiresAt": "2026-09-27T13:00:00Z",
+              "thumbhash": "AAAA"
+            }
+          },
+          {
+            "id": "time_zone",
+            "timeZone": {
+              "utcOffsetS": 3600
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_SKY",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_SKY",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 2,
+          "place": {
+            "col": 2,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_SKY",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 3,
+          "place": {
+            "col": 3,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_MOON",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 4,
+          "place": {
+            "col": 0,
+            "row": 1,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_PLAYER",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 5,
+          "place": {
+            "col": 1,
+            "row": 1,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_PLAYER",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 6,
+          "place": {
+            "col": 2,
+            "row": 1,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_PLAYER",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 7,
+          "place": {
+            "col": 3,
+            "row": 1,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_PLAYER",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 8,
+          "place": {
+            "col": 0,
+            "row": 2,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_BANNER",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 9,
+          "place": {
+            "col": 1,
+            "row": 2,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_RING",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 10,
+          "place": {
+            "col": 2,
+            "row": 2,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 11,
+          "place": {
+            "col": 3,
+            "row": 2,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TIMER",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 12,
+          "place": {
+            "col": 0,
+            "row": 3,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_RATING",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 13,
+          "place": {
+            "col": 1,
+            "row": 3,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_RATING",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 14,
+          "place": {
+            "col": 2,
+            "row": 3,
+            "cols": 1,
+            "rows": 1
+          },
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 15,
+          "place": {
+            "col": 3,
+            "row": 3,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_CLOCK",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "cookie and clover turn into a circle on a place that is not square",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "shape": "TILE_SHAPE_CIRCLE",
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "shape": "TILE_SHAPE_COOKIE",
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 1,
+              "cols": 2,
+              "rows": 2
+            },
+            "shape": "TILE_SHAPE_CLOVER",
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 1,
+              "cols": 2,
+              "rows": 1
+            },
+            "shape": "TILE_SHAPE_COOKIE",
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 2,
+              "cols": 1,
+              "rows": 2
+            },
+            "shape": "TILE_SHAPE_CLOVER",
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 2,
+              "cols": 1,
+              "rows": 1
+            },
+            "shape": 99,
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_CIRCLE"
+        },
+        {
+          "index": 2,
+          "place": {
+            "col": 3,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_COOKIE"
+        },
+        {
+          "index": 3,
+          "place": {
+            "col": 0,
+            "row": 1,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_CLOVER"
+        },
+        {
+          "index": 4,
+          "place": {
+            "col": 2,
+            "row": 1,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_CIRCLE"
+        },
+        {
+          "index": 5,
+          "place": {
+            "col": 2,
+            "row": 2,
+            "cols": 1,
+            "rows": 2
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_CIRCLE"
+        },
+        {
+          "index": 6,
+          "place": {
+            "col": 3,
+            "row": 2,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a saved chess board shows as the rating and the chess tile ignores the shape",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "forms": [
+              "FORM_BOARD"
+            ],
+            "shape": "TILE_SHAPE_COOKIE",
+            "chess": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "forms": [
+              "FORM_BOARD"
+            ],
+            "shape": "TILE_SHAPE_CIRCLE",
+            "chess": {}
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 2,
+              "cols": 2,
+              "rows": 2
+            },
+            "forms": [
+              "FORM_RATING"
+            ],
+            "shape": "TILE_SHAPE_COOKIE",
+            "chess": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 2,
+              "cols": 2,
+              "rows": 2
+            },
+            "shape": "TILE_SHAPE_COOKIE",
+            "chess": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "chess",
+            "chess": {
+              "user": "magnus",
+              "rating": 1200,
+              "mode": "CHESS_MODE_RAPID",
+              "last": {
+                "fen": "8/8/8/8/8/8/8/8 w - - 0 1",
+                "endedAt": "2026-09-27T11:00:00Z",
+                "color": "CHESS_COLOR_WHITE",
+                "result": "CHESS_RESULT_WIN"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_RATING",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 2,
+            "row": 0,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_RATING",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 2,
+          "place": {
+            "col": 0,
+            "row": 2,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_RATING",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 3,
+          "place": {
+            "col": 2,
+            "row": 2,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_RATING",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "the player takes a shape only on one cell, the vinyl on any square",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_PLAYER"
+            ],
+            "shape": "TILE_SHAPE_COOKIE",
+            "media": {}
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_PLAYER"
+            ],
+            "shape": "TILE_SHAPE_CIRCLE",
+            "media": {}
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 2,
+              "cols": 2,
+              "rows": 2
+            },
+            "forms": [
+              "FORM_PLAYER"
+            ],
+            "shape": "TILE_SHAPE_COOKIE",
+            "media": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 2,
+              "cols": 2,
+              "rows": 2
+            },
+            "forms": [
+              "FORM_PLAYER"
+            ],
+            "shape": "TILE_SHAPE_CIRCLE",
+            "media": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "forms": [
+              "FORM_VINYL"
+            ],
+            "shape": "TILE_SHAPE_CLOVER",
+            "media": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "media",
+            "media": {
+              "kind": "MEDIA_KIND_MUSIC",
+              "playing": true,
+              "title": "Thirteen Umbrellas",
+              "artist": "Cobalt Teaspoon"
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_PLAYER",
+          "shape": "TILE_SHAPE_COOKIE"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_PLAYER",
+          "shape": "TILE_SHAPE_CIRCLE"
+        },
+        {
+          "index": 2,
+          "place": {
+            "col": 0,
+            "row": 2,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_PLAYER",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 3,
+          "place": {
+            "col": 2,
+            "row": 2,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_PLAYER",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 4,
+          "place": {
+            "col": 2,
+            "row": 0,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_VINYL",
+          "shape": "TILE_SHAPE_CLOVER"
+        }
+      ]
+    }
+  }
+]

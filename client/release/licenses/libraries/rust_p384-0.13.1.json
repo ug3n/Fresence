@@ -1,0 +1,21 @@
+{
+  "uniqueId": "crates.io:p384",
+  "artifactVersion": "0.13.1",
+  "name": "p384",
+  "description": "Pure Rust implementation of the NIST P-384 (a.k.a. secp384r1) elliptic curve as defined in SP 800-186 with support for ECDH, ECDSA signing/verification, and general purpose curve arithmetic support. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/elliptic-curves/tree/master/p384",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    },
+    {
+      "name": "Frank Denis"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/elliptic-curves/tree/master/p384"
+  }
+}

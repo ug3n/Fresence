@@ -1,0 +1,33 @@
+# The desktop L removes the phone from the room while its app is open: the card leaves both screens, and the old
+# invite, still with uses left, no longer lets the phone back in.
+include pair P
+include remove L
+gone P "Alice" 60
+gone L "Robert"
+shot P kicked
+shot L kicked
+open P $link
+see P "invited you"
+shot P old-invite
+click P "Join"
+sleep 15
+shot P old-invite-answer
+shot L old-invite-answer
+gone P "Alice" 1
+# An invite made after the kick lets the phone back in.
+# The white label of the Invite button is not read by OCR.
+tap L 1058 534
+see L "Copy link"
+click L "Copy link"
+sleep 1
+clip L after
+open P $after
+see P "invited you"
+shot P new-invite
+click P "Join"
+see P "Alice" 60
+gone P "Couldn't join" 60
+shot P rejoined
+key L Escape
+see L "Robert" 60
+shot L rejoined

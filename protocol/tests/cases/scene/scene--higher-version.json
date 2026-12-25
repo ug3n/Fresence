@@ -1,0 +1,22 @@
+{
+  "name": "scene: a version above the viewer's own",
+  "scene": {
+    "version": 2,
+    "width": 152,
+    "height": 72,
+    "plate": "primaryContainer",
+    "nodes": [
+      {
+        "id": "a",
+        "shape": {
+          "shape": "circle"
+        }
+      }
+    ]
+  },
+  "wire": "CAIVAAAYQx0AAJBCIhBwcmltYXJ5Q29udGFpbmVyKg0KAWFqCAoGY2lyY2xl",
+  "expect": {
+    "drawn": false,
+    "breaks": "version"
+  }
+}

@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Hints about platform quirks for added lines that touch what phones, Windows or Linux desktops break.
+
+tools/test/quirks [--all | <git diff args>]: by default reads the staged diff (git diff --cached), --all scans every
+tracked file, other arguments go to git diff (tools/test/quirks HEAD~3). Prints one hint per rule and file and exits 0:
+the pre-commit hook shows the hints and lets the commit through.
+"""
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+ANDROID = r"^client/(apps/android/(?!baselineprofile/)|ui/screens/src/androidMain/)"
+DESKTOP = r"^client/apps/desktop/src/main/"
+GENERATED = r"/generated/|\.pro$"
+
+
+@dataclass
+class Rule:
+    paths: str
+    line: str
+    hint: str
+    doc: str
+    skip_paths: str | None = None
+    guarded: str | None = None
+
+    def matches(self, path: str, text: str) -> bool:
+        return (re.search(self.paths, path) is not None and re.search(self.line, text) is not None
+                and re.search(GENERATED, path) is None
+                and (self.skip_paths is None or re.search(self.skip_paths, path) is None)
+                and (self.guarded is None or re.search(self.guarded, text) is None))
+
+
+RULES = [
+    Rule(ANDROID, r"\.startActivity\(",
+         "a settings screen or vendor activity may be missing on some ROMs: open it through startFirst with a fallback",
+         "android", skip_paths=r"settings/Access\.kt$"),
+    Rule(ANDROID, r"AppWidgetProvider|requestPinAppWidget|appwidget-provider",
+         "launchers may drop the pin prompt and still report success (ColorOS China): see WidgetPins", "android"),
+    Rule(ANDROID, r"startForeground|PeriodicWorkRequest|AlarmManager|setExactAndAllowWhileIdle|BOOT_COMPLETED",
+         "Xiaomi, Huawei, vivo, Samsung and ColorOS kill background work beyond Doze: autostart and battery switches",
+         "android"),
+    Rule(r"^client/", r"com\.google\.android\.gms|firebase|play-services",
+         "no Google services on Huawei, HarmonyOS and Chinese ROMs: keep a path without GMS", "android"),
+    Rule(ANDROID, r"\bGeocoder\b", "Geocoder returns nothing without a GMS backend: check Geocoder.isPresent()", "android"),
+    Rule(ANDROID, r"startComposition|addPrimitive|createWaveform",
+         "one unsupported primitive mutes the whole composition, no amplitude control means full strength", "android"),
+    Rule(ANDROID, r"NotificationListenerService|BIND_NOTIFICATION_LISTENER",
+         "Android 13+ restricts notification access for APKs installed outside a store", "android"),
+    Rule(DESKTOP, r"(inputStream|errorStream|stdout|stderr)\.\w*\.?(readText|readLines|bufferedReader|reader)\(",
+         "cmd writes in the OEM code page on Windows: decode process output with commandOutputText", "windows"),
+    Rule(DESKTOP, r"ProcessBuilder\(",
+         "child output is OEM code page on Windows and ASCII under a POSIX locale on Linux", "windows",
+         skip_paths=r"CommandValues\.kt$"),
+    Rule(DESKTOP, r"Path\.of\([^)]*System\.getenv\(", "the variable may be unset: Path.of(null) throws", "linux",
+         guarded=r"\?:|requireNotNull|checkNotNull"),
+    Rule(DESKTOP, r"SystemTray|TrayIcon|StatusNotifierWatcher",
+         "GNOME without AppIndicator and bars without a tray module show no icon: keep the window fallback", "linux"),
+    Rule(DESKTOP, r"HYPRLAND_INSTANCE_SIGNATURE|hyprctl",
+         "Hyprland only: sway, niri, KDE and GNOME need their own path", "linux",
+         skip_paths=r"/(Hyprland\w*|Autostart)\.kt$"),
+    Rule(r"^(client/apps/desktop/build\.gradle\.kts|packaging/)", r"x86_64|amd64|x64",
+         "x64 only: Windows 10 on ARM, aarch64 and musl Linux cannot run it", "linux"),
+    Rule(DESKTOP, r"UnixDomainSocketAddress",
+         "AF_UNIX paths stop near 100 bytes: a long or Cyrillic Windows user name breaks bind", "windows",
+         skip_paths=r"/Hyprland\w*\.kt$"),
+]
+
+
+def added_lines(diff_args: list[str]):
+    diff = subprocess.run(["git", "diff", "-U0", "--no-color", *diff_args], cwd=ROOT,
+                          capture_output=True, text=True, check=True).stdout
+    path, number = None, 0
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else None
+        elif line.startswith("@@"):
+            number = int(re.search(r"\+(\d+)", line).group(1))
+        elif line.startswith("+") and path:
+            yield path, number, line[1:]
+            number += 1
+
+
+def all_lines():
+    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    for path in files.splitlines():
+        try:
+            text = (ROOT / path).read_text(errors="ignore")
+        except (IsADirectoryError, FileNotFoundError):
+            continue
+        for number, line in enumerate(text.splitlines(), 1):
+            yield path, number, line
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    lines = all_lines() if args == ["--all"] else added_lines(args or ["--cached"])
+    seen = set()
+    for path, number, text in lines:
+        for index, rule in enumerate(RULES):
+            if (index, path) not in seen and rule.matches(path, text):
+                seen.add((index, path))
+                print(f"quirk {path}:{number}: {rule.hint}")
+
+
+if __name__ == "__main__":
+    main()

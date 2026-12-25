@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:pem-rfc7468",
+  "artifactVersion": "0.7.0",
+  "name": "pem-rfc7468",
+  "description": "PEM Encoding (RFC 7468) for PKIX, PKCS, and CMS Structures, implementing a strict subset of the original Privacy-Enhanced Mail encoding intended specifically for use with cryptographic keys, certificates, and other messages. Provides a no_std-friendly, constant-time implementation suitable for use with cryptographic private keys. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/formats/tree/master/pem-rfc7468",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/formats/tree/master/pem-rfc7468"
+  }
+}

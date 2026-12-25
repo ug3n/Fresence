@@ -1,0 +1,10 @@
+{
+  "uniqueId": "org.bytedeco:javacv",
+  "artifactVersion": "${javacpp}",
+  "name": "JavaCV",
+  "description": "Java interface to OpenCV, FFmpeg, and more",
+  "website": "http://bytedeco.org/javacv/",
+  "developers": [{ "name": "Samuel Audet" }],
+  "scm": { "url": "https://github.com/bytedeco/javacv" },
+  "licenses": ["Apache-2.0"]
+}

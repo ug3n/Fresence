@@ -1,0 +1,25 @@
+# With no way to the server, A (Alice) renames to Alina, adds the Uptime tile, turns the clock to hands and plays two tracks.
+tap A 110 79
+sleep 1
+type A Alina
+key A Return
+see A "Alina"
+hold A 150 87
+click A "Edit card"
+see A "Add a tile"
+click A "Uptime"
+sleep 2
+tap A 712 400
+see A "When there is no data"
+tap A 106 146
+sleep 1
+# The first Escape closes the look picker, the second the editor.
+key A Escape
+sleep 1
+key A Escape
+gone A "Add a tile"
+see A "Computer is on"
+music A OffBand OffFirst
+sleep 8
+music A OffBand OffLast
+see A "OffLast"

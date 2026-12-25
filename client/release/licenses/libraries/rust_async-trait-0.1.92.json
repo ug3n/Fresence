@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:async-trait",
+  "artifactVersion": "0.1.92",
+  "name": "async-trait",
+  "description": "Type erasure for async trait methods. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/dtolnay/async-trait",
+  "developers": [
+    {
+      "name": "David Tolnay"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/dtolnay/async-trait"
+  }
+}

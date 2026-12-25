@@ -1,0 +1,28 @@
+package app.fresence.card.sky
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
+
+internal actual fun argbBitmap(pixels: IntArray, width: Int, height: Int): ImageBitmap {
+    val bytes = ByteArray(pixels.size * 4)
+    pixels.forEachIndexed { i, c ->
+        bytes[i * 4] = c.toByte()
+        bytes[i * 4 + 1] = (c shr 8).toByte()
+        bytes[i * 4 + 2] = (c shr 16).toByte()
+        bytes[i * 4 + 3] = (c ushr 24).toByte()
+    }
+    val bitmap = Bitmap()
+    bitmap.allocPixels(ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.UNPREMUL))
+    bitmap.installPixels(bytes)
+    return Image.makeFromBitmap(bitmap).toComposeImageBitmap()
+}
+
+internal actual suspend fun bakeSpriteAside(key: SpriteKey): ImageBitmap = bakeSprite(key)
+
+internal actual fun ImageBitmap.frozen(): ImageBitmap = apply { asSkiaBitmap().setImmutable() }

@@ -1,0 +1,30 @@
+# A removes B while B is started with no way to the server: on the return B is told once, the room is gone, and it
+# stays gone after a kill and start, also with no network.
+include pair-desktops
+net B off
+kill B
+start B
+see B "Alice" 60
+include remove A
+gone A "Robert" 60
+shot A kicked
+sleep 5
+see B "Alice"
+net B on
+stays B notice "You were removed from" 1 90
+gone B "You were removed from" 30
+gone B "Alice" 30
+shot B after-notice
+kill B
+start B
+sleep 8
+gone B "Alice" 1
+gone B "You were removed from" 1
+shot B restarted
+net B off
+kill B
+start B
+sleep 8
+gone B "Alice" 1
+gone B "You were removed from" 1
+shot B restarted-offline

@@ -1,0 +1,24 @@
+# `up` starts A and B, and one of them takes the only account the network gets this hour. A new install A is then
+# refused: it must say why and when.
+limit 1
+fresh A
+see A "Example" 60
+server registration_rate_limited
+sleep 5
+shot A refused
+gone A "Invite a friend"
+see A "Account ready in"
+see A "Link to phone"
+# The warning icon next to the gear has no text.
+tap A 1204 23
+see A "Limit: wait"
+shot A panel
+# An invite opened before the account is kept and says so, a cut one is refused at once.
+set early "https://fresence.example/join#ChhodHRwczovL2ZyZXNlbmNlLmV4YW1wbGUSEBEREREREREREREREREREREaECIiIiIiIiIiIiIiIiIiIiIiIDMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzKiBERERERERERERERERERERERERERERERERERERERERERA"
+open A $early
+see A "invite will open once"
+shot A early
+gone A "invite will open once"
+open A "https://fresence.ug3n.com/join"
+see A "cut off or not an invite"
+shot A early-cut

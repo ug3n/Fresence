@@ -1,0 +1,150 @@
+package app.fresence.model
+
+import app.fresence.protocol.CARD_DETAIL_GRID_ROWS
+import app.fresence.protocol.CARD_GRID_COLS
+import app.fresence.protocol.CARD_ROW_GRID_ROWS
+import fresence.content.v1.Card
+import fresence.content.v1.IntegrationKey
+import fresence.content.v1.Layout
+import fresence.content.v1.Place
+import fresence.content.v1.PrivateContent
+import fresence.content.v1.Widget
+import fresence.content.v1.AccountContent as ContentBlob
+
+// Three-way merge per top-level field of the "content" blob. A field only one side changed takes that side's value;
+// when both changed it, mine (the edit being saved) wins. The entries of room_cards and room_incognito merge per key,
+// so two devices editing different room cards both keep their edit. The slot and name secrets are never replaced once stored, so two
+// devices that created one at the same time settle on the stored one.
+fun mergeContentBlob(base: ContentBlob, mine: ContentBlob, theirs: ContentBlob): ContentBlob = ContentBlob(
+    main_card = pick(base.main_card, mine.main_card, theirs.main_card),
+    room_cards = pickEntries(base.room_cards, mine.room_cards, theirs.room_cards),
+    packs = pick(base.packs, mine.packs, theirs.packs),
+    packs_hidden = pick(base.packs_hidden, mine.packs_hidden, theirs.packs_hidden),
+    devices = pick(base.devices, mine.devices, theirs.devices),
+    incognito = pick(base.incognito, mine.incognito, theirs.incognito),
+    room_incognito = pickEntries(base.room_incognito, mine.room_incognito, theirs.room_incognito),
+    settings = pick(base.settings, mine.settings, theirs.settings),
+    hide = pick(base.hide, mine.hide, theirs.hide),
+    slot_secret = if (theirs.slot_secret.size != 0) theirs.slot_secret else mine.slot_secret,
+    name_secret = if (theirs.name_secret.size != 0) theirs.name_secret else mine.name_secret,
+    unknownFields = pick(base.unknownFields, mine.unknownFields, theirs.unknownFields),
+)
+
+// The same for the "private" blob. The two feedback maps and the marks merge per key. Own integration keys merge per
+// provider; a key removed on either side stays removed.
+fun mergePrivateBlob(base: PrivateContent, mine: PrivateContent, theirs: PrivateContent): PrivateContent = PrivateContent(
+    feedback_devices = pickEntries(base.feedback_devices, mine.feedback_devices, theirs.feedback_devices),
+    feedback_seen = pickEntries(base.feedback_seen, mine.feedback_seen, theirs.feedback_seen),
+    tiles = pickEntries(base.tiles, mine.tiles, theirs.tiles),
+    tile_states = pickEntries(base.tile_states, mine.tile_states, theirs.tile_states),
+    tile_drafts = pickEntries(base.tile_drafts, mine.tile_drafts, theirs.tile_drafts),
+    tile_wishes = pickEntries(base.tile_wishes, mine.tile_wishes, theirs.tile_wishes),
+    tile_agent = pick(base.tile_agent, mine.tile_agent, theirs.tile_agent),
+    keys = pickList(base.keys, mine.keys, theirs.keys, { it.provider }, ::mergedKey).sortedBy { it.provider },
+    unknownFields = pick(base.unknownFields, mine.unknownFields, theirs.unknownFields),
+)
+
+fun mergeContent(base: AccountContent, mine: AccountContent, theirs: AccountContent): AccountContent = assembleContent(
+    mergeContentBlob(base.contentBlob, mine.contentBlob, theirs.contentBlob),
+    mergePrivateBlob(base.privateBlob, mine.privateBlob, theirs.privateBlob),
+)
+
+fun mergeCard(base: Card, mine: Card, newest: Card): Card = newest.copy(
+    name = pick(base.name, mine.name, newest.name),
+    devices = pick(base.devices, mine.devices, newest.devices),
+    incognito = pick(base.incognito, mine.incognito, newest.incognito),
+    layout = mergeLayout(base.layout, mine.layout, newest.layout),
+)
+
+private data class Tile(val detail: Boolean, val widget: Widget) {
+    val id get() = widget.id
+    val slot get() = detail to widget.place
+    val look get() = widget.copy(place = null)
+    val gridRows get() = if (detail) CARD_DETAIL_GRID_ROWS else CARD_ROW_GRID_ROWS
+
+    fun at(detail: Boolean, place: Place?) = Tile(detail, widget.copy(place = place))
+}
+
+private fun tilesOf(layout: Layout?): List<Tile> = layout?.row.orEmpty().map { Tile(false, it) } +
+    layout?.detail.orEmpty().map { Tile(true, it) }
+
+private fun identified(tiles: List<Tile>): Boolean = tiles.none { it.id.isEmpty() } && tiles.distinctBy { it.id }.size == tiles.size
+
+private fun mergeLayout(base: Layout?, mine: Layout?, newest: Layout?): Layout? {
+    val sides = listOf(base, mine, newest).map(::tilesOf)
+    if (!sides.all(::identified)) return pick(base, mine, newest)
+    val (before, edited, latest) = sides
+    val merged = arranged(pickList(before, edited, latest, Tile::id, ::mergedTile), latest.associateBy { it.id })
+    val (detail, row) = merged.partition { it.detail }
+    return (newest ?: Layout())
+        .copy(row = row.map { it.widget }, detail = detail.map { it.widget })
+        .takeIf { newest != null || merged.isNotEmpty() }
+}
+
+private fun mergedTile(base: Tile?, mine: Tile?, theirs: Tile?): Tile? {
+    if (mine == null || theirs == null) return null
+    val (detail, place) = pick(base?.slot, mine.slot, theirs.slot)
+    return Tile(detail, pick(base?.look, mine.look, theirs.look)).at(detail, place)
+}
+
+private fun arranged(tiles: List<Tile>, newest: Map<String, Tile>): List<Tile> {
+    val (held, changed) = tiles.partition { it.slot == newest[it.id]?.slot }
+    val (moved, added) = changed.partition { it.id in newest }
+    val taken = held.flatMapTo(mutableSetOf()) { gridCells(it).orEmpty() }
+    fun claim(tile: Tile): Boolean {
+        val cells = gridCells(tile)?.takeIf { cells -> cells.none { it in taken } } ?: return false
+        return taken.addAll(cells)
+    }
+
+    val blocked = moved.firstOrNull { !claim(it) }
+    if (blocked != null) {
+        val (detail, place) = newest.getValue(blocked.id).slot
+        return arranged(tiles.map { if (it.id == blocked.id) it.at(detail, place) else it }, newest)
+    }
+    val (own, displaced) = added.partition(::claim)
+    val relocated = displaced.mapNotNull { tile -> spots(tile).firstOrNull(::claim) }
+    val placed = (held + moved + own + relocated).associateBy { it.id }
+    return tiles.mapNotNull { placed[it.id] }
+}
+
+private fun gridCells(tile: Tile): List<Pair<Boolean, Int>>? = cellsOf(tile.widget, tile.gridRows)?.map { tile.detail to it }
+
+private fun spots(tile: Tile): Sequence<Tile> {
+    val size = tile.widget.place ?: Place(cols = 1, rows = 1)
+    return (0 until tile.gridRows * CARD_GRID_COLS).asSequence()
+        .map { tile.at(tile.detail, size.copy(col = it % CARD_GRID_COLS, row = it / CARD_GRID_COLS)) }
+}
+
+private fun <T> pick(base: T?, mine: T, theirs: T): T = if (mine == base) theirs else mine
+
+private fun mergedKey(base: IntegrationKey?, mine: IntegrationKey?, theirs: IntegrationKey?): IntegrationKey? {
+    if (mine == null || theirs == null) return null
+    return IntegrationKey(
+        provider = mine.provider,
+        key = pick(base?.key.orEmpty(), mine.key, theirs.key),
+        added_at = pick(base?.added_at, mine.added_at, theirs.added_at),
+    )
+}
+
+private fun <V : Any> pickList(base: List<V>, mine: List<V>, theirs: List<V>, id: (V) -> String, bothChanged: (V?, V?, V?) -> V?): List<V> {
+    val (b, m, t) = Triple(base.associateBy(id), mine.associateBy(id), theirs.associateBy(id))
+    return (t.keys + m.keys + b.keys).mapNotNull { key ->
+        if (m[key] != b[key] && t[key] != b[key]) bothChanged(b[key], m[key], t[key]) else pick(b[key], m[key], t[key])
+    }
+}
+
+private fun <V : Any> pickEntries(
+    base: Map<String, V>,
+    mine: Map<String, V>,
+    theirs: Map<String, V>,
+    bothChanged: (V?, V?) -> V? = { m, _ -> m },
+): Map<String, V> {
+    val keys = base.keys + mine.keys + theirs.keys
+    return buildMap {
+        for (key in keys) {
+            val (b, m, t) = Triple(base[key], mine[key], theirs[key])
+            val picked = if (m != b && t != b) bothChanged(m, t) else pick(b, m, t)
+            if (picked != null) put(key, picked)
+        }
+    }
+}

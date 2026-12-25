@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:thiserror-impl",
+  "artifactVersion": "2.0.21",
+  "name": "thiserror-impl",
+  "description": "Implementation detail of the `thiserror` crate. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/dtolnay/thiserror",
+  "developers": [
+    {
+      "name": "David Tolnay"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/dtolnay/thiserror"
+  }
+}

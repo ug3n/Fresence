@@ -1,0 +1,26 @@
+# pair-desktops for a loaded machine: the name field takes a while to open, typing earlier is lost.
+fresh A
+see A "Invite a friend" 90
+settle A 2
+tap A 110 79
+settle A 2
+type A Alice
+key A Return
+see A "Alice" 60
+include copy-invite A
+fresh B
+see B "Invite a friend" 90
+settle B 2
+tap B 110 79
+settle B 2
+type B Robert
+key B Return
+see B "Robert" 60
+open B $link
+see B "invited you" 60
+click B "Join"
+see B "Alice" 60
+gone B "invited you" 60
+key A Escape
+see A "Robert" 90
+gone A "Copy link"

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:module-lattice",
+  "artifactVersion": "0.2.7",
+  "name": "module-lattice",
+  "description": "Functionality shared between the `ml-kem` and `ml-dsa` crates, including linear algebra with degree-256 polynomials over a prime-order field, vectors of such polynomials, and NTT polynomials and vectors, as well as packing of polynomials into coefficients with a specified number of bits. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/KEMs/tree/master/module-lattice",
+  "developers": [
+    {
+      "name": "module-lattice authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/KEMs"
+  }
+}

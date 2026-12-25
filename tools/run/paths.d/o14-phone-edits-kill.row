@@ -1,0 +1,62 @@
+# The phone P, cut from the network, renames and adds a note tile, is killed and started again before the network
+# returns: it comes back with both edits, and after the return the desktop L gets them and P keeps them.
+include pair P
+net P off
+sleep 8
+tap P 320 273
+sleep 1
+key P MOVE_END BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace
+type P Offlena
+key P Return
+see P "Offlena"
+hold P 540 400
+click P "Edit card"
+sleep 3
+tap P 159 1130
+sleep 3
+drag P 540 1800 540 600
+sleep 1
+drag P 540 1800 540 600
+sleep 1
+drag P 540 1800 540 300
+sleep 1
+drag P 540 1800 540 300
+sleep 1
+drag P 540 1800 540 500
+sleep 1
+drag P 540 1800 540 500
+sleep 2
+click P "Buy milk"
+sleep 3
+key P Escape
+sleep 2
+key P Escape
+see P "Buy milk"
+shot P edited
+kill P
+start P
+see P "Offlena" 40
+see P "Alice"
+shot P cold-collapsed
+# The own card starts collapsed: its chevron shows the tiles.
+tap P 540 676
+see P "Buy milk"
+sleep 3
+shot P cold
+gone L "Offlena" 1
+shot L away
+net P on
+see L "Offlena" 60
+tap L 638 238
+see L "Buy milk" 40
+sleep 10
+shot P back
+shot L back
+see P "Offlena"
+see P "Buy milk"
+stop P
+start P
+see P "Offlena" 40
+tap P 540 676
+see P "Buy milk"
+shot P restarted

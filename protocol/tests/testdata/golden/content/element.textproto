@@ -1,0 +1,5 @@
+# proto-message: fresence.content.v1.Element
+id: "battery"
+observed_at { seconds: 1700000000 nanos: 500000000 }
+valid_for { seconds: 300 }
+battery { level: 0.5 charging: true }

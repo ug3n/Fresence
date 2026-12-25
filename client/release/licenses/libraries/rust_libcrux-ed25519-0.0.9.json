@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:libcrux-ed25519",
+  "artifactVersion": "0.0.9",
+  "name": "libcrux-ed25519",
+  "description": "Formally verified ed25519 signature library.",
+  "website": "https://github.com/cryspen/libcrux",
+  "developers": [
+    {
+      "name": "Cryspen"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ],
+  "scm": {
+    "url": "https://github.com/cryspen/libcrux"
+  }
+}

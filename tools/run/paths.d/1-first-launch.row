@@ -1,0 +1,22 @@
+# First launch on empty storage makes an account with a starter set and home; a relaunch keeps them.
+fresh A
+see A "Invite a friend" 60
+see A "Online"
+see A "Example"
+shot A first-home
+server AccountService/CreateAccount
+# The name is random, so the tap lands on its text, not on the pencil after it.
+tap A 110 79
+sleep 1
+type A Alice
+key A Return
+see A "Alice"
+include local-api A
+state A Alice
+shot A renamed
+stop A
+start A
+see A "Alice" 60
+see A "Invite a friend"
+state A Alice
+shot A relaunched

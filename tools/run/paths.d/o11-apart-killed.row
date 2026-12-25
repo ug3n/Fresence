@@ -1,0 +1,57 @@
+# A is cut; its second computer C changes the name, the clock's look and adds a tile, online. A edits the same clock
+# later, still cut, and is killed before it returns. After its start the kept write goes over C's card: A's clock, C's
+# name and tile, on A, C and the friend B.
+include o11-three
+net A off
+settle A 2
+tap C 110 79
+settle C
+type C Vera
+key C Return
+see C "Vera"
+include o11-add-uptime C
+include o11-clock-third C
+see B "Vera" 60
+tap B 638 238
+see B "Computer is on"
+shot C apart
+gone A "Vera" 1
+include o11-clock-hands A
+shot A cut
+sleep 5
+kill A
+net A on
+start A
+see A "Vera" 90
+sleep 45
+see A "Vera"
+see B "Vera"
+see C "Vera"
+see B "Computer is on"
+see C "Computer is on"
+shot A back
+shot B back
+shot C back
+# The same after every one of the three starts again.
+kill A
+start A
+kill C
+start C
+see A "Vera" 60
+see C "Vera" 60
+kill B
+start B
+see B "Vera" 60
+sleep 20
+tap A 220 238
+tap C 220 238
+tap B 638 238
+see A "Computer is on"
+see B "Computer is on"
+see C "Computer is on"
+see A "Vera"
+see B "Vera"
+see C "Vera"
+shot A restarted
+shot B restarted
+shot C restarted

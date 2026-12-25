@@ -1,0 +1,26 @@
+{
+  "name": "scene: a tap value one byte over",
+  "scene": {
+    "version": 1,
+    "width": 152,
+    "height": 72,
+    "plate": "primaryContainer",
+    "nodes": [
+      {
+        "id": "a",
+        "shape": {
+          "shape": "circle"
+        },
+        "tap": {
+          "act": "say",
+          "text": "ééééééééééééééééééééééééééééééééx"
+        }
+      }
+    ]
+  },
+  "wire": "CAEVAAAYQx0AAJBCIhBwcmltYXJ5Q29udGFpbmVyKlgKAWGiAUgKA3NheRpBw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqXhqCAoGY2lyY2xl",
+  "expect": {
+    "drawn": false,
+    "breaks": "tap"
+  }
+}

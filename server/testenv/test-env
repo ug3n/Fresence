@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# The database and bucket of one Kotlin scenario harness (client/engine/core/src/testFixtures), in Postgres and Garage
+# containers that are kept between runs and shared with the Go harness platformtest.
+# Usage: server/testenv/test-env [drop <id> | sql <id> <statements>]
+set -euo pipefail
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$DIR/../.." && pwd)"
+PG_CONTAINER=fresence-test-pg
+PG_IMAGE=postgres:18-alpine
+PG_PASSWORD=test
+GARAGE_CONTAINER=fresence-test-garage
+GARAGE_IMAGE=dxflrs/garage:v2.5.0
+GARAGE_ACCESS_KEY=GKfresencetest000000000000
+GARAGE_SECRET_KEY=fresence-test-secret-0000000000000000000000000000000000
+ENV_LOCK="${XDG_RUNTIME_DIR:-/tmp}/fresence-test-env.lock"
+# A machine that cannot run docker containers runs the same two servers itself, with the password and keys above, and names
+# their 127.0.0.1 ports here: PG_PORT, GARAGE_S3_PORT, GARAGE_ADMIN_PORT. It needs psql and pg_isready on PATH.
+SERVERS_FILE="${FRESENCE_TEST_SERVERS:-/etc/fresence-offload/test-servers}"
+
+die() { echo "error: $*" >&2; exit 1; }
+
+running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
+
+host_port() { docker port "$1" "$2/tcp" | head -n1 | sed 's/.*://'; }
+
+if [ -f "$SERVERS_FILE" ]; then
+  # shellcheck source=/dev/null
+  . "$SERVERS_FILE"
+  pg() { PGPASSWORD="$PG_PASSWORD" "$@" -h 127.0.0.1 -p "$PG_PORT" -U postgres; }
+  pg_port() { echo "$PG_PORT"; }
+  s3_port() { echo "$GARAGE_S3_PORT"; }
+  admin_port() { echo "$GARAGE_ADMIN_PORT"; }
+else
+  pg() { docker exec "$PG_CONTAINER" "$@" -U postgres; }
+  pg_port() { host_port "$PG_CONTAINER" 5432; }
+  s3_port() { host_port "$GARAGE_CONTAINER" 3900; }
+  admin_port() { host_port "$GARAGE_CONTAINER" 3903; }
+fi
+
+wait_ready() {
+  for _ in $(seq 60); do
+    pg pg_isready -q 2>/dev/null && curl -fsS "http://127.0.0.1:$(admin_port)/health" >/dev/null 2>&1 && return
+    sleep 0.5
+  done
+  die "Postgres or Garage did not become ready"
+}
+
+ensure_containers() {
+  if ! running "$PG_CONTAINER"; then
+    docker start "$PG_CONTAINER" >/dev/null 2>&1 || docker run -d --name "$PG_CONTAINER" \
+      -e POSTGRES_PASSWORD="$PG_PASSWORD" -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql:rw "$PG_IMAGE" \
+      postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=1000 >/dev/null
+  fi
+  if ! running "$GARAGE_CONTAINER"; then
+    if ! docker start "$GARAGE_CONTAINER" >/dev/null 2>&1; then
+      docker create --name "$GARAGE_CONTAINER" \
+        -e GARAGE_DEFAULT_ACCESS_KEY="$GARAGE_ACCESS_KEY" -e GARAGE_DEFAULT_SECRET_KEY="$GARAGE_SECRET_KEY" \
+        -e GARAGE_DEFAULT_BUCKET=default -p 127.0.0.1::3900 -p 127.0.0.1::3903 \
+        --tmpfs /tmp:rw "$GARAGE_IMAGE" /garage server --single-node --default-bucket >/dev/null
+      docker cp "$DIR/garage.toml" "$GARAGE_CONTAINER:/etc/garage.toml" >/dev/null
+      docker start "$GARAGE_CONTAINER" >/dev/null
+    fi
+  fi
+}
+
+s3_bucket() {
+  (cd "$ROOT" && go build -o unsynced/dev/test-s3 ./server/testenv/test-s3)
+  FRESENCE_S3_ENDPOINT="http://127.0.0.1:$(s3_port)" \
+    FRESENCE_S3_ACCESS_KEY="$GARAGE_ACCESS_KEY" FRESENCE_S3_SECRET_KEY="$GARAGE_SECRET_KEY" \
+    "$ROOT/unsynced/dev/test-s3" "$@"
+}
+
+check_id() { [[ "$1" =~ ^[0-9a-f]+$ ]] || die "bad test env id: $1"; }
+
+# Before the lock: a scenario queries its database while other harnesses create theirs.
+if [ "${1:-}" = sql ]; then
+  usage="usage: test-env sql <id> <statements>"
+  check_id "${2:?$usage}"
+  pg psql -d "kt_$2" -v ON_ERROR_STOP=1 -Atqc "${3:?$usage}"
+  exit
+fi
+
+if [[ -e "$ENV_LOCK" ]]; then
+  exec 8<"$ENV_LOCK"
+else
+  exec 8>"$ENV_LOCK"
+fi
+flock 8
+[ -f "$SERVERS_FILE" ] || ensure_containers
+wait_ready
+case "${1:-}" in
+  "")
+    id=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+    pg psql -qc "CREATE DATABASE kt_$id" >&2
+    s3_bucket create "kt-$id"
+    flock -u 8
+    echo "FRESENCE_TEST_ENV_ID=$id"
+    echo "FRESENCE_DSN=postgres://postgres:$PG_PASSWORD@127.0.0.1:$(pg_port)/kt_$id?sslmode=disable"
+    echo "FRESENCE_S3_ENDPOINT=http://127.0.0.1:$(s3_port)"
+    echo "FRESENCE_S3_BUCKET=kt-$id"
+    echo "FRESENCE_S3_ACCESS_KEY=$GARAGE_ACCESS_KEY"
+    echo "FRESENCE_S3_SECRET_KEY=$GARAGE_SECRET_KEY"
+    echo "FRESENCE_S3_PATH_STYLE=true"
+    ;;
+  drop)
+    id="${2:?usage: test-env drop <id>}"
+    check_id "$id"
+    pg psql -qc "DROP DATABASE IF EXISTS kt_$id WITH (FORCE)" >&2
+    s3_bucket drop "kt-$id"
+    ;;
+  *) die "usage: test-env [drop <id> | sql <id> <statements>]" ;;
+esac

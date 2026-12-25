@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:libcrux-kem",
+  "artifactVersion": "0.0.9",
+  "name": "libcrux-kem",
+  "description": "Libcrux KEM implementation.",
+  "website": "https://github.com/cryspen/libcrux",
+  "developers": [
+    {
+      "name": "Cryspen"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ],
+  "scm": {
+    "url": "https://github.com/cryspen/libcrux"
+  }
+}

@@ -1,0 +1,9 @@
+# A (Alice, with friend B) and its second computer C, all three left on home.
+include p3-link
+key A Escape
+see A "This device" 30
+key A Escape
+see A "Robert" 30
+see C "Robert" 30
+settle A 2
+settle C 2

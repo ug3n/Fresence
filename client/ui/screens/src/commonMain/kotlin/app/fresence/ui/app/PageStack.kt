@@ -1,0 +1,473 @@
+package app.fresence.ui.app
+
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker1D
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigationevent.NavigationEvent
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.NavigationEventTransitionState
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import app.fresence.card.grid.HeldClock
+import app.fresence.card.motion.LocalLivePaused
+import app.fresence.card.motion.LocalTilesShown
+import app.fresence.card.tile.LocalRoomStill
+import app.fresence.card.tile.RoomStillness
+import app.fresence.ui.AT_REST
+import app.fresence.ui.GONE
+import app.fresence.ui.LocalPageLoad
+import app.fresence.ui.PageLoad
+import app.fresence.ui.layer.drawnWhile
+import app.fresence.ui.layer.inertUnless
+import app.fresence.uikit.FrameAction
+import app.fresence.uikit.LocalNow
+import app.fresence.uikit.LocalPageBack
+import app.fresence.uikit.MarkFrames
+import app.fresence.uikit.MotionProgress
+import app.fresence.uikit.OpenLayers
+import app.fresence.uikit.PageBack
+import app.fresence.uikit.PagePosition
+import app.fresence.uikit.position
+import app.fresence.uikit.theme.Motion
+import app.fresence.uikit.theme.Settle
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlin.math.abs
+import kotlin.math.max
+
+private const val PARALLAX = 0.3f
+private const val NANOS_PER_MILLI = 1_000_000L
+private const val NOT_DRAWN = -1L
+
+// A spring for page positions needs this as its visibilityThreshold: the spring default of 0.01 snaps the last 4 dp of a phone width.
+const val PAGE_POSITION_THRESHOLD = 0.0005f
+
+// The top page under a back gesture. Its drawn place is the progress plus an offset that takes every step the gesture did not
+// make itself (a start away from rest) and decays on the page spec.
+@Stable
+internal class Swipe<T : Any>(val entry: T, from: PagePosition, target: Float, spec: FiniteAnimationSpec<Float>) {
+    private val offset = PagePosition(from.value - target).apply {
+        mounted = true
+        snapTo(from.value - target, from.velocity, from.drawnNanos)
+        settle(AT_REST, spec)
+    }
+    private val floor = minOf(from.value, AT_REST)
+    var drawn by mutableFloatStateOf(from.value)
+        private set
+    var drawnNanos = from.drawnNanos
+        private set
+    var attached by mutableStateOf(true)
+    private val tracker = VelocityTracker1D(isDataDifferential = false)
+
+    fun follow(nanos: Long, target: Float, scale: Float) {
+        offset.tick(nanos, scale)
+        drawn = (target + offset.value).coerceIn(floor, GONE)
+        drawnNanos = nanos
+        tracker.addDataPoint(nanos / NANOS_PER_MILLI, drawn)
+    }
+
+    fun velocity(): Float = tracker.calculateVelocity()
+}
+
+/**
+ * Motion over the Nav3 back stack, no routing here: routes live in `HomeRoute.kt`.
+ * The pages of the back stack move root first; a page is in the stack at most once and the root never leaves.
+ */
+@Stable
+class PageStack<T : NavKey>(val backStack: NavBackStack<T>) {
+    private var known: List<T> = backStack.toList()
+
+    val entries: List<T> get() = backStack.toList()
+
+    val top: T get() = backStack.last()
+
+    // Composed pages bottom to top: the entries and the popped pages still leaving.
+    val layers = mutableStateListOf<T>().apply { addAll(known) }
+
+    private val loads = mutableStateMapOf<T, PageLoad>()
+
+    private val positions = mutableStateMapOf<T, PagePosition>().apply {
+        known.forEach { put(it, PagePosition(AT_REST)) }
+    }
+
+    var spec: FiniteAnimationSpec<Float> = Motion.route(PAGE_POSITION_THRESHOLD)
+
+    // From a gesture's first frame until its cancelled or completed, also after the top changed under it.
+    internal var swipe by mutableStateOf<Swipe<T>?>(null)
+        private set
+
+    // A page that settles from a gesture returns or leaves; it is not pushed.
+    private var swiped by mutableStateOf<T?>(null)
+
+    // The tiles gate of each page as it was when a move started, until the frame after every page rests.
+    private val held = mutableStateMapOf<T, Boolean>()
+
+    private val leaving: Boolean get() = layers.any { it !in entries }
+
+    // The frame that composed a page's body is not a step of its move: the move goes on one frame from where it drew.
+    private var lastNanos = NOT_DRAWN
+    private var period = 0L
+
+    private var moved: T = known.last()
+
+    // The page that moved last, pushed or popped, also after it left: 0 away, 1 at rest.
+    val motion: MotionProgress = object : MotionProgress {
+        override val value: Float get() = GONE - abs(drawn(moved))
+        override val target: Float get() = if (moved in entries) GONE else AT_REST
+    }
+
+    // A pushed page keeps its load until its content is in at rest.
+    private val revealing: Boolean get() = loads.isNotEmpty()
+
+    internal val busy: Boolean get() = moving || leaving || revealing || held.isNotEmpty()
+
+    val moving: Boolean get() = swipe != null || layers.any { positions[it]?.moving == true }
+
+    val swiping: Boolean get() = swipe != null || swiped?.let { positions[it]?.moving } == true
+
+    fun open(page: T) {
+        sync()
+        if (page !in layers) loads[page] = PageLoad()
+        val at = known.indexOf(page)
+        go(if (at >= 0) known.take(at + 1) else known + page)
+    }
+
+    fun pop() {
+        sync()
+        if (known.size > 1) go(known.dropLast(1))
+    }
+
+    fun reset(path: List<T>) {
+        sync()
+        require(path.firstOrNull() == known.first()) { "a path starts at the root" }
+        go(path.distinct())
+    }
+
+    internal fun sync() {
+        val next = backStack.toList()
+        if (next != known) go(next)
+    }
+
+    private fun go(next: List<T>) {
+        val before = known
+        hold()
+        for (page in next) {
+            positions.getOrPut(page) { PagePosition(if (page == next.last()) GONE else AT_REST) }
+            if (page !in layers) layers += page
+        }
+        val top = next.last()
+        val pushed = top !in before
+        if (pushed && layers.last() != top) {
+            layers.remove(top)
+            layers += top
+        }
+        known = next
+        if (backStack.toList() != next) {
+            Snapshot.withMutableSnapshot {
+                backStack.clear()
+                backStack.addAll(next)
+            }
+        }
+        moved = layers.last()
+        swipe?.let { if (it.attached && it.entry != top) handOff(it) }
+        if (pushed && swiped == top) swiped = null
+        for (page in layers.toList()) {
+            val position = positions.getValue(page)
+            when {
+                page in next -> position.settle(AT_REST, spec)
+                covered(page) -> leave(page)
+                else -> position.settle(if (position.value < AT_REST) -GONE else GONE, spec)
+            }
+        }
+    }
+
+    private fun leave(page: T) {
+        layers.remove(page)
+        positions.remove(page)
+        loads.remove(page)
+        if (swiped == page) swiped = null
+    }
+
+    private fun handOff(swipe: Swipe<T>, leaving: Boolean = false) {
+        swipe.attached = false
+        val velocity = swipe.velocity().let { if (leaving) max(0f, it) else it }
+        positions[swipe.entry]?.snapTo(swipe.drawn, velocity, swipe.drawnNanos)
+        swiped = swipe.entry
+    }
+
+    // A frame of the host; event is the gesture's latest, null with no gesture in progress.
+    internal fun tick(nanos: Long, event: NavigationEvent?, animatorScale: Float = 1f) {
+        val gap = if (lastNanos == NOT_DRAWN) 0L else nanos - lastNanos
+        for (page in layers.toList()) {
+            val position = positions[page] ?: continue
+            val load = loads[page]
+            if (load?.mounting == true && page in entries && position.moving && period > 0L && gap > period) {
+                position.snapTo(position.value, position.velocity, nanos - period)
+                position.settle(AT_REST, spec)
+            }
+            load?.before(GONE - abs(position.value))
+            val firstStep = page in entries && position.mounted && position.drawnNanos == NOT_DRAWN && lastNanos != NOT_DRAWN
+            if (firstStep && position.moving && gap > Settle.FIRST_STEP_NANOS) {
+                position.tick(lastNanos + Settle.FIRST_STEP_NANOS, animatorScale)
+                position.snapTo(position.value, position.velocity, nanos)
+                position.settle(AT_REST, spec)
+            }
+            position.tick(nanos, animatorScale)
+            if (load != null && !position.moving) load.body = true
+            if (load != null && load.ready && load.shownWhole && !position.moving && position.value == AT_REST) loads.remove(page)
+            if (page !in entries && !position.moving && abs(position.value) == GONE && load?.fading != true) leave(page)
+        }
+        if (event != null) {
+            val current = swipe ?: startSwipe(event)
+            if (current?.attached == true) current.follow(nanos, event.progress, animatorScale)
+        }
+        for ((page, load) in loads) load.drawn(GONE - abs(drawn(page)), gap, animatorScale)
+        period = gap
+        lastNanos = nanos
+    }
+
+    private fun startSwipe(event: NavigationEvent): Swipe<T>? {
+        if (entries.size < 2) return null
+        hold()
+        moved = top
+        return Swipe(top, positions.getValue(top), event.progress, spec).also { swipe = it }
+    }
+
+    private fun hold() {
+        for (page in layers) if (page !in held) held[page] = page == known.last()
+    }
+
+    // A gate that changed during the moves flips in the first frame with nothing to move, so it costs no moving frame.
+    internal fun frame(nanos: Long, event: NavigationEvent?, animatorScale: Float = 1f) {
+        if (moving || leaving || revealing || event != null) {
+            tick(nanos, event, animatorScale)
+        } else {
+            held.clear()
+            lastNanos = NOT_DRAWN
+        }
+    }
+
+    internal fun live(page: T): Boolean = held[page] ?: (page == top)
+
+    internal fun cancelSwipe() {
+        val current = swipe ?: return
+        swipe = null
+        if (!current.attached) return
+        handOff(current)
+        positions[current.entry]?.settle(AT_REST, spec)
+    }
+
+    // A gesture belongs to the page it started on: a completed after the top changed under it closes nothing.
+    internal fun completeSwipe() {
+        val current = swipe
+        swipe = null
+        when {
+            current == null -> pop()
+            !current.attached -> Unit
+            else -> {
+                handOff(current, leaving = true)
+                pop()
+            }
+        }
+    }
+
+    internal fun position(page: T): PagePosition = positions.getValue(page)
+
+    internal fun load(page: T): PageLoad? = loads[page]
+
+    internal fun reveal(page: T, progress: Float): Float? {
+        val load = loads[page] ?: return GONE
+        return load.reveal(progress)
+    }
+
+    internal fun drawn(page: T): Float = swipe?.takeIf { it.attached && it.entry == page }?.drawn ?: positions[page]?.value ?: GONE
+
+    // The page under follows the layer over it nearest to rest, so it moves on without a jump when a leaving page is gone.
+    internal fun positionOver(page: T): Float? = above(page).map(::drawn).minByOrNull(::abs)
+
+    internal fun parallax(page: T): Float {
+        val over = above(page).minByOrNull { abs(drawn(it)) } ?: return AT_REST
+        return -PARALLAX * (GONE - abs(drawn(over)))
+    }
+
+    private fun above(page: T): List<T> = layers.drop(layers.indexOf(page) + 1)
+
+    internal fun covered(page: T): Boolean = above(page).any { it in entries || positions[it]?.value == AT_REST }
+}
+
+@Composable
+fun <T : NavKey> rememberPageStack(backStack: NavBackStack<T>): PageStack<T> = remember(backStack) { PageStack(backStack) }
+
+@Composable
+fun <T : NavKey> PageHost(pages: PageStack<T>, spec: FiniteAnimationSpec<Float>, modifier: Modifier = Modifier, page: @Composable (T) -> Unit) {
+    PageHost(pages, spec, { route -> NavEntry(route, route.toString()) { page(route) } }, modifier)
+}
+
+// Every entry stays composed; a page pushed over another slides in from the right while the one under shifts by the parallax.
+// A back gesture moves the top page by its progress; release hands the drawn place and its speed to the page's own spring.
+// The host's back handler is composed before the pages, so any handler of the top page outranks it.
+// A popped page keeps its decorated entry until its layer leaves: the saved state and the view model store go with the layer.
+@Composable
+fun <T : NavKey> PageHost(
+    pages: PageStack<T>,
+    spec: FiniteAnimationSpec<Float>,
+    entries: (T) -> NavEntry<T>,
+    modifier: Modifier = Modifier,
+    color: ColorScheme.(T) -> Color = { surface },
+) {
+    val decorators = listOf(rememberSaveableStateHolderNavEntryDecorator<T>(), rememberViewModelStoreNavEntryDecorator<T>())
+    val latest by rememberUpdatedState(entries)
+    val provider = remember(pages) { { route: T -> NavEntry(route, latest(route).contentKey) { latest(route).Content() } } }
+    val decorated = rememberDecoratedNavEntries(pages.backStack, decorators, provider)
+    val cache = remember(pages) { mutableMapOf<T, NavEntry<T>>() }
+    pages.backStack.zip(decorated).forEach { (route, entry) -> cache[route] = entry }
+    cache.keys.retainAll(pages.layers.toSet())
+    val back = rememberNavigationEventState(NavigationEventInfo.None)
+    NavigationBackHandler(back, isBackEnabled = pages.entries.size > 1, onBackCancelled = pages::cancelSwipe, onBackCompleted = pages::completeSwipe)
+    SideEffect { pages.spec = spec }
+    MarkFrames(FrameAction.ROUTE_PUSH, pages.motion) { pages.moving && !pages.swiping }
+    MarkFrames(FrameAction.BACK_SWIPE, pages.motion) { pages.swiping }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(pages, focus) { snapshotFlow { pages.top }.drop(1).collect { focus.clearFocus() } }
+    LaunchedEffect(pages) { snapshotFlow { pages.backStack.toList() }.collect { pages.sync() } }
+    LaunchedEffect(pages, back) {
+        val gesture = { (back.transitionState as? NavigationEventTransitionState.InProgress)?.latestEvent }
+        while (true) {
+            snapshotFlow { pages.busy || gesture() != null }.first { it }
+            while (pages.busy || gesture() != null) {
+                val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+                withFrameNanos { pages.frame(it, gesture(), scale) }
+            }
+        }
+    }
+    Box(modifier.fillMaxSize()) {
+        for (entry in pages.layers) {
+            key(entry) {
+                val position = pages.position(entry)
+                SideEffect { position.mounted = true }
+                val gate = remember(pages, entry) { PageGate(pages, entry) }
+                val load = pages.load(entry)
+                PageLayer(tag = "route_${entry.pageName()}", gate = gate, place = { pages.place(entry) }, color = { color(entry) }) {
+                    if (load == null || load.body) {
+                        CompositionLocalProvider(LocalPageLoad provides load) {
+                            cache[entry]?.Content()
+                        }
+                        if (load != null) SideEffect { load.composed = true }
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun NavKey.pageName(): String = toString().substringBefore('(')
+
+private fun <T : NavKey> PageStack<T>.place(entry: T): PagePlace {
+    val drawn = drawn(entry)
+    return PagePlace(drawn + parallax(entry), fade = reveal(entry, GONE - abs(drawn)) ?: AT_REST)
+}
+
+internal class PagePlace(val offset: Float, private val fade: Float = GONE) {
+    val content: Float get() = fade.coerceIn(0f, 1f)
+
+    fun GraphicsLayerScope.apply() {
+        translationX = size.width * offset
+    }
+
+    fun DrawScope.cover(surface: Color) {
+        if (content < 1f) drawRect(surface, alpha = 1f - content)
+    }
+}
+
+private class PageGate<T : NavKey>(pages: PageStack<T>, entry: T) {
+    val top: State<Boolean> = derivedStateOf { pages.top == entry }
+
+    val live: State<Boolean> = derivedStateOf { pages.live(entry) }
+
+    val drawn: State<Boolean> = derivedStateOf { abs(pages.positionOver(entry) ?: GONE) > AT_REST }
+
+    val moving: () -> Boolean = { pages.moving }
+}
+
+// Covered, a page is out of semantics, focus, touches and back; it is drawn only while the page over it is away from rest.
+// A covered page is hit under a moving page, and children that read consumed downs would still see them, so a sibling over
+// the content takes the hit.
+@Composable
+private fun PageLayer(tag: String, gate: PageGate<*>, place: () -> PagePlace, color: ColorScheme.() -> Color, content: @Composable () -> Unit) {
+    val ticker = LocalNow.current
+    val top = gate.top
+    val clock = remember(ticker) { HeldClock(ticker, gate.live) }
+    val scrolling = LocalLivePaused.current
+    val paused = remember(scrolling, gate) { { scrolling() || gate.moving() } }
+    val stillness = remember { RoomStillness() }
+    LaunchedEffect(stillness, paused, gate) { stillness.watch(paused, gate.live::value) }
+    val layers = remember { OpenLayers() }
+    val surface = MaterialTheme.colorScheme.color()
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { with(place()) { apply() } }
+            .then(stillness.watcher)
+            .testTag(tag)
+            .inertUnless(top)
+            .drawnWhile(gate.drawn)
+            .drawWithContent {
+                drawRect(surface)
+                drawContent()
+                with(place()) { cover(surface) }
+            }
+            .pointerInput(Unit) {},
+    ) {
+        // Its own layer at alpha 1: the draw above records again in every moving frame, the content is not recorded with it.
+        Box(Modifier.fillMaxSize().graphicsLayer()) {
+            CompositionLocalProvider(
+                LocalNow provides clock,
+                LocalTilesShown provides gate.live,
+                LocalLivePaused provides paused,
+                LocalRoomStill provides stillness,
+                LocalPageBack provides PageBack(top.value, layers),
+                content = content,
+            )
+        }
+        if (!top.value) Spacer(Modifier.fillMaxSize().pointerInput(Unit) {})
+    }
+}

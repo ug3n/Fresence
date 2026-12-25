@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package fresence.media.v1;
+
+import "fresence/options/v1/access.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// Bytes go through the raw tus route /media/uploads/ and the signed route /media/objects/<id>.
+service MediaService {
+  // Returns a URL on this server for the bytes of an object, valid for 10 minutes. An object the caller
+  // may not read is NotFound, whatever the reason.
+  rpc GetMedia(GetMediaRequest) returns (GetMediaResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  // Sets the lifetime of an object of the caller, counted from the call and capped at 7 days.
+  rpc SetMediaTTL(SetMediaTTLRequest) returns (SetMediaTTLResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  rpc DeleteMedia(DeleteMediaRequest) returns (DeleteMediaResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+}
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_PHOTO = 1;
+  KIND_CLIP = 2;
+}
+
+message GetMediaRequest {
+  bytes media_id = 1;
+}
+
+message GetMediaResponse {
+  string url = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message SetMediaTTLRequest {
+  bytes media_id = 1;
+  google.protobuf.Duration ttl = 2;
+}
+
+message SetMediaTTLResponse {
+  google.protobuf.Timestamp expires_at = 1;
+}
+
+message DeleteMediaRequest {
+  bytes media_id = 1;
+}
+
+message DeleteMediaResponse {}

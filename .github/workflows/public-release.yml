@@ -1,0 +1,450 @@
+name: public-release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  app-checks:
+    if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: true
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null
+          "$sdkmanager" "platforms;android-37.0" "build-tools;36.1.0"
+
+      - run: go vet ./server/...
+
+      - run: go test ./server/...
+
+      - name: Install D-Bus, a Secret Service for the Go cross test and mingw-w64 for the Windows natives
+        run: sudo apt-get update && sudo apt-get install -y dbus gnome-keyring gcc-mingw-w64-x86-64
+
+      - name: Install the pinned Rust toolchain with the Windows target
+        working-directory: client/engine/core/native
+        run: |
+          rustup toolchain install
+          rustup target add x86_64-pc-windows-gnu
+
+      - working-directory: client
+        run: ./gradlew :model:jvmTest :core:test :screens:jvmTest :androidApp:testDebugUnitTest :androidApp:lintVitalGithubRelease :androidApp:lintVitalPlayRelease :screens:lintAndroidMain :desktopApp:test :webDemo:compileKotlinWasmJs -PnightlyTests=skip
+
+  natives:
+    if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Build the natives in the reproducible container
+        run: |
+          docker build --target natives -t fresence-natives client/release/reproducible
+          mkdir natives
+          docker run --rm -e SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            -v "$PWD":/src:ro -v "$PWD/natives":/out fresence-natives /src /out
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: natives
+          path: |
+            natives/libs
+            natives/uniffi
+          if-no-files-found: error
+          retention-days: 1
+
+  build-linux:
+    if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Generate third-party notices
+        run: |
+          go install github.com/google/go-licenses/v2@v2.0.1
+          GO_LICENSES="$(go env GOPATH)/bin/go-licenses" bash packaging/third-party-notices.sh
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: third-party-notices
+          path: unsynced/dist/fresence-third-party-notices.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  desktop-linux:
+    if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
+    needs: [natives]
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: natives
+          path: natives
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: true
+
+      - name: Build the desktop app-image with its AOT cache
+        working-directory: client
+        run: xvfb-run -a ./gradlew :desktopApp:trainAotCache -Pfresence.mlsNatives=../../../natives -PreleaseVersionName="${TAG#v}"
+        env:
+          FRESENCE_SENTRY_DSN: ${{ secrets.FRESENCE_SENTRY_DSN }}
+
+      - name: Check that the app-image carries the fresence command and the shell module
+        run: |
+          resources=unsynced/app/build/desktopApp/compose/binaries/main/app/Fresence/lib/app/resources
+          test -x "$resources/fresence"
+          test -f "$resources/completions/_fresence"
+          test -f "$resources/shell/Fresence.qml"
+          test -f "$resources/shell/fonts/google_sans_flex.ttf"
+
+      - name: Pack the app-image
+        run: tar -C unsynced/app/build/desktopApp/compose/binaries/main/app -czf fresence-desktop-linux-amd64.tar.gz Fresence
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: desktop-linux
+          path: fresence-desktop-linux-amd64.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  build-windows:
+    if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
+    needs: [natives]
+    runs-on: windows-latest
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - run: go vet ./cli/... ./protocol/...
+
+      - run: go test ./cli/... ./protocol/...
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: natives
+          path: natives
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: true
+
+      - name: Build the desktop app-image
+        working-directory: client
+        run: ./gradlew :desktopApp:createDistributable -Pfresence.mlsNatives=../../../natives -PreleaseVersionName="${TAG#v}"
+        env:
+          FRESENCE_SENTRY_DSN: ${{ secrets.FRESENCE_SENTRY_DSN }}
+
+      # Not yet run on a Windows runner; a failure leaves the app-image without the cache line, which starts as before.
+      - name: Train the AOT cache
+        timeout-minutes: 15
+        continue-on-error: true
+        working-directory: client
+        run: ./gradlew :desktopApp:trainAotCache -Pfresence.mlsNatives=../../../natives -PreleaseVersionName="${TAG#v}"
+        env:
+          FRESENCE_SENTRY_DSN: ${{ secrets.FRESENCE_SENTRY_DSN }}
+
+      - name: Wait for the third-party notices from build-linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 60); do
+            grep -qx third-party-notices <<<"$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+              -q '.artifacts[].name')" && exit 0
+            sleep 10
+          done
+          echo "error: build-linux did not upload third-party-notices in 10 minutes" >&2
+          exit 1
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: third-party-notices
+          path: unsynced/dist
+
+      - name: Locate Inno Setup
+        run: |
+          iscc_dir="C:\Program Files (x86)\Inno Setup 6"
+          if [ ! -f "$iscc_dir/ISCC.exe" ]; then
+            choco install innosetup --version=6.7.1 -y
+          fi
+          echo "$iscc_dir" >> "$GITHUB_PATH"
+
+      - name: Compile the installer
+        run: iscc "-DMyAppVersion=$TAG" packaging/windows/fresence.iss
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-setup
+          path: unsynced/dist/fresence-windows-amd64-setup.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  android:
+    if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
+    needs: [natives]
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: natives
+          path: natives
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: true
+
+      - name: Install the pinned JDKs and Android SDK components
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null
+          client/release/reproducible/toolchain.sh "$RUNNER_TEMP/jdk" "$ANDROID_HOME"
+          echo "JDK_DIR=$RUNNER_TEMP/jdk" >> "$GITHUB_ENV"
+
+      - name: Decode signing keystore
+        run: base64 -d <<< "$FRESENCE_KEYSTORE_BASE64" > "$RUNNER_TEMP/fresence-release.jks"
+        env:
+          FRESENCE_KEYSTORE_BASE64: ${{ secrets.FRESENCE_KEYSTORE_BASE64 }}
+
+      - name: Build release APK and check the Play variant
+        run: client/release/reproducible/apk.sh natives "${TAG#v}" :androidApp:verifyDistribution
+        env:
+          FRESENCE_KEYSTORE_FILE: ${{ runner.temp }}/fresence-release.jks
+          FRESENCE_KEYSTORE_PASSWORD: ${{ secrets.FRESENCE_KEYSTORE_PASSWORD }}
+          FRESENCE_KEY_ALIAS: ${{ secrets.FRESENCE_KEY_ALIAS }}
+          FRESENCE_KEY_PASSWORD: ${{ secrets.FRESENCE_KEY_PASSWORD }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          FRESENCE_FIREBASE_APP_ID: ${{ secrets.FRESENCE_FIREBASE_APP_ID }}
+          FRESENCE_FIREBASE_PROJECT_ID: ${{ secrets.FRESENCE_FIREBASE_PROJECT_ID }}
+          FRESENCE_FIREBASE_API_KEY: ${{ secrets.FRESENCE_FIREBASE_API_KEY }}
+          FRESENCE_FIREBASE_SENDER_ID: ${{ secrets.FRESENCE_FIREBASE_SENDER_ID }}
+          FRESENCE_SENTRY_DSN: ${{ secrets.FRESENCE_SENTRY_DSN }}
+
+      - name: Verify APK signature
+        run: '"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs unsynced/app/build/androidApp/outputs/apk/github/release/androidApp-github-release.apk'
+
+      - name: Name the APK
+        run: cp unsynced/app/build/androidApp/outputs/apk/github/release/androidApp-github-release.apk fresence-android.apk
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android-apk
+          path: fresence-android.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  checksums:
+    if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
+    needs: [app-checks, build-linux, desktop-linux, build-windows, android]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: desktop-linux
+          path: dist
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-setup
+          path: dist
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: android-apk
+          path: dist
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: third-party-notices
+          path: dist
+
+      - name: Look for a published release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          published=$(gh release list --limit 100 --json tagName,isDraft -q 'any(.[]; .tagName == env.TAG and (.isDraft | not))')
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+
+      # A published release cannot be changed and a rebuild differs from its assets, so a rerun only hands on its checksums.
+      - name: Take the checksums of the published release
+        if: steps.release.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --pattern checksums.txt --dir dist
+
+      - name: Sign release checksums
+        if: steps.release.outputs.published == 'false'
+        env:
+          FRESENCE_RELEASE_KEY: ${{ secrets.FRESENCE_RELEASE_KEY }}
+        run: |
+          cd dist
+          sha256sum fresence-desktop-linux-amd64.tar.gz fresence-windows-amd64-setup.exe fresence-android.apk fresence-third-party-notices.txt > checksums.txt
+          printf 'release  %s\nfloor  %s\n' "$TAG" "${TAG#v}" >> checksums.txt
+          key="$RUNNER_TEMP/fresence-release-key.pem"
+          printf '%s' "$FRESENCE_RELEASE_KEY" > "$key"
+          openssl pkeyutl -sign -rawin -inkey "$key" -in checksums.txt -out checksums.txt.sig
+          rm -f "$key"
+
+      - name: Verify the signature with the key the clients trust
+        if: steps.release.outputs.published == 'false'
+        run: |
+          spki=$(sed -n 's/^RELEASE_PUBLIC_KEY_SPKI="\(.*\)"$/\1/p' packaging/install.sh)
+          [ -n "$spki" ] || { echo "error: no RELEASE_PUBLIC_KEY_SPKI in packaging/install.sh" >&2; exit 1; }
+          printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$spki" > "$RUNNER_TEMP/release-key.pub.pem"
+          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/release-key.pub.pem" -rawin -in dist/checksums.txt -sigfile dist/checksums.txt.sig
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.release.outputs.published == 'false'
+        with:
+          subject-path: |
+            dist/fresence-desktop-linux-amd64.tar.gz
+            dist/fresence-windows-amd64-setup.exe
+            dist/fresence-android.apk
+            dist/fresence-third-party-notices.txt
+            dist/checksums.txt
+            dist/checksums.txt.sig
+
+      - name: Archive the sources of the MPL-2.0 components
+        if: steps.release.outputs.published == 'false'
+        run: |
+          (cd client/engine/core/native && rustup toolchain install)
+          python3 client/engine/core/native/licenses.py archive mpl-sources
+          tar -czf "dist/mpl-sources-$TAG.tar.gz" mpl-sources
+
+      - name: Fill a draft release and publish it
+        if: steps.release.outputs.published == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=false
+          if [[ "$TAG" == *-* ]]; then prerelease=true; fi
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --draft --verify-tag --title "fresence $TAG" --notes "" --prerelease="$prerelease"
+          gh release upload "$TAG" \
+            "dist/mpl-sources-$TAG.tar.gz" \
+            dist/fresence-desktop-linux-amd64.tar.gz \
+            dist/fresence-windows-amd64-setup.exe \
+            dist/fresence-android.apk \
+            dist/fresence-third-party-notices.txt \
+            dist/checksums.txt \
+            dist/checksums.txt.sig \
+            --clobber
+          gh release edit "$TAG" --draft=false --prerelease="$prerelease"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: checksums
+          path: dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  pkgbuild:
+    if: ${{ github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+    needs: [checksums]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: master
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: checksums
+          path: dist
+
+      - name: Bump the distribution recipes
+        run: |
+          for update in packaging/*/update.sh; do
+            subject=$("$update" "$TAG" dist/checksums.txt)
+            git add "${update%/update.sh}"
+            git diff --cached --quiet && continue
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "$subject"
+            git push origin HEAD:master
+          done

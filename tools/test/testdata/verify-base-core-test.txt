@@ -1,0 +1,119 @@
+> Task :design:jvmTest
+> Task :card:jvmTest
+> Task :card:jvmTest
+> Task :screens:jvmTest
+> Task :core:test
+SourceRulesTest > rule05ClientTestsWaitWithoutSleeping FAILED
+    java.lang.AssertionError: rule 5: delay( only inside runTest of unit tests, scenario tests wait with awaitModel
+      src/test/kotlin/app/fresence/client/PushStandTest.kt:135: delay(if (posts == 0) PUSH_SPACING else spacing)
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.SourceRulesTestKt.assertRules(SourceRulesTest.kt:194)
+        at app.fresence.SourceRulesTestKt.access$assertRules(SourceRulesTest.kt:1)
+        at app.fresence.SourceRulesTest.rule05ClientTestsWaitWithoutSleeping(SourceRulesTest.kt:59)
+> Task :screens:jvmTest
+> Task :core:test
+> Task :core:test
+DeliveryScenarioTest > aRestartWithTheStoredCursorGetsNoResetAndAGarbageCursorGetsOne FAILED
+    kotlinx.coroutines.test.UncompletedCoroutinesError: After waiting for 1m, the test body did not run to completion
+        at app//kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$2.invokeSuspend$lambda$0(TestBuilders.kt:353)
+        at app//kotlinx.coroutines.InvokeOnCancelling.invoke(JobSupport.kt:1571)
+        at app//kotlinx.coroutines.JobSupport.notifyCancelling(JobSupport.kt:1603)
+        at app//kotlinx.coroutines.JobSupport.tryMakeCancelling(JobSupport.kt:826)
+        at app//kotlinx.coroutines.JobSupport.makeCancelling(JobSupport.kt:786)
+        at app//kotlinx.coroutines.JobSupport.cancelImpl$kotlinx_coroutines_core(JobSupport.kt:702)
+        at app//kotlinx.coroutines.JobSupport.cancelCoroutine(JobSupport.kt:689)
+        at app//kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:243)
+        at app//kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:498)
+        at app//kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+        at app//kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+        at java.base@17.0.20.1/java.lang.Thread.run(Thread.java:840)
+> Task :core:test
+FeedKeyScenarioTest > aKeyItsOwnerForwardedBeforeStampingRotatesWhenAMemberWhoGotItFromAnotherIsKicked FAILED
+    kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 30000 ms
+        at _COROUTINE._BOUNDARY._(CoroutineDebugging.kt:42)
+        at kotlinx.coroutines.flow.StateFlowImpl.collect(StateFlow.kt:406)
+        at kotlinx.coroutines.flow.FlowKt__ReduceKt.first(Reduce.kt:179)
+        at app.fresence.client.delivery.FeedKeyScenarioTest$aKeyItsOwnerForwardedBeforeStampingRotatesWhenAMemberWhoGotItFromAnotherIsKicked$1$3$1.invokeSuspend(FeedKeyScenarioTest.kt:387)
+        at app.fresence.client.delivery.FeedKeyScenarioTest$aKeyItsOwnerForwardedBeforeStampingRotatesWhenAMemberWhoGotItFromAnotherIsKicked$1$3.invokeSuspend(FeedKeyScenarioTest.kt:387)
+        at app.fresence.client.delivery.FeedKeyScenarioTest$aKeyItsOwnerForwardedBeforeStampingRotatesWhenAMemberWhoGotItFromAnotherIsKicked$1.invokeSuspend(FeedKeyScenarioTest.kt:387)
+        at app.fresence.client.TestEnvKt$scenario$1$1.invokeSuspend(TestEnv.kt:86)
+        at app.fresence.client.TestEnvKt$scenario$1.invokeSuspend(TestEnv.kt:86)
+        at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$1.invokeSuspend(TestBuilders.kt:317)
+> Task :core:test
+FeedScenarioTest > aDeviceWhoseResendLosesToANewerRevisionOnTheServerTakesTheServersOp FAILED
+    kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 60000 ms
+        at _COROUTINE._BOUNDARY._(CoroutineDebugging.kt:42)
+        at kotlinx.coroutines.flow.StateFlowImpl.collect(StateFlow.kt:406)
+        at kotlinx.coroutines.flow.FlowKt__ReduceKt.first(Reduce.kt:179)
+        at app.fresence.client.RecordingLogger$awaitCount$2$1.invokeSuspend(TestEnv.kt:47)
+        at app.fresence.client.RecordingLogger$awaitCount$2.invokeSuspend(TestEnv.kt:47)
+        at app.fresence.client.RecordingLogger.awaitCount-exY8QGI(TestEnv.kt:47)
+        at app.fresence.client.delivery.feed.FeedScenarioTest$aDeviceWhoseResendLosesToANewerRevisionOnTheServerTakesTheServersOp$1.invokeSuspend(FeedScenarioTest.kt:251)
+        at app.fresence.client.TestEnvKt$scenario$1$1.invokeSuspend(TestEnv.kt:86)
+        at app.fresence.client.TestEnvKt$scenario$1.invokeSuspend(TestEnv.kt:86)
+        at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$1.invokeSuspend(TestBuilders.kt:317)
+> Task :desktopApp:test
+> Task :desktopApp:test
+> Task :screens:jvmTest
+MediaFilesTest[jvm] > aFileLivesWhileItsPostIsLiveAndGoesWhenThePostLeavesTheModel[jvm] FAILED
+    androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 20000 ms
+        at app//androidx.compose.ui.test.SkikoComposeUiTest.waitUntil(ComposeUiTest.skiko.kt:468)
+        at app//androidx.compose.ui.test.ComposeUiTest.waitUntil$default(ComposeUiTest.kt:228)
+        at app//app.fresence.ui.rooms.MediaFilesTest.until(MediaFilesTest.kt:35)
+        at app//app.fresence.ui.rooms.MediaFilesTest.access$until(MediaFilesTest.kt:26)
+> Task :desktopApp:test
+> Task :screens:jvmTest
+flaky_test MediaFilesTest > aFileLivesWhileItsPostIsLiveAndGoesWhenThePostLeavesTheModel
+> Task :core:test
+> Task :core:test
+SourceRulesTest > rule05ClientTestsWaitWithoutSleeping FAILED
+    java.lang.AssertionError: rule 5: delay( only inside runTest of unit tests, scenario tests wait with awaitModel
+      src/test/kotlin/app/fresence/client/PushStandTest.kt:135: delay(if (posts == 0) PUSH_SPACING else spacing)
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.SourceRulesTestKt.assertRules(SourceRulesTest.kt:194)
+        at app.fresence.SourceRulesTestKt.access$assertRules(SourceRulesTest.kt:1)
+        at app.fresence.SourceRulesTest.rule05ClientTestsWaitWithoutSleeping(SourceRulesTest.kt:59)
+SourceRulesTest > rule05ClientTestsWaitWithoutSleeping FAILED
+    java.lang.AssertionError: rule 5: delay( only inside runTest of unit tests, scenario tests wait with awaitModel
+      src/test/kotlin/app/fresence/client/PushStandTest.kt:135: delay(if (posts == 0) PUSH_SPACING else spacing)
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.SourceRulesTestKt.assertRules(SourceRulesTest.kt:194)
+        at app.fresence.SourceRulesTestKt.access$assertRules(SourceRulesTest.kt:1)
+        at app.fresence.SourceRulesTest.rule05ClientTestsWaitWithoutSleeping(SourceRulesTest.kt:59)
+> Task :core:test FAILED
+> Task :card:ktlintCommonMainSourceSetCheck
+> Task :card:ktlintCheck
+> Task :desktopApp:ktlintSnapshotSourceSetCheck
+> Task :desktopApp:ktlintCheck
+> Task :screens:ktlintCommonMainSourceSetCheck
+> Task :screens:ktlintJvmTestSourceSetCheck
+> Task :screens:ktlintCheck
+* What went wrong:
+Execution failed for task ':core:test'.
+> There were failing tests. See the report at: file:///home/dev/fresence/unsynced/offload/unsynced/wt/verify-pool-0/unsynced/app/build/core/reports/tests/test/index.html
+
+* Try:
+BUILD FAILED in 15m
+> Task :desktopApp:test
+BUILD SUCCESSFUL in 13m 26s

@@ -1,0 +1,5 @@
+note: the media menu over the room follows a late back cancel back to rest, then a commit shrinks it from the drawn pose into the FAB; the room page stays in place
+demo: Regular
+setup: Photos and clips | wait:1.2
+steps: back:cancel-late | wait:1.2 | back:commit | wait:1.2
+expect: jump media_menu x 0.0..1.0 y 0.0..1.0: the menu scales toward the FAB by the first part of its close under the finger and continues on its own settle after the commit

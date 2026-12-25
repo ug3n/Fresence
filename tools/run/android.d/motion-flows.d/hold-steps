@@ -1,0 +1,5 @@
+note: the hold menu on the own card; Hide opens its durations and closes them, back closes the menu (swap, disclosure)
+demo: Regular
+setup: hold:Nika | wait:1.0
+steps: press:Hide | wait:1.2 | press:Hide | wait:1.2 | key:4 | wait:1.2
+budget pixel-6-pro: hitches=3 freezes=0

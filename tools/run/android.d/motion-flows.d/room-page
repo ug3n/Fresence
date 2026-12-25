@@ -1,0 +1,5 @@
+note: the room page opened from Members in the room menu and closed by a back swipe (the commit case of back-log); it pushes like a shell page and the swipe shows the room's cards behind it
+demo: Regular
+setup: Friends | wait:0.8
+steps: Members | wait:1.2 | back:commit | wait:1.2
+budget redmi-note-12: hitches=6 freezes=0

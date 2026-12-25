@@ -1,0 +1,3 @@
+style:
+  ForbiddenImport:
+    forbiddenImports: ['kotlinx.coroutines.GlobalScope']

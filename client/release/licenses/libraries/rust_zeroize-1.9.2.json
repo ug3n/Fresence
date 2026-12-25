@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:zeroize",
+  "artifactVersion": "1.9.2",
+  "name": "zeroize",
+  "description": "Securely clear secrets from memory with a simple trait built on stable Rust primitives which guarantee memory is zeroed using an operation will not be 'optimized away' by the compiler. Uses a portable pure Rust implementation that works everywhere, even WASM, with `asm!` optimizations on select platforms. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/utils",
+  "developers": [
+    {
+      "name": "The RustCrypto Project Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/utils"
+  }
+}

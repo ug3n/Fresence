@@ -1,0 +1,24 @@
+# A is cut and changes the name; its second computer C changes the name and adds a tile later, online. A returns: A's
+# name goes over C's newer card, and the tile C added stays.
+include o11-three
+net A off
+settle A 2
+tap A 110 79
+settle A
+type A Alina
+key A Return
+see A "Alina"
+shot A cut
+tap C 110 79
+settle C
+type C Vera
+shot C typing
+key C Return
+see C "Vera"
+include o11-add-uptime C
+see B "Vera" 60
+shot C apart
+tap B 638 238
+see B "Computer is on"
+shot B apart
+include o11-alina-back

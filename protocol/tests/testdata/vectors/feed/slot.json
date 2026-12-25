@@ -1,0 +1,26 @@
+[
+  {
+    "secret": "VFDNGoSpLVP_5R_gp2Vypl0HZVK52x1WNvqdl4n4BpE",
+    "kind": "vote",
+    "target": "cHFl6ZhLUdzfHKfMm2_npeyYq29xRX6bolz20pJLio4",
+    "slot": "9M7CQkbYjc5fbkfj8BT2EQ"
+  },
+  {
+    "secret": "VFDNGoSpLVP_5R_gp2Vypl0HZVK52x1WNvqdl4n4BpE",
+    "kind": "vote",
+    "target": "",
+    "slot": "CP1Haf_Kghwlg1Hz3JAK_g"
+  },
+  {
+    "secret": "VFDNGoSpLVP_5R_gp2Vypl0HZVK52x1WNvqdl4n4BpE",
+    "kind": "",
+    "target": "cHFl6ZhLUdzfHKfMm2_npeyYq29xRX6bolz20pJLio4",
+    "slot": "9Ax9Rfd2XlDBmFF3dB2JWg"
+  },
+  {
+    "secret": "VFDNGoSpLVP_5R_gp2Vypl0HZVK52x1WNvqdl4n4BpE",
+    "kind": "mark",
+    "target": "Y2SFholx6sWsozxKDhgAqKEdmAvPDjd2sxAC4sXbkbJKM-rNX6ZfKy4occ0TEoa1PEFbExZm1xFzu24_5ZNhsw",
+    "slot": "5DiIfG9414YYVkn8mm3DXQ"
+  }
+]

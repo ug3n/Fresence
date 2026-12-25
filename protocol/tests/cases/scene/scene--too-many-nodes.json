@@ -1,0 +1,25 @@
+{
+  "name": "scene: one node over",
+  "scene": {
+    "version": 1,
+    "width": 152,
+    "height": 72,
+    "plate": "primaryContainer",
+    "nodes": []
+  },
+  "wire": "CAEVAAAYQx0AAJBCIhBwcmltYXJ5Q29udGFpbmVy",
+  "pad": {
+    "count": 201,
+    "node": {
+      "id": "a",
+      "shape": {
+        "shape": "circle"
+      }
+    },
+    "wire": "Kg0KAWFqCAoGY2lyY2xl"
+  },
+  "expect": {
+    "drawn": false,
+    "breaks": "nodes"
+  }
+}

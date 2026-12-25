@@ -1,0 +1,4 @@
+note: a pack applied in the card editor replaces the card and shows the Undo notice, which is flicked away to the left; proves the notice enter and the throw (notice); steps from the prover's Pixel run (job 5), the notice sits at 82.5% of the height, the Xiaomi height is not checked
+demo: Regular
+setup: hold:Nika | wait:0.8 | Edit card | wait:1.5 | Choose a pack | wait:1.5 | Use this pack | wait:1.0
+steps: Replace | wait:1.2 | flick:50%,82.5%,5%,82.5%,120 | wait:1.5

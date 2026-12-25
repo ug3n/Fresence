@@ -1,0 +1,63 @@
+# The phone P removes, adds, moves and restyles tiles in its editor; the desktop L sees each on P's card, and both
+# keep the result after P is relaunched. The long text tile and the looks are judged by the shots as well.
+include pair P
+tap L 640 238
+sleep 2
+shot L start
+hold P 540 400
+sleep 1
+tap P 760 535
+sleep 2
+tap P 793 666
+sleep 1
+tap P 1015 572
+changed L start 190x90+644+230
+shot L removed
+tap P 159 1175
+sleep 1
+drag P 540 2150 540 1100
+sleep 1
+drag P 540 2150 540 300
+sleep 1
+drag P 540 2150 540 300
+sleep 1
+drag P 540 2150 540 300
+sleep 2
+tap P 290 1680
+see L "Buy milk"
+shot L added
+sleep 2
+tap P 700 1135
+sleep 1
+key P MOVE_END BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace
+type P "Very long note: the quick brown fox jumps over the lazy dog again and again, then naps under the old oak tree until the evening bells ring across the valley and everybody goes home END"
+see L "quick" 40
+shot L long
+key P Escape
+sleep 2
+drag P 282 531 914 531
+changed L long 381x88+448+427
+shot L moved
+tap P 282 160
+sleep 3
+# Fast taps between the two clock looks, the first one last.
+tap P 154 1022
+tap P 440 1022
+tap P 154 1022
+tap P 440 1022
+tap P 154 1022
+sleep 3
+shot L look
+key P Escape
+sleep 1
+key P Escape
+sleep 2
+stop P
+start P
+see P "Online" 40
+sleep 3
+tap P 537 717
+sleep 3
+shot P restarted
+shot L restarted
+see L "quick"

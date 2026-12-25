@@ -1,0 +1,53 @@
+{
+  "name": "stickers: A shape value a client does not know still decodes and reads as unspecified",
+  "members": {
+    "anna": 1,
+    "lesha": 3
+  },
+  "entries": [
+    {
+      "author": "anna",
+      "slot": "01010101010101010101010101010101",
+      "seq": 1,
+      "first_seq": 1,
+      "received_at": "2026-12-20T12:01:00Z",
+      "first_received_at": "2026-12-20T12:01:00Z",
+      "content": {
+        "note": {
+          "target": "bGVzaGE=",
+          "sticker": {
+            "id": "AQEBAQEBAQEBAQEBAQEBAQ==",
+            "madeAt": "2026-12-20T12:01:00Z",
+            "paper": "PAPER_GREEN",
+            "shape": 99,
+            "items": [
+              {
+                "ink": "INK_BLACK",
+                "text": {
+                  "text": "hi",
+                  "x": 500,
+                  "y": 500,
+                  "size": 120
+                }
+              }
+            ]
+          },
+          "target_since_epoch": 3
+        }
+      }
+    }
+  ],
+  "expect": {
+    "stacks": {
+      "lesha": {
+        "shown": [
+          "01010101010101010101010101010101"
+        ],
+        "waiting": [],
+        "shapes": [
+          "STICKER_SHAPE_UNSPECIFIED"
+        ]
+      }
+    }
+  }
+}

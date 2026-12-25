@@ -1,0 +1,68 @@
+[package]
+name = "fresence-mls-fuzz"
+version = "0.0.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+fresence-mls = { path = ".." }
+libfuzzer-sys = "0.4"
+openmls_basic_credential = "0.6"
+openmls_traits = "0.6"
+tls_codec = "0.5"
+
+[workspace]
+
+[[bin]]
+name = "framing"
+path = "fuzz_targets/framing.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "key_package"
+path = "fuzz_targets/key_package.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "process"
+path = "fuzz_targets/process.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "welcome_view"
+path = "fuzz_targets/welcome_view.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "commit_view"
+path = "fuzz_targets/commit_view.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "provision_open"
+path = "fuzz_targets/provision_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "join_request_mac"
+path = "fuzz_targets/join_request_mac.rs"
+test = false
+doc = false
+bench = false

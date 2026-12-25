@@ -1,0 +1,11 @@
+{"Ok":{"rooms":[{"id":"9f1c","name":"Friends","people":[
+  {"id":"07ab","name":"Me","me":true,"online":true,"tiles":[
+    {"type":"scene","id":"cup","cols":2,"rows":2,"name":"Coffee","scene":{"width":152.0,"height":152.0,"plate":"surfaceContainerHighest","nodes":[
+      {"id":"/0:shape","x":76,"y":76,"alpha":{"loop":{"keys":[1.0,0.5],"seconds":6.0,"phase":0.25,"ease":"linear"}},"fill":"primary","fill2":"mix(primary,tertiary,0.5)","clip":{"id":"/0:shape/clip","out":true,"path":{"d":"M0 0L8 8"}},"shape":{"shape":"circle","w":48,"h":48,"width":2,"stroke":"outline","trim":[0,{"span":{"from":0.0,"to":1.0,"start_ms":1,"end_ms":2}}],"gradient":"radial","angle":90},"tap":{"act":"add","number":1.0,"friends":true}},
+      {"id":"/1:group","delay":40.0,"rotate":8,"scale":1.5,"group":{"children":[{"id":"/1:group/0:text","y":20,"text":{"text":"3 cups","face":"display","size":24,"max_w":120,"align":"center","base":"alphabetic"}},{"id":"/1:group/1:icon","icon":{"text":"coffee","size":16}}]}},
+      {"id":"/2:line","line":{"points":[0.0,0.0,8.0,8.0],"width":2,"width2":1,"floor":40,"straight":true}},
+      {"id":"/3:goo","goo":{"blobs":[10,10,8],"blend":12,"floor":90,"wave":2,"speed":1,"inset":4}},
+      {"id":"/4:liquid","liquid":{"level":60,"amp":4,"length":64,"speed":1}}
+    ],"tap":{"act":"pick","text":"calm"},"back":{"plate":"surfaceContainer","nodes":[{"id":"/0:path","path":{"d":"M0 0L4 4"}}]}}}
+  ]}
+]}]}}

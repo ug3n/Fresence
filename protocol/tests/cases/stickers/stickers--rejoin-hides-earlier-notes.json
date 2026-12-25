@@ -1,0 +1,80 @@
+{
+  "name": "stickers: A rejoin hides the notes on the target's earlier membership",
+  "members": {
+    "anna": 1,
+    "boris": 2,
+    "lesha": 30
+  },
+  "entries": [
+    {
+      "author": "anna",
+      "slot": "01010101010101010101010101010101",
+      "seq": 1,
+      "first_seq": 1,
+      "received_at": "2026-11-13T12:01:00Z",
+      "first_received_at": "2026-11-13T12:01:00Z",
+      "content": {
+        "note": {
+          "target": "bGVzaGE=",
+          "sticker": {
+            "id": "AQEBAQEBAQEBAQEBAQEBAQ==",
+            "madeAt": "2026-11-13T12:01:00Z",
+            "paper": "PAPER_YELLOW",
+            "items": [
+              {
+                "ink": "INK_BLACK",
+                "text": {
+                  "text": "hi",
+                  "x": 500,
+                  "y": 500,
+                  "size": 120
+                }
+              }
+            ]
+          },
+          "target_since_epoch": 3
+        }
+      }
+    },
+    {
+      "author": "anna",
+      "slot": "02020202020202020202020202020202",
+      "seq": 2,
+      "first_seq": 2,
+      "received_at": "2026-11-13T12:30:00Z",
+      "first_received_at": "2026-11-13T12:30:00Z",
+      "content": {
+        "note": {
+          "target": "bGVzaGE=",
+          "sticker": {
+            "id": "AgICAgICAgICAgICAgICAg==",
+            "madeAt": "2026-11-13T12:30:00Z",
+            "paper": "PAPER_YELLOW",
+            "items": [
+              {
+                "ink": "INK_BLACK",
+                "text": {
+                  "text": "hi",
+                  "x": 500,
+                  "y": 500,
+                  "size": 120
+                }
+              }
+            ]
+          },
+          "target_since_epoch": 30
+        }
+      }
+    }
+  ],
+  "expect": {
+    "stacks": {
+      "lesha": {
+        "shown": [
+          "02020202020202020202020202020202"
+        ],
+        "waiting": []
+      }
+    }
+  }
+}

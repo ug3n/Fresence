@@ -1,0 +1,4 @@
+note: first start offline, then the network comes back: app data cleared, wifi and data off, the zero-rooms home shows the preview card and "No connection"; the account and the room "Friends" are made and the `rooms_presence` crossfade brings the room with the own card already open, so the card must not shrink across the switch
+demo: none
+setup: net:off | launch | wait:3 | shot:offline
+steps: net:on | wait:8 | shot:online

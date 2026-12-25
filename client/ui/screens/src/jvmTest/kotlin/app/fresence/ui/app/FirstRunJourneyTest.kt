@@ -1,0 +1,646 @@
+package app.fresence.ui.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import app.fresence.demo.DemoClock
+import app.fresence.demo.OnboardingAgent
+import app.fresence.demo.demoInviteLink
+import app.fresence.model.Agent
+import app.fresence.model.AppModel
+import app.fresence.model.SessionState
+import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.platform.PhotoSource
+import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.report.add
+import app.fresence.ui.rooms.OwnName
+import app.fresence.uikit.captureToImage
+import app.fresence.uikit.now
+import app.fresence.uikit.oklabDistance
+import fresence.content.v1.DeviceKind
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private const val SAMPLE_STATUS = "Example friend"
+
+@OptIn(ExperimentalTestApi::class)
+class FirstRunJourneyTest : MainClockTest() {
+    private val opened = Channel<IncomingLink>(Channel.UNLIMITED)
+
+    @Test
+    fun desktopFirstLaunchOpensHomeAndMakesTheAccount() = firstLaunch()
+
+    @Test
+    fun desktopInviteAtLaunchOpensTheJoinSheetOnceTheAccountExists() = firstLaunch(invited = true)
+
+    @Test
+    fun theOwnNameIsEditedInTheCard() = runBare {
+        val agent = OnboardingAgent(DemoClock())
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            TestShell(state, BarePlatform(), actions, computer = false)
+        }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null && showsDescription("Change name") }
+        val generated = agent.model.value.me?.content?.main_card?.name.orEmpty()
+
+        onNodeWithTag("own_name").performClick()
+        onNodeWithTag("own_name_field").performTextReplacement("   ")
+        onNodeWithTag("own_name_field").performImeAction()
+        waitForIdle()
+        assertEquals(generated, agent.model.value.me?.content?.main_card?.name)
+
+        onNodeWithTag("own_name").performClick()
+        onNodeWithTag("own_name_field").performTextReplacement("Nika")
+        onNodeWithTag("own_name_field").performImeAction()
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me?.content?.main_card?.name == "Nika" }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Nika") }
+        onNodeWithContentDescription("Change name").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTouchOutsideTheNameFieldSavesTheNameAndLeavesTheField() = runBare {
+        val agent = OnboardingAgent(DemoClock())
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            TestShell(state, BarePlatform(), actions, computer = false)
+        }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null && showsDescription("Change name") && showsText(SAMPLE_STATUS) }
+
+        onNodeWithTag("own_name").performClick()
+        onNodeWithTag("own_name_field").performTextReplacement("Nika")
+        onNodeWithTag("own_name_field").performTouchInput { click(center) }
+        onNodeWithTag("own_name_field").assertExists()
+        onRoot().performTouchInput { click(Offset(width - 1f, height / 2f)) }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me?.content?.main_card?.name == "Nika" }
+        onNodeWithTag("own_name_field").assertDoesNotExist()
+    }
+
+    @Test
+    fun escapeEndsTheRenameAndDropsWhatWasTyped() = runBare {
+        var saved: String? = null
+        setContent { OwnName("Quiet Otter", renamable = true) { saved = it } }
+
+        onNodeWithTag("own_name").performClick()
+        onNodeWithTag("own_name_field").performTextReplacement("Test")
+        onNodeWithTag("own_name_field").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithTag("own_name_field").assertDoesNotExist()
+        onNodeWithText("Quiet Otter").assertExists()
+        assertNull(saved)
+    }
+
+    @Test
+    fun aSavedNameDoesNotFlashTheOldOneBeforeTheCardCatchesUp() = runBare {
+        var name by mutableStateOf("Quiet Otter")
+        var saved: String? = null
+        setContent { OwnName(name, renamable = true) { saved = it } }
+
+        onNodeWithTag("own_name").performClick()
+        onNodeWithTag("own_name_field").performTextReplacement("Test")
+        onNodeWithTag("own_name_field").performImeAction()
+        waitForIdle()
+        assertEquals("Test", saved)
+        onNodeWithText("Test").assertExists()
+        onNodeWithText("Quiet Otter").assertDoesNotExist()
+        onNodeWithContentDescription("Change name").assertDoesNotExist()
+
+        name = "Test"
+        waitForIdle()
+        onNodeWithText("Test").assertExists()
+    }
+
+    @Test
+    fun fiveTapsOnTheFirstSampleOpenTheDemo() = runBare {
+        val agent = OnboardingAgent(DemoClock())
+        var demos = 0
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            TestShell(state, BarePlatform(), actions, computer = false, onDemo = { demos++ })
+        }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { showsText(SAMPLE_STATUS) }
+        repeat(4) { onAllNodesWithText(SAMPLE_STATUS)[0].performClick() }
+        assertEquals(0, demos)
+        onAllNodesWithText(SAMPLE_STATUS)[0].performClick()
+        assertEquals(1, demos)
+    }
+
+    @Test
+    fun theSixthTapOfTheDemoBurstPicksNothing() = runBare {
+        val agent = OnboardingAgent(DemoClock())
+        var picks = 0
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            DemoSwitch(null, { Box(Modifier.fillMaxSize().testTag("picker").clickable { picks++ }) }) { onDemo ->
+                TestShell(state, BarePlatform(), actions, computer = false, onDemo = onDemo)
+            }
+        }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { showsText(SAMPLE_STATUS) }
+        mainClock.autoAdvance = false
+        repeat(5) { onAllNodesWithText(SAMPLE_STATUS)[0].performClick() }
+
+        repeat(3) {
+            mainClock.advanceTimeBy(300)
+            onNodeWithTag("picker").performClick()
+        }
+        assertEquals(0, picks)
+
+        mainClock.advanceTimeBy(600)
+        onNodeWithTag("picker").performClick()
+        assertEquals(1, picks)
+    }
+
+    @Test
+    fun aDesktopShowsACodeInsteadOfItsFreshAccount() = runBare {
+        val clock = DemoClock()
+        var agent by mutableStateOf(OnboardingAgent(clock))
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember(agent) {
+                AppState(agent, "test", actions) { agent = OnboardingAgent(clock, agent.model.value.config) }
+            }
+            TestShell(state, BarePlatform(), actions, computer = true)
+        }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null && showsText("Link to phone") }
+
+        onNodeWithText("Link to phone").performClick()
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.config.linking && agent.model.value.session == SessionState.NoAccount }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Link this computer") }
+        assertEquals(null, agent.model.value.me)
+
+        onNodeWithContentDescription("Back").performClick()
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null }
+        assertEquals(false, agent.model.value.config.linking)
+    }
+
+    private fun firstLaunch(invited: Boolean = false) = runBare {
+        val clock = DemoClock()
+        val agent = OnboardingAgent(clock)
+        val links = if (invited) {
+            flowOf(IncomingLink.Invite(demoInviteLink(Sample.SERVER, Sample.weekend.bytes, 1, "Maya's room", "Maya")))
+        } else {
+            emptyFlow()
+        }
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            TestShell(state, BarePlatform(), actions, computer = true, clock = clock, links = links)
+        }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { showsDescription("Settings") && showsText(SAMPLE_STATUS) }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null }
+        if (!invited) {
+            waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Invite a friend") }
+            onNodeWithText("Paste invite").assertExists()
+            onNodeWithText("Link to phone").assertExists()
+        }
+        assertTrue(agent.model.value.me?.content?.main_card?.name.orEmpty().isNotBlank())
+
+        if (invited) {
+            waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("invited you to Maya's room") }
+            onNodeWithText("Join").performClick()
+            waitUntil(timeoutMillis = UI_WAIT_MS) { !showsText("Not now") }
+            assertTrue(agent.model.value.rooms.any { it.id == Sample.weekend })
+        }
+
+        onNodeWithContentDescription("Settings").performClick()
+        waitForIdle()
+        onNodeWithText("Devices").assertExists()
+        onNodeWithContentDescription("Back").performClick()
+        waitUntil(timeoutMillis = UI_WAIT_MS) { showsDescription("Settings") }
+    }
+
+    @Test
+    fun theInviteDockStaysAwayUntilTheAccountIsMade() = waitingAccount { agent, release ->
+        waitUntil(timeoutMillis = UI_WAIT_MS) { showsDescription("Settings") && showsText(SAMPLE_STATUS) }
+        onNodeWithText("Invite a friend").assertDoesNotExist()
+        onNodeWithText("Paste invite").assertDoesNotExist()
+
+        release.complete(Unit)
+        untilFrame { agent.model.value.me != null && showsText("Invite a friend") && showsText("Paste invite") }
+    }
+
+    @Test
+    fun anInviteOpenedBeforeTheAccountSaysItWaitsAndOpensWithTheAccount() {
+        val invite = demoInviteLink(Sample.SERVER, Sample.weekend.bytes, 1, "Maya's room", "Maya")
+        waitingAccount { _, release ->
+            untilFrame { showsText(SAMPLE_STATUS) }
+            opened.trySend(IncomingLink.Invite(invite))
+            untilFrame { showsText(INVITE_WAITS) }
+
+            release.complete(Unit)
+            untilFrame { showsText("invited you to Maya's room") }
+            untilFrame { !showsText(INVITE_WAITS) }
+        }
+    }
+
+    @Test
+    fun theJoinSheetSlidesOffInsteadOfVanishingWhenTheJoinSucceeds() = joinSheetSlidesOffAfter("Join") { agent ->
+        assertTrue(agent.model.value.rooms.any { it.id == Sample.weekend })
+    }
+
+    @Test
+    fun theJoinSheetSlidesOffInsteadOfVanishingOnNotNow() = joinSheetSlidesOffAfter("Not now") { agent ->
+        assertTrue(agent.model.value.rooms.none { it.id == Sample.weekend })
+    }
+
+    @Test
+    fun aSecondInviteOpenedWhileTheFirstSheetLeavesIsShown() = waitingAccount { agent, release ->
+        release.complete(Unit)
+        untilFrame { agent.model.value.me != null && showsText("Invite a friend") }
+        opened.trySend(IncomingLink.Invite(demoInviteLink(Sample.SERVER, Sample.weekend.bytes, 1, "Maya's room", "Maya")))
+        untilFrame { showsText("invited you to Maya's room") }
+        waitForIdle()
+
+        mainClock.autoAdvance = false
+        onNodeWithText("Not now").performClick()
+        repeat(SHEET_SLIDE_MIN_FRAMES) { mainClock.advanceTimeByFrame() }
+        assertTrue(showsText("invited you to Maya's room"), "the first sheet left before the second invite came")
+        opened.trySend(IncomingLink.Invite(demoInviteLink(Sample.SERVER, Sample.weekend.bytes, 2, "Theo's room", "Theo")))
+        repeat(SHEET_LEAVES_WITHIN_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        assertTrue(showsText("invited you to Theo's room"), "the second invite was dropped with the first sheet")
+    }
+
+    private fun joinSheetSlidesOffAfter(button: String, then: (Agent) -> Unit) = waitingAccount { agent, release ->
+        release.complete(Unit)
+        untilFrame { agent.model.value.me != null && showsText("Invite a friend") }
+        opened.trySend(IncomingLink.Invite(demoInviteLink(Sample.SERVER, Sample.weekend.bytes, 1, "Maya's room", "Maya")))
+        untilFrame { showsText("invited you to Maya's room") }
+        waitForIdle()
+        fun sheetTop() = onAllNodesWithText("Not now").fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y
+        val rest = sheetTop()!!
+
+        mainClock.autoAdvance = false
+        onNodeWithText(button).performClick()
+        val tops = mutableListOf<Float>()
+        repeat(SHEET_LEAVES_WITHIN_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            sheetTop()?.let(tops::add)
+        }
+
+        val sliding = tops.filter { it > rest + 1f }
+        assertTrue(sliding.size >= SHEET_SLIDE_MIN_FRAMES, "the sheet left its place $rest in one frame: $tops")
+        assertTrue(sliding.zipWithNext().all { (a, b) -> b >= a }, "the leaving sheet turned back: $sliding")
+        assertTrue(sheetTop() == null, "the sheet stayed after $button")
+        then(agent)
+    }
+
+    @Test
+    fun aCutInviteOpenedBeforeTheAccountSaysSoAtOnce() {
+        waitingAccount { agent, release ->
+            untilFrame { showsText(SAMPLE_STATUS) }
+            opened.trySend(IncomingLink.Invite("https://fresence.ug3n.com/join"))
+            untilFrame { showsText(INVITE_CUT) }
+            untilFrame { !showsText(INVITE_CUT) }
+
+            release.complete(Unit)
+            untilFrame { agent.model.value.me != null && showsText("Invite a friend") }
+            onNodeWithText(INVITE_CUT).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun theInviteDockSlidesUpFromTheBottomEdgeWhenTheFirstAccountIsReady() {
+        val tops = mutableListOf<Float>()
+        accountArrival { inviteTop()?.let(tops::add) }
+        val settled = tops.last()
+        assertTrue(tops.first() - settled > DOCK_SLIDE_MIN_PX, "the dock came in at ${tops.first()}, settled at $settled")
+        assertTrue(tops.zipWithNext().all { (a, b) -> b <= a + 1f || b <= settled + 1f }, "the dock went back down on its way up: $tops")
+    }
+
+    @Test
+    fun theInviteDockIsInPlaceFromTheFirstFrameWhenTheAccountAlreadyExists() = runBare {
+        val agent = OnboardingAgent(DemoClock())
+        kotlinx.coroutines.runBlocking {
+            agent.createAccount("Quiet Otter")
+            agent.createRoom("Friends")
+        }
+        mainClock.autoAdvance = false
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            Box(Modifier.size(PhoneWidth, PhoneHeight)) {
+                TestShell(state, BarePlatform(), actions, computer = false)
+            }
+        }
+        val tops = mutableListOf<Float>()
+        repeat(120) {
+            mainClock.advanceTimeByFrame()
+            inviteTop()?.let(tops::add)
+        }
+        assertTrue(tops.isNotEmpty(), "the invite dock never showed")
+        assertEquals(1, tops.distinct().size, "the invite dock moved on a launch with an account: $tops")
+    }
+
+    @Test
+    fun theCardsRunUnderTheInviteDockInsteadOfBeingCutAboveIt() {
+        val gaps = mutableListOf<Float>()
+        accountArrival {
+            val dock = inviteTop() ?: return@accountArrival
+            val list = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                .fetchSemanticsNodes().maxOfOrNull { it.boundsInRoot.bottom } ?: return@accountArrival
+            gaps += dock - list
+        }
+        assertTrue(gaps.isNotEmpty(), "the invite dock never showed over the cards")
+        assertTrue(gaps.all { it <= 0f }, "the cards end above the invite dock by ${gaps.max()} px")
+    }
+
+    @Test
+    fun theOwnDeviceTileKeepsThisDeviceInsteadOfAComputerWhileTheAccountIsMade() {
+        var preview: Boolean? = null
+        accountArrival {
+            assertTrue(!showsText("Computer"), "the own device tile showed a computer")
+            if (preview == null) preview = showsText(THIS_DEVICE)
+        }
+        assertEquals(true, preview, "the preview card did not name this device")
+    }
+
+    @Test
+    fun thePhotoButtonDoesNotFlashOverTheInviteDockWhenTheAccountAppears() = accountArrival {
+        assertTrue(!showsDescription("Photos and clips"), "the photo button showed over the invite dock")
+    }
+
+    @Test
+    fun theInviteDockDoesNotDimWhenTheOwnRoomReplacesTheHomeWithoutRooms() {
+        val docks = mutableListOf<Color>()
+        accountArrival(pixels = true) { dockBesideInvite()?.let(docks::add) }
+        val settled = docks.last()
+        val farthest = docks.maxBy { oklabDistance(it, settled) }
+        assertTrue(oklabDistance(farthest, settled) < 2f, "the dock went through $farthest on its way to $settled")
+    }
+
+    @Test
+    fun theOwnNameDoesNotShowTwiceWhenTheOwnRoomReplacesTheHomeWithoutRooms() {
+        val tops = mutableSetOf<Float>()
+        accountArrival { onAllNodesWithTag("own_name").fetchSemanticsNodes().mapTo(tops) { it.boundsInRoot.top } }
+        assertEquals(1, tops.size, "the own name was drawn at $tops")
+    }
+
+    @Test
+    fun theHeaderNeverShowsBothTitlesWhenTheOwnRoomReplacesTheHomeWithoutRooms() {
+        val headers = mutableListOf<IntArray>()
+        accountArrival(pixels = true) { headers += header() }
+        val before = headers.first()
+        val after = headers.last()
+        headers.forEachIndexed { frame, now ->
+            assertTrue(now.contentEquals(before) || now.contentEquals(after), "frame $frame draws a header that is neither title alone")
+        }
+    }
+
+    @Test
+    fun theInviteUnderTheOwnCardDoesNotPopInWhenTheFirstRoomArrivesInAWideWindow() {
+        val heights = mutableListOf<Float>()
+        accountArrival(wide = true) { invite()?.height?.let(heights::add) }
+        assertTrue(heights.first() < heights.last() / 2, "the invite came in at ${heights.first()} px of ${heights.last()} px")
+    }
+
+    @Test
+    fun theWaitingTilesOfTheOwnCardDoNotPopInWhenTheFirstRoomReplacesTheHomeInAWideWindow() {
+        val cards = mutableListOf<IntArray>()
+        val headers = mutableListOf<IntArray>()
+        accountArrival(pixels = true, wide = true, early = true) {
+            headers += header()
+            cards += onRoot().captureToImage().toPixelMap(OWN_CARD_LEFT_PX, OWN_TILES_TOP_PX, OWN_TILES_WIDTH_PX, OWN_TILES_HEIGHT_PX).buffer.copyOf()
+        }
+        val swap = headers.indexOfFirst { !it.contentEquals(headers.first()) }
+        assertTrue(swap > 0, "the title never changed")
+        val changed = cards[swap].indices.count { channelStep(cards[swap][it], cards[swap - 1][it]) > FADE_STEP } / cards[swap].size.toFloat()
+        assertTrue(changed < POP_SHARE, "the swap redrew ${(changed * 100).toInt()}% of the own tiles in one frame")
+    }
+
+    @Test
+    fun theOwnCardDoesNotJumpWhenTheFirstRoomArrivesBeforeTheCardHasLanded() {
+        val tops = mutableListOf<Float>()
+        var swappedAt: Float? = null
+        accountArrival(early = true) {
+            val top = onAllNodesWithTag("own_name").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top ?: return@accountArrival
+            tops += top
+            if (swappedAt == null && invite() != null) swappedAt = top
+        }
+        assertTrue(assertNotNull(swappedAt) > tops.last() + 1f, "the room arrived after the card had landed at ${tops.last()}")
+        val jump = tops.zipWithNext { a, b -> abs(a - b) }.max()
+        assertTrue(jump < CARD_STEP_PX, "the own card jumped $jump px in one frame")
+    }
+
+    @Test
+    fun theCardOfAFriendWhoWaitedInARowOpensThereAndTheSamplesDoNotJump() = runBare {
+        val clock = DemoClock()
+        val base = OnboardingAgent(clock)
+        val sample = sampleModel(clock.now())
+        val stage = MutableStateFlow(0)
+        fun AppModel.withFriend(at: Int): AppModel {
+            val room = rooms.firstOrNull()?.takeIf { at > 0 } ?: return this
+            val theo = sample.rooms.first { it.id == Sample.friends }.members.first { it.account == Sample.theo }
+            val card = sample.cards.getValue(Sample.friends).getValue(Sample.theo)
+            return copy(
+                rooms = listOf(room.copy(members = room.members + theo)),
+                people = people + (Sample.theo to sample.people.getValue(Sample.theo)),
+                cards = if (at == 1) cards else cards + (room.id to (cards[room.id].orEmpty() + (Sample.theo to card))),
+            )
+        }
+        val seen = MutableStateFlow(base.model.value)
+        val agent = object : Agent by base {
+            override val model = seen
+        }
+        setContent {
+            LaunchedEffect(Unit) { combine(base.model, stage) { model, at -> model.withFriend(at) }.collect { seen.value = it } }
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            Box(Modifier.size(PhoneWidth, PhoneHeight)) { TestShell(state, PhotoPlatform(), actions, computer = false, clock = clock) }
+        }
+        untilFrame { showsText("Invite a friend") }
+        stage.value = 1
+        untilFrame { showsText("Opening their card") }
+        waitForIdle()
+        fun top(text: String) = onAllNodesWithText(text).fetchSemanticsNodes().minOfOrNull { it.positionInRoot.y }
+        val row = assertNotNull(top("Opening their card"))
+        val before = assertNotNull(top(SAMPLE_STATUS))
+
+        mainClock.autoAdvance = false
+        stage.value = 2
+        val tops = mutableListOf<Pair<Float?, Float?>>()
+        repeat(150) {
+            mainClock.advanceTimeByFrame()
+            tops += top("Theo") to top(SAMPLE_STATUS)
+        }
+
+        val friend = tops.mapNotNull { it.first }
+        assertTrue(friend.isNotEmpty() && friend.all { abs(it - row) < ROW_REACH_PX }, "the card left its row at $row: $friend")
+        assertTrue(friend.zipWithNext().all { (a, b) -> abs(a - b) <= CARD_STEP_PX }, "the friend jumped: $friend")
+        val samples = listOf(before) + tops.map { it.second }.takeWhile { it != null }.filterNotNull()
+        assertTrue(samples.zipWithNext().all { (a, b) -> b - a > -SAMPLE_STEP_PX }, "the samples jumped up: $samples")
+        assertNull(tops.last().second, "the samples stayed")
+    }
+
+    private fun channelStep(a: Int, b: Int) = listOf(0, 8, 16).maxOf { abs((a shr it and 0xff) - (b shr it and 0xff)) }
+
+    private fun ComposeUiTest.header(): IntArray = onRoot().captureToImage().toPixelMap(0, 0, PHONE_WIDTH_PX, HEADER_PX).buffer.copyOf()
+
+    private fun ComposeUiTest.invite(): Rect? =
+        onAllNodesWithText("Invite a friend").fetchSemanticsNodes().map { it.boundsInRoot }.firstOrNull { it.width > 0f }
+
+    private fun ComposeUiTest.inviteTop(): Float? = invite()?.top
+
+    private fun ComposeUiTest.dockBesideInvite(): Color? {
+        val button = invite() ?: return null
+        return onRoot().captureToImage().toPixelMap()[button.left.toInt() - DOCK_BESIDE_INVITE_PX, button.center.y.toInt()]
+    }
+
+    private fun runBare(block: ComposeUiTest.() -> Unit) = runEagerOnMainClock { block() }
+
+    private fun runPixels(block: ComposeUiTest.() -> Unit) = runEagerOnMainClock { block() }
+
+    private fun accountArrival(pixels: Boolean = false, wide: Boolean = false, early: Boolean = false, eachFrame: ComposeUiTest.() -> Unit) =
+        (if (pixels) ::runPixels else ::runBare) {
+            val clock = DemoClock()
+            val base = OnboardingAgent(clock)
+            val release = CompletableDeferred<Unit>()
+            val agent = object : Agent by base {
+                override suspend fun createAccount(name: String) {
+                    release.await()
+                    base.createAccount(name)
+                }
+            }
+            mainClock.autoAdvance = !early
+            setContent {
+                val actions = rememberCoroutineScope()
+                val state = remember { AppState(agent, "test", actions) {} }
+                Box(if (wide) Modifier.size(WindowWidth, WindowHeight) else Modifier.size(PhoneWidth, PhoneHeight)) {
+                    TestShell(state, PhotoPlatform(), actions, computer = wide, clock = clock)
+                }
+            }
+            if (early) untilOwnCardRises() else waitUntil(timeoutMillis = UI_WAIT_MS) { showsDescription("Settings") && showsText(SAMPLE_STATUS) }
+
+            mainClock.autoAdvance = false
+            eachFrame()
+            release.complete(Unit)
+            var settled = 0
+            repeat(2_000) {
+                if (settled > 60) return@repeat
+                mainClock.advanceTimeByFrame()
+                eachFrame()
+                if (agent.model.value.me != null && showsText("Invite a friend")) settled++
+            }
+            assertTrue(settled > 60, "the account never appeared")
+        }
+
+    private fun ComposeUiTest.untilOwnCardRises() {
+        fun top() = onAllNodesWithTag("own_name").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
+        var hidden: Float? = null
+        untilFrame {
+            val now = top()
+            if (hidden == null) hidden = now
+            now != null && now < hidden!! - 1f
+        }
+    }
+
+    // A notice counts its window in frames, so an idle wait with a running clock runs past it.
+    private fun ComposeUiTest.untilFrame(check: () -> Boolean) {
+        mainClock.autoAdvance = false
+        waitUntil(timeoutMillis = UI_WAIT_MS) {
+            mainClock.advanceTimeByFrame()
+            check()
+        }
+        mainClock.autoAdvance = true
+    }
+
+    private fun waitingAccount(body: ComposeUiTest.(Agent, CompletableDeferred<Unit>) -> Unit) = runBare {
+        val clock = DemoClock()
+        val release = CompletableDeferred<Unit>()
+        val base = OnboardingAgent(clock)
+        val agent = object : Agent by base {
+            override suspend fun createAccount(name: String) {
+                release.await()
+                base.createAccount(name)
+            }
+        }
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            TestShell(state, BarePlatform(), actions, computer = false, clock = clock, links = opened.receiveAsFlow())
+        }
+        body(agent, release)
+    }
+}
+
+private val PhoneWidth = 400.dp
+private val PhoneHeight = 760.dp
+private val WindowWidth = 1280.dp
+private val WindowHeight = 900.dp
+private const val OWN_CARD_LEFT_PX = 28
+private const val OWN_TILES_TOP_PX = 124
+private const val OWN_TILES_WIDTH_PX = 354
+private const val OWN_TILES_HEIGHT_PX = 270
+private const val POP_SHARE = 0.1f
+private const val FADE_STEP = 10
+private const val CARD_STEP_PX = 10f
+private const val SAMPLE_STEP_PX = 24f
+private const val ROW_REACH_PX = 60f
+private const val DOCK_BESIDE_INVITE_PX = 6
+private const val DOCK_SLIDE_MIN_PX = 40f
+private const val SHEET_LEAVES_WITHIN_FRAMES = 120
+private const val SHEET_SLIDE_MIN_FRAMES = 3
+private const val PHONE_WIDTH_PX = 400
+private const val HEADER_PX = 48
+
+private const val INVITE_WAITS = "The invite will open once your account is ready"
+private const val INVITE_CUT = "The link is cut off or not an invite"
+private const val THIS_DEVICE = "This device"
+
+private class PhotoPlatform : BarePlatform() {
+    override val deviceName = THIS_DEVICE
+    override val deviceKind = DeviceKind.DEVICE_KIND_PHONE
+
+    override val photoSources: PhotoSources = object : PhotoSources {
+        override val sources = listOf(PhotoSource.FILE)
+
+        override suspend fun pick(source: PhotoSource): String? = null
+    }
+}

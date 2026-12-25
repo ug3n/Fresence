@@ -1,0 +1,20 @@
+# Android: first launch on empty storage makes an account with a starter set and home; a relaunch keeps them.
+fresh P
+see P "Invite a friend" 60
+see P "Online"
+see P "Example friend"
+shot P first-home
+server AccountService/CreateAccount
+# The name is random: the tap lands on its text, not on the pencil after it.
+tap P 320 273
+sleep 1
+type P Alice
+key P Return
+state P "Alice|"
+shot P renamed
+stop P
+start P
+see P "Alice" 60
+see P "Invite a friend"
+state P "Alice|"
+shot P relaunched

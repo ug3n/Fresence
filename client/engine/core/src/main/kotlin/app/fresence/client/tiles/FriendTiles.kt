@@ -1,0 +1,419 @@
+package app.fresence.client.tiles
+
+import app.fresence.client.delivery.HeldTile
+import app.fresence.client.delivery.touchesKey
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.RoomElements
+import app.fresence.client.runtime.catchNonCancel
+import app.fresence.model.AccountId
+import app.fresence.model.ElementId
+import app.fresence.model.RoomId
+import app.fresence.model.boundSection
+import app.fresence.model.scene.FriendTile
+import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.size
+import app.fresence.model.tiles.OrderedTouch
+import app.fresence.model.tiles.waitingTouches
+import fresence.content.v1.Content
+import fresence.content.v1.Element
+import fresence.content.v1.Scene
+import fresence.content.v1.TileSnapshot
+import fresence.content.v1.TileState
+import fresence.content.v1.TileTouches
+import fresence.content.v1.TileView
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlin.time.Duration
+import kotlin.time.Instant
+
+/** What became of a friend's touch. */
+internal sealed interface FriendTouch {
+    data class Taken(val n: Long) : FriendTouch
+
+    data object NotForFriends : FriendTouch
+
+    /** No more touches fit until the owner folds those that wait. */
+    data object WaitsForOwner : FriendTouch
+}
+
+/** The sections with each picture in place of the owner's scene of its size, where the section still fits with it. */
+internal fun RoomElements.withPictures(pictures: Map<FriendTile, Map<TileSize, Scene>>): RoomElements {
+    if (pictures.isEmpty()) return this
+    val merged = toMutableMap()
+    for ((tile, picture) in pictures) {
+        val members = merged[tile.room] ?: continue
+        val devices = members[tile.owner] ?: continue
+        val id = ElementId(TILE_PREFIX + tile.tile)
+        val drawn = devices.mapValues { (_, section) -> section.withPicture(id, picture) }
+        // On all of the owner's devices or on none, so that the tile does not depend on which of them is shown.
+        if (devices.any { (device, section) -> !drawn.getValue(device).holdsAsManyAs(section) }) continue
+        merged[tile.room] = members + (tile.owner to drawn)
+    }
+    return merged
+}
+
+private fun Map<ElementId, Element>.withPicture(id: ElementId, picture: Map<TileSize, Scene>): Map<ElementId, Element> {
+    val element = this[id] ?: return this
+    val sizes = element.scene ?: return this
+    val drawings = sizes.drawings.map { drawing -> picture[drawing.size]?.let { drawing.copy(scene = it) } ?: drawing }
+    return this + (id to element.copy(scene = sizes.copy(drawings = drawings)))
+}
+
+// The bound keeps drawings in order until the section is full, so fewer of them means something in it does not fit.
+private fun Map<ElementId, Element>.holdsAsManyAs(sent: Map<ElementId, Element>): Boolean =
+    boundSection(this).drawingCount() >= boundSection(sent).drawingCount()
+
+private fun Map<ElementId, Element>.drawingCount(): Int = values.sumOf { it.scene?.drawings.orEmpty().size }
+
+private data class ViewVersion(val owner: AccountId, val tile: String, val rev: Long)
+
+/** What the owner sent: the drawings of their device that rendered last, each naming the state it shows. */
+private data class Sent(val scenes: Map<TileSize, Scene>, val states: Map<TileSize, Long>) {
+    fun drewFrom(state: Long): Boolean = scenes.keys.all { states[it] == state }
+
+    // A size the owner did not write again is one the new state did not change, so its scene is equal by itself.
+    fun shows(picture: Picture): Boolean = scenes.all { (size, scene) -> scene == picture.scenes[size] || states[size] == picture.state }
+}
+
+private class Picture(val scenes: Map<TileSize, Scene>, val state: Long)
+
+/** What this device holds of a tile it can run. */
+private class Seen(val held: HeldTile, val view: TileView, val snapshot: TileSnapshot) {
+    val waiting: List<OrderedTouch> = waitingTouches(snapshot, held.touches).run
+
+    fun runs(): Boolean = view.runtime == TILE_RUNTIME && snapshot.rev == view.rev
+}
+
+/** Everything a picture is drawn from; the same mark is not drawn twice. */
+private data class Mark(val view: TileView, val snapshot: TileSnapshot, val touches: List<Any?>, val people: Map<String, String>, val sizes: Set<TileSize>)
+
+private sealed interface Painting {
+    class Done(val picture: Picture) : Painting
+
+    data object OwnerShowsIt : Painting
+
+    data object Failed : Painting
+
+    data object OutOfTime : Painting
+}
+
+/** What this device does with one tile of a member; the loop's own. */
+private class Local {
+    var engine: TileEngine? = null
+    var rev = 0L
+    var tried: Mark? = null
+    var loaded: Long? = null
+    var picture: Picture? = null
+
+    fun close() {
+        engine?.close()
+        engine = null
+    }
+}
+
+// The tiles of other members: runs their views over what a room holds while this device is ahead of the owner's drawing,
+// and shows that picture in its place until the drawing says the same.
+internal class FriendTiles(
+    private val env: CoreEnv,
+    private val rooms: TileRooms,
+    private val elements: StateFlow<RoomElements>,
+    private val atHand: StateFlow<Boolean>,
+    private val now: () -> Instant,
+    private val engineOf: (tile: String, code: String) -> TileEngine,
+    private val monotonic: () -> Duration = env.clock::monotonic,
+) {
+    private val shown = MutableStateFlow<Map<FriendTile, Map<TileSize, Scene>>>(emptyMap())
+
+    /** The tiles drawn here, each in place of the owner's scenes. */
+    val pictures: StateFlow<Map<FriendTile, Map<TileSize, Scene>>> = shown.asStateFlow()
+
+    // How many hold each tile open.
+    private val opened = MutableStateFlow<Map<FriendTile, Int>>(emptyMap())
+
+    // A view that does not load stays in it as null.
+    private val declared = MutableStateFlow<Map<ViewVersion, TileDeclaration?>>(emptyMap())
+    private val locals = mutableMapOf<FriendTile, Local>()
+
+    // The tiles a touch was taken back of, each with the owner's drawings of that moment.
+    private val undone = MutableStateFlow<Map<FriendTile, Sent>>(emptyMap())
+    private val time = EngineTime(monotonic)
+    private val due = MutableStateFlow<Duration?>(null)
+    private val again = MutableStateFlow(0)
+
+    private val queue = TouchQueue<FriendTile>(env.clock::monotonic, rooms) { tile, touches -> send(tile, touches) }
+
+    private val changed: Flow<Unit> =
+        merge(rooms.changes, elements.map { }, atHand.map { }, opened.map { }, queue.changes, again.map { }).onStart { emit(Unit) }
+
+    /** Holds the tile open until cancelled; it stays open while anyone holds it. */
+    suspend fun keepOpen(tile: FriendTile): Nothing {
+        opened.update { it + (tile to (it[tile] ?: 0) + 1) }
+        try {
+            awaitCancellation()
+        } finally {
+            opened.update { all ->
+                val others = all.getValue(tile) - 1
+                if (others == 0) all - tile else all + (tile to others)
+            }
+        }
+    }
+
+    /** Null when nothing was done: nothing may leave the device, the value does not fit or the view cannot be run. */
+    suspend fun touch(tile: FriendTile, act: String, value: JsonPrimitive?): FriendTouch? {
+        val number = value?.takeUnless { it.isString }?.doubleOrNull
+        val text = value?.takeIf { number == null }?.content
+        if (rooms.silent() || !valueFits(number, text)) return null
+        val seen = see(tile)?.takeIf { it.runs() } ?: return null
+        val declared = declarationOf(tile, seen.view) ?: return null
+        return if (declared.acts[act]?.friends == true) queued(tile, act, number, text) else FriendTouch.NotForFriends
+    }
+
+    /** Takes back this device's touch `n` and those after it, unless a state already covers them. */
+    fun undo(tile: FriendTile, n: Long) {
+        val drawn = rooms.account()?.let { sentBy(elements.value, it)[tile] }
+        queue.update(tile) { unwritten ->
+            val left = rooms.held(tile.room, tile.tile, unwritten, tile.owner)?.withdrawnFrom(n)
+            if (left != null && drawn != null) undone.update { it + (tile to drawn) }
+            left
+        }
+    }
+
+    /** Writes the touches still waiting for their turn. */
+    suspend fun flush() = queue.flush()
+
+    suspend fun run() {
+        try {
+            coroutineScope {
+                launch { queue.run() }
+                launch {
+                    due.collectLatest { at ->
+                        if (at == null) return@collectLatest
+                        delay(at - monotonic())
+                        again.update { it + 1 }
+                    }
+                }
+                changed.conflate().collect { pass() }
+            }
+        } finally {
+            locals.values.forEach { it.close() }
+            locals.clear()
+        }
+    }
+
+    private suspend fun pass() {
+        val me = rooms.account() ?: return
+        val sent = sentBy(elements.value, me)
+        for (tile in locals.keys - sent.keys) forget(tile)
+        val lists = HashMap<RoomId, Set<String>>()
+        val waits = sent
+            .filterKeys { inUseHere(it) || touchesKey(it.owner, it.tile) in lists.getOrPut(it.room) { rooms.touchesKeys(it.room) } }
+            .mapNotNull { (tile, drawings) -> look(tile, drawings) }
+        due.value = waits.minOrNull()?.let { monotonic() + it }
+    }
+
+    private fun inUseHere(tile: FriendTile): Boolean = tile in opened.value || tile in locals || tile in undone.value || queue[tile] != null
+
+    /** How long the tile waits for engine time; null when it does not. */
+    private suspend fun look(tile: FriendTile, sent: Sent): Duration? {
+        val seen = see(tile)
+        if (seen == null) {
+            forget(tile)
+            return null
+        }
+        val open = tile in opened.value
+        if (!open && seen.waiting.isEmpty() && tile !in locals) return null
+        val local = locals.getOrPut(tile) { Local() }
+        expireUndo(tile, sent)
+        if (local.picture?.let(sent::shows) == true) local.picture = null
+        val wait = when {
+            !atHand.value || !seen.runs() -> null
+            ahead(tile, local, seen) -> redraw(tile, local, seen, sent)
+            open -> load(tile, local, seen)
+            else -> null
+        }
+        publish(tile, local.picture?.scenes)
+        if (!open && !ahead(tile, local, seen)) forget(tile)
+        return wait
+    }
+
+    // Only then can what this device shows differ from the owner's drawing.
+    private fun ahead(tile: FriendTile, local: Local, seen: Seen): Boolean = seen.waiting.isNotEmpty() || local.picture != null || tile in undone.value
+
+    private fun expireUndo(tile: FriendTile, sent: Sent) = undone.update { if (it[tile] == sent) it else it - tile }
+
+    private fun see(tile: FriendTile): Seen? {
+        val held = rooms.held(tile.room, tile.tile, queue[tile], tile.owner) ?: return null
+        return Seen(held, held.view ?: return null, held.snapshot ?: return null)
+    }
+
+    private fun queued(tile: FriendTile, act: String, number: Double?, text: String?): FriendTouch? {
+        while (true) {
+            val before = queue[tile]
+            val held = rooms.held(tile.room, tile.tile, before, tile.owner)?.takeIf { it.snapshot != null } ?: return null
+            val next = held.touched(act, now(), number, text) ?: return FriendTouch.WaitsForOwner
+            if (queue.replace(tile, before, next)) return FriendTouch.Taken(next.touches.last().n)
+        }
+    }
+
+    private suspend fun declarationOf(tile: FriendTile, view: TileView): TileDeclaration? {
+        val version = ViewVersion(tile.owner, tile.tile, view.rev)
+        val known = declared.value
+        if (version in known) return known[version]
+        return time.spend(tile.owner) { engineOf(tile.tile, view.code).use { declaration(version, it) } }
+    }
+
+    private fun markOf(tile: FriendTile, seen: Seen, sent: Sent) = Mark(
+        view = seen.view,
+        snapshot = seen.snapshot,
+        touches = seen.held.touches.map { Triple(it.device, it.place, it.touches) },
+        people = rooms.people(tile.room, tile.owner),
+        sizes = sent.scenes.keys,
+    )
+
+    private suspend fun redraw(tile: FriendTile, local: Local, seen: Seen, sent: Sent): Duration? {
+        val mark = markOf(tile, seen, sent)
+        if (mark == local.tried) return null
+        // With nothing waiting the state here is the snapshot's, which needs no engine to be named.
+        if (seen.waiting.isEmpty() && sent.drewFrom(TileState(keys = seen.snapshot.state, acted_at = seen.snapshot.acted_at).stateHash())) {
+            ownerShows(tile, local)
+        } else {
+            val wait = time.wait(tile.owner)
+            if (wait > Duration.ZERO) return wait
+            when (val drawn = draw(tile, local, seen, sent)) {
+                Painting.OutOfTime -> return time.wait(tile.owner)
+                Painting.Failed -> Unit
+                Painting.OwnerShowsIt -> ownerShows(tile, local)
+                is Painting.Done -> local.picture = drawn.picture.takeUnless(sent::shows)
+            }
+        }
+        local.tried = mark
+        return null
+    }
+
+    private fun ownerShows(tile: FriendTile, local: Local) {
+        local.picture = null
+        undone.update { it - tile }
+    }
+
+    // An open tile loads its engine ahead of the first touch, once per view.
+    private suspend fun load(tile: FriendTile, local: Local, seen: Seen): Duration? {
+        if (local.loaded == seen.view.rev) return null
+        val wait = time.wait(tile.owner)
+        if (wait > Duration.ZERO) return wait
+        catchNonCancel({ e -> failed(tile, e) }) {
+            time.spend(tile.owner) { describe(ViewVersion(tile.owner, tile.tile, seen.view.rev), engine(tile, local, seen.view)) }
+        }
+        local.loaded = seen.view.rev
+        return null
+    }
+
+    private suspend fun draw(tile: FriendTile, local: Local, seen: Seen, sent: Sent): Painting {
+        var drawn: Painting = Painting.Failed
+        catchNonCancel({ e -> failed(tile, e) }) {
+            drawn = time.spend(tile.owner) { left -> picture(engine(tile, local, seen.view), tile, seen, sent, left) }
+        }
+        return drawn
+    }
+
+    private fun failed(tile: FriendTile, cause: Throwable) =
+        env.log.warn("friend_tile_failed", "tile" to tile.tile, "room_id" to tile.room.bytes.hex(), cause = cause)
+
+    private suspend fun picture(engine: TileEngine, tile: FriendTile, seen: Seen, sent: Sent, left: () -> Boolean): Painting {
+        declaration(ViewVersion(tile.owner, tile.tile, seen.view.rev), engine) ?: return Painting.Failed
+        var late = false
+        val state = seen.held.shown { state, touches, owner, zone ->
+            val after = engine.replay(state, touches, owner, zone) { left().also { late = !it } }
+            (after as? TileResult.Ok)?.value?.takeUnless { late }
+        }
+        if (late) return Painting.OutOfTime
+        if (state == null) return Painting.Failed
+        val hash = state.stateHash()
+        if (sent.drewFrom(hash)) return Painting.OwnerShowsIt
+        val people = rooms.people(tile.room, tile.owner)
+        val scenes = sent.scenes.keys.associateWith { size ->
+            (engine.render(input(size, seen, state, people)) as? TileResult.Ok)?.value ?: return Painting.Failed
+        }
+        return Painting.Done(Picture(scenes, hash))
+    }
+
+    private fun input(size: TileSize, seen: Seen, state: TileState, people: Map<String, String>) = TileInput(
+        cols = size.cols,
+        rows = size.rows,
+        now = now().toEpochMilliseconds(),
+        data = seen.snapshot.data_?.toJson(),
+        knobs = seen.view.knobs.toJson(),
+        zoneMinutes = seen.snapshot.zone_minutes,
+        living = seen.view.living,
+        tone = seen.view.tone,
+        remembered = state,
+        people = people,
+    )
+
+    private fun engine(tile: FriendTile, local: Local, view: TileView): TileEngine {
+        local.engine?.takeIf { local.rev == view.rev }?.let { return it }
+        local.close()
+        return engineOf(tile.tile, view.code).also {
+            local.engine = it
+            local.rev = view.rev
+        }
+    }
+
+    private suspend fun declaration(program: ViewVersion, engine: TileEngine): TileDeclaration? {
+        val known = declared.value
+        return if (program in known) known[program] else describe(program, engine)
+    }
+
+    private suspend fun describe(program: ViewVersion, engine: TileEngine): TileDeclaration? {
+        val told = engine.describe(now().toEpochMilliseconds())
+        val declaration = (told as? TileResult.Ok)?.value
+        // A run out of time says nothing about the view, only that this device was slow.
+        if (told != TileResult.Failed(TileProblem.Timeout)) declared.update { it + (program to declaration) }
+        return declaration
+    }
+
+    private fun publish(tile: FriendTile, picture: Map<TileSize, Scene>?) = shown.update { if (picture == null) it - tile else it + (tile to picture) }
+
+    private fun forget(tile: FriendTile) {
+        locals.remove(tile)?.close()
+        undone.update { it - tile }
+        publish(tile, null)
+    }
+
+    private suspend fun send(tile: FriendTile, touches: TileTouches) {
+        catchNonCancel({ e -> env.log.warn("friend_touch_failed", "tile" to tile.tile, "room_id" to tile.room.bytes.hex(), cause = e) }) {
+            rooms.write(tile.room, Content(tile_touches = touches))
+        }
+    }
+
+    private fun sentBy(elements: RoomElements, me: AccountId): Map<FriendTile, Sent> = buildMap {
+        for ((room, members) in elements) {
+            for ((owner, devices) in members) {
+                if (owner == me) continue
+                val tiles = devices.values.flatMap { it.values }.filter { it.id.startsWith(TILE_PREFIX) && it.scene != null }.groupBy { it.id }
+                for ((id, copies) in tiles) put(FriendTile(room, owner, id.removePrefix(TILE_PREFIX)), sentOf(copies.maxBy { it.renderedAt() }))
+            }
+        }
+    }
+
+    private fun sentOf(element: Element): Sent {
+        val drawings = element.scene?.drawings.orEmpty().filter { it.scene != null }.associateBy { TileSize(it.cols, it.rows) }
+        return Sent(drawings.mapValues { checkNotNull(it.value.scene) }, drawings.mapValues { it.value.state })
+    }
+
+    private fun Element.renderedAt(): Long = observed_at?.toEpochMilli() ?: 0L
+}

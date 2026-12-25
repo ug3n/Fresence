@@ -1,0 +1,23 @@
+# Tests the landing queue moved out of the full and scoped sets (-PnightlyTests=skip), run in `tools/test/verify --nightly`. One "Class.method" or "Class" per line.
+# failed with no input moved at 065de0b0b341 and passed again: master set red at 065de0b0b, the rerun at 065de0b0b passed with no input moved
+OfflineChaosTest
+# failed with no input moved at 52144fd81d2b and passed again: master set red at 52144fd81, the rerun at 52144fd81 passed with no input moved
+RoomsScenarioTest
+# failed with no input moved at bb71209a9 and passed again: presubmit of a branch with no Kotlin change went red at 7842d48fe on aWakeSyncReturnsWithoutAQuietWindow, see #618
+PushScenarioTest
+# #679: failed with no input moved at 801c63ca2, race in aStickerStuckOnAFriendComesBackStampedAndShowsOnTheirStack
+CoreStickerBoardContractTest
+# 200 real commits against the in-process server, about 200 s, too slow for every change
+RoomsRecoveryScenarioTest.aReplayOf200CommitsOnConnectEndsAtTheLastStateWithNothingSkipped
+# the nightly set runs it with 50 seeds (-PchaosSeeds), about 14 s each; a direct run takes 5
+RoomsModelChaosTest
+# load-dependent red, #735: cleo never sees "Ann two", log ends at content_write_echoed
+CardDeliveryScenarioTest.aRemovedMemberCannotOpenContentWrittenAfterTheRemoval
+# failed with no input moved at 965b1f7f09f0 and passed again: master set red at 965b1f7f0, the rerun at 965b1f7f0 passed with no input moved
+IdentityUpkeepScenarioTest
+# failed with no input moved at 4f2f3e25d6e3 and passed again: master set red at 4f2f3e25d, the rerun at 4f2f3e25d passed with no input moved
+RoomsEdgeScenarioTest
+# failed with no input moved at 2d727f1c595b and passed again: master set red at 2d727f1c5, the rerun at 2d727f1c5 passed with no input moved
+PairingIntoFiftyRoomsScenarioTest
+# failed with no input moved at 05d62e3e582a and passed again: master set red at 05d62e3e5, the rerun at 05d62e3e5 passed with no input moved
+TileEngineTest

@@ -1,0 +1,400 @@
+{
+  "type": "battery",
+  "layouts": [
+    {
+      "sizes": [
+        "1x1"
+      ],
+      "slots": [
+        {
+          "id": "first_device",
+          "role": "icon"
+        },
+        {
+          "id": "first_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            24
+          ]
+        },
+        {
+          "id": "first_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "first_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        },
+        {
+          "id": "second_device",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "second_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            24
+          ],
+          "drop": 1
+        },
+        {
+          "id": "second_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "second_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        }
+      ]
+    },
+    {
+      "sizes": [
+        "2x1"
+      ],
+      "slots": [
+        {
+          "id": "first_device",
+          "role": "icon"
+        },
+        {
+          "id": "first_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            24
+          ]
+        },
+        {
+          "id": "first_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "first_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        },
+        {
+          "id": "second_device",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "second_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            24
+          ],
+          "drop": 1
+        },
+        {
+          "id": "second_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "second_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        }
+      ]
+    },
+    {
+      "sizes": [
+        "2x2"
+      ],
+      "slots": [
+        {
+          "id": "first_device",
+          "role": "icon"
+        },
+        {
+          "id": "first_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            16
+          ]
+        },
+        {
+          "id": "first_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "first_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        },
+        {
+          "id": "second_device",
+          "role": "icon"
+        },
+        {
+          "id": "second_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            16
+          ]
+        },
+        {
+          "id": "second_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "second_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        },
+        {
+          "id": "third_device",
+          "role": "icon"
+        },
+        {
+          "id": "third_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            16
+          ]
+        },
+        {
+          "id": "third_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "third_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        },
+        {
+          "id": "fourth_device",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "fourth_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            16
+          ],
+          "drop": 1
+        },
+        {
+          "id": "fourth_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "fourth_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        }
+      ]
+    },
+    {
+      "sizes": [
+        "4x1"
+      ],
+      "slots": [
+        {
+          "id": "first_device",
+          "role": "icon"
+        },
+        {
+          "id": "first_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            16
+          ]
+        },
+        {
+          "id": "first_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "first_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        },
+        {
+          "id": "second_device",
+          "role": "icon"
+        },
+        {
+          "id": "second_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            16
+          ]
+        },
+        {
+          "id": "second_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "second_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        },
+        {
+          "id": "third_device",
+          "role": "icon"
+        },
+        {
+          "id": "third_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            16
+          ]
+        },
+        {
+          "id": "third_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "third_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        },
+        {
+          "id": "fourth_device",
+          "role": "icon"
+        },
+        {
+          "id": "fourth_value",
+          "role": "value",
+          "style": "value",
+          "fit": [
+            11,
+            16
+          ]
+        },
+        {
+          "id": "fourth_bolt",
+          "role": "icon",
+          "drop": 1
+        },
+        {
+          "id": "fourth_name",
+          "role": "label",
+          "style": "label",
+          "fit": [
+            11,
+            12
+          ],
+          "cut": "ellipsis",
+          "drop": 1
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {"name": "empty", "now": "2026-10-03T09:00:00Z", "labels": {}, "state": {"elements": []}},
+    {"name": "charging", "now": "2026-10-03T09:00:00Z", "labels": {}, "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "81%", "subtext": "charging"}, "fill": 0.81}}}]}},
+    {"name": "low", "now": "2026-10-03T09:00:00Z", "labels": {}, "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "12%", "subtext": ""}, "fill": 0.12}}}]}},
+    {"name": "zero", "now": "2026-10-03T09:00:00Z", "labels": {}, "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "0%", "subtext": ""}, "fill": 0.0}}}]}},
+    {"name": "full", "now": "2026-10-03T09:00:00Z", "labels": {}, "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "100%", "subtext": "charging"}, "fill": 1.0}}}]}},
+    {"name": "named", "now": "2026-10-03T09:00:00Z", "labels": {"device": "Pixel"}, "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "72%", "subtext": "charging"}, "fill": 0.72}}}]}},
+    {"name": "long-name", "now": "2026-10-03T09:00:00Z", "labels": {"device": "A very long device name that must remain on the screen"}, "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "100%", "subtext": "charging"}, "fill": 1.0}}}]}},
+    {"name": "offline", "now": "2026-10-03T09:00:00Z", "labels": {"device": "Pixel"}, "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "72%", "subtext": ""}, "fill": 0.72}}}]}},
+    {"name": "2-devices-long-names", "now": "2026-10-03T09:00:00Z", "labels": {"device": "A very long device name that must end in an ellipsis"}, "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "72%", "subtext": "charging"}, "fill": 0.72}}}]}},
+    {"name": "3-devices-long-names", "now": "2026-10-03T09:00:00Z", "labels": {"device": "A very long device name that must end in an ellipsis"}, "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "72%", "subtext": "charging"}, "fill": 0.72}}}]}},
+    {"name": "4-devices-long-names", "now": "2026-10-03T09:00:00Z", "labels": {"device": "A very long device name that must end in an ellipsis"}, "state": {"elements": [{"id": "battery", "value": {"fraction": {"label": {"text": "72%", "subtext": "charging"}, "fill": 0.72}}}]}}
+  ]
+}

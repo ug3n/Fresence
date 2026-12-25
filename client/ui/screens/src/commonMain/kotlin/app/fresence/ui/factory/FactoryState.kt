@@ -1,0 +1,351 @@
+package app.fresence.ui.factory
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.fresence.model.DeviceId
+import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TileAgentStatus
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TilePasted
+import app.fresence.model.scene.TilePreview
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileTone
+import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.declaresTile
+import app.fresence.ui.viewmodel.UiViewModel
+import fresence.content.v1.Scene
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.runningFold
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+private val UNSEEN_AFTER = 15.seconds
+private val HELD_WITHIN = 5.seconds
+private const val IDEA_CHARS = 2000
+private const val WISH_CHARS = 1000
+
+/** A saved instance state has about half a megabyte for the whole app, and the clipboard can hold more than that. */
+private const val KEPT_ANSWER_CHARS = 20_000
+
+/** Why the last paste was not taken. */
+sealed interface Refusal {
+    /** The last refused answer, still to be sent back. */
+    val standing: Answer?
+
+    fun kept(): Refusal
+
+    /** The app's own task came back in place of the answer. */
+    data class Task(override val standing: Answer? = null) : Refusal {
+        override fun kept(): Task = Task(standing?.kept())
+    }
+
+    /** `words` say what was wrong, for the chat. A paste with no tile program has a null `answer`: it may be anything private. */
+    @ConsistentCopyVisibility
+    data class Answer private constructor(val words: String, val answer: String?) : Refusal {
+        override val standing: Answer get() = this
+
+        override fun kept(): Answer = of(words, answer.orEmpty().take(KEPT_ANSWER_CHARS))
+
+        companion object {
+            fun of(words: String, pasted: String): Answer = Answer(words, pasted.takeIf(::declaresTile))
+        }
+    }
+}
+
+/** What is typed or sent out for a tile no agent takes; it outlives the Factory's page and the process. */
+data class FactoryDraft(val tile: String, val text: String, val handed: Boolean, val fresh: Boolean, val refusal: Refusal? = null)
+
+class FactoryState(
+    private val tiles: CustomTiles,
+    tile: String?,
+    size: TileSize,
+    private val clock: Clock,
+    request: String = "",
+    draft: FactoryDraft? = null,
+) : UiViewModel() {
+    val id: String = tile ?: tiles.newCustomTile()
+    private val kept = draft?.takeIf { it.tile == id }
+
+    private var idea by mutableStateOf((kept?.text ?: request).take(IDEA_CHARS))
+    var text: String
+        get() = idea
+        set(value) {
+            idea = value.take(IDEA_CHARS)
+        }
+    private var removed by mutableStateOf(false)
+
+    private val choices = MutableStateFlow(
+        FactoryChoices(size, begun = request.isNotEmpty(), handed = kept?.handed == true, refusal = kept?.refusal),
+    )
+    private val examples = MutableStateFlow(emptyList<Scene>())
+    private val host = tiles.tileAgentHost
+    val serves: Boolean = host != null
+
+    val name: String get() = tiles.view.value.tiles.firstOrNull { it.id == id }?.name.orEmpty()
+
+    val page: StateFlow<FactoryPage> = combine(world(), drawing(), choices, examples) { world, drawing, choices, examples ->
+        factoryPage(id, world, drawing, choices, examples)
+    }.stateIn(
+        work,
+        SharingStarted.Eagerly,
+        factoryPage(id, FactoryWorld(tiles.view.value, host?.state?.value, false), FactoryDrawing(), choices.value, emptyList()),
+    )
+
+    init {
+        work.launch { examples.value = tiles.exampleTiles() }
+        work.launch { arrivals().collect { cancelConnecting() } }
+    }
+
+    private fun arrivals(): Flow<DeviceId?> = tiles.view
+        .map { view -> view.agent?.takeIf { it.here != TileAgentStatus.AWAY }?.device }
+        .distinctUntilChanged()
+        .filter { it != null }
+
+    private fun world(): Flow<FactoryWorld> =
+        combine(tiles.view, host?.state ?: flowOf(null), overdue()) { view, host, overdue -> FactoryWorld(view, host, overdue) }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun overdue(): Flow<Boolean> = tiles.view
+        .map { view -> (view.tiles.firstOrNull { it.id == id }?.wish as? TileWishView.Waiting)?.since }
+        .distinctUntilChanged()
+        .transformLatest { since -> waitedOut(since) }
+
+    private suspend fun FlowCollector<Boolean>.waitedOut(since: Instant?) {
+        emit(false)
+        if (since == null) return
+        delay(since + UNSEEN_AFTER - clock.now())
+        emit(true)
+    }
+
+    /** The look of the version `offset` pages from the shown one. */
+    private fun looks(offset: Int): Flow<TileLook?> = combine(tiles.view, choices) { view, choices ->
+        val tile = view.tiles.firstOrNull { it.id == id }
+        val shown = lookOf(id, tile, choices)
+        val versions = tile?.versions.orEmpty()
+        val beside = versions.getOrNull(versions.indexOfFirst { it.number == shown?.version } + offset)
+        shown?.takeIf { beside != null }?.copy(version = beside?.number)
+    }.distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun shown(): Flow<Pair<Int?, TilePreview>> {
+        val looks = looks(0).filterNotNull()
+        return looks.map { it.version }
+            .distinctUntilChanged()
+            .flatMapLatest { version -> tiles.tilePreview(looks.filter { it.version == version }).map { version to it } }
+            .onStart { emit(null to TilePreview()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun beside(offset: Int): Flow<Map<Int, Scene>> = looks(offset).flatMapLatest { look ->
+        val version = look?.version ?: return@flatMapLatest flowOf(emptyMap())
+        tiles.tilePreview(flowOf(look))
+            .mapNotNull { preview -> preview.scene?.let { mapOf(version to it) } }
+            .onStart { emit(emptyMap()) }
+    }
+
+    private fun tones(): Flow<Map<TileTone, Scene>> = tiles.toneScenes(looks(0).filterNotNull()).onStart { emit(emptyMap()) }
+
+    private fun drawing(): Flow<FactoryDrawing> = combine(shown(), beside(-1), beside(1), tones()) { (version, preview), before, after, tones ->
+        val drawn = version?.let { number -> preview.scene?.let { mapOf(number to it) } }.orEmpty()
+        FactoryDrawing(preview, before + after + drawn, tones)
+    }.runningFold(FactoryDrawing()) { held, next -> next.copy(scenes = held.scenes + next.scenes) }
+
+    private fun choose(change: (FactoryChoices) -> FactoryChoices) = choices.update(change)
+
+    fun connect() {
+        choose { it.copy(connecting = true) }
+        work.launch { host?.connect() }
+    }
+
+    fun cancelConnecting() = choose { it.copy(connecting = false) }
+
+    fun disconnect() {
+        cancelConnecting()
+        work.launch { host?.disconnect() }
+    }
+
+    fun choose(program: AgentProgram) = choose { it.copy(program = program) }
+
+    fun openChat() = choose { it.copy(chat = true, refusal = null) }
+
+    fun closeChat() = choose { it.copy(chat = false, handed = false, refusal = null) }
+
+    /** Passes the task about the typed idea to `send`, then waits for the answer. */
+    suspend fun handOut(send: (String) -> Unit) {
+        if (text.isBlank()) return
+        send(task())
+        choose { it.copy(handed = true, refusal = null) }
+    }
+
+    /** A new chat knows nothing, so a refused answer goes back with the whole task. */
+    suspend fun sendProblem(send: (String) -> Unit) {
+        val refused = choices.value.refusal?.standing ?: return
+        val answer = refused.answer?.let { listOf("## The answer that was refused", it) }.orEmpty()
+        send((listOf(task()) + answer + "## What was wrong with it" + refused.words).joinToString("\n\n"))
+    }
+
+    /** Null when `page` holds nothing a user would lose by leaving. */
+    fun draft(page: FactoryPage): FactoryDraft? {
+        val keeps = when (page) {
+            is FactoryPage.Handoff -> page.handed || text.isNotBlank()
+            is FactoryPage.Connecting, is FactoryPage.FirstRequest -> !serves && text.isNotBlank()
+            is FactoryPage.Intro, is FactoryPage.Chat, is FactoryPage.Stage -> false
+        }
+        if (removed || !keeps) return null
+        val unmade = tiles.view.value.tiles.none { it.id == id && it.versions.isNotEmpty() }
+        val held = choices.value
+        return FactoryDraft(id, text, held.handed, fresh = unmade, held.refusal?.takeIf { held.handed }?.kept())
+    }
+
+    /** The page outlives the removed tile while it leaves, and would offer its unsent text as a new one. */
+    fun markRemoved() {
+        removed = true
+    }
+
+    /** What the system back does on `page` before it leaves the Factory. */
+    fun backWithin(page: FactoryPage): (() -> Unit)? = when (page) {
+        is FactoryPage.Chat -> ::closeChat
+        is FactoryPage.Connecting -> ::cancelConnecting
+        is FactoryPage.Handoff -> (::closeChat).takeIf { page.handed }
+        is FactoryPage.Intro, is FactoryPage.FirstRequest, is FactoryPage.Stage -> null
+    }
+
+    fun turnTo(version: Int) = choose { held ->
+        val newest = tiles.view.value.tiles.firstOrNull { it.id == id }?.versions?.lastOrNull()?.number
+        held.copy(turned = version.takeIf { it != newest })
+    }
+
+    /** A second tap on the open tool closes it. */
+    fun open(tool: FactoryTool) = choose { it.copy(tool = tool.takeIf { _ -> it.tool != tool }) }
+
+    fun resize(size: TileSize) = choose { it.copy(size = size) }
+
+    fun show(state: String?) = choose { it.copy(state = state) }
+
+    fun turn(knob: String, value: KnobValue) = choose { it.copy(knobs = it.knobs + (knob to value)) }
+
+    fun paint(tone: TileTone) = choose { it.copy(tone = tone) }
+
+    fun move(living: Boolean) = choose { it.copy(living = living) }
+
+    /** Fails when the account refuses the request, with the words back in the field. */
+    fun ask(): Deferred<Unit>? {
+        val wish = text.trim()
+        val first = page.value is FactoryPage.FirstRequest
+        if (wish.isEmpty() || first && choices.value.sent != null) return null
+        if (!first) text = ""
+        val sending = send(wish)
+        val emptying = if (first) work.launch { emptyOnceSent() } else null
+        sending.invokeOnCompletion { refusal ->
+            if (refusal == null) return@invokeOnCompletion
+            emptying?.cancel()
+            if (text.isBlank()) text = wish
+        }
+        return sending
+    }
+
+    /** The field keeps the text until the page takes it over, so no frame shows an empty field. */
+    private suspend fun emptyOnceSent() {
+        page.first { (it as? FactoryPage.FirstRequest)?.wish != null || it !is FactoryPage.FirstRequest }
+        text = ""
+    }
+
+    /** Asks once more for what the agent could not make. */
+    fun retry(): Deferred<Unit>? = tiles.view.value.tiles.firstOrNull { it.id == id }?.wish?.let { send(it.text) }
+
+    private fun send(wish: String): Deferred<Unit> {
+        val request = wish.take(WISH_CHARS)
+        choose { it.copy(sent = request) }
+        return work.async {
+            try {
+                tiles.askForTile(id, request)
+                withTimeoutOrNull(HELD_WITHIN) { tiles.view.first { view -> view.tiles.any { it.id == id && it.wish != null } } }
+            } finally {
+                choose { it.copy(sent = null) }
+            }
+        }
+    }
+
+    /** A request taken back returns to the field. */
+    fun stop() {
+        val asked = tiles.view.value.tiles.firstOrNull { it.id == id }?.wish?.text ?: choices.value.sent
+        if (asked != null && text.isBlank()) text = asked
+        choose { it.copy(sent = null) }
+        work.launch { tiles.stopAsking(id) }
+    }
+
+    suspend fun task(): String = tiles.tileTask(id, text.trim())
+
+    fun paste(answer: String) {
+        if (choices.value.checking) return
+        choose { it.copy(checking = true) }
+        work.launch {
+            try {
+                if (choices.value.handed) recordRequest()
+                when (val result = tiles.pasteTile(id, answer)) {
+                    is TilePasted.Added -> {
+                        text = ""
+                        choose { it.copy(chat = false, handed = false, refusal = null, turned = null) }
+                    }
+
+                    is TilePasted.Problem -> choose {
+                        val refusal = when {
+                            !result.quotesTask -> Refusal.Answer.of(result.text, answer)
+                            it.handed -> Refusal.Task(it.refusal?.standing)
+                            else -> Refusal.Answer.of(result.text, "")
+                        }
+                        it.copy(refusal = refusal)
+                    }
+                }
+            } finally {
+                choose { it.copy(checking = false) }
+            }
+        }
+    }
+
+    /** The engine names a pasted version after the last task it built, and a new process has built none. */
+    private suspend fun recordRequest() {
+        task()
+    }
+
+    /** Asks about an unapproved shell line first; the second call, from the sheet, passes it on. */
+    fun place(onPlace: (MadeTile, String?) -> Unit) {
+        val stage = page.value as? FactoryPage.Stage ?: return
+        val look = lookOf(id, tiles.view.value.tiles.firstOrNull { it.id == id }, choices.value) ?: return
+        val line = stage.preview.approval
+        if (line != null && choices.value.approving != line) {
+            choose { it.copy(approving = line) }
+            return
+        }
+        choose { it.copy(approving = null) }
+        onPlace(MadeTile("", look, stage.preview.scene?.let { mapOf(look.size to it) }.orEmpty()), line)
+    }
+
+    fun dismissApproval() = choose { it.copy(approving = null) }
+}

@@ -1,0 +1,12 @@
+{
+  "uniqueId": "com.google.fonts:google-sans",
+  "name": "Google Sans",
+  "description": "Font",
+  "website": "https://github.com/googlefonts/googlesans",
+  "developers": [{ "name": "The Google Sans Project Authors" }],
+  "licenses": ["OFL-1.1-google-sans"],
+  "files": [
+    "client/ui/design/src/commonMain/composeResources/font/google_sans*.ttf",
+    "client/ui/design/src/commonMain/composeResources/files/google_sans*_ofl.txt"
+  ]
+}

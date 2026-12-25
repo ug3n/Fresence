@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Dumps the config and state files a release writes into client/engine/core/src/test/resources/releases/<tag>:
+# a temporary worktree at the tag gets this checkout's ReleaseFixtureDump.kt and tools/build/gradle and runs the
+# dump against that release's own core and server. With --since <tag> it takes every release tag from there
+# and skips one whose client/engine/model and core sources match the previous tag's, so the dump would be the same.
+# Usage: tools/release/fixtures <tag>... | tools/release/fixtures --since v0.6.0
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+DUMPER=client/engine/core/src/test/kotlin/app/fresence/core/ReleaseFixtureDump.kt
+FORMAT_PATHS=(client/engine/model/src client/engine/core/src/main)
+OUT="$ROOT/client/engine/core/src/test/resources/releases"
+cd "$ROOT"
+
+releases_since() {
+  local prev="" tag
+  git tag --list 'v*' --sort=v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' |
+    awk -v since="$1" '$0 == since { on = 1 } on' |
+    while read -r tag; do
+      if [[ -z "$prev" ]] || ! git diff --quiet "$prev" "$tag" -- "${FORMAT_PATHS[@]}"; then
+        echo "$tag"
+        prev="$tag"
+      fi
+    done
+}
+
+if [[ "${1:-}" == "--since" ]]; then
+  mapfile -t tags < <(releases_since "$2")
+else
+  tags=("$@")
+fi
+((${#tags[@]})) || { echo "usage: tools/release/fixtures <tag>... | tools/release/fixtures --since <tag>" >&2; exit 2; }
+
+for tag in "${tags[@]}"; do
+  wt="$ROOT/unsynced/fixtures/$tag"
+  [[ -d "$wt" ]] && git worktree remove --force "$wt"
+  git worktree add --detach --quiet "$wt" "$tag"
+  install -D "$DUMPER" "$wt/$DUMPER"
+  install -D tools/build/gradle "$wt/tools/build/gradle"
+  echo "tools/release/fixtures: dumping $tag" >&2
+  if ! (cd "$wt" && FRESENCE_FIXTURE_DIR="$OUT/$tag" tools/build/gradle :core:test --tests '*ReleaseFixtureDump*' --rerun -q) ||
+    [[ ! -f "$OUT/$tag/state.json" ]]; then
+    echo "tools/release/fixtures: $tag failed, worktree kept at $wt" >&2
+    exit 1
+  fi
+  git worktree remove --force "$wt"
+done

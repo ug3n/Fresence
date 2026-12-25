@@ -1,0 +1,59 @@
+{
+  "type": "flight",
+  "layouts": [
+    {"sizes": ["2x1"], "if": "named", "slots": [
+      {"id": "headline", "role": "label", "style": "label", "fit": [11, 16]},
+      {"id": "bar", "role": "icon"},
+      {"id": "route", "role": "value", "style": "label", "fit": [11, 14], "maxLines": 2, "cut": "ellipsis"}
+    ]},
+    {"sizes": ["2x2"], "if": "named", "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "drop": 3},
+      {"id": "hero", "role": "value", "style": "value", "fit": [11, 52]},
+      {"id": "perforation", "role": "icon"},
+      {"id": "bar", "role": "icon"},
+      {"id": "route", "role": "value", "style": "sentence", "fit": [11, 24], "maxLines": 2, "cut": "ellipsis"},
+      {"id": "number", "role": "subtext", "style": "label", "fit": [11, 14], "drop": 2},
+      {"id": "time", "role": "subtext", "style": "label", "fit": [11, 14], "drop": 1, "fallbacks": ["short"]}
+    ]},
+    {"sizes": ["4x1"], "if": "named", "slots": [
+      {"id": "headline", "role": "label", "style": "label", "fit": [11, 16]},
+      {"id": "time", "role": "subtext", "style": "label", "fit": [11, 14], "drop": 1},
+      {"id": "bar", "role": "icon"},
+      {"id": "route", "role": "value", "style": "sentence", "fit": [11, 22], "cut": "ellipsis"},
+      {"id": "number", "role": "subtext", "style": "label", "fit": [11, 14], "cut": "ellipsis"}
+    ]},
+    {"sizes": ["2x1"], "slots": [
+      {"id": "headline", "role": "label", "style": "label", "fit": [11, 16]},
+      {"id": "bar", "role": "icon"},
+      {"id": "origin", "role": "value", "style": "value", "fit": [11, 26]},
+      {"id": "destination", "role": "value", "style": "value", "fit": [11, 26]}
+    ]},
+    {"sizes": ["2x2"], "slots": [
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "drop": 3},
+      {"id": "hero", "role": "value", "style": "value", "fit": [11, 52]},
+      {"id": "perforation", "role": "icon"},
+      {"id": "bar", "role": "icon"},
+      {"id": "origin", "role": "value", "style": "value", "fit": [11, 64]},
+      {"id": "destination", "role": "value", "style": "value", "fit": [11, 64]},
+      {"id": "number", "role": "subtext", "style": "label", "fit": [11, 14], "drop": 2},
+      {"id": "time", "role": "subtext", "style": "label", "fit": [11, 14], "drop": 1, "fallbacks": ["short"]}
+    ]},
+    {"sizes": ["4x1"], "slots": [
+      {"id": "headline", "role": "label", "style": "label", "fit": [11, 16]},
+      {"id": "bar", "role": "icon"},
+      {"id": "origin", "role": "value", "style": "value", "fit": [11, 52]},
+      {"id": "destination", "role": "value", "style": "value", "fit": [11, 52]},
+      {"id": "number", "role": "subtext", "style": "label", "fit": [11, 14], "cut": "ellipsis"},
+      {"id": "time", "role": "subtext", "style": "label", "fit": [11, 14], "drop": 1}
+    ]}
+  ],
+  "edges": [
+    {"name": "scheduled, no position yet", "now": "2026-09-30T09:00:00Z", "state": {"elements": []}, "flight": {"phase": "scheduled"}},
+    {"name": "in the air with 13 hours left", "now": "2026-09-30T09:00:00Z", "state": {"elements": []}, "flight": {"phase": "in_air", "eta_s": 46800, "last_seen": "2026-09-30T08:57:00Z", "progress": 0.1}},
+    {"name": "in the air with an hour left", "now": "2026-09-30T09:00:00Z", "state": {"elements": []}, "flight": {"phase": "in_air", "eta_s": 3900, "last_seen": "2026-09-30T09:00:00Z", "progress": 0.55}},
+    {"name": "in the air without an estimate", "now": "2026-09-30T09:00:00Z", "state": {"elements": []}, "flight": {"phase": "in_air", "last_seen": "2026-09-30T08:57:00Z", "progress": 0.6}},
+    {"name": "landing", "now": "2026-09-30T09:00:00Z", "state": {"elements": []}, "flight": {"phase": "landing", "eta_s": 300, "last_seen": "2026-09-30T08:59:00Z", "progress": 0.95}},
+    {"name": "landed 11 hours ago", "now": "2026-09-30T09:00:00Z", "state": {"elements": []}, "flight": {"phase": "landed", "last_seen": "2026-09-29T22:00:00Z", "progress": 1}},
+    {"name": "signal lost 23 hours ago far from the destination", "now": "2026-09-30T09:00:00Z", "state": {"elements": []}, "flight": {"phase": "lost_signal", "eta_s": 7200, "last_seen": "2026-09-29T10:00:00Z", "progress": 0.5}}
+  ]
+}

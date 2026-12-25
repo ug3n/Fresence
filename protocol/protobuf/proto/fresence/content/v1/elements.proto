@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package fresence.content.v1;
+
+import "google/protobuf/duration.proto";
+
+// The shape of elements.textproto.
+message ElementRegistry {
+  repeated ElementSpec elements = 1;
+}
+
+message ElementSpec {
+  string id = 1;
+  string body = 2; // field name in Element.body
+  google.protobuf.Duration valid_for = 3; // initial value, tuned with the client
+}

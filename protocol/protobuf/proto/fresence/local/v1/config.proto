@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package fresence.local.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The device's own config.pb in the app data directory. No wire package imports this one, and the server never
+// reads it. Unknown fields survive a rewrite.
+message Config {
+  repeated string players = 1;
+  optional bool detect_dnd = 2;
+  bool steps_source = 3;
+  uint32 collect_interval_s = 4;
+  reserved 5, 6, 7, 8, 9, 10;
+  reserved "animation_s", "clip_mini", "edit_button", "editor_morph", "remember_cards", "open_cards";
+  repeated Command commands = 11;
+  string generated_name = 12; // the name the first launch gave the account
+  bool samples_gone = 13; // a friend's card arrived once
+  bool launch_shown = 14;
+  bool linking = 15; // this device shows a code to join an account; no account of its own is made
+  bool wake_friends_off = 17;
+  reserved 16, 18;
+  reserved "experiments", "declined_post_tiles";
+  repeated string muted_rooms = 19; // room id hex; no sticker or post notification from them on this device
+  bool first_room_made = 20; // the first launch made, or found, a room; a device with no rooms later does not get another
+  repeated string players_off = 21; // known players this device does not share
+  repeated string shown_apps = 22; // packages this device shares as the open app; empty = none
+  bool season_off = 23; // no holiday look: snow, seasonal sticker shapes, seasonal icon
+  string season_icon = 24; // the season and year the icon pass last ran for, "new_year-2026"
+  bool local_api = 25; // programs of this system user may read cards and push values; desktop only
+  map<string, string> tile_shells = 26; // tile id to the shell line the user approved on this device; no other line runs
+  string tile_agent_token = 27; // the secret in the line the user gives their agent; empty = no local MCP server
+  uint32 tile_agent_port = 28; // the loopback port of that server; desktop only
+  RoomCat room_cat = 29;
+  ViewfinderShape viewfinder_shape = 30; // the clip recorder's preview only; the recorded file stays the whole square
+  string first_room = 31; // the untouched room the first launch made, id hex; left once a room with a friend is there, empty after its first use
+  RemovalReason removed = 32; // why this device is out of its account; while set, the account files are erased before the stores open
+}
+
+enum RemovalReason {
+  REMOVAL_REASON_UNSPECIFIED = 0;
+  REMOVAL_REASON_DEVICE_REVOKED = 1;
+  REMOVAL_REASON_ACCOUNT_CLOSED = 2;
+  REMOVAL_REASON_DELETED_HERE = 3;
+}
+
+enum ViewfinderShape {
+  VIEWFINDER_SHAPE_UNSPECIFIED = 0; // the rounded square
+  VIEWFINDER_SHAPE_CIRCLE = 1;
+  VIEWFINDER_SHAPE_COOKIE = 2;
+  VIEWFINDER_SHAPE_CLOVER = 3;
+  VIEWFINDER_SHAPE_WIDE = 4; // a centred 2x1 band
+}
+
+// The cat that comes out from behind the tiles of a room. It lives on this device only.
+message RoomCat {
+  bool off = 1;
+  repeated CatVisit visits = 2; // the last four, oldest first
+}
+
+message CatVisit {
+  google.protobuf.Timestamp at = 1;
+  string scene = 2;
+}
+
+// Set only on this device's settings screen. Its output is the element cmd_<id> of this device.
+message Command {
+  string id = 1;
+  string command = 2;
+  uint32 interval_s = 3;
+  uint32 timeout_s = 4;
+  string label = 5;
+}

@@ -1,0 +1,904 @@
+package app.fresence.client.media
+
+import app.fresence.client.AWAIT_CEILING
+import app.fresence.client.NextHarness
+import app.fresence.client.TestDevice
+import app.fresence.client.TestPace
+import app.fresence.client.awaitModel
+import app.fresence.client.awaitWhere
+import app.fresence.client.delivery.Network
+import app.fresence.client.joinAndWait
+import app.fresence.client.runtime.CoreClock
+import app.fresence.client.runtime.CoreDispatchers
+import app.fresence.client.runtime.PhotoEncoding
+import app.fresence.client.runtime.SystemClock
+import app.fresence.client.scenario
+import app.fresence.model.AppModel
+import app.fresence.model.ClientError
+import app.fresence.model.LocalFile
+import app.fresence.model.MediaItem
+import app.fresence.model.MediaKind
+import app.fresence.model.PendingKind
+import app.fresence.model.PendingState
+import app.fresence.model.PendingTarget
+import app.fresence.model.RoomId
+import app.fresence.model.UploadStatus
+import app.fresence.model.WidgetState
+import app.fresence.model.resolveCard
+import fresence.content.v1.Layout
+import fresence.content.v1.PhotosTile
+import fresence.content.v1.Widget
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.ByteString.Companion.toByteString
+import okio.buffer
+import org.junit.ClassRule
+import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+private const val MIB = 1 shl 20
+private const val ACCOUNT_QUOTA = 16 * MIB
+private val TTL = 1.days
+private val pace = TestPace()
+private const val MAX_OPEN_UPLOADS = 4
+
+private suspend fun NextHarness.person(name: String): TestDevice = device(name).also { it.createAccount(name) }
+
+private class LateDispatcher(private val by: Duration) : CoroutineDispatcher() {
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        CompletableFuture.delayedExecutor(by.inWholeMilliseconds, TimeUnit.MILLISECONDS, Dispatchers.IO.asExecutor()).execute(block)
+    }
+}
+
+private suspend fun TestDevice.me() = checkNotNull(awaitModel { it.me != null }.me)
+
+// SOI, a SOF0 header of the given size, then noise: what photoFormat reads and nothing a decoder would accept.
+private fun jpeg(size: Int, width: Int = 640, height: Int = 480, seed: Int = 1): ByteArray {
+    val head = byteArrayOf(
+        0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xC0.toByte(), 0, 17, 8,
+        (height shr 8).toByte(), height.toByte(), (width shr 8).toByte(), width.toByte(), 3, 1, 0x22, 0, 2, 0x11, 1,
+    )
+    return head + Random(seed).nextBytes(size - head.size)
+}
+
+private fun file(bytes: ByteArray): LocalFile =
+    LocalFile(File.createTempFile("fresence-media", ".jpg").apply { deleteOnExit() }.also { it.writeBytes(bytes) }.path)
+
+private fun AppModel.items(room: RoomId): List<MediaItem> = media.items[room].orEmpty()
+
+private class Behind(private val by: Duration) : CoreClock {
+    override fun now() = SystemClock.now() - by
+
+    override fun monotonic() = SystemClock.monotonic()
+}
+
+private suspend fun TestDevice.read(item: MediaItem): ByteArray = withContext(Dispatchers.IO) { openMedia(item.ref).source.buffer().readByteArray() }
+
+private suspend fun TestDevice.waitItems(room: RoomId, count: Int): List<MediaItem> = awaitModel { it.items(room).size == count }.items(room)
+
+private suspend fun TestDevice.awaitRooms(rooms: List<RoomId>) = awaitModel("the rooms of the account") { m -> rooms.all { r -> m.rooms.any { it.id == r } } }
+
+private suspend fun TestDevice.awaitMediaOpsDrained() {
+    core.stores.outbox.state.awaitWhere(AWAIT_CEILING, "the media ops to drain", { "media_ops ${it.media_ops}" }) { it.media_ops.isEmpty() }
+}
+
+private fun TestDevice.cardPosts(model: AppModel, room: RoomId): Set<String>? {
+    val me = model.me ?: return null
+    val card = model.cards[room]?.get(me.account) ?: return null
+    val view = resolveCard(card.card, me.devices.map { it.id }.toSet(), card.elements, core.serverClock.now())
+    return (view.row.singleOrNull()?.state as? WidgetState.Shown)?.elements?.keys
+}
+
+private class Refusal(val retryAfter: String?)
+
+private class BusyUploads(private val refuse: (method: String, nth: Int) -> Refusal?) : Interceptor {
+    private val seen = ConcurrentHashMap<String, Int>()
+    val refused = AtomicInteger()
+
+    fun wrap(client: OkHttpClient): OkHttpClient = client.newBuilder().addInterceptor(this).build()
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val refusal = request.takeIf { it.url.encodedPath.startsWith(UPLOADS_PATH) }
+            ?.let { refuse(it.method, checkNotNull(seen.merge(it.method, 1, Int::plus))) }
+            ?: return chain.proceed(request)
+        refused.incrementAndGet()
+        val body = if (request.method == "HEAD") "" else "media_upload_rate_limited\n"
+        val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(429).message("busy")
+            .body(body.toResponseBody("text/plain".toMediaType()))
+        refusal.retryAfter?.let { response.header("Retry-After", it) }
+        return response.build()
+    }
+}
+
+private class LostCompletion : Interceptor {
+    private val lost = AtomicInteger()
+
+    fun wrap(client: OkHttpClient): OkHttpClient = client.newBuilder().addInterceptor(this).build()
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        if (request.method != "PATCH" || lost.getAndIncrement() > 0) return chain.proceed(request)
+        val end = checkNotNull(request.header("Upload-Offset")).toLong() + checkNotNull(request.body).contentLength()
+        return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(204).message("No Content")
+            .header("Upload-Offset", end.toString()).body("".toResponseBody(null)).build()
+    }
+}
+
+class MediaScenarioTest {
+    @Test
+    fun aPhotoTheServerReceivedButDidNotStoreIsSentAgainAndNotPublishedWithoutItsBytes() = scenario {
+        val ann = harness.device("Ann", wrapMediaHttp = LostCompletion()::wrap).also { it.createAccount("Ann") }
+        val bob = harness.person("Bob")
+        val room = ann.createRoom("Fault")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val bytes = jpeg(100_000, seed = 11)
+
+        ann.post(file(bytes), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+
+        assertContentEquals(bytes, bob.read(bob.waitItems(room, 1).single()))
+        assertTrue("warn:media_upload_not_stored" in ann.log.events, ann.log.events.toString())
+        ann.awaitModel { it.media.uploads.isEmpty() }
+    }
+
+    @Test
+    fun aPhotoRefusedForABusyServerGoesOutByItselfAfterTheWait() = scenario {
+        val busy = BusyUploads { method, nth ->
+            Refusal("1").takeIf { (method == "POST" && nth <= 2) || (method == "HEAD" && nth == 1) || (method == "PATCH" && nth in 2..3) }
+        }
+        val ann = harness.device("Ann", wrapMediaHttp = busy::wrap).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Busy")
+
+        ann.post(file(jpeg(3 * MIB, seed = 8)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+
+        val end = ann.awaitModel { m ->
+            m.media.uploads.any { it.status is UploadStatus.Failed } || (m.media.uploads.isEmpty() && m.items(room).size == 1)
+        }
+        assertEquals(emptyList(), end.media.uploads)
+        val waits = ann.log.fields("info:outbox_paused").map { it["wait_ms"] as Long }
+        assertEquals(busy.refused.get(), waits.size)
+        assertTrue(waits.all { it >= 1_000 }, waits.toString())
+        assertTrue("info:media_upload_resumed" in ann.log.events, ann.log.events.toString())
+        assertFalse("info:media_upload_restarted" in ann.log.events)
+    }
+
+    @Test
+    fun aMissingOrAbsurdRetryAfterNeitherSpinsNorStallsAndTheWaitingUploadCanBeDeleted() = scenario {
+        val told = listOf(null, "0", "-5", "soon", Long.MAX_VALUE.toString())
+        val busy = BusyUploads { method, nth -> if (method == "POST" && nth <= told.size) Refusal(told[nth - 1]) else null }
+        val ann = harness.device("Ann", wrapMediaHttp = busy::wrap).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Absurd")
+
+        val id = ann.post(file(jpeg(2_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        ann.log.awaitCount(told.size, "info:outbox_paused")
+
+        val waits = ann.log.fields("info:outbox_paused").map { it["wait_ms"] as Long }
+        assertTrue(waits[1] >= 1_000 && waits[2] >= 1_000, waits.toString())
+        assertTrue(waits.last() in 60_000L..72_000L, waits.toString())
+        val waiting = ann.awaitModel { it.media.uploads.isNotEmpty() }
+        assertTrue(waiting.media.uploads.none { it.status is UploadStatus.Failed })
+        ann.cancelUpload(id)
+        ann.awaitModel { it.media.uploads.isEmpty() }
+    }
+
+    @Test
+    fun aRestartDuringTheWaitSendsTheUploadAtOnce() = scenario {
+        val busy = BusyUploads { method, _ -> Refusal("60").takeIf { method == "PATCH" } }
+        val ann = harness.device("Ann", wrapMediaHttp = busy::wrap).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Restart")
+        ann.post(file(jpeg(100_000, seed = 9)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        ann.log.awaitCount(1, "info:outbox_paused")
+        ann.stop()
+
+        val restarted = harness.device("Ann", home = ann.home)
+
+        restarted.awaitModel(30.seconds) { it.media.uploads.isEmpty() && it.items(room).size == 1 }
+    }
+
+    @Test
+    fun aPostGoesToItsRoomsAndAMemberOfOnlyOneOfThemOpensIt() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val a = ann.createRoom("A")
+        val b = ann.createRoom("B")
+        val cleo = harness.person("Cleo")
+        bob.joinAndWait(ann.invite(b, 1, TTL))
+        cleo.joinAndWait(ann.invite(a, 1, TTL))
+        val both = jpeg(40_000, seed = 1)
+        val onlyA = jpeg(30_000, seed = 2)
+
+        ann.post(file(both), MediaKind.KIND_PHOTO, setOf(a, b), 1.hours, notify = false)
+        ann.post(file(onlyA), MediaKind.KIND_PHOTO, setOf(a), 1.hours, notify = false)
+
+        val inA = ann.waitItems(a, 2)
+        val inB = bob.waitItems(b, 1).single()
+        assertEquals(inB.ref.id, ann.waitItems(b, 1).single().ref.id)
+        assertContentEquals(both, bob.read(inB))
+        assertEquals(2, cleo.waitItems(a, 2).size)
+        val hidden = inA.single { it.ref.id != inB.ref.id }
+        assertFailsWith<ClientError.NotFound> { bob.read(hidden) }
+        assertEquals(1, bob.awaitModel { true }.items(b).size)
+        assertEquals(emptyList(), bob.awaitModel { true }.items(a))
+        assertEquals(emptyList(), ann.awaitModel { it.media.uploads.isEmpty() }.media.uploads)
+    }
+
+    @Test
+    fun aFriendsCardShowsThePhotoThroughMemberCardElements() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val account = ann.me().let { it.account }
+        val device = ann.me().device
+        ann.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout(row = listOf(Widget(photos = PhotosTile()))))) }
+
+        ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+
+        val model = bob.awaitModel { m ->
+            val card = m.cards[room]?.get(account)
+            card != null && card.card.layout?.row?.singleOrNull()?.photos != null &&
+                card.elements[device]?.keys?.any { it.value.startsWith("photo:") } == true
+        }
+        val card = checkNotNull(model.cards[room]?.get(account))
+        val view = resolveCard(card.card, setOf(device), card.elements, bob.core.serverClock.now())
+        val shown = assertIs<WidgetState.Shown>(view.row.single().state)
+        val item = bob.waitItems(room, 1).single()
+        assertEquals(setOf("photo:${item.ref.id.bytes.hex()}"), shown.elements.keys)
+        assertEquals(640, shown.elements.values.single().element.photo?.width)
+    }
+
+    @Test
+    fun aPostedPhotoReachesTheRoomAsTheEncoderReturnedIt() = scenario {
+        val calls = mutableListOf<Triple<Int, Int, Int>>()
+        val original = jpeg(20_000, width = 4000, height = 3000, seed = 1)
+        val encoded = javaClass.getResource("/photos/halves.avif")!!.readBytes()
+        val ann = harness.device("Ann", photos = { image, maxSide, quality, _, format ->
+            assertEquals(PhotoEncoding.AVIF, format)
+            calls += Triple(image.size, maxSide, quality)
+            encoded
+        }).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Home")
+        val bob = harness.person("Bob")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+
+        ann.post(file(original), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+
+        val item = bob.waitItems(room, 1).single()
+        assertContentEquals(encoded, bob.read(item))
+        assertEquals(listOf(Triple(original.size, 2048, 88)), calls)
+    }
+
+    @Test
+    fun aPhotoThePlatformCannotDecodeIsRefused() = scenario {
+        val ann = harness.device("Ann", photos = { _, _, _, _, _ -> null }).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Home")
+
+        val error = assertFailsWith<ClientError.Failed> { ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false) }
+
+        assertEquals("photo_unreadable", error.reason)
+        assertEquals(emptyList(), ann.awaitModel { true }.media.uploads)
+    }
+
+    @Test
+    fun aSourceOverTheUploadLimitIsAcceptedWhenTheEncoderShrinksIt() = scenario {
+        val encoded = jpeg(5_000, seed = 7)
+        val ann = harness.device("Ann", photos = { _, _, _, _, _ -> encoded }).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Home")
+        val bob = harness.person("Bob")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+
+        ann.post(file(jpeg(20 * MIB)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+
+        assertContentEquals(encoded, bob.read(bob.waitItems(room, 1).single()))
+    }
+
+    @Test
+    fun aClipWhoseFirstFrameCannotBeReadIsRefused() = scenario {
+        val ann = harness.device("Ann", thumbnails = { null }).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Home")
+
+        val error = assertFailsWith<ClientError.Failed> {
+            ann.post(file(Random(5).nextBytes(30_000)), MediaKind.KIND_CLIP, setOf(room), 1.hours, notify = false)
+        }
+
+        assertEquals("clip_unreadable", error.reason)
+        assertEquals(emptyList(), ann.awaitModel { true }.media.uploads)
+    }
+
+    @Test
+    fun aClipCarriesTheThumbhashThePlatformMade() = scenario {
+        val hash = Random(3).nextBytes(25).toByteString()
+        val ann = harness.device("Ann", thumbnails = { hash }).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Home")
+        val bob = harness.person("Bob")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val account = ann.me().account
+        val device = ann.me().device
+        ann.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout(row = listOf(Widget(photos = PhotosTile()))))) }
+
+        ann.post(file(Random(5).nextBytes(30_000)), MediaKind.KIND_CLIP, setOf(room), 1.hours, notify = false)
+
+        val model = bob.awaitModel { m -> m.cards[room]?.get(account)?.elements?.get(device)?.values?.any { it.clip != null } == true }
+        val clip = checkNotNull(model.cards[room]?.get(account)?.elements?.get(device)?.values?.firstNotNullOfOrNull { it.clip })
+        assertEquals(hash, clip.thumbhash)
+    }
+
+    @Test
+    fun aBrokenUploadResumesFromTheOffsetTheServerHolds() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Clips")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val bytes = jpeg(10 * MIB, seed = 3)
+
+        harness.cutAfterSending(4L * MIB)
+        ann.post(file(bytes), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+
+        val item = bob.waitItems(room, 1).single()
+        assertContentEquals(bytes, bob.read(item))
+        assertTrue("info:media_upload_offline" in ann.log.events, ann.log.events.toString())
+        assertTrue("info:media_upload_resumed" in ann.log.events, ann.log.events.toString())
+        assertFalse("info:media_upload_restarted" in ann.log.events)
+        assertEquals(emptyList(), ann.log.events.filter { it.startsWith("error:") })
+    }
+
+    @Test
+    fun theQueueSurvivesARestartAndFinishesTheUpload() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Clips")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val bytes = jpeg(8 * MIB, seed = 4)
+
+        harness.cutAfterSending(3L * MIB)
+        ann.post(file(bytes), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val stuck = ann.awaitModel { m -> m.media.uploads.any { (it.status as? UploadStatus.Failed)?.error == ClientError.Offline } }
+        assertEquals(1, stuck.media.uploads.size)
+        ann.stop()
+
+        val restarted = harness.device("Ann", home = ann.home)
+
+        val item = bob.waitItems(room, 1).single()
+        assertContentEquals(bytes, bob.read(item))
+        assertTrue("info:media_upload_resumed" in restarted.log.events, restarted.log.events.toString())
+    }
+
+    @Test
+    fun uploadsTheServerCreatedButTheClientNeverLearnedAreDiscardedByTheirToken() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Clips")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val bytes = jpeg(100_000, seed = 6)
+
+        harness.dropCreatedReplies(MAX_OPEN_UPLOADS)
+        ann.post(file(bytes), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        ann.awaitModel { m -> m.media.uploads.any { (it.status as? UploadStatus.Failed)?.error == ClientError.Offline } }
+        ann.stop()
+
+        val restarted = harness.device("Ann", home = ann.home)
+
+        val item = bob.waitItems(room, 1).single()
+        assertContentEquals(bytes, bob.read(item))
+        assertTrue("info:media_upload_token_discarded" in restarted.log.events, restarted.log.events.toString())
+        assertEquals(emptyList(), restarted.log.events.filter { it.startsWith("error:") })
+    }
+
+    @Test
+    fun anUploadOverTheQuotaIsALimitAndTheOthersStay() = scenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Big")
+        val big = file(jpeg(5 * MIB, seed = 5))
+
+        repeat(4) { ann.post(big, MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false) }
+
+        val model = ann.awaitModel { m -> m.media.uploads.singleOrNull()?.status is UploadStatus.Failed && m.items(room).size == 3 }
+        val failed = assertIs<UploadStatus.Failed>(model.media.uploads.single().status)
+        val limit = assertIs<ClientError.Limit>(failed.error)
+        assertEquals("media_quota", limit.reason)
+    }
+
+    @Test
+    fun anUploadOverTheQuotaNamesItsReasonAfterARestartAndGoesOutByItselfOnceSpaceIsFreed() = scenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Full")
+        val big = file(jpeg(5 * MIB, seed = 7))
+        repeat(4) { ann.post(big, MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false) }
+        ann.awaitModel { m -> m.media.uploads.singleOrNull()?.status is UploadStatus.Failed && m.items(room).size == 3 }
+        ann.stop()
+
+        val back = harness.device("Ann again", home = ann.home)
+        val held = back.awaitModel { m -> m.media.uploads.singleOrNull()?.status is UploadStatus.Failed && m.items(room).size == 3 }
+        val row = assertIs<PendingState.Held>(held.pending.single { it.kind == PendingKind.Photo }.state)
+        assertEquals("media_quota", row.error.reason)
+
+        pace.held {
+            back.deleteMedia(held.items(room).first().ref.id)
+            back.awaitModel(30.seconds) { m -> m.media.uploads.isEmpty() && m.items(room).size == 3 }
+        }
+    }
+
+    @Test
+    fun aPostWithAnUnknownRoomOrAnOverlongLifetimeIsRefusedBeforeAnythingIsSent() = scenario {
+        val ann = harness.person("Ann")
+        val rooms = (1..5).map { ann.createRoom("Room $it") }
+        val sets = (1 until 32).map { mask -> rooms.filterIndexed { i, _ -> mask shr i and 1 == 1 }.toSet() }
+        val tiny = file(jpeg(2_000))
+
+        val accepted = sets.map { ann.post(tiny, MediaKind.KIND_PHOTO, it, 1.hours, notify = false) }.toSet()
+
+        assertEquals(sets.size, accepted.size)
+        assertFailsWith<ClientError.NotFound> { ann.post(tiny, MediaKind.KIND_PHOTO, setOf(RoomId(ByteArray(32).toByteString())), 1.hours, notify = false) }
+        assertFailsWith<ClientError.Failed> { ann.post(tiny, MediaKind.KIND_PHOTO, sets[0], 8.days, notify = false) }
+        ann.awaitModel { it.media.uploads.isEmpty() }
+    }
+
+    @Test
+    fun anOwnersNotifyReachesTheViewerAndAViewerCannotDeleteThePost() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        ann.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val posted = bob.waitItems(room, 1).single()
+        assertNull(posted.notifyAt)
+
+        ann.notifyMedia(posted.ref.id)
+
+        val pinged = bob.awaitModel { m -> m.items(room).singleOrNull()?.notifyAt != null }.items(room).single()
+        assertNotNull(pinged.notifyAt)
+        assertFailsWith<ClientError.NotAllowed> { bob.deleteMedia(posted.ref.id) }
+    }
+
+    @Test
+    fun aDeletedPostCannotBeOpenedAndLeavesTheRoom() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        ann.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val item = bob.waitItems(room, 1).single()
+        assertEquals(10_000, bob.read(item).size)
+        bob.mediaOnScreen(setOf(item.ref.id))
+
+        ann.deleteMedia(item.ref.id)
+
+        assertFailsWith<ClientError.NotFound> { ann.read(item) }
+        bob.waitItems(room, 0)
+        assertFailsWith<ClientError.NotFound> { bob.read(item) }
+    }
+
+    @Test
+    fun theNotifyAndDeleteOfAPostFromAnotherOwnDeviceReachTheViewer() = scenario {
+        val phone = harness.person("Ann")
+        val room = phone.createRoom("Home")
+        val bob = harness.person("Bob")
+        bob.joinAndWait(phone.invite(room, 1, TTL))
+        val desktop = harness.device("desktop")
+        desktop.joinAccountOf(phone)
+        desktop.awaitModel("the room on the new device") { m -> m.rooms.any { it.id == room && !it.joining } }
+        desktop.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(room), 30.minutes, notify = false)
+        val first = bob.waitItems(room, 1).single()
+        phone.waitItems(room, 1)
+        assertNull(first.notifyAt)
+
+        phone.notifyMedia(first.ref.id)
+        bob.awaitModel { m -> m.items(room).singleOrNull()?.notifyAt != null }
+
+        phone.deleteMedia(first.ref.id)
+        bob.waitItems(room, 0)
+    }
+
+    @Test
+    fun theOwnerMovesAPostBetweenRoomsAndAnEmptySetDeletesIt() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val a = ann.createRoom("A")
+        val b = ann.createRoom("B")
+        val cleo = harness.person("Cleo")
+        bob.joinAndWait(ann.invite(a, 1, TTL))
+        cleo.joinAndWait(ann.invite(b, 1, TTL))
+        ann.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(a), 1.hours, notify = false)
+        val item = bob.waitItems(a, 1).single()
+        assertFailsWith<ClientError.NotFound> { bob.setMediaRooms(item.ref.id, setOf(a)) }
+
+        ann.setMediaRooms(item.ref.id, setOf(b))
+
+        assertEquals(item.ref.id, cleo.waitItems(b, 1).single().ref.id)
+        bob.waitItems(a, 0)
+
+        ann.setMediaRooms(item.ref.id, emptySet())
+
+        cleo.waitItems(b, 0)
+        assertFailsWith<ClientError.NotFound> { cleo.read(item) }
+    }
+
+    @Test
+    fun aRoomTakenOffAPostFromAnotherOwnDeviceLosesItAndAnAddedOneGetsIt() = scenario {
+        val phone = harness.person("Ann")
+        val a = phone.createRoom("A")
+        val b = phone.createRoom("B")
+        val bob = harness.person("Bob")
+        val cleo = harness.person("Cleo")
+        bob.joinAndWait(phone.invite(a, 1, TTL))
+        cleo.joinAndWait(phone.invite(b, 1, TTL))
+        val desktop = harness.device("desktop")
+        desktop.joinAccountOf(phone)
+        desktop.awaitModel("the room on the new device") { m -> m.rooms.any { it.id == a && !it.joining } }
+        desktop.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(a), 1.hours, notify = false)
+        val item = bob.waitItems(a, 1).single()
+        phone.waitItems(a, 1)
+
+        phone.setMediaRooms(item.ref.id, setOf(b))
+
+        assertEquals(item.ref.id, cleo.waitItems(b, 1).single().ref.id)
+        bob.waitItems(a, 0)
+
+        phone.setMediaRooms(item.ref.id, setOf(a, b))
+
+        assertEquals(item.ref.id, bob.waitItems(a, 1).single().ref.id)
+        assertEquals(item.ref.id, cleo.waitItems(b, 1).single().ref.id)
+    }
+
+    @Test
+    fun aPostSurvivesAKillOneSecondAfterItReturns() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val bytes = jpeg(20_000)
+        ann.stop()
+        val phone = harness.device("Ann", home = ann.home)
+        phone.awaitModel { it.me != null }
+        phone.awaitRooms(listOf(room))
+        harness.setOffline(true)
+        try {
+            val upload = phone.post(file(bytes), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+            phone.kill()
+            val reopened = harness.device("Ann", home = phone.home)
+            reopened.awaitModel { m -> m.media.uploads.any { it.id == upload } }
+            harness.setOffline(false)
+            assertContentEquals(bytes, bob.read(bob.waitItems(room, 1).single()))
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aCancelledUploadStaysCancelledAfterAKill() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        harness.setOffline(true)
+        try {
+            val upload = ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+            ann.stop()
+            val phone = harness.device("Ann", home = ann.home)
+            phone.awaitModel { m -> m.media.uploads.any { it.id == upload } }
+            phone.cancelUpload(upload)
+            phone.kill()
+            val reopened = harness.device("Ann", home = phone.home)
+            reopened.awaitRooms(listOf(room))
+            assertTrue(reopened.awaitModel { it.me != null }.media.uploads.isEmpty())
+            harness.setOffline(false)
+            val later = jpeg(30_000)
+            reopened.post(file(later), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+            assertContentEquals(later, bob.read(bob.waitItems(room, 1).single()))
+            assertTrue(reopened.awaitModel { m -> m.media.uploads.isEmpty() }.media.uploads.isEmpty())
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun setRoomsAndNotifyMadeOfflineSurviveAKill() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val a = ann.createRoom("A")
+        val b = ann.createRoom("B")
+        bob.joinAndWait(ann.invite(a, 1, TTL))
+        bob.joinAndWait(ann.invite(b, 1, TTL))
+        ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(a), 1.hours, notify = false)
+        val item = bob.waitItems(a, 1).single()
+        ann.stop()
+        val phone = harness.device("Ann", home = ann.home)
+        phone.waitItems(a, 1)
+        phone.awaitRooms(listOf(a, b))
+        harness.setOffline(true)
+        try {
+            phone.setMediaRooms(item.ref.id, setOf(b))
+            phone.notifyMedia(item.ref.id)
+            phone.kill()
+            val reopened = harness.device("Ann", home = phone.home)
+            reopened.awaitModel { m -> m.items(a).isEmpty() && m.items(b).singleOrNull()?.notifyAt != null }
+            harness.setOffline(false)
+            assertNotNull(bob.awaitModel { m -> m.items(b).singleOrNull()?.notifyAt != null }.items(b).single().notifyAt)
+            bob.waitItems(a, 0)
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aPostMovedAndNotifiedWhileOfflineShowsAsPendingAudienceAndNotifyUntilTheServerTakesThem() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val a = ann.createRoom("A")
+        val b = ann.createRoom("B")
+        bob.joinAndWait(ann.invite(a, 1, TTL))
+        bob.joinAndWait(ann.invite(b, 1, TTL))
+        ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(a), 1.hours, notify = false)
+        val item = bob.waitItems(a, 1).single()
+        harness.setOffline(true)
+        try {
+            ann.setMediaRooms(item.ref.id, setOf(b))
+            ann.notifyMedia(item.ref.id)
+            val queued = ann.awaitModel { m -> m.pending.any { it.kind == PendingKind.Audience } && m.pending.any { it.kind == PendingKind.Notify } }
+            assertEquals(setOf(PendingKind.Audience, PendingKind.Notify), queued.pending.map { it.kind }.toSet())
+            assertTrue(queued.pending.all { assertIs<PendingTarget.Media>(it.target).id == item.ref.id })
+        } finally {
+            harness.setOffline(false)
+        }
+        ann.awaitModel { m -> m.pending.isEmpty() }
+        assertNotNull(bob.awaitModel { m -> m.items(b).singleOrNull()?.notifyAt != null }.items(b).single().notifyAt)
+    }
+
+    @Test
+    fun aPostThatKeepsItsRoomsAndNotifyShowsNoPendingRow() = scenario {
+        val ann = harness.person("Ann")
+        val a = ann.createRoom("A")
+        ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(a), 1.hours, notify = true)
+        ann.awaitModel { m -> m.items(a).size == 1 }
+        ann.awaitModel { m -> m.pending.isEmpty() }
+    }
+
+    @Test
+    fun aPostDeletedOfflineLeavesTheCardAtOnceAndTheServerOnceOnline() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        ann.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout(row = listOf(Widget(photos = PhotosTile()))))) }
+        ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val item = bob.waitItems(room, 1).single()
+        ann.stop()
+        val phone = harness.device("Ann", home = ann.home)
+        phone.awaitModel { m -> phone.cardPosts(m, room)?.isNotEmpty() == true }
+        harness.setOffline(true)
+        try {
+            phone.deleteMedia(item.ref.id)
+            phone.awaitModel { m -> m.items(room).isEmpty() && phone.cardPosts(m, room)?.isEmpty() == true }
+            phone.kill()
+            val reopened = harness.device("Ann", home = phone.home)
+            reopened.awaitModel { m -> m.items(room).isEmpty() && reopened.cardPosts(m, room)?.isEmpty() == true }
+            harness.setOffline(false)
+            bob.waitItems(room, 0)
+            withTimeout(AWAIT_CEILING) {
+                while (true) {
+                    try {
+                        bob.read(item)
+                    } catch (_: ClientError.NotFound) {
+                        break
+                    }
+                    yield()
+                }
+            }
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aPostDeletedOnADeviceWhoseClockFellBehindLeavesTheCardAndTheRoom() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        ann.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout(row = listOf(Widget(photos = PhotosTile()))))) }
+        ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val item = bob.waitItems(room, 1).single()
+        ann.stop()
+        harness.setOffline(true)
+        try {
+            val phone = harness.device("Ann", home = ann.home, clock = Behind(1.minutes))
+            phone.awaitModel { m -> phone.cardPosts(m, room)?.isNotEmpty() == true }
+            phone.deleteMedia(item.ref.id)
+            phone.awaitModel { m -> m.items(room).isEmpty() && phone.cardPosts(m, room)?.isEmpty() == true }
+            harness.setOffline(false)
+            bob.waitItems(room, 0)
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aDeleteMadeOfflineReachesTheServerAtOnceWhenTheConnectionReturns() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(room), 30.minutes, notify = false)
+        val item = bob.waitItems(room, 1).single()
+        harness.setOffline(true)
+        try {
+            ann.deleteMedia(item.ref.id)
+            ann.log.awaitCount(4, "info:media_operation_offline")
+            pace.held {
+                harness.setOffline(false)
+                ann.core.setNetwork(Network(available = true, metered = false))
+                ann.awaitMediaOpsDrained()
+            }
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun cancellingAnUploadInAnOfflinePauseStartsTheNextAtOnce() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        harness.setOffline(true)
+        try {
+            pace.held {
+                val first = ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+                val second = ann.post(file(jpeg(20_000, seed = 2)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+                ann.log.awaitCount(1, "info:media_upload_offline")
+                harness.setOffline(false)
+                ann.cancelUpload(first)
+                ann.awaitModel(10.seconds) { m -> m.media.uploads.none { it.id == second } }
+            }
+            bob.waitItems(room, 1)
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aMissingPostDoesNotBlockLaterMediaChanges() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val phone = harness.device("phone")
+        phone.joinAccountOf(ann)
+        repeat(2) { ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false) }
+        val items = phone.waitItems(room, 2)
+        bob.waitItems(room, 2)
+        phone.stop()
+        ann.deleteMedia(items.first().ref.id)
+        bob.waitItems(room, 1)
+        harness.setOffline(true)
+        try {
+            val offline = harness.device("phone", home = phone.home)
+            offline.waitItems(room, 2)
+            offline.deleteMedia(items.first().ref.id)
+            offline.deleteMedia(items.last().ref.id)
+            offline.kill()
+            val reopened = harness.device("phone", home = phone.home)
+            harness.setOffline(false)
+            reopened.awaitMediaOpsDrained()
+            reopened.waitItems(room, 0)
+            bob.waitItems(room, 0)
+            assertFailsWith<ClientError.NotFound> { bob.read(items.last()) }
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun everyLivePostOfAFriendIsFetchedWithNoScreen() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val photos = (1..3).map { jpeg(30_000, seed = it) }
+
+        photos.forEach { ann.post(file(it), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false) }
+
+        val model = bob.awaitModel { m -> m.items(room).size == photos.size && m.media.files.size == photos.size }
+        val stored = model.items(room).map { File(checkNotNull(model.media.files[it.ref.id])).readBytes().toList() }
+        assertEquals(photos.map { it.toList() }.toSet(), stored.toSet())
+        assertEquals(photos.size, bob.home.mediaDir.listFiles().orEmpty().size)
+        harness.setOffline(true)
+        try {
+            assertContentEquals(photos.first { it.toList() == stored.first() }, bob.read(model.items(room).first()))
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aColdStartOfflineKeepsEveryDownloadedFile() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        repeat(2) { ann.post(file(jpeg(20_000, seed = it + 1)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false) }
+        val before = bob.awaitModel { m -> m.items(room).size == 2 && m.media.files.size == 2 }
+        bob.stop()
+        harness.setOffline(true)
+        try {
+            val cold = harness.device("Bob", home = bob.home)
+            val after = cold.awaitModel { m -> m.items(room).size == 2 && m.media.files.size == 2 }
+            assertEquals(before.media.files, after.media.files)
+            assertTrue(after.media.files.values.all { File(it).isFile })
+            assertEquals(2, cold.home.mediaDir.listFiles().orEmpty().size)
+            assertEquals(20_000, cold.read(after.items(room).first()).size)
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aColdStartOfflineOfAnAccountWithNoRoomsClearsTheStrayFiles() = scenario {
+        val bob = harness.person("Bob")
+        bob.stop()
+        val stray = File(bob.home.mediaDir, "ab".repeat(16)).apply { parentFile.mkdirs() }
+        stray.writeBytes(ByteArray(100))
+        harness.setOffline(true)
+        try {
+            val cold = harness.device("Bob", home = bob.home)
+            harness.awaitOutside("the stray file cleared", AWAIT_CEILING, { stray.exists() }) { !it }
+            assertEquals(emptyList(), cold.home.mediaDir.listFiles().orEmpty().toList())
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aFileIsDeletedWhenItsPostExpiresOffline() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(room), 2.seconds, notify = false)
+        val fetched = bob.awaitModel { m -> m.items(room).size == 1 && m.media.files.size == 1 }
+        val path = File(fetched.media.files.values.single())
+        harness.setOffline(true)
+        try {
+            bob.awaitModel { m -> m.items(room).isEmpty() && m.media.files.isEmpty() }
+            assertFalse(path.exists())
+            assertEquals(emptyList(), bob.home.mediaDir.listFiles().orEmpty().toList())
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun anOwnPostKeepsItsFileAcrossAColdStartOffline() = scenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Home")
+        val bytes = jpeg(20_000, seed = 7)
+        ann.post(file(bytes), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        ann.awaitModel { m -> m.items(room).size == 1 && m.media.uploads.isEmpty() && m.media.files.size == 1 }
+        ann.stop()
+        harness.setOffline(true)
+        try {
+            val slowDisk = CoreDispatchers(Dispatchers.Default, LateDispatcher(500.milliseconds))
+            val cold = harness.device("Ann", home = ann.home, dispatchers = slowDisk)
+            val item = cold.waitItems(room, 1).single()
+            assertContentEquals(bytes, cold.read(item))
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    companion object {
+        @get:ClassRule
+        @JvmStatic
+        val harness = NextHarness(extraEnv = mapOf("FRESENCE_MEDIA_ACCOUNT_QUOTA" to "$ACCOUNT_QUOTA"), pace = pace, quick = true)
+    }
+}

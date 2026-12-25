@@ -1,0 +1,298 @@
+package app.fresence.ui.rooms
+
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.model.AccountId
+import app.fresence.model.AccountName
+import app.fresence.model.AppModel
+import app.fresence.model.BatteryRow
+import app.fresence.model.Connection
+import app.fresence.model.DeviceId
+import app.fresence.model.DeviceLabel
+import app.fresence.model.DeviceName
+import app.fresence.model.FeedEntry
+import app.fresence.model.PersonCardView
+import app.fresence.model.ResolvedElement
+import app.fresence.model.STICKER_ID_BYTES
+import app.fresence.model.WidgetState
+import app.fresence.model.WidgetView
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.closing
+import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.model.MemberPresence
+import app.fresence.ui.model.PersonUi
+import app.fresence.ui.model.SealedUi
+import app.fresence.ui.model.SealedWhy
+import app.fresence.ui.model.Staleness
+import app.fresence.ui.model.presenceOf
+import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.uikit.time.mediaPosition
+import app.fresence.uikit.time.mediaProgress
+import fresence.content.v1.Battery
+import fresence.content.v1.BatteryTile
+import fresence.content.v1.Content
+import fresence.content.v1.DeviceKind
+import fresence.content.v1.Element
+import fresence.content.v1.Incognito
+import fresence.content.v1.Note
+import fresence.content.v1.Paper
+import fresence.content.v1.Sticker
+import fresence.content.v1.Widget
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import okio.ByteString.Companion.encodeUtf8
+import okio.ByteString.Companion.toByteString
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+class RoomStateTest : MainClockTest() {
+    private val clock = DemoClock()
+    private val agent = SampleAgent(clock)
+
+    private fun TestScope.room(id: app.fresence.model.RoomId = Sample.friends, on: SampleAgent = agent) =
+        closing(RoomState(on, id, clock)).also { runCurrent() }
+
+    @Test
+    fun myCardComesFirstAndADeletedMemberHasNoCard() = runTestOnMain {
+        val ui = checkNotNull(room().ui)
+
+        assertEquals("Friends", ui.name)
+        assertEquals(Sample.me, ui.cards.first().account)
+        assertTrue((ui.cards.first() as PersonUi).me)
+        assertTrue(ui.cards.none { it.account == Sample.mira })
+        assertFalse(ui.updateNeeded)
+        assertFalse(ui.joining)
+    }
+
+    @Test
+    fun everyCardCarriesTheDevicesOfItsAccountForTheHeaderBadges() = runTestOnMain {
+        val model = agent.model.value
+        val cards = checkNotNull(room().ui).cards.filterIsInstance<PersonUi>()
+
+        assertEquals(checkNotNull(model.me).devices, cards.first { it.me }.devices)
+        cards.filter { !it.me }.forEach { assertEquals(model.people.getValue(it.account).devices, it.devices) }
+    }
+
+    @Test
+    fun aFriendNoStreamHasSpokenOfReadsUnknownNotOffline() = runTestOnMain {
+        val model = agent.model.value
+        val cold = model.copy(people = model.people.mapValues { (_, p) -> p.copy(online = null, lastSeen = null) })
+
+        assertEquals(MemberPresence.Unknown, presenceOf(cold, Sample.friends, Sample.sasha, clock.now()))
+    }
+
+    @Test
+    fun aMemberInIncognitoIsOneSealedRowWithTheirNote() = runTestOnMain {
+        val jonas = checkNotNull(room().ui).cards.single { it.account == Sample.jonas }
+
+        assertEquals(SealedUi(Sample.jonas, "Jonas", SealedWhy.Hidden("In class")), jonas)
+    }
+
+    @Test
+    fun myCardInIncognitoIsHiddenAndKeepsNoTiles() = runTestOnMain {
+        agent.editAccount(null) { it.copy(incognito = Incognito(note = "In class")) }
+        val mine = checkNotNull(room().ui).cards.first() as PersonUi
+
+        assertEquals(MemberPresence.Hidden, mine.presence)
+        assertNotNull(mine.card.sealed)
+        assertTrue(mine.card.row.isEmpty())
+    }
+
+    @Test
+    fun aCardWithValuesPastTheirValidityIsStaleAndSaysSinceWhen() = runTestOnMain {
+        val ilya = checkNotNull(room().ui).cards.single { it.account == Sample.ilya } as PersonUi
+
+        val stale = assertNotNull(ilya.stale)
+        assertEquals(clock.now() - 3.hours, stale.since)
+        assertTrue(ilya.card.row.any { (it.state as? WidgetState.Shown)?.offline == true })
+    }
+
+    @Test
+    fun aFreshCardIsNotStale() = runTestOnMain {
+        val theo = checkNotNull(room().ui).cards.single { it.account == Sample.theo } as PersonUi
+
+        assertNull(theo.stale)
+        assertEquals(MemberPresence.Online, theo.presence)
+    }
+
+    @Test
+    fun theStaleLineAdvancesWithTheClock() = runTestOnMain {
+        val state = room()
+        val before = checkNotNull((checkNotNull(state.ui).cards.single { it.account == Sample.ilya } as PersonUi).stale)
+
+        agent.advance(15.minutes)
+        runCurrent()
+        testScheduler.advanceTimeBy(2 * 60_000L)
+        runCurrent()
+
+        val after = (checkNotNull(state.ui).cards.single { it.account == Sample.ilya } as? PersonUi)?.stale
+        assertEquals(before.since, after?.since)
+    }
+
+    @Test
+    fun aRoomWaitingForItsKeysShowsMyCardAndTheRowOfItsInviter() = runTestOnMain {
+        val ui = checkNotNull(room(Sample.bookClub).ui)
+
+        assertTrue(ui.joining)
+        assertEquals(Sample.me, ui.cards.first().account)
+        assertEquals(listOf(SealedUi(Sample.sasha, "Sasha", SealedWhy.KeyMissing(online = true))), ui.cards.drop(1))
+    }
+
+    @Test
+    fun aRoomThatNeedsANewerClientKeepsItsCardsAndSaysSo() = runTestOnMain {
+        val ui = checkNotNull(room(Sample.oldCrew).ui)
+
+        assertTrue(ui.updateNeeded)
+        assertEquals(Sample.me, ui.cards.first().account)
+    }
+
+    @Test
+    fun aFriendWhoJoinedAndWentOfflineBeforeTheirFirstCardIsARowInsteadOfNobody() = runTestOnMain {
+        val model = sampleModel(clock.now())
+        val cards = model.cards.getValue(Sample.friends) - Sample.theo
+        val people = model.people + (Sample.theo to model.people.getValue(Sample.theo).copy(online = false))
+        val cardless = SampleAgent(clock, model.copy(cards = model.cards + (Sample.friends to cards), people = people))
+
+        val theo = checkNotNull(room(on = cardless).ui).cards.single { it.account == Sample.theo }
+
+        assertEquals(SealedUi(Sample.theo, null, SealedWhy.KeyMissing(online = false)), theo)
+    }
+
+    @Test
+    fun aCardWithoutTheKeyIsASealedRowThatOpensWhenTheyComeOnline() = runTestOnMain {
+        val model = sampleModel(clock.now())
+        val cards = model.cards.getValue(Sample.friends)
+        val sealed = cards.getValue(Sample.theo).copy(sealed = true)
+        val keyless = SampleAgent(clock, model.copy(cards = model.cards + (Sample.friends to (cards + (Sample.theo to sealed)))))
+
+        val theo = checkNotNull(room(on = keyless).ui).cards.single { it.account == Sample.theo }
+
+        assertEquals(SealedUi(Sample.theo, "Theo", SealedWhy.KeyMissing(online = true)), theo)
+    }
+
+    @Test
+    fun aSealedRowDoesNotCallAFriendOnlineWhileThisDeviceHasNoConnection() = runTestOnMain {
+        val model = sampleModel(clock.now()).copy(connection = Connection.ServerDown(clock.now()))
+        val cut = SampleAgent(clock, model)
+
+        val sasha = checkNotNull(room(Sample.bookClub, on = cut).ui).cards.single { it.account == Sample.sasha }
+
+        assertEquals(SealedUi(Sample.sasha, "Sasha", SealedWhy.KeyMissing(online = false)), sasha)
+    }
+
+    @Test
+    fun aFriendWhoIsNotOnlineKeepsTheTrackWithoutItsProgressOrPlaying() {
+        val model = agent.model.value
+        val maya = model.people.getValue(Sample.maya)
+        val away = model.copy(people = model.people + (Sample.maya to maya.copy(online = false, lastSeen = clock.now())))
+        fun tracks(of: AppModel) = checkNotNull(roomUi(of, Sample.friends, clock.now())).cards.filterIsInstance<PersonUi>()
+            .first { it.account == Sample.maya }
+            .let { it.card.row + it.card.detail }
+            .flatMap { (it.state as? WidgetState.Shown)?.elements?.values.orEmpty() }
+            .mapNotNull { it.element.media }
+
+        val online = tracks(model)
+        val gone = tracks(away)
+
+        assertTrue(online.any { it.playing && mediaProgress(it, clock.now()) != null })
+        assertEquals(online.map { Triple(it.title, it.artist, it.art_url) }, gone.map { Triple(it.title, it.artist, it.art_url) })
+        assertTrue(gone.none { it.playing || mediaPosition(it, clock.now()) != null })
+    }
+
+    @Test
+    fun cardsShowTheFoldedStackWithTheViewersOwnQueuedNotesAsPending() {
+        val model = agent.model.value
+        val feed = model.feed.getValue(Sample.friends)
+        val sample = feed.first { it.content.note?.target == Sample.theo.bytes }
+        var seq = feed.maxOf { it.seq }
+        fun note(by: AccountId, on: AccountId, id: Int, sticker: Sticker = checkNotNull(sample.content.note?.sticker), pending: Boolean = false): FeedEntry {
+            val made = sticker.copy(id = ByteArray(STICKER_ID_BYTES) { id.toByte() }.toByteString())
+            seq++
+            return sample.copy(
+                author = by,
+                slot = made.id,
+                seq = seq,
+                firstSeq = seq,
+                content = Content(note = Note(target = on.bytes, sticker = made)),
+                pending = pending,
+            )
+        }
+        val invalid = checkNotNull(sample.content.note?.sticker).copy(paper = Paper.PAPER_UNSPECIFIED)
+        val queued = note(Sample.me, Sample.theo, 1, pending = true)
+        val altered = model.copy(
+            feed = mapOf(Sample.friends to feed + note(Sample.maya, Sample.theo, 2, invalid) + note(Sample.theo, Sample.me, 3, invalid) + queued),
+        )
+
+        val ui = checkNotNull(roomUi(altered, Sample.friends, clock.now())).cards.filterIsInstance<PersonUi>()
+        val own = ui.first { it.me }
+        val theo = ui.first { it.account == Sample.theo }
+        assertEquals(2, own.stickers.size)
+        assertEquals(4, theo.stickers.size)
+        assertEquals(queued.slot, theo.stickers.last().sticker.id)
+        assertEquals(listOf(false, false, false, true), theo.stickers.map { it.pending })
+        assertTrue(theo.canTear)
+
+        val crowd = (10..16).map { note(Sample.jonas, Sample.theo, it) }
+        val waitingOfMaya = note(Sample.maya, Sample.theo, 20)
+        val waitingOfMine = note(Sample.me, Sample.theo, 21)
+        val full = model.copy(feed = mapOf(Sample.friends to feed + crowd + waitingOfMaya + waitingOfMine))
+        val crowded = checkNotNull(roomUi(full, Sample.friends, clock.now())).cards.filterIsInstance<PersonUi>().first { it.account == Sample.theo }
+        assertEquals(11, crowded.stickers.size)
+        assertEquals(waitingOfMine.slot, crowded.stickers.last().sticker.id)
+        assertTrue(crowded.stickers.last().pending)
+        assertTrue(crowded.stickers.none { it.sticker.id == waitingOfMaya.slot })
+        assertTrue(crowded.canTear)
+    }
+
+    @Test
+    fun aRoomThatLeftTheModelClosesThePage() = runTestOnMain {
+        val state = room(Sample.weekend)
+        assertNotNull(state.ui)
+
+        agent.leave(Sample.weekend)
+        runCurrent()
+
+        assertNull(state.ui)
+    }
+
+    @Test
+    fun aBatteryReadingTwoDaysOldStaysOnTheCardAsOffline() = runTestOnMain {
+        val state = room()
+        agent.advance(2.days)
+        testScheduler.advanceTimeBy(60_000L)
+        runCurrent()
+
+        val ilya = checkNotNull(state.ui).cards.single { it.account == Sample.ilya } as PersonUi
+        val battery = ilya.card.row.first()
+        val shown = assertIs<WidgetState.Shown>(battery.state)
+        assertTrue(shown.offline)
+        assertTrue(battery.batteries.single().offline)
+        assertNotNull(battery.batteries.single().element?.element?.battery)
+    }
+
+    @Test
+    fun aBatteryRowMarksThePersonStaleForADayAndThenNoLonger() {
+        val seen = Instant.parse("2026-11-01T09:00:00Z")
+        val phone = DeviceLabel(DeviceId("phone".encodeUtf8()), DeviceKind.DEVICE_KIND_PHONE, DeviceName("Pixel"))
+        val battery = WidgetView(
+            Widget(battery = BatteryTile()),
+            WidgetState.Shown(emptyMap(), seen, offline = true),
+            null,
+            listOf(BatteryRow(phone, ResolvedElement(phone.device, Element(battery = Battery(level = 0.5f)), seen, stale = true))),
+        )
+        val card = PersonCardView(AccountName("Ilya"), null, false, listOf(battery), emptyList())
+
+        assertEquals(Staleness(seen, phone), staleness(card, seen + 3.hours))
+        assertNull(staleness(card, seen + 30.days))
+    }
+}

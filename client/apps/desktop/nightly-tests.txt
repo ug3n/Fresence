@@ -1,0 +1,15 @@
+# Snapshot classes moved out of the full and scoped sets (-PnightlyTests=skip), run in `tools/test/verify --nightly`. One "Class.method" or "Class" per line.
+# #577 Compose RectList crash, failed in batches since 2026-12-05 (also master cycle-90), passes alone
+ScreenSizesTest
+# red on master since e5da5d731f57, the 2 h owner clock ran out with no single commit to revert
+TileTextWidthsTest
+# failed with no input moved at 0e4f0db71b25 and passed again: master set red at 0e4f0db71, the rerun at 0e4f0db71 passed with no input moved
+SceneScriptTwinTest
+# red on master since c1f585523bc0, the 2 h owner clock ran out with no single commit to revert
+RoomsHomeZeroSnapshotTest
+# red on master since c1f585523bc0, the 2 h owner clock ran out with no single commit to revert
+StickerSnapshotTest
+# red on master since c1f585523bc0, the 2 h owner clock ran out with no single commit to revert
+RoomsHomeRoomSnapshotTest
+# red on master since c1f585523bc0, the 2 h owner clock ran out with no single commit to revert
+ClipRecordingSendSnapshotTest

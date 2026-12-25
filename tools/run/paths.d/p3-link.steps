@@ -1,0 +1,7 @@
+# A (Alice, with friend B) links the fresh computer C. Ends with A on the "Device added" screen.
+include p3-pair
+fresh C
+see C "Invite a friend" 90
+settle C 2
+include p3-add
+settle A 2

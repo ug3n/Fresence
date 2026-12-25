@@ -1,0 +1,6 @@
+note: Maya's card opened, her clip given time to start, and the card collapsed by a tap on her name with the clip playing (the open card's chevron is below the screen); the clip keeps its video until the detail is gone (LocalTilesClosing), so its TextureView never leaves the window mid-collapse
+demo: Regular
+setup: seek:Maya | Maya | wait:1.5 | tile:Photo | wait:1.5 | drag:80%,40%,20%,40%,250 | wait:1 | drag:80%,40%,20%,40%,250 | wait:1.5 | Close | wait:2
+steps: Maya | wait:1.5
+budget pixel-6-pro: hitches=1 freezes=0
+expect: flicker card_toggle x 0.30..0.70 y 0.88..1.0: the clip button floats over the list and crosses the New photo pill for two frames while the folding card pulls the list up (pick fm-triage2, 2026-12-08)

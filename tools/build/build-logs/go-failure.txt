@@ -1,0 +1,17 @@
+ok  	github.com/ug3n/Fresence/cli/fresence-helper	(cached)
+ok  	github.com/ug3n/Fresence/cli/fresence-helper/smtc	(cached)
+ok  	github.com/ug3n/Fresence/cli/fresence-helper/startmenu	(cached)
+ok  	github.com/ug3n/Fresence/protocol	0.194s
+--- FAIL: TestKotlinTypesAreFresh (0.55s)
+    main_test.go:26: ../client/engine/model/src/commonMain/kotlin/app/fresence/protocol/TileRules.kt is stale, run go generate ./protocol
+FAIL
+FAIL	github.com/ug3n/Fresence/protocol/internal/kotlingen	0.558s
+ok  	github.com/ug3n/Fresence/server/cmd/fresence-server	(cached)
+ok  	github.com/ug3n/Fresence/server/internal/api	0.640s
+ok  	github.com/ug3n/Fresence/server/internal/e2e	(cached)
+ok  	github.com/ug3n/Fresence/server/internal/feedback	(cached)
+ok  	github.com/ug3n/Fresence/server/internal/hub	(cached)
+?   	github.com/ug3n/Fresence/server/internal/stats	[no test files]
+ok  	github.com/ug3n/Fresence/server/internal/store	(cached)
+?   	github.com/ug3n/Fresence/server/servertest	[no test files]
+FAIL

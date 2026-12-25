@@ -1,0 +1,203 @@
+package app.fresence.client.identity
+
+import app.fresence.client.integrations.EditableAccount
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.RandomSource
+import app.fresence.model.AccountContent
+import app.fresence.model.ClientError
+import app.fresence.model.RoomId
+import app.fresence.model.accountKey
+import app.fresence.model.assembleEntries
+import app.fresence.model.cardFor
+import app.fresence.model.entries
+import app.fresence.model.mergeCard
+import app.fresence.model.tileRefusal
+import app.fresence.model.withFallback
+import app.fresence.model.withoutLeftovers
+import fresence.content.v1.AccountEntry
+import fresence.content.v1.Avatar
+import fresence.content.v1.Card
+import fresence.content.v1.Content
+import fresence.content.v1.Device
+import fresence.content.v1.Layout
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+
+private const val NAME_SECRET_BYTES = 32
+
+internal class LoggedObject(val key: String, val seq: Long, val content: Content)
+
+// A queued object. A card edit carries the logged card it changed and that object's log seq, 0 if none.
+internal class AccountWrite(val content: Content, val base: Long = 0, val baseCard: Card? = null) {
+    // The write as it leaves over the newest logged object. Null when a removal the edit never saw is there.
+    fun over(newest: LoggedObject?): AccountWrite? {
+        val from = baseCard ?: return this
+        val mine = content.account?.card ?: return this
+        val entry = newest?.content?.account ?: return this
+        val theirs = entry.card ?: return takeUnless { newest.seq > base }
+        if (theirs == from) return this
+        return AccountWrite(Content(account = entry.withCard(mergeCard(from, mine, theirs))), base, theirs)
+    }
+}
+
+internal interface AccountObjects {
+    val changedGroups: Flow<ByteString>
+    val unsentChanged: Flow<Any>
+
+    fun logged(group: ByteString): List<LoggedObject>
+
+    fun unsent(group: ByteString): Map<String, AccountWrite>
+
+    suspend fun write(group: ByteArray, writes: List<AccountWrite>)
+}
+
+internal fun List<LoggedObject>.newestByKey(): Map<String, LoggedObject> = groupBy { it.key }.mapValues { (_, writes) -> writes.maxBy { it.seq } }
+
+private const val MAIN_CARD = "main_card"
+private const val ROOM_CARDS = "room_cards"
+
+private val AccountEntry.card: Card?
+    get() = when (name) {
+        MAIN_CARD -> content?.main_card
+        ROOM_CARDS -> content?.room_cards?.get(key)
+        else -> null
+    }
+
+private fun AccountEntry.withCard(card: Card): AccountEntry = copy(
+    content = content?.let { if (name == MAIN_CARD) it.copy(main_card = card) else it.copy(room_cards = mapOf(key to card)) },
+)
+
+// What a room without a card of its own shows, as the card an edit of it starts from. The name stays the main card's.
+private fun inherited(main: Card?): Card = (main ?: Card()).copy(name = "")
+
+private fun madeOver(key: String, entry: AccountEntry, logged: Map<String, LoggedObject>): AccountWrite {
+    val content = Content(account = entry)
+    if (entry.card == null) return AccountWrite(content)
+    val held = logged[key]
+    val none = if (entry.name == MAIN_CARD) {
+        Card()
+    } else {
+        inherited(logged[accountKey(AccountEntry(name = MAIN_CARD))]?.content?.account?.card)
+    }
+    return AccountWrite(content, held?.seq ?: 0, held?.content?.account?.card ?: none)
+}
+
+// A draft was made over basedOn, which the view may have passed since: each card takes from the draft only what the
+// draft changed.
+private fun AccountContent.withDraftedCards(basedOn: AccountContent, drafted: AccountContent, held: AccountContent): AccountContent {
+    fun merged(base: Card?, mine: Card?, theirs: Card?, unchanged: Card?, none: Card): Card? = when {
+        base != null && (theirs == null || mine == null) -> null
+        mine == null -> unchanged
+        theirs == null -> mine
+        else -> mergeCard(base ?: none, mine, theirs)
+    }
+    val rooms = (room_cards.keys + drafted.room_cards.keys).mapNotNull { room ->
+        val none = inherited(basedOn.main_card)
+        merged(basedOn.room_cards[room], drafted.room_cards[room], held.room_cards[room], room_cards[room], none)?.let { room to it }
+    }
+    return copy(
+        main_card = merged(basedOn.main_card, drafted.main_card, held.main_card, main_card, Card()),
+        room_cards = rooms.toMap(),
+    )
+}
+
+// The account's data as application messages of the account group: the last write per object in log order is the value,
+// from whichever own device it came. An object is one field, one map entry or one device of the account, and an edit
+// writes only the objects it changed, so edits of different objects never meet. Two devices editing one object keep the
+// later log entry, except a card: a queued edit of it is merged over the newest one before it leaves. An edit is in the
+// outbox on disk before it is sent and is shown on top of the log until its write is in the log, so an edit made offline
+// or cut short by a kill goes out when the connection returns.
+internal class AccountData(env: CoreEnv, private val identity: Identity, private val objects: AccountObjects, private val random: RandomSource) :
+    EditableAccount {
+    private val serial = Mutex()
+    private val mutable = MutableStateFlow(AccountContent())
+
+    override val content: StateFlow<AccountContent> = mutable.asStateFlow()
+
+    init {
+        env.scope.launch {
+            objects.changedGroups.collect { group -> if (group == groupOrNull()) mutable.value = read() }
+        }
+        env.scope.launch {
+            objects.unsentChanged.collect { mutable.value = read() }
+        }
+    }
+
+    override suspend fun edit(block: (AccountContent) -> AccountContent) = edit(null, block)
+
+    suspend fun edit(basedOn: AccountContent?, block: (AccountContent) -> AccountContent) {
+        serial.withLock {
+            val held = held()
+            val before = held.content()
+            val edited = block(before)
+            val drafted = basedOn?.let { edited.withDraftedCards(it, block(it), before) } ?: edited
+            val after = drafted.withoutLeftovers(before)
+            tileRefusal(before, after)?.let { throw ClientError.Limit(it, null) }
+            val was = before.entries
+            val now = after.entries
+            val changed = buildList {
+                for ((key, entry) in now) if (was[key] != entry) add(madeOver(key, entry, held.logged))
+                for ((key, entry) in was) {
+                    if (key !in now) add(AccountWrite(Content(account = AccountEntry(name = entry.name, key = entry.key))))
+                }
+                for ((name, image) in after.avatars) {
+                    if (before.avatars[name] != image) add(AccountWrite(Content(avatar = Avatar(image = image, name = name))))
+                }
+            }
+            if (changed.isNotEmpty()) objects.write(group(), changed)
+        }
+    }
+
+    // The name and tiles given at creation and the name secret, unless already held. Only the creating device runs this;
+    // a second maker of the secret would rename every avatar, so every other device waits for the objects a member device
+    // sends it (LiveObjects).
+    suspend fun nameAccount(name: String, layout: Layout?) {
+        edit { held ->
+            held.copy(
+                main_card = held.main_card ?: Card(name = name, layout = layout),
+                name_secret = held.name_secret.takeIf { it.size > 0 } ?: random.bytes(NAME_SECRET_BYTES).toByteString(),
+            )
+        }
+    }
+
+    suspend fun listOwnDevice(entry: Device) {
+        content.first { it.main_card != null }
+        edit { held -> if (held.devices.any { it.device_id == entry.device_id }) held else held.copy(devices = held.devices + entry) }
+    }
+
+    private fun groupOrNull(): ByteString? = (identity.state.value as? IdentityState.Ready)?.let { ByteString.of(*accountGroupId(it.account)) }
+
+    private fun group(): ByteArray = accountGroupId(identity.state.value.requireReady().account)
+
+    private class Held(val logged: Map<String, LoggedObject>, val waiting: Map<String, AccountWrite>)
+
+    // The queue is read first: a row leaves it only after the log holds its write.
+    private fun held(): Held {
+        val group = groupOrNull() ?: return Held(emptyMap(), emptyMap())
+        val waiting = objects.unsent(group)
+        return Held(objects.logged(group).newestByKey(), waiting)
+    }
+
+    private fun read(): AccountContent = held().content()
+
+    fun roomCard(room: RoomId): Card? = read().takeIf { it.main_card != null }?.let { cardFor(it, room).withFallback() }
+
+    private fun Held.content(): AccountContent {
+        val loggedAvatars = logged.filterKeys { it.startsWith("avatar/") }.values.mapNotNull { it.content.avatar }
+        val waitingAvatars = waiting.values.mapNotNull { it.content.avatar }
+        val avatars = (loggedAvatars + waitingAvatars).associate { it.name to it.image }
+        val loggedEntries = logged.filterKeys { it.startsWith("account/") }.mapValues { (_, write) -> write.content }
+        val shown = waiting.filterKeys { it.startsWith("account/") }
+            .mapNotNull { (key, write) -> write.over(logged[key])?.let { key to it.content } }
+        val entries = (loggedEntries + shown).values.mapNotNull { it.account }
+        return assembleEntries(entries).copy(avatars = avatars)
+    }
+}

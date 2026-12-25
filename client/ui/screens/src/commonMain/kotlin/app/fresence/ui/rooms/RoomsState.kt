@@ -1,0 +1,492 @@
+package app.fresence.ui.rooms
+
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.geometry.Rect
+import app.fresence.media.LogError
+import app.fresence.model.AccountId
+import app.fresence.model.Agent
+import app.fresence.model.AppModel
+import app.fresence.model.CardKey
+import app.fresence.model.ClientError
+import app.fresence.model.DeviceId
+import app.fresence.model.ElementId
+import app.fresence.model.PendingWrite
+import app.fresence.model.ResolvedElement
+import app.fresence.model.RoomId
+import app.fresence.model.RoomView
+import app.fresence.model.StickerId
+import app.fresence.model.mutes
+import app.fresence.model.named
+import app.fresence.model.withMute
+import app.fresence.protocol.NAME_MAX_LENGTH
+import app.fresence.ui.cat.CatDirector
+import app.fresence.ui.model.JoinRowItem
+import app.fresence.ui.model.MediaTarget
+import app.fresence.ui.model.PersonUi
+import app.fresence.ui.model.RoomCardUi
+import app.fresence.ui.model.RoomItem
+import app.fresence.ui.model.ownElements
+import app.fresence.ui.room.sticker.StickerDraft
+import app.fresence.ui.viewmodel.UiViewModel
+import app.fresence.ui.viewmodel.asClientError
+import app.fresence.ui.viewmodel.retryOn
+import app.fresence.uikit.attempt
+import app.fresence.uikit.confirm.ConfirmedAct
+import app.fresence.uikit.confirm.ConfirmedActions
+import app.fresence.uikit.confirm.InPlace
+import fresence.content.v1.Element
+import fresence.content.v1.Sticker
+import fresence.content.v1.StickerItem
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import okio.ByteString
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+private val WATCH_WAIT = 10.seconds
+private val STUCK_WAIT = 2.seconds
+
+// post: the media id in hex, the part of the element id after the prefix.
+data class MediaReveal(
+    val room: RoomId,
+    val account: AccountId,
+    val post: String,
+    val serial: Int,
+    val element: ResolvedElement,
+    val done: (WatchMiss?) -> Unit,
+)
+
+enum class WatchMiss { NOT_IN_MODEL, UNAVAILABLE }
+
+sealed interface RoomsEvent {
+    data class Failed(val error: ClientError, val retry: (() -> Unit)? = null) : RoomsEvent
+}
+
+data class StickersOpen(val room: RoomId, val owner: AccountId, val index: Int, val cardBounds: Rect, val rowBounds: Rect)
+
+// current: the selected room, else the first one; null with no rooms. own is the card of the account itself, null until
+// the account exists. samples: no friend's card has arrived yet. handoff: the first friend of the current room, whose
+// card takes the place of the samples; it outlives samples_gone until the home has played it. renamable: the name is
+// still the generated one.
+data class RoomsUiState(
+    val rooms: List<RoomItem>,
+    val current: RoomId?,
+    val own: PersonUi?,
+    val working: Boolean = false,
+    val events: List<RoomsEvent> = emptyList(),
+    val samples: Boolean = false,
+    val handoff: AccountId? = null,
+    val renamable: Boolean = false,
+    val roomlessReadings: Map<DeviceId, Map<ElementId, Element>> = emptyMap(),
+    val joins: List<JoinRowItem> = emptyList(),
+    val entry: Boolean = false,
+    val tryOn: TryOnUi? = null,
+)
+
+// The part of RoomsUiState the home decides itself; the model projects the rest.
+private data class OwnState(
+    val working: Boolean = false,
+    val events: List<RoomsEvent> = emptyList(),
+    val handoff: AccountId? = null,
+    val entry: Boolean = false,
+)
+
+private fun RoomsUiState.with(state: OwnState) = copy(working = state.working, events = state.events, handoff = state.handoff, entry = state.entry)
+
+// stickersDrawn: the sticker viewer has drawn its notes. draft: the sticker being made, null when none.
+data class RoomsOverlayState(
+    val invite: InviteState? = null,
+    val join: JoinState? = null,
+    val reveal: MediaReveal? = null,
+    val stickers: StickersOpen? = null,
+    val stickersDrawn: Boolean = false,
+    val draft: StickerDraft? = null,
+) {
+    fun viewingStickers(room: RoomId): AccountId? = stickers?.takeIf { it.room == room && stickersDrawn }?.owner
+
+    fun incomingSticker(room: RoomId): AccountId? = draft?.takeIf { (it.flying || it.inPlace) && it.room == room }?.owner
+}
+
+interface RoomsActions {
+    val cat: CatDirector? get() = null
+
+    fun select(room: RoomId)
+    fun leave(room: RoomId)
+    fun setMuted(room: RoomId, muted: Boolean)
+    fun rename(name: String)
+    fun tryOn(page: Int)
+    fun consumed(event: RoomsEvent)
+    fun entryShown()
+    fun handoffShown()
+    fun screen(on: Boolean)
+    fun revealed(shown: MediaReveal, miss: WatchMiss? = null)
+}
+
+interface InviteActions {
+    fun inviteFriend(roomName: String)
+    fun inviteTo(room: RoomId)
+    fun openLink(text: String)
+    fun cancelJoin(row: JoinRowItem)
+    fun closeInvite()
+    fun closeJoin()
+}
+
+interface StickerActions {
+    fun openStickers(room: RoomId, owner: AccountId, index: Int, cardBounds: Rect, rowBounds: Rect)
+    fun stickerNotesDrawn()
+    fun closeStickers()
+    fun openDraft(draft: StickerDraft)
+    fun closeSticker(closed: StickerDraft)
+    fun keptSticker(room: RoomId, owner: AccountId): List<StickerItem>
+    fun stickerOrder(room: RoomId, owner: AccountId): List<ByteString>
+    fun orderStickers(room: RoomId, owner: AccountId, order: List<ByteString>)
+    suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Boolean
+    suspend fun tear(room: RoomId, card: PersonUi, id: StickerId): Boolean
+    fun resendSticker(write: PendingWrite)
+    fun discardSticker(write: PendingWrite)
+}
+
+interface HomeActions :
+    RoomsActions,
+    InviteActions,
+    StickerActions
+
+class RoomsState(
+    private val agent: Agent,
+    private val clock: Clock,
+    samplesElapsed: Duration = Duration.ZERO,
+    private val confirmed: ConfirmedActions = InPlace,
+    logWarn: LogError = { _, _, _ -> },
+) : UiViewModel(),
+    HomeActions {
+    private val selected = MutableStateFlow<RoomId?>(null)
+    private val roomStates = mutableMapOf<RoomId, RoomState>()
+
+    val sampleHome = SampleHome(clock, samplesElapsed, gone = agent.model.value.config.samples_gone)
+
+    val media = MediaFiles(agent, work, local = sampleHome)
+
+    val inviteShelf = InviteShelf(clock)
+
+    override val cat = CatDirector(agent, clock)
+
+    private val tryOnChoice = TryOnChoice(agent)
+    internal val tileActs = OwnTileActs(agent.customTiles, work, logWarn)
+
+    private val firstHandoff = agent.model.value.takeIf { !it.config.samples_gone && it.hasFriendCard() }?.firstFriend(null)
+
+    private var ownState = OwnState(handoff = firstHandoff, entry = !agent.model.value.config.launch_shown)
+
+    private val flow = MutableStateFlow(project(agent.model.value, selected.value).with(ownState))
+    val uiState: StateFlow<RoomsUiState> = flow.asStateFlow()
+
+    val ui: RoomsUiState get() = flow.value
+
+    private fun keep(change: OwnState.() -> OwnState) {
+        ownState = ownState.change()
+        flow.value = ui.with(ownState)
+    }
+
+    private val overlayFlow = MutableStateFlow(RoomsOverlayState())
+    val overlayState: StateFlow<RoomsOverlayState> = overlayFlow.asStateFlow()
+
+    val invite: InviteState? get() = overlayFlow.value.invite
+    val join: JoinState? get() = overlayFlow.value.join
+    val reveal: MediaReveal? get() = overlayFlow.value.reveal
+    val stickers: StickersOpen? get() = overlayFlow.value.stickers
+    val stickersDrawn: Boolean get() = overlayFlow.value.stickersDrawn
+    val draft: StickerDraft? get() = overlayFlow.value.draft
+
+    private fun overlay(change: RoomsOverlayState.() -> RoomsOverlayState) = overlayFlow.update(change)
+
+    private val stickerOrders = mutableStateMapOf<Pair<RoomId, AccountId>, List<ByteString>>()
+
+    private val keptStickers = mutableMapOf<Pair<RoomId, AccountId>, List<StickerItem>>()
+
+    override fun keptSticker(room: RoomId, owner: AccountId): List<StickerItem> = keptStickers[room to owner].orEmpty()
+
+    override fun openDraft(draft: StickerDraft) = overlay { copy(draft = draft) }
+
+    override fun closeSticker(closed: StickerDraft) {
+        if (closed.inPlace) keptStickers[closed.room to closed.owner] = closed.kept
+        if (draft === closed) overlay { copy(draft = null) }
+    }
+
+    override fun stickerOrder(room: RoomId, owner: AccountId): List<ByteString> = stickerOrders[room to owner].orEmpty()
+
+    override fun orderStickers(room: RoomId, owner: AccountId, order: List<ByteString>) {
+        stickerOrders[room to owner] = order
+    }
+
+    private var watching: Job? = null
+    private var asked = 0
+    private val shown = MutableStateFlow(false)
+
+    init {
+        work.launch {
+            combine(agent.model, selected, tryOnChoice.input, ::project).distinctUntilChanged().collect { flow.value = it.with(ownState) }
+        }
+        work.launch {
+            combine(agent.model, selected, shown, ::friendsOnScreen).distinctUntilChanged().collect(agent::cardsOnScreen)
+        }
+        work.launch {
+            val arrived = agent.model.first { !it.config.samples_gone && it.hasFriendCard() }
+            val friend = arrived.firstFriend(selected.value)
+            if (friend == null) handoffShown() else keep { copy(handoff = friend) }
+            attempt { agent.editConfig { it.copy(samples_gone = true) } }
+        }
+        work.launch { sampleHome.live { ui.samples } }
+        work.launch { tryOnChoice.load() }
+        work.launch { tileActs.follow() }
+        work.launch { tryOnChoice.save { fail(it) } }
+    }
+
+    override fun tryOn(page: Int) = tryOnChoice.pick(page)
+
+    private fun isSample(room: RoomId): Boolean = room == SamplesRoom
+
+    fun personCard(room: RoomId, owner: AccountId): PersonUi? = personCardOf(room, owner, if (isSample(room)) null else roomState(room).ui, sampleHome.cards)
+
+    fun viewingStickers(room: RoomId): AccountId? = overlayFlow.value.viewingStickers(room)
+
+    fun incomingSticker(room: RoomId): AccountId? = overlayFlow.value.incomingSticker(room)
+
+    fun stickerPlace(owner: AccountId): Pair<RoomId, String?>? = stickerPlaceOf(ui, sampleHome.cards, owner)
+
+    val entry: Boolean get() = ui.entry
+
+    override fun entryShown() {
+        keep { copy(entry = false) }
+        work.launch { attempt { agent.editConfig { it.copy(launch_shown = true) } } }
+    }
+
+    override fun handoffShown() {
+        keep { copy(handoff = null) }
+        sampleHome.forgetStickers()
+        media.returnLent()
+    }
+
+    override fun setMuted(room: RoomId, muted: Boolean) {
+        work.launch {
+            attempt { agent.editConfig { it.withMute(room, muted) } }.onFailure { fail(it) { setMuted(room, muted) } }
+        }
+    }
+
+    override fun rename(name: String) {
+        val typed = name.trim().take(NAME_MAX_LENGTH)
+        if (typed.isEmpty()) return
+        work.launch {
+            attempt { agent.editAccount(null) { it.named(typed) } }.onFailure { fail(it) }
+        }
+    }
+
+    // Only while the rooms screen is composed do the cards of the current room count as seen.
+    override fun screen(on: Boolean) {
+        shown.value = on
+    }
+
+    override fun select(room: RoomId) {
+        selected.value = room
+    }
+
+    fun watch(target: MediaTarget, done: (WatchMiss?) -> Unit) {
+        watching?.cancel()
+        overlay { copy(reveal = null) }
+        val post = target.media.bytes.hex()
+        watching = work.launch {
+            val element = withTimeoutOrNull(WATCH_WAIT) {
+                agent.model.mapNotNull { it.postElement(target.room, target.owner, post) }.first()
+            } ?: return@launch done(WatchMiss.NOT_IN_MODEL)
+            selected.value = target.room
+            overlay { copy(reveal = MediaReveal(target.room, target.owner, post, ++asked, element, done)) }
+        }
+    }
+
+    override fun revealed(shown: MediaReveal, miss: WatchMiss?) {
+        if (reveal?.serial != shown.serial) return
+        overlay { copy(reveal = null) }
+        shown.done(miss)
+    }
+
+    fun roomState(room: RoomId): RoomState = roomStates.getOrPut(room) { own(RoomState(agent, room, clock)) }
+
+    override fun leave(room: RoomId) {
+        work.launch {
+            attempt { confirmed.finish(ConfirmedAct.LeaveRoom, "$room") { agent.leave(room) } }.onFailure { fail(it) }
+        }
+    }
+
+    override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Boolean {
+        if (isSample(room)) return sampleHome.stick(owner, sticker, by = ui.own?.card?.name?.value)
+        val made = work.async { attempt { agent.stick(room, owner, sticker) }.onFailure { fail(it) }.getOrNull() }.await() ?: return false
+        withTimeoutOrNull(STUCK_WAIT) {
+            roomState(room).uiState.first { ui ->
+                personCardOf(room, owner, ui, sampleHome.cards)?.stickers.orEmpty().any { it.sticker.id == made.id }
+            }
+        }
+        return true
+    }
+
+    override suspend fun tear(room: RoomId, card: PersonUi, id: StickerId): Boolean {
+        if (isSample(room)) return sampleHome.tear(card.account, id)
+        return work.async {
+            attempt { if (card.me) agent.peel(room, id) else agent.tear(room, card.account, id) }.onFailure { fail(it) }.isSuccess
+        }.await()
+    }
+
+    override fun resendSticker(write: PendingWrite) {
+        work.launch { attempt { agent.retryPending(write) }.onFailure { fail(it) } }
+    }
+
+    override fun discardSticker(write: PendingWrite) {
+        work.launch { attempt { agent.cancelPending(write) }.onFailure { fail(it) } }
+    }
+
+    override fun openStickers(room: RoomId, owner: AccountId, index: Int, cardBounds: Rect, rowBounds: Rect) {
+        overlay { copy(stickers = StickersOpen(room, owner, index, cardBounds, rowBounds), stickersDrawn = false) }
+    }
+
+    override fun stickerNotesDrawn() {
+        overlay { copy(stickersDrawn = true) }
+    }
+
+    override fun closeStickers() {
+        overlay { copy(stickers = null, stickersDrawn = false) }
+    }
+
+    override fun inviteFriend(roomName: String) {
+        if (ui.working) return
+        keep { copy(working = true) }
+        work.launch {
+            val made = attempt { agent.createRoom(roomName) }
+            keep { copy(working = false) }
+            made
+                .onSuccess { room ->
+                    selected.value = room
+                    overlay { copy(invite = own(InviteState(agent, room, inviteShelf))) }
+                }
+                .onFailure { fail(it) { inviteFriend(roomName) } }
+        }
+    }
+
+    override fun inviteTo(room: RoomId) {
+        invite?.close()
+        overlay { copy(invite = own(InviteState(agent, room, inviteShelf))) }
+    }
+
+    override fun openLink(text: String) {
+        val link = text.trim()
+        if (link.isEmpty()) return
+        join?.close()
+        overlay { copy(join = own(JoinState(agent, link))) }
+    }
+
+    override fun cancelJoin(row: JoinRowItem) {
+        work.launch { attempt { agent.cancelPending(row.write) }.onFailure { fail(it) } }
+    }
+
+    override fun closeInvite() {
+        invite?.close()
+        overlay { copy(invite = null) }
+    }
+
+    override fun closeJoin() {
+        join?.ui?.joined?.let { selected.value = it }
+        join?.close()
+        overlay { copy(join = null) }
+    }
+
+    override fun consumed(event: RoomsEvent) {
+        keep { copy(events = events - event) }
+    }
+
+    private fun fail(error: Throwable, retry: (() -> Unit)? = null) {
+        keep { copy(events = events + RoomsEvent.Failed(error.asClientError(), retryOn(error, retry))) }
+    }
+
+    private fun AppModel.postElement(room: RoomId, owner: AccountId, post: String): ResolvedElement? {
+        val elements = if (owner == me?.account) ownElements(this, room) else cards[room]?.get(owner)?.elements.orEmpty()
+        return elements.firstNotNullOfOrNull { (device, byId) ->
+            byId.values.firstOrNull { it.id.substringAfter(':') == post }?.let { ResolvedElement(device, it, clock.now(), stale = false) }
+        }
+    }
+
+    private fun friendsOnScreen(model: AppModel, pick: RoomId?, on: Boolean): Set<CardKey> {
+        val room = model.currentRoom(pick)
+        if (!on || room == null || room.joining) return emptySet()
+        val me = model.me?.account
+        val cards = model.cards[room.id].orEmpty()
+        return room.members
+            .filter { it.account != me && !it.gone && cards[it.account]?.sealed == false }
+            .mapTo(HashSet()) { CardKey(room.id, it.account) }
+    }
+
+    private fun project(model: AppModel, pick: RoomId?, tried: TryOnInput = TryOnInput()): RoomsUiState {
+        val now: Instant = clock.now()
+        val me = model.me?.account
+        val rooms = model.rooms.map { room ->
+            val alone = !room.joining && room.members.none { it.account != me && !it.gone }
+            RoomItem(room.id, room.name.value, room.joining, room.updateNeeded, room.canInvite(), alone, model.config.mutes(room.id), room.broken != null)
+        }
+        val current = model.currentRoom(pick)?.id
+        val own = model.me?.takeIf { it.content.main_card != null }?.let { ownCardUi(model, current ?: RoomId(okio.ByteString.EMPTY), now) }
+        val samples = !model.config.samples_gone && !model.hasFriendCard()
+        val name = own?.card?.name?.value
+        val aloneRoom = (rooms.firstOrNull { it.id == current && it.alone } ?: rooms.firstOrNull { it.alone })?.id
+        val tryOnRoom = if (rooms.isEmpty()) RoomId(okio.ByteString.EMPTY) else aloneRoom
+        return RoomsUiState(
+            rooms,
+            current,
+            own,
+            samples = samples,
+            renamable = name != null && name == model.config.generated_name,
+            roomlessReadings = model.roomlessReadings,
+            joins = joinRows(model),
+            tryOn = tryOnRoom?.takeIf { samples }?.let { tryOnUi(model, it, tried, now) },
+        )
+    }
+}
+
+private fun AppModel.currentRoom(pick: RoomId?): RoomView? {
+    val mine = me?.account
+    return rooms.firstOrNull { it.id == pick }
+        ?: rooms.firstOrNull { !it.joining && it.members.any { member -> member.account != mine && !member.gone } }
+        ?: rooms.firstOrNull { it.joining && !it.refused }
+        ?: rooms.firstOrNull { it.joining }
+        ?: rooms.firstOrNull()
+}
+
+private fun AppModel.hasFriendCard(): Boolean {
+    val mine = me?.account
+    return cards.values.any { byAccount -> byAccount.any { (account, card) -> account != mine && !card.sealed } }
+}
+
+// The samples hand their place over only in an own room: a joined one never showed them.
+private fun AppModel.firstFriend(pick: RoomId?): AccountId? {
+    val mine = me?.account
+    val room = currentRoom(pick)?.takeIf { it.inviter == null } ?: return null
+    return cards[room.id]?.entries?.firstOrNull { (account, card) -> account != mine && !card.sealed }?.key
+}
+
+internal fun personCardOf(room: RoomId, owner: AccountId, roomUi: RoomUiState?, samples: List<RoomCardUi>): PersonUi? {
+    val cards = if (room == SamplesRoom) samples else roomUi?.cards.orEmpty()
+    return cards.filterIsInstance<PersonUi>().firstOrNull { it.account == owner }
+}
+
+internal fun stickerPlaceOf(ui: RoomsUiState, samples: List<RoomCardUi>, owner: AccountId): Pair<RoomId, String?>? {
+    if (ui.samples && samples.filterIsInstance<PersonUi>().any { it.account == owner }) return SamplesRoom to null
+    val room = ui.rooms.firstOrNull { it.id == ui.current } ?: return null
+    return room.id to room.name.ifBlank { null }
+}

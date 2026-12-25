@@ -1,0 +1,2 @@
+# Windows W invites, the phone P joins. Runs with PATHS_WINDOWS=1 under `tools/run/android hold`.
+include pair-windows P

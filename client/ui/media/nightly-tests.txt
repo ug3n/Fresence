@@ -1,0 +1,2 @@
+# Flaky tests with no cause shown. tools/test/verify leaves them out of the full and scoped sets (-PnightlyTests=skip) and runs them in `tools/test/verify --nightly`.
+# One "Class.method" or "Class" per line.

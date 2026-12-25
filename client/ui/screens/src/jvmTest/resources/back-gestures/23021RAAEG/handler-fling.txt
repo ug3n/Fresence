@@ -1,0 +1,14 @@
+back_gesture_started source=handler progress=0.0000 edge=left touch_x=72.1 frame_ms=0 t_ms=349670317
+back_gesture_progressed source=handler progress=0.0000 edge=left touch_x=72.1 frame_ms=0 t_ms=349670318
+back_gesture_progressed source=handler progress=0.0000 edge=left touch_x=72.1 frame_ms=0 t_ms=349670329
+back_gesture_progressed source=handler progress=0.0626 edge=left touch_x=133.3 frame_ms=0 t_ms=349670348
+back_gesture_progressed source=handler progress=0.2268 edge=left touch_x=189.4 frame_ms=0 t_ms=349670364
+back_gesture_progressed source=handler progress=0.4345 edge=left touch_x=252.0 frame_ms=0 t_ms=349670380
+back_gesture_progressed source=handler progress=0.4345 edge=left touch_x=325.2 frame_ms=0 t_ms=349670388
+back_gesture_progressed source=handler progress=0.5972 edge=left touch_x=325.2 frame_ms=0 t_ms=349670396
+back_gesture_progressed source=handler progress=0.6892 edge=left touch_x=325.2 frame_ms=0 t_ms=349670413
+back_gesture_progressed source=handler progress=0.7388 edge=left touch_x=325.2 frame_ms=0 t_ms=349670430
+back_gesture_progressed source=handler progress=0.7691 edge=left touch_x=325.2 frame_ms=0 t_ms=349670446
+back_gesture_progressed source=handler progress=0.7862 edge=left touch_x=325.2 frame_ms=0 t_ms=349670463
+back_gesture_progressed source=handler progress=0.7955 edge=left touch_x=325.2 frame_ms=0 t_ms=349670480
+back_gesture_completed source=handler t_ms=349670480

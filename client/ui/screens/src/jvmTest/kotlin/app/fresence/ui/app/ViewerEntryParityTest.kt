@@ -1,0 +1,352 @@
+package app.fresence.ui.app
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
+import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.tile.POST_RING_NAME
+import app.fresence.card.tile.postId
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.model.MediaId
+import app.fresence.model.MediaItem
+import app.fresence.model.MediaRef
+import app.fresence.model.StickerId
+import app.fresence.ui.media.OutboxState
+import app.fresence.ui.media.PostLayer
+import app.fresence.ui.media.PostState
+import app.fresence.ui.model.PersonUi
+import app.fresence.ui.onboarding.SampleTimeline
+import app.fresence.ui.onboarding.firstHomeModel
+import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.sampleConfig
+import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.platform.LocalSeenMedia
+import app.fresence.ui.platform.MemorySeenMedia
+import app.fresence.ui.rooms.MediaFiles
+import app.fresence.ui.rooms.RoomCards
+import app.fresence.ui.rooms.RoomsState
+import app.fresence.ui.rooms.SampleCards
+import app.fresence.ui.rooms.SamplesRoom
+import app.fresence.ui.rooms.rememberSampleTouch
+import app.fresence.ui.rooms.roomUi
+import app.fresence.uikit.LocalMinute
+import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.captureToImage
+import app.fresence.uikit.now
+import app.fresence.uikit.rememberMinute
+import app.fresence.uikit.rememberRunner
+import app.fresence.uikit.traceFrames
+import fresence.media.v1.Kind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+
+@OptIn(ExperimentalTestApi::class)
+class ViewerEntryParityTest : MainClockTest() {
+    private val roots = inUiModules("src/commonMain/kotlin/app/fresence")
+
+    private class Entry(val file: String, val call: String)
+
+    private fun String.balancedFrom(start: Int, open: Int): String {
+        var depth = 0
+        var end = open
+        do {
+            when (this[end]) {
+                '(' -> depth++
+                ')' -> depth--
+            }
+            end++
+        } while (depth > 0)
+        return substring(start, end)
+    }
+
+    private fun calls(): List<Entry> = roots.flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }.flatMap { file ->
+        val text = file.readText()
+        Regex("""(?<!fun )(?<!import app\.fresence\.ui\.card\.)\brememberMediaViewing\(""").findAll(text).map { match ->
+            val call = text.balancedFrom(match.range.first, match.range.last)
+            val seriesName = call.substringAfter("(").substringBefore(',').trim()
+            val declaration = Regex("""val ${Regex.escape(seriesName)} = TileSeries\(""").find(text)
+            val series = declaration?.let { text.balancedFrom(it.range.first, it.range.last) }.orEmpty()
+            Entry(file.name, call + series)
+        }.toList()
+    }
+
+    private val actions = mapOf("series dots" to "TileSeries(", "share" to "onShare =", "owner header" to "owner =")
+
+    /** Entries that deliberately lack an action, with the reason; an entry not listed has all of them. */
+    private val lacking = mapOf<String, Pair<Set<String>, String>>()
+
+    @Test
+    fun theTilelessViewerFliesBackToItsCardOnCloseInsteadOfDepartingDownward() {
+        val tileless = calls().filter { it.file == "PersonCard.kt" }
+        assertEquals(1, tileless.size, "the pill and watch intent share the card-centre entry")
+        val departing = tileless.filter { "departsOnClose" in it.call }.map { it.call }
+        assertEquals(emptyList<String>(), departing, "departsOnClose dismisses at once and slides the media down, it does not fly back to where it grew from")
+    }
+
+    @Test
+    fun everyEntryIntoTheMediaViewerHasTheSeriesDotsOfItsTwinsOrListsWhyNot() {
+        val entries = calls()
+        assertEquals(
+            listOf("PersonCard.kt", "PostLayer.kt"),
+            entries.map { it.file }.sorted(),
+            "a new entry into rememberMediaViewing: a tile opens it through TileSeries and the card grid, the others through this call; list the entry and what it lacks",
+        )
+        val gaps = entries.flatMap { entry ->
+            val allowed = lacking[entry.file]?.first.orEmpty()
+            actions.filter { (name, marker) -> marker !in entry.call && name !in allowed }.keys.map { "${entry.file} lacks $it" }
+        }
+        assertEquals(emptyList<String>(), gaps, "an entry into the media viewer lacks an action its twins have")
+        lacking.forEach { (file, why) ->
+            val entry = entries.first { it.file == file }
+            val present = why.first.filter { actions.getValue(it) in entry.call }
+            assertEquals(emptyList<String>(), present, "$file now has $present: drop it from the list of deliberate gaps (${why.second})")
+        }
+    }
+
+    @Test
+    fun theDemoRoomHasNoUiPathOfItsOwnBesideItsAgent() {
+        val importers = roots.flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
+            .filter { "import app.fresence.demo." in it.readText() }
+            .map { it.name }.sorted()
+        assertEquals(
+            emptyList<String>(),
+            importers,
+            "the demo room is the regular Shell over SampleAgent; a ui file that reads the demo module branches the room for the demo, list it with its reason",
+        )
+    }
+
+    @Test
+    fun aPostOpenedFromItsListRowShowsItsPhotoAndItsOwnerLikeATileOnItsOwnCardDoes() = openPostFromItsListRow(fetchedBefore = true)
+
+    @Test
+    fun aPostWhosePhotoArrivesAfterTheViewerOpenedShowsIt() = openPostFromItsListRow(fetchedBefore = false)
+
+    @Test
+    fun thePostButtonStaysUnderAnOpenViewerInsteadOfHiding() = openPostFromItsListRow(fetchedBefore = true) {
+        onNodeWithContentDescription(FAB_LABEL).assertExists()
+    }
+
+    private fun openPostFromItsListRow(fetchedBefore: Boolean, opened: ComposeUiTest.() -> Unit = {}) = runEagerOnMainClock {
+        val clock = DemoClock()
+        val agent = SampleAgent(clock)
+        val everyone = checkNotNull(roomUi(agent.model.value, Sample.friends, clock.now()))
+        val room = everyone.copy(cards = everyone.cards.filter { it is PersonUi && it.me })
+        val own = room.cards.single() as PersonUi
+        val confined = Dispatchers.Default.limitedParallelism(1)
+        val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + confined))
+        val posts = agent.model.value.media.items.values.flatten().map { it.ref.id }
+        if (fetchedBefore) {
+            runBlocking(confined) { files.show("card", posts.toSet()) }
+            waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { posts.all { files.file(it.bytes.hex()) != null } }
+        }
+        lateinit var post: PostState
+        setContent {
+            MaterialTheme {
+                val scope = rememberCoroutineScope()
+                post = remember { closing(PostState(agent, Sample.friends, clock, null)) }
+                val outbox = remember { closing(OutboxState(agent)) }
+                val now = remember { mutableStateOf(clock.now()) }
+                TileTime(now, LocalRunner provides rememberRunner(scope), LocalMinute provides rememberMinute(now)) {
+                    MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
+                        Box(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
+                            RoomCards(room, onUpdate = {}, onLeave = {}, media = files)
+                            PostLayer(post, outbox, null, BarePlatform(), desktop = false, owner = own)
+                        }
+                    }
+                }
+            }
+        }
+        onNodeWithContentDescription(FAB_LABEL).performClick()
+        waitForIdle()
+        runOnIdle { post.openPosts() }
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(SETTLE_MS)
+        runOnIdle { post.view(post.ui.posts.first().media) }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        if (!fetchedBefore) {
+            val viewed = post.ui.posts.first().media.bytes.hex()
+            waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { post.files.file(viewed) != null }
+            mainClock.advanceTimeBy(SETTLE_MS)
+        }
+
+        onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
+        onNodeWithTag(POST_RING_NAME, useUnmergedTree = true).assertTextEquals(own.card.name.value)
+        val pixels = onRoot().captureToImage().toPixelMap()
+        val around = -CENTRE_PX until CENTRE_PX
+        val centre = around.flatMap { y -> around.map { x -> pixels[pixels.width / 2 + x, pixels.height / 2 + y] } }.toSet()
+        assertTrue(centre.size > PLAIN_COLORS, "the viewer opened from the posts list draws no photo at its centre: ${centre.size} colors")
+        opened()
+    }
+
+    private class Walk(val states: List<String>, val flights: List<Int>)
+
+    @Test
+    fun aSampleFriendOpensAndClosesTheViewerLikeARealMember() {
+        val real = walkFromPillAndTile(sample = false)
+        val sample = walkFromPillAndTile(sample = true)
+        assertEquals(real.states, sample.states, "the sample friend's cards and viewer end in other states than a real member's")
+        for (walk in listOf(real, sample)) {
+            val opened = "open from the pill viewer=true tile=false" in walk.states && "swiped viewer=true tile=false" in walk.states
+            assertTrue(opened, "the walk never opened the viewer: ${walk.states}")
+            assertTrue(walk.flights.all { it in 1 until FLIGHT_FRAMES }, "a viewer flight did not start or never ended: ${walk.flights}")
+        }
+        assertEquals(real.flights.size, sample.flights.size)
+        real.flights.zip(sample.flights).forEachIndexed { step, (a, b) ->
+            assertTrue(kotlin.math.abs(a - b) <= FLIGHT_SLACK_FRAMES, "step $step: the viewer took $a frames for a real member and $b for a sample friend")
+        }
+    }
+
+    @Test
+    fun aStickerTornFromASampleFriendLeavesItsStackAsItDoesOnARealMember() = runTestOnMain {
+        suspend fun round(sample: Boolean): List<Int> {
+            val clock = DemoClock()
+            val model = if (sample) {
+                sampleModel(clock.now(), sampleConfig().copy(samples_gone = false)).copy(rooms = emptyList(), cards = emptyMap(), people = emptyMap())
+            } else {
+                sampleModel(clock.now())
+            }
+            val state = closing(RoomsState(SampleAgent(clock, model), clock)).also { runCurrent() }
+            val room = if (sample) SamplesRoom else Sample.friends
+            fun theo() = checkNotNull(state.personCard(room, Sample.theo))
+            val before = theo()
+            val sticker = before.stickers.first().sticker
+            assertTrue(state.stick(room, Sample.theo, sticker))
+            runCurrent()
+            val stuck = theo()
+            val torn = state.tear(room, stuck, StickerId(stuck.stickers.last().sticker.id))
+            runCurrent()
+            assertTrue(torn, "the sticker put on Theo could not be torn")
+            return listOf(stuck.stickers.size - before.stickers.size, theo().stickers.size - before.stickers.size, if (stuck.canTear) 1 else 0)
+        }
+        assertEquals(round(sample = false), round(sample = true))
+    }
+
+    private fun walkFromPillAndTile(sample: Boolean): Walk {
+        val states = mutableListOf<String>()
+        val flights = mutableListOf<Int>()
+        runSkikoOnMainClock(size = Size(WINDOW_WIDTH.toFloat(), TALL_WINDOW_HEIGHT)) {
+            val clock = DemoClock()
+            val first = firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
+            val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
+            val posted = room.cards.filterIsInstance<PersonUi>().single { it.account == Sample.ilya }.card.posts.mapNotNull { post ->
+                val photo = post.element.photo
+                val clip = post.element.clip
+                val ref = when {
+                    photo != null -> MediaRef(MediaId(photo.media_id), Kind.KIND_PHOTO, photo.key)
+                    clip != null -> MediaRef(MediaId(clip.media_id), Kind.KIND_CLIP, clip.key)
+                    else -> null
+                }
+                ref?.let { MediaItem(it, Sample.ilya, null, clock.now() + 1.days, null) }
+            }
+            val model = if (sample) {
+                first.copy(rooms = emptyList(), cards = emptyMap(), people = emptyMap(), config = first.config.copy(samples_gone = false, launch_shown = true))
+            } else {
+                first.copy(media = first.media.copy(items = mapOf(Sample.friends to posted)))
+            }
+            val agent = SampleAgent(clock, model)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val state = closing(RoomsState(agent, clock))
+            val ilya = if (sample) {
+                checkNotNull(state.sampleHome.card(Sample.ilya))
+            } else {
+                room.cards.filterIsInstance<PersonUi>().single { it.account == Sample.ilya }
+            }
+            val files = if (sample) state.media else MediaFiles(agent, scope)
+            setContent {
+                MaterialTheme {
+                    val now = remember { mutableStateOf(clock.now()) }
+                    val runner = LocalRunner provides rememberRunner(rememberCoroutineScope())
+                    TileTime(now, runner, LocalMinute provides rememberMinute(now), LocalSeenMedia provides MemorySeenMedia()) {
+                        MediaScreenLayout {
+                            if (sample) {
+                                SampleCards(listOf(ilya), touch = rememberSampleTouch(state))
+                            } else {
+                                RoomCards(room.copy(cards = listOf(ilya)), onUpdate = {}, onLeave = {}, media = files)
+                            }
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { ilya.card.posts.all { files.file(it.postId) != null } }
+            val up = { onAllNodesWithContentDescription("Close").fetchSemanticsNodes().isNotEmpty() }
+            fun log(step: String) {
+                states += "$step viewer=${up()} tile=${onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().isNotEmpty()}"
+            }
+
+            fun flight(step: String, act: () -> Unit) {
+                mainClock.autoAdvance = false
+                val before = up()
+                val trace = traceFrames(
+                    FLIGHT_FRAMES,
+                    tags = listOf(VIEWER_CLOSE),
+                    probes = mapOf("up" to { if (up()) 1f else 0f }),
+                    drive = { if (it == 0) act() },
+                )
+                trace.assertContinuous(VIEWER_CLOSE)
+                val seen = trace.series.getValue("up")
+                flights += seen.indexOfFirst { (it > 0f) != before }.let { if (it < 0) FLIGHT_FRAMES else it }
+                mainClock.autoAdvance = true
+                waitForIdle()
+                log(step)
+            }
+
+            log("start")
+            flight("open from the pill") { onNodeWithText("New photo").performClick() }
+            flight("close to the pill") { onAllNodesWithContentDescription("Close").onFirst().performClick() }
+            onNodeWithText(ilya.card.name.value).performClick()
+            waitForIdle()
+            log("card opened")
+            flight("open from the tile") { onAllNodesWithContentDescription("Photo").onFirst().performClick() }
+            onRoot().performTouchInput { swipeLeft() }
+            waitForIdle()
+            log("swiped")
+            flight("close to the tile") { onAllNodesWithContentDescription("Close").onFirst().performClick() }
+        }
+        return Walk(states, flights)
+    }
+
+    private companion object {
+        const val TALL_WINDOW_HEIGHT = 1800f
+        const val FLIGHT_FRAMES = 60
+        const val FLIGHT_SLACK_FRAMES = 3
+        const val WINDOW_WIDTH = 400
+        const val WINDOW_HEIGHT = 800
+        const val FETCH_TIMEOUT_MS = 20_000L
+        const val SETTLE_MS = 1_500L
+        const val CENTRE_PX = 20
+        const val PLAIN_COLORS = 8
+        const val FAB_LABEL = "Photos and clips"
+    }
+}

@@ -1,0 +1,14 @@
+[Unit]
+Description=Gradle build cache node on the Tailscale address
+After=network-online.target
+
+[Service]
+# FRESENCE_BUILD_CACHE_BIND=<address>[,<address>...] of this machine, FRESENCE_ROOT=<absolute path of the checkout>.
+EnvironmentFile=%h/.config/fresence/build-cache.env
+ExecStart=/usr/bin/python3 ${FRESENCE_ROOT}/tools/build/offload.d/build-cache.py ${FRESENCE_BUILD_CACHE_BIND} 5071
+Restart=always
+RestartSec=5
+Nice=10
+
+[Install]
+WantedBy=default.target
