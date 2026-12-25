@@ -109,6 +109,15 @@ jobs:
       - working-directory: client
         run: ./gradlew ${{ matrix.tasks }} -PnightlyTests=skip
 
+      - name: Keep the test reports of a red run
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-reports-${{ strategy.job-index }}
+          path: unsynced/app/build/*/test-results/**/*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
   natives:
     if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
