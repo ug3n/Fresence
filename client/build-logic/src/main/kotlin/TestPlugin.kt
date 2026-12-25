@@ -10,6 +10,7 @@ import java.io.File
 
 class TestPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
+        val sameZoneOnEveryMachine = "Etc/GMT-6"
         val shortLivedJvmArgs = listOf("-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1")
         // Skia frees its native memory only after a GC collects the Java wrapper, and glibc keeps the freed pages until a trim:
         // the tight free ratios make full collections frequent and give the idle heap back.
@@ -216,6 +217,7 @@ class TestPlugin : Plugin<Project> {
                 timeout.set(testTaskTimeout)
                 inputs.files(testWatchdogJar).withPropertyName("testWatchdog").withNormalizer(org.gradle.api.tasks.ClasspathNormalizer::class.java)
                 jvmArgumentProviders.add(CommandLineArgumentProvider { testWatchdogJar.files.map { "-javaagent:${it.absolutePath}" } })
+                systemProperty("user.timezone", sameZoneOnEveryMachine)
                 systemProperty("fresence.test.timeout.seconds", testCaseTimeoutSeconds.get())
                 chaosSeeds.orNull?.let { systemProperty("fresence.chaos.seeds", it) }
             }
