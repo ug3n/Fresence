@@ -46,6 +46,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import okio.ByteString.Companion.encodeUtf8
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -132,16 +133,28 @@ private class Friend(private val scope: TestScope, val log: SimRoom, account: Ac
 
     /** What each reading of the clock takes, so that engine runs cost time. */
     var cost = Duration.ZERO
+
+    /** What each call to the engine waits for its thread. */
+    var queued = Duration.ZERO
     private var spent = Duration.ZERO
-    val tiles = FriendTiles(env, rooms, elements, atHand, { log.now }, ::engine) {
-        spent += cost
-        env.clock.monotonic() + spent
-    }
+    val tiles = FriendTiles(env, rooms, elements, atHand, { log.now }, ::engine, ::clock)
 
     val loop = scope.backgroundScope.launch { tiles.run() }
 
     private fun engine(tile: String, code: String) =
-        TileEngine(tile, code, thread = thread ?: StandardTestDispatcher(scope.testScheduler)).also { engines += it }
+        TileEngine(tile, code, thread = thread ?: BusyThread(StandardTestDispatcher(scope.testScheduler)), clock = ::clock).also { engines += it }
+
+    private fun clock(): Duration {
+        spent += cost
+        return env.clock.monotonic() + spent
+    }
+
+    private inner class BusyThread(private val inner: CoroutineDispatcher) : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            spent += queued
+            inner.dispatch(context, block)
+        }
+    }
 
     private val ownersEngine = TileEngine(PET, PROGRAM, thread = StandardTestDispatcher(scope.testScheduler))
 
@@ -410,12 +423,25 @@ class FriendTilesTest {
         room.friend.cost = Duration.ZERO
         val runs = room.friend.runs
         room.touched("c")
-        assertEquals("fed a", room.friend.picture)
+        assertEquals("fed ab", room.friend.picture)
         assertEquals(runs, room.friend.runs)
 
         advanceTimeBy(2.minutes)
         runCurrent()
         assertEquals("fed abc", room.friend.picture)
+    }
+
+    @Test
+    fun aFriendsTileIsDrawnAtOnceThoughItsEngineWaitedLongForItsThread() = runTest {
+        val room = Friends(this)
+        room.starts()
+        room.friend.queued = 2.seconds
+        backgroundScope.launch { room.friend.tiles.keepOpen(TILE) }
+        runCurrent()
+
+        room.touched("a")
+
+        assertEquals("fed a", room.friend.picture)
     }
 
     @Test

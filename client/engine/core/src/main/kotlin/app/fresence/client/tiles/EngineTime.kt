@@ -28,15 +28,15 @@ internal class EngineTime(private val monotonic: () -> Duration) {
         return WINDOW
     }
 
-    /** Counts what `block` takes; `left` says whether the member still has time. */
-    suspend fun <T> spend(member: AccountId, block: suspend (left: () -> Boolean) -> T): T {
+    /** Counts what the program of `engine` runs in `block`; `left` says whether the member still has time. */
+    suspend fun <T> spend(member: AccountId, engine: TileEngine, block: suspend (left: () -> Boolean) -> T): T {
         val before = recent(member).total()
-        val from = monotonic()
+        val from = engine.took
         try {
-            return block { before + (monotonic() - from) < SHARE }
+            return block { before + (engine.took - from) < SHARE }
         } finally {
             val end = monotonic()
-            val run = Run(end, end - from)
+            val run = Run(end, engine.took - from)
             runs.update { it + (member to it[member].orEmpty().filter { past -> past.end > end - WINDOW } + run) }
         }
     }

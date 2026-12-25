@@ -274,7 +274,7 @@ internal class FriendTiles(
         val version = ViewVersion(tile.owner, tile.tile, view.rev)
         val known = declared.value
         if (version in known) return known[version]
-        return time.spend(tile.owner) { engineOf(tile.tile, view.code).use { declaration(version, it) } }
+        return engineOf(tile.tile, view.code).use { time.spend(tile.owner, it) { _ -> declaration(version, it) } }
     }
 
     private fun markOf(tile: FriendTile, seen: Seen, sent: Sent) = Mark(
@@ -316,7 +316,8 @@ internal class FriendTiles(
         val wait = time.wait(tile.owner)
         if (wait > Duration.ZERO) return wait
         catchNonCancel({ e -> failed(tile, e) }) {
-            time.spend(tile.owner) { describe(ViewVersion(tile.owner, tile.tile, seen.view.rev), engine(tile, local, seen.view)) }
+            val engine = engine(tile, local, seen.view)
+            time.spend(tile.owner, engine) { describe(ViewVersion(tile.owner, tile.tile, seen.view.rev), engine) }
         }
         local.loaded = seen.view.rev
         return null
@@ -325,7 +326,8 @@ internal class FriendTiles(
     private suspend fun draw(tile: FriendTile, local: Local, seen: Seen, sent: Sent): Painting {
         var drawn: Painting = Painting.Failed
         catchNonCancel({ e -> failed(tile, e) }) {
-            drawn = time.spend(tile.owner) { left -> picture(engine(tile, local, seen.view), tile, seen, sent, left) }
+            val engine = engine(tile, local, seen.view)
+            drawn = time.spend(tile.owner, engine) { left -> picture(engine, tile, seen, sent, left) }
         }
         return drawn
     }

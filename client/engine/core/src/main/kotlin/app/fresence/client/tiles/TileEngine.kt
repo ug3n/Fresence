@@ -1,5 +1,6 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.runtime.SystemClock
 import app.fresence.client.store.deepStackThread
 import app.fresence.model.tiles.OrderedTouch
 import app.fresence.model.tiles.TileReplay
@@ -36,6 +37,7 @@ import run.endive.log.Logger
 import run.endive.runtime.ByteBufferMemory
 import run.endive.runtime.Instance
 import run.endive.wasm.types.MemoryLimits
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import app.fresence.client.runtime.Logger as CoreLogger
 
@@ -64,6 +66,7 @@ internal class TileEngine(
     private val drag: Boolean = false,
     private val thread: CoroutineDispatcher = wasmThread,
     private val atOwner: Boolean = false,
+    private val clock: () -> Duration = SystemClock::monotonic,
 ) : TileReplay,
     AutoCloseable {
     private val kept = MutableStateFlow<Loaded?>(null)
@@ -81,6 +84,14 @@ internal class TileEngine(
 
     private val ranSoFar = MutableStateFlow(0)
     internal val runs = ranSoFar.asStateFlow()
+
+    private val tookSoFar = MutableStateFlow(Duration.ZERO)
+
+    /**
+     * What the program took on its thread. Neither the wait for the thread nor the first engine of the process is in it:
+     * that one loads the engine's own classes, most of a second on a slow device.
+     */
+    val took: Duration get() = tookSoFar.value
 
     suspend fun act(state: TileState, act: TileAct): TileResult<TileTurn> {
         val request = request("act", seed(0, ByteString.EMPTY, act.now), act.now, actInput(state, act))
@@ -197,17 +208,24 @@ internal class TileEngine(
 
     /** The outer result is the start of the program, the inner one this call. */
     private suspend fun run(request: String): TileResult<TileResult<String>> = withContext(thread) {
-        val loaded = kept.value ?: Loaded(tileId.hashCode()).let { fresh ->
-            val started = inTime { fresh.load(code) }
-            if (started is TileResult.Failed) return@withContext started
-            kept.value = fresh
-            fresh
-        }
-        ranSoFar.update { it + 1 }
+        classesLoaded
+        val from = clock()
         try {
-            TileResult.Ok(inTime { loaded.run(request) })
+            val loaded = kept.value ?: Loaded(tileId.hashCode()).let { fresh ->
+                val started = inTime { fresh.load(code) }
+                if (started is TileResult.Failed) return@withContext started
+                kept.value = fresh
+                fresh
+            }
+            ranSoFar.update { it + 1 }
+            try {
+                TileResult.Ok(inTime { loaded.run(request) })
+            } finally {
+                if (!loaded.reusable) kept.value = null
+            }
         } finally {
-            if (!loaded.reusable) kept.value = null
+            val ran = clock() - from
+            tookSoFar.update { it + ran }
         }
     }
 
@@ -343,6 +361,7 @@ internal class TileEngine(
 
     internal companion object {
         val wasmThread = deepStackThread("tile-wasm", THREAD_STACK_BYTES)
+        private val classesLoaded by lazy<Unit> { Loaded(0) }
         private val instanceField by lazy { Engine::class.java.getDeclaredField("instance").apply { isAccessible = true } }
 
         fun reportUnreadableEngine(log: CoreLogger) {
