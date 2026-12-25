@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:der",
+  "artifactVersion": "0.8.3",
+  "name": "der",
+  "description": "Pure Rust embedded-friendly implementation of the Distinguished Encoding Rules (DER) for Abstract Syntax Notation One (ASN.1) as described in ITU X.690 with full support for heapless `no_std`/`no_alloc` targets. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/formats/tree/master/der",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/formats"
+  }
+}

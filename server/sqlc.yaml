@@ -1,0 +1,59 @@
+version: "2"
+# One entry per context: queries/ next to its infrastructure, generated code in db/.
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/platform/queries
+    gen:
+      go:
+        package: db
+        out: internal/platform/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/identity/internal/infrastructure/queries
+    gen:
+      go:
+        package: db
+        out: internal/identity/internal/infrastructure/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/rooms/internal/infrastructure/queries
+    gen:
+      go:
+        package: db
+        out: internal/rooms/internal/infrastructure/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/delivery/internal/infrastructure/queries
+    gen:
+      go:
+        package: db
+        out: internal/delivery/internal/infrastructure/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/media/internal/infrastructure/queries
+    gen:
+      go:
+        package: db
+        out: internal/media/internal/infrastructure/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/catalog/internal/infrastructure/queries
+    gen:
+      go:
+        package: db
+        out: internal/catalog/internal/infrastructure/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/stats/internal/infrastructure/queries
+    gen:
+      go:
+        package: db
+        out: internal/stats/internal/infrastructure/db
+        sql_package: pgx/v5

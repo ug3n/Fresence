@@ -1,0 +1,497 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/local_api.json",
+  "title": "LocalAPI",
+  "description": "The API of the desktop app on api.sock in $XDG_RUNTIME_DIR/fresence: one ApiRequest per line in, one ApiReply per line out. A request line is at most 16 KiB. After watch the app only writes, a full state per line. Existing fields are not renamed and required ones are not removed; new fields and tile types appear, and a client skips what it does not know.",
+  "$defs": {
+    "ApiRequest": {
+      "type": "object",
+      "description": "Exactly one of the properties",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "get": {"$ref": "#/$defs/ApiRead"},
+        "watch": {"$ref": "#/$defs/ApiRead"},
+        "set": {"$ref": "#/$defs/ApiSet"},
+        "clear": {"$ref": "#/$defs/ApiClear"},
+        "values": {"$ref": "#/$defs/ApiEmpty"},
+        "act": {"$ref": "#/$defs/ApiAct"},
+        "version": {"$ref": "#/$defs/ApiEmpty"},
+        "doctor": {"$ref": "#/$defs/ApiEmpty"}
+      }
+    },
+    "ApiRead": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scenes": {"type": "boolean", "description": "Custom tiles carry their scenes"},
+        "pictures": {"type": "boolean", "description": "Tiles carry their pictures; the app draws them only while a request asks"}
+      }
+    },
+    "ApiAct": {
+      "type": "object",
+      "description": "A tap on a custom tile of the user's own card: act and value are those of a tap the shown scene offers",
+      "required": ["room", "tile", "act"],
+      "additionalProperties": false,
+      "properties": {
+        "room": {"type": "string"},
+        "tile": {"type": "string", "description": "ApiTile.id"},
+        "act": {"type": "string"},
+        "value": {"$ref": "#/$defs/ApiActValue"}
+      }
+    },
+    "ApiActValue": {
+      "description": "The number or the text of the tap; absent for a tap without a value",
+      "oneOf": [{"type": "number"}, {"type": "string"}]
+    },
+    "ApiScene": {
+      "type": "object",
+      "description": "What a custom tile shows, as the app draws it after its checks and limits: a plate colour and nodes in grid units (a cell is 72, a gap 8). Fields are named as in scene.proto. A colour is role, role@alpha, #rrggbb, #aarrggbb, mix(a,b,share) or apart(colour,back,gap)",
+      "required": ["width", "height", "plate", "nodes"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {"type": "integer", "description": "1 when absent. A new node kind or field leaves it, a changed meaning of one raises it, and a player below it draws no scene"},
+        "width": {"type": "number"},
+        "height": {"type": "number"},
+        "plate": {"type": "string"},
+        "nodes": {"type": "array", "items": {"$ref": "#/$defs/ApiSceneNode"}},
+        "tap": {"$ref": "#/$defs/ApiTap"},
+        "back": {"$ref": "#/$defs/ApiSceneBack"}
+      }
+    },
+    "ApiSceneBack": {
+      "type": "object",
+      "description": "The second side: a tap anywhere turns to it, with nothing sent",
+      "required": ["plate", "nodes"],
+      "additionalProperties": false,
+      "properties": {
+        "plate": {"type": "string"},
+        "nodes": {"type": "array", "items": {"$ref": "#/$defs/ApiSceneNode"}}
+      }
+    },
+    "ApiTap": {
+      "type": "object",
+      "description": "An act a node or the whole tile offers, sent back with act. At most one of number and text. Only on the user's own card",
+      "required": ["act"],
+      "additionalProperties": false,
+      "properties": {
+        "act": {"type": "string"},
+        "number": {"type": "number"},
+        "text": {"type": "string"},
+        "friends": {"type": "boolean"}
+      }
+    },
+    "ApiSceneNode": {
+      "type": "object",
+      "description": "Nodes of two scenes are the same thing when they share an id. At most one of group, shape, path, line, goo, liquid, text, icon and picture is set",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "x": {"$ref": "#/$defs/ApiNum"},
+        "y": {"$ref": "#/$defs/ApiNum"},
+        "alpha": {"$ref": "#/$defs/ApiNum"},
+        "rotate": {"$ref": "#/$defs/ApiNum"},
+        "scale": {"$ref": "#/$defs/ApiNum"},
+        "fill": {"type": "string"},
+        "fill2": {"type": "string"},
+        "clip": {"$ref": "#/$defs/ApiSceneNode"},
+        "delay": {"type": "number"},
+        "out": {"type": "boolean"},
+        "group": {"$ref": "#/$defs/ApiSceneGroup"},
+        "shape": {"$ref": "#/$defs/ApiSceneShape"},
+        "path": {"$ref": "#/$defs/ApiScenePath"},
+        "line": {"$ref": "#/$defs/ApiSceneLine"},
+        "goo": {"$ref": "#/$defs/ApiSceneGoo"},
+        "liquid": {"$ref": "#/$defs/ApiSceneLiquid"},
+        "text": {"$ref": "#/$defs/ApiSceneText"},
+        "icon": {"$ref": "#/$defs/ApiSceneText"},
+        "picture": {"$ref": "#/$defs/ApiScenePicture"},
+        "tap": {"$ref": "#/$defs/ApiTap"}
+      }
+    },
+    "ApiScenePicture": {
+      "type": "object",
+      "description": "An image cut to the middle of w by h around the node. It cross-fades to the next one once that has loaded. Only in scenes the app built itself",
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string", "description": "An https URL or an absolute file path. The picture fades out when absent"},
+        "w": {"$ref": "#/$defs/ApiNum"},
+        "h": {"$ref": "#/$defs/ApiNum"},
+        "saturation": {"$ref": "#/$defs/ApiNum"}
+      }
+    },
+    "ApiNum": {
+      "description": "A number, a loop over keys, or a span between two wall-clock times",
+      "oneOf": [
+        {"type": "number"},
+        {"type": "object", "required": ["loop"], "additionalProperties": false, "properties": {"loop": {"$ref": "#/$defs/ApiLoop"}}},
+        {"type": "object", "required": ["span"], "additionalProperties": false, "properties": {"span": {"$ref": "#/$defs/ApiSpan"}}}
+      ]
+    },
+    "ApiLoop": {
+      "type": "object",
+      "required": ["keys", "seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "keys": {"type": "array", "items": {"type": "number"}},
+        "seconds": {"type": "number"},
+        "phase": {"type": "number"},
+        "ease": {"type": "string", "enum": ["linear", "step"], "description": "Smooth when absent"}
+      }
+    },
+    "ApiSpan": {
+      "type": "object",
+      "required": ["from", "to", "start_ms", "end_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "from": {"type": "number"},
+        "to": {"type": "number"},
+        "start_ms": {"type": "integer"},
+        "end_ms": {"type": "integer"}
+      }
+    },
+    "ApiSceneGroup": {
+      "type": "object",
+      "required": ["children"],
+      "additionalProperties": false,
+      "properties": {
+        "children": {"type": "array", "items": {"$ref": "#/$defs/ApiSceneNode"}}
+      }
+    },
+    "ApiSceneShape": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shape": {"type": "string", "description": "A MaterialShapes name, lobes:<count>:<depth>, round:<ratio>:<radius> or an SVG path in the unit square"},
+        "w": {"$ref": "#/$defs/ApiNum"},
+        "h": {"$ref": "#/$defs/ApiNum"},
+        "width": {"$ref": "#/$defs/ApiNum"},
+        "stroke": {"type": "string"},
+        "trim": {"type": "array", "items": {"$ref": "#/$defs/ApiNum"}},
+        "gradient": {"type": "string"},
+        "angle": {"$ref": "#/$defs/ApiNum"}
+      }
+    },
+    "ApiScenePath": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "d": {"type": "string", "description": "SVG path data"}
+      }
+    },
+    "ApiSceneLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "points": {"type": "array", "items": {"type": "number"}},
+        "width": {"$ref": "#/$defs/ApiNum"},
+        "width2": {"$ref": "#/$defs/ApiNum"},
+        "floor": {"$ref": "#/$defs/ApiNum"},
+        "straight": {"type": "boolean"}
+      }
+    },
+    "ApiSceneGoo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "blobs": {"type": "array", "items": {"$ref": "#/$defs/ApiNum"}},
+        "blend": {"$ref": "#/$defs/ApiNum"},
+        "floor": {"$ref": "#/$defs/ApiNum"},
+        "wave": {"$ref": "#/$defs/ApiNum"},
+        "speed": {"$ref": "#/$defs/ApiNum"},
+        "inset": {"$ref": "#/$defs/ApiNum"}
+      }
+    },
+    "ApiSceneLiquid": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": {"$ref": "#/$defs/ApiNum"},
+        "amp": {"$ref": "#/$defs/ApiNum"},
+        "length": {"$ref": "#/$defs/ApiNum"},
+        "speed": {"$ref": "#/$defs/ApiNum"}
+      }
+    },
+    "ApiSceneText": {
+      "type": "object",
+      "description": "A text, or an icon whose text is a Material Symbols name",
+      "additionalProperties": false,
+      "properties": {
+        "text": {"type": "string", "description": "May hold {until:<epoch ms>:<ms|hm|d>} and {since:...}"},
+        "face": {"type": "string"},
+        "size": {"$ref": "#/$defs/ApiNum"},
+        "max_w": {"$ref": "#/$defs/ApiNum"},
+        "align": {"type": "string"},
+        "base": {"type": "string"},
+        "lines": {"type": "integer", "description": "1 or 2: the text keeps its size, wraps in max_w and ends with an ellipsis. Absent: it shrinks to max_w"},
+        "line_height": {"type": "number", "description": "Scene units from one line's baseline to the next when lines is set, size * 20 / 14 when absent"}
+      }
+    },
+    "ApiPicture": {
+      "type": "object",
+      "description": "The tile at rest as the app draws it, 3 px per dp, light or dark as the app is: a PNG in the runtime directory, replaced by another name when the tile changes",
+      "required": ["path", "width", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string"},
+        "width": {"type": "integer", "minimum": 1},
+        "height": {"type": "integer", "minimum": 1}
+      }
+    },
+    "ApiEmpty": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "goJSONSchema": {"type": "struct{}"}
+    },
+    "ApiSet": {
+      "type": "object",
+      "required": ["name", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z0-9_-]{1,32}$", "description": "At most 64 names are kept"},
+        "value": {"$ref": "#/$defs/ApiValue"},
+        "ttl_s": {"type": "integer", "minimum": 0, "description": "Lifetime in seconds, 86400 when absent, 0 for no expiry"}
+      }
+    },
+    "ApiClear": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z0-9_-]{1,32}$"}
+      }
+    },
+    "ApiPushed": {
+      "type": "object",
+      "description": "A value a script has set. on_card and hidden are those of the reply to set",
+      "required": ["name", "value", "on_card", "hidden"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "value": {"$ref": "#/$defs/ApiValue"},
+        "expires_at": {"type": "string", "format": "date-time", "description": "Absent when the value stays until it is cleared"},
+        "on_card": {"type": "boolean"},
+        "hidden": {"type": "boolean"}
+      }
+    },
+    "ApiValue": {
+      "type": "object",
+      "description": "A value a script pushes, the same shape a command prints. text and subtext are at most 200 bytes of UTF-8 each",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "text": {"type": "string", "maxLength": 200},
+        "subtext": {"type": "string", "maxLength": 200},
+        "fill": {"type": "number", "minimum": 0, "maximum": 1},
+        "parts": {"type": "array", "maxItems": 256, "items": {"type": "number", "minimum": 0, "maximum": 1}},
+        "used_bytes": {"type": "integer", "minimum": 0},
+        "total_bytes": {"type": "integer", "minimum": 1},
+        "time": {"type": "string", "format": "date-time"},
+        "since": {"type": "string", "format": "date-time"},
+        "view": {"type": "string", "enum": ["days", "slots", "agent", "level", "bars", "plain"], "description": "How the tile draws the value. Absent: slots with count, agent with mood, bars with parts, level with fill, else plain. days and bars need parts, level needs fill, slots needs count, agent needs mood; days draws one part per day and text for today"},
+        "color": {"type": "string", "enum": ["primary", "secondary", "tertiary"], "description": "A role of the viewer's theme"},
+        "mood": {"type": "string", "enum": ["working", "waiting", "done"], "description": "Only with the agent view"},
+        "count": {"type": "integer", "minimum": 0, "maximum": 1000, "description": "Taken slots, at most max. Only with the slots view"},
+        "max": {"type": "integer", "minimum": 1, "maximum": 1000}
+      },
+      "dependentRequired": {
+        "count": ["max"],
+        "max": ["count"],
+        "subtext": ["text"],
+        "fill": ["text"],
+        "parts": ["fill"],
+        "used_bytes": ["total_bytes", "fill"],
+        "total_bytes": ["used_bytes"],
+        "since": ["time"]
+      },
+      "dependentSchemas": {
+        "time": {"properties": {"text": false, "subtext": false, "fill": false, "parts": false, "used_bytes": false, "total_bytes": false}}
+      }
+    },
+    "ApiReply": {
+      "type": "object",
+      "description": "Exactly one of Ok and Err",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "Ok": {"$ref": "#/$defs/ApiResult"},
+        "Err": {"$ref": "#/$defs/ApiError"}
+      }
+    },
+    "ApiError": {
+      "type": "object",
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"type": "string", "enum": ["bad_request", "too_long", "invalid_name", "invalid_value", "too_many_names", "unknown_name", "no_account", "unknown_tile", "act_refused", "internal", "off"], "description": "too_long: the request line is over 16 KiB, the connection closes after it. unknown_tile: the user's card in that room has no custom tile with that id. act_refused: the tile does not offer that tap or did not take it. off: sent unasked as the last line, the API is turned off or the account is dropped; a connection that ends without it ended because the app closed or died"},
+        "message": {"type": "string", "description": "For people, not stable"}
+      }
+    },
+    "ApiResult": {
+      "type": "object",
+      "description": "get and watch: rooms, empty without an account. set: on_card and hidden. version: version. values: values. clear: nothing",
+      "additionalProperties": false,
+      "properties": {
+        "rooms": {"type": "array", "items": {"$ref": "#/$defs/ApiRoom"}},
+        "on_card": {"type": "boolean", "description": "Some card of the user has a tile with this name"},
+        "hidden": {"type": "boolean", "description": "Incognito holds every room with that tile"},
+        "version": {"type": "string", "description": "Version of the app"},
+        "values": {"type": "array", "description": "Every value that is set and has not expired, by name", "items": {"$ref": "#/$defs/ApiPushed"}},
+        "drawn_elsewhere": {"type": "boolean", "description": "act: another device of the user draws the tile, the new scene comes when it sends it"},
+        "doctor": {"$ref": "#/$defs/ApiDoctor"}
+      }
+    },
+    "ApiDoctor": {
+      "type": "object",
+      "description": "What the app saw since it started and how the app catalog named it; version comes beside it. It is written to be pasted into a public issue: no window titles, track titles, paths or user name, and nothing the user hides or that was seen in incognito",
+      "required": ["os", "local_apps", "windows", "players", "games"],
+      "additionalProperties": false,
+      "properties": {
+        "os": {"type": "string"},
+        "desktop": {"type": "string", "description": "XDG_CURRENT_DESKTOP, absent when unset"},
+        "local_apps": {"$ref": "#/$defs/ApiDoctorLocalApps"},
+        "windows": {"$ref": "#/$defs/ApiDoctorSource"},
+        "players": {"$ref": "#/$defs/ApiDoctorSource"},
+        "games": {"$ref": "#/$defs/ApiDoctorSource"}
+      }
+    },
+    "ApiDoctorLocalApps": {
+      "type": "object",
+      "description": "The user's apps.json, read at start",
+      "required": ["state"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {"type": "string", "enum": ["absent", "read", "ignored"]},
+        "reason": {"type": "string", "description": "ignored: why, without paths"}
+      }
+    },
+    "ApiDoctorSource": {
+      "type": "object",
+      "description": "unsupported: this system cannot report it. failing: the last read failed. items are the distinct things seen since start",
+      "required": ["state"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {"type": "string", "description": "What is asked, such as Hyprland or MPRIS"},
+        "state": {"type": "string", "enum": ["answers", "failing", "unsupported"]},
+        "items": {"type": "array", "items": {"$ref": "#/$defs/ApiDoctorItem"}}
+      }
+    },
+    "ApiDoctorItem": {
+      "type": "object",
+      "required": ["ids"],
+      "additionalProperties": false,
+      "properties": {
+        "ids": {"type": "array", "items": {"type": "string"}, "description": "Window class or exe, player ids as the system reports them, game id; an id that is a path is cut to its file name. Empty for a one-site browser window, whose id holds the address"},
+        "name": {"type": "string", "description": "The name shown, absent when there is none"},
+        "named_by": {"type": "string", "enum": ["local_file", "catalog", "desktop_entry", "prefix", "shortened", "launcher"], "description": "Where the name came from, absent when unknown"},
+        "entry": {"type": "string", "description": "An entry of apps.json on one line, for a thing no entry names"}
+      }
+    },
+    "ApiRoom": {
+      "type": "object",
+      "required": ["id", "name", "people"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "people": {"type": "array", "items": {"$ref": "#/$defs/ApiPerson"}}
+      }
+    },
+    "ApiPerson": {
+      "type": "object",
+      "required": ["id", "name", "online", "tiles"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "me": {"type": "boolean", "description": "The user's own card"},
+        "online": {"type": "boolean"},
+        "sealed": {"type": "boolean", "description": "The card is closed and tiles is empty"},
+        "note": {"type": "string", "description": "The note left on a closed card"},
+        "tiles": {"type": "array", "items": {"$ref": "#/$defs/ApiTile"}}
+      }
+    },
+    "ApiTile": {
+      "type": "object",
+      "description": "A tile the app draws. type is value, battery, computer, media, game, weather, air, flight, chess, clock, text, photos or clips, and only the fields of that type are set; a tile of any other type carries type alone. value: source, text, subtext, fill, parts, used_bytes, total_bytes, time, since, charging (battery), count and goal (steps), duration_s (sleep). battery, computer: items, value tiles with device. media: kind, playing, title, artist, album, art_url, url, length_s, position_s, position_at. game: name, art_url, since. scene: name, only on the user's own card. weather: place, temp_c, condition. air: us_aqi. flight: callsign, phase. chess: user, mode, rating. clock: utc_offset_s. text: text. photos, clips: items with path, posted_at, expires_at",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"type": "string"},
+        "id": {"type": "string", "description": "The saved id of the tile, the same after a restart and an edit; absent for a tile saved without one"},
+        "cols": {"type": "integer", "minimum": 1, "maximum": 16},
+        "rows": {"type": "integer", "minimum": 1, "maximum": 16},
+        "scene": {"$ref": "#/$defs/ApiScene", "x-kotlin-type": "JsonElement"},
+        "picture": {"$ref": "#/$defs/ApiPicture"},
+        "label": {"type": "string", "description": "Set when the owner gave one"},
+        "stale": {"type": "boolean", "description": "The app dims the tile"},
+        "source": {"type": "string"},
+        "text": {"type": "string"},
+        "subtext": {"type": "string"},
+        "fill": {"type": "number", "minimum": 0, "maximum": 1},
+        "parts": {"type": "array", "items": {"type": "number"}},
+        "used_bytes": {"type": "integer"},
+        "total_bytes": {"type": "integer"},
+        "time": {"type": "string", "format": "date-time"},
+        "since": {"type": "string", "format": "date-time"},
+        "charging": {"type": "boolean"},
+        "count": {"type": "integer"},
+        "goal": {"type": "integer"},
+        "duration_s": {"type": "integer"},
+        "items": {"type": "array", "items": {"$ref": "#/$defs/ApiItem"}},
+        "kind": {"type": "string", "description": "music or video"},
+        "playing": {"type": "boolean"},
+        "title": {"type": "string"},
+        "artist": {"type": "string"},
+        "album": {"type": "string"},
+        "art_url": {"type": "string", "format": "uri"},
+        "url": {"type": "string", "format": "uri"},
+        "length_s": {"type": "number"},
+        "position_s": {"type": "number", "description": "Position at position_at; a playing track moves on from it"},
+        "position_at": {"type": "string", "format": "date-time"},
+        "name": {"type": "string"},
+        "place": {"type": "string"},
+        "temp_c": {"type": "number"},
+        "condition": {"type": "string"},
+        "us_aqi": {"type": "integer"},
+        "callsign": {"type": "string"},
+        "phase": {"type": "string"},
+        "user": {"type": "string"},
+        "mode": {"type": "string"},
+        "rating": {"type": "integer"},
+        "utc_offset_s": {"type": "integer", "minimum": -86400, "maximum": 86400}
+      }
+    },
+    "ApiItem": {
+      "type": "object",
+      "description": "An entry of items. In battery and computer a value tile with the device it comes from; in photos and clips a post",
+      "additionalProperties": false,
+      "properties": {
+        "type": {"type": "string"},
+        "device": {"type": "string", "description": "Name of the device"},
+        "label": {"type": "string"},
+        "stale": {"type": "boolean"},
+        "source": {"type": "string"},
+        "text": {"type": "string"},
+        "subtext": {"type": "string"},
+        "fill": {"type": "number", "minimum": 0, "maximum": 1},
+        "parts": {"type": "array", "items": {"type": "number"}},
+        "used_bytes": {"type": "integer"},
+        "total_bytes": {"type": "integer"},
+        "time": {"type": "string", "format": "date-time"},
+        "since": {"type": "string", "format": "date-time"},
+        "charging": {"type": "boolean"},
+        "count": {"type": "integer"},
+        "goal": {"type": "integer"},
+        "duration_s": {"type": "integer"},
+        "path": {"type": "string", "description": "Plaintext file of a live post on this device, absent when there is none"},
+        "posted_at": {"type": "string", "format": "date-time"},
+        "expires_at": {"type": "string", "format": "date-time"}
+      }
+    }
+  }
+}

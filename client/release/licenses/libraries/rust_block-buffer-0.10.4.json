@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:block-buffer",
+  "artifactVersion": "0.10.4",
+  "name": "block-buffer",
+  "description": "Buffer type for block processing of data. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/utils",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/utils"
+  }
+}

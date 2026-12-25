@@ -1,0 +1,2991 @@
+#!/usr/bin/env bash
+# Android test bed: a dedicated AVD "fresence" with the dev build of the app.
+# Commands that install to or drive the device hold a lock per serial (unsynced/android/locks in the main checkout, shared by
+# all worktrees); a second caller waits and names the owner, or fails with exit 75 under --no-wait. A dead owner is taken over.
+# FRESENCE_FIREBASE_APP_ID|PROJECT_ID|API_KEY|SENDER_ID and FRESENCE_SENTRY_DSN from the environment go into the
+# build's fresence-build.properties; with none set the app starts without push and crash reports.
+# build and install for a real phone point the app at https://fresence.ug3n.com; ORIGIN=<url> names another server,
+# DEV_SERVER_PORT a local stand.
+# DEV_AVD and DEV_EMULATOR_PORT pick another AVD and port. If a normal boot of up does not finish in DEV_BOOT_TIMEOUT
+# seconds (default 240), up kills that emulator only (matched by -avd and -port) and retries headless on swiftshader.
+# up also leaves tools/run/emulator_idle.py watching: an emulator nobody used for 30 minutes is stopped as by down.
+# Usage: tools/run/android [--no-wait] {create|who|up|build [--no-obfuscate] [--head] [name] [-- <own path>...]|install [--r8] [version|file.apk]|bench [-n runs] [--no-a11y] <label> [file.apk]|overdraw [name]|down|snapshot|reset|ui|about|tap <text>|shot [name]|qr <text>|shake|report|record <name> [-t seconds] [--fps n] [--leaves-app] <step>...|report|replay <report id> [label]|shots <name> <step>...|trace <name> [-t seconds] [-c] [-s] [-f] [-i] [-n runs] <step>...|profile <name> [-t seconds] <step>...|motion <flow>... [-n runs] [--baseline] [--unpinned] [--expect-build text] [--keep label]|motion --list|motion --summary [dir glob]...|demo [--photo] [--fault list] [--heavy|Regular|"Edge states"] [step...]|clip-post [file]|clip-stress [--no-video] [cycles] [step seconds]|clip-stress --checked [valid cycles] [step seconds] [file.apk]|feed-bench [ops]|music [artist|stop] [--every seconds]|link <invite>|link-device <code>|widget add|remove|resize|page|shot|redraw|battery <label> [minutes]|cpu [seconds]|heap <name> [before-name]|touch <on|off|status>|back-log <case|all> [--raw|--both] [--install file.apk] [--manual [seconds]]|push-day start [hours]|status|stop|hold -- <command>...|adb <args>}
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/.local/share/android-sdk}"
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+
+AVD_NAME="${DEV_AVD:-fresence}"
+SYSTEM_IMAGE="system-images;android-35;google_apis;x86_64"
+EMULATOR_PORT="${DEV_EMULATOR_PORT:-5564}"
+SERIAL_GIVEN="${ANDROID_SERIAL:+1}"
+export ANDROID_SERIAL="${ANDROID_SERIAL:-emulator-$EMULATOR_PORT}"
+export APP_ID="${APP_ID:-app.fresence.dev}"
+APP_ACTIVITY=app.fresence.FresenceActivity
+DEV_APK="$ROOT/unsynced/app/build/androidApp/outputs/apk/github/dev/androidApp-github-dev.apk"
+DEV_MAPPING="$ROOT/unsynced/app/build/androidApp/outputs/mapping/githubDev/mapping.txt"
+PHONE_RELAY_PORT="${DEV_PHONE_RELAY_PORT:-18079}"
+PHONE_RELAY_PID_FILE="$ROOT/unsynced/android/relay.pid"
+PHONE_ORIGIN="${ORIGIN:-https://fresence.ug3n.com}"
+PHONE_CLIENT_VERSION=99.0.0
+RAM_MB=2048
+SNAPSHOT_DEFAULT=clean
+WORKSPACE="${DEV_WORKSPACE:-special:fresence-test}"
+EMULATOR_WINDOW_CLASS=Emulator
+WINDOW_TIMEOUT=30
+BOOT_TIMEOUT="${DEV_BOOT_TIMEOUT:-240}"
+HEADLESS_BOOT_TIMEOUT=240
+KILL_TIMEOUT=15
+EMULATOR_FLAGS=(-memory "$RAM_MB" -no-snapshot-load -no-snapshot-save -no-boot-anim)
+HEADLESS_FLAGS=(-no-window -gpu swiftshader_indirect)
+SHUTDOWN_TIMEOUT=60
+FOCUS_ATTEMPTS=5
+FOCUS_PAUSE_SECONDS=1
+RETRIES=15
+RETRY_PAUSE_SECONDS=1
+LOOKUP_ATTEMPTS=40
+LOOKUP_PAUSE_SECONDS=0.2
+BATTERY_DIR="$ROOT/unsynced/battery"
+BATTERY_PACKAGE="${BATTERY_PACKAGE:-app.fresence}"
+BATTERY_MINUTES=30
+CLOCK_TICKS=100
+SNAPSHOT_TIMEOUT=30
+PICKER_LIST_ATTEMPTS=7
+SHAKE_SWINGS=40
+SHAKE_SWING_SECONDS=0.03
+SHAKE_ACCELERATION=30
+REST_ACCELERATION=0:9.8:0
+PICKER_VISIBLE_TOP=300
+PICKER_VISIBLE_BOTTOM=1800
+PICKER_SEARCH_FALLBACK="540 418"
+PICKER_APP_LABEL="Fresence dev"
+DRAG_NUDGE=40
+GESTURE_STEPS=10
+LONG_PRESS_SECONDS=1.5
+REDRAW_WAIT=5
+WIDGET_DRAG_MS=3000
+LAUNCHER_LONG_PRESS_MS=1200
+SCREEN_WIDTH=1080
+PAGE_FLIP_SECONDS=2.5
+DROP_MIN_Y=450
+KEYCODE_ESCAPE=111
+LOG="$ROOT/unsynced/android/emulator.log"
+SHOT_DIR="$ROOT/unsynced/android/shots"
+RECORD_DIR="$ROOT/unsynced/android/records"
+RECORD_SECONDS=3
+REPLAY_RESTORE_ATTEMPTS=150
+REPORT_ACTION=app.fresence.dev.REPORT
+REPORT_TEXT="adb report"
+REPORT_ARRIVAL_ATTEMPTS=150
+REPLAY_TAIL_SECONDS=3
+RECORD_STEP_SECONDS=1
+RECORD_LEAD_SECONDS=0.7
+RECORD_FLUSH_SECONDS=3
+RECORD_FPS=60
+RECORD_FRAME_WIDTH=216
+RECORD_SHEET_COLUMNS=12
+SHOTS_FRAME_WIDTH=360
+PERF_DIR="$ROOT/unsynced/perf"
+TRACE_SECONDS=10
+TRACE_LEAD_SECONDS=1
+TRACE_TAIL_SECONDS=2
+TRACE_RESTART_SECONDS=10
+MOTION_SLOW_FRAME_MS=25
+TRACE_BUFFER_MIN_KB=65536
+TRACE_BUFFER_KB_PER_SECOND=8192
+TRACE_BUFFER_MAX_KB=393216
+TRACE_REMOTE_DIR=/data/misc/perfetto-traces
+TRACE_ATRACE_CATEGORIES="${TRACE_ATRACE_CATEGORIES:-gfx view input sched freq idle am wm binder_driver}"
+TRACE_SAMPLE_HZ=1000
+ANIMATION_SCALES="animator_duration_scale transition_animation_scale window_animation_scale"
+PROFILE_SECONDS=8
+PROFILE_LEAD_SECONDS=1.5
+PROFILE_REMOTE_DIR=/data/local/tmp
+PROFILE_FREQUENCY=4000
+SAMPLES_MARK="Your friends will show up like this"
+SCROLL_ROUNDS=3
+SCROLL_FLING_PX=1300
+SCROLL_FLING_MS=120
+SCROLL_DRAG_MS=1500
+SCROLL_BOTTOM_MARGIN=500
+DEVICE_SWIPE_ROUNDS=6
+DEVICE_SWIPE_MS=150
+DEVICE_SWIPE_SETTLE_SECONDS=1
+DEVICE_SWIPE_NEXT_CARD_PX=1520
+EXPAND_TAPS=6
+EXPAND_SETTLE_SECONDS=1
+EXPAND_ALL_ROUNDS=30
+EXPAND_SCROLL_MS=700
+EXPAND_BOTTOM_MARGIN=360
+EXPAND_ALL_RESET_SWIPES=8
+SWITCH_ROUNDS=2
+SWITCH_WAIT_SECONDS=2
+IDLE_SECONDS=8
+HOLD_MS=1500
+PRESS_MS=90
+STEP_USAGE="steps as in a motion flow, one per argument or several split by |: <text> | <x> <y> | swipe:, down:, move:, up:, tap:, flick:, drag:, longdrag:, pinch:x1,y1,x2,y2,ms,factor in px or N% | then:ms | wait:seconds | watch:room,owner,media | hold:, press:, match:, seek:<text> | tile:<description> | details:<card or @open> | back:<case> | key:<code> | launch | net:on|net:off (wifi and data) | shot:<name> (a motion flow pass saves <pass dir>/shots/<name>.png) | scroll | drag | devices | expand | expand-all | switch | idle | notice-sheet"
+SEEK_DRAGS=8
+SEEK_DRAG_PCT=30
+SEEK_DRAG_MS=500
+SEEK_TOP_PCT=20
+SEEK_BOTTOM_PCT=70
+SEEK_SETTLE_SECONDS=0.6
+MOTION_FLOWS="$ROOT/tools/run/android.d/motion-flows.d"
+MOTION_REMOTE=/sdcard/fresence-motion.mp4
+MOTION_PIDFILE=/data/local/tmp/fresence-motion.pid
+MOTION_MARK_TAG=FresenceMotion
+MOTION_SETTLE_SECONDS=1.5
+MOTION_TAIL_SECONDS=1
+MOTION_POLL_SECONDS=${MOTION_POLL_SECONDS:-0.3}
+MOTION_SYSTEM_POLL_SECONDS=0.2
+MOTION_SYSTEM_LINES='ype=(ITYPE_IME|ime)|mBackAnimationInProgress=|mLastBackType=|mCurrentFocus='
+MOTION_BACK_PROTO_BYTES=512
+MOTION_SLOWDOWN=3
+MOTION_RECORD_LIMIT_SECONDS=180
+MOTION_FAILED_EXIT=3
+MOTION_RUNS=3
+MOTION_VIDEO_RUNS=1
+MOTION_BASELINE_RUNS=5
+MOTION_SCALE0_FUZZ=3%
+MOTION_SCALE0_MAX_PERCENT=0.05
+MOTION_SCALE0_TAP_MIN_PERCENT=1
+SWIPE_FREEZE_MS=60
+BENCH_SETTLE_SECONDS=5
+IME_HIDE_SECONDS=1.5
+LINK_SETTLE_SECONDS=3
+SCREEN_SETTLE_SECONDS=1.5
+NOTICE_SHEET_SEND_SECONDS=3
+NOTICE_SHEET_OPEN_SECONDS=0.6
+MEDIA_MENU_GALLERY="768 1480"
+PICKER_FIRST_PHOTO="177 1738"
+SETTINGS_SCROLLS=5
+ABOUT_LABEL="About Fresence"
+CLIP_TEST_FILE="$ROOT/unsynced/android/clip-test.mp4"
+# /data/local/tmp does not work: SELinux keeps mediaserver from reading shell_data_file, so adb root pushes into the app cache.
+CLIP_REMOTE_FILE="/data/data/$APP_ID/cache/clip-post.mp4"
+CLIP_ACTION=app.fresence.action.DEV_POST_CLIP
+CLIP_RECEIVER=app.fresence.DevClipReceiver
+CLIP_SIZE=480
+CLIP_SECONDS=4
+CLIP_VIDEO_BITRATE=1M
+CLIP_AUDIO_BITRATE=64k
+CLIP_STRESS_DIR="$ROOT/unsynced/android/clip-stress"
+CLIP_STRESS_CYCLES=12
+CLIP_STRESS_REMOTE=/sdcard/fresence-clip-stress
+CLIP_CHECKED_STEP_SECONDS=0.2
+CLIP_FLIP_DELAY_SECONDS=0
+CLIP_LOG_BUFFER=16M
+CLIP_FAB_MARK="Photos and clips"
+CLIP_SETTLE_SECONDS=0.6
+CLIP_START_SECONDS=1.2
+CLIP_STEP_SECONDS=2
+CLIP_FULL_SECONDS=58
+MUSIC_SRC="$ROOT/tools/run/android.d/music"
+MUSIC_APK="$ROOT/unsynced/android/music-stub.apk"
+MUSIC_PACKAGE=com.spotify.music
+MUSIC_BUILD_TOOLS=36.1.0
+MUSIC_PLATFORM=android-36
+INJECT_SRC="$ROOT/tools/run/Inject.java"
+INJECT_DEX="$ROOT/unsynced/android/inject.dex"
+INJECT_REMOTE=/data/local/tmp/inject.dex
+INJECT_EXIT_APP_LEFT=3
+TOUCHLOCK_SRC="$ROOT/tools/run/touchlock.c"
+TOUCHLOCK_BIN="$ROOT/unsynced/android/touchlock"
+TOUCHLOCK_REMOTE=/data/local/tmp/touchlock
+TOUCHLOCK_NDK_API=30
+BACK_LOG_CASES="commit fling cancel-early cancel-late cancel-5 right-edge button"
+BACK_LOG_SETTLE_SECONDS=1.5
+BACK_LOG_TAIL_SECONDS=2
+BACK_LOG_MANUAL_SECONDS=20
+BACK_LOG_MAX_SECONDS=120
+
+retry() {
+  for _ in $(seq "$RETRIES"); do
+    "$@" && return 0
+    sleep "$RETRY_PAUSE_SECONDS"
+  done
+  return 1
+}
+
+lookup() { RETRIES=$LOOKUP_ATTEMPTS RETRY_PAUSE_SECONDS=$LOOKUP_PAUSE_SECONDS retry "$@"; }
+
+die() { echo "error: $*" >&2; exit 1; }
+
+hold_check() {
+  shift
+  [[ ${1:-} != -- ]] || shift
+  local arg serial script
+  for arg in "$@"; do
+    while [[ $arg =~ ANDROID_SERIAL=([A-Za-z0-9._:-]+) ]]; do
+      serial=${BASH_REMATCH[1]}
+      [ "$serial" = "$ANDROID_SERIAL" ] || { echo "error: hold locks $ANDROID_SERIAL but the command sets ANDROID_SERIAL=$serial; start hold with ANDROID_SERIAL=$serial" >&2; exit 2; }
+      arg=${arg#*"${BASH_REMATCH[0]}"}
+    done
+  done
+  script=${1:-}
+  if [ -f "$script" ]; then
+    while read -r serial; do
+      [ "$serial" = "$ANDROID_SERIAL" ] || { echo "error: hold locks $ANDROID_SERIAL but $script sets ANDROID_SERIAL=$serial; start hold with ANDROID_SERIAL=$serial" >&2; exit 2; }
+    done < <(grep -aoE '^(export )?ANDROID_SERIAL=[A-Za-z0-9._:-]+' "$script" | sed 's/.*=//')
+  fi
+  if [ -z "${SERIAL_GIVEN:-}" ] && [ "$(adb devices 2>/dev/null | awk 'NR > 1 && $2 == "device"' | wc -l)" -gt 1 ]; then
+    echo "error: more than one device is attached and ANDROID_SERIAL is not set, hold would lock $ANDROID_SERIAL; start hold with ANDROID_SERIAL=<serial>" >&2
+    exit 2
+  fi
+}
+
+MAIN_ROOT="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | sed 's|/\.git$||' || true)"
+APK_DIR="${MAIN_ROOT:-$ROOT}/unsynced/perf/apk"
+BUILDS_DIR="${MAIN_ROOT:-$ROOT}/unsynced/android/builds"
+REPORT_TOKEN_FILE="${MAIN_ROOT:-$ROOT}/unsynced/reports/token"
+# One phone answers to several adb serials (USB, adb tcpip, wireless debugging), while emulators share one ro.serialno.
+device_id() {
+  local id=""
+  [[ $ANDROID_SERIAL == emulator-* ]] || id=$(timeout 3 adb shell getprop ro.serialno 2>/dev/null | tr -d '\r')
+  printf %s "${id:-$ANDROID_SERIAL}"
+}
+LOCK_BASE="${MAIN_ROOT:-$ROOT}/unsynced/android/locks/$(device_id | tr -c 'A-Za-z0-9._-' _)"
+# What is installed is per app id: a separate APP_ID sits next to the default one on the same device.
+INSTALLED="$LOCK_BASE${APP_ID#app.fresence.dev}"
+# Commands that drive the device keep its screen on for the whole run (keep_screen_on).
+SCREEN_COMMANDS=" hold bench overdraw clip-stress feed-bench record replay shots trace profile motion demo widget back-log "
+LOCKING_COMMANDS=" adb hold up install bench overdraw clip-post clip-stress feed-bench down snapshot reset about tap shake record replay shots trace profile motion demo link link-device widget redraw music back-log "
+
+LOCK_TOOL=tools/run/android
+LOCK_NAME="$ANDROID_SERIAL"
+LOCK_HELD_ENV=DEV_ANDROID_LOCKED
+# shellcheck source=tools/run/lock.sh
+. "$ROOT/tools/run/lock.sh"
+
+avd_exists() { grep -qx "$AVD_NAME" <<< "$(avdmanager list avd -c 2>/dev/null)"; }
+
+emulator_pids() {
+  local pid args
+  for pid in $(pgrep -f qemu-system); do
+    args=" $(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null) "
+    [[ $args == *" -avd $AVD_NAME "* && $args == *" -port $EMULATOR_PORT "* ]] && echo "$pid"
+  done
+  return 0
+}
+
+emulator_running() { [ -n "$(emulator_pids)" ]; }
+
+kill_emulator() {
+  local pids
+  mapfile -t pids < <(emulator_pids)
+  [ ${#pids[@]} -gt 0 ] || return 0
+  kill "${pids[@]}"
+  for _ in $(seq "$KILL_TIMEOUT"); do
+    emulator_running || return 0
+    sleep 1
+  done
+  kill -9 "${pids[@]}"
+}
+
+start_emulator() {
+  mkdir -p "$(dirname "$LOG")"
+  setsid nohup emulator -avd "$AVD_NAME" -port "$EMULATOR_PORT" "${EMULATOR_FLAGS[@]}" "$@" > "$LOG" 2>&1 &
+  watch_idle
+}
+
+# One watch per machine, a second one ends at once.
+watch_idle() {
+  local main="${MAIN_ROOT:-$ROOT}"
+  mkdir -p "$main/unsynced/android/idle"
+  setsid nohup python3 -I "$ROOT/tools/run/emulator_idle.py" --watch --root "$main" >> "$main/unsynced/android/idle/watch.log" 2>&1 < /dev/null &
+}
+
+set_avd_option() {
+  local config="$HOME/.android/avd/$AVD_NAME.avd/config.ini"
+  sed -i "/^$1=/d" "$config"
+  echo "$1=$2" >> "$config"
+}
+
+create() {
+  command -v sdkmanager >/dev/null || die "sdkmanager not found in $ANDROID_HOME/cmdline-tools/latest/bin; install the Android command-line tools (Arch: android-sdk-cmdline-tools-latest from AUR) or set ANDROID_HOME"
+  yes | sdkmanager --licenses >/dev/null || true
+  local packages=("$SYSTEM_IMAGE")
+  [ -x "$ANDROID_HOME/platform-tools/adb" ] || packages+=(platform-tools)
+  [ -x "$ANDROID_HOME/emulator/emulator" ] || packages+=(emulator)
+  sdkmanager --verbose --install "${packages[@]}"
+  if avd_exists; then
+    set_avd_option hw.camera.front emulated
+    echo "avd $AVD_NAME already exists, front camera on (takes effect after down and up)"
+    return
+  fi
+  echo no | avdmanager create avd -n "$AVD_NAME" -k "$SYSTEM_IMAGE" -d pixel
+  set_avd_option hw.ramSize "$RAM_MB"
+  set_avd_option hw.cpu.ncore 4
+  set_avd_option hw.keyboard yes
+  set_avd_option disk.dataPartition.size 8G
+  set_avd_option hw.camera.front emulated
+  echo "avd $AVD_NAME created"
+}
+
+up() {
+  "$ROOT/tools/run/server" check
+  avd_exists || die "no AVD $AVD_NAME; run: tools/run/android create"
+  if emulator_running && ! window_manager_responds; then
+    echo "emulator is hung (dumpsys window is empty), restarting" >&2
+    down
+  fi
+  if emulator_running; then
+    watch_idle
+    wait_booted
+    return
+  fi
+  hide_window_rule
+  start_emulator
+  move_window_away
+  booted_within "$BOOT_TIMEOUT" || restart_headless
+  echo "emulator is up ($ANDROID_SERIAL)"
+}
+
+restart_headless() {
+  echo "emulator did not boot in ${BOOT_TIMEOUT}s, restarting it headless" >&2
+  kill_emulator
+  start_emulator "${HEADLESS_FLAGS[@]}"
+  booted_within "$HEADLESS_BOOT_TIMEOUT" || die "emulator did not boot headless in ${HEADLESS_BOOT_TIMEOUT}s, see $LOG"
+}
+
+# A hung system_server keeps adb and boot_completed alive but drops input and freezes the status bar clock.
+window_manager_responds() { adb shell dumpsys window 2>/dev/null | grep -q mCurrentFocus; }
+
+booted_within() {
+  for _ in $(seq "$1"); do
+    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && return 0
+    sleep 1
+  done
+  return 1
+}
+
+wait_booted() {
+  booted_within "$BOOT_TIMEOUT" || die "emulator did not boot in ${BOOT_TIMEOUT}s, see $LOG"
+  echo "emulator is up ($ANDROID_SERIAL)"
+}
+
+console() {
+  exec 3<>"/dev/tcp/127.0.0.1/$EMULATOR_PORT"
+  printf 'auth %s\n%s\nquit\n' "$(cat "$HOME/.emulator_console_auth_token")" "$*" >&3
+  timeout "$SNAPSHOT_TIMEOUT" cat <&3
+  exec 3<&-
+}
+
+snapshot_once() {
+  grep -qx OK <<< "$(console avd snapshot "$1" "$2" | tr -d "\r")"
+}
+
+snapshot_command() { retry snapshot_once "$@"; }
+
+snapshot() {
+  emulator_running || die "emulator is not running; run: tools/run/android up"
+  snapshot_command save "${1:-$SNAPSHOT_DEFAULT}" || die "snapshot save failed"
+  echo "snapshot ${1:-$SNAPSHOT_DEFAULT} saved"
+}
+
+reset() {
+  emulator_running || die "emulator is not running; run: tools/run/android up"
+  snapshot_command load "${1:-$SNAPSHOT_DEFAULT}" || die "no snapshot ${1:-$SNAPSHOT_DEFAULT}; make one with: tools/run/android snapshot"
+  wait_booted
+}
+
+on_hyprland() { [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null && command -v jq >/dev/null; }
+
+hide_window_rule() {
+  on_hyprland || return 0
+  local class="^($EMULATOR_WINDOW_CLASS)\$"
+  hyprctl eval "hl.window_rule({match = {class = \"$class\"}, workspace = \"$WORKSPACE silent\"})" >/dev/null 2>&1 \
+    || hyprctl keyword windowrulev2 "workspace $WORKSPACE silent, class:$class" >/dev/null 2>&1 \
+    || true
+}
+
+emulator_window_addresses() {
+  hyprctl clients -j | jq -r --arg class "$EMULATOR_WINDOW_CLASS" '.[] | select(.class == $class) | .address'
+}
+
+move_window_away() {
+  on_hyprland || return 0
+  local address
+  for _ in $(seq "$WINDOW_TIMEOUT"); do
+    for address in $(emulator_window_addresses); do
+      hyprctl dispatch "hl.dsp.window.move({workspace = \"$WORKSPACE\", follow = false, window = \"address:$address\"})" >/dev/null 2>&1 \
+        || hyprctl dispatch movetoworkspacesilent "$WORKSPACE,address:$address" >/dev/null 2>&1 || true
+      return 0
+    done
+    sleep 1
+  done
+}
+
+is_linked() {
+  local screen
+  screen=$(retry ui) || die "cannot read the emulator screen"
+  ! grep -q "^$SAMPLES_MARK|" <<< "$screen"
+}
+
+# A phone gets the build `task mobile` installs, so an agent run leaves the author's build in place; DEV_SERVER_PORT points it at a stand.
+phone_on_production() {
+  [[ $ANDROID_SERIAL != emulator-* && -z ${DEV_SERVER_PORT:-} ]]
+}
+
+# Without R8 the build takes a fraction of the time, but its frames and memory are not what users get.
+dev_build_args() {
+  local version=${1:-} r8=${2:-} idSuffix="${APP_ID#app.fresence.dev}" fast=() relay=() origin=()
+  [[ -z $version ]] || r8=r8
+  [[ -n $r8 ]] || fast=(-PfastDev=true)
+  [[ $ANDROID_SERIAL == emulator-* ]] || relay=(-PdevProxy="127.0.0.1:$PHONE_RELAY_PORT")
+  if phone_on_production; then
+    echo "origin $PHONE_ORIGIN: a phone build talks to production, ORIGIN=<url> changes it" >&2
+    origin=(-PserverOrigin="$PHONE_ORIGIN")
+    [[ -n $version ]] || origin+=(-PclientVersion="$PHONE_CLIENT_VERSION")
+  elif [[ ${DEV_SERVER_PORT:-18080} != 18080 ]]; then
+    origin=(-PserverOrigin="http://10.0.2.2:$DEV_SERVER_PORT")
+  fi
+  DEV_BUILD_ID="$(date +%Y%m%d-%H%M)-$(git -C "$ROOT" rev-parse --short HEAD)"
+  DEV_BUILD_ARGS=(:androidApp:assembleDev ${version:+"-PreleaseVersionName=$version"} ${idSuffix:+"-PdevIdSuffix=$idSuffix"} "${fast[@]}" "${relay[@]}" "${origin[@]}" ${NO_OBFUSCATE:+-PdevNoObfuscate=true}
+    "-PbuildId=$DEV_BUILD_ID" "-PdevReportToken=$(report_token)")
+  DEV_BUILD_KIND=${r8:-fast}
+  echo "build_id $DEV_BUILD_ID" >&2
+}
+
+# Pick checks this token on POST /_report of its inbox (pick.py --register --token-file); a build creates the file when missing.
+report_token() {
+  if [ ! -s "$REPORT_TOKEN_FILE" ]; then
+    local tmp
+    mkdir -p "$(dirname "$REPORT_TOKEN_FILE")"
+    tmp=$(mktemp "$REPORT_TOKEN_FILE.XXXXXX")
+    python3 -c 'import secrets; print(secrets.token_urlsafe(24))' >"$tmp"
+    ln "$tmp" "$REPORT_TOKEN_FILE" 2>/dev/null || true
+    rm -f "$tmp"
+  fi
+  cat "$REPORT_TOKEN_FILE"
+}
+
+# unsynced/android/builds/<build id>/ is what a report's build_id leads to: commit, uncommitted changes, R8 mapping.
+save_build_info() {
+  local id=$1 tree=$2 dir="$BUILDS_DIR/$1"
+  mkdir -p "$APK_DIR" "$dir" "$RECORD_DIR"
+  find "$APK_DIR" -maxdepth 1 -type f -mtime +7 -delete 2>/dev/null
+  find "$BUILDS_DIR" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null
+  find "$RECORD_DIR" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null
+  tree_source "$tree" >"$dir/source.txt"
+  git -C "$tree" diff HEAD -- client >"$dir/diff.patch"
+  git -C "$tree" ls-files --others --exclude-standard -- client >"$dir/untracked.txt"
+}
+
+save_build_mapping() {
+  local id=$1 mapping=$2
+  [[ $DEV_BUILD_KIND == fast || ! -f $mapping ]] || cp "$mapping" "$BUILDS_DIR/$id/mapping.txt"
+}
+
+APK_STATE="$DEV_APK.state"
+
+# The same arguments and the same client/ and protocol/protobuf/proto/ content: only the minute in the build id would differ, and it is the one
+# input that makes Gradle recompile, dex and package again.
+build_fingerprint() {
+  local arg args=()
+  for arg in "${DEV_BUILD_ARGS[@]}"; do [[ $arg == -PbuildId=* ]] || args+=("$arg"); done
+  {
+    printf '%s\n' "${args[@]}"
+    git -C "$ROOT" rev-parse HEAD
+    git -C "$ROOT" diff HEAD --binary -- client protocol/protobuf/proto
+    git -C "$ROOT" ls-files -z --others --exclude-standard -- client protocol/protobuf/proto | (cd "$ROOT" && xargs -0 -r sha1sum)
+  } | sha1sum | cut -d' ' -f1
+}
+
+apk_identity() { stat -c '%Y %s' "$DEV_APK" 2>/dev/null || true; }
+
+reused_build_id() {
+  local fingerprint=$1 saved_fingerprint saved_id saved_identity
+  read -r saved_fingerprint saved_id saved_identity <"$APK_STATE" 2>/dev/null || return 1
+  [ "$saved_fingerprint" = "$fingerprint" ] && [ "$saved_identity" = "$(apk_identity)" ] && [ -d "$BUILDS_DIR/$saved_id" ] || return 1
+  echo "$saved_id"
+}
+
+build_apk() {
+  dev_build_args "$@"
+  local fingerprint reused
+  fingerprint=$(build_fingerprint)
+  if reused=$(reused_build_id "$fingerprint"); then
+    echo "tools/run/android: APK of this tree is current, build_id $reused" >&2
+    return
+  fi
+  save_build_info "$DEV_BUILD_ID" "$ROOT"
+  "$ROOT/tools/build/gradle" -q "${DEV_BUILD_ARGS[@]}"
+  save_build_mapping "$DEV_BUILD_ID" "$DEV_MAPPING"
+  printf %s "$DEV_BUILD_KIND" >"$DEV_APK.build"
+  tree_source >"$DEV_APK.source"
+  echo "$fingerprint $DEV_BUILD_ID $(apk_identity)" >"$APK_STATE"
+}
+
+# install and bench build before the device lock: the lock is held for the install and the run, not for a build that can
+# wait minutes in the Gradle queue. The build under the lock then finds the APK current.
+build_before_lock() {
+  local command=${1:-} r8="" version=""
+  shift || true
+  case $command in
+    install)
+      [[ ${1:-} != --r8 ]] || { r8=r8; shift; }
+      version=${1:-}
+      ;;
+    bench)
+      r8=r8
+      ;;
+    *) return 0 ;;
+  esac
+  [[ $version != *.apk && ${*: -1} != *.apk ]] || return 0
+  build_apk "$version" "$r8"
+}
+
+# What an APK was built from: the motion gate proves a commit, not a tree with other sessions' edits in it.
+tree_source() {
+  local tree=${1:-$ROOT} sha changed
+  sha=$(git -C "$tree" rev-parse --short HEAD)
+  changed=$(git -C "$tree" status --porcelain --untracked-files=all -- client | wc -l)
+  if [ "$changed" -eq 0 ]; then echo "$sha clean"; else echo "$sha dirty, $changed changed files under client/"; fi
+}
+
+installed_source() { cat "$INSTALLED.source" 2>/dev/null || echo unknown; }
+
+# The identity of the build on the device (version and install time), written next to the source record by install: a
+# build another session put there with plain adb install or gradle no longer matches it.
+installed_stamp() { adb shell dumpsys package "$APP_ID" | grep -E 'versionName=|lastUpdateTime=' | head -2 | tr -d ' \r' | tr '\n' ' ' | sed 's/ $//'; }
+
+# HEAD plus the named paths, built in a tools/test/verify pool worktree: other sessions' edits in the shared tree stay out.
+build_head_apk() {
+  local out=$1 log wt apk
+  shift
+  dev_build_args "" r8
+  log=$(mktemp)
+  # An offloaded pool build leaves its APK on the offload host.
+  FRESENCE_OFFLOAD_HOST="" FRESENCE_OFFLOAD_OFF=1 "$ROOT/tools/test/verify" "$@" -- "${DEV_BUILD_ARGS[@]}" 2>&1 | tee "$log" >&2 || die "the build of HEAD failed"
+  wt=$(sed -nE 's#^(tools/test|dev)/verify: worktree ##p' "$log" | head -1)
+  rm -f "$log"
+  apk="$wt/unsynced/app/build/androidApp/outputs/apk/github/dev/androidApp-github-dev.apk"
+  [ -n "$wt" ] && [ -f "$apk" ] || die "tools/test/verify left no dev APK"
+  cp "$apk" "$out"
+  cp "${apk%/apk/github/dev/androidApp-github-dev.apk}/mapping/githubDev/mapping.txt" "${out%.apk}.mapping.txt"
+  save_build_info "$DEV_BUILD_ID" "$wt"
+  save_build_mapping "$DEV_BUILD_ID" "${out%.apk}.mapping.txt"
+  echo "$(git -C "$ROOT" rev-parse --short HEAD) head${*:+ plus $*}" >"${out%.apk}.source"
+}
+
+# A phone cannot see 10.0.2.2: its dev build sends that host to a CONNECT relay on the host behind adb reverse.
+phone_relay() {
+  phone_on_production || "$ROOT/tools/run/server" check
+  # A relay started before connect-relay.py changed keeps the old targets in memory.
+  if [ -f "$PHONE_RELAY_PID_FILE" ] && [ "$ROOT/tools/run/connect-relay.py" -nt "$PHONE_RELAY_PID_FILE" ]; then
+    kill "$(cat "$PHONE_RELAY_PID_FILE")" 2>/dev/null || true
+    rm -f "$PHONE_RELAY_PID_FILE"
+  fi
+  if ! { [ -f "$PHONE_RELAY_PID_FILE" ] && kill -0 "$(cat "$PHONE_RELAY_PID_FILE")" 2>/dev/null; }; then
+    mkdir -p "$(dirname "$PHONE_RELAY_PID_FILE")"
+    setsid nohup python3 "$ROOT/tools/run/connect-relay.py" "$PHONE_RELAY_PORT" "${DEV_SERVER_PORT:-18080}" >"${PHONE_RELAY_PID_FILE%.pid}.log" 2>&1 &
+    echo $! >"$PHONE_RELAY_PID_FILE"
+  fi
+  adb reverse "tcp:$PHONE_RELAY_PORT" "tcp:$PHONE_RELAY_PORT" >/dev/null
+}
+
+installed_build() { cat "$INSTALLED.build" 2>/dev/null || echo unknown; }
+
+require_r8_install() {
+  [[ $(installed_build) != fast ]] || die "the installed app is built without R8 and measures wrong; run: tools/run/android install --r8"
+}
+
+# R8 merges classes and lambdas, so an obfuscated method name maps back to several originals; sampled stacks of a
+# --no-obfuscate build name the real methods.
+build() {
+  local head="" name="" own=()
+  [[ ${1:-} != --no-obfuscate ]] || { NO_OBFUSCATE=1; shift; }
+  [[ ${1:-} != --head ]] || { head=1; shift; }
+  [[ ${1:-} == "" || ${1:-} == -- ]] || { name=$1; shift; }
+  [[ ${1:-} != -- ]] || { shift; own=("$@"); }
+  [[ -n $head || ${#own[@]} -eq 0 ]] || die "own paths go with --head: tools/run/android build --head [name] -- <path>..."
+  local out="$APK_DIR/${name:-$(git -C "$ROOT" rev-parse --short HEAD)}.apk"
+  mkdir -p "$APK_DIR"
+  if [ -n "$head" ]; then
+    build_head_apk "$out" "${own[@]}"
+  else
+    build_apk "" r8
+    cp "$DEV_APK" "$out"
+    cp "$DEV_MAPPING" "${out%.apk}.mapping.txt"
+    cp "$DEV_APK.source" "${out%.apk}.source"
+  fi
+  echo "$out"
+}
+
+# adb install leaves the app at "verify": interpreter and JIT, unlike the speed-profile a store or background dexopt gives users.
+compile_app() {
+  local mode=${COMPILE:-speed-profile}
+  [ "$mode" != verify ] || return 0
+  # Right after an install the receiver of a stopped app may not run (result=0) and speed-profile falls back to verify.
+  local try
+  for try in 1 2; do
+    if [ "$try" = 2 ]; then
+      adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+      sleep 4
+    fi
+    adb shell am broadcast --include-stopped-packages -a androidx.profileinstaller.action.INSTALL_PROFILE "$APP_ID/androidx.profileinstaller.ProfileInstallReceiver" >/dev/null
+    adb shell cmd package compile -f -m "$mode" "$APP_ID" >/dev/null
+    adb shell dumpsys package dexopt | grep -A2 "^  \[$APP_ID\]" | grep -q "status=$mode" && return 0
+  done
+  die "$APP_ID did not compile as $mode"
+}
+
+install() {
+  local r8="" apk="$DEV_APK" build=r8
+  [[ ${1:-} != --r8 ]] || { r8=r8; shift; }
+  local version=${1:-}
+  if [[ $ANDROID_SERIAL == emulator-* ]]; then
+    "$ROOT/tools/run/server" check
+    emulator_running || die "emulator is not running; run: tools/run/android up"
+  else
+    phone_relay
+  fi
+  if [[ $version == *.apk ]]; then
+    apk=$version
+  else
+    build_apk "$version" "$r8"
+    build=$(cat "$DEV_APK.build")
+  fi
+  local before
+  before=$(adb shell dumpsys package "$APP_ID" | grep -m1 lastUpdateTime || true)
+  retry adb install -r "$apk" >/dev/null
+  [ "$(adb shell dumpsys package "$APP_ID" | grep -m1 lastUpdateTime || true)" != "$before" ] \
+    || die "$apk is not $APP_ID (a debug APK is app.fresence); build :androidApp:assembleDev"
+  mkdir -p "$(dirname "$LOCK_BASE")"
+  echo "$build" >"$INSTALLED.build"
+  installed_stamp >"$INSTALLED.stamp"
+  local mapping="${apk%.apk}.mapping.txt" source="${apk%.apk}.source"
+  [[ $apk != "$DEV_APK" ]] || mapping=$DEV_MAPPING source="$DEV_APK.source"
+  if [ -f "$source" ]; then cp "$source" "$INSTALLED.source"; else rm -f "$INSTALLED.source"; fi
+  rm -f "$INSTALLED.motion-warm"
+  if [[ $build != fast && -f $mapping ]]; then cp "$mapping" "$INSTALLED.mapping.txt"; else rm -f "$INSTALLED.mapping.txt"; fi
+  compile_app
+  retry adb shell am force-stop "$APP_ID"
+  adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null
+  sleep 5
+  if is_linked; then
+    echo "app is linked"
+  else
+    echo "the app is not linked. Get a room invite from the other test account (fresence invite) and open it here:"
+    echo "  ANDROID_SERIAL=$ANDROID_SERIAL adb shell am start -a android.intent.action.VIEW -d '<invite>'"
+  fi
+}
+
+open_settings_item() {
+  local label=$1
+  for _ in $(seq "$SETTINGS_SCROLLS"); do
+    (tap_text "$label") 2>/dev/null && return
+    adb shell input swipe 540 1700 540 300 300
+    sleep 0.7
+  done
+  return 1
+}
+
+about() {
+  tap_text Settings
+  sleep "$SCREEN_SETTLE_SECONDS"
+  open_settings_item "$ABOUT_LABEL" || die "no \"$ABOUT_LABEL\" in Settings"
+}
+
+down() {
+  if [[ $ANDROID_SERIAL != emulator-* ]]; then
+    adb reverse --remove "tcp:$PHONE_RELAY_PORT" 2>/dev/null || true
+    [ -f "$PHONE_RELAY_PID_FILE" ] && kill "$(cat "$PHONE_RELAY_PID_FILE")" 2>/dev/null || true
+    rm -f "$PHONE_RELAY_PID_FILE"
+    return
+  fi
+  emulator_running || { echo "emulator is not running"; return; }
+  retry adb shell reboot -p || adb emu kill || true
+  for _ in $(seq "$SHUTDOWN_TIMEOUT"); do
+    emulator_running || return 0
+    sleep 1
+  done
+  kill_emulator
+  emulator_running && die "emulator did not stop in ${SHUTDOWN_TIMEOUT}s"
+  return 0
+}
+
+# An asleep screen gives uiautomator an empty dump, and the default 60 s timeout puts it to sleep between steps.
+ui() {
+  adb shell input keyevent KEYCODE_WAKEUP
+  uv run --quiet --script "$ROOT/tools/run/android-ui.py"
+}
+
+bounds_center() {
+  sed -E 's/.*\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]$/\1 \2 \3 \4/' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'
+}
+
+bounds_box() {
+  sed -E 's/.*\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]$/\1 \2 \3 \4/'
+}
+
+node_box() {
+  local box
+  box=$(ui | awk -F'|' -v re="$1" '$1 ~ re || $2 ~ re {print; exit}' | bounds_box)
+  [ -n "$box" ] || die_missing "no element matching $1"
+  echo "$box"
+}
+
+tap_ui() {
+  local xy
+  xy=$(ui | grep -m1 -E "$1" | bounds_center)
+  adb shell input tap ${xy:-${2:?no element matching $1}}
+}
+
+text_center() {
+  local xy
+  xy=$(ui | awk -F'|' -v t="$1" '$1 == t || $2 == t {print $3; exit}' | bounds_center)
+  [ -n "$xy" ] && echo "$xy"
+}
+
+match_center() {
+  local xy
+  xy=$(ui | grep -m1 -E "$1" | bounds_center)
+  [ -n "$xy" ] && echo "$xy"
+}
+
+tap_text() {
+  local text=${1:?usage: tools/run/android tap <text>} xy
+  xy=$(text_center "$text") || die_missing "no element with text or description \"$text\""
+  adb shell input tap $xy
+}
+
+screen_labels() {
+  awk -F'|' '{ label = ($1 != "" ? $1 : $2); if (label != "") printf "%s\"%s\"", (n++ ? ", " : ""), label }'
+}
+
+# A stale step names what the screen it searched shows instead. The state is read first: ui wakes the screen.
+die_missing() {
+  local state rows
+  state=$(screen_line)
+  rows="$SHOT_DIR/missing.txt"
+  mkdir -p "$SHOT_DIR"
+  ui >"$rows" || true
+  die "$1; $state; the screen shows: $(screen_labels <"$rows"); rows with bounds $rows, $(shot missing)"
+}
+
+# Lines `<card name>|<bounds>` of the Details control of each card on screen.
+card_toggles() {
+  adb shell input keyevent KEYCODE_WAKEUP
+  uv run --quiet --script "$ROOT/tools/run/android-ui.py" --toggles
+}
+
+tile_center() {
+  local out xy
+  adb shell input keyevent KEYCODE_WAKEUP
+  out=$(uv run --quiet --script "$ROOT/tools/run/android-ui.py" --tile "$1")
+  mkdir -p "$SHOT_DIR"
+  tail -n +2 <<< "$out" >"$SHOT_DIR/tile.txt"
+  xy=$(head -1 <<< "$out")
+  [ -n "$xy" ] && echo "$xy"
+}
+
+card_chevron() {
+  local xy
+  xy=$(card_toggles | awk -F'|' -v card="$1" '$1 == card {print $2; exit}' | bounds_center)
+  [ -n "$xy" ] && echo "$xy"
+}
+
+# Drags the list (a drag stops before the up, so the list does not fling) until the element found by the finder sits
+# between SEEK_TOP_PCT and SEEK_BOTTOM_PCT of the height, and prints its center.
+seek_center() {
+  local finder=$1 label=$2 width height xy y top bottom from to drags=0 last=""
+  read -r width height <<< "$(screen_size)"
+  top=$((height * SEEK_TOP_PCT / 100)) bottom=$((height * SEEK_BOTTOM_PCT / 100))
+  while true; do
+    xy=$("$finder" "$label") || xy=""
+    y=${xy#* }
+    if [ -n "$xy" ] && { { [ "$y" -ge "$top" ] && [ "$y" -le "$bottom" ]; } || [ "$xy" == "$last" ]; }; then
+      echo "$xy"
+      return 0
+    fi
+    last=$xy
+    ((drags++ < 2 * SEEK_DRAGS)) || return 1
+    from=$((height * (50 + SEEK_DRAG_PCT / 2) / 100)) to=$((height * (50 - SEEK_DRAG_PCT / 2) / 100))
+    if { [ -n "$xy" ] && [ "$y" -lt "$top" ]; } || { [ -z "$xy" ] && [ "$drags" -gt "$SEEK_DRAGS" ]; }; then read -r from to <<< "$to $from"; fi
+    play_touch_plan "drag:$((width / 2)),$from,$((width / 2)),$to,$SEEK_DRAG_MS" >&2
+    sleep "$SEEK_SETTLE_SECONDS"
+  done
+}
+
+shot() {
+  local out="$SHOT_DIR/${1:-$(date +%Y%m%d-%H%M%S)}.png"
+  mkdir -p "$SHOT_DIR"
+  adb exec-out screencap -p > "$out"
+  echo "$out"
+}
+
+gallery_qr() {
+  local text=${1:?usage: tools/run/android qr <text>} name="qr-$(date +%Y%m%d-%H%M%S).png"
+  local out="$SHOT_DIR/$name" target="/sdcard/Pictures/$name"
+  mkdir -p "$SHOT_DIR"
+  qrencode -s 12 -m 4 -o "$out" "$text"
+  adb push "$out" "$target" >/dev/null
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$target" >/dev/null
+  echo "$target"
+}
+
+# ShakeDetector wants most samples above its threshold for half a second; alternating
+# directions keeps the magnitude high while the sensor reports every swing.
+shake() {
+  emulator_running || die "emulator is not running; run: tools/run/android up"
+  local i
+  for ((i = 0; i < SHAKE_SWINGS; i++)); do
+    adb emu sensor set acceleration "$SHAKE_ACCELERATION:0:9.8" >/dev/null
+    sleep "$SHAKE_SWING_SECONDS"
+    adb emu sensor set acceleration "-$SHAKE_ACCELERATION:5:9.8" >/dev/null
+    sleep "$SHAKE_SWING_SECONDS"
+  done
+  adb emu sensor set acceleration "$REST_ACCELERATION" >/dev/null
+}
+
+build_touchlock() {
+  [ "$TOUCHLOCK_BIN" -nt "$TOUCHLOCK_SRC" ] && return
+  local clang
+  clang=$(ls "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android$TOUCHLOCK_NDK_API-clang | tail -1)
+  mkdir -p "$(dirname "$TOUCHLOCK_BIN")"
+  "$clang" -O2 -o "$TOUCHLOCK_BIN" "$TOUCHLOCK_SRC"
+}
+
+touchlock_pid() { adb shell pgrep -f "$TOUCHLOCK_REMOTE" | tr -d '\r' | head -1; }
+
+touch_lock() {
+  [[ $ANDROID_SERIAL != emulator-* ]] || die "touch is for a physical phone: ANDROID_SERIAL=<serial> tools/run/android touch ..."
+  case "${1:-}" in
+    off)
+      [ -z "$(touchlock_pid)" ] || { echo "touchscreen already off"; return; }
+      build_touchlock
+      adb push "$TOUCHLOCK_BIN" "$TOUCHLOCK_REMOTE" >/dev/null 2>&1
+      adb shell "chmod +x $TOUCHLOCK_REMOTE; setsid nohup $TOUCHLOCK_REMOTE >/data/local/tmp/touchlock.log 2>&1 </dev/null &"
+      sleep 1
+      adb shell cat /data/local/tmp/touchlock.log
+      [ -n "$(touchlock_pid)" ] || die "touchlock did not stay up"
+      ;;
+    on)
+      adb shell pkill -f "$TOUCHLOCK_REMOTE" || true
+      echo "touchscreen on"
+      ;;
+    status) [ -n "$(touchlock_pid)" ] && echo "touchscreen off" || echo "touchscreen on" ;;
+    *) die "usage: tools/run/android touch <on|off|status>" ;;
+  esac
+}
+
+is_number() { [[ $1 =~ ^[0-9]+$ ]]; }
+
+is_lookup_step() { ! [[ $1 =~ ^(swipe|wait|down|move|up|tap|flick|drag|longdrag|then|chaos|pinch|back|watch|shot): || $1 = shot ]] && ! { [ $# -ge 2 ] && is_number "$1" && is_number "$2"; }; }
+
+# A lookup step waits for a settled screen by itself, so with SETTLED_LOOKUPS set it needs no pause before it. A wait step is the pause itself.
+step_pause() {
+  [ $# = 0 ] && return
+  [[ $1 == wait:* ]] && return
+  [ -n "${SETTLED_LOOKUPS:-}" ] && is_lookup_step "$@" && return
+  sleep "$RECORD_STEP_SECONDS"
+}
+
+play_touch_plan() {
+  local file
+  file=$(mktemp)
+  python3 "$ROOT/tools/perf/motion.py" plan "$@" > "$file" || die "bad touch plan: $*"
+  [[ -z "${MOTION_PASS_DIR:-}" || " $* " != *" chaos:"* ]] || cp "$file" "$MOTION_PASS_DIR/plan.txt"
+  inject_plan "$file"
+  rm -f "$file"
+}
+
+watch_post() {
+  local room owner media
+  IFS=, read -r room owner media <<< "$1"
+  [ -n "$media" ] || die "usage: watch:<room>,<owner>,<media> (base64url ids of the watch intent extras)"
+  adb shell am start -n "$APP_ID/$APP_ACTIVITY" -a app.fresence.action.WATCH_CLIP --es room "$room" --es owner "$owner" --es media "$media" >/dev/null
+}
+
+motion_step_shot() {
+  if [ -z "${MOTION_SHOT_DIR:-}" ]; then
+    echo "shot_skipped name=$1: shot:<name> takes a screencap only in a motion flow pass" >&2
+    return 0
+  fi
+  mkdir -p "$MOTION_SHOT_DIR"
+  adb exec-out screencap -p > "$MOTION_SHOT_DIR/$1.png"
+}
+
+step_network() {
+  [[ $ANDROID_SERIAL != *:* && $ANDROID_SERIAL != *_adb-tls-connect* ]] || die "net:$1 would cut the wireless adb link of $ANDROID_SERIAL; use the emulator or a USB phone"
+  MOTION_NET=1
+  adb shell svc wifi "$([ "$1" = on ] && echo enable || echo disable)"
+  adb shell svc data "$([ "$1" = on ] && echo enable || echo disable)"
+}
+
+record_steps() {
+  local xy plan last="${*: -1}"
+  [ $# -gt 0 ] || return 0
+  while [ $# -gt 0 ]; do
+    MOTION_STEP=$1
+    if [[ $1 =~ ^(tap|flick|drag|longdrag|then|chaos|pinch): ]]; then
+      plan=()
+      while [ $# -gt 0 ] && [[ $1 =~ ^(tap|flick|drag|longdrag|then|chaos|pinch): ]]; do
+        anchor_step "$1"
+        plan+=("$ANCHORED")
+        shift
+      done
+      play_touch_plan "${plan[@]}"
+      step_pause "$@"
+      continue
+    elif [[ $1 == plan:* ]]; then
+      inject_plan "${1#plan:}"
+      shift
+      step_pause "$@"
+      continue
+    elif [[ $1 == back:* ]]; then
+      plan=$(mktemp)
+      python3 "$ROOT/tools/run/back-gesture.py" "${1#back:}" $(screen_size) >"$plan" || die "no back gesture case ${1#back:}"
+      inject_plan "$plan"
+      rm -f "$plan"
+      shift
+      step_pause "$@"
+      continue
+    elif [[ $1 == swipe:* ]]; then
+      play_touch_plan "$1"
+      shift
+      step_pause "$@"
+      continue
+    elif [[ $1 == wait:* ]]; then
+      sleep "${1#wait:}"
+      shift
+      continue
+    elif [[ $1 == seek:* ]]; then
+      seek_center text_center "${1#seek:}" >/dev/null || die_missing "no element with text or description \"${1#seek:}\" after $SEEK_DRAGS drags each way"
+      shift
+      continue
+    elif [[ $1 == tile:* ]]; then
+      xy=$(seek_center tile_center "${1#tile:}") || die_missing "no whole tile described \"${1#tile:}\" after $SEEK_DRAGS drags each way"
+      echo "tap $xy" >>"$SHOT_DIR/tile.txt"
+      shift
+    elif [[ $1 == details:* ]]; then
+      xy=$(seek_center card_chevron "${1#details:}") || die_missing "no Details chevron of the card \"${1#details:}\" after $SEEK_DRAGS drags each way"
+      shift
+    elif [[ $1 == hold:* ]]; then
+      xy=$(lookup text_center "${1#hold:}") || die_missing "no element with text or description \"${1#hold:}\""
+      adb shell input swipe $xy $xy "$HOLD_MS"
+      shift
+      step_pause "$@"
+      continue
+    elif [[ $1 == press:* ]]; then
+      xy=$(lookup text_center "${1#press:}") || die_missing "no element with text or description \"${1#press:}\""
+      adb shell input swipe $xy $xy "$PRESS_MS"
+      shift
+      step_pause "$@"
+      continue
+    elif [ "$1" = launch ]; then
+      adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+      shift
+      continue
+    elif [[ $1 == watch:* ]]; then
+      watch_post "${1#watch:}"
+      shift
+      continue
+    elif [[ $1 == key:* ]]; then
+      key=${1#key:}
+      [[ $key =~ ^[0-9]+$ || $key == KEYCODE_* ]] || key=KEYCODE_${key^^}
+      adb shell input keyevent "$key"
+      shift
+      step_pause "$@"
+      continue
+    elif [[ $1 =~ ^(down|move|up):([0-9]+),([0-9]+)$ ]]; then
+      adb shell input motionevent "${BASH_REMATCH[1]^^}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
+      shift
+      continue
+    elif [[ $1 =~ ^net:(on|off)$ ]]; then
+      step_network "${BASH_REMATCH[1]}"
+      shift
+      continue
+    elif [[ $1 =~ ^shot:([A-Za-z0-9._-]+)$ ]]; then
+      motion_step_shot "${BASH_REMATCH[1]}"
+      shift
+      continue
+    elif [ "$1" = shot ]; then
+      [ -n "${SHOTS_OUT:-}" ] || die "the shot step works only in tools/run/android shots"
+      adb exec-out screencap -p > "$SHOTS_OUT/$(printf %02d "$(find "$SHOTS_OUT" -name '*.png' | wc -l)").png"
+      shift
+      continue
+    elif [[ $1 == match:* ]]; then
+      xy=$(lookup match_center "${1#match:}") || die_missing "no element matching ${1#match:}"
+      shift
+    elif [ $# -ge 2 ] && is_number "$1" && is_number "$2"; then
+      xy="$1 $2"
+      shift 2
+    else
+      xy=$(lookup text_center "$1") || die_missing "no element with text or description \"$1\""
+      shift
+    fi
+    adb shell input tap $xy
+    step_pause "$@"
+  done
+  if [ -n "${RECORD_LEAVES_APP:-}" ]; then
+    require_left_app "$last"
+  else
+    require_app_screen "$last"
+  fi
+}
+
+# screenrecord fails at 1080x2400 and falls back to a stretched 720x1280; half the panel keeps the aspect.
+record_size() {
+  adb shell wm size | awk -F'[ x]' '/Physical/ { printf "%dx%d", int($3 / 4) * 2, int($4 / 4) * 2 }'
+}
+
+hide_keyboard() {
+  if adb shell dumpsys input_method | grep -q 'mInputShown=true'; then
+    adb shell input keyevent KEYCODE_BACK
+    sleep "$IME_HIDE_SECONDS"
+  fi
+}
+
+record() {
+  local usage="usage: tools/run/android record <name> [-t seconds] [--fps n] [--leaves-app] <step>... ($STEP_USAGE)"
+  local name=${1:?$usage} seconds=$RECORD_SECONDS fps="" frames=() RECORD_LEAVES_APP=""
+  shift
+  while true; do
+    case ${1:-} in
+      -t) seconds=${2:?$usage}; shift 2 ;;
+      --fps) fps=${2:?$usage}; shift 2 ;;
+      --leaves-app) RECORD_LEAVES_APP=1; shift ;;
+      *) break ;;
+    esac
+  done
+  [ $# -gt 0 ] || die "$usage"
+  [ -z "$RECORD_LEAVES_APP" ] || demo Regular
+  parse_steps "$@"
+  local dir="$RECORD_DIR/$name" remote=/sdcard/fresence-record.mp4 prev="" frame recorder poller=""
+  hide_keyboard
+  rm -rf "$dir" && mkdir -p "$dir/frames"
+  local size
+  size=$(record_size)
+  adb shell screenrecord --size "$size" --time-limit "$seconds" "$remote" &
+  recorder=$!
+  if [ -n "$RECORD_LEAVES_APP" ]; then
+    motion_system_poll "$dir/system.txt" &
+    poller=$!
+    RESTORE_ON_EXIT+="kill $poller 2>/dev/null || true;"
+  fi
+  sleep "$RECORD_LEAD_SECONDS"
+  record_steps "${STEPS[@]}"
+  wait "$recorder"
+  [ -z "$poller" ] || { kill "$poller" 2>/dev/null || true; wait "$poller" 2>/dev/null || true; }
+  sleep "$RECORD_FLUSH_SECONDS"
+  adb pull "$remote" "$dir/$name.mp4" >/dev/null
+  [ -z "$poller" ] || uv run --quiet "$ROOT/tools/perf/motion.py" system "$dir/$name.mp4" "$dir/system.txt"
+  ffmpeg -loglevel error -i "$dir/$name.mp4" -vf "fps=${fps:-$RECORD_FPS},scale=$RECORD_FRAME_WIDTH:-1" "$dir/frames/%03d.png"
+  if [ -n "$fps" ]; then
+    frames=("$dir"/frames/*.png)
+  else
+    for frame in "$dir"/frames/*.png; do
+      [ -n "$prev" ] && cmp -s "$frame" "$prev" || frames+=("$frame")
+      prev=$frame
+    done
+  fi
+  magick montage -label '%f' "${frames[@]}" -tile "${RECORD_SHEET_COLUMNS}x" -geometry +2+2 "$dir/$name.png"
+  echo "$dir/$name.png"
+}
+
+# Plays the touches of a report from a dev build with their original timing and records the screen, so the same input runs
+# on the build with the bug and on the build with the fix: tools/run/android replay <report id> [label]
+replay() {
+  local usage="usage: tools/run/android replay <report id> [label]"
+  local id=${1:?$usage} label=${2:-} folder width height plan duration name restore demo_name parts first start_shot diff
+  folder="${MAIN_ROOT:-$ROOT}/unsynced/reports/$id"
+  [ -f "$folder/report.json" ] || die "no report $id under unsynced/reports"
+  read -r width height <<< "$(screen_size)"
+  restore=$(python3 "$ROOT/tools/run/report-replay.py" restore "$folder" "$width" "$height") || exit 1
+  read -r demo_name parts <<< "$restore"
+  case $demo_name in
+    regular) demo_name=Regular ;;
+    edge) demo_name="Edge states" ;;
+    studio) ;;
+    *) die "report $id was not recorded in a demo, replay restores a demo state only" ;;
+  esac
+  plan=$(mktemp)
+  python3 "$ROOT/tools/run/report-replay.py" plan "$folder" "$width" "$height" >"$plan" || die "report $id has no touch to replay"
+  read -r duration _ <<< "$(python3 "$ROOT/tools/run/report-replay.py" info "$folder" "$width" "$height")"
+  demo --restore "$parts" "$demo_name"
+  name="replay-$id${label:+-$label}"
+  mkdir -p "$RECORD_DIR"
+  start_shot="$RECORD_DIR/$name-start.png"
+  adb exec-out screencap -p > "$start_shot"
+  first="$folder/first-frame.jpg"
+  if [ ! -f "$first" ] && [ -f "$folder/replay.mp4" ]; then
+    first="$RECORD_DIR/$name-first-frame.jpg"
+    ffmpeg -loglevel error -y -i "$folder/replay.mp4" -frames:v 1 "$first"
+  fi
+  if [ -f "$first" ]; then
+    diff=$(python3 "$ROOT/tools/run/report-replay.py" compare "$start_shot" "$first") || die "replay_start_mismatch phone $start_shot report $first"
+    echo "start screen matches the report's first frame, difference $diff"
+  else
+    echo "replay_start_unchecked: report $id has no first-frame.jpg or replay.mp4" >&2
+  fi
+  record "$name" -t "$((duration / 1000 + REPLAY_TAIL_SECONDS))" "plan:$plan" >/dev/null
+  rm -f "$plan"
+  echo "$RECORD_DIR/$name/$name.mp4"
+}
+
+# For phones that forbid screenrecord: screencap at each shot step instead of video.
+shots() {
+  local usage="usage: tools/run/android shots <name> <step>... (step: shot | $STEP_USAGE)"
+  local name=${1:?$usage}
+  shift
+  [ $# -gt 0 ] || die "$usage"
+  SHOTS_OUT="$SHOT_DIR/$name"
+  rm -rf "$SHOTS_OUT" && mkdir -p "$SHOTS_OUT"
+  parse_steps "$@"
+  record_steps "${STEPS[@]}"
+  magick montage -label '%f' "$SHOTS_OUT"/[0-9]*.png -tile x1 -geometry "${SHOTS_FRAME_WIDTH}x+2+2" "$SHOTS_OUT/$name.png"
+  echo "$SHOTS_OUT/$name.png"
+}
+
+trace_buffer_kb() {
+  local kb=$(($1 * TRACE_BUFFER_KB_PER_SECOND))
+  [ "$kb" -ge "$TRACE_BUFFER_MIN_KB" ] || kb=$TRACE_BUFFER_MIN_KB
+  if [ "$kb" -gt "$TRACE_BUFFER_MAX_KB" ]; then
+    echo "warning: trace_buffer_capped seconds=$1 kb=$TRACE_BUFFER_MAX_KB, the start may be overwritten; cut the flow or pass -t" >&2
+    kb=$TRACE_BUFFER_MAX_KB
+  fi
+  echo "$kb"
+}
+
+trace_config() {
+  local category
+  echo "duration_ms: $(($1 * 1000))"
+  echo "buffers { size_kb: ${2:-$TRACE_BUFFER_MIN_KB} fill_policy: RING_BUFFER }"
+  echo 'buffers { size_kb: 4096 fill_policy: RING_BUFFER }'
+  echo 'compression_type: COMPRESSION_TYPE_DEFLATE'
+  # The ring buffer wraps in a busy trace and drops the interned names of track_event (composable slices) with it.
+  echo 'incremental_state_config { clear_period_ms: 2000 }'
+  echo 'data_sources { config { name: "linux.ftrace" target_buffer: 0 ftrace_config {'
+  echo '  ftrace_events: "sched/sched_switch" ftrace_events: "sched/sched_waking" ftrace_events: "task/task_newtask" ftrace_events: "task/task_rename"'
+  for category in $TRACE_ATRACE_CATEGORIES; do echo "  atrace_categories: \"$category\""; done
+  echo "  atrace_apps: \"$APP_ID\""
+  echo '} } }'
+  echo 'data_sources { config { name: "linux.process_stats" target_buffer: 1 process_stats_config { scan_all_processes_on_start: true } } }'
+  echo 'data_sources { config { name: "android.surfaceflinger.frametimeline" } }'
+  echo 'data_sources { config { name: "track_event" track_event_config { enabled_categories: "*" } } }'
+  [ -z "${PERF_SAMPLES:-}" ] || echo "data_sources { config { name: \"linux.perf\" target_buffer: 0 perf_event_config { timebase { frequency: $TRACE_SAMPLE_HZ } callstack_sampling { scope { target_cmdline: \"$APP_ID\" } } } } }"
+}
+
+require_unit_animation_scales() {
+  local key value
+  for key in $ANIMATION_SCALES; do
+    value=$(adb shell settings get global "$key" | tr -d '\r')
+    [ "$value" = 1.0 ] || die "$key is $value, must be 1.0 for a measurement; run: adb shell settings put global $key 1.0"
+  done
+  [ "${1:-}" != --unpinned ] || return 0
+  local min peak
+  min=$(adb shell settings get system min_refresh_rate | tr -d '\r')
+  peak=$(adb shell settings get system peak_refresh_rate | tr -d '\r')
+  [ "$min" = "$peak" ] && [ "$min" != null ] || die "refresh rate floats between $min and $peak Hz, traces will not compare; run: adb shell settings put system min_refresh_rate 60.0 && adb shell settings put system peak_refresh_rate 60.0"
+}
+
+save_animation_scales() {
+  local key
+  MOTION_SCALES_RESTORE=""
+  for key in $ANIMATION_SCALES; do
+    MOTION_SCALES_RESTORE+="$key=$(adb shell settings get global "$key" | tr -d '\r') "
+  done
+}
+
+set_animation_scales() {
+  local key
+  for key in $ANIMATION_SCALES; do adb shell settings put global "$key" "$1"; done
+}
+
+screen_size() { adb shell wm size | tr -d '\r' | awk -F'[ x]' '/Physical/ {print $3, $4}'; }
+
+xy_steps() {
+  local x y
+  read -r x y <<< "$1"
+  STEPS+=("$x" "$y")
+}
+
+steps_scroll() {
+  local ms=${1:-$SCROLL_FLING_MS} width height bottom top round
+  read -r width height <<< "$(screen_size)"
+  bottom=$((height - SCROLL_BOTTOM_MARGIN))
+  top=$((bottom - SCROLL_FLING_PX))
+  for ((round = 0; round < SCROLL_ROUNDS; round++)); do
+    STEPS+=("swipe:$((width / 2)),$bottom,$((width / 2)),$top,$ms" "swipe:$((width / 2)),$top,$((width / 2)),$bottom,$ms")
+  done
+  SCENARIO_SECONDS=$((TRACE_LEAD_SECONDS + SCROLL_ROUNDS * 2 * (ms / 1000 + 1) + TRACE_TAIL_SECONDS))
+}
+
+# A page is costly only on its card's first swipe, so each swipe lands on the next card down; the steps were tuned on the retired Heavy demo, where every card but the own one had two devices.
+steps_devices() {
+  local width height y left right round
+  read -r width height <<< "$(screen_size)"
+  y=$((height / 2)) left=$((width / 6)) right=$((width * 5 / 6))
+  for ((round = 0; round < DEVICE_SWIPE_ROUNDS; round++)); do
+    STEPS+=("swipe:$right,$y,$left,$y,$DEVICE_SWIPE_MS" "wait:$DEVICE_SWIPE_SETTLE_SECONDS")
+    STEPS+=("swipe:$((width / 2)),$((y + DEVICE_SWIPE_NEXT_CARD_PX / 2)),$((width / 2)),$((y - DEVICE_SWIPE_NEXT_CARD_PX / 2)),$SCROLL_DRAG_MS" "wait:$DEVICE_SWIPE_SETTLE_SECONDS")
+  done
+  SCENARIO_SECONDS=$((TRACE_LEAD_SECONDS + DEVICE_SWIPE_ROUNDS * (2 * DEVICE_SWIPE_SETTLE_SECONDS + SCROLL_DRAG_MS / 1000 + 2) + TRACE_TAIL_SECONDS))
+}
+
+steps_expand() {
+  local xy tap
+  xy=$(ui | awk -F'|' '/\|Settings\|/ {getline; getline; print $3; exit}' | bounds_center)
+  [ -n "$xy" ] || die "no member row to expand; run: tools/run/android demo"
+  for ((tap = 0; tap < EXPAND_TAPS; tap++)); do xy_steps "$xy"; done
+}
+
+# Expanding a card scrolls the list, so a chevron is told apart by the name of its card, and each card is tapped once.
+steps_expand_all() {
+  local handled=$'\n' screen previous="" owner bounds target rounds=0 width height
+  read -r width height <<< "$(screen_size)"
+  while ((rounds++ < EXPAND_ALL_ROUNDS)); do
+    screen=$(ui)
+    target=""
+    while IFS='|' read -r owner bounds; do
+      [ -n "$owner" ] || continue
+      [[ $handled == *$'\n'"$owner"$'\n'* ]] && continue
+      target=$(bounds_center <<< "$bounds")
+      [ "${target#* }" -lt $((height - EXPAND_BOTTOM_MARGIN)) ] || { target=""; continue; }
+      handled+="$owner"$'\n'
+      break
+    done < <(card_toggles)
+    if [ -n "$target" ]; then
+      adb shell input tap $target
+      sleep "$EXPAND_SETTLE_SECONDS"
+    else
+      [ "$screen" != "$previous" ] || break
+      previous=$screen
+      adb shell input swipe $((width / 2)) $((height * 3 / 4)) $((width / 2)) $((height / 3)) "$EXPAND_SCROLL_MS"
+      sleep "$EXPAND_SETTLE_SECONDS"
+    fi
+  done
+  [ "$handled" != $'\n' ] || die "no card with a Details chevron; open a room with collapsed expandable cards, e.g. tools/run/android demo"
+  for ((rounds = 0; rounds < EXPAND_ALL_RESET_SWIPES; rounds++)); do
+    adb shell input swipe $((width / 2)) $((height / 4)) $((width / 2)) $((height * 3 / 4)) "$SCROLL_FLING_MS"
+  done
+  sleep "$EXPAND_SETTLE_SECONDS"
+}
+
+steps_switch() {
+  local button rows first second round
+  button=$(retry text_center "Switch room") || die "no \"Switch room\" button; run: tools/run/android demo"
+  adb shell input tap $button
+  sleep "$SCREEN_SETTLE_SECONDS"
+  rows=$(ui)
+  first=$(sed -n 1p <<< "$rows" | bounds_center)
+  second=$(sed -n 3p <<< "$rows" | bounds_center)
+  adb shell input keyevent KEYCODE_BACK
+  sleep "$SCREEN_SETTLE_SECONDS"
+  for ((round = 0; round < SWITCH_ROUNDS; round++)); do
+    xy_steps "$button"; xy_steps "$second"; STEPS+=("wait:$SWITCH_WAIT_SECONDS")
+    xy_steps "$button"; xy_steps "$first"; STEPS+=("wait:$SWITCH_WAIT_SECONDS")
+  done
+  SCENARIO_SECONDS=$((TRACE_LEAD_SECONDS + SWITCH_ROUNDS * (2 * RECORD_STEP_SECONDS + 2 * SWITCH_WAIT_SECONDS) + TRACE_TAIL_SECONDS))
+}
+
+# Undo notice of a deleted photo over the media menu and the photo sheet opened inside its undo window.
+steps_notice_sheet() {
+  local fab
+  fab=$(retry text_center "Photos and clips") || die "no \"Photos and clips\" button; link the app and open a room"
+  local send=($fab Gallery "match:Photo taken on" Send "wait:$NOTICE_SHEET_SEND_SECONDS")
+  local delete=($fab Photo "Delete photo")
+  STEPS+=("${send[@]}" "${delete[@]}" $fab shot $fab)
+  # The reopening has to land inside the undo window, so it runs on fixed AVD coordinates without lookups.
+  STEPS+=("${send[@]}" "${delete[@]}" $fab $MEDIA_MENU_GALLERY $PICKER_FIRST_PHOTO "wait:$NOTICE_SHEET_OPEN_SECONDS" shot)
+}
+
+percent_step() {
+  awk -v w="$2" -v h="$3" -v step="$1" 'BEGIN {
+    split(step, head, ":"); n = split(substr(step, length(head[1]) + 2), v, ",")
+    for (i = 1; i <= n; i++) {
+      k += v[i] ~ /^@/ ? 2 : 1
+      if (v[i] ~ /%$/) { p = substr(v[i], 1, length(v[i]) - 1); v[i] = int(p * (k % 2 ? w : h) / 100) }
+      out = out (i > 1 ? "," : "") v[i] }
+    print head[1] ":" out }'
+}
+
+# `@<text or description>` in a touch step stands for the center of that element, read when the step runs.
+anchor_step() {
+  local part xy parts
+  ANCHORED=""
+  IFS=, read -ra parts <<< "${1#*:}"
+  for part in "${parts[@]}"; do
+    if [[ $part == @* ]]; then
+      xy=$(lookup text_center "${part#@}") || die_missing "no element with text or description \"${part#@}\""
+      part=${xy/ /,}
+    fi
+    ANCHORED+=${ANCHORED:+,}$part
+  done
+  ANCHORED="${1%%:*}:$ANCHORED"
+}
+
+# The one step parser of record, shots, trace, profile, demo and the motion flows: an argument may hold several steps
+# separated by "|", N% coordinates are a share of the width (x) or the height (y), "x y" in one argument is a tap, and
+# the presets expand here, so a preset that reads the screen reads it when the list is parsed.
+parse_steps() {
+  local arg step steps width="" height=""
+  STEPS=()
+  SCENARIO_SECONDS=0
+  for arg in "$@"; do
+    IFS='|' read -ra steps <<< "$arg"
+    for step in "${steps[@]}"; do
+      step="${step#"${step%%[! ]*}"}"
+      step="${step%"${step##*[! ]}"}"
+      [ -n "$step" ] || continue
+      if [[ $step =~ ^(swipe|down|move|up|tap|flick|drag|longdrag|chaos|pinch):.*% ]]; then
+        [ -n "$width" ] || read -r width height <<< "$(screen_size)"
+        step=$(percent_step "$step" "$width" "$height")
+      fi
+      if [[ $step =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
+        STEPS+=("${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+      else
+        expand_step "$step"
+      fi
+    done
+  done
+}
+
+expand_step() {
+  case $1 in
+    scroll) steps_scroll ;;
+    drag) steps_scroll "$SCROLL_DRAG_MS" ;;
+    devices) steps_devices ;;
+    expand) steps_expand ;;
+    expand-all) steps_expand_all ;;
+    switch) steps_switch ;;
+    idle) STEPS+=("wait:$IDLE_SECONDS") ;;
+    notice-sheet) steps_notice_sheet ;;
+    *) STEPS+=("$1") ;;
+  esac
+}
+
+parse_perf_args() {
+  local usage=$1 default=$2 explicit=""
+  shift 2
+  PERF_NAME=${1:?$usage}-$(phone_name)
+  PERF_COMPOSABLES="" PERF_SAMPLES="" PERF_SPLIT="" PERF_IDLE="" PERF_RESTART=""
+  shift
+  while [[ ${1:-} == -[tcsfir] ]]; do
+    case $1 in
+      -t) explicit=${2:?$usage}; shift 2 ;;
+      -r) PERF_RESTART=1; shift ;;
+      -c) PERF_COMPOSABLES=1; shift ;;
+      -s) PERF_SAMPLES=1; shift ;;
+      -f) PERF_SPLIT=1; shift ;;
+      -i) PERF_IDLE=1; shift ;;
+    esac
+  done
+  [ $# -gt 0 ] || die "$usage"
+  require_unit_animation_scales
+  parse_steps "$@"
+  PERF_EXPLICIT=$explicit
+  PERF_SECONDS=${explicit:-$((SCENARIO_SECONDS > default ? SCENARIO_SECONDS : default))}
+}
+
+pull_checked() {
+  local remote_sum attempt
+  remote_sum=$(adb shell sha256sum "$1" | cut -d' ' -f1)
+  for attempt in 1 2; do
+    adb pull "$1" "$2" >/dev/null
+    [ "$(sha256sum "$2" | cut -d' ' -f1)" != "$remote_sum" ] || return 0
+    echo "warning: trace_pull_mismatch attempt=$attempt file=$2" >&2
+  done
+}
+
+trace_composables_on() {
+  adb shell am broadcast -a androidx.tracing.perfetto.action.ENABLE_TRACING -n "$APP_ID/androidx.tracing.perfetto.TracingReceiver" >/dev/null
+}
+
+# The restart runs inside the trace: perfetto is already recording when the process starts. The composable slices begin
+# at the broadcast, which demo sends right after am start, so the first composition may miss them.
+trace_restart() {
+  if [ -n "${1:-}" ]; then
+    TRACE_COMPOSABLES_ON_START=$PERF_COMPOSABLES motion_open
+    return
+  fi
+  adb shell am force-stop "$APP_ID"
+  record_steps launch
+  [ -z "$PERF_COMPOSABLES" ] || trace_composables_on
+}
+
+# -n N runs the trace N times, one file per run (<name>-r<run>), and prints a line per run: the worst frame of the trace
+# (SurfaceFlinger frame timeline, start to present) and the app frames of MOTION_SLOW_FRAME_MS or more.
+trace() {
+  local args=() runs=1 run out report worst slow worst_all=0 slow_all=0
+  while [ $# -gt 0 ]; do
+    if [ "$1" = -n ]; then
+      runs=${2:?usage: tools/run/android trace -n <runs> ...}
+      [[ $runs =~ ^[1-9][0-9]*$ ]] || die "trace -n takes a positive run count, got \"$runs\""
+      shift 2
+    else
+      args+=("$1")
+      shift
+    fi
+  done
+  if [ "$runs" = 1 ]; then
+    TRACE_RUN="" trace_once "${args[@]}"
+    return
+  fi
+  for run in $(seq "$runs"); do
+    TRACE_RUN=$run trace_once "${args[@]}" >/dev/null
+    out="$PERF_DIR/$PERF_NAME.perfetto-trace"
+    report=$(uv run --quiet "$ROOT/tools/perf/perf-report.py" --slow-frames "$MOTION_SLOW_FRAME_MS" "$out" 2>&1)
+    slow=$(sed -n 's/^\([0-9][0-9]*\) FrameTimeline frames.*/\1/p' <<< "$report")
+    slow=${slow:-0}
+    worst=$(awk '/^ *frames  p50 ms/ { getline; getline; print $5; exit }' "$PERF_DIR/$PERF_NAME.txt")
+    printf 'trace_run %s/%s: worst frame %s ms, frames over %s ms %s, %s\n' "$run" "$runs" "${worst:-?}" "$MOTION_SLOW_FRAME_MS" "$slow" "$out"
+    [[ ! $worst =~ ^[0-9.]+$ ]] || worst_all=$(awk -v a="$worst_all" -v b="$worst" 'BEGIN { print (b > a ? b : a) }')
+    slow_all=$((slow_all + slow))
+  done
+  printf 'trace_runs %s: worst frame %s ms, frames over %s ms %s in total\n' "$runs" "$worst_all" "$MOTION_SLOW_FRAME_MS" "$slow_all"
+}
+
+trace_once() {
+  local flow="" held="" usage="usage: tools/run/android trace <name> [-t seconds] [-c] [-s] [-f] [-i] [-r] [-n runs] <step>... | --flow <flow> [--wait-after <step>=<seconds>]... [-t seconds] [-c] [-s] [-f] [-i] [-r] [-n runs] ($STEP_USAGE)"
+  require_r8_install
+  SETUP=()
+  MOTION_WAITS=()
+  if [ "${1:-}" = --flow ]; then
+    flow=${2:?$usage}
+    shift 2
+    while [ "${1:-}" = --wait-after ]; do
+      MOTION_WAITS+=("${2:?$usage}")
+      held=-held
+      shift 2
+    done
+    motion_flow "$flow"
+    set -- "$flow$held" "$@" "${STEPS[@]}"
+  fi
+  parse_perf_args "$usage" "$TRACE_SECONDS" "$@"
+  [ -z "${TRACE_RUN:-}" ] || PERF_NAME+=-r$TRACE_RUN
+  local remote="$TRACE_REMOTE_DIR/$PERF_NAME.perfetto-trace" out="$PERF_DIR/$PERF_NAME.perfetto-trace" perfetto
+  mkdir -p "$PERF_DIR"
+  [ -z "$PERF_SAMPLES" ] || adb shell setprop persist.traced_perf.enable 1
+  [ -z "$flow" ] || [ -n "$PERF_EXPLICIT" ] || PERF_SECONDS=$(motion_seconds)
+  if [ -n "$PERF_RESTART" ]; then
+    [ -n "$PERF_EXPLICIT" ] || PERF_SECONDS=$((PERF_SECONDS + TRACE_RESTART_SECONDS + $(steps_seconds 0 "${SETUP[@]}")))
+  else
+    [ -z "$flow" ] || motion_open
+    [ -z "$PERF_COMPOSABLES" ] || trace_composables_on
+  fi
+  local buffer_kb=$TRACE_BUFFER_MIN_KB
+  [ -z "$PERF_RESTART" ] || buffer_kb=$(trace_buffer_kb "$PERF_SECONDS")
+  trace_config "$PERF_SECONDS" "$buffer_kb" | adb shell perfetto -c - --txt -o "$remote" 2> "$PERF_DIR/$PERF_NAME.log" &
+  perfetto=$!
+  sleep "$TRACE_LEAD_SECONDS"
+  [ -z "$PERF_RESTART" ] || trace_restart "$flow"
+  record_steps "${STEPS[@]}"
+  wait $perfetto || die "perfetto failed, see $PERF_DIR/$PERF_NAME.log"
+  pull_checked "$remote" "$out"
+  adb shell rm -f "$remote"
+  [ -n "${PERF_MAPPING:-}" ] || [ ! -f "$INSTALLED.mapping.txt" ] || export PERF_MAPPING="$INSTALLED.mapping.txt"
+  uv run --quiet "$ROOT/tools/perf/perf-report.py" "$out" | tee "$PERF_DIR/$PERF_NAME.txt"
+  [ -z "$PERF_SPLIT" ] || uv run --quiet "$ROOT/tools/perf/perf-report.py" --split "$out" | tee -a "$PERF_DIR/$PERF_NAME.txt"
+  [ -z "$PERF_IDLE" ] || uv run --quiet "$ROOT/tools/perf/perf-report.py" --per-second "$out" | tee -a "$PERF_DIR/$PERF_NAME.txt"
+}
+
+SCREEN_AWAKE_TIMEOUT_MS=2147483647
+STAY_ON_ANY_POWER=7
+
+setting_restore() {
+  local value
+  value=$(adb shell settings get "$1" "$2" | tr -d '\r')
+  if [ "$value" = null ]; then echo "adb shell settings delete $1 $2;"; else echo "adb shell settings put $1 $2 $value;"; fi
+}
+
+run_exit() {
+  eval "${RESTORE_ON_EXIT:-}"
+  eval "${SCREEN_RESTORE:-}"
+  release_lock
+}
+
+# A phone that sleeps mid-run drops wireless adb, and a dozing panel hands the focus to NotificationShade, so the
+# screen stays on until the script exits. An unplugged phone ignores stay_on_while_plugged_in (svc power stayon), so
+# screen_off_timeout is raised too. The screen is held in portrait: a phone lying on its side otherwise runs the flows
+# in landscape, where taps by percent miss. RESTORE_ON_EXIT is read on exit, so a command may extend it after this call. A
+# nested run (one flow of `motion a b`) still sets the trap, so a failed step stops its frame pollers.
+keep_screen_on() {
+  trap run_exit EXIT
+  [ -z "${DEV_ANDROID_SCREEN_KEPT:-}" ] || return 0
+  SCREEN_RESTORE="$(setting_restore system screen_off_timeout) $(setting_restore global stay_on_while_plugged_in)"
+  SCREEN_RESTORE+=" $(setting_restore system accelerometer_rotation) $(setting_restore system user_rotation)"
+  adb shell settings put system accelerometer_rotation 0
+  adb shell settings put system user_rotation 0
+  adb shell settings put system screen_off_timeout "$SCREEN_AWAKE_TIMEOUT_MS"
+  adb shell settings put global stay_on_while_plugged_in "$STAY_ON_ANY_POWER"
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb shell wm dismiss-keyguard
+  export DEV_ANDROID_SCREEN_KEPT=1
+}
+
+screen_state() {
+  adb shell "dumpsys power | grep -m1 -o 'mWakefulness=[A-Za-z]*'; dumpsys window | grep -E -o '(mCurrentFocus|mFocusedApp)=.*' | grep -v '=null\$'" | tr -d '\r'
+}
+
+# A focusable popup of the app (a dropdown menu) holds the focus while the app's activity stays the focused app.
+app_on_screen() {
+  [ "${1:-Awake}" = Awake ] || return 1
+  [[ $2 == *"$APP_ID"* ]] && return 0
+  [[ $3 == *"$APP_ID"* && $2 =~ Pop-Up\ Window|PopupWindow ]]
+}
+
+read_screen() {
+  local state
+  state=$(screen_state)
+  SCREEN_WAKE=$(sed -n 's/^mWakefulness=//p' <<< "$state" | head -1)
+  SCREEN_FOCUS=$(sed -n 's/^mCurrentFocus=//p' <<< "$state" | head -1)
+  SCREEN_APP=$(sed -n 's/^mFocusedApp=//p' <<< "$state" | head -1)
+}
+
+screen_text() {
+  echo "wakefulness=${SCREEN_WAKE:-unknown} focus=\"${SCREEN_FOCUS:-none}\""
+}
+
+screen_line() {
+  read_screen
+  screen_text
+}
+
+# Steps that only send coordinates do not fail on a dozed screen or another window, so a run checks after its steps.
+require_app_screen() {
+  for _ in $(seq "$FOCUS_ATTEMPTS"); do
+    read_screen
+    app_on_screen "$SCREEN_WAKE" "$SCREEN_FOCUS" "$SCREEN_APP" && return 0
+    sleep "$FOCUS_PAUSE_SECONDS"
+  done
+  die "screen_not_app $(screen_text) after=\"$1\": the screen dozed or another window took the focus, the run is void"
+}
+
+require_left_app() {
+  for _ in $(seq "$FOCUS_ATTEMPTS"); do
+    read_screen
+    [ "$SCREEN_WAKE" = Awake ] && ! app_on_screen "$SCREEN_WAKE" "$SCREEN_FOCUS" "$SCREEN_APP" && return 0
+    sleep "$FOCUS_PAUSE_SECONDS"
+  done
+  die "screen_still_app $(screen_text) after=\"$1\": --leaves-app expects the steps to end outside the app awake, the run is void"
+}
+
+# A password manager's accessibility service walks the node tree on every content change and doubles main-thread work.
+accessibility_off() {
+  local services
+  services=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
+  [ -n "$services" ] && [ "$services" != null ] || return 0
+  adb shell settings delete secure enabled_accessibility_services >/dev/null
+  RESTORE_ON_EXIT="adb shell settings put secure enabled_accessibility_services '$services'; adb shell settings put secure accessibility_enabled 1;"
+}
+
+# The devices step swipes each card for the first time, and the main thread holding such a swipe is the freeze from #164.
+warn_swipe_freeze() {
+  local json worst
+  for json in "$PERF_DIR/$1"-devices*.json; do
+    worst=$(jq -r '."main worst" // 0' "$json")
+    [ "$worst" -le "$SWIPE_FREEZE_MS" ] || echo "warning: $(basename "$json" .json): the main thread held a device swipe for $worst ms, over $SWIPE_FREEZE_MS"
+  done
+}
+
+bench() {
+  local runs=1 a11y=on label apk run suffix step traced=0 steps=(scroll scroll2 drag devices idle) usage="usage: tools/run/android bench [-n runs] [--no-a11y] <label> [file.apk]"
+  while [[ ${1:-} == -* ]]; do
+    case $1 in
+      -n) runs=${2:?$usage}; shift 2 ;;
+      --no-a11y) a11y=off; shift ;;
+      *) die "$usage" ;;
+    esac
+  done
+  label=${1:-} apk=${2:-}
+  [ -n "$label" ] || die "$usage: install, open demo --heavy, trace scroll, scroll2, drag, devices and idle as <label>-*; with -n each run reopens the demo and writes <label>-<step>-r<run>, the table shows the median; --no-a11y turns accessibility services off until the bench ends"
+  compgen -G "$PERF_DIR/$label-*.json" >/dev/null && die "label $label already has traces in $PERF_DIR, the table would fold them in; pick a new label"
+  [ "$a11y" = on ] || accessibility_off
+  if [ -n "$apk" ]; then install "$apk"; else install --r8; fi
+  [ ! -f "${apk%.apk}.mapping.txt" ] || export PERF_MAPPING="${apk%.apk}.mapping.txt"
+  for ((run = 1; run <= runs; run++)); do
+    suffix=""
+    [ "$runs" -eq 1 ] || suffix="-r$run"
+    demo --heavy
+    sleep "$BENCH_SETTLE_SECONDS"
+    for step in "${steps[@]}"; do
+      echo "progress $((++traced))/$((runs * ${#steps[@]})) $label-$step$suffix"
+      "$0" trace "$label-$step$suffix" "${step%2}" >/dev/null
+    done
+  done
+  adb shell dumpsys meminfo "$APP_ID" | grep -E 'Graphics|TOTAL PSS' | head -2
+  uv run --quiet "$ROOT/tools/perf/perf-report.py" --table "$label"
+  warn_swipe_freeze "$label"
+}
+
+overdraw() {
+  local name=${1:-overdraw}
+  adb shell setprop debug.hwui.overdraw show
+  demo --heavy
+  sleep "$BENCH_SETTLE_SECONDS"
+  shot "$name"
+  adb shell setprop debug.hwui.overdraw false
+  retry adb shell am force-stop "$APP_ID"
+  echo "blue 1x, green 2x, pink 3x, red 4x and more draws per pixel; tiles drawn red every frame are the fill-rate suspects"
+}
+
+profile() {
+  require_r8_install
+  parse_perf_args "usage: tools/run/android profile <name> [-t seconds] <step>... (steps as in trace)" "$PROFILE_SECONDS" "$@"
+  [ -z "$PERF_COMPOSABLES$PERF_SAMPLES$PERF_SPLIT$PERF_IDLE$PERF_RESTART" ] || die "profile takes no -c, -s, -f, -i or -r"
+  local remote="$PROFILE_REMOTE_DIR/$PERF_NAME.simpleperf.data" out="$PERF_DIR/$PERF_NAME.simpleperf.data" simpleperf
+  mkdir -p "$PERF_DIR"
+  adb shell simpleperf record --app "$APP_ID" --duration "$PERF_SECONDS" -e cpu-clock -f "$PROFILE_FREQUENCY" -g -o "$remote" > "$PERF_DIR/$PERF_NAME.log" 2>&1 &
+  simpleperf=$!
+  sleep "$PROFILE_LEAD_SECONDS"
+  record_steps "${STEPS[@]}"
+  wait $simpleperf || die "simpleperf failed, see $PERF_DIR/$PERF_NAME.log"
+  adb pull "$remote" "$out" >/dev/null
+  adb shell rm -f "$remote"
+  uv run --quiet "$ROOT/tools/perf/perf-report.py" "$out" | tee "$PERF_DIR/$PERF_NAME.simpleperf.txt"
+}
+
+# A flow is the file of its name in MOTION_FLOWS, one "key: value" per line.
+motion_field() {
+  [ -f "$MOTION_FLOWS/$1" ] || return 0
+  awk -v key="$2" 'index($0, key ": ") == 1 { print substr($0, length(key) + 3) }' "$MOTION_FLOWS/$1"
+}
+
+motion_summary() {
+  local dirs=() glob
+  [ $# -gt 0 ] || set -- '*'
+  for glob in "$@"; do
+    for dir in "${MAIN_ROOT:-$ROOT}"/unsynced/android/motion/*/$glob/; do
+      [ ! -f "$dir/timing.txt" ] || dirs+=("${dir%/}")
+    done
+  done
+  [ ${#dirs[@]} -gt 0 ] || die "no motion results match $*"
+  uv run --quiet "$ROOT/tools/perf/motion.py" summary "${dirs[@]}"
+}
+
+motion_list() {
+  local file flow
+  for file in "$MOTION_FLOWS"/*; do
+    flow=$(basename "$file")
+    printf '%-18s %s\n' "$flow" "$(motion_field "$flow" note)"
+  done
+}
+
+# Results and budget lines are per phone: the market name (the Xiaomi's model is a part number), else the model.
+phone_name() {
+  local name
+  name=$(adb shell getprop ro.product.marketname | tr -d '\r')
+  [ -n "$name" ] || name=$(adb shell getprop ro.product.model | tr -d '\r')
+  tr 'A-Z' 'a-z' <<< "$name" | tr -cs 'a-z0-9._\n' - | sed 's/-$//'
+}
+
+peak_panel_hz() {
+  adb shell dumpsys display | grep -o 'fps=[0-9.]*' | cut -d= -f2 | sort -n | tail -1 | xargs printf '%.0f'
+}
+
+# --unpinned clears the min and peak refresh rate for the run and puts them back after.
+unpin_refresh_rate() {
+  local min peak
+  min=$(adb shell settings get system min_refresh_rate | tr -d '\r')
+  peak=$(adb shell settings get system peak_refresh_rate | tr -d '\r')
+  adb shell settings delete system min_refresh_rate >/dev/null
+  adb shell settings delete system peak_refresh_rate >/dev/null
+  [ "$min" = null ] || RESTORE_ON_EXIT+="adb shell settings put system min_refresh_rate $min;"
+  [ "$peak" = null ] || RESTORE_ON_EXIT+="adb shell settings put system peak_refresh_rate $peak;"
+}
+
+motion_poll() {
+  while true; do
+    adb shell dumpsys gfxinfo "$APP_ID" framestats >> "$1"
+    sleep "$MOTION_POLL_SECONDS"
+  done
+}
+
+# The keyboard and a system back animation are drawn by the system, not the app: the record pass samples the IME
+# insets source, the back state and the focus of `dumpsys window` with the elapsedRealtime of /proc/uptime, the clock
+# of the screenrecord frames, so motion.py excuses findings inside them. Android 16 keeps the back state only in the
+# proto dump, whose last field is BackNavigationProto, so the tail of it goes along as hex. A sample starts every
+# MOTION_SYSTEM_POLL_SECONDS, shorter than a system back's commit animation (about 0.3 s), unless the dumps take longer.
+motion_system_poll() {
+  local started
+  {
+    echo "panel $(adb shell wm size | tr -d '\r' | tail -1 | grep -o '[0-9]*x[0-9]*')"
+    echo "app $APP_ID"
+  } > "$1"
+  while true; do
+    started=$EPOCHREALTIME
+    adb shell "echo sample at=\$(cut -d' ' -f1 /proc/uptime); dumpsys window displays | grep -E '$MOTION_SYSTEM_LINES'; echo backproto=\$(dumpsys window --proto | tail -c $MOTION_BACK_PROTO_BYTES | od -An -tx1 | tr -d ' \n'); true" | tr -d '\r' >> "$1"
+    sleep "$(awk -v period="$MOTION_SYSTEM_POLL_SECONDS" -v started="$started" -v now="$EPOCHREALTIME" 'BEGIN { rest = period - (now - started); printf "%.3f", (rest > 0 ? rest : 0) }')"
+  done
+}
+
+# The seconds since the previous mark go to stderr as `motion_time <phase> <seconds>`, so a slow flow shows where the time went.
+phase_mark() {
+  local now=$EPOCHREALTIME
+  [ -z "${PHASE_AT:-}" ] || awk -v phase="$1" -v from="$PHASE_AT" -v to="$now" 'BEGIN { printf "motion_time %s %.1f\n", phase, to - from }' >&2
+  PHASE_AT=$now
+}
+
+# A flow with `nav: 3button` runs on the 3-button navigation bar: the Pixel launcher's quickstep takes a pull that
+# starts mid-screen under gesture navigation, and its recents thumbnail is a snap frame the app never drew. The overlay
+# that was enabled comes back in motion_cleanup. A phone whose gesture choice lives in settings (MIUI: no navbar overlay
+# enabled, navigation_mode 2 and force_fsg_nav_bar 1) gets those settings written back when they differ.
+NAV_OVERLAY_PREFIX=com.android.internal.systemui.navbar
+NAV_OVERLAY_3BUTTON=$NAV_OVERLAY_PREFIX.threebutton
+NAV_SETTINGS="secure:navigation_mode global:force_fsg_nav_bar secure:force_fsg_nav_bar"
+NAV_SETTLE_SECONDS=${NAV_SETTLE_SECONDS:-3}
+
+record_nav_settings() {
+  local entry value
+  MOTION_NAV_SETTINGS=""
+  for entry in $NAV_SETTINGS; do
+    value=$(adb shell settings get "${entry%%:*}" "${entry#*:}" | tr -d '\r')
+    case $value in '' | null) ;; *) MOTION_NAV_SETTINGS+="$entry=$value " ;; esac
+  done
+}
+
+apply_flow_nav() {
+  local nav overlays original mode try
+  nav=$(motion_field "$1" nav)
+  if [ -z "$nav" ]; then
+    [[ ${ANDROID_SERIAL:-} == emulator-* ]] && return 0
+    mode=$(adb shell settings get secure navigation_mode | tr -d '\r')
+    [ "$mode" != 0 ] || die "motion_stopped: the phone is on 3-button navigation and flow $1 has no \"nav: 3button\", so its back swipes would run hollow; switch the phone to gestures (cmd overlay enable-exclusive --category $NAV_OVERLAY_PREFIX.gestural) and rerun"
+    return 0
+  fi
+  [ "$nav" = 3button ] || die "motion_stopped: flow $1 has \"nav: $nav\", only \"nav: 3button\" is known"
+  overlays=$(adb shell cmd overlay list | tr -d '\r')
+  grep -qx "\[.\] $NAV_OVERLAY_3BUTTON" <<<"$overlays" || die "motion_stopped: the phone has no $NAV_OVERLAY_3BUTTON overlay, flow $1 needs nav: 3button"
+  original=$(sed -n "s/^\[x\] \($NAV_OVERLAY_PREFIX\.[a-z]*\)\$/\1/p" <<<"$overlays" | head -1)
+  MOTION_NAV_RESTORE="cmd overlay disable $NAV_OVERLAY_3BUTTON"
+  [ -z "$original" ] || MOTION_NAV_RESTORE="cmd overlay enable-exclusive --category $original"
+  record_nav_settings
+  adb shell cmd overlay enable-exclusive --category "$NAV_OVERLAY_3BUTTON" >/dev/null
+  for try in 1 2 3 4 5 6 7 8 9 10; do
+    mode=$(adb shell settings get secure navigation_mode | tr -d '\r')
+    [ "$mode" = 0 ] && return 0
+    sleep 0.5
+  done
+  die "motion_stopped: navigation_mode is \"$mode\" after enabling $NAV_OVERLAY_3BUTTON, flow $1 needs 0 (3 buttons)"
+}
+
+# A motion that stops inside a pass (a step that finds no element, a gate error, a kill) still prints what the finished
+# passes measured: the timing of the finished runs, the gates of the finished video passes (waited for, not killed),
+# the line naming the pass and step, and a screencap and UI dump of the screen it stopped on in <out>/abort.
+motion_cleanup() {
+  local pid dir item entry want have differs _ reports=() out=${MOTION_OUT:-}
+  [ -z "${MOTION_POLLER:-}" ] || kill "$MOTION_POLLER" 2>/dev/null || true
+  [ -z "${MOTION_SYSTEM_POLLER:-}" ] || kill "$MOTION_SYSTEM_POLLER" 2>/dev/null || true
+  [ -z "${MOTION_NET:-}" ] || step_network on 2>/dev/null || true
+  if [ -n "${MOTION_PROGRESS:-}" ]; then
+    for pid in "${MOTION_GATE[@]-}"; do
+      [ -z "$pid" ] || wait "$pid" 2>/dev/null || true
+    done
+    MOTION_GATE=()
+    {
+      set +e
+      if [ -z "${MOTION_BASELINE:-}" ] && [ ! -f "$out/timing.txt" ] && [ ${#MOTION_TIMING_FILES[@]} -gt 0 ]; then
+        uv run --quiet "$ROOT/tools/perf/motion.py" timing "${MOTION_TIMING_FILES[@]}" "${MOTION_TIMING_ARGS[@]}" > "$out/timing.txt" || true
+      fi
+      [ ! -f "$out/timing.txt" ] || sed '$d' "$out/timing.txt"
+      if [ ${#MOTION_VIDEO_DIRS[@]} -gt 0 ] && [[ ${MOTION_VIDEO_DIRS[0]} == */video ]]; then
+        sed '$d' "${MOTION_VIDEO_DIRS[0]}/report.txt"
+      elif [ ${#MOTION_VIDEO_DIRS[@]} -gt 0 ]; then
+        for dir in "${MOTION_VIDEO_DIRS[@]}"; do reports+=("$dir/report.txt"); done
+        uv run --quiet "$ROOT/tools/perf/motion.py" votes "${reports[@]}" | sed '$d'
+      fi
+      echo "motion_aborted: pass $MOTION_PROGRESS${MOTION_STEP:+ step \"$MOTION_STEP\"}"
+      mkdir -p "$out/abort"
+      adb exec-out screencap -p > "$out/abort/screen.png" || true
+      adb shell input keyevent KEYCODE_WAKEUP || true
+      uv run --quiet --script "$ROOT/tools/run/android-ui.py" > "$out/abort/ui.txt" || true
+      echo "abort: $out/abort (screen.png, ui.txt)"
+    } 2>&1 | tee "$out/report.txt" || true
+  fi
+  [ -z "${MOTION_GATE[*]-}" ] || kill "${MOTION_GATE[@]}" 2>/dev/null || true
+  adb shell "setprop log.tag.$MOTION_MARK_TAG ''" 2>/dev/null || true
+  adb shell "kill -2 \$(cat $MOTION_PIDFILE)" 2>/dev/null || true
+  [ -z "${MOTION_NAV_RESTORE:-}" ] || adb shell "$MOTION_NAV_RESTORE" >/dev/null 2>&1 || true
+  for item in ${MOTION_SCALES_RESTORE:-}; do
+    adb shell settings put global "${item%%=*}" "${item#*=}" >/dev/null 2>&1 || true
+  done
+  [ -n "${MOTION_NAV_SETTINGS:-}" ] || return 0
+  # MIUI rewrites navigation_mode and force_fsg_nav_bar to 0 within a second of the overlay change, so a write made at
+  # once is lost: each round waits, then writes what differs, until a round finds nothing to write.
+  for _ in 1 2 3; do
+    sleep "$NAV_SETTLE_SECONDS"
+    differs=""
+    for item in $MOTION_NAV_SETTINGS; do
+      entry=${item%%=*}
+      want=${item#*=}
+      have=$(adb shell settings get "${entry%%:*}" "${entry#*:}" 2>/dev/null | tr -d '\r')
+      [ "$have" != "$want" ] || continue
+      differs=1
+      adb shell settings put "${entry%%:*}" "${entry#*:}" "$want" >/dev/null 2>&1 || true
+    done
+    [ -n "$differs" ] || return 0
+  done
+  echo "nav_settings_not_restored: $MOTION_NAV_SETTINGS" >&2
+}
+
+# The gfxinfo ring keeps 120 frames, so it is dumped every MOTION_POLL_SECONDS and the dumps are merged by the verdict.
+# A pass restarts the demo, runs the setup and the steps. The record pass also films them; screenrecord loads the
+# phone, so only the bare passes are timed. The app logs when a transition starts and ends (SlowFrames.kt) while the
+# tag is loggable; marks.txt keeps those lines and the verdict times only the frames inside them.
+motion_flow() {
+  MOTION_FLOW=$1
+  MOTION_ENTRY=$(motion_field "$1" demo)
+  [ -n "$MOTION_ENTRY" ] || die "no flow $1 in $MOTION_FLOWS; list them: tools/run/android motion --list"
+  parse_steps "$(motion_field "$1" setup)"
+  SETUP=("${STEPS[@]}")
+  parse_steps "$(motion_field "$1" steps)"
+  [ ${#STEPS[@]} -gt 0 ] || die "flow $1 has no steps"
+  apply_wait_after
+}
+
+# --wait-after <step>=<seconds> puts a wait after the first step of the flow that reads exactly <step> (as the flow writes
+# it, percent coordinates already in px), so a menu or a sheet stays open for the pause; steps of a preset are not found.
+apply_wait_after() {
+  local spec step seconds held item found
+  for spec in "${MOTION_WAITS[@]}"; do
+    step=${spec%=*} seconds=${spec##*=}
+    [ "$step" != "$spec" ] && [[ $seconds =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "--wait-after takes <step>=<seconds>, got \"$spec\""
+    held=() found=""
+    for item in "${STEPS[@]}"; do
+      held+=("$item")
+      if [ -z "$found" ] && [ "$item" = "$step" ]; then
+        held+=("wait:$seconds")
+        found=1
+      fi
+    done
+    [ -n "$found" ] || die "flow $MOTION_FLOW has no step \"$step\" to wait after; its steps: ${STEPS[*]}"
+    STEPS=("${held[@]}")
+  done
+}
+
+motion_open() {
+  local permission grants
+  grants=$(motion_field "$MOTION_FLOW" grant)
+  adb shell cmd statusbar collapse >/dev/null 2>&1 || true
+  if [ "$MOTION_ENTRY" = none ] || [ -n "$grants" ]; then
+    adb shell pm clear "$APP_ID" >/dev/null
+    adb shell input keyevent HOME
+  fi
+  for permission in $grants; do
+    adb shell pm grant "$APP_ID" "$permission" || die "motion_stopped: pm grant $permission to $APP_ID failed (flow $MOTION_FLOW)"
+  done
+  if [ "$MOTION_ENTRY" != none ]; then
+    local options=()
+    [ "$(motion_field "$MOTION_FLOW" photo)" != yes ] || options+=(--photo)
+    demo "${options[@]}" "$MOTION_ENTRY"
+  fi
+  hold_portrait
+  SETTLED_LOOKUPS=1 record_steps "${SETUP[@]}"
+  hold_portrait
+  sleep "$MOTION_SETTLE_SECONDS"
+}
+
+# Launching the app on the Redmi turns auto-rotate back on, so a phone lying on its side turns to landscape after the lock
+# keep_screen_on put on.
+hold_portrait() {
+  adb shell settings put system accelerometer_rotation 0
+  adb shell settings put system user_rotation 0
+}
+
+# Waits of the steps, a step pause for each other step, the lead and the tail, rounded up.
+motion_seconds() {
+  steps_seconds "$((TRACE_LEAD_SECONDS + TRACE_TAIL_SECONDS))" "${STEPS[@]}"
+}
+
+steps_seconds() {
+  local extra=$1
+  shift
+  { [ $# -eq 0 ] || printf '%s\n' "$@"; } | awk -v step="$RECORD_STEP_SECONDS" -v extra="$extra" '
+    /^wait:/ { total += substr($0, 6); next } { total += step } END { s = total + extra; print (s == int(s)) ? s : int(s) + 1 }'
+}
+
+# The trace pass keeps only a FrameTimeline trace of the steps, for the sf_dropped line of the gate.
+screen_record_start() {
+  adb shell "echo \$\$ > $MOTION_PIDFILE; exec screenrecord --size $(record_size) --time-limit $MOTION_RECORD_LIMIT_SECONDS ${1:-$MOTION_REMOTE}" &
+  SCREEN_RECORDER=$!
+}
+
+screen_record_end() {
+  adb shell "kill -2 \$(cat $MOTION_PIDFILE)" || true
+  wait "$SCREEN_RECORDER" || true
+}
+
+screen_record_stop() {
+  screen_record_end
+  sleep "$RECORD_FLUSH_SECONDS"
+  adb pull "$MOTION_REMOTE" "$1" > /dev/null
+  adb shell rm -f "$MOTION_REMOTE"
+}
+
+motion_pass() {
+  local dir=$1 mode=$2 perfetto=""
+  local name
+  name=${dir#"${MAIN_ROOT:-$ROOT}/unsynced/android/motion/"}
+  PHASE_AT=$EPOCHREALTIME
+  rm -rf "$dir" && mkdir -p "$dir"
+  MOTION_PROGRESS=${dir#"$MOTION_OUT/"} MOTION_STEP="" MOTION_SHOT_DIR="$dir/shots"
+  adb shell setprop "log.tag.$MOTION_MARK_TAG" DEBUG
+  motion_open
+  adb shell dumpsys gfxinfo "$APP_ID" reset > /dev/null
+  phase_mark "$name open"
+  if [ "$mode" = trace ]; then
+    trace_config "$(motion_seconds)" | adb shell perfetto -c - --txt -o "$TRACE_REMOTE_DIR/motion.perfetto-trace" 2> "$dir/perfetto.log" &
+    perfetto=$!
+    sleep "$TRACE_LEAD_SECONDS"
+    MOTION_PASS_DIR=$dir SETTLED_LOOKUPS=1 record_steps "${STEPS[@]}"
+    phase_mark "$name steps"
+    wait "$perfetto" || return 0
+    pull_checked "$TRACE_REMOTE_DIR/motion.perfetto-trace" "$dir/trace.perfetto-trace"
+    adb shell rm -f "$TRACE_REMOTE_DIR/motion.perfetto-trace"
+    phase_mark "$name finish"
+    return 0
+  fi
+  if [ "$mode" = record ]; then
+    screen_record_start
+    motion_system_poll "$dir/system.txt" &
+    MOTION_SYSTEM_POLLER=$!
+  fi
+  motion_poll "$dir/framestats.txt" &
+  MOTION_POLLER=$!
+  sleep "$RECORD_LEAD_SECONDS"
+  MOTION_PASS_DIR=$dir SETTLED_LOOKUPS=1 record_steps "${STEPS[@]}"
+  sleep "$MOTION_TAIL_SECONDS"
+  phase_mark "$name steps"
+  kill "$MOTION_POLLER" ${MOTION_SYSTEM_POLLER:-} 2>/dev/null || true
+  wait "$MOTION_POLLER" ${MOTION_SYSTEM_POLLER:-} 2>/dev/null || true
+  MOTION_POLLER="" MOTION_SYSTEM_POLLER=""
+  adb shell dumpsys gfxinfo "$APP_ID" framestats >> "$dir/framestats.txt"
+  adb logcat -d -v raw -s "$MOTION_MARK_TAG:D" > "$dir/marks.txt"
+  if [ "$mode" = record ]; then
+    screen_record_stop "$dir/real.mp4"
+    ffmpeg -loglevel error -y -i "$dir/real.mp4" -vf "setpts=$MOTION_SLOWDOWN*PTS" -an "$dir/slow.mp4"
+  fi
+  phase_mark "$name finish"
+}
+
+# Percent of pixels that differ by more than MOTION_SCALE0_FUZZ between two screenshots; 100 when they cannot be compared.
+image_diff_percent() {
+  local count size other
+  size=$(magick identify -format '%w %h' "$1" 2>/dev/null || true)
+  other=$(magick identify -format '%w %h' "$2" 2>/dev/null || true)
+  [[ $size =~ ^[0-9]+\ [0-9]+$ ]] && [ "$size" = "$other" ] || { echo 100; return; }
+  count=$(magick compare -metric AE -fuzz "$MOTION_SCALE0_FUZZ" "$1" "$2" null: 2>&1 || true)
+  count=${count%% *}
+  [[ $count =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo 100; return; }
+  awk -v count="$count" -v size="$size" 'BEGIN { split(size, wh, " "); printf "%.4f\n", count * 100 / (wh[1] * wh[2]) }'
+}
+
+scale0_say() {
+  echo "$*" | tee -a "$MOTION_OUT/report.txt"
+}
+
+# One pass of --scales-zero: the flow's demo, setup and steps at the given animation scale, then a screenshot of the end.
+motion_scale_pass() {
+  local dir=$1
+  rm -rf "$dir" && mkdir -p "$dir"
+  MOTION_PROGRESS=${dir#"$MOTION_OUT/"} MOTION_STEP="" MOTION_SHOT_DIR="$dir/shots"
+  set_animation_scales "$2"
+  motion_open
+  SETTLED_LOOKUPS=1 record_steps "${STEPS[@]}"
+  sleep "$MOTION_SETTLE_SECONDS"
+  motion_step_shot end
+}
+
+# The flow's steps end in the same picture at scale 0 as at scale 1.0 (within MOTION_SCALE0_MAX_PERCENT of the pixels at
+# MOTION_SCALE0_FUZZ), and the flow's `after-tap` step then changes the screen by at least MOTION_SCALE0_TAP_MIN_PERCENT.
+motion_scales_zero() {
+  local out=$1 normal zero percent tap_steps=() mismatches=() tap_status=0
+  tap_steps=("${MOTION_AFTER_TAP[@]}")
+  normal="$out/scale-1/shots/end.png" zero="$out/scale-0/shots/end.png"
+  motion_scale_pass "$out/scale-1" 1.0
+  motion_scale_pass "$out/scale-0" 0
+  percent=$(image_diff_percent "$normal" "$zero")
+  if awk -v percent="$percent" -v max="$MOTION_SCALE0_MAX_PERCENT" 'BEGIN { exit !(percent <= max) }'; then
+    scale0_say "scale0_equal $percent $normal $zero"
+  else
+    scale0_say "scale0_differs $percent $normal $zero"
+    mismatches+=(equal)
+  fi
+  MOTION_PROGRESS=scale-0/tap
+  (SETTLED_LOOKUPS=1 record_steps "${tap_steps[@]}") || tap_status=$?
+  sleep "$MOTION_SETTLE_SECONDS"
+  motion_step_shot after-tap
+  percent=$(image_diff_percent "$zero" "$out/scale-0/shots/after-tap.png")
+  if [ "$tap_status" = 0 ] && awk -v percent="$percent" -v min="$MOTION_SCALE0_TAP_MIN_PERCENT" 'BEGIN { exit !(percent >= min) }'; then
+    scale0_say "scale0_tap_ok $percent $zero $out/scale-0/shots/after-tap.png"
+  else
+    scale0_say "scale0_tap_failed $percent $zero $out/scale-0/shots/after-tap.png$([ "$tap_status" = 0 ] || echo " step_status=$tap_status")"
+    mismatches+=(tap)
+  fi
+  MOTION_PROGRESS=""
+  if [ ${#mismatches[@]} -eq 0 ]; then
+    scale0_say scale0_ok
+    return
+  fi
+  scale0_say "scale0_failed ${mismatches[*]}"
+  exit "$MOTION_FAILED_EXIT"
+}
+
+motion_flows() {
+  local flows=() flow summary=() failed=0 status log expect_args=()
+  while [ "$1" != -- ]; do
+    flows+=("$1")
+    shift
+  done
+  shift
+  log=$(mktemp)
+  [[ " $* " == *" --expect-build "* ]] || expect_args=(--expect-build "$(installed_source)")
+  for flow in "${flows[@]}"; do
+    status=0
+    "$0" motion "$flow" "$@" "${expect_args[@]}" 2>&1 | tee "$log" || status=$?
+    summary+=("[$flow] $(grep -E '^(motion_ok|motion_failed|motion_aborted|scale0_ok|scale0_failed|budget |error:)' "$log" | tail -1)")
+    [ "$status" = 0 ] || failed=1
+  done
+  rm -f "$log"
+  printf '%s\n' "${summary[@]}"
+  [ "$failed" = 0 ] || exit "$MOTION_FAILED_EXIT"
+}
+
+motion() {
+  local usage="usage: tools/run/android motion <flow>... [-n timing runs] [--video-runs N] [--baseline] [--unpinned] [--wait-after <step>=<seconds>]... [--expect-build <source text>] [--scales-zero] [--keep <label>] | --list | --summary [dir glob]..." flow runs=$MOTION_RUNS video_runs=$MOTION_VIDEO_RUNS expect_build="" baseline="" keep="" unpinned="" held="" scales0="" region out run hz phone
+  local timing_args=() video_args=() video_dir gate_reports=() timing_status=0 video_status=0 build_status=0 source flows=() reports pid flow_steps=() pin_check=""
+  MOTION_WAITS=()
+  case ${1:-} in
+    --list) motion_list; return ;;
+    --summary) shift; motion_summary "$@"; return ;;
+    ""|-*) die "$usage" ;;
+  esac
+  while [ $# -gt 0 ] && [[ $1 != -* ]]; do
+    flows+=("$1")
+    shift
+  done
+  if [ ${#flows[@]} -gt 1 ]; then
+    motion_flows "${flows[@]}" -- "$@"
+    return
+  fi
+  flow=${flows[0]}
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -n) runs=${2:?$usage}; shift 2 ;;
+      --video-runs)
+        video_runs=${2:?$usage}
+        [[ $video_runs =~ ^[1-9][0-9]*$ ]] || die "--video-runs takes a positive count, got \"$video_runs\""
+        shift 2 ;;
+      --baseline) baseline=1 runs=$MOTION_BASELINE_RUNS; shift ;;
+      --unpinned) unpinned=1; shift ;;
+      --wait-after) MOTION_WAITS+=("${2:?$usage}"); held=-held; shift 2 ;;
+      --expect-build) expect_build=${2:?$usage}; shift 2 ;;
+      --scales-zero) scales0=1; shift ;;
+      --keep)
+        keep=${2:?$usage}
+        [[ $keep =~ ^[A-Za-z0-9._-]+$ ]] || die "bad --keep label \"$keep\": use only A-Z a-z 0-9 . _ -"
+        shift 2 ;;
+      *) die "$usage" ;;
+    esac
+  done
+  [ -z "$scales0" ] || [ -z "$baseline" ] || die "--scales-zero and --baseline do not combine"
+  [ -z "$expect_build" ] || [[ $(installed_source) == *"$expect_build"* ]] \
+    || die "motion_stopped: the installed build is \"$(installed_source)\", not \"$expect_build\": another session installed over it; reinstall the build under test and rerun"
+  motion_flow "$flow"
+  if [ -n "$scales0" ]; then
+    flow_steps=("${STEPS[@]}")
+    parse_steps "$(motion_field "$flow" after-tap)"
+    MOTION_AFTER_TAP=("${STEPS[@]}")
+    STEPS=("${flow_steps[@]}")
+    [ ${#MOTION_AFTER_TAP[@]} -gt 0 ] || die "motion_stopped: flow $flow has no \"after-tap:\" line, --scales-zero needs the step that follows its end"
+  fi
+  PHASE_AT=$EPOCHREALTIME
+  region=$(motion_field "$flow" region)
+  [ -z "$unpinned$scales0" ] || pin_check=--unpinned
+  require_unit_animation_scales "$pin_check"
+  [ -z "$scales0" ] || save_animation_scales
+  require_r8_install
+  phone=$(phone_name)
+  source=$(installed_source)
+  RESTORE_ON_EXIT="motion_cleanup;"
+  apply_flow_nav "$flow"
+  if [ -n "$unpinned" ]; then
+    unpin_refresh_rate
+    hz=$(peak_panel_hz)
+  else
+    hz=$(adb shell settings get system peak_refresh_rate | tr -d '\r')
+  fi
+  timing_args=(--hz "$hz" --marks --flow "$MOTION_FLOWS/$flow" --phone "$phone" --build "$source"
+    --a11y "$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')")
+  [ -z "$unpinned" ] || timing_args+=(--unpinned)
+  [[ " ${STEPS[*]} " != *" then:"* ]] || timing_args+=(--interrupt)
+  [[ " ${STEPS[*]} " != *" chaos:"* ]] || timing_args+=(--chaos)
+  video_args=(--hz "$hz" --flow "$MOTION_FLOWS/$flow")
+  [ -z "$region" ] || video_args+=(--region "$region")
+  if [[ $ANDROID_SERIAL == emulator-* ]]; then
+    timing_args+=(--indicative)
+    echo "note: on an emulator the timing is indicative only; frame timing does not fail, motion findings do" >&2
+  elif [[ $source == unknown || $source == *" dirty,"* ]]; then
+    build_status=1
+  fi
+  out="${MAIN_ROOT:-$ROOT}/unsynced/android/motion/$phone/$flow${unpinned:+-unpinned}${scales0:+-scale0}$held${keep:+@$keep}"
+  [ -n "$baseline" ] || rm -rf "$out"
+  mkdir -p "$out"
+  MOTION_OUT=$out MOTION_PROGRESS="" MOTION_STEP="" MOTION_BASELINE=$baseline MOTION_TIMING_FILES=() MOTION_VIDEO_DIRS=() MOTION_GATE=()
+  MOTION_TIMING_ARGS=()
+  if [ -n "$scales0" ]; then
+    motion_scales_zero "$out"
+    return
+  fi
+  if ! grep -qsx "$flow" "$INSTALLED.motion-warm"; then
+    motion_pass "$out/warm" bare
+    echo "$flow" >> "$INSTALLED.motion-warm"
+    timing_args+=(--cold "$out/warm/framestats.txt")
+  fi
+  MOTION_TIMING_ARGS=("${timing_args[@]}")
+  if [ -n "$baseline" ]; then
+    rm -rf "$out/baseline"
+    for ((run = 1; run <= runs; run++)); do
+      motion_pass "$out/baseline/run-$run" bare
+      MOTION_TIMING_FILES+=("$out/baseline/run-$run/framestats.txt")
+    done
+    echo "[$flow] median of $runs timing runs, paste into $MOTION_FLOWS/$flow:"
+    uv run --quiet "$ROOT/tools/perf/motion.py" timing "${MOTION_TIMING_FILES[@]}" "${timing_args[@]}" --baseline
+    MOTION_PROGRESS=""
+    return
+  fi
+  for ((run = 1; run <= runs; run++)); do
+    motion_pass "$out/run-$run" bare
+    MOTION_TIMING_FILES+=("$out/run-$run/framestats.txt")
+  done
+  uv run --quiet "$ROOT/tools/perf/motion.py" timing "${MOTION_TIMING_FILES[@]}" "${timing_args[@]}" > "$out/timing.txt" || timing_status=$?
+  phase_mark timing
+  MOTION_GATE=()
+  for ((run = 1; run <= video_runs; run++)); do
+    video_dir="$out/video"
+    [ "$video_runs" = 1 ] || video_dir="$out/video/run-$run"
+    motion_pass "$video_dir" record
+    nice -n 19 uv run --quiet "$ROOT/tools/perf/motion.py" gate "$video_dir/real.mp4" "$video_dir/framestats.txt" "${video_args[@]}" > "$video_dir/report.txt" &
+    MOTION_GATE+=("$!")
+    MOTION_VIDEO_DIRS+=("$video_dir")
+  done
+  cp "${MOTION_VIDEO_DIRS[0]}/real.mp4" "$out/real.mp4"
+  cp "${MOTION_VIDEO_DIRS[0]}/slow.mp4" "$out/slow.mp4"
+  [ ! -f "${MOTION_VIDEO_DIRS[0]}/plan.txt" ] || cp "${MOTION_VIDEO_DIRS[0]}/plan.txt" "$out/plan.txt"
+  if [[ $ANDROID_SERIAL != emulator-* ]]; then
+    motion_pass "$out/trace" trace
+    if [ -f "$out/trace/trace.perfetto-trace" ]; then
+      uv run --quiet "$ROOT/tools/perf/perf-report.py" --actions "$out/trace/trace.perfetto-trace" > "$out/trace/actions.txt" 2>&1 &
+      reports=$!
+      uv run --quiet "$ROOT/tools/perf/perf-report.py" --split "$out/trace/trace.perfetto-trace" > "$out/trace/split.txt" 2>&1 &
+      reports+=" $!"
+      uv run --quiet "$ROOT/tools/perf/perf-report.py" --slow-frames "$MOTION_SLOW_FRAME_MS" "$out/trace/trace.perfetto-trace" > "$out/trace/slow.txt" 2>&1 &
+      reports+=" $!"
+      for pid in $reports; do wait "$pid" || true; done
+      phase_mark "perf-report"
+    fi
+    grep -sh '^sf_dropped' "$out/trace/actions.txt" || echo "sf_dropped: no trace, see $out/trace/perfetto.log"
+  fi > "$out/sf.txt"
+  MOTION_PROGRESS="gate wait" MOTION_STEP=""
+  for pid in "${MOTION_GATE[@]}"; do wait "$pid" || video_status=$?; done
+  MOTION_GATE=()
+  if [ "$video_runs" != 1 ]; then
+    video_status=0
+    gate_reports=()
+    for video_dir in "${MOTION_VIDEO_DIRS[@]}"; do gate_reports+=("$video_dir/report.txt"); done
+    uv run --quiet "$ROOT/tools/perf/motion.py" votes "${gate_reports[@]}" > "$out/video/report.txt" || video_status=$?
+  fi
+  phase_mark "gate wait"
+  MOTION_PROGRESS=""
+  [ "$build_status" = 0 ] || echo "motion_failed dirty_build" > "$out/build.txt"
+  {
+    sed '$d' "$out/timing.txt"
+    sed '$d' "$out/video/report.txt"
+    cat "$out/sf.txt"
+    if [ "$build_status$timing_status$video_status" = 000 ]; then
+      echo motion_ok
+    else
+      echo "motion_failed $(tail -qn1 "$out/build.txt" "$out/timing.txt" "$out/video/report.txt" 2>/dev/null | grep '^motion_failed' | sed 's/^motion_failed //' | tr '\n' ' ' | sed 's/ $//')"
+    fi
+  } > "$out/report.txt"
+  cat "$out/report.txt"
+  echo "report $out/report.txt, video $out/real.mp4 and $out/slow.mp4"
+  [ "$build_status$timing_status$video_status" = 000 ] || exit "$MOTION_FAILED_EXIT"
+}
+
+restore_logged() { adb logcat -d -v raw -s FresenceRestore:I | grep -q '^replay_restore_drawn'; }
+
+restore_drawn() {
+  RETRIES=$REPLAY_RESTORE_ATTEMPTS RETRY_PAUSE_SECONDS=$LOOKUP_PAUSE_SECONDS retry restore_logged ||
+    die_missing "replay_restore_not_drawn: the app logged no replay_restore_drawn line (tag FresenceRestore) for the restored room, scroll and viewer"
+}
+
+new_report() {
+  local found
+  found=$(comm -13 <(printf '%s\n' "$1") <(ls "$2" | grep -v '^token$') | tail -1)
+  [ -n "$found" ] && echo "$found"
+}
+
+report() {
+  local dir="${MAIN_ROOT:-$ROOT}/unsynced/reports" before id
+  before=$(ls "$dir")
+  adb shell am broadcast -a "$REPORT_ACTION" -p "$APP_ID" >/dev/null
+  lookup text_center Send >/dev/null || die_missing "report_sheet_missing: the report sheet did not open after the $REPORT_ACTION broadcast (dev build only)"
+  tap_text Screenshot
+  tap_text "What happened? What were you doing?"
+  adb shell input text "${REPORT_TEXT// /%s}"
+  lookup text_center Send >/dev/null || die_missing "report_send_missing: no Send button after typing the report text"
+  tap_text Send
+  id=$(RETRIES=$REPORT_ARRIVAL_ATTEMPTS RETRY_PAUSE_SECONDS=$LOOKUP_PAUSE_SECONDS retry new_report "$before" "$dir") || die_missing "report_not_arrived: no new folder under $dir after Send"
+  echo "$id"
+}
+
+DEMO_FAULTS="offline reject no-rooms account-wait update crash clip share avatar-large limit-after-wait limit-when-freed limit-never"
+
+demo() {
+  local choice=Regular extras=() fault name restore=""
+  while [ "${1:-}" = --photo ] || [ "${1:-}" = --fault ] || [ "${1:-}" = --restore ]; do
+    case $1 in
+      --photo) extras+=(--ez demo_photo true) ;;
+      --restore)
+        restore=${2:?"--restore needs the room=..;scroll=..;viewer=owner/post text of tools/run/report-replay.py restore"}
+        extras+=(--es restore "$restore")
+        shift
+        ;;
+      --fault)
+        fault=${2:?"--fault needs a list of: $DEMO_FAULTS"}
+        for name in ${fault//,/ }; do
+          [[ " $DEMO_FAULTS " == *" $name "* ]] || die "no demo fault \"$name\", use: $DEMO_FAULTS"
+        done
+        extras+=(--es demo_fault "$fault")
+        shift
+        ;;
+    esac
+    shift
+  done
+  if [ "${1:-}" = --heavy ]; then
+    choice="Edge states"
+    shift
+  elif [ $# -gt 0 ]; then
+    choice=$1
+    shift
+  fi
+  local scenario
+  case $choice in
+    Regular) scenario=regular ;;
+    "Edge states") scenario=edge ;;
+    studio) scenario=studio ;;
+    *) die "no demo \"$choice\", use Regular, \"Edge states\" or studio" ;;
+  esac
+  [ -z "$restore" ] || adb logcat -c
+  adb shell am force-stop "$APP_ID"
+  adb shell am start -n "$APP_ID/$APP_ACTIVITY" --es demo "$scenario" "${extras[@]}" >/dev/null
+  hold_portrait
+  [ -z "${TRACE_COMPOSABLES_ON_START:-}" ] || trace_composables_on
+  if [ -n "$restore" ]; then
+    restore_drawn
+  else
+    lookup text_center "$([ "$scenario" = studio ] && echo "system, font" || echo Settings)" >/dev/null || die "the \"$choice\" demo did not open"
+  fi
+  if [ $# -gt 0 ]; then
+    parse_steps "$@"
+    SETTLED_LOOKUPS=1 step_pause "${STEPS[@]}"
+    SETTLED_LOOKUPS=1 record_steps "${STEPS[@]}"
+  fi
+}
+
+clip_stress_record() {
+  CLIP_STRESS_TAKES+=("$1")
+  screen_record_start "$CLIP_STRESS_REMOTE-$1.mp4"
+  sleep "$RECORD_LEAD_SECONDS"
+}
+
+android_ui_mode() {
+  adb shell input keyevent KEYCODE_WAKEUP
+  uv run --quiet --script "$ROOT/tools/run/android-ui.py" "$1"
+}
+
+center_in() {
+  awk -F'|' -v t="$1" '$1 == t || $2 == t {print $3; exit}' | bounds_center
+}
+
+locked_controls() {
+  local screen
+  screen=$(ui)
+  view=$(center_in Stop <<< "$screen")
+  camera=$(center_in Flip <<< "$screen")
+  [ -n "$view" ] && [ -n "$camera" ] && LOCKED_SCREEN=$screen
+}
+
+recording_dot_of() {
+  uv run --quiet --script "$ROOT/tools/run/android-ui.py" --dot-of-rows <<< "$1"
+}
+
+# The first take drops the "Hold for a clip" caption, so the FAB the timed takes press has its final width; back cancels it.
+clip_first_take() {
+  adb shell input motionevent DOWN "$1" "$2"
+  sleep "$CLIP_START_SECONDS"
+  adb shell input motionevent UP "$1" "$2"
+  sleep 1
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+}
+
+clip_stress_delays() {
+  local dir=$1 fab_box=${2// /,} more_box=${3// /,} dot=$4 panel where take line delays=() ui=()
+  read -r panel <<< "$(screen_size | tr ' ' ,)"
+  sleep "$RECORD_FLUSH_SECONDS"
+  where="(no clock found, whole screen)"
+  [ -z "$dot" ] || { ui=(--ui "$dot"); where="at $dot"; }
+  for take in "${CLIP_STRESS_TAKES[@]}"; do
+    adb pull "$CLIP_STRESS_REMOTE-$take.mp4" "$dir/$take.mp4" >/dev/null
+    adb shell rm -f "$CLIP_STRESS_REMOTE-$take.mp4"
+    if [ "$take" = start ]; then
+      line=$(uv run --quiet "$ROOT/tools/perf/motion.py" press "$dir/$take.mp4" --panel "$panel" --press "$fab_box")
+      echo "start, $CLIP_FAB_MARK held, to the first changed frame: $line"
+    else
+      line=$(uv run --quiet "$ROOT/tools/perf/motion.py" press "$dir/$take.mp4" --panel "$panel" --press "$more_box" "${ui[@]}")
+      echo "$take, Record more, to the recording dot $where: $line"
+      [[ $line =~ delay_ms=([0-9]+) ]] && delays+=("${BASH_REMATCH[1]}")
+    fi
+  done
+  printf '%s\n' "${delays[@]}" | sort -n | awk -v takes=$((${#CLIP_STRESS_TAKES[@]} - 1)) -v dir="$dir" '
+    { d[NR] = $1 } END { m = NR ? (NR % 2 ? d[(NR + 1) / 2] : (d[NR / 2] + d[NR / 2 + 1]) / 2) : "none"
+      print "record start delay: median_ms=" m " measured=" NR " of " takes " cycles, videos " dir }'
+}
+
+# A phone's `input tap` costs 0.2-0.35 s and the ring buffer of MIUI logcat rolls within a run: the checked mode streams taps
+# into one Inject process, times Flip and Stop by the binds in the live device log, reads the screen between cycles and
+# counts only cycles whose flip reached the camera (tools/run/clip-stress.py). CLIP_FLIP_DELAY delays Flip after the bind.
+clip_stress_checked() {
+  local cycles=${1:-$CLIP_STRESS_CYCLES} pause=${2:-$CLIP_CHECKED_STEP_SECONDS} apk=${3:-} log
+  [ -z "$apk" ] || install "$apk"
+  log="$CLIP_STRESS_DIR/$(date +%Y%m%d-%H%M%S)-${apk:+$(basename "${apk%.apk}")-}checked.log"
+  mkdir -p "$CLIP_STRESS_DIR"
+  build_inject_dex
+  adb push "$INJECT_DEX" "$INJECT_REMOTE" >/dev/null
+  adb logcat -G "$CLIP_LOG_BUFFER"
+  adb logcat -c
+  uv run --quiet --script "$ROOT/tools/run/clip-stress.py" "$cycles" "$pause" "${CLIP_FLIP_DELAY:-$CLIP_FLIP_DELAY_SECONDS}" \
+    "$log" "$APP_ID" "$APP_ACTIVITY" "$INJECT_REMOTE"
+}
+
+# Holds and releases the clip button in the Regular demo, so the recording goes hands-free, and cycles a Stop tap, Record more
+# and Flip, the sequence that crashed CameraX
+# persistent recording; the device logcat of the run is kept. A step of 0.2 s flips right after a resume and pauses right
+# after a flip, before the new camera writes a frame, on the emulator; on a phone use --checked.
+clip_stress() {
+  if [ "${1:-}" = --checked ]; then
+    clip_stress_checked "${@:2}"
+    return
+  fi
+  local video=1 cycles pause fab_box x1 y1 x2 y2 x y view more="" more_box camera cycle log fatal dir show_touches total dot=""
+  CLIP_STRESS_TAKES=()
+  if [ "${1:-}" = --no-video ]; then
+    video=""
+    shift
+  fi
+  cycles=${1:-$CLIP_STRESS_CYCLES} pause=${2:-$CLIP_STEP_SECONDS}
+  grep -q '^hw.camera.front=emulated' "$HOME/.android/avd/$AVD_NAME.avd/config.ini" 2>/dev/null \
+    || echo "warning: AVD $AVD_NAME has no front camera, a flip stays on the back one; run tools/run/android create, down and up" >&2
+  log="$CLIP_STRESS_DIR/$(date +%Y%m%d-%H%M%S).log" dir=${log%.log}
+  mkdir -p "$dir"
+  if [ -n "$video" ]; then
+    show_touches=$(adb shell settings get system show_touches | tr -d '\r')
+    RESTORE_ON_EXIT="adb shell settings put system show_touches ${show_touches/null/0};"
+    adb shell settings put system show_touches 1
+  fi
+  adb logcat -c
+  demo Regular
+  lookup text_center "$CLIP_FAB_MARK" >/dev/null || die_missing "no clip button \"$CLIP_FAB_MARK\" in the demo room"
+  fab_box=$(node_box "^$CLIP_FAB_MARK\$")
+  read -r x1 y1 x2 y2 <<< "$fab_box"
+  x=$(((x1 + x2) / 2)) y=$(((y1 + y2) / 2))
+  clip_first_take "$x" "$y"
+  [ -z "$video" ] || clip_stress_record start
+  adb shell input motionevent DOWN "$x" "$y"
+  sleep "$CLIP_START_SECONDS"
+  adb shell input motionevent UP "$x" "$y"
+  sleep "$CLIP_SETTLE_SECONDS"
+  lookup locked_controls || die_missing "the clip recording did not go hands-free or shows no Stop and Flip buttons"
+  adb shell input tap $view
+  [ -z "$video" ] || screen_record_end
+  dot=$(recording_dot_of "$LOCKED_SCREEN")
+  for ((cycle = 1; cycle <= cycles; cycle++)); do
+    [ "$cycle" = 1 ] || adb shell input tap $view
+    if [ -z "$more" ]; then
+      more=$(lookup text_center "Record more") || die_missing "the clip did not pause"
+      more_box=$(node_box '^Record more$')
+    else
+      sleep "$pause"
+    fi
+    total=$(android_ui_mode --clip-total)
+    if [ "${total:-0}" -ge "$CLIP_FULL_SECONDS" ]; then
+      echo "cycle $cycle: clip_full total_s=$total, no room to record more, stopped" >&2
+      cycles=$((cycle - 1))
+      break
+    fi
+    if [ -n "$video" ]; then
+      clip_stress_record "cycle-$cycle"
+      adb shell input swipe $more $more "$PRESS_MS"
+    else
+      adb shell input tap $more
+    fi
+    sleep "$pause"
+    adb shell input tap $camera
+    sleep "$pause"
+    [ -z "$video" ] || screen_record_end
+    adb shell pidof "$APP_ID" >/dev/null || { echo "cycle $cycle: the app died" >&2; break; }
+  done
+  [ -z "$video" ] || clip_stress_delays "$dir" "$fab_box" "$more_box" "$dot"
+  adb logcat -d > "$log"
+  fatal=$(grep -c 'FATAL EXCEPTION' "$log" || true)
+  grep -A3 'FATAL EXCEPTION' "$log" | cut -c1-200 || true
+  echo "clip-stress: $cycles cycles, step ${pause}s, crashes $fatal, finalize timeouts $(grep -c clip_recording_finalize_timeout "$log" || true), writing timeouts $(grep -c clip_recording_writing_timeout "$log" || true), log $log"
+  [ "$fatal" = 0 ]
+}
+
+make_test_clip() {
+  local out=${1:-$CLIP_TEST_FILE} seconds=${2:-$CLIP_SECONDS} source=${3:-testsrc2} options=${4:-}
+  command -v ffmpeg >/dev/null || die "ffmpeg is not installed; pass a clip file: tools/run/android clip-post <file>"
+  mkdir -p "$(dirname "$out")"
+  ffmpeg -loglevel error -y \
+    -f lavfi -i "$source=size=${CLIP_SIZE}x${CLIP_SIZE}:rate=30:duration=$seconds$options" \
+    -f lavfi -i "sine=frequency=440:duration=$seconds" \
+    -c:v libx264 -b:v "$CLIP_VIDEO_BITRATE" -pix_fmt yuv420p -c:a aac -b:a "$CLIP_AUDIO_BITRATE" -shortest -movflags +faststart "$out"
+}
+
+
+build_music_apk() {
+  local tools="$ANDROID_HOME/build-tools/$MUSIC_BUILD_TOOLS" jar="$ANDROID_HOME/platforms/$MUSIC_PLATFORM/android.jar" work
+  [ -z "$(find "$MUSIC_SRC" -newer "$MUSIC_APK" 2>/dev/null)" ] && [ -f "$MUSIC_APK" ] && return
+  [ -f "$jar" ] || die "no $jar; install platforms;$MUSIC_PLATFORM"
+  work=$(mktemp -d)
+  "${JAVA_HOME:+$JAVA_HOME/bin/}javac" -nowarn --release 11 -classpath "$jar" -d "$work/classes" "$MUSIC_SRC/Player.java"
+  "$tools/d8" --min-api 26 --lib "$jar" --output "$work" $(find "$work/classes" -name '*.class')
+  "$tools/aapt2" link -I "$jar" --manifest "$MUSIC_SRC/AndroidManifest.xml" -o "$work/bare.apk"
+  (cd "$work" && "$tools/aapt" add -v bare.apk classes.dex >/dev/null)
+  "$tools/zipalign" -f 4 "$work/bare.apk" "$work/aligned.apk"
+  mkdir -p "$(dirname "$MUSIC_APK")"
+  "$tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out "$MUSIC_APK" "$work/aligned.apk"
+  rm -rf "$work"
+}
+
+music() {
+  local artist="Test Artist" every=180
+  if [ "${1:-}" = stop ]; then
+    adb shell "am stopservice -n $MUSIC_PACKAGE/.Player >/dev/null 2>&1; true"
+    return
+  fi
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --every) every=${2:?usage: tools/run/android music [artist] [--every seconds] | stop}; shift 2 ;;
+      *) artist=$1; shift ;;
+    esac
+  done
+  build_music_apk
+  retry adb install -r "$MUSIC_APK" >/dev/null
+  adb shell cmd notification allow_listener "$APP_ID/app.fresence.platform.collect.MediaNotificationListenerService"
+  adb shell am start-foreground-service -n "$MUSIC_PACKAGE/.Player" --es artist "$(printf %q "$artist")" --ei every "$every" >/dev/null
+  echo "$MUSIC_PACKAGE plays $artist, next track every ${every}s"
+}
+
+build_inject_dex() {
+  local tools="$ANDROID_HOME/build-tools/$MUSIC_BUILD_TOOLS" jar="$ANDROID_HOME/platforms/$MUSIC_PLATFORM/android.jar" work
+  [ "$INJECT_DEX" -nt "$INJECT_SRC" ] && return
+  work=$(mktemp -d)
+  "${JAVA_HOME:+$JAVA_HOME/bin/}javac" -nowarn --release 11 -classpath "$jar" -d "$work/classes" "$INJECT_SRC"
+  "$tools/d8" --min-api 26 --lib "$jar" --output "$work" "$work"/classes/*.class
+  mkdir -p "$(dirname "$INJECT_DEX")"
+  mv "$work/classes.dex" "$INJECT_DEX"
+  rm -rf "$work"
+}
+
+# Plays a touch plan in one app_process at the plan's times without waiting for the app, so a drag keeps a finger's
+# cadence when a frame runs late and a swipe can start inside the previous return.
+inject_plan() {
+  local plan=$1
+  build_inject_dex
+  adb push "$INJECT_DEX" "$INJECT_REMOTE" >/dev/null 2>&1
+  adb push "$plan" /data/local/tmp/back-plan.txt >/dev/null 2>&1
+  adb shell CLASSPATH="$INJECT_REMOTE" app_process / Inject /data/local/tmp/back-plan.txt "$APP_ID" || {
+    [ $? != "$INJECT_EXIT_APP_LEFT" ] || die "motion_stopped: the app left the foreground during the touch plan of step \"${MOTION_STEP:-}\", the rest of its touches would land in another app"
+    return 1
+  }
+}
+
+# Records what a back gesture delivers on Settings of the demo: --raw logs the platform OnBackAnimationCallback, the
+# default logs a navigationevent handler (BackGestureLog.kt in the dev build), --both runs each case in the two modes.
+# --install puts the APK on under the same lock, so another session's install cannot land between. --manual waits for a
+# finger instead of injecting.
+back_log() {
+  local usage="usage: tools/run/android back-log <case|all> [--raw|--both] [--install file.apk] [--manual [seconds]]; cases: $BACK_LOG_CASES"
+  local which=${1:?$usage} modes=handler mode manual="" apk="" cases case dir width height
+  shift
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --raw) modes=raw ;;
+      --both) modes="handler raw" ;;
+      --install) apk=${2:?$usage}; shift ;;
+      --manual) manual=$BACK_LOG_MANUAL_SECONDS; [[ ${2:-} != [0-9]* ]] || { manual=$2; shift; } ;;
+      *) die "$usage" ;;
+    esac
+    shift
+  done
+  cases=$which
+  [ "$which" != all ] || cases=$BACK_LOG_CASES
+  for case in $cases; do [[ " $BACK_LOG_CASES " == *" $case "* ]] || die "$usage"; done
+  [ -z "$apk" ] || install "$apk"
+  dir="${MAIN_ROOT:-$ROOT}/unsynced/android/back-log/$(adb shell getprop ro.product.model | tr -d '\r' | tr -c 'A-Za-z0-9._\n-' _)"
+  mkdir -p "$dir"
+  read -r width height <<< "$(screen_size)"
+  adb shell setprop log.tag.FresenceBack DEBUG
+  for mode in $modes; do
+    if [ "$mode" = raw ]; then adb shell setprop log.tag.FresenceBackRaw DEBUG; else adb shell setprop log.tag.FresenceBackRaw "''"; fi
+    for case in $cases; do back_log_case "$dir/$mode-$case.log" "$case" "$manual" "$width" "$height"; done
+  done
+  adb shell setprop log.tag.FresenceBack "''"
+  adb shell setprop log.tag.FresenceBackRaw "''"
+  echo "$dir"
+}
+
+back_log_case() {
+  local log=$1 case=$2 manual=$3 width=$4 height=$5 logcat
+  demo Regular Settings
+  sleep "$BACK_LOG_SETTLE_SECONDS"
+  adb logcat -c
+  timeout "$BACK_LOG_MAX_SECONDS" adb logcat -v raw -s FresenceBack:D >"$log" &
+  logcat=$!
+  if [ -n "$manual" ]; then
+    echo "swipe back on the phone now: $case (${manual}s)"
+    sleep "$manual"
+  elif [ "$case" = button ]; then
+    adb shell input keyevent KEYCODE_BACK
+  else
+    python3 "$ROOT/tools/run/back-gesture.py" "$case" "$width" "$height" >"${log%/*}/$case.plan"
+    inject_plan "${log%/*}/$case.plan"
+  fi
+  sleep "$BACK_LOG_TAIL_SECONDS"
+  kill "$logcat" 2>/dev/null || true
+  wait "$logcat" 2>/dev/null || true
+  sed -i '/^-----/d' "$log"
+  grep -q '^back_gesture_' "$log" || die "no back_gesture lines in $log: the installed build has no BackGestureLog (pass --install)"
+  printf '%s: %s\n' "$(basename "$log" .log)" "$(grep -o '^back_gesture_[a-z]*' "$log" | sed 's/back_gesture_//' | uniq -c | awk '{printf "%s%s ", $2, ($1 > 1 ? "x" $1 : "")}')"
+}
+
+clip_post() {
+  local file=${1:-} reply
+  if [ -z "$file" ]; then
+    [ -f "$CLIP_TEST_FILE" ] || make_test_clip
+    file=$CLIP_TEST_FILE
+  fi
+  [ -f "$file" ] || die "no clip file $file"
+  adb get-state >/dev/null 2>&1 || die "no device $ANDROID_SERIAL; run: tools/run/android up"
+  adb root >/dev/null 2>&1 || true
+  retry adb wait-for-device
+  [ "$(adb shell id -u | tr -d '\r')" = 0 ] || die "clip-post needs adb root: use an emulator image with Google APIs, not a production phone"
+  retry adb push "$file" "$CLIP_REMOTE_FILE" >/dev/null
+  reply=$(adb shell am broadcast -a "$CLIP_ACTION" -n "$APP_ID/$CLIP_RECEIVER" --es path "$CLIP_REMOTE_FILE" | tr -d '\r')
+  adb shell rm -f "$CLIP_REMOTE_FILE"
+  grep -q 'data="posted"' <<< "$reply" || die "the app did not post the clip (a dev build, linked to a room, is needed): $reply"
+  echo "clip posted from $file"
+}
+
+FEED_BENCH_ACTION=app.fresence.action.DEV_FEED_BENCH
+FEED_BENCH_RECEIVER=app.fresence.DevFeedBenchReceiver
+FEED_BENCH_WAIT_SECONDS=180
+
+# Times the room feed cache and fold for one room of <ops> (2000) sealed ops on the device, in a dev build.
+feed_bench() {
+  local ops=${1:-2000} line
+  adb get-state >/dev/null 2>&1 || die "no device $ANDROID_SERIAL"
+  adb logcat -c
+  adb shell am broadcast -a "$FEED_BENCH_ACTION" -n "$APP_ID/$FEED_BENCH_RECEIVER" --ei ops "$ops" >/dev/null
+  for _ in $(seq "$FEED_BENCH_WAIT_SECONDS"); do
+    line=$(adb logcat -d | grep -E 'feed_bench_(done|failed)' | tail -1 | tr -d '\r')
+    [ -z "$line" ] || break
+    sleep 1
+  done
+  [ -n "$line" ] || die "no feed_bench_done in ${FEED_BENCH_WAIT_SECONDS}s: is this a dev build?"
+  echo "$line"
+  grep -q feed_bench_done <<< "$line"
+}
+
+link() {
+  local invite=${1:?usage: tools/run/android link <invite>}
+  [[ $ANDROID_SERIAL != emulator-* ]] || emulator_running || die "emulator is not running; run: tools/run/android up"
+  case $invite in http://*/join\#*) invite="fresence://join#${invite#*#}" ;; esac
+  adb shell am start -p "$APP_ID" -a android.intent.action.VIEW -d "'$invite'" >/dev/null
+  local xy="" try
+  # A linked app shows the invite as a sheet with a plain Join once the preview has loaded.
+  for try in 1 2 3 4 5 6; do
+    sleep "$LINK_SETTLE_SECONDS"
+    xy=$(ui | grep -E '^Join( [^|]*)?\|\|' | grep -v ' on Fresence|' | head -1 | bounds_center || true)
+    [ -z "$xy" ] || break
+  done
+  adb shell input tap ${xy:?no Join button on the invite screen}
+  # A new account then picks a card preset and confirms the room in a sheet.
+  sleep "$LINK_SETTLE_SECONDS"
+  xy=$(ui | grep -E '^Done\|\|' | head -1 | bounds_center || true)
+  [ -z "$xy" ] || { adb shell input tap $xy; sleep "$LINK_SETTLE_SECONDS"; }
+  xy=$(ui | grep -E '^Join\|\|' | head -1 | bounds_center || true)
+  [ -z "$xy" ] || adb shell input tap $xy
+}
+
+tap_shown() {
+  local xy
+  xy=$(retry text_center "$1") || die_missing "no element with text or description \"$1\""
+  adb shell input tap $xy
+}
+
+link_device() {
+  local code=${1:?usage: tools/run/android link-device <code>}
+  [[ $ANDROID_SERIAL != emulator-* ]] || emulator_running || die "emulator is not running; run: tools/run/android up"
+  adb shell am force-stop "$APP_ID"
+  adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  tap_shown Settings
+  sleep "$SCREEN_SETTLE_SECONDS"
+  open_settings_item Devices || die "no \"Devices\" in Settings"
+  tap_shown "Link a device"
+  tap_shown "Code from the new device"
+  adb shell input text "$(sed -E 's/ /%s/g; s/[^A-Za-z0-9._:\/=%@+,-]/\\&/g' <<< "$code")"
+  hide_keyboard
+  tap_shown "Add device"
+}
+
+widget_add() {
+  local label=${1:?usage: tools/run/android widget add <label> <x> <y>} x=${2:?} y=${3:?} from=""
+  emulator_running || die "emulator is not running; run: tools/run/android up"
+  adb shell input keyevent HOME; sleep 1; adb shell input keyevent HOME; sleep 1
+  adb shell input swipe 900 1250 900 1250 "$LAUNCHER_LONG_PRESS_MS"; sleep 1.5
+  tap_ui '^Widgets\|\|'; sleep 2
+  tap_ui '^Search\|\||^\|Search' "$PICKER_SEARCH_FALLBACK"; sleep 1
+  adb shell input text Fresence; sleep 2
+  adb shell input keyevent "$KEYCODE_ESCAPE"; sleep 1
+  tap_ui "^$PICKER_APP_LABEL\|\|"; sleep 2
+  for _ in 1 2; do adb shell input swipe 540 700 540 1500 300; done; sleep 1
+  for _ in $(seq "$PICKER_LIST_ATTEMPTS"); do
+    from=$(picker_preview "$label")
+    [ -n "$from" ] && break
+    adb shell input swipe 540 1500 540 1000 400; sleep 1.5
+  done
+  [ -n "$from" ] || die "widget \"$label\" not found in the picker"
+  adb shell input draganddrop $from "$x" "$y" "$WIDGET_DRAG_MS"; sleep 3
+}
+
+picker_preview() {
+  ui | awk -F'|' -v label="$1" -v top="$PICKER_VISIBLE_TOP" -v bottom="$PICKER_VISIBLE_BOTTOM" '
+    index($2, label " widget") == 1 {split($3, b, /[^0-9]+/); entry = b[3]}
+    $1 == label && entry != "" {split($3, b, /[^0-9]+/); if (entry > top && b[3] < bottom) print 540, int((entry + b[3]) / 2); exit}'
+}
+
+long_press() { adb shell "input motionevent DOWN $1 $2; sleep $LONG_PRESS_SECONDS; input motionevent UP $1 $2"; }
+
+widget_remove() {
+  local x=${1:?usage: tools/run/android widget remove <x> <y>} y=${2:?} box x1 y1 x2 y2
+  local lifted=$((y - DRAG_NUDGE))
+  adb shell "input motionevent DOWN $x $y; sleep $LONG_PRESS_SECONDS; input motionevent MOVE $x $lifted"; sleep 0.5
+  box=$(node_box '^Remove$') || { adb shell input motionevent UP "$x" "$lifted"; exit 1; }
+  read -r x1 y1 x2 y2 <<< "$box"
+  local cx=$(((x1 + x2) / 2)) cy=$(((y1 + y2) / 2))
+  adb shell "input motionevent MOVE $cx $cy; sleep 0.8; input motionevent UP $cx $cy"; sleep 1
+}
+
+widget_resize() {
+  [ $# = 6 ] || die "usage: tools/run/android widget resize <widget x> <widget y> <handle x> <handle y> <to x> <to y>"
+  local x=$3 y=$4 tx=$5 ty=$6 gesture
+  long_press "$1" "$2"; sleep 1
+  gesture="input motionevent DOWN $x $y; sleep 0.2"
+  for i in $(seq "$GESTURE_STEPS"); do
+    gesture="$gesture; input motionevent MOVE $((x + (tx - x) * i / GESTURE_STEPS)) $((y + (ty - y) * i / GESTURE_STEPS))"
+  done
+  adb shell "$gesture; sleep 0.4; input motionevent UP $tx $ty"; sleep 1
+  adb shell input keyevent BACK; sleep 1.5
+}
+
+widget_page() {
+  [ $# = 5 ] || die "usage: tools/run/android widget page <widget x> <widget y> <next|prev> <to x> <to y>"
+  local x=$1 y=$2 edge tx=$4 ty=$5
+  case "$3" in
+    next) edge=$((SCREEN_WIDTH - 10)) ;;
+    prev) edge=10 ;;
+    *) die "widget page: direction is next or prev" ;;
+  esac
+  [ "$ty" -ge "$DROP_MIN_Y" ] || die "widget page: drop y must be at least $DROP_MIN_Y, higher the launcher takes the drop as Remove"
+  adb shell "input motionevent DOWN $x $y; sleep $LONG_PRESS_SECONDS; input motionevent MOVE $(((x + edge) / 2)) $y; sleep 0.3; input motionevent MOVE $edge $y; sleep $PAGE_FLIP_SECONDS; input motionevent MOVE $tx $ty; sleep 0.8; input motionevent UP $tx $ty"
+  sleep 1.5
+}
+
+widget_shot() {
+  local pattern=${1:?usage: tools/run/android widget shot <text or description regex> <out.png>} out=${2:?} box x1 y1 x2 y2
+  box=$(node_box "$pattern") || exit 1
+  read -r x1 y1 x2 y2 <<< "$box"
+  adb exec-out screencap -p | magick - -crop "$((x2 - x1))x$((y2 - y1))+$x1+$y1" +repage "$out"
+  echo "$out $((x2 - x1))x$((y2 - y1))"
+}
+
+widget() {
+  local action=${1:-}
+  shift || true
+  case "$action" in
+    add) widget_add "$@" ;;
+    remove) widget_remove "$@" ;;
+    resize) widget_resize "$@" ;;
+    page) widget_page "$@" ;;
+    shot) widget_shot "$@" ;;
+    *) die "usage: tools/run/android widget {add|remove|resize|page|shot}" ;;
+  esac
+}
+
+redraw() {
+  adb shell input keyevent SLEEP; sleep 1
+  adb shell input keyevent WAKEUP; sleep 1
+  adb shell wm dismiss-keyguard; sleep "$REDRAW_WAIT"
+  adb shell input keyevent HOME; sleep 1
+}
+
+battery_serial() {
+  [ -n "${BATTERY_SERIAL:-}" ] && { echo "$BATTERY_SERIAL"; return; }
+  local devices
+  devices=$(adb devices | awk 'NR > 1 && $2 == "device" && $1 !~ /^emulator-/ {print $1}')
+  [ "$(wc -w <<< "$devices")" = 1 ] || die "need exactly one physical device (or set BATTERY_SERIAL); found: ${devices:-none}"
+  echo "$devices"
+}
+
+battery_summary() {
+  local dump=$1
+  echo "Summary for $BATTERY_PACKAGE"
+  grep -m1 -E "^ *Estimated battery capacity|Time on battery:" "$dump" || true
+  grep -m1 -E "^ +Total cpu time:" "$dump" || echo "  Total cpu time: not reported"
+  grep -m1 -E "^ +WiFi AP wakeups:" "$dump" || echo "  WiFi AP wakeups: 0"
+  grep -E "^ +(Wi-Fi|Mobile) network:" "$dump" || echo "  network: not reported"
+  echo "  SystemJobService jobs: $(grep -m1 -E "^ +Job .*SystemJobService:" "$dump" | grep -oE "[0-9]+ times" | head -1)"
+}
+
+battery() {
+  local label=${1:?usage: tools/run/android battery <label> [minutes]} minutes=${2:-$BATTERY_MINUTES}
+  local out="$BATTERY_DIR/$(date +%Y%m%d-%H%M%S)-$label.txt"
+  export ANDROID_SERIAL
+  ANDROID_SERIAL=$(battery_serial)
+  mkdir -p "$BATTERY_DIR"
+  adb shell dumpsys batterystats --reset >/dev/null
+  echo "batterystats reset on $ANDROID_SERIAL; unplug the cable and use the phone for $minutes min (Ctrl-C to stop early)"
+  sleep "$((minutes * 60))"
+  adb shell dumpsys batterystats --charged "$BATTERY_PACKAGE" | tr -d '\r' > "$out.full"
+  { battery_summary "$out.full"; echo; cat "$out.full"; } > "$out"
+  rm "$out.full"
+  head -7 "$out"
+  echo "saved $out"
+}
+
+thread_ticks() {
+  adb shell "for t in /proc/$1/task/*; do echo \${t##*/}:\$(tr ' ' _ < \$t/comm 2>/dev/null) \$(cut -d' ' -f14,15 \$t/stat 2>/dev/null); done" | tr -d '\r' | awk 'NF == 3 {print $1, $2 + $3}' | sort
+}
+
+cpu() {
+  local seconds=${1:-20} pid before
+  pid=$(adb shell pidof "$APP_ID" | tr -d '\r')
+  [ -n "$pid" ] || die "$APP_ID is not running"
+  before=$(thread_ticks "$pid")
+  sleep "$seconds"
+  join <(echo "$before") <(thread_ticks "$pid") \
+    | awk -v s="$seconds" -v hz="$CLOCK_TICKS" '{d = $3 - $2; total += d; if (d > 0) printf "%-30s %5.1f%%\n", $1, 100 * d / hz / s}
+      END {printf "%-30s %5.1f%%\n", "total_of_one_core", 100 * total / hz / s}' | sort -k2 -rn | head -10
+  adb shell dumpsys meminfo "$APP_ID" | tr -d '\r' | grep -E '^ +(Native Heap|Java Heap|Graphics|TOTAL PSS):'
+}
+
+heap() {
+  local name=${1:-} before=${2:-} mapping="" dir="$PERF_DIR/heap" remote
+  [ -n "$name" ] || die "usage: tools/run/android heap <name> [before-name]"
+  [[ $ANDROID_SERIAL != emulator-* ]] || adb root >/dev/null
+  [[ $(installed_build) != r8 || ! -f $DEV_MAPPING ]] || mapping=$DEV_MAPPING
+  remote=/data/local/tmp/$name.hprof
+  mkdir -p "$dir"
+  adb shell am dumpheap -g "$APP_ID" "$remote" || die "dumpheap needs the emulator (adb root) or a debuggable build"
+  adb pull "$remote" "$dir/$name.hprof" >/dev/null
+  adb shell rm "$remote"
+  adb shell dumpsys meminfo "$APP_ID" | tr -d '\r' | grep -E '^ +(Java Heap|Native Heap|TOTAL PSS):'
+  uv run --quiet "$ROOT/tools/perf/heap-report.py" ${mapping:+--mapping "$mapping"} ${before:+"$dir/$before.hprof"} "$dir/$name.hprof"
+}
+
+PUSH_DAY_DIR="$ROOT/unsynced/push-day"
+PUSH_DAY_STAND_RELAY_PORT="${DEV_PUSH_DAY_RELAY_PORT:-18131}"
+
+push_day() {
+  case "${1:-}" in
+    start) push_day_start "${2:-24}" ;;
+    run) push_day_run ;;
+    status) push_day_status ;;
+    stop) push_day_stop ;;
+    *) die "usage: tools/run/android push-day start [hours]|status|stop" ;;
+  esac
+}
+
+push_day_say() { echo "$(date +%T) $*" >>"$PUSH_DAY_DIR/progress.log"; }
+
+push_day_running() { [ -f "$PUSH_DAY_DIR/pid" ] && kill -0 "$(cat "$PUSH_DAY_DIR/pid")" 2>/dev/null; }
+
+# A day would hold a gradle slot for 24 hours, so the test runs as a plain JVM on a copy of the :core test classpath:
+# builds of other sessions rewrite the classes under unsynced/app/build meanwhile.
+push_day_start() {
+  local hours=$1 dir=$PUSH_DAY_DIR entry copy i=0 classpath=()
+  push_day_running && die "a day run is going, see: tools/run/android push-day status"
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "${DEV_SERVER_PROJECT:-fresence-dev}-server-1" 2>/dev/null \
+    | grep -q '^FRESENCE_FCM_CREDENTIALS=' || die "the stand sends no pushes; run: DEV_SERVER_FCM=1 tools/run/server up"
+  mkdir -p "$dir/cp"
+  [ ! -f "$dir/push-day.log" ] || mv "$dir/push-day.log" "$dir/push-day-$(date +%m%d-%H%M).log"
+  cat >"$dir/runtime.gradle.kts" <<'GRADLE'
+allprojects {
+    if (path == ":core") {
+        afterEvaluate {
+            tasks.register("printTestRuntime") {
+                dependsOn("testClasses", "buildFresenceNext")
+                val test = tasks.named<Test>("test")
+                val cp = project.extensions.getByType<SourceSetContainer>()["test"].runtimeClasspath
+                doLast {
+                    println("PUSH_DAY_CP=" + cp.asPath)
+                    println("PUSH_DAY_ARGS=" + test.get().allJvmArgs.filter { it.startsWith("-Dfresence.") }.joinToString(" "))
+                }
+            }
+        }
+    }
+}
+GRADLE
+  cat >"$dir/Run.java" <<'JAVA'
+import org.junit.runner.JUnitCore;
+import org.junit.runner.Request;
+import org.junit.runner.Result;
+
+public class Run {
+    public static void main(String[] args) throws Exception {
+        Result result = new JUnitCore().run(Request.method(Class.forName(args[0]), args[1]));
+        result.getFailures().forEach(f -> System.out.println("push_day_failure " + f.getTrace()));
+        System.exit(result.wasSuccessful() ? 0 : 1);
+    }
+}
+JAVA
+  "$ROOT/tools/build/gradle" --init-script "$dir/runtime.gradle.kts" --no-configuration-cache :core:printTestRuntime -q >"$dir/runtime.txt" 2>&1 \
+    || die "printing the :core test classpath failed, see $dir/runtime.txt"
+  IFS=: read -ra entries <<<"$(grep -m1 '^PUSH_DAY_CP=' "$dir/runtime.txt" | cut -d= -f2-)"
+  for entry in "${entries[@]}"; do
+    if [[ $entry != "$ROOT"/unsynced/* ]]; then classpath+=("$entry"); continue; fi
+    i=$((i + 1))
+    [ -e "$entry" ] || continue
+    copy="$dir/cp/$i-$(basename "$entry")"
+    if [ -d "$entry" ]; then cp -rT "$entry" "$copy"; else cp "$entry" "$copy"; fi
+    classpath+=("$copy")
+  done
+  (IFS=:; echo "${classpath[*]}") >"$dir/classpath"
+  ss -ltn | grep -q "127.0.0.1:$PUSH_DAY_STAND_RELAY_PORT " \
+    || setsid nohup python3 "$ROOT/tools/run/connect-relay.py" "$PUSH_DAY_STAND_RELAY_PORT" "${DEV_SERVER_PORT:-18080}" >"$dir/relay.log" 2>&1 </dev/null &
+  PUSH_DAY_HOURS=$hours setsid nohup "$ROOT/tools/run/android" hold -- "$ROOT/tools/run/android" push-day run >"$dir/hold.out" 2>&1 </dev/null &
+  echo $! >"$dir/pid"
+  echo "day run of $hours h queued on $ANDROID_SERIAL; it holds the phone lock until the end. Readout: tools/run/android push-day status"
+}
+
+push_day_run() {
+  local dir=$PUSH_DAY_DIR java args
+  java=("$HOME"/.gradle/jdks/*-25-*/bin/java)
+  [ -x "${java[0]}" ] || die "no JDK 25 under ~/.gradle/jdks"
+  push_day_say "start $ANDROID_SERIAL"
+  (install) >"$dir/install.log" 2>&1 || { push_day_say "install failed, see $dir/install.log"; exit 1; }
+  read -ra args <<<"$(grep -m1 '^PUSH_DAY_ARGS=' "$dir/runtime.txt" | cut -d= -f2-)"
+  FRESENCE_STAND_URL="http://10.0.2.2:${DEV_SERVER_PORT:-18080}" FRESENCE_STAND_PROXY="127.0.0.1:$PUSH_DAY_STAND_RELAY_PORT" \
+    PUSH_DAY_LOG="$dir/push-day.log" "${java[0]}" "${args[@]}" -cp "$(cat "$dir/classpath")" "$dir/Run.java" \
+    app.fresence.client.PushStandTest aDayOfWakes >"$dir/run.out" 2>&1
+  push_day_say "done rc=$?"
+}
+
+push_day_status() {
+  local log=$PUSH_DAY_DIR/push-day.log
+  push_day_running && echo "running" || echo "not running"
+  tail -2 "$PUSH_DAY_DIR/progress.log" 2>/dev/null || true
+  [ -f "$log" ] || die "no posts yet in $log"
+  echo "posts=$(grep -c push_day_result "$log") shown=$(grep -vc 'seconds=none' "$log") pushed=$(grep -c 'pushed=true' "$log") stopped=$(grep -c 'stopped=true' "$log")"
+  grep -o 'bucket=[0-9]*\|[a-z_]*priority=[^ ",]*' "$log" | sort | uniq -c
+  curl -s "localhost:$((${DEV_SERVER_PORT:-18080} + 1000))/metrics" | grep '^fresence_push_total' || true
+}
+
+push_day_stop() {
+  push_day_running || die "no day run is going"
+  kill -- "-$(cat "$PUSH_DAY_DIR/pid")"
+  push_day_say "stopped"
+}
+
+who_attached() {
+  [ -z "$SERIAL_GIVEN" ] || { [ -e "$LOCK_BASE.denied" ] && echo "$LOCK_NAME: denied, switched off on the board" || who; return; }
+  local serial state found=""
+  while read -r serial state <&3; do
+    [ "$state" = device ] || continue
+    found=1
+    (
+      export ANDROID_SERIAL=$serial
+      LOCK_NAME="$serial $(timeout 3 adb shell getprop ro.product.model 2>/dev/null | tr -d '\r')"
+      LOCK_BASE="${MAIN_ROOT:-$ROOT}/unsynced/android/locks/$(device_id | tr -c 'A-Za-z0-9._-' _)"
+      [ -e "$LOCK_BASE.denied" ] && echo "$LOCK_NAME: denied, switched off on the board" || who
+    )
+  done 3< <(adb devices | tail -n +2)
+  [ -n "$found" ] || echo "no adb device attached"
+}
+
+usage() { sed -n '2,/^set -/p' "$0" | sed -n '/^# /s/^# //p'; }
+
+# bash reads a script as it runs; one group is parsed whole, so editing this file during a long bench does not break it
+{
+while [[ ${1:-} == -* ]]; do
+  case $1 in
+    --no-wait) export DEV_ANDROID_NO_WAIT=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "unknown option $1" ;;
+  esac
+  shift
+done
+
+LOCK_NO_WAIT="${DEV_ANDROID_NO_WAIT:-}"
+[[ ${1:-} != hold ]] || hold_check "$@"
+[[ "${1:-} ${2:-}" != "motion --summary" ]] || { motion_summary "${@:3}"; exit; }
+[[ $LOCKING_COMMANDS != *" ${1:-} "* || -n "${DEV_ANDROID_LOCKED:-}" || ! -e "$LOCK_BASE.denied" ]] || die "$ANDROID_SERIAL is switched off for agents on the board (Offload, Phones); pick another phone from 'tools/run/android who'"
+[[ -n "${DEV_ANDROID_LOCKED:-}" ]] || build_before_lock "$@"
+[[ $LOCKING_COMMANDS != *" ${1:-} "* || -n "${DEV_ANDROID_LOCKED:-}" ]] || take_lock "$@"
+[[ $SCREEN_COMMANDS != *" ${1:-} "* ]] || keep_screen_on
+
+case "${1:-}" in
+  create) create ;;
+  who) who_attached ;;
+  hold) shift; [[ ${1:-} != -- ]] || shift; [ $# -gt 0 ] || die "usage: tools/run/android hold -- <command>..."; "$@" ;;
+  up) up ;;
+  build) shift; build "$@" ;;
+  install) shift; install "$@" ;;
+  bench) shift; bench "$@" ;;
+  overdraw) overdraw "${2:-}" ;;
+  down) down ;;
+  snapshot) snapshot "${2:-}" ;;
+  reset) reset "${2:-}" ;;
+  ui) ui ;;
+  about) about ;;
+  tap) tap_text "${2:-}" ;;
+  shot) shot "${2:-}" ;;
+  qr) gallery_qr "${2:-}" ;;
+  shake) shake ;;
+  report) report ;;
+  record) shift; record "$@" ;;
+  replay) shift; replay "$@" ;;
+  shots) shift; shots "$@" ;;
+  trace) shift; trace "$@" ;;
+  profile) shift; profile "$@" ;;
+  motion) shift; motion "$@" ;;
+  demo) shift; demo "$@" ;;
+  clip-post) clip_post "${2:-}" ;;
+  clip-stress) clip_stress "${@:2}" ;;
+  feed-bench) feed_bench "${2:-}" ;;
+  music) shift; music "$@" ;;
+  link) link "${2:-}" ;;
+  link-device) link_device "${2:-}" ;;
+  widget) shift; widget "$@" ;;
+  redraw) redraw ;;
+  battery) battery "${2:-}" "${3:-}" ;;
+  cpu) cpu "${2:-}" ;;
+  heap) heap "${2:-}" "${3:-}" ;;
+  touch) shift; touch_lock "$@" ;;
+  back-log) shift; back_log "$@" ;;
+  push-day) shift; push_day "$@" ;;
+  adb) shift; command adb "$@" ;;
+  *) die "usage: tools/run/android [--no-wait] {create|who|up|build|install|bench|overdraw|down|snapshot|reset|ui|about|tap|shot|qr|shake|record|replay|shots|trace|profile|motion|demo|clip-post|clip-stress|feed-bench|music|link|link-device|widget|redraw|battery|cpu|heap|touch|back-log|push-day|hold|adb}" ;;
+esac
+exit
+}

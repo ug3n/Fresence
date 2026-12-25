@@ -1,0 +1,12 @@
+{
+  "uniqueId": "com.google.fonts:material-symbols-rounded",
+  "name": "Material Symbols Rounded",
+  "description": "Icon font",
+  "website": "https://github.com/google/material-design-icons",
+  "developers": [{ "name": "Google" }],
+  "licenses": ["Apache-2.0"],
+  "files": [
+    "client/ui/design/src/commonMain/composeResources/font/material_symbols_rounded.ttf",
+    "client/ui/screens/src/commonMain/composeResources/files/icons.tsv"
+  ]
+}

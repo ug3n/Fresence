@@ -1,0 +1,49 @@
+# The desktop A, cut from the stand, deletes a sent post and cancels a waiting one; both hold over a kill. After the
+# return the sent post leaves B and the cancelled one never arrives.
+include pair-desktops
+include post-photo A
+see B "New photo" 60
+sleep 8
+shot B sent
+net A off
+sleep 5
+tap A 640 858
+see A "Choose a file"
+# The stack of own posts; its "1 of 10" is too small for OCR.
+tap A 538 768
+see A "Your posts"
+click A "h left"
+click A "Delete photo"
+sleep 1
+# "Delete" of the confirmation, white on red.
+tap A 743 798
+sleep 2
+key A Escape
+sleep 1
+include post-photo A
+sleep 4
+tap A 1204 23
+see A "for the network"
+see A "Delete post"
+shot A panel
+# The X of the waiting photo.
+tap A 1236 158
+gone A "for the network"
+sleep 1
+kill A
+start A
+see A "Alice" 60
+sleep 6
+tap A 1204 23
+see A "Delete post"
+gone A "for the network"
+shot A restarted
+sleep 1
+key A Escape
+net A on
+server MediaService/DeleteMedia
+gone B "New photo" 60
+# Long enough for the cancelled photo to arrive, were it still queued.
+sleep 30
+gone B "New photo"
+shot B back

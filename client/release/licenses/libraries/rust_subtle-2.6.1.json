@@ -1,0 +1,21 @@
+{
+  "uniqueId": "crates.io:subtle",
+  "artifactVersion": "2.6.1",
+  "name": "subtle",
+  "description": "Pure-Rust traits and utilities for constant-time cryptographic implementations.",
+  "website": "https://dalek.rs/",
+  "developers": [
+    {
+      "name": "Isis Lovecruft"
+    },
+    {
+      "name": "Henry de Valence"
+    }
+  ],
+  "licenses": [
+    "BSD-3-Clause"
+  ],
+  "scm": {
+    "url": "https://github.com/dalek-cryptography/subtle"
+  }
+}

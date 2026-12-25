@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# ///
+"""Checks the tree of a commit for leaks and unlicensed files, and built packages for licence records.
+
+  tools/release/check-tree [REF] [--checks LIST]
+  tools/release/check-tree --artifacts FILE... [--tree DIR]
+
+The tree is every tracked file of REF (default HEAD): no symlink leads out of it, gitleaks finds nothing and
+every client resource is covered by a licence record. All causes are listed, needs git and Go.
+--artifacts checks built APKs and jars: every native library inside has a licence record in DIR
+(default: this checkout), and every MPL-2.0 record names a source URL.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+GITLEAKS_CONFIG = ROOT / "tools" / "hooks" / "gitleaks.toml"
+CHECKS = ("paths", "secrets", "licenses")
+RESOURCE_DIRS = ("composeResources", "assets", "res/raw", "res/font", "res/drawable-nodpi", "res/drawable-ru-nodpi", "wasmJsMain/resources")
+
+
+class CheckError(Exception):
+    pass
+
+
+def git(*args, cwd=ROOT):
+    try:
+        result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    except FileNotFoundError:
+        raise CheckError("git is not installed")
+    if result.returncode != 0:
+        raise CheckError(f"git {' '.join(args[:3])}: {result.stderr.strip()}")
+    return result.stdout
+
+
+def ls_tree(ref, repo=ROOT):
+    """Returns {path: (mode, sha)} of every blob at ref."""
+    raw = git("ls-tree", "-r", "-z", "--full-tree", ref, cwd=repo)
+    entries = {}
+    for rec in raw.split("\0"):
+        if not rec:
+            continue
+        meta, path = rec.split("\t", 1)
+        mode, kind, sha = meta.split()
+        if kind == "blob":
+            entries[path] = (mode, sha)
+    return entries
+
+
+def read_blobs(shas, repo=ROOT):
+    proc = subprocess.run(["git", "cat-file", "--batch"], cwd=repo, input="".join(s + "\n" for s in shas).encode(), capture_output=True)
+    if proc.returncode != 0:
+        raise CheckError(f"git cat-file: {proc.stderr.decode(errors='replace').strip()}")
+    blob, pos = proc.stdout, 0
+    for _ in shas:
+        header_end = blob.index(b"\n", pos)
+        size = int(blob[pos:header_end].split()[2])
+        yield blob[header_end + 1:header_end + 1 + size]
+        pos = header_end + 1 + size + 1
+
+
+def write_tree(ref, dest: Path, repo=ROOT):
+    entries = ls_tree(ref, repo)
+    dest.mkdir(parents=True, exist_ok=True)
+    for path, data in zip(entries, read_blobs([sha for _, sha in entries.values()], repo)):
+        out = dest / path
+        out.parent.mkdir(parents=True, exist_ok=True)
+        mode = entries[path][0]
+        if mode == "120000":
+            os.symlink(data.decode(), out)
+            continue
+        out.write_bytes(data)
+        out.chmod(0o755 if mode == "100755" else 0o644)
+
+
+def tree_files(dest: Path):
+    out = set()
+    for dirpath, dirs, files in os.walk(dest):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for f in files:
+            out.add(str((Path(dirpath) / f).relative_to(dest)))
+        for d in dirs:
+            if (Path(dirpath) / d).is_symlink():
+                out.add(str((Path(dirpath) / d).relative_to(dest)))
+    return out
+
+
+def check_paths(dest: Path):
+    causes = []
+    for path in sorted(tree_files(dest)):
+        entry = dest / path
+        if entry.is_symlink() and not (entry.exists() and entry.resolve().is_relative_to(dest.resolve())):
+            causes.append(f"paths: {path} is a symlink to nothing in the tree")
+    return causes
+
+
+def check_secrets(dest: Path):
+    report = Path(tempfile.mkdtemp(prefix="gitleaks-")) / "report.json"
+    # A rule's `path` scopes the commit hook; every tracked file is scanned by every rule.
+    config = report.with_name("gitleaks.toml")
+    config.write_text(re.sub(r"(?m)^path = .*\n", "", GITLEAKS_CONFIG.read_text()))
+    cmd = ["go", "tool", "-modfile", str(ROOT / "go.mod"), "gitleaks", "dir", ".", "--no-banner", "--redact", "-r", str(report), "--report-format", "json", "--exit-code", "7", "-c", str(config)]
+    try:
+        try:
+            result = subprocess.run(cmd, cwd=dest, capture_output=True, text=True)
+        except FileNotFoundError:
+            return ["secrets: go is not installed, gitleaks cannot run"]
+        if result.returncode == 0:
+            return []
+        if result.returncode != 7:
+            return [f"secrets: gitleaks failed with exit {result.returncode}: {result.stderr.strip()[-300:]}"]
+        causes = []
+        for f in json.loads(report.read_text() or "[]"):
+            rel = os.path.relpath(f["File"], dest) if os.path.isabs(f["File"]) else f["File"]
+            causes.append(f"secrets: {rel}:{f['StartLine']} matches {f['RuleID']}")
+        return causes
+    finally:
+        shutil.rmtree(report.parent, ignore_errors=True)
+
+
+def glob_match(pattern: str, path: str) -> bool:
+    """A `**` glob over slash-separated paths; `*` stays inside one segment."""
+    rx = ""
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            rx += "(?:.*/)?"
+            i += 3
+        elif pattern.startswith("**", i):
+            rx += ".*"
+            i += 2
+        elif pattern[i] == "*":
+            rx += "[^/]*"
+            i += 1
+        elif pattern[i] == "?":
+            rx += "[^/]"
+            i += 1
+        else:
+            rx += re.escape(pattern[i])
+            i += 1
+    return re.fullmatch(rx, path) is not None
+
+
+def is_resource(path: str) -> bool:
+    if not path.startswith("client/") or not any(f"/{d}/" in path for d in RESOURCE_DIRS):
+        return False
+    return not re.search(r"/composeResources/values[^/]*/", path)
+
+
+def check_licenses(dest: Path):
+    records = sorted((dest / "client" / "release" / "licenses" / "libraries").glob("*.json"))
+    globs = []
+    causes = []
+    for rec in records:
+        try:
+            data = json.loads(rec.read_text())
+        except ValueError as e:
+            causes.append(f"licenses: {rec.relative_to(dest)} is not valid JSON: {e}")
+            continue
+        if not isinstance(data.get("licenses"), list) or not data["licenses"]:
+            causes.append(f"licenses: {rec.relative_to(dest)} names no license")
+        files = data.get("files", [])
+        if not isinstance(files, list) or not all(isinstance(g, str) for g in files):
+            causes.append(f"licenses: {rec.relative_to(dest)} has a malformed files list")
+            continue
+        globs.extend(files)
+    for path in sorted(tree_files(dest)):
+        if is_resource(path) and not any(glob_match(g, path) for g in globs):
+            causes.append(f"licenses: {path} is covered by no files glob in client/release/licenses/libraries")
+    return causes
+
+
+NATIVE_SUFFIXES = (".so", ".dll", ".dylib", ".jnilib")
+NATIVE_RECORDS = {
+    "libfresence_mls.so": ("rust_openmls-", "uniffi_generated_kotlin.json", "jna.json"),
+    "fresence_mls.dll": ("rust_openmls-", "uniffi_generated_kotlin.json", "jna.json"),
+    "libjnidispatch.so": ("jna.json",),
+    "jnidispatch.dll": ("jna.json",),
+    "libandroidx.graphics.path.so": ("androidx_graphics-path-",),
+    "libdatastore_shared_counter.so": ("androidx_datastore-core-",),
+    "libimage_processing_util_jni.so": ("androidx_camera-core-",),
+    "libsurface_util_jni.so": ("androidx_camera-core-",),
+    "libsqliteJni.so": ("androidx_sqlite-bundled-",),
+    "libtracing_perfetto.so": ("androidx_tracing-perfetto-binary-",),
+}
+
+
+def check_artifacts(tree: Path, artifacts):
+    records = {r.name: r for r in (tree / "client" / "release" / "licenses" / "libraries").glob("*.json")}
+    causes = []
+    for name, rec in sorted(records.items()):
+        try:
+            data = json.loads(rec.read_text())
+        except ValueError:
+            continue
+        if "MPL-2.0" in data.get("licenses", []) and not (data.get("scm") or {}).get("url", "").startswith("http"):
+            causes.append(f"artifacts: {name} is MPL-2.0 and names no source URL")
+    for art in artifacts:
+        art = Path(art)
+        try:
+            with zipfile.ZipFile(art) as z:
+                libs = [n for n in z.namelist() if n.endswith(NATIVE_SUFFIXES)]
+        except (OSError, zipfile.BadZipFile) as e:
+            causes.append(f"artifacts: {art} cannot be read: {e}")
+            continue
+        if not libs:
+            causes.append(f"artifacts: {art.name} holds no native library")
+        for lib in libs:
+            needed = NATIVE_RECORDS.get(lib.rsplit("/", 1)[-1])
+            if needed is None:
+                causes.append(f"artifacts: {art.name}:{lib} is covered by no licence record")
+                continue
+            for want in needed:
+                if not any(n == want or want.endswith("-") and n.startswith(want) for n in records):
+                    causes.append(f"artifacts: {art.name}:{lib} needs the record {want}, none in client/release/licenses/libraries")
+    return causes
+
+
+def check_ref(ref, checks=CHECKS, repo=ROOT):
+    """Returns the causes to refuse the tree of ref."""
+    with tempfile.TemporaryDirectory(prefix="check-tree-") as work:
+        tree = Path(work) / "tree"
+        write_tree(ref, tree, repo)
+        causes = []
+        if "paths" in checks:
+            causes += check_paths(tree)
+        if "secrets" in checks:
+            causes += check_secrets(tree)
+        if "licenses" in checks:
+            causes += check_licenses(tree)
+        return causes
+
+
+def parse_checks(value):
+    names = tuple(n for n in value.split(",") if n)
+    unknown = [n for n in names if n not in CHECKS]
+    if unknown:
+        raise argparse.ArgumentTypeError(f"unknown check {unknown[0]}, known: {','.join(CHECKS)}")
+    return names
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("ref", nargs="?", default="HEAD", help="commit whose tree is checked")
+    ap.add_argument("--checks", type=parse_checks, default=CHECKS, help="comma list of: " + ",".join(CHECKS))
+    ap.add_argument("--artifacts", nargs="+", metavar="FILE")
+    ap.add_argument("--tree", default=str(ROOT), help="checkout whose records --artifacts reads")
+    args = ap.parse_args(argv)
+    try:
+        if args.artifacts:
+            causes = check_artifacts(Path(args.tree), args.artifacts)
+            print(f"checked {len(args.artifacts)} artifacts")
+        else:
+            causes = check_ref(args.ref, args.checks)
+            print(f"checked the tree of {args.ref}: {', '.join(args.checks)}")
+    except CheckError as e:
+        causes = [f"check: {e}"]
+    if causes:
+        print(f"refused, {len(causes)} causes:", file=sys.stderr)
+        for c in causes:
+            print(f"  {c}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

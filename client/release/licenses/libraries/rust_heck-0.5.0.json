@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:heck",
+  "artifactVersion": "0.5.0",
+  "name": "heck",
+  "description": "heck is a case conversion library. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/withoutboats/heck",
+  "developers": [
+    {
+      "name": "heck authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/withoutboats/heck"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:elliptic-curve",
+  "artifactVersion": "0.13.8",
+  "name": "elliptic-curve",
+  "description": "General purpose Elliptic Curve Cryptography (ECC) support, including types and traits for representing various elliptic curve forms, scalars, points, and public/secret keys composed thereof. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/traits/tree/master/elliptic-curve",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/traits/tree/master/elliptic-curve"
+  }
+}

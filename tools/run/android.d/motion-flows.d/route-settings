@@ -1,0 +1,4 @@
+note: Home to Settings and back
+demo: Regular
+steps: Settings | wait:1.2 | Back | wait:1.2
+budget redmi-note-12: hitches=4 freezes=0 start=140

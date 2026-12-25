@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:libcrux-curve25519",
+  "artifactVersion": "0.0.8",
+  "name": "libcrux-curve25519",
+  "description": "Formally verified curve25519 ECDH library.",
+  "website": "https://github.com/cryspen/libcrux",
+  "developers": [
+    {
+      "name": "Cryspen"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ],
+  "scm": {
+    "url": "https://github.com/cryspen/libcrux"
+  }
+}

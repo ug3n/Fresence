@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SubagentStart hook from .claude/settings.json: a subagent does not read CLAUDE.md, so the rules that the other hooks
+# enforce reach it here instead of through a rejected call.
+
+# shellcheck disable=SC2016
+rules='Rules of this checkout. Hooks reject a call that breaks one of the first five.
+- Write and change files with Write and Edit. A heredoc that writes a file outside /tmp is rejected (`cat <<EOF > file`, `python3 - <<EOF` with `open(path, "w")`).
+- No waiter loops. After scoped tests and commit run `tools/test/verify --submit <own paths>` once and return the request id, branch and commit to the coordinator immediately. A `tools/test/verify` without `--submit` is rejected. Keep the worktree until the verdict. The queue checks and lands it. The coordinator gets the verdict on the next tool call or prompt and owns follow-up on failure. Use `tools/test/verify --wait <id>` only when explicitly asked to wait.
+- Gradle only through `tools/build/gradle <tasks>` of your own checkout, never `./gradlew`. It queues behind other builds: a `tools/build/gradle` of test, assemble, lint or snapshot tasks and a `tools/run/android build` need `run_in_background` or an explicit `timeout: 600000`, else the call is rejected. Its last line names the result and the log; after a failure read that log instead of running the same build again. No `FRESENCE_OFFLOAD_OFF=1` on a build (rejected outside a phone or stand run with `ANDROID_SERIAL=` or `FRESENCE_STAND_URL=`): `tools/build/gradle` sends a lane build to a free host by itself.
+- `sd -F` with a pattern that spans lines is rejected: a multi-line replacement goes through Edit.
+- No `git stash`. Also no `git push` and no `git reset --hard`.
+- In an isolated worktree stay inside it: do not read or write the main checkout, run git from the worktree root or with `git -C <worktree>`, never `cd <dir> && git`.
+- Run focused tests of the modules you touched (`tools/build/gradle :screens:jvmTest --tests "*Name*"`). After a chaos failure rerun only that method on the next edit. The queue runs the scoped presubmit. Start independent work from master in a separate worktree.
+- Gradle test tasks: `:core:test`, `:desktopApp:test` and `:architecture:test`; the multiplatform modules (`:screens`, `:ui-kit`, ...) have `jvmTest`.
+- Commit only your own paths: `COMMIT_PATHS="a b" git commit -- a b`, Conventional Commits, English, no AI attribution.
+- A real phone is picked from `tools/run/android who` (free ones only), never with a raw `adb -s`. A phone the author switched off on the board shows "denied" there and every `tools/run/android` command on it exits with an error: take another phone or report that none is free, do not work around it.
+- Generated files go under `unsynced/`. It is gitignored: search it with `rg -uu`, `fd -uu` or `ls`.'
+
+common=$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+debt=$(compgen -G "$(dirname "$common")-notes/*/debt.md" | head -n1)
+[[ -n $debt ]] && rules+="
+- An edit of a file listed in \`$debt\` fixes its entries in the code you touch, as a separate \`refactor:\` commit, and deletes them from that list."
+
+jq -n --arg rules "$rules" '{hookSpecificOutput: {hookEventName: "SubagentStart", additionalContext: $rules}}'

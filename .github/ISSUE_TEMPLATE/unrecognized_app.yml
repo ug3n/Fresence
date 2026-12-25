@@ -1,0 +1,46 @@
+name: App not recognized
+description: A player, video, game, launcher or other app that Fresence shows wrong or not at all
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Do not paste window titles, file paths or your user name. Remove them from any output before you submit.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What it is
+      options:
+        - Music player
+        - Video
+        - Game
+        - Game launcher
+        - Other app
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: App or service
+      description: Its name, and the site if it plays in a browser
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS and desktop
+      description: For example Arch with Hyprland, Ubuntu with GNOME, Windows 11 or Android 16
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What Fresence showed instead
+      description: Nothing, a wrong name or a wrong kind. Describe it without titles.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `fresence doctor`
+      description: Linux only, it asks the app over the local API (Settings > Advanced > Local API). Open the app in question first. The output is made to be public, still read it before you submit.
+      render: text

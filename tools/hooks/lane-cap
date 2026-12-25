@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Hook from .claude/settings.json on SubagentStart, SubagentStop and PreToolUse(Agent): this box builds for about
+# FRESENCE_LANES agents at once (default 4: the 2 local gradle slots plus two offload hosts), and a lane past that only waits in the build queue
+# or pushes the box out of memory. Lanes are counted across all sessions of the machine, together with the running
+# Codex jobs of this repo (each builds in its own worktree). Read-only agent types and the orchestrator, whose lanes
+# do the building, are not lanes; orchestrators have their own cap, FRESENCE_RELAYS (default 2), since every relay
+# multiplies lanes, merges and pick rounds.
+# The markers are a mirror of the agent transcripts, rebuilt on every event: a SubagentStop can be refused by another
+# hook running beside this one, so it does not prove the agent ended. A marker without a transcript expires in 3 hours.
+
+input=$(cat)
+if [[ -z "${XDG_RUNTIME_DIR:-}" && -d /run/user/$UID && -O /run/user/$UID ]]; then export XDG_RUNTIME_DIR="/run/user/$UID"; fi
+lanes="${FRESENCE_LANES_DIR:-${XDG_RUNTIME_DIR:-/tmp}/fresence-lanes}"
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+main="$(cd "$repo" && realpath "$(git rev-parse --git-common-dir)/..")"
+limits_file="${FRESENCE_LIMITS_FILE:-$main/unsynced/board/limits.json}"
+saved() { jq -r --arg k "$1" '.[$k] // empty' "$limits_file" 2>/dev/null; }
+limit="${FRESENCE_LANES:-$(saved lanes)}"
+limit="${limit:-4}"
+relays_limit="${FRESENCE_RELAYS:-$(saved relays)}"
+relays_limit="${relays_limit:-2}"
+codex_jobs="${FRESENCE_CODEX_JOBS:-$HOME/.claude/plugins/data/codex-openai-codex/state}"
+read_only='^(Explore|Plan|scout|claude-code-guide|web-fetch|statusline-setup|orchestrator)$'
+projects="${FRESENCE_PROJECTS_DIR:-$HOME/.claude/projects}"
+sessions="${FRESENCE_SESSIONS_DIR:-$HOME/.claude/sessions}"
+silent_minutes=180
+unknown_session_seconds=600
+mkdir -p "$lanes/relays"
+
+declare -A session_started
+read_live_sessions() {
+	local id pid started proc_start stat fields
+	while IFS=$'\t' read -r id pid started proc_start; do
+		kill -0 "$pid" 2>/dev/null || continue
+		if [[ -n "$proc_start" ]] && read -r stat 2>/dev/null <"/proc/$pid/stat"; then
+			read -ra fields <<<"${stat##*) }"
+			[[ "${fields[19]}" == "$proc_start" ]] || continue
+		fi
+		session_started[$id]=$started
+	done < <(find "$sessions" -maxdepth 1 -name '*.json' -print0 2>/dev/null |
+		xargs -0 -r jq -r --arg main "$main" 'select(.cwd == $main or ((.cwd // "") | startswith($main + "/")))
+			| [.sessionId, .pid, ((.startedAt // 0) / 1000 | floor), .procStart // ""] | @tsv' 2>/dev/null)
+}
+
+interrupted() {
+	tail -n 1 "$1" | grep -qF '"text":"[Request interrupted by user'
+}
+
+mirror_transcripts() {
+	local slug="${main//[^A-Za-z0-9]/-}" written log session id type ended
+	local -A alive
+	local -a dirs metas=()
+	mapfile -t dirs < <(find "$projects" -maxdepth 1 \( -name "$slug" -o -name "$slug-*" \) 2>/dev/null)
+	((${#dirs[@]})) || return 0
+	read_live_sessions
+	while IFS=$'\t' read -r written log; do
+		written=${written%.*}
+		session=${log%/subagents/*}
+		session=${session##*/}
+		id=${log##*/agent-}
+		id=${id%.jsonl}
+		[[ -f "${log%.jsonl}.meta.json" ]] || continue
+		metas+=("${log%.jsonl}.meta.json")
+		if [[ -n "${session_started[$session]}" ]]; then
+			((written >= session_started[$session])) && alive[$id]=$log
+		elif ((EPOCHSECONDS - written < unknown_session_seconds)) &&
+			[[ "$log" == "$projects/$slug"/* || "$log" == "$projects/$slug"--claude-worktrees-* || "$log" == "$projects/$slug"-unsynced-* ]]; then
+			alive[$id]=$log
+		fi
+	done < <(find "${dirs[@]}" -name 'agent-*.jsonl' -mmin "-$silent_minutes" -printf '%T@\t%p\n' 2>/dev/null)
+	((${#metas[@]})) || return 0
+	while IFS=$'\t' read -r id type ended; do
+		if [[ "$ended" == true || -z "${alive[$id]}" ]] || interrupted "${alive[$id]}"; then
+			rm -f "$lanes/$id" "$lanes/relays/$id"
+		elif [[ "$type" == orchestrator ]]; then
+			echo "$type" >"$lanes/relays/$id"
+		elif ! [[ "$type" =~ $read_only ]]; then
+			echo "$type" >"$lanes/$id"
+		fi
+	done < <(jq -r '[(input_filename | sub(".*/agent-"; "") | sub("\\.meta\\.json$"; "")), .agentType // "general-purpose",
+		.finished == true or .stoppedByUser == true] | @tsv' "${metas[@]}" 2>/dev/null)
+}
+
+mirror_transcripts
+find "$lanes" -type f -mmin "+$silent_minutes" -delete
+
+agent_id() {
+	local id
+	id=$(jq -r '.agent_id // empty' <<<"$input")
+	id="${id//[^A-Za-z0-9_-]/}"
+	[[ -n "$id" ]] && echo "$id"
+}
+
+codex_running() {
+	local n=0 pid root
+	while IFS=$'\t' read -r pid root; do
+		[[ "$root" == "$repo"* ]] && kill -0 "$pid" 2>/dev/null && ((n++))
+	done < <(find "$codex_jobs" -path '*/jobs/*.json' -mmin -1440 -print0 2>/dev/null |
+		xargs -0 -r jq -r 'select(.status == "running") | [.pid, .workspaceRoot] | @tsv' 2>/dev/null)
+	echo "$n"
+}
+
+case "$(jq -r '.hook_event_name // empty' <<<"$input")" in
+SubagentStart)
+	type=$(jq -r '.agent_type // empty' <<<"$input")
+	id=$(agent_id) || exit 0
+	if [[ "$type" == orchestrator ]]; then
+		echo "$type" >"$lanes/relays/$id"
+	elif ! [[ "$type" =~ $read_only ]]; then
+		echo "$type" >"$lanes/$id"
+	fi
+	;;
+SubagentStop)
+	if id=$(agent_id); then rm -f "$lanes/$id" "$lanes/relays/$id"; fi
+	;;
+PreToolUse)
+	type=$(jq -r '.tool_input.subagent_type // "general-purpose"' <<<"$input")
+	if [[ "$type" == orchestrator ]]; then
+		relays=$(find "$lanes/relays" -type f | wc -l)
+		if ((relays >= relays_limit)); then
+			echo "$relays orchestrators are already running and this box takes $relays_limit (FRESENCE_RELAYS): another relay only queues behind their builds and merges. Finish or stop one first, or do the task in this session." >&2
+			exit 2
+		fi
+		exit 0
+	fi
+	[[ "$type" =~ $read_only ]] && exit 0
+	agents=$(find "$lanes" -maxdepth 1 -type f | wc -l)
+	codex=$(codex_running)
+	if ((agents + codex >= limit)); then
+		echo "$agents agents and $codex Codex jobs are already working and this box builds for $limit (FRESENCE_LANES): one more lane would only wait in the gradle queue. Continue when a completion notification arrives, or do the step yourself. Read-only types (Explore, scout) are not counted." >&2
+		exit 2
+	fi
+	;;
+esac
+exit 0

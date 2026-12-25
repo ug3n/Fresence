@@ -1,0 +1,58 @@
+# The phone P links the computer C by its code: both list both devices, the friend L keeps one card for P's account
+# and a rename on either device reaches L and the other one.
+include p3-phone-link
+include p3-phone-link-open
+# Back with the code typed adds nothing.
+type P $code
+sleep 2
+key P Escape
+sleep 1
+key P Escape
+sleep 2
+see P "This device"
+gone P "cachyos" 1
+click P "Link a device"
+see P "Scan the code shown" 30
+sleep 3
+type P $code
+sleep 2
+# Four taps on Add device, the later ones before the first is answered.
+tap P 540 1244
+tap P 540 1244
+tap P 540 1244
+tap P 540 1244
+see P "Device added" 60
+# OCR misses Done on its button.
+tap P 540 794
+see P "cachyos" 30
+shot P devices
+see C "Robert" 90
+see C "Alice" 60
+tap C 1251 23
+click C "Devices"
+see C "Pixel 6 Pro" 30
+see C "cachyos"
+shot C devices
+key C Escape
+sleep 2
+key P Escape
+sleep 1
+key P Escape
+sleep 2
+see L "Robert"
+shot L linked
+tap C 110 79
+sleep 1
+type C Boris
+key C Return
+see L "Boris" 60
+see P "Boris" 60
+gone L "Robert" 5
+shot L renamed-on-c
+shot P renamed-on-c
+include rename-phone Carol
+see L "Carol" 60
+see C "Carol" 60
+gone L "Boris" 5
+shot L renamed-on-p
+shot C renamed-on-p

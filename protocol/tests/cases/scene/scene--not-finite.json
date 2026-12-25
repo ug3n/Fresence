@@ -1,0 +1,51 @@
+{
+  "name": "scene: a number that is not finite is dropped",
+  "scene": {
+    "version": 1,
+    "width": 152,
+    "height": 72,
+    "plate": "primaryContainer",
+    "nodes": [
+      {
+        "id": "a",
+        "x": {
+          "value": "NaN"
+        },
+        "y": {
+          "value": "Infinity"
+        },
+        "scale": {
+          "value": 2
+        },
+        "alpha": {
+          "loop": {
+            "keys": [
+              "NaN"
+            ]
+          }
+        },
+        "rotate": {
+          "span": {
+            "from": "-Infinity",
+            "to": 1
+          }
+        },
+        "shape": {
+          "shape": "circle"
+        }
+      }
+    ]
+  },
+  "wire": "CAEVAAAYQx0AAJBCIhBwcmltYXJ5Q29udGFpbmVyKjoKAWESBQ0AAMB/GgUNAACAfyIIEgYKBAAAwH8qDBoKDQAAgP8VAACAPzIFDQAAAEBqCAoGY2lyY2xl",
+  "expect": {
+    "drawn": true,
+    "nodes": [
+      "a"
+    ],
+    "nums": {
+      "a": [
+        "scale"
+      ]
+    }
+  }
+}

@@ -1,0 +1,13 @@
+# From home on the desktop {x}: turns the clock of the own card to hands.
+hold {x} 150 87
+click {x} "Edit card"
+see {x} "Add a tile"
+tap {x} 712 400
+see {x} "When there is no data"
+tap {x} 106 146
+sleep 1
+# The first Escape closes the look picker, the second the editor.
+key {x} Escape
+sleep 1
+key {x} Escape
+gone {x} "Add a tile"

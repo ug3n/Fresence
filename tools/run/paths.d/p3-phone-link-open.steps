@@ -1,0 +1,8 @@
+# From home on the phone: Settings, Devices, the field for the code of a new device.
+tap P 1005 170
+sleep 2
+click P "Devices"
+sleep 2
+click P "Link a device"
+see P "Scan the code shown" 30
+sleep 3

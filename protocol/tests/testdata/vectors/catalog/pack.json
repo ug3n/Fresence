@@ -1,0 +1,27 @@
+[
+  {
+    "name": "valid",
+    "secret": "Ccwh5cs0yOPM7OEl6ibAww",
+    "id": "Ocm7TfEThv3TFu8SZCdFhbLZbWNXTtMa7XprgZUIJtg",
+    "sealed": "g8UAxZXthUQnin77U3qMQ05obpgskOlG-WX0sO9kFj1VH7KSWP_ZQHoTtw",
+    "plaintext": "YSBwYWNrIG9mIHRpbGVz"
+  },
+  {
+    "name": "other_secret",
+    "secret": "CMwh5cs0yOPM7OEl6ibAww",
+    "sealed": "g8UAxZXthUQnin77U3qMQ05obpgskOlG-WX0sO9kFj1VH7KSWP_ZQHoTtw",
+    "error": "decrypt"
+  },
+  {
+    "name": "short_secret",
+    "secret": "Ccwh5cs0yOPM7OEl6ibA",
+    "sealed": "g8UAxZXthUQnin77U3qMQ05obpgskOlG-WX0sO9kFj1VH7KSWP_ZQHoTtw",
+    "error": "malformed"
+  },
+  {
+    "name": "tampered_ct",
+    "secret": "Ccwh5cs0yOPM7OEl6ibAww",
+    "sealed": "g8UAxZXthUQnin77U3qMQ05obpgskOlG-WX0sO9kFj1VH7KSWP_ZQHoTtg",
+    "error": "decrypt"
+  }
+]

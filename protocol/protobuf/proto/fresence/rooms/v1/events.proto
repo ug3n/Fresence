@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package fresence.rooms.v1;
+
+message RoomCreated {
+  bytes room_id = 1;
+}
+
+message EventAppended {
+  bytes room_id = 1;
+  uint64 seq = 2;
+  bytes sender_device = 3;
+  repeated bytes welcomed_accounts = 4;
+}
+
+message MembershipChanged {
+  bytes room_id = 1;
+  bytes account_id = 2;
+  bool member = 3;
+  bool final = 4;
+}
+
+message JoinRequested {
+  bytes room_id = 1;
+  bytes account_id = 2;
+  bytes device_id = 3;
+}
+
+message RoomDeleted {
+  bytes room_id = 1;
+}
+
+message JoinRefused {
+  bytes room_id = 1;
+  bytes account_id = 2;
+}
+
+message InviteCreated {
+  bytes room_id = 1;
+  bytes account_id = 2;
+}

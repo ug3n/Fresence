@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:primeorder",
+  "artifactVersion": "0.13.6",
+  "name": "primeorder",
+  "description": "Pure Rust implementation of complete addition formulas for prime order elliptic curves (Renes-Costello-Batina 2015). Generic over field elements and curve equation coefficients. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/elliptic-curves/tree/master/primeorder",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/elliptic-curves/tree/master/primeorder"
+  }
+}

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# PostToolUse(Edit|Write) hook from .claude/settings.json: the first edit in a session of a file listed in the debt.md of
+# the optional <main checkout>-notes sibling gets that file's entries back as context, so the debt is paid on the way.
+
+input=$(cat)
+file=$(jq -r '.tool_input.file_path // empty' <<<"$input")
+session=$(jq -r '.session_id // "none"' <<<"$input")
+root=$CLAUDE_PROJECT_DIR
+[[ -n $file ]] || exit 0
+common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0
+debt=$(compgen -G "$(dirname "$common")-notes/*/debt.md" | head -n1)
+[[ -f $debt ]] || exit 0
+rel=${file#"$root"/}
+rel=${rel#.claude/worktrees/*/}
+rel=${rel#unsynced/wt/*/}
+
+seen=/tmp/debt-on-touch-$session
+grep -qxF "$rel" "$seen" 2>/dev/null && exit 0
+
+notes=$(awk -v f="$rel" '
+    /^## / { h = $2; on = (f == h || index(f, h "/") == 1); next }
+    on && /^- / { print }
+' "$debt")
+[[ -n $notes ]] || exit 0
+echo "$rel" >>"$seen"
+
+text="$rel has debt in $debt:
+$notes
+Do not build on these spots: new code goes where the entry points, not into the old shape. Fix the plain entries in the code your task touches anyway, as a separate refactor: commit before the product commit, and delete them from that list in a commit of its checkout. A 'big:' entry is not fixed on the way. Skip the rest; no entry for a frozen surface."
+jq -n --arg text "$text" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $text}}'

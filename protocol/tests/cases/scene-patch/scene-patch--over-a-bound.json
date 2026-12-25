@@ -1,0 +1,62 @@
+{
+  "full": {
+    "tile": "gpu",
+    "cols": 2,
+    "rows": 1,
+    "rev": "7",
+    "scene": {
+      "version": 1,
+      "width": 152,
+      "height": 72,
+      "plate": "surface",
+      "nodes": [
+        {
+          "id": "a",
+          "goo": {}
+        },
+        {
+          "id": "b",
+          "goo": {}
+        },
+        {
+          "id": "c",
+          "goo": {}
+        },
+        {
+          "id": "d",
+          "goo": {}
+        }
+      ]
+    }
+  },
+  "patch": {
+    "tile": "gpu",
+    "cols": 2,
+    "rows": 1,
+    "rev": "7",
+    "nodes": [
+      {
+        "after": "d",
+        "node": {
+          "id": "e",
+          "goo": {}
+        }
+      }
+    ]
+  },
+  "wire": {
+    "full": "CgNncHUSNQgBFQAAGEMdAACQQiIHc3VyZmFjZSoGCgFhggEAKgYKAWKCAQAqBgoBY4IBACoGCgFkggEAIAIoATEHAAAAAAAAAA==",
+    "patch": "CgNncHUQAhgBIQcAAAAAAAAAQgsKAWQSBgoBZYIBAA=="
+  },
+  "expect": {
+    "nodes": [
+      "a",
+      "b",
+      "c",
+      "d",
+      "e"
+    ],
+    "plate": "surface",
+    "breaks": "goo"
+  }
+}

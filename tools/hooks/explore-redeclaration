@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# PostToolUse(Write|Edit) hook from .claude/settings.json: explore files share one package, and Kotlin
+# reports a private top-level class declared in two of them as a redeclaration only when the build runs.
+
+file=$(jq -r '.tool_input.file_path // empty')
+dir="$CLAUDE_PROJECT_DIR/client/ui/render/src/render/kotlin/app/fresence/desktop/explore"
+[[ $file == "$dir"/*.kt && -f $file ]] || exit 0
+
+declaration='^(private |internal )?((data|enum|sealed|value|abstract|open|annotation) )*(class|interface|object) [A-Z][A-Za-z0-9_]*'
+# A top-level val clashes with a class of the same name in another file, two private vals do not.
+property='^(private |internal )?(val|var) [A-Z][A-Za-z0-9_]*'
+names() { rg --no-filename -o "$1" "$file" | sed -E 's/.* //' | sort -u; }
+elsewhere() { rg -o "$1" --glob '*.kt' --glob "!$(basename "$file")" "$dir" | sed -E 's/^.*\/([^/:]+):.* ([^ ]+)$/\2 \1/'; }
+classes=$(names "$declaration")
+vals=$(names "$property")
+[[ -n $classes$vals ]] || exit 0
+matching() { awk 'NR == FNR { if ($1 != "") names[$1]; next } $1 in names' <(printf '%s\n' "$1") <(printf '%s\n' "$2"); }
+clashes=$( { matching "$classes"$'\n'"$vals" "$(elsewhere "$declaration")"; matching "$classes" "$(elsewhere "$property")"; } | sort -u)
+[[ -n $clashes ]] || exit 0
+echo "top-level names in $(basename "$file") already declared in other explore files, the build fails with redeclaration; rename them: $(tr '\n' ';' <<<"$clashes")" >&2
+exit 2

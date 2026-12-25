@@ -1,0 +1,344 @@
+package app.fresence.ui.rooms
+
+import app.fresence.model.AccountId
+import app.fresence.model.Agent
+import app.fresence.model.AppModel
+import app.fresence.model.Avatar
+import app.fresence.model.ClientError
+import app.fresence.model.InviteSeq
+import app.fresence.model.MemberView
+import app.fresence.model.RoomId
+import app.fresence.model.RoomView
+import app.fresence.model.avatarIn
+import app.fresence.model.cardFor
+import app.fresence.model.mutes
+import app.fresence.model.roomIncognitoInEffect
+import app.fresence.model.toInstant
+import app.fresence.model.toWire
+import app.fresence.model.withMute
+import app.fresence.model.withRoomIncognito
+import app.fresence.ui.model.IncognitoChoice
+import app.fresence.ui.model.MemberPresence
+import app.fresence.ui.model.Names
+import app.fresence.ui.model.presenceOf
+import app.fresence.ui.status.HiddenLine
+import app.fresence.ui.viewmodel.UiViewModel
+import app.fresence.ui.viewmodel.asClientError
+import app.fresence.ui.viewmodel.retryOn
+import app.fresence.uikit.attempt
+import app.fresence.uikit.confirm.ConfirmedAct
+import app.fresence.uikit.confirm.ConfirmedActions
+import app.fresence.uikit.confirm.InPlace
+import fresence.content.v1.Incognito
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+const val ROOM_NAME_LIMIT = 64
+
+enum class MemberAction { Remove, Leave }
+
+data class MemberRow(
+    val account: AccountId,
+    val name: String?,
+    val me: Boolean,
+    val gone: Boolean,
+    val presence: MemberPresence,
+    val actions: List<MemberAction>,
+    val avatar: Avatar? = null,
+)
+
+data class InviteRow(val seq: InviteSeq, val maxUses: Int, val uses: Int, val expiresAt: Instant, val mine: Boolean, val createdBy: String?)
+
+data class RoomPageView(
+    val name: String,
+    val members: List<MemberRow>,
+    val invites: List<InviteRow>,
+    val canInvite: Boolean,
+    val canRename: Boolean,
+    val muted: Boolean,
+    val hidden: HiddenLine?,
+)
+
+data class Removal(val account: AccountId, val name: String?)
+
+sealed interface RoomPageSource {
+    data object Mute : RoomPageSource
+    data object Incognito : RoomPageSource
+    data class Member(val account: AccountId) : RoomPageSource
+    data object Page : RoomPageSource
+}
+
+enum class RoomPageAction { Mute, Incognito, Remove, Rename, Other }
+
+sealed interface RoomPageEvent {
+    val source: RoomPageSource
+
+    data class Failed(
+        val error: ClientError,
+        val retry: (() -> Unit)? = null,
+        override val source: RoomPageSource = RoomPageSource.Page,
+        val action: RoomPageAction = RoomPageAction.Other,
+    ) : RoomPageEvent
+}
+
+// closed: the room is gone from the model (left, removed), the host leaves the page.
+data class RoomPageUiState(
+    val page: RoomPageView?,
+    val sheet: AccountId? = null,
+    val removing: Removal? = null,
+    val revoking: InviteSeq? = null,
+    val leaving: Boolean = false,
+    val renaming: Boolean = false,
+    val renameRetry: (() -> Unit)? = null,
+    val incognitoOpen: Boolean = false,
+    val incognitoClosing: Boolean = false,
+    val working: Boolean = false,
+    val events: List<RoomPageEvent> = emptyList(),
+    val invite: InviteState? = null,
+) {
+    val closed: Boolean get() = page == null
+    val sheetMember: MemberRow? get() = page?.members?.firstOrNull { it.account == sheet }
+
+    fun failure(source: RoomPageSource): RoomPageEvent.Failed? = events.filterIsInstance<RoomPageEvent.Failed>().lastOrNull { it.source == source }
+}
+
+interface RoomPageActions {
+    fun openMember(account: AccountId)
+    fun closeMember()
+    fun askRemove(account: AccountId)
+    fun cancelRemove()
+    fun confirmRemove()
+    fun askRevoke(seq: InviteSeq)
+    fun cancelRevoke()
+    fun confirmRevoke()
+    fun startRename()
+    fun cancelRename()
+    fun rename(name: String)
+    fun askLeave()
+    fun cancelLeave()
+    fun leave()
+    fun setMuted(muted: Boolean)
+    fun openIncognito()
+    fun closeIncognito()
+    fun hide(choice: IncognitoChoice)
+    fun show()
+    fun openInvite()
+    fun closeInvite()
+    fun consumed(event: RoomPageEvent)
+}
+
+class RoomPageState(
+    private val agent: Agent,
+    val room: RoomId,
+    private val clock: Clock,
+    private val zone: TimeZone = TimeZone.currentSystemDefault(),
+    private val inviteShelf: InviteShelf = InviteShelf(clock),
+    private val confirmed: ConfirmedActions = InPlace,
+) : UiViewModel(),
+    RoomPageActions {
+    private val flow = MutableStateFlow(RoomPageUiState(project(agent.model.value)))
+    val uiState: StateFlow<RoomPageUiState> = flow.asStateFlow()
+
+    var ui: RoomPageUiState
+        get() = flow.value
+        private set(value) {
+            flow.value = value
+        }
+
+    var invite: InviteState?
+        get() = ui.invite
+        private set(value) {
+            ui = ui.copy(invite = value)
+        }
+
+    init {
+        work.launch {
+            agent.model.map(::project).distinctUntilChanged().collect { page ->
+                ui = ui.copy(page = page, sheet = ui.sheet.takeIf { page != null })
+            }
+        }
+    }
+
+    override fun openMember(account: AccountId) {
+        if (ui.page?.members?.any { it.account == account } == true) ui = ui.copy(sheet = account)
+    }
+
+    override fun closeMember() {
+        ui = ui.copy(sheet = null)
+    }
+
+    override fun askRemove(account: AccountId) {
+        val member = ui.page?.members?.firstOrNull { it.account == account } ?: return
+        ui = ui.copy(sheet = null, removing = Removal(account, member.name))
+    }
+
+    override fun cancelRemove() {
+        ui = ui.copy(removing = null)
+    }
+
+    override fun confirmRemove() {
+        val removal = ui.removing ?: return
+        ui = ui.copy(removing = null)
+        act(RoomPageSource.Member(removal.account), RoomPageAction.Remove) {
+            confirmed.finish(ConfirmedAct.RemoveMember, "$room-${removal.account}") { agent.kick(room, removal.account) }
+        }
+    }
+
+    override fun askRevoke(seq: InviteSeq) {
+        if (ui.page?.invites?.any { it.seq == seq } == true) ui = ui.copy(revoking = seq)
+    }
+
+    override fun cancelRevoke() {
+        ui = ui.copy(revoking = null)
+    }
+
+    override fun confirmRevoke() {
+        val seq = ui.revoking ?: return
+        ui = ui.copy(revoking = null)
+        revoke(seq)
+    }
+
+    fun revoke(seq: InviteSeq) = act { confirmed.finish(ConfirmedAct.RevokeInvite, "$room-$seq") { agent.revokeInvite(room, seq) } }
+
+    override fun startRename() {
+        ui = ui.copy(renaming = true)
+    }
+
+    override fun cancelRename() {
+        ui = ui.copy(renaming = false, renameRetry = null)
+    }
+
+    override fun rename(name: String) {
+        val trimmed = name.trim().take(ROOM_NAME_LIMIT)
+        if (trimmed.isEmpty() || trimmed == ui.page?.name) {
+            ui = ui.copy(renaming = false, renameRetry = null)
+        } else {
+            act(what = RoomPageAction.Rename) { agent.setRoomName(room, trimmed) }
+        }
+    }
+
+    override fun askLeave() {
+        ui = ui.copy(sheet = null, leaving = true)
+    }
+
+    override fun cancelLeave() {
+        ui = ui.copy(leaving = false)
+    }
+
+    override fun leave() {
+        ui = ui.copy(leaving = false)
+        if (ui.working) return
+        act { confirmed.finish(ConfirmedAct.LeaveRoom, "$room") { agent.leave(room) } }
+    }
+
+    override fun setMuted(muted: Boolean) {
+        act(RoomPageSource.Mute, RoomPageAction.Mute) { agent.editConfig { it.withMute(room, muted) } }
+    }
+
+    override fun openIncognito() {
+        ui = ui.copy(incognitoOpen = true)
+    }
+
+    override fun closeIncognito() {
+        ui = ui.copy(incognitoOpen = false, incognitoClosing = false)
+    }
+
+    override fun hide(choice: IncognitoChoice) {
+        val now = clock.now()
+        val record = Incognito(until = choice.until(now, zone)?.toWire())
+        ui = ui.copy(incognitoClosing = true)
+        act(RoomPageSource.Incognito, RoomPageAction.Incognito) { agent.editAccount(null) { it.withRoomIncognito(room, record, now) } }
+    }
+
+    override fun show() {
+        val now = clock.now()
+        ui = ui.copy(incognitoClosing = true)
+        act(RoomPageSource.Incognito, RoomPageAction.Incognito) { agent.editAccount(null) { it.withRoomIncognito(room, null, now) } }
+    }
+
+    override fun openInvite() {
+        if (ui.page?.canInvite == true && invite == null) invite = own(InviteState(agent, room, inviteShelf))
+    }
+
+    override fun closeInvite() {
+        invite?.close()
+        invite = null
+    }
+
+    override fun consumed(event: RoomPageEvent) {
+        ui = ui.copy(events = ui.events - event)
+    }
+
+    private fun project(model: AppModel): RoomPageView? = roomPageView(model, room, clock.now())
+
+    private fun act(source: RoomPageSource = RoomPageSource.Page, what: RoomPageAction = RoomPageAction.Other, action: suspend () -> Unit) {
+        val renames = what == RoomPageAction.Rename
+        ui = ui.copy(sheet = null, working = true, renameRetry = ui.renameRetry.takeUnless { renames }, events = ui.events.filterNot { it.source == source })
+        work.launch {
+            val thrown = attempt(action).exceptionOrNull()
+            val error = thrown?.asClientError()
+            val again = retryOn(thrown) { act(source, what, action) }
+            val inField = renames && again != null && ui.renaming
+            val failure = error?.takeUnless { inField }?.let { RoomPageEvent.Failed(it, retry = again, source = source.shownOn(ui.page), action = what) }
+            ui = ui.copy(
+                working = false,
+                renaming = if (renames) inField else ui.renaming,
+                renameRetry = if (renames) again.takeIf { inField } else ui.renameRetry,
+                events = ui.events.filterNot { it.source == failure?.source } + listOfNotNull(failure),
+            )
+        }
+    }
+}
+
+private fun RoomPageSource.shownOn(page: RoomPageView?): RoomPageSource {
+    if (this !is RoomPageSource.Member) return this
+    return if (page?.members?.any { it.account == account } == true) this else RoomPageSource.Page
+}
+
+internal fun RoomView.canInvite() = mayInvite && !joining && !updateNeeded
+
+fun roomPageView(model: AppModel, room: RoomId, now: Instant): RoomPageView? {
+    val view = model.rooms.firstOrNull { it.id == room } ?: return null
+    val me = model.me ?: return null
+    val mine = view.members.firstOrNull { it.account == me.account } ?: MemberView(me.account, gone = false).takeIf { view.joining } ?: return null
+    val names = Names(model, room)
+    val ordered = listOf(mine) + view.members.filter { it.account != me.account && !it.gone } + view.members.filter { it.gone }
+    val rows = ordered.map { member ->
+        MemberRow(
+            account = member.account,
+            name = if (member === mine) cardFor(me.content, room).name.ifBlank { null } else names[member.account],
+            me = member === mine,
+            gone = member.gone,
+            presence = if (member === mine) MemberPresence.Online else presenceOf(model, room, member.account, now),
+            actions = actionsOn(member, mine),
+            avatar = model.avatarIn(room, member.account),
+        )
+    }
+    return RoomPageView(
+        name = view.name.value,
+        members = rows,
+        invites = invitesOf(view, me.account, names, now),
+        canInvite = view.canInvite(),
+        canRename = mine.admin && !view.joining,
+        muted = model.config.mutes(room),
+        hidden = roomIncognitoInEffect(me.content, room, now)?.let { HiddenLine(it.note.ifEmpty { null }, it.until?.toInstant()) },
+    )
+}
+
+private fun actionsOn(member: MemberView, mine: MemberView): List<MemberAction> = when {
+    member === mine -> listOf(MemberAction.Leave)
+    mine.admin -> listOf(MemberAction.Remove)
+    else -> emptyList()
+}
+
+private fun invitesOf(view: RoomView, me: AccountId, names: Names, now: Instant): List<InviteRow> =
+    view.invites.filter { !it.revoked && it.uses < it.maxUses && it.expiresAt > now }.sortedBy { it.seq.value }.map {
+        InviteRow(it.seq, it.maxUses, it.uses, it.expiresAt, mine = it.createdBy == me, createdBy = names[it.createdBy])
+    }

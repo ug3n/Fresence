@@ -1,0 +1,5 @@
+note: scroll to the end of the room, pull up into the next room, then scroll to its end and pull up only a little and let go; the video pass shows the clip button widening into the pill at its place, the seam between the rooms taking it up with no pill or button over a card, the button back at rest after the switch and rolled back into its place after the short pull
+demo: Regular
+steps: swipe:25%,85%,25%,15%,150 | wait:0.4 | swipe:25%,85%,25%,15%,150 | wait:0.4 | swipe:25%,85%,25%,15%,150 | wait:1 | drag:25%,85%,25%,25%,500 | wait:1.5 | swipe:25%,85%,25%,15%,150 | wait:0.4 | swipe:25%,85%,25%,15%,150 | wait:0.4 | swipe:25%,85%,25%,15%,150 | wait:1 | drag:25%,85%,25%,70%,400 | wait:1.5
+expect: flicker room_switch x 0.05..0.50 y 0.90..0.96: the clip button turns into the pull pill at its place, so the button and the pill glyph cross in 2 cells for one frame (pick fm-triage, 2026-12-08)
+expect: jump room_switch x 0.0..1.0 y 0.0..1.0: the list starts to follow the finger once the touch slop is crossed after a still stretch, one step of RMS 55 (pick fm-triage, 2026-12-08)

@@ -1,0 +1,26 @@
+{
+  "uniqueId": "app.fresence:artwork",
+  "name": "Fresence artwork",
+  "description": "Drawings, sample covers, generated clips and widget previews made for Fresence",
+  "website": "https://github.com/ug3n/Fresence",
+  "developers": [{ "name": "Fresence" }],
+  "licenses": ["AGPL-3.0-only"],
+  "files": [
+    "client/apps/android/src/androidTest/assets/phone-grid.avif",
+    "client/apps/android/src/main/res/drawable-nodpi/widget_preview_*.webp",
+    "client/apps/android/src/main/res/drawable-ru-nodpi/widget_preview_*.webp",
+    "client/ui/card/src/commonMain/composeResources/drawable/demo_kite_marshals_header.jpg",
+    "client/ui/card/src/commonMain/composeResources/drawable/demo_mossmail_*.png",
+    "client/ui/card/src/commonMain/composeResources/drawable/onboarding_last_tram_aquarium.jpg",
+    "client/ui/screens/src/commonMain/composeResources/drawable/ic_presence.xml",
+    "client/ui/screens/src/commonMain/composeResources/drawable/onboarding_thirteen_umbrellas.jpg",
+    "client/ui/screens/src/commonMain/composeResources/drawable/pack_preview_friends.jpg",
+    "client/ui/screens/src/commonMain/composeResources/files/demo_avatar.webp",
+    "client/ui/screens/src/commonMain/composeResources/files/demo_clip.mp4",
+    "client/ui/screens/src/commonMain/composeResources/files/demo_mothwick_*.jpg",
+    "client/ui/screens/src/commonMain/composeResources/files/demo_mothwick_*.png",
+    "client/ui/screens/src/commonMain/composeResources/files/onboarding_thirteen_umbrellas.jpg",
+    "client/ui/screens/src/commonMain/composeResources/files/onboarding_last_tram_aquarium.jpg",
+    "client/apps/web/src/wasmJsMain/resources/index.html"
+  ]
+}

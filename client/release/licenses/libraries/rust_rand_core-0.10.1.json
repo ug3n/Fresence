@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:rand_core",
+  "artifactVersion": "0.10.1",
+  "name": "rand_core",
+  "description": "Core random number generation traits and tools for implementation. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://rust-random.github.io/book",
+  "developers": [
+    {
+      "name": "The Rand Project Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/rust-random/rand_core"
+  }
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:CardFallback.kt:private fun kindFallback: Fallback</ID>
+    <ID>CyclomaticComplexMethod:CardView.kt:Resolver$private fun stateOf: WidgetState</ID>
+    <ID>CyclomaticComplexMethod:CardView.kt:private fun refsOf: List&lt;ElementRef&gt;?</ID>
+    <ID>CyclomaticComplexMethod:PhotoFormat.kt:private fun avifFormat: PhotoFormat?</ID>
+    <ID>CyclomaticComplexMethod:PlaceLinks.kt:private fun readGoogle: Reading</ID>
+    <ID>CyclomaticComplexMethod:ThumbHash.kt:fun thumbHashToRgba: RgbaImage</ID>
+    <ID>LongMethod:ThumbHash.kt:fun argbToThumbHash: ByteArray</ID>
+    <ID>LongMethod:ThumbHash.kt:fun thumbHashToRgba: RgbaImage</ID>
+    <ID>NestedBlockDepth:ThumbHash.kt:fun thumbHashToRgba: RgbaImage</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,19 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:Clip.wasmJs.kt:@Composable @Suppress("ktlint:compose:modifier-without-default-check", "ktlint:compose:parameter-naming") private fun WebClipVideo</ID>
+    <ID>CyclomaticComplexMethod:ClipPhase.kt:fun ClipPhase.on: ClipPhase</ID>
+    <ID>CyclomaticComplexMethod:ViewerPhase.kt:fun ViewerPhase.on: ViewerPhase</ID>
+    <ID>LongMethod:Clip.wasmJs.kt:@Composable @Suppress("ktlint:compose:modifier-without-default-check", "ktlint:compose:parameter-naming") private fun WebClipVideo</ID>
+    <ID>ModifierReused:SharedLoop.android.kt:CoveredFrame(null, cover, modifier)</ID>
+    <ID>ModifierReused:SharedLoop.android.kt:CoveredFrame(player, cover.takeUnless { shown }, recorded)</ID>
+    <ID>ModifierReused:SharedLoop.android.kt:LaunchedEffect(loop) { ambient.lastFrames.shown(item) }</ID>
+    <ID>ModifierReused:SharedLoop.android.kt:LaunchedEffect(loop) { snapshotFlow { loop.failed }.first { it } ended() }</ID>
+    <ID>ModifierReused:SharedLoop.android.kt:LaunchedEffect(loop) { withFrameNanos {} if (loop.player != null || loop.failed) return@LaunchedEffect if (!silentPlayers.tryAcquire()) { SharedLoops.closeOneIdle(players) silentPlayers.acquire() } if (loop.player == null &amp;&amp; !loop.failed) loop.start(context, file) { logError.clipPlaybackFailed(file, it) } else silentPlayers.release() }</ID>
+    <ID>ModifierReused:SharedLoop.android.kt:LaunchedEffect(loop, limit) { if (limit == null) return@LaunchedEffect snapshotFlow { loop.player }.first { it != null } delay(limit) val pass = loop.passes snapshotFlow { loop.passes }.first { it != pass } ended() }</ID>
+    <ID>ModifierReused:SharedLoop.android.kt:LifecycleResumeEffect(player, taken) { if (!taken) { shared.handedBack()?.let { player.seekTo(it.inWholeMilliseconds) } player.play() } onPauseOrDispose { player.pause() } }</ID>
+    <ID>ModifierReused:SharedLoop.android.kt:Spacer( modifier.drawBehind { // Reading frames re-records this mirror per video frame: a redrawn host layer alone // does not reliably damage the other places it is drawn into. loop.frames drawCropped(loop.layer) }, )</ID>
+    <ID>MutableStateAutoboxing:Clip.wasmJs.kt:mutableStateOf(0)</ID>
+  </CurrentIssues>
+</SmellBaseline>

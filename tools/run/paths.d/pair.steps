@@ -1,0 +1,18 @@
+# The desktop L (Alice) invites, the phone {x} (Robert) with the app running opens the link and joins.
+include invite L
+shot L invite
+fresh {x}
+see {x} "Paste invite" 60
+include rename-phone Robert
+open {x} $link
+see {x} "invited you"
+shot {x} offer
+click {x} "Join"
+see {x} "Alice"
+gone {x} "invited you"
+shot {x} joined
+key L Escape
+see L "Robert"
+gone L "Copy link"
+server RoomService/RequestJoin
+shot L joined

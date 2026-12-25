@@ -1,0 +1,60 @@
+{
+  "name": "account-merge: Keys and received copies added on another device survive an unrelated edit",
+  "blob": "private",
+  "base": {
+    "feedback_devices": {
+      "f1": "phone"
+    }
+  },
+  "mine": {
+    "feedback_devices": {
+      "f1": "phone",
+      "f2": "desktop"
+    }
+  },
+  "theirs": {
+    "feedback_devices": {
+      "f1": "phone"
+    },
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101"
+        ]
+      }
+    ],
+    "received": [
+      {
+        "provider": "iqair",
+        "key": "bob",
+        "from": "02020202",
+        "received_at": "2026-11-13T12:00:10Z"
+      }
+    ]
+  },
+  "expect": {
+    "feedback_devices": {
+      "f1": "phone",
+      "f2": "desktop"
+    },
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101"
+        ]
+      }
+    ],
+    "received": [
+      {
+        "provider": "iqair",
+        "key": "bob",
+        "from": "02020202",
+        "received_at": "2026-11-13T12:00:10Z"
+      }
+    ]
+  }
+}

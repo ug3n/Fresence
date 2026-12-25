@@ -1,0 +1,6 @@
+note: a 1.5 s hold on the room's clip button records a clip, the lift goes hands-free, Stop turns the stop disc into the Send pill, and Send narrows the pill into the record button while the preview flies into it and the arrival pill comes and leaves; proves clip_overlay at Stop and Send; jump and placeholder are ignored: the preview flying to the FAB crosses textured cells (as in send-flight)
+demo: Regular
+grant: android.permission.CAMERA android.permission.RECORD_AUDIO
+setup: hold:Photos and clips | wait:1.5 | Delete | wait:1.5
+steps: hold:Photos and clips | wait:2 | Stop | wait:1.5 | Send | wait:4
+ignore: jump placeholder

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:libc",
+  "artifactVersion": "0.2.191",
+  "name": "libc",
+  "description": "Raw FFI bindings to platform libraries like libc. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/rust-lang/libc",
+  "developers": [
+    {
+      "name": "libc authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/rust-lang/libc"
+  }
+}

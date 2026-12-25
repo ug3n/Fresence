@@ -1,0 +1,1 @@
+../../../tools/perf/section-bytes.py

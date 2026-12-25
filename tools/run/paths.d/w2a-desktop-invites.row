@@ -1,0 +1,19 @@
+# D invites, a wiped Windows W opens the link and joins; both see each other's card.
+include invite D
+shot D invite
+fresh W
+see W "Invite a friend" 90
+set name Robert
+include rename-windows W
+open W $link
+see W "invited you"
+shot W offer
+click W "Join"
+see W "Alice"
+gone W "invited you"
+key D Escape
+see D "Robert"
+gone D "Copy link"
+server RoomService/RequestJoin
+shot D joined
+shot W joined

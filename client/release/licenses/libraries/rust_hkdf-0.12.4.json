@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:hkdf",
+  "artifactVersion": "0.12.4",
+  "name": "hkdf",
+  "description": "HMAC-based Extract-and-Expand Key Derivation Function (HKDF). Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/KDFs/",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/KDFs/"
+  }
+}

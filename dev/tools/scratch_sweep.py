@@ -1,0 +1,1 @@
+../../tools/build/scratch_sweep.py

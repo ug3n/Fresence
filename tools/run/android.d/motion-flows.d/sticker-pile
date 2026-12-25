@@ -1,0 +1,5 @@
+note: sticker pile opened and closed
+demo: Regular
+steps: lunch?, Maya | wait:1.2 | key:4 | wait:1.2
+budget redmi-note-12: hitches=14 freezes=0 start=104
+budget pixel-6-pro: hitches=1 freezes=0 start=100

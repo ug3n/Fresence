@@ -1,0 +1,401 @@
+package app.fresence.client.delivery.publish
+
+import app.fresence.client.SeededRunner
+import app.fresence.client.TestClock
+import app.fresence.client.TestEpoch
+import app.fresence.client.aesKey
+import app.fresence.client.collect.PHOTO_PREFIX
+import app.fresence.client.crypto.MlsCrypto
+import app.fresence.client.crypto.SecureRandomSource
+import app.fresence.client.crypto.SigningDeviceKey
+import app.fresence.client.crypto.SigningKey
+import app.fresence.client.crypto.wireDuration
+import app.fresence.client.crypto.wireOf
+import app.fresence.client.delivery.ContentStore
+import app.fresence.client.delivery.ContentWriter
+import app.fresence.client.delivery.objectKey
+import app.fresence.client.delivery.put
+import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.PrivacyFlow
+import app.fresence.client.pushed.PushedValues
+import app.fresence.client.rooms.InvitePolicy
+import app.fresence.client.rooms.PolicyMember
+import app.fresence.client.rooms.Role
+import app.fresence.client.rooms.RoomEntry
+import app.fresence.client.rooms.RoomPolicy
+import app.fresence.client.rooms.RoomsState
+import app.fresence.client.rpc.DeviceSigner
+import app.fresence.client.rpc.Session
+import app.fresence.client.rpc.TokenCache
+import app.fresence.client.runtime.Reconnect
+import app.fresence.client.runtime.ServerClock
+import app.fresence.client.store.Stores
+import app.fresence.client.tempDir
+import app.fresence.client.testEnv
+import app.fresence.model.AccountContent
+import app.fresence.model.AccountId
+import app.fresence.model.DeviceId
+import app.fresence.model.RoomId
+import app.fresence.model.scene.TileSize
+import com.google.rpc.ErrorInfo
+import com.google.rpc.Status
+import com.squareup.wire.AnyMessage
+import com.squareup.wire.GrpcCall
+import com.squareup.wire.GrpcException
+import com.squareup.wire.GrpcStatus
+import fresence.content.v1.Card
+import fresence.content.v1.Content
+import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
+import fresence.content.v1.HideSettings
+import fresence.content.v1.Layout
+import fresence.content.v1.Media
+import fresence.content.v1.Num
+import fresence.content.v1.Photo
+import fresence.content.v1.Place
+import fresence.content.v1.Scene
+import fresence.content.v1.SceneNode
+import fresence.content.v1.SceneText
+import fresence.content.v1.SceneTile
+import fresence.content.v1.TileProgram
+import fresence.content.v1.Widget
+import fresence.identity.v1.SessionServiceClient
+import fresence.local.v1.ContentWrite
+import fresence.rooms.v1.RoomServiceClient
+import fresence.rooms.v1.SendMessageRequest
+import fresence.rooms.v1.SendMessageResponse
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
+import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
+import okio.ByteString.Companion.toByteString
+import org.junit.runner.RunWith
+import java.lang.reflect.Proxy
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+private val key = aesKey()
+private val groupId = ByteArray(32) { 7 }
+private val room = RoomId(groupId.toByteString())
+private val me = AccountId("alice".encodeToByteArray().copyOf(32).toByteString())
+private val device = DeviceId("device".encodeUtf8())
+private val SEND_TIME = 50.milliseconds
+private val SETTLE = 10.seconds
+
+private val withTile = AccountContent(
+    main_card = Card(layout = Layout(detail = listOf(Widget(place = Place(cols = 2, rows = 1), scene = SceneTile(ref = ElementRef(element = "tile_gpu")))))),
+    tiles = mapOf("gpu" to TileProgram(code = "tile({})")),
+)
+private val drawing = Scene(
+    version = 1,
+    width = 152f,
+    height = 72f,
+    nodes = listOf(SceneNode(id = "load", text = SceneText(text = "55%", size = Num(value_ = 20f)))),
+)
+
+private fun refused(reason: String): GrpcException {
+    val status = GrpcStatus.RESOURCE_EXHAUSTED
+    val info = AnyMessage.pack(ErrorInfo(reason = reason, domain = "fresence"))
+    return GrpcException(status, reason, Status(code = status.code, details = listOf(info)).encode(), null)
+}
+
+private class Rig(scope: TestScope) {
+    val env = scope.testEnv()
+    val log = mutableListOf<String>()
+    var refusal: String? = null
+    var refusedContent: (Content) -> Boolean = { true }
+    private var lastSent: ContentWrite? = null
+    private var seq = 0L
+    private val stores = Stores.open(env, tempDir(), key = { key })
+    private val content = ContentStore(stores.mls, env.log)
+    private val crypto = MlsCrypto.open(
+        me.bytes.toByteArray(),
+        SigningDeviceKey(SigningKey.generate(SecureRandomSource())),
+        emptyList(),
+        stores.mls,
+        env.dispatchers.io,
+    )
+
+    private val roomService = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(RoomServiceClient::class.java)) { _, method, _ ->
+        check(method.name == "SendMessage") { method.name }
+        object : GrpcCall<SendMessageRequest, SendMessageResponse> by GrpcCall<SendMessageRequest, SendMessageResponse>({ SendMessageResponse() }) {
+            override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
+                log += "sent"
+                lastSent = stores.outbox.state.value.writes.lastOrNull()
+                delay(SEND_TIME)
+                refusal?.takeIf { refusedContent(Content.ADAPTER.decode(checkNotNull(lastSent).content)) }?.let {
+                    lastSent = null
+                    throw refused(it)
+                }
+                return SendMessageResponse()
+            }
+        }
+    } as RoomServiceClient
+
+    private val sessions = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SessionServiceClient::class.java)) { _, method, _ ->
+        error(method.name)
+    } as SessionServiceClient
+
+    private val session = Session(
+        env,
+        sessions,
+        stores.keys,
+        "http://127.0.0.1:1",
+        object : DeviceSigner {
+            override val deviceId: ByteString = device.bytes
+
+            override fun sign(message: ByteString): ByteString = message
+        },
+        TokenCache(env.clock as TestClock).apply { set("token", TestEpoch + 1.days) },
+    )
+
+    private val echo: suspend (Collection<ByteString>) -> Unit = {
+        lastSent?.let { row ->
+            val written = Content.ADAPTER.decode(row.content)
+            val name = checkNotNull(objectKey(written))
+            content.put(row.group, me, device, name, ++seq, env.clock.now(), written)
+            stores.mls.writeRows(listOf(content.stageEcho(row.group, name, row.content)))
+        }
+    }
+
+    private val identity = MutableStateFlow<IdentityState>(IdentityState.Ready(me, device, emptyMap(), withTile))
+    private val rooms = MutableStateFlow(
+        RoomsState(
+            mapOf(
+                room to RoomEntry(
+                    RoomPolicy("room", listOf(PolicyMember(me.bytes, Role.ADMIN, 0)), InvitePolicy.entries.first(), emptyList()),
+                    broken = null,
+                    joining = false,
+                ),
+            ),
+        ),
+    )
+    private val serverClock = ServerClock(env.clock)
+
+    val publisher = Publisher(
+        env,
+        content,
+        ContentWriter(env, roomService, session, { crypto }, stores.outbox, echo, Reconnect(), content, { ByteString.of(1) }, { null }, serverClock),
+        echo,
+        identity,
+        rooms,
+        stores,
+        serverClock,
+        PublishSignals(
+            MutableStateFlow(true),
+            MutableStateFlow(true),
+            PrivacyFlow(env, identity),
+            MutableStateFlow(true),
+            MutableStateFlow<Card?>(null),
+            MutableStateFlow(false),
+            Reconnect(),
+            MutableStateFlow(emptySet()),
+        ),
+        collector = null,
+        PushedValues(env, stores.pushed, serverClock) { null },
+        seams = { seam -> if (seam == PublishSeam.Planned) atPlanned() },
+    )
+
+    private var atPlanned: suspend () -> Unit = {}
+
+    private val post = Element(id = "${PHOTO_PREFIX}one", photo = Photo(), observed_at = wireOf(serverClock.now()), valid_for = wireDuration(1.hours))
+
+    suspend fun postPhoto() = publisher.submitMedia(post, setOf(room), null, null)
+
+    fun movePhotoOutOfTheRoomOnceItIsPlanned() {
+        atPlanned = {
+            atPlanned = {}
+            val elsewhere = RoomId(ByteString.of(9))
+            publisher.moveMedia(post, setOf(elsewhere), { it.copy(rooms = listOf(elsewhere.bytes)) }, null, setOf(room), emptySet())
+        }
+    }
+
+    suspend fun start() {
+        crypto.createGroup(groupId)
+        publisher.start()
+        observe()
+    }
+
+    fun observe() {
+        val photo = Element(id = "refreshed:one", photo = Photo(), observed_at = wireOf(serverClock.now()), valid_for = wireDuration(1.hours))
+        publisher.put(photo, setOf(room))
+    }
+
+    fun hideAnApp() {
+        identity.value = IdentityState.Ready(me, device, emptyMap(), withTile.copy(hide = HideSettings(apps = listOf("com.example"))))
+    }
+
+    fun draw() = publisher.submitScenes("gpu", mapOf(TileSize(2, 1) to drawing))
+
+    fun grow() {
+        val huge = Media(title = "x".repeat(64 * 1024))
+        publisher.put(Element(id = "refreshed:huge", media = huge, observed_at = wireOf(serverClock.now()), valid_for = wireDuration(1.hours)), setOf(room))
+    }
+
+    fun shrink() = publisher.retarget(mapOf("refreshed:one" to setOf(room)))
+
+    fun askAgain() {
+        log += "asked"
+        publisher.resend(room)
+    }
+}
+
+@RunWith(SeededRunner::class)
+class PublisherResendTest {
+    @Test
+    fun aFullRoomIsNotWrittenEveryMinuteAndGetsTheSectionOnceFreed() = runTest {
+        val rig = Rig(this)
+        rig.refusal = "room_log_quota"
+        rig.start()
+        advanceTimeBy(30.minutes)
+        assertTrue(rig.log.size in 2..8, "${rig.log.size} writes to a full room in half an hour")
+
+        rig.refusal = null
+        rig.log.clear()
+        advanceTimeBy(1.hours)
+
+        assertEquals(listOf("sent"), rig.log.distinct(), "nothing went out after the room got space")
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aSectionTheServerRefusesForGoodIsNotSentAgain() = runTest {
+        val rig = Rig(this)
+        rig.refusal = "message_too_large"
+        rig.start()
+        advanceTimeBy(1.minutes)
+        rig.observe()
+        advanceTimeBy(30.minutes)
+
+        assertEquals(listOf("sent"), rig.log)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aRefusedSceneDoesNotKeepTheSectionBeingRewritten() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        rig.draw()
+        advanceTimeBy(SETTLE)
+        rig.refusal = "room_log_quota"
+        rig.refusedContent = { it.section == null }
+        rig.log.clear()
+
+        rig.askAgain()
+        advanceTimeBy(25.seconds)
+
+        assertEquals(listOf("asked", "sent", "sent"), rig.log, "the section and the refused scene, once each")
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aSceneTheServerRefusesForGoodIsNotSentAgain() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.refusal = "message_too_large"
+        rig.refusedContent = { it.section == null }
+        rig.log.clear()
+
+        rig.draw()
+        advanceTimeBy(1.minutes)
+
+        assertEquals(listOf("sent"), rig.log)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aNewHideSettingDoesNotWaitOutAFullRoom() = runTest {
+        val rig = Rig(this)
+        rig.refusal = "room_log_quota"
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.refusal = null
+        rig.log.clear()
+
+        rig.hideAnApp()
+        advanceTimeBy(SETTLE)
+
+        assertEquals(listOf("sent"), rig.log)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aCardThatStaysTooLargeDoesNotKeepThePublisherWriting() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        rig.draw()
+        advanceTimeBy(SETTLE)
+        rig.grow()
+        advanceTimeBy(SETTLE)
+        rig.log.clear()
+
+        rig.askAgain()
+        advanceTimeBy(10.minutes)
+
+        assertEquals(listOf("asked", "sent"), rig.log, "one write of the scene for the new device, then quiet")
+        assertEquals(setOf(room), rig.publisher.unpublished.value)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aDeviceThatJoinedWhileTheCardWasTooLargeGetsTheSectionOnceItFits() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.grow()
+        advanceTimeBy(SETTLE)
+        rig.askAgain()
+        advanceTimeBy(SETTLE)
+        assertEquals(listOf("sent", "asked"), rig.log)
+        assertEquals(setOf(room), rig.publisher.unpublished.value)
+        rig.log.clear()
+
+        rig.shrink()
+        advanceTimeBy(SETTLE)
+
+        assertEquals(listOf("sent"), rig.log, "the section the new device is owed")
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aSectionDroppedForAPostNobodyWantsStaysOwedToTheRoom() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.log.clear()
+
+        rig.movePhotoOutOfTheRoomOnceItIsPlanned()
+        rig.postPhoto()
+        rig.askAgain()
+        advanceTimeBy(SETTLE)
+
+        assertEquals(listOf("asked", "sent"), rig.log)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aSectionAskedForFromTwoPlacesAtOnceIsSentAfterTheLastAsk() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        advanceTimeBy(SETTLE)
+        assertEquals(listOf("sent"), rig.log)
+        rig.log.clear()
+
+        repeat(2) { rig.env.scope.launch { rig.askAgain() } }
+        advanceTimeBy(SETTLE)
+
+        assertEquals("sent", rig.log.lastOrNull(), "order: ${rig.log}")
+        rig.publisher.close()
+    }
+}

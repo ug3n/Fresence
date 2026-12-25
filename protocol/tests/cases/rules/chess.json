@@ -1,0 +1,36 @@
+{
+  "type": "chess",
+  "layouts": [
+    {"form": "rating", "sizes": ["1x1"], "if": "reading", "slots": [
+      {"id": "piece", "role": "icon"},
+      {"id": "rating", "role": "value", "style": "value", "fit": [11, 26]}
+    ]},
+    {"form": "rating", "sizes": ["2x1"], "if": "reading", "slots": [
+      {"id": "rating", "role": "value", "style": "value", "fit": [11, 28]},
+      {"id": "piece", "role": "icon"}
+    ]},
+    {"form": "rating", "sizes": ["2x2"], "if": "reading", "slots": [
+      {"id": "rating", "role": "value", "style": "value", "fit": [11, 48]},
+      {"id": "pawns", "role": "icon", "drop": 1},
+      {"id": "piece", "role": "icon", "drop": 1}
+    ]},
+    {"form": "rating", "sizes": ["4x2"], "if": "reading", "slots": [
+      {"id": "rating", "role": "value", "style": "value", "fit": [11, 48]},
+      {"id": "pawns", "role": "icon", "drop": 1},
+      {"id": "piece", "role": "icon", "drop": 1}
+    ]},
+    {"form": "rating", "slots": [
+      {"id": "piece", "role": "icon", "drop": 1},
+      {"id": "missing", "role": "label", "style": "label", "maxLines": 2, "drop": 1}
+    ]}
+  ],
+  "edges": [
+    {"name": "no data", "now": "2026-09-30T09:00:00Z", "state": {"elements": []}},
+    {"name": "no rating", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "chess", "chess": {"mode": "CHESS_MODE_RAPID", "rating": 0, "user": "pawnstorm"}}]}},
+    {"name": "no history", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "chess", "chess": {"mode": "CHESS_MODE_BLITZ", "rating": 1544, "user": "pawnstorm", "last": {"color": "CHESS_COLOR_BLACK", "delta": 12, "endedAt": "2026-09-30T08:35:00Z", "fen": "8/8/8/8/8/8/8/K6k w - - 0 1", "result": "CHESS_RESULT_WIN"}}}]}},
+    {"name": "no delta", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "chess", "chess": {"history": [1190, 1204, 1196, 1210, 1210], "mode": "CHESS_MODE_RAPID", "rating": 1210, "user": "pawnstorm", "last": {"color": "CHESS_COLOR_WHITE", "endedAt": "2026-09-30T08:35:00Z", "fen": "8/8/8/8/8/8/8/K6k w - - 0 1", "result": "CHESS_RESULT_DRAW"}}}]}},
+    {"name": "four-digit rating", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "chess", "chess": {"best": 2847, "history": [2790, 2803, 2815, 2809, 2831, 2847], "mode": "CHESS_MODE_BULLET", "rating": 2847, "user": "pawnstorm", "last": {"color": "CHESS_COLOR_WHITE", "delta": 16, "endedAt": "2026-09-30T08:35:00Z", "fen": "8/8/8/8/8/8/8/K6k w - - 0 1", "result": "CHESS_RESULT_WIN"}}}]}},
+    {"name": "a loss", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "chess", "chess": {"history": [1250, 1262, 1255, 1271, 1254], "mode": "CHESS_MODE_RAPID", "rating": 1254, "user": "pawnstorm", "last": {"color": "CHESS_COLOR_BLACK", "delta": -17, "endedAt": "2026-09-30T08:35:00Z", "ending": "CHESS_ENDING_RESIGN", "fen": "8/8/8/8/8/8/8/K6k w - - 0 1", "result": "CHESS_RESULT_LOSS"}}}]}},
+    {"name": "a win", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "chess", "chess": {"history": [1250, 1262, 1255, 1271, 1294], "mode": "CHESS_MODE_RAPID", "rating": 1294, "user": "pawnstorm", "last": {"color": "CHESS_COLOR_WHITE", "delta": 23, "endedAt": "2026-09-30T08:35:00Z", "ending": "CHESS_ENDING_CHECKMATE", "fen": "8/8/8/8/8/8/8/K6k w - - 0 1", "result": "CHESS_RESULT_WIN"}}}]}}
+  ]
+}

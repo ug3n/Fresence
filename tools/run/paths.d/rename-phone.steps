@@ -1,0 +1,6 @@
+# From home on the phone: the name is random, so the tap lands on its text, not on the pencil after it.
+tap P 320 273
+sleep 1
+type P {x}
+key P Return
+see P "{x}"

@@ -1,0 +1,45 @@
+{
+  "full": {
+    "tile": "gpu",
+    "cols": 2,
+    "rows": 1,
+    "rev": "7",
+    "scene": {
+      "version": 1,
+      "width": 152,
+      "height": 72,
+      "plate": "surface",
+      "nodes": [
+        {
+          "id": "title"
+        },
+        {
+          "id": "load"
+        },
+        {
+          "id": "note"
+        }
+      ]
+    }
+  },
+  "patch": {
+    "tile": "gpu",
+    "cols": 2,
+    "rows": 1,
+    "rev": "7",
+    "removed": [
+      "load"
+    ]
+  },
+  "wire": {
+    "full": "CgNncHUSLggBFQAAGEMdAACQQiIHc3VyZmFjZSoHCgV0aXRsZSoGCgRsb2FkKgYKBG5vdGUgAigBMQcAAAAAAAAA",
+    "patch": "CgNncHUQAhgBIQcAAAAAAAAAOgRsb2Fk"
+  },
+  "expect": {
+    "nodes": [
+      "title",
+      "note"
+    ],
+    "plate": "surface"
+  }
+}

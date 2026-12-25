@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:libcrux-sha2",
+  "artifactVersion": "0.0.8",
+  "name": "libcrux-sha2",
+  "description": "Formally verified SHA2 hash library.",
+  "website": "https://github.com/cryspen/libcrux",
+  "developers": [
+    {
+      "name": "Cryspen"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ],
+  "scm": {
+    "url": "https://github.com/cryspen/libcrux"
+  }
+}

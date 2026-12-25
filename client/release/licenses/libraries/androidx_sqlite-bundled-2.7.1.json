@@ -1,0 +1,22 @@
+{
+  "uniqueId": "androidx.sqlite:sqlite-bundled",
+  "artifactVersion": "2.7.1",
+  "name": "SQLite Bundled Integration",
+  "description": "The implementation of SQLite library using the bundled SQLite.",
+  "website": "https://developer.android.com/jetpack/androidx/releases/sqlite#2.7.1",
+  "developers": [
+    {
+      "name": "The Android Open Source Project"
+    }
+  ],
+  "organization": {
+    "name": "The Android Open Source Project"
+  },
+  "scm": {
+    "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
+    "url": "https://cs.android.com/androidx/platform/frameworks/support"
+  },
+  "licenses": [
+    "Apache-2.0"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:typenum",
+  "artifactVersion": "1.20.1",
+  "name": "typenum",
+  "description": "Typenum is a Rust library for type-level numbers evaluated at     compile time. It currently supports bits, unsigned integers, and signed     integers. It also provides a type-level array of type-level numbers, but its     implementation is incomplete. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/paholg/typenum",
+  "developers": [
+    {
+      "name": "typenum authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/paholg/typenum"
+  }
+}

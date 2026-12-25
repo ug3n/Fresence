@@ -1,0 +1,38 @@
+{
+  "name": "scene: a second side",
+  "scene": {
+    "version": 1,
+    "width": 152,
+    "height": 72,
+    "plate": "primaryContainer",
+    "nodes": [
+      {
+        "id": "a",
+        "shape": {
+          "shape": "circle"
+        },
+        "tap": {
+          "act": "cup"
+        }
+      }
+    ],
+    "back": {
+      "plate": "surface",
+      "nodes": [
+        {
+          "id": "a",
+          "shape": {
+            "shape": "circle"
+          }
+        }
+      ]
+    }
+  },
+  "wire": "CAEVAAAYQx0AAJBCIhBwcmltYXJ5Q29udGFpbmVyKhUKAWGiAQUKA2N1cGoICgZjaXJjbGU6GAoHc3VyZmFjZRINCgFhaggKBmNpcmNsZQ==",
+  "expect": {
+    "drawn": true,
+    "nodes": [
+      "a"
+    ]
+  }
+}

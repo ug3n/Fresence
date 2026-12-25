@@ -1,0 +1,106 @@
+@file:Suppress("ktlint:compose:compositionlocal-allowlist")
+
+package app.fresence.card.motion
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onVisibilityChanged
+import app.fresence.uikit.rememberFed
+import kotlin.time.Duration
+
+val LocalTileMotion = compositionLocalOf { true }
+
+// A state rather than a value under LocalTileMotion: every grid re-provides LocalTileMotion, so flipping it would rerun the grids, not only the tiles that move.
+val LocalTilesShown = staticCompositionLocalOf<State<Boolean>> { AlwaysShown }
+
+private val AlwaysShown = object : State<Boolean> {
+    override val value = true
+}
+
+@Composable
+fun tileMotion(): Boolean {
+    val allowed = LocalTileMotion.current
+    val shown = LocalTilesShown.current
+    return rememberFed(allowed, shown) { allowed && shown.value }
+}
+
+val LocalLivePaused = compositionLocalOf<() -> Boolean> { { false } }
+
+val LocalTileValue = compositionLocalOf<() -> Float> { { 1f } }
+
+val LocalEntering = staticCompositionLocalOf { false }
+
+@Stable
+class LoopTime {
+    internal val elapsed = mutableLongStateOf(0L)
+    private var countedTo = Long.MIN_VALUE
+
+    internal fun advance(since: Long, now: Long) {
+        val from = maxOf(since, countedTo)
+        if (now <= from) return
+        elapsed.longValue += now - from
+        countedTo = now
+    }
+}
+
+@Stable
+class LoopTimes {
+    internal val sky = LoopTime()
+    internal val scene = LoopTime()
+}
+
+val LocalLoopTimes = compositionLocalOf<LoopTimes?> { null }
+
+internal const val ON_SCREEN_FRACTION = 0.5f
+
+private const val MOTION_VISIBLE_FRACTION = 0.1f
+
+internal class ScreenPresence(
+    fraction: Float,
+    dwell: Duration,
+    private val shown: State<Boolean>,
+    seenAtStart: Boolean = false,
+    clippedBelow: Float = fraction,
+) {
+    private var seen by mutableStateOf(seenAtStart)
+    private var unclipped by mutableStateOf(true)
+
+    private val onScreen by derivedStateOf { seen && unclipped && shown.value }
+
+    val visible: Boolean get() = onScreen
+
+    val tracker: Modifier = Modifier
+        .onVisibilityChanged(minDurationMs = dwell.inWholeMilliseconds, minFractionVisible = fraction) { seen = it }
+        .onGloballyPositioned { unclipped = it.visibleShare() >= clippedBelow }
+}
+
+private fun LayoutCoordinates.visibleShare(): Float {
+    val area = size.width.toFloat() * size.height
+    if (area == 0f) return 1f
+    val bounds = boundsInRoot()
+    return bounds.width * bounds.height / area
+}
+
+@Composable
+internal fun rememberScreenPresence(
+    fraction: Float = MOTION_VISIBLE_FRACTION,
+    dwell: Duration = Duration.ZERO,
+    seenAtStart: Boolean = false,
+    clippedBelow: Float = fraction,
+): ScreenPresence {
+    val shown = LocalTilesShown.current
+    return remember(fraction, dwell, shown, clippedBelow) { ScreenPresence(fraction, dwell, shown, seenAtStart, clippedBelow) }
+}

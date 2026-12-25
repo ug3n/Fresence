@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:openmls_memory_storage",
+  "artifactVersion": "0.6.0",
+  "name": "openmls_memory_storage",
+  "description": "A very basic storage for OpenMLS implementing openmls_traits.",
+  "website": "https://github.com/openmls/openmls/tree/main/memory_storage",
+  "developers": [
+    {
+      "name": "OpenMLS Authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/openmls/openmls/tree/main/memory_storage"
+  }
+}

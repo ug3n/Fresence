@@ -1,0 +1,7 @@
+note: swipe to the neighbour room and back
+demo: Regular
+steps: swipe:50%,22%,50%,85%,300 | wait:1.5 | swipe:25%,85%,25%,22%,300 | wait:1.5
+after-tap: Details
+expect: flicker room_switch 60..420 ms x 0.05..0.97 y 0.90..1.00: on the swipe up the arriving room's cards and sticker piles are at the bottom edge from the first frames and rise past the clip button and the navigation bar at 31 px per 120 Hz frame (job 41 frames 3.88-3.91 s: the Nika card's sticker pile leaves the cells upward, then a card edge, rigidly), the cards and their text moving rigidly (job 39 full-resolution frames: residual under 0.6 grey levels per pixel after the shift), so a cell of the scaled frame takes a text line in and out within three frames
+expect: jump room_switch#2 10..50 ms x 0.0..1.0 y 0.0..1.0: the finger's travel across one skipped vsync in the pull's first frames, not a state step (job 40 video frames shift 22, 27, 54, 27 px, the samples of the pull 23, 29, 58, 29 px, then 29 per frame; the 58 px sample lands within 3 px of the finger's 3.3 px/ms line and the 29 px one before it is about 28 px behind it; the frame at vsync 49.8 ms ran 24 ms with 9 ms between its animation and traversal start and the next frame took its input 9 ms after its vsync)
+budget redmi-note-12: hitches=8 freezes=0

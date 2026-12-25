@@ -1,0 +1,1 @@
+../../tools/test/verify_scope.py

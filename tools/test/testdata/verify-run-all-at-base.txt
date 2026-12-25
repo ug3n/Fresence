@@ -1,0 +1,77 @@
+> Task :core:test
+SourceRulesTest > rule05ClientTestsWaitWithoutSleeping FAILED
+    java.lang.AssertionError: rule 5: delay( only inside runTest of unit tests, scenario tests wait with awaitModel
+      src/test/kotlin/app/fresence/client/PushStandTest.kt:135: delay(if (posts == 0) PUSH_SPACING else spacing)
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.SourceRulesTestKt.assertRules(SourceRulesTest.kt:194)
+        at app.fresence.SourceRulesTestKt.access$assertRules(SourceRulesTest.kt:1)
+        at app.fresence.SourceRulesTest.rule05ClientTestsWaitWithoutSleeping(SourceRulesTest.kt:59)
+> Task :card:jvmTest
+> Task :screens:jvmTest
+> Task :screens:jvmTest
+> Task :screens:jvmTest
+MediaFilesTest[jvm] > aFileLivesWhileItsPostIsLiveAndGoesWhenThePostLeavesTheModel[jvm] FAILED
+    androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 20000 ms
+        at app//androidx.compose.ui.test.SkikoComposeUiTest.waitUntil(ComposeUiTest.skiko.kt:468)
+        at app//androidx.compose.ui.test.ComposeUiTest.waitUntil$default(ComposeUiTest.kt:228)
+        at app//app.fresence.ui.rooms.MediaFilesTest.until(MediaFilesTest.kt:35)
+        at app//app.fresence.ui.rooms.MediaFilesTest.access$until(MediaFilesTest.kt:26)
+> Task :core:test
+SourceRulesTest > rule05ClientTestsWaitWithoutSleeping FAILED
+    java.lang.AssertionError: rule 5: delay( only inside runTest of unit tests, scenario tests wait with awaitModel
+      src/test/kotlin/app/fresence/client/PushStandTest.kt:135: delay(if (posts == 0) PUSH_SPACING else spacing)
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.SourceRulesTestKt.assertRules(SourceRulesTest.kt:194)
+        at app.fresence.SourceRulesTestKt.access$assertRules(SourceRulesTest.kt:1)
+        at app.fresence.SourceRulesTest.rule05ClientTestsWaitWithoutSleeping(SourceRulesTest.kt:59)
+> Task :core:test
+> Task :core:test FAILED
+SourceRulesTest > rule05ClientTestsWaitWithoutSleeping FAILED
+    java.lang.AssertionError: rule 5: delay( only inside runTest of unit tests, scenario tests wait with awaitModel
+      src/test/kotlin/app/fresence/client/PushStandTest.kt:135: delay(if (posts == 0) PUSH_SPACING else spacing)
+        at org.junit.Assert.fail(Assert.java:89)
+        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1545)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.Asserter.assertTrue(Assertions.kt:1555)
+        at kotlin.test.junit.JUnitAsserter.assertTrue(JUnitSupport.kt:30)
+        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
+        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
+        at app.fresence.SourceRulesTestKt.assertRules(SourceRulesTest.kt:194)
+        at app.fresence.SourceRulesTestKt.access$assertRules(SourceRulesTest.kt:1)
+        at app.fresence.SourceRulesTest.rule05ClientTestsWaitWithoutSleeping(SourceRulesTest.kt:59)
+> Task :desktopApp:test
+> Task :desktopApp:test
+> Task :card:ktlintCommonMainSourceSetCheck
+> Task :card:ktlintCheck
+> Task :core:ktlintTestSourceSetCheck
+> Task :core:ktlintCheck
+> Task :desktopApp:ktlintKotlinScriptCheck
+> Task :desktopApp:ktlintSnapshotSourceSetCheck
+> Task :desktopApp:ktlintCheck
+> Task :screens:ktlintJvmTestSourceSetCheck
+> Task :screens:jvmTest
+> Task :screens:jvmTest
+flaky_test MediaFilesTest > aFileLivesWhileItsPostIsLiveAndGoesWhenThePostLeavesTheModel
+* What went wrong:
+Execution failed for task ':core:test'.
+> There were failing tests. See the report at: file:///home/dev/fresence/unsynced/wt/verify-pool-1/unsynced/app/build/core/reports/tests/test/index.html
+
+* Try:
+BUILD FAILED in 12m 23s
+> Task :desktopApp:test
+BUILD SUCCESSFUL in 13m 1s

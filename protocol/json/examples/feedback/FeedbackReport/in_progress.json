@@ -1,0 +1,9 @@
+{
+  "code": "K7QX",
+  "kind": "bug",
+  "title": "Card freezes after unlock",
+  "status": "in_progress",
+  "note": "Reproduced, fixing",
+  "created_at": "2026-10-04T07:29:42Z",
+  "updated_at": "2026-10-05T10:00:00Z"
+}

@@ -1,0 +1,4 @@
+note: media menu opened and closed
+demo: Regular
+steps: Photos and clips | wait:1.2 | key:4 | wait:1.2
+budget redmi-note-12: hitches=9 freezes=0 start=137

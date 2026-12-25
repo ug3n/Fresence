@@ -1,0 +1,506 @@
+package app.fresence.client.tiles
+
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.model.AccountContent
+import app.fresence.model.DeviceId
+import app.fresence.model.RoomId
+import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.CustomTilesView
+import app.fresence.model.scene.FriendTile
+import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.TILE_SIZES
+import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.scene.TileAgentStatus
+import app.fresence.model.scene.TileAgentView
+import app.fresence.model.scene.TileKnob
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TilePasted
+import app.fresence.model.scene.TilePreview
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileTone
+import app.fresence.model.scene.TileTouched
+import app.fresence.model.scene.TileTrouble
+import app.fresence.model.scene.TileUndo
+import app.fresence.model.scene.TileVersion
+import app.fresence.model.scene.TileWishView
+import app.fresence.model.tileVersions
+import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Scene
+import fresence.content.v1.TileProgram
+import fresence.content.v1.TileState
+import fresence.content.v1.TileWish
+import fresence.local.v1.Config
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import okio.ByteString
+import kotlin.time.toKotlinInstant
+
+private const val KEPT_PROGRAMS = 32
+private const val KEPT_LOOKS = 32
+private val KEPT_PREVIEWS = KEPT_LOOKS * TILE_SIZES.size
+private const val ANSWER_FORM = "Answer with one sentence about the idea, in the language of the task, and then one code block with the whole program: " +
+    "tile({ ... }); first and, when the tile has a source, source({ ... }); below it in the same block. " +
+    "No other code, no HTML, no preview, no part of the program. When asked for a change, answer with the whole program again."
+private val EXAMPLES = listOf("coffee", "water", "review")
+
+private fun String.anyhowSpaced() = trim().split(Regex("\\s+")).joinToString("\\s+") { Regex.escape(it) }
+
+/** The task as `tileTask` words it, wherever a paste carries it: the programs in it are not an answer. */
+private val quotedTask by lazy {
+    Regex("${TileGuide.chatText().anyhowSpaced()}.*?${ANSWER_FORM.anyhowSpaced()}", RegexOption.DOT_MATCHES_ALL)
+}
+
+/** The readings each device has of its own; a tile that shows one is drawn by the device it was placed on. */
+private val PER_DEVICE = setOf("battery", "cpu", "memory", "disk", "uptime", "app", "media", "game", "dnd", "time_zone")
+
+private class Turn(override val tile: String, val turn: TileTurn) : TileUndo
+
+private class FriendTurn(val of: FriendTile, val n: Long) : TileUndo {
+    override val tile = of.tile
+}
+
+/** What the placed tiles draw from on this device now. */
+internal class LiveTiles(val data: Map<String, JsonObject> = emptyMap(), val states: Map<String, TileState> = emptyMap())
+
+private data class Live(val data: JsonObject?, val state: TileState?, val placed: TileProgram)
+
+private data class Asked(val look: TileLook, val program: TileProgram?, val approved: String?) {
+    fun at(size: TileSize) = copy(look = look.copy(size = size))
+
+    fun drawsAs(other: Asked?) = other != null && other.at(look.size) == this
+}
+
+private class Loaded(val runner: TileRunner, val program: TileResult<Program>, val shared: Live?)
+
+private class Sketches(val tile: String?, val sizes: Set<TileSize>) {
+    private val latest = mutableMapOf<TileSize, TilePreview>()
+    private val current = mutableMapOf<TileSize, TilePreview>()
+    private var of: Asked? = null
+    var whole = false
+
+    fun turnTo(asked: Asked) {
+        if (!asked.drawsAs(of)) current.clear()
+        of = asked
+    }
+
+    fun put(size: TileSize, preview: TilePreview) {
+        latest[size] = preview
+        current[size] = preview
+    }
+
+    fun lastAt(size: TileSize) = latest[size] ?: TilePreview()
+
+    fun shown(): Map<TileSize, TilePreview> = current.toMap()
+}
+
+private class Program(val declared: TileDeclaration, val states: Map<String, JsonObject>, val toned: Boolean)
+
+private class Placement(val program: TileProgram, val line: String?, val ref: ElementRef)
+
+/** The custom tiles as the screens see them, over the bench, the programs this device draws and the account. */
+internal class CustomTileFacade(
+    private val env: CoreEnv,
+    private val content: StateFlow<AccountContent?>,
+    private val config: StateFlow<Config>,
+    private val device: () -> ByteString?,
+    private val hasShell: Boolean,
+    private val bench: TileBench,
+    private val statuses: StateFlow<Map<String, TileStatus>>,
+    private val live: Flow<LiveTiles>,
+    private val readings: (Set<String>) -> Flow<Map<String, Element>>,
+    private val act: suspend (String, String, JsonPrimitive?, RoomId?) -> TileResult<TileTurn>?,
+    private val undo: (String, TileTurn) -> Unit,
+    private val friends: FriendTiles?,
+    private val editAccount: suspend ((AccountContent) -> AccountContent) -> Unit,
+    private val editConfig: suspend ((Config) -> Config) -> Unit,
+    private val engine: kotlinx.coroutines.CoroutineDispatcher = TileRunner.engineThread,
+) : CustomTiles {
+    private val programs = MutableStateFlow<Map<Pair<String, String>, Program>>(emptyMap())
+    private val drawn = MutableStateFlow<Map<Asked, TilePreview>>(emptyMap())
+    private val asked = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val view: StateFlow<CustomTilesView> =
+        combine(content, bench.status, statuses, ::Triple)
+            .transformLatest { (content, status, statuses) ->
+                while (true) {
+                    emit(view(content, status, statuses))
+                    val now = env.clock.now()
+                    val next = content?.tile_wishes?.values.orEmpty().mapNotNull { it.heldUntil() }.filter { it > now }.minOrNull() ?: break
+                    delay(next - now)
+                }
+            }
+            .stateIn(env.scope, SharingStarted.Eagerly, CustomTilesView())
+
+    override var tileAgentHost: TileAgentHost? = null
+
+    private var examples: List<Scene>? = null
+
+    private fun view(content: AccountContent?, status: TileAgentStatus, statuses: Map<String, TileStatus>): CustomTilesView {
+        if (content == null) return CustomTilesView()
+        val drafted = content.tile_drafts.keys.map { it.substringBeforeLast('/') }
+        val tiles = (content.tiles.keys + drafted + content.tile_wishes.keys).distinct().sorted().map { id ->
+            val versions = content.tileVersions(id)
+            val placed = content.tiles[id]
+            CustomTile(
+                id = id,
+                name = placed?.name ?: versions.lastOrNull()?.second?.program?.name.orEmpty(),
+                setup = placed?.setup(),
+                versions = versions.map { (number, draft) ->
+                    TileVersion(number, draft.note, checkNotNull(draft.put_at).toKotlinInstant())
+                },
+                wish = content.tile_wishes[id]?.view(),
+                trouble = statuses[id]?.takeIf { placed != null }?.trouble(),
+            )
+        }
+        val agent = content.tile_agent?.let {
+            TileAgentView(it.client, DeviceId(it.device), status.takeIf { _ -> it.device == device() })
+        }
+        return CustomTilesView(tiles, agent)
+    }
+
+    private fun TileWish.view(): TileWishView? = when (stage(env.clock.now())) {
+        WishStage.WAITING -> TileWishView.Waiting(text, checkNotNull(made_at).toKotlinInstant())
+        WishStage.MAKING -> TileWishView.Working(text)
+        WishStage.IMPROVING -> TileWishView.Improving(text)
+        WishStage.FAILED -> TileWishView.Failed(text)
+        WishStage.MADE -> null
+    }
+
+    private fun TileStatus.trouble(): TileTrouble? = when (this) {
+        TileStatus.Drawn, TileStatus.Elsewhere -> null
+        is TileStatus.AwaitsApproval -> TileTrouble.AwaitsApproval(line)
+        is TileStatus.NoData -> TileTrouble.NoData(message)
+        is TileStatus.Failed -> TileTrouble.Failed(problem.describe())
+    }
+
+    override suspend fun exampleTiles(): List<Scene> = examples ?: drawExamples().also { examples = it }
+
+    private suspend fun drawExamples(): List<Scene> = EXAMPLES.mapNotNull { name ->
+        val code = checkNotNull(TileGuide.example(name))
+        val input = TileInput(cols = 2, rows = 2, now = env.clock.now().toEpochMilliseconds())
+        (TileRunner(name, code, thread = engine).render(input) as? TileResult.Ok)?.value
+    }
+
+    override fun newCustomTile(): String = bench.newTileId()
+
+    override suspend fun askForTile(tile: String, text: String) = bench.wish(tile, text)
+
+    override suspend fun stopAsking(tile: String) = bench.stop(tile)
+
+    override fun tilePreview(looks: Flow<TileLook>): Flow<TilePreview> = sketches(looks, ::listOf).map { it.values.single() }
+
+    override fun tilePreviews(looks: Flow<TileLook>): Flow<Map<TileSize, TilePreview>> = sketches(looks) { (listOf(it) + TILE_SIZES).distinct() }
+
+    /** Draws the newest look at `sizes` of its size, the first of them ahead of the rest. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun sketches(looks: Flow<TileLook>, sizes: (TileSize) -> List<TileSize>): Flow<Map<TileSize, TilePreview>> = flow {
+        var held = Sketches(null, emptySet())
+        val newest = MutableStateFlow<Asked?>(null)
+        val drawing = MutableStateFlow<TileDeclaration?>(null)
+        combine(looks, content, config, live, drawing.flatMapLatest(::readNow)) { look, content, config, live, read ->
+            val asked = Asked(look, content.program(look.tile, look.version), config.tile_shells[look.tile])
+            Triple(asked, live.of(look, content.program(look.tile, null)), read)
+        }
+            .distinctUntilChanged()
+            .onEach { (asked) -> newest.value = asked }
+            .conflate()
+            .collect { (asked, live, read) ->
+                val wanted = sizes(asked.look.size)
+                if (held.tile != asked.look.tile || held.sizes != wanted.toSet()) {
+                    held = Sketches(asked.look.tile, wanted.toSet())
+                    val kept = wanted.mapNotNull { size -> drawn.value[asked.at(size)]?.let { size to it } }
+                    if (kept.size == wanted.size) {
+                        held.turnTo(asked)
+                        kept.forEach { (size, preview) -> held.put(size, preview) }
+                        held.whole = true
+                        emit(held.shown())
+                    }
+                }
+                held.turnTo(asked)
+                val loaded = loaded(asked, live)
+                drawing.value = (loaded?.program as? TileResult.Ok)?.value?.declared
+                for ((index, size) in wanted.withIndex()) {
+                    // A first map is finished even when stale, or a dragged knob would never let one out.
+                    if (index > 0 && held.whole && !asked.drawsAs(newest.value)) return@collect
+                    val one = asked.at(size)
+                    val preview = preview(one, loaded, live, read, held.lastAt(size))
+                    if (preview.problem == null) keep(one, preview)
+                    held.put(size, preview)
+                    if (held.whole && (index == 0 || index == wanted.lastIndex)) emit(held.shown())
+                }
+                if (!held.whole) {
+                    held.whole = true
+                    emit(held.shown())
+                }
+            }
+    }.conflate()
+
+    private fun LiveTiles.of(look: TileLook, placed: TileProgram?): Live? =
+        if (placed == null || look.state != null) null else Live(data[look.tile], states[look.tile], placed)
+
+    private suspend fun declared(tile: String, program: TileProgram): TileDeclaration? =
+        (load(runner(tile, program), program) as? TileResult.Ok)?.value?.declared
+
+    private fun runner(tile: String, program: TileProgram) = TileRunner(tile, program.code, program.source, engine)
+
+    private fun TileDeclaration.readsLike(other: TileDeclaration) = shell == other.shell && app == other.app
+
+    private fun readNow(declared: TileDeclaration?): Flow<JsonObject?> {
+        if (declared == null || declared.app.isEmpty()) return flowOf(null)
+        return readings(declared.app.toSet()).map { tileData(declared, it, env.clock.now().toEpochMilliseconds()) }.distinctUntilChanged()
+    }
+
+    private fun keep(asked: Asked, preview: TilePreview) = drawn.update { held ->
+        val next = held - asked + (asked to preview)
+        if (next.size > KEPT_PREVIEWS) next - next.keys.first() else next
+    }
+
+    /** What every size of `asked` shares; null when there is no such program. */
+    private suspend fun loaded(asked: Asked, live: Live?): Loaded? {
+        val program = asked.program ?: return null
+        val runner = runner(asked.look.tile, program)
+        val result = load(runner, program)
+        val declared = (result as? TileResult.Ok)?.value?.declared
+        val shared = live?.takeIf { declared != null && declared(asked.look.tile, it.placed)?.readsLike(declared) == true }
+        return Loaded(runner, result, shared)
+    }
+
+    private suspend fun preview(asked: Asked, loaded: Loaded?, live: Live?, read: JsonObject?, last: TilePreview): TilePreview {
+        val (look, _, approved) = asked
+        if (loaded == null) return last.copy(problem = "there is no such version")
+        val now = env.clock.now()
+        val known = when (val result = loaded.program) {
+            is TileResult.Failed -> return last.copy(problem = result.problem.describe())
+            is TileResult.Ok -> result.value
+        }
+        val data = look.state?.let(known.states::get) ?: loaded.shared?.data ?: read
+        val remembered = live?.takeIf { known.declared.stateful }?.let { it.state ?: TileState() }
+        val rendered = loaded.runner.render(
+            TileInput(
+                cols = look.size.cols,
+                rows = look.size.rows,
+                now = now.toEpochMilliseconds(),
+                data = data,
+                knobs = look.setup.knobs.toJson(),
+                zoneMinutes = zoneMinutes(now),
+                living = look.setup.living,
+                remembered = remembered,
+                tone = look.setup.tone.wire(),
+            ),
+        )
+        return TilePreview(
+            scene = (rendered as? TileResult.Ok)?.value ?: last.scene,
+            knobs = knobs(known.declared.knobs, look.setup.knobs),
+            states = known.states.keys.toList(),
+            toned = known.toned,
+            moves = known.declared.moves,
+            approval = known.declared.shell?.takeIf { it != approved },
+            problem = (rendered as? TileResult.Failed)?.problem?.describe(),
+        )
+    }
+
+    private suspend fun load(runner: TileRunner, of: TileProgram): TileResult<Program> {
+        val key = of.code to of.source
+        programs.value[key]?.let { return TileResult.Ok(it) }
+        val now = env.clock.now().toEpochMilliseconds()
+        val declared = when (val result = runner.describe(now)) {
+            is TileResult.Failed -> return result
+            is TileResult.Ok -> result.value
+        }
+        val states = (runner.states(now) as? TileResult.Ok)?.value.orEmpty()
+        val toned = (runner.toned(now) as? TileResult.Ok)?.value == true
+        val program = Program(declared, states, toned)
+        programs.update { if (it.size < KEPT_PROGRAMS) it + (key to program) else mapOf(key to program) }
+        return TileResult.Ok(program)
+    }
+
+    override suspend fun tileRef(look: TileLook): ElementRef = placement(look).ref
+
+    override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
+        val placement = placement(look)
+        editAccount { it.copy(tiles = it.tiles + (look.tile to placement.program)) }
+        val line = placement.line
+        if (line != null && line == approvedLine && hasShell) approveTileLine(look.tile, line)
+        return placement.ref
+    }
+
+    private suspend fun placement(look: TileLook): Placement {
+        val stored = checkNotNull(content.value.program(look.tile, look.version)) { "no version ${look.version} of ${look.tile}" }
+        val program = stored.with(look.setup)
+        val declared = declared(look.tile, program)
+        val here = checkNotNull(device()) { "no account" }
+        val bound = when {
+            declared == null -> null
+            declared.shell != null -> if (hasShell) here else content.value?.tile_agent?.device
+            declared.app.any { it in PER_DEVICE } -> here
+            else -> null
+        }
+        return Placement(program, declared?.shell, ElementRef(element = TILE_PREFIX + look.tile, device = bound ?: ByteString.EMPTY))
+    }
+
+    override suspend fun tuneTile(look: TileLook) = editAccount { held ->
+        val placed = held.tiles[look.tile] ?: return@editAccount held
+        held.copy(tiles = held.tiles + (look.tile to placed.with(look.setup)))
+    }
+
+    override suspend fun approveTileLine(tile: String, line: String) = editConfig { it.copy(tile_shells = it.tile_shells + (tile to line)) }
+
+    override suspend fun removeCustomTile(tile: String) {
+        editAccount { held ->
+            held.copy(
+                tiles = held.tiles - tile,
+                tile_states = held.tile_states - tile,
+                tile_drafts = held.tile_drafts.filterKeys { it.substringBeforeLast('/') != tile },
+                tile_wishes = held.tile_wishes - tile,
+            )
+        }
+        editConfig { it.copy(tile_shells = it.tile_shells - tile) }
+    }
+
+    override suspend fun tileTask(tile: String, text: String): String {
+        asked.update { it + (tile to text) }
+        val program = bench.program(tile)
+        return buildString {
+            appendLine(TileGuide.chatText())
+            appendLine()
+            appendLine("## The task")
+            appendLine()
+            appendLine(text)
+            if (program != null) {
+                appendLine()
+                appendLine("The tile's program now:")
+                for ((file, text) in listOf("tile.js" to program.code, "source.js" to program.source)) {
+                    if (text.isEmpty()) continue
+                    appendLine()
+                    appendLine("$file:")
+                    appendLine("```js")
+                    appendLine(text.trimEnd())
+                    appendLine("```")
+                }
+            }
+            appendLine()
+            append(ANSWER_FORM)
+        }
+    }
+
+    override suspend fun pasteTile(tile: String, answer: String): TilePasted {
+        val reply = answer.replace(quotedTask, "")
+        val quotes = reply != answer
+        val program = TileAnswer.of(reply)
+            ?: return TilePasted.Problem("There is no tile({ ... }) program in the answer. Send the whole program in one code block.", quotes)
+        return when (val put = bench.paste(tile, program.code, request = asked.value[tile], source = program.source)) {
+            is TilePut.Added -> TilePasted.Added(put.version)
+
+            is TilePut.Refused -> TilePasted.Problem(
+                (listOf(put.reason) + put.findings.map { it.problem.describe() }).distinct().joinToString("\n"),
+                quotes,
+            )
+        }
+    }
+
+    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileUndo? =
+        (act(tile, act, value?.json(), room) as? TileResult.Ok)?.let { Turn(tile, it.value) }
+
+    override suspend fun touchTile(of: FriendTile, act: String, value: KnobValue?): TileTouched? = when (val touched = friends?.touch(of, act, value?.json())) {
+        is FriendTouch.Taken -> TileTouched.Taken(FriendTurn(of, touched.n))
+        FriendTouch.NotForFriends -> TileTouched.NotForFriends
+        FriendTouch.WaitsForOwner -> TileTouched.WaitsForOwner
+        null -> null
+    }
+
+    override suspend fun keepTileOpen(of: FriendTile): Nothing = friends?.keepOpen(of) ?: awaitCancellation()
+
+    override fun undoTile(undo: TileUndo) {
+        when (undo) {
+            is Turn -> undo(undo.tile, undo.turn)
+            is FriendTurn -> friends?.undo(undo.of, undo.n) ?: Unit
+        }
+    }
+}
+
+private fun AccountContent?.program(tile: String, version: Int?): TileProgram? {
+    if (this == null) return null
+    if (version == null) return tiles[tile]
+    return tileVersions(tile).firstOrNull { it.first == version }?.second?.program
+}
+
+private fun TileProgram.with(setup: TileSetup) = copy(knobs = setup.knobs.toJson().toStruct(), living = setup.living, tone = setup.tone.wire())
+
+private const val HUE = "hue"
+
+private fun TileTone?.wire() = when (this) {
+    null -> ""
+    is TileTone.Named -> name.lowercase()
+    is TileTone.Hue -> "$HUE$degrees"
+}
+
+private fun toneOf(wire: String): TileTone? = TileTone.Named.entries.firstOrNull { it.wire() == wire }
+    ?: wire.takeIf { it.startsWith(HUE) }?.drop(HUE.length)?.toIntOrNull()?.takeIf { it in 0..359 }?.let(TileTone::Hue)
+
+private fun TileProgram.setup() = TileSetup(
+    knobs = knobs.toJson().mapNotNull { (id, value) -> (value as? JsonPrimitive)?.knobValue()?.let { id to it } }.toMap(),
+    tone = toneOf(tone),
+    living = living,
+)
+
+private fun JsonPrimitive.knobValue(): KnobValue? = when {
+    isString -> KnobValue.Word(content)
+    booleanOrNull != null -> KnobValue.Flag(booleanOrNull == true)
+    else -> doubleOrNull?.let(KnobValue::Amount)
+}
+
+private fun KnobValue.json(): JsonPrimitive = when (this) {
+    is KnobValue.Amount -> JsonPrimitive(value)
+    is KnobValue.Flag -> JsonPrimitive(value)
+    is KnobValue.Word -> JsonPrimitive(value)
+}
+
+private fun Map<String, KnobValue>.toJson() = JsonObject(mapValues { (_, value) -> value.json() })
+
+private fun knobs(declared: JsonObject, set: Map<String, KnobValue>): List<TileKnob> = declared.mapNotNull { (id, spec) ->
+    val fields = spec as? JsonObject ?: return@mapNotNull null
+    fun primitive(name: String) = fields[name] as? JsonPrimitive
+    val label = primitive("label")?.contentOrNull ?: id
+    val value = set[id] ?: primitive("value")?.knobValue() ?: return@mapNotNull null
+    val options = (fields["choice"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    when {
+        options != null -> TileKnob.Choice(id, label, (value as? KnobValue.Word)?.value.orEmpty(), options)
+        value is KnobValue.Flag -> TileKnob.Switch(id, label, value.value)
+        value is KnobValue.Amount -> TileKnob.Slider(
+            id = id,
+            label = label,
+            value = value.value,
+            min = primitive("min")?.doubleOrNull ?: 0.0,
+            max = primitive("max")?.doubleOrNull ?: value.value,
+            step = primitive("step")?.doubleOrNull ?: 1.0,
+            unit = primitive("unit")?.contentOrNull.orEmpty(),
+        )
+        else -> null
+    }
+}

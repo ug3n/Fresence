@@ -1,0 +1,6 @@
+note: the Report a problem form with a typed message sent: the form leaves, the thanks screen rises (feedback_send); steps from the prover's Pixel run (job 5), dev builds do not send to Sentry
+demo: Regular
+grant: android.permission.CAMERA
+setup: Settings | wait:1.2 | swipe:50%,80%,50%,25%,300 | wait:0.8 | About Fresence | wait:1.2 | Report a problem | wait:1.2 | What happened? What were you doing? | wait:0.8 | key:29 | key:30 | key:111 | wait:0.8
+steps: Send | wait:2.5
+budget pixel-6-pro: hitches=1 freezes=0

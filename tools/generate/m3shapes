@@ -1,0 +1,26 @@
+#!/bin/sh
+# Usage: tools/generate/m3shapes [--list] [--steps=N] Shape|From:To ...: MaterialShapes and their Morph frames as SVG paths in the unit square
+set -eu
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+CACHE="$HOME/.gradle/caches/modules-2/files-2.1"
+[ $# -gt 0 ] || { sed -n 2p "$0"; exit 1; }
+
+version() { sed -n "s/^$1 = \"\(.*\)\"/\1/p" "$ROOT/client/gradle/libs.versions.toml"; }
+latest() { find "$CACHE/$1" -name "$2-[0-9]*.jar" ! -name '*-sources.jar' 2>/dev/null | sort -V | tail -1; }
+jar() {
+  found="$(find "$CACHE/$1" -name "$2-$3.jar" 2>/dev/null | head -1)"
+  [ -n "$found" ] || { echo "m3shapes: $2-$3.jar is not in the gradle cache, build the app once" >&2; exit 1; }
+  echo "$found"
+}
+
+COMPOSE="$(version compose-multiplatform)"
+CP="$(jar org.jetbrains.compose.material3 material3-desktop "$(version compose-multiplatform-material3)")"
+for artifact in ui-graphics ui-geometry ui-unit ui-util; do
+  CP="$CP:$(jar org.jetbrains.compose.ui "$artifact-desktop" "$COMPOSE")"
+done
+CP="$CP:$(jar org.jetbrains.compose.runtime runtime-desktop "$COMPOSE")"
+CP="$CP:$(latest androidx.graphics graphics-shapes-desktop):$(latest androidx.collection collection-jvm):$(latest org.jetbrains.kotlin kotlin-stdlib)"
+
+JAVA="$(ls "$HOME"/.gradle/jdks/*-25-*/bin/java 2>/dev/null | head -1)"
+[ -x "$JAVA" ] || { echo "m3shapes: no JDK 25 under ~/.gradle/jdks" >&2; exit 1; }
+exec "$JAVA" -cp "$CP" "$ROOT/tools/generate/M3Shapes.java" "$@"

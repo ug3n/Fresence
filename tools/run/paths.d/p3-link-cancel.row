@@ -1,0 +1,27 @@
+# The second computer C shows its link code and backs out. A then enters that code: C must stay on its own account.
+include p3-pair
+fresh C
+see C "Invite a friend" 90
+sleep 6
+click C "Link to phone"
+see C "Link this computer" 60
+sleep 3
+tap C 790 713
+sleep 3
+clip C code
+key C Escape
+see C "Invite a friend" 60
+shot C backed-out
+tap A 1251 23
+click A "Devices"
+click A "Link a device"
+see A "Code from the new device" 60
+sleep 3
+type A $code
+sleep 10
+# OCR misses the white label; the field of a whole code puts the button here.
+tap A 791 408
+sleep 60
+shot A after-add
+shot C after-add
+see C "Invite a friend" 10

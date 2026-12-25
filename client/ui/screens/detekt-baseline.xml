@@ -1,0 +1,100 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:About.kt:@Composable fun AboutHeader</ID>
+    <ID>CyclomaticComplexMethod:About.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun AboutContent</ID>
+    <ID>CyclomaticComplexMethod:Avatar.kt:@Composable @Suppress("ktlint:compose:modifier-missing-check") fun Avatar</ID>
+    <ID>CyclomaticComplexMethod:AvatarCropScreen.kt:@Composable fun AvatarCropScreen</ID>
+    <ID>CyclomaticComplexMethod:AvatarEdit.kt:@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable private fun ColumnScope.AvatarActions</ID>
+    <ID>CyclomaticComplexMethod:CardEditor.kt:@Composable private fun EditorPage</ID>
+    <ID>CyclomaticComplexMethod:ClipEditor.kt:private suspend fun PointerInputScope.trimGestures</ID>
+    <ID>CyclomaticComplexMethod:ClipFab.kt:@Composable @Suppress("ktlint:compose:modifier-missing-check") fun ClipFab</ID>
+    <ID>CyclomaticComplexMethod:EditableTile.kt:@Composable @Suppress("ktlint:standard:max-line-length") internal fun EditableTile</ID>
+    <ID>CyclomaticComplexMethod:EditorDrag.kt:EditorDrag$fun land</ID>
+    <ID>CyclomaticComplexMethod:EditorSaves.kt:EditorSaves$fun leave</ID>
+    <ID>CyclomaticComplexMethod:EditorSaves.kt:EditorSaves$private fun flush</ID>
+    <ID>CyclomaticComplexMethod:EditorScreen.kt:@Composable @Suppress("ktlint:compose:parameter-naming") internal fun Editor</ID>
+    <ID>CyclomaticComplexMethod:EditorSheetContent.kt:internal fun LazyListScope.editorSheetContent</ID>
+    <ID>CyclomaticComplexMethod:Feedback.kt:@Composable @Suppress("ktlint:compose:modifier-missing-check") fun ColumnScope.FeedbackForm</ID>
+    <ID>CyclomaticComplexMethod:FirstAccount.kt:FirstAccount$private suspend fun make</ID>
+    <ID>CyclomaticComplexMethod:FreshPill.kt:@Composable internal fun FreshPill</ID>
+    <ID>CyclomaticComplexMethod:GridEditor.kt:@Composable @Suppress("ktlint:standard:max-line-length") internal fun GridEditor</ID>
+    <ID>CyclomaticComplexMethod:GridEdits.kt:private fun List&lt;Widget&gt;.pushedAside: List&lt;Widget&gt;?</ID>
+    <ID>CyclomaticComplexMethod:HoldGesture.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun Modifier.holdMenu: Modifier</ID>
+    <ID>CyclomaticComplexMethod:HoldMenuFrame.kt:@Composable internal fun BoxScope.HoldMenuFrame</ID>
+    <ID>CyclomaticComplexMethod:JoinSheet.kt:@Suppress("ktlint:compose:modifier-missing-check") @Composable fun ColumnScope.JoinSheetContent</ID>
+    <ID>CyclomaticComplexMethod:OfferTicket.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun OfferTicket</ID>
+    <ID>CyclomaticComplexMethod:PageStack.kt:PageStack$internal fun tick</ID>
+    <ID>CyclomaticComplexMethod:PageStack.kt:PageStack$private fun go</ID>
+    <ID>CyclomaticComplexMethod:PersonCard.kt:@Composable fun PersonCard</ID>
+    <ID>CyclomaticComplexMethod:PostLayer.kt:@Composable fun BoxScope.PostLayer</ID>
+    <ID>CyclomaticComplexMethod:PostMenu.kt:@Composable @Suppress("ktlint:compose:modifier-naming", "ktlint:compose:modifier-without-default-check") private fun PostedBody</ID>
+    <ID>CyclomaticComplexMethod:PostMenu.kt:@OptIn(ExperimentalSharedTransitionApi::class) @Composable private fun PostsFlow</ID>
+    <ID>CyclomaticComplexMethod:PullHint.kt:@Composable internal fun PullHint</ID>
+    <ID>CyclomaticComplexMethod:RoomHeader.kt:@Composable internal fun RoomPanelLayer</ID>
+    <ID>CyclomaticComplexMethod:RoomPage.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable @Suppress("ktlint:standard:max-line-length") fun RoomPageContent</ID>
+    <ID>CyclomaticComplexMethod:RoomsHome.kt:@Composable fun RoomsContent</ID>
+    <ID>CyclomaticComplexMethod:ScreenshotMarkup.kt:@Composable @Suppress("ktlint:compose:modifier-missing-check", "ktlint:standard:max-line-length") fun ScreenshotMarkup</ID>
+    <ID>CyclomaticComplexMethod:SendSheet.kt:@Composable fun BoxScope.SendStep</ID>
+    <ID>CyclomaticComplexMethod:SettingsRows.kt:@Composable @Suppress("ktlint:compose:content-slot-reused") private fun SettingsRow</ID>
+    <ID>CyclomaticComplexMethod:Shell.kt:@Composable private fun HomeScreen</ID>
+    <ID>CyclomaticComplexMethod:StickerEditor.kt:@Composable fun BoxScope.StickerEditorOverlay</ID>
+    <ID>CyclomaticComplexMethod:StickerEditor.kt:internal suspend fun AwaitPointerEventScope.draw</ID>
+    <ID>CyclomaticComplexMethod:StickerPad.kt:@Composable private fun PadSheet</ID>
+    <ID>CyclomaticComplexMethod:StickerPile.kt:StickerPile$fun drag</ID>
+    <ID>CyclomaticComplexMethod:StickerPlace.kt:@Composable internal fun BoxScope.StickerPlaceEditor</ID>
+    <ID>CyclomaticComplexMethod:StickerViewer.kt:@Composable fun BoxScope.StickerViewer</ID>
+    <ID>CyclomaticComplexMethod:TileDragState.kt:TileDragState$private fun pressedOut: List&lt;Widget&gt;?</ID>
+    <ID>CyclomaticComplexMethod:Variants.kt:private fun formSizes: List&lt;GridSize&gt;</ID>
+    <ID>CyclomaticComplexMethod:WidgetFactory.kt:fun WireWidget.withKind: WireWidget?</ID>
+    <ID>CyclomaticComplexMethod:WidgetGallery.kt:@Suppress("ktlint:standard:max-line-length") fun LazyListScope.widgetGallery</ID>
+    <ID>CyclomaticComplexMethod:WidgetPanel.kt:@Composable private fun BackgroundField</ID>
+    <ID>CyclomaticComplexMethod:WidgetPanel.kt:@Composable private fun PanelFields</ID>
+    <ID>LongMethod:About.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun AboutContent</ID>
+    <ID>LongMethod:Avatar.kt:@Composable @Suppress("ktlint:compose:modifier-missing-check") fun Avatar</ID>
+    <ID>LongMethod:AvatarCropScreen.kt:@Composable fun AvatarCropScreen</ID>
+    <ID>LongMethod:CardEditor.kt:@Composable private fun EditorPage</ID>
+    <ID>LongMethod:ClipEditor.kt:@Composable @Suppress("ktlint:standard:max-line-length") private fun TrimStrip</ID>
+    <ID>LongMethod:ClipFab.kt:@Composable @Suppress("ktlint:compose:modifier-missing-check") fun ClipFab</ID>
+    <ID>LongMethod:EditableTile.kt:@Composable @Suppress("ktlint:standard:max-line-length") internal fun EditableTile</ID>
+    <ID>LongMethod:EditorSaves.kt:EditorSaves$fun leave</ID>
+    <ID>LongMethod:EditorScreen.kt:@Composable @Suppress("ktlint:compose:parameter-naming") internal fun Editor</ID>
+    <ID>LongMethod:EditorScreen.kt:@Composable fun Grid</ID>
+    <ID>LongMethod:EditorSheet.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class) @Composable internal fun EditorSheet</ID>
+    <ID>LongMethod:EditorSheetContent.kt:internal fun LazyListScope.editorSheetContent</ID>
+    <ID>LongMethod:Feedback.kt:@Composable @Suppress("ktlint:compose:modifier-missing-check") fun ColumnScope.FeedbackForm</ID>
+    <ID>LongMethod:FeedbackSent.kt:@Composable @Suppress("ktlint:standard:max-line-length") internal fun Sent</ID>
+    <ID>LongMethod:FirstHome.kt:@Composable internal fun SamplesHandoff</ID>
+    <ID>LongMethod:GridEditor.kt:@Composable @Suppress("ktlint:standard:max-line-length") internal fun GridEditor</ID>
+    <ID>LongMethod:HoldGesture.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun Modifier.holdMenu: Modifier</ID>
+    <ID>LongMethod:HoldMenuFrame.kt:@Composable internal fun BoxScope.HoldMenuFrame</ID>
+    <ID>LongMethod:JoinSheet.kt:@Suppress("ktlint:compose:modifier-missing-check") @Composable fun ColumnScope.JoinSheetContent</ID>
+    <ID>LongMethod:OfferTicket.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun OfferTicket</ID>
+    <ID>LongMethod:PersonCard.kt:@Composable fun PersonCard</ID>
+    <ID>LongMethod:PostArrival.kt:@Composable internal fun BoxScope.PostArrival</ID>
+    <ID>LongMethod:PostLayer.kt:@Composable fun BoxScope.PostLayer</ID>
+    <ID>LongMethod:PostMenu.kt:@Composable @Suppress("ktlint:compose:modifier-naming", "ktlint:compose:modifier-without-default-check") private fun PostedBody</ID>
+    <ID>LongMethod:PostMenu.kt:@OptIn(ExperimentalSharedTransitionApi::class) @Composable private fun PostsFlow</ID>
+    <ID>LongMethod:PullHint.kt:@Composable internal fun PullHint</ID>
+    <ID>LongMethod:RoomCards.kt:@Composable fun RoomCards</ID>
+    <ID>LongMethod:RoomHeader.kt:@Composable internal fun RoomPanelLayer</ID>
+    <ID>LongMethod:RoomPage.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable @Suppress("ktlint:standard:max-line-length") fun RoomPageContent</ID>
+    <ID>LongMethod:RoomsHome.kt:@Composable fun RoomsContent</ID>
+    <ID>LongMethod:RoomsHome.kt:@Composable private fun ZeroRooms</ID>
+    <ID>LongMethod:ScreenshotMarkup.kt:@Composable @Suppress("ktlint:compose:modifier-missing-check", "ktlint:standard:max-line-length") fun ScreenshotMarkup</ID>
+    <ID>LongMethod:SendSheet.kt:@Composable fun BoxScope.SendStep</ID>
+    <ID>LongMethod:SendSheet.kt:@Composable fun SendSheet</ID>
+    <ID>LongMethod:SettingsPage.kt:@Composable private fun AccountGroup</ID>
+    <ID>LongMethod:SettingsPage.kt:@Composable private fun DeviceGroup</ID>
+    <ID>LongMethod:Shell.kt:@Composable fun Shell</ID>
+    <ID>LongMethod:Shell.kt:@Composable private fun HomeScreen</ID>
+    <ID>LongMethod:StickerEditor.kt:@Composable fun BoxScope.StickerEditorOverlay</ID>
+    <ID>LongMethod:StickerPad.kt:@Composable fun BoxScope.StickerPadStage</ID>
+    <ID>LongMethod:StickerPlace.kt:@Composable internal fun BoxScope.StickerPlaceEditor</ID>
+    <ID>LongMethod:StickerStack.kt:@Composable internal fun StickerNote</ID>
+    <ID>LongMethod:StickerViewer.kt:@Composable fun BoxScope.StickerViewer</ID>
+    <ID>LongMethod:WidgetPanel.kt:@Composable private fun PanelFields</ID>
+    <ID>MutableStateAutoboxing:ClipEditor.kt:mutableStateOf(0f)</ID>
+  </CurrentIssues>
+</SmellBaseline>

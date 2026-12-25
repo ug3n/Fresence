@@ -1,0 +1,43 @@
+{
+  "name": "account-merge: Copies from two givers are kept and a revoked one stays gone",
+  "blob": "private",
+  "base": {
+    "received": [
+      {
+        "provider": "iqair",
+        "key": "bob",
+        "from": "02020202",
+        "received_at": "2026-11-13T12:00:10Z"
+      }
+    ]
+  },
+  "mine": {
+    "received": [
+      {
+        "provider": "iqair",
+        "key": "bob",
+        "from": "02020202",
+        "received_at": "2026-11-13T12:00:10Z"
+      },
+      {
+        "provider": "iqair",
+        "key": "carl",
+        "from": "01010101",
+        "received_at": "2026-11-13T12:00:20Z"
+      }
+    ]
+  },
+  "theirs": {
+    "received": []
+  },
+  "expect": {
+    "received": [
+      {
+        "provider": "iqair",
+        "key": "carl",
+        "from": "01010101",
+        "received_at": "2026-11-13T12:00:20Z"
+      }
+    ]
+  }
+}

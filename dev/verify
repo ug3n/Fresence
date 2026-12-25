@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The old path of tools/test/verify. A file, not a link: hooks and offload scripts of older checkouts read it with git show.
+set -euo pipefail
+if [[ "$0" == "${VERIFY_COPY:-}" ]]; then
+  # Extracted from a commit: the tree around it may hold no working files, so the script comes from the commit too.
+  rev=master args=("$@")
+  for ((i = 0; i < ${#args[@]}; i++)); do
+    [[ "${args[i]}" != -- ]] || break
+    [[ "${args[i]}" != --at ]] || rev="${args[i + 1]:-master}"
+  done
+  git -C "$VERIFY_ROOT" show "$rev:tools/test/verify" >"$VERIFY_COPY.new"
+  mv "$VERIFY_COPY.new" "$VERIFY_COPY"
+  exec bash "$VERIFY_COPY" "$@"
+fi
+exec "$(dirname "$(readlink -f "$0")")/../tools/test/verify" "$@"

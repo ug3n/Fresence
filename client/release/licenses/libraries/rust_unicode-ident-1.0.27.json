@@ -1,0 +1,19 @@
+{
+  "uniqueId": "crates.io:unicode-ident",
+  "artifactVersion": "1.0.27",
+  "name": "unicode-ident",
+  "description": "Determine whether characters have the XID_Start or XID_Continue properties according to Unicode Standard Annex #31. Licence expression: (MIT OR Apache-2.0) AND Unicode-3.0; chosen: MIT AND Unicode-3.0.",
+  "website": "https://github.com/dtolnay/unicode-ident",
+  "developers": [
+    {
+      "name": "David Tolnay"
+    }
+  ],
+  "licenses": [
+    "MIT",
+    "Unicode-3.0"
+  ],
+  "scm": {
+    "url": "https://github.com/dtolnay/unicode-ident"
+  }
+}

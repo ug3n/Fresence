@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:once_cell",
+  "artifactVersion": "1.21.4",
+  "name": "once_cell",
+  "description": "Single assignment cells and lazy values. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/matklad/once_cell",
+  "developers": [
+    {
+      "name": "Aleksey Kladov"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/matklad/once_cell"
+  }
+}

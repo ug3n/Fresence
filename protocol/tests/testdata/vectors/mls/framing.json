@@ -1,0 +1,265 @@
+{
+  "accepted": [
+    {
+      "call": "SendMessage",
+      "content_type": 1,
+      "epoch": "72623859790382856",
+      "group_id": "11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070801000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "private application"
+    },
+    {
+      "call": "SendMessage",
+      "content_type": 2,
+      "epoch": "72623859790382856",
+      "group_id": "11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070802000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "private proposal"
+    },
+    {
+      "call": "SendCommit",
+      "content_type": 3,
+      "epoch": "72623859790382856",
+      "group_id": "11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "private commit"
+    },
+    {
+      "call": "SendCommit",
+      "content_type": 3,
+      "epoch": "0",
+      "group_id": "222930373e454c535a61686f767d848b",
+      "message": "0001000210222930373e454c535a61686f767d848b000000000000000003000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "private commit, 16-byte group id, epoch 0"
+    },
+    {
+      "call": "SendCommit",
+      "content_type": 3,
+      "epoch": "72623859790382856",
+      "group_id": "222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4",
+      "message": "000100023f222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "varint 1-byte form, length 63"
+    },
+    {
+      "call": "SendCommit",
+      "content_type": 3,
+      "epoch": "72623859790382856",
+      "group_id": "222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4db",
+      "message": "000100024040222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4db010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "varint 2-byte form, length 64"
+    }
+  ],
+  "description": "MLSMessage headers (RFC 9420 section 6): version, wire_format and, for a PrivateMessage, group_id, epoch and content_type. A message is accepted only as a PrivateMessage of version 1 (mls10) whose content_type matches the call: SendMessage takes application (1) or proposal (2), SendCommit takes commit (3). Bytes after the header are opaque. The group_id length prefix is a varint (RFC 9420 section 2.1.2) and must use the shortest encoding: 1 byte for 0-63, 2 bytes for 64-16383, 4 bytes for 16384-2^30-1; prefix 0b11 is invalid.",
+  "refused": [
+    {
+      "call": "SendMessage",
+      "message": "0001000170777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "public message",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendCommit",
+      "message": "0001000170777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "public message",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendMessage",
+      "message": "0001000370777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "welcome",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendCommit",
+      "message": "0001000370777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "welcome",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendMessage",
+      "message": "0001000470777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "group info",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendCommit",
+      "message": "0001000470777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "group info",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendMessage",
+      "message": "0001000570777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "key package",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendCommit",
+      "message": "0001000570777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "key package",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendMessage",
+      "message": "0001000070777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "wire format 0",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendCommit",
+      "message": "0001000070777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "wire format 0",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendMessage",
+      "message": "0001000670777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "wire format 6",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendCommit",
+      "message": "0001000670777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "wire format 6",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendMessage",
+      "message": "0001f00070777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "wire format 0xf000",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendCommit",
+      "message": "0001f00070777e858c939aa1a8afb6bdc4cbd2d9",
+      "name": "wire format 0xf000",
+      "reason": "wire_format"
+    },
+    {
+      "call": "SendCommit",
+      "message": "000000022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "version 0",
+      "reason": "version"
+    },
+    {
+      "call": "SendCommit",
+      "message": "000200022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "version 2",
+      "reason": "version"
+    },
+    {
+      "call": "SendMessage",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070800000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "content type 0",
+      "reason": "content_type"
+    },
+    {
+      "call": "SendCommit",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070800000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "content type 0",
+      "reason": "content_type"
+    },
+    {
+      "call": "SendMessage",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070804000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "content type 4",
+      "reason": "content_type"
+    },
+    {
+      "call": "SendCommit",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070804000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "content type 4",
+      "reason": "content_type"
+    },
+    {
+      "call": "SendMessage",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea0102030405060708ff000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "content type 255",
+      "reason": "content_type"
+    },
+    {
+      "call": "SendCommit",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea0102030405060708ff000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "content type 255",
+      "reason": "content_type"
+    },
+    {
+      "call": "SendCommit",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070801000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "application through SendCommit",
+      "reason": "call"
+    },
+    {
+      "call": "SendCommit",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070802000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "proposal through SendCommit",
+      "reason": "call"
+    },
+    {
+      "call": "SendMessage",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "commit through SendMessage",
+      "reason": "call"
+    },
+    {
+      "call": "SendCommit",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3ea01020304",
+      "name": "truncated in the epoch",
+      "reason": "decode"
+    },
+    {
+      "call": "SendCommit",
+      "message": "000100022011181f262d343b424950575e656c737a81888f969da4abb2",
+      "name": "truncated in the group id",
+      "reason": "decode"
+    },
+    {
+      "call": "SendCommit",
+      "message": "000100024000010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "varint 2-byte form of length 0",
+      "reason": "decode"
+    },
+    {
+      "call": "SendCommit",
+      "message": "000100024010222930373e454c535a61686f767d848b010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "varint 2-byte form of length 16",
+      "reason": "decode"
+    },
+    {
+      "call": "SendCommit",
+      "message": "00010002403f222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "varint 2-byte form of length 63",
+      "reason": "decode"
+    },
+    {
+      "call": "SendCommit",
+      "message": "0001000280000000010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "varint 4-byte form of length 0",
+      "reason": "decode"
+    },
+    {
+      "call": "SendCommit",
+      "message": "0001000280000010222930373e454c535a61686f767d848b010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "varint 4-byte form of length 16",
+      "reason": "decode"
+    },
+    {
+      "call": "SendCommit",
+      "message": "0001000280000040222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4db010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "varint 4-byte form of length 64",
+      "reason": "decode"
+    },
+    {
+      "call": "SendCommit",
+      "message": "00010002c000000000000010222930373e454c535a61686f767d848b010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "varint prefix 0b11",
+      "reason": "decode"
+    },
+    {
+      "call": "SendCommit",
+      "message": "00010002ff222930373e454c535a61686f767d848b010203040506070803000450575e651860676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01",
+      "name": "varint prefix 0b11, 0xff",
+      "reason": "decode"
+    }
+  ]
+}

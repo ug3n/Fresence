@@ -1,0 +1,711 @@
+#!/usr/bin/env python3
+# Main user paths of the production-like client against a local stand: rows of tools/run/paths.d/*.row driven by
+# OCR and clicks, with shots, step timings, server and app log complaints and a pass/fail table in unsynced/main-paths/.
+# `up` builds the desktop image when there is none, starts the server project fresence-paths on port 18150 and two
+# image instances A (:41), B (:42) and C (:44, A's second computer). `run [row...]` runs all rows or those whose name
+# starts with an argument. `down` stops those four and nothing else.PATHS_REGISTRATION_LIMIT (5) is the server's per-IP registration limit,
+# DEV_SERVER_PROJECT and DEV_SERVER_PORT move the run to another stand, DEV_SERVER_ORIGIN=https://... to a real server
+# (desktop and phone rows; every `fresh` is a new account there). PATHS_DISPLAYS=A=81,B=82,C=84 moves instances to
+# other displays (also L and D); give `up`, `run`, `resume` and `down` of one stand the same environment.
+# `resume row [step]` runs the last row run from that step (the failed one by default) on the live stand and instances,
+# with the $variables, cut networks, stopped stand and music as they were before it. The screens are whatever the
+# instances show now: pick an earlier step when the failed one needs a screen that is gone.
+# A row is one step per line, `verb instance args...`, `#` starts a comment, $name expands a variable:
+#   fresh X [link]      stop, wipe the storage, start          start X [link] | stop X
+#   kill X              SIGKILL the desktop app, as a crash; `start X` brings it back
+#   open X link         hand a link to the running app         include file X   steps of paths.d/file.steps
+#   see X text [s]      wait for the text on screen            gone X text [s]  wait for it to leave
+#   stays X name text held [s]   the text shows up and is still there `held` seconds later, shots "name" and
+#                       "name-held"; shots are read beside the capture, for a text a `see` pass would outlast
+#   click X text [n]    click the n-th match of the text       tap X x y | type X text | key X keysym...
+#   scroll W x y clicks  turn the wheel down at the point (the Windows guest only)
+#   hold X x y          long press (your own card opens the menu with the editor) | drag X x1 y1 x2 y2
+#   changed X name WxH+X+Y [s]   wait until that crop differs from the shot "name": a change without text
+#   settle X [quiet] [s]  wait until the screen has not moved for `quiet` seconds (1): a page or a field opening, in
+#                       place of a fixed pause
+#   shot X name        keep a screenshot                      clip X var | qr X var   clipboard, decoded QR
+#   record X name s    video of a desktop instance for s seconds, in the background, from the next `start X` on
+#   same a b            both values are equal                  state X text     the local API reports the text
+#   log X regex         the app log has it                     server regex     the server log of this row has it
+#   dnd P priority|off  Do not disturb of the phone
+#   net X off|on        cut a desktop instance from the stand, or turn a phone's wifi and data off and freeze its
+#                       relay; the others and the stand keep running. It stays cut over `stop X` and `start X`, until
+#                       `on` or `fresh X`; a phone is also restored when the row ends. `net stand off|on` stops the server
+#   net X freeze|thaw   stop or resume the relay of a desktop instance: its path goes silent and nothing closes, as
+#                       with a lost network; no network change is reported to the app
+#   music X artist title [art] [url] [s]   a player of the desktop plays it, again for a track change; s is the length,
+#                       0 for none; with a page url it is a browser; `music X stop` closes it (before a change between
+#                       player and browser too)
+#   set var value       | sleep s
+#   file var name cmd...  run cmd with the path <row dir>/name appended, such as magick or ffmpeg; $var is the path
+#   scheme link var     the stand's invite link as the fresence: link of the join page's Open button
+#   limit n             the row needs a stand of its own with that registration limit, else it is skipped
+# A row that drives P or L without ANDROID_SERIAL, or W or D without PATHS_WINDOWS=1, is skipped too.
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "paths.d"))
+import android
+import windows
+
+ROOT = Path(__file__).resolve().parents[2]
+ROWS = ROOT / "tools/run/paths.d"
+OUT = ROOT / "unsynced/main-paths"
+CLI = OUT / "bin/fresence"
+PROJECT = os.environ.get("DEV_SERVER_PROJECT", "fresence-paths")
+PORT = os.environ.get("DEV_SERVER_PORT", "18150")
+LIMIT = os.environ.get("PATHS_REGISTRATION_LIMIT", "5")
+# A real server instead of the stand: nothing to start or stop, no server log, `server` steps check nothing.
+REMOTE = os.environ.get("DEV_SERVER_ORIGIN", "")
+SEE_SECONDS = 25
+POLL_SECONDS = 0.7
+# At one size tesseract may misread a small label ("is" as "i", its last word split off the line) and not at another.
+OCR_ZOOMS = (2, 2.5)
+CHANGED_PIXELS = 2000
+SETTLE_SECONDS = 1.0
+STATE_FILE = "state.json"
+ENV_OF_A_RUN = ("DEV_SERVER_PROJECT", "DEV_SERVER_PORT", "DEV_SERVER_ORIGIN", "PATHS_REGISTRATION_LIMIT",
+                "PATHS_DISPLAYS", "ANDROID_SERIAL")
+SERVER_COMPLAINT = re.compile(r'"level":"(WARN|ERROR)"|"code":"(?!ok"|canceled")')
+APP_COMPLAINT = re.compile(r"^(warn|error)\b|Exception")
+
+
+def sh(*args, env=None, check=True, timeout=600):
+    done = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=timeout,
+                          env={**os.environ, **(env or {})}, cwd=ROOT)
+    if check and done.returncode != 0:
+        raise Failed(f"{Path(str(args[0])).name} {args[1] if len(args) > 1 else ''}: {(done.stderr or done.stdout).strip()[-400:]}")
+    return done.stdout
+
+
+class Failed(Exception):
+    pass
+
+
+# Another kind of device (a phone, a Windows guest) is a class with these methods and an entry in DEVICES.
+class Desktop:
+    def __init__(self, display):
+        self.display = display
+        self.run = ROOT / f"unsynced/desktop/display-{display}"
+        self.log = self.run / "app.log"
+        self.core_log = self.run / "home/.local/state/fresence/logs/fresence.log"
+        self.runtime = f"/tmp/fd-{display}"
+
+    def script(self, *args, check=True):
+        return sh(ROOT / "tools/run/desktop", *args, check=check,
+                  env={"DEV_DESKTOP_DISPLAY": f":{self.display}", "DEV_SERVER_PORT": PORT})
+
+    def start(self, *link):
+        self.script("up", "image", *link)
+
+    def stop(self):
+        self.music("stop")
+        # A stopped relay would keep the pending SIGTERM of `down` and with it the port.
+        self.relay(signal.SIGCONT)
+        self.script("down", check=False)
+
+    def relay(self, sig):
+        pid = read(self.run / "proxy.pid").strip()
+        if not pid:
+            return False
+        # The pid file outlives its relay: signal it only while it is still that process.
+        if "connect-relay.py" not in read(Path(f"/proc/{pid}/cmdline")):
+            return False
+        os.kill(int(pid), sig)
+        return True
+
+    def music(self, artist, title="", art="", url="", seconds=""):
+        track = self.run / "track"
+        if artist == "stop":
+            track.unlink(missing_ok=True)
+            return
+        playing = track.exists()
+        track.write_text(f"{artist}\n{title}\n{art}\n{url}\n{seconds}")
+        if not playing:
+            environ = Path(f"/proc/{(self.run / 'app.pid').read_text().strip()}/environ").read_bytes()
+            bus = next(v for v in environ.split(b"\0") if v.startswith(b"DBUS_SESSION_BUS_ADDRESS="))
+            subprocess.Popen(["python3", ROWS / "mpris.py", track], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             env={**os.environ, "DBUS_SESSION_BUS_ADDRESS": bus.decode().split("=", 1)[1]})
+
+    def record(self, path, seconds):
+        grab = ('for _ in $(seq 300); do ffmpeg -loglevel error -y -f x11grab -framerate 30 -video_size 1280x900 '
+                '-i "$0" -t "$1" -pix_fmt yuv420p "$2" && break; sleep 0.1; done')
+        subprocess.Popen(["sh", "-c", grab, f":{self.display}", seconds, str(path)], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def kill(self):
+        os.kill(int((self.run / "app.pid").read_text()), signal.SIGKILL)
+        self.stop()
+
+    def wipe(self):
+        self.stop()
+        self.script("wipe")
+
+    def open(self, link):
+        self.script("open", link)
+
+    def net(self, state):
+        if state not in ("freeze", "thaw"):
+            self.script("net", state)
+        elif not self.relay({"freeze": signal.SIGSTOP, "thaw": signal.SIGCONT}[state]):
+            raise Failed(f"no relay of :{self.display} to {state}")
+
+    def shot(self, path):
+        self.script("shot", path)
+
+    def tap(self, x, y):
+        self.script("click", str(x), str(y))
+
+    def hold(self, x, y):
+        self.script("hold", str(x), str(y))
+
+    def drag(self, x1, y1, x2, y2):
+        self.script("drag", x1, y1, x2, y2)
+
+    def type(self, text):
+        self.script("type", text)
+
+    def key(self, *keys):
+        self.script("key", *keys)
+
+    def clipboard(self):
+        return self.script("clip").strip()
+
+    def state(self):
+        return sh(CLI, "get", "--json", env={"XDG_RUNTIME_DIR": self.runtime}, timeout=30)
+
+
+def displays(text):
+    chosen = {"A": 41, "B": 42, "C": 44}
+    for pair in filter(None, text.split(",")):
+        name, _, number = pair.partition("=")
+        if name not in ("A", "B", "C", "L", "D") or not number.isdigit() or int(number) > 99:
+            sys.exit(f"PATHS_DISPLAYS: '{pair}' is not A|B|C|L|D=0..99")
+        chosen[name] = int(number)
+    if len(set(chosen.values())) < len(chosen):
+        sys.exit(f"PATHS_DISPLAYS: two instances on one display in {chosen}")
+    return chosen
+
+
+DISPLAYS = displays(os.environ.get("PATHS_DISPLAYS", ""))
+DEVICES = {**{name: Desktop(DISPLAYS[name]) for name in "ABC"}, **android.devices(sh, Failed, ROOT, PORT, Desktop),
+           **windows.devices(sh, Failed, ROOT, PORT, Desktop)}
+DEVICES.update({name: Desktop(number) for name, number in DISPLAYS.items() if name in ("L", "D") and name in DEVICES})
+# The instances that are in DEVICES only with their variable set.
+NEEDS = {"P": "ANDROID_SERIAL", "L": "ANDROID_SERIAL", "W": "PATHS_WINDOWS=1", "D": "PATHS_WINDOWS=1"}
+
+
+def server(*args, check=True):
+    if REMOTE:
+        return ""
+    return sh(ROOT / "tools/run/server", *args, check=check, env={
+        "DEV_SERVER_PROJECT": PROJECT, "DEV_SERVER_PORT": PORT, "DEV_SERVER_REGISTRATION_PROOF": "required",
+        "DEV_SERVER_REGISTRATION_LIMIT": LIMIT})
+
+
+def server_log(since):
+    if REMOTE:
+        return ""
+    return subprocess.run(["docker", "logs", "--since", since, f"{PROJECT}-server-1"], text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False).stdout
+
+
+def words(png, zoom):
+    lines = {}
+    for negate in ([], ["-threshold", "70%", "-negate"]):
+        image = png.with_suffix(".ocr.png")
+        sh("magick", png, "-colorspace", "Gray", *negate, "-resize", f"{zoom * 100:g}%", image)
+        # tesseract's own threads spin against each other on a loaded machine: 12 s a pass instead of under 1 s.
+        tsv = sh("tesseract", image, "stdout", "--psm", "11", "tsv", env={"OMP_THREAD_LIMIT": "1"})
+        image.unlink()
+        for row in tsv.splitlines()[1:]:
+            f = row.split("\t")
+            if len(f) == 12 and f[11].strip():
+                left, top, width, height = (round(int(v) / zoom) for v in f[6:10])
+                lines.setdefault((bool(negate), *f[2:5]), []).append((f[11], left, top, left + width, top + height))
+    return lines.values()
+
+
+def normal(text):
+    # tesseract reads a capital I as "|" or "[" ("=|nvite a friend", "[nvite a friend").
+    return re.sub(r"[^a-z0-9#]", "", text.lower().replace("|", "i").replace("[", "i"))
+
+
+def find(png, phrase, scale=1):
+    wanted = normal(phrase)
+    for zoom in OCR_ZOOMS:
+        # A shot `scale` times wider than a row is enlarged less: tesseract misses button labels with letters too large.
+        hits = places(words(png, zoom / scale), wanted)
+        if hits:
+            return hits
+    return []
+
+
+def places(lines, wanted):
+    hits = []
+    for line in lines:
+        joined, owners = "", []
+        for word in line:
+            joined += normal(word[0])
+            owners += [word] * len(normal(word[0]))
+        at = joined.find(wanted)
+        while at >= 0:
+            span = owners[at:at + len(wanted)]
+            x = (min(w[1] for w in span) + max(w[3] for w in span)) // 2
+            y = (min(w[2] for w in span) + max(w[4] for w in span)) // 2
+            if not any(abs(x - a) < 20 and abs(y - b) < 12 for a, b in hits):
+                hits.append((x, y))
+            at = joined.find(wanted, at + len(wanted))
+    return sorted(hits, key=lambda p: (p[1], p[0]))
+
+
+def differing(before, after, crop=""):
+    pair = [f"{png}[{crop}]" if crop else str(png) for png in (before, after)]
+    done = subprocess.run(["magick", "compare", "-metric", "AE", "-fuzz", "8%", *pair, "null:"],
+                          capture_output=True, text=True, timeout=60, check=False)
+    if done.returncode > 1:
+        raise Failed(f"compare: {done.stderr.strip()[-200:]}")
+    return float(done.stderr.split()[0])
+
+
+class Row:
+    def __init__(self, path):
+        self.path = path
+        self.dir = OUT / path.stem
+        self.vars = {}
+        self.since = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.used = {}
+        self.stand_stopped = False
+        self.cuts = {}
+        self.playing = {}
+
+    def screen(self, device):
+        png = self.dir / "screen.png"
+        device.shot(png)
+        return png
+
+    def hits(self, device, phrase):
+        return find(self.screen(device), phrase, getattr(device, "scale", 1))
+
+    def stays(self, device, instance, name, phrase, held, seconds=SEE_SECONDS):
+        deadline, shots, read, first = time.monotonic() + seconds, [], 0, None
+        with ThreadPoolExecutor(4) as readers:
+            while True:
+                at, png = time.monotonic(), self.dir / f"frame{len(shots)}-{instance}.png"
+                device.shot(png)
+                shots.append((at, png, readers.submit(find, png, phrase, getattr(device, "scale", 1))))
+                while read < len(shots) and shots[read][2].done():
+                    at, png, hits = shots[read]
+                    read += 1
+                    if hits.result():
+                        first = first or (at, png)
+                        if at - first[0] >= held:
+                            readers.shutdown(cancel_futures=True)
+                            first[1].rename(self.dir / f"{name}-{instance}.png")
+                            png.rename(self.dir / f"{name}-held-{instance}.png")
+                            for _, frame, _ in shots:
+                                frame.unlink(missing_ok=True)
+                            return
+                    elif first:
+                        raise Failed(f"'{phrase}' left {instance} within {at - first[0]:.1f}s")
+                if not first and time.monotonic() > deadline:
+                    raise Failed(f"no '{phrase}' on {instance} in {seconds}s")
+                time.sleep(POLL_SECONDS)
+
+    def wait(self, what, probe, seconds=SEE_SECONDS):
+        deadline = time.monotonic() + seconds
+        while True:
+            found = probe()
+            if found:
+                return found
+            if time.monotonic() > deadline:
+                raise Failed(f"no {what} in {seconds}s")
+            time.sleep(POLL_SECONDS)
+
+    def settle(self, device, name, quiet=SETTLE_SECONDS, seconds=SEE_SECONDS):
+        deadline, still = time.monotonic() + seconds, self.dir / f"settle-{name}.png"
+        device.shot(still)
+        since = time.monotonic()
+        while True:
+            time.sleep(POLL_SECONDS / 2)
+            at, png = time.monotonic(), self.screen(device)
+            # Compared with the first still frame, not the previous one: a slow fade moves too little per frame.
+            if differing(still, png) > CHANGED_PIXELS:
+                png.rename(still)
+                since = at
+            elif at - since >= quiet:
+                still.unlink()
+                return
+            if at > deadline:
+                raise Failed(f"{name} still moving after {seconds}s")
+
+    def note(self, verb, args):
+        """What a step leaves behind outside the variables, for `resume` to put back."""
+        if verb == "net" and args[0] != "stand":
+            name, state = args
+            if state in ("off", "freeze"):
+                self.cuts[name] = state
+            else:
+                self.cuts.pop(name, None)
+        elif verb == "music":
+            if args[1] == "stop":
+                self.playing.pop(args[0], None)
+            else:
+                self.playing[args[0]] = args[1:]
+        elif verb in ("fresh", "stop", "kill"):
+            self.playing.pop(args[0], None)
+            if verb == "fresh":
+                self.cuts.pop(args[0], None)
+
+    def mark(self, text):
+        return {"step": text, "vars": dict(self.vars), "used": sorted(self.used), "stand_off": self.stand_stopped,
+                "cuts": dict(self.cuts), "playing": dict(self.playing)}
+
+    def restore(self, mark, last):
+        """Puts back what `mark` had; `last` is where the previous attempt stopped."""
+        self.vars = dict(mark.get("vars", {}))
+        self.used = {name: DEVICES[name] for name in mark.get("used", [])}
+        self.cuts = dict(mark.get("cuts", {}))
+        self.playing = dict(mark.get("playing", {}))
+        # A row turns the stand on as it ends; a killed one may have left it off.
+        if mark.get("stand_off"):
+            self.stand("off")
+        elif last.get("stand_off"):
+            self.stand("on")
+        for name, device in self.used.items():
+            # A phone gets its network back as a row ends; a desktop instance stays cut.
+            have = None if hasattr(device, "release") else last.get("cuts", {}).get(name)
+            want = self.cuts.get(name)
+            if have != want:
+                if have:
+                    device.net({"off": "on", "freeze": "thaw"}[have])
+                if want:
+                    device.net(want)
+            playing, played = self.playing.get(name), last.get("playing", {}).get(name)
+            if playing != played:
+                device.music(*(playing or ["stop"]))
+
+    def steps(self, path, instance=""):
+        for raw in path.read_text().splitlines():
+            parts = shlex.split(raw.replace("{x}", instance), comments=True)
+            if not parts:
+                continue
+            if parts[0] == "include":
+                yield from self.steps(ROWS / f"{parts[1]}.steps", *parts[2:])
+            else:
+                yield parts
+
+    def unavailable(self):
+        """The variables this environment lacks for the instances the row drives."""
+        used = {args[0] for _, *args in self.steps(self.path) if args}
+        return " and ".join(sorted({env for name, env in NEEDS.items() if name in used and name not in DEVICES}))
+
+    def stand(self, state):
+        sh("docker", {"off": "stop", "on": "start"}[state], f"{PROJECT}-server-1")
+        self.stand_stopped = state == "off"
+
+    def step(self, verb, args):
+        args = [re.sub(r"\$(\w+)", lambda m: self.vars[m[1]], a) for a in args]
+        if verb == "limit":
+            return
+        if verb == "sleep":
+            time.sleep(float(args[0]))
+            return
+        if verb == "set":
+            self.vars[args[0]] = args[1]
+            return
+        if verb == "file":
+            path = self.dir / args[1]
+            sh(*args[2:], path)
+            self.vars[args[0]] = str(path)
+            return
+        if verb == "scheme":
+            origin, _, fragment = args[0].partition("/join#")
+            if origin != (REMOTE or f"http://10.0.2.2:{PORT}") or not fragment:
+                raise Failed(f"not an invite of the stand: {args[0][:80]}")
+            self.vars[args[1]] = f"fresence://join#{fragment}"
+            return
+        if verb == "same":
+            a, b = (self.vars[n] for n in args)
+            if a != b:
+                raise Failed(f"{args[0]}={a[:80]} {args[1]}={b[:80]}")
+            return
+        if verb == "server":
+            if REMOTE:
+                return
+            self.wait(f"server line {args[0]}", lambda: re.search(args[0], server_log(self.since)))
+            return
+        if verb == "net" and args[0] == "stand":
+            if REMOTE:
+                raise Failed("a real server cannot be stopped")
+            self.stand(args[1])
+            return
+        name, rest = args[0], args[1:]
+        device = self.used[name] = DEVICES[name]
+        if verb == "fresh":
+            device.wipe()
+            device.start(*rest)
+        elif verb in ("start", "stop", "kill", "open","type", "key", "dnd", "music", "scroll"):
+            getattr(device, verb)(*rest)
+        elif verb == "net":
+            if not hasattr(device, "net"):
+                raise Failed(f"net cuts desktop instances and the phone, not {name}")
+            device.net(*rest)
+        elif verb in ("tap", "hold", "drag"):
+            scale = getattr(device, "scale", 1)
+            getattr(device, verb)(*[str(round(int(v) * scale)) for v in rest])
+        elif verb == "record":
+            device.record(self.dir / f"{rest[0]}-{name}.mp4", rest[1])
+        elif verb == "shot":
+            device.shot(self.dir / f"{rest[0]}-{name}.png")
+        elif verb == "see":
+            self.wait(f"'{rest[0]}' on {name}", lambda: self.hits(device, rest[0]),
+                      *[int(v) for v in rest[1:]])
+        elif verb == "gone":
+            self.wait(f"end of '{rest[0]}' on {name}", lambda: not self.hits(device, rest[0]),
+                      *[int(v) for v in rest[1:]])
+        elif verb == "settle":
+            self.settle(device, name, *[float(v) for v in rest])
+        elif verb == "stays":
+            self.stays(device, name, rest[0], rest[1], float(rest[2]), *[int(v) for v in rest[3:]])
+        elif verb == "changed":
+            before = self.dir / f"{rest[0]}-{name}.png"
+            self.wait(f"change of {rest[1]} on {name} since shot {rest[0]}",
+                      lambda: differing(before, self.screen(device), rest[1]) > CHANGED_PIXELS, *[int(v) for v in rest[2:]])
+        elif verb == "click":
+            nth = int(rest[1]) if len(rest) > 1 else 1
+            hits = self.wait(f"'{rest[0]}' on {name}",
+                             lambda: (lambda h: h if len(h) >= nth else None)(self.hits(device, rest[0])))
+            device.tap(*hits[nth - 1])
+        elif verb == "clip":
+            self.vars[rest[0]] = self.wait(f"clipboard of {name}", device.clipboard, 10)
+        elif verb == "qr":
+            self.vars[rest[0]] = self.wait(
+                f"QR on {name}", lambda: sh("zbarimg", "-q", "--raw", self.screen(device), check=False).strip())
+        elif verb == "state":
+            self.wait(f"'{rest[0]}' in the state of {name}", lambda: rest[0] in json_text(device))
+        elif verb == "log":
+            self.wait(f"log line {rest[0]} on {name}", lambda: re.search(rest[0], read(device.core_log)))
+        else:
+            raise Failed(f"unknown verb {verb}")
+
+    def complaints(self):
+        found = [f"server {line[:400]}" for line in server_log(self.since).splitlines() if SERVER_COMPLAINT.search(line)]
+        for name, device in self.used.items():
+            log = read(device.log)
+            (self.dir / f"{name}.log").write_text(log)
+            found += [f"{name} {line[:400]}" for line in log.splitlines() if APP_COMPLAINT.search(line)]
+        return found
+
+    def saved(self):
+        try:
+            return json.loads(read(self.dir / STATE_FILE))
+        except json.JSONDecodeError:
+            return {}
+
+    def save(self, marks, failed):
+        part = self.dir / f"{STATE_FILE}.part"
+        part.write_text(json.dumps({"stand": stand_identity(), "since": self.since, "failed": failed, "marks": marks}))
+        part.replace(self.dir / STATE_FILE)
+
+    def resume_point(self, at=0):
+        """The step to resume from and the saved state it needs; `at` 0 is the failed one."""
+        state = self.saved()
+        if not state:
+            raise Failed(f"nothing saved for {self.path.stem}, run it first")
+        if state["stand"] != stand_identity():
+            raise Failed(f"{self.path.stem} ran on {state['stand']}, this environment is {stand_identity()}")
+        reached, total = len(state["marks"]), sum(1 for _ in self.steps(self.path))
+        at = at or state["failed"] or reached + 1
+        if not 1 <= at <= min(reached + 1, total):
+            raise Failed(f"step {at}: the run got through {reached} of {total} steps")
+        return at, state
+
+    def execute(self, start=1, state=None):
+        timings, marks = [], []
+        if state is None:
+            shutil.rmtree(self.dir, ignore_errors=True)
+            self.dir.mkdir(parents=True)
+        else:
+            marks, self.since = state["marks"], state["since"]
+            ran = [shlex.join(parts) for parts in self.steps(self.path)][:start - 1]
+            if ran != [m["step"] for m in marks[:start - 1]]:
+                print(f"  steps before {start} changed since they ran: their effects and variables are the old ones")
+            self.restore(marks[start - 2] if start > 1 else {}, marks[-1] if marks else {})
+            marks = marks[:start - 1]
+            timings = read(self.dir / "steps.tsv").splitlines()[:start - 1]
+            for stale in self.dir.glob("fail-*.png"):
+                stale.unlink()
+        started, failed, failed_at = time.monotonic(), "", 0
+        self.save(marks, 0)
+        for number, (verb, *args) in enumerate(self.steps(self.path), 1):
+            if number < start:
+                continue
+            text = shlex.join([verb, *args])
+            at = time.monotonic()
+            try:
+                self.step(verb, args)
+                self.note(verb, args)
+                marks.append(self.mark(text))
+                status = "ok"
+            except (Failed, subprocess.TimeoutExpired, KeyError) as error:
+                failed_at = number
+                status = failed = f"step {number} `{text}`: {error}"
+                for name, device in self.used.items():
+                    try:
+                        device.shot(self.dir / f"fail-{name}.png")
+                    except Failed:
+                        pass
+            timings.append(f"{number}\t{int((time.monotonic() - at) * 1000)}\t{text}\t{status}")
+            print(f"  {timings[-1][:200]}", flush=True)
+            self.save(marks, failed_at)
+            if failed:
+                break
+        if self.stand_stopped:
+            self.stand("on")
+        for device in self.used.values():
+            if hasattr(device, "release"):
+                device.release()
+        (self.dir / "steps.tsv").write_text("\n".join(timings) + "\n")
+        (self.dir / "screen.png").unlink(missing_ok=True)
+        complaints = self.complaints()
+        (self.dir / "complaints.txt").write_text("\n".join(complaints) + "\n")
+        return ["FAIL" if failed else "pass", f"{time.monotonic() - started:.0f}", str(len(complaints)), failed]
+
+
+def read(path):
+    return path.read_text(errors="replace") if path.exists() else ""
+
+
+def json_text(device):
+    try:
+        return json.dumps(json.loads(device.state()), ensure_ascii=False)
+    except (Failed, json.JSONDecodeError):
+        return ""
+
+
+def stand_identity():
+    return f"{REMOTE or f'{PROJECT}:{PORT}'} {DISPLAYS}"
+
+
+def resume_command(stem, step):
+    env = [f"{name}={shlex.quote(os.environ[name])}" for name in ENV_OF_A_RUN if os.environ.get(name)]
+    return " ".join([*env, "tools/run/paths", "resume", stem, str(step)])
+
+
+def build_cli():
+    CLI.parent.mkdir(parents=True, exist_ok=True)
+    sh("go", "build", "-o", CLI, "./cli/fresence")
+
+
+def up():
+    server("up")
+    build_cli()
+    for device in DEVICES.values():
+        device.start()
+    on = ", ".join(f"{name} on :{DISPLAYS[name]}" for name in "ABC")
+    print(f"server {REMOTE or f'http://10.0.2.2:{PORT} (project {PROJECT})'}, {on}")
+
+
+# The row whose state the live instances are in: only that one can resume.
+def live_row():
+    return OUT / "live-row"
+
+
+def record(path, result):
+    table = OUT / "results.tsv"
+    results = dict(line.split("\t", 1) for line in read(table).splitlines() if "\t" in line)
+    results[path.stem] = "\t".join([*result, datetime.now().strftime("%H:%M:%S")])
+    table.write_text("".join(f"{k}\t{v}\n" for k, v in sorted(results.items())))
+    return results[path.stem]
+
+
+def run(chosen):
+    rows = [p for p in sorted(ROWS.glob("*.row")) if not chosen or any(p.stem.startswith(c) for c in chosen)]
+    if not rows:
+        sys.exit(f"no row matches {chosen}")
+    build_cli()
+    lines, failed = [], []
+    for path in rows:
+        print(path.stem, flush=True)
+        needed = re.search(r"^limit (\d+)", path.read_text(), re.MULTILINE)
+        row = Row(path)
+        if needed and needed[1] != LIMIT:
+            result = ["skip", "0", "0", f"needs a stand of its own with PATHS_REGISTRATION_LIMIT={needed[1]}"]
+        elif missing := row.unavailable():
+            result = ["skip", "0", "0", f"needs {missing}"]
+        else:
+            live_row().write_text(path.stem)
+            result = row.execute()
+        if result[0] == "FAIL":
+            failed.append(row)
+            print(f"  {hint(row)}", flush=True)
+        lines.append(f"{path.stem}\t{record(path, result)[:300]}")
+    report(lines, failed)
+
+
+def hint(row):
+    if read(live_row()) != row.path.stem:
+        return f"to resume it, it has to be the last row run: tools/run/paths run {row.path.stem}"
+    return f"resume: {resume_command(row.path.stem, row.saved()['failed'])}"
+
+
+def report(lines, failed):
+    print("\nrow\tverdict\tseconds\tcomplaints\tfailed step\tat")
+    print("\n".join(lines))
+    print(f"shots, steps.tsv, complaints.txt: {OUT}/<row>/")
+    for row in failed:
+        print(f"{row.path.stem}: {hint(row)}")
+    sys.exit(1 if failed else 0)
+
+
+def resume(name, step):
+    matches = [p for p in sorted(ROWS.glob("*.row")) if p.stem.startswith(name)]
+    exact = [p for p in matches if p.stem == name]
+    if len(exact or matches) != 1:
+        sys.exit(f"'{name}' names {len(matches)} rows: {' '.join(p.stem for p in matches)}")
+    row = Row((exact or matches)[0])
+    if read(live_row()) != row.path.stem:
+        sys.exit(f"the instances are not where {row.path.stem} left them (last: {read(live_row()) or 'none'}); run it")
+    try:
+        start, state = row.resume_point(step)
+        build_cli()
+        print(f"{row.path.stem} from step {start}", flush=True)
+        result = row.execute(start, state)
+    except Failed as error:
+        sys.exit(str(error))
+    # A resumed pass is not a pass of the row: the steps before it ran in another attempt.
+    if result[0] == "pass":
+        result[0] = f"pass from {start}"
+    report([f"{row.path.stem}\t{record(row.path, result)[:300]}"], [row] if result[0] == "FAIL" else [])
+
+
+def down():
+    live_row().unlink(missing_ok=True)
+    for device in DEVICES.values():
+        device.stop()
+    server("down")
+
+
+if __name__ == "__main__":
+    command, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
+    if command == "up" and not rest:
+        up()
+    elif command == "run":
+        run(rest)
+    elif command == "resume" and 1 <= len(rest) <= 2 and (len(rest) == 1 or rest[1].isdigit()):
+        resume(rest[0], int(rest[1]) if len(rest) > 1 else 0)
+    elif command == "down" and not rest:
+        down()
+    else:
+        sys.exit("usage: tools/run/paths {up|run [row...]|resume row [step]|down}")

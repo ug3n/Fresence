@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:Media.kt:Media$private suspend fun sendOperation</ID>
+    <ID>CyclomaticComplexMethod:Pending.kt:internal fun pendingOf: List&lt;PendingWrite&gt;</ID>
+    <ID>CyclomaticComplexMethod:RefreshScheduler.kt:internal fun groups: List&lt;Group&gt;</ID>
+    <ID>CyclomaticComplexMethod:RefreshSelection.kt:internal fun select: Selection</ID>
+    <ID>CyclomaticComplexMethod:Weather.kt:private fun wmoCondition: WeatherCondition?</ID>
+    <ID>LargeClass:Media.kt:Media</ID>
+  </CurrentIssues>
+</SmellBaseline>

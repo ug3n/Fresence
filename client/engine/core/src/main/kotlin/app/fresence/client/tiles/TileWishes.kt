@@ -1,0 +1,72 @@
+package app.fresence.client.tiles
+
+import app.fresence.model.AccountContent
+import app.fresence.model.tileVersions
+import fresence.content.v1.TileWish
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
+import kotlin.time.toKotlinInstant
+
+private val MAKING_FOR = 10.minutes
+private val IMPROVING_FOR = 5.minutes
+private const val TRIES = 3
+
+internal enum class WishStage {
+    WAITING,
+    MAKING,
+
+    /** A version is there and the agent may still replace it. */
+    IMPROVING,
+
+    /** The agent came back [TRIES] times without a version that starts. */
+    FAILED,
+    MADE,
+}
+
+internal fun TileWish.heldUntil(): Instant? = taken_at?.toKotlinInstant()?.plus(if (version > 0) IMPROVING_FOR else MAKING_FOR)
+
+internal fun TileWish.stage(now: Instant): WishStage {
+    val held = heldUntil()?.let { it > now } == true
+    return when {
+        version > 0 -> if (held) WishStage.IMPROVING else WishStage.MADE
+        held -> WishStage.MAKING
+        given_up >= TRIES -> WishStage.FAILED
+        else -> WishStage.WAITING
+    }
+}
+
+internal fun TileWish.madeAs(version: Int, now: Instant) = copy(version = version, taken_at = now.toJavaInstant(), problem = "", given_up = 0)
+
+/** A version that is there stays good whatever the agent tries after it. */
+internal fun TileWish.brokenBy(problem: String, now: Instant) = copy(problem = if (version > 0) "" else problem, taken_at = now.toJavaInstant())
+
+internal fun AccountContent.withWish(tile: String, wish: TileWish) = copy(tile_wishes = tile_wishes + (tile to wish))
+
+/** The wish a program from the agent is for; one typed over a made tile and not taken yet is still to be done. */
+internal fun AccountContent.wishInWork(tile: String, now: Instant): TileWish? {
+    val wish = tile_wishes[tile] ?: return null
+    return when (wish.stage(now)) {
+        WishStage.MADE -> null
+        WishStage.WAITING -> wish.takeIf { tileVersions(tile).isEmpty() }
+        WishStage.MAKING, WishStage.IMPROVING, WishStage.FAILED -> wish
+    }
+}
+
+/** The agent that took `tiles` asks for the next thing: a made version is final, a refused program is handed out again. */
+internal fun AccountContent.settled(tiles: Collection<String>) = changeWishes(tiles) { wish ->
+    when {
+        wish.version > 0 -> null
+        wish.taken_at != null && wish.problem.isNotEmpty() -> wish.copy(taken_at = null, given_up = wish.given_up + 1)
+        else -> wish
+    }
+}
+
+internal fun AccountContent.givenBack(tiles: Collection<String>) = changeWishes(tiles) { wish -> if (wish.version > 0) null else wish.copy(taken_at = null) }
+
+internal fun AccountContent.withoutMade(now: Instant) = changeWishes(tile_wishes.keys) { wish -> wish.takeIf { it.stage(now) != WishStage.MADE } }
+
+private fun AccountContent.changeWishes(tiles: Collection<String>, change: (TileWish) -> TileWish?): AccountContent {
+    val kept = tile_wishes.mapNotNull { (tile, wish) -> (if (tile in tiles) change(wish) else wish)?.let { tile to it } }.toMap()
+    return if (kept == tile_wishes) this else copy(tile_wishes = kept)
+}

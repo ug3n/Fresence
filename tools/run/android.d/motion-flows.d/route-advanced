@@ -1,0 +1,4 @@
+note: Settings scrolled to its end, to the Advanced page and back; a plain route push on PageHost, the page slides in and its rows come in the frames after
+demo: Regular
+setup: Settings | wait:1.2 | swipe:50%,80%,50%,25%,300 | wait:0.8
+steps: Advanced | wait:1.2 | Back | wait:1.2

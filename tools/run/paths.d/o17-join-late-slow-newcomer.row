@@ -1,0 +1,24 @@
+# The path of a new install B goes silent as Join is pressed: the sheet lets go, the join waits as a row, and after the
+# path returns B is in the joined room and A sees B.
+include o17-join-late-newcomer
+net B freeze
+click B "Join"
+gone B "invited you" 15
+log B rooms_join_remembered
+shot B left
+click B "Friends"
+see B "Joins when online"
+shot B pending
+key B Escape
+net B thaw
+see B "Alice" 90
+see A "Robert" 90
+log B rooms_remembered_join_done
+server RoomService/RequestJoin
+shot B joined
+shot A joined
+click B "Friends"
+sleep 2
+gone B "Joins when online"
+gone B "Couldn't join"
+shot B rooms

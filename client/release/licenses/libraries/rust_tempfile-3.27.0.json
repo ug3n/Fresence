@@ -1,0 +1,27 @@
+{
+  "uniqueId": "crates.io:tempfile",
+  "artifactVersion": "3.27.0",
+  "name": "tempfile",
+  "description": "A library for managing temporary files and directories. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://stebalien.com/projects/tempfile-rs/",
+  "developers": [
+    {
+      "name": "Steven Allen"
+    },
+    {
+      "name": "The Rust Project Developers"
+    },
+    {
+      "name": "Ashley Mannix"
+    },
+    {
+      "name": "Jason White"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/Stebalien/tempfile"
+  }
+}

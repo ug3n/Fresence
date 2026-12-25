@@ -1,0 +1,433 @@
+package app.fresence.desktop.tileagent
+
+import app.fresence.client.runtime.Logger
+import app.fresence.client.tiles.TileBench
+import app.fresence.client.tiles.TileWishHeld
+import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.scene.TileAgentState
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import fresence.local.v1.Config
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.io.encoding.Base64
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+private const val MAX_BODY_BYTES = 256 * 1024
+private const val TOKEN_BYTES = 32
+private const val MAX_CLIENT_NAME_CHARS = 60
+private const val SESSION_BYTES = 16
+private const val PATH = "/mcp"
+private const val SESSION_HEADER = "Mcp-Session-Id"
+
+private val METHODS = listOf("POST", "GET", "DELETE")
+
+private val VERSIONS = listOf("2025-11-25", "2025-06-18", "2025-03-26")
+private val TAKEN_PORTS = 8790..8799
+private val HEARTBEAT = 5.seconds
+private val HANG_UP_SHOWS = 100.milliseconds
+private val COMES_BACK_IN = 2.seconds
+private val WAIT_IN_QUERY = Regex("""(?:^|&)wait=(\d{1,4})(?:&|$)""")
+private val LOOPBACK = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+private val LOOPBACK_ORIGIN = Regex("""https?://(127\.0\.0\.1|localhost|\[::1])(:\d{1,5})?""")
+
+private const val PARSE_ERROR = -32700
+private const val INVALID_REQUEST = -32600
+private const val METHOD_NOT_FOUND = -32601
+private const val INVALID_PARAMS = -32602
+private const val INTERNAL_ERROR = -32603
+
+private const val OK = 200
+private const val ACCEPTED = 202
+private const val BAD_REQUEST = 400
+private const val UNAUTHORIZED = 401
+private const val FORBIDDEN = 403
+private const val NOT_FOUND = 404
+private const val NOT_ALLOWED = 405
+private const val TOO_LARGE = 413
+
+/** The MCP endpoint (Streamable HTTP, answers in JSON, the event stream only tells that the agent is there) through which the user's own agent makes tiles. */
+internal class TileAgentServer(
+    private val scope: CoroutineScope,
+    private val log: Logger,
+    private val bench: TileBench,
+    private val config: () -> Config,
+    private val editConfig: suspend ((Config) -> Config) -> Unit,
+    private val version: String,
+    private val heartbeat: Duration = HEARTBEAT,
+    painter: TilePainter = offscreenPainter,
+) : TileAgentHost,
+    AutoCloseable {
+    /** Requests are served in `requests`; `work` holds the part of one that may be ended while its answer is still written. */
+    private class Running(
+        val http: HttpServer,
+        val port: Int,
+        val token: String,
+        val threads: ExecutorService,
+        val requests: CoroutineScope,
+        val work: CoroutineScope,
+    ) {
+        val cancellable = ConcurrentHashMap<Pair<String?, JsonElement>, Job>()
+
+        /** The program behind each session, by its own word. */
+        val clients = ConcurrentHashMap<String, String>()
+
+        /** How many event streams each session holds open. */
+        val streams = ConcurrentHashMap<String, Int>()
+    }
+
+    private val mutex = Mutex()
+    private val tools = TileAgentTools(bench, log, painter)
+    private val mutableState = MutableStateFlow<TileAgentState>(TileAgentState.Off)
+
+    @Volatile private var running: Running? = null
+
+    @Volatile private var closed = false
+
+    override val state: StateFlow<TileAgentState> = mutableState.asStateFlow()
+
+    suspend fun start() = mutex.withLock {
+        val held = config()
+        if (held.tile_agent_token.isNotEmpty()) serve(held.tile_agent_port, held.tile_agent_token)
+    }
+
+    override suspend fun connect() = mutex.withLock {
+        val token = newSecret(TOKEN_BYTES)
+        val port = freePort()
+        var held = Config()
+        editConfig { before ->
+            held = if (before.tile_agent_token.isEmpty()) before.copy(tile_agent_token = token, tile_agent_port = port) else before
+            held
+        }
+        serve(held.tile_agent_port, held.tile_agent_token)
+    }
+
+    override suspend fun disconnect() = mutex.withLock {
+        editConfig { it.copy(tile_agent_token = "", tile_agent_port = 0) }
+        end()?.let { server ->
+            withTimeoutOrNull(1.seconds) { server.requests.coroutineContext.job.children.toList().joinAll() }
+            shut(server)
+        }
+        bench.unlink()
+    }
+
+    override fun close() {
+        closed = true
+        end()?.let(::shut)
+    }
+
+    private fun serve(port: Int, token: String) {
+        if (running != null) return
+        val http = try {
+            HttpServer.create(InetSocketAddress(LOOPBACK, port), 0)
+        } catch (e: IOException) {
+            log.warn("tile_agent_port_unavailable", cause = e)
+            mutableState.value = TileAgentState.PortTaken(port)
+            return
+        }
+        val threads = Executors.newVirtualThreadPerTaskExecutor()
+        val requests = scope.childScope() + threads.asCoroutineDispatcher()
+        val server = Running(http, port, token, threads, requests, scope.childScope())
+        http.createContext("/") { exchange -> server.requests.launch { handle(server, exchange) } }
+        http.start()
+        running = server
+        mutableState.value = TileAgentState.Serving("http://127.0.0.1:$port$PATH", token)
+        log.info("tile_agent_started")
+        if (closed) end()?.let(::shut)
+    }
+
+    private fun CoroutineScope.childScope() = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext.job))
+
+    private fun end(): Running? {
+        val server = running
+        running = null
+        mutableState.value = TileAgentState.Off
+        server?.work?.cancel()
+        return server
+    }
+
+    private fun shut(server: Running) {
+        server.requests.cancel()
+        server.http.stop(0)
+        server.threads.shutdown()
+        log.info("tile_agent_stopped")
+    }
+
+    private suspend fun handle(server: Running, exchange: HttpExchange) {
+        try {
+            val refusal = refusal(server, exchange)
+            if (refusal != null) return exchange.answer(refusal)
+            val session = exchange.session()
+            when (exchange.requestMethod) {
+                "GET" -> return if (session == null) exchange.answer(NOT_ALLOWED) else stayWith(server, exchange, session)
+                "DELETE" -> return exchange.answer(OK).also { session?.let { bench.left(it) } }
+            }
+            val body = exchange.requestBody.readNBytes(MAX_BODY_BYTES + 1)
+            if (body.size > MAX_BODY_BYTES) return exchange.answer(TOO_LARGE)
+            dispatch(server, exchange, body.decodeToString())
+        } catch (e: IOException) {
+            log.info("tile_agent_client_gone", cause = e)
+        } catch (e: CancellationException) {
+            log.info("tile_agent_call_cancelled")
+        } catch (e: Exception) {
+            log.warn("tile_agent_call_failed", cause = e)
+            apologize(exchange)
+        } finally {
+            exchange.close()
+        }
+    }
+
+    private fun apologize(exchange: HttpExchange) {
+        try {
+            exchange.answer(OK, failure(JsonNull, INTERNAL_ERROR, "the app could not do that"))
+        } catch (e: IOException) {
+            log.info("tile_agent_client_gone", cause = e)
+        }
+    }
+
+    private fun refusal(server: Running, exchange: HttpExchange): Int? {
+        val headers = exchange.requestHeaders
+        val host = headers.getFirst("Host")?.lowercase()
+        val origin = headers.getFirst("Origin")?.lowercase()
+        val protocol = headers.getFirst("MCP-Protocol-Version")
+        return when {
+            host != "127.0.0.1:${server.port}" && host != "localhost:${server.port}" -> FORBIDDEN
+            origin != null && !LOOPBACK_ORIGIN.matches(origin) -> FORBIDDEN
+            !authorized(server.token, headers.getFirst("Authorization")) -> UNAUTHORIZED
+            exchange.requestURI.path != PATH -> NOT_FOUND
+            exchange.requestMethod !in METHODS -> NOT_ALLOWED
+            protocol != null && protocol !in VERSIONS -> BAD_REQUEST
+            else -> null
+        }
+    }
+
+    private fun authorized(token: String, header: String?): Boolean =
+        header != null && MessageDigest.isEqual(header.encodeToByteArray(), "Bearer $token".encodeToByteArray())
+
+    private suspend fun dispatch(server: Running, exchange: HttpExchange, body: String) {
+        val message = try {
+            Json.parseToJsonElement(body)
+        } catch (e: SerializationException) {
+            return exchange.answer(BAD_REQUEST, failure(JsonNull, PARSE_ERROR, "not JSON"))
+        }
+        if (message !is JsonObject) return exchange.answer(BAD_REQUEST, failure(JsonNull, INVALID_REQUEST, "one message a request"))
+        val method = (message["method"] as? JsonPrimitive)?.content
+        val id = message["id"]
+        val params = message["params"] as? JsonObject ?: JsonObject(emptyMap())
+        if (method == null || id == null) {
+            if (method == "notifications/cancelled") params["requestId"]?.let { server.cancellable[exchange.session() to it]?.cancel() }
+            return exchange.answer(ACCEPTED)
+        }
+        when (method) {
+            "initialize" -> {
+                val session = newSecret(SESSION_BYTES)
+                clientName(params)?.let { server.clients[session] = it }
+                exchange.responseHeaders[SESSION_HEADER] = session
+                exchange.answer(OK, result(id, initialize(params)))
+            }
+            "ping" -> exchange.answer(OK, result(id, JsonObject(emptyMap())))
+            "tools/list" -> exchange.answer(OK, result(id, buildJsonObject { put("tools", toolList) }))
+            "tools/call" -> call(server, exchange, id, params)
+            else -> exchange.answer(OK, failure(id, METHOD_NOT_FOUND, "unknown method"))
+        }
+    }
+
+    private fun clientName(params: JsonObject): String? =
+        ((params["clientInfo"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content?.take(MAX_CLIENT_NAME_CHARS)
+
+    private fun initialize(params: JsonObject): JsonObject {
+        val asked = (params["protocolVersion"] as? JsonPrimitive)?.content
+        return buildJsonObject {
+            put("protocolVersion", asked?.takeIf { it in VERSIONS } ?: VERSIONS.first())
+            putJsonObject("capabilities") { putJsonObject("tools") {} }
+            putJsonObject("serverInfo") {
+                put("name", "fresence")
+                put("version", version)
+            }
+            put("instructions", "Makes the live tiles on the user's card. Start with tile_wishes, and tile_guide before writing a tile.")
+        }
+    }
+
+    private suspend fun call(server: Running, exchange: HttpExchange, id: JsonElement, params: JsonObject) {
+        val name = (params["name"] as? JsonPrimitive)?.content.orEmpty()
+        val arguments = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
+        val session = exchange.session()
+        val client = session?.let(server.clients::get)
+        bench.called(client, session)
+        if (name == WISHES_TOOL) return wishes(server, exchange, id, arguments)
+        val answer = server.cancellable(session to id) { tools.call(name, arguments, session) }.await()
+        bench.called(client, session)
+        exchange.answer(OK, answer?.let { result(id, content(it)) } ?: failure(id, INVALID_PARAMS, "unknown tool"))
+    }
+
+    private fun <T> Running.cancellable(call: Pair<String?, JsonElement>, block: suspend () -> T): Deferred<T> {
+        val started = work.async { block() }
+        cancellable[call] = started
+        started.invokeOnCompletion { cancellable.remove(call, started) }
+        return started
+    }
+
+    /**
+     * The answer may be minutes away, so it starts at once and is kept alive by blank lines, which are valid before JSON.
+     * A write that fails is how a client that hung up shows, and what it took goes back.
+     */
+    private suspend fun wishes(server: Running, exchange: HttpExchange, id: JsonElement, arguments: JsonObject) {
+        var taken = emptyList<TileWishHeld>()
+        var delivered = false
+        exchange.responseHeaders["Content-Type"] = "application/json"
+        exchange.sendResponseHeaders(OK, 0)
+        val out = exchange.responseBody
+        fun beat() {
+            out.write('\n'.code)
+            out.flush()
+        }
+        val session = exchange.session()
+        val wait = wishWait(arguments, exchange.longestWait())
+        val work = server.cancellable(session to id) { bench.wishes(wait, session).also { taken = it } }
+        try {
+            while (withTimeoutOrNull(heartbeat) { work.join() } == null) beat()
+            val message = if (work.isCancelled) {
+                failure(id, INTERNAL_ERROR, "the call was ended")
+            } else {
+                beat()
+                delay(HANG_UP_SHOWS)
+                beat()
+                result(id, content(tools.wishes(work.await(), wait)))
+            }
+            out.write(message.toString().encodeToByteArray())
+            out.close()
+            delivered = !work.isCancelled
+        } finally {
+            if (!delivered) {
+                withContext(NonCancellable) {
+                    work.cancelAndJoin()
+                    bench.putBack(taken.map { it.tile })
+                }
+            }
+        }
+    }
+
+    /**
+     * The stream an agent's program keeps open while it runs. Nothing is sent on it but comments: a write that fails shows
+     * that the program is gone, and one that lost only the connection opens the next stream at once.
+     */
+    private suspend fun stayWith(server: Running, exchange: HttpExchange, session: String) {
+        exchange.responseHeaders["Content-Type"] = "text/event-stream"
+        exchange.responseHeaders["Cache-Control"] = "no-cache"
+        exchange.sendResponseHeaders(OK, 0)
+        server.streams.merge(session, 1, Int::plus)
+        try {
+            val out = exchange.responseBody
+            while (true) {
+                repeat(2) {
+                    out.write(":\n\n".encodeToByteArray())
+                    out.flush()
+                    delay(HANG_UP_SHOWS)
+                }
+                delay(heartbeat)
+            }
+        } finally {
+            server.streams.computeIfPresent(session) { _, open -> (open - 1).takeIf { it > 0 } }
+            server.work.launch {
+                delay(COMES_BACK_IN)
+                if (!server.streams.containsKey(session)) bench.left(session)
+            }
+        }
+    }
+
+    private fun content(answer: ToolResult) = buildJsonObject {
+        putJsonArray("content") {
+            add(
+                buildJsonObject {
+                    put("type", "text")
+                    put("text", answer.text)
+                },
+            )
+            answer.image?.let { png ->
+                addJsonObject {
+                    put("type", "image")
+                    put("data", Base64.encode(png))
+                    put("mimeType", "image/png")
+                }
+            }
+        }
+        put("isError", answer.failed)
+    }
+
+    private fun result(id: JsonElement, result: JsonObject) = envelope(id) { put("result", result) }
+
+    private fun failure(id: JsonElement, code: Int, message: String) = envelope(id) {
+        putJsonObject("error") {
+            put("code", code)
+            put("message", message)
+        }
+    }
+
+    private fun envelope(id: JsonElement, fill: JsonObjectBuilder.() -> Unit) = buildJsonObject {
+        put("jsonrpc", "2.0")
+        put("id", id)
+        fill()
+    }
+
+    /** Keeps the request ids of two agents apart; nothing else hangs on it, so one from an earlier run is fine. */
+    private fun HttpExchange.session(): String? = requestHeaders.getFirst(SESSION_HEADER)
+
+    private fun HttpExchange.longestWait(): Duration? = WAIT_IN_QUERY.find(requestURI.query.orEmpty())?.groupValues?.get(1)?.toInt()?.seconds
+
+    private fun HttpExchange.answer(status: Int, message: JsonObject? = null) {
+        if (status == NOT_ALLOWED) responseHeaders["Allow"] = METHODS.joinToString()
+        if (message == null) return sendResponseHeaders(status, -1)
+        val bytes = message.toString().encodeToByteArray()
+        responseHeaders["Content-Type"] = "application/json"
+        sendResponseHeaders(status, bytes.size.toLong())
+        responseBody.use { it.write(bytes) }
+    }
+
+    private fun newSecret(bytes: Int): String = ByteArray(bytes).also(SecureRandom()::nextBytes).toHexString()
+
+    private fun freePort(): Int = generateSequence { ServerSocket(0, 1, LOOPBACK).use { it.localPort } }.first { it !in TAKEN_PORTS }
+}

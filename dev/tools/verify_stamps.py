@@ -1,0 +1,1 @@
+../../tools/test/verify_stamps.py

@@ -1,0 +1,11 @@
+# L (Alice) and the phone P (Robert) share a room; the computer C is fresh and shows its link code, $code holds it.
+include pair P
+fresh C
+see C "Invite a friend" 90
+sleep 6
+click C "Link to phone"
+see C "Link this computer" 60
+sleep 3
+tap C 790 713
+sleep 2
+clip C code

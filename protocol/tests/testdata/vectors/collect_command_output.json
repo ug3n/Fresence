@@ -1,0 +1,198 @@
+[
+  {
+    "name": "first non-empty line",
+    "output": "\n  desk  \nsecond\n",
+    "value": {
+      "text": "desk"
+    }
+  },
+  {
+    "name": "windows line ends",
+    "output": "desk\r\n",
+    "value": {
+      "text": "desk"
+    }
+  },
+  {
+    "name": "line cut on a rune boundary",
+    "output": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaжtail",
+    "value": {
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  {
+    "name": "json value",
+    "output": "{\"text\":\"42%\",\"fill\":0.42}",
+    "value": {
+      "fill": 0.42,
+      "text": "42%"
+    }
+  },
+  {
+    "name": "json time",
+    "output": "{\"time\":\"2026-10-05T09:00:00Z\"}",
+    "value": {
+      "time": "2026-10-05T09:00:00Z"
+    }
+  },
+  {
+    "name": "json bytes",
+    "output": "{\"text\":\"disk\",\"fill\":0.5,\"used_bytes\":5,\"total_bytes\":10}",
+    "value": {
+      "fill": 0.5,
+      "text": "disk",
+      "total_bytes": 10,
+      "used_bytes": 5
+    }
+  },
+  {
+    "name": "json with surrounding blanks",
+    "output": "\n {\"text\":\"x\"} \n",
+    "value": {
+      "text": "x"
+    }
+  },
+  {
+    "name": "blank output",
+    "output": " \n",
+    "reason": "empty"
+  },
+  {
+    "name": "no output",
+    "output": "",
+    "reason": "empty"
+  },
+  {
+    "name": "broken json",
+    "output": "{\"text\":",
+    "reason": "invalid"
+  },
+  {
+    "name": "json not an object",
+    "output": "{\"text\":\"a\"} trailing",
+    "reason": "invalid"
+  },
+  {
+    "name": "fill above one",
+    "output": "{\"text\":\"x\",\"fill\":2}",
+    "reason": "invalid"
+  },
+  {
+    "name": "fill without text",
+    "output": "{\"fill\":0.5}",
+    "reason": "invalid"
+  },
+  {
+    "name": "unknown field",
+    "output": "{\"text\":\"x\",\"colour\":\"red\"}",
+    "reason": "invalid"
+  },
+  {
+    "name": "empty object",
+    "output": "{}",
+    "reason": "invalid"
+  },
+  {
+    "name": "text of a wrong type",
+    "output": "{\"text\":5}",
+    "reason": "invalid"
+  },
+  {
+    "name": "time with text",
+    "output": "{\"time\":\"2026-10-05T09:00:00Z\",\"text\":\"x\"}",
+    "reason": "invalid"
+  },
+  {
+    "name": "since without time",
+    "output": "{\"text\":\"x\",\"since\":\"2026-10-05T09:00:00Z\"}",
+    "reason": "invalid"
+  },
+  {
+    "name": "time that is no date",
+    "output": "{\"time\":\"tomorrow\"}",
+    "reason": "invalid"
+  },
+  {
+    "name": "used bytes without total",
+    "output": "{\"text\":\"x\",\"fill\":0.5,\"used_bytes\":5}",
+    "reason": "invalid"
+  },
+  {
+    "name": "fractional bytes",
+    "output": "{\"text\":\"x\",\"fill\":0.5,\"used_bytes\":5.5,\"total_bytes\":10}",
+    "reason": "invalid"
+  },
+  {
+    "name": "zero total bytes",
+    "output": "{\"text\":\"x\",\"fill\":0,\"used_bytes\":0,\"total_bytes\":0}",
+    "reason": "invalid"
+  },
+  {
+    "name": "parts out of range",
+    "output": "{\"text\":\"x\",\"fill\":0.5,\"parts\":[0.5,1.5]}",
+    "reason": "invalid"
+  },
+  {
+    "name": "parts without fill",
+    "output": "{\"text\":\"x\",\"parts\":[0.5]}",
+    "reason": "invalid"
+  },
+  {
+    "name": "slots without a text",
+    "output": "{\"count\":3,\"max\":20,\"color\":\"tertiary\"}",
+    "value": {
+      "color": "tertiary",
+      "count": 3,
+      "max": 20
+    }
+  },
+  {
+    "name": "agent mood",
+    "output": "{\"text\":\"fixing tests\",\"view\":\"agent\",\"mood\":\"working\"}",
+    "value": {
+      "mood": "working",
+      "text": "fixing tests",
+      "view": "agent"
+    }
+  },
+  {
+    "name": "days",
+    "output": "{\"text\":\"7\",\"fill\":1,\"parts\":[0.5,1],\"view\":\"days\"}",
+    "value": {
+      "fill": 1,
+      "parts": [0.5, 1],
+      "text": "7",
+      "view": "days"
+    }
+  },
+  {
+    "name": "color alone",
+    "output": "{\"color\":\"primary\"}",
+    "reason": "invalid"
+  },
+  {
+    "name": "unknown color",
+    "output": "{\"text\":\"x\",\"color\":\"red\"}",
+    "reason": "invalid"
+  },
+  {
+    "name": "count without max",
+    "output": "{\"count\":3}",
+    "reason": "invalid"
+  },
+  {
+    "name": "count over max",
+    "output": "{\"count\":21,\"max\":20}",
+    "reason": "invalid"
+  },
+  {
+    "name": "view without its data",
+    "output": "{\"text\":\"x\",\"view\":\"level\"}",
+    "reason": "invalid"
+  },
+  {
+    "name": "mood outside the agent view",
+    "output": "{\"text\":\"x\",\"view\":\"plain\",\"mood\":\"done\"}",
+    "reason": "invalid"
+  }
+]

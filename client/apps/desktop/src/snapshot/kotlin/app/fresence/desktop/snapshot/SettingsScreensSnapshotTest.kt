@@ -1,0 +1,364 @@
+package app.fresence.desktop.snapshot
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.desktop.SETTINGS_VERSION
+import app.fresence.ui.app.AppGraph
+import app.fresence.ui.feedback.CrashOffer
+import app.fresence.ui.feedback.FeedbackEntry
+import app.fresence.ui.feedback.FeedbackState
+import app.fresence.ui.feedback.LocalFeedback
+import app.fresence.ui.onboarding.LinkDeviceContent
+import app.fresence.ui.onboarding.LinkDeviceUi
+import app.fresence.ui.onboarding.LinkRole
+import app.fresence.ui.platform.AppCategory
+import app.fresence.ui.platform.BackgroundSharing
+import app.fresence.ui.platform.FeedbackChannel
+import app.fresence.ui.platform.HomeWidget
+import app.fresence.ui.platform.HomeWidgets
+import app.fresence.ui.platform.InstalledApp
+import app.fresence.ui.platform.InstalledApps
+import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.platform.LogSharing
+import app.fresence.ui.platform.Pinning
+import app.fresence.ui.platform.Platform
+import app.fresence.ui.platform.ShakeToReport
+import app.fresence.ui.platform.ShakeTrigger
+import app.fresence.ui.report.FeedbackReport
+import app.fresence.ui.report.MemorySentReports
+import app.fresence.ui.report.SentReport
+import app.fresence.ui.report.SentReports
+import app.fresence.ui.settings.AboutContent
+import app.fresence.ui.settings.AboutLinks
+import app.fresence.ui.settings.AdvancedContent
+import app.fresence.ui.settings.FriendsSeeContent
+import app.fresence.ui.settings.HideContent
+import app.fresence.ui.settings.HideEvents
+import app.fresence.ui.settings.HideRow
+import app.fresence.ui.settings.HideUiState
+import app.fresence.ui.settings.HomeWidgetSheet
+import app.fresence.ui.settings.LifetimesContent
+import app.fresence.ui.settings.RoomsContent
+import app.fresence.ui.settings.SettingsDesktop
+import app.fresence.ui.settings.SettingsEvents
+import app.fresence.ui.settings.SettingsOpen
+import app.fresence.ui.settings.SettingsPane
+import app.fresence.ui.settings.SettingsSection
+import app.fresence.ui.settings.SettingsState
+import app.fresence.ui.settings.SettingsSubpage
+import app.fresence.ui.settings.SettingsUiState
+import app.fresence.ui.settings.ShortcutsScreen
+import app.fresence.ui.settings.ViewContent
+import app.fresence.ui.settings.ViewEdits
+import app.fresence.ui.settings.WidgetsContent
+import app.fresence.uikit.confirm.InPlace
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.datetime.TimeZone
+import org.junit.Rule
+import kotlin.test.Test
+
+private const val PHONE_WIDTH = 360
+private const val PHONE_HEIGHT = 760
+private const val LARGE_FONT = 1.3f
+private const val REQUIREMENT = "client-settings#settings-separate-account-and-device"
+private const val DESKTOP_REQUIREMENT = "client-settings#desktop-settings-show-a-section-and-its-content"
+private const val FULL_HD_WIDTH = 1920
+private const val FULL_HD_HEIGHT = 1080
+private const val LAPTOP_WIDTH = 1366
+private const val LAPTOP_HEIGHT = 768
+
+private fun appIcon(color: Color): ImageBitmap = ImageBitmap(APP_ICON_PX, APP_ICON_PX).also { bitmap ->
+    Canvas(bitmap).drawRoundRect(0f, 0f, APP_ICON_PX.toFloat(), APP_ICON_PX.toFloat(), APP_ICON_CORNER, APP_ICON_CORNER, Paint().apply { this.color = color })
+}
+
+private const val APP_ICON_PX = 96
+private const val APP_ICON_CORNER = 28f
+
+private val SharingApps = listOf(
+    InstalledApp("com.spotify.music", "Spotify", appIcon(Color(0xFF1DB954)), AppCategory.AUDIO),
+    InstalledApp("com.google.android.apps.youtube.music", "YouTube Music", appIcon(Color(0xFFE53935)), AppCategory.AUDIO),
+    InstalledApp("com.google.android.apps.maps", "Maps", appIcon(Color(0xFF34A853)), AppCategory.MAPS),
+    InstalledApp("com.strava", "Strava", appIcon(Color(0xFFFC4C02))),
+    InstalledApp("com.android.chrome", "Chrome", appIcon(Color(0xFF4285F4))),
+)
+
+private object SnapshotWidgets : HomeWidgets {
+    @Composable
+    override fun title(widget: HomeWidget) = widget.name.lowercase().replaceFirstChar { it.uppercase() }
+
+    @Composable
+    override fun description(widget: HomeWidget) = "Home screen widget"
+
+    @Composable
+    override fun Preview(widget: HomeWidget, modifier: Modifier) {
+        Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+            Text(widget.name)
+        }
+    }
+
+    override suspend fun pin(widget: HomeWidget, target: String?) = Pinning.REQUESTED
+}
+
+private class AboutPlatform(reports: Boolean) : Platform by SnapshotPlatform() {
+    override val feedback: FeedbackChannel? = if (reports) {
+        object : FeedbackChannel {
+            override suspend fun send(report: FeedbackReport) = "SNAP"
+        }
+    } else {
+        null
+    }
+    override val logSharing: LogSharing? = null
+    override val sentReports: SentReports? = if (reports) MemorySentReports() else null
+    override val shakeToReport: ShakeToReport? = if (reports) {
+        object : ShakeToReport {
+            override val enabled = MutableStateFlow(true)
+            override val trigger = ShakeTrigger.Cursor
+
+            override fun set(enabled: Boolean) = Unit
+        }
+    } else {
+        null
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+class SettingsScreensSnapshotTest {
+    @get:Rule
+    val rule = SnapshotRule()
+
+    private val platform = SnapshotPlatform()
+    private val reporting = AboutPlatform(reports = true)
+    private val silent = AboutPlatform(reports = false)
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun hidePage() = phone(HideUiPayrollAndDating) { HideContent(it, HideEvents(), platform, onBack = {}) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun hidePageWordsExplained() = rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark = true, make = { HideUiPayrollAndDating }, act = {
+        onNodeWithContentDescription("How words work").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("tinder.com").performScrollTo()
+        waitForIdle()
+    }, check = TextsLaidOut) { HideContent(it, HideEvents(), platform, onBack = {}) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun friendsSeePage() = friendsSee(dark = true, HideUiSharing)
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun friendsSeePageNothingChosen() = friendsSee(dark = false, HideUi, apps = SharingApps.drop(2))
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun friendsSeePageLongNames() = friendsSee(
+        dark = true,
+        hideUiLongNames(SharingApps.map(InstalledApp::id)),
+        apps = SharingApps.map { InstalledApp(it.id, "${it.label} Premium Companion Edition", it.icon) },
+    )
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun friendsSeeMusicRowFailed() = friendsSee(dark = true, HideUi.failed(HideRow.MUSIC))
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun friendsSeeAppsRowFailedLight() = friendsSee(dark = false, HideUi.failed(HideRow.APPS))
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun friendsSeeDndRowFailed() = friendsSee(dark = true, HideUi.failed(HideRow.DND), detectsDnd = true)
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun viewPageHolidayLookFailed() = phone(ViewUiSeasonFailed) { ViewContent(it, platform, ViewEdits({}, {}), onBack = {}) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun viewPageHolidayLookFailedLargeFont() = rule.screen(
+        PHONE_WIDTH,
+        PHONE_HEIGHT,
+        dark = true,
+        fontScale = LARGE_FONT,
+        make = { ViewUiSeasonFailed },
+        check = TextsLaidOut,
+    ) { ViewContent(it, platform, ViewEdits({}, {}), onBack = {}) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun friendsSeeBackgroundSharingRow() = friendsSee(dark = true, HideUiSharing, detectsDnd = true, backgroundSharing = true)
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun friendsSeeBackgroundSharingRowOffLight() = friendsSee(dark = false, HideUiSharing, detectsDnd = true, backgroundSharing = false)
+
+    private fun friendsSee(
+        dark: Boolean,
+        ui: HideUiState,
+        apps: List<InstalledApp> = SharingApps,
+        detectsDnd: Boolean = false,
+        backgroundSharing: Boolean? = null,
+    ) {
+        val base = SnapshotPlatform()
+        val sharing = object : Platform by base {
+            override val detectsDnd = detectsDnd
+            override val backgroundSharing = backgroundSharing?.let { on ->
+                object : BackgroundSharing {
+                    override val enabled = MutableStateFlow(on)
+
+                    override fun set(enabled: Boolean) = Unit
+                }
+            }
+            override val installedApps = object : InstalledApps {
+                override suspend fun list() = apps
+            }
+        }
+        rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark, make = { ui }, check = TextsLaidOut) {
+            FriendsSeeContent(it, HideEvents(), sharing, onBack = {})
+        }
+    }
+
+    @Test
+    @Snapshot("client-settings#rooms-lists-the-account-s-rooms/rooms-list")
+    fun roomsPage() = phone(RoomsListUi) { RoomsContent(it, onBack = {}, onOpen = {}) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun advancedPage() = phone(SettingsUi) {
+        AdvancedContent(it, SettingsEvents(), platform, onBack = {}, onHide = {}, onIntegrations = {}, onView = {})
+    }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun viewPage() = phone(ViewUi) { ViewContent(it, platform, ViewEdits({}, {}), onBack = {}) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun lifetimesPage() = phone(SettingsUi) { LifetimesContent(it, SettingsEvents(), onBack = {}) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun aboutPage() = phone(SettingsUi) { about(it, ReportsWithNews, reporting) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun aboutPageAfterACrash() = phone(SettingsUi) {
+        CompositionLocalProvider(LocalFeedback provides FeedbackEntry(CrashOffer(true) {})) { about(it, ReportsWithNews, reporting) }
+    }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun aboutPageUpdating() = phone(SettingsUiOffline.copy(updatingTo = "0.31.0")) { about(it, ReportsWithNews, reporting) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun aboutPageWithoutReporting() = phone(SettingsUi) { about(it, emptyList(), silent) }
+
+    @Composable
+    private fun about(ui: SettingsUiState, reports: List<SentReport>, platform: Platform) =
+        AboutContent(ui, SettingsEvents(), reports, platform, AboutLinks({}, {}, {}, {}), onBack = {})
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun widgetsPage() = phone(Widgets) { WidgetsContent(SnapshotWidgets, it, onBack = {}) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun widgetFriendSheet() = phone(Widgets) {
+        HomeWidgetSheet(SnapshotWidgets, HomeWidget.FRIEND, it, onDismiss = {}, onPinned = {})
+    }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun shortcutsPage() = phone(Unit) { ShortcutsScreen(onBack = {}) }
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopDevices() = desktop(FULL_HD_WIDTH, FULL_HD_HEIGHT, SettingsPane(SettingsSection.Devices))
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/short-section")
+    fun desktopAdvanced() = desktop(FULL_HD_WIDTH, FULL_HD_HEIGHT, SettingsPane(SettingsSection.Advanced))
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopRooms() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsPane(SettingsSection.Rooms))
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopProfile() = desktop(FULL_HD_WIDTH, FULL_HD_HEIGHT, SettingsPane(SettingsSection.Profile))
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/nested-page")
+    fun desktopHiddenInAdvanced() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsPane(SettingsSection.Advanced, listOf(SettingsOpen(SettingsSubpage.Hidden))))
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopAbout() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsPane(SettingsSection.About))
+
+    @Test
+    @Snapshot("client-settings#link-computer-shows-its-code-at-the-centre")
+    fun linkComputerDesktop() = rule.screen(
+        FULL_HD_WIDTH,
+        FULL_HD_HEIGHT,
+        dark = true,
+        make = { LinkDeviceUi(LinkRole.NewDevice, code = sampleDeviceCode()) },
+        check = TextsLaidOut,
+    ) { ui ->
+        LinkDeviceContent(
+            ui, platform, onBack = {}, onDone = {}, onRetry = {}, onType = {}, onAdd = {}, onScan = {}, layout = LayoutClass.DESKTOP,
+        )
+    }
+
+    private class DesktopHost(
+        val pane: SettingsPane,
+        val graph: AppGraph,
+        val scope: CoroutineScope,
+        val settings: SettingsState,
+        val feedback: FeedbackState,
+    ) : AutoCloseable {
+        override fun close() = settings.close()
+    }
+
+    private fun desktop(width: Int, height: Int, pane: SettingsPane) = rule.screen(
+        width,
+        height,
+        dark = true,
+        make = { scope ->
+            val agent = SampleAgent(DemoClock())
+            val settings = SettingsState(agent, SETTINGS_VERSION)
+            val graph = AppGraph(agent, DemoClock(), TimeZone.UTC, SETTINGS_VERSION, InPlace)
+            DesktopHost(pane, graph, scope, settings, FeedbackState(agent, reporting.sentReports, settings.version))
+        },
+        check = TextsLaidOut,
+    ) { host ->
+        SettingsDesktop(
+            host.pane, host.graph, reporting, host.scope, host.settings, host.feedback,
+            onClose = {}, onOpenRoom = {}, onEditCard = {},
+        )
+    }
+
+    private fun <T> phone(state: T, content: @Composable (T) -> Unit) =
+        rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark = true, make = { state }, check = TextsLaidOut, content = content)
+}

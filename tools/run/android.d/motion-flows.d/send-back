@@ -1,0 +1,8 @@
+note: Gallery returns the bundled demo photo, then the send preview follows a back swipe down with its scrim fading; a late cancel keeps the photo and rooms, and commit carries it off from the drawn pose, releasing the file after arrival; proves send_flight
+demo: Regular
+photo: yes
+setup: Photos and clips | wait:1.2 | Gallery | wait:1.5
+steps: back:cancel-late | wait:1.2 | back:commit | wait:1.2
+expect: flicker send_flight x 0.0..1.0 y 0.93..1.0: the gesture handle of the navigation bar is redrawn light or dark as the bright photo passes under it on the return
+expect: placeholder send_flight#1 x 0.0..1.0 y 0.50..1.0: the photo follows the finger down and climbs back on the late cancel over the rooms; the Redmi recording (p50 40 ms) catches it 100+ px apart per frame, so its edges land on new cells in steps while frame timing has 1 hitch
+expect: jump send_flight x 0.0..1.0 y 0.0..1.0: the photo is the brightest surface; on the OnePlus the 60 fps recording of the 120 Hz panel repeats one frame of the carry-off, and the next frame shows the full step; frame timing has no hitch

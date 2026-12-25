@@ -1,0 +1,1 @@
+../../tools/build/build_digest.py

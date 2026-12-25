@@ -1,0 +1,39 @@
+# A (Alice, with friend B) links the fresh computer C. B keeps one card for the account, both computers list both
+# devices, and a rename or music on either computer reaches B and the other one.
+include p3-link
+shot B linked
+# "Device added" goes back to the list, the list to home.
+key A Escape
+see A "This device" 30
+see A "Online"
+shot A devices
+key A Escape
+see A "Robert" 30
+tap C 1251 23
+click C "Devices"
+# Whether A shows as online here is not checked: C may have it as last seen until A's state next changes.
+see C "This device" 30
+shot C devices
+key C Escape
+see C "Robert" 30
+tap A 110 79
+sleep 2
+type A Anna
+key A Return
+see B "Anna" 60
+see C "Anna" 60
+tap C 110 79
+sleep 2
+type C Vera
+key C Return
+see B "Vera" 60
+see A "Vera" 60
+music A BandA SongFromA
+see B "SongFromA" 60
+see C "SongFromA" 60
+music A stop
+music C BandC SongFromC
+see B "SongFromC" 60
+see A "SongFromC" 60
+shot B changes
+music C stop

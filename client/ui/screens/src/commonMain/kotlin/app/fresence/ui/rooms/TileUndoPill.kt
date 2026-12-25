@@ -1,0 +1,107 @@
+package app.fresence.ui.rooms
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.fresence.card.scene.LocalTileActs
+import app.fresence.card.tile.cardAmbient
+import app.fresence.card.tile.claimsHold
+import app.fresence.ui.layer.lastWhile
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_undo
+import app.fresence.ui.resources.tile_undo_description
+import app.fresence.uikit.Symbol
+import app.fresence.uikit.pressable
+import app.fresence.uikit.theme.Motion
+import org.jetbrains.compose.resources.stringResource
+
+private val PillHeight = 40.dp
+private val PillTarget = 48.dp
+private val PillMinWidth = 116.dp
+
+@Composable
+internal fun TileUndoPill(modifier: Modifier = Modifier) {
+    val own = LocalTileActs.current as? OwnTileActs ?: return
+    val notice = own.last
+    val shown = lastWhile(notice, notice != null)
+    val visible = remember { MutableTransitionState(notice != null) }
+    visible.targetState = notice != null
+    if (visible.isIdle && !visible.currentState) return
+    val motion = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible,
+        modifier,
+        enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(Motion.disclose(Motion.RestFraction), initialScale = 0.8f),
+        exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastEffectsSpec(), targetScale = 0.9f),
+    ) {
+        shown?.let { Pill(own.nameOf(it.tile), own::undo) }
+    }
+}
+
+@Composable
+private fun Pill(tile: String, onUndo: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    val description = stringResource(Res.string.tile_undo_description, tile)
+    Box(
+        Modifier
+            .height(PillHeight)
+            .requiredHeight(PillTarget)
+            .claimsHold(cardAmbient().claims)
+            .pressable(interactionSource = press, indication = null, onClick = onUndo)
+            .semantics {
+                contentDescription = description
+                liveRegion = LiveRegionMode.Polite
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val colors = MaterialTheme.colorScheme
+        Row(
+            Modifier
+                .height(PillHeight)
+                .widthIn(min = PillMinWidth)
+                .clip(CircleShape)
+                .background(colors.secondaryContainer)
+                .indication(press, ripple())
+                .padding(horizontal = 16.dp)
+                .clearAndSetSemantics {},
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Symbol("undo", size = 20.dp, tint = colors.onSecondaryContainer)
+            Text(
+                stringResource(Res.string.action_undo),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onSecondaryContainer,
+                maxLines = 1,
+            )
+        }
+    }
+}

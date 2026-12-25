@@ -1,0 +1,21 @@
+{
+  "uniqueId": "crates.io:rustix",
+  "artifactVersion": "1.1.6",
+  "name": "rustix",
+  "description": "Safe Rust bindings to POSIX/Unix/Linux/Winsock-like syscalls. Licence expression: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/bytecodealliance/rustix",
+  "developers": [
+    {
+      "name": "Dan Gohman"
+    },
+    {
+      "name": "Jakub Konka"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/bytecodealliance/rustix"
+  }
+}

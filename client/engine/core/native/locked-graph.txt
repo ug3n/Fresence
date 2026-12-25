@@ -1,0 +1,155 @@
+anyhow 1.0.105 | MIT OR Apache-2.0 | default,std
+async-trait 0.1.92 | MIT OR Apache-2.0 | -
+autocfg 1.5.2 | Apache-2.0 OR MIT | -
+base16ct 0.2.0 | Apache-2.0 OR MIT | alloc
+base64ct 1.8.3 | Apache-2.0 OR MIT | alloc
+bitflags 2.13.2 | MIT OR Apache-2.0 | std
+block-buffer 0.10.4 | MIT OR Apache-2.0 | -
+bytes 1.12.2 | MIT | default,std
+camino 1.2.6 | MIT OR Apache-2.0 | -
+cfg-if 1.0.5 | MIT OR Apache-2.0 | -
+chacha20 0.10.2 | MIT OR Apache-2.0 | rng
+cmov 0.5.4 | Apache-2.0 OR MIT | -
+const-oid 0.10.3 | Apache-2.0 OR MIT | db
+const-oid 0.9.6 | Apache-2.0 OR MIT | -
+cpufeatures 0.2.17 | MIT OR Apache-2.0 | -
+cpufeatures 0.3.2 | MIT OR Apache-2.0 | -
+crossbeam-deque 0.8.8 | MIT OR Apache-2.0 | default,std
+crossbeam-epoch 0.9.21 | MIT OR Apache-2.0 | alloc,std
+crossbeam-utils 0.8.23 | MIT OR Apache-2.0 | default,std
+crypto-bigint 0.5.5 | Apache-2.0 OR MIT | generic-array,rand_core,zeroize
+crypto-common 0.1.7 | MIT OR Apache-2.0 | std
+crypto-common 0.2.2 | MIT OR Apache-2.0 | getrandom,rand_core
+ctutils 0.4.9 | Apache-2.0 OR MIT | -
+curve25519-dalek 4.1.3 | BSD-3-Clause | alloc,digest,precomputed-tables,zeroize
+curve25519-dalek-derive 0.1.1 | MIT/Apache-2.0 | -
+der 0.7.10 | Apache-2.0 OR MIT | alloc,oid,pem,std,zeroize
+der 0.8.3 | Apache-2.0 OR MIT | alloc,oid,zeroize
+digest 0.10.7 | MIT OR Apache-2.0 | alloc,block-buffer,const-oid,core-api,default,mac,oid,std,subtle
+digest 0.11.3 | MIT OR Apache-2.0 | -
+ecdsa 0.16.9 | Apache-2.0 OR MIT | alloc,arithmetic,der,digest,hazmat,pem,pkcs8,rfc6979,signing,spki,std,verifying
+ed25519 2.2.3 | Apache-2.0 OR MIT | alloc,std
+ed25519-dalek 2.2.0 | BSD-3-Clause | alloc,default,fast,rand_core,std,zeroize
+either 1.19.0 | MIT OR Apache-2.0 | -
+elliptic-curve 0.13.8 | Apache-2.0 OR MIT | alloc,arithmetic,digest,ecdh,ff,group,hazmat,pem,pkcs8,sec1,std
+equivalent 1.0.3 | Apache-2.0 OR MIT | -
+errno 0.3.15 | MIT OR Apache-2.0 | std
+fastrand 2.5.0 | Apache-2.0 OR MIT | alloc,default,std
+ff 0.13.1 | MIT/Apache-2.0 | alloc
+fresence-mls 0.1.0 | AGPL-3.0-only | -
+fs-err 3.3.2 | MIT OR Apache-2.0 | -
+generic-array 0.14.7 | MIT | more_lengths,zeroize
+getrandom 0.2.17 | MIT OR Apache-2.0 | std
+getrandom 0.4.4 | MIT OR Apache-2.0 | std,sys_rng
+group 0.13.0 | MIT/Apache-2.0 | alloc
+hashbrown 0.17.2 | MIT OR Apache-2.0 | -
+hax-lib 0.3.7 | Apache-2.0 | default,macros
+hax-lib-macros 0.3.7 | Apache-2.0 | -
+heck 0.5.0 | MIT OR Apache-2.0 | -
+hkdf 0.12.4 | MIT OR Apache-2.0 | -
+hmac 0.12.1 | MIT OR Apache-2.0 | reset
+hpke-rs 0.7.0 | MPL-2.0 | default,hazmat,serde,serialization,std,tls_codec
+hpke-rs-crypto 0.7.0 | MPL-2.0 | std
+hpke-rs-libcrux 0.7.0 | MPL-2.0 | -
+hybrid-array 0.4.16 | MIT OR Apache-2.0 | alloc,ctutils,extra-sizes
+indexmap 2.15.0 | Apache-2.0 OR MIT | default,std
+itoa 1.0.19 | MIT OR Apache-2.0 | -
+keccak 0.2.4 | Apache-2.0 OR MIT | -
+libc 0.2.191 | MIT OR Apache-2.0 | default,std
+libcrux-aead 0.0.9 | Apache-2.0 | aesgcm128,aesgcm256,chacha20poly1305,default,xchacha20poly1305
+libcrux-aes 0.0.9 | Apache-2.0 | default
+libcrux-chacha20poly1305 0.0.9 | Apache-2.0 | -
+libcrux-curve25519 0.0.8 | Apache-2.0 | -
+libcrux-ecdh 0.0.8 | Apache-2.0 | -
+libcrux-ed25519 0.0.9 | Apache-2.0 | rand
+libcrux-hacl-rs 0.0.5 | Apache-2.0 | -
+libcrux-hkdf 0.0.8 | Apache-2.0 | -
+libcrux-hmac 0.0.8 | Apache-2.0 | expose-hacl
+libcrux-hmac-drbg 0.0.1 | Apache-2.0 | default,rand
+libcrux-intrinsics 0.0.8 | Apache-2.0 | -
+libcrux-kem 0.0.9 | Apache-2.0 | -
+libcrux-macros 0.0.3 | Apache-2.0 | -
+libcrux-ml-kem 0.0.10 | Apache-2.0 | default-no-std,mlkem1024,mlkem512,mlkem768,rand
+libcrux-p256 0.0.8 | Apache-2.0 | expose-hacl
+libcrux-platform 0.0.3 | Apache-2.0 | -
+libcrux-poly1305 0.0.6 | Apache-2.0 | expose-hacl
+libcrux-secrets 0.0.6 | Apache-2.0 | -
+libcrux-sha2 0.0.8 | Apache-2.0 | expose-hacl
+libcrux-sha3 0.0.10 | Apache-2.0 | -
+libcrux-traits 0.0.8 | Apache-2.0 | -
+linux-raw-sys 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | auxvec,elf,errno,general,ioctl,no_std
+log 0.4.35 | MIT OR Apache-2.0 | alloc,std
+memchr 2.8.4 | Unlicense OR MIT | alloc,std
+ml-dsa 0.1.3 | Apache-2.0 OR MIT | alloc,default,getrandom,pkcs8,rand_core
+module-lattice 0.2.7 | Apache-2.0 OR MIT | alloc,ctutils
+num-traits 0.2.19 | MIT OR Apache-2.0 | -
+once_cell 1.21.4 | MIT OR Apache-2.0 | alloc,default,race,std
+openmls 0.9.2 | MIT | libcrux-provider
+openmls_basic_credential 0.6.0 | MIT | -
+openmls_libcrux_crypto 0.4.0 | MIT | -
+openmls_memory_storage 0.6.0 | MIT | -
+openmls_serialization_helpers 0.1.0 | MIT | -
+openmls_traits 0.6.0 | MIT | default
+p256 0.13.2 | Apache-2.0 OR MIT | alloc,arithmetic,default,digest,ecdsa,ecdsa-core,pem,pkcs8,sha2,sha256,std
+p384 0.13.1 | Apache-2.0 OR MIT | alloc,arithmetic,default,digest,ecdh,ecdsa,ecdsa-core,pem,pkcs8,sha2,sha384,std
+pem-rfc7468 0.7.0 | Apache-2.0 OR MIT | alloc
+pkcs8 0.10.2 | Apache-2.0 OR MIT | alloc,pem,std
+pkcs8 0.11.0 | Apache-2.0 OR MIT | alloc
+ppv-lite86 0.2.21 | MIT OR Apache-2.0 | simd
+primeorder 0.13.6 | Apache-2.0 OR MIT | -
+proc-macro2 1.0.107 | MIT OR Apache-2.0 | default,proc-macro,span-locations
+quote 1.0.47 | MIT OR Apache-2.0 | default,proc-macro
+rand 0.10.5 | MIT OR Apache-2.0 | alloc,default,std,std_rng,sys_rng,thread_rng
+rand_chacha 0.10.0 | MIT OR Apache-2.0 | -
+rand_core 0.10.1 | MIT OR Apache-2.0 | -
+rand_core 0.6.4 | MIT OR Apache-2.0 | alloc,getrandom,std
+rayon 1.12.0 | MIT OR Apache-2.0 | -
+rayon-core 1.13.0 | MIT OR Apache-2.0 | -
+rfc6979 0.4.0 | Apache-2.0 OR MIT | -
+rustc_version 0.4.1 | MIT OR Apache-2.0 | -
+rustix 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | alloc,default,fs,std
+sec1 0.7.3 | Apache-2.0 OR MIT | alloc,default,der,pem,pkcs8,point,std,subtle,zeroize
+semver 1.0.28 | MIT OR Apache-2.0 | default,std
+serde 1.0.230 | MIT OR Apache-2.0 | default,derive,serde_derive,std
+serde_bytes 0.11.19 | MIT OR Apache-2.0 | default,std
+serde_core 1.0.230 | MIT OR Apache-2.0 | alloc,result,std
+serde_derive 1.0.230 | MIT OR Apache-2.0 | default
+serde_json 1.0.157 | MIT OR Apache-2.0 | default,std
+serde_spanned 1.1.3 | MIT OR Apache-2.0 | alloc,serde,std
+sha2 0.10.9 | MIT OR Apache-2.0 | std
+shake 0.1.0 | MIT OR Apache-2.0 | -
+signature 2.2.0 | Apache-2.0 OR MIT | alloc,digest,rand_core,std
+signature 3.0.0 | Apache-2.0 OR MIT | alloc,digest,rand_core
+siphasher 1.0.5 | MIT OR Apache-2.0 | default,std
+spki 0.7.3 | Apache-2.0 OR MIT | alloc,pem,std
+spki 0.8.1 | Apache-2.0 OR MIT | alloc
+sponge-cursor 0.1.0 | MIT OR Apache-2.0 | -
+static_assertions 1.1.0 | MIT OR Apache-2.0 | -
+subtle 2.6.1 | BSD-3-Clause | i128
+syn 2.0.119 | MIT OR Apache-2.0 | clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut
+syn 3.0.10 | MIT OR Apache-2.0 | clone-impls,default,derive,full,parsing,printing,proc-macro,visit-mut
+tempfile 3.27.0 | MIT OR Apache-2.0 | default,getrandom
+thiserror 2.0.21 | MIT OR Apache-2.0 | default,std
+thiserror-impl 2.0.21 | MIT OR Apache-2.0 | -
+tls_codec 0.5.0 | Apache-2.0 OR MIT | default,derive,mls,serde,std,tls_codec_derive
+tls_codec_derive 0.5.0 | Apache-2.0 OR MIT | default,std
+toml 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | default,display,parse,serde,std
+toml_datetime 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | alloc,serde,std
+toml_parser 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | alloc,std
+toml_writer 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 | alloc,std
+typenum 1.20.1 | MIT OR Apache-2.0 | const-generics
+unicode-ident 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | -
+uniffi 0.33.0 | MPL-2.0 | macro-scaffolding
+uniffi_core 0.33.0 | MPL-2.0 | default
+uniffi_internal_macros 0.33.0 | MPL-2.0 | default
+uniffi_macros 0.33.0 | MPL-2.0 | scaffolding
+uniffi_meta 0.33.0 | MPL-2.0 | -
+uniffi_pipeline 0.33.0 | MPL-2.0 | -
+version_check 0.9.5 | MIT/Apache-2.0 | -
+windows-link 0.2.1 | MIT OR Apache-2.0 | -
+windows-sys 0.61.2 | MIT OR Apache-2.0 | Win32,Win32_Foundation,Win32_Storage,Win32_Storage_FileSystem,default
+winnow 1.0.5 | MIT | -
+zerocopy 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | simd
+zeroize 1.9.2 | Apache-2.0 OR MIT | alloc,default,zeroize_derive
+zeroize_derive 1.5.0 | Apache-2.0 OR MIT | -
+zmij 1.0.23 | MIT | -

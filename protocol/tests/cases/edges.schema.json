@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/cases/edges.json",
+  "title": "Edges",
+  "type": "array",
+  "minItems": 1,
+  "items": {"$ref": "#/$defs/Edge"},
+  "$defs": {
+    "Edge": {
+      "type": "object",
+      "required": ["name", "now", "state"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "now": {"type": "string", "format": "date-time"},
+        "labels": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+        "state": {"type": "object"},
+        "flight": {"type": "object"}
+      }
+    }
+  }
+}

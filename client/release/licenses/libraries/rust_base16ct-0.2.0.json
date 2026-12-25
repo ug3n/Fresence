@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:base16ct",
+  "artifactVersion": "0.2.0",
+  "name": "base16ct",
+  "description": "Pure Rust implementation of Base16 a.k.a hexadecimal (RFC 4648) which avoids any usages of data-dependent branches/LUTs and thereby provides portable \"best effort\" constant-time operation and embedded-friendly no_std support. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/formats/tree/master/base16ct",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/formats/tree/master/base16ct"
+  }
+}

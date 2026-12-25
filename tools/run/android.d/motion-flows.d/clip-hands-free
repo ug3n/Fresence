@@ -1,0 +1,5 @@
+note: a hold on the room's clip button records and the lift keeps recording hands-free (Flash, Stop, Switch row); two taps on the preview focus there and draw the focus ring, the second while the first ring is up; a 1.5 s press on the Stop disc holds again and the lift returns to hands-free; a tap on Stop opens the send step (the disc becomes the Send pill, the preview keeps its frame); Record more returns to recording the same take, Stop opens the send step again, Record more and Delete in the corner end it. Every step waits for the control it touches to be on screen, the pauses only let a move settle. The setup records one take to the Delete corner so the "Hold for a clip" caption is gone from the FAB. The take is not sent: the clip flying into the button is judged by clip-send and send-flight
+demo: Regular
+grant: android.permission.CAMERA android.permission.RECORD_AUDIO
+setup: hold:Photos and clips | wait:1.5 | Delete | wait:1.5
+steps: hold:Photos and clips | wait:1 | tap:35%,28% | wait:0.4 | tap:62%,34% | wait:2 | hold:Stop | wait:1 | press:Stop | wait:1 | Record more | wait:1 | press:Stop | wait:1 | Record more | wait:1 | Delete | wait:2

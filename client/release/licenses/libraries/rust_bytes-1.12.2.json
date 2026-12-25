@@ -1,0 +1,21 @@
+{
+  "uniqueId": "crates.io:bytes",
+  "artifactVersion": "1.12.2",
+  "name": "bytes",
+  "description": "Types and traits for working with bytes.",
+  "website": "https://github.com/tokio-rs/bytes",
+  "developers": [
+    {
+      "name": "Carl Lerche"
+    },
+    {
+      "name": "Sean McArthur"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/tokio-rs/bytes"
+  }
+}

@@ -1,0 +1,952 @@
+package app.fresence.ui.media
+
+import androidx.compose.runtime.Composable
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.model.Agent
+import app.fresence.model.ClientError
+import app.fresence.model.LocalFile
+import app.fresence.model.MediaId
+import app.fresence.model.MediaKind
+import app.fresence.model.PendingKind
+import app.fresence.model.PendingState
+import app.fresence.model.PendingTarget
+import app.fresence.model.PendingWrite
+import app.fresence.model.RoomId
+import app.fresence.model.UploadId
+import app.fresence.model.UploadStatus
+import app.fresence.model.UploadView
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.closing
+import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.platform.ClipRecorder
+import app.fresence.ui.platform.ClipSession
+import app.fresence.ui.platform.PhotoSource
+import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.room.clip.ClipStage
+import fresence.media.v1.Kind
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+
+class MediaStatesTest : MainClockTest() {
+    private val clock = DemoClock()
+    private val agent = SampleAgent(clock)
+
+    private class Gallery(private val path: String?) : PhotoSources {
+        override val sources = listOf(PhotoSource.CAMERA, PhotoSource.GALLERY)
+
+        override suspend fun pick(source: PhotoSource): String? = path
+    }
+
+    private class Recorder(override var permitted: Boolean, private val grants: Boolean) : ClipRecorder {
+        var released = 0
+
+        override fun release() {
+            released++
+        }
+
+        override suspend fun requestPermissions(): Boolean = grants.also { permitted = it }
+
+        @Composable
+        override fun rememberSession(): ClipSession = error("no camera in a holder test")
+    }
+
+    private fun TestScope.post(room: app.fresence.model.RoomId = Sample.friends, path: String? = "/tmp/a.jpg") =
+        closing(PostState(agent, room, clock, Gallery(path))).also { runCurrent() }
+
+    private suspend fun TestScope.singleRoomPost(state: PostState): PostRow {
+        val before = state.ui.posts.map { it.media }.toSet()
+        agent.post(LocalFile("/tmp/one.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.days, notify = false)
+        runCurrent()
+        return state.ui.posts.single { it.media !in before }
+    }
+
+    @Test
+    fun theMenuListsOwnPostsOncePerMediaWithTheRoomsAndTimeLeft() = runTestOnMain {
+        val state = post()
+
+        val posts = state.ui.posts
+        assertTrue(posts.isNotEmpty())
+        assertEquals(posts.map { it.expiresAt }.sorted(), posts.map { it.expiresAt })
+        assertEquals(posts.size, posts.map { it.media }.toSet().size)
+        assertTrue(posts.all { it.expiresAt > clock.now() && it.rooms.isNotEmpty() })
+        assertTrue(posts.any { it.rooms.size > 1 }, "one photo posted to several rooms is one row")
+        assertEquals(posts.size + 2, state.ui.count, "a queued and a sending upload count, a failed one does not")
+        assertFalse(state.ui.full)
+        assertEquals(ArrivalPhase.None, state.ui.flow.post.arrival, "existing posts do not show a success notice")
+    }
+
+    @Test
+    fun theRoomTheMenuWasOpenedInIsChosenAndRoomsToggle() = runTestOnMain {
+        val state = post()
+        assertEquals(setOf(Sample.friends), state.ui.chosen)
+
+        state.toggle(Sample.weekend)
+        assertEquals(setOf(Sample.friends, Sample.weekend), state.ui.chosen)
+        state.toggle(Sample.friends)
+        state.toggle(Sample.weekend)
+        assertTrue(state.ui.chosen.isEmpty())
+        assertFalse(state.ui.canPost)
+    }
+
+    @Test
+    fun aPickedPhotoGoesToTheChosenRoomsOnly() = runTestOnMain {
+        val state = post()
+        val before = state.ui.posts.map { it.media }.toSet()
+
+        state.pick(PhotoSource.GALLERY)
+        runCurrent()
+        state.toggle(Sample.office)
+        state.send()
+        runCurrent()
+
+        val added = state.ui.posts.filter { it.media !in before }
+        assertEquals(1, added.size)
+        assertEquals(setOf(Sample.friends, Sample.office), added.single().rooms.map { it.id }.toSet())
+        assertEquals(Kind.KIND_PHOTO, added.single().kind)
+        assertEquals(clock.now() + 8.hours, added.single().expiresAt, "the account's photo lifetime applies")
+        assertEquals(setOf(Sample.friends, Sample.office), assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).sent.rooms.map { it.id }.toSet())
+    }
+
+    @Test
+    fun aPostThisMenuDidNotSendShowsWithoutASuccessNotice() = runTestOnMain {
+        val state = post()
+        val before = state.ui.posts.size
+
+        agent.post(LocalFile("/tmp/elsewhere.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.days, notify = false)
+        runCurrent()
+
+        assertEquals(before + 1, state.ui.posts.size)
+        assertEquals(ArrivalPhase.None, state.ui.flow.post.arrival)
+    }
+
+    @Test
+    fun aPostFromAnotherDeviceShowsInTheMenuWithoutASuccessNotice() = runTestOnMain {
+        val me = checkNotNull(agent.model.value.me)
+        val device = me.devices.first { it.id != me.device }.id
+        val models = agent.model.map { it.copy(me = it.me?.copy(device = device)) }
+            .stateIn(backgroundScope, SharingStarted.Eagerly, agent.model.value.copy(me = me.copy(device = device)))
+        val otherDevice = object : Agent by agent {
+            override val model = models
+        }
+        val state = closing(PostState(otherDevice, Sample.friends, clock, Gallery(null)))
+        runCurrent()
+        val before = state.ui.posts.size
+
+        agent.post(LocalFile("/tmp/remote.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.days, notify = false)
+        runCurrent()
+
+        assertEquals(before + 1, state.ui.posts.size)
+        assertEquals(ArrivalPhase.None, state.ui.flow.post.arrival)
+    }
+
+    @Test
+    fun existingPostsAreNotAnnouncedAndANewPhotoIsAnnouncedOnceWithItsExpiry() = runTestOnMain {
+        val state = post()
+        assertEquals(ArrivalPhase.None, state.ui.flow.post.arrival)
+        val before = state.ui.posts.map { it.media }.toSet()
+
+        state.pick(PhotoSource.GALLERY)
+        runCurrent()
+        state.send()
+        runCurrent()
+
+        val added = state.ui.posts.single { it.media !in before }
+        val event = assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).sent
+        assertEquals(added.rooms, event.rooms)
+        assertEquals(clock.now() + 8.hours, added.expiresAt)
+        val arrival = state.ui.flow.post.arrival
+        state.notify(added.media)
+        runCurrent()
+        assertEquals(arrival, state.ui.flow.post.arrival, "the notice announced the photo again")
+    }
+
+    private class HeldUpload(private val sample: SampleAgent, scope: CoroutineScope) : Agent by sample {
+        private val rows = MutableStateFlow<List<UploadView>>(emptyList())
+        private var publish: (suspend () -> Unit)? = null
+        override val model = combine(sample.model, rows) { live, held -> live.copy(media = live.media.copy(uploads = held)) }
+            .stateIn(scope, SharingStarted.Eagerly, sample.model.value)
+
+        override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
+            publish = { sample.post(file, kind, rooms, ttl, notify) }
+            rows.value = listOf(UploadView(HELD, kind, rooms, UploadStatus.Queued))
+            return HELD
+        }
+
+        fun progress(percent: Long) {
+            rows.value = rows.value.map { it.copy(status = UploadStatus.Uploading(percent, 100)) }
+        }
+
+        fun fail() {
+            rows.value = rows.value.map { it.copy(status = UploadStatus.Failed(ClientError.Failed("upload"))) }
+        }
+
+        fun gone() {
+            rows.value = emptyList()
+        }
+
+        suspend fun posted() {
+            checkNotNull(publish).invoke()
+        }
+
+        private companion object {
+            val HELD = UploadId("up-held")
+        }
+    }
+
+    private fun TestScope.uploading(held: HeldUpload, events: MutableList<FlowEvent> = mutableListOf()): PostState {
+        val state = closing(PostState(held, Sample.friends, clock, Gallery(null)))
+        state.moved = { event, _, _ -> events += event }
+        runCurrent()
+        state.prepare(LocalFile("/tmp/arrival.jpg"), Kind.KIND_PHOTO)
+        state.send()
+        runCurrent()
+        state.closeSend()
+        runCurrent()
+        assertEquals(ArrivalStage.UPLOADING, assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).stage)
+        return state
+    }
+
+    @Test
+    fun anUploadThatShowsItsPostLandsTheArrivalWithTheLastProgress() = runTestOnMain {
+        val held = HeldUpload(agent, backgroundScope)
+        val state = uploading(held)
+
+        held.progress(30)
+        runCurrent()
+        held.progress(60)
+        runCurrent()
+        held.gone()
+        runCurrent()
+        held.posted()
+        runCurrent()
+
+        val flying = assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival)
+        assertEquals(ArrivalStage.LANDED, flying.stage)
+        assertEquals(0.6f, flying.uploaded)
+    }
+
+    @Test
+    fun aFailedUploadEndsTheArrivalAtOnceWithNoPill() = runTestOnMain {
+        val held = HeldUpload(agent, backgroundScope)
+        val events = mutableListOf<FlowEvent>()
+        val state = uploading(held, events)
+
+        held.progress(30)
+        runCurrent()
+        held.fail()
+        runCurrent()
+
+        assertEquals(ArrivalPhase.None, state.ui.flow.post.arrival)
+        assertTrue(events.none { it is PostEvent.Landed }, "the failed upload landed: $events")
+    }
+
+    @Test
+    fun anUploadGoneWithNoPostEndsTheArrivalWithNoPillOnceThePostHadTimeToShow() = runTestOnMain {
+        val held = HeldUpload(agent, backgroundScope)
+        val events = mutableListOf<FlowEvent>()
+        val state = uploading(held, events)
+
+        held.gone()
+        runCurrent()
+        assertEquals(ArrivalStage.UPLOADING, assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).stage, "ended before the post could show")
+
+        advanceTimeBy(2.seconds)
+        runCurrent()
+        assertEquals(ArrivalPhase.None, state.ui.flow.post.arrival)
+        assertTrue(events.none { it is PostEvent.Landed }, "the cancelled upload landed: $events")
+    }
+
+    @Test
+    fun aNewClipAlsoOffersTheNoticeWithItsOwnLifetime() = runTestOnMain {
+        val state = post()
+        val before = state.ui.posts.map { it.media }.toSet()
+
+        state.prepare(LocalFile("/tmp/a.mp4"), Kind.KIND_CLIP)
+        state.send()
+        runCurrent()
+
+        val event = assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).sent
+        assertEquals(Kind.KIND_CLIP, event.media.kind)
+        assertEquals(clock.now() + 1.days, state.ui.posts.single { it.media !in before }.expiresAt)
+    }
+
+    @Test
+    fun aPickCancelledByTheUserPostsNothing() = runTestOnMain {
+        val state = post(path = null)
+        val before = state.ui.posts
+
+        state.pick(PhotoSource.CAMERA)
+        runCurrent()
+
+        assertEquals(before, state.ui.posts)
+        assertEquals(ArrivalPhase.None, state.ui.flow.post.arrival)
+    }
+
+    @Test
+    fun withNoRoomChosenNothingIsPosted() = runTestOnMain {
+        val state = post()
+        val before = state.ui.posts
+        state.pick(PhotoSource.GALLERY)
+        runCurrent()
+        state.toggle(Sample.friends)
+        state.send()
+        runCurrent()
+
+        assertEquals(before, state.ui.posts)
+        assertNotNull(state.ui.pending)
+    }
+
+    @Test
+    fun aFullSeriesRefusesAnotherPost() = runTestOnMain {
+        val state = post()
+        repeat(10) {
+            state.pick(PhotoSource.GALLERY)
+            runCurrent()
+            state.send()
+            runCurrent()
+        }
+
+        assertTrue(state.ui.full)
+        val count = state.ui.posts.size
+        state.pick(PhotoSource.GALLERY)
+        runCurrent()
+        assertEquals(count, state.ui.posts.size)
+    }
+
+    @Test
+    fun thePostsSheetStartsClosedAndCanBeOpenedAndDismissed() = runTestOnMain {
+        val state = post()
+        assertFalse(state.ui.postsOpen)
+
+        state.openPosts()
+        assertTrue(state.ui.postsOpen)
+        assertEquals(null, state.ui.sheet)
+
+        state.closePosts()
+        assertFalse(state.ui.postsOpen)
+    }
+
+    @Test
+    fun aPostOpensOverTheListAndClosingItReturnsToTheList() = runTestOnMain {
+        val state = post()
+        val row = state.ui.posts.first()
+        state.openPosts()
+
+        state.open(row.media)
+        assertTrue(state.ui.postsOpen)
+        assertEquals(row, state.ui.sheet)
+
+        state.closeSheet()
+        assertEquals(null, state.ui.sheet)
+        assertTrue(state.ui.postsOpen)
+
+        state.open(row.media)
+        state.closePosts()
+        assertFalse(state.ui.postsOpen)
+        assertEquals(null, state.ui.sheet)
+    }
+
+    @Test
+    fun deletingTheLastPostClosesThePostsSheet() = runTestOnMain {
+        val state = post()
+        state.ui.posts.drop(1).forEach { state.delete(it.media) }
+        val row = state.ui.posts.single()
+        state.openPosts()
+        state.open(row.media)
+
+        state.delete(row.media)
+        assertEquals(null, state.ui.sheet)
+        assertFalse(state.ui.postsOpen)
+    }
+
+    @Test
+    fun deleteOnAPostAsksFirstAndKeepingItLeavesThePostInPlace() = runTestOnMain {
+        val state = post()
+        val row = state.ui.posts.first()
+        state.openPosts()
+        state.open(row.media)
+
+        state.askDelete(row.media)
+        runCurrent()
+        assertEquals(row.media, state.ui.askingDelete)
+        assertEquals(row, state.ui.sheet)
+
+        state.keepPost()
+        runCurrent()
+        assertEquals(null, state.ui.askingDelete)
+        assertTrue(state.ui.posts.any { it.media == row.media })
+    }
+
+    @Test
+    fun aDeleteQuestionDoesNotCarryOverToTheNextOpenOrSurviveTheDelete() = runTestOnMain {
+        val state = post()
+        val first = state.ui.posts.first()
+        val second = singleRoomPost(state)
+        state.openPosts()
+        state.open(first.media)
+        state.askDelete(first.media)
+
+        state.open(second.media)
+        assertEquals(null, state.ui.askingDelete)
+        state.open(first.media)
+        assertEquals(null, state.ui.askingDelete)
+
+        state.askDelete(first.media)
+        state.delete(first.media)
+        assertEquals(null, state.ui.askingDelete)
+        assertEquals(null, state.ui.sheet)
+    }
+
+    @Test
+    fun aPostVanishingWhileItsDeleteIsAskedLeavesNoQuestionToSwallowABackPress() = runTestOnMain {
+        val state = post()
+        val row = state.ui.posts.first()
+        state.openPosts()
+        state.open(row.media)
+        state.askDelete(row.media)
+
+        agent.deleteMedia(row.media)
+        runCurrent()
+
+        assertEquals(null, state.ui.sheet)
+        assertEquals(null, state.ui.askingDelete)
+    }
+
+    @Test
+    fun theNextViewerStaysOpenAfterAPostVanishedWhileItsViewerWaitedToDeleteIt() = runTestOnMain {
+        val state = post()
+        val first = state.ui.posts.first()
+        val second = singleRoomPost(state)
+        state.view(first.media)
+        state.delete(first.media)
+        assertEquals(first.media, state.ui.deleteAfterViewer)
+
+        agent.deleteMedia(first.media)
+        runCurrent()
+        state.view(second.media)
+
+        assertEquals(second.media, state.ui.viewing)
+        assertEquals(null, state.ui.deleteAfterViewer)
+    }
+
+    @Test
+    fun aSecondDeleteWhileTheViewerClosesDoesNotRemoveThePostUnderIt() = runTestOnMain {
+        val state = post()
+        val row = state.ui.posts.first()
+        state.view(row.media)
+
+        state.delete(row.media)
+        state.delete(row.media)
+        runCurrent()
+
+        assertTrue(state.ui.posts.any { it.media == row.media })
+        assertEquals(row.media, state.ui.deleteAfterViewer)
+        assertTrue(agent.model.value.media.items.values.flatten().any { it.ref.id == row.media })
+
+        state.closeViewer()
+        runCurrent()
+
+        assertTrue(state.ui.posts.none { it.media == row.media })
+        assertEquals(null, state.ui.deleteAfterViewer)
+        assertTrue(agent.model.value.media.items.values.flatten().none { it.ref.id == row.media })
+    }
+
+    @Test
+    fun thePostsSheetCanOpenForAnOutboxWithoutLivePosts() = runTestOnMain {
+        val model = agent.model.value
+        val own = SampleAgent(clock, model.copy(media = model.media.copy(items = emptyMap())))
+        val state = closing(PostState(own, Sample.friends, clock, Gallery(null)))
+        runCurrent()
+
+        state.openPosts()
+        assertTrue(state.ui.posts.isEmpty())
+        assertTrue(state.ui.postsOpen)
+    }
+
+    @Test
+    fun deletingAPostRemovesItFromEveryRoomAndClosesItsSheet() = runTestOnMain {
+        val state = post()
+        val shared = state.ui.posts.first { it.rooms.size > 1 }
+        state.open(shared.media)
+        assertEquals(shared.media, state.ui.sheet?.media)
+
+        state.delete(shared.media)
+        runCurrent()
+
+        assertTrue(state.ui.posts.none { it.media == shared.media })
+        assertEquals(null, state.ui.sheet)
+        assertTrue(agent.model.value.media.items.values.flatten().none { it.ref.id == shared.media })
+    }
+
+    @Test
+    fun aPostStaysUntilTheDeleteIsConfirmedAndAFastDoubleConfirmDeletesOnce() = runTestOnMain {
+        val state = post()
+        val row = state.ui.posts.first()
+        state.open(row.media)
+
+        state.askDelete(row.media)
+        runCurrent()
+        assertTrue(state.ui.posts.any { it.media == row.media })
+
+        state.keepPost()
+        runCurrent()
+        assertTrue(state.ui.posts.any { it.media == row.media })
+
+        state.askDelete(row.media)
+        state.delete(row.media)
+        state.delete(row.media)
+        runCurrent()
+        assertTrue(state.ui.posts.none { it.media == row.media })
+        assertTrue(state.ui.failures.isEmpty())
+    }
+
+    @Test
+    fun deletingAPostHidesItBeforeTheAgentAnswers() = runTestOnMain {
+        val state = post()
+        val row = state.ui.posts.first()
+        val count = state.ui.count
+        state.open(row.media)
+
+        state.delete(row.media)
+
+        assertTrue(state.ui.posts.none { it.media == row.media })
+        assertEquals(count - 1, state.ui.count)
+        runCurrent()
+        assertTrue(state.ui.posts.none { it.media == row.media })
+        assertEquals(count - 1, state.ui.count)
+    }
+
+    @Test
+    fun aPostThatWaitsForSpaceDoesNotSayFriendsWereNotified() = runTestOnMain {
+        val waiting = MutableStateFlow(emptyList<PendingWrite>())
+        val models = combine(agent.model, waiting) { live, held -> live.copy(pending = held) }
+            .stateIn(backgroundScope, SharingStarted.Eagerly, agent.model.value)
+        val holding = object : Agent by agent {
+            override val model = models
+        }
+        val state = closing(PostState(holding, Sample.friends, clock, Gallery(null)))
+        agent.post(LocalFile("/tmp/one.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.days, notify = true)
+        runCurrent()
+        val post = state.ui.posts.first { it.notified }
+        assertTrue(state.ui.friendsNotified(post))
+
+        waiting.value = listOf(
+            PendingWrite(PendingKind.Photo, PendingTarget.Media(post.media), PendingState.Held(ClientError.Limit("room_log_server_quota", null))),
+        )
+        runCurrent()
+        assertFalse(state.ui.friendsNotified(state.ui.posts.single { it.media == post.media }))
+
+        waiting.value = emptyList()
+        runCurrent()
+        assertTrue(state.ui.friendsNotified(state.ui.posts.single { it.media == post.media }))
+    }
+
+    @Test
+    fun notifyingMarksThePostAsAnnounced() = runTestOnMain {
+        val state = post()
+        state.pick(PhotoSource.GALLERY)
+        runCurrent()
+        state.send()
+        runCurrent()
+        val fresh = state.ui.posts.first { !it.notified }
+
+        state.notify(fresh.media)
+        runCurrent()
+
+        assertTrue(state.ui.posts.first { it.media == fresh.media }.notified)
+        assertTrue(state.ui.events.isEmpty(), "notifying an existing post does not repeat the success notice")
+    }
+
+    @Test
+    fun aPostGoneFromTheModelAfterItsLifetimeLeavesTheList() = runTestOnMain {
+        val state = post()
+        val count = state.ui.posts.size
+
+        agent.advance(2.days)
+        runCurrent()
+
+        assertTrue(state.ui.posts.size < count)
+    }
+
+    @Test
+    fun aFailedPostIsKeptAsTheSendFailureNotAsAnEvent() = runTestOnMain {
+        val state = post()
+        state.prepare(LocalFile(""), Kind.KIND_PHOTO)
+        state.send()
+        runCurrent()
+
+        assertNotNull(state.sendFailure.value)
+        assertEquals(ArrivalPhase.None, state.ui.flow.post.arrival)
+    }
+
+    @Test
+    fun theSendFailureClearsWhenThePreviewIsDroppedOrReplaced() = runTestOnMain {
+        val state = post()
+        state.prepare(LocalFile(""), Kind.KIND_PHOTO)
+        state.send()
+        runCurrent()
+        assertNotNull(state.sendFailure.value)
+
+        state.dismissPending()
+        assertNull(state.sendFailure.value)
+
+        state.prepare(LocalFile(""), Kind.KIND_PHOTO)
+        state.send()
+        runCurrent()
+        assertNotNull(state.sendFailure.value)
+        state.prepare(LocalFile("a.jpg"), Kind.KIND_PHOTO)
+        assertNull(state.sendFailure.value)
+    }
+
+    @Test
+    fun anOfflineSendIsKeptAsOfflineForTheButtonLabel() = runTestOnMain {
+        val offline = object : Agent by agent {
+            override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId =
+                throw ClientError.Offline
+        }
+        val state = closing(PostState(offline, Sample.friends, clock, null))
+        runCurrent()
+        state.prepare(LocalFile("a.jpg"), Kind.KIND_PHOTO)
+        state.send()
+        runCurrent()
+
+        assertEquals(ClientError.Offline, state.sendFailure.value)
+    }
+
+    @Test
+    fun theOutboxShowsAQueuedASendingAndAFailedUpload() = runTestOnMain {
+        val outbox = closing(OutboxState(agent)).also { runCurrent() }
+
+        val rows = outbox.ui.rows
+        assertEquals(3, rows.size)
+        assertEquals(OutboxPhase.Waiting, rows[0].phase)
+        assertEquals(listOf("Friends"), rows[0].rooms)
+        assertEquals(0.4f, (rows[1].phase as OutboxPhase.Sending).progress)
+        assertEquals(OutboxPhase.Failed(ClientError.Offline), rows[2].phase)
+        assertEquals(1, outbox.ui.failed.size)
+        assertTrue(outbox.ui.waiting)
+        assertEquals(0.4f, outbox.ui.sendingProgress)
+    }
+
+    @Test
+    fun aRecordedClipWaitsForSendAndUsesTheChosenRoomsAndNotify() = runTestOnMain {
+        val state = post()
+        val before = state.ui.posts
+        state.prepare(LocalFile("/tmp/a.mp4"), Kind.KIND_CLIP)
+        assertEquals(before, state.ui.posts)
+        assertEquals(Kind.KIND_CLIP, state.ui.pending?.kind)
+        state.toggle(Sample.weekend)
+        state.toggleNotify()
+        state.send()
+        runCurrent()
+
+        val event = assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).sent
+        assertEquals(setOf(Sample.friends, Sample.weekend), event.rooms.map { it.id }.toSet())
+        assertTrue(event.notify)
+        val added = state.ui.posts.single { it.media !in before.map { post -> post.media } }
+        assertEquals(clock.now() + 1.days, added.expiresAt)
+        assertTrue(added.notified)
+        assertEquals(null, state.ui.pending)
+    }
+
+    @Test
+    fun aClosedOrRecreatedRecorderStateOnlyReleasesTheTake() = runTestOnMain {
+        val recorder = Recorder(permitted = true, grants = true)
+
+        closing(ClipRecorderState(recorder)).close()
+        closing(ClipRecorderState(recorder))
+
+        assertEquals(3, recorder.released)
+    }
+
+    @Test
+    fun aDeniedMicrophoneOrCameraStartsNoRecordingAndSaysSo() = runTestOnMain {
+        val state = closing(ClipRecorderState(Recorder(permitted = false, grants = false)))
+
+        state.start()
+        runCurrent()
+
+        assertEquals(listOf(ClipEvent.PermissionDenied), state.events)
+        assertEquals(ClipStage.IDLE, state.control.steady.stage)
+    }
+
+    @Test
+    fun aGrantedPermissionStartsALockedRecording() = runTestOnMain {
+        val state = closing(ClipRecorderState(Recorder(permitted = false, grants = true)))
+
+        state.start()
+        runCurrent()
+
+        assertTrue(state.events.isEmpty())
+        assertNotNull(state.control.steady.stage.takeIf { it != ClipStage.IDLE })
+    }
+
+    @Test
+    fun pickingAPhotoOnlyPreparesItAndDiscardDoesNotPost() = runTestOnMain {
+        val state = post()
+        val before = state.ui.posts
+        state.pick(PhotoSource.GALLERY)
+        runCurrent()
+
+        assertEquals(PendingMedia(LocalFile("/tmp/a.jpg"), Kind.KIND_PHOTO), state.ui.pending)
+        assertEquals(setOf(Sample.friends), state.ui.chosen)
+        assertEquals(before, state.ui.posts)
+        assertTrue(state.ui.events.isEmpty())
+        state.dismissPending()
+        assertEquals(null, state.ui.pending)
+        assertEquals(before, state.ui.posts)
+    }
+
+    @Test
+    fun theSendStepIsUpBeforeTheChosenPhotoIsCopied() = runTestOnMain {
+        val state = post()
+        state.expect(Kind.KIND_PHOTO)
+
+        assertEquals(Kind.KIND_PHOTO, state.ui.preparing)
+        assertEquals(SendPhase.Preparing(Kind.KIND_PHOTO), state.ui.send)
+        assertFalse(state.ui.canPost)
+        val session = state.ui.session
+        state.toggle(Sample.office)
+
+        state.prepare(LocalFile("/tmp/a.jpg"), Kind.KIND_PHOTO)
+
+        assertEquals(PendingMedia(LocalFile("/tmp/a.jpg"), Kind.KIND_PHOTO), state.ui.pending)
+        assertEquals(null, state.ui.preparing)
+        assertIs<SendPhase.Open>(state.ui.send)
+        assertEquals(session, state.ui.session)
+        assertEquals(setOf(Sample.friends, Sample.office), state.ui.chosen)
+        assertTrue(state.ui.canPost)
+    }
+
+    @Test
+    fun aPhotoSourceRaisesTheSendStepBeforeItReturns() = runTestOnMain {
+        val shot = CompletableDeferred<String?>()
+        val camera = object : PhotoSources {
+            override val sources = listOf(PhotoSource.CAMERA)
+
+            override suspend fun pick(source: PhotoSource): String? = shot.await()
+        }
+        val state = closing(PostState(agent, Sample.friends, clock, camera)).also { runCurrent() }
+
+        state.pick(PhotoSource.CAMERA)
+        runCurrent()
+        assertEquals(SendPhase.Preparing(Kind.KIND_PHOTO), state.ui.send)
+
+        shot.complete(null)
+        runCurrent()
+        assertEquals(null, state.ui.preparing)
+        assertEquals(SendPhase.Idle, state.ui.send)
+    }
+
+    @Test
+    fun aFailedCopyTakesTheSendStepDown() = runTestOnMain {
+        val state = post()
+        state.expect(Kind.KIND_PHOTO)
+
+        state.abandonExpected()
+
+        assertEquals(null, state.ui.preparing)
+        assertEquals(SendPhase.Idle, state.ui.send)
+    }
+
+    @Test
+    fun eachNewPreviewStartsWithTheCurrentRoomAndNotifyOff() = runTestOnMain {
+        val state = post()
+        state.prepare(LocalFile("first.jpg"), Kind.KIND_PHOTO)
+        state.toggle(Sample.office)
+        state.toggleNotify()
+        state.dismissPending()
+        state.prepare(LocalFile("second.jpg"), Kind.KIND_PHOTO)
+
+        assertEquals(setOf(Sample.friends), state.ui.chosen)
+        assertFalse(state.ui.notify)
+        assertEquals("second.jpg", state.ui.pending?.file?.path)
+    }
+
+    @Test
+    fun aFailedSendKeepsThePreviewAndChoicesForRetry() = runTestOnMain {
+        val state = post()
+        state.prepare(LocalFile(""), Kind.KIND_CLIP)
+        state.toggle(Sample.office)
+        state.toggleNotify()
+        state.send()
+        runCurrent()
+
+        assertNotNull(state.sendFailure.value)
+        assertNotNull(state.ui.pending)
+        assertEquals(setOf(Sample.friends, Sample.office), state.ui.chosen)
+        assertTrue(state.ui.notify)
+        assertFalse(state.ui.submitting)
+    }
+
+    @Test
+    fun sendCannotSubmitTheSamePendingMediaTwice() = runTestOnMain {
+        val state = post()
+        val before = state.ui.posts.size
+        state.prepare(LocalFile("a.jpg"), Kind.KIND_PHOTO)
+        state.send()
+        state.send()
+        runCurrent()
+
+        assertEquals(before + 1, state.ui.posts.size)
+    }
+
+    @Test
+    fun aTrimmedClipStaysInItsUseCallbackUntilSendOrDiscard() = runTestOnMain {
+        val state = post()
+        val before = state.ui.posts.size
+        var released = false
+        backgroundScope.launch {
+            state.awaitSend(LocalFile("trim.mp4"), Kind.KIND_CLIP)
+            released = true
+        }
+        runCurrent()
+        assertFalse(released)
+        assertNotNull(state.ui.pending)
+        state.send()
+        runCurrent()
+        assertTrue(released)
+        released = false
+        backgroundScope.launch {
+            state.awaitSend(LocalFile("another.mp4"), Kind.KIND_CLIP)
+            released = true
+        }
+        runCurrent()
+        assertFalse(released)
+        state.dismissPending()
+        runCurrent()
+        assertTrue(released)
+        assertEquals(before + 1, state.ui.posts.size)
+    }
+
+    @Test
+    fun postedRoomsCanBeRemovedAndAddedWithoutChangingTheLifetime() = runTestOnMain {
+        val state = post()
+        val shared = state.ui.posts.first { it.rooms.size > 1 }
+        val removed = shared.rooms.first().id
+        state.togglePosted(shared.media, removed)
+        runCurrent()
+        assertEquals(shared.rooms.map { it.id }.toSet() - removed, state.ui.posts.first { it.media == shared.media }.rooms.map { it.id }.toSet())
+        assertEquals(null, state.ui.lastRoom)
+        state.togglePosted(shared.media, removed)
+        runCurrent()
+        val updated = state.ui.posts.first { it.media == shared.media }
+        assertEquals(shared.rooms, updated.rooms)
+        assertEquals(shared.expiresAt, updated.expiresAt)
+        assertEquals(shared.notified, updated.notified)
+        assertTrue(state.ui.events.isEmpty())
+    }
+
+    @Test
+    fun aRoomToggleOnAPostFlipsAtOnceInsteadOfBlinkingTheRowWhileTheChangeIsSent() = runTestOnMain {
+        val sending = CompletableDeferred<Unit>()
+        val slow = object : Agent by agent {
+            override suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>) {
+                sending.await()
+                agent.setMediaRooms(media, rooms)
+            }
+        }
+        val state = closing(PostState(slow, Sample.friends, clock, Gallery("/tmp/a.jpg"))).also { runCurrent() }
+        val shared = state.ui.posts.first { it.rooms.size > 1 }
+        val removed = shared.rooms.first().id
+        val wanted = shared.rooms.map { it.id }.toSet() - removed
+
+        state.togglePosted(shared.media, removed)
+        runCurrent()
+        assertEquals(wanted, state.ui.changingRooms[shared.media])
+
+        sending.complete(Unit)
+        runCurrent()
+        assertEquals(wanted, state.ui.posts.first { it.media == shared.media }.rooms.map { it.id }.toSet())
+        assertNull(state.ui.changingRooms[shared.media])
+    }
+
+    @Test
+    fun aFailedRoomToggleOnAPostFallsBackToTheRoomsItHas() = runTestOnMain {
+        val failing = object : Agent by agent {
+            override suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>) = throw ClientError.Offline
+        }
+        val state = closing(PostState(failing, Sample.friends, clock, Gallery("/tmp/a.jpg"))).also { runCurrent() }
+        val shared = state.ui.posts.first { it.rooms.size > 1 }
+
+        state.togglePosted(shared.media, shared.rooms.first().id)
+        runCurrent()
+        assertNull(state.ui.changingRooms[shared.media])
+        assertEquals(shared.rooms, state.ui.posts.first { it.media == shared.media }.rooms)
+        assertEquals(PostAct.ROOMS, state.ui.failures[shared.media]?.act)
+    }
+
+    @Test
+    fun removingTheLastRoomCanBeCancelledOrConfirmed() = runTestOnMain {
+        val state = post()
+        val row = singleRoomPost(state)
+        state.open(row.media)
+        state.togglePosted(row.media, row.rooms.single().id)
+        runCurrent()
+        assertEquals(row, state.ui.sheet)
+        assertEquals(LastRoom(row.media, row.rooms.single()), state.ui.lastRoom)
+        state.dismissLastRoom()
+        assertEquals(row, state.ui.sheet)
+        assertEquals(null, state.ui.lastRoom)
+
+        state.togglePosted(row.media, row.rooms.single().id)
+        val request = state.ui.lastRoom
+        state.dismissLastRoom()
+        state.confirmLastRoom(request)
+        runCurrent()
+        assertTrue(state.ui.posts.none { it.media == row.media })
+        assertEquals(null, state.ui.sheet)
+        assertEquals(null, state.ui.lastRoom)
+    }
+
+    @Test
+    fun aSendLeavesEveryCardLayoutAsItWas() = runTestOnMain {
+        val state = post()
+        val before = assertNotNull(agent.model.value.me).content
+        state.prepare(LocalFile("/tmp/c.mp4"), Kind.KIND_CLIP)
+        state.toggle(Sample.weekend)
+
+        state.send()
+        runCurrent()
+
+        val after = assertNotNull(agent.model.value.me).content
+        assertEquals(before.main_card?.layout, after.main_card?.layout)
+        assertEquals(before.room_cards.mapValues { it.value.layout }, after.room_cards.mapValues { it.value.layout })
+    }
+
+    @Test
+    fun aLastRoomConfirmationDoesNotDeleteAPostWhoseAudienceChanged() = runTestOnMain {
+        val state = post()
+        val row = singleRoomPost(state)
+        state.togglePosted(row.media, row.rooms.single().id)
+        val request = state.ui.lastRoom
+        agent.setMediaRooms(row.media, setOf(Sample.friends, Sample.weekend))
+        runCurrent()
+        state.confirmLastRoom(request)
+        runCurrent()
+        assertTrue(state.ui.posts.any { it.media == row.media })
+        assertEquals(null, state.ui.lastRoom)
+    }
+}

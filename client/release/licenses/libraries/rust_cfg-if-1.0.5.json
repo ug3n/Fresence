@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:cfg-if",
+  "artifactVersion": "1.0.5",
+  "name": "cfg-if",
+  "description": "A macro to ergonomically define an item depending on a large number of #[cfg] parameters. Structured like an if-else chain, the first matching branch is the item that gets emitted. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/rust-lang/cfg-if",
+  "developers": [
+    {
+      "name": "Alex Crichton"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/rust-lang/cfg-if"
+  }
+}

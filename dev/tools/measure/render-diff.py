@@ -1,0 +1,1 @@
+../../../tools/perf/render-diff.py

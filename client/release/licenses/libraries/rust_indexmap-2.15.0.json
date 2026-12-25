@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:indexmap",
+  "artifactVersion": "2.15.0",
+  "name": "indexmap",
+  "description": "A hash table with consistent order and fast iteration. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/indexmap-rs/indexmap",
+  "developers": [
+    {
+      "name": "indexmap authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/indexmap-rs/indexmap"
+  }
+}

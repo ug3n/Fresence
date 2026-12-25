@@ -1,0 +1,41 @@
+# A posts with no way to the server and is killed right after Send: a photo while cut from the stand, then a clip
+# while the server is stopped. After the next start the post still waits, and B gets each once.
+include pair-desktops
+net A off
+sleep 5
+include post-photo A
+kill A
+start A
+see A "Alice" 60
+# The header's trouble icon shows after three seconds of trouble.
+sleep 5
+tap A 1204 23
+see A "for the network"
+see A "Photo"
+shot A photo-pending
+sleep 1
+key A Escape
+gone A "for the network"
+net A on
+see B "New photo" 90
+sleep 20
+shot B photo
+net stand off
+sleep 8
+include post-clip A
+kill A
+start A
+see A "Alice" 60
+sleep 5
+tap A 1204 23
+see A "for the network"
+see A "Video"
+shot A clip-pending
+sleep 1
+key A Escape
+gone A "for the network"
+net stand on
+see B "New photo and clip" 120
+sleep 30
+shot B back
+shot A back

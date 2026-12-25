@@ -1,0 +1,46 @@
+[package]
+name = "fresence-mls"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.91"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace]
+members = ["uniffi-bindgen"]
+
+[lib]
+name = "fresence_mls"
+crate-type = ["lib", "cdylib"]
+
+[features]
+test-hooks = []
+
+[dependencies]
+openmls = { version = "=0.9.2", default-features = false, features = ["libcrux-provider"] }
+openmls_libcrux_crypto = "0.4"
+openmls_traits = "0.6"
+openmls_basic_credential = "0.6"
+hpke-rs = "=0.7.0"
+hpke-rs-libcrux = "=0.7.0"
+hpke-rs-crypto = "=0.7.0"
+libcrux-hmac = "=0.0.8"
+tls_codec = "0.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uniffi = { version = "=0.33.0", default-features = false, features = ["macro-scaffolding"] }
+
+[dev-dependencies]
+hex = "0.4"
+hpke-rs = { version = "=0.7.0", features = ["hpke-test", "hpke-test-prng"] }
+hpke-rs-libcrux = { version = "=0.7.0", features = ["deterministic-prng"] }
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+strip = true
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

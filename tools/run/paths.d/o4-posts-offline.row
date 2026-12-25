@@ -1,0 +1,19 @@
+# The desktop A posts a photo and a clip while cut from the stand; both wait in the header panel and reach B once
+# each after the network returns.
+include pair-desktops
+net A off
+sleep 5
+include post-photo A
+include post-clip A
+shot A posted
+tap A 1204 23
+see A "server is unreachable"
+shot A pending
+sleep 1
+key A Escape
+gone A "server is unreachable"
+net A on
+see B "New photo and clip" 90
+sleep 30
+shot B back
+shot A back

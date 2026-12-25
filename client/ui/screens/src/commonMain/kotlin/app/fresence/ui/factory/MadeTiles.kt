@@ -1,0 +1,176 @@
+package app.fresence.ui.factory
+
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TilePreview
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileWishView
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_remove
+import app.fresence.ui.resources.factory_make
+import app.fresence.ui.resources.factory_remove_note
+import app.fresence.ui.resources.factory_remove_title
+import app.fresence.ui.resources.factory_remove_unnamed
+import app.fresence.uikit.ConfirmDialog
+import app.fresence.uikit.Symbol
+import app.fresence.uikit.attempt
+import app.fresence.uikit.pressable
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Scene
+import fresence.content.v1.Widget
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.runningFold
+import org.jetbrains.compose.resources.stringResource
+
+internal const val MAKE_TILE_TAG = "make_tile"
+internal const val ASKED_TILE_TAG = "asked_tile"
+internal val MadeTileSize = TileSize(2, 2)
+
+data class MadeTile(val name: String, val look: TileLook, val drawings: Map<TileSize, Scene>, val ref: ElementRef? = null) {
+    internal fun draws(widget: Widget) = drawings.isNotEmpty() && widget.scene?.ref?.element == TILE_PREFIX + look.tile
+}
+
+/** `current` holds the sizes drawn of the newest look so far, `held` the last drawing of every size. */
+internal class TileSketches(val current: Map<TileSize, TilePreview> = emptyMap(), val held: Map<TileSize, TilePreview> = emptyMap())
+
+internal fun CustomTiles.tileSketches(looks: Flow<TileLook>): Flow<TileSketches> =
+    tilePreviews(looks).runningFold(TileSketches()) { last, now -> TileSketches(now, last.held + now) }.drop(1)
+
+private fun CustomTile.madeLook() = TileLook(id, versions.last().number.takeIf { setup == null }, MadeTileSize, state = null, setup = setup ?: TileSetup())
+
+/** The tiles that have a version, each drawn by its own program. */
+@Composable
+fun rememberMadeTiles(tiles: CustomTiles): List<MadeTile> {
+    val view by tiles.view.collectAsStateWithLifecycle()
+    return view.tiles.filter { it.versions.isNotEmpty() }.sortedByDescending { it.versions.first().putAt }.map { tile ->
+        key(tile.id) {
+            val look = tile.madeLook()
+            val sketches by remember(tiles, look) { tiles.tileSketches(flowOf(look)) }.collectAsStateWithLifecycle(TileSketches())
+            val ref by produceState<ElementRef?>(null, tiles, look, tile.versions) { value = attempt { tiles.tileRef(look) }.getOrNull() }
+            val drawings = sketches.held.mapNotNull { (size, preview) -> preview.scene?.let { size to it } }.toMap()
+            MadeTile(tile.name, look, drawings, ref)
+        }
+    }
+}
+
+/** A request that has no version yet. */
+class AskedTile(val tile: String, val wish: TileWishView)
+
+@Composable
+fun rememberAskedTiles(tiles: CustomTiles): List<AskedTile> {
+    val view by tiles.view.collectAsStateWithLifecycle()
+    return view.tiles.filter { it.versions.isEmpty() }.mapNotNull { tile -> tile.wish?.let { AskedTile(tile.id, it) } }
+}
+
+@Composable
+internal fun MakeTile(size: DpSize, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    OwnCell(stringResource(Res.string.factory_make), size, colors.primaryContainer, onClick, modifier.testTag(MAKE_TILE_TAG)) { cookie ->
+        Cookie(cookie, colors.primary)
+        Symbol("add", size = cookie * 0.46f, tint = colors.onPrimary)
+    }
+}
+
+/** The place the tile of a request will take. */
+@Composable
+internal fun AskedCell(asked: AskedTile, size: DpSize, onClick: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val working = asked.wish is TileWishView.Working
+    OwnCell(asked.wish.text, size, colors.surfaceContainerHighest, onClick, modifier.testTag(ASKED_TILE_TAG), OfferActions(onRemove)) { cookie ->
+        WorkShape(working, cookie)
+        if (!working) Cookie(cookie, colors.secondaryContainer)
+        val icon = when (asked.wish) {
+            is TileWishView.Working, is TileWishView.Improving -> "draw"
+            is TileWishView.Failed -> "error"
+            is TileWishView.Waiting -> "hourglass_top"
+        }
+        Symbol(icon, size = cookie * 0.46f, tint = if (working) colors.onPrimary else colors.onSecondaryContainer)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Cookie(size: Dp, color: Color) = Box(Modifier.size(size).background(color, MaterialShapes.Cookie9Sided.toShape()))
+
+/** A square like the drawing of a made tile, with the same caption; `size` is the room of the cell. */
+@Composable
+private fun OwnCell(
+    label: String,
+    size: DpSize,
+    plate: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: OfferActions? = null,
+    figure: @Composable BoxScope.(Dp) -> Unit,
+) {
+    val touches = remember { MutableInteractionSource() }
+    val side = min(size.width, size.height)
+    Column(modifier.width(side).pressable(onClickLabel = label, interactionSource = touches, indication = null, onClick = onClick)) {
+        Box(
+            Modifier.size(side).clip(RoundedCornerShape(22.dp)).background(plate).indication(touches, LocalIndication.current),
+            Alignment.Center,
+        ) { figure(side * 0.56f) }
+        OfferCaption(label, side, actions)
+    }
+}
+
+/** Asks before a tile goes for good, here and on the card. */
+@Composable
+internal fun RemoveTileDialog(name: String, onRemove: () -> Unit, onDismiss: () -> Unit) {
+    var confirmed by remember { mutableStateOf(false) }
+    if (!confirmed) {
+        ConfirmDialog(
+            if (name.isEmpty()) stringResource(Res.string.factory_remove_unnamed) else stringResource(Res.string.factory_remove_title, name),
+            stringResource(Res.string.factory_remove_note),
+            stringResource(Res.string.action_remove),
+            onConfirm = { confirmed = true },
+            onDismiss = { if (!confirmed) onDismiss() },
+        )
+    } else {
+        val remove by rememberUpdatedState(onRemove)
+        val close by rememberUpdatedState(onDismiss)
+        // A refusal raised while the dialog is up binds to the dialog's notice host and leaves with it.
+        LaunchedEffect(Unit) {
+            remove()
+            close()
+        }
+    }
+}

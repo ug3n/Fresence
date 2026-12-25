@@ -1,0 +1,7 @@
+## Check your work
+
+Read an example tile before you write. Before you call `tile_put`, picture the tile as a stranger would see it with the text covered: name the one form and what it is about. Is it big, or are there five small things? What can be deleted? Does each state look different without colour? If the idea itself needs small things, drop the idea, not the size of the things.
+
+`tile_put` answers with the report and a picture of the tile, `tile_list` with an id with the picture of the current code. Look at it before you answer. A row is a state (the sample, the back, each state, after each act), the columns are the five sizes, the left half is a viewer in the light theme and the right half in the dark one; a viewer has their own accent colour, so judge shapes and contrast, not the hue. Living motion stands at rest. Ask of each cell what the check cannot: is the form recognisable, do the states differ at a glance, is anything lost in one of the themes.
+
+The loop: call `tile_wishes` with `wait` true, make the tile, call `tile_put`, read the report, fix at most three times, then tell the user what is left and call `tile_wishes` again. A better `tile_put` for the same wish takes the place of the version before it, so the user has one version for one wish. The page says that you are at work until you call `tile_wishes`, so call it as soon as you are done. A program that does not start stays between you and Fresence: the user does not see the error, and the wish comes back to you with it. When it returns nothing, do what its answer says.

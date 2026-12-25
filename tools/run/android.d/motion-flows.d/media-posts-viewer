@@ -1,0 +1,4 @@
+note: a post's photo opened full size from its posts list row and closed, then its detail opened at once and the photo opened and closed from the detail thumbnail; proves the row and detail thumbnails stay empty while the photo flies and the viewer leaves nothing on the list (media_flight, media_menu)
+demo: Regular
+setup: Photos and clips | wait:1.2 | Your posts | wait:1.2
+steps: Open full size | wait:1.5 | key:4 | wait:0.6 | Friends, Weekend | wait:1.2 | Open full size | wait:1.5 | key:4 | wait:1.2

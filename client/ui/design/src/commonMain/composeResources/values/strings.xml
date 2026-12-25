@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_back">Back</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_copied">Copied</string>
+    <string name="action_retry">Retry</string>
+    <string name="error_not_linked">This device is not linked to an account yet</string>
+    <string name="error_already_linked">This device is already linked to an account</string>
+    <string name="error_not_admin">Only a room admin can do this</string>
+    <string name="error_not_found">Not found, the code may have expired</string>
+    <string name="error_invalid">The agent rejected the data</string>
+    <string name="error_photo_format">Unreadable picture, use JPEG, PNG or WebP</string>
+    <string name="error_avatar_too_big">Could not fit the avatar, try another picture</string>
+    <string name="error_photo_too_big">The file is too big</string>
+    <string name="error_packs_full">No room left for packs, and packs cannot be removed</string>
+    <string name="error_invite_expired">The invite is used or expired, ask for a new one</string>
+    <string name="error_already_member">You are already in this room</string>
+    <string name="error_last_admin">The room needs at least one admin</string>
+    <string name="error_room_rule">The room rules do not allow this</string>
+    <string name="error_clip_unreadable">Could not read the video</string>
+    <string name="error_offer_mismatch">This code does not fit: it is for another server or another action</string>
+    <string name="error_offer_gone">This code no longer works, show a new one</string>
+    <string name="error_unreachable">No connection to the server</string>
+    <string name="error_config_changed">The settings kept changing elsewhere, try again</string>
+    <string name="error_failed">Something went wrong</string>
+    <string name="error_camera_denied">Taking a photo needs access to the camera</string>
+    <string name="span_now">just now</string>
+    <string name="span_minutes_ago">%1$d min ago</string>
+    <string name="span_hours_ago">%1$d h ago</string>
+    <plurals name="span_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <string name="span_in_now">now</string>
+    <string name="span_in_minutes">in %1$d min</string>
+    <string name="span_in_hours">in %1$d h</string>
+    <plurals name="span_in_days">
+        <item quantity="one">in %1$d day</item>
+        <item quantity="other">in %1$d days</item>
+    </plurals>
+    <string name="span_left_minutes">%1$d min left</string>
+    <string name="span_left_hours">%1$d h left</string>
+    <string name="span_short_minutes">%1$d min</string>
+    <string name="span_short_hours">%1$d h</string>
+    <string name="span_unit_minutes">m</string>
+    <string name="span_unit_hours">h</string>
+    <string name="stopwatch_days">%1$dd %2$dh</string>
+    <string-array name="weekdays_short">
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+        <item>Sun</item>
+    </string-array>
+    <string-array name="months_short">
+        <item>Jan</item>
+        <item>Feb</item>
+        <item>Mar</item>
+        <item>Apr</item>
+        <item>May</item>
+        <item>Jun</item>
+        <item>Jul</item>
+        <item>Aug</item>
+        <item>Sep</item>
+        <item>Oct</item>
+        <item>Nov</item>
+        <item>Dec</item>
+    </string-array>
+    <string name="duration_hours_minutes">%1$s h %2$s min</string>
+    <plurals name="span_left_days">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <!-- Dates: %1$s day, %2$s month from months_short, %3$s day in two digits, %4$s month in two digits, %5$s year. A language takes the ones it needs, in its own order. -->
+    <string name="date_short">%1$s&#160;%2$s</string>
+    <string name="date_short_year">%1$s&#160;%2$s&#160;%5$s</string>
+    <string name="date_named">%1$s&#160;%2$s</string>
+    <string name="date_named_year">%1$s&#160;%2$s&#160;%5$s</string>
+    <string name="date_with_weekday">%1$s, %2$s</string>
+    <string name="decimal_separator">.</string>
+    <string name="limit_wait">Too many tries, wait a little and try again</string>
+    <string name="limit_uploads">Waits for its turn to upload</string>
+    <string name="limit_welcomes">A device that has to be added to a room is offline. Open Fresence on it, then try again</string>
+    <string name="limit_proposals">Too many changes are waiting in this room, try again later</string>
+    <string name="limit_invites">This device has 20 open invite links, revoke some on a room page</string>
+    <string name="limit_invite_full">This invite is full, ask for a new one</string>
+    <string name="limit_storage">Your storage is full, delete some photos</string>
+    <string name="limit_room_log">This room is full. Space frees up as old entries expire</string>
+    <string name="limit_account_log">Your account storage is full</string>
+    <string name="limit_server_full">The server is full for now, it is not your fault</string>
+    <string name="limit_rooms">Too many rooms. Leave one, or try again tomorrow</string>
+    <string name="limit_devices">Your account has 10 devices, revoke one first</string>
+    <string name="limit_chain">This account cannot take any more devices</string>
+    <string name="limit_code_used_up">This code is used up, get a new one</string>
+    <string name="limit_too_large">Too large for the server</string>
+    <string name="limit_tile_code">This tile's code is too large</string>
+    <string name="limit_tile">This tile is too large</string>
+    <string name="limit_tile_state">This tile has too much data</string>
+    <string name="limit_tiles">You have 12 tiles of your own, remove one first</string>
+    <string name="limit_tile_wish">The request is too long</string>
+    <string name="limit_tile_wishes">12 requests are still waiting, take one back first</string>
+    <string name="unlinked_generic">Not available yet. Invite a friend or join a room to get it</string>
+    <string name="unlinked_media_upload">Photos and clips are not available yet. Invite a friend or join a room to get them</string>
+    <string name="unlinked_rooms">More rooms are not available yet. Invite a friend or join a room to get them</string>
+    <string name="unlinked_packs">More packs are not available yet. Invite a friend or join a room to get them</string>
+    <string name="unlinked_room_log">Posting more is not available yet. Invite a friend or join a room to get it</string>
+    <string name="confirmed_delete_account_failed">Account not deleted. %1$s</string>
+    <string name="confirmed_pair_new_account_failed">New account not set up. %1$s</string>
+    <string name="confirmed_unlink_device_failed">Device not unlinked. %1$s</string>
+    <string name="confirmed_remove_member_failed">Removal is not finished yet. If the member is still there once connected, remove them again. %1$s</string>
+    <string name="confirmed_revoke_invite_failed">Link not revoked. %1$s</string>
+    <string name="confirmed_leave_room_failed">Leaving is not finished yet. If the room is still there once connected, leave again. %1$s</string>
+    <string name="confirmed_remove_key_failed">Key not removed. %1$s</string>
+</resources>

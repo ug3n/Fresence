@@ -1,0 +1,21 @@
+{
+  "uniqueId": "crates.io:memchr",
+  "artifactVersion": "2.8.4",
+  "name": "memchr",
+  "description": "Provides extremely fast (uses SIMD on x86_64, aarch64 and wasm32) routines for 1, 2 or 3 byte search and single substring search. Licence expression: Unlicense OR MIT; chosen: MIT.",
+  "website": "https://github.com/BurntSushi/memchr",
+  "developers": [
+    {
+      "name": "Andrew Gallant"
+    },
+    {
+      "name": "bluss"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/BurntSushi/memchr"
+  }
+}

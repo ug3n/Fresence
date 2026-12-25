@@ -1,0 +1,59 @@
+title = "fresence leak guard: every commit and tools/release/check-tree"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "home-path"
+description = "a home directory path with a real login"
+path = '''^((client|app|cli|packaging|protocol|server|dev|tools|docs|\.github|\.claude)/|[^/]+$)'''
+# The capture group keeps the secret to the login: the default allowlist drops a secret that is a whole /home path.
+regex = '''/home/([A-Za-z0-9_][A-Za-z0-9_-]*)'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''^/home/(a|b|u|x|me|alice|bob|dev|ann|theo)$''']
+
+[[rules]]
+id = "personal-email"
+description = "a personal mailbox in a published file"
+path = '''^((client|app|cli|packaging|protocol|server|dev|tools|docs|\.github|\.claude)/|[^/]+$)'''
+regex = '''(?i)\b[a-z0-9._%+-]+@(gmail|proton|protonmail|yandex|ya|mail|icloud|outlook|hotmail)\.(com|me|ru)\b'''
+
+[[rules]]
+id = "author-login"
+description = "the author's login outside the former release path"
+path = '''^((client|app|cli|packaging|protocol|server|dev|tools|docs|\.github|\.claude)/|[^/]+$)'''
+regex = '''(?i)\bberupor\b(/fresence)?'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''(?i)berupor/fresence''']
+
+[[rules]]
+id = "sentry-issue-link"
+description = "a link to a real Sentry issue in a published file"
+path = '''^((client|app|cli|packaging|protocol|server|dev|tools|docs|\.github|\.claude)/|[^/]+$)'''
+regex = '''sentry\.io/issues/[0-9]{6,}'''
+
+[[allowlists]]
+description = "test vectors"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^protocol/(tests/cases|tests/testdata|json/examples)/''',
+  '''^client/engine/core/src/test/''',
+  '''^client/engine/core/native/tests/vectors/''',
+  '''^app/core/src/test/''',
+  '''^app/core/native/tests/vectors/''',
+]
+
+[[allowlists]]
+description = "crate names that hold the word secret"
+condition = "AND"
+paths = ['''(^|/)Cargo\.lock$''']
+regexTarget = "match"
+regexes = ['''libcrux-''']
+
+[[allowlists]]
+description = "placeholder keys of server tests"
+condition = "AND"
+paths = ['''^server/.*_test\.go$''']
+regexes = ['''0123456789abcdef''', '''00112233445566778899aabbccddeeff''']

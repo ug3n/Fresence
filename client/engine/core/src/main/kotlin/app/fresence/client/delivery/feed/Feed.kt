@@ -1,0 +1,234 @@
+package app.fresence.client.delivery.feed
+
+import app.fresence.client.crypto.instantOf
+import app.fresence.client.crypto.wireOf
+import app.fresence.client.delivery.ContentStore
+import app.fresence.client.delivery.ContentWriter
+import app.fresence.client.delivery.Written
+import app.fresence.client.delivery.objectKey
+import app.fresence.client.delivery.perDevice
+import app.fresence.client.delivery.stands
+import app.fresence.client.delivery.tileKey
+import app.fresence.client.identity.Identity
+import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.requireReady
+import app.fresence.client.rooms.RoomReason
+import app.fresence.client.rooms.Rooms
+import app.fresence.client.rooms.RoomsState
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.ServerClock
+import app.fresence.client.runtime.launchOwned
+import app.fresence.client.store.SyncStore
+import app.fresence.model.AccountId
+import app.fresence.model.ClientError
+import app.fresence.model.FeedEntry
+import app.fresence.model.PendingKind
+import app.fresence.model.PendingState
+import app.fresence.model.PendingTarget
+import app.fresence.model.PendingWrite
+import app.fresence.model.RoomId
+import app.fresence.model.StickerId
+import app.fresence.model.pruned
+import app.fresence.model.with
+import fresence.content.v1.Content
+import fresence.content.v1.Hidden
+import fresence.content.v1.Tombstone
+import fresence.local.v1.SyncCache
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import okio.ByteString
+import okio.ByteString.Companion.decodeHex
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.time.Instant
+
+internal class FeedView(val entries: Map<RoomId, List<FeedEntry>>, val queued: List<PendingWrite>, val syncedAt: Map<RoomId, Instant>)
+
+private const val HIDDEN = "hidden"
+
+internal fun newestOwn(queued: List<Content>, stored: List<Written>, me: AccountId, key: String): Content? {
+    val newest = queued.lastOrNull { objectKey(it) == key } ?: stored.filter { it.author == me && it.key == key }.maxByOrNull { it.seq }?.content
+    return newest?.takeIf { it.tombstone == null }
+}
+
+// Cards and the section intake read the member cards, sections and scenes from the content store themselves.
+private fun readElsewhere(key: String) = key == "card" || perDevice(key) || tileKey(key)
+
+// A sticker is addressed by its id; every other object by its key.
+private fun slotOf(key: String): ByteString = if (key.startsWith("note/")) key.substringAfter('/').decodeHex() else key.encodeUtf8()
+
+// The room view of the content store: the last write of every object of a member, shown in log order, and the writes
+// this device has queued, plus the notes the server refused; the caller of a refused write also sees its error.
+internal class RoomFeed(
+    private val env: CoreEnv,
+    private val identity: Identity,
+    private val rooms: Rooms,
+    private val store: ContentStore,
+    private val writer: ContentWriter,
+    private val serverClock: ServerClock,
+    private val sync: SyncStore,
+) {
+    private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
+    private val flying = MutableStateFlow<List<Flight>>(emptyList())
+
+    private class Flight(val room: RoomId, val kind: PendingKind, val target: PendingTarget)
+
+    val view: StateFlow<FeedView> = merge(
+        store.changed.map { },
+        rooms.state.map { },
+        flying.map { },
+        writer.queued.map { },
+        sync.state.map { it.room_first_synced_at }.distinctUntilChanged().map { },
+    )
+        .onStart { emit(Unit) }
+        .map { viewNow() }
+        .stateIn(env.scope, SharingStarted.Eagerly, FeedView(emptyMap(), emptyList(), emptyMap()))
+
+    val entries: StateFlow<Map<RoomId, List<FeedEntry>>> = view.map { it.entries }.stateIn(env.scope, SharingStarted.Eagerly, view.value.entries)
+
+    val queued: StateFlow<List<PendingWrite>> = view.map { it.queued }.stateIn(env.scope, SharingStarted.Eagerly, view.value.queued)
+
+    // The first time this device saw the room with a state, kept in sync.pb across restarts: what the store holds then is not new to the user.
+    val syncedAt: StateFlow<Map<RoomId, Instant>> = view.map { it.syncedAt }.stateIn(env.scope, SharingStarted.Eagerly, view.value.syncedAt)
+
+    fun start() {
+        env.launchOwned(jobs) {
+            rooms.loaded.first { it }
+            rooms.state.collect(::recordFirstSynced)
+        }
+    }
+
+    private suspend fun recordFirstSynced(state: RoomsState) {
+        val now = serverClock.now()
+        sync.update { cache ->
+            val held = firstSynced(cache)
+            val kept = held.filterKeys { state.rooms[it]?.joining == false }
+            val next = kept + state.rooms.filter { (room, entry) -> entry.policy != null && room !in kept }.mapValues { now }
+            if (next == held) cache else cache.copy(room_first_synced_at = next.entries.associate { (room, at) -> room.bytes.hex() to wireOf(at) })
+        }
+    }
+
+    private fun firstSynced(cache: SyncCache): Map<RoomId, Instant> =
+        cache.room_first_synced_at.entries.associate { (room, at) -> RoomId(room.decodeHex()) to instantOf(at) }
+
+    fun close() {
+        jobs.cancel()
+    }
+
+    val writesQueued get() = writer.queued
+
+    fun queuedKeys(room: RoomId): Set<String> = writer.queuedKeys(room.bytes.toByteArray())
+
+    suspend fun put(room: RoomId, content: Content, restating: Boolean = false) {
+        val key = objectKey(content) ?: throw ClientError.Failed("feed_unknown_body")
+        send(room, content, flightOf(room, content, key), restating)
+    }
+
+    // A deletion marker names the object it removes by the body of its last write.
+    suspend fun delete(room: RoomId, named: Content, restating: Boolean = false) {
+        val key = objectKey(named) ?: throw ClientError.Failed("feed_unknown_body")
+        send(room, Content(fallback = named.fallback, tombstone = Tombstone(removed = named)), flightOf(room, named, key, removal = true), restating)
+    }
+
+    fun own(room: RoomId, key: String): Content? {
+        val me = (identity.state.value as? IdentityState.Ready)?.account ?: return null
+        return newestOwn(writer.queued(room.bytes.toByteArray()), store.all(room.bytes), me, key)
+    }
+
+    fun tombstoned(room: RoomId, author: AccountId, id: ByteString): Boolean =
+        store.all(room.bytes).any { it.author == author && it.key == "note/${id.hex()}" && it.content.tombstone != null }
+
+    suspend fun edit(room: RoomId, key: String, next: (Content?) -> Content?) {
+        val held = own(room, key)
+        val content = next(held)?.takeIf { it != held } ?: return
+        put(room, content)
+    }
+
+    // Adds an id under its author to this account's hidden list of the room: peeled stickers.
+    suspend fun hide(room: RoomId, author: AccountId, id: ByteString) {
+        val members = rooms.state.value.rooms[room]?.policy?.members?.map { AccountId(it.account) }?.toSet() ?: throw ClientError.NotFound(RoomReason.NOT_FOUND)
+        edit(room, HIDDEN) { held ->
+            val pruned = (held?.hidden ?: Hidden()).pruned(members) { from, it -> tombstoned(room, from, it) }
+            val next = pruned.with(author, id)
+            if (next == null) {
+                env.log.info("feed_hide_refused", "reason" to "hidden_full", "room_id" to room.bytes.hex())
+                throw ClientError.Limit("hidden_full", null)
+            }
+            Content(hidden = next)
+        }
+    }
+
+    fun heldEntries(room: RoomId): List<FeedEntry> =
+        store.all(room.bytes).filter { it.content.tombstone == null && !readElsewhere(it.key) }.sortedBy { it.seq }.map(::entryOf)
+
+    private fun flightOf(room: RoomId, content: Content, key: String, removal: Boolean = false): Flight? = when {
+        content.note != null -> content.note?.sticker?.id?.let {
+            Flight(room, if (removal) PendingKind.StickerRemoval else PendingKind.Sticker, PendingTarget.Sticker(room, StickerId(it)))
+        }
+        content.hidden != null -> Flight(room, PendingKind.StickerRemoval, PendingTarget.Sticker(room, null))
+        else -> null
+    }.also { env.log.debug("feed_write", "room_id" to room.bytes.hex(), "key" to key) }
+
+    private suspend fun send(room: RoomId, content: Content, flight: Flight?, restating: Boolean = false) {
+        val me = identity.state.value.requireReady().account
+        if (flight != null) flying.update { it + flight }
+        try {
+            writer.write(room.bytes.toByteArray(), content, me.takeIf { restating })
+        } finally {
+            if (flight != null) flying.update { it - flight }
+        }
+    }
+
+    private fun viewNow(): FeedView {
+        val me = (identity.state.value as? IdentityState.Ready)?.account
+        val state = rooms.state.value
+        val shown = state.shown()
+        val queued = flying.value.groupBy { it.kind to it.target }.map { (row, _) -> PendingWrite(row.first, row.second, PendingState.Sending(0f)) }
+        return FeedView(shown, queued, firstSynced(sync.state.value))
+    }
+
+    private fun RoomsState.shown(): Map<RoomId, List<FeedEntry>> = rooms.mapNotNull { (room, entry) ->
+        val policy = entry.policy ?: return@mapNotNull null
+        val members = policy.members.map { AccountId(it.account) }.toSet()
+        val me = (identity.state.value as? IdentityState.Ready)?.account
+        val group = room.bytes.toByteArray()
+        val waiting = (writer.queued(group) + writer.refusedNotes(group)).mapNotNull { content ->
+            objectKey(content.tombstone?.removed ?: content)?.let { it to content }
+        }
+        val covered = waiting.map { it.first }.toSet()
+        val logged = store.all(room.bytes).filter { w ->
+            val content = w.content
+            content.tombstone == null && !readElsewhere(w.key) && w.author in members && content.note?.stands(policy) != false &&
+                !(w.author == me && w.key in covered)
+        }.sortedBy { it.seq }.map(::entryOf)
+        val sent = waiting.filter { (key, content) -> me != null && content.tombstone == null && !readElsewhere(key) && content.note?.stands(policy) != false }
+            .map { (key, content) -> pendingEntryOf(checkNotNull(me), key, content) }
+        (logged + sent).takeIf { it.isNotEmpty() }?.let { room to it }
+    }.toMap()
+
+    private fun pendingEntryOf(me: AccountId, key: String, content: Content): FeedEntry {
+        val at = serverClock.now()
+        return FeedEntry(me, slotOf(key), 0, 0, at, at, content, pending = true)
+    }
+
+    private fun entryOf(w: Written) = FeedEntry(
+        author = w.author,
+        slot = slotOf(w.key),
+        seq = w.seq,
+        firstSeq = w.firstSeq,
+        receivedAt = w.receivedAt,
+        firstReceivedAt = w.firstReceivedAt,
+        content = w.content,
+        pending = false,
+    )
+}

@@ -1,0 +1,7 @@
+note: card editor opened, a tile tapped so its panel rises, the sheet handle flicked up and then pulled down slowly; proves the sheet follow and both releases on one settle (editor_sheet); steps held on the Pixel in prover job 10; the mark covers the rise, the finger follow and the release
+demo: Regular
+setup: hold:Nika | wait:0.8 | Edit card | wait:1.5
+steps: tap:25%,30% | wait:1.2 | flick:50%,62%,50%,25%,150 | wait:1.2 | drag:50%,25%,50%,70%,600 | wait:1.5
+expect: flicker editor_sheet x 0.0..1.0 y 0.0..0.04: the room pills of the editor page slide under the status bar as the sheet rises and the page shifts up, so their lower edge crosses the top cells for three frames (pick fm-triage, 2026-12-08)
+expect: flicker editor_sheet x 0.10..0.50 y 0.94..1.0: the rising sheet crosses the system gesture bar, so its tiles pass under the bar line for two frames (same sheet rise as the pick fm-triage, 2026-12-08)
+expect: jump editor_sheet x 0.0..1.0 y 0.0..1.0: the tile panel starts to rise from rest and the first recorded step is RMS 18 (video run of 2026-12-08, same sheet rise as the pick fm-triage)

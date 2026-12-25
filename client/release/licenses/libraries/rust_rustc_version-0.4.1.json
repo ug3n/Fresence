@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:rustc_version",
+  "artifactVersion": "0.4.1",
+  "name": "rustc_version",
+  "description": "A library for querying the version of a installed rustc compiler. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/djc/rustc-version-rs",
+  "developers": [
+    {
+      "name": "rustc_version authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/djc/rustc-version-rs"
+  }
+}

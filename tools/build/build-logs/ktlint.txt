@@ -1,0 +1,54 @@
+> Task :card:runKtlintCheckOverWasmJsMainSourceSet UP-TO-DATE
+
+> Task :card:ktlintAndroidMainSourceSetCheck FAILED
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/card/src/androidMain/kotlin/app/fresence/ui/card/Clip.android.kt:263:70 Lambda parameters in a composable function should be in present tense, not past tense.
+Examples: `onClick` and not `onClicked`, `onTextChange` and not `onTextChanged`, etc.
+See https://mrmans0n.github.io/compose-rules/rules/#naming-parameters-properly for more information. (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/card/src/androidMain/kotlin/app/fresence/ui/card/Clip.android.kt:263:161 Exceeded max line length (160) (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/card/src/androidMain/kotlin/app/fresence/ui/card/Clip.android.kt:273:161 Exceeded max line length (160) (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/card/src/androidMain/kotlin/app/fresence/ui/card/Clip.android.kt:287:74 Lambda parameters in a composable function should be in present tense, not past tense.
+Examples: `onClick` and not `onClicked`, `onTextChange` and not `onTextChanged`, etc.
+See https://mrmans0n.github.io/compose-rules/rules/#naming-parameters-properly for more information. (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/card/src/androidMain/kotlin/app/fresence/ui/card/Clip.android.kt:287:95 Lambda parameters in a composable function should be in present tense, not past tense.
+Examples: `onClick` and not `onClicked`, `onTextChange` and not `onTextChanged`, etc.
+See https://mrmans0n.github.io/compose-rules/rules/#naming-parameters-properly for more information. (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/card/src/androidMain/kotlin/app/fresence/ui/card/Clip.android.kt:287:117 This @Composable function has a modifier parameter but it doesn't have a default value.
+See https://mrmans0n.github.io/compose-rules/rules/#modifiers-should-have-default-parameters for more information.
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/card/src/androidMain/kotlin/app/fresence/ui/card/Clip.android.kt:287:161 Exceeded max line length (160) (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/card/src/androidMain/kotlin/app/fresence/ui/card/Clip.android.kt:389:68 This @Composable function has a modifier parameter but it doesn't have a default value.
+See https://mrmans0n.github.io/compose-rules/rules/#modifiers-should-have-default-parameters for more information.
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/card/src/androidMain/kotlin/app/fresence/ui/card/Clip.android.kt:419:160 Exceeded max line length (160) (cannot be auto-corrected)
+
+> Task :card:convertXmlValueResourcesForWasmJsTest NO-SOURCE
+> Task :card:copyNonXmlValueResourcesForWasmJsTest NO-SOURCE
+> Task :card:prepareComposeResourcesTaskForWasmJsTest NO-SOURCE
+> Task :card:generateResourceAccessorsForWasmJsTest NO-SOURCE
+> Task :card:runKtlintCheckOverWasmJsTestSourceSet NO-SOURCE
+> Task :card:ktlintWasmJsTestSourceSetCheck SKIPPED
+> Task :card:runKtlintCheckOverWebMainSourceSet NO-SOURCE
+> Task :card:ktlintWebMainSourceSetCheck SKIPPED
+> Task :card:convertXmlValueResourcesForWebTest NO-SOURCE
+> Task :card:copyNonXmlValueResourcesForWebTest NO-SOURCE
+> Task :card:prepareComposeResourcesTaskForWebTest NO-SOURCE
+> Task :card:generateResourceAccessorsForWebTest NO-SOURCE
+> Task :card:runKtlintCheckOverWebTestSourceSet NO-SOURCE
+> Task :card:ktlintWebTestSourceSetCheck SKIPPED
+> Task :core:loadKtlintReporters UP-TO-DATE
+> Task :core:runKtlintCheckOverKotlinScripts UP-TO-DATE
+> Task :core:ktlintKotlinScriptCheck UP-TO-DATE
+
+> Task :card:ktlintWasmJsMainSourceSetCheck FAILED
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/card/src/wasmJsMain/kotlin/app/fresence/ui/card/Clip.wasmJs.kt:241:5 Lambda parameters in a composable function should be in present tense, not past tense.
+Examples: `onClick` and not `onClicked`, `onTextChange` and not `onTextChanged`, etc.
+See https://mrmans0n.github.io/compose-rules/rules/#naming-parameters-properly for more information. (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/card/src/wasmJsMain/kotlin/app/fresence/ui/card/Clip.wasmJs.kt:246:28 Using mutableIntStateOf is recommended over mutableStateOf<Int>, as it uses the Int primitive directly which is more performant.
+See https://mrmans0n.github.io/compose-rules/rules/#use-mutablestateof-type-specific-variants-when-possible for more information. (cannot be auto-corrected)
+
+> Task :screens:ktlintCommonTestSourceSetCheck FAILED
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/screens/src/commonTest/kotlin/app/fresence/ui/card/MediaTilesTest.kt:32:161 Exceeded max line length (160) (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/screens/src/commonTest/kotlin/app/fresence/ui/time/TimeTest.kt:189:161 Exceeded max line length (160) (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/screens/src/commonTest/kotlin/app/fresence/ui/time/TimeTest.kt:190:161 Exceeded max line length (160) (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/screens/src/commonTest/kotlin/app/fresence/ui/time/TimeTest.kt:196:161 Exceeded max line length (160) (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/screens/src/commonTest/kotlin/app/fresence/ui/time/TimeTest.kt:198:161 Exceeded max line length (160) (cannot be auto-corrected)
+/home/dev/fresence/unsynced/wt/verify-pool-0/client/ui/screens/src/commonTest/kotlin/app/fresence/ui/time/TimeTest.kt:199:161 Exceeded max line length (160) (cannot be auto-corrected)
+

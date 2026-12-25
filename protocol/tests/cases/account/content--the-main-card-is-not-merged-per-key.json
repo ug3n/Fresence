@@ -1,0 +1,56 @@
+{
+  "name": "account-merge: The main card edited on both sides takes the saving edit whole",
+  "blob": "content",
+  "base": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home"
+      }
+    }
+  },
+  "mine": {
+    "main_card": {
+      "name": "Anna"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home"
+      }
+    }
+  },
+  "theirs": {
+    "main_card": {
+      "name": "Ann B"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home"
+      }
+    }
+  },
+  "expect": {
+    "main_card": {
+      "name": "Anna"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home"
+      }
+    }
+  }
+}

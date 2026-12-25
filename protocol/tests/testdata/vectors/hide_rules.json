@@ -1,0 +1,363 @@
+[
+  {
+    "name": "no rules",
+    "config": {},
+    "fields": [
+      "anything"
+    ],
+    "hides": false
+  },
+  {
+    "name": "case is ignored",
+    "config": {
+      "hide": [
+        "Secret Project"
+      ]
+    },
+    "fields": [
+      "vim SECRET project/notes.md"
+    ],
+    "hides": true
+  },
+  {
+    "name": "cyrillic case is ignored",
+    "config": {
+      "hide": [
+        "вконтакте"
+      ]
+    },
+    "fields": [
+      "ВКонтакте | Лента"
+    ],
+    "hides": true
+  },
+  {
+    "name": "whole word",
+    "config": {
+      "hide": [
+        "payroll"
+      ]
+    },
+    "fields": [
+      "payroll.xlsx - Excel"
+    ],
+    "hides": true
+  },
+  {
+    "name": "no match inside a word",
+    "config": {
+      "hide": [
+        "payroll"
+      ]
+    },
+    "fields": [
+      "payrolls"
+    ],
+    "hides": false
+  },
+  {
+    "name": "no match after a letter",
+    "config": {
+      "hide": [
+        "porn"
+      ]
+    },
+    "fields": [
+      "sporn"
+    ],
+    "hides": false
+  },
+  {
+    "name": "digits are part of a word",
+    "config": {
+      "hide": [
+        "v2"
+      ]
+    },
+    "fields": [
+      "v22 build"
+    ],
+    "hides": false
+  },
+  {
+    "name": "open end",
+    "config": {
+      "hide": [
+        "milf*"
+      ]
+    },
+    "fields": [
+      "milfs next door"
+    ],
+    "hides": true
+  },
+  {
+    "name": "open start",
+    "config": {
+      "hide": [
+        "*hub"
+      ]
+    },
+    "fields": [
+      "pornhub.com"
+    ],
+    "hides": true
+  },
+  {
+    "name": "open both ends",
+    "config": {
+      "hide": [
+        "*porn*"
+      ]
+    },
+    "fields": [
+      "youporntube"
+    ],
+    "hides": true
+  },
+  {
+    "name": "a later occurrence is a whole word",
+    "config": {
+      "hide": [
+        "cat"
+      ]
+    },
+    "fields": [
+      "concat cat"
+    ],
+    "hides": true
+  },
+  {
+    "name": "cyrillic word boundary",
+    "config": {
+      "hide": [
+        "порно"
+      ]
+    },
+    "fields": [
+      "порнография"
+    ],
+    "hides": false
+  },
+  {
+    "name": "cyrillic whole word",
+    "config": {
+      "hide": [
+        "порно"
+      ]
+    },
+    "fields": [
+      "русское порно онлайн"
+    ],
+    "hides": true
+  },
+  {
+    "name": "accented letter is part of a word",
+    "config": {
+      "hide": [
+        "cafe"
+      ]
+    },
+    "fields": [
+      "cafeé"
+    ],
+    "hides": false
+  },
+  {
+    "name": "emoji is a boundary",
+    "config": {
+      "hide": [
+        "secret"
+      ]
+    },
+    "fields": [
+      "🔒secret🔒"
+    ],
+    "hides": true
+  },
+  {
+    "name": "letter outside the basic plane is part of a word",
+    "config": {
+      "hide": [
+        "secret"
+      ]
+    },
+    "fields": [
+      "secret𝐀"
+    ],
+    "hides": false
+  },
+  {
+    "name": "dotted capital I",
+    "config": {
+      "hide": [
+        "istanbul"
+      ]
+    },
+    "fields": [
+      "İstanbul"
+    ],
+    "hides": true
+  },
+  {
+    "name": "a lone wildcard is no rule",
+    "config": {
+      "hide": [
+        "*"
+      ]
+    },
+    "fields": [
+      "anything"
+    ],
+    "hides": false
+  },
+  {
+    "name": "a double wildcard is no rule",
+    "config": {
+      "hide": [
+        "**"
+      ]
+    },
+    "fields": [
+      "anything"
+    ],
+    "hides": false
+  },
+  {
+    "name": "any field matches",
+    "config": {
+      "hide": [
+        "secret"
+      ]
+    },
+    "fields": [
+      "Song",
+      "Secret Artist"
+    ],
+    "hides": true
+  },
+  {
+    "name": "missing fields are skipped",
+    "config": {
+      "hide": [
+        "secret"
+      ]
+    },
+    "fields": [
+      "",
+      "public"
+    ],
+    "hides": false
+  },
+  {
+    "name": "pack rule",
+    "config": {
+      "hide_packs": [
+        "sussy"
+      ]
+    },
+    "fields": [
+      "Some Video - Pornhub.com - Google Chrome"
+    ],
+    "hides": true
+  },
+  {
+    "name": "unknown pack",
+    "config": {
+      "hide_packs": [
+        "no_such_pack"
+      ]
+    },
+    "fields": [
+      "Some Video - Pornhub.com - Google Chrome"
+    ],
+    "hides": false
+  },
+  {
+    "name": "user rules and packs combine",
+    "config": {
+      "hide": [
+        "payroll"
+      ],
+      "hide_packs": [
+        "sussy"
+      ]
+    },
+    "fields": [
+      "payroll.xlsx"
+    ],
+    "hides": true
+  },
+  {
+    "name": "switched off pack rule stops hiding",
+    "config": {
+      "hide_packs": [
+        "social"
+      ],
+      "hide_pack_off": [
+        "vkvideo"
+      ]
+    },
+    "fields": [
+      "vkvideo"
+    ],
+    "hides": false
+  },
+  {
+    "name": "other rules of the pack keep hiding",
+    "config": {
+      "hide_packs": [
+        "social"
+      ],
+      "hide_pack_off": [
+        "vkvideo"
+      ]
+    },
+    "fields": [
+      "vk.com | Feed"
+    ],
+    "hides": true
+  },
+  {
+    "name": "switched off pack rule does not touch own rules",
+    "config": {
+      "hide": [
+        "vkvideo"
+      ],
+      "hide_packs": [
+        "social"
+      ],
+      "hide_pack_off": [
+        "vkvideo"
+      ]
+    },
+    "fields": [
+      "vkvideo"
+    ],
+    "hides": true
+  },
+  {
+    "name": "unspaced script matches inside a run",
+    "config": {
+      "hide": [
+        "色情"
+      ]
+    },
+    "fields": [
+      "免费色情视频在线"
+    ],
+    "hides": true
+  },
+  {
+    "name": "latin rule next to unspaced script",
+    "config": {
+      "hide": [
+        "porn"
+      ]
+    },
+    "fields": [
+      "porn视频"
+    ],
+    "hides": true
+  }
+]

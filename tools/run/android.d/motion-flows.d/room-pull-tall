@@ -1,0 +1,4 @@
+note: three pulls down through the ring of the Regular demo (rooms Friends, Weekend, Office; a pull down goes to the room before, so Friends to Office to Weekend and back to Friends), each 600 ms after the one before rests, so Friends, the only room taller than the screen, arrives from above right after a switch; the video pass shows whether a column is cut off during the move and whether the change-room pill stays in the seam between the rooms instead of over cards
+demo: Regular
+steps: swipe:50%,20%,50%,85%,300 | wait:0.6 | swipe:50%,20%,50%,85%,300 | wait:0.6 | swipe:50%,20%,50%,85%,300 | wait:1.5
+budget redmi-note-12: hitches=20 freezes=1

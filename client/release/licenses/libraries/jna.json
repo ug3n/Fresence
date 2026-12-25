@@ -1,0 +1,10 @@
+{
+  "uniqueId": "net.java.dev.jna:jna",
+  "artifactVersion": "5.17.0",
+  "name": "JNA",
+  "description": "Java Native Access, with its libjnidispatch binaries. Dual-licensed LGPL-2.1-or-later or Apache-2.0; Fresence uses it under Apache-2.0",
+  "website": "https://github.com/java-native-access/jna",
+  "developers": [{ "name": "The JNA contributors" }],
+  "scm": { "url": "https://github.com/java-native-access/jna/tree/5.17.0" },
+  "licenses": ["Apache-2.0"]
+}

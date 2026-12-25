@@ -1,0 +1,33 @@
+# A posts a video from a file through the trim screen; B sees it on Alice's card with the unseen mark and opens it.
+include pair-desktops
+file clip clip.mp4 ffmpeg -loglevel error -y -f lavfi -i testsrc=size=720x720:rate=30:duration=3 -f lavfi -i sine=frequency=440:duration=3 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest
+tap A 640 858
+click A "Choose a file"
+see A "Other Locations"
+sleep 1
+key A ctrl+l
+sleep 1
+type A $clip
+sleep 1
+key A Return
+see A "Delete"
+sleep 2
+shot A trim
+tap A 772 820
+see A "Send a photo or clip"
+sleep 1
+tap A 835 506
+gone A "Send a photo or clip"
+see B "New clip" 40
+shot B unseen
+click B "New clip"
+see B "just now"
+sleep 1
+shot B viewer
+sleep 1
+shot B viewer-later
+tap B 720 750
+gone B "New clip"
+see B "Clip"
+server 'MediaService/GetMedia","code":"ok"'
+shot B seen

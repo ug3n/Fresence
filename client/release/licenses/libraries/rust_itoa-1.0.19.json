@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:itoa",
+  "artifactVersion": "1.0.19",
+  "name": "itoa",
+  "description": "Fast integer primitive to string conversion. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/dtolnay/itoa",
+  "developers": [
+    {
+      "name": "David Tolnay"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/dtolnay/itoa"
+  }
+}

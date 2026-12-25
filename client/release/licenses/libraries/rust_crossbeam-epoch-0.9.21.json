@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:crossbeam-epoch",
+  "artifactVersion": "0.9.21",
+  "name": "crossbeam-epoch",
+  "description": "Epoch-based garbage collection. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/crossbeam-rs/crossbeam/tree/master/crossbeam-epoch",
+  "developers": [
+    {
+      "name": "crossbeam-epoch authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/crossbeam-rs/crossbeam"
+  }
+}

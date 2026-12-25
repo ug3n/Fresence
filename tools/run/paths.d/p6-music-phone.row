@@ -1,0 +1,41 @@
+# The phone P adds a media tile, allows notification access from the tile's own button, plays, changes the track, skips
+# twice in a row and closes the player; the desktop L sees each on P's card, which keeps the last track after the close.
+include pair P
+tap L 640 238
+hold P 540 400
+sleep 1
+tap P 760 535
+sleep 3
+tap P 159 1175
+sleep 2
+drag P 540 2150 540 900
+sleep 2
+tap P 540 2023
+sleep 3
+key P Escape
+sleep 2
+key P Escape
+sleep 3
+click P "Allow"
+see P "Allow notification access"
+tap P 928 804
+sleep 2
+tap P 540 1743
+sleep 2
+key P Escape
+sleep 3
+music P CardBand
+see L "CardBand" 90
+shot L music-start
+shot P music-start
+music P NextBand
+see L "NextBand" 90
+shot L music-track
+music P SkipOne
+music P SkipTwo
+see L "SkipTwo" 90
+shot L music-skip
+music P stop
+see L "just now" 90
+shot L music-stop
+shot P music-stop

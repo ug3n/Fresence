@@ -1,0 +1,6 @@
+note: Nora's detail photo opens from the fresh pill with the card folded and closes back onto the pill; seen posts keep a neutral pill for rewatching
+demo: Regular
+grant: android.permission.CAMERA
+setup: swipe:50%,73%,50%,26%,300 | wait:1
+steps: press:New photo and clip | wait:1.5 | back:commit | wait:1.5
+budget pixel-6-pro: hitches=1 freezes=0 follow=100

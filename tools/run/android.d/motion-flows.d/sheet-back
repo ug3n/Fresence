@@ -1,0 +1,9 @@
+note: the member sheet on the room page (Theo) dragged down by a back swipe past the threshold and back (the cancel-late case of back-log), then closed by a back swipe (commit); the sheet slides down by the gesture progress with the scrim fading, the cancel returns it on the sheet spring, the commit continues the hide from the drawn place and the room page under does not move
+demo: Regular
+setup: Friends | wait:0.8 | Members | wait:1.2 | Theo | wait:1.2
+steps: back:cancel-late | wait:1.2 | back:commit | wait:1.2
+expect: flicker sheet x 0.0..1.0 y 0.80..1.0: the room page rows under the sheet's top edge are covered and uncovered as the sheet follows the finger down and back; frames show the edge moving one way per frame with nothing stale
+expect: placeholder sheet x 0.0..1.0 y 0.88..1.0: on the Redmi the room page's light navigation bar band, there at rest with no sheet too, shows while the sheet is off screen at progress 1.0 and is covered again on the return
+expect: jump sheet x 0.0..1.0 y 0.0..1.0: the sheet is the brightest surface and moves after a still stretch: on the Pixel the hide spring after the 200 ms hold steps 3, 9, 11 and 12 px at 120 Hz, on the Redmi the drag steps follow 30 ms recorded frames; no stall or skip in either
+budget pixel-6-pro: hitches=1 freezes=0
+budget redmi-note-12: hitches=5 freezes=0

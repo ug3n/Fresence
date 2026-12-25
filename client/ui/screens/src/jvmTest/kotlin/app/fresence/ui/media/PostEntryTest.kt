@@ -1,0 +1,543 @@
+package app.fresence.ui.media
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.model.Agent
+import app.fresence.model.MediaId
+import app.fresence.model.RoomId
+import app.fresence.model.UploadStatus
+import app.fresence.ui.app.AppState
+import app.fresence.ui.app.BarePlatform
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.TestBack
+import app.fresence.ui.app.TestShell
+import app.fresence.ui.app.runSkikoOnMainClock
+import app.fresence.ui.clip.ClipCut
+import app.fresence.ui.platform.ClipMaker
+import app.fresence.ui.platform.ClipRecorder
+import app.fresence.ui.platform.ClipSession
+import app.fresence.ui.platform.MediaPicker
+import app.fresence.ui.platform.PhotoSource
+import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.platform.TakenMedia
+import app.fresence.ui.platform.VideoFile
+import app.fresence.ui.room.IdleClipRecorder
+import app.fresence.ui.room.MEDIA_MENU_TAG
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+
+@OptIn(ExperimentalTestApi::class)
+class PostEntryTest : MainClockTest() {
+    private fun runBare(block: ComposeUiTest.() -> Unit) = runSkikoOnMainClock { block() }
+
+    private val actions = CoroutineScope(Dispatchers.Unconfined)
+    private val clock = DemoClock()
+    private val agent = SampleAgent(clock)
+    private val state = AppState(agent, "0.30.1", actions) {}
+
+    private class Camera : PhotoSources {
+        override val sources = listOf(PhotoSource.CAMERA, PhotoSource.GALLERY)
+        val picks = mutableListOf<PhotoSource>()
+
+        override suspend fun pick(source: PhotoSource): String? {
+            picks += source
+            return "/tmp/${source.name.lowercase()}.jpg"
+        }
+    }
+
+    private class Drops : MediaPicker {
+        val dropped = MutableSharedFlow<TakenMedia>(extraBufferCapacity = 4)
+        override val takesDrops = true
+        override val taken: Flow<TakenMedia> = dropped
+        override val recovered: Flow<TakenMedia> = emptyFlow()
+
+        override suspend fun pick(): TakenMedia? = null
+    }
+
+    private class Posting(
+        override val photoSources: PhotoSources?,
+        override val mediaPicker: MediaPicker? = null,
+        override val clipRecorder: ClipRecorder? = null,
+        override val clipMaker: ClipMaker? = null,
+    ) : BarePlatform()
+
+    private fun posts(): Set<MediaId> {
+        val model = agent.model.value
+        val me = model.me?.account
+        return model.media.items.values.flatten().filter { it.owner == me }.map { it.ref.id }.toSet()
+    }
+
+    private fun withoutFailedUpload() = runBlocking {
+        agent.model.value.media.uploads.filter { it.status is UploadStatus.Failed }.forEach { agent.cancelUpload(it.id) }
+    }
+
+    private fun ComposeUiTest.home(platform: BarePlatform, requests: Flow<PostRequest> = emptyFlow()) {
+        setContent { TestShell(state, platform, actions, computer = false, clock = clock, postRequests = requests) }
+        waitForIdle()
+    }
+
+    @Test
+    fun openingAnOwnPostKeepsThePostsOfTheRoomCardsAheadInTheFetchQueue() = runBare {
+        withoutFailedUpload()
+        val asked = mutableListOf<Set<MediaId>>()
+        val watched = object : Agent by agent {
+            override fun mediaOnScreen(ids: Set<MediaId>) {
+                asked += ids
+                agent.mediaOnScreen(ids)
+            }
+        }
+        setContent { TestShell(AppState(watched, "0.30.1", actions) {}, Posting(Camera()), actions, computer = false, clock = clock) }
+        waitForIdle()
+        val onCards = asked.last()
+        assertTrue(onCards.any { it !in posts() })
+
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Your posts").performClick()
+        waitForIdle()
+        onAllNodesWithContentDescription("Open full size").onFirst().performClick()
+        waitForIdle()
+
+        assertTrue(asked.last().containsAll(onCards), "the viewer of an own post dropped ${onCards - asked.last()} from the fetch queue")
+    }
+
+    @Test
+    fun aPlatformWithoutCaptureHasNoWayToPost() = runBare {
+        home(BarePlatform())
+
+        onNodeWithContentDescription("Photos and clips").assertDoesNotExist()
+    }
+
+    @Test
+    fun theButtonOpensTheMenuAndASourcePreparesAPhotoForTheCurrentRoom() = runBare {
+        home(Posting(Camera()))
+        val before = posts()
+
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Your posts").assertExists()
+        onNodeWithText("To").assertDoesNotExist()
+
+        onNodeWithText("Gallery").performClick()
+        waitForIdle()
+
+        assertEquals(before, posts())
+        onNodeWithText("Send").performClick()
+        waitForIdle()
+
+        val added = posts() - before
+        assertEquals(1, added.size)
+        val rooms = agent.model.value.media.items.filterValues { items -> items.any { it.ref.id in added } }.keys
+        assertEquals(setOf(agent.model.value.rooms.first().id), rooms)
+    }
+
+    @Test
+    fun desktopFilePickOffersVideos() = runBare {
+        val files = object : PhotoSources {
+            override val sources = listOf(PhotoSource.FILE)
+            var picks = 0
+
+            override suspend fun pick(source: PhotoSource): String? {
+                picks++
+                return null
+            }
+        }
+        var mediaPicks = 0
+        val picker = object : MediaPicker {
+            override val takesDrops = false
+            override val taken: Flow<TakenMedia> = emptyFlow()
+            override val recovered: Flow<TakenMedia> = emptyFlow()
+
+            override suspend fun pick(): TakenMedia? {
+                mediaPicks++
+                return TakenMedia.Photo("/tmp/file.jpg")
+            }
+        }
+        val maker = object : ClipMaker {
+            override suspend fun open(file: String): VideoFile? = null
+
+            override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> = emptyFlow()
+
+            override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T = use(video.file)
+        }
+        home(Posting(files, picker, clipMaker = maker))
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+
+        onNodeWithText("Choose a file").performClick()
+        waitForIdle()
+
+        assertEquals(1, mediaPicks)
+        assertEquals(0, files.picks)
+        onNodeWithText("Send").assertExists()
+    }
+
+    @Test
+    fun aFilePickWithoutAClipMakerStaysInThePhotoChooser() = runBare {
+        val files = object : PhotoSources {
+            override val sources = listOf(PhotoSource.FILE)
+            var picks = 0
+
+            override suspend fun pick(source: PhotoSource): String? {
+                picks++
+                return null
+            }
+        }
+        home(Posting(files, Drops()))
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+
+        onNodeWithText("Choose a file").performClick()
+        waitForIdle()
+
+        assertEquals(1, files.picks)
+    }
+
+    @Test
+    fun theMenuIsGoneWhileThePickedPhotoIsCopiedSoTheSendSheetFollowsThePickerDirectly() = runBare {
+        val copied = CompletableDeferred<String>()
+        val slow = object : PhotoSources {
+            override val sources = listOf(PhotoSource.GALLERY)
+
+            override suspend fun pick(source: PhotoSource): String = copied.await()
+        }
+        home(Posting(slow))
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+
+        onNodeWithText("Gallery").performClick()
+        waitForIdle()
+
+        assertTrue(onAllNodesWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        copied.complete("/tmp/gallery.jpg")
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
+        onNodeWithText("Send").assertExists()
+        assertTrue(onAllNodesWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    private class Chooser : MediaPicker {
+        val chosen = CompletableDeferred<TakenMedia?>()
+        override val takesDrops = false
+        override val taken: Flow<TakenMedia> = emptyFlow()
+        override val recovered: Flow<TakenMedia> = emptyFlow()
+
+        override suspend fun pick(): TakenMedia? = chosen.await()
+    }
+
+    private class NoVideos : ClipMaker {
+        override suspend fun open(file: String): VideoFile? = null
+
+        override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> = emptyFlow()
+
+        override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T = use(video.file)
+    }
+
+    private fun ComposeUiTest.openGallery(chooser: Chooser) {
+        home(Posting(Camera(), chooser, clipMaker = NoVideos()))
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        onNodeWithText("Gallery").performClick()
+        waitForIdle()
+    }
+
+    @Test
+    fun theRoomDoesNotShowBetweenThePickerClosingAndTheSendStep() = runBare {
+        val chooser = Chooser()
+        openGallery(chooser)
+
+        onNodeWithText("Send").assertExists()
+        chooser.chosen.complete(TakenMedia.Photo("/tmp/gallery.jpg"))
+        waitForIdle()
+        onNodeWithText("Send").assertExists()
+    }
+
+    @Test
+    fun aCancelledPickTakesTheWaitingSendStepDown() = runBare {
+        val chooser = Chooser()
+        openGallery(chooser)
+
+        chooser.chosen.complete(null)
+        waitForIdle()
+
+        onNodeWithText("Send").assertDoesNotExist()
+    }
+
+    @Test
+    fun aDroppedPhotoOpensTheSendSheetWithoutPosting() = runBare {
+        val drops = Drops()
+        home(Posting(Camera(), drops))
+        val before = posts()
+
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/dropped.jpg"))
+        waitForIdle()
+
+        assertEquals(before, posts())
+        onNodeWithText("Send").assertExists()
+    }
+
+    @Test
+    fun aPhotoDroppedAfterSwitchingRoomsGoesToTheRoomOnScreen() = runBare {
+        val drops = Drops()
+        val opens = MutableSharedFlow<RoomId>(extraBufferCapacity = 1)
+        setContent { TestShell(state, Posting(Camera(), drops), actions, computer = false, clock = clock, roomOpens = opens) }
+        waitForIdle()
+        val other = agent.model.value.rooms[1].id
+        val before = posts()
+
+        opens.tryEmit(other)
+        waitForIdle()
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/dropped.jpg"))
+        waitForIdle()
+        onNodeWithText("Send").performClick()
+        waitForIdle()
+
+        val added = (posts() - before).single()
+        val rooms = agent.model.value.media.items.filterValues { items -> items.any { it.ref.id == added } }.keys
+        assertEquals(setOf(other), rooms)
+    }
+
+    private fun ComposeUiTest.homeAfterARoomSwitch(platform: BarePlatform, back: TestBack? = null) {
+        val opens = MutableSharedFlow<RoomId>(extraBufferCapacity = 1)
+        setContent {
+            if (back != null) {
+                val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
+                DisposableEffect(dispatcher) {
+                    dispatcher.addInput(back)
+                    onDispose { dispatcher.removeInput(back) }
+                }
+            }
+            TestShell(state, platform, actions, computer = false, clock = clock, roomOpens = opens)
+        }
+        waitForIdle()
+        val other = agent.model.value.rooms[1]
+        opens.tryEmit(other.id)
+        waitForIdle()
+        onNodeWithTag("room_title").assertTextEquals(other.name.value)
+    }
+
+    private fun ComposeUiTest.menuShown() = onAllNodesWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun theClipButtonStillOpensTheMenuAfterARoomSwitch() = runBare {
+        homeAfterARoomSwitch(Posting(Camera(), clipRecorder = IdleClipRecorder))
+
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+
+        assertTrue(menuShown())
+    }
+
+    @Test
+    fun backStillClosesTheMenuAfterARoomSwitch() = runBare {
+        val back = TestBack()
+        homeAfterARoomSwitch(Posting(Camera()), back)
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        assertTrue(menuShown())
+
+        runOnIdle { back.back() }
+        waitForIdle()
+
+        assertFalse(menuShown())
+    }
+
+    @Test
+    fun aSharedPhotoReturnsFromSettingsAndWaitsForSendWithoutOpeningAPicker() = runBare {
+        val camera = Camera()
+        val requests = Channel<PostRequest>(Channel.UNLIMITED)
+        home(Posting(camera), requests.receiveAsFlow())
+        onNodeWithContentDescription("Settings").performClick()
+        waitForIdle()
+        val before = posts()
+
+        requests.trySend(PostRequest.Share(TakenMedia.Photo("/tmp/shared.jpg")))
+        waitForIdle()
+
+        assertEquals(before, posts())
+        onNodeWithText("Send").performClick()
+        waitForIdle()
+        val added = (posts() - before).single()
+        val rooms = agent.model.value.media.items.filterValues { items -> items.any { it.ref.id == added } }.keys
+        assertEquals(setOf(agent.model.value.rooms.first().id), rooms)
+        assertTrue(camera.picks.isEmpty())
+        assertNull(state.posting)
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        assertEquals(setOf(added), posts() - before)
+    }
+
+    @Test
+    fun aPhotoShortcutReceivedBeforeHomeOpensTheCameraOnce() = runBare {
+        val camera = Camera()
+        val requests = Channel<PostRequest>(Channel.UNLIMITED)
+        requests.trySend(PostRequest.TakePhoto)
+        val before = posts()
+
+        home(Posting(camera), requests.receiveAsFlow())
+
+        assertEquals(listOf(PhotoSource.CAMERA), camera.picks)
+        assertEquals(before, posts())
+        onNodeWithText("Send").performClick()
+        waitForIdle()
+        assertEquals(1, (posts() - before).size)
+        assertNull(state.posting)
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        assertEquals(listOf(PhotoSource.CAMERA), camera.picks)
+    }
+
+    @Test
+    fun aClipShortcutRequestsPermissionThroughTheRecorder() = runBare {
+        var requests = 0
+        val recorder = object : ClipRecorder {
+            override val permitted = false
+
+            @Composable
+            override fun rememberSession(): ClipSession = error("permission denied")
+
+            override suspend fun requestPermissions(): Boolean {
+                requests++
+                return false
+            }
+        }
+        state.preparePost(PostRequest.RecordClip)
+
+        mainClock.autoAdvance = false
+        home(Posting(Camera(), clipRecorder = recorder))
+        mainClock.advanceTimeBy(500)
+        waitForIdle()
+
+        assertEquals(1, requests)
+        assertNull(state.posting)
+        onNodeWithText("Needs camera and mic").assertExists()
+    }
+
+    @Test
+    fun notifyIsChosenBeforeSendAndThereIsNoSnackbarOffer() = runBare {
+        home(Posting(Camera()))
+        val before = posts()
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        onNodeWithText("Gallery").performClick()
+        waitForIdle()
+        assertEquals(before, posts())
+        onNodeWithContentDescription("Notify").performClick()
+        onNodeWithText("Send").performClick()
+        waitForIdle()
+
+        val added = (posts() - before).single()
+        val copies = agent.model.value.media.items.values.flatten().filter { it.ref.id == added }
+        assertTrue(copies.isNotEmpty() && copies.all { it.notifyAt != null })
+        onNodeWithText("Send").assertDoesNotExist()
+        onNodeWithText("Visible until", substring = true).assertDoesNotExist()
+        onNodeWithText("Notify friends").assertDoesNotExist()
+    }
+
+    @Test
+    fun theSentPillGivesWayToTheMenuReopenedOverIt() = runBare {
+        home(Posting(Camera()))
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        onNodeWithText("Gallery").performClick()
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithText("Send").performClick()
+        repeat(50) { if (onAllNodesWithTag(ARRIVAL_PILL_TAG).fetchSemanticsNodes().isEmpty()) mainClock.advanceTimeBy(100) }
+        onNodeWithTag(ARRIVAL_PILL_TAG).assertExists()
+
+        onNodeWithContentDescription("Photos and clips").performClick()
+        mainClock.advanceTimeBy(400)
+
+        onNodeWithTag(ARRIVAL_PILL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun thePostsTileOpensThePostsListOutsideTheMenuWithoutUploadRows() = runBare {
+        withoutFailedUpload()
+        home(Posting(Camera()))
+
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        onNodeWithText("Notify friends").assertDoesNotExist()
+
+        onNodeWithContentDescription("Your posts").performClick()
+        waitForIdle()
+        onNodeWithText("Your posts").assertExists()
+        onNodeWithText("Photo not sent").assertDoesNotExist()
+        onNodeWithText("Retry").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTapThatWobblesAPixelStillOpensThePostsList() = runBare {
+        withoutFailedUpload()
+        home(Posting(Camera()))
+
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Your posts").performTouchInput {
+            down(center)
+            moveBy(Offset(2f, 1f))
+            up()
+        }
+        waitForIdle()
+
+        onNodeWithText("Your posts").assertExists()
+    }
+
+    @Test
+    fun aPostRowOpensItsSheetAndDeleteRemovesItFromEveryRoom() = runBare {
+        withoutFailedUpload()
+        home(Posting(Camera()))
+        val before = posts()
+
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Your posts").performClick()
+        waitForIdle()
+        onAllNodesWithText("Photo,", substring = true).onFirst().performClick()
+        waitForIdle()
+        onNodeWithText("Delete photo").assertExists()
+
+        onNodeWithText("Delete photo").performClick()
+        waitForIdle()
+        assertEquals(before.size, posts().size)
+        onNodeWithText("Cancel").assertExists()
+
+        onNodeWithText("Delete").performClick()
+        waitForIdle()
+
+        assertTrue(posts().size < before.size)
+        onNodeWithText("Delete").assertDoesNotExist()
+    }
+}

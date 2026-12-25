@@ -1,0 +1,780 @@
+package app.fresence.ui.app
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.retain.retain
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.EntryProviderScope
+import androidx.navigation3.runtime.entryProvider
+import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.tile.AccessState
+import app.fresence.card.tile.LocalAccess
+import app.fresence.card.tile.RestrictedAccessHint
+import app.fresence.media.LocalLogError
+import app.fresence.media.LocalLogWarn
+import app.fresence.model.Agent
+import app.fresence.model.ModelSource
+import app.fresence.model.RoomAdmin
+import app.fresence.model.RoomId
+import app.fresence.model.RoomName
+import app.fresence.model.inviteLinkOrNull
+import app.fresence.model.scene.TileSize
+import app.fresence.ui.Packs
+import app.fresence.ui.connection.ConnectionPanelHost
+import app.fresence.ui.connection.ConnectionPanelLayer
+import app.fresence.ui.connection.ConnectionState
+import app.fresence.ui.connection.ServerDialog
+import app.fresence.ui.connection.ServerState
+import app.fresence.ui.editor.CardEditor
+import app.fresence.ui.editor.EditorSaves
+import app.fresence.ui.editor.EditorSavingNotice
+import app.fresence.ui.editor.EditorScope
+import app.fresence.ui.editor.EditorState
+import app.fresence.ui.editor.PackPreviewSheet
+import app.fresence.ui.editor.PackPreviewState
+import app.fresence.ui.editor.PacksPage
+import app.fresence.ui.energy.EnergyScreen
+import app.fresence.ui.factory.CardTiles
+import app.fresence.ui.factory.FactoryScreen
+import app.fresence.ui.factory.FactoryState
+import app.fresence.ui.feedback.FeedbackState
+import app.fresence.ui.feedback.ReportLayer
+import app.fresence.ui.layer.OverlayLayers
+import app.fresence.ui.media.ClipRecorderState
+import app.fresence.ui.media.OutboxState
+import app.fresence.ui.media.PostLayer
+import app.fresence.ui.media.PostRequest
+import app.fresence.ui.media.PostState
+import app.fresence.ui.model.MediaTarget
+import app.fresence.ui.model.PersonUi
+import app.fresence.ui.onboarding.FirstAccount
+import app.fresence.ui.onboarding.LinkDeviceScreen
+import app.fresence.ui.onboarding.LinkDeviceSheet
+import app.fresence.ui.onboarding.LinkDeviceState
+import app.fresence.ui.onboarding.starterSets
+import app.fresence.ui.platform.AppOnly
+import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.platform.LocalSeenMedia
+import app.fresence.ui.platform.Platform
+import app.fresence.ui.platform.Sharing
+import app.fresence.ui.platform.layoutClass
+import app.fresence.ui.platform.rememberLayoutClass
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.home_default_room
+import app.fresence.ui.resources.join_invalid
+import app.fresence.ui.resources.join_waits_account
+import app.fresence.ui.resources.joining_admitted_open
+import app.fresence.ui.resources.onboarding_random_names
+import app.fresence.ui.resources.room_refused_notice
+import app.fresence.ui.resources.room_removed_notice
+import app.fresence.ui.room.warmEditorStrings
+import app.fresence.ui.rooms.HomeStart
+import app.fresence.ui.rooms.JoinSheet
+import app.fresence.ui.rooms.JoinState
+import app.fresence.ui.rooms.RoomPageScreen
+import app.fresence.ui.rooms.RoomPageState
+import app.fresence.ui.rooms.RoomsState
+import app.fresence.ui.rooms.RoomsWithPanel
+import app.fresence.ui.season.LocalSeason
+import app.fresence.ui.season.activeSeason
+import app.fresence.ui.season.seasonIconPass
+import app.fresence.ui.security.SecurityScreen
+import app.fresence.ui.security.SecurityState
+import app.fresence.ui.settings.AboutPage
+import app.fresence.ui.settings.AdvancedPage
+import app.fresence.ui.settings.ConnectShellPage
+import app.fresence.ui.settings.DevicesPage
+import app.fresence.ui.settings.DevicesState
+import app.fresence.ui.settings.FriendsSeePage
+import app.fresence.ui.settings.HidePage
+import app.fresence.ui.settings.HideState
+import app.fresence.ui.settings.IntegrationKeysState
+import app.fresence.ui.settings.IntegrationsPage
+import app.fresence.ui.settings.LicensesScreen
+import app.fresence.ui.settings.LifetimesPage
+import app.fresence.ui.settings.ProfileIntentEffect
+import app.fresence.ui.settings.ProfilePage
+import app.fresence.ui.settings.ReportScreen
+import app.fresence.ui.settings.ReportsScreen
+import app.fresence.ui.settings.RoomsListState
+import app.fresence.ui.settings.RoomsPage
+import app.fresence.ui.settings.SettingsDesktop
+import app.fresence.ui.settings.SettingsPage
+import app.fresence.ui.settings.SettingsState
+import app.fresence.ui.settings.ShortcutsScreen
+import app.fresence.ui.settings.ShownAppsSheet
+import app.fresence.ui.settings.ViewPage
+import app.fresence.ui.settings.ViewState
+import app.fresence.ui.settings.WidgetsPage
+import app.fresence.ui.settings.WidgetsState
+import app.fresence.ui.settings.readyUpdate
+import app.fresence.ui.settings.warmSettingsStrings
+import app.fresence.ui.status.StatusState
+import app.fresence.ui.viewmodel.viewModelOf
+import app.fresence.ui.viewmodel.viewModelOfOrNull
+import app.fresence.uikit.FrameMarks
+import app.fresence.uikit.LocalFrameMarks
+import app.fresence.uikit.LocalMinute
+import app.fresence.uikit.LocalNow
+import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.LocalZone
+import app.fresence.uikit.MarkScreen
+import app.fresence.uikit.Notice
+import app.fresence.uikit.NoticeKind
+import app.fresence.uikit.NoticeResult
+import app.fresence.uikit.StatePart
+import app.fresence.uikit.attempt
+import app.fresence.uikit.confirm.confirmed
+import app.fresence.uikit.rememberMinute
+import app.fresence.uikit.rememberRunner
+import app.fresence.uikit.rememberTicker
+import app.fresence.uikit.resources.loadString
+import app.fresence.uikit.theme.FresenceTheme
+import app.fresence.uikit.theme.Motion
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.runningFold
+import kotlinx.coroutines.launch
+import kotlinx.datetime.toLocalDateTime
+import okio.ByteString.Companion.decodeHex
+import org.jetbrains.compose.resources.stringArrayResource
+import org.jetbrains.compose.resources.stringResource
+import kotlin.random.Random
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+
+val LocalRoutePush = compositionLocalOf<FiniteAnimationSpec<Float>> { Motion.route(PAGE_POSITION_THRESHOLD) }
+
+internal const val MEDIA_WATCH_NOT_OPENED = "media_watch_not_opened"
+private val BlockWidth = 480.dp
+private val ButtonHeight = 48.dp
+
+// The app on protocol 3.
+@Composable
+fun Shell(
+    state: AppState,
+    platform: Platform,
+    actions: CoroutineScope,
+    computer: Boolean,
+    modifier: Modifier = Modifier,
+    mediaWatches: Flow<MediaTarget> = emptyFlow(),
+    roomOpens: Flow<RoomId> = emptyFlow(),
+    editCards: Flow<Unit> = emptyFlow(),
+    clock: Clock = Clock.System,
+    links: Flow<IncomingLink> = emptyFlow(),
+    postRequests: Flow<PostRequest> = emptyFlow(),
+    onDemo: (() -> Unit)? = null,
+    warmEditor: suspend () -> Unit = ::warmEditorStrings,
+) {
+    LaunchedEffect(state, mediaWatches) { mediaWatches.collect(state::watch) }
+    LaunchedEffect(state, links) { links.collect(state::open) }
+    LaunchedEffect(state, postRequests) { postRequests.collect(state::preparePost) }
+    FresenceTheme(platform.dynamicColors) {
+        val runner = rememberRunner(actions)
+        SideEffect { runner.notices.logError = platform::logError }
+        val ticker = rememberTicker(clock)
+        val frameMarks = remember(platform) { FrameMarks(platform::markFrameState) }
+        var choosingApps by rememberSaveable { mutableStateOf(false) }
+        val zone = LocalZone.current
+        val graph = retain(state.agent, clock, zone, state.version, runner) { AppGraph(state.agent, clock, zone, state.version, runner.confirmed) }
+        val today by remember(ticker, zone) { derivedStateOf { platform.seasonDate ?: ticker.value.toLocalDateTime(zone).date } }
+        val season = activeSeason(today)
+        LaunchedEffect(platform.appIcons, today, state.seasonOff) {
+            val icons = platform.appIcons ?: return@LaunchedEffect
+            val mark = seasonIconPass(icons, today, state.seasonOff, state.agent.model.value.config.season_icon) ?: return@LaunchedEffect
+            actions.launch {
+                attempt { state.agent.editConfig { it.copy(season_icon = mark) } }.onFailure { platform.logWarn("season_icon_mark_failed", cause = it) }
+            }
+        }
+        val deviceAccess = platform.deviceAccess?.remember() ?: AccessState.None
+        val access = if (computer) deviceAccess else rememberAppsPrompt(deviceAccess, state.agent) { choosingApps = true }
+        CompositionLocalProvider(
+            LocalAccess provides access,
+            LocalRunner provides runner,
+            LocalFrameMarks provides frameMarks,
+            LocalNow provides ticker,
+            LocalMinute provides rememberMinute(ticker),
+            LocalSeason provides season.takeUnless { state.seasonOff },
+            LocalSeenMedia provides platform.seenMedia,
+            LocalLogError provides platform::logError,
+            LocalLogWarn provides platform::logWarn,
+        ) {
+            val feedback = viewModelOf<FeedbackState>(graph.feedback(platform.sentReports))
+            val reportsRequests = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+            val overlays = OverlayLayers(
+                runner.notices,
+                dialogs = { RestrictedAccessHint(access) },
+                sheets = {
+                    if (choosingApps) {
+                        val hide = viewModelOf<HideState>(graph.hide)
+                        ShownAppsSheet(hide, platform, onClose = { choosingApps = false })
+                    }
+                    if (state.ui is AppStage.Home) IncomingSheets(state, graph, platform, rememberLayoutClass(computer))
+                    if (state.ui is AppStage.Home || state.linking) PickedServer(state, graph, platform)
+                },
+            )
+            Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                ReportLayer(feedback, platform, onReports = { reportsRequests.tryEmit(Unit) }, overlays = overlays) {
+                    MediaScreenLayout(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize()) {
+                            state.devPage?.let { devPage ->
+                                devPage()
+                                return@Box
+                            }
+                            val swap = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                            when (val stage = state.ui) {
+                                is AppStage.Home, AppStage.Linking -> Crossfade(state.linking, animationSpec = swap) { linking ->
+                                    if (linking) {
+                                        LinkThisDevice(state, platform, graph)
+                                    } else {
+                                        HomeStage(
+                                            state, platform, graph, computer, clock, roomOpens, editCards, feedback, reportsRequests, onDemo, warmEditor,
+                                        )
+                                    }
+                                }
+                                is AppStage.UpdateRequired -> {
+                                    MarkScreen("update_required")
+                                    UpdateRequiredScreen(stage, onUpdate = state::update, downloaded = readyUpdate(platform))
+                                }
+                                is AppStage.SignedOut -> {
+                                    MarkScreen("signed_out")
+                                    SignedOutScreen(computer, stage.why, onStartOver = state::startOver)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RemovalNotices(agent: RoomAdmin, platform: Platform) {
+    val notices = LocalRunner.current.notices
+    LaunchedEffect(agent, notices) {
+        agent.model.map { it.removedFrom.entries.firstOrNull() }.distinctUntilChanged().collect { removal ->
+            val (room, name) = removal ?: return@collect
+            val text = loadString(Res.string.room_removed_notice, name.value)
+            notices.show(Notice(text, kind = NoticeKind.ERROR, window = 6.seconds, mustBeRead = true))
+            attempt { agent.dismissRemoval(room) }.onFailure { platform.logWarn("removal_dismiss_failed", cause = it) }
+        }
+    }
+}
+
+@Composable
+internal fun RefusalNotices(agent: RoomAdmin, platform: Platform, onScreen: Flow<Set<RoomId>>, onOpen: (RoomId) -> Unit) {
+    val notices = LocalRunner.current.notices
+    val open by rememberUpdatedState(onOpen)
+    LaunchedEffect(agent, notices, onScreen) {
+        val untold = agent.model.map { model -> model.rooms.filter { it.refused && !it.refusalSeen }.map { it.id to it.name } }
+        suspend fun seen(room: RoomId) {
+            attempt { agent.dismissRefusal(room) }.onFailure { platform.logWarn("refusal_dismiss_failed", cause = it) }
+        }
+        launch {
+            combine(untold, onScreen) { pending, visible -> pending.map { it.first }.filter { it in visible } }
+                .distinctUntilChanged()
+                .collect { rooms -> rooms.forEach { seen(it) } }
+        }
+        untold
+            .runningFold(null as Pair<RoomId, RoomName>?) { held, pending -> held?.takeIf { it in pending } ?: pending.firstOrNull() }
+            .distinctUntilChanged()
+            .collectLatest { refusal ->
+                val (room, name) = refusal ?: return@collectLatest
+                if (room in onScreen.first()) return@collectLatest
+                val text = loadString(Res.string.room_refused_notice, name.value)
+                val action = loadString(Res.string.joining_admitted_open)
+                val told = notices.show(Notice(text, action, NoticeKind.ERROR, 6.seconds, mustBeRead = true))
+                if (told == NoticeResult.ACTION) open(room)
+                seen(room)
+            }
+    }
+}
+
+@Composable
+private fun EarlyInviteNotice(state: AppState) {
+    if (state.hasAccount) return
+    val link = state.incoming as? IncomingLink.Invite ?: return
+    val notices = LocalRunner.current.notices
+    val whole = remember(link) { inviteLinkOrNull(link.text) != null }
+    LaunchedEffect(notices, link) {
+        if (whole) {
+            notices.show(Notice(loadString(Res.string.join_waits_account), window = 6.seconds))
+        } else {
+            notices.show(Notice(loadString(Res.string.join_invalid), kind = NoticeKind.ERROR, window = 6.seconds))
+            state.opened()
+        }
+    }
+}
+
+@Composable
+private fun HomeStage(
+    state: AppState,
+    platform: Platform,
+    graph: AppGraph,
+    computer: Boolean,
+    clock: Clock,
+    roomOpens: Flow<RoomId>,
+    editCards: Flow<Unit>,
+    feedback: FeedbackState,
+    reportsRequests: Flow<Unit>,
+    onDemo: (() -> Unit)?,
+    warmEditor: suspend () -> Unit,
+) {
+    val start = rememberHomeStart(state, platform, graph, computer, onDemo)
+    val account = state.hasAccount
+    EarlyInviteNotice(state)
+    RemovalNotices(state.agent, platform)
+    HomeScreen(
+        state.agent,
+        platform,
+        graph,
+        computer,
+        clock,
+        state.watching,
+        remember(state, roomOpens) { merge(roomOpens, state.roomsToShow) },
+        editCards,
+        feedback,
+        reportsRequests,
+        state.posting,
+        warmEditor = warmEditor,
+        onPostHandle = state::postHandled,
+        onWatchEnd = state::watched,
+        onUpdate = state::update,
+        onPickServer = state::pickServer,
+        start = start,
+        onEarlyLink = if (account) {
+            null
+        } else {
+            { text ->
+                state.open(IncomingLink.Invite(text.trim()))
+            }
+        },
+    )
+}
+
+@Composable
+private fun PickedServer(state: AppState, graph: AppGraph, platform: Platform) {
+    val server = viewModelOfOrNull<ServerState>(graph.server, state.serverPicking) ?: return
+    ServerDialog(server, platform, onDismiss = state::serverPicked)
+}
+
+@Composable
+private fun IncomingSheets(state: AppState, graph: AppGraph, platform: Platform, layout: LayoutClass) {
+    if (state.hasAccount) {
+        IncomingInvite(state, graph, platform)
+        IncomingDevice(state, graph, platform)
+    }
+    IncomingPackPreview(state, graph, layout)
+}
+
+@Composable
+private fun rememberHomeStart(state: AppState, platform: Platform, graph: AppGraph, computer: Boolean, onDemo: (() -> Unit)?): HomeStart? {
+    val names = stringArrayResource(Res.array.onboarding_random_names)
+    if (names.isEmpty()) return null
+    val runner = LocalRunner.current
+    val roomName = stringResource(Res.string.home_default_room)
+    val set = remember(platform) { starterSets(Packs, platform.builtinSources).firstOrNull() }
+    val account = viewModelOf<FirstAccount>(
+        graph.factory {
+            val generated = state.agent.model.value.config.generated_name.ifEmpty { names.random() }
+            FirstAccount(state.agent, set, generated, roomName, platform.deviceOnline)
+        },
+    )
+    val onShowCode = { runner.run("link_device", { state.linkThisDevice() }) }.takeIf { computer && state.canLinkThisDevice }
+    return remember(account, onDemo, onShowCode != null) { HomeStart(account, onDemo, onShowCode) }
+}
+
+// The device shows a code until another device of the account adds it; Back makes an account of its own instead.
+@Composable
+private fun LinkThisDevice(state: AppState, platform: Platform, graph: AppGraph) {
+    val runner = LocalRunner.current
+    val link = viewModelOf<LinkDeviceState>(graph.linkThisDevice)
+    LaunchedEffect(link, state.linking) { if (state.linking) link.show() }
+    val stop = {
+        link.dismiss()
+        runner.run("stop_linking", { state.stopLinking() })
+    }
+    MarkScreen("link_device")
+    LinkDeviceScreen(
+        link,
+        platform,
+        onBack = stop.takeUnless {
+            state.leavingAccount
+        },
+        onDone = stop,
+        layout = rememberLayoutClass(computer = true),
+        onServer = state::pickServer,
+    )
+}
+
+@Composable
+private fun IncomingInvite(state: AppState, graph: AppGraph, platform: Platform) {
+    val link = state.incoming as? IncomingLink.Invite ?: return
+    val opening = rememberSaveable(link.text) { Random.nextLong().toString() }
+    val join = viewModelOf<JoinState>(graph.join(link.text), opening)
+    JoinSheet(join, platform, onLeave = { joined ->
+        joined?.let(state::show)
+        state.opened()
+    })
+}
+
+@Composable
+private fun IncomingDevice(state: AppState, graph: AppGraph, platform: Platform) {
+    val link = state.incoming as? IncomingLink.Device ?: return
+    val linking = viewModelOf<LinkDeviceState>(graph.linkDevice(link.text), link.text)
+    LinkDeviceSheet(linking, platform, onDismiss = state::opened)
+    val linkingUi by linking.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(linkingUi.added) { if (linkingUi.added) state.opened() }
+}
+
+@Composable
+private fun IncomingPackPreview(state: AppState, graph: AppGraph, layout: LayoutClass) {
+    val link = state.incoming as? IncomingLink.Pack
+    val preview = viewModelOfOrNull<PackPreviewState>(graph.packPreview(link?.text.orEmpty()), link) ?: return
+    PackPreviewSheet(preview, onDismiss = state::opened, layout = layout)
+    val previewUi by preview.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(previewUi.applied) { if (previewUi.applied) state.opened() }
+}
+
+@Composable
+private fun HomeScreen(
+    agent: Agent,
+    platform: Platform,
+    graph: AppGraph,
+    computer: Boolean,
+    clock: Clock,
+    watching: MediaTarget?,
+    roomOpens: Flow<RoomId>,
+    editCards: Flow<Unit>,
+    feedback: FeedbackState,
+    reportsRequests: Flow<Unit>,
+    posting: PostRequest?,
+    onPostHandle: () -> Unit,
+    onWatchEnd: () -> Unit,
+    onUpdate: () -> Unit,
+    onPickServer: () -> Unit,
+    start: HomeStart?,
+    onEarlyLink: ((String) -> Unit)?,
+    warmEditor: suspend () -> Unit,
+) {
+    val runner = LocalRunner.current
+    val scope = runner.actions
+    val layoutClass by rememberUpdatedState(rememberLayoutClass(computer))
+    val connection = viewModelOf<ConnectionState>(graph.connection)
+    val connectionHost = remember(connection) { ConnectionPanelHost(connection) }
+    val rooms = viewModelOf<RoomsState>(graph.rooms(platform::logWarn))
+    val status = viewModelOf<StatusState>(graph.status)
+    val navigator = rememberHomeNavigator(rooms, computer)
+    val pages = navigator.pages
+    LaunchedEffect(posting) { if (posting != null) navigator.home() }
+    LaunchedEffect(navigator, reportsRequests) { reportsRequests.collect { navigator.showReports(layoutClass) } }
+    LaunchedEffect(navigator, roomOpens) { roomOpens.collect(navigator::showRoom) }
+    LaunchedEffect(navigator, editCards) { editCards.collect { navigator.showEditor(rooms.ui.current) } }
+    val latestWatchEnd by rememberUpdatedState(onWatchEnd)
+    LaunchedEffect(watching) {
+        if (watching == null) return@LaunchedEffect
+        navigator.home()
+        rooms.watch(watching) { miss ->
+            if (miss != null) platform.logWarn(MEDIA_WATCH_NOT_OPENED, "reason" to miss.name.lowercase())
+            latestWatchEnd()
+        }
+    }
+    val latestWarmEditor by rememberUpdatedState(warmEditor)
+    LaunchedEffect(Unit) {
+        launch { platform.homeWidgets?.warm() }
+        warmSettingsStrings()
+        latestWarmEditor()
+    }
+    val editorSaves = viewModelOf<EditorSaves>(graph.editorSaves)
+    EditorSavingNotice(editorSaves) { target ->
+        editorSaves.reopen(target)
+        if (HomeRoute.Editor !in pages.layers) navigator.openEditor((target as? EditorScope.Room)?.room)
+    }
+    val editor = viewModelOfOrNull<EditorState>(
+        graph.editor(navigator.editorStart, platform.builtinSources, editorSaves, rooms.media, platform::logWarn),
+        navigator.editorKey,
+    )
+    RefusalNotices(agent, platform, navigator.roomsOnScreen, navigator::showRoom)
+    MarkScreen(pages.top.frameName())
+    val stateMarks = LocalFrameMarks.current
+    LaunchedEffect(rooms, stateMarks) {
+        rooms.uiState.map { it.current }.distinctUntilChanged().collect { stateMarks.state(StatePart.ROOM, it?.bytes?.hex()) }
+    }
+    val entries = entryProvider<HomeRoute> {
+        page<HomeRoute.Home> {
+            val panelOpening = rememberSaveable(navigator.panel == null) { Random.nextLong().toString() }
+            val panel = navigator.panel?.let { hex ->
+                viewModelOf<RoomPageState>(graph.roomPage(RoomId(hex.decodeHex()), rooms.inviteShelf), "$panelOpening:$hex")
+            }
+            val current by remember(rooms) { rooms.uiState.map { it.current }.distinctUntilChanged() }.collectAsStateWithLifecycle(rooms.ui.current)
+            val post = current?.let { room -> viewModelOf<PostState>(graph.post(room, platform.photoSources, rooms.media), room) }
+            val outbox = viewModelOf<OutboxState>(graph.outbox)
+            val clips = platform.clipRecorder?.let { recorder -> viewModelOf<ClipRecorderState>(graph.clips(recorder), recorder) }
+            val postLayer: (@Composable BoxScope.() -> Unit)? =
+                if (post != null && (clips != null || post.photoSources.isNotEmpty() || platform.mediaPicker != null || posting != null)) {
+                    {
+                        PostLayer(
+                            post, outbox, clips, platform, desktop = computer, request = posting, onRequestHandle = onPostHandle,
+                            owner = rooms.roomState(post.room).uiState.collectAsStateWithLifecycle().value
+                                ?.cards?.firstOrNull { it is PersonUi && it.me } as? PersonUi,
+                            connection = connectionHost,
+                        )
+                    }
+                } else {
+                    null
+                }
+            RoomsWithPanel(
+                rooms,
+                panel,
+                platform,
+                onSettings = { pages.open(HomeRoute.Settings) },
+                onRoomPage = navigator::openRoomPage,
+                status = status,
+                onEditCard = navigator::openEditor,
+                onProfile = navigator::openProfile,
+                onClosePage = navigator::closePanel,
+                onUpdate = onUpdate,
+                postLayer = postLayer,
+                start = start,
+                onLink = onEarlyLink ?: rooms::openLink,
+                layout = layoutClass,
+                connection = connectionHost,
+            )
+            ConnectionPanelLayer(connectionHost)
+        }
+        page<HomeRoute.RoomPage> { route ->
+            val opening = rememberSaveable(route.room) { Random.nextLong().toString() }
+            val page = viewModelOf<RoomPageState>(graph.roomPage(RoomId(route.room.decodeHex()), rooms.inviteShelf), opening)
+            val pageUi by page.uiState.collectAsStateWithLifecycle()
+            val gone = pageUi.closed
+            LaunchedEffect(gone) { if (gone && pages.top == route) pages.pop() }
+            RoomPageScreen(page, platform, onBack = pages::pop, connection = connection)
+        }
+        page<HomeRoute.Editor> {
+            editor?.let {
+                CardEditor(
+                    it,
+                    platform,
+                    onBack = pages::pop,
+                    onIntegrations = { pages.open(HomeRoute.Integrations) },
+                    onPacks = { pages.open(HomeRoute.Packs) },
+                    layoutClass = layoutClass,
+                    onFactory = { visit -> navigator.openFactory(navigator.opened.factoryTile(visit) ?: it.cardTiles.tiles.newCustomTile(), visit) },
+                )
+            }
+        }
+        page<HomeRoute.Factory> { route -> FactoryHost(route, graph, navigator, editor?.cardTiles, platform.sharing) }
+        page<HomeRoute.Packs> { editor?.let { PacksPage(it, platform, onTop = pages.top == HomeRoute.Packs, onBack = pages::pop) } }
+        page<HomeRoute.Integrations> {
+            val keys = viewModelOf<IntegrationKeysState>(graph.integrationKeys)
+            IntegrationsPage(keys, onBack = pages::pop, locked = AppOnly.INTEGRATION_KEY in platform.appOnly)
+        }
+        page<HomeRoute.Devices> {
+            val devices = viewModelOf<DevicesState>(graph.devices)
+            DevicesPage(devices, platform, asDialog = computer, onBack = pages::pop)
+        }
+        page<HomeRoute.Hide> {
+            val hide = viewModelOf<HideState>(graph.hide)
+            if (computer) HidePage(hide, platform, onBack = pages::pop) else FriendsSeePage(hide, platform, onBack = pages::pop)
+        }
+        page<HomeRoute.View> {
+            val view = viewModelOf<ViewState>(graph.view)
+            ViewPage(view, platform, onBack = pages::pop)
+        }
+        page<HomeRoute.Lifetimes> {
+            val settings = viewModelOf<SettingsState>(graph.settings)
+            LifetimesPage(settings, onBack = pages::pop)
+        }
+        page<HomeRoute.About> {
+            val settings = viewModelOf<SettingsState>(graph.settings)
+            AboutPage(
+                settings,
+                feedback,
+                platform,
+                onSecurity = { pages.open(HomeRoute.Security) },
+                onEnergy = { pages.open(HomeRoute.Energy) },
+                onLicenses = { pages.open(HomeRoute.Licenses) },
+                onReports = { pages.open(HomeRoute.Reports) },
+                onBack = pages::pop,
+                onServer = onPickServer,
+            )
+        }
+        page<HomeRoute.Security> {
+            val security = viewModelOf<SecurityState>(graph.security)
+            SecurityScreen(
+                security,
+                onBack = pages::pop,
+                onEditCard = { navigator.openEditor(null) },
+                onDevices = { pages.open(HomeRoute.Devices) },
+            )
+        }
+        page<HomeRoute.Reports> {
+            val feedbackUi by feedback.ui.collectAsStateWithLifecycle()
+            LaunchedEffect(feedback) { feedback.sync() }
+            ReportsScreen(
+                feedbackUi.reports,
+                onOpen = { code -> pages.open(HomeRoute.Report(code)) },
+                onReadAll = { codes -> runner.run("reports_read_all", { feedback.markSeen(codes) }) },
+                onBack = pages::pop,
+                devices = feedbackUi.devices,
+            )
+        }
+        page<HomeRoute.Report> { route ->
+            val feedbackUi by feedback.ui.collectAsStateWithLifecycle()
+            val report = feedbackUi.reports.find { it.code == route.code }
+            if (report != null) {
+                LaunchedEffect(report.code, report.hasNews) { if (report.hasNews) feedback.markSeen(listOf(report.code)) }
+                ReportScreen(report, onBack = pages::pop, device = feedbackUi.devices[report.code])
+            }
+        }
+        page<HomeRoute.Energy> {
+            EnergyScreen(platform, onBack = pages::pop)
+        }
+        page<HomeRoute.Licenses> {
+            LicensesScreen(platform, onBack = pages::pop)
+        }
+        page<HomeRoute.Widgets> {
+            val widgets = platform.homeWidgets
+            val targets = viewModelOf<WidgetsState>(graph.widgets)
+            if (widgets != null) WidgetsPage(widgets, targets, onBack = pages::pop)
+        }
+        desktopPages(platform, pages)
+        page<HomeRoute.Rooms> {
+            val list = viewModelOf<RoomsListState>(graph.roomsList)
+            RoomsPage(list, onBack = pages::pop, onOpen = navigator::openListedRoom)
+        }
+        page<HomeRoute.Settings> {
+            val feedbackUi by feedback.ui.collectAsStateWithLifecycle()
+            val settings = viewModelOf<SettingsState>(graph.settings)
+            ProfileIntentEffect(navigator.profileIntent, settings, navigator::profileIntentDone)
+            if (layoutClass == LayoutClass.DESKTOP) {
+                SettingsDesktop(
+                    navigator.settingsPane,
+                    graph,
+                    platform,
+                    scope,
+                    settings,
+                    feedback,
+                    onClose = pages::pop,
+                    onOpenRoom = navigator::openRoom,
+                    onEditCard = { navigator.openEditor(null) },
+                    onServer = onPickServer,
+                    onConnectShell = { pages.open(HomeRoute.ConnectShell) },
+                )
+            } else {
+                SettingsPage(
+                    settings,
+                    platform,
+                    onBack = pages::pop,
+                    onRooms = { pages.open(HomeRoute.Rooms) },
+                    onDevices = { pages.open(HomeRoute.Devices) },
+                    onMedia = { pages.open(HomeRoute.Lifetimes) },
+                    onAdvanced = { pages.open(HomeRoute.Advanced) },
+                    onProfile = { pages.open(HomeRoute.Profile) },
+                    onAbout = { pages.open(HomeRoute.About) },
+                    onWidgets = { pages.open(HomeRoute.Widgets) }.takeIf { platform.homeWidgets != null },
+                    reportNews = feedbackUi.news > 0,
+                )
+            }
+        }
+        page<HomeRoute.Profile> {
+            val settings = viewModelOf<SettingsState>(graph.settings)
+            ProfileIntentEffect(navigator.profileIntent, settings, navigator::profileIntentDone)
+            ProfilePage(settings, platform, onBack = pages::pop)
+        }
+        page<HomeRoute.Advanced> {
+            val settings = viewModelOf<SettingsState>(graph.settings)
+            AdvancedPage(
+                settings,
+                platform,
+                onBack = pages::pop,
+                onHide = { pages.open(HomeRoute.Hide) },
+                onIntegrations = { pages.open(HomeRoute.Integrations) },
+                onView = { pages.open(HomeRoute.View) },
+                onShortcuts = { pages.open(HomeRoute.Shortcuts) }.takeIf { platform.hasShortcuts },
+                onConnectShell = { pages.open(HomeRoute.ConnectShell) },
+                hideIsFriendsSee = !computer,
+            )
+        }
+    }
+    PageHost(pages, LocalRoutePush.current, entries, color = { pageColor(it) })
+}
+
+@Composable
+private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: HomeNavigator, card: CardTiles?, sharing: Sharing?) {
+    val pages = navigator.pages
+    val opened = navigator.opened
+    val opening = rememberSaveable(route.tile) { Random.nextLong().toString() }
+    val create = graph.factory(route.tile, TileSize(route.cols, route.rows), route.request, opened.factoryDraft)
+    val factory = viewModelOf<FactoryState>(create, opening)
+    val page by factory.page.collectAsStateWithLifecycle()
+    val draft = factory.draft(page)
+    SideEffect { opened.keepFactoryDraft(route.tile, draft) }
+    val leave = { if (pages.top == route) pages.pop() }
+    val runner = LocalRunner.current
+    FactoryScreen(
+        factory,
+        share = sharing?.let { it::share },
+        onBack = pages::pop,
+        onPlace = { tile, line ->
+            if (pages.top == route && card != null) {
+                runner.runOnce("tile-place-${tile.look.tile}", { card.place(tile, line, from = route.from) }) { leave() }
+            }
+        },
+        onRemove = {
+            runner.runOnce("tile-remove-${route.tile}", { card?.remove(route.tile) }) {
+                factory.markRemoved()
+                leave()
+            }
+        },
+    )
+}
+
+@Composable
+internal fun rememberAppsPrompt(access: AccessState, agent: ModelSource, open: () -> Unit): AccessState {
+    val model = agent.model.collectAsStateWithLifecycle()
+    val noShownApps by remember(model) { derivedStateOf { model.value.config.shown_apps.isEmpty() } }
+    return remember(access, noShownApps) { if (noShownApps) access.choosingApps(open) else access }
+}
+
+private fun HomeRoute.frameName() = name.replace(Regex("(?<=.)(?=[A-Z])"), "_").lowercase()
+
+private fun EntryProviderScope<HomeRoute>.desktopPages(platform: Platform, pages: PageStack<HomeRoute>) {
+    page<HomeRoute.Shortcuts> {
+        ShortcutsScreen(onBack = pages::pop)
+    }
+    page<HomeRoute.ConnectShell> {
+        platform.shellModule?.let { ConnectShellPage(it, onBack = pages::pop) }
+    }
+}
+
+private inline fun <reified R : HomeRoute> EntryProviderScope<HomeRoute>.page(noinline content: @Composable (R) -> Unit) =
+    entry<R>(clazzContentKey = { it.toString() }, content = content)

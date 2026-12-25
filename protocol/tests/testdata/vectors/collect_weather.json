@@ -1,0 +1,1584 @@
+[
+  {
+    "code": 0,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "clear"
+  },
+  {
+    "code": 0,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 1,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 2,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "partly"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "clouds"
+  },
+  {
+    "code": 3,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 4,
+    "precip_mm": 0,
+    "cloud_cover": 10
+  },
+  {
+    "code": 4,
+    "precip_mm": 0,
+    "cloud_cover": 12.5
+  },
+  {
+    "code": 4,
+    "precip_mm": 0,
+    "cloud_cover": 30
+  },
+  {
+    "code": 4,
+    "precip_mm": 0,
+    "cloud_cover": 37.5
+  },
+  {
+    "code": 4,
+    "precip_mm": 0,
+    "cloud_cover": 50
+  },
+  {
+    "code": 4,
+    "precip_mm": 0,
+    "cloud_cover": 75
+  },
+  {
+    "code": 4,
+    "precip_mm": 0,
+    "cloud_cover": 90
+  },
+  {
+    "code": 4,
+    "precip_mm": 0.4,
+    "cloud_cover": 10
+  },
+  {
+    "code": 4,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5
+  },
+  {
+    "code": 4,
+    "precip_mm": 0.4,
+    "cloud_cover": 30
+  },
+  {
+    "code": 4,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5
+  },
+  {
+    "code": 4,
+    "precip_mm": 0.4,
+    "cloud_cover": 50
+  },
+  {
+    "code": 4,
+    "precip_mm": 0.4,
+    "cloud_cover": 75
+  },
+  {
+    "code": 4,
+    "precip_mm": 0.4,
+    "cloud_cover": 90
+  },
+  {
+    "code": 45,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "fog"
+  },
+  {
+    "code": 45,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "fog"
+  },
+  {
+    "code": 48,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "fog"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "drizzle"
+  },
+  {
+    "code": 51,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "drizzle"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 56,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "rain"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "rain"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "rain"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "rain"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "rain"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "rain"
+  },
+  {
+    "code": 61,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "rain"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 67,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "freezing_rain"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "snow"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "snow"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "snow"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "snow"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "snow"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "snow"
+  },
+  {
+    "code": 71,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "snow"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "snow_grains"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "snow_grains"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "snow_grains"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "snow_grains"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "snow_grains"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "snow_grains"
+  },
+  {
+    "code": 77,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "snow_grains"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "showers"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "showers"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "showers"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "showers"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "showers"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "showers"
+  },
+  {
+    "code": 80,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "showers"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "snow_showers"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "snow_showers"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "snow_showers"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "snow_showers"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "snow_showers"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "snow_showers"
+  },
+  {
+    "code": 85,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "snow_showers"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "thunder"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "thunder"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "thunder"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "thunder"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "thunder"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "thunder"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "thunder"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "thunder"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "thunder"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "thunder"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "thunder"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "thunder"
+  },
+  {
+    "code": 95,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "thunder"
+  },
+  {
+    "code": 97,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "thunder"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "hail"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "hail"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "hail"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "hail"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "hail"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "hail"
+  },
+  {
+    "code": 96,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "hail"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0,
+    "cloud_cover": 10,
+    "condition": "clear"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0,
+    "cloud_cover": 12.5,
+    "condition": "clear"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0,
+    "cloud_cover": 30,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0,
+    "cloud_cover": 37.5,
+    "condition": "mostly_clear"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0,
+    "cloud_cover": 50,
+    "condition": "partly"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0,
+    "cloud_cover": 75,
+    "condition": "partly"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0,
+    "cloud_cover": 90,
+    "condition": "clouds"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0.4,
+    "cloud_cover": 10,
+    "condition": "hail"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0.4,
+    "cloud_cover": 12.5,
+    "condition": "hail"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0.4,
+    "cloud_cover": 30,
+    "condition": "hail"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0.4,
+    "cloud_cover": 37.5,
+    "condition": "hail"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0.4,
+    "cloud_cover": 50,
+    "condition": "hail"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0.4,
+    "cloud_cover": 75,
+    "condition": "hail"
+  },
+  {
+    "code": 99,
+    "precip_mm": 0.4,
+    "cloud_cover": 90,
+    "condition": "hail"
+  }
+]

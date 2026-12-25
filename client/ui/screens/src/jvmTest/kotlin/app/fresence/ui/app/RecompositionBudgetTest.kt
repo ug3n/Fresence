@@ -1,0 +1,265 @@
+package app.fresence.ui.app
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
+import app.fresence.card.sky.CloudSprites
+import app.fresence.card.sky.LocalCloudSprites
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.model.Agent
+import app.fresence.model.Connection
+import app.fresence.model.RoomId
+import app.fresence.ui.connection.CONNECTION_ICON_TAG
+import app.fresence.ui.connection.Stage
+import app.fresence.ui.connection.TroubleGrace
+import app.fresence.ui.editor.GRID_TILE_TAG
+import app.fresence.uikit.Recompositions
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+private const val SETTLE_MS = 1_500L
+private const val IDLE_MS = 3_000L
+private const val FRAME_MS = 16L
+private const val MOVES = 10
+private const val HOME_IDLE = 12
+private const val SWITCH_WITH_TILES_WHEEL = 930
+private const val SWITCH_WITH_TILES_OPEN = 768
+private const val FINGER_WITH_TILES_SCROLL = 4
+private const val FINGER_WITH_TILES_PULL = 13
+private const val ROOM_PAGE_OPEN = 1220
+private const val SETTINGS_OPEN = 490
+private const val SETTINGS_PANE_OPEN = 289
+private const val CONNECTION_OPEN = 207
+private const val CONNECTION_CHANGE = 87
+private const val CARD_OPEN = 380
+private const val CARD_IDLE = 12
+private const val CARD_FINGER = 77
+private const val EDITOR_OPEN = 1197
+private const val EDITOR_IDLE = 0
+private const val EDITOR_FINGER = 5
+private const val EDITOR_MOVES = 12
+
+@OptIn(ExperimentalTestApi::class)
+class RecompositionBudgetTest : MainClockTest() {
+    private val roomOpens = MutableSharedFlow<RoomId>(extraBufferCapacity = 1)
+    private val editRequests = Channel<Unit>(Channel.CONFLATED)
+    private val counts = Recompositions()
+    private val sprites = CloudSprites(inline = true)
+
+    private fun runBare(block: ComposeUiTest.() -> Unit) = runSkikoOnMainClock { block() }
+
+    private fun ComposeUiTest.shell(agent: Agent) {
+        val clock = DemoClock()
+        mainClock.autoAdvance = false
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            counts.Observe()
+            CompositionLocalProvider(LocalCloudSprites provides sprites) {
+                TestShell(state, BarePlatform(), actions, computer = false, clock = clock, roomOpens = roomOpens, editCards = editRequests.receiveAsFlow())
+            }
+        }
+        mainClock.advanceTimeBy(SETTLE_MS)
+    }
+
+    private fun ComposeUiTest.measure(label: String, budget: Int, window: Long = SETTLE_MS, gesture: () -> Unit) {
+        counts.start()
+        gesture()
+        mainClock.advanceTimeBy(window)
+        counts.stop()
+        counts.report(label, "budget-${label.replace(' ', '-')}.txt", budget)
+        assertTrue(counts.scopeRuns <= budget, "$label: " + counts.line(label, budget))
+    }
+
+    @Test
+    fun roomsHomeIdle() = runBare {
+        shell(SampleAgent(DemoClock()))
+        measure("rooms home idle", HOME_IDLE, IDLE_MS) {}
+    }
+
+    @Test
+    fun roomSwitchByWheel() = runBare {
+        shell(SampleAgent(DemoClock()))
+        measure("room switch wheel", SWITCH_WITH_TILES_WHEEL) {
+            onAllNodesWithText("Friends").onFirst().performMouseInput {
+                moveTo(center)
+                scroll(1f)
+            }
+        }
+    }
+
+    @Test
+    fun roomSwitchByOpen() = runBare {
+        val agent = SampleAgent(DemoClock())
+        shell(agent)
+        roomOpens.tryEmit(agent.model.value.rooms.last().id)
+        mainClock.advanceTimeBy(SETTLE_MS)
+        measure("room switch open", SWITCH_WITH_TILES_OPEN) { roomOpens.tryEmit(agent.model.value.rooms.first().id) }
+    }
+
+    private fun ComposeUiTest.fingerMoves(label: String, budget: Int, dy: Float, lastRoom: Boolean) {
+        val agent = SampleAgent(DemoClock())
+        shell(agent)
+        if (lastRoom) {
+            roomOpens.tryEmit(agent.model.value.rooms.last().id)
+            mainClock.advanceTimeBy(SETTLE_MS)
+        }
+        val page = onNodeWithTag("room_page")
+        page.performTouchInput { down(center) }
+        mainClock.advanceTimeBy(FRAME_MS * 3)
+        measure(label, budget, FRAME_MS) {
+            repeat(MOVES) {
+                page.performTouchInput { moveBy(Offset(0f, dy)) }
+                mainClock.advanceTimeBy(FRAME_MS)
+            }
+        }
+        page.performTouchInput { up() }
+    }
+
+    @Test
+    fun roomPageFingerScroll() = runBare { fingerMoves("room page finger scroll", FINGER_WITH_TILES_SCROLL, -12f, lastRoom = false) }
+
+    @Test
+    fun roomPageFingerPull() = runBare { fingerMoves("room page finger pull", FINGER_WITH_TILES_PULL, 12f, lastRoom = true) }
+
+    @Test
+    fun roomPageOpen() = runBare {
+        shell(SampleAgent(DemoClock()))
+        measure("room page open", ROOM_PAGE_OPEN) {
+            onNodeWithTag("room_title").performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            onNodeWithText("Members").performClick()
+        }
+    }
+
+    @Test
+    fun settingsOpen() = runBare {
+        shell(SampleAgent(DemoClock()))
+        measure("settings open", SETTINGS_OPEN) { onNodeWithContentDescription("Settings").performClick() }
+    }
+
+    @Test
+    fun settingsPaneOpen() = runBare {
+        shell(SampleAgent(DemoClock()))
+        onNodeWithContentDescription("Settings").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        measure("settings pane open", SETTINGS_PANE_OPEN) { onNodeWithText("Devices").performClick() }
+    }
+
+    @Test
+    fun settingsIdle() = runBare {
+        shell(SampleAgent(DemoClock()))
+        onNodeWithContentDescription("Settings").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        measure("settings idle", 0, IDLE_MS) {}
+    }
+
+    private fun ComposeUiTest.troubleShell(): Stage {
+        val stage = Stage(DemoClock())
+        shell(stage)
+        stage.connection(Connection.NoNetwork)
+        mainClock.advanceTimeBy(TroubleGrace.inWholeMilliseconds + SETTLE_MS)
+        return stage
+    }
+
+    private fun ComposeUiTest.openCard() {
+        shell(SampleAgent(DemoClock()))
+        onAllNodesWithText("Maya").onFirst().performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+    }
+
+    @Test
+    fun cardOpen() = runBare {
+        shell(SampleAgent(DemoClock()))
+        measure("card open", CARD_OPEN) { onAllNodesWithText("Maya").onFirst().performClick() }
+    }
+
+    @Test
+    fun cardIdle() = runBare {
+        openCard()
+        measure("card idle", CARD_IDLE, IDLE_MS) {}
+    }
+
+    @Test
+    fun cardFingerMoves() = runBare {
+        openCard()
+        onRoot().performTouchInput { down(center) }
+        mainClock.advanceTimeBy(FRAME_MS * 3)
+        measure("card finger moves", CARD_FINGER, FRAME_MS) {
+            repeat(MOVES) {
+                onRoot().performTouchInput { moveBy(Offset(0f, -12f)) }
+                mainClock.advanceTimeBy(FRAME_MS)
+            }
+        }
+        onRoot().performTouchInput { up() }
+    }
+
+    private fun ComposeUiTest.openEditor() {
+        shell(SampleAgent(DemoClock()))
+        editRequests.trySend(Unit)
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("All rooms").assertExists()
+    }
+
+    @Test
+    fun cardEditorOpen() = runBare {
+        shell(SampleAgent(DemoClock()))
+        measure("card editor open", EDITOR_OPEN) {
+            editRequests.trySend(Unit)
+            mainClock.advanceTimeBy(SETTLE_MS)
+        }
+    }
+
+    @Test
+    fun cardEditorIdle() = runBare {
+        openEditor()
+        measure("card editor idle", EDITOR_IDLE, IDLE_MS) {}
+    }
+
+    @Test
+    fun cardEditorTileDrag() = runBare {
+        openEditor()
+        val start = onAllNodes(hasTestTag(GRID_TILE_TAG)).fetchSemanticsNodes().first().boundsInRoot.center
+        onRoot().performTouchInput { down(start) }
+        mainClock.advanceTimeBy(800)
+        measure("card editor tile drag", EDITOR_FINGER, FRAME_MS) {
+            repeat(EDITOR_MOVES) { step ->
+                onRoot().performTouchInput { moveTo(start + Offset(step * 8f, step * 6f)) }
+                mainClock.advanceTimeBy(FRAME_MS)
+            }
+        }
+        onRoot().performTouchInput { up() }
+    }
+
+    @Test
+    fun connectionPanelOpen() = runBare {
+        troubleShell()
+        measure("connection panel open", CONNECTION_OPEN) { onNodeWithTag(CONNECTION_ICON_TAG).performClick() }
+    }
+
+    @Test
+    fun connectionTroubleChange() = runBare {
+        val stage = troubleShell()
+        onNodeWithTag(CONNECTION_ICON_TAG).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        measure("connection trouble change", CONNECTION_CHANGE) { stage.connection(Connection.Connecting) }
+    }
+}

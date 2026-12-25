@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/cases/rule.json",
+  "title": "Rule",
+  "type": "object",
+  "required": ["type", "layouts"],
+  "additionalProperties": false,
+  "properties": {
+    "type": {"$ref": "#/$defs/WidgetType"},
+    "layouts": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/Layout"}},
+    "edges": {"type": "array", "items": {"$ref": "https://fresence.client/engine/model/cases/edges.json#/$defs/Edge"}}
+  },
+  "$defs": {
+    "WidgetType": {"type": "string", "enum": ["value", "media", "game", "weather", "photo", "image", "clock", "chess", "air", "flight", "battery"]},
+    "Form": {"type": "string", "enum": ["ring", "dial", "bar", "figure", "number", "text", "clock", "banner", "cover", "poster", "vinyl", "sleeve", "wave", "player", "sky", "temp", "moon", "sun", "board", "rating", "timer", "hero", "day", "chip", "bell", "face"]},
+    "Size": {"type": "string", "pattern": "^[1-9]x[1-9]$"},
+    "Condition": {"type": "string", "enum": ["labeled", "icon", "charging", "night", "other_day", "no_offset", "same_time", "parts", "bytes", "video", "live", "bare_video", "reading", "tracked", "timed", "ahead", "named", "dated", "directed"]},
+    "Layout": {
+      "type": "object",
+      "required": ["slots"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {"$ref": "#/$defs/Form"},
+        "sources": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "sizes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/Size"}},
+        "shape": {"type": "string", "enum": ["rounded", "polygon"]},
+        "if": {"$ref": "#/$defs/Condition"},
+        "slots": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/Slot"}}
+      }
+    },
+    "Slot": {
+      "type": "object",
+      "required": ["id", "role"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z_]*$"},
+        "role": {"type": "string", "enum": ["label", "value", "subtext", "icon"]},
+        "style": {"type": "string", "enum": ["value", "sentence", "label", "caption"]},
+        "fit": {"type": "array", "prefixItems": [{"type": "number", "exclusiveMinimum": 0}, {"type": "number", "exclusiveMinimum": 0}], "minItems": 2, "maxItems": 2},
+        "graphic": {"const": true},
+        "maxLines": {"type": "integer", "minimum": 1},
+        "drop": {"type": "integer", "minimum": 1},
+        "cut": {"type": "string", "enum": ["never", "ellipsis", "icon"]},
+        "fallbacks": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "enum": ["compact", "percent", "number", "short"]}},
+        "if": {"$ref": "#/$defs/Condition"}
+      },
+      "if": {"properties": {"role": {"const": "icon"}}},
+      "then": {"properties": {"style": false, "fit": false, "graphic": false, "maxLines": false, "cut": false, "fallbacks": false}},
+      "else": {"required": ["style"], "not": {"required": ["fit", "graphic"]}}
+    }
+  }
+}

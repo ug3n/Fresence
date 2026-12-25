@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Base.Fresence" parent="android:Theme.Material.NoActionBar">
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+
+    <color name="window_background">#FF131313</color>
+    <color name="splash_rings">#FFFFFFFF</color>
+    <color name="splash_center">@android:color/system_accent1_200</color>
+    <color name="wreath_outer">#FF2F6B45</color>
+    <color name="wreath_inner">#FF4E9A63</color>
+    <color name="wreath_berry">#FFD2413A</color>
+</resources>

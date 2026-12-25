@@ -1,0 +1,33 @@
+# The path of the desktop A goes silent, nothing closes: the server ends the stream that hears no call and B shows A as
+# last seen. The path returns with no network report, and the first answered call of A reopens the stream at once.
+include pair-desktops
+music A OpenBand OpenSong
+see A "OpenSong"
+see B "OpenSong" 90
+net A freeze
+see B "Last seen" 90
+server stream_silent
+shot B away
+# Long enough for the wait between A's attempts to reach a minute.
+sleep 100
+net A thaw
+sleep 3
+shot B thawed
+music A BackBand BackSong
+see A "BackSong" 15
+see B "BackSong" 20
+gone B "Last seen" 10
+shot B back
+shot A back
+# Refused attempts fail at once, so A is waiting between two of them when the path returns, not inside one.
+net A off
+see B "Last seen" 30
+sleep 70
+net A on
+sleep 3
+shot B returned
+music A WakeBand WakeTune
+see A "WakeTune" 15
+see B "WakeTune" 15
+gone B "Last seen" 10
+shot B woken

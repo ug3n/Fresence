@@ -1,0 +1,28 @@
+# The phone P invites, a wiped Windows W opens the copied link and joins; both see each other's card.
+# Runs with PATHS_WINDOWS=1 under `tools/run/android hold`.
+fresh P
+see P "Paste invite" 60
+include rename-phone Alice
+tap P 540 1641
+see P "Copy link"
+qr P code
+shot P invite
+click P "Copy link"
+clip P link
+same link code
+fresh W
+see W "Invite a friend" 90
+set name Robert
+include rename-windows W
+open W $link
+see W "invited you"
+shot W offer
+click W "Join"
+see W "Alice"
+gone W "invited you"
+shot W joined
+key P Escape
+see P "Robert"
+gone P "Copy link"
+server RoomService/RequestJoin
+shot P joined

@@ -1,0 +1,26 @@
+# B has a room with a friend; its path goes silent as it presses Join on a second invite. The sheet lets go, B stays in
+# its room, and after the path returns the joined room is in B's list with nothing pending or failed.
+include o17-join-late-friend
+net B freeze
+click B "Join"
+gone B "invited you" 15
+log B rooms_join_remembered
+see B "Carl"
+shot B left
+click B "Friends"
+see B "Joins when online"
+shot B pending
+key B Escape
+net B thaw
+see A "Robert" 90
+log B rooms_remembered_join_done
+server RoomService/RequestJoin
+shot A joined
+click B "Friends"
+see B "Crew" 90
+gone B "Joins when online"
+gone B "Couldn't join"
+shot B rooms
+click B "Crew"
+see B "Alice" 90
+shot B joined

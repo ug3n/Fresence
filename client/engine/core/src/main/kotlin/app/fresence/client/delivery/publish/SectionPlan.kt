@@ -1,0 +1,81 @@
+package app.fresence.client.delivery.publish
+
+import app.fresence.client.collect.PUSHED_PREFIX
+import app.fresence.client.crypto.durationOf
+import app.fresence.client.crypto.instantOf
+import app.fresence.client.crypto.wireDuration
+import app.fresence.client.crypto.wireOf
+import app.fresence.client.pushed.expiresAt
+import app.fresence.model.RoomId
+import fresence.content.v1.Content
+import fresence.content.v1.Element
+import fresence.content.v1.SceneDrawing
+import fresence.content.v1.SectionContent
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
+
+internal val LIVE_BELOW = 1.hours
+private val LONGEST_PUSHED_COPY = 24.hours
+
+// until: set for a pushed value only, the instant the value itself expires.
+internal class Entry(val element: Element, val audience: Set<RoomId>, val observed: Boolean, val until: Instant? = null)
+
+internal fun pushedEntry(now: Instant, id: String, stored: Element, audience: Set<RoomId>): Entry {
+    val until = stored.expiresAt ?: Instant.DISTANT_FUTURE
+    val asSet = Element(id = id, value_ = stored.value_).standing(instantOf(checkNotNull(stored.observed_at)), until)
+    return Entry(if (asSet.liveAt(now)) asSet else asSet.standing(now, until), audience, observed = false, until = until)
+}
+
+private fun Element.standing(from: Instant, until: Instant) =
+    copy(observed_at = wireOf(from), valid_for = wireDuration(minOf(until - from, LONGEST_PUSHED_COPY)))
+
+private fun pushedStamp(now: Instant, until: Instant, element: Element, previous: Element): Element {
+    val held = checkNotNull(previous.expiry)
+    return when {
+        until < held -> element
+        until == held || held - now > previous.validity / 2 -> previous
+        checkNotNull(element.expiry) > held -> element
+        else -> element.standing(now, until)
+    }
+}
+
+internal val Element.validity: Duration get() = valid_for?.let(::durationOf) ?: Duration.ZERO
+
+internal val Element.expiry: Instant? get() = observed_at?.let { instantOf(it) + validity }
+
+internal fun Element.liveAt(now: Instant): Boolean = expiry?.let { it > now } ?: false
+
+private fun Element.bodyOnly() = copy(observed_at = null, valid_for = null)
+
+internal fun Content.unstamped(): Content {
+    val blank = SceneDrawing()
+    return copy(
+        section = section?.let { it.copy(elements = it.elements.map { element -> element.bodyOnly() }) },
+        scene = scene?.copy(rev = blank.rev, observed_at = null, state = blank.state),
+        scene_patch = scene_patch?.copy(rev = blank.rev, observed_at = null, state = blank.state),
+    )
+}
+
+// The section this device writes into each room: the live elements whose audience holds the room. A room is written when
+// its element set changed against the section the log holds. An unchanged element keeps the observed_at it was written
+// with, so a rewrite never claims a reading that was not made. A forced room is written again as it is. A section whose elements all expired is left as it is,
+// unless it holds a pushed value: that one is withdrawn.
+internal fun plan(now: Instant, entries: List<Entry>, published: Map<RoomId, SectionContent>, forced: Set<RoomId> = emptySet()): Map<RoomId, SectionContent> {
+    val live = entries.filter { it.element.liveAt(now) }
+    val rooms = live.flatMapTo(mutableSetOf()) { it.audience } + published.keys
+    return rooms.mapNotNull { room ->
+        val previous = published[room]?.elements.orEmpty().filter { it.liveAt(now) || it.id.startsWith(PUSHED_PREFIX) }.associateBy { it.id }
+        val stamped = live.filter { room in it.audience }.sortedBy { it.element.id }.map { stampFor(now, it, previous[it.element.id]) }
+        val unchanged = previous.keys == stamped.map { it.id }.toSet() && stamped.all { previous[it.id] == it }
+        if (unchanged && (room !in forced || stamped.isEmpty())) null else room to SectionContent(elements = stamped)
+    }.toMap()
+}
+
+private fun stampFor(now: Instant, entry: Entry, previous: Element?): Element {
+    val element = entry.element
+    if (previous == null || previous.bodyOnly() != element.bodyOnly()) return element
+    entry.until?.let { return pushedStamp(now, it, element, previous) }
+    val due = entry.observed && now - checkNotNull(previous.observed_at).let(::instantOf) >= element.validity / 2
+    return if (due) element.copy(observed_at = wireOf(now)) else previous
+}

@@ -1,0 +1,140 @@
+{
+  "name": "stickers: Only members, never on oneself",
+  "members": {
+    "anna": 1,
+    "boris": 2,
+    "lesha": 3
+  },
+  "entries": [
+    {
+      "author": "stranger",
+      "slot": "01010101010101010101010101010101",
+      "seq": 1,
+      "first_seq": 1,
+      "received_at": "2026-11-13T12:01:00Z",
+      "first_received_at": "2026-11-13T12:01:00Z",
+      "content": {
+        "note": {
+          "target": "bGVzaGE=",
+          "sticker": {
+            "id": "AQEBAQEBAQEBAQEBAQEBAQ==",
+            "madeAt": "2026-11-13T12:01:00Z",
+            "paper": "PAPER_YELLOW",
+            "items": [
+              {
+                "ink": "INK_BLACK",
+                "text": {
+                  "text": "hi",
+                  "x": 500,
+                  "y": 500,
+                  "size": 120
+                }
+              }
+            ]
+          },
+          "target_since_epoch": 3
+        }
+      }
+    },
+    {
+      "author": "lesha",
+      "slot": "02020202020202020202020202020202",
+      "seq": 2,
+      "first_seq": 2,
+      "received_at": "2026-11-13T12:02:00Z",
+      "first_received_at": "2026-11-13T12:02:00Z",
+      "content": {
+        "note": {
+          "target": "bGVzaGE=",
+          "sticker": {
+            "id": "AgICAgICAgICAgICAgICAg==",
+            "madeAt": "2026-11-13T12:02:00Z",
+            "paper": "PAPER_YELLOW",
+            "items": [
+              {
+                "ink": "INK_BLACK",
+                "text": {
+                  "text": "hi",
+                  "x": 500,
+                  "y": 500,
+                  "size": 120
+                }
+              }
+            ]
+          },
+          "target_since_epoch": 3
+        }
+      }
+    },
+    {
+      "author": "anna",
+      "slot": "03030303030303030303030303030303",
+      "seq": 3,
+      "first_seq": 3,
+      "received_at": "2026-11-13T12:03:00Z",
+      "first_received_at": "2026-11-13T12:03:00Z",
+      "content": {
+        "note": {
+          "target": "bGVzaGE=",
+          "sticker": {
+            "id": "AwMDAwMDAwMDAwMDAwMDAw==",
+            "madeAt": "2026-11-13T12:03:00Z",
+            "paper": "PAPER_YELLOW",
+            "items": [
+              {
+                "ink": "INK_BLACK",
+                "text": {
+                  "text": "hi",
+                  "x": 500,
+                  "y": 500,
+                  "size": 120
+                }
+              }
+            ]
+          },
+          "target_since_epoch": 3
+        }
+      }
+    },
+    {
+      "author": "anna",
+      "slot": "04040404040404040404040404040404",
+      "seq": 4,
+      "first_seq": 4,
+      "received_at": "2026-11-13T12:04:00Z",
+      "first_received_at": "2026-11-13T12:04:00Z",
+      "content": {
+        "note": {
+          "target": "c3RyYW5nZXI=",
+          "sticker": {
+            "id": "BAQEBAQEBAQEBAQEBAQEBA==",
+            "madeAt": "2026-11-13T12:04:00Z",
+            "paper": "PAPER_YELLOW",
+            "items": [
+              {
+                "ink": "INK_BLACK",
+                "text": {
+                  "text": "hi",
+                  "x": 500,
+                  "y": 500,
+                  "size": 120
+                }
+              }
+            ]
+          },
+          "target_since_epoch": 0
+        }
+      }
+    }
+  ],
+  "expect": {
+    "stacks": {
+      "lesha": {
+        "shown": [
+          "03030303030303030303030303030303"
+        ],
+        "waiting": []
+      }
+    }
+  }
+}

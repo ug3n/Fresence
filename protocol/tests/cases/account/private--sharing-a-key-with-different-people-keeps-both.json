@@ -1,0 +1,52 @@
+{
+  "name": "account-merge: Sharing a key with different people on two devices keeps both",
+  "blob": "private",
+  "base": {
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101"
+        ]
+      }
+    ]
+  },
+  "mine": {
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101",
+          "02020202"
+        ]
+      }
+    ]
+  },
+  "theirs": {
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101",
+          "03030303"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101",
+          "02020202",
+          "03030303"
+        ]
+      }
+    ]
+  }
+}

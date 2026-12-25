@@ -1,0 +1,34 @@
+# A link cut in transit says so, on a running app and on a cold first launch, also with nothing left after ".../join".
+set cut "https://fresence.example/join#CiRodHRw"
+set bare "https://fresence.example/join#"
+set none "https://fresence.ug3n.com/join"
+fresh A
+see A "Invite a friend" 60
+open A $cut
+see A "cut off or not an invite"
+sleep 2
+shot A cut
+key A Escape
+gone A "cut off or not an invite"
+open A $bare
+see A "cut off or not an invite"
+sleep 2
+shot A bare
+key A Escape
+gone A "cut off or not an invite"
+open A $none
+see A "cut off or not an invite"
+sleep 2
+shot A none
+fresh B $cut
+see B "cut off or not an invite" 60
+sleep 2
+shot B cut
+fresh B $bare
+see B "cut off or not an invite" 60
+sleep 2
+shot B bare
+fresh B $none
+see B "cut off or not an invite" 60
+sleep 2
+shot B none

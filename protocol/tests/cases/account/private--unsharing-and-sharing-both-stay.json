@@ -1,0 +1,52 @@
+{
+  "name": "account-merge: Unsharing on one device and sharing on another both stay",
+  "blob": "private",
+  "base": {
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101",
+          "02020202"
+        ]
+      }
+    ]
+  },
+  "mine": {
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101"
+        ]
+      }
+    ]
+  },
+  "theirs": {
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101",
+          "02020202",
+          "03030303"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101",
+          "03030303"
+        ]
+      }
+    ]
+  }
+}

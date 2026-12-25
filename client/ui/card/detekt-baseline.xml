@@ -1,0 +1,60 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:BatteryWidget.kt:@Composable private fun Modifier.batteryFill: Modifier</ID>
+    <ID>CyclomaticComplexMethod:CardGrid.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun CardGrid</ID>
+    <ID>CyclomaticComplexMethod:Clip.kt:@Composable @Suppress("ktlint:compose:modifier-without-default-check") private fun ClipFace</ID>
+    <ID>CyclomaticComplexMethod:Clock.kt:fun clockLayout: ClockLayout</ID>
+    <ID>CyclomaticComplexMethod:ComputerTile.kt:@Composable internal fun ComputerTile</ID>
+    <ID>CyclomaticComplexMethod:DayBar.kt:@Composable @Suppress("ktlint:compose:modifier-without-default-check") private fun DayBarPart</ID>
+    <ID>CyclomaticComplexMethod:FlightTile.kt:@Composable private fun flightCopy: FlightCopy</ID>
+    <ID>CyclomaticComplexMethod:FlightTile.kt:@Composable private fun flightStub: Pair&lt;String, String&gt;</ID>
+    <ID>CyclomaticComplexMethod:GameTiles.kt:@Composable private fun BoxWithConstraintsScope.GameLook</ID>
+    <ID>CyclomaticComplexMethod:Gauges.kt:@Composable @Suppress("ktlint:compose:modifier-missing-check", "ktlint:standard:max-line-length") fun BoxWithConstraintsScope.FigureForm</ID>
+    <ID>CyclomaticComplexMethod:MediaScreenHost.kt:@Composable private fun MediaScreenHost</ID>
+    <ID>CyclomaticComplexMethod:MediaStage.kt:@Composable internal fun BoxScope.MediaStage</ID>
+    <ID>CyclomaticComplexMethod:MediaViewerState.kt:MediaViewerState$private fun switchFullScreen</ID>
+    <ID>CyclomaticComplexMethod:OpenMediaViewer.kt:@Suppress("ktlint:compose:modifier-missing-check", "LongParameterList") @Composable fun rememberMediaViewing: MediaViewing?</ID>
+    <ID>CyclomaticComplexMethod:Picture.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun Picture</ID>
+    <ID>CyclomaticComplexMethod:Resolve.kt:internal fun WidgetView.backdrop: Backdrop?</ID>
+    <ID>CyclomaticComplexMethod:SeasonTiles.kt:@Composable private fun BoxScope.GlobeTile</ID>
+    <ID>CyclomaticComplexMethod:SkyColors.kt:SkyColors$private fun bankInk: Float</ID>
+    <ID>CyclomaticComplexMethod:SkyHeatFrost.kt:internal fun rimeFeathers: RimeFeathers</ID>
+    <ID>CyclomaticComplexMethod:SkyPainter.kt:SkyPainter$private fun DrawScope.drawFalls</ID>
+    <ID>CyclomaticComplexMethod:SkyTile.kt:@Composable internal fun BoxWithConstraintsScope.SkyTile</ID>
+    <ID>CyclomaticComplexMethod:StageActions.kt:internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGestures</ID>
+    <ID>CyclomaticComplexMethod:StickerView.kt:private fun DrawScope.drawWords</ID>
+    <ID>CyclomaticComplexMethod:Tiles.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun WidgetTile</ID>
+    <ID>CyclomaticComplexMethod:Tiles.kt:@Composable fun TileLabel</ID>
+    <ID>CyclomaticComplexMethod:TimerSheet.kt:@Composable @Suppress("ktlint:standard:max-line-length") private fun BoxWithConstraintsScope.TimerSheetPage</ID>
+    <ID>CyclomaticComplexMethod:UnitCells.kt:@Composable @Suppress("ktlint:compose:modifier-without-default-check", "ktlint:standard:max-line-length") fun BoxWithConstraintsScope.UnitCellsForm</ID>
+    <ID>CyclomaticComplexMethod:ValueTile.kt:@Composable @Suppress("ktlint:standard:max-line-length") private fun BoxWithConstraintsScope.ValueForms</ID>
+    <ID>CyclomaticComplexMethod:ValueTile.kt:internal fun Element.reading: MeasureReading?</ID>
+    <ID>CyclomaticComplexMethod:ViewerChrome.kt:@Composable internal fun ViewerChrome</ID>
+    <ID>CyclomaticComplexMethod:WeatherSky.kt:@Composable @Suppress("ktlint:standard:max-line-length") internal fun WeatherSky</ID>
+    <ID>CyclomaticComplexMethod:WeatherTile.kt:@Composable internal fun WeatherCondition.word: String?</ID>
+    <ID>CyclomaticComplexMethod:WeatherTile.kt:@Composable private fun BoxWithConstraintsScope.WindowTemp</ID>
+    <ID>CyclomaticComplexMethod:WeatherTile.kt:@Composable private fun WindowWeather</ID>
+    <ID>LambdaParameterInRestartableEffect:CardGrid.kt:onGrowing: (Boolean) -&gt; Unit = {}</ID>
+    <ID>LambdaParameterInRestartableEffect:RunGate.kt:onScreen: () -&gt; Boolean</ID>
+    <ID>LongMethod:CardGrid.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun CardGrid</ID>
+    <ID>LongMethod:Clip.kt:@Composable @Suppress("ktlint:compose:modifier-without-default-check") private fun ClipFace</ID>
+    <ID>LongMethod:ComputerTile.kt:@Composable internal fun ComputerTile</ID>
+    <ID>LongMethod:MediaScreenHost.kt:@Composable private fun MediaScreenHost</ID>
+    <ID>LongMethod:MediaStage.kt:@Composable internal fun BoxScope.MediaStage</ID>
+    <ID>LongMethod:OpenMediaViewer.kt:@Suppress("ktlint:compose:modifier-missing-check", "LongParameterList") @Composable fun rememberMediaViewing: MediaViewing?</ID>
+    <ID>LongMethod:Picture.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun Picture</ID>
+    <ID>LongMethod:StageActions.kt:internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGestures</ID>
+    <ID>LongMethod:Tiles.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun WidgetTile</ID>
+    <ID>LongMethod:TimerSheet.kt:@Composable @Suppress("ktlint:standard:max-line-length") private fun BoxWithConstraintsScope.TimerSheetPage</ID>
+    <ID>LongMethod:UnitCells.kt:@Composable @Suppress("ktlint:compose:modifier-without-default-check", "ktlint:standard:max-line-length") fun BoxWithConstraintsScope.UnitCellsForm</ID>
+    <ID>LongMethod:ViewerChrome.kt:@Composable internal fun ViewerChrome</ID>
+    <ID>LongMethod:WeatherSky.kt:@Composable @Suppress("ktlint:standard:max-line-length") internal fun WeatherSky</ID>
+    <ID>LongMethod:WeatherTile.kt:@Composable private fun BoxWithConstraintsScope.WindowTemp</ID>
+    <ID>MutableStateAutoboxing:Clip.kt:mutableStateOf(0)</ID>
+    <ID>MutableStateAutoboxing:MediaTiles.kt:mutableStateOf(0)</ID>
+    <ID>NestedBlockDepth:SkyLeaves.kt:internal fun bakeLeafPixels: IntArray</ID>
+    <ID>RememberMissing:RuleLayout.kt:mutableStateOf(Snapshot.withoutReadObservation { now.value })</ID>
+  </CurrentIssues>
+</SmellBaseline>

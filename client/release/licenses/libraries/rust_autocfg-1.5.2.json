@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:autocfg",
+  "artifactVersion": "1.5.2",
+  "name": "autocfg",
+  "description": "Automatic cfg for Rust compiler features. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/cuviper/autocfg",
+  "developers": [
+    {
+      "name": "Josh Stone"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/cuviper/autocfg"
+  }
+}

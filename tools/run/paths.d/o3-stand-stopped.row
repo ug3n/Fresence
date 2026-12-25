@@ -1,0 +1,35 @@
+# The server is stopped, both desktops online: A edits, is killed and started, and B gets the last state once the
+# server is back.
+include pair-desktops
+music A OpenBand OpenSong
+see B "OpenSong" 90
+net stand off
+sleep 8
+tap A 1204 23
+see A "server is unreachable"
+shot A trouble
+sleep 1
+key A Escape
+gone A "server is unreachable"
+include offline-edits
+shot B down
+stop A
+start A
+see A "Alina" 60
+# The card is collapsed after a start: the chevron under it.
+tap A 219 239
+see A "Computer is on"
+shot A restarted
+music A OffBand OffLast
+net stand on
+see B "Alina" 120
+see B "OffLast" 90
+gone B "Last seen" 90
+tap B 638 238
+see B "Computer is on"
+sleep 15
+see B "Alina"
+gone B "OffFirst"
+gone B "OpenSong"
+shot B back
+shot A back

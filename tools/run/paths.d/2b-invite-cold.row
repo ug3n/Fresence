@@ -1,0 +1,18 @@
+# A new install is launched by the invite link: it offers the room, B joins, then renames and A sees the name.
+include invite A
+fresh B $link
+see B "invited you" 60
+shot B offer
+click B "Join"
+see B "Alice"
+gone B "invited you"
+shot B joined
+sleep 2
+tap B 110 79
+sleep 1
+type B Robert
+key B Return
+see B "Robert"
+key A Escape
+see A "Robert"
+shot A joined

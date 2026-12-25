@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=Prism Launcher URL Handler
+Type=Application
+StartupWMClass=PrismLauncher
+NoDisplay=true

@@ -1,0 +1,10 @@
+note: five back swipes on Settings dragged past the threshold and back to the edge (the cancel-5 case of back-log), each down 60 ms after the previous up, inside the return; each start continues from the drawn place with no jump and Settings ends at rest
+demo: Regular
+setup: Settings | wait:1.2
+steps: back:cancel-5 | wait:1.2
+expect: flicker back_swipe 810..930 ms x 0.0..1.0 y 0.0..1.0: the first return reverses where the next finger lands 60 ms after the up; the whole page changes direction within a few pixels, so a textured cell of the scaled frame holds one picture for two frames and goes back to the one before (the apex frame repeats the frame before it, the frame after the apex equals the one before the apex within 0.7 grey levels per pixel at full resolution)
+expect: flicker back_swipe 1620..1740 ms x 0.0..1.0 y 0.0..1.0: the second return reverses at its apex, as above
+expect: flicker back_swipe 2430..2550 ms x 0.0..1.0 y 0.0..1.0: the third return reverses at its apex, as above
+expect: flicker back_swipe 3240..3360 ms x 0.0..1.0 y 0.0..1.0: the fourth return reverses at its apex, as above
+budget redmi-note-12: hitches=18 freezes=0
+budget pixel-6-pro: hitches=1 freezes=0

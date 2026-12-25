@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.5.1" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.1)" variant="all" version="9.5.1">
+
+    <issue
+        id="RestrictedApi"
+        message="FontScalingLinear.toSp-0xMU5do can only be called from within the same library group (referenced groupId=`org.jetbrains.compose.ui` from groupId=`fresence`)"
+        errorLine1="                val fit = with(LocalDensity.current) { (size * INITIAL_MAX_SHARE).toSp() }"
+        errorLine2="                                                                                  ~~~~">
+        <location
+            file="src/commonMain/kotlin/app/fresence/ui/avatar/Avatar.kt"
+            line="89"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="RestrictedApi"
+        message="FontScalingLinear.toSp-0xMU5do can only be called from within the same library group (referenced groupId=`org.jetbrains.compose.ui` from groupId=`fresence`)"
+        errorLine1="                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFamily, fontSize = with(LocalDensity.current) { ThanksCodeSize.toSp() }),"
+        errorLine2="                                                                                                                                                  ~~~~">
+        <location
+            file="src/commonMain/kotlin/app/fresence/ui/FeedbackSent.kt"
+            line="120"
+            column="147"/>
+    </issue>
+
+    <issue
+        id="RestrictedApi"
+        message="FontScalingLinear.toDp-GaN1DYA can only be called from within the same library group (referenced groupId=`org.jetbrains.compose.ui` from groupId=`fresence`)"
+        errorLine1="    val caption = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() } + CaptionGap"
+        errorLine2="                                                                                               ~~~~">
+        <location
+            file="src/commonMain/kotlin/app/fresence/ui/editor/WidgetGallery.kt"
+            line="173"
+            column="96"/>
+    </issue>
+
+    <issue
+        id="RestrictedApi"
+        message="FontScalingLinear.getFontScale can only be called from within the same library group (referenced groupId=`org.jetbrains.compose.ui` from groupId=`fresence`)"
+        errorLine1="    val perRow = if (LocalDensity.current.fontScale > LARGE_FONT_SCALE) LARGE_FONT_SHAPES_PER_ROW else Int.MAX_VALUE"
+        errorLine2="                                          ~~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/app/fresence/ui/editor/WidgetPanel.kt"
+            line="531"
+            column="43"/>
+    </issue>
+
+</issues>

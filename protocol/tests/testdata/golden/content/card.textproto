@@ -1,0 +1,4 @@
+# proto-message: fresence.content.v1.Card
+name: "Ann"
+devices { device_id: "\001\002\003\004" name: "Pixel" }
+incognito { note: "away" until { seconds: 1700000000 } }

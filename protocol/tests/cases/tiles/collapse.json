@@ -1,0 +1,1104 @@
+[
+  {
+    "name": "hidden widgets leave no empty rows",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 4,
+              "rows": 3
+            },
+            "measure": {
+              "ref": {
+                "element": "gone"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 3,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 1,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "the row packs to the left keeping the order",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [
+          {
+            "place": {
+              "col": 3,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "memory"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "gone"
+              }
+            }
+          }
+        ],
+        "detail": []
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          },
+          {
+            "id": "memory",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [
+        {
+          "index": 0,
+          "place": {
+            "col": 2,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ],
+      "detail": []
+    }
+  },
+  {
+    "name": "the detail pulls widgets up into the holes left by hidden ones",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_RING"
+            ],
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 1,
+              "cols": 2,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_BAR"
+            ],
+            "measure": {
+              "ref": {
+                "element": "memory"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 2,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "disk"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 3,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "gone"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 1,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "gone"
+              }
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          },
+          {
+            "id": "memory",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          },
+          {
+            "id": "disk",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_RING",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 2,
+            "row": 0,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_BAR",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 2,
+          "place": {
+            "col": 0,
+            "row": 1,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a widget does not jump over one above it",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 3,
+              "cols": 4,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "memory"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 2,
+              "cols": 4,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "gone"
+              }
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          },
+          {
+            "id": "memory",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 0,
+            "row": 2,
+            "cols": 4,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a widget freed by another one moving away follows it",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "gone"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 1,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 2,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "memory"
+              }
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          },
+          {
+            "id": "memory",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 1,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 2,
+          "place": {
+            "col": 0,
+            "row": 1,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a hidden widget on the left does not pull its neighbour sideways in the detail",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 3,
+              "rows": 2
+            },
+            "measure": {
+              "ref": {
+                "element": "note"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 2,
+              "cols": 1,
+              "rows": 2
+            },
+            "measure": {
+              "ref": {
+                "element": "gone"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 2,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "note",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          },
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 3,
+            "rows": 2
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 2,
+          "place": {
+            "col": 1,
+            "row": 2,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a gap of shown widgets left in the editor stays on the card",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 4,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 1,
+              "cols": 2,
+              "rows": 2
+            },
+            "measure": {
+              "ref": {
+                "element": "memory"
+              }
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          },
+          {
+            "id": "memory",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 4,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 1,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a cell no widget of the card covered is not closed",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          }
+        ],
+        "detail": []
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [
+        {
+          "index": 0,
+          "place": {
+            "col": 2,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ],
+      "detail": []
+    }
+  },
+  {
+    "name": "a widget stops at the first cell no widget of the card covered",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "gone"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          }
+        ],
+        "detail": []
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ],
+      "detail": []
+    }
+  },
+  {
+    "name": "a widget does not go up into a row no widget of the card covered",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 4,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "gone"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 2,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 1,
+          "place": {
+            "col": 0,
+            "row": 2,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a place outside the grid is not drawn and the others keep their index",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 1,
+              "cols": 4,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "memory"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "disk"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "uptime"
+              }
+            }
+          }
+        ],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 0,
+              "row": 1,
+              "cols": 4,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "memory"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "disk"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "uptime"
+              }
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          },
+          {
+            "id": "memory",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          },
+          {
+            "id": "disk",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          },
+          {
+            "id": "uptime",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 2,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 0,
+            "row": 1,
+            "cols": 4,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 2,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  }
+]

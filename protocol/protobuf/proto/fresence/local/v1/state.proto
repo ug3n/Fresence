@@ -1,0 +1,274 @@
+syntax = "proto3";
+
+package fresence.local.v1;
+
+import "fresence/content/v1/card.proto";
+import "fresence/content/v1/content.proto";
+import "fresence/content/v1/state.proto";
+import "fresence/delivery/v1/delivery.proto";
+import "fresence/identity/v1/chain.proto";
+import "fresence/media/v1/media.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// The device's own keys.pb: this device's identity. Encrypted with the state cipher,
+// written on every change. Losing it means a new account. No wire package imports this one.
+message Keys {
+  string server = 1; // origin
+  bytes account_id = 2;
+  bytes device_seed = 3; // Ed25519 seed
+  // Present on the device that created the account until its account group, KeyPackages and name are in place; written
+  // with account_id in one save.
+  AccountSetup unfinished_setup = 4;
+  bytes slot_key = 5; // HMAC key of the room log slots, never sent; made at the first write that needs one
+}
+
+message AccountSetup {
+  string name = 1;
+}
+
+// The device's own server.pb: the server the person chose. Same cipher as keys.pb, kept when the account is dropped.
+// invite or device_code is what moved the device there, acted on once the account exists.
+message ServerChoice {
+  string origin = 1; // empty = the platform default
+  string invite = 2;
+  string device_code = 3;
+  bytes left_account = 4; // the account the last move left; keys.pb still holding it means it was not erased yet
+}
+
+// The device's own sync.pb: what it learned from the stream. Same cipher as keys.pb,
+// written debounced and on stop. A missing or unreadable file means an empty cache.
+message SyncCache {
+  google.protobuf.Duration server_time_offset = 2; // server time minus local time at the last Heartbeat
+  repeated ChainCache chains = 3;
+  reserved 6, 7;
+  map<string, google.protobuf.Timestamp> notified_stickers = 13; // stickers this device notified of, key to notify time for pruning after 30 days
+  repeated RememberedCell remembered_cells = 15;
+  repeated LandedFlight landed_flights = 16;
+  map<string, google.protobuf.Timestamp> notified_posts = 18; // posts of others this device notified of, media id hex to expires_at for pruning
+  PushTargetWish push_target = 19; // absent = this device never asked for a target and sends nothing
+  google.protobuf.Timestamp synced_at = 21; // server time of the last stream message or answered pass
+  repeated LastBattery last_batteries = 22;
+  map<string, google.protobuf.Timestamp> room_first_synced_at = 23; // server time at which this device first saw each room with a state, room id hex
+  repeated bytes forked_accounts = 24; // accounts whose chain the server answered with a divergent history
+  fresence.delivery.v1.ServerNotice server_notice = 25; // as the last stream frame gave it, absent = none; past ends_at it is not shown
+  bytes read_notice_id = 26; // id of the notice the person marked read on this device
+  reserved 5, 9, 10, 12, 14, 17, 20;
+  reserved "account_data", "uploads", "pending_cards", "stickers", "notified_answers", "day_stretches";
+}
+
+// The device's own outbox.pb: every write the person made that the server does not have yet. Same cipher as keys.pb,
+// written before the command that changed it returns.
+message Outbox {
+  reserved 1, 2, 7;
+  reserved "account", "kept", "pending_cards";
+  repeated PendingUpload uploads = 3;
+  repeated WantedMedia media = 4;
+  repeated MediaOp media_ops = 5; // in the order made
+  repeated RememberedJoin joins = 6;
+  repeated ContentWrite writes = 8; // application messages the log does not show yet, in the order made
+}
+
+// One object of a group as its last write left it, a row of mls.db. first_* belong to the write that made the object.
+message StoredObject {
+  int64 seq = 1; // log position
+  google.protobuf.Timestamp received_at = 2;
+  int64 first_seq = 3;
+  google.protobuf.Timestamp first_received_at = 4;
+  fresence.content.v1.Content content = 5; // without repeats_seq
+  int64 repeats_seq = 6; // of the content as it was sent
+}
+
+// One write of a content object into a group: the Content plaintext, on disk before it is sent and until the log shows it.
+// derived_by is the account whose object a restating write (a snapshot of what the device holds) was built from, empty
+// for a user edit; base is the log seq of that object when the write was built. A restating write is dropped once the
+// object moved past base.
+message ContentWrite {
+  bytes group = 1;
+  bytes content = 2;
+  bytes derived_by = 3;
+  int64 base = 4;
+  Refusal refused = 5; // never sent again unless the person asks; only a write the person made is kept refused
+  bytes derived_device = 6; // the device of the object, when its key is per device
+  // A queued edit of a card: the logged card it was made over, merged with the newest one before it leaves. base is then
+  // the log seq of the object at the edit.
+  fresence.content.v1.Card base_card = 7;
+}
+
+// The sealed form of a queued write, a row of mls.db under its group and object key, written with the ratchet step
+// that made it. sends counts this device's application messages of the epoch up to and including this one.
+message SendAttempt {
+  bytes content = 1;
+  bytes wire = 2;
+  int64 epoch = 3;
+  int64 sends = 4;
+}
+
+// A media element this device publishes, with its audience. key is the element id, or the withdrawn key of an
+// expired copy that outranks a live one another own device still publishes.
+message WantedMedia {
+  string key = 1;
+  fresence.content.v1.Element element = 2;
+  repeated bytes rooms = 3;
+  repeated RoomRefusal refusals = 4; // the rooms of it that had no space for the post, until one takes it
+}
+
+message RoomRefusal {
+  bytes room = 1;
+  Refusal refusal = 2;
+}
+
+// A delete, or a lifetime change when delete is false, of an own stored post.
+message MediaOp {
+  bytes media_id = 1;
+  bool delete = 2;
+  google.protobuf.Duration ttl = 3;
+  google.protobuf.Timestamp queued_at = 4;
+}
+
+// A join by invite link the server has not answered. room_id and room_name come from the link and are unverified until
+// the join.
+message RememberedJoin {
+  string link = 1;
+  bytes room_id = 2;
+  string room_name = 3;
+  google.protobuf.Timestamp asked_at = 4;
+  Refusal refused = 5; // set once the server refused the join; kept until the person cancels it
+  bytes request_id = 6; // of the join request, the same on every resend
+}
+
+// The server's final answer to a write of this device.
+message Refusal {
+  string kind = 1; // not_found, not_allowed, invalid_code, limit or failed
+  string reason = 2;
+}
+
+// The push target this device wants the server to hold; an empty target means none. synced is set once the server has it.
+message PushTargetWish {
+  fresence.delivery.v1.SetPushTargetRequest target = 1;
+  bool synced = 2;
+}
+
+// The input cell the friend refresh last used for another account's air tile, so the tile keeps refreshing after every
+// value of it has expired. Dropped when the owner's card no longer shows the tile in a room shared with this device.
+message RememberedCell {
+  bytes owner = 1; // account id
+  string element = 2;
+  sint32 lat_e1 = 3;
+  sint32 lon_e1 = 4;
+}
+
+// A flight tile of another account that has landed, so the refresh stops polling it after the landed sighting has
+// expired and after a restart. tile names the callsign and the date; a different tile on the same element is a new flight.
+message LandedFlight {
+  bytes owner = 1; // account id
+  string element = 2;
+  string tile = 3;
+  google.protobuf.Timestamp until = 4; // end of the polling window, dropped after it
+}
+
+// The newest battery element another device published to a room, kept after its section expires so the tile shows
+// an offline device's last charge however old. It goes when the device is revoked or the account leaves the room.
+message LastBattery {
+  bytes room_id = 1;
+  bytes account_id = 2;
+  bytes device_id = 3;
+  fresence.content.v1.Element element = 4;
+}
+
+// A verified chain: its head and the devices with the chain positions they were active between.
+message ChainCache {
+  bytes account_id = 1;
+  uint64 seq = 2;
+  bytes head = 3; // SHA-256 of the last link
+  bool closed = 4;
+  repeated ChainDevice devices = 5;
+  repeated ChainOffer offers = 6;
+  repeated bytes link_hashes = 7; // SHA-256 of every link, index = seq, to tell a divergent shorter chain after a restart
+  bytes closed_by = 8; // sign key of the device that signed the closing link
+}
+
+message ChainOffer {
+  uint64 seq = 1; // seq of the link offer
+  bytes verifier = 2;
+  google.protobuf.Timestamp expires_at = 3;
+  bytes issuer = 4; // sign key of the issuing device
+  bool used = 5;
+}
+
+message ChainDevice {
+  fresence.identity.v1.Device device = 1;
+  uint64 added_seq = 2;
+  optional uint64 revoked_seq = 3;
+}
+
+// A photo or a clip waiting for its upload and the card publication. The sealed bytes wait in a file; the key and
+// the format live in element, which is published once the object is stored.
+message PendingUpload {
+  string id = 1; // local upload id
+  fresence.media.v1.Kind kind = 2;
+  string sealed_path = 3; // sealed bytes, path under the app data directory
+  repeated bytes rooms = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Duration ttl = 6;
+  optional google.protobuf.Timestamp notify_at = 7;
+  fresence.content.v1.Element element = 8; // photo or clip body with the key, no id and no times yet
+  uint64 size = 9; // sealed bytes
+  bytes media_id = 10; // set once the server created the upload
+  string location = 11; // tus URL of the upload
+  google.protobuf.Timestamp finishing_at = 12; // server time just before the last PATCH
+  bytes upload_token = 13; // drawn before the tus create and sent in its metadata; empty before the first attempt
+}
+
+// Rows of the rooms code. A row marks a group this device holds; everything MLS knows (epoch, members, extensions, cursor,
+// broken reason, pending proposals) is read from the MLS state.
+message GroupRow {
+  bool leaving = 1; // own leaf is proposed again in every epoch until a commit removes it
+  string name = 2; // the room name at the pass that broke the group, shown while its state is gone
+  string diverged = 3; // stored refusal name of an epoch tag mismatch; the group keeps working
+  int64 last_add_seq = 4; // log seq of the newest commit that added a leaf; own objects older than it are written again
+  int64 leaf_renewed_at = 5; // local unix ms of the newest own commit that replaced the leaf key; 0 since a Welcome, so it is due at once
+  bool drop_queue = 6; // set by the write that marks the group broken, until what is queued for it is gone
+  bytes inviter_account = 7; // who made the invite this device joined by, empty in a room it did not join by an invite
+  string inviter_name = 8; // the name in that invite, shown until the card of the inviter opens
+  bool withdrawn = 9; // joined after the person had left the wait: leaving from the first epoch and never shown
+}
+
+// A room an admin took this account out of, kept until the person has been told.
+message RemovedRow {
+  string name = 1;
+}
+
+// The tag stored with a pending commit; the merge event of the commit returns it.
+message CommitTag {
+  string kind = 1; // answer or edit
+  bytes invite_id = 2;
+  bytes request_id = 3;
+}
+
+message InviteRow {
+  bytes invite_id = 1;
+  bytes group_id = 2;
+  bytes secret = 3;
+  uint32 max_uses = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  uint32 uses = 6;
+  repeated bytes answered = 7; // request ids whose Add was merged
+  uint64 seq = 8; // local counter shown to the UI
+  bool revoked = 9;
+  bytes author = 10; // account id
+  uint64 epoch = 11; // the room's epoch when the invite was made
+}
+
+message OpenJoin {
+  bytes group_id = 1;
+  bytes invite_id = 2;
+  bytes request_id = 3;
+  bytes inviter_account = 4;
+  string room_name = 5;
+  string inviter_name = 6;
+  google.protobuf.Timestamp asked_at = 7;
+  bool refused = 8; // a Welcome of the group was refused, the person needs a new link
+  bool withdrawn = 9; // the person left before the Welcome came; it is still taken, so that the own leaf can leave the group
+  bool refusal_seen = 10;
+}

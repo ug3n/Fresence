@@ -1,0 +1,3 @@
+#!/bin/sh
+# Usage: tools/hooks/plan ["step" "step" ...|N|done]: the plan this Claude Code session shows on the board's Claude room
+exec python3 "$(dirname "$(readlink -f "$0")")/claude.py" "$@"

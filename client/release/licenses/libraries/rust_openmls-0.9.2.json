@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:openmls",
+  "artifactVersion": "0.9.2",
+  "name": "openmls",
+  "description": "A Rust implementation of the Messaging Layer Security (MLS) protocol, as defined in RFC 9420.",
+  "website": "https://github.com/openmls/openmls/",
+  "developers": [
+    {
+      "name": "OpenMLS Authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/openmls/openmls/"
+  }
+}

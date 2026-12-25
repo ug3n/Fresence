@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:uniffi_meta",
+  "artifactVersion": "0.33.0",
+  "name": "uniffi_meta",
+  "description": "uniffi_meta. Source at this version: https://static.crates.io/crates/uniffi_meta/uniffi_meta-0.33.0.crate",
+  "website": "https://mozilla.github.io/uniffi-rs",
+  "developers": [
+    {
+      "name": "uniffi_meta authors"
+    }
+  ],
+  "licenses": [
+    "MPL-2.0"
+  ],
+  "scm": {
+    "url": "https://static.crates.io/crates/uniffi_meta/uniffi_meta-0.33.0.crate"
+  }
+}

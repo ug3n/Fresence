@@ -1,0 +1,243 @@
+package app.fresence.ui.rooms
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import app.fresence.card.media.MediaViewing
+import app.fresence.card.media.ThumbPicture
+import app.fresence.card.tile.ClipGlyph
+import app.fresence.card.tile.ClipStill
+import app.fresence.card.tile.Picture
+import app.fresence.card.tile.SeriesItem
+import app.fresence.card.tile.SeriesOrder
+import app.fresence.card.tile.clipPreview
+import app.fresence.card.tile.rememberClipStill
+import app.fresence.media.FileFrameBox
+import app.fresence.media.SlotShape
+import app.fresence.media.mediaSlot
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.fresh_clip
+import app.fresence.ui.resources.fresh_open
+import app.fresence.ui.resources.fresh_photo
+import app.fresence.ui.resources.fresh_photo_and_clip
+import app.fresence.ui.resources.posts_clip
+import app.fresence.ui.resources.posts_clips
+import app.fresence.ui.resources.posts_photo
+import app.fresence.ui.resources.posts_photo_and_clip
+import app.fresence.ui.resources.posts_photos
+import app.fresence.uikit.Symbol
+import app.fresence.uikit.theme.Motion
+import app.fresence.uikit.theme.fresh
+import app.fresence.uikit.theme.pressSpring
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
+
+@Composable
+internal fun FreshPill(
+    items: List<SeriesItem>,
+    fresh: Boolean,
+    expands: Boolean,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewing: MediaViewing? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val photos = items.count { it is SeriesItem.Shot }
+    val clips = items.size - photos
+    val label = when {
+        photos > 0 && clips > 0 -> stringResource(if (fresh) Res.string.fresh_photo_and_clip else Res.string.posts_photo_and_clip)
+        fresh -> stringResource(if (clips > 0) Res.string.fresh_clip else Res.string.fresh_photo)
+        clips > 1 -> pluralStringResource(Res.plurals.posts_clips, clips, clips)
+        photos > 1 -> pluralStringResource(Res.plurals.posts_photos, photos, photos)
+        else -> stringResource(if (clips > 0) Res.string.posts_clip else Res.string.posts_photo)
+    }
+    val surface by animateColorAsState(if (fresh) colors.secondaryContainer else colors.surfaceContainerHighest, Motion.crossfade())
+    val content by animateColorAsState(if (fresh) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.crossfade())
+    val ring by animateColorAsState(if (fresh) colors.fresh else colors.surfaceContainerHighest, Motion.crossfade())
+    val press = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .clickable(interactionSource = press, indication = null, onClickLabel = stringResource(Res.string.fresh_open), onClick = onOpen),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .pressSpring(press)
+                .testTag(FRESH_PILL_TAG)
+                .heightIn(min = PillHeight)
+                .clip(CircleShape)
+                .background(surface)
+                .padding(start = PillInset, end = PillEnd),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PillGap),
+        ) {
+            val (thumbs, drawn) = rememberThumbs(items)
+            Row(Modifier.padding(end = ThumbOverlap)) {
+                drawn.forEach { (item, leaving) ->
+                    key(item.id) {
+                        val hosting = viewing?.takeIf { it.current.id == item.id }
+                        val leaves = leaving && hosting == null
+                        val presence = remember { Animatable(if (thumbs.opening) 1f else 0f) }
+                        LaunchedEffect(leaves) {
+                            if (!leaves) thumbs.back(item.id)
+                            presence.animateTo(if (leaves) 0f else 1f, Motion.panel(Motion.RestFraction))
+                            if (leaves) thumbs.left(item.id)
+                        }
+                        val glyph = animateFloatAsState(if (hosting?.overlayShows == true) 0f else 1f, Motion.handoffFade, label = "pill_glyph")
+                        key(hosting?.generation) {
+                            FreshThumb(item, ring, hosting, { glyph.value }, Modifier.thumbSlot { presence.value })
+                        }
+                    }
+                }
+            }
+            AnimatedContent(label, transitionSpec = { LabelRoll }, contentAlignment = Alignment.Center, label = "pill_label") {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = content, maxLines = 1)
+            }
+            if (expands) Symbol("keyboard_arrow_down", Modifier.testTag(FRESH_ARROW_TAG), size = ArrowSize, tint = content)
+        }
+    }
+}
+
+@Composable
+private fun FreshThumb(item: SeriesItem, ring: Color, viewing: MediaViewing?, glyph: () -> Float, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .testTag(FRESH_THUMB_TAG)
+            .size(ThumbSize)
+            .background(ring, CircleShape)
+            .padding(ThumbRing)
+            .mediaSlot(viewing?.slot, SlotShape.Circle)
+            .background(colors.surfaceContainerHighest),
+    ) {
+        val picture = Modifier.matchParentSize()
+        if (viewing != null) {
+            viewing.ThumbPicture(picture)
+        } else if (item is SeriesItem.Reel) {
+            // The thumb opens into the full-screen viewer, whose flight starts from this still before its own decode lands.
+            val viewerSide = LocalWindowInfo.current.containerSize.let { maxOf(it.width, it.height) }
+            val preview = remember(item.clip.thumbhash) { clipPreview(item.clip.thumbhash) }
+            val still = item.file?.let { rememberClipStill(item.post, it, viewerSide) } ?: preview
+            val file = item.file
+            if (file != null) FileFrameBox(file, still, picture) else ClipStill(still, picture)
+        } else if (item.file != null) {
+            Picture(checkNotNull(item.file), onError = {}, picture)
+        }
+        if (item is SeriesItem.Reel) {
+            Symbol(
+                ClipGlyph.Play.symbol,
+                Modifier.align(Alignment.Center).graphicsLayer { alpha = glyph() },
+                size = PlaySize,
+                tint = Color.White,
+            )
+        }
+    }
+}
+
+internal data class PillStack(val items: List<SeriesItem>, val fresh: Boolean)
+
+internal fun pillStack(offRow: List<SeriesItem>, seen: Set<String>?): PillStack {
+    val items = offRow.sortedWith(SeriesOrder).takeLast(MAX_THUMBS)
+    return PillStack(items, fresh = seen != null && items.any { it.id !in seen })
+}
+
+private class Thumbs {
+    private var drawn = emptyList<SeriesItem>()
+    private val gone = mutableStateListOf<String>()
+    var opening = true
+        private set
+
+    fun merge(items: List<SeriesItem>): List<Pair<SeriesItem, Boolean>> {
+        opening = opening && drawn.isEmpty()
+        val ids = items.mapTo(HashSet()) { it.id }
+        val merged = items.toMutableList()
+        drawn.forEachIndexed { index, old -> if (old.id !in ids && old.id !in gone) merged.add(minOf(index, merged.size), old) }
+        drawn = merged
+        return merged.map { it to (it.id !in ids) }
+    }
+
+    fun left(id: String) {
+        gone += id
+    }
+
+    fun back(id: String) {
+        gone -= id
+    }
+}
+
+@Composable
+private fun rememberThumbs(items: List<SeriesItem>): Pair<Thumbs, List<Pair<SeriesItem, Boolean>>> {
+    val thumbs = remember { Thumbs() }
+    return thumbs to thumbs.merge(items)
+}
+
+private fun Modifier.thumbSlot(presence: () -> Float): Modifier = this
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val width = ((ThumbSize - ThumbOverlap).toPx() * presence()).roundToInt()
+        layout(width, placeable.height) { placeable.place(0, 0) }
+    }
+    .graphicsLayer {
+        val shown = presence().coerceIn(0f, 1f)
+        scaleX = shown
+        scaleY = shown
+        alpha = shown
+    }
+
+private val LabelRoll = ContentTransform(
+    slideInVertically(Motion.panel(IntOffset.VisibilityThreshold)) { it } + fadeIn(Motion.swapInOverlap),
+    slideOutVertically(Motion.panel(IntOffset.VisibilityThreshold)) { -it } + fadeOut(Motion.swapOut),
+    sizeTransform = SizeTransform(clip = true) { _, _ -> Motion.panel(IntSize.VisibilityThreshold) },
+)
+
+internal const val FRESH_PILL_TAG = "fresh_pill"
+internal const val FRESH_THUMB_TAG = "fresh_thumb"
+internal const val FRESH_ARROW_TAG = "fresh_arrow"
+private const val MAX_THUMBS = 3
+private val PillHeight = 28.dp
+private val PillInset = 4.dp
+private val PillEnd = 6.dp
+private val PillGap = 6.dp
+internal val ThumbSize = 20.dp
+internal val ThumbOverlap = 6.dp
+internal val ThumbRing = 1.5.dp
+private val ArrowSize = 18.dp
+private val PlaySize = 14.dp

@@ -1,0 +1,127 @@
+{
+  "type": "media",
+  "layouts": [
+    {"form": "player", "sizes": ["2x1"], "if": "video", "slots": [
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "channel", "role": "subtext", "style": "caption", "fit": [11, 12], "drop": 1},
+      {"id": "progress", "role": "value", "style": "value", "graphic": true, "if": "tracked"}
+    ]},
+    {"form": "player", "sizes": ["3x1"], "if": "video", "slots": [
+      {"id": "frame", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "channel", "role": "subtext", "style": "caption", "fit": [11, 12], "drop": 1}
+    ]},
+    {"form": "player", "sizes": ["2x2"], "if": "video", "slots": [
+      {"id": "frame", "role": "value", "style": "value", "graphic": true},
+      {"id": "length", "role": "subtext", "style": "caption", "fit": [11, 11], "if": "timed"},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "channel", "role": "subtext", "style": "caption", "fit": [11, 12], "drop": 1}
+    ]},
+    {"form": "player", "sizes": ["4x1"], "if": "video", "slots": [
+      {"id": "frame", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "channel", "role": "subtext", "style": "caption", "fit": [11, 12], "drop": 1}
+    ]},
+    {"form": "player", "sizes": ["4x2"], "if": "bare_video", "slots": [
+      {"id": "frame", "role": "value", "style": "value", "graphic": true},
+      {"id": "platform", "role": "label", "style": "caption", "fit": [11, 12]},
+      {"id": "live", "role": "label", "style": "caption", "fit": [11, 12], "if": "live"},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 20], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "channel", "role": "subtext", "style": "caption", "fit": [11, 12], "drop": 1},
+      {"id": "progress", "role": "value", "style": "value", "graphic": true, "if": "tracked"},
+      {"id": "length", "role": "subtext", "style": "caption", "fit": [11, 11], "if": "timed", "drop": 2}
+    ]},
+    {"form": "player", "sizes": ["4x2"], "if": "video", "slots": [
+      {"id": "frame", "role": "value", "style": "value", "graphic": true},
+      {"id": "platform", "role": "label", "style": "caption", "fit": [11, 12]},
+      {"id": "live", "role": "label", "style": "caption", "fit": [11, 12], "if": "live"},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 15], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "channel", "role": "subtext", "style": "caption", "fit": [11, 12], "drop": 1},
+      {"id": "progress", "role": "value", "style": "value", "graphic": true, "if": "tracked"},
+      {"id": "length", "role": "subtext", "style": "caption", "fit": [11, 11], "if": "timed", "drop": 2}
+    ]},
+    {"form": "player", "sizes": ["2x1"], "if": "tracked", "slots": [
+      {"id": "art", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist", "role": "subtext", "style": "caption", "fit": [11, 12], "fallbacks": ["short"], "drop": 1},
+      {"id": "progress", "role": "value", "style": "value", "graphic": true}
+    ]},
+    {"form": "player", "sizes": ["2x1"], "slots": [
+      {"id": "art", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist", "role": "subtext", "style": "caption", "fit": [11, 12], "fallbacks": ["short"], "drop": 1}
+    ]},
+    {"form": "player", "sizes": ["3x1"], "if": "tracked", "slots": [
+      {"id": "art", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist", "role": "subtext", "style": "caption", "fit": [11, 12], "fallbacks": ["short"], "drop": 1},
+      {"id": "progress", "role": "value", "style": "value", "graphic": true},
+      {"id": "duration", "role": "subtext", "style": "caption", "drop": 2}
+    ]},
+    {"form": "player", "sizes": ["3x1"], "slots": [
+      {"id": "art", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist", "role": "subtext", "style": "caption", "fit": [11, 12], "fallbacks": ["short"], "drop": 1}
+    ]},
+    {"form": "player", "sizes": ["2x2"], "if": "tracked", "slots": [
+      {"id": "art", "role": "value", "style": "value", "graphic": true},
+      {"id": "chip", "role": "icon"},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist_album", "role": "subtext", "style": "caption", "fit": [11, 12], "maxLines": 2, "fallbacks": ["short"], "drop": 1},
+      {"id": "progress", "role": "value", "style": "value", "graphic": true}
+    ]},
+    {"form": "player", "sizes": ["2x2"], "slots": [
+      {"id": "art", "role": "value", "style": "value", "graphic": true},
+      {"id": "chip", "role": "icon"},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 3, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist_album", "role": "subtext", "style": "caption", "fit": [11, 12], "maxLines": 2, "fallbacks": ["short"], "drop": 1}
+    ]},
+    {"form": "player", "sizes": ["4x1"], "if": "tracked", "slots": [
+      {"id": "art", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist_album", "role": "subtext", "style": "caption", "fit": [11, 11], "fallbacks": ["short"], "drop": 1},
+      {"id": "progress", "role": "value", "style": "value", "graphic": true},
+      {"id": "duration", "role": "subtext", "style": "caption", "drop": 2}
+    ]},
+    {"form": "player", "sizes": ["4x1"], "slots": [
+      {"id": "art", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist_album", "role": "subtext", "style": "caption", "fit": [11, 11], "fallbacks": ["short"], "drop": 1}
+    ]},
+    {"form": "player", "sizes": ["4x2"], "if": "tracked", "slots": [
+      {"id": "art", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 22], "maxLines": 3, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist_album", "role": "subtext", "style": "caption", "fit": [11, 12], "fallbacks": ["short"], "drop": 2},
+      {"id": "progress", "role": "value", "style": "value", "graphic": true},
+      {"id": "duration", "role": "subtext", "style": "caption", "drop": 4}
+    ]},
+    {"form": "player", "sizes": ["4x2"], "slots": [
+      {"id": "art", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 22], "maxLines": 3, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist_album", "role": "subtext", "style": "caption", "fit": [11, 12], "fallbacks": ["short"], "drop": 2}
+    ]},
+    {"form": "vinyl", "sizes": ["1x1"], "slots": [
+      {"id": "disc", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"], "drop": 2},
+      {"id": "artist", "role": "subtext", "style": "caption", "fit": [11, 12], "fallbacks": ["short"], "drop": 1}
+    ]},
+    {"form": "vinyl", "sizes": ["2x1"], "slots": [
+      {"id": "disc", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 14], "maxLines": 2, "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist", "role": "subtext", "style": "caption", "fit": [11, 12], "cut": "ellipsis", "fallbacks": ["short"], "drop": 1}
+    ]},
+    {"form": "vinyl", "sizes": ["2x2"], "slots": [
+      {"id": "disc", "role": "value", "style": "value", "graphic": true},
+      {"id": "title", "role": "value", "style": "label", "fit": [12, 16], "cut": "ellipsis", "fallbacks": ["short"]},
+      {"id": "artist", "role": "subtext", "style": "caption", "fit": [11, 12], "cut": "ellipsis", "fallbacks": ["short"], "drop": 1}
+    ]}
+  ],
+  "edges": [
+    {"name": "a track with only a title, no artist, art or length", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "media", "media": {"kind": "MEDIA_KIND_MUSIC", "playing": true, "title": "Track 01"}}]}},
+    {"name": "paused at the very end of the track", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "media", "media": {"kind": "MEDIA_KIND_MUSIC", "playing": false, "title": "Thirteen Umbrellas", "artist": "Cobalt Teaspoon", "length": "369s", "position": "369s", "positionAt": "2026-09-30T08:59:00Z"}}]}},
+    {"name": "a youtube video with its frame", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "media", "media": {"kind": "MEDIA_KIND_VIDEO", "playing": true, "title": "48 hours in Lisbon: what to see", "artist": "Maya Travels", "player": "plasma-browser-integration", "url": "https://www.youtube.com/watch?v=9-2CSJC114k", "artUrl": "https://i.ytimg.com/vi/9-2CSJC114k/mqdefault.jpg", "length": "1104s", "position": "374s", "positionAt": "2026-09-30T09:00:00Z"}}]}},
+    {"name": "a live youtube stream with no length", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "media", "media": {"kind": "MEDIA_KIND_VIDEO", "playing": true, "title": "lofi radio 24/7", "artist": "Lofi Girl", "player": "com.google.android.youtube"}}]}},
+    {"name": "a video on the player", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "media", "media": {"kind": "MEDIA_KIND_VIDEO", "playing": true, "title": "Как устроен виджет", "player": "youtube", "length": "754s", "position": "0s", "positionAt": "2026-09-30T09:00:00Z"}}]}},
+    {"name": "nothing playing, three tracks played this morning", "now": "2026-09-30T09:00:00Z", "state": {"elements": [{"id": "media", "media": {"recent": [{"title": "Bohemian Rhapsody", "artist": "Queen", "endedAt": "2026-09-30T08:40:00Z"}, {"title": "Last Tram Aquarium", "artist": "Glasswing Depot", "endedAt": "2026-09-30T08:34:00Z"}, {"title": "Let It Happen", "artist": "Tame Impala", "endedAt": "2026-09-30T07:00:00Z"}]}}]}}
+  ]
+}

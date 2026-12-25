@@ -1,0 +1,4 @@
+# Chaos runs over a minute each against the real server.
+# tools/test/verify skips them in a scoped run (-PslowTests=skip) unless a touched file's name starts their class name,
+# and keeps them in the full set. One "Class.method" or "Class" (its nested classes too) per line.
+OfflineChaosTest

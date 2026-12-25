@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:hpke-rs",
+  "artifactVersion": "0.7.0",
+  "name": "hpke-rs",
+  "description": "HPKE Implementation. Source at this version: https://static.crates.io/crates/hpke-rs/hpke-rs-0.7.0.crate",
+  "website": "https://github.com/celabshq/libcrux",
+  "developers": [
+    {
+      "name": "Franziskus Kiefer"
+    }
+  ],
+  "licenses": [
+    "MPL-2.0"
+  ],
+  "scm": {
+    "url": "https://static.crates.io/crates/hpke-rs/hpke-rs-0.7.0.crate"
+  }
+}

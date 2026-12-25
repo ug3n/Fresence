@@ -1,0 +1,294 @@
+package app.fresence.client.rooms
+
+import app.fresence.client.NextHarness
+import app.fresence.client.TestDevice
+import app.fresence.client.TestPace
+import app.fresence.client.awaitModel
+import app.fresence.client.runtime.DEFAULT_JOIN_ANSWER_WAIT
+import app.fresence.client.scenario
+import app.fresence.model.AppModel
+import app.fresence.model.ClientError
+import app.fresence.model.GoneReason
+import app.fresence.model.JoinResult
+import app.fresence.model.PendingKind
+import app.fresence.model.PendingState
+import app.fresence.model.RoomId
+import com.squareup.wire.GrpcCall
+import fresence.rooms.v1.GetWelcomesRequest
+import fresence.rooms.v1.GetWelcomesResponse
+import fresence.rooms.v1.RequestJoinRequest
+import fresence.rooms.v1.RequestJoinResponse
+import fresence.rooms.v1.RevokeInviteRequest
+import fresence.rooms.v1.RevokeInviteResponse
+import fresence.rooms.v1.RoomServiceClient
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeout
+import okio.ByteString
+import org.junit.ClassRule
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+private val TTL = 1.days
+private val ANSWERED_WITHIN = 10.seconds
+private val ADMITTED_WITHIN = 60.seconds
+private val LET_GO_AFTER = 100.milliseconds
+
+// A request on a silent link: the call does not return until the link is back. It is lost on the way, or with `delivers`
+// the server gets it and only the answer is withheld.
+private class SilentLink(private val delivers: Boolean = false) {
+    val reached = CompletableDeferred<Unit>()
+    val back = CompletableDeferred<Unit>()
+    val requestId = CompletableDeferred<ByteString>()
+
+    fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
+        override fun RequestJoin(): GrpcCall<RequestJoinRequest, RequestJoinResponse> {
+            val call = client.RequestJoin()
+            return object : GrpcCall<RequestJoinRequest, RequestJoinResponse> by call {
+                override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse {
+                    requestId.complete(request.request_id)
+                    val answer = if (delivers) call.execute(request) else null
+                    reached.complete(Unit)
+                    back.await()
+                    return answer ?: call.execute(request)
+                }
+            }
+        }
+    }
+}
+
+// No Welcome is seen until `arrive` is set, so a resend is answered first. Held back as an empty answer: a call that
+// waited would hold the rooms section, and the resend with it.
+private class LateWelcome {
+    val arrive = AtomicBoolean()
+    val requestId = CompletableDeferred<ByteString>()
+
+    fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
+        override fun RequestJoin(): GrpcCall<RequestJoinRequest, RequestJoinResponse> {
+            val call = client.RequestJoin()
+            return object : GrpcCall<RequestJoinRequest, RequestJoinResponse> by call {
+                override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse {
+                    requestId.complete(request.request_id)
+                    return call.execute(request)
+                }
+            }
+        }
+
+        override fun GetWelcomes(): GrpcCall<GetWelcomesRequest, GetWelcomesResponse> {
+            val call = client.GetWelcomes()
+            return object : GrpcCall<GetWelcomesRequest, GetWelcomesResponse> by call {
+                override suspend fun execute(request: GetWelcomesRequest): GetWelcomesResponse =
+                    if (arrive.get()) call.execute(request) else GetWelcomesResponse()
+            }
+        }
+    }
+}
+
+private class Retirement {
+    val done = CompletableDeferred<Unit>()
+
+    fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
+        override fun RevokeInvite(): GrpcCall<RevokeInviteRequest, RevokeInviteResponse> {
+            val call = client.RevokeInvite()
+            return object : GrpcCall<RevokeInviteRequest, RevokeInviteResponse> by call {
+                override suspend fun execute(request: RevokeInviteRequest): RevokeInviteResponse = call.execute(request).also { done.complete(Unit) }
+            }
+        }
+    }
+}
+
+private class Answering(private val error: ClientError) {
+    fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
+        override fun RequestJoin(): GrpcCall<RequestJoinRequest, RequestJoinResponse> {
+            val call = client.RequestJoin()
+            return object : GrpcCall<RequestJoinRequest, RequestJoinResponse> by call {
+                override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse = throw error
+            }
+        }
+    }
+}
+
+private suspend fun CoroutineScope.answeredInTheSheet(error: ClientError) {
+    val harness = JoinUnansweredScenarioTest.harness
+    val ann = harness.device("Ann").also { it.createAccount("Ann") }
+    val room = ann.createRoom("Flat")
+    val link = ann.invite(room, maxUses = 1, ttl = TTL)
+    val bob = harness.device("Bob", wrapRoomService = Answering(error)::wrap).also { it.createAccount("Bob") }
+
+    assertEquals(error, assertFailsWith<ClientError> { withTimeout(ANSWERED_WITHIN) { bob.join(link) } })
+
+    bob.awaitModel("nothing queued") { m -> m.queuedJoins() == 0 && m.rooms.none { it.id == room } }
+}
+
+private class SpentJoin(val ann: TestDevice, val bob: TestDevice, val room: RoomId, val link: String, val welcome: LateWelcome)
+
+// Bob is killed before the answer to a join that arrived, Ann admits him, which spends the one-use invite, and the
+// restarted Bob has its resend refused before it sees the Welcome.
+private suspend fun CoroutineScope.refusedAfterAdmission(): SpentJoin {
+    val harness = JoinUnansweredScenarioTest.harness
+    val retirement = Retirement()
+    val ann = harness.device("Ann", wrapRoomService = retirement::wrap).also { it.createAccount("Ann") }
+    val room = ann.createRoom("Flat")
+    val link = ann.invite(room, maxUses = 1, ttl = TTL)
+    val silent = SilentLink(delivers = true)
+    val bob = harness.device("Bob", wrapRoomService = silent::wrap).also { it.createAccount("Bob") }
+
+    val tap = async { bob.join(link) }
+    silent.reached.await()
+    tap.cancelAndJoin()
+    bob.kill()
+    withTimeout(ADMITTED_WITHIN) { retirement.done.await() }
+
+    val welcome = LateWelcome()
+    val again = harness.device("Bob again", home = bob.home, wrapRoomService = welcome::wrap)
+    again.awaitModel("the resend refused") { m ->
+        m.pending.any { it.kind == PendingKind.Join && it.state is PendingState.Failed } && m.rooms.none { it.id == room }
+    }
+    assertEquals(silent.requestId.await(), welcome.requestId.await())
+    return SpentJoin(ann, again, room, link, welcome)
+}
+
+private suspend fun TestDevice.members(room: RoomId, count: Int) =
+    awaitModel("$count members", 60.seconds) { m -> m.rooms.any { it.id == room && it.members.size == count } }
+
+private fun unanswered(block: suspend CoroutineScope.() -> Unit) = scenario {
+    try {
+        coroutineScope { block() }
+    } finally {
+        JoinUnansweredScenarioTest.harness.stopDevices()
+    }
+}
+
+private fun AppModel.queuedJoins() = pending.count { it.kind == PendingKind.Join }
+
+private suspend fun TestDevice.inRoom(room: RoomId) = awaitModel("joined", 60.seconds) { m -> m.rooms.any { it.id == room && !it.joining } }
+
+class JoinUnansweredScenarioTest {
+    @Test
+    fun aJoinKilledBeforeTheServerGotItIsDeliveredAfterTheRestart() = unanswered {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Flat")
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        val silent = SilentLink()
+        val bob = harness.device("Bob", wrapRoomService = silent::wrap).also { it.createAccount("Bob") }
+
+        val tap = async { bob.join(link) }
+        silent.reached.await()
+        bob.awaitModel("the join listed while unanswered") { it.queuedJoins() == 1 }
+        tap.cancelAndJoin()
+        bob.kill()
+        val again = harness.device("Bob again", home = bob.home)
+
+        again.inRoom(room)
+        again.awaitModel("nothing left to send") { it.queuedJoins() == 0 }
+        Unit
+    }
+
+    @Test
+    fun aJoinWithNoAnswerLetsTheButtonGoAndOutlivesItsCaller() = unanswered {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Flat")
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        val silent = SilentLink()
+        val bob = harness.device("Bob", wrapRoomService = silent::wrap, joinAnswerWait = LET_GO_AFTER).also { it.createAccount("Bob") }
+
+        assertTrue(DEFAULT_JOIN_ANSWER_WAIT < ANSWERED_WITHIN)
+        assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { bob.join(link) })
+        assertEquals(1, bob.awaitModel { it.queuedJoins() == 1 }.queuedJoins())
+        silent.reached.await()
+        silent.back.complete(Unit)
+
+        bob.inRoom(room)
+        Unit
+    }
+
+    @Test
+    fun anUpgradeRequiredAnswerStaysInTheSheetAndQueuesNothing() = unanswered {
+        answeredInTheSheet(ClientError.UpgradeRequired("9.9"))
+    }
+
+    @Test
+    fun aGoneAnswerStaysInTheSheetAndQueuesNothing() = unanswered {
+        answeredInTheSheet(ClientError.Gone(GoneReason.entries.first()))
+    }
+
+    @Test
+    fun aJoinRefusedAfterTheButtonLetGoShowsAsFailed() = unanswered {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Flat")
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        val silent = SilentLink()
+        val bob = harness.device("Bob", wrapRoomService = silent::wrap, joinAnswerWait = LET_GO_AFTER).also { it.createAccount("Bob") }
+        assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { bob.join(link) })
+        silent.reached.await()
+
+        val made = ann.awaitModel { m -> m.rooms.single { it.id == room }.invites.size == 1 }
+        ann.core.revokeInvite(room, made.rooms.single { it.id == room }.invites.single().seq)
+        silent.back.complete(Unit)
+
+        bob.awaitModel("the refusal") { m ->
+            m.pending.any { it.kind == PendingKind.Join && it.state is PendingState.Failed } && m.rooms.none { it.id == room }
+        }
+        Unit
+    }
+
+    @Test
+    fun aJoinCancelledWhileUnansweredLeavesNoJoiningRoom() = unanswered {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Flat")
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        val silent = SilentLink()
+        val bob = harness.device("Bob", wrapRoomService = silent::wrap).also { it.createAccount("Bob") }
+
+        val tap = async { bob.join(link) }
+        silent.reached.await()
+        bob.awaitModel("the join listed") { it.queuedJoins() == 1 }
+        bob.cancelJoin(link)
+        tap.await()
+        bob.core.rooms.refresh()
+
+        bob.awaitModel("no trace") { m -> m.queuedJoins() == 0 && m.rooms.none { it.id == room } }
+        Unit
+    }
+
+    @Test
+    fun aDeliveredJoinKilledBeforeItsAnswerIsTakenThoughTheInviteIsSpent() = unanswered {
+        val spent = refusedAfterAdmission()
+
+        spent.welcome.arrive.set(true)
+        spent.bob.core.rooms.refresh()
+
+        spent.bob.inRoom(spent.room)
+        spent.bob.awaitModel("nothing left to send") { it.queuedJoins() == 0 }
+        Unit
+    }
+
+    @Test
+    fun aDeliveredJoinCancelledAfterTheRestartLeavesNoRoomAndNoMember() = unanswered {
+        val spent = refusedAfterAdmission()
+        spent.ann.members(spent.room, 2)
+
+        spent.bob.cancelJoin(spent.link)
+        spent.welcome.arrive.set(true)
+        spent.bob.core.rooms.refresh()
+
+        spent.ann.members(spent.room, 1)
+        spent.bob.awaitModel("no trace") { m -> m.queuedJoins() == 0 && m.rooms.none { it.id == spent.room } }
+        Unit
+    }
+
+    companion object {
+        @get:ClassRule
+        @JvmStatic
+        val harness = NextHarness(pace = TestPace(), quick = true)
+    }
+}

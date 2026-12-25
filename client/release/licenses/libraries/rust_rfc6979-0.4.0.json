@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:rfc6979",
+  "artifactVersion": "0.4.0",
+  "name": "rfc6979",
+  "description": "Pure Rust implementation of RFC6979: Deterministic Usage of the Digital Signature Algorithm (DSA) and Elliptic Curve Digital Signature Algorithm (ECDSA). Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/signatures/tree/master/rfc6979",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/signatures/tree/master/rfc6979"
+  }
+}

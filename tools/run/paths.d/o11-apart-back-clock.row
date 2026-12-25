@@ -1,0 +1,19 @@
+# A is cut and changes the name and the clock's look; its second computer C changes the same clock to another look and
+# adds a tile later, online. A returns: A's clock and name go over C's newer card, and the tile C added stays.
+include o11-three
+net A off
+settle A 2
+tap A 110 79
+settle A
+type A Alina
+key A Return
+see A "Alina"
+include o11-clock-hands A
+shot A cut
+include o11-add-uptime C
+include o11-clock-third C
+tap B 638 238
+see B "Computer is on"
+shot C apart
+shot B apart
+include o11-alina-back

@@ -1,0 +1,21 @@
+{
+  "uniqueId": "crates.io:group",
+  "artifactVersion": "0.13.0",
+  "name": "group",
+  "description": "Elliptic curve group traits and utilities. Licence expression: MIT/Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/zkcrypto/group",
+  "developers": [
+    {
+      "name": "Sean Bowe"
+    },
+    {
+      "name": "Jack Grigg"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/zkcrypto/group"
+  }
+}

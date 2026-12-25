@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:openmls_serialization_helpers",
+  "artifactVersion": "0.1.0",
+  "name": "openmls_serialization_helpers",
+  "description": "Serialization helpers used by OpenMLS.",
+  "website": "https://github.com/openmls/openmls/tree/main/serialization_helpers",
+  "developers": [
+    {
+      "name": "OpenMLS Authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/openmls/openmls/tree/main/serialization_helpers"
+  }
+}

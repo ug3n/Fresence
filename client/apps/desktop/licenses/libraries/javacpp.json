@@ -1,0 +1,10 @@
+{
+  "uniqueId": "org.bytedeco:javacpp",
+  "artifactVersion": "${javacpp}",
+  "name": "JavaCPP",
+  "description": "The missing bridge between Java and native C++",
+  "website": "http://bytedeco.org/javacpp/",
+  "developers": [{ "name": "Samuel Audet" }],
+  "scm": { "url": "https://github.com/bytedeco/javacpp" },
+  "licenses": ["Apache-2.0"]
+}

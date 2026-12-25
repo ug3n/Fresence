@@ -1,0 +1,1 @@
+../../tools/build/offload.d/host-setup.sh

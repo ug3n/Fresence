@@ -1,0 +1,546 @@
+{
+  "cpu": [
+    {
+      "name": "half busy with per-core parts",
+      "before": {
+        "total": {
+          "idle": 100,
+          "total": 200
+        },
+        "cores": [
+          {
+            "idle": 90,
+            "total": 100
+          },
+          {
+            "idle": 10,
+            "total": 100
+          }
+        ]
+      },
+      "after": {
+        "total": {
+          "idle": 150,
+          "total": 300
+        },
+        "cores": [
+          {
+            "idle": 135,
+            "total": 150
+          },
+          {
+            "idle": 15,
+            "total": 150
+          }
+        ]
+      },
+      "value": {
+        "fill": 0.5,
+        "parts": [
+          0.1,
+          0.9
+        ],
+        "text": "50%"
+      }
+    },
+    {
+      "name": "idle machine",
+      "before": {
+        "total": {
+          "idle": 100,
+          "total": 200
+        }
+      },
+      "after": {
+        "total": {
+          "idle": 200,
+          "total": 300
+        }
+      },
+      "value": {
+        "fill": 0,
+        "text": "0%"
+      }
+    },
+    {
+      "name": "fully busy machine",
+      "before": {
+        "total": {
+          "idle": 100,
+          "total": 200
+        }
+      },
+      "after": {
+        "total": {
+          "idle": 100,
+          "total": 300
+        }
+      },
+      "value": {
+        "fill": 1,
+        "text": "100%"
+      }
+    },
+    {
+      "name": "busy fraction rounds half away from zero at three digits",
+      "before": {
+        "total": {
+          "idle": 0,
+          "total": 0
+        }
+      },
+      "after": {
+        "total": {
+          "idle": 15,
+          "total": 16
+        }
+      },
+      "value": {
+        "fill": 0.063,
+        "text": "6%"
+      }
+    },
+    {
+      "name": "percent text rounds 0.5 to even zero",
+      "before": {
+        "total": {
+          "idle": 0,
+          "total": 0
+        }
+      },
+      "after": {
+        "total": {
+          "idle": 995,
+          "total": 1000
+        }
+      },
+      "value": {
+        "fill": 0.005,
+        "text": "0%"
+      }
+    },
+    {
+      "name": "percent text rounds 42.5 to even",
+      "before": {
+        "total": {
+          "idle": 0,
+          "total": 0
+        }
+      },
+      "after": {
+        "total": {
+          "idle": 575,
+          "total": 1000
+        }
+      },
+      "value": {
+        "fill": 0.425,
+        "text": "42%"
+      }
+    },
+    {
+      "name": "cores are dropped when their count changes",
+      "before": {
+        "total": {
+          "idle": 100,
+          "total": 200
+        },
+        "cores": [
+          {
+            "idle": 90,
+            "total": 100
+          }
+        ]
+      },
+      "after": {
+        "total": {
+          "idle": 150,
+          "total": 300
+        },
+        "cores": [
+          {
+            "idle": 95,
+            "total": 150
+          },
+          {
+            "idle": 0,
+            "total": 50
+          }
+        ]
+      },
+      "value": {
+        "fill": 0.5,
+        "text": "50%"
+      }
+    },
+    {
+      "name": "a core that went backwards drops only the parts",
+      "before": {
+        "total": {
+          "idle": 100,
+          "total": 200
+        },
+        "cores": [
+          {
+            "idle": 10,
+            "total": 100
+          },
+          {
+            "idle": 10,
+            "total": 100
+          }
+        ]
+      },
+      "after": {
+        "total": {
+          "idle": 150,
+          "total": 300
+        },
+        "cores": [
+          {
+            "idle": 20,
+            "total": 150
+          },
+          {
+            "idle": 5,
+            "total": 90
+          }
+        ]
+      },
+      "value": {
+        "fill": 0.5,
+        "text": "50%"
+      }
+    },
+    {
+      "name": "no elapsed time gives no value",
+      "before": {
+        "total": {
+          "idle": 5,
+          "total": 10
+        }
+      },
+      "after": {
+        "total": {
+          "idle": 5,
+          "total": 10
+        }
+      }
+    },
+    {
+      "name": "total that went backwards gives no value",
+      "before": {
+        "total": {
+          "idle": 50,
+          "total": 100
+        }
+      },
+      "after": {
+        "total": {
+          "idle": 10,
+          "total": 20
+        }
+      }
+    },
+    {
+      "name": "idle that went backwards gives no value",
+      "before": {
+        "total": {
+          "idle": 50,
+          "total": 100
+        }
+      },
+      "after": {
+        "total": {
+          "idle": 40,
+          "total": 200
+        }
+      }
+    }
+  ],
+  "memory": [
+    {
+      "name": "half of 32 GiB",
+      "used_bytes": 17179869184,
+      "total_bytes": 34359738368,
+      "value": {
+        "fill": 0.5,
+        "text": "16.0/32.0 GB",
+        "total_bytes": 34359738368,
+        "used_bytes": 17179869184
+      }
+    },
+    {
+      "name": "fractional gigabytes",
+      "used_bytes": 16642998272,
+      "total_bytes": 33500744908,
+      "value": {
+        "fill": 0.4967948718067353,
+        "text": "15.5/31.2 GB",
+        "total_bytes": 33500744908,
+        "used_bytes": 16642998272
+      }
+    },
+    {
+      "name": "an exact tie rounds to even",
+      "used_bytes": 268435456,
+      "total_bytes": 1073741824,
+      "value": {
+        "fill": 0.25,
+        "text": "0.2/1.0 GB",
+        "total_bytes": 1073741824,
+        "used_bytes": 268435456
+      }
+    },
+    {
+      "name": "an exact tie 0.75 rounds to even eight",
+      "used_bytes": 805306368,
+      "total_bytes": 2147483648,
+      "value": {
+        "fill": 0.375,
+        "text": "0.8/2.0 GB",
+        "total_bytes": 2147483648,
+        "used_bytes": 805306368
+      }
+    },
+    {
+      "name": "nothing used",
+      "used_bytes": 0,
+      "total_bytes": 8589934592,
+      "value": {
+        "fill": 0,
+        "text": "0.0/8.0 GB",
+        "total_bytes": 8589934592,
+        "used_bytes": 0
+      }
+    },
+    {
+      "name": "zero total gives no value",
+      "used_bytes": 0,
+      "total_bytes": 0
+    }
+  ],
+  "disk": [
+    {
+      "name": "typical disk",
+      "size_bytes": 1073741824000,
+      "free_bytes": 300647710720,
+      "avail_bytes": 129268449280,
+      "value": {
+        "fill": 0.72,
+        "text": "72% used, 120.4 GB free",
+        "total_bytes": 1073741824000,
+        "used_bytes": 773094113280
+      }
+    },
+    {
+      "name": "used percent tie rounds to even",
+      "size_bytes": 1000,
+      "free_bytes": 275,
+      "avail_bytes": 275,
+      "value": {
+        "fill": 0.725,
+        "text": "72% used, 0.0 GB free",
+        "total_bytes": 1000,
+        "used_bytes": 725
+      }
+    },
+    {
+      "name": "free space tie rounds away from zero",
+      "size_bytes": 107374182400,
+      "free_bytes": 53687091200,
+      "avail_bytes": 1342177280,
+      "value": {
+        "fill": 0.5,
+        "text": "50% used, 1.3 GB free",
+        "total_bytes": 107374182400,
+        "used_bytes": 53687091200
+      }
+    },
+    {
+      "name": "reserved blocks are not free",
+      "size_bytes": 536870912000,
+      "free_bytes": 107374182400,
+      "avail_bytes": 64424509440,
+      "value": {
+        "fill": 0.8,
+        "text": "80% used, 60.0 GB free",
+        "total_bytes": 536870912000,
+        "used_bytes": 429496729600
+      }
+    },
+    {
+      "name": "full disk",
+      "size_bytes": 107374182400,
+      "free_bytes": 0,
+      "avail_bytes": 0,
+      "value": {
+        "fill": 1,
+        "text": "100% used, 0.0 GB free",
+        "total_bytes": 107374182400,
+        "used_bytes": 107374182400
+      }
+    },
+    {
+      "name": "empty disk",
+      "size_bytes": 107374182400,
+      "free_bytes": 107374182400,
+      "avail_bytes": 107374182400,
+      "value": {
+        "fill": 0,
+        "text": "0% used, 100.0 GB free",
+        "total_bytes": 107374182400,
+        "used_bytes": 0
+      }
+    },
+    {
+      "name": "free above size gives no value",
+      "size_bytes": 100,
+      "free_bytes": 101,
+      "avail_bytes": 101
+    },
+    {
+      "name": "zero size gives no value",
+      "size_bytes": 0,
+      "free_bytes": 0,
+      "avail_bytes": 0
+    }
+  ],
+  "battery": [
+    {
+      "name": "discharging",
+      "percent": 76,
+      "charging": false,
+      "value": {
+        "fill": 0.76,
+        "text": "76%"
+      }
+    },
+    {
+      "name": "charging",
+      "percent": 50,
+      "charging": true,
+      "value": {
+        "fill": 0.5,
+        "subtext": "charging",
+        "text": "50%"
+      }
+    },
+    {
+      "name": "empty",
+      "percent": 0,
+      "charging": false,
+      "value": {
+        "fill": 0,
+        "text": "0%"
+      }
+    },
+    {
+      "name": "full and charging",
+      "percent": 100,
+      "charging": true,
+      "value": {
+        "fill": 1,
+        "subtext": "charging",
+        "text": "100%"
+      }
+    }
+  ],
+  "windows_cpu_sample": [
+    {
+      "name": "idle time is inside kernel time",
+      "idle": 1000,
+      "kernel": 3000,
+      "user": 1000,
+      "sample": {
+        "idle": 1000,
+        "total": 4000
+      }
+    },
+    {
+      "name": "counters above 32 bits",
+      "idle": 4294967301,
+      "kernel": 12884901895,
+      "user": 8589934593,
+      "sample": {
+        "idle": 4294967301,
+        "total": 21474836488
+      }
+    }
+  ],
+  "power_status": [
+    {
+      "name": "discharging",
+      "ac_line_status": 0,
+      "battery_flag": 1,
+      "battery_life_percent": 76,
+      "has_battery": true,
+      "battery": {
+        "fill": 0.76,
+        "text": "76%"
+      }
+    },
+    {
+      "name": "charging",
+      "ac_line_status": 1,
+      "battery_flag": 10,
+      "battery_life_percent": 50,
+      "has_battery": true,
+      "battery": {
+        "fill": 0.5,
+        "subtext": "charging",
+        "text": "50%"
+      }
+    },
+    {
+      "name": "on AC and full is not charging",
+      "ac_line_status": 1,
+      "battery_flag": 1,
+      "battery_life_percent": 100,
+      "has_battery": true,
+      "battery": {
+        "fill": 1,
+        "text": "100%"
+      }
+    },
+    {
+      "name": "flag zero is a battery between 33 and 66 percent",
+      "ac_line_status": 0,
+      "battery_flag": 0,
+      "battery_life_percent": 60,
+      "has_battery": true,
+      "battery": {
+        "fill": 0.6,
+        "text": "60%"
+      }
+    },
+    {
+      "name": "no system battery",
+      "ac_line_status": 0,
+      "battery_flag": 128,
+      "battery_life_percent": 255,
+      "has_battery": false
+    },
+    {
+      "name": "unknown status is not a battery",
+      "ac_line_status": 0,
+      "battery_flag": 255,
+      "battery_life_percent": 255,
+      "has_battery": false
+    },
+    {
+      "name": "unknown percent gives no value",
+      "ac_line_status": 0,
+      "battery_flag": 1,
+      "battery_life_percent": 255,
+      "has_battery": true
+    },
+    {
+      "name": "percent above 100 gives no value",
+      "ac_line_status": 0,
+      "battery_flag": 1,
+      "battery_life_percent": 101,
+      "has_battery": true
+    }
+  ]
+}

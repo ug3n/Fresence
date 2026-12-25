@@ -1,0 +1,43 @@
+# The desktop A hides for 15 minutes, plays another track, restarts and renames; the desktop B sees the new name
+# and nothing that was played, neither while A is hidden nor after A shows up.
+include pair-desktops
+music A OpenBand OpenSong
+see B "OpenSong" 90
+shot B before
+hold A 150 87
+click A "Hide"
+sleep 4
+# "15 min", the first of the terms.
+tap A 67 143
+see B "Hidden" 90
+gone B "OpenSong" 60
+shot B hidden
+shot A hidden
+music A SecretBand SecretSong
+sleep 20
+gone B "SecretSong"
+gone B "SecretBand"
+shot B hidden-track
+stop A
+start A
+see A "Hidden" 120
+music A SecretBand SecretTune
+sleep 5
+tap A 110 79
+sleep 5
+type A Alicia
+key A Return
+# The new name shows that A's changes still reach B.
+see B "Alicia" 90
+see B "Hidden"
+gone B "Secret"
+shot B restarted
+shot A restarted
+music A stop
+hold A 150 87
+click A "Show up"
+gone B "Hidden" 90
+sleep 10
+gone B "Secret"
+shot B after
+shot A after

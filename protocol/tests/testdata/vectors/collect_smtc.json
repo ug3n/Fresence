@@ -1,0 +1,488 @@
+{
+  "selection": [
+    {
+      "name": "nothing at all"
+    },
+    {
+      "name": "the only playing session",
+      "sessions": [
+        {
+          "album": "Record",
+          "app_id": "Spotify.exe",
+          "artist": "Band",
+          "end_ms": 200000,
+          "playing": true,
+          "position_ms": 42000,
+          "start_ms": 0,
+          "title": "Song",
+          "updated_at": "2026-09-28T09:00:00Z"
+        }
+      ],
+      "media": {
+        "album": "Record",
+        "artist": "Band",
+        "kind": "music",
+        "length_ms": 200000,
+        "player": "Spotify",
+        "playing": true,
+        "position_at": "2026-09-28T09:00:00Z",
+        "position_ms": 42000,
+        "title": "Song"
+      }
+    },
+    {
+      "name": "the first configured player that plays",
+      "players": [
+        "mpv",
+        "vlc",
+        "spotify"
+      ],
+      "sessions": [
+        {
+          "app_id": "AIMP.exe",
+          "playing": true,
+          "title": "Stream"
+        },
+        {
+          "app_id": "Spotify.exe",
+          "playing": true,
+          "title": "Song"
+        },
+        {
+          "app_id": "vlc.exe",
+          "playing": true,
+          "title": "Clip"
+        }
+      ],
+      "media": {
+        "kind": "music",
+        "player": "vlc",
+        "playing": true,
+        "title": "Clip"
+      }
+    },
+    {
+      "name": "without players the first playing session",
+      "sessions": [
+        {
+          "app_id": "AIMP.exe",
+          "playing": true,
+          "title": "Stream"
+        },
+        {
+          "app_id": "Spotify.exe",
+          "playing": true,
+          "title": "Song"
+        }
+      ],
+      "media": {
+        "kind": "music",
+        "player": "AIMP",
+        "playing": true,
+        "title": "Stream"
+      }
+    },
+    {
+      "name": "a paused preferred player is skipped",
+      "players": [
+        "spotify"
+      ],
+      "sessions": [
+        {
+          "app_id": "Spotify.exe",
+          "playing": false,
+          "title": "Paused song"
+        },
+        {
+          "app_id": "AIMP.exe",
+          "playing": true,
+          "title": "Stream"
+        }
+      ],
+      "media": {
+        "kind": "music",
+        "player": "AIMP",
+        "playing": true,
+        "title": "Stream"
+      }
+    },
+    {
+      "name": "a player by the raw app id",
+      "players": [
+        "308046b0af4a39cb"
+      ],
+      "sessions": [
+        {
+          "app_id": "AIMP.exe",
+          "playing": true,
+          "title": "Stream"
+        },
+        {
+          "app_id": "308046B0AF4A39CB",
+          "playing": true,
+          "title": "Tab"
+        }
+      ],
+      "media": {
+        "kind": "music",
+        "player": "Firefox",
+        "playing": true,
+        "title": "Tab"
+      }
+    },
+    {
+      "name": "a player by the shown name",
+      "players": [
+        "firefox"
+      ],
+      "sessions": [
+        {
+          "app_id": "AIMP.exe",
+          "playing": true,
+          "title": "Stream"
+        },
+        {
+          "app_id": "308046B0AF4A39CB",
+          "playing": true,
+          "title": "Tab"
+        }
+      ],
+      "media": {
+        "kind": "music",
+        "player": "Firefox",
+        "playing": true,
+        "title": "Tab"
+      }
+    },
+    {
+      "name": "a hidden app is no candidate even when preferred",
+      "players": [
+        "spotify"
+      ],
+      "hidden_apps": [
+        "Spotify.exe"
+      ],
+      "sessions": [
+        {
+          "app_id": "Spotify.exe",
+          "playing": true,
+          "title": "Song"
+        },
+        {
+          "app_id": "AIMP.exe",
+          "playing": true,
+          "title": "Stream"
+        }
+      ],
+      "media": {
+        "kind": "music",
+        "player": "AIMP",
+        "playing": true,
+        "title": "Stream"
+      }
+    },
+    {
+      "name": "a hidden title drops its session",
+      "hidden_fields": [
+        "Stream"
+      ],
+      "sessions": [
+        {
+          "app_id": "AIMP.exe",
+          "playing": true,
+          "title": "Stream"
+        },
+        {
+          "app_id": "Spotify.exe",
+          "playing": true,
+          "title": "Song"
+        }
+      ],
+      "media": {
+        "kind": "music",
+        "player": "Spotify",
+        "playing": true,
+        "title": "Song"
+      }
+    },
+    {
+      "name": "a hidden artist skips the preferred player",
+      "players": [
+        "spotify",
+        "aimp"
+      ],
+      "hidden_fields": [
+        "Hidden artist"
+      ],
+      "sessions": [
+        {
+          "app_id": "vlc.exe",
+          "playing": true,
+          "title": "Clip"
+        },
+        {
+          "app_id": "AIMP.exe",
+          "playing": true,
+          "title": "Stream"
+        },
+        {
+          "app_id": "Spotify.exe",
+          "artist": "Hidden artist",
+          "playing": true,
+          "title": "Song"
+        }
+      ],
+      "media": {
+        "kind": "music",
+        "player": "AIMP",
+        "playing": true,
+        "title": "Stream"
+      }
+    },
+    {
+      "name": "hidden by the raw app id",
+      "hidden_fields": [
+        "308046B0AF4A39CB"
+      ],
+      "sessions": [
+        {
+          "app_id": "308046B0AF4A39CB",
+          "playing": true,
+          "title": "Tab"
+        }
+      ]
+    },
+    {
+      "name": "hidden by the shown name",
+      "hidden_fields": [
+        "Firefox"
+      ],
+      "sessions": [
+        {
+          "app_id": "308046B0AF4A39CB",
+          "playing": true,
+          "title": "Tab"
+        }
+      ]
+    },
+    {
+      "name": "hidden by the album",
+      "hidden_fields": [
+        "Secret"
+      ],
+      "sessions": [
+        {
+          "album": "Secret",
+          "app_id": "Spotify.exe",
+          "playing": true,
+          "title": "Song"
+        }
+      ]
+    },
+    {
+      "name": "an untitled session does not shadow a titled one",
+      "sessions": [
+        {
+          "app_id": "AIMP.exe",
+          "playing": true
+        },
+        {
+          "app_id": "Spotify.exe",
+          "playing": true,
+          "title": "Song"
+        }
+      ],
+      "media": {
+        "kind": "music",
+        "player": "Spotify",
+        "playing": true,
+        "title": "Song"
+      }
+    },
+    {
+      "name": "a paused current session is not shown before anything was",
+      "current": {
+        "app_id": "AIMP.exe",
+        "playing": false,
+        "title": "Talk",
+        "video": true
+      }
+    },
+    {
+      "name": "a paused current session is not shown when every playing one is hidden",
+      "hidden_fields": [
+        "Stream"
+      ],
+      "sessions": [
+        {
+          "app_id": "AIMP.exe",
+          "playing": true,
+          "title": "Stream"
+        }
+      ],
+      "current": {
+        "app_id": "Spotify.exe",
+        "playing": false,
+        "title": "Paused song"
+      }
+    },
+    {
+      "name": "a hidden current session",
+      "hidden_apps": [
+        "Spotify.exe"
+      ],
+      "current": {
+        "app_id": "Spotify.exe",
+        "playing": false,
+        "title": "Paused song"
+      }
+    },
+    {
+      "name": "a current session without a title",
+      "current": {
+        "app_id": "AIMP.exe",
+        "playing": false
+      }
+    },
+    {
+      "name": "a playing session wins over the current one",
+      "sessions": [
+        {
+          "app_id": "AIMP.exe",
+          "playing": true,
+          "title": "Stream"
+        }
+      ],
+      "current": {
+        "app_id": "Spotify.exe",
+        "playing": false,
+        "title": "Paused song"
+      },
+      "media": {
+        "kind": "music",
+        "player": "AIMP",
+        "playing": true,
+        "title": "Stream"
+      }
+    },
+    {
+      "name": "the position is relative to the start and clamped",
+      "sessions": [
+        {
+          "app_id": "AIMP.exe",
+          "end_ms": 70000,
+          "playing": true,
+          "position_ms": 90000,
+          "start_ms": 10000,
+          "title": "Clip",
+          "updated_at": "2026-09-28T09:00:00Z",
+          "video": true
+        }
+      ],
+      "media": {
+        "kind": "video",
+        "length_ms": 60000,
+        "player": "AIMP",
+        "playing": true,
+        "position_at": "2026-09-28T09:00:00Z",
+        "position_ms": 60000,
+        "title": "Clip"
+      }
+    },
+    {
+      "name": "no position without a timeline update",
+      "sessions": [
+        {
+          "app_id": "AIMP.exe",
+          "end_ms": 60000,
+          "playing": true,
+          "position_ms": 5000,
+          "start_ms": 0,
+          "title": "Stream"
+        }
+      ],
+      "media": {
+        "kind": "music",
+        "length_ms": 60000,
+        "player": "AIMP",
+        "playing": true,
+        "title": "Stream"
+      }
+    },
+    {
+      "name": "a browser is no candidate unless asked for in players",
+      "sessions": [
+        {
+          "app_id": "Chrome",
+          "playing": true,
+          "title": "Some video"
+        }
+      ]
+    },
+    {
+      "name": "a video player is no candidate unless asked for in players",
+      "sessions": [
+        {
+          "app_id": "vlc.exe",
+          "playing": true,
+          "title": "holiday.mkv"
+        }
+      ],
+      "current": {
+        "app_id": "vlc.exe",
+        "playing": false,
+        "title": "holiday.mkv"
+      }
+    }
+  ],
+  "player_names": [
+    {
+      "app_id": "Spotify.exe",
+      "name": "Spotify"
+    },
+    {
+      "app_id": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
+      "name": "Spotify"
+    },
+    {
+      "app_id": "308046B0AF4A39CB",
+      "name": "Firefox"
+    },
+    {
+      "app_id": "MSEdge",
+      "name": "Edge"
+    },
+    {
+      "app_id": "Chrome",
+      "name": "Chrome"
+    },
+    {
+      "app_id": "Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic",
+      "name": "Media Player"
+    },
+    {
+      "app_id": "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App",
+      "name": "AppleMusicWin"
+    },
+    {
+      "app_id": "foobar2000.exe",
+      "name": "foobar2000"
+    },
+    {
+      "app_id": "C:\\Program Files\\mpv\\mpv.EXE",
+      "name": "mpv"
+    },
+    {
+      "app_id": "C:/tools/player.exe",
+      "name": "player"
+    },
+    {
+      "app_id": ".exe",
+      "name": ".exe"
+    },
+    {
+      "app_id": "",
+      "name": ""
+    }
+  ]
+}

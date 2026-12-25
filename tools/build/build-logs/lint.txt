@@ -1,0 +1,83 @@
+[aac @ 0x7f15a8ed1fc0] Qavg: 65262.105
+
+> Task :screens:lintReportAndroidMain
+Wrote HTML report to file:///home/dev/fresence/unsynced/wt/verify-pool-3/unsynced/app/build/ui/reports/lint-results-androidMain.html
+Wrote SARIF report to file:///home/dev/fresence/unsynced/wt/verify-pool-3/unsynced/app/build/ui/reports/lint-results-androidMain.sarif
+Lint found 2 errors, 7 warnings and 3 hints. First failure:
+/home/dev/fresence/unsynced/wt/verify-pool-3/client/ui/screens/src/commonMain/kotlin/app/fresence/ui/Shell.kt:247: Error: StateFlow.value should not be called within composition [StateFlowValueCalledInComposition from androidx.compose.runtime]
+This issue has been automatically fixed.
+    remember(agent) { agent.model.map { it.me != null }.distinctUntilChanged() }.collectAsState(agent.model.value.me != null)
+                                                                                                            ~~~~~
+
+
+> Task :screens:lintAndroidMain FAILED
+Lint found 2 errors, 7 warnings, 3 hints. First failure:
+
+/home/dev/fresence/unsynced/wt/verify-pool-3/client/ui/screens/src/commonMain/kotlin/app/fresence/ui/Shell.kt:247: Error: StateFlow.value should not be called within composition [StateFlowValueCalledInComposition from androidx.compose.runtime]
+    remember(agent) { agent.model.map { it.me != null }.distinctUntilChanged() }.collectAsState(agent.model.value.me != null)
+                                                                                                            ~~~~~
+
+The full lint text report is located at:
+  /home/dev/fresence/unsynced/wt/verify-pool-3/unsynced/app/build/ui/intermediates/lint_intermediate_text_report/androidMain/lintReportAndroidMain/lint-results-androidMain.txt
+FAILURE: Build completed with 3 failures.
+
+1: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':screens:lintAndroidMain' (registered by plugin 'com.android.internal.kotlin.multiplatform.library').
+> Lint found errors in the project; aborting build.
+  
+  Fix the issues identified by lint, or create a baseline to see only new errors.
+  To create a baseline, run `gradlew updateLintBaseline` after adding the following to the module's build.gradle file:
+  ```
+  android {
+      lint {
+          baseline = file("lint-baseline.xml")
+      }
+  }
+  ```
+  For more details, see https://developer.android.com/studio/write/lint#snapshot
+  
+  Lint found 2 errors, 7 warnings, 3 hints. First failure:
+  
+  /home/dev/fresence/unsynced/wt/verify-pool-3/client/ui/screens/src/commonMain/kotlin/app/fresence/ui/Shell.kt:247: Error: StateFlow.value should not be called within composition [StateFlowValueCalledInComposition from androidx.compose.runtime]
+      remember(agent) { agent.model.map { it.me != null }.distinctUntilChanged() }.collectAsState(agent.model.value.me != null)
+                                                                                                              ~~~~~
+  
+  The full lint text report is located at:
+    /home/dev/fresence/unsynced/wt/verify-pool-3/unsynced/app/build/ui/intermediates/lint_intermediate_text_report/androidMain/lintReportAndroidMain/lint-results-androidMain.txt
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':desktopApp:test'.
+> There were failing tests. See the report at: file:///home/dev/fresence/unsynced/wt/verify-pool-3/unsynced/app/build/desktopApp/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+3: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':screens:jvmTest'.
+> There were failing tests. See the report at: file:///home/dev/fresence/unsynced/wt/verify-pool-3/unsynced/app/build/ui/reports/tests/jvmTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 12m 34s

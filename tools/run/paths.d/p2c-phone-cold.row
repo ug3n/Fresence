@@ -1,0 +1,17 @@
+# A new install on the phone is launched by the desktop's invite link: it offers the room, P joins, renames and L sees it.
+include invite L
+fresh P $link
+see P "invited you" 60
+shot P offer
+click P "Join"
+see P "Alice"
+gone P "invited you"
+shot P joined
+sleep 2
+include rename-phone Robert
+key L Escape
+see L "Robert"
+gone L "Copy link"
+server RoomService/RequestJoin
+shot P renamed
+shot L joined

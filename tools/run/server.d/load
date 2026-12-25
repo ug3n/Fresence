@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Load test on a stand of its own: server/compose.yaml behind Caddy, held to a small box (CPUs 0 and 1 for all
+# containers, a memory limit each), then server/internal/delivery/load_test.go against it. The stand
+# starts from empty volumes and is removed afterwards.
+# Usage: tools/run/server load [down]
+# Env: FRESENCE_LOAD_STEPS (5,100,500,1000 devices, multiples of 5), _WINDOW (60s), _SEND (30s),
+# _MEDIA_SHARE (0.05), _MEDIA_BYTES, _MESSAGE_BYTES, _KEEP=1 leaves the stand up,
+# DEV_LOAD_PORT (18300), DEV_LOAD_METRICS_PORT (18301). The report goes to unsynced/load/.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)"
+PROJECT="${DEV_LOAD_PROJECT:-fresence-load}"
+PORT="${DEV_LOAD_PORT:-18300}"
+URL="http://127.0.0.1:$PORT"
+METRICS_PORT="${DEV_LOAD_METRICS_PORT:-18301}"
+CPUSET="${DEV_LOAD_CPUSET:-0,1}"
+SERVICES=(server caddy postgres nats garage)
+
+die() { echo "error: $*" >&2; exit 1; }
+
+limit() {
+  printf '    cpuset: "%s"\n    mem_limit: %s\n    memswap_limit: %s\n' "$CPUSET" "$1" "$1"
+}
+
+compose() {
+  docker compose -p "$PROJECT" -f "$ROOT/server/compose.yaml" -f <(cat <<OVERRIDE
+services:
+  server:
+    image: fresence-server:$PROJECT
+$(limit 512m)
+    environment:
+      FRESENCE_ORIGIN: "$URL"
+      FRESENCE_ENFORCE_TIERS: "true"
+      FRESENCE_REGISTRATION_PROOF: "required"
+      FRESENCE_REGISTRATION_KEY: "fresence-load-registration-key"
+      FRESENCE_REGISTRATION_LIMIT: "100000"
+      FRESENCE_TRUSTED_PROXIES: "172.16.0.0/12,192.168.0.0/16"
+    ports: !override
+      - "127.0.0.1:$METRICS_PORT:9090"
+  caddy:
+$(limit 512m)
+    profiles: !reset []
+    ports: !override
+      - "127.0.0.1:$PORT:8080"
+  postgres:
+$(limit 512m)
+  nats:
+$(limit 256m)
+  garage:
+$(limit 256m)
+configs:
+  caddyfile:
+    content: |
+      {
+        servers {
+          protocols h1 h2c
+          trusted_proxies static private_ranges
+        }
+      }
+      http://:8080 {
+        reverse_proxy server:8080 {
+          flush_interval -1
+        }
+      }
+OVERRIDE
+  ) "$@"
+}
+
+healthy() {
+  curl -fsS -X POST -H 'Content-Type: application/json' -d '{}' \
+    "$URL/fresence.health.v1.HealthService/Check" 2>/dev/null | grep -q STATUS_SERVING
+}
+
+cgroups() {
+  local out=() service id dir
+  for service in "${SERVICES[@]}"; do
+    id="$(compose ps -q --no-trunc "$service")"
+    dir="$(find /sys/fs/cgroup -type d -name "*$id*" -print -quit)"
+    [ -n "$dir" ] || die "no cgroup of $service"
+    out+=("$service=$dir")
+  done
+  local IFS=,
+  echo "${out[*]}"
+}
+
+case "${1:-}" in
+  down) compose down --volumes; exit ;;
+  "") ;;
+  *) die "usage: tools/run/server load [down]" ;;
+esac
+
+compose down --volumes
+[ "${FRESENCE_LOAD_KEEP:-}" = 1 ] || trap 'compose down --volumes' EXIT
+compose up -d --build
+for _ in $(seq 90); do
+  healthy && break
+  sleep 1
+done
+healthy || die "server did not become healthy: docker compose -p $PROJECT logs"
+
+mkdir -p "$ROOT/unsynced/load"
+report="$ROOT/unsynced/load/$(date +%Y%m%d-%H%M%S).json"
+cid="$(compose ps -q server)"
+cd "$ROOT"
+FRESENCE_LOAD_URL="$URL" \
+  FRESENCE_LOAD_METRICS_URL="http://127.0.0.1:$METRICS_PORT" \
+  FRESENCE_LOAD_OUT="$report" \
+  FRESENCE_LOAD_CGROUPS="$(cgroups)" \
+  FRESENCE_LOAD_RESTART="${FRESENCE_LOAD_RESTART-docker restart $cid}" \
+  go test -tags load -run '^TestLoad$' -count=1 -timeout 60m -v ./server/internal/delivery/
+echo "report: $report"

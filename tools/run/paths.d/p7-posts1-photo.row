@@ -1,0 +1,22 @@
+# A posts a photo from a file; B sees it on Alice's card with the unseen mark, opens it, and the mark stays
+# cleared after B restarts.
+include pair-desktops
+include post-photo A
+see B "New photo" 40
+shot B unseen
+click B "New photo"
+see B "just now"
+shot B viewer
+tap B 720 750
+gone B "New photo"
+# "hoto": OCR reads the P of the chip as r beside its round thumbnail.
+see B "hoto"
+server 'MediaService/GetMedia","code":"ok"'
+shot B seen
+stop B
+start B
+see B "hoto" 40
+sleep 3
+gone B "New photo"
+shot B restarted
+shot A sent

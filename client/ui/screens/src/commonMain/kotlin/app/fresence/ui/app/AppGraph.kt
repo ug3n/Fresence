@@ -1,0 +1,94 @@
+package app.fresence.ui.app
+
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.fresence.media.LogError
+import app.fresence.model.Agent
+import app.fresence.model.RoomId
+import app.fresence.model.scene.TileSize
+import app.fresence.ui.connection.ConnectionState
+import app.fresence.ui.connection.NoticeState
+import app.fresence.ui.connection.ServerState
+import app.fresence.ui.editor.EditorSaves
+import app.fresence.ui.editor.EditorState
+import app.fresence.ui.editor.PackPreviewState
+import app.fresence.ui.factory.FactoryDraft
+import app.fresence.ui.factory.FactoryState
+import app.fresence.ui.feedback.FeedbackState
+import app.fresence.ui.media.ClipRecorderState
+import app.fresence.ui.media.OutboxState
+import app.fresence.ui.media.PostState
+import app.fresence.ui.onboarding.LinkDeviceState
+import app.fresence.ui.onboarding.LinkRole
+import app.fresence.ui.platform.ClipRecorder
+import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.report.SentReports
+import app.fresence.ui.rooms.InviteShelf
+import app.fresence.ui.rooms.JoinState
+import app.fresence.ui.rooms.MediaFiles
+import app.fresence.ui.rooms.RoomPageState
+import app.fresence.ui.rooms.RoomsState
+import app.fresence.ui.security.SecurityState
+import app.fresence.ui.settings.DevicesState
+import app.fresence.ui.settings.HideState
+import app.fresence.ui.settings.IntegrationKeysState
+import app.fresence.ui.settings.RoomsListState
+import app.fresence.ui.settings.SettingsGraph
+import app.fresence.ui.settings.SettingsState
+import app.fresence.ui.settings.ViewState
+import app.fresence.ui.settings.WidgetsState
+import app.fresence.ui.status.StatusState
+import app.fresence.ui.viewmodel.GraphFactory
+import app.fresence.ui.viewmodel.UiViewModel
+import app.fresence.uikit.confirm.ConfirmedActions
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.datetime.TimeZone
+import kotlin.random.Random
+import kotlin.time.Clock
+
+class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val version: String, val confirmed: ConfirmedActions) : SettingsGraph {
+    val id = Random.nextLong()
+    val widgets = factory { WidgetsState(agent) }
+    override val view = factory { ViewState(agent) }
+    override val hide = factory { HideState(agent) }
+    override val integrationKeys = factory { IntegrationKeysState(agent, confirmed) }
+    override val devices = factory { DevicesState(agent, confirmed) }
+    val settings = factory { SettingsState(agent, version, confirmed) }
+    val connection = factory { ConnectionState(agent, clock, notice = NoticeState(agent)) }
+    val server = factory { ServerState(agent) }
+    val status = factory { StatusState(agent, clock, zone) }
+    override val security = factory { SecurityState(agent) }
+    val linkThisDevice = factory { LinkDeviceState(agent, LinkRole.NewDevice) }
+
+    fun linkDevice(link: String) = factory { LinkDeviceState(agent, LinkRole.ExistingDevice, link) }
+
+    val outbox = factory { OutboxState(agent) }
+
+    override val roomsList = factory { RoomsListState(agent, clock) }
+
+    fun feedback(sent: SentReports?) = factory { FeedbackState(agent, sent, version) }
+
+    fun rooms(logWarn: LogError) = factory { RoomsState(agent, clock, confirmed = confirmed, logWarn = logWarn) }
+
+    fun join(link: String) = factory { JoinState(agent, link) }
+
+    fun roomPage(room: RoomId, inviteShelf: InviteShelf) = factory { RoomPageState(agent, room, clock, zone, inviteShelf, confirmed) }
+
+    fun post(room: RoomId, sources: PhotoSources?, files: MediaFiles) = factory { PostState(agent, room, clock, sources, files) }
+
+    fun clips(recorder: ClipRecorder) = factory { ClipRecorderState(recorder, agent.model.map { it.config.viewfinder_shape }.distinctUntilChanged()) }
+
+    val editorSaves = factory { EditorSaves(agent) }
+
+    fun editor(start: RoomId?, sources: List<String>, saves: EditorSaves, files: MediaFiles, logWarn: LogError) =
+        factory { EditorState(agent, sources, start, saves, logWarn, files) }
+
+    fun factory(tile: String, size: TileSize, request: String, draft: FactoryDraft?) =
+        factory { FactoryState(agent.customTiles, tile, size, clock, request, draft) }
+
+    fun packPreview(link: String) = factory { PackPreviewState(agent, link, clock) }
+
+    inline fun <reified T : UiViewModel> factory(noinline create: () -> T): GraphFactory =
+        GraphFactory(id, viewModelFactory { initializer { create() } }, create)
+}

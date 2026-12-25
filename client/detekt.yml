@@ -1,0 +1,36 @@
+complexity:
+  LongMethod:
+    active: true
+    allowedLines: 60
+  LongParameterList:
+    active: true
+    allowedFunctionParameters: 12
+    allowedConstructorParameters: 8
+  CyclomaticComplexMethod:
+    active: true
+    allowedComplexity: 15
+  NestedBlockDepth:
+    active: true
+    allowedDepth: 4
+  LargeClass:
+    active: true
+    allowedLines: 600
+
+style:
+  ForbiddenImport:
+    active: true
+    forbiddenImports: ['kotlinx.coroutines.GlobalScope', 'kotlinx.coroutines.runBlocking']
+
+Compose:
+  MutableStateAutoboxing:
+    active: true
+  MutableParams:
+    active: true
+  ModifierReused:
+    active: true
+  RememberMissing:
+    active: true
+  LambdaParameterInRestartableEffect:
+    active: true
+  ContentEmitterReturningValues:
+    active: true

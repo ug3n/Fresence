@@ -1,0 +1,5 @@
+# {x} starts empty, takes the name Alice, makes an invite with the default limits and copies the link; $link holds it.
+fresh {x}
+see {x} "Invite a friend" 60
+include rename-alice {x}
+include copy-invite {x}

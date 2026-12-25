@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# A fix(...) commit that changes code under client/, cli/, server/ or protocol/ stages a test with it
+# (a *Test.kt, *_test.go or a file under a test source set) or says why not in a `No-Test: <reason>`
+# trailer. A fix without a test is how a bug comes back: nothing fails when a later commit undoes it.
+# A commit that changes the harness (tools/, dev/, .claude/, CLAUDE.md, AGENTS.md) names the number it should move in a
+# `Harness-Expect: <metric> up|down` trailer or says `Harness-Expect: none`; `tools/merge/harness.py --changes` reads it.
+# A `Regressed-By: <sha>` trailer names the commit that brought the bug a fix repairs; the sha must be a commit on master, else the commit is
+# stopped. `tools/merge/harness.py --value` counts such fixes under client/ as escaped, the other fixes under client/ as unattributed.
+# A fix that changes that code also carries `Root-Cause: <the cause, and the structural change that rules the class out or why none>`.
+# It also carries `Structural: done`, `Structural: #<issue>` (an open issue, checked with gh when gh is there) or
+# `Structural: none - <reason>`, so a skipped structural fix is named and tracked.
+# A fix that is the third in 14 days on the same code under client/ (counted by path and by git blame of the changed lines) is stopped by
+# approach_gate.py until an `Approach-Ok: review:unsynced/docs/approach/<name>.md` trailer names a fresh review with Paths:,
+# Precedent: and Verdict: ok, or an `Approach-Ok: pick:<id>` names a pick answer of the author whose spec lists "paths" covering every
+# staged file and "evidence" naming existing files (log, frames or failing test output) that show the root cause.
+# The global ~/.git-hooks/commit-msg chains here.
+# Install once: ln -s ../../tools/hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/commit-msg"
+
+msg_file="$1"
+[ -f "$msg_file" ] || exit 0
+body=$(awk '/^#?[[:space:]]*-+ >8 -+/{exit} 1' "$msg_file" | git stripspace --strip-comments)
+harness="$(dirname "$(readlink -f "$0")")/../merge/harness.py"
+
+if git diff --cached --name-only --no-renames | grep -qE '^(dev/|tools/|\.claude/|CLAUDE\.md$|AGENTS\.md$)'; then
+  mapfile -t expects < <(sed -nE 's/^Harness-Expect: *(.*)$/\1/p' <<<"$body")
+  if ! python3 -I "$harness" --check-expect "${expects[@]}"; then
+    echo "commit-msg: a harness change without a valid Harness-Expect trailer, commit stopped." >&2
+    exit 1
+  fi
+fi
+
+mapfile -t regressed < <(sed -nE 's/^Regressed-By: *([^[:space:]]*).*$/\1/p' <<<"$body")
+for sha in "${regressed[@]}"; do
+  if ! [[ "$sha" =~ ^[0-9a-f]{7,40}$ ]] || ! git merge-base --is-ancestor "$sha" refs/heads/master 2>/dev/null; then
+    echo "commit-msg: Regressed-By: $sha is not a commit on master, commit stopped." >&2
+    echo "  Name the commit that brought the bug (git log -S, git blame), or drop the trailer when its origin is unknown." >&2
+    exit 1
+  fi
+done
+
+head -n1 <<<"$body" | grep -qE '^fix(\([^)]*\))?!?:' || exit 0
+
+python3 -I "$(dirname "$(readlink -f "$0")")/approach_gate.py" "$msg_file" || exit 1
+
+staged=$(git diff --cached --name-only --no-renames --diff-filter=d)
+code=$(grep -E '^(client|app|cli|server|protocol)/' <<<"$staged" | grep -E '\.(kt|kts|go)$')
+[ -n "$code" ] || exit 0
+
+if ! grep -qiE '^Root-Cause: *[^ ]' <<<"$body"; then
+  echo "commit-msg: a fix without a Root-Cause trailer, commit stopped." >&2
+  echo "  Add: Root-Cause: <the cause, and the change of structure or contract that rules the class out, or why none>" >&2
+  exit 1
+fi
+
+structural=$(sed -nE 's/^Structural: *(.*[^[:space:]])[[:space:]]*$/\1/Ip' <<<"$body" | tail -n1)
+if ! grep -qE '^(done|#[0-9]+|none - .*[^[:space:]].*)$' <<<"$structural"; then
+  echo "commit-msg: a fix without a valid Structural trailer, commit stopped." >&2
+  echo "  Add one of: Structural: done | Structural: #<issue number> | Structural: none - <why no structural change fits>" >&2
+  exit 1
+fi
+if [[ "$structural" == \#* ]] && command -v gh >/dev/null; then
+  issue="${structural#\#}"
+  if ! state=$(gh issue view "$issue" --json state --jq .state 2>&1) && grep -qiE 'could not resolve|not found' <<<"$state"; then
+    echo "commit-msg: Structural: #$issue is not an issue of this repository, commit stopped." >&2
+    exit 1
+  fi
+  if [ "$state" = CLOSED ] || [ "$state" = MERGED ]; then
+    echo "commit-msg: Structural: #$issue is $state, not OPEN, commit stopped." >&2
+    echo "  Open an issue for the structural fix and name it." >&2
+    exit 1
+  fi
+fi
+
+grep -qiE '^No-Test: *[^ ]' <<<"$body" && exit 0
+grep -qE 'Test\.kt$|_test\.go$|/src/[A-Za-z]*([Tt]est|[Ss]napshot|[Aa]udit)[A-Za-z]*/' <<<"$staged" && exit 0
+
+echo "commit-msg: a fix without a test, commit stopped." >&2
+echo "  Stage a test named after the symptom that fails on the commit before the fix," >&2
+echo "  or add a trailer: No-Test: <why a test cannot hold it>" >&2
+exit 1

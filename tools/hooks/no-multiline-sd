@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# PreToolUse(Bash) hook from .claude/settings.json: sd -F with a pattern spanning lines matched nothing
+# and exited 0, so the replacement silently did not happen.
+
+command=$(jq -r '.tool_input.command // empty')
+pattern=$(perl -0777 -ne 'print $2 if /(?:^|[;&|(\s])sd\s+(?:-\S+\s+)*?(?:-F|-s|--fixed-strings|--string-mode)\s+(?:-\S+\s+)*([\x27"])(.*?)\1/s' <<<"$command")
+if [[ $pattern == *$'\n'* || $pattern == *'\n'* ]]; then
+	echo "sd -F with a multi-line pattern can match nothing and still exit 0: use the Edit tool for multi-line replacements" >&2
+	exit 2
+fi

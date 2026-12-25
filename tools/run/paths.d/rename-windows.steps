@@ -1,0 +1,8 @@
+# {x} is the Windows guest at home, takes the name $name. The name is random, so the tap lands on its text, not on
+# the pencil after it.
+tap {x} 170 159
+sleep 2
+key {x} ctrl+a
+type {x} $name
+key {x} Return
+see {x} "$name"

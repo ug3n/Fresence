@@ -1,0 +1,4 @@
+note: Settings to the Profile page from the profile card and back; a plain route push on PageHost, the avatar, the Name and Tag rows come in the frames after
+demo: Regular
+setup: Settings | wait:1.2
+steps: Nika | wait:1.2 | Back | wait:1.2

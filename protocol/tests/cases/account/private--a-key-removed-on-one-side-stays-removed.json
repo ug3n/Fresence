@@ -1,0 +1,31 @@
+{
+  "name": "account-merge: A key removed on one side stays removed while another device shares it",
+  "blob": "private",
+  "base": {
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101"
+        ]
+      }
+    ]
+  },
+  "mine": {
+    "keys": []
+  },
+  "theirs": {
+    "keys": [
+      {
+        "provider": "iqair",
+        "key": "k",
+        "shared_with": [
+          "01010101",
+          "02020202"
+        ]
+      }
+    ]
+  },
+  "expect": {}
+}

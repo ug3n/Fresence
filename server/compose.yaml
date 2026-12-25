@@ -1,0 +1,168 @@
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    image: ghcr.io/ug3n/fresence-server:${FRESENCE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      garage:
+        condition: service_healthy
+      garage-rules:
+        condition: service_completed_successfully
+    environment:
+      FRESENCE_ADDR: ":8080"
+      # /metrics has no authentication: do not publish this port.
+      FRESENCE_METRICS_ADDR: ":9090"
+      FRESENCE_ORIGIN: "${FRESENCE_ORIGIN:-http${FRESENCE_DOMAIN:+s}://${FRESENCE_DOMAIN:-localhost:8080}}"
+      # FRESENCE_DOMAIN means Caddy is in front, and it reaches the server from a Docker network address.
+      FRESENCE_TRUSTED_PROXIES: "${FRESENCE_TRUSTED_PROXIES:-${FRESENCE_DOMAIN:+172.16.0.0/12,192.168.0.0/16}}"
+      FRESENCE_DSN: "postgres://postgres:fresence@postgres:5432/postgres?sslmode=disable"
+      FRESENCE_NATS_URL: "nats://nats:4222"
+      FRESENCE_S3_ENDPOINT: "http://garage:3900"
+      FRESENCE_S3_BUCKET: "fresence"
+      FRESENCE_S3_ACCESS_KEY: "GKfresencedev00000000000000"
+      FRESENCE_S3_SECRET_KEY: "fresence-dev-secret-0000000000000000000000000000000000"
+      FRESENCE_S3_PATH_STYLE: "true"
+      FRESENCE_MEDIA_URL_SECRET: "${FRESENCE_MEDIA_URL_SECRET:-fresence-dev-media-url-secret}"
+      FRESENCE_MEDIA_TOTAL_LIMIT: "${FRESENCE_MEDIA_TOTAL_LIMIT:-5368709120}"
+      FRESENCE_ROOM_LOG_TOTAL_LIMIT: "${FRESENCE_ROOM_LOG_TOTAL_LIMIT:-2147483648}"
+      FRESENCE_ENFORCE_TIERS: "${FRESENCE_ENFORCE_TIERS:-}"
+      FRESENCE_REGISTRATION_PROOF: "${FRESENCE_REGISTRATION_PROOF:-}"
+      FRESENCE_REGISTRATION_KEY: "${FRESENCE_REGISTRATION_KEY:-}"
+    ports:
+      - "${FRESENCE_BIND:-127.0.0.1}:${FRESENCE_PORT:-8080}:8080"
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: fresence
+    volumes:
+      - fresence-pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  nats:
+    image: nats:2.11
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data"]
+    volumes:
+      - fresence-nats:/data
+
+  garage:
+    image: dxflrs/garage:v2.5.0
+    restart: unless-stopped
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      GARAGE_DEFAULT_ACCESS_KEY: "GKfresencedev00000000000000"
+      GARAGE_DEFAULT_SECRET_KEY: "fresence-dev-secret-0000000000000000000000000000000000"
+      GARAGE_DEFAULT_BUCKET: fresence
+    configs:
+      - source: garage
+        target: /etc/garage.toml
+    volumes:
+      - fresence-garage:/var/lib/garage
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 2s
+      retries: 30
+
+  garage-rules:
+    image: curlimages/curl:8.17.0
+    restart: "no"
+    depends_on:
+      garage:
+        condition: service_healthy
+    command:
+      - --fail-with-body
+      - --silent
+      - --show-error
+      - --retry
+      - "10"
+      - --retry-all-errors
+      - --aws-sigv4
+      - aws:amz:us-east-1:s3
+      - --user
+      - GKfresencedev00000000000000:fresence-dev-secret-0000000000000000000000000000000000
+      - --request
+      - PUT
+      - --data-binary
+      - "@/lifecycle.xml"
+      - http://garage:3900/fresence?lifecycle
+    configs:
+      - source: lifecycle
+        target: /lifecycle.xml
+
+  caddy:
+    image: caddy:2.11.2
+    profiles: [https]
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - fresence-caddy:/data
+
+configs:
+  caddyfile:
+    content: |
+      ${FRESENCE_DOMAIN:-localhost} {
+        respond /metrics 404
+        reverse_proxy server:8080
+      }
+  lifecycle:
+    content: |
+      <LifecycleConfiguration>
+        <Rule>
+          <ID>abort-incomplete-uploads</ID>
+          <Status>Enabled</Status>
+          <Filter><Prefix></Prefix></Filter>
+          <AbortIncompleteMultipartUpload><DaysAfterInitiation>1</DaysAfterInitiation></AbortIncompleteMultipartUpload>
+        </Rule>
+        <Rule>
+          <ID>expire-media</ID>
+          <Status>Enabled</Status>
+          <Filter><Prefix>media/</Prefix></Filter>
+          <Expiration><Days>8</Days></Expiration>
+        </Rule>
+        <Rule>
+          <ID>expire-uploads</ID>
+          <Status>Enabled</Status>
+          <Filter><Prefix>uploads/</Prefix></Filter>
+          <Expiration><Days>8</Days></Expiration>
+        </Rule>
+      </LifecycleConfiguration>
+  garage:
+    content: |
+      metadata_dir = "/var/lib/garage/meta"
+      data_dir = "/var/lib/garage/data"
+      db_engine = "sqlite"
+      replication_factor = 1
+      rpc_bind_addr = "127.0.0.1:3901"
+      rpc_secret = "0000000000000000000000000000000000000000000000000000000000000000"
+
+      [s3_api]
+      s3_region = "us-east-1"
+      api_bind_addr = "[::]:3900"
+
+      [admin]
+      api_bind_addr = "[::]:3903"
+
+volumes:
+  fresence-pg:
+  fresence-nats:
+  fresence-garage:
+  fresence-caddy:

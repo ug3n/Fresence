@@ -1,0 +1,20 @@
+# The desktop A (Alice) invites, the desktop B (Robert) with the app running opens the link and joins.
+include invite A
+shot A invite
+fresh B
+see B "Invite a friend" 60
+tap B 110 79
+sleep 1
+type B Robert
+key B Return
+see B "Robert"
+open B $link
+see B "invited you"
+click B "Join"
+see B "Alice"
+gone B "invited you"
+key A Escape
+see A "Robert"
+gone A "Copy link"
+server RoomService/RequestJoin
+shot B joined

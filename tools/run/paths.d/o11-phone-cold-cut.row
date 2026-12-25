@@ -1,0 +1,68 @@
+# The phone P, cut from the network and killed, starts cold with its own card, the friend L and L's post; a room rename
+# and an invite say there is no connection and keep the input, and deleting the account and leaving a room end in a
+# notice that names the action.
+include pair P
+include post-photo L
+see P "New photo" 40
+net P off
+sleep 8
+kill P
+start P
+see P "Robert" 30
+see P "Alice"
+see P "New photo"
+shot P cold
+# Settings, Rooms, the first room, its pencil.
+tap P 996 171
+sleep 2
+tap P 293 698
+sleep 2
+tap P 293 390
+sleep 2
+tap P 963 368
+sleep 1
+type P Crew
+key P Return
+see P "No connection to the server" 60
+see P "Crew"
+see P "Retry"
+shot P rename
+# Invite, at the bottom of the room page.
+tap P 581 2150
+see P "Check the internet" 60
+# OCR misses Retry on its button.
+shot P invite
+kill P
+start P
+sleep 8
+# Settings, the profile, Delete account and its confirmation.
+tap P 996 171
+sleep 2
+tap P 927 428
+sleep 2
+tap P 533 1226
+see P "Delete your account"
+tap P 790 1510
+sleep 1
+key P Escape
+stays P delete-notice "Account not deleted" 1 60
+gone P "Retry" 2
+kill P
+start P
+sleep 8
+# Settings, Rooms, the first room, the own row.
+tap P 996 171
+sleep 2
+tap P 293 698
+sleep 2
+tap P 293 390
+sleep 2
+tap P 293 918
+sleep 2
+click P "Leave room"
+sleep 2
+click P "Leave" 2
+sleep 1
+key P Escape
+stays P leave-notice "Leaving is not finished" 1 60
+gone P "Retry" 2

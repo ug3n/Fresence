@@ -1,0 +1,169 @@
+# The short walk of a release with a phone against a real server (DEV_SERVER_ORIGIN): two new accounts, A (Alice) and
+# the phone P (Robert), and A's second computer C. A invites, P joins. The row ends by deleting both accounts.
+# A run registers three accounts, the third by C's first launch; a real server limits registrations per address and
+# hour. `run` this row only: `up` starts every instance, and each new one registers.
+include invite A
+shot A invite
+fresh P
+see P "Paste invite" 60
+include rename-phone Robert
+open P $link
+see P "invited you"
+shot P offer
+click P "Join"
+see P "Alice"
+gone P "invited you"
+shot P joined
+key A Escape
+see A "Robert"
+gone A "Copy link"
+shot A joined
+# A track on A shows on P.
+music A BandA SongFromA
+see A "SongFromA"
+see P "SongFromA" 60
+shot P track
+# A tile added on A shows on P. P scrolls A's card up from under the add button and expands it.
+music A stop
+hold A 150 87
+# OCR misses the white label of Edit card on the computer too.
+tap A 295 143
+see A "Add a tile"
+click A "Uptime"
+drag P 540 1500 540 500
+sleep 1
+tap P 540 1471
+sleep 2
+drag P 540 1500 540 500
+see P "Computer is on" 40
+shot P tile-from-a
+key A Escape
+shot A tile-added
+# A tile added on P shows on A.
+drag P 540 500 540 1700
+sleep 2
+hold P 540 400
+sleep 1
+shot P own-menu
+# OCR misses the white label of Edit card.
+tap P 760 535
+sleep 3
+shot P editor
+tap P 159 1175
+sleep 2
+shot P picker
+drag P 540 1750 540 500
+sleep 1
+drag P 540 1750 540 300
+sleep 1
+drag P 540 1750 540 300
+sleep 1
+drag P 540 1750 540 300
+sleep 2
+shot P picker-end
+drag P 540 1750 540 300
+sleep 1
+drag P 540 1750 540 300
+sleep 1
+drag P 540 1750 540 300
+sleep 2
+shot P picker-last
+tap P 290 1260
+# A is still in its own editor: Escape only drops the picked tile, the arrow leaves.
+tap A 415 35
+sleep 2
+# The friend's card is collapsed to its first row.
+tap A 640 239
+see A "Buy milk" 40
+shot A tile-from-p
+shot P tile-added
+key P Escape
+sleep 1
+key P Escape
+sleep 2
+shot P home
+# A photo computer to phone.
+include post-photo A
+# The pill sits at the foot of A's card, below the screen of a phone: from the top of the list its end is more than
+# one drag away, and a shorter scroll leaves the pill under the add button.
+drag P 540 1500 540 500
+sleep 1
+drag P 540 1500 540 500
+see P "New photo" 60
+shot P unseen
+click P "New photo"
+see P "PHOTO ONE"
+shot P viewer
+key P Escape
+gone P "New photo"
+shot P seen
+# A photo phone to computer. A pushed file stays hidden from the picker until the media store scans it, and the new
+# name keeps it first there.
+file photo2 p8.jpg magick -size 900x1200 "gradient:#2e7d32-#f9a825" -fill white -pointsize 120 -gravity center -annotate 0 "PHOTO TWO"
+file pushed push.log sh -c 'tools/run/android adb push "${1}" /sdcard/Pictures/k8-$$.jpg && tools/run/android adb shell content call --uri content://media --method scan_file --arg /storage/emulated/0/Pictures/k8-$$.jpg' sh $photo2
+tap P 540 1677
+see P "Gallery"
+settle P
+click P "Gallery"
+see P "Recent"
+settle P
+tap P 177 1392
+see P "Send"
+settle P
+shot P compose
+tap P 455 1662
+gone P "Send"
+see A "New photo" 90
+shot A unseen
+click A "New photo"
+see A "just now"
+shot A viewer
+tap A 720 750
+gone A "New photo"
+shot A seen
+# A links the second computer C, and linking deletes the account C's first launch registered.
+fresh C
+see C "Invite a friend" 90
+settle C 2
+include p3-add
+settle A 2
+shot A linked
+shot C linked
+key A Escape
+see A "This device" 30
+key A Escape
+see A "Robert" 30
+# A change on C reaches P and A.
+tap C 110 79
+sleep 2
+type C Anna
+key C Return
+see P "Anna" 60
+see A "Anna" 60
+shot C renamed
+shot P renamed-on-c
+shot A renamed-on-c
+# Both accounts are deleted in the app, which takes C out with A's.
+tap A 1251 23
+sleep 2
+# Settings open on the page left last, Devices here.
+click A "Profile"
+click A "Delete account"
+see A "Delete your account"
+# "Delete" of the confirmation, red on grey.
+tap A 858 564
+see A "Account deleted" 60
+shot A deleted
+# C shows nothing about the deletion of its account (a known gap): the row only waits, then deletes P's account.
+sleep 60
+shot C after-delete
+tap P 1005 125
+sleep 2
+tap P 927 428
+sleep 2
+click P "Delete account"
+see P "Delete your account"
+shot P delete-offer
+tap P 798 1291
+see P "Account deleted" 60
+shot P deleted

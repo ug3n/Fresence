@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:tls_codec",
+  "artifactVersion": "0.5.0",
+  "name": "tls_codec",
+  "description": "A pure Rust implementation of the TLS (de)serialization. Licence expression: Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/formats/tree/master/tls_codec",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/formats"
+  }
+}

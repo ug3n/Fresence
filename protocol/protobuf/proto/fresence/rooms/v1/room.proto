@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package fresence.rooms.v1;
+
+// Serialized in base64url in the fragment of https://<server>/join#; the server never sees it.
+message InviteLink {
+  string server = 1;
+  bytes group_id = 2;
+  bytes invite_id = 3; // 16 bytes
+  bytes secret = 4; // 32 bytes, keys the join request MAC
+  bytes inviter_account_id = 5;
+  string room_name = 6;
+  string inviter_name = 7;
+}

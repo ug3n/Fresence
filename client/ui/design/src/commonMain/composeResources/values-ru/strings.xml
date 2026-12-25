@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_back">Назад</string>
+    <string name="action_copy">Скопировать</string>
+    <string name="action_copied">Скопировано</string>
+    <string name="action_retry">Повторить</string>
+    <string name="error_not_linked">Устройство еще не привязано к аккаунту</string>
+    <string name="error_already_linked">Устройство уже привязано к аккаунту</string>
+    <string name="error_not_admin">Это может сделать только админ комнаты</string>
+    <string name="error_not_found">Не нашлось, возможно, код устарел</string>
+    <string name="error_invalid">Агент не принял данные</string>
+    <string name="error_photo_format">Картинка не читается, подойдут JPEG, PNG и WebP</string>
+    <string name="error_avatar_too_big">Не получилось уменьшить аватар, попробуйте другую картинку</string>
+    <string name="error_photo_too_big">Файл слишком большой</string>
+    <string name="error_packs_full">Место под паки закончилось, а удалить паки нельзя</string>
+    <string name="error_invite_expired">Приглашение уже использовано или устарело, попросите новое</string>
+    <string name="error_already_member">Вы уже в этой комнате</string>
+    <string name="error_last_admin">В комнате должен остаться хотя бы один админ</string>
+    <string name="error_room_rule">Правила комнаты этого не позволяют</string>
+    <string name="error_clip_unreadable">Не получилось прочитать видео</string>
+    <string name="error_offer_mismatch">Этот код не подходит: он для другого сервера или другого действия</string>
+    <string name="error_offer_gone">Код больше не работает, покажите новый</string>
+    <string name="error_config_changed">Настройки все время меняются в другом месте, попробуйте еще раз</string>
+    <string name="error_unreachable">Нет связи с сервером</string>
+    <string name="error_failed">Что-то пошло не так</string>
+    <string name="error_camera_denied">Для фото с камеры нужен доступ к камере</string>
+    <string name="span_now">только что</string>
+    <string name="span_minutes_ago">%1$d мин назад</string>
+    <string name="span_hours_ago">%1$d ч назад</string>
+    <plurals name="span_days_ago">
+        <item quantity="one">%1$d день назад</item>
+        <item quantity="few">%1$d дня назад</item>
+        <item quantity="many">%1$d дней назад</item>
+        <item quantity="other">%1$d дня назад</item>
+    </plurals>
+    <string name="span_in_now">сейчас</string>
+    <string name="span_in_minutes">через %1$d мин</string>
+    <string name="span_in_hours">через %1$d ч</string>
+    <plurals name="span_in_days">
+        <item quantity="one">через %1$d день</item>
+        <item quantity="few">через %1$d дня</item>
+        <item quantity="many">через %1$d дней</item>
+        <item quantity="other">через %1$d дня</item>
+    </plurals>
+    <string name="span_left_minutes">еще %1$d мин</string>
+    <string name="span_left_hours">еще %1$d ч</string>
+    <string name="span_short_minutes">%1$d мин</string>
+    <string name="span_short_hours">%1$d ч</string>
+    <string name="span_unit_minutes">м</string>
+    <string name="span_unit_hours">ч</string>
+    <string name="stopwatch_days">%1$d д %2$d ч</string>
+    <string-array name="weekdays_short">
+        <item>пн</item>
+        <item>вт</item>
+        <item>ср</item>
+        <item>чт</item>
+        <item>пт</item>
+        <item>сб</item>
+        <item>вс</item>
+    </string-array>
+    <string-array name="months_short">
+        <item>янв</item>
+        <item>фев</item>
+        <item>мар</item>
+        <item>апр</item>
+        <item>мая</item>
+        <item>июн</item>
+        <item>июл</item>
+        <item>авг</item>
+        <item>сен</item>
+        <item>окт</item>
+        <item>ноя</item>
+        <item>дек</item>
+    </string-array>
+    <string name="duration_hours_minutes">%1$s ч %2$s мин</string>
+    <plurals name="span_left_days">
+        <item quantity="one">остался %1$d день</item>
+        <item quantity="few">осталось %1$d дня</item>
+        <item quantity="many">осталось %1$d дней</item>
+        <item quantity="other">осталось %1$d дня</item>
+    </plurals>
+    <!-- Dates: %1$s day, %2$s month from months_short, %3$s day in two digits, %4$s month in two digits, %5$s year. A language takes the ones it needs, in its own order. -->
+    <string name="date_short">%3$s.%4$s</string>
+    <string name="date_short_year">%3$s.%4$s.%5$s</string>
+    <string name="date_named">%1$s&#160;%2$s</string>
+    <string name="date_named_year">%1$s&#160;%2$s&#160;%5$s</string>
+    <string name="date_with_weekday">%1$s, %2$s</string>
+    <string name="decimal_separator">,</string>
+    <string name="limit_wait">Слишком много попыток, подождите немного и повторите</string>
+    <string name="limit_uploads">Ждет своей очереди на отправку</string>
+    <string name="limit_welcomes">Устройство, которое добавляют в комнату, не в сети. Откройте на нем Fresence и повторите</string>
+    <string name="limit_proposals">В комнате слишком много несделанных изменений, повторите позже</string>
+    <string name="limit_invites">На этом устройстве 20 открытых ссылок, отзовите лишние на страницах комнат</string>
+    <string name="limit_invite_full">Это приглашение заполнено, попросите новое</string>
+    <string name="limit_storage">Ваше хранилище заполнено, удалите часть фото</string>
+    <string name="limit_room_log">Комната заполнена. Место освободится, когда истекут старые записи</string>
+    <string name="limit_account_log">Хранилище аккаунта заполнено</string>
+    <string name="limit_server_full">На сервере пока нет места, вы тут ни при чем</string>
+    <string name="limit_rooms">Слишком много комнат. Выйдите из одной или повторите завтра</string>
+    <string name="limit_devices">В аккаунте 10 устройств, сначала отзовите одно</string>
+    <string name="limit_chain">В этот аккаунт больше нельзя добавить устройства</string>
+    <string name="limit_code_used_up">Этот код исчерпан, получите новый</string>
+    <string name="limit_too_large">Слишком большое для сервера</string>
+    <string name="limit_tile_code">Код этого тайла слишком большой</string>
+    <string name="limit_tile">Этот тайл слишком большой</string>
+    <string name="limit_tile_state">В этом тайле слишком много данных</string>
+    <string name="limit_tiles">У вас 12 своих тайлов, сначала удалите один</string>
+    <string name="limit_tile_wish">Запрос слишком длинный</string>
+    <string name="limit_tile_wishes">12 запросов еще ждут, сначала отмените один</string>
+    <string name="unlinked_generic">Пока недоступно. Пригласите друга или войдите в комнату, чтобы открыть</string>
+    <string name="unlinked_media_upload">Фото и клипы пока недоступны. Пригласите друга или войдите в комнату, чтобы открыть</string>
+    <string name="unlinked_rooms">Новые комнаты пока недоступны. Пригласите друга или войдите в комнату, чтобы открыть</string>
+    <string name="unlinked_packs">Новые паки пока недоступны. Пригласите друга или войдите в комнату, чтобы открыть</string>
+    <string name="unlinked_room_log">Писать дальше пока нельзя. Пригласите друга или войдите в комнату, чтобы открыть</string>
+    <string name="confirmed_delete_account_failed">Аккаунт не удален. %1$s</string>
+    <string name="confirmed_pair_new_account_failed">Новый аккаунт не настроен. %1$s</string>
+    <string name="confirmed_unlink_device_failed">Устройство не отвязано. %1$s</string>
+    <string name="confirmed_remove_member_failed">Исключение участника еще не завершено. Если после подключения участник останется, исключите его еще раз. %1$s</string>
+    <string name="confirmed_revoke_invite_failed">Ссылка не отозвана. %1$s</string>
+    <string name="confirmed_leave_room_failed">Выход из комнаты еще не завершен. Если после подключения комната останется, выйдите еще раз. %1$s</string>
+    <string name="confirmed_remove_key_failed">Ключ не удален. %1$s</string>
+</resources>

@@ -1,0 +1,210 @@
+package app.fresence.model.scene
+
+import app.fresence.model.AccountId
+import app.fresence.model.DeviceId
+import app.fresence.model.RoomId
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Scene
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlin.time.Instant
+
+sealed interface KnobValue {
+    data class Amount(val value: Double) : KnobValue
+
+    data class Flag(val value: Boolean) : KnobValue
+
+    data class Word(val value: String) : KnobValue
+}
+
+sealed interface TileKnob {
+    val id: String
+    val label: String
+
+    data class Slider(
+        override val id: String,
+        override val label: String,
+        val value: Double,
+        val min: Double,
+        val max: Double,
+        val step: Double,
+        val unit: String,
+    ) : TileKnob
+
+    data class Choice(override val id: String, override val label: String, val value: String, val options: List<String>) : TileKnob
+
+    data class Switch(override val id: String, override val label: String, val value: Boolean) : TileKnob
+}
+
+sealed interface TileTone {
+    enum class Named : TileTone { PRIMARY, ORANGE, GREEN, BLUE, PINK }
+
+    /** Any hue of the colour wheel, 0 to 359 degrees. */
+    data class Hue(val degrees: Int) : TileTone
+}
+
+/** What the user set on a tile; a knob left out has the program's default, a null `tone` or `living` is the program's own. */
+data class TileSetup(val knobs: Map<String, KnobValue> = emptyMap(), val tone: TileTone? = null, val living: Boolean? = null)
+
+data class TileVersion(val number: Int, val note: String, val putAt: Instant)
+
+sealed interface TileWishView {
+    val text: String
+
+    data class Waiting(override val text: String, val since: Instant) : TileWishView
+
+    data class Working(override val text: String) : TileWishView
+
+    /** The version it asked for is there, the agent may still make it better. */
+    data class Improving(override val text: String) : TileWishView
+
+    data class Failed(override val text: String) : TileWishView
+}
+
+/** What stops a placed tile on this device; a tile that another device draws is not in trouble. */
+sealed interface TileTrouble {
+    data class AwaitsApproval(val line: String) : TileTrouble
+
+    data class NoData(val message: String) : TileTrouble
+
+    data class Failed(val message: String) : TileTrouble
+}
+
+data class CustomTile(
+    val id: String,
+    val name: String,
+    /** Null while the tile is not on the card. */
+    val setup: TileSetup?,
+    val versions: List<TileVersion>,
+    val wish: TileWishView?,
+    val trouble: TileTrouble?,
+)
+
+enum class TileAgentStatus { AWAY, LISTENING, WORKING }
+
+/** `here` is null unless the agent is connected to this computer. */
+data class TileAgentView(val client: String, val device: DeviceId, val here: TileAgentStatus?)
+
+/** A request the agent is known to answer well, offered under a short name. */
+data class TileIdea(val name: String, val request: String)
+
+/** Null `ideas` leaves the choice of requests to offer to the page. */
+data class CustomTilesView(val tiles: List<CustomTile> = emptyList(), val agent: TileAgentView? = null, val ideas: List<TileIdea>? = null) {
+    /** A tap on the user's own `tile` is taken: it is set up and has no trouble. */
+    fun takesActs(tile: String) = tiles.any { it.id == tile && it.setup != null && it.trouble == null }
+}
+
+/** A null `version` is the program on the card; a null `state` is what the card shows now, else what this device reads, else the sample. */
+data class TileLook(val tile: String, val version: Int?, val size: TileSize, val state: String?, val setup: TileSetup)
+
+data class TilePreview(
+    val scene: Scene? = null,
+    val knobs: List<TileKnob> = emptyList(),
+    val states: List<String> = emptyList(),
+    val toned: Boolean = false,
+    /** The program moves by itself, so there is a Motion switch. */
+    val moves: Boolean = false,
+    /** The shell line the user has not approved on this device. */
+    val approval: String? = null,
+    val problem: String? = null,
+)
+
+sealed interface TilePasted {
+    data class Added(val version: Int) : TilePasted
+
+    /** Words that can be sent back to the chat; a paste that `quotesTask` carries our own words, not only the chat's. */
+    data class Problem(val text: String, val quotesTask: Boolean = false) : TilePasted
+}
+
+private val tileDeclaration = Regex("""\btile\s*\(\s*\{""")
+
+fun declaresTile(text: String): Boolean = tileDeclaration.containsMatchIn(text)
+
+interface TileUndo {
+    val tile: String
+}
+
+/** One tile of one member in one room. */
+data class FriendTile(val room: RoomId, val owner: AccountId, val tile: String)
+
+/** What became of a touch on a member's tile. */
+sealed interface TileTouched {
+    data class Taken(val undo: TileUndo) : TileTouched
+
+    data object NotForFriends : TileTouched
+
+    /** No more touches fit until the owner folds those that wait. */
+    data object WaitsForOwner : TileTouched
+}
+
+sealed interface TileAgentState {
+    data object Off : TileAgentState
+
+    data class Serving(val url: String, val token: String) : TileAgentState {
+        override fun toString() = "Serving(url=$url)"
+    }
+
+    data class PortTaken(val port: Int) : TileAgentState
+}
+
+/** The endpoint on this computer through which the user's own agent connects. */
+interface TileAgentHost {
+    val state: StateFlow<TileAgentState>
+
+    /** The token and the port are made once and kept, so a line already given to an agent keeps working. */
+    suspend fun connect()
+
+    suspend fun disconnect()
+}
+
+interface CustomTiles {
+    val view: StateFlow<CustomTilesView>
+
+    /** Null where this device cannot serve an agent. */
+    val tileAgentHost: TileAgentHost?
+
+    /** The 2x2 scenes of a few example tiles, with sample data. */
+    suspend fun exampleTiles(): List<Scene>
+
+    fun newCustomTile(): String
+
+    suspend fun askForTile(tile: String, text: String)
+
+    suspend fun stopAsking(tile: String)
+
+    /** Draws the newest of `looks` on this device while collected; the last good scene stays. */
+    fun tilePreview(looks: Flow<TileLook>): Flow<TilePreview>
+
+    /**
+     * [tilePreview] at every size a tile takes, the look's own drawn first. A map holds one program and look, except that a size
+     * that fails keeps its last good scene; after a change it may lack the sizes not drawn yet.
+     */
+    fun tilePreviews(looks: Flow<TileLook>): Flow<Map<TileSize, TilePreview>>
+
+    /** The ref [placeTile] of the same look returns, without writing anything. */
+    suspend fun tileRef(look: TileLook): ElementRef
+
+    /** `approvedLine` approves the shell line here only when it is the program's line. */
+    suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef
+
+    suspend fun tuneTile(look: TileLook)
+
+    suspend fun approveTileLine(tile: String, line: String)
+
+    suspend fun removeCustomTile(tile: String)
+
+    suspend fun tileTask(tile: String, text: String): String
+
+    suspend fun pasteTile(tile: String, answer: String): TilePasted
+
+    /** `room` is where the tap was made; without one a shared tile takes the room acted on last. */
+    suspend fun actOnTile(tile: String, act: String, value: KnobValue? = null, room: RoomId? = null): TileUndo?
+
+    /** A touch on a member's tile; null when nothing was done. */
+    suspend fun touchTile(of: FriendTile, act: String, value: KnobValue? = null): TileTouched?
+
+    /** Keeps a member's tile ready for touches until cancelled. */
+    suspend fun keepTileOpen(of: FriendTile): Nothing
+
+    fun undoTile(undo: TileUndo)
+}

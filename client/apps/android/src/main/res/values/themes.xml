@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Base.Fresence" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+
+    <style name="Splash.Fresence" parent="Base.Fresence">
+        <item name="android:windowSplashScreenBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="android:windowSplashScreenAnimationDuration">800</item>
+    </style>
+
+    <style name="Splash.Fresence.Ghost">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon_ghost</item>
+    </style>
+
+    <style name="Splash.Fresence.Wreath">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon_wreath</item>
+    </style>
+
+    <!-- The system drops an animated icon for a frame as it hands the splash to the app. The first launch flies the icon on, so it starts from a still one. -->
+    <style name="Theme.Fresence" parent="Splash.Fresence">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon_still</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+
+    <style name="Theme.Fresence.Share" parent="Base.Fresence">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
+    <color name="window_background">#FFF9F9F9</color>
+    <color name="launcher_background">#FF121212</color>
+    <color name="splash_rings">#FF1C1B1F</color>
+    <color name="splash_center">@android:color/system_accent1_600</color>
+    <color name="launcher_center">@android:color/system_accent1_200</color>
+    <color name="wreath_outer">#FF2C6A43</color>
+    <color name="wreath_inner">#FF3F8A56</color>
+    <color name="wreath_center">#FFFFB020</color>
+    <color name="wreath_berry">#FFC7362F</color>
+</resources>

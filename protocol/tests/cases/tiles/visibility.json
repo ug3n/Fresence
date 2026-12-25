@@ -1,0 +1,1242 @@
+[
+  {
+    "name": "a widget without data is hidden and the next one closes the gap",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "window"
+              }
+            }
+          }
+        ],
+        "detail": []
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "window",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [
+        {
+          "index": 1,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ],
+      "detail": []
+    }
+  },
+  {
+    "name": "on_missing dim keeps a widget without data as a dimmed tile that holds its cell",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "onMissing": "ON_MISSING_DIM",
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "window"
+              }
+            }
+          }
+        ],
+        "detail": []
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "window",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "dimmed": true,
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ],
+      "detail": []
+    }
+  },
+  {
+    "name": "a value needs text or fill to be present",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "memory"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "disk"
+              }
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "cpu",
+            "value": {
+              "text": {
+                "text": ""
+              }
+            }
+          },
+          {
+            "id": "memory",
+            "value": {
+              "fraction": {
+                "label": {},
+                "fill": 0.0
+              }
+            }
+          },
+          {
+            "id": "disk",
+            "value": {
+              "text": {
+                "subtext": "kitty"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "time_mode until hides a moment that has passed, auto keeps it",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "alarm"
+              },
+              "timeMode": "TIME_MODE_UNTIL"
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "meeting"
+              },
+              "timeMode": "TIME_MODE_UNTIL"
+            }
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "uptime"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              },
+              "timeMode": "TIME_MODE_UNTIL"
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "alarm",
+            "value": {
+              "time": {
+                "time": "2026-09-27T11:00:00Z"
+              }
+            }
+          },
+          {
+            "id": "meeting",
+            "value": {
+              "time": {
+                "time": "2026-09-27T13:00:00Z"
+              }
+            }
+          },
+          {
+            "id": "uptime",
+            "value": {
+              "time": {
+                "time": "2026-09-27T11:00:00Z"
+              }
+            }
+          },
+          {
+            "id": "cpu",
+            "value": {
+              "time": {
+                "time": "2026-09-27T12:00:00Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 2,
+          "place": {
+            "col": 2,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "time_mode since hides a moment that has not come, and keeps the current second",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "alarm"
+              },
+              "timeMode": "TIME_MODE_SINCE"
+            }
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "meeting"
+              },
+              "timeMode": "TIME_MODE_SINCE"
+            }
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "uptime"
+              }
+            }
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "cpu"
+              },
+              "timeMode": "TIME_MODE_SINCE"
+            }
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "alarm",
+            "value": {
+              "time": {
+                "time": "2026-09-27T13:00:00Z"
+              }
+            }
+          },
+          {
+            "id": "meeting",
+            "value": {
+              "time": {
+                "time": "2026-09-27T11:00:00Z"
+              }
+            }
+          },
+          {
+            "id": "uptime",
+            "value": {
+              "time": {
+                "time": "2026-09-27T13:00:00Z"
+              }
+            }
+          },
+          {
+            "id": "cpu",
+            "value": {
+              "time": {
+                "time": "2026-09-27T12:00:00Z"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 2,
+          "place": {
+            "col": 2,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 3,
+          "place": {
+            "col": 3,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a photo shows until it expires",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "photo_file": "/tmp/photo.jpg",
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "photos": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "photo:7031",
+            "photo": {
+              "mediaId": "cDE=",
+              "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "mime": "PHOTO_MIME_JPEG",
+              "width": 100,
+              "height": 100,
+              "expiresAt": "2026-09-27T13:00:00Z"
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 2
+          },
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a photo is hidden at the moment it expires",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "photo_file": "/tmp/photo.jpg",
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "photos": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "photo:7031",
+            "photo": {
+              "mediaId": "cDE=",
+              "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "mime": "PHOTO_MIME_JPEG",
+              "width": 100,
+              "height": 100,
+              "expiresAt": "2026-09-27T12:00:00Z"
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": []
+    }
+  },
+  {
+    "name": "a photo whose file is not local yet is still on the card",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "photos": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "photo:7031",
+            "photo": {
+              "mediaId": "cDE=",
+              "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "mime": "PHOTO_MIME_JPEG",
+              "width": 100,
+              "height": 100,
+              "expiresAt": "2026-09-27T13:00:00Z"
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 2
+          },
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a clip shows until it expires",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "clip_file": "/tmp/clip.mp4",
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "photos": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "clip:6331",
+            "clip": {
+              "mediaId": "YzE=",
+              "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "expiresAt": "2026-09-27T13:00:00Z",
+              "thumbhash": "AAAA"
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 2
+          },
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a clip whose file is not local yet is still on the card",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "photos": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "clip:6331",
+            "clip": {
+              "mediaId": "YzE=",
+              "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "expiresAt": "2026-09-27T13:00:00Z",
+              "thumbhash": "AAAA"
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 2
+          },
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a clip is hidden at the moment it expires",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "clip_file": "/tmp/clip.mp4",
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "photos": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "clip:6331",
+            "clip": {
+              "mediaId": "YzE=",
+              "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "expiresAt": "2026-09-27T12:00:00Z",
+              "thumbhash": "AAAA"
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": []
+    }
+  },
+  {
+    "name": "moon needs no weather, the other weather forms do",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_SKY"
+            ],
+            "weather": {}
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_MOON"
+            ],
+            "weather": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_TEMP"
+            ],
+            "weather": {}
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_SUN"
+            ],
+            "weather": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": []
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_MOON",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a clock without utc_offset_s is hidden",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "clock": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": []
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": []
+    }
+  },
+  {
+    "name": "a clock with a zero utc_offset_s is shown",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "clock": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "time_zone",
+            "timeZone": {
+              "utcOffsetS": 0
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_CLOCK",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a saved chess board shows as the rating without a last game",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 2
+            },
+            "forms": [
+              "FORM_BOARD"
+            ],
+            "chess": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_RATING"
+            ],
+            "chess": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "chess",
+            "chess": {
+              "user": "magnus",
+              "rating": 1200,
+              "mode": "CHESS_MODE_RAPID"
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 2
+          },
+          "form": "FORM_RATING",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 1,
+          "place": {
+            "col": 2,
+            "row": 0,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_RATING",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a video has no data for the vinyl and the sleeve",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_VINYL"
+            ],
+            "media": {}
+          },
+          {
+            "place": {
+              "col": 1,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_COVER"
+            ],
+            "media": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_SLEEVE"
+            ],
+            "media": {}
+          },
+          {
+            "place": {
+              "col": 3,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_PLAYER"
+            ],
+            "media": {}
+          }
+        ]
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "media",
+            "media": {
+              "kind": "MEDIA_KIND_VIDEO",
+              "playing": true,
+              "title": "clip"
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 1,
+          "place": {
+            "col": 1,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_PLAYER",
+          "shape": "TILE_SHAPE_ROUNDED"
+        },
+        {
+          "index": 3,
+          "place": {
+            "col": 3,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "form": "FORM_PLAYER",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a game widget is hidden without state.game",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "game": {}
+          },
+          {
+            "place": {
+              "col": 2,
+              "row": 0,
+              "cols": 2,
+              "rows": 1
+            },
+            "measure": {
+              "ref": {
+                "element": "window"
+              }
+            }
+          }
+        ],
+        "detail": []
+      },
+      "state": {
+        "elements": [
+          {
+            "id": "window",
+            "value": {
+              "text": {
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [
+        {
+          "index": 1,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 2,
+            "rows": 1
+          },
+          "form": "FORM_TEXT",
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ],
+      "detail": []
+    }
+  },
+  {
+    "name": "a widget of a type this build does not know stays as a placeholder without a form",
+    "now": "2026-09-27T12:00:00Z",
+    "device": {
+      "device_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "online": true,
+      "card": {
+        "row": [],
+        "detail": [
+          {
+            "place": {
+              "col": 0,
+              "row": 0,
+              "cols": 1,
+              "rows": 1
+            },
+            "forms": [
+              "FORM_SKY"
+            ]
+          }
+        ]
+      }
+    },
+    "want": {
+      "row": [],
+      "detail": [
+        {
+          "index": 0,
+          "place": {
+            "col": 0,
+            "row": 0,
+            "cols": 1,
+            "rows": 1
+          },
+          "shape": "TILE_SHAPE_ROUNDED"
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:hpke-rs-libcrux",
+  "artifactVersion": "0.7.0",
+  "name": "hpke-rs-libcrux",
+  "description": "Crypto backend for HPKE using formally verified code from libcrux. Source at this version: https://static.crates.io/crates/hpke-rs-libcrux/hpke-rs-libcrux-0.7.0.crate",
+  "website": "https://github.com/celabshq/libcrux",
+  "developers": [
+    {
+      "name": "Franziskus Kiefer"
+    }
+  ],
+  "licenses": [
+    "MPL-2.0"
+  ],
+  "scm": {
+    "url": "https://static.crates.io/crates/hpke-rs-libcrux/hpke-rs-libcrux-0.7.0.crate"
+  }
+}

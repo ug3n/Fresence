@@ -1,0 +1,36 @@
+package app.fresence.model.scene
+
+import com.squareup.wire.Instant
+import com.squareup.wire.durationOfSeconds
+import fresence.content.v1.Element
+import fresence.content.v1.Scene
+import fresence.content.v1.SceneDrawing
+import fresence.content.v1.SceneSizes
+import kotlin.math.abs
+import kotlin.time.Duration.Companion.days
+
+const val TILE_PREFIX = "tile_"
+const val TILE_TEXT_MARGIN = 4f
+
+// A scene stands until it is withdrawn, so its element does not expire in practice.
+private val SCENE_STANDS = 3650.days
+
+data class TileSize(val cols: Int, val rows: Int)
+
+/** The sizes a tile takes on the card. */
+val TILE_SIZES = listOf(TileSize(1, 1), TileSize(2, 1), TileSize(4, 1), TileSize(2, 2), TileSize(4, 2))
+
+val SceneDrawing.size: TileSize get() = TileSize(cols, rows)
+
+/** The element of one tile from the drawings held of it; null when none can be drawn. */
+fun sceneElement(tile: String, drawings: List<SceneDrawing>): Element? {
+    val drawn = drawings.filter { it.scene != null && it.observed_at != null }.sortedWith(compareBy({ it.cols }, { it.rows }))
+    val observedAt: Instant = drawn.mapNotNull { it.observed_at }.maxWithOrNull(compareBy({ it.getEpochSecond() }, { it.getNano() })) ?: return null
+    return Element(id = TILE_PREFIX + tile, observed_at = observedAt, valid_for = durationOfSeconds(SCENE_STANDS.inWholeSeconds, 0L), scene = SceneSizes(drawn))
+}
+
+/** The scene of the widget's own size, else of the closest width, which the viewer scales. */
+fun SceneSizes.sceneFor(size: TileSize): Scene? = drawings
+    .filter { it.scene != null }
+    .minWithOrNull(compareBy({ abs(it.cols - size.cols) }, { abs(it.rows - size.rows) }, { -it.cols }, { -it.rows }))
+    ?.scene

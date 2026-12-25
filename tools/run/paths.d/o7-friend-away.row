@@ -1,0 +1,48 @@
+# The friend B is started with no way to the server while A posts a photo, renames, changes tiles and renames the
+# room. B shows all of it after the return, after a kill and start, and the names, post, track and tiles again with no
+# network.
+include pair-desktops
+net B off
+kill B
+start B
+see B "Alice" 60
+include post-photo A
+include offline-edits
+music A stop
+include rename-room A
+sleep 5
+shot A changed
+gone B "Alina" 1
+gone B "Crew" 1
+net B on
+see B "Crew" 90
+see B "Alina" 90
+see B "New photo" 90
+sleep 20
+shot B back
+kill B
+start B
+see B "Crew" 60
+see B "Alina" 60
+see B "New photo" 60
+sleep 3
+tap B 640 170
+see B "Computer is on" 30
+shot B restarted
+music A AwayBand AwayTune
+see B "AwayTune" 60
+sleep 3
+net B off
+kill B
+start B
+see B "Crew" 60
+see B "Alina" 60
+sleep 8
+see B "New photo"
+see B "AwayTune"
+shot B restarted-offline
+tap B 640 170
+see B "Computer is on" 30
+see B "New photo"
+see B "AwayTune"
+shot B restarted-offline-card

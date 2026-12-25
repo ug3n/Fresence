@@ -1,0 +1,194 @@
+package app.fresence.desktop
+
+import app.fresence.desktop.ffmpeg.image
+import app.fresence.ui.platform.TakenMedia
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.flyout_drop_not_photo
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.awt.Image
+import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
+import java.awt.datatransfer.UnsupportedFlavorException
+import java.awt.image.BufferedImage
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URI
+import java.util.Base64
+import javax.imageio.ImageIO
+import javax.swing.ImageIcon
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
+
+internal fun clipboardContents(): Transferable? = Toolkit.getDefaultToolkit().systemClipboard.getContents(null)
+
+internal fun copyToClipboard(image: Image) = Toolkit.getDefaultToolkit().systemClipboard.setContents(ImageSelection(image), null)
+
+private class ImageSelection(private val image: Image) : Transferable {
+    override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor)
+
+    override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.imageFlavor
+
+    override fun getTransferData(flavor: DataFlavor): Any {
+        if (!isDataFlavorSupported(flavor)) throw UnsupportedFlavorException(flavor)
+        return image
+    }
+}
+
+// A copied file is sent as is; a copied picture, such as a screenshot, is saved to a file first.
+internal fun photoOf(contents: Transferable): String? {
+    val files = copiedFiles(contents)
+    (files.firstOrNull(::isPhoto) ?: files.firstNotNullOfOrNull(::convertedPhoto))?.let { return it.absolutePath }
+    draggedImage(contents)?.let { return it.absolutePath }
+    if (!contents.isDataFlavorSupported(DataFlavor.imageFlavor)) return null
+    val image = contents.getTransferData(DataFlavor.imageFlavor) as Image
+    val file = File.createTempFile("fresence-paste-", ".png").apply { deleteOnExit() }
+    ImageIO.write(image.toBuffered(), "png", file)
+    return file.absolutePath
+}
+
+internal fun mediaOf(contents: Transferable): TakenMedia? {
+    photoOf(contents)?.let { return TakenMedia.Photo(it) }
+    return copiedFiles(contents).firstOrNull(::isVideo)?.let { TakenMedia.Video(it.absolutePath) }
+}
+
+internal fun pickedMedia(file: File): TakenMedia = when {
+    isPhoto(file) -> TakenMedia.Photo(file.absolutePath)
+    file.extension.lowercase() in CLIP_SOURCE_EXTENSIONS -> TakenMedia.Video(file.absolutePath)
+    else -> {
+        ProcessLog.info("desktop_pick_not_media", "extensions" to file.extension)
+        TakenMedia.Rejected(Res.string.flyout_drop_not_photo)
+    }
+}
+
+internal val CLIP_SOURCE_EXTENSIONS = setOf("mp4", "m4v", "mov", "webm", "mkv", "avi", "3gp", "gif")
+
+private fun isVideo(file: File) = file.isFile && file.extension.lowercase() in CLIP_SOURCE_EXTENSIONS
+
+internal fun mimeTypes(contents: Transferable): List<String> = contents.transferDataFlavors.map { "${it.primaryType}/${it.subType}" }.distinct()
+
+// The agent takes JPEG, PNG and WebP, and a drag into XWayland may carry the clipboard under a picture's name.
+private val PHOTO_SIGNATURES = mapOf("jpg" to "ffd8ff", "png" to "89504e47", "webp" to "52494646.{8}57454250")
+    .mapValues { Regex("^${it.value}") }
+private const val PHOTO_HEAD_BYTES = 12
+private val LINK_TIMEOUT = 10.seconds
+private const val LINKED_PHOTO_MAX_BYTES = 32 shl 20
+private val IMG_SRC = Regex("""<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+private val LINK_SCHEMES = setOf("http", "https", "data")
+
+private fun photoExtension(head: ByteArray): String? {
+    val hex = head.take(PHOTO_HEAD_BYTES).joinToString("") { "%02x".format(it) }
+    return PHOTO_SIGNATURES.entries.firstOrNull { it.value.containsMatchIn(hex) }?.key
+}
+
+private fun isPhoto(head: ByteArray) = photoExtension(head) != null
+
+private fun isPhoto(file: File) = file.isFile && file.inputStream().use { isPhoto(it.readNBytes(PHOTO_HEAD_BYTES)) }
+
+// A drag from a Wayland file manager reaches XWayland as text/uri-list, which AWT does not always turn into a file list.
+internal fun copiedFiles(contents: Transferable): List<File> {
+    val listed = if (contents.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+        // Chromium on Windows lists a file for a picture dragged from a page, but has none to hand over.
+        try {
+            (contents.getTransferData(DataFlavor.javaFileListFlavor) as List<*>).filterIsInstance<File>()
+        } catch (_: IOException) {
+            emptyList()
+        }
+    } else {
+        emptyList()
+    }
+    val uris = contents.transferDataFlavors
+        .filter { it.isMimeTypeEqual("text/uri-list") && it.representationClass == String::class.java }
+        .flatMap { filesOf(contents.getTransferData(it) as String) }
+    return listed + uris
+}
+
+private fun filesOf(uriList: String): List<File> = uriList.lineSequence()
+    .map { line -> line.trim { it.isWhitespace() || it == '\u0000' } }
+    .filter { it.isNotEmpty() && !it.startsWith("#") }
+    .mapNotNull { line -> runCatching { File(URI(line)) }.getOrNull() }
+    .toList()
+
+// A browser drags a picture from a page as a byte stream named after it.
+private fun draggedImage(contents: Transferable): File? {
+    val flavor = contents.transferDataFlavors.firstOrNull { flavor ->
+        flavor.isMimeTypeEqual("application/octet-stream") && flavor.isRepresentationClassInputStream && flavor.getParameter("name") != null
+    } ?: return null
+    val bytes = (contents.getTransferData(flavor) as InputStream).use(InputStream::readBytes)
+    if (!isPhoto(bytes)) return null
+    return File.createTempFile("fresence-drop-", "." + File(flavor.getParameter("name")).extension).apply {
+        deleteOnExit()
+        writeBytes(bytes)
+    }
+}
+
+// A picture dragged from a browser page may come only as its address: in the page markup and as a link.
+internal fun imageLinks(contents: Transferable): List<URI> {
+    val sources = textsOf(contents, "text/html").flatMap { html -> IMG_SRC.findAll(html).map { it.groupValues[1].replace("&amp;", "&") } }
+    val listed = textsOf(contents, "text/uri-list").flatMap { it.lineSequence() }.map { it.trim { c -> c.isWhitespace() || c == '\u0000' } }
+    return (sources + listed)
+        .mapNotNull { runCatching { URI(it) }.getOrNull() }
+        .filter { it.scheme?.lowercase() in LINK_SCHEMES }
+        .distinct()
+        .toList()
+}
+
+private fun textsOf(contents: Transferable, mimeType: String): Sequence<String> = contents.transferDataFlavors.asSequence()
+    .filter { it.isMimeTypeEqual(mimeType) && it.representationClass == String::class.java }
+    .map { contents.getTransferData(it) as String }
+    .distinct()
+
+// Null when every link answered with something other than a picture; the last failure when none answered.
+internal fun downloadPhoto(links: List<URI>, http: OkHttpClient): File? {
+    val client = http.newBuilder().connectTimeout(LINK_TIMEOUT.toJavaDuration()).readTimeout(LINK_TIMEOUT.toJavaDuration()).build()
+    var failure: Exception? = null
+    for (link in links) {
+        val bytes = try {
+            fetch(link, client)
+        } catch (e: IOException) {
+            failure = e
+            continue
+        }
+        val extension = photoExtension(bytes) ?: continue
+        return File.createTempFile("fresence-drop-", ".$extension").apply {
+            deleteOnExit()
+            writeBytes(bytes)
+        }
+    }
+    if (failure != null) throw failure
+    return null
+}
+
+private fun fetch(link: URI, http: OkHttpClient): ByteArray {
+    if (link.scheme.equals("data", ignoreCase = true)) {
+        val (meta, payload) = link.schemeSpecificPart.split(',', limit = 2).takeIf { it.size == 2 } ?: throw IOException("data link without payload")
+        if (!meta.endsWith(";base64", ignoreCase = true)) throw IOException("data link is not base64")
+        return try {
+            Base64.getMimeDecoder().decode(payload)
+        } catch (e: IllegalArgumentException) {
+            throw IOException("data link is not base64", e)
+        }
+    }
+    val url = link.toString().toHttpUrlOrNull() ?: throw IOException("link is not a web address")
+    http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        if (response.code != HttpURLConnection.HTTP_OK) throw IOException("http ${response.code}")
+        val bytes = response.body.byteStream().readNBytes(LINKED_PHOTO_MAX_BYTES + 1)
+        if (bytes.size > LINKED_PHOTO_MAX_BYTES) throw IOException("picture is over ${LINKED_PHOTO_MAX_BYTES shr 20} MB")
+        return bytes
+    }
+}
+
+private fun Image.toBuffered(): BufferedImage {
+    if (this is BufferedImage) return this
+    val loaded = ImageIcon(this).image
+    return BufferedImage(loaded.getWidth(null), loaded.getHeight(null), BufferedImage.TYPE_INT_ARGB).apply {
+        createGraphics().apply {
+            drawImage(loaded, 0, 0, null)
+            dispose()
+        }
+    }
+}

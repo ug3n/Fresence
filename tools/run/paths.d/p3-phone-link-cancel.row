@@ -1,0 +1,37 @@
+# The computer C shows its link code and backs out. The phone P then enters that code: P refuses it and C stays on
+# its own. An empty field and a wrong code add nothing either.
+include p3-phone-link
+key C Escape
+see C "Invite a friend" 60
+include p3-phone-link-open
+tap P 540 1138
+sleep 2
+gone P "does not work" 1
+gone P "Device added" 1
+shot P empty
+type P abc123
+sleep 1
+tap P 540 1138
+see P "This code does not work"
+shot P wrong
+key P MOVE_END BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace
+type P $code
+sleep 2
+gone P "does not work" 1
+# The button moves down under a whole code.
+tap P 540 1244
+see P "This code does not work"
+sleep 45
+see P "This code does not work" 1
+gone P "Device added" 1
+shot P cancelled
+see C "Link to phone"
+gone C "Robert" 1
+shot C cancelled
+key P Escape
+sleep 1
+key P Escape
+sleep 2
+see P "This device"
+gone P "cachyos" 1
+shot P devices

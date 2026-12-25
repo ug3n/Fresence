@@ -1,0 +1,35 @@
+{
+  "name": "account-merge: A later copy in the saving edit wins over an earlier one",
+  "blob": "private",
+  "base": {},
+  "mine": {
+    "received": [
+      {
+        "provider": "iqair",
+        "key": "new",
+        "from": "02020202",
+        "received_at": "2026-11-13T12:00:20Z"
+      }
+    ]
+  },
+  "theirs": {
+    "received": [
+      {
+        "provider": "iqair",
+        "key": "old",
+        "from": "02020202",
+        "received_at": "2026-11-13T12:00:10Z"
+      }
+    ]
+  },
+  "expect": {
+    "received": [
+      {
+        "provider": "iqair",
+        "key": "new",
+        "from": "02020202",
+        "received_at": "2026-11-13T12:00:20Z"
+      }
+    ]
+  }
+}

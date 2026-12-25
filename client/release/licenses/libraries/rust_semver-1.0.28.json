@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:semver",
+  "artifactVersion": "1.0.28",
+  "name": "semver",
+  "description": "Parser and evaluator for Cargo's flavor of Semantic Versioning. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/dtolnay/semver",
+  "developers": [
+    {
+      "name": "David Tolnay"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/dtolnay/semver"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:libcrux-aead",
+  "artifactVersion": "0.0.9",
+  "name": "libcrux-aead",
+  "description": "Formally verified AEAD library.",
+  "website": "https://github.com/cryspen/libcrux",
+  "developers": [
+    {
+      "name": "Cryspen"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ],
+  "scm": {
+    "url": "https://github.com/cryspen/libcrux"
+  }
+}

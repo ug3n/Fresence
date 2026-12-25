@@ -1,0 +1,15 @@
+# From home on the desktop {x}: adds the Uptime tile to the own card.
+hold {x} 150 87
+click {x} "Edit card"
+see {x} "Add a tile"
+click {x} "Uptime"
+settle {x}
+# The first Escape lets go of the added tile, the second closes the editor.
+key {x} Escape
+sleep 1
+key {x} Escape
+gone {x} "Add a tile"
+# With a friend in the room the own card starts collapsed, and this tap shows the tiles. Alone it is already open and
+# the same tap would close it: include these steps only with a friend in the room.
+tap {x} 220 238
+see {x} "Computer is on"

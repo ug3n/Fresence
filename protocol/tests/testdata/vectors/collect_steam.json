@@ -1,0 +1,1457 @@
+{
+  "manifests": [
+    {
+      "name": "root scalars only, keys lower-cased",
+      "text": "\"AppState\"\n{\n\t\"appid\"\t\t\"1174180\"\n\t\"Universe\"\t\t\"1\"\n\t\"name\"\t\t\"Red Dead Redemption 2\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Red Dead Redemption 2\"\n\t\"LastPlayed\"\t\t\"1782741652\"\n\t\"InstalledDepots\"\n\t{\n\t\t\"1174182\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"2258488483491377476\"\n\t\t\t\"name\"\t\t\"a depot that also calls its key name\"\n\t\t}\n\t}\n\t\"UserConfig\"\n\t{\n\t\t\"language\"\t\t\"russian\"\n\t}\n}\n",
+      "fields": {
+        "appid": "1174180",
+        "installdir": "Red Dead Redemption 2",
+        "lastplayed": "1782741652",
+        "name": "Red Dead Redemption 2",
+        "stateflags": "4",
+        "universe": "1"
+      }
+    },
+    {
+      "name": "escapes",
+      "text": "\"AppState\" { \"name\" \"Tom Clancy's \\\"Test\\\"\" \"tab\" \"a\\tb\" \"line\" \"a\\nb\" \"slash\" \"C:\\\\Games\" }",
+      "fields": {
+        "line": "a\nb",
+        "name": "Tom Clancy's \"Test\"",
+        "slash": "C:\\Games",
+        "tab": "a\tb"
+      }
+    },
+    {
+      "name": "comments",
+      "text": "// header\n\"AppState\"\n{\n\t\"name\" \"Celeste\" // trailing\n}\n",
+      "fields": {
+        "name": "Celeste"
+      }
+    },
+    {
+      "name": "non-ascii",
+      "text": "\"AppState\" { \"name\" \"Ведьмак 3\" \"NAME\" \"override\" }",
+      "fields": {
+        "name": "override"
+      }
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "fields": {}
+    },
+    {
+      "name": "truncated value",
+      "text": "\"AppState\" { \"appid\" \"1\" \"name\" \"Red Dead",
+      "fields": {
+        "appid": "1"
+      }
+    },
+    {
+      "name": "truncated escape",
+      "text": "\"AppState\" { \"appid\" \"1\" \"name\" \"Red\\",
+      "fields": {
+        "appid": "1"
+      }
+    },
+    {
+      "name": "stray brace",
+      "text": "} \"name\" \"x\"",
+      "fields": {}
+    },
+    {
+      "name": "no root",
+      "text": "\"name\" \"x\"",
+      "fields": {}
+    },
+    {
+      "name": "only comment",
+      "text": "// nothing here\n",
+      "fields": {}
+    }
+  ],
+  "libraries": [
+    {
+      "name": "roots at depth two, apps block skipped",
+      "text": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"/home/ann/.local/share/Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"1174180\"\t\t\"128281007399\"\n\t\t\t\"path\"\t\t\"a decoy one level too deep\"\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"Path\"\t\t\"/mnt/games/SteamLibrary\"\n\t\t\"label\"\t\t\"\"\n\t}\n}\n",
+      "paths": [
+        "/home/ann/.local/share/Steam",
+        "/mnt/games/SteamLibrary"
+      ]
+    },
+    {
+      "name": "windows paths",
+      "text": "\"libraryfolders\" { \"0\" { \"path\" \"C:\\\\Program Files (x86)\\\\Steam\" } \"1\" { \"path\" \"D:\\\\SteamLibrary\" } }",
+      "paths": [
+        "C:\\Program Files (x86)\\Steam",
+        "D:\\SteamLibrary"
+      ]
+    },
+    {
+      "name": "empty path is skipped",
+      "text": "\"libraryfolders\" { \"0\" { \"path\" \"\" } }",
+      "paths": null
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "paths": null
+    }
+  ],
+  "launches": [
+    {
+      "name": "reaper",
+      "args": [
+        "/steam/ubuntu12_32/reaper",
+        "SteamLaunch",
+        "AppId=1174180",
+        "--",
+        "/games/RDR2.exe"
+      ],
+      "app_id": 1174180
+    },
+    {
+      "name": "steamwebhelper",
+      "args": [
+        "/steam/ubuntu12_64/steamwebhelper",
+        "-nocrashdialog",
+        "-steampid=3744005"
+      ],
+      "app_id": 0
+    },
+    {
+      "name": "zero appid",
+      "args": [
+        "reaper",
+        "SteamLaunch",
+        "AppId=0",
+        "--"
+      ],
+      "app_id": 0
+    },
+    {
+      "name": "garbage appid",
+      "args": [
+        "reaper",
+        "SteamLaunch",
+        "AppId=nope"
+      ],
+      "app_id": 0
+    },
+    {
+      "name": "negative appid",
+      "args": [
+        "reaper",
+        "SteamLaunch",
+        "AppId=-5"
+      ],
+      "app_id": 0
+    },
+    {
+      "name": "appid without the launch marker",
+      "args": [
+        "something",
+        "AppId=1174180"
+      ],
+      "app_id": 0
+    },
+    {
+      "name": "the game's own args are not ours",
+      "args": [
+        "reaper",
+        "SteamLaunch",
+        "--",
+        "AppId=999"
+      ],
+      "app_id": 0
+    },
+    {
+      "name": "empty args between",
+      "args": [
+        "reaper",
+        "",
+        "SteamLaunch",
+        "",
+        "AppId=570"
+      ],
+      "app_id": 570
+    },
+    {
+      "name": "empty",
+      "args": null,
+      "app_id": 0
+    }
+  ],
+  "environs": [
+    {
+      "name": "a game",
+      "args": [
+        "LANG=en_US.UTF-8",
+        "SteamAppId=2183900",
+        "SteamGameId=2183900"
+      ],
+      "app_id": 2183900
+    },
+    {
+      "name": "steam's own helper",
+      "args": [
+        "SteamAppId=0",
+        "STEAMSCRIPT=/usr/lib/steam/steam"
+      ],
+      "app_id": 0
+    },
+    {
+      "name": "the first SteamAppId decides",
+      "args": [
+        "SteamAppId=0",
+        "SteamAppId=570"
+      ],
+      "app_id": 0
+    },
+    {
+      "name": "a longer key that starts the same",
+      "args": [
+        "SteamAppUser=player"
+      ],
+      "app_id": 0
+    },
+    {
+      "name": "garbage",
+      "args": [
+        "SteamAppId=x"
+      ],
+      "app_id": 0
+    },
+    {
+      "name": "nothing",
+      "args": [
+        "HOME=/home/x"
+      ],
+      "app_id": 0
+    }
+  ],
+  "start_ticks": [
+    {
+      "name": "real line",
+      "text": "3855448 (cat) R 3855447 3855448 3743063 34816 3855448 4194304 90 0 0 0 0 0 0 0 20 0 1 0 70132900 8720384 271 18446744073709551615 1 1 0 0 0 0 0 0 0 0 0 0 17 4 0 0 0 0 0 0 0 0 0 0 0 0 0",
+      "value": 70132900
+    },
+    {
+      "name": "comm with spaces and parentheses",
+      "text": "42 (a ) weird ) name) S 1 42 42 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 12345 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+      "value": 12345
+    },
+    {
+      "name": "empty",
+      "text": ""
+    },
+    {
+      "name": "no comm",
+      "text": "42 S 1 2 3"
+    },
+    {
+      "name": "too short",
+      "text": "42 (cat) S 1 2 3"
+    },
+    {
+      "name": "unparsable",
+      "text": "42 (cat) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 x 0"
+    }
+  ],
+  "boot_times": [
+    {
+      "name": "present",
+      "text": "cpu  1 2 3 4\ncpu0 1 2 3 4\nintr 100 0 0\nctxt 500\nbtime 1785411463\nprocesses 900\n",
+      "value": 1785411463
+    },
+    {
+      "name": "absent",
+      "text": "cpu 1 2 3\n"
+    },
+    {
+      "name": "garbage",
+      "text": "btime soon\n"
+    }
+  ],
+  "non_games": [
+    {
+      "app_id": 1070560,
+      "name": "",
+      "non_game": true
+    },
+    {
+      "app_id": 228980,
+      "name": "",
+      "non_game": true
+    },
+    {
+      "app_id": 0,
+      "name": "Proton 9.0-4",
+      "non_game": true
+    },
+    {
+      "app_id": 0,
+      "name": "Proton",
+      "non_game": true
+    },
+    {
+      "app_id": 0,
+      "name": "Proton Experimental",
+      "non_game": true
+    },
+    {
+      "app_id": 0,
+      "name": "Steam Linux Runtime 3.0 (sniper)",
+      "non_game": true
+    },
+    {
+      "app_id": 0,
+      "name": "Steamworks Common Redistributables",
+      "non_game": true
+    },
+    {
+      "app_id": 0,
+      "name": "SteamVR",
+      "non_game": true
+    },
+    {
+      "app_id": 0,
+      "name": "EasyAntiCheat Runtime",
+      "non_game": true
+    },
+    {
+      "app_id": 0,
+      "name": "BattlEye Runtime",
+      "non_game": true
+    },
+    {
+      "app_id": 0,
+      "name": "Protonwar",
+      "non_game": false
+    },
+    {
+      "app_id": 0,
+      "name": "My Proton Game",
+      "non_game": false
+    },
+    {
+      "app_id": 1174180,
+      "name": "Red Dead Redemption 2",
+      "non_game": false
+    },
+    {
+      "app_id": 1174180,
+      "name": "",
+      "non_game": false
+    }
+  ],
+  "app_info": [
+    {
+      "name": "bare names",
+      "file": "KURWBwEAAAD6AQAAAAAAAKTqEQBpAAAAAWNvbW1vbgBoZWFkZXIuanBnAGxpYnJhcnlfNjAweDkwMC5qcGcAbGlicmFyeV9oZXJvLmpwZwBsb2dvLnBuZwBjYXBzdWxlXzIzMXg4Ny5qcGcAbGlicmFyeV9oZXJvX2JsdXIuanBnLNc4AG0BAABkNzdjM2E3MWEzMDkxNjI4OTk5OGM5M2YzMmUwOGRkOTRjNWE3ODNmL2hlYWRlci5qcGcAZDc3YzNhNzFhMzA5MTYyODk5OThjOTNmMzJlMDhkZDk0YzVhNzgzZi9oZWFkZXJfc3BhbmlzaC5qcGcAOWUzN2M0ZmU3MTM2NTNiOGE0ZjYzNTZkZDAzODBhOWI4NDRkNTE1Zi9saWJyYXJ5X2NhcHN1bGUuanBnAGI5NjQ3ZDkxNWY4OTJkMzRlZmNiNTJjZjE5NzBhZjU5N2FjYzg0YzcvbGlicmFyeV9oZXJvLmpwZwBub3RhaGFzaC9sb2dvLnBuZwBENzdDM0E3MUEzMDkxNjI4OTk5OEM5M0YzMkUwOEREOTRDNUE3ODNGL2xvZ28ucG5nAGZmNDE4OTE1NmE0NzNjYzc3MDVhZjU5MDExZjk0OTc2Y2I2NDhhODgvbG9nby5wbmcAbGlicmFyeV9oZXJvLmpwZwAAAAB0aGUgc3RyaW5nIHRhYmxl",
+      "app_id": 1174180,
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "header_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/header.jpg",
+        "cover_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/library_600x900.jpg",
+        "hero_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/library_hero.jpg",
+        "logo_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/logo.png",
+        "store": "",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "hashed names, first match wins",
+      "file": "KURWBwEAAAD6AQAAAAAAAKTqEQBpAAAAAWNvbW1vbgBoZWFkZXIuanBnAGxpYnJhcnlfNjAweDkwMC5qcGcAbGlicmFyeV9oZXJvLmpwZwBsb2dvLnBuZwBjYXBzdWxlXzIzMXg4Ny5qcGcAbGlicmFyeV9oZXJvX2JsdXIuanBnLNc4AG0BAABkNzdjM2E3MWEzMDkxNjI4OTk5OGM5M2YzMmUwOGRkOTRjNWE3ODNmL2hlYWRlci5qcGcAZDc3YzNhNzFhMzA5MTYyODk5OThjOTNmMzJlMDhkZDk0YzVhNzgzZi9oZWFkZXJfc3BhbmlzaC5qcGcAOWUzN2M0ZmU3MTM2NTNiOGE0ZjYzNTZkZDAzODBhOWI4NDRkNTE1Zi9saWJyYXJ5X2NhcHN1bGUuanBnAGI5NjQ3ZDkxNWY4OTJkMzRlZmNiNTJjZjE5NzBhZjU5N2FjYzg0YzcvbGlicmFyeV9oZXJvLmpwZwBub3RhaGFzaC9sb2dvLnBuZwBENzdDM0E3MUEzMDkxNjI4OTk5OEM5M0YzMkUwOEREOTRDNUE3ODNGL2xvZ28ucG5nAGZmNDE4OTE1NmE0NzNjYzc3MDVhZjU5MDExZjk0OTc2Y2I2NDhhODgvbG9nby5wbmcAbGlicmFyeV9oZXJvLmpwZwAAAAB0aGUgc3RyaW5nIHRhYmxl",
+      "app_id": 3725100,
+      "art": {
+        "v": 1,
+        "appid": 3725100,
+        "header_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3725100/d77c3a71a30916289998c93f32e08dd94c5a783f/header.jpg",
+        "cover_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3725100/9e37c4fe713653b8a4f6356dd0380a9b844d515f/library_capsule.jpg",
+        "hero_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3725100/b9647d915f892d34efcb52cf1970af597acc84c7/library_hero.jpg",
+        "logo_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3725100/ff4189156a473cc7705af59011f94976cb648a88/logo.png",
+        "store": "",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "app not in the file",
+      "file": "KURWBwEAAAD6AQAAAAAAAKTqEQBpAAAAAWNvbW1vbgBoZWFkZXIuanBnAGxpYnJhcnlfNjAweDkwMC5qcGcAbGlicmFyeV9oZXJvLmpwZwBsb2dvLnBuZwBjYXBzdWxlXzIzMXg4Ny5qcGcAbGlicmFyeV9oZXJvX2JsdXIuanBnLNc4AG0BAABkNzdjM2E3MWEzMDkxNjI4OTk5OGM5M2YzMmUwOGRkOTRjNWE3ODNmL2hlYWRlci5qcGcAZDc3YzNhNzFhMzA5MTYyODk5OThjOTNmMzJlMDhkZDk0YzVhNzgzZi9oZWFkZXJfc3BhbmlzaC5qcGcAOWUzN2M0ZmU3MTM2NTNiOGE0ZjYzNTZkZDAzODBhOWI4NDRkNTE1Zi9saWJyYXJ5X2NhcHN1bGUuanBnAGI5NjQ3ZDkxNWY4OTJkMzRlZmNiNTJjZjE5NzBhZjU5N2FjYzg0YzcvbGlicmFyeV9oZXJvLmpwZwBub3RhaGFzaC9sb2dvLnBuZwBENzdDM0E3MUEzMDkxNjI4OTk5OEM5M0YzMkUwOEREOTRDNUE3ODNGL2xvZ28ucG5nAGZmNDE4OTE1NmE0NzNjYzc3MDVhZjU5MDExZjk0OTc2Y2I2NDhhODgvbG9nby5wbmcAbGlicmFyeV9oZXJvLmpwZwAAAAB0aGUgc3RyaW5nIHRhYmxl",
+      "app_id": 99
+    },
+    {
+      "name": "version 0x28 has no string table",
+      "file": "KERWBwEAAACk6hEAaQAAAAFjb21tb24AaGVhZGVyLmpwZwBsaWJyYXJ5XzYwMHg5MDAuanBnAGxpYnJhcnlfaGVyby5qcGcAbG9nby5wbmcAY2Fwc3VsZV8yMzF4ODcuanBnAGxpYnJhcnlfaGVyb19ibHVyLmpwZyzXOABtAQAAZDc3YzNhNzFhMzA5MTYyODk5OThjOTNmMzJlMDhkZDk0YzVhNzgzZi9oZWFkZXIuanBnAGQ3N2MzYTcxYTMwOTE2Mjg5OTk4YzkzZjMyZTA4ZGQ5NGM1YTc4M2YvaGVhZGVyX3NwYW5pc2guanBnADllMzdjNGZlNzEzNjUzYjhhNGY2MzU2ZGQwMzgwYTliODQ0ZDUxNWYvbGlicmFyeV9jYXBzdWxlLmpwZwBiOTY0N2Q5MTVmODkyZDM0ZWZjYjUyY2YxOTcwYWY1OTdhY2M4NGM3L2xpYnJhcnlfaGVyby5qcGcAbm90YWhhc2gvbG9nby5wbmcARDc3QzNBNzFBMzA5MTYyODk5OThDOTNGMzJFMDhERDk0QzVBNzgzRi9sb2dvLnBuZwBmZjQxODkxNTZhNDczY2M3NzA1YWY1OTAxMWY5NDk3NmNiNjQ4YTg4L2xvZ28ucG5nAGxpYnJhcnlfaGVyby5qcGcAAAAA",
+      "app_id": 3725100,
+      "art": {
+        "v": 1,
+        "appid": 3725100,
+        "header_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3725100/d77c3a71a30916289998c93f32e08dd94c5a783f/header.jpg",
+        "cover_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3725100/9e37c4fe713653b8a4f6356dd0380a9b844d515f/library_capsule.jpg",
+        "hero_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3725100/b9647d915f892d34efcb52cf1970af597acc84c7/library_hero.jpg",
+        "logo_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3725100/ff4189156a473cc7705af59011f94976cb648a88/logo.png",
+        "store": "",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "a payload with nothing we use",
+      "file": "KURWBwEAAAAvAAAAAAAAAAcAAAATAAAAbm90aGluZyBoZXJlIGF0IGFsbAAAAAB0aGUgc3RyaW5nIHRhYmxl",
+      "app_id": 7
+    },
+    {
+      "name": "a token too long to be a name",
+      "file": "KURWBwEAAABoAAAAAAAAAAcAAABMAAAAYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEvaGVhZGVyLmpwZwAAAAB0aGUgc3RyaW5nIHRhYmxl",
+      "app_id": 7
+    },
+    {
+      "name": "a token with a control byte",
+      "file": "KURWBwEAAAAnAAAAAAAAAAcAAAALAAAAAmhlYWRlci5qcGcAAAAAdGhlIHN0cmluZyB0YWJsZQ==",
+      "app_id": 7
+    },
+    {
+      "name": "empty",
+      "file": "",
+      "app_id": 1
+    },
+    {
+      "name": "short",
+      "file": "KURWBwEAAAD6AQAA",
+      "app_id": 1174180
+    },
+    {
+      "name": "wrong magic",
+      "file": "3q2+7wEAAAD6AQAAAAAAAKTqEQBpAAAAAWNvbW1vbgBoZWFkZXIuanBnAGxpYnJhcnlfNjAweDkwMC5qcGcAbGlicmFyeV9oZXJvLmpwZwBsb2dvLnBuZwBjYXBzdWxlXzIzMXg4Ny5qcGcAbGlicmFyeV9oZXJvX2JsdXIuanBnLNc4AG0BAABkNzdjM2E3MWEzMDkxNjI4OTk5OGM5M2YzMmUwOGRkOTRjNWE3ODNmL2hlYWRlci5qcGcAZDc3YzNhNzFhMzA5MTYyODk5OThjOTNmMzJlMDhkZDk0YzVhNzgzZi9oZWFkZXJfc3BhbmlzaC5qcGcAOWUzN2M0ZmU3MTM2NTNiOGE0ZjYzNTZkZDAzODBhOWI4NDRkNTE1Zi9saWJyYXJ5X2NhcHN1bGUuanBnAGI5NjQ3ZDkxNWY4OTJkMzRlZmNiNTJjZjE5NzBhZjU5N2FjYzg0YzcvbGlicmFyeV9oZXJvLmpwZwBub3RhaGFzaC9sb2dvLnBuZwBENzdDM0E3MUEzMDkxNjI4OTk5OEM5M0YzMkUwOEREOTRDNUE3ODNGL2xvZ28ucG5nAGZmNDE4OTE1NmE0NzNjYzc3MDVhZjU5MDExZjk0OTc2Y2I2NDhhODgvbG9nby5wbmcAbGlicmFyeV9oZXJvLmpwZwAAAAB0aGUgc3RyaW5nIHRhYmxl",
+      "app_id": 1174180
+    },
+    {
+      "name": "truncated",
+      "file": "KURWBwEAAAD6AQAAAAAAAKTqEQBpAAAAAWNvbW1vbgBoZWFkZXIuanBnAGxpYnJhcnlfNjAweDkwMC5qcGcAbGlicmFyeV9oZXJvLmpwZwBsb2dvLnBuZwBjYXBzdWxlXzIzMXg4Ny5qcGcAbGlicmFyeV9oZXJvX2JsdXIuanBnLNc4AG0BAABkNzdjM2E3MWEzMDkxNjI4OTk5OGM5M2YzMmUwOGRkOTRjNWE3ODNmL2hlYWRlci5qcGcAZDc3YzNhNzFhMzA5MTYyODk5OThjOTNmMzJlMDhkZDk0YzVhNzgzZi9oZWFkZXJfc3BhbmlzaC5qcGcAOWUzN2M0ZmU3MTM2NTNiOGE0ZjYzNTZkZDAzODBhOWI4NDRkNTE1Zi9saWJyYXJ5X2NhcHN1bGUuanBnAGI5NjQ3ZDkxNWY4OTJkMzRlZmNiNTJjZjE5NzBhZjU5N2FjYzg0YzcvbGlicmFyeV9oZXJvLmpwZwBub3RhaGFzaC9sb2dvLnBuZwBENzdDM0E3MUEzMDkxNjI4OTk5OEM5M0YzMkUwOEREOTRDNUE3ODNGL2xvZ28ucG5nAGZmNDE4OTE1NmE0NzNjYzc3MDVhZjU5MDExZjk0OTc2Y2I2NDhhODgvbG9nby4=",
+      "app_id": 3725100
+    },
+    {
+      "name": "string table past the end",
+      "file": "KURWBwEAAAALAgAAAAAAAKTqEQBpAAAAAWNvbW1vbgBoZWFkZXIuanBnAGxpYnJhcnlfNjAweDkwMC5qcGcAbGlicmFyeV9oZXJvLmpwZwBsb2dvLnBuZwBjYXBzdWxlXzIzMXg4Ny5qcGcAbGlicmFyeV9oZXJvX2JsdXIuanBnLNc4AG0BAABkNzdjM2E3MWEzMDkxNjI4OTk5OGM5M2YzMmUwOGRkOTRjNWE3ODNmL2hlYWRlci5qcGcAZDc3YzNhNzFhMzA5MTYyODk5OThjOTNmMzJlMDhkZDk0YzVhNzgzZi9oZWFkZXJfc3BhbmlzaC5qcGcAOWUzN2M0ZmU3MTM2NTNiOGE0ZjYzNTZkZDAzODBhOWI4NDRkNTE1Zi9saWJyYXJ5X2NhcHN1bGUuanBnAGI5NjQ3ZDkxNWY4OTJkMzRlZmNiNTJjZjE5NzBhZjU5N2FjYzg0YzcvbGlicmFyeV9oZXJvLmpwZwBub3RhaGFzaC9sb2dvLnBuZwBENzdDM0E3MUEzMDkxNjI4OTk5OEM5M0YzMkUwOEREOTRDNUE3ODNGL2xvZ28ucG5nAGZmNDE4OTE1NmE0NzNjYzc3MDVhZjU5MDExZjk0OTc2Y2I2NDhhODgvbG9nby5wbmcAbGlicmFyeV9oZXJvLmpwZwAAAAB0aGUgc3RyaW5nIHRhYmxl",
+      "app_id": 1174180
+    },
+    {
+      "name": "record past the string table",
+      "file": "KURWBwEAAAD6AQAAAAAAAKTqEQAKAgAAAWNvbW1vbgBoZWFkZXIuanBnAGxpYnJhcnlfNjAweDkwMC5qcGcAbGlicmFyeV9oZXJvLmpwZwBsb2dvLnBuZwBjYXBzdWxlXzIzMXg4Ny5qcGcAbGlicmFyeV9oZXJvX2JsdXIuanBnLNc4AG0BAABkNzdjM2E3MWEzMDkxNjI4OTk5OGM5M2YzMmUwOGRkOTRjNWE3ODNmL2hlYWRlci5qcGcAZDc3YzNhNzFhMzA5MTYyODk5OThjOTNmMzJlMDhkZDk0YzVhNzgzZi9oZWFkZXJfc3BhbmlzaC5qcGcAOWUzN2M0ZmU3MTM2NTNiOGE0ZjYzNTZkZDAzODBhOWI4NDRkNTE1Zi9saWJyYXJ5X2NhcHN1bGUuanBnAGI5NjQ3ZDkxNWY4OTJkMzRlZmNiNTJjZjE5NzBhZjU5N2FjYzg0YzcvbGlicmFyeV9oZXJvLmpwZwBub3RhaGFzaC9sb2dvLnBuZwBENzdDM0E3MUEzMDkxNjI4OTk5OEM5M0YzMkUwOEREOTRDNUE3ODNGL2xvZ28ucG5nAGZmNDE4OTE1NmE0NzNjYzc3MDVhZjU5MDExZjk0OTc2Y2I2NDhhODgvbG9nby5wbmcAbGlicmFyeV9oZXJvLmpwZwAAAAB0aGUgc3RyaW5nIHRhYmxl",
+      "app_id": 1174180
+    }
+  ],
+  "store": [
+    {
+      "name": "a game",
+      "app_id": 1174180,
+      "body": "{\"1174180\":{\"success\":true,\"data\":{\"type\":\"game\",\"name\":\"Red Dead Redemption 2\",\"steam_appid\":1174180,\n\t\t\t\"header_image\":\"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/header.jpg?t=1759502961\"}}}",
+      "data": {
+        "type": "game",
+        "name": "Red Dead Redemption 2",
+        "header_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/header.jpg?t=1759502961"
+      },
+      "error": false
+    },
+    {
+      "name": "a tool",
+      "app_id": 1070560,
+      "body": "{\"1070560\":{\"success\":true,\"data\":{\"type\":\"tool\",\"name\":\"Steam Linux Runtime\"}}}",
+      "data": {
+        "type": "tool",
+        "name": "Steam Linux Runtime",
+        "header_image": ""
+      },
+      "error": false
+    },
+    {
+      "name": "no such app",
+      "app_id": 1070560,
+      "body": "{\"1070560\":{\"success\":false}}",
+      "error": false
+    },
+    {
+      "name": "another app answered",
+      "app_id": 1,
+      "body": "{\"2\":{\"success\":true,\"data\":{\"type\":\"game\",\"name\":\"x\"}}}",
+      "error": false
+    },
+    {
+      "name": "html",
+      "app_id": 1,
+      "body": "\u003chtml\u003erate limited\u003c/html\u003e",
+      "error": true
+    },
+    {
+      "name": "null",
+      "app_id": 1,
+      "body": "null",
+      "error": false
+    }
+  ],
+  "stale": [
+    {
+      "name": "never asked",
+      "now": "2026-08-07T12:00:00Z",
+      "art": {
+        "v": 1,
+        "appid": 0,
+        "store": "",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      },
+      "stale": true
+    },
+    {
+      "name": "resolved long ago stays resolved",
+      "now": "2026-08-07T12:00:00Z",
+      "art": {
+        "v": 1,
+        "appid": 0,
+        "store": "ok",
+        "resolved_at": "2025-07-03T12:00:00Z"
+      },
+      "stale": false
+    },
+    {
+      "name": "an attempt just made is not repeated",
+      "now": "2026-08-07T12:00:00Z",
+      "art": {
+        "v": 1,
+        "appid": 0,
+        "store": "",
+        "attempts": 1,
+        "resolved_at": "2026-08-07T11:59:30Z"
+      },
+      "stale": false
+    },
+    {
+      "name": "first error waits two minutes",
+      "now": "2026-08-07T12:00:00Z",
+      "art": {
+        "v": 1,
+        "appid": 0,
+        "store": "error",
+        "attempts": 1,
+        "resolved_at": "2026-08-07T11:58:10Z"
+      },
+      "stale": false
+    },
+    {
+      "name": "first error retries after two minutes",
+      "now": "2026-08-07T12:00:00Z",
+      "art": {
+        "v": 1,
+        "appid": 0,
+        "store": "error",
+        "attempts": 1,
+        "resolved_at": "2026-08-07T11:57:00Z"
+      },
+      "stale": true
+    },
+    {
+      "name": "exactly at the backoff is not stale yet",
+      "now": "2026-08-07T12:00:00Z",
+      "art": {
+        "v": 1,
+        "appid": 0,
+        "store": "error",
+        "attempts": 2,
+        "resolved_at": "2026-08-07T11:56:00Z"
+      },
+      "stale": false
+    },
+    {
+      "name": "sixth error waits an hour",
+      "now": "2026-08-07T12:00:00Z",
+      "art": {
+        "v": 1,
+        "appid": 0,
+        "store": "error",
+        "attempts": 6,
+        "resolved_at": "2026-08-07T11:20:00Z"
+      },
+      "stale": false
+    },
+    {
+      "name": "backoff is capped",
+      "now": "2026-08-07T12:00:00Z",
+      "art": {
+        "v": 1,
+        "appid": 0,
+        "store": "error",
+        "attempts": 40,
+        "resolved_at": "2026-08-07T10:55:00Z"
+      },
+      "stale": true
+    },
+    {
+      "name": "missing is rechecked monthly",
+      "now": "2026-08-07T12:00:00Z",
+      "art": {
+        "v": 1,
+        "appid": 0,
+        "store": "missing",
+        "attempts": 1,
+        "resolved_at": "2026-07-28T12:00:00Z"
+      },
+      "stale": false
+    },
+    {
+      "name": "missing goes stale eventually",
+      "now": "2026-08-07T12:00:00Z",
+      "art": {
+        "v": 1,
+        "appid": 0,
+        "store": "missing",
+        "attempts": 1,
+        "resolved_at": "2026-07-07T12:00:00Z"
+      },
+      "stale": true
+    },
+    {
+      "name": "a clock that went back",
+      "now": "2026-08-07T12:00:00Z",
+      "art": {
+        "v": 1,
+        "appid": 0,
+        "store": "error",
+        "attempts": 1,
+        "resolved_at": "2026-08-07T13:00:00Z"
+      },
+      "stale": false
+    }
+  ],
+  "games": [
+    {
+      "name": "store answer with every picture",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "Red Dead Redemption 2",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "name": "Red Dead Redemption 2",
+        "type": "game",
+        "header_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/header.jpg?t=1759502961",
+        "cover_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/library_600x900.jpg",
+        "hero_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/library_hero.jpg",
+        "logo_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/logo.png",
+        "store": "ok",
+        "attempts": 1,
+        "resolved_at": "2026-09-01T11:00:00Z"
+      },
+      "game": {
+        "art": {
+          "cover": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/library_600x900.jpg",
+          "header": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/header.jpg?t=1759502961",
+          "hero": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/library_hero.jpg",
+          "logo": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/logo.png"
+        },
+        "id": "1174180",
+        "name": "Red Dead Redemption 2",
+        "source": "steam",
+        "started_at": "2026-09-01T09:00:00.25Z"
+      }
+    },
+    {
+      "name": "store name wins over the manifest",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "manifest name",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "name": "Store Name",
+        "type": "game",
+        "store": "ok",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      },
+      "game": {
+        "id": "1174180",
+        "name": "Store Name",
+        "source": "steam",
+        "started_at": "2026-09-01T09:00:00.25Z"
+      }
+    },
+    {
+      "name": "manifest name before the store answers",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "Red Dead Redemption 2",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "store": "",
+        "attempts": 1,
+        "resolved_at": "0001-01-01T00:00:00Z"
+      },
+      "game": {
+        "id": "1174180",
+        "name": "Red Dead Redemption 2",
+        "source": "steam",
+        "started_at": "2026-09-01T09:00:00.25Z"
+      }
+    },
+    {
+      "name": "pictures from appinfo before the store answers",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "Celeste",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "cover_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/library_600x900.jpg",
+        "store": "",
+        "attempts": 1,
+        "resolved_at": "0001-01-01T00:00:00Z"
+      },
+      "game": {
+        "art": {
+          "cover": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/library_600x900.jpg"
+        },
+        "id": "1174180",
+        "name": "Celeste",
+        "source": "steam",
+        "started_at": "2026-09-01T09:00:00.25Z"
+      }
+    },
+    {
+      "name": "no name anywhere",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "store": "",
+        "attempts": 1,
+        "resolved_at": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "store name without a manifest",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "name": "Dota 2",
+        "type": "game",
+        "store": "ok",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      },
+      "game": {
+        "id": "1174180",
+        "name": "Dota 2",
+        "source": "steam",
+        "started_at": "2026-09-01T09:00:00.25Z"
+      }
+    },
+    {
+      "name": "a tool is no game",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "Some Tool",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "name": "Some Tool",
+        "type": "tool",
+        "store": "ok",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "dlc is no game",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "Soundtrack",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "type": "dlc",
+        "store": "ok",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "demo",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "A Demo",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "type": "demo",
+        "store": "ok",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      },
+      "game": {
+        "id": "1174180",
+        "name": "A Demo",
+        "source": "steam",
+        "started_at": "2026-09-01T09:00:00.25Z"
+      }
+    },
+    {
+      "name": "mod",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "A Mod",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "type": "mod",
+        "store": "ok",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      },
+      "game": {
+        "id": "1174180",
+        "name": "A Mod",
+        "source": "steam",
+        "started_at": "2026-09-01T09:00:00.25Z"
+      }
+    },
+    {
+      "name": "episode",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "Episode One",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "type": "episode",
+        "store": "ok",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      },
+      "game": {
+        "id": "1174180",
+        "name": "Episode One",
+        "source": "steam",
+        "started_at": "2026-09-01T09:00:00.25Z"
+      }
+    },
+    {
+      "name": "plain http pictures are dropped",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "x",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "type": "game",
+        "header_url": "http://example.com/h.jpg",
+        "logo_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/logo.png",
+        "store": "ok",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      },
+      "game": {
+        "art": {
+          "logo": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/logo.png"
+        },
+        "id": "1174180",
+        "name": "x",
+        "source": "steam",
+        "started_at": "2026-09-01T09:00:00.25Z"
+      }
+    },
+    {
+      "name": "only insecure pictures means no art",
+      "app_id": 1174180,
+      "started_at": "2026-09-01T12:00:00.25+03:00",
+      "manifest_name": "x",
+      "art": {
+        "v": 1,
+        "appid": 1174180,
+        "header_url": "http://example.com/h.jpg",
+        "hero_url": "ftp://x",
+        "store": "",
+        "resolved_at": "0001-01-01T00:00:00Z"
+      },
+      "game": {
+        "id": "1174180",
+        "name": "x",
+        "source": "steam",
+        "started_at": "2026-09-01T09:00:00.25Z"
+      }
+    }
+  ],
+  "first_seen": [
+    {
+      "name": "the same app keeps its start",
+      "steps": [
+        {
+          "at": "2026-09-01T12:00:00Z",
+          "app_id": 620,
+          "session": {
+            "app_id": 620,
+            "started_at": "2026-09-01T12:00:00Z"
+          }
+        },
+        {
+          "at": "2026-09-01T12:10:00Z",
+          "app_id": 620,
+          "session": {
+            "app_id": 620,
+            "started_at": "2026-09-01T12:00:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "name": "another app restarts the clock",
+      "steps": [
+        {
+          "at": "2026-09-01T12:00:00Z",
+          "app_id": 620,
+          "session": {
+            "app_id": 620,
+            "started_at": "2026-09-01T12:00:00Z"
+          }
+        },
+        {
+          "at": "2026-09-01T13:00:00Z",
+          "app_id": 570,
+          "session": {
+            "app_id": 570,
+            "started_at": "2026-09-01T13:00:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "name": "zero ends the session",
+      "steps": [
+        {
+          "at": "2026-09-01T12:00:00Z",
+          "app_id": 620,
+          "session": {
+            "app_id": 620,
+            "started_at": "2026-09-01T12:00:00Z"
+          }
+        },
+        {
+          "at": "2026-09-01T12:01:00Z",
+          "app_id": 0
+        },
+        {
+          "at": "2026-09-01T12:02:00Z",
+          "app_id": 620,
+          "session": {
+            "app_id": 620,
+            "started_at": "2026-09-01T12:02:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a negative appid is no game",
+      "steps": [
+        {
+          "at": "2026-09-01T12:00:00Z",
+          "app_id": -1
+        },
+        {
+          "at": "2026-09-01T12:01:00Z",
+          "app_id": 620,
+          "session": {
+            "app_id": 620,
+            "started_at": "2026-09-01T12:01:00Z"
+          }
+        }
+      ]
+    }
+  ],
+  "procs": [
+    {
+      "name": "a game under the client",
+      "boot_time": 1785411463,
+      "pid_file": "100",
+      "procs": [
+        {
+          "pid": 100,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/steam",
+            "-srt-logger-opened"
+          ],
+          "stat": "100 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1000",
+          "children": [
+            200
+          ]
+        },
+        {
+          "pid": 200,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=1174180",
+            "--",
+            "/games/RDR2.exe"
+          ],
+          "stat": "200 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2050"
+        }
+      ],
+      "steam_running": true,
+      "session": {
+        "app_id": 1174180,
+        "pid": 200,
+        "started_at": "2026-07-30T11:38:03.5Z"
+      },
+      "previous_alive": false
+    },
+    {
+      "name": "the newest of two games wins",
+      "boot_time": 1785411463,
+      "pid_file": "100",
+      "procs": [
+        {
+          "pid": 100,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/steam",
+            "-srt-logger-opened"
+          ],
+          "stat": "100 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1000",
+          "children": [
+            200,
+            300
+          ]
+        },
+        {
+          "pid": 200,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=1174180",
+            "--",
+            "/games/a"
+          ],
+          "stat": "200 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3000"
+        },
+        {
+          "pid": 300,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=413150",
+            "--",
+            "/games/b"
+          ],
+          "stat": "300 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 4000"
+        }
+      ],
+      "steam_running": true,
+      "session": {
+        "app_id": 413150,
+        "pid": 300,
+        "started_at": "2026-07-30T11:38:23Z"
+      },
+      "previous_alive": false
+    },
+    {
+      "name": "a game outside the client tree is not looked at",
+      "boot_time": 1785411463,
+      "pid_file": "100",
+      "procs": [
+        {
+          "pid": 100,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/steam",
+            "-srt-logger-opened"
+          ],
+          "stat": "100 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1000"
+        },
+        {
+          "pid": 999,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=413150",
+            "--",
+            "/games/b"
+          ],
+          "stat": "999 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 4000"
+        }
+      ],
+      "steam_running": true,
+      "previous_alive": false
+    },
+    {
+      "name": "grandchildren are followed",
+      "boot_time": 1785411463,
+      "pid_file": "100",
+      "procs": [
+        {
+          "pid": 100,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/steam",
+            "-srt-logger-opened"
+          ],
+          "stat": "100 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1000",
+          "children": [
+            200
+          ]
+        },
+        {
+          "pid": 200,
+          "cmdline": [
+            "reaper"
+          ],
+          "stat": "200 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1500",
+          "children": [
+            300
+          ]
+        },
+        {
+          "pid": 300,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=570",
+            "--",
+            "/games/dota"
+          ],
+          "stat": "300 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1600"
+        }
+      ],
+      "steam_running": true,
+      "session": {
+        "app_id": 570,
+        "pid": 300,
+        "started_at": "2026-07-30T11:37:59Z"
+      },
+      "previous_alive": false
+    },
+    {
+      "name": "without a pid file every process is scanned",
+      "boot_time": 1785411463,
+      "procs": [
+        {
+          "pid": 41,
+          "cmdline": [
+            "/usr/lib/firefox/firefox"
+          ],
+          "stat": "41 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500"
+        },
+        {
+          "pid": 42,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=620",
+            "--",
+            "/games/portal2"
+          ],
+          "stat": "42 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 700"
+        }
+      ],
+      "steam_running": true,
+      "session": {
+        "app_id": 620,
+        "pid": 42,
+        "started_at": "2026-07-30T11:37:50Z"
+      },
+      "previous_alive": false
+    },
+    {
+      "name": "a stale pid file means no client",
+      "boot_time": 1785411463,
+      "pid_file": "77",
+      "procs": [
+        {
+          "pid": 42,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=620",
+            "--",
+            "/games/portal2"
+          ],
+          "stat": "42 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 700"
+        }
+      ],
+      "steam_running": false,
+      "previous_alive": false
+    },
+    {
+      "name": "a recycled pid means no client",
+      "boot_time": 1785411463,
+      "pid_file": "77",
+      "procs": [
+        {
+          "pid": 77,
+          "cmdline": [
+            "/usr/lib/firefox/firefox"
+          ],
+          "stat": "77 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 500"
+        },
+        {
+          "pid": 42,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=620",
+            "--",
+            "/games/portal2"
+          ],
+          "stat": "42 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 700"
+        }
+      ],
+      "steam_running": false,
+      "previous_alive": false
+    },
+    {
+      "name": "garbage in the pid file scans everything",
+      "boot_time": 1785411463,
+      "pid_file": "not a pid",
+      "procs": [
+        {
+          "pid": 42,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=620",
+            "--",
+            "/games/portal2"
+          ],
+          "stat": "42 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 700"
+        }
+      ],
+      "steam_running": true,
+      "session": {
+        "app_id": 620,
+        "pid": 42,
+        "started_at": "2026-07-30T11:37:50Z"
+      },
+      "previous_alive": false
+    },
+    {
+      "name": "the environment is the second signal",
+      "boot_time": 1785411463,
+      "pid_file": "100",
+      "procs": [
+        {
+          "pid": 100,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/steam",
+            "-srt-logger-opened"
+          ],
+          "stat": "100 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1000",
+          "children": [
+            200,
+            300
+          ]
+        },
+        {
+          "pid": 200,
+          "cmdline": [
+            "/usr/bin/steam-runtime-helper"
+          ],
+          "environ": [
+            "SteamAppId=0"
+          ],
+          "stat": "200 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1100"
+        },
+        {
+          "pid": 300,
+          "cmdline": [
+            "/games/launcher.sh"
+          ],
+          "environ": [
+            "HOME=/home/x",
+            "SteamAppId=2183900"
+          ],
+          "stat": "300 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1200"
+        }
+      ],
+      "steam_running": true,
+      "session": {
+        "app_id": 2183900,
+        "pid": 300,
+        "started_at": "2026-07-30T11:37:55Z",
+        "via_environ": true
+      },
+      "previous_alive": false
+    },
+    {
+      "name": "the command line beats a newer environment",
+      "boot_time": 1785411463,
+      "pid_file": "100",
+      "procs": [
+        {
+          "pid": 100,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/steam",
+            "-srt-logger-opened"
+          ],
+          "stat": "100 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1000",
+          "children": [
+            200,
+            300
+          ]
+        },
+        {
+          "pid": 200,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=570",
+            "--",
+            "/games/dota"
+          ],
+          "stat": "200 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1100"
+        },
+        {
+          "pid": 300,
+          "cmdline": [
+            "/games/launcher.sh"
+          ],
+          "environ": [
+            "SteamAppId=2183900"
+          ],
+          "stat": "300 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 9000"
+        }
+      ],
+      "steam_running": true,
+      "session": {
+        "app_id": 570,
+        "pid": 200,
+        "started_at": "2026-07-30T11:37:54Z"
+      },
+      "previous_alive": false
+    },
+    {
+      "name": "nothing running",
+      "boot_time": 1785411463,
+      "pid_file": "100",
+      "procs": [
+        {
+          "pid": 100,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/steam",
+            "-srt-logger-opened"
+          ],
+          "stat": "100 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1000"
+        }
+      ],
+      "steam_running": true,
+      "previous_alive": false
+    },
+    {
+      "name": "the previous game is still alive",
+      "boot_time": 1785411463,
+      "pid_file": "77",
+      "procs": [
+        {
+          "pid": 42,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=620",
+            "--",
+            "/games/portal2"
+          ],
+          "stat": "42 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 700"
+        }
+      ],
+      "previous": {
+        "app_id": 620,
+        "pid": 42,
+        "started_at": "2026-07-30T11:37:50Z"
+      },
+      "steam_running": false,
+      "previous_alive": true
+    },
+    {
+      "name": "a recycled game pid is not the previous game",
+      "boot_time": 1785411463,
+      "pid_file": "77",
+      "procs": [
+        {
+          "pid": 42,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/reaper",
+            "SteamLaunch",
+            "AppId=570",
+            "--",
+            "/games/dota"
+          ],
+          "stat": "42 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 900"
+        }
+      ],
+      "previous": {
+        "app_id": 620,
+        "pid": 42,
+        "started_at": "2026-07-30T11:37:50Z"
+      },
+      "steam_running": false,
+      "previous_alive": false
+    },
+    {
+      "name": "a previous game found by environment is checked by environment",
+      "boot_time": 1785411463,
+      "pid_file": "100",
+      "procs": [
+        {
+          "pid": 100,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/steam",
+            "-srt-logger-opened"
+          ],
+          "stat": "100 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1000",
+          "children": [
+            300
+          ]
+        },
+        {
+          "pid": 300,
+          "cmdline": [
+            "/games/launcher.sh"
+          ],
+          "environ": [
+            "SteamAppId=2183900"
+          ],
+          "stat": "300 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1200"
+        }
+      ],
+      "previous": {
+        "app_id": 2183900,
+        "pid": 300,
+        "started_at": "2026-07-30T11:37:55Z",
+        "via_environ": true
+      },
+      "steam_running": true,
+      "session": {
+        "app_id": 2183900,
+        "pid": 300,
+        "started_at": "2026-07-30T11:37:55Z",
+        "via_environ": true
+      },
+      "previous_alive": true
+    },
+    {
+      "name": "the previous game has exited",
+      "boot_time": 1785411463,
+      "pid_file": "100",
+      "procs": [
+        {
+          "pid": 100,
+          "cmdline": [
+            "/home/x/.local/share/Steam/ubuntu12_32/steam",
+            "-srt-logger-opened"
+          ],
+          "stat": "100 (game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1000"
+        }
+      ],
+      "previous": {
+        "app_id": 620,
+        "pid": 42,
+        "started_at": "2026-07-30T11:37:50Z"
+      },
+      "steam_running": true,
+      "previous_alive": false
+    }
+  ]
+}

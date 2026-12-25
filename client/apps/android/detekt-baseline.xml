@@ -1,0 +1,14 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:AndroidReadings.kt:AndroidReadings$suspend fun collect: Readings</ID>
+    <ID>CyclomaticComplexMethod:BitmapPhotoEncoder.kt:fun decodeUpright: Bitmap?</ID>
+    <ID>CyclomaticComplexMethod:WidgetCard.kt:@Composable internal fun Avatar</ID>
+    <ID>CyclomaticComplexMethod:WidgetModel.kt:private fun AppModel.widgetMember: WidgetMember</ID>
+    <ID>ForbiddenImport:FresenceMessagingService.kt:import kotlinx.coroutines.runBlocking</ID>
+    <ID>ForbiddenImport:WidgetImages.kt:import kotlinx.coroutines.runBlocking</ID>
+    <ID>LambdaParameterInRestartableEffect:WidgetImages.kt:load: suspend () -&gt; T?</ID>
+    <ID>NestedBlockDepth:ClipJoin.kt:fun joinClips: List&lt;Long&gt;</ID>
+  </CurrentIssues>
+</SmellBaseline>

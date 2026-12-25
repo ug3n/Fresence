@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="288dp"
+            android:height="288dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+            <group
+                android:scaleX="0.25917"
+                android:scaleY="0.25917"
+                android:translateX="20.827"
+                android:translateY="20.827">
+                <group android:name="outer"
+                    android:pivotX="128"
+                    android:pivotY="128">
+                    <path
+                        android:name="outer_ring"
+                        android:strokeColor="@color/wreath_outer"
+                        android:strokeWidth="12"
+                        android:pathData="M128.00 26.00 C133.28 26.00 138.56 28.13 142.43 32.38 C147.57 38.01 155.52 40.14 162.78 37.83 C173.74 34.34 185.32 41.03 187.78 52.26 C189.41 59.71 195.23 65.53 202.68 67.16 C213.91 69.62 220.60 81.20 217.11 92.15 C214.79 99.42 216.93 107.37 222.56 112.51 C231.06 120.25 231.06 133.63 222.56 141.37 C216.93 146.51 214.79 154.45 217.11 161.72 C220.60 172.68 213.91 184.26 202.68 186.72 C195.23 188.35 189.41 194.17 187.78 201.62 C185.32 212.85 173.74 219.54 162.78 216.05 C155.52 213.73 147.57 215.86 142.43 221.50 C134.69 230.00 121.31 230.00 113.57 221.50 C108.43 215.86 100.48 213.73 93.22 216.05 C82.26 219.54 70.68 212.85 68.22 201.62 C66.59 194.17 60.77 188.35 53.32 186.72 C42.09 184.26 35.40 172.68 38.89 161.72 C41.21 154.45 39.07 146.51 33.44 141.37 C24.94 133.63 24.94 120.25 33.44 112.51 C39.07 107.37 41.21 99.42 38.89 92.15 C35.40 81.20 42.09 69.62 53.32 67.16 C60.77 65.53 66.59 59.71 68.22 52.26 C70.68 41.03 82.26 34.34 93.22 37.83 C100.48 40.14 108.43 38.01 113.57 32.38 C117.44 28.13 122.72 26.00 128.00 26.00 Z" />
+                    <path
+                        android:fillColor="@color/wreath_berry"
+                        android:pathData="M165.4 44.4 A10.8 10.8 0 1 0 187.0 44.4 A10.8 10.8 0 1 0 165.4 44.4 Z" />
+                    <path
+                        android:fillColor="@color/wreath_berry"
+                        android:pathData="M26.5 161.0 A10.8 10.8 0 1 0 48.1 161.0 A10.8 10.8 0 1 0 26.5 161.0 Z" />
+                </group>
+                <group android:name="middle"
+                    android:pivotX="128"
+                    android:pivotY="128">
+                    <path
+                        android:name="middle_ring"
+                        android:strokeColor="@color/wreath_inner"
+                        android:strokeWidth="12"
+                        android:pathData="M128.00 61.30 C133.01 61.30 138.02 63.10 141.99 66.70 C146.02 70.36 151.33 72.29 156.78 72.08 C167.48 71.67 176.75 79.45 178.20 90.06 C178.94 95.46 181.77 100.35 186.07 103.69 C194.54 110.26 196.64 122.18 190.93 131.24 C188.03 135.85 187.05 141.42 188.20 146.74 C190.47 157.21 184.41 167.69 174.21 170.97 C169.02 172.63 164.70 176.26 162.16 181.08 C157.16 190.56 145.79 194.70 135.87 190.65 C130.83 188.59 125.17 188.59 120.13 190.65 C110.21 194.70 98.84 190.56 93.84 181.08 C91.30 176.26 86.98 172.63 81.79 170.97 C71.59 167.69 65.53 157.21 67.80 146.74 C68.95 141.42 67.97 135.85 65.07 131.24 C59.36 122.18 61.46 110.26 69.93 103.69 C74.23 100.35 77.06 95.46 77.80 90.06 C79.25 79.45 88.52 71.67 99.22 72.08 C104.67 72.29 109.98 70.36 114.01 66.70 C117.98 63.10 122.99 61.30 128.00 61.30 Z" />
+                    <path
+                        android:fillColor="@color/wreath_berry"
+                        android:pathData="M68.2 169.1 A10.8 10.8 0 1 0 89.8 169.1 A10.8 10.8 0 1 0 68.2 169.1 Z" />
+                </group>
+                <group android:name="center"
+                    android:pivotX="128"
+                    android:pivotY="128">
+                    <path
+                        android:fillColor="@color/wreath_center"
+                        android:pathData="M147.44 161.47 C145.92 162.35 144.51 163.40 143.24 164.63 C143.20 164.67 143.15 164.71 143.11 164.76 C134.68 172.88 121.33 172.87 112.92 164.73 C110.38 162.28 107.29 160.49 103.90 159.51 C103.84 159.50 103.78 159.48 103.72 159.46 C92.47 156.23 85.81 144.66 88.65 133.30 C89.51 129.88 89.51 126.31 88.66 122.89 C88.64 122.83 88.63 122.77 88.61 122.71 C85.79 111.35 92.48 99.79 103.73 96.57 C107.12 95.60 110.22 93.82 112.76 91.37 C112.80 91.33 112.85 91.29 112.89 91.24 C121.32 83.12 134.67 83.13 143.08 91.27 C145.62 93.72 148.71 95.51 152.10 96.49 C152.16 96.50 152.22 96.52 152.28 96.54 C163.53 99.77 170.19 111.34 167.35 122.70 C166.49 126.12 166.49 129.69 167.34 133.11 C167.36 133.17 167.37 133.23 167.39 133.29 C170.21 144.65 163.52 156.21 152.27 159.43 C150.57 159.91 148.95 160.60 147.44 161.47 Z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="outer">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="rotation"
+                android:valueType="floatType"
+                android:valueFrom="-22.5"
+                android:valueTo="0"
+                android:duration="800"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="middle">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="rotation"
+                android:valueType="floatType"
+                android:valueFrom="-40"
+                android:valueTo="0"
+                android:duration="800"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="center">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="rotation"
+                android:valueType="floatType"
+                android:valueFrom="-90"
+                android:valueTo="0"
+                android:duration="800"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+</animated-vector>

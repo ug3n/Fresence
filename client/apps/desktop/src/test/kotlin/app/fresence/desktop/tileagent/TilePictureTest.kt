@@ -1,0 +1,101 @@
+package app.fresence.desktop.tileagent
+
+import app.fresence.card.scene.sceneOf
+import app.fresence.card.scene.tapTargets
+import app.fresence.client.TestClock
+import app.fresence.client.runtime.CoreDispatchers
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.tiles.TileBench
+import app.fresence.client.tiles.TileDrawing
+import app.fresence.client.tiles.TileGuide
+import app.fresence.client.tiles.TilePut
+import app.fresence.client.tiles.tapBoxes
+import app.fresence.desktop.api.SilentLog
+import app.fresence.model.AccountContent
+import fresence.content.v1.Num
+import fresence.content.v1.Scene
+import fresence.content.v1.SceneGroup
+import fresence.content.v1.SceneNode
+import fresence.content.v1.SceneShape
+import fresence.content.v1.Tap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+private fun drawings(code: String): List<TileDrawing> = runBlocking {
+    val account = MutableStateFlow<AccountContent?>(AccountContent())
+    val bench = TileBench(
+        CoreEnv(CoroutineScope(SupervisorJob()), CoreDispatchers.of(Dispatchers.Default), TestClock(TestCoroutineScheduler()), SilentLog),
+        account,
+        { emptyMap() },
+        { null },
+        { block -> account.update { block(it!!) } },
+    )
+    (bench.put("cups", code, schemes = tilePalettes) as TilePut.Added).drawings
+}
+
+class TilePictureTest {
+    @Test
+    fun everyCellIsDrawnInItsSchemeAtThePromisedWidth() = runBlocking {
+        val picture = offscreenPainter.paint(drawings(TileGuide.example("water")!!))
+
+        val image = ImageIO.read(picture.png.inputStream())
+        assertEquals(1400, image.width)
+        assertTrue(picture.png.size <= 1024 * 1024)
+        val (light, dark) = picture.cells.partition { it.left < image.width / 2 }
+        assertEquals(light.size, dark.size)
+        assertEquals(0, light.size % 5)
+        for (cell in picture.cells) {
+            val around = image.getRGB(cell.left - 2, cell.top + cell.height / 2)
+            assertNotEquals(around, image.getRGB(cell.left + cell.width / 2, cell.top + cell.height / 2), "$cell is blank")
+        }
+        for ((one, other) in light.zip(dark)) {
+            assertNotEquals(image.getRGB(one.left + 4, one.top + one.height / 2), image.getRGB(other.left + 4, other.top + other.height / 2))
+        }
+    }
+
+    @Test
+    fun ofManyStatesTheTwoFarthestFromTheSampleStayWithTheActs() = runBlocking {
+        val code = """tile({ sample: { n: 0, cups: 0 }, states: { a: { n: 1 }, b: { n: 2 }, c: { n: 0 }, d: { n: 0 }, e: { n: 0 } },
+            state: { cups: 0 }, on: { drink: { run: s => ({ cups: s.cups + 1 }) } },
+            render: ({ data }) => ({ plate: "surfaceContainerHighest", tap: "drink",
+              nodes: [...Array(1 + data.n + data.cups).keys()].map(i => shape("circle", 16 + i * 14, 36, 12, { id: "c" + i, fill: "primary" })) }) });"""
+
+        val picture = offscreenPainter.paint(drawings(code))
+
+        assertEquals(listOf("state c", "state d", "state e"), picture.leftOut)
+    }
+
+    @Test
+    fun theTargetsOfTheViewerAndOfTheCheckAreTheSameBoxes() {
+        fun num(value: Float) = Num(value_ = value)
+        fun dot(id: String, x: Float, y: Float, side: Float, tap: Tap? = null) =
+            SceneNode(id = id, x = num(x), y = num(y), fill = "primary", shape = SceneShape(shape = "circle", w = num(side)), tap = tap)
+        val turned = SceneNode(
+            id = "group",
+            x = num(80f),
+            y = num(36f),
+            rotate = num(30f),
+            scale = num(1.5f),
+            tap = Tap(act = "b"),
+            group = SceneGroup(listOf(dot("left", -10f, 0f, 12f), dot("right", 14f, 4f, 8f))),
+        )
+        val scene = Scene(nodes = listOf(dot("one", 24f, 36f, 30f, Tap(act = "a")), turned, dot("small", 140f, 8f, 10f, Tap(act = "c"))))
+
+        val viewer = sceneOf(scene)!!.tapTargets({ _, _ -> 0f }, 0).associate { it.id to it.box.run { listOf(left, top, right, bottom) } }
+        val check = tapBoxes(scene)
+
+        assertEquals(setOf("one", "group", "small"), viewer.keys)
+        assertEquals(viewer.keys, check.keys)
+        for ((id, box) in viewer) box.zip(check.getValue(id)).forEach { (mine, theirs) -> assertEquals(mine, theirs, 0.01f, id) }
+    }
+}

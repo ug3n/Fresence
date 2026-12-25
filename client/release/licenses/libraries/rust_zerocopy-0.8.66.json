@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:zerocopy",
+  "artifactVersion": "0.8.66",
+  "name": "zerocopy",
+  "description": "Zerocopy makes zero-cost memory manipulation effortless. We write \"unsafe\" so you don't have to. Licence expression: BSD-2-Clause OR Apache-2.0 OR MIT; chosen: MIT.",
+  "website": "https://github.com/google/zerocopy",
+  "developers": [
+    {
+      "name": "zerocopy authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/google/zerocopy"
+  }
+}

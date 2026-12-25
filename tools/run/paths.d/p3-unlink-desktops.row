@@ -1,0 +1,52 @@
+# A removes the linked computer C from Settings - Devices: C says it was signed out, A lists only itself, music
+# flows from A to B but none from C, and the account C starts over with knows nobody. The started-over C offers the
+# invite and "Link to phone", also after a restart, and A links it again.
+include p3-link
+key A Escape
+see A "This device" 30
+see A "Online"
+# The second row of the list, then "Remove device" in its sheet and "Remove" in the confirmation.
+tap A 790 182
+see A "Remove device"
+tap A 524 560
+see A "Cancel"
+tap A 712 496
+see C "signed out" 60
+gone A "Online"
+shot A removed
+shot C removed
+key A Escape
+see A "Robert" 30
+music A BandA SongFromA
+see B "SongFromA" 60
+music A stop
+music C BandC SongFromC
+sleep 20
+gone B "SongFromC" 1
+shot B removed
+see C "signed out"
+# OCR misses the white label of "Start over".
+tap C 640 582
+gone C "signed out" 60
+see C "Online" 90
+sleep 15
+gone C "Alice" 1
+gone C "Robert" 1
+gone B "SongFromC" 1
+shot C over
+shot B over
+music C stop
+see C "Invite a friend" 60
+see C "Link to phone"
+stop C
+start C
+see C "Link to phone" 60
+shot C restarted
+sleep 6
+include p3-add
+sleep 15
+key A Escape
+see A "This device" 30
+see A "Online"
+shot A relinked
+shot C relinked

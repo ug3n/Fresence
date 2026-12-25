@@ -1,0 +1,366 @@
+package app.fresence.client.delivery
+
+import app.fresence.client.SeededRunner
+import app.fresence.client.identity.AccountWrite
+import app.fresence.mls.CommitIntent
+import app.fresence.mls.MlsException
+import app.fresence.mls.Processed
+import app.fresence.mls.Refusal
+import com.squareup.wire.GrpcException
+import com.squareup.wire.GrpcStatus
+import fresence.content.v1.AccountContent
+import fresence.content.v1.AccountEntry
+import fresence.content.v1.Card
+import fresence.content.v1.Content
+import fresence.content.v1.Layout
+import fresence.content.v1.Note
+import fresence.content.v1.PhotosTile
+import fresence.content.v1.Place
+import fresence.content.v1.Sticker
+import fresence.content.v1.Widget
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import okio.ByteString.Companion.encodeUtf8
+import okio.ByteString.Companion.toByteString
+import org.junit.runner.RunWith
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+
+private fun named(name: String) = Content(card = Card(name = name))
+
+private fun sticker(id: String) = Content(note = Note(sticker = Sticker(id = id.encodeUtf8())))
+
+private fun accountNamed(name: String) = Content(account = AccountEntry(name = "main_card", content = AccountContent(main_card = Card(name = name))))
+
+private fun unreachable() = GrpcException(GrpcStatus.UNAVAILABLE, "x", null, null)
+
+private const val ROOM = "room"
+
+private fun roomCard(card: Card?) =
+    Content(account = AccountEntry(name = "room_cards", key = ROOM, content = card?.let { AccountContent(room_cards = mapOf(ROOM to it)) }))
+
+private fun tile(id: String, row: Int) = Widget(id = id, place = Place(row = row, cols = 2, rows = 1), photos = PhotosTile())
+
+private fun cardOf(vararg tiles: Widget) = Card(layout = Layout(detail = tiles.toList()))
+
+// The edit is made with the server out of reach, so its row waits.
+private suspend fun Rig.queueOffline(write: AccountWrite): ContentWriter {
+    accountGroup = true
+    catchUps = {}
+    sendFailure[0] = unreachable()
+    return writer().also { it.writeAll(group, listOf(write)) }
+}
+
+private fun Rig.sentRecords(): Int = mls.records().count { it.key.decodeToString().startsWith("app/sent/") }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun TestScope.resend(writer: ContentWriter) {
+    backgroundScope.launch { writer.run() }
+    advanceTimeBy(1.minutes)
+    runCurrent()
+}
+
+@RunWith(SeededRunner::class)
+class ContentResendTest {
+    @Test
+    fun aWriteQueuedAfterTheDeviceLeftItsRoomDoesNotStayQueued() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.crypto.deleteGroup(rig.group)
+
+        assertFailsWith<MlsException.UnknownGroup> { writer.writeOrThrow(rig.group, named("Bob")) }
+        resend(writer)
+
+        assertEquals(emptyList(), rig.rows())
+    }
+
+    @Test
+    fun aRepeatQueuedAfterTheDeviceLeftItsRoomDoesNotStayQueued() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.read(1, named("Bob"))
+        val logged = rig.content.all(rig.group.toByteString()).single()
+        val writer = rig.writer()
+        rig.crypto.deleteGroup(rig.group)
+
+        writer.repeat(logged)
+        resend(writer)
+
+        assertEquals(emptyList(), rig.rows())
+    }
+
+    @Test
+    fun aRowLeftQueuedOfflineIsDroppedOnceItsGroupIsGone() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = {}
+        rig.sendFailure[0] = unreachable()
+        val writer = rig.writer()
+        writer.write(rig.group, named("Bob"))
+        resend(writer)
+        assertEquals(listOf<String?>("Bob"), rig.rows())
+
+        rig.crypto.deleteGroup(rig.group)
+        writer.wake()
+        runCurrent()
+
+        assertEquals(emptyList(), rig.rows())
+    }
+
+    @Test
+    fun aWriteQueuedAfterItsBrokenRoomWasClearedDoesNotStayQueued() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.crypto.deleteGroup(rig.group, Refusal.UNKNOWN_DEVICE)
+
+        writer.write(rig.group, named("Bob"))
+        resend(writer)
+
+        assertEquals(emptyList(), rig.rows())
+    }
+
+    @Test
+    fun aRowItsCallerIsStillSendingIsNotDroppedUnderIt() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        backgroundScope.launch { writer.run() }
+        runCurrent()
+        rig.hold = CompletableDeferred()
+        backgroundScope.launch { writer.write(rig.group, named("Bob")) }
+        runCurrent()
+
+        rig.crypto.deleteGroup(rig.group)
+        writer.wake()
+        runCurrent()
+
+        assertEquals(listOf<String?>("Bob"), rig.rows())
+    }
+
+    @Test
+    fun aRowStaysQueuedWhenItsGroupCannotBeRead() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.read(1, named("Bob"))
+        val logged = rig.content.all(rig.group.toByteString()).single()
+        val writer = rig.writer()
+        rig.cryptoFailure[0] = IllegalStateException("no account on this device")
+
+        writer.repeat(logged)
+        resend(writer)
+
+        assertEquals(listOf<String?>("Bob"), rig.rows())
+    }
+
+    @Test
+    fun aRowStaysQueuedWhileTheAccountGroupIsUnknown() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.signedIn = false
+        val writer = rig.writer()
+        rig.crypto.deleteGroup(rig.group)
+
+        assertFailsWith<MlsException.UnknownGroup> { writer.writeOrThrow(rig.group, named("Bob")) }
+        resend(writer)
+
+        assertEquals(listOf<String?>("Bob"), rig.rows())
+    }
+
+    @Test
+    fun aWriteIntoAnAccountGroupTheDeviceDoesNotHoldYetStaysQueued() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        val writer = rig.writer()
+        rig.crypto.deleteGroup(rig.group)
+
+        assertFailsWith<MlsException.UnknownGroup> { writer.writeOrThrow(rig.group, named("Bob")) }
+        resend(writer)
+
+        assertEquals(listOf<String?>("Bob"), rig.rows())
+    }
+
+    @Test
+    fun aWriteRetriedOfflineIsSealedOnceAndKeepsOneSentRecord() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = {}
+        rig.sendFailure[0] = unreachable()
+        val writer = rig.writer()
+
+        writer.write(rig.group, named("A"))
+        resend(writer)
+
+        assertTrue(rig.sends > 5, "${rig.sends} tries")
+        assertEquals(1, rig.requests.map { it.message }.distinct().size)
+        assertEquals(1, rig.sentRecords())
+        assertEquals(1, rig.crypto.epochSends(rig.group))
+    }
+
+    @Test
+    fun aWriteStoredByTheServerBeforeTheCallTimedOutGoesAgainAsTheSameBytesAndIsConfirmed() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.failOnce = GrpcException(GrpcStatus.DEADLINE_EXCEEDED, "x", null, null)
+        val writer = rig.writer()
+        val echoes = mutableListOf<Processed>()
+        rig.catchUps = {
+            if (rig.sends >= 2 && echoes.isEmpty()) {
+                val echo = rig.crypto.process(rig.group, 1, rig.requests.last().message.toByteArray(), AcceptAll)
+                echoes += echo
+                writer.confirmed(rig.group, checkNotNull(assertIs<Processed.OwnMessage>(echo).plaintext))
+            }
+        }
+
+        writer.write(rig.group, named("A"))
+        resend(writer)
+
+        assertEquals(2, rig.sends)
+        assertEquals(rig.requests[0].message, rig.requests[1].message)
+        assertEquals(emptyList(), rig.rows())
+        assertEquals(0, rig.sentRecords())
+        assertEquals(null, rig.content.attempt(rig.requests[0].group_id, "card"))
+    }
+
+    @Test
+    fun aWriteSentAfterLaterOnesStillOpensForAPeerAndIsSealedAgainOnlyPastItsWindow() = runTest {
+        for (later in listOf(4, 5)) {
+            val rig = Rig(this).also { it.start() }
+            val peer = rig.addPeer()
+            rig.catchUps = {}
+            rig.failOnce = unreachable()
+            val writer = rig.writer()
+            writer.write(rig.group, sticker("late"))
+            repeat(later) { writer.write(rig.group, sticker("$it")) }
+
+            resend(writer)
+
+            val (first, resent) = rig.requests.first() to rig.requests.last()
+            assertEquals(later + 2, rig.sends)
+            assertEquals(later < 5, first.message == resent.message, "$later later writes")
+            val opened = rig.requests.drop(1).mapIndexed { i, request -> peer.process(rig.group, 10L + i, request.message.toByteArray(), AcceptAll) }
+            assertEquals(sticker("late"), Content.ADAPTER.decode(assertIs<Processed.Application>(opened.last()).plaintext))
+        }
+    }
+
+    @Test
+    fun writesReplacedOfflineOrRefusedLeaveNoRecordBehind() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = {}
+        rig.sendFailure[0] = unreachable()
+        val writer = rig.writer()
+
+        listOf("A", "B", "C").forEach { writer.write(rig.group, named(it)) }
+
+        assertEquals(listOf<String?>("C"), rig.rows())
+        assertEquals(1, rig.sentRecords())
+        rig.sendFailure[0] = GrpcException(GrpcStatus.INVALID_ARGUMENT, "refused", null, null)
+        resend(writer)
+        assertEquals(listOf<String?>(), rig.rows())
+        assertEquals(0, rig.sentRecords())
+    }
+
+    @Test
+    fun anEditCutOffWhileSendingItsFirstObjectLeavesNoSealedCopyOfTheValuesItReplaced() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = {}
+        rig.sendFailure[0] = unreachable()
+        val writer = rig.writer()
+        writer.writeAll(rig.group, listOf(named("A"), accountNamed("A")).map { AccountWrite(it) })
+        rig.hold = CompletableDeferred()
+
+        val edit = backgroundScope.launch { writer.writeAll(rig.group, listOf(named("B"), accountNamed("B")).map { AccountWrite(it) }) }
+        runCurrent()
+        edit.cancel()
+        runCurrent()
+
+        assertEquals(1, rig.mls.rows("content_attempt").size)
+        assertEquals(1, rig.sentRecords())
+    }
+
+    @Test
+    fun aCardEditWhoseAnswerWasLostIsNotSentOverALaterEdit() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.queueOffline(AccountWrite(accountNamed("Anna"), 1, Card(name = "Ann")))
+        val row = rig.outbox.state.value.writes.single()
+        val sends = rig.sends
+        rig.sendFailure[0] = null
+        rig.catchUps = {
+            rig.read(2, accountNamed("Anna"))
+            rig.mls.writeRows(listOf(rig.content.stageEcho(row.group, checkNotNull(objectKey(accountNamed("Anna"))), row.content)))
+            rig.read(3, accountNamed("Annie"))
+        }
+
+        resend(writer)
+
+        assertEquals(sends, rig.sends)
+        assertEquals(emptyList(), rig.outbox.state.value.writes)
+    }
+
+    @Test
+    fun aQueuedRoomCardEditDoesNotBringBackACardAnotherDeviceReset() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        val before = cardOf(tile("old", 0))
+        rig.read(1, roomCard(before))
+        val writer = rig.queueOffline(AccountWrite(roomCard(cardOf(tile("old", 0), tile("mine", 1))), 1, before))
+        val sends = rig.sends
+        rig.sendFailure[0] = null
+        rig.catchUps = { rig.read(2, roomCard(null)) }
+
+        resend(writer)
+
+        assertEquals(sends, rig.sends)
+        assertEquals(emptyList(), rig.outbox.state.value.writes)
+    }
+
+    @Test
+    fun aRoomCardCreatedOnTwoDevicesKeepsTheTilesOfBoth() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.queueOffline(AccountWrite(roomCard(cardOf(tile("mine", 0))), 0, Card()))
+        rig.catchUps = { rig.read(2, roomCard(cardOf(tile("theirs", 1)))) }
+
+        resend(writer)
+
+        val queued = Content.ADAPTER.decode(rig.outbox.state.value.writes.single().content)
+        val tiles = queued.account?.content?.room_cards?.get(ROOM)?.layout?.detail.orEmpty()
+        assertEquals(setOf("mine", "theirs"), tiles.map { it.id }.toSet())
+    }
+
+    @Test
+    fun aSealedWriteWhoseRowWasLostToAKillLeavesNothingAfterTheNextStart() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = {}
+        rig.sendFailure[0] = unreachable()
+        val before = rig.writer()
+        before.write(rig.group, sticker("lost"))
+        before.write(rig.group, named("kept"))
+        rig.outbox.edit { box -> box.copy(writes = box.writes.filter { Content.ADAPTER.decode(it.content).note == null }) }
+
+        resend(rig.writer())
+
+        assertEquals(1, rig.mls.rows("content_attempt").size)
+        assertEquals(1, rig.sentRecords())
+        assertEquals(rig.requests[1].message, rig.requests.last().message)
+    }
+
+    @Test
+    fun aCommitBetweenTriesSealsTheWriteAgainInTheNewEpoch() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = {}
+        rig.failOnce = unreachable()
+        val writer = rig.writer()
+        writer.write(rig.group, named("A"))
+        val intent = CommitIntent(add = emptyList(), remove = emptyList(), extensions = null, updatePath = true)
+        rig.crypto.process(rig.group, 1, rig.crypto.commit(rig.group, intent).commit, AcceptAll)
+
+        resend(writer)
+
+        val (first, second) = rig.requests
+        assertEquals(first.epoch + 1, second.epoch)
+        assertNotEquals(first.message, second.message)
+        assertEquals(1, rig.sentRecords())
+    }
+}

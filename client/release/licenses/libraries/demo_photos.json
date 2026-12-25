@@ -1,0 +1,16 @@
+{
+  "uniqueId": "app.fresence:demo-photos",
+  "name": "Demo photos",
+  "description": "Sample photos shown before anyone has joined, taken by the author of Fresence",
+  "website": "https://ug3n.com/photos",
+  "developers": [{ "name": "ug3n" }],
+  "licenses": ["AGPL-3.0-only"],
+  "files": [
+    "client/ui/card/src/commonMain/composeResources/drawable/demo_ferris_wheel.jpg",
+    "client/ui/card/src/commonMain/composeResources/drawable/demo_mountains.jpg",
+    "client/ui/screens/src/commonMain/composeResources/drawable/demo_cat.jpg",
+    "client/ui/screens/src/commonMain/composeResources/files/demo_cat.jpg",
+    "client/ui/screens/src/commonMain/composeResources/files/demo_ferris_wheel.jpg",
+    "client/ui/screens/src/commonMain/composeResources/files/demo_mountains.jpg"
+  ]
+}

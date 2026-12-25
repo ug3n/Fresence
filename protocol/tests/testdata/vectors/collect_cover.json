@@ -1,0 +1,168 @@
+[
+  {
+    "name": "yandex takes the first matching track",
+    "source": "yandex",
+    "artist": "КИНО",
+    "title": "Группа крови",
+    "body": "{\"result\":{\"tracks\":{\"results\":[\n\t\t\t{\"title\":\"Группа крови\",\"artists\":[{\"name\":\"Cover Band\"}],\"coverUri\":\"avatars.yandex.net/get-music-content/1/other/%%\"},\n\t\t\t{\"title\":\"Группа крови\",\"artists\":[{\"name\":\"КИНО\"}],\"coverUri\":\"avatars.yandex.net/get-music-content/95061/4f3808a0.a.5307396-3/%%\"}\n\t\t]}}}",
+    "url": "https://avatars.yandex.net/get-music-content/95061/4f3808a0.a.5307396-3/400x400"
+  },
+  {
+    "name": "yandex skips a track without a cover",
+    "source": "yandex",
+    "artist": "КИНО",
+    "title": "Группа крови",
+    "body": "{\"result\":{\"tracks\":{\"results\":[{\"title\":\"Группа крови\",\"artists\":[{\"name\":\"КИНО\"}],\"coverUri\":\"\"}]}}}",
+    "url": ""
+  },
+  {
+    "name": "yandex without results",
+    "source": "yandex",
+    "artist": "A",
+    "title": "B",
+    "body": "{\"result\":{}}",
+    "url": ""
+  },
+  {
+    "name": "itunes skips other artists",
+    "source": "itunes",
+    "artist": "Kino",
+    "title": "Gruppa Krovi",
+    "body": "{\"results\":[{\"trackName\":\"Gruppa Krovi (Blood Type)\",\"artistName\":\"Someone Else\",\"artworkUrl100\":\"https://is1-ssl.mzstatic.com/a/100x100bb.jpg\"}]}",
+    "url": ""
+  },
+  {
+    "name": "itunes takes the large artwork",
+    "source": "itunes",
+    "artist": "Kino",
+    "title": "Gruppa Krovi",
+    "body": "{\"results\":[{\"trackName\":\"Gruppa Krovi\",\"artistName\":\"Kino\",\"artworkUrl100\":\"https://is1-ssl.mzstatic.com/a/100x100bb.jpg\"}]}",
+    "url": "https://is1-ssl.mzstatic.com/a/600x600bb.jpg"
+  },
+  {
+    "name": "itunes skips plain http artwork",
+    "source": "itunes",
+    "artist": "Kino",
+    "title": "Gruppa Krovi",
+    "body": "{\"results\":[{\"trackName\":\"Gruppa Krovi\",\"artistName\":\"Kino\",\"artworkUrl100\":\"http://is1-ssl.mzstatic.com/a/100x100bb.jpg\"}]}",
+    "url": ""
+  },
+  {
+    "name": "one of joined artists and a feat suffix",
+    "source": "itunes",
+    "artist": "Daft Punk, Pharrell Williams",
+    "title": "Get Lucky (feat. Pharrell Williams)",
+    "body": "{\"results\":[{\"trackName\":\"Get Lucky\",\"artistName\":\"Pharrell Williams\",\"artworkUrl100\":\"https://is1-ssl.mzstatic.com/a/100x100bb.jpg\"}]}",
+    "url": "https://is1-ssl.mzstatic.com/a/600x600bb.jpg"
+  },
+  {
+    "name": "case and punctuation are ignored",
+    "source": "itunes",
+    "artist": "КИНО",
+    "title": "Группа крови",
+    "body": "{\"results\":[{\"trackName\":\"группа крови!\",\"artistName\":\"кино\",\"artworkUrl100\":\"https://is1-ssl.mzstatic.com/a/100x100bb.jpg\"}]}",
+    "url": "https://is1-ssl.mzstatic.com/a/600x600bb.jpg"
+  },
+  {
+    "name": "dash and bracket suffixes are ignored",
+    "source": "itunes",
+    "artist": "Guns N' Roses",
+    "title": "November Rain - 2022 Version",
+    "body": "{\"results\":[{\"trackName\":\"November Rain [2022 Version]\",\"artistName\":\"Guns N' Roses\",\"artworkUrl100\":\"https://is1-ssl.mzstatic.com/a/100x100bb.jpg\"}]}",
+    "url": "https://is1-ssl.mzstatic.com/a/600x600bb.jpg"
+  },
+  {
+    "name": "another title",
+    "source": "itunes",
+    "artist": "КИНО",
+    "title": "Группа крови",
+    "body": "{\"results\":[{\"trackName\":\"Звезда по имени Солнце\",\"artistName\":\"КИНО\",\"artworkUrl100\":\"https://is1-ssl.mzstatic.com/a/100x100bb.jpg\"}]}",
+    "url": ""
+  },
+  {
+    "name": "another artist",
+    "source": "itunes",
+    "artist": "КИНО",
+    "title": "Группа крови",
+    "body": "{\"results\":[{\"trackName\":\"Группа крови\",\"artistName\":\"Ария\",\"artworkUrl100\":\"https://is1-ssl.mzstatic.com/a/100x100bb.jpg\"}]}",
+    "url": ""
+  },
+  {
+    "name": "youtube https://www.youtube.com/watch?v=9-2CSJC114k",
+    "source": "youtube",
+    "link": "https://www.youtube.com/watch?v=9-2CSJC114k",
+    "url": "https://i.ytimg.com/vi/9-2CSJC114k/mqdefault.jpg"
+  },
+  {
+    "name": "youtube https://www.youtube.com/watch?v=9-2CSJC114k\u0026t=42s\u0026list=PL1",
+    "source": "youtube",
+    "link": "https://www.youtube.com/watch?v=9-2CSJC114k\u0026t=42s\u0026list=PL1",
+    "url": "https://i.ytimg.com/vi/9-2CSJC114k/mqdefault.jpg"
+  },
+  {
+    "name": "youtube https://m.youtube.com/watch?v=9-2CSJC114k",
+    "source": "youtube",
+    "link": "https://m.youtube.com/watch?v=9-2CSJC114k",
+    "url": "https://i.ytimg.com/vi/9-2CSJC114k/mqdefault.jpg"
+  },
+  {
+    "name": "youtube https://YouTube.com/watch?v=9-2CSJC114k",
+    "source": "youtube",
+    "link": "https://YouTube.com/watch?v=9-2CSJC114k",
+    "url": "https://i.ytimg.com/vi/9-2CSJC114k/mqdefault.jpg"
+  },
+  {
+    "name": "youtube https://youtu.be/9-2CSJC114k?si=abc",
+    "source": "youtube",
+    "link": "https://youtu.be/9-2CSJC114k?si=abc",
+    "url": "https://i.ytimg.com/vi/9-2CSJC114k/mqdefault.jpg"
+  },
+  {
+    "name": "youtube https://www.youtube.com/shorts/9-2CSJC114k",
+    "source": "youtube",
+    "link": "https://www.youtube.com/shorts/9-2CSJC114k",
+    "url": "https://i.ytimg.com/vi/9-2CSJC114k/mqdefault.jpg"
+  },
+  {
+    "name": "youtube https://www.youtube.com/",
+    "source": "youtube",
+    "link": "https://www.youtube.com/",
+    "url": ""
+  },
+  {
+    "name": "youtube https://www.youtube.com/@channel",
+    "source": "youtube",
+    "link": "https://www.youtube.com/@channel",
+    "url": ""
+  },
+  {
+    "name": "youtube https://www.youtube.com/watch?v=short",
+    "source": "youtube",
+    "link": "https://www.youtube.com/watch?v=short",
+    "url": ""
+  },
+  {
+    "name": "youtube https://example.com/watch?v=9-2CSJC114k",
+    "source": "youtube",
+    "link": "https://example.com/watch?v=9-2CSJC114k",
+    "url": ""
+  },
+  {
+    "name": "youtube https://open.spotify.com/track/6jmvJ2cUbImtirxo8U5Qb9",
+    "source": "youtube",
+    "link": "https://open.spotify.com/track/6jmvJ2cUbImtirxo8U5Qb9",
+    "url": ""
+  },
+  {
+    "name": "youtube file:///home/x/movie.mp4",
+    "source": "youtube",
+    "link": "file:///home/x/movie.mp4",
+    "url": ""
+  },
+  {
+    "name": "youtube not a link",
+    "source": "youtube",
+    "link": "not a link",
+    "url": ""
+  }
+]

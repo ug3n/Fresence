@@ -1,0 +1,551 @@
+package app.fresence.card.scene
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.fresence.card.motion.LocalAnimationLimit
+import app.fresence.card.motion.LocalTileMotion
+import app.fresence.uikit.captureToImage
+import app.fresence.uikit.framesRequested
+import app.fresence.uikit.runComposeUiTest
+import app.fresence.uikit.theme.fresenceTypography
+import app.fresence.uikit.traceFrames
+import app.fresence.uikit.twitchySeed
+import app.fresence.uikit.twitchyTouches
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
+import coil3.asImage
+import coil3.decode.DataSource
+import coil3.intercept.Interceptor
+import coil3.request.ImageResult
+import coil3.request.SuccessResult
+import fresence.content.v1.Num
+import fresence.content.v1.SceneBack
+import fresence.content.v1.SceneNode
+import fresence.content.v1.SceneText
+import fresence.content.v1.Tap
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import okio.ByteString.Companion.decodeHex
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.IRect
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.abs
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import app.fresence.card.scene.Num as PlayedNum
+import app.fresence.card.scene.SceneNode as PlayedNode
+import fresence.content.v1.Scene as WireScene
+
+private const val APPEAR_MS = 2_000L
+private const val RUSSIAN = "Ноутбук Жени"
+private const val SIZE = 100f
+private const val WINDOW_MS = 5_000L
+private const val PAST_LIMIT_MS = 20_000L
+private const val WALL = 1_000_000L
+private const val CALM = """{"nodes":[{"k":"shape","id":"a","x":36,"y":36,"fill":"primary"}]}"""
+private const val LIVING = """{"nodes":[{"k":"shape","id":"a","x":{"loop":[20,120],"s":2},"y":36,"fill":"primary"}]}"""
+private const val TIMER = """{"nodes":[{"k":"text","id":"t","x":8,"y":40,"text":"{until:9000000:ms}","fill":"onSurface"}]}"""
+
+private object AnimationsOff : MotionDurationScale {
+    override val scaleFactor = 0f
+}
+
+private const val TURN_TAG = "turning"
+private const val SETTLE_MS = 1_500L
+private const val SEED = 7
+private val Cup = Offset(116f, 36f)
+private val Beside = Offset(40f, 60f)
+
+private fun line(id: String, text: String, x: Float, tap: Tap? = null) =
+    SceneNode(id = id, x = Num(value_ = x), y = Num(value_ = 40f), fill = "onSurface", text = SceneText(text = text), tap = tap)
+
+private fun turning(count: Int) = checkNotNull(
+    sceneOf(
+        WireScene(
+            nodes = listOf(line("t", "Front $count", 8f), line("cup", "Cup", 104f, Tap(act = "cup"))),
+            back = SceneBack(plate = "primaryContainer", nodes = listOf(line("t", "Back $count", 60f))),
+        ),
+    ),
+)
+
+@OptIn(ExperimentalTestApi::class)
+private class Turning(private val test: ComposeUiTest) {
+    var count by mutableIntStateOf(1)
+    var away by mutableStateOf(false)
+    var acts = 0
+    lateinit var scroll: ScrollState
+
+    fun show(motion: Boolean = true) = with(test) {
+        mainClock.autoAdvance = false
+        setContent {
+            scroll = rememberScrollState()
+            CompositionLocalProvider(LocalTileMotion provides motion) {
+                MaterialTheme {
+                    Column(Modifier.size(200.dp, 250.dp).verticalScroll(scroll)) {
+                        Spacer(Modifier.height(90.dp))
+                        SceneTile(
+                            remember(count) { turning(count) },
+                            Modifier.testTag(TURN_TAG).offset(x = if (away) 5_000.dp else 0.dp).size(152.dp, 72.dp),
+                            wallMs = { WALL + mainClock.currentTime },
+                            words = { face -> face.spokenTexts(WALL).joinToString(" ") },
+                            onTap = { acts++ },
+                        )
+                        Spacer(Modifier.height(160.dp))
+                    }
+                }
+            }
+        }
+        mainClock.advanceTimeBy(APPEAR_MS)
+    }
+
+    fun tap(at: Offset = Beside) {
+        test.onNodeWithTag(TURN_TAG).performTouchInput { click(at) }
+        test.mainClock.advanceTimeBy(64)
+    }
+
+    fun turned(): Boolean = test.onAllNodesWithContentDescription("Back $count").fetchSemanticsNodes().isNotEmpty()
+}
+
+private const val RED = 0xFFFF0000.toInt()
+private const val GREEN = 0xFF00FF00.toInt()
+private const val BLUE = 0xFF0000FF.toInt()
+
+private fun bitmap(color: Int, middle: Int = color) = Bitmap().apply {
+    allocN32Pixels(30, 10)
+    erase(color)
+    erase(middle, IRect.makeXYWH(10, 0, 10, 10))
+}
+
+private class Recorded : Interceptor {
+    val requests = CopyOnWriteArrayList<String>()
+    val later = CompletableDeferred<Unit>()
+
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val file = chain.request.data.toString()
+        requests += file
+        if (file == "later") later.await()
+        val image = if (file == "later") bitmap(BLUE) else bitmap(RED, middle = GREEN)
+        return SuccessResult(image.asImage(), chain.request, DataSource.MEMORY)
+    }
+}
+
+@OptIn(DelicateCoilApi::class)
+private fun recordedLoads() = Recorded().also { loads ->
+    SingletonImageLoader.setUnsafe { context ->
+        ImageLoader.Builder(context).interceptorCoroutineContext(Dispatchers.Unconfined).components { add(loads) }.build()
+    }
+}
+
+private fun picture(file: String?, saturation: Float = 1f) = Scene(
+    width = 72f,
+    height = 72f,
+    plate = "#000000",
+    nodes = listOf(
+        PlayedNode(
+            id = "art",
+            kind = NodeKind.PICTURE,
+            nums = mapOf(
+                "x" to PlayedNum.Rest(36f),
+                "y" to PlayedNum.Rest(36f),
+                "w" to PlayedNum.Rest(72f),
+                "saturation" to PlayedNum.Rest(saturation),
+            ),
+            words = emptyMap(),
+            lists = emptyMap(),
+            children = emptyList(),
+            clip = null,
+            file = file,
+        ),
+    ),
+)
+
+private fun Color.toArgbInt() = (0xFF shl 24) or ((red * 255).toInt() shl 16) or ((green * 255).toInt() shl 8) or (blue * 255).toInt()
+
+@OptIn(ExperimentalTestApi::class, DelicateCoilApi::class)
+class SceneFramesTest {
+    @AfterTest
+    fun tearDown() = SingletonImageLoader.reset()
+
+    private fun ComposeUiTest.seen(x: Float = 0.5f): Color {
+        val pixels = onNodeWithTag("tile").captureToImage().toPixelMap()
+        return pixels[(pixels.width * x).toInt(), pixels.height / 2]
+    }
+
+    private fun ComposeUiTest.show(json: String, motion: Boolean = true, tile: Modifier = Modifier) {
+        val scene = parseScene(json)
+        mainClock.autoAdvance = false
+        setContent {
+            CompositionLocalProvider(LocalAnimationLimit provides 15.seconds, LocalTileMotion provides motion) {
+                MaterialTheme { SceneTile(scene, tile.size(152.dp, 72.dp), wallMs = { WALL + mainClock.currentTime }) }
+            }
+        }
+        mainClock.advanceTimeBy(APPEAR_MS)
+    }
+
+    @Test
+    fun aCalmSceneRequestsNoFrame() = runComposeUiTest {
+        show(CALM)
+        assertEquals(0, framesRequested(WINDOW_MS))
+    }
+
+    @Test
+    fun aLivingSceneStopsRequestingFramesPastTheAnimationLimit() = runComposeUiTest {
+        show(LIVING)
+        assertTrue(framesRequested(WINDOW_MS) > 0, "the scene does not move")
+        mainClock.advanceTimeBy(PAST_LIMIT_MS)
+        assertEquals(0, framesRequested(WINDOW_MS))
+    }
+
+    @Test
+    fun freshDataDoesNotStartTheAnimationLimitAgain() = runComposeUiTest {
+        var x by mutableIntStateOf(20)
+        mainClock.autoAdvance = false
+        setContent {
+            CompositionLocalProvider(LocalAnimationLimit provides 15.seconds) {
+                MaterialTheme { SceneTile(remember(x) { parseScene(LIVING.replace("[20,", "[$x,")) }, Modifier.size(152.dp, 72.dp)) }
+            }
+        }
+        repeat(3) {
+            mainClock.advanceTimeBy(PAST_LIMIT_MS / 2)
+            x += 1
+        }
+        mainClock.advanceTimeBy(APPEAR_MS)
+        assertEquals(0, framesRequested(WINDOW_MS))
+    }
+
+    @Test
+    fun aLivingSceneOffScreenRequestsNoFrame() = runComposeUiTest {
+        show(LIVING, tile = Modifier.offset(y = 5_000.dp))
+        assertEquals(0, framesRequested(WINDOW_MS))
+    }
+
+    @Test
+    fun aLivingSceneOnAStillCardRequestsNoFrame() = runComposeUiTest {
+        show(LIVING, motion = false)
+        assertEquals(0, framesRequested(WINDOW_MS))
+    }
+
+    @Test
+    fun aLivingSceneWithAnimationsOffRequestsNoFrame() = runComposeUiTest(effectContext = AnimationsOff) {
+        show(LIVING)
+        assertEquals(0, framesRequested(WINDOW_MS))
+    }
+
+    @Test
+    fun aTimerAsksForAboutOneFrameASecond() = runComposeUiTest {
+        show(TIMER)
+        val frames = framesRequested(WINDOW_MS)
+        assertTrue(frames in 4..11, "$frames frames in 5 s")
+    }
+
+    @Test
+    fun ofThreeLivingTilesOnACardOneMoves() = runComposeUiTest {
+        val scene = parseScene(LIVING)
+        val card = LivingTiles()
+        mainClock.autoAdvance = false
+        setContent {
+            CompositionLocalProvider(LocalLivingTiles provides card) {
+                MaterialTheme {
+                    Column { repeat(3) { SceneTile(scene, Modifier.testTag("$it").size(152.dp, 72.dp)) } }
+                }
+            }
+        }
+        mainClock.advanceTimeBy(APPEAR_MS)
+        fun pixels(tile: Int): List<Int> {
+            val map = onNodeWithTag("$tile").captureToImage().toPixelMap()
+            return List(map.width * map.height) { map[it % map.width, it / map.width].toArgb() }
+        }
+        val before = List(3, ::pixels)
+        mainClock.advanceTimeBy(700)
+
+        assertEquals(1, List(3) { pixels(it) != before[it] }.count { it })
+    }
+
+    @Test
+    fun aTapTurnsToTheBackTheNextReturnsAndANodeWithAnActKeepsIt() = runComposeUiTest {
+        val tile = Turning(this).apply { show() }
+        tile.tap(Cup)
+        assertEquals(1, tile.acts)
+        assertTrue(!tile.turned())
+
+        tile.tap()
+        assertTrue(tile.turned())
+        onNodeWithContentDescription("Back 1").assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        onNodeWithContentDescription("Cup").assertDoesNotExist()
+
+        tile.tap(Cup)
+        assertTrue(!tile.turned())
+        assertEquals(1, tile.acts)
+    }
+
+    @Test
+    fun theBackStaysSixSecondsAfterTheLastTouchWithoutAFrameAndNewDataDoesNotTurnIt() = runComposeUiTest {
+        val tile = Turning(this).apply { show() }
+        tile.tap()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        assertEquals(0, framesRequested(4_000))
+        tile.count = 2
+        mainClock.advanceTimeBy(300)
+        assertTrue(tile.turned(), "new data turned the tile")
+
+        onNodeWithTag(TURN_TAG).performTouchInput { down(Beside) }
+        mainClock.advanceTimeBy(8_000)
+        assertTrue(tile.turned(), "the tile turned under a finger")
+        onNodeWithTag(TURN_TAG).performTouchInput {
+            moveTo(Offset(-60f, -60f))
+            up()
+        }
+        mainClock.advanceTimeBy(5_800)
+        assertTrue(tile.turned(), "the back left early")
+        mainClock.advanceTimeBy(400)
+        assertTrue(!tile.turned(), "the back did not leave")
+        assertEquals(0, tile.acts)
+    }
+
+    @Test
+    fun aTileThatLeftTheScreenComesBackWithItsFront() = runComposeUiTest {
+        val tile = Turning(this).apply { show() }
+        tile.tap()
+        tile.away = true
+        mainClock.advanceTimeBy(500)
+        tile.away = false
+        mainClock.advanceTimeBy(500)
+        assertTrue(!tile.turned())
+    }
+
+    @Test
+    fun aScrollThatStartsOnATargetNeitherRunsNorTurns() = runComposeUiTest {
+        val tile = Turning(this).apply { show() }
+        for (from in listOf(Cup, Beside)) {
+            onNodeWithTag(TURN_TAG).performTouchInput { swipe(from, from - Offset(0f, 50f), 200) }
+            mainClock.advanceTimeBy(SETTLE_MS)
+        }
+        assertTrue(tile.scroll.value > 0, "the list did not scroll")
+        assertEquals(0, tile.acts)
+        assertTrue(!tile.turned())
+    }
+
+    @Test
+    fun aTapDuringAMorphCountsOnce() = runComposeUiTest {
+        val tile = Turning(this).apply { show() }
+        tile.count = 2
+        mainClock.advanceTimeBy(48)
+        tile.tap(Cup)
+        assertEquals(1, tile.acts)
+        tile.tap()
+        tile.tap()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        assertTrue(!tile.turned())
+        assertEquals(1, tile.acts)
+    }
+
+    @Test
+    fun withMotionOffTheTurnIsACut() = runComposeUiTest(effectContext = AnimationsOff) {
+        val tile = Turning(this).apply { show() }
+        tile.tap()
+        assertTrue(tile.turned())
+        assertEquals(0, framesRequested(2_000))
+    }
+
+    @Test
+    fun aTurnThereAndBackShowsNoBlankFrameAndNoJump() = runComposeUiTest {
+        Turning(this).show()
+        val trace = traceFrames(120, tags = listOf(TURN_TAG), pixels = true) { frame ->
+            if (frame == 2 || frame == 60) onNodeWithTag(TURN_TAG).performTouchInput { click(Beside) }
+        }
+        val region = trace.regionOf(TURN_TAG)
+        trace.assertNoPop("turn there", region, 2..59)
+        trace.assertNoPop("turn back", region, 60..120)
+        for (frame in 0..120) assertTrue(trace.patchOf(region, frame).distinct().size > 1, "frame $frame is blank")
+    }
+
+    @Test
+    fun twitchyTapsHoldsAndScrollsEndOnTheSideTheLastOneAskedFor() = runComposeUiTest {
+        val tile = Turning(this).apply { show() }
+        val random = Random(twitchySeed(SEED))
+        var turned = false
+        var acts = 0
+        var idle = 0L
+        fun pass(ms: Long) {
+            mainClock.advanceTimeBy(ms)
+            idle += ms
+            if (idle >= 6_000) turned = false
+        }
+        repeat(twitchyTouches(60)) { step ->
+            val at = if (random.nextBoolean()) Cup else Beside
+            val node = onNodeWithTag(TURN_TAG)
+            when (random.nextInt(6)) {
+                0, 1, 2 -> {
+                    node.performTouchInput { click(at) }
+                    if (at == Cup && !turned) acts++ else turned = !turned
+                    idle = 0
+                }
+
+                3 -> {
+                    node.performTouchInput { down(at) }
+                    mainClock.advanceTimeBy(random.nextLong(600, 7_000))
+                    node.performTouchInput {
+                        moveTo(Offset(-60f, -60f))
+                        up()
+                    }
+                    idle = 0
+                }
+
+                4 -> {
+                    val to = at - Offset(0f, if (tile.scroll.value > 30) -50f else 50f)
+                    node.performTouchInput { swipe(at, to, 100) }
+                    idle = 0
+                    pass(100)
+                }
+
+                else -> tile.count++
+            }
+            pass(if (random.nextInt(8) == 0) 7_000 else random.nextLong(32, 300))
+            if (idle in 5_000..7_000) pass(2_000)
+            assertEquals(turned, tile.turned(), "side after step $step")
+            assertEquals(acts, tile.acts, "acts after step $step")
+        }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        assertEquals(0, framesRequested(2_000))
+    }
+
+    @Test
+    fun russianTextOfASceneIsNotLeftToAFontOfTheHost() = runComposeUiTest {
+        var drawn = 0f
+        var shipped = 0f
+        setContent {
+            val measure = rememberSceneMeasure()
+            val measurer = rememberTextMeasurer()
+            val style = TextStyle(
+                fontFamily = fresenceTypography().bodyMedium.fontFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = SIZE.sp,
+                fontFeatureSettings = "tnum",
+            )
+            val line = measurer.measure(RUSSIAN, style, softWrap = false, maxLines = 1, density = Density(1f))
+            drawn = measure(RUSSIAN, "body")
+            shipped = (line.getLineRight(0) - line.getLineLeft(0)) / SIZE
+        }
+        waitForIdle()
+
+        assertEquals(shipped, drawn, 0.001f)
+    }
+
+    @Test
+    fun aFriendsSceneHoldsNoPictureAndRequestsNothing() = runComposeUiTest {
+        val loads = recordedLoads()
+        val unknownBody = "9a060968747470733a2f2f78".decodeHex()
+        val wire = sceneOf(WireScene(nodes = listOf(SceneNode(id = "art", unknownFields = unknownBody))))!!
+        val custom = parseScene("""{"nodes":[{"k":"picture","id":"art","file":"/etc/passwd","w":72}]}""")
+        setContent {
+            SceneTile(wire, Modifier.size(72.dp))
+            SceneTile(custom, Modifier.size(72.dp))
+        }
+        waitForIdle()
+
+        assertEquals(emptyList(), wire.nodes)
+        assertEquals(emptyList(), custom.nodes)
+        assertEquals(emptyList<String>(), loads.requests.toList())
+    }
+
+    @Test
+    fun theCoverIsCroppedAndTheOldOneStaysUntilTheNewOneHasLoaded() = runComposeUiTest {
+        val loads = recordedLoads()
+        var scene by mutableStateOf(picture("first"))
+        setContent { SceneTile(scene, Modifier.size(72.dp).testTag("tile")) }
+        waitForIdle()
+        assertEquals(GREEN, seen().toArgbInt())
+        assertEquals(GREEN, seen(0.15f).toArgbInt(), "the sides of a wide picture are cut off")
+
+        scene = picture("later")
+        waitForIdle()
+        assertTrue("later" in loads.requests)
+        assertEquals(GREEN, seen().toArgbInt())
+
+        loads.later.complete(Unit)
+        waitForIdle()
+        assertEquals(BLUE, seen().toArgbInt())
+
+        scene = picture("later", saturation = 0f)
+        waitForIdle()
+        assertTrue(seen().let { abs(it.red - it.blue) < 0.02f }, "${seen()}")
+    }
+
+    @Test
+    fun aNewFileUnderTheSameNodeCrossFades() {
+        val player = ScenePlayer(SceneTexts(TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr), emptyMap()))
+        val painters = mapOf("first" to ColorPainter(Color.Red), "second" to ColorPainter(Color.Blue))
+        fun show(file: String) {
+            player.show(picture(file), lightColorScheme(), 0L)
+            player.hang(painters, animate = true)
+        }
+        fun drawn(): Color {
+            val image = ImageBitmap(72, 72)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(72f, 72f)) { player.draw(this) }
+            return image.toPixelMap()[36, 36]
+        }
+
+        show("first")
+        assertEquals(Color.Red, drawn())
+        show("second")
+        assertEquals(Color.Red, drawn())
+        repeat(8) { player.step(1f / 60f, true, 0L) }
+        val between = drawn()
+        assertTrue(between.red > 0.1f && between.blue > 0.1f, "$between")
+        repeat(120) { player.step(1f / 60f, true, 0L) }
+        assertEquals(Color.Blue, drawn())
+        assertTrue(!player.settling)
+    }
+}

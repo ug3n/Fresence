@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:thiserror",
+  "artifactVersion": "2.0.21",
+  "name": "thiserror",
+  "description": "derive(Error). Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/dtolnay/thiserror",
+  "developers": [
+    {
+      "name": "David Tolnay"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/dtolnay/thiserror"
+  }
+}

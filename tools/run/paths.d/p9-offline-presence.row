@@ -1,0 +1,17 @@
+# The phone P loses the network without closing its stream: the desktop L sees it leave within the server's 60 s
+# silence timeout and come back after the return.
+include pair P
+sleep 10
+gone L "Last seen"
+shot L online
+net P off
+see L "Last seen" 75
+shot L away
+shot P cut
+server stream_silent
+net P on
+gone L "Last seen" 30
+sleep 5
+gone L "Last seen"
+shot L back
+shot P back

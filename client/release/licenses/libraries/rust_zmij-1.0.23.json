@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:zmij",
+  "artifactVersion": "1.0.23",
+  "name": "zmij",
+  "description": "A double-to-string conversion algorithm based on Schubfach and xjb.",
+  "website": "https://github.com/dtolnay/zmij",
+  "developers": [
+    {
+      "name": "David Tolnay"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/dtolnay/zmij"
+  }
+}

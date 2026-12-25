@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# shell-render <scenes.json> <out dir> [--dark | --frames]: draws each scene of a {name: scene} map of the local API
+# at rest with FresenceScene.qml in a headless sway of its own, one PNG per scene on a magenta margin.
+# With --frames it draws nothing to files and prints how many frames the tiles ask for and the window draws.
+#
+# shell-render --compare [out dir]: draws every example scene, protocol scene case and the built-in scenes of
+# ShellCompareScenes (:desktopRender), light and dark, with the app and with FresenceScene.qml at square corners, and
+# fails on a picture that differs. The out dir is unsynced/shell-compare, its diff/ holds app | shell | differing pixels of the failures.
+#
+# Tolerance, measured on the two rasterisers:
+# - the two pictures of a scene have equal sizes;
+# - a pixel differs when a channel of it is more than PIXEL_DELTA from every pixel of the other picture within
+#   SHIFT px, checked both ways. SHIFT is one scene unit at the zoom of 3: Qt and Skia advance glyphs differently,
+#   which moves a large digit up to 3 px (with SHIFT 1 a quarter of the pictures fail on text alone);
+# - a scene fails when more than BLOCK_SHARE of the pixels of any BLOCK x BLOCK window differ. Text leaves up to
+#   11% of a window, a missing eye of a pixel drawing 70%. A share of the whole picture would hide a small node on
+#   a large tile.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+
+compare() {
+    local out app theme
+    mkdir -p "${1:-$root/unsynced/shell-compare}"
+    out=$(realpath "${1:-$root/unsynced/shell-compare}")
+    app=$root/unsynced/app/explore/shell-compare
+    rm -rf "$app" "$out/shell" "$out/diff"
+    "$root/tools/build/gradle" :desktopRender:renderExplore --tests app.fresence.desktop.explore.ShellCompareScenes
+    sed -i "s|\"path\":\"art.png\"|\"path\":\"$app/art.png\"|g" "$app/scenes.json"
+    for theme in "" --dark; do
+        SHELL_RENDER_SQUARE=1 "$0" "$app/scenes.json" "$out/shell" $theme >/dev/null
+    done
+    python3 -I - "$app/compose" "$out/shell" "$out/diff" <<'EOF'
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageChops, ImageFilter
+
+PIXEL_DELTA = 48
+SHIFT = 3
+BLOCK = 25
+BLOCK_SHARE = 0.15
+
+app, shell, diff = map(Path, sys.argv[1:])
+
+
+def far(one, other):
+    nearest = None
+    for dx in range(-SHIFT, SHIFT + 1):
+        for dy in range(-SHIFT, SHIFT + 1):
+            delta = ImageChops.difference(one, ImageChops.offset(other, dx, dy))
+            r, g, b = delta.split()
+            worst = ImageChops.lighter(ImageChops.lighter(r, g), b)
+            nearest = worst if nearest is None else ImageChops.darker(nearest, worst)
+    return nearest
+
+
+def judge(name):
+    if not (shell / name).exists():
+        return 1.0, "the shell drew no picture"
+    ours = Image.open(app / name).convert("RGB")
+    theirs = Image.open(shell / name).convert("RGB")
+    if ours.size != theirs.size:
+        return 1.0, f"the app draws {ours.size}, the shell {theirs.size}"
+    mask = ImageChops.lighter(far(ours, theirs), far(theirs, ours)).point(lambda v: 255 if v > PIXEL_DELTA else 0)
+    share = mask.filter(ImageFilter.BoxBlur(BLOCK // 2)).getextrema()[1] / 255
+    if share <= BLOCK_SHARE:
+        return share, None
+    sheet = Image.new("RGB", (ours.width * 3, ours.height))
+    for i, picture in enumerate((ours, theirs, mask.convert("RGB"))):
+        sheet.paste(picture, (ours.width * i, 0))
+    diff.mkdir(parents=True, exist_ok=True)
+    sheet.save(diff / name)
+    return share, f"{share:.0%} of a block differs"
+
+
+names = sorted(path.name for path in app.glob("*.png"))
+if not names:
+    sys.exit("the app drew no pictures")
+judged = {name: judge(name) for name in names}
+failed = sorted(((share, name, why) for name, (share, why) in judged.items() if why), reverse=True)
+for _, name, why in failed:
+    print(f"{name}: {why}")
+worst = max((share for share, why in judged.values() if not why), default=0)
+print(f"{len(names) - len(failed)} of {len(names)} pictures agree, the worst of them has {worst:.1%} of a block differing")
+if failed:
+    sys.exit(f"pictures of the failures: {diff}")
+EOF
+}
+
+if [[ $1 == --compare ]]; then
+    compare "${2:-}"
+    exit
+fi
+
+scenes=$(realpath "$1")
+mkdir -p "$2"
+out=$(realpath "$2")
+run=$(mktemp -d)
+sway_pid=
+trap '[[ -n $sway_pid ]] && kill "$sway_pid" 2>/dev/null; rm -rf "$run"' EXIT
+
+mkdir -p "$run/module/fonts"
+cp "$root"/client/apps/desktop/shell/*.{qml,mjs} "$run/module/"
+cp "$root"/client/ui/design/src/commonMain/composeResources/font/*.ttf "$run/module/fonts/"
+cp "$root/tools/run/shell-render.qml" "$run/shell.qml"
+
+printf 'xwayland disable\noutput HEADLESS-1 resolution 1920x1200\nexec sh -c "echo $WAYLAND_DISPLAY > %s/display"\n' "$run" >"$run/sway.conf"
+env -u WAYLAND_DISPLAY -u DISPLAY -u SWAYSOCK -u HYPRLAND_INSTANCE_SIGNATURE WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
+    sway -c "$run/sway.conf" >"$run/sway.log" 2>&1 &
+sway_pid=$!
+for _ in $(seq 50); do
+    [[ -s $run/display ]] && break
+    sleep 0.1
+done
+
+env -u DISPLAY -u SWAYSOCK -u HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY="$(cat "$run/display")" \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent SHELL_RENDER_SCENES="$scenes" SHELL_RENDER_OUT="$out" \
+    SHELL_RENDER_DARK="$([[ ${3:-} == --dark ]] && echo 1 || echo 0)" SHELL_RENDER_FRAMES="$([[ ${3:-} == --frames ]] && echo 1 || echo 0)" \
+    timeout 300 qs -p "$run/shell.qml" 2>&1 | grep -E 'WARN|ERROR|rror|frames ' || true
+[[ ${3:-} == --frames ]] || ls "$out"/*.png

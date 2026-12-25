@@ -1,0 +1,59 @@
+# B looks at A's card while A plays. A away: cover, title and artist stay, the progress bar and time go;
+# A back: the bar returns. The same for a video and for a video with no length. B's cold starts are recorded: with the server at
+# hand (b-cold-B.mp4) and with the server reached only after the card is up (b-late-B.mp4).
+include pair-desktops
+file cover cover.png magick -size 600x600 gradient:orange-purple -fill white -draw "circle 300,300 300,150"
+music A AwayBand AwayTune file://$cover
+see B "AwayTune" 60
+sleep 3
+shot B track-online
+sleep 10
+shot B track-online-later
+stop A
+see B "Last seen" 90
+sleep 3
+shot B track-away
+start A
+music A AwayBand AwayTune file://$cover
+gone B "Last seen" 60
+see B "AwayTune" 60
+sleep 3
+shot B track-back
+stop B
+record B b-cold 25
+start B
+see B "AwayTune" 60
+sleep 20
+shot B cold-settled
+music A stop
+sleep 2
+music A VideoBand VideoTune file://$cover https://www.youtube.com/watch?v=dQw4w9WgXcQ
+see B "VideoTune" 60
+sleep 5
+shot B video-online
+stop A
+see B "Last seen" 90
+sleep 3
+shot B video-away
+start A
+music A AirBand AirTune file://$cover https://www.youtube.com/watch?v=jfKfPfyJRdk 0
+see B "AirTune" 60
+shot B live-online
+stop A
+see B "Last seen" 90
+sleep 3
+shot B live-away
+start A
+music A AwayBand AwayTune file://$cover
+see B "AwayTune" 60
+sleep 5
+stop B
+net B off
+record B b-late 25
+start B
+see B "AwayTune" 60
+sleep 6
+shot B late-cut
+net B on
+sleep 15
+shot B late-back

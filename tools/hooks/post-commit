@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# A commit built in a temporary index (GIT_INDEX_FILE=... git commit, see pre-commit) leaves the shared
+# index with the old blobs of the committed paths, which reads as a staged revert of that commit.
+# Install once: ln -s ../../tools/hooks/post-commit "$(git rev-parse --git-common-dir)/hooks/post-commit"
+
+shared="$(git rev-parse --git-dir)/index"
+[ -n "$GIT_INDEX_FILE" ] || exit 0
+[ "$(readlink -f "$GIT_INDEX_FILE")" != "$(readlink -f "$shared")" ] || exit 0
+
+paths=$(git diff-tree --no-commit-id --name-only -r --no-renames HEAD)
+[ -n "$paths" ] || exit 0
+GIT_INDEX_FILE="$shared" git reset -q HEAD -- $paths
+echo "post-commit: shared index reset to HEAD for the committed paths" >&2

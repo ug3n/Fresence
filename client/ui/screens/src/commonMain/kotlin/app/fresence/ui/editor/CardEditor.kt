@@ -1,0 +1,328 @@
+@file:Suppress("ktlint:compose:multiple-emitters-check")
+
+package app.fresence.ui.editor
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.tile.postId
+import app.fresence.model.MediaId
+import app.fresence.ui.PageLoading
+import app.fresence.ui.avatar.Avatar
+import app.fresence.ui.avatar.rememberAvatarImage
+import app.fresence.ui.factory.EditorTiles
+import app.fresence.ui.factory.FactoryVisit
+import app.fresence.ui.layer.drawnWhile
+import app.fresence.ui.layer.inertUnless
+import app.fresence.ui.layer.lastWhile
+import app.fresence.ui.model.Presence
+import app.fresence.ui.model.roomLabel
+import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.platform.Platform
+import app.fresence.ui.rememberSpreadState
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_undo
+import app.fresence.ui.resources.avatar_title
+import app.fresence.ui.resources.card_editor_scope_own_state
+import app.fresence.ui.resources.card_editor_set_applied_main
+import app.fresence.ui.resources.card_editor_set_applied_room
+import app.fresence.ui.resources.card_editor_title
+import app.fresence.ui.resources.card_editor_unpublished
+import app.fresence.ui.resources.card_editor_unpublished_title
+import app.fresence.ui.resources.devices_scope_all
+import app.fresence.ui.settings.AvatarEdit
+import app.fresence.uikit.FresenceTopBar
+import app.fresence.uikit.IconButton
+import app.fresence.uikit.LocalPageBack
+import app.fresence.uikit.ScreenColumnWidth
+import app.fresence.uikit.SegmentedChoice
+import app.fresence.uikit.Symbol
+import app.fresence.uikit.TextButton
+import app.fresence.uikit.Tooltip
+import app.fresence.uikit.minute
+import app.fresence.uikit.swapInPlace
+import app.fresence.uikit.theme.Motion
+import fresence.content.v1.Layout
+import okio.ByteString.Companion.decodeHex
+import org.jetbrains.compose.resources.stringResource
+
+private val ScopeSwitchEnd = 8.dp
+private val AvatarButtonEnd = 4.dp
+private val TopBarAvatarSize = 32.dp
+private const val EDITOR_POSTS = "card-editor"
+private val HeaderGap = 12.dp
+
+@Composable
+fun CardEditor(
+    state: EditorState,
+    platform: Platform,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    startBrowsing: Boolean = false,
+    onIntegrations: (() -> Unit)? = null,
+    onPacks: () -> Unit = {},
+    layoutClass: LayoutClass = LayoutClass.PHONE,
+    onFactory: ((FactoryVisit) -> Unit)? = null,
+) {
+    val ui = state.ui
+    val mounted = rememberSpreadState(1)
+    PageLoading(mounted.value == 0)
+    val photo = state.avatar.uiState.collectAsStateWithLifecycle().value.open
+    val shown = rememberUpdatedState(!photo)
+    val focus = LocalFocusManager.current
+    LaunchedEffect(photo, focus) { if (photo) focus.clearFocus() }
+    AskForOwnPosts(state)
+    Box(modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalPageBack provides LocalPageBack.current.let { it.copy(enabled = it.enabled && !photo) }) {
+            val covered = Modifier.inertUnless(shown).drawnWhile(shown)
+            EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, onFactory), layoutClass, covered)
+        }
+        if (photo) Spacer(Modifier.fillMaxSize().pointerInput(Unit) {})
+        AvatarEdit(state.avatar, platform, ui.accountName.orEmpty(), ui.avatar?.bytes?.toByteArray(), ui.ownAvatar, followsAccount = true)
+    }
+}
+
+private class EditorLinks(val onIntegrations: (() -> Unit)?, val onPacks: () -> Unit, val onFactory: ((FactoryVisit) -> Unit)?)
+
+@Composable
+private fun EditorPage(
+    state: EditorState,
+    platform: Platform,
+    onBack: () -> Unit,
+    mounted: Boolean,
+    startBrowsing: Boolean,
+    links: EditorLinks,
+    layoutClass: LayoutClass,
+    modifier: Modifier = Modifier,
+) {
+    val ui = state.ui
+    var explained by remember(ui.scope) { mutableStateOf(false) }
+    val scoped = ui.rooms.firstOrNull { (ui.scope as? EditorScope.Room)?.room == it.id }
+    val room = lastWhile(scoped, scoped != null)
+    val main = stringResource(Res.string.devices_scope_all)
+    var previewing by remember { mutableStateOf<Layout?>(null) }
+    val quick = remember<@Composable () -> QuickPacks?>(state) {
+        {
+            rememberQuickPacks(
+                state.sets,
+                onHover = { set -> previewing = set?.layout },
+                onEnd = { set ->
+                    previewing = null
+                    set?.let { state.applySet(it.id) }
+                },
+            )
+        }
+    }
+    val minute = minute()
+    val shownLayout = previewing ?: ui.layout
+    val kept = remember(shownLayout, minute) { derivedStateOf(structuralEqualityPolicy()) { state.own.resolve(shownLayout, minute.value) } }
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxSize()) {
+            val inRoom = ui.scope is EditorScope.Room
+            val avatarShown by animateFloatAsState(if (inRoom) 1f else 0f, Motion.panel(Motion.RestFraction))
+            val pane = widePane(layoutClass)
+            val topBar: @Composable () -> Unit = {
+                FresenceTopBar(
+                    {
+                        state.leave()
+                        onBack()
+                    },
+                    maxWidth = if (pane != null) editorWidth(layoutClass) else ScreenColumnWidth,
+                    height = EditorBarHeight,
+                    actions = {
+                        ui.unpublished?.let { missing ->
+                            val label = stringResource(Res.string.card_editor_unpublished_title, roomLabel(missing.name))
+                            Tooltip(label) {
+                                IconButton(onClick = { explained = !explained }, modifier = Modifier.semantics { contentDescription = label }) {
+                                    Symbol("error", tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                        AnimatedVisibility(
+                            inRoom,
+                            enter = expandHorizontally(Motion.panel(IntSize.VisibilityThreshold), Alignment.Start) + fadeIn(Motion.swapIn),
+                            exit = shrinkHorizontally(Motion.panel(IntSize.VisibilityThreshold), Alignment.Start) + fadeOut(Motion.swapOut),
+                        ) {
+                            val label = stringResource(Res.string.avatar_title)
+                            Tooltip(label, Modifier.padding(end = AvatarButtonEnd)) {
+                                IconButton(onClick = state::editAvatar, modifier = Modifier.semantics { contentDescription = label }) {
+                                    val image = rememberAvatarImage(ui.avatar?.bytes?.toByteArray())
+                                    Avatar(ui.accountName, Presence.Unknown, size = TopBarAvatarSize, image = image)
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    val known = room.takeIf { ui.roomSwitch }
+                    val ownCardDot = animateFloatAsState(if (ui.line == ScopeLine.RoomOwn) 1f else 0f, Motion.swapIn)
+                    val ownCardLabel = stringResource(Res.string.card_editor_scope_own_state)
+                    val dotColor = MaterialTheme.colorScheme.let { if (ui.scope is EditorScope.Room) it.onSecondary else it.primary }
+                    if (known == null) {
+                        Text(stringResource(Res.string.card_editor_title))
+                    } else {
+                        SegmentedChoice(
+                            listOf<EditorScope>(EditorScope.Main, EditorScope.Room(known.id)),
+                            ui.scope,
+                            label = { if (it is EditorScope.Room) roomLabel(known.name) else main },
+                            modifier = Modifier.fillMaxWidth().padding(end = ScopeSwitchEnd * (1f - avatarShown).coerceIn(0f, 1f)),
+                            itemModifier = { if (it is EditorScope.Room) Modifier.ownCardDot(ownCardDot, dotColor, ownCardLabel) else Modifier },
+                            onSelect = state::select,
+                        )
+                    }
+                }
+            }
+            val said = editorLine(ui, explained)
+            val noticeLine: @Composable () -> Unit = {
+                AnimatedVisibility(
+                    said != null,
+                    enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(Motion.swapIn),
+                    exit = shrinkVertically(Motion.shrinkAfterSwapOut) + fadeOut(Motion.swapOut),
+                ) {
+                    val line = lastWhile(said, said != null)
+                    Column(Modifier.padding(bottom = HeaderGap).fillMaxWidth().minimumInteractiveComponentSize()) {
+                        AnimatedContent(line, transitionSpec = { swapInPlace() }, contentAlignment = Alignment.CenterStart) { EditorLineRow(it, state) }
+                    }
+                }
+            }
+            var browsing by remember { mutableStateOf(startBrowsing) }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (mounted) {
+                    Editor(
+                        card = ui.card(shownLayout),
+                        env = EditorEnv(
+                            platform = platform,
+                            keys = links.onIntegrations?.let { KeyAccess(ui.keys, it) },
+                            flights = state.flights,
+                            kept = { kept.value },
+                            own = { state.own },
+                            tiles = links.onFactory?.let { EditorTiles(state.cardTiles, it) },
+                            media = state.media,
+                        ),
+                        frame = EditorFrame(
+                            onPacks = links.onPacks,
+                            quick = quick,
+                            previewing = previewing != null,
+                            ownCard = ui.line == ScopeLine.RoomOwn,
+                            onUseMain = state::useMainCard,
+                            top = topBar,
+                            header = noticeLine,
+                        ),
+                        browsing = browsing,
+                        onBrowsing = { browsing = it },
+                        onEdit = state::submit,
+                        layoutClass = layoutClass,
+                        scope = ui.scope,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AskForOwnPosts(state: EditorState) {
+    val minute = minute()
+    val posts by remember(state, minute) {
+        derivedStateOf { state.own.resolve(Layout(), minute.value).posts.mapTo(HashSet()) { MediaId(it.postId.decodeHex()) } }
+    }
+    DisposableEffect(state) { onDispose { state.media.hide(EDITOR_POSTS) } }
+    LaunchedEffect(state, posts) { state.media.show(EDITOR_POSTS, posts) }
+}
+
+private val OwnCardDotRadius = 3.dp
+private val OwnCardDotInset = 10.dp
+
+private fun Modifier.ownCardDot(alpha: State<Float>, color: Color, label: String): Modifier = semantics { if (alpha.value > 0f) stateDescription = label }
+    .drawWithContent {
+        drawContent()
+        drawCircle(color, OwnCardDotRadius.toPx(), Offset(size.width - OwnCardDotInset.toPx(), size.height / 2), alpha.value)
+    }
+
+private sealed interface EditorLine {
+    data class SetApplied(val text: String) : EditorLine
+
+    data class Refused(val text: String) : EditorLine
+
+    data class Unpublished(val text: String) : EditorLine
+}
+
+@Composable
+private fun editorLine(ui: EditorUi, explained: Boolean): EditorLine? {
+    val refusal = ui.refusal
+    val undo = ui.undo
+    return when {
+        refusal != null -> EditorLine.Refused(saveRefusalText(refusal))
+        explained && ui.unpublished != null -> EditorLine.Unpublished(stringResource(Res.string.card_editor_unpublished))
+        undo != null -> EditorLine.SetApplied(
+            undo.roomName?.let { stringResource(Res.string.card_editor_set_applied_room, roomLabel(it), undo.set.title()) }
+                ?: stringResource(Res.string.card_editor_set_applied_main, undo.set.title()),
+        )
+        else -> null
+    }
+}
+
+@Composable
+private fun EditorLineRow(line: EditorLine?, state: EditorState) {
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        when (line) {
+            is EditorLine.SetApplied -> {
+                Symbol("dashboard", size = 18.dp, tint = scheme.primary)
+                Text(line.text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = state::undo) { Text(stringResource(Res.string.action_undo)) }
+            }
+            is EditorLine.Refused -> {
+                Symbol("error", size = 18.dp, tint = scheme.error)
+                Text(line.text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, color = scheme.error)
+            }
+            is EditorLine.Unpublished -> Text(line.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            null -> Unit
+        }
+    }
+}
+
+@Composable
+internal fun EditorSet.title(): String = name ?: label?.let { stringResource(it) }.orEmpty()

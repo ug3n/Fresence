@@ -1,0 +1,455 @@
+package app.fresence.client.tiles
+
+import app.fresence.client.testEnv
+import app.fresence.model.AccountContent
+import app.fresence.model.RoomId
+import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TILE_SIZES
+import app.fresence.model.scene.TileKnob
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TilePasted
+import app.fresence.model.scene.TilePreview
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileTone
+import app.fresence.model.tileVersions
+import fresence.content.v1.Element
+import fresence.content.v1.Load
+import fresence.content.v1.TileProgram
+import fresence.content.v1.TileState
+import fresence.local.v1.Config
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.coroutines.CoroutineContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private const val PLAIN = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
+private const val TONED = "tile({ name: \"Tone\", sample: {}, render: () => ({ plate: tones(\"primary\").plate, nodes: [] }) });"
+private const val LINE_VIEW = "tile({ name: \"Gpu\", sample: { load: 1 }, render: () => ({ plate: \"#000000\", nodes: [] }) });"
+private const val LINE_SOURCE = "source({ shell: \"nvidia-smi\" });"
+private const val LINE = "```js\n$LINE_VIEW\n```\n```js\n$LINE_SOURCE\n```"
+private const val LOAD = "```js\ntile({ name: \"Cpu\", sample: { load: 1 }, " +
+    "render: ({ data }) => ({ nodes: [text(String(data.load), 0, 0, 12)] }) });\n```\n```js\nsource({ app: \"cpu\" });\n```"
+
+private const val TURNED = "tile({ name: \"Turn\", knobs: { n: { value: 1, min: 1, max: 9 } }, sample: {}, " +
+    "render: () => ({ plate: \"#000000\", nodes: [] }) });"
+private const val HEATED = "tile({ name: \"Heat\", sample: { hot: false }, states: { \"Hot\": { hot: true } }, " +
+    "render: ({ data }) => ({ plate: data.hot ? \"#ff0000\" : \"#000000\", nodes: [] }) });"
+private const val DRUNK = "tile({ name: \"Cups\", state: { cups: 0 }, sample: { cups: 2, hot: false }, " +
+    "render: ({ data }) => ({ nodes: [text(data.cups + (data.hot ? \" hot\" : \"\"), 0, 0, 12)] }) });"
+private const val WHITE = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#ffffff\", nodes: [] }) });"
+
+private class HeldEngine : CoroutineDispatcher() {
+    private val queued = ArrayDeque<Runnable>()
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        queued.add(block)
+    }
+
+    fun run() {
+        while (queued.isNotEmpty()) queued.removeFirst().run()
+    }
+}
+
+private class CountedEngine(private val engine: CoroutineDispatcher) : CoroutineDispatcher() {
+    var starts = 0
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        starts++
+        engine.dispatch(context, block)
+    }
+}
+
+internal class Factory(scope: TestScope, hasShell: Boolean = true, drawsOn: CoroutineDispatcher? = null, friends: FriendTiles = scope.idleFriendTiles()) {
+    val env = scope.testEnv()
+    val tappedIn = mutableListOf<RoomId?>()
+    val account = MutableStateFlow<AccountContent?>(AccountContent())
+    val config = MutableStateFlow(Config())
+    val live = MutableStateFlow(LiveTiles())
+    val readings = MutableStateFlow(emptyMap<String, Element>())
+    private val engine = StandardTestDispatcher(scope.testScheduler)
+    val here = "here".encodeUtf8()
+    private val bench = TileBench(
+        env,
+        account,
+        { config.value.tile_shells },
+        { here },
+        { block -> account.update { block(it!!) } },
+        engine,
+    )
+    val tiles = CustomTileFacade(
+        env,
+        account,
+        config,
+        { here },
+        hasShell,
+        bench,
+        MutableStateFlow(emptyMap()),
+        live,
+        { readings },
+        { _, _, _, room ->
+            tappedIn += room
+            null
+        },
+        { _, _ -> },
+        friends,
+        { block -> account.update { block(it!!) } },
+        { block -> config.update(block) },
+        drawsOn ?: engine,
+    )
+
+    fun preview(look: TileLook) = tiles.tilePreview(flowOf(look))
+
+    suspend fun textOf(look: TileLook) = preview(look).first().scene!!.nodes.single().text!!.text
+
+    suspend fun pasted(tile: String, code: String): Int = assertIs<TilePasted.Added>(tiles.pasteTile(tile, code)).version
+}
+
+private fun look(tile: String, version: Int? = 1, tone: TileTone? = null) = TileLook(tile, version, TileSize(2, 2), null, TileSetup(tone = tone))
+
+private fun turned(n: Int) = look("turn").copy(setup = TileSetup(knobs = mapOf("n" to KnobValue.Amount(n.toDouble()))))
+
+private fun TestScope.watch(previews: Flow<TilePreview>): List<TilePreview> {
+    val seen = mutableListOf<TilePreview>()
+    backgroundScope.launch { previews.toList(seen) }
+    runCurrent()
+    return seen
+}
+
+class CustomTileFacadeTest {
+    @Test
+    fun aTapCarriesTheRoomItWasMadeIn() = runTest {
+        val held = Factory(this)
+        val home = RoomId("home".encodeUtf8())
+
+        held.tiles.actOnTile("cups", "drink", room = home)
+        held.tiles.actOnTile("cups", "drink")
+
+        assertEquals(listOf(home, null), held.tappedIn)
+    }
+
+    @Test
+    fun aPasteTakesTheProgramOutOfAChattyAnswerAndLeavesTheAgentLinkAlone() = runTest {
+        val held = Factory(this)
+        val answer = "Sure!\n```js\n$PLAIN\n```\nInstall nothing:\n```sh\necho done\n```\nEnjoy."
+        held.pasted("cups", answer)
+        held.pasted("cups", PLAIN)
+        runCurrent()
+
+        assertEquals(PLAIN, held.account.value!!.tileVersions("cups").first().second.program?.code)
+        assertNull(held.account.value!!.tile_agent)
+        assertIs<TilePasted.Problem>(held.tiles.pasteTile("cups", "I cannot do that"))
+        val broken = assertIs<TilePasted.Problem>(held.tiles.pasteTile("cups", "tile({ render: () => missing() });"))
+        assertTrue("missing" in broken.text)
+    }
+
+    @Test
+    fun theCopiedTaskPastedAsTheAnswerMakesNoTileOfItsExample() = runTest {
+        val held = Factory(this)
+        held.pasted("cups", PLAIN)
+        val fresh = held.tiles.tileTask("steps", "a counter of steps")
+        val remake = held.tiles.tileTask("cups", "make it red")
+        assertTrue(PLAIN in remake, remake)
+        val unreadable = assertIs<TilePasted.Problem>(held.tiles.pasteTile("steps", "I cannot do that"))
+
+        val crlf = "\n  " + fresh.replace("\n", "\r\n") + "\r\n"
+        val respaced = fresh.replace("\n", " \n\n").replace("    ", "\t")
+        for ((tile, pasted) in listOf("steps" to fresh, "steps" to crlf, "steps" to respaced, "cups" to remake)) {
+            assertEquals<TilePasted>(unreadable.copy(quotesTask = true), held.tiles.pasteTile(tile, pasted), pasted.take(40))
+        }
+
+        held.pasted("steps", "You asked:\n$fresh\n\nHere it is.\n```js\n$WHITE\n```")
+        assertEquals(WHITE, held.account.value!!.tileVersions("steps").single().second.program?.code)
+        assertEquals(1, held.account.value!!.tileVersions("cups").size)
+    }
+
+    @Test
+    fun aTileIsNamedBeforeItIsWrittenAsItIsNamedOnceItIs() = runTest {
+        val held = Factory(this)
+        held.pasted("cpu", LOAD)
+        val named = held.tiles.tileRef(look("cpu"))
+        assertTrue(held.account.value!!.tiles.isEmpty())
+
+        assertEquals(held.tiles.placeTile(look("cpu"), null), named)
+    }
+
+    @Test
+    fun aKnobTurnedOnThePlacedTileKeepsItsLiveDataAndDoesNotFallBackToTheSample() = runTest {
+        val held = Factory(this)
+        held.pasted("cups", DRUNK)
+        held.tiles.placeTile(look("cups"), null)
+        held.live.value = LiveTiles(
+            data = mapOf("cups" to JsonObject(mapOf("hot" to JsonPrimitive(true)))),
+            states = mapOf("cups" to TileState(keys = mapOf("cups" to 5.0))),
+        )
+
+        assertEquals("5 hot", held.textOf(look("cups", version = null)))
+    }
+
+    @Test
+    fun theNowOfAVersionInTheFactoryIsWhatTheCardShowsAndNotTheSample() = runTest {
+        val held = Factory(this)
+        held.pasted("cups", DRUNK)
+        assertEquals("2", held.textOf(look("cups")))
+
+        held.tiles.placeTile(look("cups"), null)
+        held.live.value = LiveTiles(
+            data = mapOf("cups" to JsonObject(mapOf("hot" to JsonPrimitive(true)))),
+            states = mapOf("cups" to TileState(keys = mapOf("cups" to 5.0))),
+        )
+
+        assertEquals("5 hot", watch(held.preview(look("cups"))).last().scene!!.nodes.single().text!!.text)
+    }
+
+    @Test
+    fun aVersionThatReadsSomethingElseDoesNotGetTheDataOfTheOneOnTheCard() = runTest {
+        val held = Factory(this)
+        held.pasted("cpu", DRUNK)
+        held.tiles.placeTile(look("cpu"), null)
+        held.pasted("cpu", LOAD)
+        held.live.value = LiveTiles(data = mapOf("cpu" to JsonObject(mapOf("hot" to JsonPrimitive(true)))))
+
+        assertEquals("1", held.textOf(look("cpu", version = 2)))
+    }
+
+    @Test
+    fun aTileNotOnTheCardYetShowsWhatThisDeviceReadsNotTheSample() = runTest {
+        val held = Factory(this)
+        held.pasted("cpu", LOAD)
+        val seen = watch(held.preview(look("cpu")))
+        assertEquals("1", seen.last().scene!!.nodes.single().text!!.text)
+
+        held.readings.value = mapOf("cpu" to Element(load = Load(fraction = 0.73f)))
+        runCurrent()
+
+        assertEquals("73", seen.last().scene!!.nodes.single().text!!.text)
+    }
+
+    @Test
+    fun aPreviewOfAnUnknownVersionSaysSo() = runTest {
+        val preview = Factory(this).preview(look("cups", version = 7)).first()
+
+        assertNull(preview.scene)
+        assertNotNull(preview.problem)
+    }
+
+    @Test
+    fun aFailingVersionKeepsTheLastGoodScene() = runTest {
+        val held = Factory(this)
+        held.pasted("cups", PLAIN)
+        val looks = MutableStateFlow(look("cups"))
+        val seen = watch(held.tiles.tilePreview(looks))
+        val good = assertNotNull(seen.last().scene)
+        held.pasted("cups", "tile({ sample: {}, render: ({ cols, rows }) => cols === 2 && rows === 2 ? missing() : { nodes: [] } });")
+        looks.value = look("cups", version = 2)
+        runCurrent()
+
+        assertNotNull(seen.last().problem)
+        assertEquals(good, seen.last().scene)
+    }
+
+    @Test
+    fun openingAMadeTileDescribesItsProgramOnceForAllSizes() = runTest {
+        suspend fun startsOf(open: suspend Factory.() -> Unit): Int {
+            val engine = CountedEngine(StandardTestDispatcher(testScheduler))
+            val held = Factory(this, drawsOn = engine)
+            held.pasted("cups", PLAIN)
+            val before = engine.starts
+            held.open()
+            return engine.starts - before
+        }
+
+        val oneSize = startsOf { preview(look("cups")).first() }
+        val everySize = startsOf { tiles.tilePreviews(flowOf(look("cups"))).first() }
+
+        assertEquals(oneSize + TILE_SIZES.size - 1, everySize)
+    }
+
+    @Test
+    fun aChangedLookIsDrawnAtItsOwnSizeFirstAndNeverBesideTheFormerOne() = runTest {
+        val held = Factory(this)
+        held.pasted("turn", TURNED)
+        val looks = MutableStateFlow(turned(1))
+        val seen = mutableListOf<Map<TileSize, TilePreview>>()
+        backgroundScope.launch { held.tiles.tilePreviews(looks).toList(seen) }
+        runCurrent()
+        looks.value = turned(2)
+        runCurrent()
+
+        val drawn = seen.map { sizes -> sizes.size to sizes.values.map { (it.knobs.single() as TileKnob.Slider).value }.distinct() }
+        assertEquals(listOf(TILE_SIZES.size to listOf(1.0), 1 to listOf(2.0), TILE_SIZES.size to listOf(2.0)), drawn)
+    }
+
+    @Test
+    fun aBurstOfLooksDrawsTheFirstAndTheLast() = runTest {
+        val engine = HeldEngine()
+        val held = Factory(this, drawsOn = engine)
+        held.pasted("turn", TURNED)
+        val looks = MutableStateFlow(turned(1))
+        val seen = watch(held.tiles.tilePreview(looks))
+        (2..9).forEach {
+            looks.value = turned(it)
+            runCurrent()
+        }
+        assertEquals(emptyList<TilePreview>(), seen)
+        repeat(50) {
+            engine.run()
+            runCurrent()
+        }
+
+        assertEquals(listOf(1.0, 9.0), seen.map { (it.knobs.single() as TileKnob.Slider).value })
+    }
+
+    @Test
+    fun thePageOfAVersionNeverShowsAnotherVersionsScene() = runTest {
+        val held = Factory(this)
+        held.pasted("cups", PLAIN)
+        held.pasted("cups", WHITE)
+        val first = held.preview(look("cups")).first().scene
+        val page = watch(held.preview(look("cups", version = 2)))
+
+        assertEquals(1, page.map { it.scene }.distinct().size)
+        assertNotEquals(first, page.first().scene)
+    }
+
+    @Test
+    fun aReopenedPageStartsWholeAndNeverWithTheCardsFormerProgram() = runTest {
+        val held = Factory(this)
+        held.pasted("turn", TURNED)
+        held.tiles.placeTile(look("turn"), null)
+        val page = held.preview(look("turn", version = null))
+        val former = page.first()
+        assertEquals(former, page.first())
+        assertEquals(1, former.knobs.size)
+
+        held.pasted("turn", WHITE)
+        held.tiles.placeTile(look("turn", version = 2), null)
+        val reopened = watch(page)
+
+        assertEquals(1, reopened.map { it.scene }.distinct().size)
+        assertNotEquals(former.scene, reopened.first().scene)
+    }
+
+    @Test
+    fun aNamedStateDrawsItsData() = runTest {
+        val held = Factory(this)
+        held.pasted("heat", HEATED)
+        val sample = held.preview(look("heat")).first()
+        val hot = held.preview(look("heat").copy(state = "Hot")).first()
+
+        assertEquals(listOf("Hot"), sample.states)
+        assertNotEquals(sample.scene, hot.scene)
+    }
+
+    @Test
+    fun aChosenToneSwapsTheMainRole() = runTest {
+        val held = Factory(this)
+        held.pasted("tone", TONED)
+        val own = held.preview(look("tone")).first()
+        val toned = held.preview(look("tone", tone = TileTone.Named.BLUE)).first()
+
+        assertTrue(own.toned)
+        assertNotEquals(own.scene, toned.scene)
+    }
+
+    @Test
+    fun aShellLineIsBoundAndApprovedOnTheComputerThatPlacesIt() = runTest {
+        val held = Factory(this)
+        held.pasted("gpu", LINE)
+
+        assertEquals(held.here, held.tiles.placeTile(look("gpu"), "another line").device)
+        assertEquals(emptyMap(), held.config.value.tile_shells)
+        held.tiles.placeTile(look("gpu"), "nvidia-smi")
+        assertEquals(mapOf("gpu" to "nvidia-smi"), held.config.value.tile_shells)
+    }
+
+    @Test
+    fun aPasteOfTheLookAloneDoesNotLoseTheSourceAndTheTaskShowsBothTexts() = runTest {
+        val held = Factory(this)
+        held.pasted("gpu", LINE)
+
+        val problem = assertIs<TilePasted.Problem>(held.tiles.pasteTile("gpu", LINE_VIEW))
+        assertTrue("source.js" in problem.text, problem.text)
+        val task = held.tiles.tileTask("gpu", "make it red")
+        assertTrue("tile.js:\n```js\n$LINE_VIEW\n```" in task && "source.js:\n```js\n$LINE_SOURCE\n```" in task, task)
+    }
+
+    @Test
+    fun bothPartsInOneCodeBlockAreReadHoweverTheyWereCopied() = runTest {
+        val held = Factory(this)
+        val copies = mapOf(
+            "answer" to "An idea.\n```js\n$LINE_VIEW\n\n$LINE_SOURCE\n```\nDone.",
+            "block" to "$LINE_VIEW\n\n$LINE_SOURCE",
+            "turned" to "```js\n$LINE_SOURCE\n$LINE_VIEW\n```",
+        )
+        for ((tile, answer) in copies) {
+            held.pasted(tile, answer)
+            val program = held.account.value!!.tileVersions(tile).single().second.program!!
+            assertEquals(LINE_VIEW to LINE_SOURCE, program.code to program.source, tile)
+        }
+    }
+
+    @Test
+    fun theTaskForAChatNamesNoToolOnlyAnAgentHas() = runTest {
+        val task = Factory(this).tiles.tileTask("cups", "a red cup")
+
+        assertEquals(emptyList(), listOf("tile_put", "tile_wishes", "tile_list").filter { it in task })
+        assertTrue(TileGuide.chatText() in task && "a red cup" in task, task)
+        assertTrue("tile_put" in TileGuide.text())
+    }
+
+    @Test
+    fun aProgramStoredBeforeTheSplitShowsTheChecksLineAndNoDrawing() = runTest {
+        val held = Factory(this)
+        val stored = TileProgram(name = "Gpu", code = "tile({ source: { shell: 'gpu' }, sample: { load: 1 }, render: () => ({ nodes: [] }) });")
+        held.account.value = AccountContent(tiles = mapOf("gpu" to stored))
+
+        val preview = watch(held.preview(look("gpu", version = null))).last()
+
+        assertNull(preview.scene)
+        assertTrue("belongs in source.js" in preview.problem.orEmpty(), preview.problem)
+    }
+
+    @Test
+    fun aPhoneLeavesAShellLineToTheAgentsComputer() = runTest {
+        val held = Factory(this, hasShell = false)
+        held.pasted("gpu", LINE)
+
+        assertEquals(ByteString.EMPTY, held.tiles.placeTile(look("gpu"), "nvidia-smi").device)
+        assertEquals(emptyMap(), held.config.value.tile_shells)
+    }
+
+    @Test
+    fun aTileOfThisDevicesReadingsIsBoundToItAndAPlainOneIsNot() = runTest {
+        val held = Factory(this, hasShell = false)
+        held.pasted("cpu", LOAD)
+        held.pasted("cups", PLAIN)
+
+        assertEquals(held.here, held.tiles.placeTile(look("cpu"), null).device)
+        val ref = held.tiles.placeTile(look("cups", tone = TileTone.Hue(285)), null)
+        assertEquals("tile_cups" to ByteString.EMPTY, ref.element to ref.device)
+        assertEquals("hue285", held.account.value!!.tiles.getValue("cups").tone)
+        held.tiles.tuneTile(look("cups").copy(setup = TileSetup(knobs = mapOf("a" to KnobValue.Flag(true)))))
+        assertEquals(mapOf<String, Any?>("a" to true), held.account.value!!.tiles.getValue("cups").knobs)
+    }
+}

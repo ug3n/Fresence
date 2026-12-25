@@ -1,0 +1,22 @@
+# <kind> | <fnmatch pattern of the entry> | <one-word reason>; see tools/test/variant-parity.py
+manifest | manifest @package=* | suffix
+manifest | manifest @versionName=* | suffix
+manifest | manifest/application:*@networkSecurityConfig=* | cleartext
+manifest | manifest/application:*/profileable* | profiling
+manifest | manifest/application:*/activity:app.fresence.DevHapticProbeActivity* | probe
+manifest | manifest/application:*/receiver:app.fresence.Dev* | receivers
+manifest | manifest/application:*/receiver:androidx.tracing.perfetto.* | tracing
+manifest | manifest/application:*/provider:androidx.startup.InitializationProvider/meta-data:androidx.compose.runtime.tracing.* | tracing
+manifest | manifest/application:*/provider:androidx.startup.InitializationProvider/meta-data:androidx.tracing.perfetto.* | tracing
+permission | uses-permission:android.permission.HIGH_SAMPLING_RATE_SENSORS | haptics
+package | app.fresence.devreport | reports
+package | androidx.tracing.perfetto* | tracing
+package | androidx.compose.runtime.tracing | tracing
+package | com.google.android.gms.common.stats | shrunk
+package | io.sentry.android.core.internal.modules | shrunk
+package | androidx.lifecycle.internal | shrunk
+package | app.fresence.client.selfupdate | update
+package | app.fresence.platform.update | update
+lib | lib/*/libtracing_perfetto.so * | tracing
+asset | assets/dexopt/baseline.prof* | profile
+asset | assets/sentry-debug-meta.properties * | sentry

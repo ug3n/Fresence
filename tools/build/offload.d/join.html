@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Fresence build host</title>
+<style>
+:root {
+  --bg: #f9f9f9; --fg: #1b1b1b; --muted: #5e5e5e; --line: #d4d4d4; --fill: #ececec; --fill-2: #dedede;
+  --ink: #000; --on-ink: #fff;
+  --ease: cubic-bezier(.2, 0, 0, 1); --spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #131313; --fg: #e8e8e8; --muted: #a8a8a8; --line: #3a3a3a; --fill: #202020; --fill-2: #2e2e2e; --ink: #fff; --on-ink: #131313; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+p, h1, h2, ul, ol { margin: 0; }
+main { max-width: 640px; margin: 0 auto; padding: 48px 20px 72px; }
+
+.logo { display: block; width: 88px; height: 88px; margin-bottom: 40px; color: var(--fg); }
+.logo .ring { fill: none; stroke: currentColor; stroke-width: 3.1; transform-box: fill-box; transform-origin: center; }
+.logo .r1 { stroke-opacity: .25; animation: spin 48s linear infinite; }
+.logo .r2 { stroke-opacity: .55; animation: spin 32s linear infinite reverse; }
+.logo .core { fill: currentColor; transform-box: fill-box; transform-origin: center; animation: spin 20s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+h1 { font: 600 clamp(34px, 7vw, 48px)/1.05 "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif; letter-spacing: -.02em; text-wrap: balance; margin-bottom: 16px; }
+.lead { font-size: 18px; color: var(--muted); max-width: 30em; }
+.facts { margin-top: 20px; font-size: 14px; color: var(--muted); }
+
+ol { list-style: none; padding: 0; margin: 48px 0 64px; display: flex; flex-direction: column; gap: 10px; }
+.step { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 2px 18px; padding: 20px 22px 22px 18px; border-radius: 32px; box-shadow: inset 0 0 0 1px var(--line); transition: background-color .35s var(--ease), box-shadow .35s var(--ease); }
+.step.active { background: var(--fill); box-shadow: inset 0 0 0 1px transparent; }
+.badge { grid-row: 1 / 4; position: relative; width: 44px; height: 44px; }
+.badge svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--fill); transition: fill .35s var(--ease), transform .5s var(--spring); }
+.step.active .badge svg { fill: var(--ink); }
+.step.done .badge svg { fill: var(--fill-2); transform: rotate(40deg) scale(1.04); }
+.badge b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 17px; font-weight: 600; transition: color .35s; }
+.step.active .badge b { color: var(--on-ink); }
+.step.done .badge b { font-size: 0; }
+.step.done .badge b::before { content: ""; width: 8px; height: 15px; border: solid var(--fg); border-width: 0 2.5px 2.5px 0; transform: translateY(-2px) rotate(40deg); animation: pop .45s var(--spring); }
+@keyframes pop { from { transform: translateY(-2px) rotate(40deg) scale(0); } }
+h2 { font-size: 18px; font-weight: 600; line-height: 1.4; }
+.step p { color: var(--muted); }
+.act { margin-top: 14px; }
+kbd { font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; padding: 1px 7px; border-radius: 7px; background: var(--fill-2); color: var(--fg); }
+
+.btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 60px; padding: 0 30px; border: 0; border-radius: 30px; background: var(--ink); color: var(--on-ink); font: inherit; font-size: 17px; font-weight: 600; text-decoration: none; cursor: pointer; overflow: hidden; transition: border-radius .4s var(--spring), transform .3s var(--spring); }
+.btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.btn::after { content: ""; position: absolute; inset: 0; background: currentColor; opacity: 0; transition: opacity .2s; }
+.btn:hover::after { opacity: .1; }
+.btn:active { border-radius: 16px; transform: scale(.97); }
+.btn:focus-visible, .copy:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+.command { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 4px 4px 18px; border-radius: 26px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.command code { flex: 1; font: 15px ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.copy { height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: var(--fill-2); color: var(--fg); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: border-radius .4s var(--spring), background-color .3s, color .3s; }
+.copy:active { border-radius: 10px; }
+.copy.done { background: var(--ink); color: var(--on-ink); }
+
+section + section { margin-top: 40px; }
+section h2 { margin-bottom: 14px; }
+section ul { list-style: none; padding: 0; border-top: 1px solid var(--line); }
+section li { padding: 12px 0; }
+section li + li { border-top: 1px solid var(--line); }
+section.risk { padding: 24px 26px 12px; border-radius: 32px; box-shadow: inset 0 0 0 1.5px var(--fg); }
+section.risk ul { border-top: 0; }
+code.i { overflow-wrap: break-word; font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; padding: 1px 7px; border-radius: 7px; background: var(--fill); }
+.foot { margin-top: 40px; color: var(--muted); font-size: 14px; }
+body:not(.linux) [data-os=linux], body.linux [data-os=windows] { display: none; }
+.os { display: inline-flex; margin-top: 24px; padding: 4px; border-radius: 26px; box-shadow: inset 0 0 0 1px var(--line); }
+.os button { height: 40px; padding: 0 20px; border: 0; border-radius: 20px; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: background-color .3s var(--ease), color .3s; }
+.os button[aria-selected=true] { background: var(--ink); color: var(--on-ink); }
+.os button:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+
+@media (max-width: 560px) {
+  main { padding-top: 32px; }
+  .logo { width: 72px; height: 72px; margin-bottom: 28px; }
+  .step { grid-template-columns: 36px minmax(0, 1fr); gap: 2px 14px; padding: 18px 16px 20px 14px; border-radius: 28px; }
+  .badge { width: 36px; height: 36px; }
+  .badge b { font-size: 15px; }
+  .btn { width: 100%; }
+  .command { flex-wrap: wrap; padding: 14px 14px 14px 18px; border-radius: 22px; }
+  .command code { flex-basis: 100%; }
+  .copy { width: 100%; }
+  section.risk { padding: 20px 20px 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .logo * { animation: none !important; } .step, .btn, .copy { transition: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="cookie" viewBox="-1 -1 2 2"><path d="M0.9811 0.0000 L0.9781 0.0342 L0.9690 0.0678 L0.9548 0.1004 L0.9366 0.1316 L0.9159 0.1615 L0.8942 0.1901 L0.8732 0.2177 L0.8542 0.2449 L0.8382 0.2724 L0.8258 0.3006 L0.8172 0.3302 L0.8118 0.3614 L0.8089 0.3945 L0.8072 0.4292 L0.8054 0.4650 L0.8021 0.5012 L0.7959 0.5369 L0.7859 0.5710 L0.7712 0.6025 L0.7516 0.6307 L0.7273 0.6548 L0.6988 0.6748 L0.6669 0.6906 L0.6329 0.7029 L0.5978 0.7124 L0.5628 0.7204 L0.5290 0.7281 L0.4969 0.7367 L0.4670 0.7474 L0.4394 0.7611 L0.4138 0.7782 L0.3895 0.7987 L0.3660 0.8221 L0.3425 0.8476 L0.3181 0.8739 L0.2923 0.8995 L0.2646 0.9229 L0.2350 0.9425 L0.2035 0.9573 L0.1704 0.9662 L0.1362 0.9691 L0.1015 0.9661 L0.0670 0.9577 L0.0330 0.9452 L0.0000 0.9300 L-0.0319 0.9136 L-0.0628 0.8977 L-0.0929 0.8838 L-0.1227 0.8728 L-0.1526 0.8655 L-0.1832 0.8621 L-0.2150 0.8622 L-0.2481 0.8651 L-0.2825 0.8694 L-0.3181 0.8739 L-0.3543 0.8769 L-0.3905 0.8771 L-0.4258 0.8731 L-0.4594 0.8641 L-0.4906 0.8497 L-0.5186 0.8299 L-0.5432 0.8053 L-0.5643 0.7767 L-0.5823 0.7453 L-0.5978 0.7124 L-0.6117 0.6794 L-0.6251 0.6474 L-0.6392 0.6173 L-0.6550 0.5897 L-0.6732 0.5649 L-0.6945 0.5426 L-0.7189 0.5223 L-0.7461 0.5032 L-0.7753 0.4844 L-0.8054 0.4650 L-0.8351 0.4440 L-0.8629 0.4209 L-0.8874 0.3951 L-0.9074 0.3666 L-0.9220 0.3356 L-0.9307 0.3024 L-0.9338 0.2677 L-0.9315 0.2323 L-0.9251 0.1966 L-0.9159 0.1615 L-0.9053 0.1272 L-0.8950 0.0941 L-0.8865 0.0620 L-0.8808 0.0308 L-0.8789 0.0000 L-0.8808 -0.0308 L-0.8865 -0.0620 L-0.8950 -0.0941 L-0.9053 -0.1272 L-0.9159 -0.1615 L-0.9251 -0.1966 L-0.9315 -0.2323 L-0.9338 -0.2677 L-0.9307 -0.3024 L-0.9220 -0.3356 L-0.9074 -0.3666 L-0.8874 -0.3951 L-0.8629 -0.4209 L-0.8351 -0.4440 L-0.8054 -0.4650 L-0.7753 -0.4844 L-0.7461 -0.5032 L-0.7189 -0.5223 L-0.6945 -0.5426 L-0.6732 -0.5649 L-0.6550 -0.5897 L-0.6392 -0.6173 L-0.6251 -0.6474 L-0.6117 -0.6794 L-0.5978 -0.7124 L-0.5823 -0.7453 L-0.5643 -0.7767 L-0.5432 -0.8053 L-0.5186 -0.8299 L-0.4906 -0.8497 L-0.4594 -0.8641 L-0.4258 -0.8731 L-0.3905 -0.8771 L-0.3543 -0.8769 L-0.3181 -0.8739 L-0.2825 -0.8694 L-0.2481 -0.8651 L-0.2150 -0.8622 L-0.1832 -0.8621 L-0.1526 -0.8655 L-0.1227 -0.8728 L-0.0929 -0.8838 L-0.0628 -0.8977 L-0.0319 -0.9136 L-0.0000 -0.9300 L0.0330 -0.9452 L0.0670 -0.9577 L0.1015 -0.9661 L0.1362 -0.9691 L0.1704 -0.9662 L0.2035 -0.9573 L0.2350 -0.9425 L0.2646 -0.9229 L0.2923 -0.8995 L0.3181 -0.8739 L0.3425 -0.8476 L0.3660 -0.8221 L0.3895 -0.7987 L0.4138 -0.7782 L0.4394 -0.7611 L0.4670 -0.7474 L0.4969 -0.7367 L0.5290 -0.7281 L0.5628 -0.7204 L0.5978 -0.7124 L0.6329 -0.7029 L0.6669 -0.6906 L0.6988 -0.6748 L0.7273 -0.6548 L0.7516 -0.6307 L0.7712 -0.6025 L0.7859 -0.5710 L0.7959 -0.5369 L0.8021 -0.5012 L0.8054 -0.4650 L0.8072 -0.4292 L0.8089 -0.3945 L0.8118 -0.3614 L0.8172 -0.3302 L0.8258 -0.3006 L0.8382 -0.2724 L0.8542 -0.2449 L0.8732 -0.2177 L0.8942 -0.1901 L0.9159 -0.1615 L0.9366 -0.1316 L0.9548 -0.1004 L0.9690 -0.0678 L0.9781 -0.0342 Z"/></symbol></svg>
+<main>
+  <svg class="logo" viewBox="22 22 64 64" aria-label="Fresence">
+    <path class="ring r1" d="M54.0 27.5 C55.3 27.5 56.7 28.1 57.7 29.2 C59.0 30.6 61.1 31.2 63.0 30.6 C65.8 29.7 68.8 31.4 69.5 34.3 C69.9 36.3 71.4 37.8 73.3 38.2 C76.2 38.8 78.0 41.8 77.1 44.7 C76.5 46.5 77.0 48.6 78.5 49.9 C80.7 51.9 80.7 55.4 78.5 57.4 C77.0 58.8 76.5 60.8 77.1 62.7 C78.0 65.5 76.2 68.5 73.3 69.2 C71.4 69.6 69.9 71.1 69.5 73.0 C68.8 76.0 65.8 77.7 63.0 76.8 C61.1 76.2 59.0 76.7 57.7 78.2 C55.7 80.4 52.2 80.4 50.2 78.2 C48.9 76.7 46.8 76.2 44.9 76.8 C42.1 77.7 39.1 76.0 38.5 73.0 C38.0 71.1 36.5 69.6 34.6 69.2 C31.7 68.5 29.9 65.5 30.9 62.7 C31.5 60.8 30.9 58.8 29.4 57.4 C27.2 55.4 27.2 51.9 29.4 49.9 C30.9 48.6 31.5 46.5 30.9 44.7 C29.9 41.8 31.7 38.8 34.6 38.2 C36.5 37.8 38.0 36.3 38.5 34.3 C39.1 31.4 42.1 29.7 44.9 30.6 C46.8 31.2 48.9 30.6 50.2 29.2 C51.2 28.1 52.6 27.5 54.0 27.5 Z"/>
+    <path class="ring r2" d="M54.0 36.7 C55.3 36.7 56.6 37.1 57.6 38.1 C58.6 39.0 60.0 39.5 61.4 39.5 C64.2 39.4 66.6 41.4 67.0 44.1 C67.2 45.5 67.9 46.8 69.0 47.7 C71.2 49.4 71.8 52.4 70.3 54.8 C69.5 56.0 69.3 57.4 69.6 58.8 C70.1 61.5 68.6 64.2 65.9 65.1 C64.6 65.5 63.5 66.5 62.8 67.7 C61.5 70.2 58.6 71.2 56.0 70.2 C54.7 69.7 53.2 69.7 51.9 70.2 C49.3 71.2 46.4 70.2 45.1 67.7 C44.4 66.5 43.3 65.5 42.0 65.1 C39.3 64.2 37.8 61.5 38.3 58.8 C38.6 57.4 38.4 56.0 37.6 54.8 C36.2 52.4 36.7 49.4 38.9 47.7 C40.0 46.8 40.7 45.5 40.9 44.1 C41.3 41.4 43.7 39.4 46.5 39.5 C47.9 39.5 49.3 39.0 50.3 38.1 C51.4 37.1 52.7 36.7 54.0 36.7 Z"/>
+    <path class="core" d="M59.0 62.6 C58.6 62.9 58.2 63.1 57.9 63.5 C57.9 63.5 57.9 63.5 57.9 63.5 C55.7 65.6 52.2 65.6 50.0 63.5 C49.4 62.8 48.6 62.4 47.7 62.1 C47.7 62.1 47.7 62.1 47.7 62.1 C44.7 61.3 43.0 58.3 43.8 55.3 C44.0 54.4 44.0 53.5 43.8 52.6 C43.8 52.6 43.7 52.6 43.7 52.6 C43.0 49.6 44.7 46.6 47.7 45.8 C48.5 45.6 49.3 45.1 50.0 44.5 C50.0 44.4 50.0 44.4 50.0 44.4 C52.2 42.3 55.7 42.3 57.9 44.4 C58.5 45.1 59.3 45.5 60.2 45.8 C60.2 45.8 60.2 45.8 60.2 45.8 C63.2 46.6 64.9 49.6 64.2 52.6 C63.9 53.5 63.9 54.4 64.2 55.3 C64.2 55.3 64.2 55.3 64.2 55.3 C64.9 58.3 63.2 61.3 60.2 62.1 C59.8 62.2 59.4 62.4 59.0 62.6 Z"/>
+  </svg>
+  <h1>Lend your PC for builds</h1>
+  <p class="lead">The owner runs Gradle builds on this PC while you are not using it. Three steps, once.</p>
+  <p class="facts" data-os="windows">10-20 minutes &middot; Windows 11 22H2 or newer</p>
+  <p class="facts" data-os="linux">10-20 minutes &middot; any Linux with systemd and sudo</p>
+  <div class="os" role="tablist" aria-label="Your system">
+    <button type="button" role="tab" data-pick="windows">Windows</button><button type="button" role="tab" data-pick="linux">Linux</button>
+  </div>
+
+  <ol>
+    <li class="step active"><div class="badge"><svg viewBox="0 0 2 2"><use href="#cookie"/></svg><b>1</b></div>
+      <h2>Download the script</h2>
+      <p data-os="windows">A short PowerShell script you can read. It does everything listed below.</p>
+      <p data-os="linux">A bash script you can read. It does everything listed below.</p>
+      <div class="act" data-os="windows"><a class="btn download" href="@BASE@/join.ps1"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Download join.ps1</a></div>
+      <div class="act" data-os="linux"><a class="btn download" href="@BASE@/join-linux.sh"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Download join-linux.sh</a></div></li>
+    <li class="step"><div class="badge"><svg viewBox="0 0 2 2"><use href="#cookie"/></svg><b>2</b></div>
+      <h2>Check it is the right file</h2>
+      <p data-os="windows">This page came over plain HTTP. Run this in PowerShell from your Downloads folder and compare the hash with the one the owner sent you in chat. If they differ, stop. Opening the file in Notepad first is fine too.</p>
+      <p data-os="linux">This page came over plain HTTP. Run this in a terminal and compare the hash with the one the owner sent you in chat. If they differ, stop. Reading the file first is fine too.</p>
+      <div class="act command" data-os="windows"><code>Get-FileHash .\join.ps1</code><button class="copy" type="button">Copy</button></div>
+      <div class="act command" data-os="linux"><code>cd ~/Downloads &amp;&amp; sha256sum join-linux.sh</code><button class="copy" type="button">Copy</button></div></li>
+    <li class="step"><div class="badge"><svg viewBox="0 0 2 2"><use href="#cookie"/></svg><b>3</b></div>
+      <h2>Run it</h2>
+      <p data-os="windows">In the same PowerShell window, paste this and accept the administrator prompt. A second window opens and does the work; keep it open. If it asks for a restart, restart and run the command again. When that window says <b>DONE</b>, close it: you are finished.</p>
+      <p data-os="linux">In the same terminal, paste this and type your password. It shows each step with its progress; keep the terminal open. When it says <b>DONE</b>, you are finished. Running it again later is safe.</p>
+      <div class="act command" data-os="windows"><code>powershell -ExecutionPolicy Bypass -File .\join.ps1</code><button class="copy" type="button">Copy</button></div>
+      <div class="act command" data-os="linux"><code>sudo bash join-linux.sh</code><button class="copy" type="button">Copy</button></div></li>
+  </ol>
+
+  <section>
+    <h2>What gets set up</h2>
+    <ul data-os="linux">
+      <li>A systemd-nspawn container with its own Ubuntu 24.04 in <code class="i">/var/<wbr>lib/<wbr>machines/<wbr>fresence-offload</code>, limited to 60% of memory and 75% of processors. It starts at boot and restarts if it crashes.</li>
+      <li>A build user in that Ubuntu with root inside the container only: container root maps to a private user range, not to root on your system. Only the owner's key can log in, over ssh on port 2222; an active ufw or firewalld lets in only his PC.</li>
+      <li>Your home folder and disks are not mounted in the container.</li>
+      <li>A command for you: <code class="i">sudo fresence-offload</code> shows whether it is on and what it builds now, <code class="i">pause 2h</code> stops it for two hours (no time means until <code class="i">resume</code>), <code class="i">status --watch</code> keeps the screen live.</li>
+      <li>An icon next to the clock with the same state and switch, on KDE, GNOME with the AppIndicator extension (Ubuntu has it) and other desktops with a tray. A file in <code class="i">/etc/<wbr>sudoers.d</code> lets your account run only these switch commands without a password.</li>
+      <li>Only the file you downloaded runs on your system, until you press Update in the icon or run <code class="i">sudo fresence-offload update</code>: that takes a new version of this script from the owner's PC and runs it as root, only when it carries his signature. Build tools inside the container are updated from the owner's PC over ssh.</li>
+      <li><code class="i">sudo fresence-offload uninstall</code> removes all of it.</li>
+    </ul>
+    <ul data-os="windows">
+      <li>WSL with its own Ubuntu 24.04 named Fresence-Offload (your other distros stay untouched), limited to 60% of memory and 75% of processors.</li>
+      <li>A build user in Ubuntu with root inside that Ubuntu only, so the owner can fix its setup later without bothering you. Only his key can log in, over ssh on port 2222, and the firewall lets in only his PC.</li>
+      <li>Your Windows drives are not mounted and Ubuntu cannot start Windows programs.</li>
+      <li>An icon next to the clock (it may sit under the arrow). Click it to see whether a build is running and how much it used today, and to switch everything off or on. Its "Repair" item does the check below at once.</li>
+      <li>A task that runs every 10 minutes while the switch is on. If the owner's PC cannot reach this one, it restarts Ubuntu and its ssh server and checks the firewall rule. It changes nothing else and sends nothing anywhere.</li>
+      <li>Only the files you downloaded run on Windows. Build tools and settings inside Ubuntu are updated from the owner's PC over ssh and never run anything on Windows: the icon only shows text they write.</li>
+      <li><code class="i">C:\<wbr>ProgramData\<wbr>FresenceOffload\<wbr>uninstall.ps1</code> removes all of it.</li>
+    </ul>
+  </section>
+
+  <section class="risk">
+    <h2>What it does not protect</h2>
+    <ul data-os="linux">
+      <li>The owner can run any code in that container, as its root too: his build scripts, with internet access and your processor, memory and disk. A container is a thinner wall than a virtual machine. Trust is the point, not the sandbox.</li>
+      <li>The container shares this PC's network, so it can reach other devices on it and programs listening on <code class="i">localhost</code>.</li>
+      <li>His PC holds the only key. If it is stolen, whoever has it can log in while offload is not paused, and can sign an update that you then run as root.</li>
+      <li>The container keeps a copy of the Fresence source code, including files that are not committed yet. Do not share it.</li>
+      <li>If a container named fresence-offload is already on this PC and this script did not make it, the script stops and leaves it alone.</li>
+    </ul>
+    <ul data-os="windows">
+      <li>The owner can run any code in that Ubuntu, as root too: his build scripts, with internet access and your processor, memory and disk. Root there could turn Windows access back on after Ubuntu restarts. Trust is the point, not the sandbox.</li>
+      <li>Ubuntu shares this PC's network, so it can reach other devices on it and programs listening on <code class="i">localhost</code>.</li>
+      <li>His PC holds the only key. If it is stolen, whoever has it can log in while the switch is on.</li>
+      <li>Ubuntu keeps a copy of the Fresence source code, including files that are not committed yet. Do not share it.</li>
+      <li>The memory and processor limits and the shared network apply to every WSL distro on this PC, and setting them stops the ones that are running. The script warns you first.</li>
+      <li>If a distro named Fresence-Offload is already on this PC and this script did not make it, the script stops and leaves it alone.</li>
+    </ul>
+  </section>
+
+  <p class="foot" data-os="windows">At least 12 GB of memory. Virtualization has to be enabled in the BIOS. Builds hold the processor for minutes, so plug the PC in.</p>
+  <p class="foot" data-os="linux">At least 12 GB of memory and an x86_64 or arm64 processor. Builds hold the processor for minutes, so plug the PC in and keep it awake.</p>
+</main>
+<script>
+const steps = [...document.querySelectorAll(".step")];
+function finish(n) {
+  steps[n].classList.remove("active");
+  steps[n].classList.add("done");
+  const next = steps.slice(n + 1).find((s) => !s.classList.contains("done"));
+  if (next) next.classList.add("active");
+}
+for (const link of document.querySelectorAll(".download")) link.addEventListener("click", () => finish(0));
+function pickOs(os) {
+  document.body.classList.toggle("linux", os === "linux");
+  for (const b of document.querySelectorAll(".os button")) b.setAttribute("aria-selected", b.dataset.pick === os);
+}
+for (const b of document.querySelectorAll(".os button")) b.addEventListener("click", () => pickOs(b.dataset.pick));
+pickOs(/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? "linux" : "windows");
+for (const copy of document.querySelectorAll(".copy")) {
+  copy.addEventListener("click", () => navigator.clipboard.writeText(copy.previousElementSibling.textContent).then(() => {
+    copy.textContent = "Copied";
+    copy.classList.add("done");
+    finish(steps.indexOf(copy.closest(".step")));
+  }));
+}
+</script>
+</body>
+</html>

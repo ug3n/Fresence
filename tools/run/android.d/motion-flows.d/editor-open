@@ -1,0 +1,7 @@
+note: card editor opened and closed
+demo: Regular
+steps: hold:Nika | wait:0.8 | Edit card | wait:1.5 | key:4 | wait:1.5
+after-tap: hold:Nika
+budget redmi-note-12: hitches=15 freezes=0 start=115
+expect: flicker route_push#2 20..150 ms x 0.45..0.55 y 0.54..0.62: the pop slides the room page in from the left as the editor slides out, and the seam between them and the room card's sticker cross the cells within three frames, so they go from the editor card through seam and sticker to a flat card of the same colour (job 41 frames 7.21-7.27 s, the sticker's edge moving right by 20, 12 and 12 px per frame of the scaled picture)
+expect: jump route_push#1 30..100 ms x 0.0..1.0 y 0.0..1.0: the push draws its steps one per 8.3 ms (page position 0.030, 0.100, 0.190, 0.287 in jobs 39 and 40), but the recorder shows two held frames after the first step (the mount frame and the next run over one 120 Hz period) around one step of two periods, and in that frame the hold menu leaving uncovers the card tile under it, so no pan explains it

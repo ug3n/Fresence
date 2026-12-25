@@ -1,0 +1,7 @@
+# {x} is at home, makes an invite with the default limits and copies the link; $link holds it.
+click {x} "Invite a friend"
+see {x} "Copy link"
+qr {x} code
+click {x} "Copy link"
+clip {x} link
+same link code

@@ -1,0 +1,189 @@
+syntax = "proto3";
+
+package fresence.content.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// What a custom tile shows: a plate colour and nodes in grid units (a cell is 72, a gap 8). A viewer draws the fallback for
+// a scene over 8 KiB encoded, over 200 nodes, over 400 loop keys, over 4 goo nodes, over 12 blobs in one goo, over 1000
+// UTF-16 units of text, with a path over 2 KiB or the text of a tap value over 64 bytes, larger than the detail grid or of a
+// version above its own. The back counts towards every one of these. The scenes of
+// one device are at most 40 KiB together.
+// A colour is `role`, `role@alpha`, `#rrggbb`, `#aarrggbb`, `mix(a,b,share)` or `apart(colour,back,gap)`.
+message Scene {
+  uint32 version = 1;
+  float width = 2;
+  float height = 3;
+  string plate = 4;
+  repeated SceneNode nodes = 5;
+  Tap tap = 6; // of the whole tile
+  SceneBack back = 7; // a viewer that gets a tap and a back ignores the back
+}
+
+// The second side of a tile: a tap anywhere turns to it, with nothing sent. Nodes match those of the front by id.
+message SceneBack {
+  string plate = 1;
+  repeated SceneNode nodes = 2;
+}
+
+// The act of the owner's program a node or a tile offers.
+message Tap {
+  string act = 1;
+  oneof value {
+    double number = 2;
+    string text = 3;
+  }
+  bool friends = 4; // friends may run it too
+}
+
+// The drawing of one tile at one size, a room object of its own, scene/<device>/<tile>/<cols>x<rows>, where the device is
+// the sender's. It reaches the rooms whose card of the sender has the tile at that size, under the incognito and hide
+// rules of the section, and a tombstone withdraws it. A viewer draws it in the tile that references the element
+// tile_<tile> of that device and ignores it when the card has none.
+message SceneDrawing {
+  string tile = 1;
+  Scene scene = 2;
+  google.protobuf.Timestamp observed_at = 3; // server time of the render
+  uint32 cols = 4; // grid size the scene was made for
+  uint32 rows = 5;
+  fixed64 rev = 6; // random per write; a patch names the drawing it was made against by it
+  fixed64 state = 7; // hash of the tile state of the room the scene was rendered from; 0 = not a shared tile, or unknown
+}
+
+// What changed since the full drawing `rev` of the same tile and size, a room object of its own,
+// scene-patch/<device>/<tile>/<cols>x<rows>; each write replaces the one before. It is made against the full drawing,
+// never against another patch, and a viewer without the drawing `rev` shows the full drawing it has. To apply it: take
+// the drawing's nodes, drop those in `removed` and those `nodes` carries, then put each of `nodes`, in order, right
+// after the node `after`, at the start when `after` is empty. The bounds of `Scene` hold for the result.
+message ScenePatch {
+  string tile = 1;
+  uint32 cols = 2;
+  uint32 rows = 3;
+  fixed64 rev = 4;
+  google.protobuf.Timestamp observed_at = 5; // server time of the render
+  optional string plate = 6; // present when changed
+  repeated string removed = 7;
+  repeated SceneChange nodes = 8;
+  Tap tap = 9; // present when changed; an empty one takes it away
+  SceneBack back = 10; // whole, as tap
+  fixed64 state = 11; // as in SceneDrawing, always present: that of the patched scene
+}
+
+// A top-level node that is new, changed or moved.
+message SceneChange {
+  string after = 1;
+  SceneNode node = 2;
+}
+
+// The drawings a viewer holds of one tile of one device. A widget draws the one of its size, else the closest in width.
+message SceneSizes {
+  repeated SceneDrawing drawings = 1;
+}
+
+// Nodes of two scenes are the same thing when they share an id. A node with no body the reader knows is not drawn.
+message SceneNode {
+  string id = 1;
+  Num x = 2;
+  Num y = 3;
+  Num alpha = 4;
+  Num rotate = 5;
+  Num scale = 6;
+  string fill = 7;
+  string fill2 = 8;
+  SceneNode clip = 9; // the outline the body is cut to
+  float delay = 10; // ms before the node starts moving to this state
+  bool out = 11; // on a clip: cut the outline away instead of keeping it
+  oneof body {
+    SceneGroup group = 12;
+    SceneShape shape = 13;
+    ScenePath path = 14;
+    SceneLine line = 15;
+    SceneGoo goo = 16;
+    SceneLiquid liquid = 17;
+    SceneText text = 18;
+    SceneText icon = 19;
+  }
+  Tap tap = 20;
+}
+
+message Num {
+  oneof kind {
+    float value = 1;
+    Loop loop = 2;
+    Span span = 3;
+  }
+}
+
+message Loop {
+  repeated float keys = 1;
+  float seconds = 2;
+  float phase = 3;
+  Ease ease = 4;
+}
+
+enum Ease {
+  EASE_UNSPECIFIED = 0; // smooth
+  EASE_LINEAR = 1;
+  EASE_STEP = 2;
+}
+
+// From one value to another between two wall-clock times, so that it moves with no new scene.
+message Span {
+  float from = 1;
+  float to = 2;
+  int64 start_ms = 3;
+  int64 end_ms = 4;
+}
+
+message SceneGroup {
+  repeated SceneNode children = 1;
+}
+
+message SceneShape {
+  string shape = 1; // a MaterialShapes name, `lobes:<count>:<depth>`, `round:<ratio>:<radius>` or an SVG path in the unit square
+  Num w = 2;
+  Num h = 3;
+  Num width = 4; // of the stroke
+  string stroke = 5;
+  repeated Num trim = 6; // the drawn share of the outline: from, to
+  string gradient = 7; // `radial`, else linear; drawn when fill2 is set
+  Num angle = 8;
+}
+
+message ScenePath {
+  string d = 1; // SVG path data
+}
+
+message SceneLine {
+  repeated float points = 1; // x, y pairs
+  Num width = 2;
+  Num width2 = 3;
+  Num floor = 4; // present = the area down to this height
+  bool straight = 5;
+}
+
+message SceneGoo {
+  repeated Num blobs = 1; // x, y, radius per blob
+  Num blend = 2;
+  Num floor = 3;
+  Num wave = 4;
+  Num speed = 5;
+  Num inset = 6;
+}
+
+message SceneLiquid {
+  Num level = 1;
+  Num amp = 2;
+  Num length = 3;
+  Num speed = 4;
+}
+
+// A text node, or an icon node whose text is a Material Symbols name.
+message SceneText {
+  string text = 1; // may hold `{until:<epoch ms>:<ms|hm|d>}` and `{since:...}`
+  string face = 2;
+  Num size = 3;
+  Num max_w = 4;
+  string align = 5;
+  string base = 6;
+}

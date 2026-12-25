@@ -1,0 +1,18 @@
+# First launch of a wiped Windows guest makes an account with a starter set and home; a relaunch keeps them.
+fresh W
+see W "Invite a friend" 90
+see W "Online"
+# "Example friend" is too pale for OCR in the guest, the starter friends stand for it.
+see W "Theo"
+see W "Maya"
+shot W first-home
+server AccountService/CreateAccount
+set name Alice
+include rename-windows W
+shot W renamed
+stop W
+start W
+see W "Alice" 90
+see W "Invite a friend"
+see W "Theo"
+shot W relaunched

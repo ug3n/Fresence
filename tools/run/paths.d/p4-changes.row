@@ -1,0 +1,32 @@
+# A desktop and a phone in one room: renames and status changes on one side show on the other.
+# The time of the `see` or `gone` after an action is the delay plus one screen read (L about 1s, P about 2s).
+include pair P
+tap L 110 79
+sleep 1
+type L Boris
+key L Return
+see P "Boris"
+shot P renamed
+tap P 320 273
+sleep 1
+type P Carol
+key P Return
+see L "Carol"
+shot L renamed
+# The Do not disturb badge has no text: judge the shot.
+dnd P priority
+sleep 8
+shot L dnd
+dnd P off
+stop P
+see L "Last seen" 60
+shot L p-stopped
+start P
+gone L "Last seen" 60
+shot L p-back
+stop L
+see P "Last seen" 60
+shot P l-stopped
+start L
+gone P "Last seen" 60
+shot P l-back

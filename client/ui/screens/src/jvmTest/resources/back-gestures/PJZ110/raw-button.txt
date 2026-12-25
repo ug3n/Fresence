@@ -1,0 +1,2 @@
+back_gesture_started source=raw progress=0.0000 edge=none touch_x=0.0 frame_ms=0 t_ms=681746610
+back_gesture_completed source=raw t_ms=681746611

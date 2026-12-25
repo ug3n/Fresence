@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package fresence.media.v1;
+
+import "fresence/media/v1/media.proto";
+
+message MediaStored {
+  bytes media_id = 1;
+  bytes account_id = 2;
+  Kind kind = 3;
+  repeated bytes room_ids = 4;
+}
+
+message MediaDeleted {
+  bytes media_id = 1;
+  bytes account_id = 2;
+}

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:serde_json",
+  "artifactVersion": "1.0.157",
+  "name": "serde_json",
+  "description": "A JSON serialization file format. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/serde-rs/json",
+  "developers": [
+    {
+      "name": "serde_json authors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/serde-rs/json"
+  }
+}

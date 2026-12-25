@@ -1,0 +1,6 @@
+# proto-message: fresence.content.v1.Content
+fallback { icon: "sticker" label: "Sticker" text: "Tea" }
+note {
+  target: "\001\002\003\004\005\006\007\010\011\012\013\014\015\016\017\020"
+  target_since_epoch: 3
+}

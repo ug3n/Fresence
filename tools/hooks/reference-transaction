@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Once a move of refs/heads/master is committed, starts the master loop detached unless a live loop holds loop.lock (another holder
+# of the loop's lock, a lane's script, is outwaited by the loop it starts, up to FRESENCE_MASTER_HOLD_SECONDS): the tools/test/verify of
+# master's new commit runs --master, which runs the train.py of master (tools/merge/train.py master). SSH_AUTH_SOCK and the rest of
+# the environment go with it, the repository variables git sets for hooks do not. Its output is appended to
+# unsynced/check/master/loop.log of the main checkout. Exits 0 whatever happens: the global hook returns this status for every
+# state, and an edit here in the shared tree must not stop anyone's ref update.
+# Install once: ln -s ../../tools/hooks/reference-transaction "$(git rev-parse --git-common-dir)/hooks/reference-transaction"
+
+start_loop() {
+  local new main dir script
+  [[ "$1" == committed ]] || return 0
+  new=$(awk '$3 == "refs/heads/master" && $2 !~ /^0+$/ {sha = $2} END {print sha}')
+  [[ -n "$new" ]] || return 0
+  main=$(cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." && pwd) || return 0
+  dir="$main/unsynced/check/master"
+  mkdir -p "$dir" || return 0
+  flock -n "$dir/loop.lock" true || return 0
+  script=$(mktemp) || return 0
+  git show "$new:tools/test/verify" >"$script" || git show "$new:dev/verify" >"$script" || { rm -f "$script"; return 0; }
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+  VERIFY_COPY="$script" VERIFY_ROOT="$main" setsid -f bash "$script" --master </dev/null >>"$dir/loop.log" 2>&1
+}
+
+start_loop "$@" 2>/dev/null
+exit 0

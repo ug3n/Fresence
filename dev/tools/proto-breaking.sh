@@ -1,0 +1,1 @@
+../../tools/test/proto-breaking.sh

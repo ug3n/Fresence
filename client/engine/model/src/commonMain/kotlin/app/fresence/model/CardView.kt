@@ -1,0 +1,269 @@
+package app.fresence.model
+
+import fresence.content.v1.Card
+import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
+import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Form
+import fresence.content.v1.MediaKind
+import fresence.content.v1.Widget
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+val STALE_HIDE_AFTER: Duration = 24.hours
+
+private const val BATTERY = "battery"
+private const val WEATHER = "weather"
+private const val TIME_ZONE = "time_zone"
+private const val DND = "dnd"
+const val PHOTO_PREFIX = "photo:"
+const val CLIP_PREFIX = "clip:"
+
+private fun Element.isPost(): Boolean = id.startsWith(PHOTO_PREFIX) || id.startsWith(CLIP_PREFIX)
+
+data class PersonCardView(
+    val name: AccountName,
+    val sealed: SealedView?,
+    val dnd: Boolean,
+    val row: List<WidgetView>,
+    val detail: List<WidgetView>,
+    val avatar: Avatar? = null,
+    val posts: List<ResolvedElement> = emptyList(),
+)
+
+data class SealedView(val note: String, val until: Instant?)
+
+data class WidgetView(val widget: Widget, val state: WidgetState, val device: DeviceLabel?, val batteries: List<BatteryRow> = emptyList())
+
+// An offline row keeps its last reading however old.
+data class BatteryRow(val device: DeviceLabel, val element: ResolvedElement?) {
+    val offline: Boolean get() = element?.stale == true
+    val lastSeen: Instant? get() = element?.observedAt
+}
+
+// name is set only when the person has two or more devices of the kind; battery rows always carry it.
+data class DeviceLabel(val device: DeviceId, val kind: DeviceKind, val name: DeviceName?)
+
+data class ResolvedElement(val device: DeviceId, val element: Element, val observedAt: Instant, val stale: Boolean, val ownerAway: Boolean = false)
+
+enum class HiddenWhy { Unlisted, Revoked }
+
+sealed interface WidgetState {
+    // offline: every referenced element is past its validity; lastSeen is the newest observed_at among them.
+    data class Shown(val elements: Map<String, ResolvedElement>, val lastSeen: Instant?, val offline: Boolean) : WidgetState
+
+    data object Absent : WidgetState
+
+    data class Hidden(val why: HiddenWhy) : WidgetState
+
+    data object Unknown : WidgetState
+}
+
+fun resolveCard(
+    sent: Card,
+    activeDevices: Set<DeviceId>,
+    elementsByDevice: Map<DeviceId, Map<ElementId, Element>>,
+    now: Instant,
+    avatar: Avatar? = null,
+): PersonCardView {
+    val card = boundCard(sent)
+    val incognito = card.incognito?.takeIf { i -> i.until?.toInstant()?.let { it > now } ?: true }
+    if (incognito != null) {
+        return PersonCardView(AccountName(card.name), SealedView(incognito.note, incognito.until?.toInstant()), false, emptyList(), emptyList())
+    }
+    val resolver = Resolver(card.devices, activeDevices, elementsByDevice.mapValues { boundSection(it.value) }, now)
+    val layout = card.layout
+    return PersonCardView(
+        name = AccountName(card.name),
+        sealed = null,
+        dnd = resolver.dnd(),
+        row = layout?.row.orEmpty().map(resolver::widget),
+        detail = layout?.detail.orEmpty().map(resolver::widget),
+        avatar = avatar,
+        posts = resolver.live(),
+    )
+}
+
+private class Resolver(
+    devices: List<Device>,
+    private val active: Set<DeviceId>,
+    private val elements: Map<DeviceId, Map<ElementId, Element>>,
+    private val now: Instant,
+) {
+    private val listed: Map<DeviceId, Device> = devices.associateBy { DeviceId(it.device_id) }
+    private val eligible: Map<DeviceId, Device> = listed.filterKeys { it in active }
+    private val kinds: Map<DeviceKind, Int> = eligible.values.groupingBy { it.kind }.eachCount()
+
+    fun dnd(): Boolean = eligible.keys.any { device ->
+        val element = elements[device]?.get(ElementId(DND))
+        val until = element?.dnd?.until?.toInstant()
+        element != null && !stale(element) && (until == null || until > now)
+    }
+
+    fun widget(widget: Widget): WidgetView {
+        if (widget.battery != null) return battery(widget)
+        val refs = refsOf(widget)
+        val bound = refs?.firstOrNull { it.device.size != 0 }?.device
+        val label = bound?.let { labelOf(DeviceId(it)) }
+        val state = when {
+            refs == null -> WidgetState.Unknown
+            widget.photos != null -> posts()
+            else -> stateOf(widget, refs.filter { it.element.isNotEmpty() })
+        }
+        return WidgetView(widget, state, label)
+    }
+
+    private fun battery(widget: Widget): WidgetView {
+        val ids = widget.battery!!.devices.map(::DeviceId)
+        val rows = ids.mapNotNull { id ->
+            val entry = eligible[id] ?: return@mapNotNull null
+            val reading = resolved(id, elements[id]?.get(ElementId(BATTERY)), keepOld = true)?.takeIf { it.element.battery != null }
+            BatteryRow(DeviceLabel(id, entry.kind, DeviceName(entry.name).takeIf { !it.isBlank() }), reading)
+        }
+        val found = rows.mapNotNull { it.element }.associateBy { it.device.bytes.hex() }
+        val state = when {
+            rows.isEmpty() -> WidgetState.Hidden(if (ids.any { it !in active }) HiddenWhy.Revoked else HiddenWhy.Unlisted)
+            found.isEmpty() -> WidgetState.Absent
+            else -> WidgetState.Shown(found, found.values.maxOfOrNull { it.observedAt }, found.values.all { it.stale })
+        }
+        return WidgetView(widget, state, null, rows)
+    }
+
+    // A series tile shows the live posts of every listed device, newest first; a post past its expiry is gone at once.
+    private fun posts(): WidgetState {
+        val live = live()
+        return WidgetState.Shown(live.associateBy { it.element.id }, live.maxOfOrNull { it.observedAt }, offline = false)
+    }
+
+    fun live(): List<ResolvedElement> = eligible.keys.flatMap { device ->
+        elements[device].orEmpty().values.filter { it.isPost() && it.hasBody() }.mapNotNull { resolved(device, it) }
+    }.filterNot { it.stale || it.expiredAt(now) }.sortedByDescending { it.postedAt() }
+
+    private fun stateOf(widget: Widget, refs: List<ElementRef>): WidgetState {
+        var hidden: HiddenWhy? = null
+        var unknownBody = false
+        val found = LinkedHashMap<String, ResolvedElement>()
+        for (ref in refs) {
+            when (val pick = pick(ref)) {
+                is Pick.Hidden -> hidden = hidden ?: pick.why
+                is Pick.Found -> when {
+                    !pick.element.element.hasBody() -> unknownBody = true
+                    widget.playsMusicOnly() && pick.element.element.media?.kind == MediaKind.MEDIA_KIND_VIDEO -> Unit
+                    else -> found[ref.element] = pick.element
+                }
+                Pick.Missing -> Unit
+            }
+        }
+        widget.background?.element?.takeIf { it.element.isNotEmpty() }?.let { ref ->
+            (pick(ref) as? Pick.Found)?.takeIf { it.element.element.hasBody() }?.let { found.getOrPut(ref.element) { it.element } }
+        }
+        if (widget.clock != null) {
+            val zoneDevice = found[TIME_ZONE]?.device
+            val place = zoneDevice?.let { resolved(it, elements[it]?.get(ElementId(WEATHER))) }?.takeIf { it.element.weather != null }
+            if (place != null) found[WEATHER] = place
+        }
+        return when {
+            hidden != null -> WidgetState.Hidden(hidden)
+            unknownBody -> WidgetState.Unknown
+            refs.isNotEmpty() && found.isEmpty() -> WidgetState.Absent
+            else -> WidgetState.Shown(found, found.values.maxOfOrNull { it.observedAt }, found.isNotEmpty() && found.values.all { it.stale })
+        }
+    }
+
+    private fun pick(ref: ElementRef): Pick {
+        val id = ElementId(ref.element)
+        if (ref.device.size != 0) {
+            val device = DeviceId(ref.device)
+            return when {
+                device !in active -> Pick.Hidden(HiddenWhy.Revoked)
+                device !in listed -> Pick.Hidden(HiddenWhy.Unlisted)
+                else -> resolved(device, elements[device]?.get(id))?.let { Pick.Found(it) } ?: Pick.Missing
+            }
+        }
+        val newest = eligible.keys.mapNotNull { device -> resolved(device, elements[device]?.get(id)) }
+            .maxWithOrNull(compareBy<ResolvedElement> { it.isPlaying() }.thenBy { it.happenedAt() })
+        return newest?.let { Pick.Found(it) } ?: Pick.Missing
+    }
+
+    private fun resolved(device: DeviceId, element: Element?, keepOld: Boolean = false): ResolvedElement? {
+        val observed = element?.observed_at?.toInstant() ?: return null
+        val expires = observed + validFor(element)
+        if (!keepOld && now >= expires + STALE_HIDE_AFTER) return null
+        return ResolvedElement(device, element, observed, stale = now >= expires)
+    }
+
+    private fun stale(element: Element): Boolean {
+        val observed = element.observed_at?.toInstant() ?: return true
+        return now >= observed + validFor(element)
+    }
+
+    private fun validFor(element: Element): Duration = element.valid_for?.let { it.getSeconds().seconds + it.getNano().nanoseconds } ?: Duration.ZERO
+
+    private fun labelOf(device: DeviceId): DeviceLabel? {
+        val entry = eligible[device] ?: return null
+        val byName = (kinds[entry.kind] ?: 0) >= 2 && entry.name.isNotEmpty()
+        return DeviceLabel(device, entry.kind, DeviceName(entry.name).takeIf { byName })
+    }
+}
+
+private fun ResolvedElement.isPlaying(): Boolean = !stale && element.media?.let { it.playing && it.title.isNotEmpty() } == true
+
+// A reading repeated unchanged gets a new observed_at, so devices are ordered by when the playback itself last changed.
+private fun ResolvedElement.happenedAt(): Instant {
+    val media = element.media ?: return observedAt
+    val changedAt = when {
+        media.title.isEmpty() -> media.recent.firstOrNull()?.ended_at
+        media.playing && stale -> null
+        else -> media.position_at
+    }
+    return changedAt?.toInstant() ?: observedAt
+}
+
+private sealed interface Pick {
+    data class Found(val element: ResolvedElement) : Pick
+
+    data class Hidden(val why: HiddenWhy) : Pick
+
+    data object Missing : Pick
+}
+
+// The elements a widget shows, or null when the widget kind is unknown to this client.
+private fun refsOf(widget: Widget): List<ElementRef>? {
+    val computer = widget.computer
+    val battery = widget.battery
+    return when {
+        widget.measure != null -> listOfNotNull(widget.measure.ref)
+        battery != null -> battery.devices.map { ElementRef(element = BATTERY, device = it) }
+        computer != null -> computer.elements.map { ElementRef(element = it, device = computer.device) }
+        widget.media != null -> listOfNotNull(widget.media.ref)
+        widget.game != null -> listOfNotNull(widget.game.ref)
+        widget.weather != null -> listOfNotNull(widget.weather.ref)
+        widget.chess != null -> listOfNotNull(widget.chess.ref)
+        widget.clock != null -> listOfNotNull(widget.clock.ref)
+        widget.air != null -> listOfNotNull(widget.air.ref)
+        widget.flight != null -> listOfNotNull(widget.flight.ref)
+        widget.scene != null -> listOfNotNull(widget.scene.ref)
+        widget.photos != null || widget.image != null || widget.text != null || widget.season != null -> emptyList()
+        else -> null
+    }
+}
+
+private fun Widget.playsMusicOnly(): Boolean = media != null && forms.firstNotNullOfOrNull {
+    when (it) {
+        Form.FORM_VINYL, Form.FORM_SLEEVE -> true
+        Form.FORM_PLAYER, Form.FORM_COVER, Form.FORM_POSTER, Form.FORM_WAVE -> false
+        else -> null
+    }
+} == true
+
+private fun ResolvedElement.expiredAt(now: Instant): Boolean = (element.photo?.expires_at ?: element.clip?.expires_at)?.toInstant()?.let { now >= it } == true
+
+private fun ResolvedElement.postedAt(): Instant = (element.photo?.posted_at ?: element.clip?.posted_at)?.toInstant() ?: observedAt
+
+internal fun Element.hasBody(): Boolean = listOf(
+    battery, load, storage, uptime, steps, sleep, app, media, game, weather, chess, time_zone, dnd, photo, clip, value_, air, flight, refreshed, scene,
+).any { it != null }

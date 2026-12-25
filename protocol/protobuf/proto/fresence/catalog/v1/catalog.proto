@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package fresence.catalog.v1;
+
+import "fresence/options/v1/access.proto";
+
+// Shared card packs: opaque ciphertext under an id the client derives from the pack.
+service PackService {
+  // Stores a pack of at most 80 KiB; the same bytes under the same id succeed again. Different bytes under a
+  // taken id are AlreadyExists; a larger pack or an account over 200 packs is ResourceExhausted.
+  rpc PutPack(PutPackRequest) returns (PutPackResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  // Public: the web page reads a pack without a token, with a plain JSON POST over HTTP/1.1.
+  rpc GetPack(GetPackRequest) returns (GetPackResponse) {
+    option (fresence.options.v1.access) = ACCESS_PUBLIC;
+  }
+}
+
+message PutPackRequest {
+  // 32 bytes.
+  bytes pack_id = 1;
+  bytes ciphertext = 2;
+}
+
+message PutPackResponse {}
+
+message GetPackRequest {
+  bytes pack_id = 1;
+}
+
+message GetPackResponse {
+  bytes ciphertext = 1;
+}

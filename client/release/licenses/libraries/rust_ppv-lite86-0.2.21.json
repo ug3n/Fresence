@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:ppv-lite86",
+  "artifactVersion": "0.2.21",
+  "name": "ppv-lite86",
+  "description": "Cross-platform cryptography-oriented low-level SIMD library. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/cryptocorrosion/cryptocorrosion",
+  "developers": [
+    {
+      "name": "The CryptoCorrosion Contributors"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/cryptocorrosion/cryptocorrosion"
+  }
+}

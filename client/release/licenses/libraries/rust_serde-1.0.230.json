@@ -1,0 +1,21 @@
+{
+  "uniqueId": "crates.io:serde",
+  "artifactVersion": "1.0.230",
+  "name": "serde",
+  "description": "A generic serialization/deserialization framework. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://serde.rs",
+  "developers": [
+    {
+      "name": "Erick Tryzelaar"
+    },
+    {
+      "name": "David Tolnay"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/serde-rs/serde"
+  }
+}

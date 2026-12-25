@@ -1,0 +1,5 @@
+note: Maya's detail open with her clip playing (the list is then at its end), the list flung down so the clip leaves the screen mid-fling, then flung back up so it comes in and plays again; shows whether a clip stopping or starting costs the scroll a frame
+demo: Regular
+setup: seek:Maya | Maya | wait:1.5 | tile:Photo | wait:1.5 | drag:80%,40%,20%,40%,250 | wait:1 | drag:80%,40%,20%,40%,250 | wait:1.5 | Close | wait:2
+steps: swipe:50%,20%,50%,80%,150 | wait:1.5 | swipe:50%,80%,50%,20%,150 | wait:1.5
+budget pixel-6-pro: hitches=1 freezes=0

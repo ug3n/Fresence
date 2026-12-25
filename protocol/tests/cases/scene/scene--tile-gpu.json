@@ -1,0 +1,288 @@
+{
+  "name": "scene: the gpu tile",
+  "scene": {
+    "version": 1,
+    "width": 312,
+    "height": 72,
+    "plate": "mix(primaryContainer,errorContainer,0.000)",
+    "nodes": [
+      {
+        "id": "lava",
+        "fill": "mix(mix(primaryContainer,apart(primary,primaryContainer,0.28),0.340),mix(errorContainer,apart(error,errorContainer,0.28),0.340),0.000)",
+        "fill2": "mix(apart(primary,primaryContainer,0.28),apart(error,errorContainer,0.28),0.000)",
+        "goo": {
+          "blobs": [
+            {
+              "loop": {
+                "keys": [
+                  248.46765999999997,
+                  258.46765999999997
+                ],
+                "seconds": 17.51,
+                "phase": 0.72
+              }
+            },
+            {
+              "loop": {
+                "keys": [
+                  75.0294,
+                  36.622775000000004,
+                  17.5735,
+                  20.5735,
+                  44.78675
+                ],
+                "seconds": 10.3,
+                "phase": 0.72
+              }
+            },
+            {
+              "value": 7.5735
+            },
+            {
+              "loop": {
+                "keys": [
+                  201.58651719680003,
+                  211.58651719680003
+                ],
+                "seconds": 21.397219999999997,
+                "phase": 0.3380000000000001
+              }
+            },
+            {
+              "loop": {
+                "keys": [
+                  76.03273728,
+                  45.78839631056,
+                  31.674455862400002,
+                  34.6744558624,
+                  51.837227931200005
+                ],
+                "seconds": 12.586599999999999,
+                "phase": 0.3380000000000001
+              }
+            },
+            {
+              "value": 10.0818432
+            },
+            {
+              "loop": {
+                "keys": [
+                  273.3577500032,
+                  283.3577500032
+                ],
+                "seconds": 25.28444,
+                "phase": 0.956
+              }
+            },
+            {
+              "loop": {
+                "keys": [
+                  77.03607456,
+                  44.37566027624,
+                  29.5010158096,
+                  32.5010158096,
+                  50.7505079048
+                ],
+                "seconds": 14.8732,
+                "phase": 0.956
+              }
+            },
+            {
+              "value": 12.590186400000002
+            },
+            {
+              "loop": {
+                "keys": [
+                  230.02212001919997,
+                  240.02212001919997
+                ],
+                "seconds": 18.665660000000003,
+                "phase": 0.5739999999999998
+              }
+            },
+            {
+              "loop": {
+                "keys": [
+                  75.61589184,
+                  40.79846277704,
+                  23.997635041600002,
+                  26.997635041600002,
+                  47.9988175208
+                ],
+                "seconds": 10.979800000000001,
+                "phase": 0.5739999999999998
+              }
+            },
+            {
+              "value": 9.039729600000001
+            },
+            {
+              "loop": {
+                "keys": [
+                  179.50190372861442,
+                  189.50190372861442
+                ],
+                "seconds": 22.55288,
+                "phase": 0.19200000000000017
+              }
+            },
+            {
+              "loop": {
+                "keys": [
+                  73.05318423936001,
+                  34.542909832954884,
+                  14.373707435315207,
+                  17.373707435315207,
+                  43.1868537176576
+                ],
+                "seconds": 13.266399999999999,
+                "phase": 0.19200000000000017
+              }
+            },
+            {
+              "value": 2.6329605984000075
+            },
+            {
+              "loop": {
+                "keys": [
+                  264.4,
+                  274.4
+                ],
+                "seconds": 26.440100000000005,
+                "phase": 0.8099999999999996
+              }
+            },
+            {
+              "loop": {
+                "keys": [
+                  72,
+                  45.0312725,
+                  30.50965,
+                  33.50965,
+                  51.254825
+                ],
+                "seconds": 15.553000000000003,
+                "phase": 0.8099999999999996
+              }
+            },
+            {
+              "value": 0
+            },
+            {
+              "loop": {
+                "keys": [
+                  210.92,
+                  220.92
+                ],
+                "seconds": 19.82132,
+                "phase": 0.42799999999999994
+              }
+            },
+            {
+              "loop": {
+                "keys": [
+                  72,
+                  41.423987,
+                  24.95998,
+                  27.95998,
+                  48.47999
+                ],
+                "seconds": 11.6596,
+                "phase": 0.42799999999999994
+              }
+            },
+            {
+              "value": 0
+            }
+          ],
+          "floor": {
+            "value": 63.62
+          },
+          "wave": {
+            "value": 1.8
+          },
+          "speed": {
+            "value": 1.1
+          },
+          "blend": {
+            "value": 15
+          },
+          "inset": {
+            "value": 4.5
+          }
+        }
+      },
+      {
+        "x": {
+          "value": 16
+        },
+        "y": {
+          "value": 16
+        },
+        "fill": "mix(onPrimaryContainer,onErrorContainer,0.000)@0.78",
+        "id": "label",
+        "text": {
+          "text": "GPU",
+          "size": {
+            "value": 13
+          },
+          "face": "body",
+          "base": "top",
+          "align": "start",
+          "maxW": {
+            "value": 156
+          }
+        }
+      },
+      {
+        "x": {
+          "value": 16
+        },
+        "y": {
+          "value": 34.1
+        },
+        "fill": "mix(onPrimaryContainer,onErrorContainer,0.000)",
+        "id": "value",
+        "text": {
+          "text": "34%",
+          "size": {
+            "value": 34
+          },
+          "face": "hero",
+          "base": "top",
+          "align": "start",
+          "maxW": {
+            "value": 156
+          }
+        }
+      },
+      {
+        "x": {
+          "value": 92.18692970275879
+        },
+        "y": {
+          "value": 57.9
+        },
+        "fill": "mix(onPrimaryContainer,onErrorContainer,0.000)@0.78",
+        "id": "note",
+        "text": {
+          "text": "48\u00b0",
+          "size": {
+            "value": 13
+          },
+          "face": "body"
+        }
+      }
+    ]
+  },
+  "wire": "CAEVAACcQx0AAJBCIiptaXgocHJpbWFyeUNvbnRhaW5lcixlcnJvckNvbnRhaW5lciwwLjAwMCkq3QUKBGxhdmE6hgFtaXgobWl4KHByaW1hcnlDb250YWluZXIsYXBhcnQocHJpbWFyeSxwcmltYXJ5Q29udGFpbmVyLDAuMjgpLDAuMzQwKSxtaXgoZXJyb3JDb250YWluZXIsYXBhcnQoZXJyb3IsZXJyb3JDb250YWluZXIsMC4yOCksMC4zNDApLDAuMDAwKUJQbWl4KGFwYXJ0KHByaW1hcnkscHJpbWFyeUNvbnRhaW5lciwwLjI4KSxhcGFydChlcnJvcixlcnJvckNvbnRhaW5lciwwLjI4KSwwLjAwMCmCAfgDChYSFAoIuXd4Q9w7gUMVexSMQR3sUTg/CiISIAoUDg+WQrl9EkKHloxBh5akQaIlM0IVzcwkQR3sUTg/CgUNHVryQAoWEhQKCCaWSUMmllNDFYItq0EdVg6tPgoiEiAKFMMQmEJRJzdCSWX9QaWyCkJSWU9CFbdiSUEdVg6tPgoFDTtPIUEKFhIUCgjLrYhDy62NQxWIRspBHWq8dD8KIhIgChR4EppCrYAxQhUC7EEKAQJChQBLQhWh+G1BHWq8dD8KBQ1ncUlBChYSFAoIqgVmQ6oFcEMVRlOVQR2q8RI/CiISIAoUVjuXQqAxI0Io+79BKPvXQcr+P0IVQ60vQR2q8RI/CgUNvKIQQQoWEhQKCH2AM0N9gD1DFUxstEEdpptEPgoiEiAKFDsbkkLxKwpCtfplQVr9ikFXvyxCFS1DVEEdpptEPgoFDW2CKEAKFhIUCggzM4RDMzOJQxVThdNBHSlcTz8KIhIgChQAAJBCBiA0QsMT9EHiCQZC8QRNQhUX2XhBHSlcTz8KBQ0AAAAAChYSFAoIhetSQ4XrXEMVEJKeQR3RIts+CiISIAoUAACQQiqyJUIKrsdBCq7fQYLrQUIVuY06QR3RIts+CgUNAAAAABIFDQAAcEEaBQ3hen5CIgUNZmbmPyoFDc3MjD8yBQ0AAJBAKnIKBWxhYmVsEgUNAACAQRoFDQAAgEE6M21peChvblByaW1hcnlDb250YWluZXIsb25FcnJvckNvbnRhaW5lciwwLjAwMClAMC43OJIBJQoDR1BVEgRib2R5GgUNAABQQSIFDQAAHEMqBXN0YXJ0MgN0b3AqbQoFdmFsdWUSBQ0AAIBBGgUNZmYIQjoubWl4KG9uUHJpbWFyeUNvbnRhaW5lcixvbkVycm9yQ29udGFpbmVyLDAuMDAwKZIBJQoDMzQlEgRoZXJvGgUNAAAIQiIFDQAAHEMqBXN0YXJ0MgN0b3AqXwoEbm90ZRIFDbVfuEIaBQ2amWdCOjNtaXgob25QcmltYXJ5Q29udGFpbmVyLG9uRXJyb3JDb250YWluZXIsMC4wMDApQDAuNziSARMKBDQ4wrASBGJvZHkaBQ0AAFBB",
+  "expect": {
+    "drawn": true,
+    "nodes": [
+      "lava",
+      "label",
+      "value",
+      "note"
+    ]
+  }
+}

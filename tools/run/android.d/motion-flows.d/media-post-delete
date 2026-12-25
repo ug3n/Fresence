@@ -1,0 +1,4 @@
+note: a post's detail opened from Your posts, Delete asked and confirmed; the deleted photo leaves on Motion.deletedExit while the list swaps in (media_menu)
+demo: Regular
+setup: Photos and clips | wait:1.2 | Your posts | wait:1.2 | Friends, Weekend | wait:1.2 | Delete photo | wait:1
+steps: Delete | wait:1.5

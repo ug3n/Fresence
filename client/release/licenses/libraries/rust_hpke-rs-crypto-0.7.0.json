@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:hpke-rs-crypto",
+  "artifactVersion": "0.7.0",
+  "name": "hpke-rs-crypto",
+  "description": "Traits and types for HPKE crypto backends. Source at this version: https://static.crates.io/crates/hpke-rs-crypto/hpke-rs-crypto-0.7.0.crate",
+  "website": "https://github.com/celabshq/libcrux",
+  "developers": [
+    {
+      "name": "Franziskus Kiefer"
+    }
+  ],
+  "licenses": [
+    "MPL-2.0"
+  ],
+  "scm": {
+    "url": "https://static.crates.io/crates/hpke-rs-crypto/hpke-rs-crypto-0.7.0.crate"
+  }
+}

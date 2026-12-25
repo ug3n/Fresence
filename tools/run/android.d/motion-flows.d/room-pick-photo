@@ -1,0 +1,5 @@
+note: the Friends room, the one with the photo tile, picked from the room list after the demo left it for Weekend (two away, so its page was dropped from the window and the photo arrives with the room); the arrival half of the Picture fix; only the room switch is judged (the panel open is room-pick's); no budget line until measured
+demo: Regular
+setup: Friends | wait:1 | Weekend | wait:1.5
+steps: Weekend | wait:1 | Friends | wait:1.5
+judge: room_switch

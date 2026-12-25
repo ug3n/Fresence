@@ -1,0 +1,5 @@
+note: card editor with a tile panel open; the link copy in the strip is tapped so its field unfolds under the strip, then the first copy folds it away; the copies stay in place (disclosure)
+demo: Regular
+setup: hold:Nika | wait:0.8 | Edit card | wait:1.5 | 6,240 | wait:1.5
+steps: press:Link | wait:1.2 | press:Ring | wait:1.2
+judge: disclosure

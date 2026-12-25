@@ -1,0 +1,45 @@
+# The desktop A edits and hides offline, is killed and started twice before the network returns: its card shows the
+# edits all along and B gets them, hidden, with nothing played; showing up then brings the tiles.
+include pair-desktops
+music A OpenBand OpenSong
+see B "OpenSong" 90
+net A off
+include offline-edits
+hold A 150 87
+click A "Hide"
+sleep 4
+tap A 67 143
+see A "Hidden"
+stop A
+start A
+see A "Alina" 60
+see A "Hidden"
+stop A
+start A
+see A "Alina" 60
+see A "Hidden"
+shot A restarted
+music A SecretBand SecretSong
+sleep 8
+tap A 1204 23
+see A "wait for the network"
+shot A pending
+sleep 1
+key A Escape
+gone A "wait for the network"
+net A on
+see B "Alina" 90
+see B "Hidden" 90
+sleep 20
+gone B "Secret"
+gone B "OpenSong"
+shot B hidden
+music A stop
+hold A 150 87
+click A "Show up"
+gone B "Hidden" 90
+tap B 638 238
+see B "Computer is on"
+see B "Alina"
+gone B "Secret"
+shot B shown

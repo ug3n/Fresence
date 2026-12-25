@@ -1,0 +1,27 @@
+{
+  "uniqueId": "crates.io:camino",
+  "artifactVersion": "1.2.6",
+  "name": "camino",
+  "description": "UTF-8 paths. Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/camino-rs/camino",
+  "developers": [
+    {
+      "name": "Without Boats"
+    },
+    {
+      "name": "Ashley Williams"
+    },
+    {
+      "name": "Steve Klabnik"
+    },
+    {
+      "name": "Rain"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/camino-rs/camino"
+  }
+}

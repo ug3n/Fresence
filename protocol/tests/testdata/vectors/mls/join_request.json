@@ -1,0 +1,50 @@
+{
+  "cases": [
+    {
+      "group_id": "020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4db",
+      "invite_id": "030a11181f262d343b424950575e656c",
+      "joiner_account_id": "050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de",
+      "joiner_device_key": "060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8df",
+      "mac": "34359b411dcd3afaff0a99fc583adec00ce623486b3bc3a946b952b38076762b",
+      "name": "valid",
+      "request_id": "040b121920272e353c434a51585f666d",
+      "secret": "01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3da",
+      "valid": true
+    },
+    {
+      "group_id": "0000000000000000000000000000000000000000000000000000000000000000",
+      "invite_id": "ffffffffffffffffffffffffffffffff",
+      "joiner_account_id": "2020202020202020202020202020202020202020202020202020202020202020",
+      "joiner_device_key": "3030303030303030303030303030303030303030303030303030303030303030",
+      "mac": "6a68ee16803275225c01062244640d905a406ce0047a9afe92ad1b0936ef0803",
+      "name": "valid, other inputs",
+      "request_id": "10101010101010101010101010101010",
+      "secret": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+      "valid": true
+    },
+    {
+      "group_id": "020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4db",
+      "invite_id": "030a11181f262d343b424950575e656c",
+      "joiner_account_id": "050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de",
+      "joiner_device_key": "060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8de",
+      "mac": "34359b411dcd3afaff0a99fc583adec00ce623486b3bc3a946b952b38076762b",
+      "name": "joiner_device_key changed in its last bit",
+      "request_id": "040b121920272e353c434a51585f666d",
+      "secret": "01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3da",
+      "valid": false
+    },
+    {
+      "group_id": "020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4db",
+      "invite_id": "030a11181f262d343b424950575e656c",
+      "joiner_account_id": "050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de",
+      "joiner_device_key": "060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8df",
+      "mac": "34359b411dcd3afaff0a99fc583adec00ce623486b3bc3a946b952b38076762b",
+      "name": "another invite secret",
+      "request_id": "040b121920272e353c434a51585f666d",
+      "secret": "0910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2",
+      "valid": false
+    }
+  ],
+  "description": "RequestJoin MAC: HMAC-SHA256(secret, label || group_id (32) || invite_id (16) || request_id (16) || joiner_account_id (32) || joiner_device_key (32)). An invalid case carries the mac of the first case over changed inputs.",
+  "label": "66726573656e63652f6a6f696e2d726571756573742f7631"
+}

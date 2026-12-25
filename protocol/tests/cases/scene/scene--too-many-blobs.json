@@ -1,0 +1,140 @@
+{
+  "name": "scene: 13 blobs in one goo",
+  "scene": {
+    "version": 1,
+    "width": 152,
+    "height": 72,
+    "plate": "primaryContainer",
+    "nodes": [
+      {
+        "id": "o",
+        "goo": {
+          "blobs": [
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            },
+            {
+              "value": 1
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "wire": "CAEVAAAYQx0AAJBCIhBwcmltYXJ5Q29udGFpbmVyKpgCCgFvggGRAgoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPwoFDQAAgD8KBQ0AAIA/CgUNAACAPw==",
+  "expect": {
+    "drawn": false,
+    "breaks": "gooBlobs"
+  }
+}

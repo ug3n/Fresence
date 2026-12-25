@@ -1,0 +1,21 @@
+{
+  "uniqueId": "crates.io:generic-array",
+  "artifactVersion": "0.14.7",
+  "name": "generic-array",
+  "description": "Generic types implementing functionality of arrays.",
+  "website": "https://github.com/fizyk20/generic-array.git",
+  "developers": [
+    {
+      "name": "Bartłomiej Kamiński"
+    },
+    {
+      "name": "Aaron Trent"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/fizyk20/generic-array.git"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:libcrux-hacl-rs",
+  "artifactVersion": "0.0.5",
+  "name": "libcrux-hacl-rs",
+  "description": "Formally verified Rust code extracted from HACL* - helper library.",
+  "website": "https://github.com/cryspen/libcrux",
+  "developers": [
+    {
+      "name": "Cryspen"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ],
+  "scm": {
+    "url": "https://github.com/cryspen/libcrux"
+  }
+}

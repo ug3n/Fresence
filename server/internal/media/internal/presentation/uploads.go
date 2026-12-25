@@ -1,0 +1,562 @@
+package presentation
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	tus "github.com/tus/tusd/v2/pkg/handler"
+	xslog "golang.org/x/exp/slog"
+
+	"github.com/ug3n/Fresence/server/internal/media/internal/application"
+	"github.com/ug3n/Fresence/server/internal/media/internal/domain"
+	"github.com/ug3n/Fresence/server/internal/platform"
+)
+
+const (
+	uploadsPath   = "/media/uploads/"
+	mediaIDHeader = "Media-Id"
+	tokenPrefix   = "~"
+	maxTokenBytes = 64
+	// Fifty rooms and a token of maxTokenBytes take about 3.2 KiB.
+	maxMetadataHeader = 4 << 10
+	// uploadsPerAccount is the 4 open uploads of an account, each with a PATCH and its HEAD, and 4 for retries.
+	uploadsPerAccount = 12
+	uploadsPerNetwork = 32
+	uploadsInAll      = 128
+	// finishAfterLeaving lets a write to the bucket end after its client left: tusd deletes an incomplete part before
+	// it writes the longer one, and cancels its calls this long after the client is gone, 10 s by default.
+	finishAfterLeaving = 2 * time.Minute
+)
+
+// A request that holds a slot brings its body at this pace at least.
+var defaultUploadPace = platform.Pace{Rate: 8 << 10, Window: 30 * time.Second}
+
+// tus error codes, which clients read from the plain-text response body.
+var (
+	errTusTooSlow      = tus.NewError("media_upload_too_slow", "the body arrives too slowly", http.StatusServiceUnavailable)
+	errTusUnauthorized = tus.NewError("unauthorized", "invalid credentials", http.StatusUnauthorized)
+	errTusDeferred     = tus.NewError("media_length_required", "Upload-Length must be set at creation", http.StatusBadRequest)
+	errTusKind         = tus.NewError("media_kind_invalid", "metadata kind is photo or clip", http.StatusBadRequest)
+	errTusRooms        = tus.NewError("media_rooms_invalid", "metadata rooms lists one to 50 base64url room ids", http.StatusBadRequest)
+	errTusTTL          = tus.NewError("media_ttl_invalid", "metadata ttl is seconds, at most 7 days", http.StatusBadRequest)
+	errTusEmpty        = tus.NewError("media_empty", "an upload has at least one byte", http.StatusBadRequest)
+	errTusTooLarge     = tus.NewError("media_too_large", "an object is at most "+strconv.Itoa(domain.MaxObjectBytes>>20)+" MiB", http.StatusRequestEntityTooLarge)
+	errTusQuota        = tus.NewError("media_quota", "the account quota of 100 MiB is used", http.StatusTooManyRequests)
+	errTusServerQuota  = tus.NewError("media_server_quota", "the server has no room for more media", http.StatusTooManyRequests)
+	errTusNotMember    = tus.NewError("media_not_member", "the account is not a member of every named room", http.StatusNotFound)
+	errTusUploadQuota  = tus.NewError("media_upload_quota", "the account has 4 unfinished uploads", http.StatusTooManyRequests)
+	errTusUploadRate   = tus.NewError("media_upload_quota", "the account creates uploads too fast", http.StatusTooManyRequests)
+	errTusToken        = tus.NewError("media_token_invalid", "metadata token is 1 to 64 bytes in hex", http.StatusBadRequest)
+	errTusTokenInUse   = tus.NewError("media_token_in_use", "an upload with this token exists", http.StatusConflict)
+	errTusInternal     = tus.NewError("media_internal", "internal error", http.StatusInternalServerError)
+	errTusMetadata     = tus.NewError("media_metadata_too_large", "Upload-Metadata is at most "+strconv.Itoa(maxMetadataHeader>>10)+" KiB", http.StatusRequestEntityTooLarge)
+)
+
+var errTokenInvalid = errors.New("invalid upload token")
+
+type UploadSettings struct {
+	// ReadStall ends a PATCH whose client sends no bytes for this long; zero is the 60 s of tusd.
+	ReadStall time.Duration
+	// Pace is the least a body may arrive at; zero is defaultUploadPace.
+	Pace platform.Pace
+}
+
+type uploadRoute struct {
+	uploads *application.Uploads
+	address platform.ClientAddress
+	slots   uploadSlots
+	pace    platform.Pace
+	log     *slog.Logger
+}
+
+// uploadSlots caps the requests of the upload route that run at once: each may hold a lease wait, a database
+// connection or buffered parts.
+type uploadSlots struct {
+	accounts, networks, total *platform.NetworkSlots
+}
+
+// UploadRoute mounts tusd at /media/uploads/ behind authentication. Only the creator of an unfinished
+// upload may continue, inspect or terminate it.
+func UploadRoute(
+	guard *platform.RawGuard, address platform.ClientAddress, uploads *application.Uploads, composer *tus.StoreComposer,
+	settings application.Settings, s UploadSettings, log *slog.Logger,
+) (platform.Route, error) {
+	u := uploadRoute{uploads: uploads, address: address, log: log, pace: cmp.Or(s.Pace, defaultUploadPace), slots: uploadSlots{
+		accounts: platform.NewNetworkSlots(uploadsPerAccount),
+		networks: platform.NewNetworkSlots(uploadsPerNetwork),
+		total:    platform.NewNetworkSlots(uploadsInAll),
+	}}
+	h, err := tus.NewHandler(tus.Config{
+		StoreComposer:                    composer,
+		NetworkTimeout:                   s.ReadStall,
+		GracefulRequestCompletionTimeout: finishAfterLeaving,
+		BasePath:                         settings.Origin + uploadsPath,
+		DisableDownload:                  true,
+		DisableConcatenation:             true,
+		Cors:                             &tus.CorsConfig{Disable: true},
+		Logger:                           tusLogger(log),
+		PreUploadCreateCallback:          u.preCreate,
+		PreFinishResponseCallback:        u.preFinish,
+		PreUploadTerminateCallback:       u.preTerminate,
+	})
+	if err != nil {
+		return platform.Route{}, err //nolint:wrapcheck // a configuration error that startup shows as is
+	}
+	return platform.Route{
+		Pattern: uploadsPath,
+		Handler: guard.Authenticated(u.slotted(u.ownerOnly(http.StripPrefix(uploadsPath, h)))),
+	}, nil
+}
+
+// tusLogger passes on only what tusd logs at error level: it logs every request in its own format.
+func tusLogger(log *slog.Logger) *xslog.Logger {
+	return xslog.New(xslog.NewTextHandler(errorLines{log}, &xslog.HandlerOptions{Level: xslog.LevelError}))
+}
+
+type errorLines struct{ log *slog.Logger }
+
+func (w errorLines) Write(p []byte) (int, error) {
+	level := slog.LevelWarn
+	if bytes.Contains(p, []byte(" msg=InternalServerError ")) {
+		level = slog.LevelError
+	}
+	w.log.Log(context.Background(), level, "media_tus_failed", "line", strings.TrimSpace(string(p)))
+	return len(p), nil
+}
+
+// acquire takes a slot of the account, of its networks and of all, or none.
+func (s uploadSlots) acquire(account string, networks []string) (release func(), ok bool) {
+	var held []func()
+	release = func() {
+		for _, free := range held {
+			free()
+		}
+	}
+	for _, take := range []struct {
+		slots *platform.NetworkSlots
+		keys  []string
+	}{{s.accounts, []string{account}}, {s.networks, networks}, {s.total, []string{""}}} {
+		free, ok := take.slots.Acquire(take.keys)
+		if !ok {
+			release()
+			return nil, false
+		}
+		held = append(held, free)
+	}
+	return release, true
+}
+
+func (u uploadRoute) slotted(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		principal, _ := platform.PrincipalFrom(r.Context())
+		release, ok := u.slots.acquire(principal.Account, u.address.RequestNetworks(r))
+		if !ok {
+			refuseForNow(w, 10*time.Second)
+			return
+		}
+		defer release()
+		body := platform.NewPacedBody(w, r.Body, u.pace, errTusTooSlow)
+		r.Body = body
+		next.ServeHTTP(w, r)
+		// What is left of the body would be read out before the answer leaves.
+		if body.Cut() {
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now())
+		}
+	})
+}
+
+func refuseForNow(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+	http.Error(w, "media_upload_rate_limited", http.StatusTooManyRequests)
+}
+
+// ownerOnly answers 404 for an upload of someone else, as for one that does not exist.
+func (u uploadRoute) ownerOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.Trim(strings.TrimPrefix(r.URL.Path, uploadsPath), "/")
+		if name == "" {
+			u.create(w, r, next)
+			return
+		}
+		principal, _ := platform.PrincipalFrom(r.Context())
+		account, err := hex.DecodeString(principal.Account)
+		if token, found := strings.CutPrefix(name, tokenPrefix); found {
+			u.discardByToken(w, r, account, err, token)
+			return
+		}
+		id, ok := mediaIDOf(name)
+		if err != nil || !ok {
+			http.NotFound(w, r)
+			return
+		}
+		upload, err := u.uploads.Authorize(r.Context(), account, id)
+		if errors.Is(err, application.ErrUploadNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			u.log.ErrorContext(r.Context(), "media_upload_authorize_failed", "error", err.Error())
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		if upload.Finished() {
+			if r.Method != http.MethodHead {
+				http.NotFound(w, r)
+				return
+			}
+			answerFinished(w, upload)
+			return
+		}
+		// Every method: tusd takes X-HTTP-Method-Override, and a DELETE of a foreign multipart id asks the bucket too.
+		if wait := u.uploads.TakeCall(account); wait > 0 {
+			refuseForNow(w, wait)
+			return
+		}
+		u.unfinished(w, r, next, upload)
+	})
+}
+
+// unfinished hands a request about an unfinished upload to tusd and answers in its place what it cannot.
+func (u uploadRoute) unfinished(w http.ResponseWriter, r *http.Request, next http.Handler, upload application.Upload) {
+	held := &withheld{ResponseWriter: w, head: r.Method == http.MethodHead, full: strconv.FormatInt(upload.Declaration.Size, 10)}
+	body := &readBody{ReadCloser: r.Body}
+	r.Body = body
+	next.ServeHTTP(held, r)
+	if r.Method == http.MethodPatch && body.read.Load() {
+		u.touchAfter(r, upload.ID)
+	}
+	switch held.status {
+	case 0:
+	case http.StatusNotFound:
+		u.headAgain(w, r, upload)
+	default:
+		u.finishStranded(w, r, upload.ID, held.status)
+	}
+}
+
+// answerFinished is the HEAD of a finished upload: tusd cannot answer it, its info object is gone.
+func answerFinished(w http.ResponseWriter, upload application.Upload) {
+	size := strconv.FormatInt(upload.Declaration.Size, 10)
+	h := w.Header()
+	h.Del("Content-Length")
+	h.Del("Content-Type")
+	h.Set("Tus-Resumable", "1.0.0")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Upload-Offset", size)
+	h.Set("Upload-Length", size)
+	h.Set(mediaIDHeader, hex.EncodeToString(upload.ID))
+	w.WriteHeader(http.StatusOK)
+}
+
+// withheld keeps back the answers tusd may not have the last word on: a 404 of a HEAD, and a success that names
+// the full offset without a media id.
+type withheld struct {
+	http.ResponseWriter
+	head bool
+	full string
+	// status is the one kept back, zero for none.
+	status int
+}
+
+func (w *withheld) WriteHeader(code int) {
+	notFound := w.head && code == http.StatusNotFound
+	stranded := code < http.StatusMultipleChoices && w.Header().Get("Upload-Offset") == w.full && w.Header().Get(mediaIDHeader) == ""
+	if notFound || stranded {
+		w.status = code
+		return
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *withheld) Write(p []byte) (int, error) {
+	if w.status != 0 {
+		return len(p), nil
+	}
+	return w.ResponseWriter.Write(p) //nolint:wrapcheck // the writer's own error
+}
+
+func (w *withheld) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// headAgain asks again after a 404: a PATCH that held the lease may have finished the upload meanwhile.
+func (u uploadRoute) headAgain(w http.ResponseWriter, r *http.Request, upload application.Upload) {
+	upload, err := u.uploads.Authorize(r.Context(), upload.Owner, upload.ID)
+	if err == nil && upload.Finished() {
+		answerFinished(w, upload)
+		return
+	}
+	w.WriteHeader(http.StatusNotFound)
+}
+
+// finishStranded answers for tusd, which holds every byte and would never finish: as a HEAD of a finished upload
+// or a finishing PATCH does, 404 for the client to start over, 423 or 503 for it to ask later.
+func (u uploadRoute) finishStranded(w http.ResponseWriter, r *http.Request, id []byte, status int) {
+	h := w.Header()
+	for _, name := range []string{"Upload-Offset", "Upload-Length", "Upload-Metadata", "Upload-Expires", "Content-Length"} {
+		h.Del(name)
+	}
+	caller, err := callerOf(r.Context())
+	if err != nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	upload, err := u.uploads.FinishStranded(r.Context(), caller, id)
+	switch {
+	case errors.Is(err, application.ErrUploadNotFound):
+		http.Error(w, "media_upload_lost", http.StatusNotFound)
+	case errors.Is(err, application.ErrUploadBusy):
+		http.Error(w, "media_upload_locked", http.StatusLocked)
+	case errors.Is(err, platform.ErrSessionEnded):
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	case err != nil:
+		u.log.WarnContext(r.Context(), "media_upload_finish_failed", "media_id", hex.EncodeToString(id), "error", err.Error())
+		http.Error(w, "media_internal", http.StatusServiceUnavailable)
+	case status == http.StatusOK:
+		answerFinished(w, upload)
+	default:
+		h.Set("Upload-Offset", strconv.FormatInt(upload.Declaration.Size, 10))
+		h.Set(mediaIDHeader, hex.EncodeToString(id))
+		w.WriteHeader(status)
+	}
+}
+
+// discardByToken answers DELETE /media/uploads/~<hex token>: the upload the caller created with that token is
+// dropped, and anything else is 404.
+func (u uploadRoute) discardByToken(w http.ResponseWriter, r *http.Request, account []byte, accountErr error, token string) {
+	raw, err := hex.DecodeString(token)
+	if r.Method != http.MethodDelete || accountErr != nil || err != nil || len(raw) == 0 || len(raw) > maxTokenBytes {
+		http.NotFound(w, r)
+		return
+	}
+	err = u.uploads.DiscardByToken(r.Context(), account, raw)
+	switch {
+	case errors.Is(err, application.ErrUploadNotFound):
+		http.NotFound(w, r)
+	case err != nil:
+		u.log.WarnContext(r.Context(), "media_upload_discard_failed", "error", err.Error())
+		http.Error(w, "internal error", http.StatusInternalServerError)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+type createdKey struct{}
+
+// created is where preCreate leaves the id it reserved, for the request that asked for it.
+type created struct{ id []byte }
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
+// create drops a creation that tusd refused after preCreate, such as a creation-with-upload whose body is
+// over the declared length or cut short: tusd made the multipart upload and its info object before reading the body.
+func (u uploadRoute) create(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	holder := &created{}
+	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+	next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), createdKey{}, holder)))
+	if holder.id == nil || rec.status < http.StatusBadRequest {
+		return
+	}
+	ctx := context.WithoutCancel(r.Context())
+	if err := u.uploads.Abandon(ctx, holder.id); err != nil {
+		u.log.WarnContext(ctx, "media_upload_discard_failed", "media_id", hex.EncodeToString(holder.id), "error", err.Error())
+	}
+}
+
+// readBody tells whether a request delivered bytes: tusd reads the body of a PATCH only after its offset matched.
+type readBody struct {
+	io.ReadCloser
+	read atomic.Bool
+}
+
+func (b *readBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 {
+		b.read.Store(true)
+	}
+	return n, err //nolint:wrapcheck // the reader's own error, io.EOF included
+}
+
+// touchAfter counts a PATCH that moved the offset as activity, so an upload that took long to send is not idle at once.
+func (u uploadRoute) touchAfter(r *http.Request, id []byte) {
+	ctx := context.WithoutCancel(r.Context())
+	if err := u.uploads.Touch(ctx, id); err != nil {
+		u.log.WarnContext(ctx, "media_upload_touch_failed", "media_id", hex.EncodeToString(id), "error", err.Error())
+	}
+}
+
+// mediaIDOf reads the object id out of a tus upload id, which is "<hex id>+<S3 multipart id>".
+func mediaIDOf(tusID string) ([]byte, bool) {
+	name, _, _ := strings.Cut(tusID, "+")
+	id, err := hex.DecodeString(name)
+	return id, err == nil && len(id) > 0
+}
+
+func (u uploadRoute) preCreate(hook tus.HookEvent) (tus.HTTPResponse, tus.FileInfoChanges, error) {
+	caller, sessionErr := callerOf(hook.Context)
+	if sessionErr != nil {
+		return tus.HTTPResponse{}, tus.FileInfoChanges{}, errTusUnauthorized
+	}
+	if hook.Upload.SizeIsDeferred {
+		return tus.HTTPResponse{}, tus.FileInfoChanges{}, errTusDeferred
+	}
+	if len(hook.HTTPRequest.Header.Get("Upload-Metadata")) > maxMetadataHeader {
+		return tus.HTTPResponse{}, tus.FileInfoChanges{}, errTusMetadata
+	}
+	kind, rooms, ttl, err := parseMetadata(hook.Upload.MetaData)
+	token, tokenErr := parseToken(hook.Upload.MetaData)
+	if err == nil {
+		err = tokenErr
+	}
+	if err == nil {
+		var id []byte
+		id, err = u.uploads.Begin(hook.Context, caller, kind, rooms, ttl, hook.Upload.Size, token)
+		if err == nil {
+			if holder, ok := hook.Context.Value(createdKey{}).(*created); ok {
+				holder.id = id
+			}
+			name := hex.EncodeToString(id)
+			changes := tus.FileInfoChanges{ID: name, MetaData: knownMetadata(hook.Upload.MetaData)}
+			return tus.HTTPResponse{Header: tus.HTTPHeader{mediaIDHeader: name}}, changes, nil
+		}
+	}
+	return tus.HTTPResponse{}, tus.FileInfoChanges{}, u.createError(hook.Context, err)
+}
+
+// knownMetadata is what tusd may store of a creation's metadata: the info object is not counted by any quota.
+func knownMetadata(meta tus.MetaData) tus.MetaData {
+	known := tus.MetaData{}
+	for _, key := range []string{"kind", "rooms", "ttl", "token"} {
+		if value, given := meta[key]; given {
+			known[key] = value
+		}
+	}
+	return known
+}
+
+// parseMetadata reads the Upload-Metadata of a creation request: kind (photo or clip), rooms (room ids in
+// base64url, comma separated) and ttl (seconds).
+func parseMetadata(meta tus.MetaData) (domain.Kind, [][]byte, time.Duration, error) {
+	kind, err := domain.ParseKind(meta["kind"])
+	if err != nil {
+		return 0, nil, 0, err //nolint:wrapcheck // the domain error is the answer
+	}
+	var rooms [][]byte
+	for name := range strings.SplitSeq(meta["rooms"], ",") {
+		room, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(name, "="))
+		if err != nil {
+			return 0, nil, 0, domain.ErrRooms
+		}
+		rooms = append(rooms, room)
+	}
+	seconds, err := strconv.ParseInt(meta["ttl"], 10, 64)
+	if err != nil || seconds <= 0 || seconds > int64(domain.MaxTTL/time.Second) {
+		return 0, nil, 0, domain.ErrTTL
+	}
+	return kind, rooms, time.Duration(seconds) * time.Second, nil
+}
+
+// parseToken reads the optional token of a creation request, the client's handle on an upload it may lose.
+func parseToken(meta tus.MetaData) ([]byte, error) {
+	text, given := meta["token"]
+	if !given {
+		return nil, nil
+	}
+	token, err := hex.DecodeString(text)
+	if err != nil || len(token) == 0 || len(token) > maxTokenBytes {
+		return nil, errTokenInvalid
+	}
+	return token, nil
+}
+
+func (u uploadRoute) createError(ctx context.Context, err error) error {
+	var unlinked platform.UnlinkedError
+	switch {
+	case errors.Is(err, platform.ErrSessionEnded):
+		return errTusUnauthorized
+	case errors.As(err, &unlinked):
+		return tus.NewError(platform.ReasonAccountUnlinked, "join a room with another account to unlock this, limit "+unlinked.Limit, http.StatusForbidden)
+	case errors.Is(err, domain.ErrKind):
+		return errTusKind
+	case errors.Is(err, domain.ErrRooms):
+		return errTusRooms
+	case errors.Is(err, domain.ErrTTL):
+		return errTusTTL
+	case errors.Is(err, domain.ErrEmpty):
+		return errTusEmpty
+	case errors.Is(err, domain.ErrTooLarge):
+		return errTusTooLarge
+	case errors.Is(err, domain.ErrQuota):
+		return errTusQuota
+	case errors.Is(err, domain.ErrServerQuota):
+		return errTusServerQuota
+	case errors.Is(err, domain.ErrUploadLimit):
+		return errTusUploadQuota
+	case errors.Is(err, domain.ErrUploadRate):
+		return errTusUploadRate
+	case errors.Is(err, errTokenInvalid):
+		return errTusToken
+	case errors.Is(err, application.ErrTokenInUse):
+		return errTusTokenInUse
+	case errors.Is(err, application.ErrNotMember):
+		return errTusNotMember
+	}
+	u.log.ErrorContext(ctx, "media_upload_create_failed", "error", err.Error())
+	return errTusInternal
+}
+
+func (u uploadRoute) preFinish(hook tus.HookEvent) (tus.HTTPResponse, error) {
+	id, ok := mediaIDOf(hook.Upload.ID)
+	if !ok {
+		u.log.WarnContext(hook.Context, "media_upload_id_invalid", "upload_id", hook.Upload.ID)
+		return tus.HTTPResponse{}, errTusInternal
+	}
+	caller, sessionErr := callerOf(hook.Context)
+	if sessionErr != nil {
+		return tus.HTTPResponse{}, errTusUnauthorized
+	}
+	err := u.uploads.Finish(hook.Context, caller, id)
+	if errors.Is(err, platform.ErrSessionEnded) {
+		return tus.HTTPResponse{}, errTusUnauthorized
+	}
+	if err != nil {
+		u.log.ErrorContext(hook.Context, "media_upload_finish_failed", "media_id", hex.EncodeToString(id), "error", err.Error())
+		return tus.HTTPResponse{}, errTusInternal
+	}
+	return tus.HTTPResponse{Header: tus.HTTPHeader{mediaIDHeader: hex.EncodeToString(id)}}, nil
+}
+
+func (u uploadRoute) preTerminate(hook tus.HookEvent) (tus.HTTPResponse, error) {
+	id, ok := mediaIDOf(hook.Upload.ID)
+	if !ok {
+		return tus.HTTPResponse{}, tus.ErrNotFound
+	}
+	caller, sessionErr := callerOf(hook.Context)
+	if sessionErr != nil {
+		return tus.HTTPResponse{}, errTusUnauthorized
+	}
+	if err := u.uploads.Terminate(hook.Context, caller.Account, id, hook.Upload.Offset); err != nil {
+		u.log.ErrorContext(hook.Context, "media_upload_cancel_failed", "media_id", hex.EncodeToString(id), "error", err.Error())
+		return tus.HTTPResponse{}, errTusInternal
+	}
+	return tus.HTTPResponse{}, nil
+}

@@ -1,0 +1,129 @@
+syntax = "proto3";
+
+package fresence.content.v1;
+
+import "fresence/content/v1/card.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// One write of one account data object, the unit of last-write-wins. The object key is "account/<name>" for a
+// singular field, "account/<name>/<key>" for an entry of a map (the map key as in the field's comment, a device id
+// in hex for devices, a provider for keys). `content` or `private_content` carries exactly the named field (for a
+// map, packs and devices the one entry; for keys the keys of the provider); an empty value removes the object. A
+// write names the field it changes and nothing else, so a stale write can only lose to a newer write of the same
+// object.
+message AccountEntry {
+  string name = 1;
+  string key = 2;
+  AccountContent content = 3;
+  PrivateContent private_content = 4;
+}
+
+// The account fields a card is projected from: the whole state as a reader assembles it from the entries, one field of
+// it as an entry carries it.
+message AccountContent {
+  Card main_card = 1;
+  map<string, Card> room_cards = 2; // key = hex room id; each is an independent copy
+  repeated Pack packs = 3;
+  repeated string packs_hidden = 4; // pack ids
+  repeated Device devices = 5;
+  Incognito incognito = 7;
+  PersonSettings settings = 8;
+  HideSettings hide = 9;
+  bytes slot_secret = 21; // 32 random bytes; derives the feed slots every device of the account agrees on
+  bytes name_secret = 22; // 32 random bytes; derives the names of the avatar blobs
+  map<string, Incognito> room_incognito = 23; // key = hex room id; seals that room's card and holds back its elements
+  bytes write_id = 24; // random id of the write that stored this version
+  repeated bytes written_on = 25; // write ids of the versions this one was edited on top of, newest first, at most 16
+  reserved 6, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20;
+  reserved "status", "stickers", "peeled", "day_story_off";
+}
+
+// The account fields no card depends on, carried as in AccountContent.
+message PrivateContent {
+  map<string, string> feedback_devices = 1; // report code -> device name
+  map<string, google.protobuf.Timestamp> feedback_seen = 2; // report code -> server updated_at when last read
+  reserved 3, 4;
+  reserved "shared_marks", "shared_pins";
+  repeated IntegrationKey keys = 5; // the account's own keys for third-party data providers
+  bytes write_id = 7; // as in AccountContent
+  repeated bytes written_on = 8;
+  map<string, TileProgram> tiles = 9; // key = tile id; the element the tile publishes is tile_<id>
+  map<string, TileState> tile_states = 10; // key = tile id; apart from the program, since every tap rewrites it
+  map<string, TileDraft> tile_drafts = 11; // key = tile id/version number, counted from 1
+  map<string, TileWish> tile_wishes = 12; // key = tile id, which may name a tile that does not exist yet
+  TileAgentLink tile_agent = 13;
+}
+
+// What the user asked the agent to make of a tile. Removed when the agent is done with it, or by the user.
+message TileWish {
+  string text = 1;
+  google.protobuf.Timestamp made_at = 2;
+  google.protobuf.Timestamp taken_at = 3; // the agent works on it; 10 minutes without a version and it waits again
+  string problem = 4; // why the last program was refused, for the agent
+  int32 given_up = 5; // times the agent came back without a version that starts; at 3 it is not asked again
+  int32 version = 6; // the version made for it, 0 until then; the agent may replace it for 5 minutes after taken_at
+}
+
+// Which agent connected and where, so that the other devices know there is one.
+message TileAgentLink {
+  string client = 1;
+  bytes device = 2;
+  google.protobuf.Timestamp seen_at = 3;
+}
+
+// A custom tile as its owner's devices hold it. It never enters a card, a section or a pack: friends get the scene it
+// draws (scene.proto).
+message TileProgram {
+  string name = 1;
+  string request = 2; // what the user asked the agent for
+  string code = 3; // the view, tile.js
+  google.protobuf.Struct knobs = 4; // values the user set; a knob left out has the program's default
+  optional bool living = 5; // the user's Motion switch; absent = the program decides
+  string tone = 6; // the main role: primary, a hue like blue or its degrees, hue285; empty = the program's own
+  string source = 7; // the source part, source.js: shell line, address, readings; it never leaves the owner's devices
+}
+
+// What a custom tile remembers between taps. Two devices that tap at the same moment keep the last write.
+message TileState {
+  google.protobuf.Struct keys = 1; // a key left out has the program's declared value
+  google.protobuf.Timestamp acted_at = 2; // the daily reset of the program counts from here
+}
+
+// One version of a tile as the agent put it. The card shows TileProgram, which changes when the user places a version.
+message TileDraft {
+  TileProgram program = 1;
+  string note = 2; // the agent's one line about the version
+  google.protobuf.Timestamp put_at = 3;
+}
+
+// The room card projection is room_cards[room] or main_card, with devices and incognito from here.
+message Pack {
+  string id = 1;
+  string name = 2;
+  Layout layout = 3;
+}
+
+message PersonSettings {
+  string weather_place = 1; // empty = by the fetching device's IP
+  string chess_user = 2;
+  google.protobuf.Duration media_ttl = 3;
+  google.protobuf.Duration photo_ttl = 4;
+  google.protobuf.Duration clip_ttl = 5;
+  optional bool notify_friends = 6;
+}
+
+message IntegrationKey {
+  string provider = 1; // e.g. iqair
+  string key = 2;
+  google.protobuf.Timestamp added_at = 4;
+}
+
+
+message HideSettings {
+  repeated string rules = 1;
+  repeated string packs = 2;
+  repeated string pack_off = 3;
+  repeated string apps = 4;
+}

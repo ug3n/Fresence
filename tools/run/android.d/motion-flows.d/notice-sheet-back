@@ -1,0 +1,6 @@
+note: the invite sheet on the room page copies its link, a back swipe pulls the sheet and is cancelled, then a second copy and a back swipe that closes it (the notice lapses 3 s after the first copy, before the commit), then the sheet opens again; the Copied notice fades while the sheet is pulled and back on the cancel, leaves with the sheet on the commit and never shows on the room page or the reopened sheet (notice, sheet)
+demo: Regular
+setup: Friends | wait:0.8 | Members | wait:1.2 | Invite | wait:1.5
+steps: press:Copy link | wait:0.8 | back:cancel-late | wait:1.0 | press:Copy link | wait:0.8 | back:commit | wait:1.5 | Invite | wait:1.5
+expect: placeholder sheet#2 0..1500 ms x 0.05..0.95 y 0.84..0.99: the closing sheet uncovers the flat Invite button and the navigation bar band of the room page, the same band as in sheet-back
+expect: placeholder sheet#3 0..1500 ms x 0.05..0.95 y 0.84..0.99: the opening sheet covers the flat Invite button again

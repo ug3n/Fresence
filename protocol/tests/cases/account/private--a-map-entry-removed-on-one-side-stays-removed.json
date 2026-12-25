@@ -1,0 +1,16 @@
+{
+  "name": "account-merge: A map entry removed on one side stays removed while another is added",
+  "blob": "private",
+  "base": {
+    "feedback_devices": {"a1": "Phone"}
+  },
+  "mine": {
+    "feedback_devices": {}
+  },
+  "theirs": {
+    "feedback_devices": {"a1": "Phone", "a2": "Laptop"}
+  },
+  "expect": {
+    "feedback_devices": {"a2": "Laptop"}
+  }
+}

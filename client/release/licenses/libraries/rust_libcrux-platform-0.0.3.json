@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:libcrux-platform",
+  "artifactVersion": "0.0.3",
+  "name": "libcrux-platform",
+  "description": "Platform detection crate for libcrux.",
+  "website": "https://github.com/cryspen/libcrux",
+  "developers": [
+    {
+      "name": "Cryspen"
+    }
+  ],
+  "licenses": [
+    "Apache-2.0"
+  ],
+  "scm": {
+    "url": "https://github.com/cryspen/libcrux"
+  }
+}

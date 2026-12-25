@@ -1,0 +1,5 @@
+note: 40 seeded twitchy touches over the rooms (chaos:), many landing on a running switch; every up must head for a room beside where it was let go (chaos_landing); only room_switch is judged: a tap on a card's notes opens the sticker pile and a scrim tap closes it, moves a tap starts from rest that the landing rule would read as a pass; video findings are ignored: random flings, card toggles and the pile opening are the input, not a scripted transition (2026-11-19 Pixel 6 Pro run: flicker, jump, snap and placeholder across 16 of 29 s, chaos_landing 0 on room_switch)
+demo: Regular
+steps: chaos:20261118,40,10%,20%,90%,85% | wait:1.5
+judge: room_switch
+ignore: flicker jump placeholder snap

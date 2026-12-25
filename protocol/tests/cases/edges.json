@@ -1,0 +1,511 @@
+[
+  {
+    "name": "empty",
+    "now": "2026-09-30T09:00:00Z",
+    "state": {
+      "elements": []
+    }
+  },
+  {
+    "name": "filled",
+    "now": "2026-09-30T09:00:00Z",
+    "labels": {
+      "cpu": "Процессор",
+      "memory": "Оперативная память",
+      "disk": "Диск",
+      "battery": "Батарея",
+      "window": "Окно",
+      "app": "Приложение",
+      "uptime": "Аптайм",
+      "alarm": "Будильник",
+      "meeting": "Встреча",
+      "status": "Статус"
+    },
+    "state": {
+      "elements": [
+        {
+          "id": "window",
+          "value": {
+            "text": {
+              "text": "Layout.kt - Fresence - Android Studio"
+            }
+          }
+        },
+        {
+          "id": "cpu",
+          "value": {
+            "fraction": {
+              "label": {
+                "text": "23%"
+              },
+              "fill": 0.23
+            }
+          }
+        },
+        {
+          "id": "memory",
+          "value": {
+            "bytes": {
+              "fraction": {
+                "label": {
+                  "text": "19.5/32.0 GB"
+                },
+                "fill": 0.61
+              },
+              "usedBytes": "20937965158",
+              "totalBytes": "34359738368"
+            }
+          }
+        },
+        {
+          "id": "disk",
+          "value": {
+            "fraction": {
+              "label": {
+                "text": "48%"
+              },
+              "fill": 0.48
+            }
+          }
+        },
+        {
+          "id": "uptime",
+          "value": {
+            "time": {
+              "time": "2026-09-30T03:48:00Z"
+            }
+          }
+        },
+        {
+          "id": "meeting",
+          "value": {
+            "time": {
+              "time": "2026-09-30T09:02:00Z"
+            }
+          }
+        },
+        {
+          "id": "status",
+          "value": {
+            "text": {
+              "text": "Разбираюсь с раскладкой виджетов"
+            }
+          }
+        },
+        {
+          "id": "battery",
+          "value": {
+            "fraction": {
+              "label": {
+                "text": "81%",
+                "subtext": "charging"
+              },
+              "fill": 0.81
+            }
+          }
+        },
+        {
+          "id": "app",
+          "value": {
+            "text": {
+              "text": "Android Studio"
+            }
+          }
+        },
+        {
+          "id": "alarm",
+          "value": {
+            "time": {
+              "time": "2026-09-30T16:00:00Z"
+            }
+          }
+        },
+        {
+          "id": "landing",
+          "value": {
+            "time": {
+              "time": "2026-09-23T09:00:00Z"
+            }
+          }
+        },
+        {
+          "id": "media",
+          "media": {
+            "kind": "MEDIA_KIND_MUSIC",
+            "playing": false,
+            "title": "Не переставай мечтать о большем",
+            "artist": "Сплин",
+            "album": "Гранд-отель Гранд-отель Гранд-отель",
+            "recent": [
+              {
+                "title": "Выхода нет",
+                "artist": "Сплин",
+                "endedAt": "2026-09-30T08:54:00Z"
+              },
+              {
+                "title": "Романс",
+                "artist": "Сплин",
+                "endedAt": "2026-09-30T08:46:00Z"
+              }
+            ]
+          }
+        },
+        {
+          "id": "game",
+          "game": {
+            "name": "Kite Marshals",
+            "source": "GAME_SOURCE_STEAM",
+            "id": "2807960",
+            "startedAt": "2026-09-30T07:53:00Z",
+            "today": [
+              {
+                "name": "Kite Marshals",
+                "startedAt": "2026-09-30T05:00:00Z",
+                "endedAt": "2026-09-30T05:45:00Z"
+              },
+              {
+                "name": "Kite Marshals",
+                "startedAt": "2026-09-30T07:53:00Z"
+              }
+            ]
+          }
+        },
+        {
+          "id": "chess",
+          "chess": {
+            "user": "pawnstorm",
+            "rating": 1225,
+            "best": 1272,
+            "history": [
+              1217,
+              1226,
+              1236,
+              1245,
+              1254,
+              1246,
+              1254,
+              1246,
+              1238,
+              1239,
+              1248,
+              1257,
+              1249,
+              1241,
+              1250,
+              1243,
+              1251,
+              1245,
+              1253,
+              1245,
+              1254,
+              1263,
+              1255,
+              1264,
+              1272,
+              1264,
+              1258,
+              1266,
+              1258,
+              1266,
+              1258,
+              1266,
+              1259,
+              1253,
+              1236,
+              1215,
+              1238,
+              1219,
+              1202,
+              1225
+            ],
+            "mode": "CHESS_MODE_RAPID",
+            "last": {
+              "fen": "r7/p7/R5p1/2R2b2/kB6/5P2/P1N1r1PP/6K1 b - - 0 31",
+              "opponent": "rookie42",
+              "opponentRating": 1283,
+              "moves": 31,
+              "delta": 23,
+              "endedAt": "2026-09-30T08:35:00Z",
+              "color": "CHESS_COLOR_WHITE",
+              "result": "CHESS_RESULT_WIN",
+              "ending": "CHESS_ENDING_CHECKMATE"
+            }
+          }
+        },
+        {
+          "id": "weather",
+          "weather": {
+            "hours": [
+              {
+                "at": "2026-09-30T10:00:00Z",
+                "tempC": 12.0,
+                "condition": "WEATHER_CONDITION_PARTLY",
+                "precipMm": 0.0,
+                "windKmh": 14,
+                "windDirDeg": 220
+              },
+              {
+                "at": "2026-09-30T11:00:00Z",
+                "tempC": 11.0,
+                "condition": "WEATHER_CONDITION_CLOUDS"
+              },
+              {
+                "at": "2026-09-30T12:00:00Z",
+                "tempC": 10.0,
+                "condition": "WEATHER_CONDITION_CLOUDS"
+              },
+              {
+                "at": "2026-09-30T13:00:00Z",
+                "tempC": 9.0,
+                "condition": "WEATHER_CONDITION_DRIZZLE"
+              },
+              {
+                "at": "2026-09-30T14:00:00Z",
+                "tempC": 9.0,
+                "condition": "WEATHER_CONDITION_RAIN"
+              },
+              {
+                "at": "2026-09-30T15:00:00Z",
+                "tempC": 8.0,
+                "condition": "WEATHER_CONDITION_RAIN"
+              }
+            ],
+            "place": "London",
+            "days": [
+              {
+                "sunrise": "2026-09-30T04:00:00Z",
+                "sunset": "2026-09-30T16:00:00Z"
+              }
+            ]
+          }
+        },
+        {
+          "id": "time_zone",
+          "timeZone": {
+            "utcOffsetS": 21600
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "evening, the alarm is tomorrow and the member is past midnight",
+    "now": "2026-09-30T20:30:00Z",
+    "labels": {
+      "cpu": "Процессор",
+      "memory": "Оперативная память",
+      "disk": "Диск",
+      "battery": "Батарея",
+      "window": "Окно",
+      "app": "Приложение",
+      "uptime": "Аптайм",
+      "alarm": "Будильник",
+      "meeting": "Встреча",
+      "status": "Статус"
+    },
+    "state": {
+      "elements": [
+        {
+          "id": "alarm",
+          "value": {
+            "time": {
+              "time": "2026-10-01T03:30:00Z"
+            }
+          }
+        },
+        {
+          "id": "meeting",
+          "value": {
+            "time": {
+              "time": "2026-09-30T20:32:00Z"
+            }
+          }
+        },
+        {
+          "id": "uptime",
+          "value": {
+            "time": {
+              "time": "2026-09-30T15:18:00Z"
+            }
+          }
+        },
+        {
+          "id": "landing",
+          "value": {
+            "time": {
+              "time": "2026-09-23T20:30:00Z"
+            }
+          }
+        },
+        {
+          "id": "time_zone",
+          "timeZone": {
+            "utcOffsetS": 21600
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "long texts and labels",
+    "now": "2026-09-30T09:00:00Z",
+    "labels": {
+      "cpu": "Загрузка процессора",
+      "memory": "Оперативная память",
+      "disk": "Системный диск",
+      "battery": "Аккумулятор",
+      "window": "Активное окно",
+      "app": "Приложение",
+      "uptime": "Время работы",
+      "alarm": "Будильник",
+      "meeting": "Следующая встреча",
+      "status": "Текущий статус"
+    },
+    "state": {
+      "elements": [
+        {
+          "id": "window",
+          "value": {
+            "text": {
+              "text": "Compose Multiplatform 1.10 release notes - JetBrains Kotlin blog - Mozilla Firefox"
+            }
+          }
+        },
+        {
+          "id": "app",
+          "value": {
+            "text": {
+              "text": "Visual Studio Code - Insiders"
+            }
+          }
+        },
+        {
+          "id": "status",
+          "value": {
+            "text": {
+              "text": "Разбираюсь с раскладкой виджетов на телефоне и десктопе, вернусь к вечеру"
+            }
+          }
+        },
+        {
+          "id": "cpu",
+          "value": {
+            "fraction": {
+              "label": {
+                "text": "23%"
+              },
+              "fill": 0.23
+            }
+          }
+        },
+        {
+          "id": "battery",
+          "value": {
+            "fraction": {
+              "label": {
+                "text": "81%",
+                "subtext": "charging"
+              },
+              "fill": 0.81
+            }
+          }
+        },
+        {
+          "id": "media",
+          "media": {
+            "kind": "MEDIA_KIND_MUSIC",
+            "playing": true,
+            "title": "Песня о том, как мы с тобой однажды встретились на берегу",
+            "artist": "Мумий Тролль и Земфира",
+            "album": "Морская и другие песни о главном"
+          }
+        },
+        {
+          "id": "game",
+          "game": {
+            "name": "The Elder Scrolls V: Skyrim Special Edition",
+            "source": "GAME_SOURCE_STEAM",
+            "startedAt": "2026-09-30T07:53:00Z"
+          }
+        },
+        {
+          "id": "time_zone",
+          "timeZone": {
+            "utcOffsetS": -36000
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "extreme numbers",
+    "now": "2026-09-30T09:00:00Z",
+    "state": {
+      "elements": [
+        {
+          "id": "cpu",
+          "value": {
+            "fraction": {
+              "label": {
+                "text": "100%"
+              },
+              "fill": 1
+            }
+          }
+        },
+        {
+          "id": "disk",
+          "value": {
+            "fraction": {
+              "label": {
+                "text": "0%"
+              },
+              "fill": 0
+            }
+          }
+        },
+        {
+          "id": "memory",
+          "value": {
+            "bytes": {
+              "fraction": {
+                "label": {
+                  "text": "1023.9/1024.0 GB"
+                },
+                "fill": 0.9999
+              },
+              "usedBytes": "1099404253593",
+              "totalBytes": "1099511627776"
+            }
+          }
+        },
+        {
+          "id": "battery",
+          "value": {
+            "fraction": {
+              "label": {
+                "text": "100%",
+                "subtext": "charging"
+              },
+              "fill": 1
+            }
+          }
+        },
+        {
+          "id": "uptime",
+          "value": {
+            "time": {
+              "time": "2025-08-26T09:00:00Z"
+            }
+          }
+        },
+        {
+          "id": "time_zone",
+          "timeZone": {
+            "utcOffsetS": 64800
+          }
+        }
+      ]
+    }
+  }
+]

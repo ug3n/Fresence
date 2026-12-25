@@ -1,0 +1,62 @@
+{
+  "name": "account-merge: Each room card is its own field",
+  "blob": "content",
+  "base": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home"
+      }
+    }
+  },
+  "mine": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work 2"
+      },
+      "bb": {
+        "name": "Home"
+      }
+    }
+  },
+  "theirs": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work"
+      },
+      "bb": {
+        "name": "Home 2"
+      },
+      "cc": {
+        "name": "New"
+      }
+    }
+  },
+  "expect": {
+    "main_card": {
+      "name": "Ann"
+    },
+    "room_cards": {
+      "aa": {
+        "name": "Work 2"
+      },
+      "bb": {
+        "name": "Home 2"
+      },
+      "cc": {
+        "name": "New"
+      }
+    }
+  }
+}

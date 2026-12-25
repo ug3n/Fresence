@@ -1,0 +1,199 @@
+dev/gradle: 2 builds already running or under 4 GB available, waiting for a slot
+dev/gradle: waited 219s for a slot
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/var/tmp/fg-3d4b36ba
+Starting a Gradle Daemon, 4 busy and 11 incompatible and 3 stopped Daemons could not be reused, use --status for details
+Calculating task graph as no cached configuration is available for tasks: :desktopApp:test --tests *SnapshotSuiteTest*
+
+> Configure project :card
+WARNING: The 'commonTest' source directory exists, but android host tests are not enabled. To enable android host tests, add `withHostTest {}` to your android target configuration in the Gradle build file.
+Add android.sync.suppressAgpWarnings=GENERIC to the gradle.properties file to suppress this warning.
+w: [33m[1m⚠️ Usage of Internal Kotlin Gradle Plugin Properties Detected[0m[0m
+ATTENTION! This build uses the following Kotlin Gradle Plugin properties:
+
+kotlin.internal.incremental.enableUnsafeOptimizationsForMultiplatform
+
+Internal properties are not recommended for production use.
+Stability and future compatibility of the build is not guaranteed.
+[32m[1mSolution:[0m[0m
+[32m[3mPlease consider using the public API instead of internal properties.[0m[0m
+
+
+> Configure project :demo
+WARNING: The 'commonTest' source directory exists, but android host tests are not enabled. To enable android host tests, add `withHostTest {}` to your android target configuration in the Gradle build file.
+Add android.sync.suppressAgpWarnings=GENERIC to the gradle.properties file to suppress this warning.
+
+> Configure project :screens
+WARNING: The 'commonTest' source directory exists, but android host tests are not enabled. To enable android host tests, add `withHostTest {}` to your android target configuration in the Gradle build file.
+Add android.sync.suppressAgpWarnings=GENERIC to the gradle.properties file to suppress this warning.
+
+> Configure project :design
+WARNING: The 'commonTest' source directory exists, but android host tests are not enabled. To enable android host tests, add `withHostTest {}` to your android target configuration in the Gradle build file.
+Add android.sync.suppressAgpWarnings=GENERIC to the gradle.properties file to suppress this warning.
+
+> Task :card:kmpPartiallyResolvedDependenciesChecker
+> Task :card:checkJvmMainComposeLibrariesCompatibility
+> Task :card:convertXmlValueResourcesForJvmAndAndroidMain NO-SOURCE
+> Task :card:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :card:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :card:copyNonXmlValueResourcesForJvmAndAndroidMain NO-SOURCE
+> Task :card:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :card:prepareComposeResourcesTaskForJvmAndAndroidMain NO-SOURCE
+> Task :card:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :card:generateResourceAccessorsForJvmAndAndroidMain NO-SOURCE
+> Task :card:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :model:kmpPartiallyResolvedDependenciesChecker
+> Task :model:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :card:generateComposeResClass UP-TO-DATE
+> Task :card:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :card:convertXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :design:checkJvmMainComposeLibrariesCompatibility
+> Task :model:jvmProcessResources NO-SOURCE
+> Task :model:processJvmMainResources SKIPPED
+> Task :design:kmpPartiallyResolvedDependenciesChecker
+> Task :design:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :design:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :design:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :design:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :design:convertXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :design:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :card:copyNonXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :design:generateComposeResClass UP-TO-DATE
+> Task :design:copyNonXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :design:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :card:prepareComposeResourcesTaskForCommonMain UP-TO-DATE
+> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :design:prepareComposeResourcesTaskForCommonMain UP-TO-DATE
+> Task :card:generateResourceAccessorsForCommonMain UP-TO-DATE
+> Task :design:generateResourceAccessorsForCommonMain UP-TO-DATE
+> Task :card:assembleJvmMainResources UP-TO-DATE
+> Task :card:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :design:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :design:assembleJvmMainResources UP-TO-DATE
+> Task :card:jvmProcessResources UP-TO-DATE
+> Task :card:processJvmMainResources SKIPPED
+> Task :design:jvmProcessResources UP-TO-DATE
+> Task :model:generateCommonMainProtos UP-TO-DATE
+> Task :design:processJvmMainResources SKIPPED
+> Task :core:generateMainProtos UP-TO-DATE
+> Task :desktopApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:processResources UP-TO-DATE
+> Task :screens:checkJvmMainComposeLibrariesCompatibility
+> Task :screens:kmpPartiallyResolvedDependenciesChecker
+> Task :screens:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :desktopApp:convertXmlValueResourcesForMain NO-SOURCE
+> Task :desktopApp:generateComposeResClass UP-TO-DATE
+> Task :desktopApp:copyNonXmlValueResourcesForMain NO-SOURCE
+> Task :screens:convertXmlValueResourcesForJvmAndAndroidMain NO-SOURCE
+> Task :desktopApp:prepareComposeResourcesTaskForMain NO-SOURCE
+> Task :screens:copyNonXmlValueResourcesForJvmAndAndroidMain NO-SOURCE
+> Task :screens:convertXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :desktopApp:generateResourceAccessorsForMain NO-SOURCE
+> Task :screens:prepareComposeResourcesTaskForJvmAndAndroidMain NO-SOURCE
+> Task :desktopApp:generateActualResourceCollectorsForMain UP-TO-DATE
+> Task :screens:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :screens:generateResourceAccessorsForJvmAndAndroidMain NO-SOURCE
+> Task :screens:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :screens:generateComposeResClass UP-TO-DATE
+> Task :screens:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :screens:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :screens:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :screens:copyNonXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :desktopApp:assembleMainResources UP-TO-DATE
+> Task :desktopApp:licenseConfig UP-TO-DATE
+> Task :screens:prepareComposeResourcesTaskForCommonMain UP-TO-DATE
+> Task :desktopApp:javacppWithoutCrt UP-TO-DATE
+> Task :screens:generateResourceAccessorsForCommonMain UP-TO-DATE
+> Task :screens:assembleJvmMainResources UP-TO-DATE
+> Task :screens:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :screens:jvmProcessResources UP-TO-DATE
+> Task :screens:processJvmMainResources SKIPPED
+> Task :desktopApp:exportLibraryDefinitions UP-TO-DATE
+> Task :core:processTestFixturesResources NO-SOURCE
+> Task :demo:checkJvmMainComposeLibrariesCompatibility
+> Task :desktopApp:processResources UP-TO-DATE
+> Task :demo:kmpPartiallyResolvedDependenciesChecker
+> Task :demo:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :demo:convertXmlValueResourcesForJvmMain NO-SOURCE
+> Task :demo:convertXmlValueResourcesForCommonMain NO-SOURCE
+> Task :demo:copyNonXmlValueResourcesForJvmMain NO-SOURCE
+> Task :demo:prepareComposeResourcesTaskForJvmMain NO-SOURCE
+> Task :demo:copyNonXmlValueResourcesForCommonMain UP-TO-DATE
+> Task :demo:generateResourceAccessorsForJvmMain NO-SOURCE
+> Task :demo:prepareComposeResourcesTaskForCommonMain UP-TO-DATE
+> Task :demo:generateComposeResClass UP-TO-DATE
+> Task :demo:generateResourceAccessorsForCommonMain UP-TO-DATE
+> Task :demo:generateExpectResourceCollectorsForCommonMain UP-TO-DATE
+> Task :demo:generateActualResourceCollectorsForJvmMain UP-TO-DATE
+> Task :desktopApp:convertXmlValueResourcesForTest NO-SOURCE
+> Task :demo:assembleJvmMainResources UP-TO-DATE
+> Task :desktopApp:copyNonXmlValueResourcesForTest NO-SOURCE
+> Task :desktopApp:prepareComposeResourcesTaskForTest NO-SOURCE
+> Task :desktopApp:generateResourceAccessorsForTest NO-SOURCE
+> Task :demo:jvmProcessResources UP-TO-DATE
+> Task :demo:processJvmMainResources SKIPPED
+> Task :desktopApp:assembleTestResources UP-TO-DATE
+> Task :desktopApp:processTestResources UP-TO-DATE
+> Task :core:buildFresenceNext UP-TO-DATE
+> Task :model:compileKotlinJvm UP-TO-DATE
+> Task :model:compileJvmMainJava NO-SOURCE
+> Task :model:jvmMainClasses UP-TO-DATE
+> Task :model:jvmJar UP-TO-DATE
+> Task :demo:compileKotlinJvm UP-TO-DATE
+> Task :demo:compileJvmMainJava NO-SOURCE
+> Task :demo:jvmMainClasses UP-TO-DATE
+> Task :demo:jvmJar UP-TO-DATE
+> Task :design:compileKotlinJvm UP-TO-DATE
+> Task :design:compileJvmMainJava NO-SOURCE
+> Task :design:jvmMainClasses UP-TO-DATE
+> Task :design:jvmJar UP-TO-DATE
+> Task :core:compileKotlin UP-TO-DATE
+> Task :core:compileJava NO-SOURCE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :card:compileKotlinJvm UP-TO-DATE
+> Task :card:compileJvmMainJava NO-SOURCE
+> Task :card:jvmMainClasses UP-TO-DATE
+> Task :core:compileTestFixturesKotlin UP-TO-DATE
+> Task :card:jvmJar UP-TO-DATE
+> Task :core:compileTestFixturesJava NO-SOURCE
+> Task :core:testFixturesClasses UP-TO-DATE
+> Task :core:testFixturesJar UP-TO-DATE
+> Task :screens:compileKotlinJvm
+> Task :screens:compileJvmMainJava NO-SOURCE
+> Task :screens:jvmMainClasses
+> Task :screens:jvmJar
+> Task :desktopApp:compileKotlin
+> Task :desktopApp:compileJava NO-SOURCE
+> Task :desktopApp:classes UP-TO-DATE
+> Task :desktopApp:jar UP-TO-DATE
+> Task :desktopApp:compileTestKotlin
+> Task :desktopApp:compileTestJava NO-SOURCE
+> Task :desktopApp:testClasses UP-TO-DATE
+
+> Task :desktopApp:test FAILED
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/var/tmp/fg-3d4b36ba
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/var/tmp/fg-3d4b36ba
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/var/tmp/fg-3d4b36ba
+
+> Task :desktopApp:finalizeTestRoborazziJvm SKIPPED
+
+[Incubating] Problems report is available at: file:///home/dev/fresence/unsynced/wt/verify-pool-0/unsynced/app/build/root/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':desktopApp:test'.
+> No tests found for given includes: [*SnapshotSuiteTest*](--tests filter)
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 32s
+75 actionable tasks: 14 executed, 61 up-to-date
+Configuration cache entry stored.

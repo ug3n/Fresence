@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/helper.json",
+  "title": "Helper",
+  "$defs": {
+    "LocalError": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "enum": ["NotLinked", "AlreadyLinked", "Busy", "NotAdmin", "NotFound", "Invalid", "PhotoFormat", "PhotoTooBig", "InviteExpired", "AlreadyMember", "LastAdmin", "RoomRule", "OfferMismatch", "Managed", "Unreachable", "Unavailable", "ConfigChanged", "Failed"]},
+        "message": {"type": "string"}
+      }
+    },
+    "HelperRequest": {
+      "type": "object",
+      "required": ["id", "method"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "integer", "minimum": 1},
+        "method": {"type": "string", "enum": ["MediaSessions", "InstalledApps"]},
+        "params": {"$ref": "#/$defs/HelperParams"}
+      }
+    },
+    "HelperParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "icons": {"type": "boolean"}
+      }
+    },
+    "HelperReply": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "integer", "minimum": 1},
+        "result": {"$ref": "#/$defs/HelperResult"},
+        "error": {"$ref": "#/$defs/LocalError"}
+      },
+      "not": {"required": ["result", "error"]}
+    },
+    "HelperEvent": {
+      "type": "object",
+      "required": ["event"],
+      "additionalProperties": false,
+      "description": "A line the helper writes on its own, without a request",
+      "properties": {
+        "event": {"type": "string", "enum": ["MediaChanged"], "description": "MediaChanged: an SMTC session appeared, went away or changed its track or playback state"}
+      }
+    },
+    "HelperResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sessions": {"type": "array", "items": {"$ref": "#/$defs/HelperMediaSession"}, "description": "SMTC sessions that are not gone, playing or paused"},
+        "current": {"$ref": "#/$defs/HelperMediaSession", "description": "The session Windows calls current, playing or paused"},
+        "apps": {"type": "array", "items": {"$ref": "#/$defs/HelperApp"}}
+      }
+    },
+    "HelperMediaSession": {
+      "type": "object",
+      "required": ["app_id", "playing"],
+      "additionalProperties": false,
+      "properties": {
+        "app_id": {"type": "string", "description": "SourceAppUserModelId: an AUMID, or the exe name or path of a desktop app without one"},
+        "playing": {"type": "boolean"},
+        "video": {"type": "boolean"},
+        "title": {"type": "string"},
+        "artist": {"type": "string"},
+        "album": {"type": "string"},
+        "start_ms": {"type": "integer"},
+        "end_ms": {"type": "integer"},
+        "position_ms": {"type": "integer"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "HelperApp": {
+      "type": "object",
+      "required": ["id", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "label": {"type": "string"},
+        "exe": {"type": "string"},
+        "icon": {"$ref": "common.json#/$defs/Bytes"}
+      }
+    }
+  }
+}

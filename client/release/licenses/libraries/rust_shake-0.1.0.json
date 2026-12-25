@@ -1,0 +1,18 @@
+{
+  "uniqueId": "crates.io:shake",
+  "artifactVersion": "0.1.0",
+  "name": "shake",
+  "description": "Implementation of the SHAKE family of extendable-output functions (XOFs). Licence expression: MIT OR Apache-2.0; chosen: MIT.",
+  "website": "https://github.com/RustCrypto/XOFs",
+  "developers": [
+    {
+      "name": "RustCrypto Developers"
+    }
+  ],
+  "licenses": [
+    "MIT"
+  ],
+  "scm": {
+    "url": "https://github.com/RustCrypto/XOFs"
+  }
+}

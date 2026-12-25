@@ -1,0 +1,18 @@
+# The desktop L removes the phone while its app is open: a notice names the room and stays long enough to read, and
+# the old link lands on a refused card that stays on screen.
+include pair P
+include remove L
+stays P notice "You were removed from" 3 40
+gone P "You were removed from" 20
+shot P after-notice
+gone L "Robert"
+shot L kicked
+open P $link
+see P "invited you"
+shot P old-invite
+click P "Join"
+see P "Couldn't join" 40
+shot P refused
+sleep 20
+see P "Couldn't join" 1
+shot P refused-after-20s

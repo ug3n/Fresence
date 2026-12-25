@@ -1,0 +1,41 @@
+{
+  "name": "scene: front and back together have a goo too many",
+  "scene": {
+    "version": 1,
+    "width": 152,
+    "height": 72,
+    "plate": "primaryContainer",
+    "nodes": [
+      {
+        "id": "a",
+        "goo": {}
+      },
+      {
+        "id": "b",
+        "goo": {}
+      },
+      {
+        "id": "c",
+        "goo": {}
+      }
+    ],
+    "back": {
+      "plate": "surface",
+      "nodes": [
+        {
+          "id": "a",
+          "goo": {}
+        },
+        {
+          "id": "b",
+          "goo": {}
+        }
+      ]
+    }
+  },
+  "wire": "CAEVAAAYQx0AAJBCIhBwcmltYXJ5Q29udGFpbmVyKgYKAWGCAQAqBgoBYoIBACoGCgFjggEAOhkKB3N1cmZhY2USBgoBYYIBABIGCgFiggEA",
+  "expect": {
+    "drawn": false,
+    "breaks": "goo"
+  }
+}

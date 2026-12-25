@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# PreToolUse(Bash) hook from .claude/settings.json: a direct ./gradlew skips the machine-wide
+# build queue of tools/build/gradle, and parallel sessions push the box into swap.
+# A gradlew of another repository passes: tools/build/gradle builds only this one.
+# A subagent call (the payload carries agent_id) is also refused when it costs the lane or the queue time
+# FRESENCE_OFFLOAD_OFF=1 outside a phone or stand run, a blocking tools/test/verify
+# (--submit, --wait, --on and FRESENCE_VERIFY_PROBE pass), a foreground tools/build/gradle of test, assemble, lint or snapshot
+# tasks and a tools/run/android build with no run_in_background and no explicit timeout. The main session is never refused.
+
+input=$(cat)
+command=$(jq -r '.tool_input.command // empty' <<<"$input")
+
+refuse() {
+    echo "$1" >&2
+    exit 2
+}
+
+at_command='(^|[;&|(])[[:space:]]*([A-Za-z_][A-Za-z_0-9]*=[^[:space:]]*[[:space:]]+)*(timeout[[:space:]]+[0-9]+[[:space:]]+)?([^[:space:]]*/)?'
+if [ -n "$(jq -r '.agent_id // empty' <<<"$input")" ]; then
+    if grep -Eq 'FRESENCE_OFFLOAD_OFF=1' <<<"$command" && ! grep -Eq 'ANDROID_SERIAL=|FRESENCE_STAND_URL=' <<<"$command"; then
+        refuse "FRESENCE_OFFLOAD_OFF=1 pushes the build into the full local queue; a lane build goes to a free host by itself. Drop it. A phone or stand run keeps it with ANDROID_SERIAL= or FRESENCE_STAND_URL= in the same command."
+    fi
+    if grep -Eq "${at_command}(tools/test|dev)/verify([[:space:]]|\$)" <<<"$command" &&
+        ! grep -Eq -- '--submit|--wait|--on([[:space:]=]|$)|FRESENCE_VERIFY_PROBE=' <<<"$command"; then
+        refuse "a blocking tools/test/verify holds the lane for minutes: commit, then run 'tools/test/verify --submit <own paths>' once and hand back (--wait <id> only when asked)."
+    fi
+    heavy_gradle="${at_command}(tools/build|dev)/gradle([[:space:]]|\$).*[[:space:]:]([A-Za-z]*([Tt]est|Roborazzi)[A-Za-z]*|assemble[A-Za-z]*|bundle[A-Za-z]*|lint[A-Za-z]*|snapshot[A-Za-z]*)([[:space:]]|\$)"
+    android_build="${at_command}(tools/run|dev)/android[[:space:]]+build([[:space:]]|\$)"
+    if grep -Eq -e "$heavy_gradle" -e "$android_build" <<<"$command" &&
+        [ "$(jq -r '.tool_input.run_in_background // false' <<<"$input")" != true ] &&
+        [ -z "$(jq -r '.tool_input.timeout // empty' <<<"$input")" ]; then
+        refuse "a foreground tools/build/gradle or tools/run/android build dies at the 120 s default Bash timeout and a slow one at 600 s: set run_in_background: true, or an explicit timeout (600000 at most)."
+    fi
+fi
+
+grep -Eq '(^|[;&|(])[[:space:]]*([^[:space:]]*/)?gradlew([[:space:]]|$)' <<<"$command" || exit 0
+
+dir=$(jq -r '.cwd // empty' <<<"$input")
+target=$(grep -oE '(^|[;&|(])[[:space:]]*cd[[:space:]]+[^;&|()[:space:]]+' <<<"$command" | tail -n1 | sed -E 's/.*cd[[:space:]]+//')
+[ -n "$target" ] || target=$(grep -oE '[^;&|()[:space:]]*/gradlew([[:space:]]|$)' <<<"$command" | head -n1 | sed -E 's#/gradlew[[:space:]]*$##')
+target=${target/#\~/$HOME}
+[ -n "$target" ] && { [[ "$target" == /* ]] && dir=$target || dir="$dir/$target"; }
+
+own=$(git -C "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+theirs=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+[ -n "$theirs" ] && [ -n "$own" ] && [ "$theirs" != "$own" ] && exit 0
+
+echo "use tools/build/gradle <tasks> instead of ./gradlew: it runs client/gradlew of this checkout behind the shared build queue" >&2
+exit 2

@@ -1,0 +1,103 @@
+{"rooms":[
+{"id":"5a01","name":"Weekend crew","people":[
+  {"id":"a001","name":"You","me":true,"online":true,"tiles":[
+    {"type":"scene","id":"water","cols":2,"rows":2,"label":"Water","scene":{"width":152.0,"height":152.0,"plate":"blueContainer","tap":{"act":"glass"},"nodes":[
+      {"id":"/water","fill":"mix(blueContainer,blue,0.34)","fill2":"mix(blueContainer,blue,0.17)","liquid":{"level":68,"amp":3,"length":90,"speed":1}},
+      {"id":"/value","x":16,"y":132,"fill":"onBlueContainer","text":{"text":"1.4","face":"hero","size":56}},
+      {"id":"/unit","x":118,"y":132,"fill":"onBlueContainer","text":{"text":"L","size":18}}
+    ]}},
+    {"type":"scene","id":"coffee","cols":2,"rows":2,"label":"Coffee","scene":{"width":152.0,"height":152.0,"plate":"orangeContainer","tap":{"act":"cup"},"nodes":[
+      {"id":"/body","x":76,"y":62,"fill":"orange","shape":{"shape":"lobes:6:0.08","w":96,"h":96}},
+      {"id":"/eye1","x":61,"y":58,"fill":"onOrange","shape":{"shape":"circle","w":18,"h":18}},
+      {"id":"/eye2","x":91,"y":58,"fill":"onOrange","shape":{"shape":"circle","w":18,"h":18}},
+      {"id":"/count","x":76,"y":138,"fill":"onOrangeContainer","text":{"text":"2 cups","face":"hero","size":26,"align":"center"}}
+    ]}},
+    {"type":"scene","id":"habit","cols":4,"rows":2,"label":"Running","scene":{"width":312.0,"height":152.0,"plate":"surfaceContainerHigh",
+      "nodes":[
+        {"id":"/pool","fill":"tealContainer","fill2":"mix(tealContainer,teal,0.3)","goo":{"blobs":[40.0,143.0,6.0,66.0,146.0,5.0,268.0,141.0,7.0],"floor":144.0}},
+        {"id":"/graph","fill":"primary","fill2":"primary@0","line":{"points":[132.0,92.0,164.0,70.0,196.0,80.0,228.0,48.0,260.0,60.0,296.0,28.0],"width":5.0,"width2":2.0,"floor":112.0}},
+        {"id":"/flag","x":284,"y":98,"fill":"tertiary","path":{"d":"M-6 14V-14L12 -8L-2 -2V14Z"}},
+        {"id":"/ring","x":52,"y":56,"shape":{"w":68,"stroke":"outlineVariant","width":8}},
+        {"id":"/done","x":52,"y":56,"shape":{"w":68,"stroke":"primary","width":8,"trim":[0.0,0.7]}},
+        {"id":"/flame","x":52,"y":56,"fill":"primary","icon":{"text":"local_fire_department","face":"icon","size":32},"tap":{"act":"run","number":1.0}},
+        {"id":"/days","x":16,"y":124,"fill":"onSurface","text":{"text":"{since:1796083200000:d} days","face":"hero","size":22}},
+        {"id":"/year","x":132,"y":128,"group":{"children":[
+          {"id":"/track","fill":"outlineVariant","line":{"points":[0.0,0.0,164.0,0.0],"width":8,"straight":true}},
+          {"id":"/part","fill":"blue","clip":{"id":"/cut","x":-4,"shape":{"w":{"span":{"from":0.0,"to":344.0,"start_ms":1767225600000,"end_ms":1893456000000}},"h":16,"shape":"square"}},"line":{"points":[0.0,0.0,164.0,0.0],"width":8,"straight":true}}
+        ]}}
+      ],
+      "back":{"plate":"primaryContainer","nodes":[
+        {"id":"/week","x":16,"y":34,"fill":"onPrimaryContainer","text":{"text":"This week","size":18}},
+        {"id":"/sum","x":16,"y":104,"fill":"onPrimaryContainer","text":{"text":"21 km","face":"hero","size":56}},
+        {"id":"/rest","x":262,"y":76,"fill":"primary","fill2":"tertiary","shape":{"shape":"sunny","w":64,"h":64,"gradient":"radial"},"tap":{"act":"rest","text":"today"}}
+      ]}
+    }},
+    {"type":"battery","id":"power","cols":2,"rows":1,"items":[
+      {"type":"value","device":"Laptop","source":"battery","fill":0.82,"charging":true},
+      {"type":"value","device":"Phone","source":"battery","fill":0.07,"charging":false},
+      {"type":"value","device":"Old tablet","source":"battery","stale":true}
+    ]},
+    {"type":"computer","id":"desk","cols":4,"rows":2,"items":[
+      {"type":"value","device":"desk","source":"cpu","fill":0.34,"parts":[0.62,0.18,0.41,0.15]},
+      {"type":"value","device":"desk","source":"memory","fill":0.5,"used_bytes":17179869184,"total_bytes":34359738368},
+      {"type":"value","device":"desk","source":"disk","fill":0.91,"used_bytes":910000000000,"total_bytes":1000000000000}
+    ]},
+    {"type":"clock","id":"clock","cols":1,"rows":1,"utc_offset_s":3600},
+    {"type":"value","id":"uptime","cols":2,"rows":1,"source":"uptime","since":"2026-12-20T07:15:00Z"}
+  ]},
+  {"id":"a002","name":"Mara","online":true,"tiles":[
+    {"type":"weather","id":"weather","cols":2,"rows":2,"place":"Lisbon","temp_c":17.5,"condition":"partly"},
+    {"type":"media","id":"music","cols":4,"rows":2,"kind":"music","playing":true,"title":"Paper Lanterns","artist":"The Slow Ferries","album":"Harbour Lights","art_url":"data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='256'%20height='256'%3E%3Crect%20width='256'%20height='256'%20fill='%2327325c'/%3E%3Ccircle%20cx='164'%20cy='96'%20r='52'%20fill='%23f4b860'/%3E%3Cpath%20d='M0%20170q64-36%20128%200t128%200v86H0z'%20fill='%23e06b7d'/%3E%3Cpath%20d='M0%20210q64-30%20128%200t128%200v46H0z'%20fill='%238a4f8f'/%3E%3C/svg%3E","url":"https://example.com/paper-lanterns","length_s":243.0,"position_s":71.5,"position_at":"2026-12-24T12:00:00Z"},
+    {"type":"scene","id":"trip","cols":4,"rows":2,"label":"Trip","scene":{"width":312.0,"height":152.0,"plate":"blueContainer","nodes":[
+      {"id":"/glow","x":252,"y":72,"rotate":{"loop":{"keys":[0.0,-360.0],"seconds":90.0,"ease":"linear"}},"fill":"yellowContainer","shape":{"shape":"sunny","w":130,"h":130}},
+      {"id":"/sun","x":252,"y":72,"rotate":{"loop":{"keys":[0.0,360.0],"seconds":60.0,"ease":"linear"}},"fill":"apart(yellow,blueContainer,0.22)","shape":{"shape":"sunny","w":96,"h":96}},
+      {"id":"/place","x":16,"y":30,"fill":"onBlueContainer","text":{"text":"Kyoto","size":15}},
+      {"id":"/days","x":14,"y":134,"fill":"onBlueContainer","text":{"text":"47","face":"hero","size":92}},
+      {"id":"/word","x":136,"y":134,"fill":"onBlueContainer","text":{"text":"days","size":15}}
+    ]}},
+    {"type":"value","id":"steps","cols":2,"rows":1,"source":"steps","count":6420,"goal":8000},
+    {"type":"value","id":"sleep","cols":1,"rows":1,"source":"sleep","duration_s":27300},
+    {"type":"value","id":"release","cols":2,"rows":1,"label":"Tickets on sale","source":"timer","time":"2030-06-01T09:00:00Z","since":"2026-12-01T09:00:00Z"},
+    {"type":"photos","id":"photos","cols":2,"rows":2,"items":[
+      {"path":"photo-hills.svg","posted_at":"2026-12-24T09:30:00Z","expires_at":"2099-01-01T00:00:00Z"},
+      {"path":"photo-lake.svg","posted_at":"2026-12-24T11:10:00Z","expires_at":"2099-01-01T00:00:00Z"}
+    ]},
+    {"type":"clips","id":"clips","cols":2,"rows":2,"items":[
+      {"posted_at":"2026-12-24T10:00:00Z","expires_at":"2099-01-01T00:00:00Z"}
+    ]},
+    {"type":"image","id":"picture","cols":2,"rows":2},
+    {"type":"season","id":"season","cols":4,"rows":1}
+  ]},
+  {"id":"a003","name":"Theo","online":false,"tiles":[
+    {"type":"game","id":"game","cols":2,"rows":2,"stale":true,"name":"Orchard Keeper","since":"2026-12-24T08:00:00Z"},
+    {"type":"chess","id":"chess","cols":2,"rows":1,"stale":true,"user":"theo_plays","mode":"rapid","rating":1462},
+    {"type":"air","id":"air","cols":1,"rows":1,"stale":true,"us_aqi":38},
+    {"type":"flight","id":"flight","cols":4,"rows":1,"callsign":"TST204","phase":"in_air"},
+    {"type":"text","id":"note","cols":2,"rows":1,"stale":true,"text":"Back after the hike","subtext":"no signal up there"},
+    {"type":"media","id":"video","cols":4,"rows":1,"stale":true,"kind":"video","playing":false,"title":"How to fold a paper boat","length_s":612.0,"position_s":612.0}
+  ]},
+  {"id":"a004","name":"Juno","online":true,"sealed":true,"note":"Back on Monday","tiles":[]}
+]},
+{"id":"5a02","name":"A very long room name that nobody bothered to shorten after the reading club moved","people":[
+  {"id":"a001","name":"You","me":true,"online":true,"tiles":[]},
+  {"id":"b001","name":"Maximiliana Konstantinopoulou-Featherstonehaugh of the Northern Allotments","online":true,"tiles":[
+    {"type":"text","id":"long","cols":4,"rows":2,"label":"An unusually long label that has to be cut or wrapped somewhere","text":"I am reading the whole series again from the very first page, so answers will be slow this month and probably the next one too","subtext":"Supercalifragilisticexpialidocious_without_a_single_space_to_wrap_at_anywhere"},
+    {"type":"media","id":"longsong","cols":2,"rows":2,"kind":"music","playing":false,"title":"Variations on a Theme Heard Through the Wall of a Neighbouring Apartment, Part Two (Remastered)","artist":"The Municipal Chamber Orchestra and Friends, conducted by Nobody in Particular","length_s":1204.0,"position_s":3.0},
+    {"type":"scene","id":"longscene","cols":2,"rows":1,"scene":{"width":152.0,"height":72.0,"plate":"tertiaryContainer","nodes":[
+      {"id":"/long","x":12,"y":42,"fill":"onTertiaryContainer","text":{"text":"A sentence far too long for two cells","size":18,"max_w":128}}
+    ]}},
+    {"type":"value","source":"app","text":"A tile saved without an id"},
+    {"type":"unknown","id":"future","cols":2,"rows":1,"label":"From a newer app"}
+  ]},
+  {"id":"b002","name":"Pip","online":true,"tiles":[
+    {"type":"text","id":"empty","cols":2,"rows":1,"text":""},
+    {"type":"media","id":"silent","cols":2,"rows":2},
+    {"type":"weather","id":"nowhere","cols":2,"rows":2},
+    {"type":"game","id":"nogame","cols":2,"rows":2},
+    {"type":"photos","id":"nophotos","cols":2,"rows":2,"items":[]},
+    {"type":"battery","id":"nobattery","cols":2,"rows":1,"items":[]},
+    {"type":"scene","id":"undrawn","cols":2,"rows":2}
+  ]},
+  {"id":"b003","name":"","online":false,"sealed":true,"tiles":[]}
+]}
+]}

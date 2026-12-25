@@ -1,0 +1,1433 @@
+[
+  {
+    "name": "recent tracks list previous ones newest first",
+    "utc_offset_s": 18000,
+    "steps": [
+      {
+        "at": "2026-09-28T12:00:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        }
+      },
+      {
+        "at": "2026-09-28T12:01:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "b"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "recent": [
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:01:00+05:00",
+              "title": "a"
+            }
+          ],
+          "title": "b"
+        }
+      },
+      {
+        "at": "2026-09-28T12:02:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "c"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "recent": [
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:02:00+05:00",
+              "title": "b"
+            },
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:01:00+05:00",
+              "title": "a"
+            }
+          ],
+          "title": "c"
+        }
+      },
+      {
+        "at": "2026-09-28T12:03:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "d"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "recent": [
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:03:00+05:00",
+              "title": "c"
+            },
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:02:00+05:00",
+              "title": "b"
+            },
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:01:00+05:00",
+              "title": "a"
+            }
+          ],
+          "title": "d"
+        }
+      },
+      {
+        "at": "2026-09-28T12:04:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "e"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "recent": [
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:04:00+05:00",
+              "title": "d"
+            },
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:03:00+05:00",
+              "title": "c"
+            },
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:02:00+05:00",
+              "title": "b"
+            }
+          ],
+          "title": "e"
+        }
+      },
+      {
+        "at": "2026-09-28T12:05:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "e"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "recent": [
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:04:00+05:00",
+              "title": "d"
+            },
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:03:00+05:00",
+              "title": "c"
+            },
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:02:00+05:00",
+              "title": "b"
+            }
+          ],
+          "title": "e"
+        }
+      }
+    ]
+  },
+  {
+    "name": "recent tracks exclude the current one",
+    "utc_offset_s": 18000,
+    "steps": [
+      {
+        "at": "2026-09-28T12:00:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        }
+      },
+      {
+        "at": "2026-09-28T12:01:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "b"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "recent": [
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:01:00+05:00",
+              "title": "a"
+            }
+          ],
+          "title": "b"
+        }
+      },
+      {
+        "at": "2026-09-28T12:02:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "recent": [
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:02:00+05:00",
+              "title": "b"
+            }
+          ],
+          "title": "a"
+        }
+      }
+    ]
+  },
+  {
+    "name": "same track across collects is no history",
+    "utc_offset_s": 18000,
+    "steps": [
+      {
+        "at": "2026-09-28T12:00:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        }
+      },
+      {
+        "at": "2026-09-28T12:01:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        }
+      },
+      {
+        "at": "2026-09-28T12:02:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        }
+      }
+    ]
+  },
+  {
+    "name": "recent tracks survive a gap and skip video",
+    "utc_offset_s": 18000,
+    "steps": [
+      {
+        "at": "2026-09-28T12:00:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        }
+      },
+      {
+        "at": "2026-09-28T12:01:00+05:00",
+        "want_recent": [
+          {
+            "artist": "x",
+            "ended_at": "2026-09-28T12:01:00+05:00",
+            "title": "a"
+          }
+        ]
+      },
+      {
+        "at": "2026-09-28T12:02:00+05:00",
+        "media": {
+          "kind": "video",
+          "playing": true,
+          "title": "clip"
+        },
+        "want_media": {
+          "kind": "video",
+          "playing": true,
+          "title": "clip"
+        }
+      },
+      {
+        "at": "2026-09-28T12:03:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "b"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "recent": [
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:01:00+05:00",
+              "title": "a"
+            }
+          ],
+          "title": "b"
+        }
+      }
+    ]
+  },
+  {
+    "name": "stopped music keeps today's tracks",
+    "utc_offset_s": 18000,
+    "steps": [
+      {
+        "at": "2026-09-28T12:00:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        }
+      },
+      {
+        "at": "2026-09-28T12:01:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "b"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "b",
+          "recent": [
+            {
+              "artist": "x",
+              "ended_at": "2026-09-28T12:01:00+05:00",
+              "title": "a"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T12:05:00+05:00",
+        "want_recent": [
+          {
+            "artist": "x",
+            "ended_at": "2026-09-28T12:05:00+05:00",
+            "title": "b"
+          },
+          {
+            "artist": "x",
+            "ended_at": "2026-09-28T12:01:00+05:00",
+            "title": "a"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "stopped music forgets yesterday in local time",
+    "utc_offset_s": 18000,
+    "steps": [
+      {
+        "at": "2026-09-28T23:50:00+05:00",
+        "media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        },
+        "want_media": {
+          "artist": "x",
+          "kind": "music",
+          "playing": true,
+          "title": "a"
+        }
+      },
+      {
+        "at": "2026-09-28T23:55:00+05:00",
+        "want_recent": [
+          {
+            "artist": "x",
+            "ended_at": "2026-09-28T23:55:00+05:00",
+            "title": "a"
+          }
+        ]
+      },
+      {
+        "at": "2026-09-29T00:05:00+05:00"
+      }
+    ]
+  },
+  {
+    "name": "game today lists finished and running sessions",
+    "utc_offset_s": 18000,
+    "steps": [
+      {
+        "at": "2026-09-28T12:00:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:00:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:00:00+05:00"
+        }
+      },
+      {
+        "at": "2026-09-28T13:00:00+05:00"
+      },
+      {
+        "at": "2026-09-28T14:00:00+05:00",
+        "game": {
+          "name": "Celeste",
+          "started_at": "2026-09-28T14:00:00+05:00"
+        },
+        "want_game": {
+          "name": "Celeste",
+          "started_at": "2026-09-28T14:00:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T13:00:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T15:00:00+05:00",
+        "game": {
+          "name": "Celeste",
+          "started_at": "2026-09-28T14:00:00+05:00"
+        },
+        "want_game": {
+          "name": "Celeste",
+          "started_at": "2026-09-28T14:00:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T13:00:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "name": "Celeste",
+              "started_at": "2026-09-28T14:00:00+05:00"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "game today drops short sessions",
+    "utc_offset_s": 18000,
+    "steps": [
+      {
+        "at": "2026-09-28T12:00:00+05:00",
+        "game": {
+          "name": "Blip",
+          "started_at": "2026-09-28T12:00:00+05:00"
+        },
+        "want_game": {
+          "name": "Blip",
+          "started_at": "2026-09-28T12:00:00+05:00"
+        }
+      },
+      {
+        "at": "2026-09-28T12:01:00+05:00"
+      },
+      {
+        "at": "2026-09-28T12:01:30+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:01:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:01:00+05:00"
+        }
+      },
+      {
+        "at": "2026-09-28T12:04:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:01:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:01:00+05:00",
+          "today": [
+            {
+              "name": "Doom",
+              "started_at": "2026-09-28T12:01:00+05:00"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "game today forgets yesterday in local time",
+    "utc_offset_s": 18000,
+    "steps": [
+      {
+        "at": "2026-09-28T22:00:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T22:00:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T22:00:00+05:00"
+        }
+      },
+      {
+        "at": "2026-09-28T23:30:00+05:00"
+      },
+      {
+        "at": "2026-09-29T00:30:00+05:00",
+        "game": {
+          "name": "Quake",
+          "started_at": "2026-09-29T00:30:00+05:00"
+        },
+        "want_game": {
+          "name": "Quake",
+          "started_at": "2026-09-29T00:30:00+05:00"
+        }
+      },
+      {
+        "at": "2026-09-29T02:00:00+05:00"
+      },
+      {
+        "at": "2026-09-29T09:00:00+05:00",
+        "game": {
+          "name": "Celeste",
+          "started_at": "2026-09-29T08:00:00+05:00"
+        },
+        "want_game": {
+          "name": "Celeste",
+          "started_at": "2026-09-29T08:00:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-29T02:00:00+05:00",
+              "name": "Quake",
+              "started_at": "2026-09-29T00:30:00+05:00"
+            },
+            {
+              "name": "Celeste",
+              "started_at": "2026-09-29T08:00:00+05:00"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "game today keeps the latest sessions",
+    "utc_offset_s": 18000,
+    "steps": [
+      {
+        "at": "2026-09-28T12:00:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:00:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:00:00+05:00"
+        }
+      },
+      {
+        "at": "2026-09-28T12:05:00+05:00"
+      },
+      {
+        "at": "2026-09-28T12:06:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:06:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:06:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T12:11:00+05:00"
+      },
+      {
+        "at": "2026-09-28T12:12:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:12:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:12:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T12:17:00+05:00"
+      },
+      {
+        "at": "2026-09-28T12:18:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:18:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:18:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T12:23:00+05:00"
+      },
+      {
+        "at": "2026-09-28T12:24:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:24:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:24:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T12:29:00+05:00"
+      },
+      {
+        "at": "2026-09-28T12:30:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:30:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:30:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:24:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T12:35:00+05:00"
+      },
+      {
+        "at": "2026-09-28T12:36:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:36:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:36:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:24:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:35:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:30:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T12:41:00+05:00"
+      },
+      {
+        "at": "2026-09-28T12:42:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:42:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:42:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:24:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:35:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:30:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:41:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:36:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T12:47:00+05:00"
+      },
+      {
+        "at": "2026-09-28T12:48:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:48:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:48:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:24:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:35:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:30:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:41:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:36:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:47:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:42:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T12:53:00+05:00"
+      },
+      {
+        "at": "2026-09-28T12:54:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:54:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T12:54:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:24:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:35:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:30:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:41:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:36:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:47:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:42:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:53:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:48:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T12:59:00+05:00"
+      },
+      {
+        "at": "2026-09-28T13:00:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T13:00:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T13:00:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:24:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:35:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:30:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:41:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:36:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:47:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:42:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:53:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:48:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:59:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:54:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T13:05:00+05:00"
+      },
+      {
+        "at": "2026-09-28T13:06:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T13:06:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T13:06:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:24:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:35:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:30:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:41:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:36:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:47:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:42:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:53:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:48:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:59:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:54:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:00:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T13:11:00+05:00"
+      },
+      {
+        "at": "2026-09-28T13:12:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T13:12:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T13:12:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:24:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:35:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:30:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:41:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:36:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:47:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:42:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:53:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:48:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:59:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:54:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:06:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T13:17:00+05:00"
+      },
+      {
+        "at": "2026-09-28T13:18:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T13:18:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T13:18:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:24:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:35:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:30:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:41:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:36:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:47:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:42:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:53:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:48:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:59:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:54:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:12:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T13:23:00+05:00"
+      },
+      {
+        "at": "2026-09-28T13:24:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T13:24:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T13:24:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:24:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:35:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:30:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:41:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:36:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:47:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:42:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:53:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:48:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:59:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:54:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:18:00+05:00"
+            }
+          ]
+        }
+      },
+      {
+        "at": "2026-09-28T13:29:00+05:00"
+      },
+      {
+        "at": "2026-09-28T14:00:00+05:00",
+        "game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T14:00:00+05:00"
+        },
+        "want_game": {
+          "name": "Doom",
+          "started_at": "2026-09-28T14:00:00+05:00",
+          "today": [
+            {
+              "ended_at": "2026-09-28T12:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:24:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:35:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:30:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:41:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:36:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:47:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:42:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:53:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:48:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T12:59:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T12:54:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:05:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:00:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:11:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:06:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:17:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:12:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:23:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:18:00+05:00"
+            },
+            {
+              "ended_at": "2026-09-28T13:29:00+05:00",
+              "name": "Doom",
+              "started_at": "2026-09-28T13:24:00+05:00"
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

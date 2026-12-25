@@ -1,0 +1,121 @@
+package app.fresence.widget
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.util.LruCache
+import app.fresence.card.tile.TRACK_ALPHA
+import fresence.content.v1.TileShape
+import kotlin.math.max
+import kotlin.math.roundToInt
+import app.fresence.uikit.resources.Res as KitRes
+
+private const val ASSET_PREFIX = "file:///android_asset/"
+private const val GLYPH_CACHE_BYTES = 16 * 1024 * 1024
+private const val PLAY_WIDTH = 0.866f
+private const val PLAY_ROUNDING = 1f / 12
+private const val PLAY_OPTICAL_SHIFT = 1f / 12
+
+private fun alpha(fraction: Float): Int = (fraction.coerceIn(0f, 1f) * 255).roundToInt()
+
+private fun canvasOf(width: Int, height: Int): Pair<Bitmap, Canvas> {
+    val bitmap = Bitmap.createBitmap(max(width, 1), max(height, 1), Bitmap.Config.ARGB_8888)
+    return bitmap to Canvas(bitmap)
+}
+
+private fun paint(fill: Float = 1f) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = android.graphics.Color.WHITE
+    alpha = alpha(fill)
+}
+
+// White masks with the alpha baked in: before Android 12 Glance tints through a SRC_ATOP color filter,
+// which only keeps the mask alpha when the tint itself is opaque.
+object Glyphs {
+    @Volatile
+    private var symbols: Typeface? = null
+    private val cache = object : LruCache<Any, Bitmap>(GLYPH_CACHE_BYTES) {
+        override fun sizeOf(key: Any, value: Bitmap) = value.byteCount
+    }
+
+    fun trim() = cache.evictAll()
+
+    private data class SymbolKey(val name: String, val px: Int, val fill: Float)
+    private data class RingKey(val px: Int, val strokePx: Float, val fraction: Float)
+    private data class PlayKey(val px: Int)
+    private data class OutlineKey(val shape: TileShape, val px: Int, val strokePx: Float)
+
+    private fun symbolFont(context: Context): Typeface = symbols ?: Typeface.createFromAsset(
+        context.assets,
+        KitRes.getUri("font/material_symbols_rounded.ttf").removePrefix(ASSET_PREFIX),
+    ).also { symbols = it }
+
+    fun symbol(context: Context, name: String, px: Int, fill: Float = 1f): Bitmap {
+        val key = SymbolKey(name, px, fill)
+        cache.get(key)?.let { return it }
+        val (bitmap, canvas) = canvasOf(px, px)
+        val paint = paint(fill).apply {
+            typeface = symbolFont(context)
+            textSize = px.toFloat()
+            textAlign = Paint.Align.CENTER
+        }
+        val metrics = paint.fontMetrics
+        canvas.drawText(name, px / 2f, px / 2f - (metrics.ascent + metrics.descent) / 2, paint)
+        return bitmap.also { cache.put(key, it) }
+    }
+
+    fun play(px: Int): Bitmap {
+        val key = PlayKey(px)
+        cache.get(key)?.let { return it }
+        val (bitmap, canvas) = canvasOf(px, px)
+        val round = px * PLAY_ROUNDING
+        val width = px * PLAY_WIDTH
+        val left = (px - width) / 2 + width * PLAY_OPTICAL_SHIFT
+        val triangle = Path().apply {
+            moveTo(left + round, round)
+            lineTo(left + width - round, px / 2f)
+            lineTo(left + round, px - round)
+            close()
+        }
+        val fill = paint().apply {
+            style = Paint.Style.FILL_AND_STROKE
+            strokeWidth = round * 2
+            strokeJoin = Paint.Join.ROUND
+        }
+        canvas.drawPath(triangle, fill)
+        return bitmap.also { cache.put(key, it) }
+    }
+
+    fun ring(px: Int, strokePx: Float, fraction: Float): Bitmap {
+        val key = RingKey(px, strokePx, fraction)
+        cache.get(key)?.let { return it }
+        val (bitmap, canvas) = canvasOf(px, px)
+        val inset = strokePx / 2
+        val oval = RectF(inset, inset, px - inset, px - inset)
+        val stroke = paint(TRACK_ALPHA).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawArc(oval, 0f, 360f, false, stroke)
+        stroke.alpha = alpha(1f)
+        canvas.drawArc(oval, -90f, 360f * fraction.coerceIn(0f, 1f), false, stroke)
+        return bitmap.also { cache.put(key, it) }
+    }
+
+    fun outline(shape: TileShape, px: Int, strokePx: Float): Bitmap {
+        val key = OutlineKey(shape, px, strokePx)
+        cache.get(key)?.let { return it }
+        val (bitmap, canvas) = canvasOf(px, px)
+        val inset = strokePx / 2
+        val stroke = paint().apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+        }
+        canvas.drawPath(shape.path(RectF(inset, inset, px - inset, px - inset)), stroke)
+        return bitmap.also { cache.put(key, it) }
+    }
+}

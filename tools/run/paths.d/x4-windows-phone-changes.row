@@ -1,0 +1,28 @@
+# Windows W and the phone P in one room: renames and offline and back on one side show on the other.
+# The time of the `see` or `gone` after an action is the delay plus one screen read of the watching side.
+include pair-windows P
+tap W 170 159
+sleep 2
+key W ctrl+a
+type W Boris
+key W Return
+see P "Boris"
+shot P renamed
+tap P 320 273
+sleep 1
+type P Carol
+key P Return
+see W "Carol"
+shot W renamed
+stop P
+see W "Last seen" 60
+shot W p-stopped
+start P
+gone W "Last seen" 60
+shot W p-back
+stop W
+see P "Last seen" 60
+shot P w-stopped
+start W
+gone P "Last seen" 60
+shot P w-back
