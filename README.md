@@ -55,7 +55,7 @@ Builds are on [Releases](https://github.com/ug3n/Fresence/releases) and update t
 
 - Android 12 or newer: install `fresence-android.apk`.
 - Windows x86_64: run `fresence-windows-amd64-setup.exe`.
-- Linux x86_64: `curl -fsSL https://raw.githubusercontent.com/ug3n/Fresence/master/packaging/install.sh | bash`. It needs `curl` or `wget`, OpenSSL 3 to check the release signature, and the X11, OpenGL and fontconfig libraries. A desktop system normally has them; if not, install `libx11-6 libxext6 libxrender1 libxi6 libxtst6 libgl1 libfontconfig1` (Debian, Ubuntu) or `libX11 libXext libXrender libXi libXtst libglvnd-glx fontconfig` (Fedora).
+- Linux x86_64: `curl -fsSL https://raw.githubusercontent.com/ug3n/Fresence/master/packaging/install.sh | bash`. It needs `curl` or `wget`, OpenSSL 3 to check the release signature, and the X11, OpenGL and fontconfig libraries; on a Wayland compositor XWayland must be on. A desktop system normally has them; if not, install `libx11-6 libxext6 libxrender1 libxi6 libxtst6 libgl1 libfontconfig1` (Debian, Ubuntu) or `libX11 libXext libXrender libXi libXtst libglvnd-glx fontconfig` (Fedora).
 - Arch Linux: add the repository to `~/.config/paru/paru.conf`, then `paru -Sy --pkgbuilds && paru -S fresence-bin`.
 
   ```ini

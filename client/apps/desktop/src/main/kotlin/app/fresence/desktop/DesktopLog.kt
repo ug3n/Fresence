@@ -80,6 +80,8 @@ private class RotatingLog(private val file: File, private val rotateAt: Long) {
     }
 }
 
+internal fun printForUser(stream: PrintStream, sentence: String) = stream.println(sentence)
+
 internal object ProcessLog : Logger {
     private val stderr = StderrLog()
 

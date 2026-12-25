@@ -505,11 +505,23 @@ LIBS="$(missing_libs)"
 # A second start only opens the window of the running app, which stays on the old version.
 RUNNING=false
 STARTED=false
+FAILED=false
+NO_X=false
+# The app exits within a few seconds when it cannot open the X display.
+survives_start() {
+    local tick
+    for ((tick = 0; tick < 40; tick++)); do
+        kill -0 "$1" 2>/dev/null || { wait "$1"; return; }
+        sleep 0.1
+    done
+}
 if app_running "*"; then
     RUNNING=true
-elif [ -z "$LIBS" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-    setsid -f "$LAUNCHER" </dev/null >/dev/null 2>&1
-    STARTED=true
+elif [ -z "$LIBS" ] && [ -n "${DISPLAY:-}" ]; then
+    setsid "$LAUNCHER" </dev/null >/dev/null 2>&1 &
+    if survives_start $!; then STARTED=true; else FAILED=true; fi
+elif [ -z "$LIBS" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    NO_X=true
 fi
 
 if $UI; then
@@ -521,6 +533,8 @@ if $UI; then
     NEXT="Start it from the menu."
     if [ -n "$LIBS" ]; then NEXT="Libraries are missing, see below."; fi
     if $STARTED; then NEXT="The window is opening."; fi
+    if $FAILED; then NEXT="It could not start, run it in a terminal."; fi
+    if $NO_X; then NEXT="Turn on XWayland, then start it."; fi
     if $RUNNING; then NEXT="Quit the running Fresence and open it again."; fi
     show_result "$STATE" "$NEXT" "$COMMAND"
     printf '%s\n' "$WARNINGS" | sed '/^$/d' >&2
@@ -531,6 +545,10 @@ else
         ok "installed, Fresence is starting"
     elif [ -n "$LIBS" ]; then
         ok "installed, libraries are missing, see below"
+    elif $FAILED; then
+        ok "installed, Fresence could not start, run $(home "$LAUNCHER") in a terminal to see why"
+    elif $NO_X; then
+        ok "installed, Fresence needs an X display and this session has none, turn on XWayland and start it from the menu"
     else
         ok "installed, start Fresence from the menu or with $(home "$LAUNCHER")"
     fi

@@ -10,7 +10,11 @@ import java.awt.Point
 import java.awt.Rectangle
 import java.awt.Window
 
-internal fun interface WindowStartup {
+internal class DisplayProblem(val message: String, val cause: Throwable? = null)
+
+internal interface WindowStartup {
+    fun displayProblem(): DisplayProblem?
+
     fun beforeFirstWindow()
 }
 

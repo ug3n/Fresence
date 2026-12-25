@@ -55,6 +55,7 @@ import app.fresence.desktop.ffmpeg.sweepPhotoScratch
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.os.osCapabilities
 import app.fresence.desktop.start.StartReveal
+import app.fresence.desktop.start.prepareFirstWindow
 import app.fresence.media.LocalWindowVisible
 import app.fresence.model.installAppCatalog
 import app.fresence.ui.app.AppState
@@ -159,7 +160,7 @@ fun main(args: Array<String>) {
         launches.trySend(it)
     }
     sweepPhotoScratch().takeIf { it > 0 }?.let { coreLog.info("desktop_photo_scratch_swept", "files" to it) }
-    osCapabilities.windowStartup.beforeFirstWindow()
+    prepareFirstWindow(osCapabilities.windowStartup, logFile, instance::close)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val actions = MainScope()
     scope.launch(Dispatchers.IO) { osCapabilities.launcherEntry.register(coreLog) }

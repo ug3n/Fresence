@@ -4,11 +4,14 @@ import app.fresence.client.runtime.Logger
 import app.fresence.desktop.ProcessLog
 import app.fresence.desktop.WM_CLASS
 import app.fresence.desktop.ensureSchemeHandler
+import app.fresence.desktop.os.DisplayProblem
 import app.fresence.desktop.os.LauncherEntry
 import app.fresence.desktop.os.WindowStartup
 import java.awt.Toolkit
 
 internal object LinuxWindowStartup : WindowStartup {
+    override fun displayProblem(): DisplayProblem? = linuxDisplayProblem(System.getenv("DISPLAY"), DISPLAY_ANSWER_LIMIT, ::loadWindowNatives)
+
     override fun beforeFirstWindow() {
         claimWmClass()
         chooseRenderApi()

@@ -308,6 +308,23 @@ func TestMissingLibraryIsNamedAndTheAppIsNotStarted(t *testing.T) {
 	}
 }
 
+func TestASessionWithoutXIsNotToldTheAppIsStarting(t *testing.T) {
+	out, err := newInstallBench(t).install("DISPLAY=", "WAYLAND_DISPLAY=wayland-1")
+	if err != nil || strings.Contains(out, "Fresence is starting") || !strings.Contains(out, "turn on XWayland") {
+		t.Errorf("got %v\n%s", err, out)
+	}
+}
+
+func TestAnAppThatExitsAtOnceIsNotCalledStarting(t *testing.T) {
+	b := newInstallBench(t)
+	refuse := filepath.Join(t.TempDir(), "refuse")
+	b.must(os.WriteFile(refuse, []byte("[[ $BASH != */fresence-desktop ]] || exit 1\n"), 0o644))
+	out, err := b.install("BASH_ENV=" + refuse)
+	if err != nil || strings.Contains(out, "Fresence is starting") || !strings.Contains(out, "Fresence could not start") {
+		t.Errorf("got %v\n%s", err, out)
+	}
+}
+
 func TestDamagedDownloadPrintsOneError(t *testing.T) {
 	b := newInstallBench(t)
 	b.mu.Lock()

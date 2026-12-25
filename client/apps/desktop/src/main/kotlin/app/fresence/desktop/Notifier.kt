@@ -47,12 +47,17 @@ internal interface Notifications : DBusInterface {
 private val dbusIds = ConcurrentHashMap<String, UInt32>()
 
 internal fun notifyOverDbus(notice: StickerNotice) {
-    sessionBus().use { bus ->
-        val replaces = notice.collapseKey?.let { dbusIds[it] } ?: UInt32(0)
-        val id = bus.getRemoteObject(NOTIFICATIONS, NOTIFICATIONS_PATH, Notifications::class.java)
-            .Notify(APP_NAME, replaces, APP_ICON, notice.title, notice.text, emptyList(), emptyMap(), SERVER_DEFAULT_TIMEOUT)
-        notice.collapseKey?.let { dbusIds[it] = id }
-    }
+    val id = sendNotification(notice.title, notice.text, notice.collapseKey?.let { dbusIds[it] } ?: UInt32(0))
+    notice.collapseKey?.let { dbusIds[it] = id }
+}
+
+internal fun notifyOverDbus(summary: String, body: String) {
+    sendNotification(summary, body, UInt32(0))
+}
+
+private fun sendNotification(summary: String, body: String, replaces: UInt32): UInt32 = sessionBus().use { bus ->
+    bus.getRemoteObject(NOTIFICATIONS, NOTIFICATIONS_PATH, Notifications::class.java)
+        .Notify(APP_NAME, replaces, APP_ICON, summary, body, emptyList(), emptyMap(), SERVER_DEFAULT_TIMEOUT)
 }
 
 internal class NoticeSources(val model: StateFlow<AppModel>, val stickers: Flow<StickerArrival>, val posts: Flow<PostArrival>)
