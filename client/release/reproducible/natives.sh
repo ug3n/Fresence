@@ -22,8 +22,9 @@ cd "$native"
 targets=(aarch64-linux-android x86_64-linux-android x86_64-unknown-linux-gnu x86_64-pc-windows-gnu)
 cargo build --locked --release -p fresence-mls "${targets[@]/#/--target=}"
 
-cargo build --locked -p fresence-mls
-cargo run --locked -q -p uniffi-bindgen -- generate --library "$CARGO_TARGET_DIR/debug/libfresence_mls.so" --language kotlin --out-dir "$out/uniffi" --no-format
+unoptimized_dependencies=(--config 'profile.dev.package."*".opt-level=0')
+cargo "${unoptimized_dependencies[@]}" build --locked -p fresence-mls
+cargo "${unoptimized_dependencies[@]}" run --locked -q -p uniffi-bindgen -- generate --library "$CARGO_TARGET_DIR/debug/libfresence_mls.so" --language kotlin --out-dir "$out/uniffi" --no-format
 
 mkdir -p "$out/libs"
 cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libfresence_mls.so" "$out/libs/arm64-v8a-libfresence_mls.so"

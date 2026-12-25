@@ -13,9 +13,65 @@ env:
   TAG: ${{ github.ref_name }}
 
 jobs:
-  app-checks:
+  server-checks:
     if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - run: go vet ./server/...
+
+      - run: go test ./server/...
+
+  windows-checks:
+    if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - run: go vet ./cli/... ./protocol/...
+
+      - name: Test all but the platform-independent schema package, which compiles buf from source
+        run: go list ./cli/... ./protocol/... | grep -v '/protocol/go/proto$' | xargs go test
+
+  app-checks:
+    name: app-checks (${{ matrix.name }})
+    if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: core
+            tasks: ":core:test"
+          - name: screens 1/3
+            tasks: ":screens:jvmTest -PtestShard=1/3"
+          - name: screens 2/3
+            tasks: ":screens:jvmTest -PtestShard=2/3"
+          - name: screens 3/3
+            tasks: ":screens:jvmTest -PtestShard=3/3"
+          - name: apps and lint
+            tasks: >-
+              :model:jvmTest :androidApp:testDebugUnitTest :desktopApp:test
+              :androidApp:lintVitalGithubRelease :androidApp:lintVitalPlayRelease :screens:lintAndroidMain
+              :webDemo:compileKotlinWasmJs
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -41,10 +97,6 @@ jobs:
           yes | "$sdkmanager" --licenses >/dev/null
           "$sdkmanager" "platforms;android-37.0" "build-tools;36.1.0"
 
-      - run: go vet ./server/...
-
-      - run: go test ./server/...
-
       - name: Install D-Bus, a Secret Service for the Go cross test and mingw-w64 for the Windows natives
         run: sudo apt-get update && sudo apt-get install -y dbus gnome-keyring gcc-mingw-w64-x86-64
 
@@ -55,7 +107,7 @@ jobs:
           rustup target add x86_64-pc-windows-gnu
 
       - working-directory: client
-        run: ./gradlew :model:jvmTest :core:test :screens:jvmTest :androidApp:testDebugUnitTest :androidApp:lintVitalGithubRelease :androidApp:lintVitalPlayRelease :screens:lintAndroidMain :desktopApp:test :webDemo:compileKotlinWasmJs -PnightlyTests=skip
+        run: ./gradlew ${{ matrix.tasks }} -PnightlyTests=skip
 
   natives:
     if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
@@ -182,10 +234,6 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - run: go vet ./cli/... ./protocol/...
-
-      - run: go test ./cli/... ./protocol/...
-
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: natives
@@ -309,7 +357,7 @@ jobs:
 
   checksums:
     if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
-    needs: [app-checks, build-linux, desktop-linux, build-windows, android]
+    needs: [server-checks, windows-checks, app-checks, build-linux, desktop-linux, build-windows, android]
     runs-on: ubuntu-24.04
     environment: release
     permissions:
