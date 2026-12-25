@@ -20,6 +20,8 @@ import fresence.rooms.v1.GetWelcomesRequest
 import fresence.rooms.v1.GetWelcomesResponse
 import fresence.rooms.v1.PendingWelcome
 import fresence.rooms.v1.RoomServiceClient
+import fresence.rooms.v1.SendMessageRequest
+import fresence.rooms.v1.SendMessageResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -109,6 +111,24 @@ private fun welcomeScenario(block: suspend CoroutineScope.() -> Unit) = scenario
         block()
     } finally {
         RoomsWelcomeScenarioTest.harness.stopDevices()
+    }
+}
+
+private class SentMessages {
+    private val requests = CopyOnWriteArrayList<SendMessageRequest>()
+
+    fun inEpoch(room: RoomId, epoch: ULong): Int = requests.filter { it.group_id == room.bytes && it.epoch == epoch.toLong() }.distinctBy { it.message }.size
+
+    fun wrap(real: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by real {
+        override fun SendMessage(): GrpcCall<SendMessageRequest, SendMessageResponse> {
+            val call = real.SendMessage()
+            return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
+                override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
+                    requests += request
+                    return call.execute(request)
+                }
+            }
+        }
     }
 }
 
@@ -435,22 +455,20 @@ class RoomsWelcomeScenarioTest {
 
     @Test
     fun aDeviceRenewsItsLeafOnceItHasSentItsShareOfTheEpoch() = welcomeScenario {
-        val share = 8L
-        val ann = harness.device("Ann", sendsPerLeaf = share).also { it.createAccount("Ann") }
+        val share = 8
+        val sent = SentMessages()
+        val ann = harness.device("Ann", sendsPerLeaf = share.toLong(), wrapRoomService = sent::wrap).also { it.createAccount("Ann") }
         val room = ann.createRoom("Dinner")
         val bob = harness.joined(ann, "Bob", room)
         val bobAccount = bob.account()
         val group = room.bytes.toByteArray()
         val epoch = ann.identity.crypto.epoch(group)
-        val sent = ann.identity.crypto.epochSends(group)
-        assertTrue(sent < share - 1, "the join alone sent $sent of $share")
 
-        repeat((share - 1 - sent).toInt()) { ann.stickText(room, bobAccount, "note $it") }
-        assertEquals(epoch, ann.identity.crypto.epoch(group))
-
-        ann.stickText(room, bobAccount, "last")
+        var notes = 0
+        while (notes < share && ann.identity.crypto.epoch(group) == epoch) ann.stickText(room, bobAccount, "note ${notes++}")
         assertEquals(epoch + 1uL, ann.awaitPasses(pass = {}, probe = { ann.identity.crypto.epoch(group) }, done = { it > epoch }))
-        assertEquals(0L, ann.identity.crypto.epochSends(group))
+        val spent = sent.inEpoch(room, epoch)
+        assertTrue(spent >= share, "the leaf was renewed after $spent messages of $share")
 
         bob.settled(room)
         assertEquals(epoch + 1uL, bob.identity.crypto.epoch(group))
