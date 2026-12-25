@@ -39,6 +39,7 @@ import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendCommitRequest
 import fresence.rooms.v1.SendCommitResponse
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -184,14 +186,14 @@ private class ServedWelcomes {
 
 private class HeldNotices {
     val held = MutableStateFlow(false)
-    val opens = AtomicInteger()
+    val opens = MutableStateFlow(0)
 
     fun wrap(real: DeliveryServiceClient): DeliveryServiceClient = object : DeliveryServiceClient by real {
         override fun Subscribe(): GrpcStreamingCall<SubscribeRequest, SubscribeResponse> {
             val call = real.Subscribe()
             return object : GrpcStreamingCall<SubscribeRequest, SubscribeResponse> by call {
                 override fun executeIn(scope: CoroutineScope): Pair<SendChannel<SubscribeRequest>, ReceiveChannel<SubscribeResponse>> {
-                    opens.incrementAndGet()
+                    opens.update { it + 1 }
                     val (requests, responses) = call.executeIn(scope)
                     val passed = Channel<SubscribeResponse>(Channel.UNLIMITED)
                     scope.launch {
@@ -376,13 +378,14 @@ class RoomsMembershipScenarioTest {
         val room = ann.createRoom("Dinner")
         val bob = harness.joined(ann, "Bob", room)
         ann.settled(room) { v -> v.members.size == 2 }
-        val opens = notices.opens.get()
+        val opens = notices.opens.value
 
-        failing.failNext.set(java.io.IOException("log fetch dropped"))
+        failing.always.set(java.io.IOException("log fetch dropped"))
         bob.leave(room)
+        withContext(Dispatchers.Default) { withTimeout(PATIENCE) { notices.opens.first { it > opens } } }
+        failing.always.set(null)
 
-        ann.awaitModel { m -> m.rooms.any { it.id == room && it.members.size == 1 } }
-        assertTrue(notices.opens.get() > opens, "a lost connection ends the stream")
+        ann.awaitModel(PATIENCE) { m -> m.rooms.any { it.id == room && it.members.size == 1 } }
     }
 
     @Test
@@ -393,13 +396,13 @@ class RoomsMembershipScenarioTest {
         val room = ann.createRoom("Dinner")
         val bob = harness.joined(ann, "Bob", room)
         ann.settled(room) { v -> v.members.size == 2 }
-        val opens = notices.opens.get()
+        val opens = notices.opens.value
 
         failing.always.set(serverAnswer(GrpcStatus.DEADLINE_EXCEEDED, "slow"))
         bob.leave(room)
 
         ann.log.awaitCount(1, "warn:delivery_retry_gave_up")
-        assertEquals(opens, notices.opens.get())
+        assertEquals(opens, notices.opens.value)
     }
 
     @Test
@@ -409,7 +412,7 @@ class RoomsMembershipScenarioTest {
         val ann = harness.device("Ann", wrapRoomService = refused::wrap, wrapStream = notices::wrap).also { it.createAccount("Ann") }
         val room = ann.createRoom("Dinner")
         val link = ann.invite(room, maxUses = 1, ttl = TTL)
-        val opens = notices.opens.get()
+        val opens = notices.opens.value
 
         refused.refuse.set(serverAnswer(GrpcStatus.UNAVAILABLE, "overloaded"))
         val cleo = harness.person("Cleo")
@@ -418,7 +421,7 @@ class RoomsMembershipScenarioTest {
         refused.refuse.set(null)
 
         cleo.awaitModel(PATIENCE) { m -> m.rooms.any { it.id == room && !it.joining } }
-        assertEquals(opens, notices.opens.get())
+        assertEquals(opens, notices.opens.value)
     }
 
     @Test
@@ -485,13 +488,13 @@ class RoomsMembershipScenarioTest {
         harness.joined(ann, "Bob", room)
         ann.settled(room) { v -> v.members.size == 2 }
         val link = ann.invite(room, maxUses = 1, ttl = TTL)
-        val opens = notices.opens.get()
+        val opens = notices.opens.value
 
         joins.failing.set(serverAnswer(GrpcStatus.INTERNAL, "store_failed"))
         harness.person("Cleo").join(link)
 
         ann.log.awaitCount(1, "warn:delivery_retry_gave_up")
-        assertEquals(opens, notices.opens.get())
+        assertEquals(opens, notices.opens.value)
     }
 
     @Test
