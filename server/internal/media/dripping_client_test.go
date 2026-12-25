@@ -52,6 +52,10 @@ func (w *world) patchStatus(token, path string, body io.Reader, held func()) int
 		return 0
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusInternalServerError {
+		answer, _ := io.ReadAll(res.Body)
+		w.t.Logf("PATCH %s: 500 %s", path, answer)
+	}
 	return res.StatusCode
 }
 

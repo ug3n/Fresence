@@ -56,8 +56,9 @@ func (b *PacedBody) Read(p []byte) (int, error) {
 	start := time.Now()
 	b.timer.Reset(b.allowance.left)
 	n, err := b.ReadCloser.Read(p)
-	b.timer.Stop()
-	if !b.allowance.spend(time.Since(start), n) && !errors.Is(err, io.EOF) {
+	pastDeadline := !b.timer.Stop()
+	keepsPace := b.allowance.spend(time.Since(start), n)
+	if (pastDeadline || !keepsPace) && !errors.Is(err, io.EOF) {
 		b.cut.Store(true)
 		return n, b.behind
 	}
