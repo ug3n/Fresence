@@ -7,6 +7,7 @@ stand. The guest has no local API, so there is no state verb.
 """
 import os
 import re
+import time
 
 # Not A, B or L: other runs on this machine hold those displays.
 DESKTOP_DISPLAY = 44
@@ -22,6 +23,11 @@ LEFTOVERS = (rf"Get-ChildItem -Recurse -File -Force {APP}, $env:LOCALAPPDATA\fre
              "ForEach-Object FullName; cmdkey /list | Select-String fresence | ForEach-Object Line")
 KEYS = {"Return": "ret", "Escape": "esc", "BackSpace": "backspace", "Tab": "tab", "space": "spc"}
 CHARS = {" ": "spc", "-": "minus", ".": "dot"}
+FFMPEG = r"C:\Users\Docker\ffmpeg.exe"
+TRACKS = r"C:\Users\Docker\fresence-tracks"
+PLAYER_PROCESS = "Microsoft.Media.Player"
+PLAYER_OPENS_SECONDS = 8
+PLAYER_MINIMIZE_BUTTON = (732, 48)
 TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT")
 LEVEL = re.compile(r"(?m)^(\d{4}-\S+) (warn|error)\b")
 
@@ -130,7 +136,18 @@ class Windows:
         raise self.failed("do not disturb is not driven on Windows")
 
     def music(self, artist, title=""):
-        raise self.failed("no player in the Windows guest")
+        if artist == "stop":
+            self.guest(f"Stop-Process -Name {PLAYER_PROCESS} -Force -EA 0; exit 0")
+            return
+        if not (artist.isalnum() and title.isalnum()):
+            raise self.failed(f"artist and title must be one plain word each: {artist!r} {title!r}")
+        track = rf"{TRACKS}\{artist}-{title}.mp3"
+        self.guest(f"New-Item -ItemType Directory -Force {TRACKS} | Out-Null; & {FFMPEG} -loglevel error -y "
+                   f"-f lavfi -i anullsrc -t 600 -metadata artist={artist} -metadata title={title} {track}")
+        self.tool("itrun", f'start "" "{track}"')
+        # The player opens over the app: the taps and shots of the next steps are the app's.
+        time.sleep(PLAYER_OPENS_SECONDS)
+        self.tap(*PLAYER_MINIMIZE_BUTTON)
 
 
 def devices(sh, failed, root, port, desktop):

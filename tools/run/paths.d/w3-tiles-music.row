@@ -1,0 +1,41 @@
+# Windows W (Alice) and a desktop D (Robert) in one room: a tile added on one side and a track played on it show on
+# the other. A shot per state.
+fresh W
+see W "Invite a friend" 90
+set name Alice
+include rename-windows W
+include copy-invite W
+fresh D
+see D "Invite a friend" 60
+tap D 110 79
+sleep 1
+type D Robert
+key D Return
+see D "Robert"
+open D $link
+see D "invited you"
+click D "Join"
+see D "Alice"
+gone D "invited you"
+key W Escape
+see W "Robert"
+gone W "Copy link"
+server RoomService/RequestJoin
+shot W joined
+shot D joined
+# A track on Windows, then one on the desktop. A media tile shows on a friend's collapsed card too.
+music W AdaBand FirstSong
+see D "FirstSong" 60
+shot D w-track
+shot W w-track
+music W AdaBand OtherTune
+see D "OtherTune" 60
+shot D w-track2
+music W stop
+see D "just now" 60
+shot D w-stopped
+music D LinBand DeskSong
+see W "DeskSong" 60
+shot W d-track
+music D stop
+gone W "DeskSong" 60
