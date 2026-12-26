@@ -578,8 +578,11 @@ internal class ContentWriter(
     }
 
     // The same row as `write`, for a caller with its own backoff: a write that could not leave reaches it as the error.
-    // False when the row was dropped as stale, so the room got nothing.
-    suspend fun writeOrThrow(group: ByteArray, content: Content): Boolean = writeRow(group, content, null)?.getOrThrow() != false
+    // False when the room got nothing for good: the row was dropped as stale, or the device no longer holds the room.
+    suspend fun writeOrThrow(group: ByteArray, content: Content): Boolean =
+        catchNonCancel({ e -> if (hasLeft(group)) false else throw e }) { writeRow(group, content, null)?.getOrThrow() != false }
+
+    suspend fun hasLeft(group: ByteArray): Boolean = membership.withLock { left(group.toByteString()) }
 
     private suspend fun writeRow(group: ByteArray, content: Content, restating: AccountId?): Result<Boolean>? {
         if (!tileBodyFits(content)) throw ClientError.Limit("tile_object_too_large", null)

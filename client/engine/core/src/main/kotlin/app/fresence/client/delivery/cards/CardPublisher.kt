@@ -75,7 +75,7 @@ internal class CardPublisher(
         queue.wake()
     }
 
-    private fun due(): List<Due> {
+    private suspend fun due(): List<Due> {
         val ready = identity.value as? IdentityState.Ready ?: return emptyList()
         if (!rooms.synced.value) return emptyList()
         val member = rooms.state.value.rooms.filter { (_, entry) -> entry.policy?.members?.any { it.account == ready.account.bytes } == true }.keys
@@ -83,7 +83,8 @@ internal class CardPublisher(
             val card = roomCard(room) ?: return@mapNotNull null
             if (posted[room]?.card != card) posted.remove(room)
             val stale = known(room, ready) != card && (posted[room]?.times ?: 0) < POSTS_OF_A_CARD
-            Due(room, card).takeIf { !refused.holds(room, card) && (room in republish.pending() || stale) }
+            val owed = !refused.holds(room, card) && (room in republish.pending() || stale)
+            Due(room, card).takeIf { owed && !writer.hasLeft(room.bytes.toByteArray()) }
         }
     }
 

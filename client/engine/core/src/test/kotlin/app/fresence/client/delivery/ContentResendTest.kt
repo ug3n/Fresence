@@ -34,6 +34,7 @@ import org.junit.runner.RunWith
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -219,10 +220,25 @@ class ContentResendTest {
         val writer = rig.writer()
         rig.crypto.deleteGroup(rig.group)
 
-        assertFailsWith<ClientError.NotFound> { writer.writeOrThrow(rig.group, named("Bob")) }
+        assertFalse(writer.writeOrThrow(rig.group, named("Bob")))
         resend(writer)
 
         assertEquals(emptyList(), rig.rows())
+    }
+
+    @Test
+    fun publishingIntoARoomLeftWhileTheSendIsOutIsNotAFailure() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.hold = CompletableDeferred()
+        rig.sendFailure[0] = unreachable()
+        val written = backgroundScope.async { writer.writeOrThrow(rig.group, named("Bob")) }
+        runCurrent()
+
+        rig.leaveRoom(writer)
+        rig.hold.complete(Unit)
+
+        assertFalse(written.await())
     }
 
     @Test

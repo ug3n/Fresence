@@ -208,6 +208,24 @@ class CardPublisherScenarioTest {
         assertEquals(last, friend.model.value.cards[room]?.get(annId)?.seq)
     }
 
+    @Test
+    fun beingRemovedFromARoomLogsNoFailedCardPublish() = scenario {
+        val phone = harness.device("kicked").also { it.createAccount("Ann") }
+        val friend = friend()
+        val gone = friend.createRoom("Gone")
+        val kept = friend.createRoom("Kept")
+        phone.joinAndWait(friend.invite(gone, maxUses = 1, ttl = 1.days))
+        phone.joinAndWait(friend.invite(kept, maxUses = 1, ttl = 1.days))
+        val annId = phone.account()
+
+        friend.rooms.kick(gone, annId)
+        phone.awaitModel(30.seconds) { model -> model.rooms.none { it.id == gone } }
+        phone.rename("Ann renamed")
+        friend.awaitModel(30.seconds) { it.cards[kept]?.get(annId)?.card?.name == "Ann renamed" }
+
+        assertEquals(emptyList(), phone.log.problems().filter { "publish" in it })
+    }
+
     companion object {
         @get:ClassRule
         @JvmStatic
