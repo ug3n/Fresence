@@ -106,6 +106,15 @@ abstract class CardTilesContract : ContractBase() {
     }
 }
 
+abstract class PlaceSearchContract : ContractBase() {
+    @Test
+    @Covers("searchPlaces")
+    fun aNameTooShortToSearchFindsNothing() = contract {
+        assertEquals(emptyList(), searchPlaces(""))
+        assertEquals(emptyList(), searchPlaces(" L "))
+    }
+}
+
 abstract class FeedbackReaderContract : ContractBase() {
     @Test
     @Covers("feedback")

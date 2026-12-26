@@ -53,6 +53,7 @@ import app.fresence.ui.resources.editor_city_unlocated
 import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.Tooltip
 import app.fresence.uikit.keepSheetOpenOnOverscroll
 import app.fresence.uikit.rememberFocusOnShow
 import fresence.content.v1.WeatherPlace
@@ -139,7 +140,10 @@ private fun CityQueryField(query: CityQuery, onPick: (WeatherPlace?) -> Unit) {
                     focus.requestFocus()
                     Unit
                 }
-                IconButton(clear) { Symbol("close", contentDescription = stringResource(Res.string.editor_city_clear)) }
+                val label = stringResource(Res.string.editor_city_clear)
+                Tooltip(label) {
+                    IconButton(clear) { Symbol("close", contentDescription = label) }
+                }
             }
         },
         singleLine = true,

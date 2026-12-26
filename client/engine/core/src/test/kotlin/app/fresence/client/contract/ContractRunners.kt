@@ -88,6 +88,14 @@ class SampleFeedbackReaderContractTest : FeedbackReaderContract() {
     override fun backend(): Backend = SampleBackend()
 }
 
+class CorePlaceSearchContractTest : PlaceSearchContract() {
+    override fun backend(): Backend = CoreBackend()
+}
+
+class SamplePlaceSearchContractTest : PlaceSearchContract() {
+    override fun backend(): Backend = SampleBackend()
+}
+
 class CoreAppUpdatesContractTest : AppUpdatesContract() {
     override fun backend(): Backend = CoreBackend()
 }
