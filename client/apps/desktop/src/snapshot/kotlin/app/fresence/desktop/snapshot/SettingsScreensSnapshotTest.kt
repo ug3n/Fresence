@@ -26,9 +26,6 @@ import app.fresence.ui.feedback.CrashOffer
 import app.fresence.ui.feedback.FeedbackEntry
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.feedback.LocalFeedback
-import app.fresence.ui.onboarding.LinkDeviceContent
-import app.fresence.ui.onboarding.LinkDeviceUi
-import app.fresence.ui.onboarding.LinkRole
 import app.fresence.ui.platform.AppCategory
 import app.fresence.ui.platform.BackgroundSharing
 import app.fresence.ui.platform.FeedbackChannel
@@ -36,7 +33,6 @@ import app.fresence.ui.platform.HomeWidget
 import app.fresence.ui.platform.HomeWidgets
 import app.fresence.ui.platform.InstalledApp
 import app.fresence.ui.platform.InstalledApps
-import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.LogSharing
 import app.fresence.ui.platform.Pinning
 import app.fresence.ui.platform.Platform
@@ -317,20 +313,6 @@ class SettingsScreensSnapshotTest {
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
     fun desktopAbout() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsPane(SettingsSection.About))
-
-    @Test
-    @Snapshot("client-settings#link-computer-shows-its-code-at-the-centre")
-    fun linkComputerDesktop() = rule.screen(
-        FULL_HD_WIDTH,
-        FULL_HD_HEIGHT,
-        dark = true,
-        make = { LinkDeviceUi(LinkRole.NewDevice, code = sampleDeviceCode()) },
-        check = TextsLaidOut,
-    ) { ui ->
-        LinkDeviceContent(
-            ui, platform, onBack = {}, onDone = {}, onRetry = {}, onType = {}, onAdd = {}, onScan = {}, layout = LayoutClass.DESKTOP,
-        )
-    }
 
     private class DesktopHost(
         val pane: SettingsPane,

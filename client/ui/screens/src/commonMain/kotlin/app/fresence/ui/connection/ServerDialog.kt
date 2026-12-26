@@ -25,7 +25,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.fresence.ui.BarAction
 import app.fresence.ui.BusyLabel
 import app.fresence.ui.offer.IconLabel
 import app.fresence.ui.platform.AppOnly
@@ -33,7 +32,6 @@ import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.demo_app_only
 import app.fresence.ui.resources.server_address
-import app.fresence.ui.resources.server_open
 import app.fresence.ui.resources.server_problem_address
 import app.fresence.ui.resources.server_problem_failed
 import app.fresence.ui.resources.server_problem_in_use
@@ -50,12 +48,6 @@ import app.fresence.uikit.rememberFocusOnShow
 import org.jetbrains.compose.resources.stringResource
 
 private const val EXAMPLE_ADDRESS = "fresence.example.com"
-
-@Composable
-internal fun ServerAction(onClick: (() -> Unit)?) {
-    val open = onClick ?: return
-    BarAction("dns", stringResource(Res.string.server_open), open)
-}
 
 @Composable
 internal fun ServerDialog(state: ServerState, platform: Platform, onDismiss: () -> Unit) {

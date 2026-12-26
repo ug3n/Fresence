@@ -38,11 +38,8 @@ import app.fresence.model.Agent
 import app.fresence.ui.connection.MovingAgent
 import app.fresence.ui.connection.ServerDialog
 import app.fresence.ui.connection.ServerState
+import app.fresence.ui.onboarding.AccountScanScreen
 import app.fresence.ui.onboarding.AccountScanState
-import app.fresence.ui.onboarding.LinkDeviceScreen
-import app.fresence.ui.onboarding.LinkDeviceSheet
-import app.fresence.ui.onboarding.LinkDeviceState
-import app.fresence.ui.onboarding.LinkRole
 import app.fresence.ui.onboarding.OutsideLinkConfirm
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.Platform
@@ -189,33 +186,32 @@ class FresenceSheetDialogTest {
     }
 
     @Test
-    fun aServerMoveThatStartedKeepsTheDeviceCodeSheet() = keepsThroughAServerMove { agent, platform, onDismiss ->
-        val state = remember { closing(LinkDeviceState(agent, LinkRole.ExistingDevice, "code")) }
-        LinkDeviceSheet(state, platform, onDismiss)
-    }
-
-    @Test
-    fun aServerMoveThatStartedKeepsTheLinkDevicePage() = runSkikoOnMainClock(Size(1000f, 700f)) {
-        val agent = MovingAgent(SampleAgent(DemoClock()))
-        var backs = 0
-        setContent {
-            MaterialTheme {
-                val state = remember { closing(LinkDeviceState(agent, LinkRole.ExistingDevice, "code")) }
-                WithRunner { LinkDeviceScreen(state, BarePlatform(), onBack = { backs++ }, onDone = {}) }
+    fun aServerMoveThatStartedKeepsTheLinkDevicePage() {
+        val code = runBlocking { OnboardingAgent(DemoClock()).newDeviceCode().first() }
+        runSkikoOnMainClock(Size(1000f, 700f)) {
+            val agent = MovingAgent(SampleAgent(DemoClock()))
+            var backs = 0
+            setContent {
+                MaterialTheme {
+                    val state = remember { closing(AccountScanState(agent, code)) }
+                    WithRunner { AccountScanScreen(state, BarePlatform(), onBack = { backs++ }, onDone = {}) }
+                }
             }
-        }
-        waitForIdle()
-        agent.startLeaving()
-        waitForIdle()
-        onNodeWithContentDescription("Back").performClick()
-        waitForIdle()
-        assertEquals(0, backs)
+            waitForIdle()
+            agent.startLeaving()
+            waitForIdle()
+            clickOutside()
+            onNodeWithText("Cancel").assertIsNotEnabled()
+            assertEquals(0, backs)
 
-        agent.model.value = agent.model.value.copy(serverLeaving = false)
-        waitForIdle()
-        onNodeWithContentDescription("Back").performClick()
-        waitForIdle()
-        assertEquals(1, backs)
+            agent.model.value = agent.model.value.copy(serverLeaving = false)
+            waitForIdle()
+            onNodeWithText("Cancel").performClick()
+            waitForIdle()
+            onNodeWithContentDescription("Back").performClick()
+            waitForIdle()
+            assertEquals(1, backs)
+        }
     }
 
     @Test

@@ -18,9 +18,6 @@ import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.ui.media.PostState
 import app.fresence.ui.media.SendSheet
-import app.fresence.ui.onboarding.LinkDeviceSheet
-import app.fresence.ui.onboarding.LinkDeviceState
-import app.fresence.ui.onboarding.LinkRole
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.SampleImages
 import app.fresence.ui.rooms.InviteLinkSheet
@@ -48,7 +45,6 @@ private const val DEFAULT_WINDOW_WIDTH = 784
 private const val DEFAULT_WINDOW_HEIGHT = 561
 private const val INVITE_SPEC = "client-desktop#sheets-open-as-dialogs/invite-on-a-desktop"
 private const val REFUSED_SPEC = "client-rooms-home#invite-link-opens-a-join-preview/refused-invite"
-private const val DEVICE_LINK_SPEC = "client-settings#a-device-link-opens-a-confirm-sheet/phone-camera-opens-the-link"
 
 @OptIn(ExperimentalTestApi::class)
 class SheetsSnapshotTest {
@@ -199,36 +195,6 @@ class SheetsSnapshotTest {
         val clock = DemoClock()
         return InviteState(SampleAgent(clock), Sample.friends, InviteShelf(clock))
     }
-
-    @Test
-    @Snapshot(DEVICE_LINK_SPEC)
-    fun deviceLinkOnPhone() = deviceLink(PHONE_WIDTH, PHONE_HEIGHT, dark = true)
-
-    @Test
-    @Snapshot(DEVICE_LINK_SPEC)
-    fun deviceLinkOnPhoneLight() = deviceLink(PHONE_WIDTH, PHONE_HEIGHT, dark = false)
-
-    @Test
-    @Snapshot(SPEC)
-    fun deviceLinkOnDesktop() = deviceLink(SMALL_WIDTH, SMALL_HEIGHT, dark = true)
-
-    @Test
-    @Snapshot(DEVICE_LINK_SPEC)
-    fun deviceLinkThatIsNoCode() = rule.screen(
-        PHONE_WIDTH,
-        PHONE_HEIGHT,
-        dark = true,
-        make = { LinkDeviceState(SampleAgent(DemoClock()), LinkRole.ExistingDevice, "https://fresence.ug3n.com/link#AAAA").also { it.add() } },
-        check = TextsLaidOut,
-    ) { LinkDeviceSheet(it, rule.platform, onDismiss = {}) }
-
-    private fun deviceLink(width: Int, height: Int, dark: Boolean) = rule.screen(
-        width,
-        height,
-        dark = dark,
-        make = { LinkDeviceState(SampleAgent(DemoClock()), LinkRole.ExistingDevice, sampleDeviceCode()) },
-        check = TextsLaidOut,
-    ) { LinkDeviceSheet(it, rule.platform, onDismiss = {}) }
 
     private fun join(width: Int, height: Int) =
         rule.screen(width, height, dark = true, make = joinState("Weekend", "Theo"), check = TextsLaidOut) { JoinSheet(it, rule.platform, onLeave = {}) }

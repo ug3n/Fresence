@@ -25,12 +25,15 @@ import app.fresence.model.REASON_PROVISION_EXPIRED
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runSkikoOnMainClock
+import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.Runner
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.awt.datatransfer.DataFlavor
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 private class KeptClipboard : Clipboard {
     private var entry: ClipEntry? = null
@@ -47,6 +50,28 @@ private class KeptClipboard : Clipboard {
 }
 
 class LinkShowActionsTest {
+    @Test
+    fun copyingTheNewDeviceCodeTurnsItsIconIntoACheckInsteadOfACopiedPill() = runSkikoOnMainClock {
+        lateinit var runner: Runner
+        setContent {
+            val state = remember { closing(NewShowState(OnboardingAgent(DemoClock()))) }
+            CompositionLocalProvider(LocalClipboard provides KeptClipboard()) {
+                MaterialTheme {
+                    WithRunner {
+                        runner = LocalRunner.current
+                        NewShowScreen(state, computer = true, onBack = {}, done = {})
+                    }
+                }
+            }
+        }
+        waitUntil { onAllNodesWithContentDescription("Copy code").fetchSemanticsNodes().isNotEmpty() }
+
+        onNodeWithContentDescription("Copy code").performClick()
+        waitUntil { onAllNodesWithContentDescription("Copied").fetchSemanticsNodes().isNotEmpty() }
+
+        assertNull(runner.notices.shown)
+    }
+
     @Test
     fun copyTheCodeCopiesTheShownOneAndNewCodeAsksForAnother() = runSkikoOnMainClock {
         val expired = CompletableDeferred<Unit>()
