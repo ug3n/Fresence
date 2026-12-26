@@ -3,6 +3,7 @@ package app.fresence.ui.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_NOTIFY
@@ -281,61 +283,96 @@ class ViewerEntryParityTest : MainClockTest() {
         mainClock.advanceTimeBy(SETTLE_MS)
     }
 
-    private fun ownPill(posts: Int, deleteFails: Boolean = false, onNotify: () -> Unit = {}, check: ComposeUiTest.(SampleAgent, () -> PostState) -> Unit) =
-        runEagerOnMainClock {
-            val clock = DemoClock()
-            val agent = SampleAgent(clock)
-            runBlocking {
-                agent.deleteOwnPosts()
-                repeat(posts) {
-                    agent.post(LocalFile("shot-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), 1.hours, notify = false)
-                    clock.advance(1.seconds)
-                }
-            }
-            val posting = object : MediaPosting by agent {
-                override suspend fun deleteMedia(media: MediaId) {
-                    if (deleteFails) throw ClientError.Failed("offline")
-                    agent.deleteMedia(media)
-                }
+    @Test
+    fun backRightAfterADeleteInThePillViewerDoesNotLeaveTheApp() = backWhileClosing {
+        onNodeWithContentDescription("Delete photo").performClick()
+        mainClock.advanceTimeBy(ASK_MS)
+        onNodeWithText("Delete").performClick()
+    }
 
-                override suspend fun notifyMedia(media: MediaId) {
-                    onNotify()
-                    agent.notifyMedia(media)
-                }
+    @Test
+    fun backRightAfterTheCrossOfThePillViewerDoesNotLeaveTheApp() = backWhileClosing {
+        onNodeWithTag(VIEWER_CLOSE, useUnmergedTree = true).performClick()
+    }
+
+    private fun backWhileClosing(close: ComposeUiTest.() -> Unit) {
+        val back = TestBack()
+        ownPill(posts = 3, back = back) { _, _ ->
+            close()
+            mainClock.advanceTimeBy(BACK_AFTER_MS)
+            assertTrue(back.taken, "Back leaves the app while the viewer is still on the screen")
+            back.back()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(0)
+            assertTrue(!back.taken, "the closed viewer still takes Back")
+        }
+    }
+
+    private fun ownPill(
+        posts: Int,
+        deleteFails: Boolean = false,
+        onNotify: () -> Unit = {},
+        back: TestBack = TestBack(),
+        check: ComposeUiTest.(SampleAgent, () -> PostState) -> Unit,
+    ) = runEagerOnMainClock {
+        val clock = DemoClock()
+        val agent = SampleAgent(clock)
+        runBlocking {
+            agent.deleteOwnPosts()
+            repeat(posts) {
+                agent.post(LocalFile("shot-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), 1.hours, notify = false)
+                clock.advance(1.seconds)
             }
-            val ids = agent.ownPosts()
-            agent.mediaOnScreen(ids)
-            runBlocking { agent.model.first { model -> model.media.files.keys.containsAll(ids) } }
-            val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
-            files.show("card", ids)
-            lateinit var post: PostState
-            setContent {
-                MaterialTheme {
-                    val scope = rememberCoroutineScope()
-                    post = remember { closing(PostState(posting, Sample.weekend, clock, null)) }
-                    val model by agent.model.collectAsState()
-                    val room = checkNotNull(roomUi(model, Sample.weekend, clock.now()))
-                    val now = remember { mutableStateOf(clock.now()) }
-                    TileTime(now, LocalRunner provides rememberRunner(scope), LocalMinute provides rememberMinute(now)) {
-                        MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
-                            RoomCards(
-                                room.copy(cards = room.cards.map { if (it is PersonUi && !it.me) it.copy(card = it.card.copy(posts = emptyList())) else it }),
-                                onUpdate = {},
-                                onLeave = {},
-                                media = files,
-                                own = remember { OwnCard(null, null, null, post) },
-                            )
-                        }
+        }
+        val posting = object : MediaPosting by agent {
+            override suspend fun deleteMedia(media: MediaId) {
+                if (deleteFails) throw ClientError.Failed("offline")
+                agent.deleteMedia(media)
+            }
+
+            override suspend fun notifyMedia(media: MediaId) {
+                onNotify()
+                agent.notifyMedia(media)
+            }
+        }
+        val ids = agent.ownPosts()
+        agent.mediaOnScreen(ids)
+        runBlocking { agent.model.first { model -> model.media.files.keys.containsAll(ids) } }
+        val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        files.show("card", ids)
+        lateinit var post: PostState
+        setContent {
+            val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
+            DisposableEffect(dispatcher) {
+                dispatcher.addInput(back)
+                onDispose { dispatcher.removeInput(back) }
+            }
+            MaterialTheme {
+                val scope = rememberCoroutineScope()
+                post = remember { closing(PostState(posting, Sample.weekend, clock, null)) }
+                val model by agent.model.collectAsState()
+                val room = checkNotNull(roomUi(model, Sample.weekend, clock.now()))
+                val now = remember { mutableStateOf(clock.now()) }
+                TileTime(now, LocalRunner provides rememberRunner(scope), LocalMinute provides rememberMinute(now)) {
+                    MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
+                        RoomCards(
+                            room.copy(cards = room.cards.map { if (it is PersonUi && !it.me) it.copy(card = it.card.copy(posts = emptyList())) else it }),
+                            onUpdate = {},
+                            onLeave = {},
+                            media = files,
+                            own = remember { OwnCard(null, null, null, post) },
+                        )
                     }
                 }
             }
-            waitForIdle()
-            mainClock.autoAdvance = false
-            onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
-            mainClock.advanceTimeBy(SETTLE_MS)
-            onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
-            check(agent) { post }
         }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
+        check(agent) { post }
+    }
 
     @Test
     fun aSampleFriendOpensAndClosesTheViewerLikeARealMember() {
@@ -472,6 +509,7 @@ class ViewerEntryParityTest : MainClockTest() {
         const val FETCH_TIMEOUT_MS = 20_000L
         const val SETTLE_MS = 1_500L
         const val ASK_MS = 500L
+        const val BACK_AFTER_MS = 100L
         const val CENTRE_PX = 20
         const val PLAIN_COLORS = 8
         const val FAB_LABEL = "Photos and clips"

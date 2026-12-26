@@ -130,7 +130,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
     val clip = rememberFlightClip(opening)
     val stills = remember { PageStills() }
     val pull = { dismiss.value.roundToInt().toFloat() }
-    BackHandler(showing) { playback.fullscreen = false }
+    BackHandler { playback.fullscreen = false }
     BoxWithConstraints(
         Modifier.fillMaxSize()
             .touchesPassUnless { viewer.showing }
