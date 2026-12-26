@@ -4,6 +4,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.seriesItem
+import app.fresence.media.LogError
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
@@ -139,8 +140,14 @@ data class PostUiState(
 // The media menu of a room: own posts, the rooms a new post goes to and the sources of a new one. The room the menu was
 // opened in is chosen at the start; a chosen room that leaves the model drops out of the choice.
 // The app passes the rooms' MediaFiles: each one replaces the agent's whole fetch queue with what it shows.
-class PostState(private val agent: MediaPosting, val room: RoomId, private val clock: Clock, private val sources: PhotoSources?, shared: MediaFiles? = null) :
-    UiViewModel(),
+class PostState(
+    private val agent: MediaPosting,
+    val room: RoomId,
+    private val clock: Clock,
+    private val sources: PhotoSources?,
+    shared: MediaFiles? = null,
+    private val logWarn: LogError = { _, _, _ -> },
+) : UiViewModel(),
     ClipSender {
     private var chosen by published(setOf(room))
     private var screen by published(PostScreen())
@@ -289,7 +296,12 @@ class PostState(private val agent: MediaPosting, val room: RoomId, private val c
     }
 
     private suspend fun openVideo(file: String, maker: ClipMaker) {
-        val video = attempt { maker.open(file) }.getOrNull() ?: return refuse(ClipAnswer.VIDEO_UNREADABLE)
+        val opened = attempt { maker.open(file) }
+        val video = opened.getOrNull()
+        if (video == null) {
+            logWarn("video_unreadable", emptyArray(), opened.exceptionOrNull())
+            return refuse(ClipAnswer.VIDEO_UNREADABLE)
+        }
         on(PostEvent.VideoPicked(video))
         abandonExpected()
     }

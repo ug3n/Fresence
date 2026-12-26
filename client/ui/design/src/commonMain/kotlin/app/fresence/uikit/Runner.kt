@@ -125,8 +125,8 @@ class Runner internal constructor(val actions: CoroutineScope, clipboard: Clipbo
         }
     }
 
-    fun tell(text: String, kind: NoticeKind = NoticeKind.DONE) {
-        shows.launch { notices.show(Notice(text, kind = kind)) }
+    fun tell(text: String, kind: NoticeKind = NoticeKind.DONE, window: Duration? = null) {
+        shows.launch { notices.show(Notice(text, kind = kind, window = window)) }
     }
 
     override fun onRetained() = Unit

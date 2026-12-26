@@ -6,7 +6,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -30,6 +34,8 @@ import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.TestShell
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.clip.ClipCut
+import app.fresence.ui.onboarding.sample.sampleConfig
+import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipSession
@@ -40,6 +46,7 @@ import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.platform.VideoFile
 import app.fresence.ui.room.IdleClipRecorder
 import app.fresence.ui.room.MEDIA_MENU_TAG
+import app.fresence.uikit.NOTICE_TAG
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +62,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+private const val NOTICE_FRAMES = 30
 
 @OptIn(ExperimentalTestApi::class)
 class PostEntryTest : MainClockTest() {
@@ -89,7 +99,58 @@ class PostEntryTest : MainClockTest() {
         override val mediaPicker: MediaPicker? = null,
         override val clipRecorder: ClipRecorder? = null,
         override val clipMaker: ClipMaker? = null,
-    ) : BarePlatform()
+    ) : BarePlatform() {
+        val warned = mutableListOf<Throwable?>()
+
+        override fun logWarn(event: String, vararg fields: Pair<String, Any?>, cause: Throwable?) {
+            if (event == "video_unreadable") warned += cause
+        }
+    }
+
+    private class Unreadable : ClipMaker {
+        val failure = IllegalStateException("unreadable")
+
+        override suspend fun open(file: String): VideoFile? = if (file.endsWith("trip.mp4")) VideoFile(file, 38.seconds, 1080, 1920) else throw failure
+
+        override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> = emptyFlow()
+
+        override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T = use(video.file)
+    }
+
+    @Test
+    fun anUnreadableVideoIsNamedAndLoggedWhileTheSamplesHideTheButton() = runBare {
+        val full = sampleModel(clock.now(), sampleConfig().copy(samples_gone = false, launch_shown = true))
+        val me = full.me?.account
+        val room = full.rooms.first()
+        val alone = full.copy(rooms = listOf(room.copy(members = room.members.filter { it.account == me })), cards = emptyMap(), people = emptyMap())
+        val drops = Drops()
+        val maker = Unreadable()
+        val platform = Posting(Camera(), drops, clipMaker = maker)
+        setContent { TestShell(AppState(SampleAgent(clock, alone), "0.30.1", actions) {}, platform, actions, computer = false, clock = clock) }
+        waitForIdle()
+        onNodeWithContentDescription("Photos and clips").assertDoesNotExist()
+
+        mainClock.autoAdvance = false
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/broken.mp4"))
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        onAllNodes(hasText("Could not open this video") and hasAnyAncestor(hasTestTag(NOTICE_TAG)), useUnmergedTree = true).assertCountEquals(1)
+        assertEquals(listOf<Throwable?>(maker.failure), platform.warned)
+    }
+
+    @Test
+    fun anUnreadableVideoIsNamedWhileTheCutScreenCoversTheButton() = runBare {
+        val drops = Drops()
+        home(Posting(Camera(), drops, clipMaker = Unreadable()))
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/trip.mp4"))
+        waitForIdle()
+
+        mainClock.autoAdvance = false
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/broken.mp4"))
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        onAllNodes(hasText("Could not open this video") and hasAnyAncestor(hasTestTag(NOTICE_TAG)), useUnmergedTree = true).assertCountEquals(1)
+    }
 
     private fun posts(): Set<MediaId> {
         val model = agent.model.value

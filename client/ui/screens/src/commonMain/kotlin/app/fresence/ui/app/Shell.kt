@@ -553,7 +553,7 @@ private fun HomeScreen(
                 viewModelOf<RoomPageState>(graph.roomPage(RoomId(hex.decodeHex()), rooms.inviteShelf), "$panelOpening:$hex")
             }
             val current by remember(rooms) { rooms.uiState.map { it.current }.distinctUntilChanged() }.collectAsStateWithLifecycle(rooms.ui.current)
-            val post = current?.let { room -> viewModelOf<PostState>(graph.post(room, platform.photoSources, rooms.media), room) }
+            val post = current?.let { room -> viewModelOf<PostState>(graph.post(room, platform.photoSources, rooms.media, platform::logWarn), room) }
             val outbox = viewModelOf<OutboxState>(graph.outbox)
             val clips = platform.clipRecorder?.let { recorder -> viewModelOf<ClipRecorderState>(graph.clips(recorder), recorder) }
             val postLayer: (@Composable BoxScope.() -> Unit)? =

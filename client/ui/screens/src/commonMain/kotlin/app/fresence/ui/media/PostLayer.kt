@@ -73,6 +73,8 @@ import app.fresence.uikit.Haptic
 import app.fresence.uikit.HapticOnChange
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeAnchor
+import app.fresence.uikit.NoticeKind
+import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import fresence.media.v1.Kind
 import kotlin.math.roundToInt
@@ -285,26 +287,43 @@ private fun BoxScope.SendLayer(post: PostState, ui: PostUiState, desktop: Boolea
 @Composable
 private fun PostEvents(post: PostState, clips: ClipRecorderState?, fabAnswer: Answer<ClipAnswer>) {
     val posted by post.uiState.collectAsStateWithLifecycle()
+    val say = rememberSay(post, fabAnswer)
     posted.events.firstOrNull()?.let { event ->
-        LaunchedEffect(event) {
-            post.consumed(event)
+        LaunchedEffect(posted.events) {
             when (event) {
-                MediaEvent.PickFailed -> fabAnswer.show(ClipAnswer.PICK_FAILED)
-                is MediaEvent.Refused -> fabAnswer.show(event.answer)
+                MediaEvent.PickFailed -> say(ClipAnswer.PICK_FAILED)
+                is MediaEvent.Refused -> say(event.answer)
                 is MediaEvent.Sent -> Unit
             }
+            post.consumed(event)
         }
     }
-    if (clips != null) ClipEvents(clips)
+    if (clips != null) ClipEvents(post, clips)
 }
 
 @Composable
-private fun ClipEvents(clips: ClipRecorderState) {
+private fun ClipEvents(post: PostState, clips: ClipRecorderState) {
     val recorded by clips.uiState.collectAsStateWithLifecycle()
+    val say = rememberSay(post, clips.control.answer)
     recorded.events.firstOrNull()?.let { event ->
-        LaunchedEffect(event) {
+        LaunchedEffect(recorded.events) {
+            say(if (event == ClipEvent.PermissionDenied) ClipAnswer.DENIED else ClipAnswer.FAILED)
             clips.consumed(event)
-            clips.control.answer.show(if (event == ClipEvent.PermissionDenied) ClipAnswer.DENIED else ClipAnswer.FAILED)
+        }
+    }
+}
+
+@Composable
+private fun rememberSay(post: PostState, button: Answer<ClipAnswer>): suspend (ClipAnswer) -> Unit {
+    val runner = LocalRunner.current
+    val swipe = LocalRoomSwipe.current
+    return remember(post, button, runner, swipe) {
+        { answer ->
+            if (swipe?.fabHidden == true || post.ui.flow.post.cutting != null) {
+                runner.tell(loadString(answer.text), NoticeKind.ERROR, answer.hold)
+            } else {
+                button.show(answer)
+            }
         }
     }
 }

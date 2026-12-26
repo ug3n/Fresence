@@ -79,7 +79,7 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
 
     fun roomPage(room: RoomId, inviteShelf: InviteShelf) = factory { RoomPageState(agent, room, clock, zone, inviteShelf, confirmed) }
 
-    fun post(room: RoomId, sources: PhotoSources?, files: MediaFiles) = factory { PostState(agent, room, clock, sources, files) }
+    fun post(room: RoomId, sources: PhotoSources?, files: MediaFiles, logWarn: LogError) = factory { PostState(agent, room, clock, sources, files, logWarn) }
 
     fun clips(recorder: ClipRecorder) = factory { ClipRecorderState(recorder, agent.model.map { it.config.viewfinder_shape }.distinctUntilChanged()) }
 
