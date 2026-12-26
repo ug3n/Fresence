@@ -322,7 +322,7 @@ class ContentIntake(
 
     private fun echo(group: ByteArray, plaintext: ByteArray): RowWrite? {
         val key = try {
-            objectKey(Content.ADAPTER.decode(plaintext))
+            objectKey(Content.ADAPTER.decodeUntrusted(plaintext))
         } catch (_: IOException) {
             null
         }
@@ -348,7 +348,7 @@ class ContentIntake(
     private fun accept(group: ByteArray, event: LogEvent, sender: Leaf, plaintext: ByteArray): RowWrite? {
         if (!valid(sender)) return log.warn("content_sender_dropped", "seq" to event.seq).let { null }
         val content = try {
-            Content.ADAPTER.decode(plaintext)
+            Content.ADAPTER.decodeUntrusted(plaintext)
         } catch (e: IOException) {
             return log.warn("content_unreadable", "seq" to event.seq, cause = e).let { null }
         }

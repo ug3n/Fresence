@@ -5,12 +5,10 @@ import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import okio.IOException
 
-// Wire throws IllegalStateException or IllegalArgumentException, not only IOException, on some malformed input.
+// On malformed input Wire throws not only IOException but also what a generated class or a java.time value throws.
 fun <M : Any> ProtoAdapter<M>.decodeUntrusted(bytes: ByteString): M = try {
     decode(bytes)
-} catch (e: IllegalStateException) {
-    throw IOException("malformed ${type?.simpleName}", e)
-} catch (e: IllegalArgumentException) {
+} catch (e: RuntimeException) {
     throw IOException("malformed ${type?.simpleName}", e)
 }
 

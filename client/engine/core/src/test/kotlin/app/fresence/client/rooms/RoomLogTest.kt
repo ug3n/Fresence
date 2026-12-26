@@ -52,6 +52,11 @@ private val key = aesKey()
 private val groupId = ByteArray(32) { 7 }
 private val STAMP = com.squareup.wire.Instant.ofEpochSecond(1)
 
+// Wire throws no IOException on either: IllegalStateException on account.content.room_cards{key: "a"},
+// DateTimeException on scene.observed_at.seconds = Long.MAX_VALUE.
+private val ROOM_CARD_WITHOUT_VALUE = "d202071a0512030a0161".hexToByteArray()
+private val TIME_OUT_OF_RANGE = "e2020c1a0a08ffffffffffffffff7f".hexToByteArray()
+
 private object AcceptAll : GroupRules {
     override fun commit(commit: CommitView) = Verdict.Accept
 
@@ -104,6 +109,32 @@ class RoomLogTest {
         assertEquals(listOf(2L), skips)
         assertEquals(3L, bob.cursor(groupId))
         assertEquals("second", content.all(groupId.toByteString()).single().content.card?.name)
+    }
+
+    @Test
+    fun malformedMessagesOfAMemberDoNotStopTheLogOfTheRoom() = runTest {
+        val bobStore = store()
+        val alice = open("alice", store())
+        val bob = open("bob", bobStore)
+        alice.createGroup(groupId)
+        val added = alice.commit(groupId, CommitIntent(add = bob.keyPackages(1), remove = emptyList(), extensions = null, updatePath = false))
+        alice.process(groupId, 1, added.commit, AcceptAll)
+        bob.join(added.welcome!!, 0, AcceptAll)
+        val malformed = listOf(ROOM_CARD_WITHOUT_VALUE, TIME_OUT_OF_RANGE).map { alice.send(groupId, it) }
+        val next = alice.send(groupId, Content(card = Card(name = "next")).encode())
+        val content = ContentStore(bobStore, RecordingLogger())
+        val log = RecordingLogger()
+        val intake = ContentIntake(log, content, { true }, { false })
+
+        val entries = (malformed + next).mapIndexed { index, sent ->
+            LogEntry(seq = index + 1L, epoch = sent.epoch, at = STAMP, message = sent.wire.toByteString())
+        }
+        val run = RoomLog(bob, { NoFacts }, { true }).run(groupId, entries, intake)
+
+        assertEquals(LogEnding.Done, run.ending)
+        assertEquals(3L, bob.cursor(groupId))
+        assertEquals(listOf("warn:content_unreadable", "warn:content_unreadable"), log.events)
+        assertEquals("next", content.all(groupId.toByteString()).single().content.card?.name)
     }
 
     @Test
