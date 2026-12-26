@@ -516,6 +516,7 @@ class Rooms(
             if (siblings.isNotEmpty()) commit(id) { _, _ -> Plan(remove = siblings) }
             sink.left(group)
             updateGroup(id) { it.copy(leaving = true) }
+            publish()
             if (held(id)) session.proposeLeave(rooms, crypto, id)
         }
     }
