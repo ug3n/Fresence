@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -33,6 +34,7 @@ import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostLayer
 import app.fresence.ui.media.PostState
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.TakenMedia
@@ -40,6 +42,7 @@ import app.fresence.ui.platform.VideoFile
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.clip_open_failed
 import app.fresence.ui.resources.media_add
+import app.fresence.ui.resources.photo_send
 import app.fresence.ui.resources.photo_source_gallery
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalRunner
@@ -55,6 +58,7 @@ import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -98,7 +102,7 @@ private class SharingPlatform : BarePlatform() {
 @OptIn(ExperimentalTestApi::class)
 class TakenMediaTest : MainClockTest() {
     private val clock = DemoClock(Now)
-    private val agent = SampleAgent(clock)
+    private var agent = SampleAgent(clock)
     private val platform = SharingPlatform()
     private var shown by mutableStateOf(false)
     private var height = 300.dp
@@ -152,6 +156,39 @@ class TakenMediaTest : MainClockTest() {
         val said = runBlocking { getString(Res.string.clip_open_failed) }
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(said).fetchSemanticsNodes().isNotEmpty() }
         assertNull(runner.notices.shown)
+    }
+
+    private fun noRoomIsReady() {
+        val sample = sampleModel(Now)
+        agent = SampleAgent(clock, sample.copy(rooms = sample.rooms.map { it.copy(joining = true) }))
+    }
+
+    @Test
+    fun aVideoForNoReadyRoomStaysInTheEditorWithSendDisabled() = runOnMainClock {
+        noRoomIsReady()
+        height = 700.dp
+        shown = true
+        show()
+
+        runOnIdle { platform.taken.tryEmit(TakenMedia.Video(PickedVideo)) }
+        waitForIdle()
+
+        onNodeWithContentDescription(runBlocking { getString(Res.string.photo_send) }).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aPhotoForNoReadyRoomIsNotDropped() = runOnMainClock {
+        noRoomIsReady()
+        shown = true
+        show()
+
+        runOnIdle { platform.taken.tryEmit(TakenMedia.Photo("/tmp/captured.jpg")) }
+        waitForIdle()
+
+        runOnIdle {
+            assertEquals(Kind.KIND_PHOTO, post.ui.pending?.kind)
+            assertFalse(post.ui.canPost)
+        }
     }
 
     @Test

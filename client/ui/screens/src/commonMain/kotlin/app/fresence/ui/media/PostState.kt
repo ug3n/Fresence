@@ -308,10 +308,7 @@ class PostState(private val agent: MediaPosting, val room: RoomId, private val c
     fun prepare(file: LocalFile, kind: MediaKind) = prepare(PendingMedia(file, kind), hold = null)
 
     private fun prepare(media: PendingMedia, hold: CompletableDeferred<Unit>?) {
-        if (!ui.canCapture) {
-            move(SendEvent.Abandoned)
-            return
-        }
+        if (ui.submitting) return
         if (flow.send !is SendPhase.Preparing) startSend()
         move(SendEvent.Picked(media, hold))
     }
@@ -345,6 +342,11 @@ class PostState(private val agent: MediaPosting, val room: RoomId, private val c
         } finally {
             move(SendEvent.Released(hold))
         }
+    }
+
+    suspend fun sendCut(clip: String) {
+        on(PostEvent.VideoClosed)
+        awaitSend(LocalFile(clip), Kind.KIND_CLIP)
     }
 
     override fun toggleNotify() {

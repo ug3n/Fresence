@@ -46,7 +46,6 @@ import app.fresence.card.tile.PostRingEntry
 import app.fresence.card.tile.SeriesOrder
 import app.fresence.card.tile.ShareAction
 import app.fresence.card.tile.TileSeries
-import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.connection.ConnectionPanelHost
@@ -210,15 +209,13 @@ fun BoxScope.PostLayer(
     val cutting = phase.cutting
     if (cutting != null && maker != null) {
         ClipFromVideoScreen(
-            post = { path ->
-                send(PostEvent.VideoClosed)
-                post.awaitSend(LocalFile(path), Kind.KIND_CLIP)
-            },
+            post = post::sendCut,
             maker = maker,
             video = cutting,
             onDone = { send(PostEvent.VideoClosed) },
             onPickAgain = { pickMedia(platform.mediaPicker) },
             onDismiss = { send(PostEvent.VideoClosed) },
+            canSend = ui.canCapture,
         )
     }
     (phase.arrival as? ArrivalPhase.Flying)?.let { flying ->

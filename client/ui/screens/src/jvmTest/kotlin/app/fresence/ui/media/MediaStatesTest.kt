@@ -333,6 +333,11 @@ class MediaStatesTest : MainClockTest() {
         state.pick(PhotoSource.GALLERY)
         runCurrent()
         assertEquals(count, state.ui.posts.size)
+
+        state.prepare(LocalFile("/tmp/dropped.jpg"), Kind.KIND_PHOTO)
+
+        assertNotNull(state.ui.pending, "a photo handed to a full series was dropped")
+        assertFalse(state.ui.canPost)
     }
 
     @Test

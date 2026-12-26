@@ -95,6 +95,7 @@ fun ClipFromVideoScreen(
     onPickAgain: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    canSend: Boolean = true,
 ) {
     val runner = LocalRunner.current
     val haptics = rememberHaptics()
@@ -128,7 +129,7 @@ fun ClipFromVideoScreen(
             ClipTrimPanel(editor, maker)
             sending.error?.let { Box(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) { FailureText(it) } }
             Spacer(Modifier.height(24.dp))
-            PickedVideoControls(sending.progress, busy, onDelete = onDismiss, onPickAgain = onPickAgain, onSend = { send() })
+            PickedVideoControls(sending.progress, busy, canSend, onDelete = onDismiss, onPickAgain = onPickAgain, onSend = { send() })
             Spacer(Modifier.height(ClipControlHeight / 2))
         }
     }
@@ -136,7 +137,7 @@ fun ClipFromVideoScreen(
 
 @Composable
 @Suppress("ktlint:standard:max-line-length")
-private fun PickedVideoControls(made: Float?, busy: Boolean, onDelete: () -> Unit, onPickAgain: () -> Unit, onSend: () -> Unit) {
+private fun PickedVideoControls(made: Float?, busy: Boolean, canSend: Boolean, onDelete: () -> Unit, onPickAgain: () -> Unit, onSend: () -> Unit) {
     val wide = ClipControlHeight + ClipLockedStep
     Box(Modifier.width(ClipControlHeight * 4 + ClipLockedGap * 3)) {
         Labeled(Res.string.clip_delete) {
@@ -166,7 +167,7 @@ private fun PickedVideoControls(made: Float?, busy: Boolean, onDelete: () -> Uni
             Labeled(Res.string.photo_send) {
                 Button(
                     onClick = onSend,
-                    enabled = !busy,
+                    enabled = !busy && canSend,
                     modifier = Modifier.size(ClipControlHeight),
                     shape = CircleShape,
                     contentPadding = PaddingValues(0.dp),
