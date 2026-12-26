@@ -22,12 +22,16 @@ import org.freedesktop.dbus.annotations.DBusInterfaceName
 import org.freedesktop.dbus.interfaces.DBusInterface
 import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.Variant
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 
 private const val NOTIFICATIONS = "org.freedesktop.Notifications"
 private const val NOTIFICATIONS_PATH = "/org/freedesktop/Notifications"
 private const val APP_NAME = "Fresence"
-private const val APP_ICON = "fresence"
+private const val THEME_ICON = "fresence"
+private const val PACKAGED_ICON = "lib/Fresence.png"
+private const val DESKTOP_ENTRY = "fresence"
 private const val SERVER_DEFAULT_TIMEOUT = -1
 
 @DBusInterfaceName(NOTIFICATIONS)
@@ -55,9 +59,17 @@ internal fun notifyOverDbus(summary: String, body: String) {
     sendNotification(summary, body, UInt32(0))
 }
 
+internal class NoticeLook(val icon: String, val hints: Map<String, Variant<*>>)
+
+internal fun noticeLook(launcher: String?): NoticeLook {
+    val packaged = launcher?.let { Path.of(it).parent?.resolveSibling(PACKAGED_ICON) }?.takeIf(Files::isRegularFile)
+    return NoticeLook(packaged?.toUri()?.toString() ?: THEME_ICON, mapOf("desktop-entry" to Variant(DESKTOP_ENTRY)))
+}
+
 private fun sendNotification(summary: String, body: String, replaces: UInt32): UInt32 = sessionBus().use { bus ->
+    val look = noticeLook(System.getProperty(LAUNCHER_PROPERTY))
     bus.getRemoteObject(NOTIFICATIONS, NOTIFICATIONS_PATH, Notifications::class.java)
-        .Notify(APP_NAME, replaces, APP_ICON, summary, body, emptyList(), emptyMap(), SERVER_DEFAULT_TIMEOUT)
+        .Notify(APP_NAME, replaces, look.icon, summary, body, emptyList(), look.hints, SERVER_DEFAULT_TIMEOUT)
 }
 
 internal class NoticeSources(val model: StateFlow<AppModel>, val stickers: Flow<StickerArrival>, val posts: Flow<PostArrival>)

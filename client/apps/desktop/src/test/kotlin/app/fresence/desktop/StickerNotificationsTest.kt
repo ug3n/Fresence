@@ -22,6 +22,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
+import java.nio.file.Files
+import kotlin.io.path.createDirectories
+import kotlin.io.path.createFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.days
@@ -90,6 +93,33 @@ class StickerNotificationsTest {
         scope.cancel()
 
         assertEquals(setOf(null, "p1".encodeUtf8().hex()), keys.toSet())
+    }
+
+    @Test
+    fun aNotificationShowsThePackagedPictureInsteadOfAnEmptyCircle() {
+        val app = Files.createTempDirectory("app image")
+        val picture = app.resolve("lib").createDirectories().resolve("Fresence.png").createFile()
+
+        val look = noticeLook(app.resolve("bin/Fresence").toString())
+
+        assertEquals(picture.toUri().toString(), look.icon)
+        app.toFile().deleteRecursively()
+    }
+
+    @Test
+    fun aNotificationWithoutAPackagedPictureAsksForTheThemeIcon() {
+        val app = Files.createTempDirectory("app image")
+
+        assertEquals("fresence", noticeLook(app.resolve("bin/Fresence").toString()).icon)
+        assertEquals("fresence", noticeLook(null).icon)
+        app.toFile().deleteRecursively()
+    }
+
+    @Test
+    fun aNotificationNamesItsDesktopEntryAsAString() {
+        val hint = noticeLook(null).hints.getValue("desktop-entry")
+
+        assertEquals("fresence" to "s", hint.value to hint.sig)
     }
 
     private fun post(id: String, kind: Kind): MediaItem {
