@@ -132,7 +132,7 @@ fun foldStickers(entries: List<FeedEntry>, members: Map<AccountId, Long>): Map<A
             sticker.id == entry.slot && sticker.isValid()
         if (!valid) return@mapIndexedNotNull null
         val first = if (entry.pending) Long.MAX_VALUE else entry.firstSeq
-        Counted(StuckSticker(sticker, entry.author, entry.firstReceivedAt, entry.pending), target, first, position)
+        Counted(StuckSticker(sticker, entry.author, stuckAt(entry, sticker), entry.pending), target, first, position)
     }.sortedWith(compareBy({ it.first }, { it.position }))
     return counted.groupBy { it.target }.mapValues { (target, notes) ->
         val hidden = hiddenIds(entries, target)
@@ -142,6 +142,12 @@ fun foldStickers(entries: List<FeedEntry>, members: Map<AccountId, Long>): Map<A
             .filter { hidden[it.author]?.contains(it.sticker.id) != true }
         StickerStack(live.take(STICKERS_PER_ROOM), live.drop(STICKERS_PER_ROOM))
     }
+}
+
+private fun stuckAt(entry: FeedEntry, sticker: Sticker): Instant {
+    val repeated = entry.seq != entry.firstSeq
+    val madeAt = checkNotNull(sticker.made_at).toInstant()
+    return if (repeated) minOf(entry.firstReceivedAt, madeAt) else entry.firstReceivedAt
 }
 
 val StickerStack.full: Boolean get() = shown.size >= STICKERS_PER_ROOM

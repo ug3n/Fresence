@@ -8,6 +8,7 @@ import app.fresence.client.rooms.RoomReason
 import app.fresence.client.rooms.Rooms
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.RandomSource
+import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.launchOwned
 import app.fresence.client.store.SyncStore
 import app.fresence.model.AccountId
@@ -57,6 +58,7 @@ internal class Stickers(
     private val feed: RoomFeed,
     private val sync: SyncStore,
     private val random: RandomSource,
+    private val serverClock: ServerClock,
 ) {
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
     private val mutableArrivals = MutableSharedFlow<StickerArrival>(extraBufferCapacity = ARRIVALS_BUFFER)
@@ -78,7 +80,7 @@ internal class Stickers(
         val target = policy.members.firstOrNull { it.account == owner.bytes }
         if (policy.members.none { it.account == me.bytes } || target == null) throw ClientError.NotAllowed("sticker_not_member")
         if (stacks(room)[owner]?.full == true) throw ClientError.Limit("sticker_stack_full", null)
-        val made = sticker.copy(id = random.bytes(STICKER_ID_BYTES).toByteString(), made_at = env.clock.now().toWire())
+        val made = sticker.copy(id = random.bytes(STICKER_ID_BYTES).toByteString(), made_at = serverClock.now().toWire())
         if (!made.isValid()) throw ClientError.Failed("sticker_invalid")
         feed.put(room, Content(note = Note(target = owner.bytes, sticker = made, target_since_epoch = target.sinceEpoch)))
         env.log.info("sticker_sent", "room_id" to room.bytes.hex())

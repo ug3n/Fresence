@@ -46,7 +46,7 @@ internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEn
 
     val avatars = Avatars(env, identity, accountData, rooms, feed, base.reconnect, photos)
 
-    val stickers = Stickers(env, identity, rooms, feed, stores.sync, base.random)
+    val stickers = Stickers(env, identity, rooms, feed, stores.sync, base.random, serverClock)
 
     val liveObjects = LiveObjects(env, identity.state, rooms, base.contentStore, feed, base.reconnect)
 
