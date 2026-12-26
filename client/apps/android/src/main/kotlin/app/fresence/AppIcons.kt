@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import app.fresence.client.runtime.Logger
 import app.fresence.ui.platform.AppIcon
 import app.fresence.ui.platform.AppIcons
@@ -34,21 +36,26 @@ private val AppIcon.splashTheme: Int
         AppIcon.WREATH -> R.style.Splash_Fresence_Wreath
     }
 
+internal class PendingIcon : ViewModel() {
+    var icon: AppIcon? = null
+}
+
 internal class AndroidAppIcons(private val activity: ComponentActivity, private val log: Logger) : AppIcons {
     private val packages = activity.packageManager
-    private var pending: AppIcon? = null
+    private val pending = ViewModelProvider(activity)[PendingIcon::class.java]
 
     init {
         // Disabling the alias the task was started from closes the task, so the switch waits until the app is hidden.
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStop(owner: LifecycleOwner) {
+                if (activity.isChangingConfigurations) return
                 applySplash()
                 applyPending()
             }
         })
     }
 
-    override val current = mutableStateOf(applied())
+    override val current = mutableStateOf(pending.icon ?: applied())
 
     override suspend fun preview(icon: AppIcon): ImageBitmap? = withContext(Dispatchers.IO) {
         runCatching {
@@ -58,7 +65,7 @@ internal class AndroidAppIcons(private val activity: ComponentActivity, private 
     }
 
     override fun select(icon: AppIcon) {
-        pending = icon.takeIf { it != applied() }
+        pending.icon = icon.takeIf { it != applied() }
         current.value = icon
         log.info("app_icon_selected", "icon" to icon)
     }
@@ -68,8 +75,8 @@ internal class AndroidAppIcons(private val activity: ComponentActivity, private 
     }
 
     private fun applyPending() {
-        val icon = pending ?: return
-        pending = null
+        val icon = pending.icon ?: return
+        pending.icon = null
         setEnabled(icon, true)
         AppIcon.entries.filter { it != icon }.forEach { setEnabled(it, false) }
     }
