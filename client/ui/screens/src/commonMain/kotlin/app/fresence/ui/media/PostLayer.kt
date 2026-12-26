@@ -71,6 +71,7 @@ import app.fresence.uikit.Answer
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.HapticOnChange
+import app.fresence.uikit.LocalPageBack
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeAnchor
 import app.fresence.uikit.NoticeKind
@@ -319,9 +320,11 @@ private fun ClipEvents(post: PostState, clips: ClipRecorderState) {
 private fun rememberSay(post: PostState, button: Answer<ClipAnswer>): suspend (ClipAnswer) -> Unit {
     val runner = LocalRunner.current
     val swipe = LocalRoomSwipe.current
-    return remember(post, button, runner, swipe) {
+    val layers = LocalPageBack.current.layers
+    return remember(post, button, runner, swipe, layers) {
         { answer ->
-            if (swipe?.fabHidden == true || post.ui.flow.post.cutting != null || post.ui.send.pending != null) {
+            val covered = swipe?.fabHidden == true || layers?.any == true
+            if (covered || post.ui.flow.post.cutting != null || post.ui.send.pending != null) {
                 runner.tell(loadString(answer.text), NoticeKind.ERROR, answer.hold)
             } else {
                 button.show(answer)

@@ -183,6 +183,61 @@ class PostEntryTest : MainClockTest() {
         onAllNodes(named and hasAnyAncestor(hasTestTag(NOTICE_TAG)), useUnmergedTree = true).assertCountEquals(1)
     }
 
+    @Test
+    fun aRefusedVideoIsANoticeWhileTheCameraMenuCoversTheButton() = runBare {
+        val drops = Drops()
+        home(Posting(Camera(), drops, clipMaker = Unreadable()))
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        assertTrue(menuShown())
+
+        mainClock.autoAdvance = false
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/broken.mp4"))
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        assertSaidOnceInANotice("Could not open this video")
+    }
+
+    @Test
+    fun aRefusedVideoIsANoticeWhileAnOwnPostIsFullScreen() = runBare {
+        withoutFailedUpload()
+        val drops = Drops()
+        home(Posting(Camera(), drops, clipMaker = Unreadable()))
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Your posts").performClick()
+        waitForIdle()
+        onAllNodesWithContentDescription("Open full size").onFirst().performClick()
+        waitForIdle()
+
+        mainClock.autoAdvance = false
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/broken.mp4"))
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        assertSaidOnceInANotice("Could not open this video")
+    }
+
+    @Test
+    fun aRefusedFileIsANoticeWhileTheClipBeingSentCoversTheButton() = runBare {
+        val drops = Drops()
+        home(Posting(Camera(), drops, clipMaker = SlowCut()))
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/trip.mp4"))
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithContentDescription("Send").performClick()
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        drops.dropped.tryEmit(TakenMedia.Rejected(Res.string.media_pick_failed))
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        assertSaidOnceInANotice("Could not open photos")
+    }
+
+    private fun ComposeUiTest.assertSaidOnceInANotice(text: String) {
+        onAllNodes(hasText(text), useUnmergedTree = true).assertCountEquals(1)
+        onAllNodes(hasText(text) and hasAnyAncestor(hasTestTag(NOTICE_TAG)), useUnmergedTree = true).assertCountEquals(1)
+    }
+
     private class SlowCut : ClipMaker {
         val made = CompletableDeferred<Unit>()
 
