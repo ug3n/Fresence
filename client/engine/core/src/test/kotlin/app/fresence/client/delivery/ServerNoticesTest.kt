@@ -53,6 +53,7 @@ private class Device(private val test: TestScope, file: File) {
             source = StreamSource { _, _ -> Channel<SubscribeResponse>(Channel.UNLIMITED).also { frames = it } },
             wanted = MutableStateFlow(true),
             flags = MutableStateFlow(PresenceFlags(present = true)),
+            serverClock = serverClock,
             onFailure = {},
             apply = { it.server_notice?.let { notice -> notices.receive(notice) } },
             random = Random(7),

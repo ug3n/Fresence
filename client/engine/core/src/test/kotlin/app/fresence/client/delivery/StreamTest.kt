@@ -2,10 +2,15 @@ package app.fresence.client.delivery
 
 import app.fresence.client.RecordingLogger
 import app.fresence.client.SeededRunner
+import app.fresence.client.TestClock
+import app.fresence.client.TestEpoch
+import app.fresence.client.crypto.wireOf
+import app.fresence.client.runtime.ServerClock
 import app.fresence.client.testEnv
 import app.fresence.model.ClientError
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
+import fresence.delivery.v1.GroupLogItem
 import fresence.delivery.v1.Heartbeat
 import fresence.delivery.v1.SubscribeRequest
 import fresence.delivery.v1.SubscribeResponse
@@ -25,6 +30,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -42,6 +48,7 @@ private fun TestScope.stream(
     random: Random = Random(7),
     answers: StateFlow<Int> = MutableStateFlow(0),
     onFailure: suspend (ClientError) -> Unit = {},
+    serverClock: ServerClock = ServerClock(TestClock(testScheduler)),
     source: suspend (Int) -> Channel<SubscribeResponse>,
 ): Stream {
     val env = testEnv()
@@ -54,6 +61,7 @@ private fun TestScope.stream(
         },
         wanted = MutableStateFlow(true),
         flags = MutableStateFlow(flags),
+        serverClock = serverClock,
         onFailure = onFailure,
         apply = apply,
         random = random,
@@ -96,6 +104,24 @@ class StreamTest {
     }
 
     @Test
+    fun aHeartbeatBehindASlowNoticeDoesNotSetAFreshServerClockLate() = runTest {
+        val server = ServerClock(TestClock(testScheduler))
+        val held = CompletableDeferred<Unit>()
+        val live = Channel<SubscribeResponse>(Channel.UNLIMITED)
+        stream(Opens(), apply = { held.await() }, serverClock = server) { live }
+        runCurrent()
+        live.trySend(SubscribeResponse(group_log = GroupLogItem()))
+        live.trySend(SubscribeResponse(heartbeat = Heartbeat(server_time = wireOf(TestEpoch + 2.hours))))
+        runCurrent()
+
+        advanceTimeBy(30.seconds)
+        held.complete(Unit)
+        runCurrent()
+
+        assertEquals(2.hours, server.offset.value)
+    }
+
+    @Test
     fun aStreamSilentForSixtySecondsIsReopened() = runTest {
         val opens = Opens()
         stream(opens) { Channel(Channel.UNLIMITED) }
@@ -117,6 +143,7 @@ class StreamTest {
             source = StreamSource { _, _ -> Channel(Channel.UNLIMITED) },
             wanted = MutableStateFlow(true),
             flags = MutableStateFlow(flags),
+            serverClock = ServerClock(TestClock(testScheduler)),
             onFailure = { failures += it },
             apply = {},
             random = Random(7),
@@ -247,6 +274,7 @@ class StreamTest {
             },
             wanted = wanted,
             flags = MutableStateFlow(flags),
+            serverClock = ServerClock(TestClock(testScheduler)),
             onFailure = {},
             apply = {},
             random = Random(7),
@@ -426,6 +454,7 @@ class StreamTest {
             },
             wanted = MutableStateFlow(true),
             flags = MutableStateFlow(flags),
+            serverClock = ServerClock(TestClock(testScheduler)),
             onFailure = {},
             apply = {},
             random = Random(7),
@@ -445,6 +474,7 @@ class StreamTest {
             source = StreamSource { _, _ -> Channel<SubscribeResponse>(Channel.UNLIMITED).also { it.trySend(SubscribeResponse(heartbeat = Heartbeat())) } },
             wanted = MutableStateFlow(true),
             flags = MutableStateFlow(flags),
+            serverClock = ServerClock(TestClock(testScheduler)),
             onFailure = {},
             apply = { throw IOException("apply failed") },
             random = Random(7),

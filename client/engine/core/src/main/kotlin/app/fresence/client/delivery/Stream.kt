@@ -1,10 +1,12 @@
 package app.fresence.client.delivery
 
+import app.fresence.client.crypto.instantOf
 import app.fresence.client.rpc.errorInfoOf
 import app.fresence.client.rpc.toClientError
 import app.fresence.client.rpc.traced
 import app.fresence.client.runtime.Backoff
 import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.runtime.pause
 import app.fresence.model.ClientError
@@ -74,6 +76,7 @@ internal class Stream(
     private val source: StreamSource,
     private val wanted: StateFlow<Boolean>,
     private val flags: StateFlow<PresenceFlags>,
+    private val serverClock: ServerClock,
     private val onFailure: suspend (ClientError) -> Unit,
     private val apply: suspend (SubscribeResponse) -> Unit,
     private val random: Random,
@@ -196,6 +199,7 @@ internal class Stream(
                         result.exceptionOrNull()?.let { throw it }
                         break
                     }
+                    message.heartbeat?.server_time?.let { serverClock.learn(instantOf(it)) }
                     if (!live) {
                         live = true
                         onLive()

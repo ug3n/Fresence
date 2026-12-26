@@ -134,6 +134,7 @@ class Delivery internal constructor(
             .map { it.wanted }
             .stateIn(env.scope, SharingStarted.Eagerly, false),
         flags = flags,
+        serverClock = serverClock,
         onFailure = session::streamFailed,
         apply = ::apply,
         random = random,
@@ -285,7 +286,7 @@ class Delivery internal constructor(
             chain != null -> chainNotice(AccountId(chain.account_id))
             presence != null -> learnPresence(presence)
             notice != null -> notices.receive(notice)
-            heartbeat != null -> heartbeat.server_time?.let { learnServerTime(instantOf(it)) }
+            heartbeat?.server_time != null -> storeServerOffset()
         }
         markSynced()
     }
@@ -302,8 +303,7 @@ class Delivery internal constructor(
         mutablePresence.update { map -> if ((map[account]?.version ?: 0L) > view.version) map else map + (account to view) }
     }
 
-    private suspend fun learnServerTime(time: Instant) {
-        serverClock.learn(time)
+    private suspend fun storeServerOffset() {
         val offset = serverClock.offset.value
         sync.update { it.copy(server_time_offset = wireDuration(offset)) }
     }

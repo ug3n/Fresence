@@ -9,6 +9,7 @@ import app.fresence.client.delivery.Stream
 import app.fresence.client.delivery.StreamSource
 import app.fresence.client.runtime.CoreDispatchers
 import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.SystemClock
 import app.fresence.client.scenario
 import app.fresence.client.store.AesGcmCipher
@@ -29,6 +30,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -182,6 +184,7 @@ class TraceTest {
             },
             wanted = MutableStateFlow(true),
             flags = MutableStateFlow(PresenceFlags(present = true)),
+            serverClock = ServerClock(TestClock(TestCoroutineScheduler())),
             onFailure = { failed.complete(it) },
             apply = {},
             random = Random(7),
