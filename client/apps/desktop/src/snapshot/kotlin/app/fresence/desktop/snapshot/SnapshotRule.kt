@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
@@ -217,6 +218,14 @@ class SnapshotRule(private val directory: String? = null) : TestRule {
         @Volatile
         var bytesOnly = false
         val captured = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+internal fun SemanticsNodeInteraction.holdWithMouse() {
+    performMouseInput {
+        moveTo(center, delayMillis = 0)
+        press()
     }
 }
 

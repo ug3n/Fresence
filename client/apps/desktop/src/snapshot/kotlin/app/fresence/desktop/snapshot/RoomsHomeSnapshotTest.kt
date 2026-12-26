@@ -21,7 +21,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.performTouchInput
 import app.fresence.card.tile.postId
 import app.fresence.demo.DEMO_START
 import app.fresence.demo.DemoClock
@@ -370,7 +369,7 @@ abstract class RoomsHomeSnapshotBase {
         act = { home ->
             samplePostsLent(home.rooms)
             mainClock.advanceTimeBy(SAMPLES_SETTLE_MS)
-            onAllNodesWithText("Theo")[0].performTouchInput { down(center) }
+            onAllNodesWithText("Theo")[0].holdWithMouse()
             mainClock.advanceTimeBy(SAMPLE_HOLD_MS)
         },
         pointerHeld = true,

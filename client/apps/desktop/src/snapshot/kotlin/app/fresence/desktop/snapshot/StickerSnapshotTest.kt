@@ -167,7 +167,7 @@ class StickerSnapshotTest {
     @Test
     @Snapshot("stickers#entry-from-the-hold-menu/card-with-stickers")
     fun holdMenuOnACardWithStickers() = rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark = true, make = roomsHome(Sample.friends) { it.onlyTheo() }, act = {
-        onAllNodesWithText("Theo")[0].performTouchInput { down(center) }
+        onAllNodesWithText("Theo")[0].holdWithMouse()
         mainClock.advanceTimeBy(1000)
     }, pointerHeld = true, check = TextsLaidOut) { home -> RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {}) }
 
