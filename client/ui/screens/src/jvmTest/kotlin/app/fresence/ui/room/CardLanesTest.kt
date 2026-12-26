@@ -100,12 +100,11 @@ class CardLanesTest {
     @Test
     fun editorCardTakesTheLaneOfTheRoomGrid() {
         val density = Density(1f)
-        assertEquals(463f, desktopLaneWidth(1920.dp, density).value)
-        assertEquals(436f, desktopLaneWidth(1366.dp, density).value)
-        assertEquals(408f, desktopLaneWidth(1280.dp, density).value)
+        assertEquals(381f, desktopLaneWidth(1920.dp, density).value)
+        assertEquals(381f, desktopLaneWidth(1280.dp, density).value)
         assertEquals(398f, desktopLaneWidth(840.dp, density).value)
         assertEquals(768f, desktopLaneWidth(800.dp, density).value)
-        assertEquals(558f, desktopLaneWidth(3440.dp, density).value)
+        assertEquals(381f, desktopLaneWidth(3440.dp, density).value)
     }
 }
 

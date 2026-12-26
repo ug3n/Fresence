@@ -379,11 +379,11 @@ internal fun Modifier.sampleOutline(color: Color): Modifier = drawWithContent {
 }
 
 @Composable
-internal fun NoRoomBar(onSettings: () -> Unit, connection: ConnectionPanelHost?, account: FirstAccount?) {
+internal fun NoRoomBar(onSettings: () -> Unit, connection: ConnectionPanelHost?, account: FirstAccount?, modifier: Modifier = Modifier) {
     val first = account?.ui?.collectAsStateWithLifecycle()?.value
     DisposableEffect(connection) { onDispose { connection?.state?.account(null) } }
     SideEffect { connection?.state?.account(first?.problem, first?.trying == true) { account?.retry() } }
-    HomeBar(onSettings, connection) { HomeTitle(stringResource(Res.string.app_name), Modifier.weight(1f)) }
+    HomeBar(onSettings, connection, modifier) { HomeTitle(stringResource(Res.string.app_name), Modifier.weight(1f)) }
 }
 
 @Composable

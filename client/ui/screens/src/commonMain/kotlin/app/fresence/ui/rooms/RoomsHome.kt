@@ -9,6 +9,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +27,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +53,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -74,12 +78,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.scene.LocalTileActs
 import app.fresence.model.AccountId
 import app.fresence.model.RoomId
+import app.fresence.ui.RoomPanelWidth
 import app.fresence.ui.cat.CatRoom
 import app.fresence.ui.connection.ConnectionIcon
 import app.fresence.ui.connection.ConnectionPanelHost
@@ -93,6 +100,7 @@ import app.fresence.ui.model.RoomItem
 import app.fresence.ui.offer.rememberQrScan
 import app.fresence.ui.onboarding.FirstWait
 import app.fresence.ui.platform.CardsPadding
+import app.fresence.ui.platform.HomeColumnWidth
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.homeLaneWidth
@@ -184,6 +192,22 @@ private fun homeWidthCap(layout: LayoutClass, inRoom: Boolean, samples: Boolean)
     else -> RoomsWidth
 }
 private val PanelInset = 4.dp
+
+@Stable
+class BesidePanel(val open: Boolean = false, val lag: () -> Dp = { 0.dp })
+
+private fun homeInset(width: Dp, layout: LayoutClass): Dp = if (layout == LayoutClass.DESKTOP) ((width - HomeColumnWidth) / 2).coerceAtLeast(0.dp) else 0.dp
+
+private fun homeLane(layout: LayoutClass, window: Dp, cap: Dp, wide: Boolean): HomeLane {
+    val width = if (cap == Dp.Unspecified) window else minOf(window, cap)
+    val inset = homeInset(width, layout)
+    return HomeLane(layout, homeLaneWidth(width - inset * 2, layout), wide, inset)
+}
+
+private fun Modifier.homeWidth(cap: Dp) = wrapContentWidth().widthIn(max = cap).fillMaxSize()
+
+private fun Modifier.behindPanel(window: Dp, layout: LayoutClass, lag: () -> Dp) =
+    offset { IntOffset((homeInset(window - lag(), layout) - homeInset(window, layout)).roundToPx(), 0) }
 private val NeighbourSharedAfter = 500.milliseconds
 private val ScrollStateSettle = 300.milliseconds
 private val RestoredScrollWait = 5.seconds
@@ -216,10 +240,15 @@ fun RoomsWithPanel(
     val gone = pageUi?.value?.closed == true
     val closePage by rememberUpdatedState(onClosePage)
     LaunchedEffect(gone) { if (gone) closePage() }
+    val panelTakes = if (page != null) RoomPanelWidth + PanelInset * 2 else 0.dp
+    val panelTaken = animateDpAsState(panelTakes, Motion.panel(Dp.VisibilityThreshold), label = "home_beside_panel")
+    val settling = rememberUpdatedState(panelTakes)
+    val panelLag = remember { { panelTaken.value - settling.value } }
     Row(modifier.fillMaxSize()) {
         RoomsScreen(
             state, platform, onSettings, onRoomPage, status, onEditCard, onUpdate, Modifier.weight(1f),
-            bar = page == null, postLayer = postLayer, start = start, onLink = onLink, layout = layout, connection = connection, onProfile = onProfile,
+            beside = BesidePanel(page != null, panelLag), postLayer = postLayer, start = start, onLink = onLink, layout = layout,
+            connection = connection, onProfile = onProfile,
         )
         if (page != null) RoomPagePanel(page, platform, onBack = onClosePage, Modifier.padding(PanelInset), connection = connection?.state)
     }
@@ -235,7 +264,7 @@ fun RoomsScreen(
     onEditCard: (RoomId?) -> Unit,
     onUpdate: () -> Unit,
     modifier: Modifier = Modifier,
-    bar: Boolean = true,
+    beside: BesidePanel = BesidePanel(),
     postLayer: (@Composable BoxScope.() -> Unit)? = null,
     start: HomeStart? = null,
     onLink: (String) -> Unit = state::openLink,
@@ -258,7 +287,7 @@ fun RoomsScreen(
         RoomsContent(
             ui, sampleCards, { overlay.value }, state, pages,
             state.media, connection, platform, onSettings, onRoomPage, status, onEditCard, onUpdate, modifier,
-            bar, postLayer, start, onLink, layout, onProfile,
+            beside, postLayer, start, onLink, layout, onProfile,
         )
     }
 }
@@ -279,7 +308,7 @@ fun RoomsContent(
     onEditCard: (RoomId?) -> Unit,
     onUpdate: () -> Unit,
     modifier: Modifier = Modifier,
-    bar: Boolean = true,
+    beside: BesidePanel = BesidePanel(),
     postLayer: (@Composable BoxScope.() -> Unit)? = null,
     start: HomeStart? = null,
     onLink: (String) -> Unit = actions::openLink,
@@ -333,16 +362,15 @@ fun RoomsContent(
         ) { (rooms, current) ->
             val swappedOut = transition.targetState == EnterExitState.PostExit && ownRoomArrives(current, shown)
             val cap = homeWidthCap(layout, current != null, samples.isNotEmpty())
-            val lane = HomeLane(layout, homeLaneWidth(if (cap == Dp.Unspecified) maxWidth else minOf(maxWidth, cap), layout), wide)
-            val width = Modifier.wrapContentWidth().widthIn(max = cap)
+            val lane = homeLane(layout, maxWidth, cap, wide)
             var freed by remember { mutableIntStateOf(0) }
             val friend = rememberFirstFriend(current?.let { pages(it.id)?.cards }.orEmpty(), ui.handoff)
             // The page of the last room that was left fades out without its invite.
             val mode = homeMode(current, samples.isNotEmpty() && shown != null, wide, friend.card, handedOff = freed > 0)
-            Column(Modifier.graphicsLayer { alpha = if (swappedOut) 0f else 1f }.then(width).fillMaxSize()) {
+            Column(Modifier.graphicsLayer { alpha = if (swappedOut) 0f else 1f }.behindPanel(maxWidth, layout, beside.lag).homeWidth(cap)) {
                 when (mode) {
                     HomeMode.NoRoom -> {
-                        NoRoomBar(onSettings, connection, start?.account)
+                        NoRoomBar(onSettings, connection, start?.account, Modifier.padding(horizontal = lane.inset))
                         Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom))) {
                             ZeroRooms(ui, actions, media, platform, hold, start, samples, ownCard, onLink, arrival, touch, lane)
                         }
@@ -396,17 +424,17 @@ fun RoomsContent(
                         Box(Modifier.weight(1f)) {
                             Box(if (docked) Modifier.consumeWindowInsets(bottomEdge) else Modifier.windowInsetsPadding(bottomEdge)) {
                                 SwitchableRooms(
-                                    ui, overlay, actions, invites = actions, stickers = actions, pages, media, connection, rooms, mode.room, bar, hold,
+                                    ui, overlay, actions, invites = actions, stickers = actions, pages, media, connection, rooms, mode.room, !beside.open, hold,
                                     swipe, roomPanel, onSettings, onRoomPage, onUpdate, postLayer != null && inviteFirst == null, platform.clipRecorder != null,
                                     ownCard = ownCard,
                                     samples = place,
-                                    layout = layout,
+                                    lane = lane,
                                     under = if (docked) with(LocalDensity.current) { dockHeight.toDp() } else 0.dp,
                                     restoredScroll = platform.scrollRestore?.let { it::take } ?: { null },
                                 )
                             }
                             val dock = lane.dockWidth.dockSurface()
-                            Box(Modifier.align(lane.dockPlace)) {
+                            Box(Modifier.align(lane.dockPlace).padding(horizontal = lane.inset)) {
                                 if (fadingDock) {
                                     val fade = remember { Animatable(1f) }
                                     LaunchedEffect(Unit) { fade.animateTo(0f, effects) }
@@ -546,6 +574,7 @@ private fun SwitchedRoomPage(
     ownCard: OwnCard,
     samples: SamplesPlace,
     layout: LayoutClass,
+    inset: Dp,
     under: Dp,
     restoredScroll: (RoomId) -> Int?,
 ) {
@@ -577,7 +606,7 @@ private fun SwitchedRoomPage(
             onUpdate = onUpdate,
             onLeave = { actions.leave(item.id) },
             Modifier.fillMaxSize(),
-            contentPadding = (if (fabDip != null) PostsPadding else CardsPadding).above(under),
+            contentPadding = (if (fabDip != null) PostsPadding else CardsPadding).above(under).sides(inset),
             fabDip = fabDip,
             layout = layout,
             scroll = scroll,
@@ -621,7 +650,7 @@ private fun SwitchableRooms(
     clipFab: Boolean,
     ownCard: OwnCard,
     samples: SamplesPlace,
-    layout: LayoutClass,
+    lane: HomeLane,
     under: Dp,
     restoredScroll: (RoomId) -> Int?,
 ) {
@@ -653,14 +682,20 @@ private fun SwitchableRooms(
     ) {
         CatRoom(actions.cat, selected, { swipe.movesPage || hold.holding || roomPanel.open || overlay().run { invite != null || join != null } }) {
             Column(Modifier.fillMaxSize()) {
-                if (bar) VisibleRoomHeader(ui.joins, actions, invites, connection, byKey, { shownNow.value }, swipe, roomPanel, onSettings, onRoomPage)
+                if (bar) {
+                    VisibleRoomHeader(
+                        ui.joins, actions, invites, connection, byKey, { shownNow.value }, swipe, roomPanel, onSettings, onRoomPage,
+                        Modifier.padding(horizontal = lane.inset),
+                    )
+                }
                 Box(Modifier.weight(1f)) {
                     RoomPager(keys, { selectedNow.value }) { key, page ->
                         val room = byKey.getValue(key)
                         val here = room.id == ui.current
                         SwitchedRoomPage(
                             ui.handoff.takeIf { here }, overlay, actions, stickers, pages, media, room, page,
-                            hold, swipe.fabDip.takeIf { fabClearance }, onUpdate, ownCard, samples.onPage(room.id), layout, under, restoredScroll,
+                            hold, swipe.fabDip.takeIf { fabClearance }, onUpdate, ownCard, samples.onPage(room.id),
+                            lane.layout, lane.inset, under, restoredScroll,
                         )
                     }
                 }
@@ -681,6 +716,7 @@ private fun VisibleRoomHeader(
     roomPanel: RoomPanelHost,
     onSettings: () -> Unit,
     onRoomPage: (RoomId) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val room = shown()
     val rooms = remember(byKey) { byKey.values.toList() }
@@ -696,7 +732,7 @@ private fun VisibleRoomHeader(
             onMute = actions::setMuted,
         )
     }
-    RoomHeader(menu, roomPanel, onSettings, connection = connection)
+    RoomHeader(menu, roomPanel, onSettings, modifier, connection)
 }
 
 @Composable
@@ -731,7 +767,7 @@ private fun ZeroRooms(
             onUpdate = {},
             onLeave = {},
             modifier,
-            contentPadding = PaddingValues(top = CardsPadding.calculateTopPadding()),
+            contentPadding = PaddingValues(start = lane.inset, top = CardsPadding.calculateTopPadding(), end = lane.inset),
             hold = hold.takeIf { real != null },
             media = media.takeIf { real != null },
             own = ownCard,
@@ -772,7 +808,7 @@ private fun ZeroRooms(
             Column(Modifier.fillMaxSize().findSplashLanding { entry.landing = it }) {
                 ownCards(Modifier.weight(1f), beside)
                 ArrivingDock(!actionsFit && dockReady, arrival.invite, motion.enter, motion.exit) {
-                    val dock = Modifier.offset(x = -DockInset).then(lane.dockWidth).dockSurface()
+                    val dock = Modifier.padding(start = lane.inset).offset(x = -DockInset).then(lane.dockWidth).dockSurface()
                     Box(dock.padding(start = 16.dp, top = 8.dp, end = 16.dp)) { actionsRow() }
                 }
             }
@@ -797,7 +833,7 @@ private fun ZeroRooms(
     }
 }
 
-private class HomeLane(val layout: LayoutClass, width: Dp, val wide: Boolean) {
+private class HomeLane(val layout: LayoutClass, width: Dp, val wide: Boolean, val inset: Dp) {
     val dockWidth: Modifier = if (wide) Modifier.width(width + DockInset * 2) else Modifier.fillMaxWidth()
     val dockPlace: Alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter
 }
@@ -824,6 +860,17 @@ private fun PaddingValues.above(under: Dp) = if (under == 0.dp) {
     object : PaddingValues by this {
         override fun calculateBottomPadding() = this@above.calculateBottomPadding() + under
     }
+}
+
+private fun PaddingValues.sides(extra: Dp) = if (extra == 0.dp) {
+    this
+} else {
+    PaddingValues(
+        start = calculateStartPadding(LayoutDirection.Ltr) + extra,
+        top = calculateTopPadding(),
+        end = calculateEndPadding(LayoutDirection.Ltr) + extra,
+        bottom = calculateBottomPadding(),
+    )
 }
 
 internal fun Modifier.bleed(edge: Dp) = layout { measurable, constraints ->

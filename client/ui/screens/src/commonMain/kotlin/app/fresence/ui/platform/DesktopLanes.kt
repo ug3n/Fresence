@@ -11,6 +11,7 @@ internal val ListGap = 12.dp
 private val LaneMinWidth = 300.dp
 internal val DesktopLaneMinWidth = 380.dp
 internal const val DESKTOP_MAX_LANES = 6
+internal val HomeColumnWidth = 1200.dp
 
 internal fun laneCount(width: Int, minLaneWidth: Int, gap: Int, maxLanes: Int = Int.MAX_VALUE): Int =
     ((width + gap) / (minLaneWidth + gap)).coerceIn(1, maxOf(1, maxLanes))
@@ -30,7 +31,7 @@ internal fun maxLanesOf(layout: LayoutClass) = if (layout == LayoutClass.DESKTOP
 private fun cardsWidth(width: Dp) = width - CardsPadding.calculateLeftPadding(LayoutDirection.Ltr) - CardsPadding.calculateRightPadding(LayoutDirection.Ltr)
 
 internal fun desktopLaneWidth(windowWidth: Dp, density: Density): Dp = with(density) {
-    val width = cardsWidth(windowWidth).roundToPx()
+    val width = cardsWidth(minOf(windowWidth, HomeColumnWidth)).roundToPx()
     val gap = ListGap.roundToPx()
     laneWidth(width, laneCount(width, DesktopLaneMinWidth.roundToPx(), gap, DESKTOP_MAX_LANES), gap).toDp()
 }
