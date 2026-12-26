@@ -74,7 +74,9 @@ import app.fresence.card.tile.EdgeSeek
 import app.fresence.card.tile.Picture
 import app.fresence.card.tile.RimSeek
 import app.fresence.card.tile.SeriesItem
+import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.StageActions
+import app.fresence.card.tile.StageRim
 import app.fresence.card.tile.StageRimSource
 import app.fresence.card.tile.StageRims
 import app.fresence.card.tile.TileOpening
@@ -92,6 +94,7 @@ import app.fresence.media.mediaSlot
 import app.fresence.thumbhash.thumbHashAspect
 import app.fresence.thumbhash.thumbHashImage
 import app.fresence.uikit.Haptic
+import app.fresence.uikit.Haptics
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.rememberHaptics
@@ -111,32 +114,11 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
     val ambient = cardAmbient()
     val haptics = rememberHaptics()
     val armed = remember(haptics) { Armed(haptics) }
-    val scope = rememberCoroutineScope()
     // A focused node is brought into view, so a tile stage taking focus as the viewer closes would scroll the list back to it.
     val focus = rememberFocusOnShow(shown = fullscreen || screen == null)
-    val latest by rememberUpdatedState(playback)
-    val latestOpening by rememberUpdatedState(opening)
     val viewer = opening.viewer
     val pager = viewer?.pager
-    val fling = pager?.let {
-        withCompositionLocal(PagesLeftToRight) { PagerDefaults.flingBehavior(it, PagerSnapDistance.atMost(1), snapAnimationSpec = LandingSpring) }
-    }
-    val actions = remember(screen, viewer, fullscreen, pager, fling, ambient) {
-        StageActions(
-            host = ambient.media,
-            playback = { latest },
-            pager = pager,
-            fling = fling,
-            scope = scope,
-            viewer = viewer,
-            canFullscreen = screen != null,
-            fullscreen = fullscreen,
-            flyingBack = { viewer?.flyingBack == true },
-            flyingOpen = { fullscreen && viewer?.phase is ViewerPhase.Opening },
-            close = { latestOpening.toggle() },
-            onToggle = { paused -> haptics.play(if (paused) Haptic.CLIP_PAUSED else Haptic.CLIP_RESUMED) },
-        )
-    }
+    val actions = rememberStageActions(opening, playback, fullscreen, haptics)
     val reachable = LocalStageReach.current
     LaunchedEffect(fullscreen, reachable, screen) {
         if (!fullscreen || !reachable) return@LaunchedEffect
@@ -196,29 +178,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
                     if (!reachable) {
                         Modifier
                     } else {
-                        Modifier.pointerInput(actions) {
-                            try {
-                                stageGestures(
-                                    actions,
-                                    dismiss,
-                                    armed,
-                                    haptics,
-                                    { latestRims?.exact(it) },
-                                    frameNow = { viewer?.zoomCoordinates?.takeIf { it.isAttached }?.let { Rect(Offset.Zero, it.size.toSize()) } },
-                                    zoomToLocal = { root ->
-                                        viewer?.zoomCoordinates
-                                            ?.takeIf { it.isAttached }?.let { it.localPositionOf(it.findRootCoordinates(), root) } ?: root
-                                    },
-                                )
-                            } finally {
-                                actions.release()
-                                if (fullscreen && viewer != null && !viewer.zoom.running) {
-                                    viewer.zoomCoordinates?.takeIf { it.isAttached }?.let {
-                                        viewer.zoom.release(Rect(Offset.Zero, it.size.toSize()))
-                                    }
-                                }
-                            }
-                        }.stepPerWheelGesture(actions, actions::step)
+                        Modifier.stageTouches(actions, dismiss, armed, haptics) { latestRims?.exact(it) }.stepPerWheelGesture(actions, actions::step)
                     },
                 ),
         )
@@ -274,6 +234,57 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
         }
     }
 }
+
+@Composable
+internal fun rememberStageActions(opening: TileOpening, playback: SeriesPlayback, fullscreen: Boolean, haptics: Haptics): StageActions {
+    val screen = LocalMediaScreen.current
+    val ambient = cardAmbient()
+    val scope = rememberCoroutineScope()
+    val latest by rememberUpdatedState(playback)
+    val latestOpening by rememberUpdatedState(opening)
+    val viewer = opening.viewer
+    val pager = viewer?.pager
+    val fling = pager?.let {
+        withCompositionLocal(PagesLeftToRight) { PagerDefaults.flingBehavior(it, PagerSnapDistance.atMost(1), snapAnimationSpec = LandingSpring) }
+    }
+    return remember(screen, viewer, fullscreen, pager, fling, ambient) {
+        StageActions(
+            host = ambient.media,
+            playback = { latest },
+            pager = pager,
+            fling = fling,
+            scope = scope,
+            viewer = viewer,
+            canFullscreen = screen != null,
+            fullscreen = fullscreen,
+            flyingBack = { viewer?.flyingBack == true },
+            flyingOpen = { fullscreen && viewer?.phase is ViewerPhase.Opening },
+            close = { latestOpening.toggle() },
+            onToggle = { paused -> haptics.play(if (paused) Haptic.CLIP_PAUSED else Haptic.CLIP_RESUMED) },
+        )
+    }
+}
+
+internal fun Modifier.stageTouches(actions: StageActions, dismiss: SettleValue?, armed: Armed, haptics: Haptics, rimIn: (IntSize) -> StageRim?): Modifier =
+    pointerInput(actions) {
+        val viewer = actions.viewer
+        fun laid() = viewer?.zoomCoordinates?.takeIf { it.isAttached }
+        fun frame() = laid()?.let { Rect(Offset.Zero, it.size.toSize()) }
+        try {
+            stageGestures(
+                actions,
+                dismiss,
+                armed,
+                haptics,
+                rimIn,
+                frameNow = { frame() },
+                zoomToLocal = { root -> laid()?.let { it.localPositionOf(it.findRootCoordinates(), root) } ?: root },
+            )
+        } finally {
+            actions.release()
+            if (actions.fullscreen && viewer != null && !viewer.zoom.running) frame()?.let { viewer.zoom.release(it) }
+        }
+    }
 
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
@@ -333,9 +344,9 @@ private fun ReelStill(item: SeriesItem.Reel, cropped: Boolean, side: Int, shape:
     val blur = remember(item.clip.thumbhash) { thumbHashImage(item.clip.thumbhash)?.toImageBitmap() }
     val aspect = item.post.aspect(still)
     val file = item.file
-    Box {
+    Box(if (cropped) modifier else Modifier) {
         if (cropped && blur != null) Image(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box((if (cropped) Modifier.fillMaxSize() else Modifier.aspectRatio(aspect)).then(modifier).mediaSlot(null, shape)) {
+        Box((if (cropped) Modifier.fillMaxSize() else Modifier.aspectRatio(aspect).then(modifier)).mediaSlot(null, shape)) {
             if (live && file != null) {
                 FileFrameBox(file, still, Modifier.fillMaxSize())
             } else {

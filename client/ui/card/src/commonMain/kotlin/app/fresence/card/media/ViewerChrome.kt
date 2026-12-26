@@ -259,26 +259,11 @@ internal fun ViewerChrome(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (playback.hasSound) SoundToggle(playback)
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight().padding(start = if (playback.hasSound) 4.dp else 0.dp, end = 12.dp)
-                            .testTag(VIEWER_METER).meterSeek(playback, rememberHaptics()),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ClipMeter(
-                            {
-                                playback.progress
-                            },
-                            wavy = !playback.paused && !playback.ended && !playback.failed,
-                            modifier = Modifier.fillMaxWidth().height(
-                                24.dp,
-                            ),
-                            color = colors.primary,
-                            tickStep = METER_FRAME_STEP,
-                            follows = {
-                                playback.seeking
-                            },
-                        )
-                    }
+                    SeekMeter(
+                        playback,
+                        colors.primary,
+                        Modifier.weight(1f).fillMaxHeight().padding(start = if (playback.hasSound) 4.dp else 0.dp, end = 12.dp),
+                    )
                     PlayTime(playback.length, colors.onSurfaceVariant)
                 }
             }
@@ -351,6 +336,20 @@ internal fun ViewerChrome(
             if (own != null && item != null && ownInline) OwnDelete(own, item, asking) { asking = it }
             ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, buttonSize) { playback.fullscreen = false }
         }
+    }
+}
+
+@Composable
+internal fun SeekMeter(playback: SeriesPlayback, color: Color, modifier: Modifier = Modifier) {
+    Box(modifier.testTag(VIEWER_METER).meterSeek(playback, rememberHaptics()), contentAlignment = Alignment.Center) {
+        ClipMeter(
+            { playback.progress },
+            wavy = !playback.paused && !playback.ended && !playback.failed,
+            modifier = Modifier.fillMaxWidth().height(24.dp),
+            color = color,
+            tickStep = METER_FRAME_STEP,
+            follows = { playback.seeking },
+        )
     }
 }
 

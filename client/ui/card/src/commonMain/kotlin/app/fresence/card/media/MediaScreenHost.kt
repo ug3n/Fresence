@@ -146,7 +146,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
                                 laid = placed
                                 frame = placed.boundsInRoot().translate(-(stage?.topLeft?.toOffset() ?: Offset.Zero)).translate(0f, -dismiss.value)
                             }
-                            ViewerShownMedia(screen, viewer, stage, stills, clip, pull, placement) { laid }
+                            ViewerShownMedia(screen, viewer, restOverWindow(opening, stage), stills, clip, pull, placement) { laid }
                         }
                     }
                 }
@@ -204,11 +204,21 @@ private fun ViewerBackdrop(viewer: MediaViewerState, stage: IntRect?, close: () 
     )
 }
 
+internal class MediaRest(val corner: Dp, val fillsItsBox: Boolean, val zoomRoom: (LayoutCoordinates) -> Rect)
+
 @Composable
-private fun ViewerShownMedia(
+private fun restOverWindow(opening: TileOpening, stage: IntRect?): MediaRest {
+    val density = LocalDensity.current
+    return MediaRest(LocalViewerCorner.current, fillsItsBox = false) {
+        if (stage == null) it.zoomRoom(density, opening.spillBelow) else Rect(Offset.Zero, it.size.toSize())
+    }
+}
+
+@Composable
+internal fun ViewerShownMedia(
     screen: MediaScreen,
     viewer: MediaViewerState,
-    stage: IntRect?,
+    rest: MediaRest,
     stills: PageStills,
     clip: FlightClip?,
     pull: () -> Float,
@@ -217,23 +227,20 @@ private fun ViewerShownMedia(
 ) {
     val opening = viewer.tile.opening ?: return
     val media = viewer.media ?: return
-    val density = LocalDensity.current
-    val below = opening.spillBelow
     Box(
-        (media.aspect?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
+        (media.aspect?.takeUnless { rest.fillsItsBox }?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
             .then(modifier)
             .onPlaced { coordinates ->
                 viewer.zoomCoordinates = coordinates
                 viewer.screenFrame = coordinates.size.toSize()
-                viewer.zoom.fit(
-                    coordinates.size.toSize(),
-                    if (stage == null) coordinates.zoomRoom(density, below) else Rect(Offset.Zero, coordinates.size.toSize()),
-                )
+                viewer.zoom.fit(coordinates.size.toSize(), rest.zoomRoom(coordinates))
             }
             .onPage(viewer.pager, opening, media.itemId) { viewer.flying && laid()?.isAttached == true }
             .flown(screen, viewer, stills, media.itemId, clip, pull, laid)
             .mediaZoom(viewer)
-            .mediaSlot(viewer.screenSlot, SlotShape.rounded(LocalViewerCorner.current), { it.atZoom(viewer.zoom.pose.scale) }) { !viewer.flownOnScreen }
+            .mediaSlot(viewer.screenSlot, SlotShape.rounded(rest.corner), { it.atZoom(viewer.zoom.pose.scale) }) {
+                !rest.fillsItsBox && !viewer.flownOnScreen
+            }
             .testTag(MEDIA_ZOOM_TAG),
     ) {
         key(media.itemId) { media.view(true) }
