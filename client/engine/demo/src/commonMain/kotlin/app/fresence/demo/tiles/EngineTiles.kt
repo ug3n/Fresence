@@ -9,6 +9,7 @@ import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TilePasted
 import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileTour
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.sceneElement
 import app.fresence.ui.onboarding.sample.wire
@@ -40,6 +41,8 @@ internal class EngineTiles(
     private val keepTile: (tile: String, name: String?) -> Unit,
     private val showTile: (tile: String, element: Element?) -> Unit,
 ) : CustomTiles by samples {
+    override val tour: TileTour? get() = engine.tour
+
     private val pasted = MutableStateFlow(emptySet<String>())
     private val onCard = mutableMapOf<String, Job>()
 

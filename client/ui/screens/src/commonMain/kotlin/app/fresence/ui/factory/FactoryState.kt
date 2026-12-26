@@ -107,6 +107,8 @@ class FactoryState(
     private val host = tiles.tileAgentHost
     val serves: Boolean = host != null
 
+    val tour = tiles.tour
+
     val name: String get() = tiles.view.value.tiles.firstOrNull { it.id == id }?.name.orEmpty()
 
     val page: StateFlow<FactoryPage> = combine(world(), drawing(), choices, examples) { world, drawing, choices, examples ->

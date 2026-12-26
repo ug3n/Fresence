@@ -95,7 +95,7 @@ private fun TileKnob.Slider.shown(): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FatSlider(knob: TileKnob.Slider, onValue: (Double) -> Unit) {
+internal fun FatSlider(knob: TileKnob.Slider, onValue: (Double) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val share = if (knob.max > knob.min) ((knob.value - knob.min) / (knob.max - knob.min)).toFloat().coerceIn(0f, 1f) else 0f
     val haptics = rememberHaptics()

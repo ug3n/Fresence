@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,12 +32,14 @@ fun FactoryScreen(
     onBack: () -> Unit,
     onPlace: (MadeTile, String?) -> Unit,
     onRemove: () -> Unit,
+    hover: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val page by state.page.collectAsStateWithLifecycle()
     val runner = LocalRunner.current
     val copy = rememberCopy()
     var removing by remember { mutableStateOf(false) }
+    var touring by rememberSaveable { mutableStateOf(false) }
     val sendOut = share ?: { copy(it, false) }
     val events = state.events(onBack) { place(onPlace) }.copy(
         onRemove = { removing = true },
@@ -50,17 +53,17 @@ fun FactoryScreen(
         },
         onRetry = { runner.run("factory-ask", { state.retry()?.await() }) },
         onSendProblem = { runner.run("factory-task", { state.sendProblem(sendOut) }) },
+        onTour = state.tour?.let { { touring = true } },
         shares = share != null,
     )
     if (removing) RemoveTileDialog(state.name, onRemove, { removing = false })
     val back = state.backWithin(page)
-    BackHandler(enabled = back != null) { back?.invoke() }
-    FactoryPages(
-        page,
-        state.text,
-        events,
-        modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawingAboveKeyboard),
-    )
+    BackHandler(enabled = touring || back != null) { if (touring) touring = false else back?.invoke() }
+    val surface = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawingAboveKeyboard)
+    AnimatedContent(touring, surface, transitionSpec = { fadeIn(Motion.disclose()) togetherWith fadeOut(Motion.disclose()) }, label = "tour") { open ->
+        val tour = state.tour
+        if (open && tour != null) TourPage(tour, { touring = false }, hover) else FactoryPages(page, state.text, events, Modifier.fillMaxSize())
+    }
 }
 
 /** The page as a value. */

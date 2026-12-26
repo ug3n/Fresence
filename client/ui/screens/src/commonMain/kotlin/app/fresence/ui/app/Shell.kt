@@ -75,7 +75,6 @@ import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.Platform
-import app.fresence.ui.platform.Sharing
 import app.fresence.ui.platform.layoutClass
 import app.fresence.ui.platform.rememberLayoutClass
 import app.fresence.ui.resources.Res
@@ -609,7 +608,7 @@ private fun HomeScreen(
                 )
             }
         }
-        page<HomeRoute.Factory> { route -> FactoryHost(route, graph, navigator, editor?.cardTiles, platform.sharing) }
+        page<HomeRoute.Factory> { route -> FactoryHost(route, graph, navigator, editor?.cardTiles, platform) }
         page<HomeRoute.Packs> { editor?.let { PacksPage(it, platform, onTop = pages.top == HomeRoute.Packs, onBack = pages::pop) } }
         page<HomeRoute.Integrations> {
             val keys = viewModelOf<IntegrationKeysState>(graph.integrationKeys)
@@ -747,7 +746,7 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: HomeNavigator, card: CardTiles?, sharing: Sharing?) {
+private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: HomeNavigator, card: CardTiles?, platform: Platform) {
     val pages = navigator.pages
     val opened = navigator.opened
     val opening = rememberSaveable(route.tile) { Random.nextLong().toString() }
@@ -760,7 +759,8 @@ private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: Ho
     val runner = LocalRunner.current
     FactoryScreen(
         factory,
-        share = sharing?.let { it::share },
+        share = platform.sharing?.let { it::share },
+        hover = platform.hasHover,
         onBack = pages::pop,
         onPlace = { tile, line ->
             if (pages.top == route && card != null) {

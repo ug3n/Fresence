@@ -22,6 +22,7 @@ import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileTouched
+import app.fresence.model.scene.TileTour
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.TileVersion
@@ -160,6 +161,8 @@ internal class CustomTileFacade(
             .stateIn(env.scope, SharingStarted.Eagerly, CustomTilesView())
 
     override var tileAgentHost: TileAgentHost? = null
+
+    override val tour: TileTour = LocalTileTour(env.clock, engine)
 
     private var examples: List<Scene>? = null
 
@@ -477,13 +480,13 @@ private fun JsonPrimitive.knobValue(): KnobValue? = when {
     else -> doubleOrNull?.let(KnobValue::Amount)
 }
 
-private fun KnobValue.json(): JsonPrimitive = when (this) {
+internal fun KnobValue.json(): JsonPrimitive = when (this) {
     is KnobValue.Amount -> JsonPrimitive(value)
     is KnobValue.Flag -> JsonPrimitive(value)
     is KnobValue.Word -> JsonPrimitive(value)
 }
 
-private fun Map<String, KnobValue>.toJson() = JsonObject(mapValues { (_, value) -> value.json() })
+internal fun Map<String, KnobValue>.toJson() = JsonObject(mapValues { (_, value) -> value.json() })
 
 private fun knobs(declared: JsonObject, set: Map<String, KnobValue>): List<TileKnob> = declared.mapNotNull { (id, spec) ->
     val fields = spec as? JsonObject ?: return@mapNotNull null

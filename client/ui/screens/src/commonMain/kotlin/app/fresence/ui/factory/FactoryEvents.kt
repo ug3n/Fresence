@@ -35,6 +35,8 @@ data class FactoryEvents(
     val onSendProblem: () -> Unit = {},
     /** False where a text for an AI app can only be copied. */
     val shares: Boolean = true,
+    /** Null where this device cannot run tile programs. */
+    val onTour: (() -> Unit)? = null,
 )
 
 fun FactoryState.events(onBack: () -> Unit, onPlace: FactoryState.() -> Unit): FactoryEvents = FactoryEvents(

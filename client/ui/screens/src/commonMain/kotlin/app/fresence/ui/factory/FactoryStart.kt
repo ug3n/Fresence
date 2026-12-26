@@ -97,6 +97,7 @@ internal class Lead(val title: String, val note: String, val hero: @Composable (
 internal fun IntroPage(page: FactoryPage.Intro, wide: Boolean, events: FactoryEvents) {
     StartFrame(
         events.onBack,
+        events.onTour,
         stringResource(Res.string.factory_intro_title),
         stringResource(Res.string.factory_intro_note),
         hero = { Examples(page.examples, it) },
@@ -116,6 +117,7 @@ internal fun ConnectingPage(page: FactoryPage.Connecting, wide: Boolean, events:
     when (val host = page.host) {
         null -> StartFrame(
             events.onCancel,
+            events.onTour,
             stringResource(Res.string.factory_open_title),
             stringResource(Res.string.factory_open_note),
             hero = { Waiting("computer", it) },
@@ -126,6 +128,7 @@ internal fun ConnectingPage(page: FactoryPage.Connecting, wide: Boolean, events:
 
         is TileAgentState.PortTaken -> StartFrame(
             events.onCancel,
+            events.onTour,
             stringResource(Res.string.factory_port_title, host.port),
             stringResource(Res.string.factory_port_note),
             hero = { Waiting("error", it) },
@@ -139,6 +142,7 @@ internal fun ConnectingPage(page: FactoryPage.Connecting, wide: Boolean, events:
 
         TileAgentState.Off -> StartFrame(
             events.onCancel,
+            events.onTour,
             stringResource(Res.string.factory_waiting),
             "",
             hero = { Waiting("terminal", it) },
@@ -159,6 +163,7 @@ private fun ServingPage(page: FactoryPage.Connecting, host: TileAgentState.Servi
     val known = page.program.name != null
     StartFrame(
         events.onCancel,
+        events.onTour,
         stringResource(if (page.connected) Res.string.factory_agent_here else Res.string.factory_waiting),
         stringResource(if (known) Res.string.factory_command_note else Res.string.factory_settings_note),
         hero = { if (page.connected) BlankTile(it) else Waiting("terminal", it) },
@@ -216,6 +221,7 @@ internal fun ChatPage(page: FactoryPage.Chat, text: String, wide: Boolean, event
     val problem = page.problem
     StartFrame(
         events.onCloseChat,
+        events.onTour,
         stringResource(
             when {
                 page.checking -> Res.string.factory_checking_title
@@ -271,6 +277,7 @@ internal fun CopyProblemButton(problem: String) {
 @Composable
 internal fun StartFrame(
     onBack: () -> Unit,
+    onTour: (() -> Unit)?,
     title: String,
     note: String,
     hero: @Composable (Modifier) -> Unit,
@@ -280,7 +287,7 @@ internal fun StartFrame(
 ) {
     if (lead == null) {
         Column(Modifier.fillMaxSize()) {
-            FactoryBar(onBack)
+            FactoryBar(onBack, onTour = onTour)
             Magnified(Modifier.fillMaxWidth().weight(1f)) {
                 Steps(title, note, hero, Modifier.fillMaxSize(), gathered) {
                     Column(Modifier.widthIn(max = ASK_WIDTH).padding(16.dp), Arrangement.spacedBy(8.dp), content = actions)
@@ -296,7 +303,7 @@ internal fun StartFrame(
             actions()
         }
     }
-    WideFrame({ FactoryBar(onBack) }, card) { Steps(lead.title, lead.note, lead.hero, it) }
+    WideFrame({ FactoryBar(onBack, onTour = onTour) }, card) { Steps(lead.title, lead.note, lead.hero, it) }
 }
 
 /** The tile gives way first; when the words and the actions still do not fit, the whole scrolls. */

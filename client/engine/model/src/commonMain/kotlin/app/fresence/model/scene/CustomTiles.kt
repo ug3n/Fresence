@@ -164,6 +164,9 @@ interface CustomTiles {
     /** Null where this device cannot serve an agent. */
     val tileAgentHost: TileAgentHost?
 
+    /** Null where this device cannot run tile programs. */
+    val tour: TileTour? get() = null
+
     /** The 2x2 scenes of a few example tiles, with sample data. */
     suspend fun exampleTiles(): List<Scene>
 

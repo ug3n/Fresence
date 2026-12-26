@@ -31,12 +31,14 @@ import androidx.compose.ui.test.withKeyDown
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.tile.WidgetKind
 import app.fresence.card.tile.kind
+import app.fresence.client.tiles.localTiles
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
+import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileKnob
@@ -45,9 +47,11 @@ import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
+import app.fresence.model.scene.TileTour
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.TourTile
 import app.fresence.ui.editor.CardEditor
 import app.fresence.ui.editor.EditorEdit
 import app.fresence.ui.editor.EditorScope
@@ -62,6 +66,7 @@ import app.fresence.ui.factory.FactoryPages
 import app.fresence.ui.factory.FactoryTool
 import app.fresence.ui.factory.FirstWish
 import app.fresence.ui.factory.Refusal
+import app.fresence.ui.factory.TourPage
 import app.fresence.ui.factory.programOf
 import app.fresence.ui.onboarding.sample.Sample
 import com.materialkolor.material3.dynamicColorScheme
@@ -75,8 +80,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import okio.ByteString
 import org.junit.Rule
 import java.util.Locale
 import kotlin.test.Test
@@ -150,6 +157,16 @@ class TileFactorySnapshotTest {
 
     @Test
     fun atRestDynamic() = dynamic { page() }
+
+    @Test
+    fun tour() = rule.screen(412, 892, true, make = { drawnAtOnce(checkNotNull(localTiles(it, ByteString.EMPTY).tour)) }) {
+        TourPage(it, onBack = {}, hover = false, Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+    }
+
+    private fun drawnAtOnce(tour: TileTour) = object : TileTour by tour {
+        override fun draw(tile: TourTile, size: TileSize, words: Map<String, String>, knobs: Map<String, KnobValue>) =
+            flowOf(runBlocking { tour.draw(tile, size, words, knobs).first() })
+    }
 
     @Test
     fun pastedWithFindings() = shoot({ page().copy(problem = "a text is cut off by the edge of the tile") })

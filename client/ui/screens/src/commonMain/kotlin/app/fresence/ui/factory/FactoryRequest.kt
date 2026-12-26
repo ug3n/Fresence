@@ -117,7 +117,7 @@ private val IDEAS = listOf(
 @Composable
 internal fun FirstRequestPage(page: FactoryPage.FirstRequest, text: String, wide: Boolean, landing: Landing, events: FactoryEvents) {
     Column(Modifier.fillMaxSize()) {
-        FactoryBar(events.onBack, onConnection = events.onConnection)
+        FactoryBar(events.onBack, onConnection = events.onConnection, onTour = events.onTour)
         Magnified(Modifier.fillMaxWidth().weight(1f)) {
             BoxWithConstraints {
                 val left = maxHeight - WORDS_ROOM - GAP * 2 - DOT - EDGE * 2

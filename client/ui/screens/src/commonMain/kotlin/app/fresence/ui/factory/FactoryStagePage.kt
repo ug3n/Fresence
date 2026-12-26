@@ -51,6 +51,7 @@ import app.fresence.ui.resources.factory_connection
 import app.fresence.ui.resources.factory_paste_answer
 import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.factory_title
+import app.fresence.ui.resources.factory_tour_title
 import app.fresence.ui.resources.factory_what_to_change
 import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.Symbol
@@ -67,7 +68,7 @@ internal fun FactoryStagePage(page: FactoryPage.Stage, text: String, landing: La
     BoxWithConstraints(modifier.fillMaxSize()) {
         val panel = minOf(PANEL_HEIGHT, maxHeight * PANEL_SHARE)
         Column(Modifier.fillMaxSize()) {
-            FactoryBar(events.onBack, onConnection = events.onConnection, onRemove = events.onRemove)
+            FactoryBar(events.onBack, onConnection = events.onConnection, onRemove = events.onRemove, onTour = events.onTour)
             TileStage(page, landing, events, Modifier.weight(1f))
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 PastedFindings(page, events, Modifier.padding(bottom = 12.dp))
@@ -105,7 +106,13 @@ private const val PANEL_SHARE = 0.32f
 private val PANEL_HEIGHT = 208.dp
 
 @Composable
-internal fun FactoryBar(onBack: () -> Unit, modifier: Modifier = Modifier, onConnection: (() -> Unit)? = null, onRemove: (() -> Unit)? = null) {
+internal fun FactoryBar(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onConnection: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
+    onTour: (() -> Unit)? = null,
+) {
     Row(modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BarButton("arrow_back", stringResource(Res.string.factory_back), onBack)
         Text(
@@ -115,6 +122,7 @@ internal fun FactoryBar(onBack: () -> Unit, modifier: Modifier = Modifier, onCon
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        onTour?.let { BarButton("help", stringResource(Res.string.factory_tour_title), it) }
         onRemove?.let { BarButton("delete", stringResource(Res.string.action_remove), it) }
         onConnection?.let { BarButton("terminal", stringResource(Res.string.factory_connection), it) }
     }

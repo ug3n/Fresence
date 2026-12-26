@@ -85,7 +85,7 @@ internal fun WideFrame(bar: @Composable () -> Unit, card: @Composable () -> Unit
 @Composable
 internal fun WideStagePage(page: FactoryPage.Stage, text: String, landing: Landing, events: FactoryEvents) {
     WideFrame(
-        bar = { FactoryBar(events.onBack, onConnection = events.onConnection, onRemove = events.onRemove) },
+        bar = { FactoryBar(events.onBack, onConnection = events.onConnection, onRemove = events.onRemove, onTour = events.onTour) },
         card = {
             Column(Modifier.padding(24.dp)) {
                 val asleep = if (page.working) Modifier.dimmed(true).inert() else Modifier.dimmed(false)

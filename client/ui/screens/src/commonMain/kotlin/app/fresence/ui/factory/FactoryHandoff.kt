@@ -40,6 +40,7 @@ internal fun HandoffPage(page: FactoryPage.Handoff, text: String, wide: Boolean,
 @Composable
 private fun IdeaStep(page: FactoryPage.Handoff, text: String, wide: Boolean, events: FactoryEvents) = StartFrame(
     events.onBack,
+    events.onTour,
     stringResource(Res.string.factory_intro_title),
     stringResource(Res.string.factory_handoff_note),
     hero = { Examples(page.examples, it) },
@@ -60,6 +61,7 @@ private fun AnswerStep(page: FactoryPage.Handoff, wide: Boolean, events: Factory
     val paste = rememberPaste(events.onPaste)
     StartFrame(
         events.onCloseChat,
+        events.onTour,
         page.titleOr(if (events.shares) Res.string.factory_answer_title else Res.string.factory_task_copied),
         page.noteOr(if (events.shares) Res.string.factory_answer_note else Res.string.factory_task_copied_note),
         hero = { BlankTile(it) },
@@ -81,6 +83,7 @@ private fun ProblemStep(page: FactoryPage.Handoff, wide: Boolean, events: Factor
     val nothingWrong = page.refusal?.standing == null
     StartFrame(
         events.onCloseChat,
+        events.onTour,
         page.titleOr(if (task) Res.string.factory_pasted_task_title else Res.string.factory_problem_title),
         page.noteOr(
             when {
