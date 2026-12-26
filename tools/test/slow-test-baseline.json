@@ -271,6 +271,7 @@
   "desktopApp:FfmpegClipMakerTest": 2.8,
   "desktopApp:FirstRunJourneyTest": 20.2,
   "desktopApp:FlyoutContentMotionTest": 1.7,
+  "desktopApp:FriendJoinsByInviteJourneyTest": 19.2,
   "desktopApp:HelperTest": 7.5,
   "desktopApp:HiddenWindowTest": 12.8,
   "desktopApp:LaunchRevealTest": 2.1,

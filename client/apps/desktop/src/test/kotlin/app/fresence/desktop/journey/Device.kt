@@ -10,6 +10,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -20,10 +25,13 @@ import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.IntSize
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
@@ -42,6 +50,8 @@ import app.fresence.ui.app.Shell
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.QrScanner
 import app.fresence.uikit.captureWindow
+import app.fresence.uikit.clipEntryOf
+import app.fresence.uikit.plainText
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.ReaderException
@@ -63,6 +73,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private val scope = CheckedScope()
     private val core = testDesktopCore(tempDir("fresence-journey"), scope, log, origin = origin)
     private val camera = Camera()
+    private val clipboard = OwnClipboard()
     private val platform = DesktopPlatform().let { if (spec.phone) PhonePlatform(it, camera) else it }
     var isOpen = false
         private set
@@ -74,7 +85,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         core.start()
         window.setContent {
             val client by core.client.collectAsState()
-            client?.let { if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true) }
+            client?.let {
+                CompositionLocalProvider(LocalClipboard provides clipboard) {
+                    if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true)
+                }
+            }
         }
         isOpen = true
         await("engine") { core.client.value != null }
@@ -104,14 +119,28 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     fun tags(prefix: String): List<String> = window.onAllNodes(SemanticsMatcher("tag $prefix*") { it.tag().startsWith(prefix) }, useUnmergedTree = true)
         .fetchSemanticsNodes().map { it.tag().removePrefix(prefix) }
 
-    fun pointsTheCameraAt(other: Device) {
-        await("camera") { camera.reader != null }
+    fun readsTheCodeOf(other: Device): String {
         var code: String? = null
         await("code to read from $other") {
             code = other.picture().readCode()
             code != null
         }
-        window.runOnUiThread { camera.reader?.invoke(checkNotNull(code)) }
+        return checkNotNull(code)
+    }
+
+    fun pointsTheCameraAt(other: Device) {
+        await("camera") { camera.reader != null }
+        val code = readsTheCodeOf(other)
+        window.runOnUiThread { camera.reader?.invoke(code) }
+    }
+
+    fun putsOnTheClipboard(text: String) {
+        clipboard.text = text
+    }
+
+    fun pressesEscapeInTheDialog() {
+        await("dialog") { count(isDialog()) == 1 }
+        window.onNode(isDialog()).performKeyInput { pressKey(Key.Escape) }
     }
 
     fun <T> engine(action: suspend Agent.() -> T): T = runBlocking { withTimeout(ENGINE_TIMEOUT) { agent.action() } }
@@ -150,6 +179,17 @@ private class PhonePlatform(desktop: Platform, override val qrScanner: QrScanner
     override val deviceKind = DeviceKind.DEVICE_KIND_PHONE
     override val hasHover = false
     override val hasShortcuts = false
+}
+
+private class OwnClipboard : Clipboard {
+    var text = ""
+    override val nativeClipboard: NativeClipboard get() = error("only the shared entry is read")
+
+    override suspend fun getClipEntry(): ClipEntry = clipEntryOf(text)
+
+    override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+        text = clipEntry?.plainText().orEmpty()
+    }
 }
 
 private class Camera : QrScanner {

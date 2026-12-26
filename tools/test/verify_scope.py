@@ -106,7 +106,12 @@ ORDER = ["model", "demo", "core", "design", "media", "card", "screens", "android
 ARCH_TEST = ":architecture:test"
 PINNED_UI_TESTS = {"media": ["*.MediaFlickerTest", "*.SeriesPlayerTest"]}
 LINK_JOURNEYS = ["*.PhoneJoinsComputerJourneyTest", "*.ComputerJoinsPhoneJourneyTest"]
+INVITE_JOURNEYS = ["*.FriendJoinsByInviteJourneyTest"]
 JOURNEYS = {
+    "client/ui/screens/src/commonMain/*/ui/rooms/Invite*.kt": INVITE_JOURNEYS,
+    "client/ui/screens/src/commonMain/*/ui/rooms/Join*.kt": INVITE_JOURNEYS,
+    "client/ui/screens/src/commonMain/*/ui/offer/*.kt": INVITE_JOURNEYS,
+    "client/engine/core/src/main/*/client/rooms/*.kt": INVITE_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/onboarding/*Link*.kt": LINK_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/LeaveForLinking.kt": LINK_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/settings/DeviceLinkLayers.kt": LINK_JOURNEYS,
