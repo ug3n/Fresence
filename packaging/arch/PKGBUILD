@@ -1,5 +1,5 @@
 pkgname=fresence-bin
-pkgver=0.9.0
+pkgver=0.30.0
 pkgrel=1
 pkgdesc="Presence for a few friends: who is online, what is open, what is playing"
 arch=(x86_64)
@@ -15,8 +15,8 @@ install=fresence-bin.install
 options=(!strip !debug)
 _release="$url/releases/download/v$pkgver"
 
-_sha_desktop_amd64=7c7b470fe914aadd966fa8eb6947a406990fc1b420b7c40574b4e14c938d2f54
-_sha_notices=31abac77e93a96af84b08f0e5db70a9792ec0ded0e20397dcd18dba1870a3713
+_sha_desktop_amd64=c7cec7e6ab4faa2f251ba9062164d7dc0d26ca6c3e9369b0ffdbbd3814482727
+_sha_notices=687ed37a1b6bea5a259f096bd3033baf031a302132ca29c15d5910c561ca729e
 _sha_license=d8a6cc31abc16b6748c7a21f21611f5a1ec33f67d22ca23d7da1c19b95496bee
 _sha_desktop_entry=5e74d9a3b7bb0a69ef2e16afa3f3c9155d304bfef1fb33edc9ced2e68d154c9d
 
