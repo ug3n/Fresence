@@ -296,7 +296,7 @@ jobs:
           echo "$iscc_dir" >> "$GITHUB_PATH"
 
       - name: Compile the installer
-        run: iscc "-DMyAppVersion=$TAG" packaging/windows/fresence.iss
+        run: iscc "-DMyAppVersion=${TAG#v}" packaging/windows/fresence.iss
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

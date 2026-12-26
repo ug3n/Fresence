@@ -56,6 +56,7 @@ Filename: "{app}\desktop\{#DesktopExeName}"; Description: "{cm:LaunchProgram,{#M
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\desktop"
+Type: filesandordirs; Name: "{app}\crashes"
 Type: dirifempty; Name: "{app}"
 
 [Code]

@@ -357,6 +357,22 @@ func TestUpgradeUnderARunningAppDoesNotClaimItIsStarting(t *testing.T) {
 	}
 }
 
+func TestTheRemovalCommandNamesEverythingAutostartLeaves(t *testing.T) {
+	b := newInstallBench(t)
+	out := b.mustInstall()
+	readme, err := os.ReadFile("../../README.md")
+	b.must(err)
+	for _, left := range []string{
+		"~/.config/autostart/fresence.desktop",
+		"~/.config/systemd/user/app-fresence@autostart.service.d",
+		"~/.config/systemd/user/graphical-session.target.wants/app-fresence@autostart.service",
+	} {
+		if !strings.Contains(out, left) || !strings.Contains(string(readme), left) {
+			t.Errorf("%s is missing from the removal command of the installer or the README", left)
+		}
+	}
+}
+
 func TestTheAppStartsAfterTheClosingAnimation(t *testing.T) {
 	recorder, err := exec.LookPath("script")
 	if err != nil {

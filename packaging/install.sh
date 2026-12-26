@@ -13,6 +13,8 @@ FISH_COMPLETION="$DATA_DIR/fish/vendor_completions.d/fresence.fish"
 MENU_ENTRY="$DATA_DIR/applications/fresence.desktop"
 # Keep in agreement with the autostart entry in client/apps/desktop/.../Autostart.kt.
 AUTOSTART_ENTRY="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/fresence.desktop"
+# Keep in agreement with followFromSession in client/apps/desktop/.../SessionAutostart.kt.
+AUTOSTART_UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 RELEASES="https://github.com/${REPO}/releases"
 NOTICES_ASSET="fresence-third-party-notices.txt"
 STALL_SECONDS=30
@@ -560,7 +562,7 @@ else
         ok "installed, start Fresence from the menu or with $(home "$LAUNCHER")"
     fi
     echo "    it updates itself from now on"
-    echo "    to remove: rm -rf $(home "$DATA_DIR/fresence") $(home "$LAUNCHER") $(home "$MENU_ENTRY") $(home "$AUTOSTART_ENTRY")$CLI_LINKED"
+    echo "    to remove: rm -rf $(home "$DATA_DIR/fresence") $(home "$LAUNCHER") $(home "$MENU_ENTRY") $(home "$AUTOSTART_ENTRY") $(home "$AUTOSTART_UNITS/app-fresence@autostart.service.d") $(home "$AUTOSTART_UNITS/graphical-session.target.wants/app-fresence@autostart.service")$CLI_LINKED"
 fi
 warn_missing_libs "$LIBS"
 rm -rf "$DATA_DIR/fresence"/.install.*

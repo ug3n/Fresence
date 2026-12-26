@@ -120,8 +120,8 @@ Off by default (Settings > Advanced > Local API). While on, programs on your com
 
 ### Removal
 
-- Linux: `rm -rf ~/.local/share/fresence ~/.local/bin/fresence ~/.local/bin/fresence-desktop ~/.local/share/applications/fresence.desktop ~/.config/autostart/fresence.desktop ~/.local/share/bash-completion/completions/fresence ~/.local/share/fish/vendor_completions.d/fresence.fish`, then `update-desktop-database ~/.local/share/applications; sed -i '/^x-scheme-handler\/fresence=/d' ~/.config/mimeapps.list` to drop the `fresence://` links. Settings and account data stay in `~/.config/fresence`, `~/.local/state/fresence` and `~/.cache/fresence`; delete them too for a clean removal. The key to the local data stays in your system keyring if you have one.
-- Arch: `paru -R fresence-bin`, then delete `~/.config/autostart/fresence.desktop` and the folders above.
+- Linux: `rm -rf ~/.local/share/fresence ~/.local/bin/fresence ~/.local/bin/fresence-desktop ~/.local/share/applications/fresence.desktop ~/.config/autostart/fresence.desktop ~/.config/systemd/user/app-fresence@autostart.service.d ~/.config/systemd/user/graphical-session.target.wants/app-fresence@autostart.service ~/.local/share/bash-completion/completions/fresence ~/.local/share/fish/vendor_completions.d/fresence.fish`, then `update-desktop-database ~/.local/share/applications; sed -i '/^x-scheme-handler\/fresence=/d' ~/.config/mimeapps.list` to drop the `fresence://` links. Settings and account data stay in `~/.config/fresence`, `~/.local/state/fresence` and `~/.cache/fresence`; delete them too for a clean removal. The key to the local data stays in your system keyring if you have one.
+- Arch: `paru -R fresence-bin`, then `rm -rf ~/.config/autostart/fresence.desktop ~/.config/systemd/user/app-fresence@autostart.service.d ~/.config/systemd/user/graphical-session.target.wants/app-fresence@autostart.service` and delete the settings folders above.
 - Windows: uninstall from Settings > Apps. Settings and account data stay in `%APPDATA%\fresence` and `%LOCALAPPDATA%\fresence`.
 - Android: uninstall the app.
 
