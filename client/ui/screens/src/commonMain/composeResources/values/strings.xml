@@ -1092,6 +1092,7 @@
     <string name="roompage_failed_denied">not allowed</string>
     <string name="roompage_failed_other">something went wrong</string>
     <string name="roompage_failed_changed">Not changed</string>
+    <string name="roompage_failed_leave">You did not leave</string>
     <string name="roompage_failed_remove">Not removed</string>
     <plurals name="invite_people">
         <item quantity="one">%1$d person</item>

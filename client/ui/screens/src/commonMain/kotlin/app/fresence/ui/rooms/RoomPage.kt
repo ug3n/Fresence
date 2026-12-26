@@ -119,6 +119,7 @@ import app.fresence.ui.resources.room_rename
 import app.fresence.ui.resources.roompage_deleted
 import app.fresence.ui.resources.roompage_failed_changed
 import app.fresence.ui.resources.roompage_failed_denied
+import app.fresence.ui.resources.roompage_failed_leave
 import app.fresence.ui.resources.roompage_failed_line
 import app.fresence.ui.resources.roompage_failed_offline
 import app.fresence.ui.resources.roompage_failed_other
@@ -268,18 +269,7 @@ fun RoomPageContent(
                 memberItems(page.members.take(shown), page.members.size, revealed = sections, rows, {
                     ui.failure(RoomPageSource.Member(it))
                 }, onOpen = actions::openMember)
-                if (sections) {
-                    item(key = "invites") {
-                        Disclosed(
-                            page.invites.takeIf {
-                                it.isNotEmpty()
-                            },
-                            slide(),
-                            gap = SectionGap,
-                        ) { SectionTitle(stringResource(Res.string.roompage_invites)) }
-                    }
-                    inviteItems(page.invites, rows, ui.working, { ui.failure(RoomPageSource.Invite(it)) }, onRevoke = actions::askRevoke)
-                }
+                if (sections) endItems(page, ui, rows, actions)
             }
             if (spread >= INVITE_PART) {
                 AnimatedVisibility(
@@ -463,6 +453,41 @@ private fun IncognitoSheet(page: RoomPageView, actions: RoomPageActions, closing
 
 private fun LazyItemScope.slide(): Modifier =
     Modifier.animateItem(fadeInSpec = null, placementSpec = Motion.panel(IntOffset.VisibilityThreshold), fadeOutSpec = null)
+
+private fun LazyListScope.endItems(page: RoomPageView, ui: RoomPageUiState, rows: Color, actions: RoomPageActions) {
+    item(key = "invites") {
+        Disclosed(page.invites.takeIf { it.isNotEmpty() }, slide(), gap = SectionGap) { SectionTitle(stringResource(Res.string.roompage_invites)) }
+    }
+    inviteItems(page.invites, rows, ui.working, { ui.failure(RoomPageSource.Invite(it)) }, onRevoke = actions::askRevoke)
+    leaveItem(page, ui, rows, actions::askLeave)
+}
+
+private fun LazyListScope.leaveItem(page: RoomPageView, ui: RoomPageUiState, rows: Color, onLeave: () -> Unit) {
+    val me = page.members.firstOrNull { MemberAction.Leave in it.actions } ?: return
+    item(key = "leave") {
+        val colors = MaterialTheme.colorScheme
+        val failure = ui.failure(RoomPageSource.Member(me.account))
+        val container by animateColorAsState(
+            rows.takeOrElse { colors.surfaceContainer }.let { if (failure != null) colors.failedTint(it) else it },
+            MaterialTheme.motionScheme.defaultEffectsSpec(),
+        )
+        Box(slide().padding(top = SectionGap)) {
+            SettingsItem(
+                GroupPosition.SINGLE,
+                "logout",
+                IconTone.ERROR,
+                stringResource(Res.string.room_leave),
+                failure?.line(),
+                onClick = onLeave,
+                busy = ui.leaveUnderWay,
+                container = container,
+                titleColor = colors.error,
+                summaryColor = if (failure != null) colors.onSurface else Color.Unspecified,
+                trailing = { failure?.retry?.let { RetryAction(it) } },
+            )
+        }
+    }
+}
 
 private fun LazyListScope.memberItems(
     shown: List<MemberRow>,
@@ -702,6 +727,7 @@ private fun RoomPageEvent.Failed.line(): String {
 private fun RoomPageAction.label() = when (this) {
     RoomPageAction.Mute, RoomPageAction.Incognito -> Res.string.roompage_failed_changed
     RoomPageAction.Remove -> Res.string.roompage_failed_remove
+    RoomPageAction.Leave -> Res.string.roompage_failed_leave
     RoomPageAction.Rename, RoomPageAction.Other -> null
 }
 

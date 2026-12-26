@@ -76,7 +76,7 @@ sealed interface RoomPageSource {
     data object Page : RoomPageSource
 }
 
-enum class RoomPageAction { Mute, Incognito, Remove, Rename, Other }
+enum class RoomPageAction { Mute, Incognito, Remove, Leave, Rename, Other }
 
 sealed interface RoomPageEvent {
     val source: RoomPageSource
@@ -96,6 +96,7 @@ data class RoomPageUiState(
     val removing: Removal? = null,
     val revoking: InviteSeq? = null,
     val leaving: Boolean = false,
+    val leaveUnderWay: Boolean = false,
     val renaming: Boolean = false,
     val renameRetry: (() -> Unit)? = null,
     val incognitoOpen: Boolean = false,
@@ -239,7 +240,14 @@ class RoomPageState(
         ui = ui.copy(leaving = false)
         if (ui.working) return
         val me = ui.page?.members?.firstOrNull { it.me }?.account ?: return
-        act(RoomPageSource.Member(me), RoomPageAction.Remove) { confirmed.finish(ConfirmedAct.LeaveRoom, "$room") { agent.leave(room) } }
+        act(RoomPageSource.Member(me), RoomPageAction.Leave) {
+            ui = ui.copy(leaveUnderWay = true)
+            try {
+                confirmed.finish(ConfirmedAct.LeaveRoom, "$room") { agent.leave(room) }
+            } finally {
+                ui = ui.copy(leaveUnderWay = false)
+            }
+        }
     }
 
     override fun setMuted(muted: Boolean) {

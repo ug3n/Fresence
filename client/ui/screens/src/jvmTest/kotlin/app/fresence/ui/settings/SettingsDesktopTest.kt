@@ -11,21 +11,23 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.CatalogState
-import app.fresence.model.cardFor
 import app.fresence.protocol.FeedbackReport
 import app.fresence.protocol.FeedbackReportStatus
 import app.fresence.ui.app.AppGraph
@@ -264,13 +266,11 @@ class SettingsDesktopTest : MainClockTest() {
     @Test
     fun leavingARoomFromItsPageReturnsToTheListWithoutIt() = runSkikoOnMainClock {
         val agent = SampleAgent(DemoClock())
-        val me = checkNotNull(agent.model.value.me)
         val room = agent.model.value.rooms.first { it.id == Sample.friends }
         val shown = show(SettingsPane(SettingsSection.Rooms), agent)
         click(room.name.value)
 
-        onAllNodesWithText(cardFor(me.content, room.id).name, substring = true).onFirst().performClick()
-        waitForIdle()
+        onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Leave room"))
         click("Leave room")
         click("Leave")
 

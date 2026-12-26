@@ -1121,6 +1121,7 @@
     <string name="roompage_failed_denied">нельзя</string>
     <string name="roompage_failed_other">не получилось</string>
     <string name="roompage_failed_changed">Не изменилось</string>
+    <string name="roompage_failed_leave">Вы не вышли</string>
     <string name="roompage_failed_remove">Не удален</string>
     <plurals name="invite_people">
         <item quantity="one">%1$d человек</item>

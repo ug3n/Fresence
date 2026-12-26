@@ -1,6 +1,11 @@
 package app.fresence.ui.rooms
 
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.fresence.demo.DemoClock
@@ -57,14 +62,33 @@ class RoomPageFailureTest : MainClockTest() {
         setContent { WithRunner { TileTime(clock.now()) { RoomPageScreen(state, BarePlatform(), onBack = {}, connection = connection) } } }
 
         onNodeWithText("You").performClick()
+        onNodeWithText("You can come back with a new invite").performClick()
+        onNodeWithText("Leave").performClick()
+        waitForIdle()
+        assertEquals(0, agent.failures)
+        assertTrue(showsText("You did not leave: no connection"))
+        assertFalse(state.ui.closed)
+
+        onAllNodesWithText("You did not leave: no connection").onFirst().performClick()
+        onNodeWithText("You can come back with a new invite").performClick()
+        onNodeWithText("Leave").performClick()
+        waitForIdle()
+        assertTrue(state.ui.closed)
+    }
+
+    @Test
+    fun aLeaveRefusedAfterThePressOnTheLeaveRoomRowIsSaidOnThatRow() = runSkikoOnMainClock(size = Size(390f, 1400f)) {
+        val agent = Flaky(sample, failures = 1)
+        val state = state(agent)
+        setContent { WithRunner { TileTime(clock.now()) { RoomPageScreen(state, BarePlatform(), onBack = {}) } } }
+
         onNodeWithText("Leave room").performClick()
         onNodeWithText("Leave").performClick()
         waitForIdle()
         assertEquals(0, agent.failures)
-        assertTrue(showsText("Not removed: no connection"))
+        onNode(hasText("Leave room") and hasText("You did not leave: no connection")).assertIsEnabled()
         assertFalse(state.ui.closed)
 
-        onNodeWithText("Not removed: no connection").performClick()
         onNodeWithText("Leave room").performClick()
         onNodeWithText("Leave").performClick()
         waitForIdle()

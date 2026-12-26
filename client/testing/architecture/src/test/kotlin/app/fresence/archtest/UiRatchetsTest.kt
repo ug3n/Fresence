@@ -708,7 +708,7 @@ class UiRatchetsTest {
                 PullHint.kt PullHint 98/0/5
                 RoomCards.kt RoomCards 71/0/22
                 RoomHeader.kt RoomPanelLayer 136/6/1
-                RoomPage.kt RoomPageContent 111/1/8
+                RoomPage.kt RoomPageContent 100/1/8
                 RoomsHome.kt RoomsContent 201/2/20
                 RoomsHome.kt ZeroRooms 93/0/12
                 ScreenshotMarkup.kt ScreenshotMarkup 149/1/6
