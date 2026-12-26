@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -61,6 +60,7 @@ import app.fresence.uikit.Tooltip
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.resources.action_back
 import app.fresence.uikit.safeDrawingAboveKeyboard
+import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.VideoPalette
 import org.jetbrains.compose.resources.StringResource
@@ -216,13 +216,13 @@ private fun ScanStep(
         Box(modifier.fillMaxSize().background(VideoPalette.CameraBackdrop)) {
             scanner.Viewfinder(onScan, { unavailable = true }, Modifier.fillMaxSize())
             Box(
-                Modifier.fillMaxWidth().background(TopFade).windowInsetsPadding(WindowInsets.safeDrawing)
+                Modifier.fillMaxWidth().background(TopFade).windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard)
                     .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = FadeLength),
             ) {
                 LinkBack(back, VideoPalette.OnCamera)
             }
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(BottomFade).windowInsetsPadding(WindowInsets.safeDrawing)
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(BottomFade).windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard)
                     .padding(start = 24.dp, top = FadeLength, end = 24.dp, bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),

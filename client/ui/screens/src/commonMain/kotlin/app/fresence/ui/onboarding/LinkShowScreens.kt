@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
@@ -77,9 +78,10 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.TextButton
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.rememberAnswer
+import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.resources.action_back
 import app.fresence.uikit.resources.action_copied
-import app.fresence.uikit.safeDrawingAboveKeyboard
+import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.theme.QrPlate
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -217,7 +219,9 @@ fun AccountShowFrame(
             onDismissRequest = onClose,
             confirmButton = {
                 if (ui.showsCode) {
-                    TextButton(onClick = onClose, shapes = ButtonDefaults.shapes()) { Text(stringResource(CardRes.string.action_close)) }
+                    TextButton(onClick = onClose, shapes = ButtonDefaults.shapes(), modifier = Modifier.focusRequester(rememberFocusOnShow())) {
+                        Text(stringResource(CardRes.string.action_close))
+                    }
                 }
             },
             dismissButton = onLinkComputer?.takeIf { ui.showsCode }?.let { link -> { LinkComputerButton(link) } },
@@ -315,7 +319,7 @@ fun AccountShowContent(
 @Composable
 private fun ShowPage(onBack: () -> Unit, modifier: Modifier = Modifier, content: @Composable (wide: Boolean, height: Dp) -> Unit) {
     BackHandler { onBack() }
-    Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingAboveKeyboard)) {
+    Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard)) {
         Box(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
             val label = stringResource(KitRes.string.action_back)
             Tooltip(label) {
