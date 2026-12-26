@@ -87,6 +87,7 @@ import app.fresence.card.tile.source
 import app.fresence.card.tile.sourceName
 import app.fresence.model.ClientError
 import app.fresence.model.PersonCardView
+import app.fresence.model.PlaceSearch
 import app.fresence.model.WidgetView
 import app.fresence.ui.factory.EditorTiles
 import app.fresence.ui.factory.MadeTile
@@ -114,6 +115,7 @@ import app.fresence.uikit.steadyKeyboard
 import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Layout
 import fresence.content.v1.Value
+import fresence.content.v1.WeatherPlace
 import fresence.content.v1.Widget
 import fresence.local.v1.Command
 import kotlinx.coroutines.delay
@@ -146,20 +148,23 @@ internal data class EditorCard(
     val problems: List<TileProblem> = emptyList(),
     val refusal: ClientError? = null,
     val placing: List<MadeTile> = emptyList(),
+    val weatherPlace: WeatherPlace? = null,
 )
 
-internal fun EditorUi.card(shown: Layout) = EditorCard(shown, commands, chessUser, stepsSource, pushed, device, problems, refusal, placing)
+internal fun EditorUi.card(shown: Layout) = EditorCard(shown, commands, chessUser, stepsSource, pushed, device, problems, refusal, placing, weatherPlace)
 
 @Stable
 internal data class EditorEnv(
     val platform: Platform,
     val keys: KeyAccess? = null,
-    val flights: FlightLookup? = null,
+    val lookups: EditorLookups? = null,
     val kept: () -> PersonCardView? = { null },
     val own: () -> OwnReadings = { OwnReadings() },
     val tiles: EditorTiles? = null,
     val media: MediaFiles? = null,
 )
+
+internal class EditorLookups(val flights: FlightLookup, val places: PlaceSearch)
 
 @Stable
 internal data class EditorFrame(
@@ -216,7 +221,7 @@ internal fun Editor(
     val kind = selection.tab
     val widgets = shown.widgets(kind)
     val index = selection.selected?.let { id -> widgets.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
-    val editing = CardEditing(shown, commands, chessUser, kind, selection, onEdit, pushed) { own().newBatteryDevice }
+    val editing = CardEditing(shown, commands, chessUser, kind, selection, onEdit, pushed, card.weatherPlace) { own().newBatteryDevice }
     var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val fingers = remember { SheetFingers() }
     var gridsCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }

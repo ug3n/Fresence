@@ -6,12 +6,14 @@ import app.fresence.client.rpc.fromHttp
 import app.fresence.client.runtime.CoreClock
 import app.fresence.client.runtime.Logger
 import app.fresence.model.ClientError
+import app.fresence.model.PLACE_QUERY_MIN
 import app.fresence.protocol.ProtocolJson
 import fresence.content.v1.Element
 import fresence.content.v1.Weather
 import fresence.content.v1.WeatherCondition
 import fresence.content.v1.WeatherDay
 import fresence.content.v1.WeatherHour
+import fresence.content.v1.WeatherPlace
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -53,9 +55,12 @@ val OpenMeteo = WeatherUrls(
     forecast = "https://api.open-meteo.com/v1/forecast",
 )
 
-class GeoPoint(val latitude: Double, val longitude: Double, val name: String)
+class GeoPoint(val latitude: Double, val longitude: Double)
 
-// The weather element for a named place, or for the place of this device's IP when the name is blank (then the
+private const val E4 = 10_000
+private const val SEARCH_RESULTS = 20
+
+// The weather element for a picked place, or for the place of this device's IP when none is picked (then the
 // element carries no place name: the city of an IP is not for the room to see).
 class WeatherFetcher(
     private val http: OkHttpClient,
@@ -64,17 +69,30 @@ class WeatherFetcher(
     private val clock: CoreClock,
     private val urls: WeatherUrls = OpenMeteo,
 ) {
-    suspend fun fetch(place: String): Element {
-        val at = locate(place)
-        return Element(id = "weather", weather = forecast(at, if (place.isNotBlank()) at.name else ""))
-    }
+    suspend fun fetch(place: WeatherPlace?): Element = Element(id = "weather", weather = forecast(locate(place), place?.name.orEmpty()))
 
-    suspend fun locate(place: String): GeoPoint = if (place.isNotBlank()) geocode(place.trim()) else locateByIp()
+    suspend fun locate(place: WeatherPlace?): GeoPoint =
+        if (place != null) GeoPoint(place.lat_e4.toDouble() / E4, place.lon_e4.toDouble() / E4) else locateByIp()
 
-    private suspend fun geocode(place: String): GeoPoint {
-        val found = get(GeocodeResponse.serializer(), urls.geocode, "name" to place, "count" to "1", "format" to "json").results.firstOrNull()
-            ?: throw ClientError.NotFound("weather_place")
-        return GeoPoint(found.latitude, found.longitude, found.name)
+    suspend fun search(query: String, language: String): List<WeatherPlace> {
+        val name = query.trim()
+        if (name.length < PLACE_QUERY_MIN) return emptyList()
+        val found = get(
+            GeocodeResponse.serializer(),
+            urls.geocode,
+            "name" to name,
+            "count" to SEARCH_RESULTS.toString(),
+            "language" to language,
+            "format" to "json",
+        )
+        return found.results.map {
+            WeatherPlace(
+                name = it.name,
+                area = listOfNotNull(it.admin1?.takeIf { area -> area != it.name }, it.country).joinToString(", "),
+                lat_e4 = (it.latitude * E4).roundToInt(),
+                lon_e4 = (it.longitude * E4).roundToInt(),
+            )
+        }
     }
 
     private suspend fun locateByIp(): GeoPoint {
@@ -90,7 +108,7 @@ class WeatherFetcher(
                 failure = ClientError.Failed("weather_ip_location")
                 continue
             }
-            return GeoPoint(ip.latitude, ip.longitude, ip.city.orEmpty())
+            return GeoPoint(ip.latitude, ip.longitude)
         }
         throw failure
     }
@@ -252,16 +270,10 @@ private val json = ProtocolJson
 private class GeocodeResponse(val results: List<GeocodeResult> = emptyList())
 
 @Serializable
-private class GeocodeResult(val name: String, val latitude: Double, val longitude: Double)
+private class GeocodeResult(val name: String, val latitude: Double, val longitude: Double, val admin1: String? = null, val country: String? = null)
 
 @Serializable
-private class IpResponse(
-    val city: String? = null,
-    val latitude: Double = 0.0,
-    val longitude: Double = 0.0,
-    val error: Boolean = false,
-    val success: Boolean = true,
-)
+private class IpResponse(val latitude: Double = 0.0, val longitude: Double = 0.0, val error: Boolean = false, val success: Boolean = true)
 
 @Serializable
 private class ForecastResponse(val daily: ForecastDaily = ForecastDaily(), val hourly: ForecastHourly = ForecastHourly())

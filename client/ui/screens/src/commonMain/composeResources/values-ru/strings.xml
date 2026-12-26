@@ -706,6 +706,16 @@
     <string name="editor_flight_origin">Откуда (IATA)</string>
     <string name="editor_flight_destination">Куда (IATA)</string>
     <string name="editor_chess_user">Ник на chess.com</string>
+    <string name="editor_city_pill_by_ip">Город по IP-адресу</string>
+    <string name="editor_city_by_ip">По IP-адресу</string>
+    <string name="editor_city_locate">По моему местоположению</string>
+    <string name="editor_city_search">Найти город</string>
+    <string name="editor_city_clear">Очистить</string>
+    <string name="editor_city_none">Не нашли город %1$s</string>
+    <string name="editor_city_offline">Нет связи. Попробуйте позже</string>
+    <string name="editor_city_failed">Поиск не сработал. Попробуйте позже</string>
+    <string name="editor_city_denied">Нет доступа к местоположению</string>
+    <string name="editor_city_unlocated">Не удалось определить местоположение</string>
     <string name="editor_label">Подпись</string>
     <string name="editor_icon">Иконка</string>
     <string name="editor_icon_none">Без иконки</string>

@@ -31,6 +31,7 @@ import fresence.content.v1.PersonSettings
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerText
+import fresence.content.v1.WeatherPlace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -330,7 +331,8 @@ private class Chaos(private val harness: NextHarness) {
         return edit(anyDevice(), Field(FieldKind.Packs, null), packs, "edits")
     }
 
-    private suspend fun settingsEdit() = edit(anyDevice(), Field(FieldKind.Settings, null), PersonSettings(weather_place = "w$step"), "edits")
+    private suspend fun settingsEdit() =
+        edit(anyDevice(), Field(FieldKind.Settings, null), PersonSettings(weather_place = WeatherPlace(name = "w$step")), "edits")
 
     private suspend fun hideEdit() = edit(anyDevice(), Field(FieldKind.Hide, null), HideSettings(rules = listOf("r$step")), "edits")
 

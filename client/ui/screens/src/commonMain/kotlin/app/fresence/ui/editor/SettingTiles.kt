@@ -101,7 +101,7 @@ internal fun MissingRow(onMissing: OnMissing, onChange: (OnMissing) -> Unit, mod
 }
 
 @Composable
-private fun SettingTile(value: String, onClick: (() -> Unit)?, modifier: Modifier = Modifier, icon: @Composable () -> Unit) {
+internal fun SettingTile(value: String, onClick: (() -> Unit)?, modifier: Modifier = Modifier, icon: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val tile = modifier.height(40.dp)
     val content: @Composable () -> Unit = {

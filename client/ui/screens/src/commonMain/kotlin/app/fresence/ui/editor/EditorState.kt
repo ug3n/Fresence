@@ -38,6 +38,7 @@ import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.Layout
 import fresence.content.v1.Value
+import fresence.content.v1.WeatherPlace
 import fresence.content.v1.Widget
 import fresence.local.v1.Command
 import kotlinx.coroutines.Dispatchers
@@ -127,6 +128,8 @@ sealed interface EditorEdit {
     data class CommandChange(val command: Command) : EditorEdit
 
     data class ChessUser(val user: String) : EditorEdit
+
+    data class City(val place: WeatherPlace?) : EditorEdit
 }
 
 // scope: whose card is edited; Main is "All rooms". roomSwitch: false while the only room shows the main card and avatar, so the editor stays on Main.
@@ -140,6 +143,7 @@ data class EditorUi(
     val layout: Layout = Layout(),
     val commands: List<Command> = emptyList(),
     val chessUser: String = "",
+    val weatherPlace: WeatherPlace? = null,
     val stepsSource: Boolean = false,
     val pushed: Map<String, Value> = emptyMap(),
     val device: ByteString? = null,
@@ -167,7 +171,7 @@ class EditorState(
     val saves: EditorSaves = shared ?: own(EditorSaves(agent))
     val avatar = own(AvatarEditState(agent))
     val media = files ?: MediaFiles(agent, work)
-    val flights = FlightLookup(agent::flightCallsign, agent::knownAirport)
+    internal val lookups = EditorLookups(FlightLookup(agent::flightCallsign, agent::knownAirport), agent)
     val cardTiles = CardTiles(agent.customTiles, work, saves::tuneRefused, { saves.dropTile(it, ui.scope) }, saves::tileWritten, logWarn)
 
     fun editAvatar() {
@@ -256,6 +260,7 @@ class EditorState(
             is EditorEdit.Commands -> editSources(change.commands, ui.chessUser)
             is EditorEdit.CommandChange -> editSources(ui.commands.map { if (it.id == change.command.id) change.command else it }, ui.chessUser)
             is EditorEdit.ChessUser -> editSources(ui.commands, change.user)
+            is EditorEdit.City -> saves.pickPlace(change.place)
         }
     }
 
@@ -318,6 +323,7 @@ class EditorState(
             pushed = model.pushed,
             device = me.device.bytes,
             chessUser = saves.chessUser,
+            weatherPlace = saves.weatherPlace,
             accountName = me.content.main_card?.name?.takeIf { it.isNotEmpty() },
             line = line,
             unpublished = rooms.firstOrNull { it.id in model.unpublished && me.content.showsCardOf(scope, it.id) },

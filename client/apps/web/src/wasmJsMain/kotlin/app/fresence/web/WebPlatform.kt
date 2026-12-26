@@ -7,6 +7,7 @@ import app.fresence.ui.builtinSources
 import app.fresence.ui.platform.AppIcons
 import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.BackgroundSharing
+import app.fresence.ui.platform.CityLocator
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.CommandShell
@@ -94,6 +95,7 @@ class WebPlatform : Platform {
     override val shakeToReport: ShakeToReport? = null
     override val deviceAccess: DeviceAccess? = null
     override val energy: Energy? = null
+    override val cityLocator: CityLocator? = null
     override val sentReports: SentReports? = null
     override val seenMedia: SeenMedia? = null
     override val homeWidgets: HomeWidgets? = null

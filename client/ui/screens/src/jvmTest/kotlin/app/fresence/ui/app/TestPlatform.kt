@@ -6,6 +6,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import app.fresence.ui.platform.AppIcons
 import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.BackgroundSharing
+import app.fresence.ui.platform.CityLocator
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.CommandShell
@@ -69,6 +70,7 @@ open class BarePlatform(override val builtinSources: List<String> = emptyList())
     override val dynamicColors: DynamicColors? = null
     override val deviceAccess: DeviceAccess? = null
     override val energy: Energy? = null
+    override val cityLocator: CityLocator? = null
     override val clipRecorder: ClipRecorder? = null
     override val clipMaker: ClipMaker? = null
     override val sentReports: SentReports? = null

@@ -62,6 +62,24 @@ class RefreshSchedulerTest {
     }
 
     @Test
+    fun aRefreshedAirValueNamesTheCityOnlyAsTheOwnerNamedIt() = runTest {
+        for (named in listOf("Kazan", "")) {
+            val owners = airElement(staleAir)
+            val stage = Stage(
+                this,
+                mapOf(roomA to cardOf(airWidget)),
+                mapOf(roomA to setOf(bobId, aliceId)),
+                mapOf(ElementId("air") to owners.copy(air = owners.air?.copy(city = named))),
+            )
+            val alice = stage.viewer(aliceId, inFirstSeconds)
+            alice.onScreen(listOf(roomA))
+            advanceTimeBy(31.seconds)
+
+            assertEquals(named, alice.published.getValue(refreshedId(bobId, "air")).first.refreshed?.air?.city)
+        }
+    }
+
+    @Test
     fun aClosedAppFetchesNothingAndAnOpenedOneDoes() = runTest {
         val alice = airStage().viewer(aliceId, inFirstSeconds)
 

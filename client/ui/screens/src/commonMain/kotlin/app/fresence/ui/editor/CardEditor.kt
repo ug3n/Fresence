@@ -235,7 +235,7 @@ private fun EditorPage(
                         env = EditorEnv(
                             platform = platform,
                             keys = links.onIntegrations?.let { KeyAccess(ui.keys, it) },
-                            flights = state.flights,
+                            lookups = state.lookups,
                             kept = { kept.value },
                             own = { state.own },
                             tiles = links.onFactory?.let { EditorTiles(state.cardTiles, it) },

@@ -14,6 +14,7 @@ interface Agent :
     MediaPosting,
     CardTiles,
     FeedbackReader,
-    AppUpdates {
+    AppUpdates,
+    PlaceSearch {
     val customTiles: CustomTiles
 }

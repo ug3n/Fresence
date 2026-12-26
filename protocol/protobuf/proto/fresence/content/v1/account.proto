@@ -106,12 +106,21 @@ message Pack {
 }
 
 message PersonSettings {
-  string weather_place = 1; // empty = by the fetching device's IP
+  reserved 1;
   string chess_user = 2;
   google.protobuf.Duration media_ttl = 3;
   google.protobuf.Duration photo_ttl = 4;
   google.protobuf.Duration clip_ttl = 5;
   optional bool notify_friends = 6;
+  WeatherPlace weather_place = 7; // unset = by the fetching device's IP, and no city name is published
+}
+
+// A place picked from the geocoder, coordinates in 1e-4 degrees.
+message WeatherPlace {
+  string name = 1;
+  string area = 2; // region and country, tells namesakes apart
+  sint32 lat_e4 = 3;
+  sint32 lon_e4 = 4;
 }
 
 message IntegrationKey {

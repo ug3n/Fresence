@@ -280,6 +280,18 @@ interface BackgroundSharing {
     fun set(enabled: Boolean)
 }
 
+sealed interface CityFix {
+    data class Found(val city: String, val latitude: Double, val longitude: Double) : CityFix
+
+    data object Denied : CityFix
+
+    data object Unavailable : CityFix
+}
+
+interface CityLocator {
+    suspend fun locate(): CityFix
+}
+
 interface ScrollRestore {
     fun take(room: RoomId): Int?
 }
@@ -341,6 +353,7 @@ interface Platform {
     val automaticUpdates: DeviceToggle?
     val seasonDate: LocalDate?
     val appOnly: Set<AppOnly>
+    val cityLocator: CityLocator?
 
     fun logError(event: String, vararg fields: Pair<String, Any?>, cause: Throwable? = null)
 

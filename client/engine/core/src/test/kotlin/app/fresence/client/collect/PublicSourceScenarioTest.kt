@@ -14,6 +14,7 @@ import fresence.content.v1.Card
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.PersonSettings
+import fresence.content.v1.WeatherPlace
 import fresence.content.v1.WeatherTile
 import fresence.content.v1.Widget
 import kotlinx.coroutines.Dispatchers
@@ -58,14 +59,13 @@ private fun forecast(): String {
     }"""
 }
 
-private fun FakeHost.city(name: String) = serve("/v1/search", """{"results": [{"name": "$name", "latitude": 52.52, "longitude": 13.41}]}""")
-
 private fun FakeHost.urls() = WeatherUrls("$url/v1/search", listOf("$url/ip"), "$url$FORECAST")
 
 private val weatherCard = Card(layout = Layout(row = listOf(Widget(weather = WeatherTile(ref = ElementRef(element = "weather"))))))
 
 private suspend fun TestDevice.showWeatherOf(place: String) = editAccount(null) {
-    it.copy(main_card = weatherCard, settings = (it.settings ?: PersonSettings()).copy(weather_place = place))
+    val picked = WeatherPlace(name = place, lat_e4 = 525_200, lon_e4 = 134_100)
+    it.copy(main_card = weatherCard, settings = (it.settings ?: PersonSettings()).copy(weather_place = picked))
 }
 
 private suspend fun TestDevice.weatherPlaceSeenBy(friend: TestDevice, expected: String) {
@@ -87,7 +87,6 @@ class PublicSourceScenarioTest {
     @Test
     fun weatherReachesAFriendOnlyWhilePresentAndFollowsAChangedPlace() = scenario {
         val host = FakeHost().also {
-            it.city("Berlin")
             it.serve(FORECAST, forecast())
         }
         val ann = harness.device("Ann", weatherUrls = host.urls(), publicSourceRandom = FirstInTheSlot).also { it.createAccount("Ann") }
@@ -101,7 +100,6 @@ class PublicSourceScenarioTest {
         ann.core.setPresent(true)
         ann.weatherPlaceSeenBy(bob, "Berlin")
 
-        host.city("Paris")
         ann.showWeatherOf("Paris")
         ann.weatherPlaceSeenBy(bob, "Paris")
         assertEquals(2, host.requests[FORECAST], "the changed place is fetched at once, the unchanged slot is not asked again")
@@ -111,7 +109,6 @@ class PublicSourceScenarioTest {
     @Test
     fun aWeatherPlaceSetOfflineIsFetchedAndShownOnTheOwnCardAtOnce() = scenario {
         val host = FakeHost().also {
-            it.city("Berlin")
             it.serve(FORECAST, forecast())
         }
         val ann = harness.device("Ann", weatherUrls = host.urls(), publicSourceRandom = FirstInTheSlot).also { it.createAccount("Ann") }
@@ -130,7 +127,6 @@ class PublicSourceScenarioTest {
     @Test
     fun aRestartedDeviceKeepsItsLiveWeatherWithoutAskingAgain() = scenario {
         val host = FakeHost().also {
-            it.city("Berlin")
             it.serve(FORECAST, forecast())
         }
         val ann = harness.device("Ann", weatherUrls = host.urls(), publicSourceRandom = FirstInTheSlot).also { it.createAccount("Ann") }
@@ -141,7 +137,6 @@ class PublicSourceScenarioTest {
         ann.core.setPresent(true)
         ann.weatherPlaceSeenBy(bob, "Berlin")
         ann.stop()
-        host.city("Paris")
 
         val again = harness.device("Ann", home = ann.home, weatherUrls = host.urls(), publicSourceRandom = FirstInTheSlot)
         again.awaitModel { it.me != null && it.rooms.isNotEmpty() }
@@ -155,7 +150,6 @@ class PublicSourceScenarioTest {
     @Test
     fun aDevicePresentFromItsColdStartWaitsForItsStoredWeatherInsteadOfAskingAgain() = scenario {
         val host = FakeHost().also {
-            it.city("Berlin")
             it.serve(FORECAST, forecast())
         }
         val ann = harness.device("Ann", weatherUrls = host.urls(), publicSourceRandom = FirstInTheSlot).also { it.createAccount("Ann") }
@@ -167,7 +161,6 @@ class PublicSourceScenarioTest {
             stored.any { it.id == "weather" }
         }
         ann.stop()
-        host.city("Paris")
 
         val again = harness.device("Ann", start = false, home = ann.home, weatherUrls = host.urls(), publicSourceRandom = FirstInTheSlot)
         again.core.setPresent(true)
@@ -180,7 +173,6 @@ class PublicSourceScenarioTest {
     @Test
     fun aColdStartInNoRoomFetchesTheWeatherSinceNothingIsStored() = scenario {
         val host = FakeHost().also {
-            it.city("Berlin")
             it.serve(FORECAST, forecast())
         }
         val ann = harness.device("Ann", weatherUrls = host.urls(), publicSourceRandom = FirstInTheSlot).also { it.createAccount("Ann") }
@@ -188,12 +180,12 @@ class PublicSourceScenarioTest {
         ann.core.setPresent(true)
         ann.awaitRoomlessWeatherOf("Berlin")
         ann.stop()
-        host.city("Paris")
 
         val again = harness.device("Ann", start = false, home = ann.home, weatherUrls = host.urls(), publicSourceRandom = FirstInTheSlot)
         again.core.setPresent(true)
         again.core.start()
-        again.awaitRoomlessWeatherOf("Paris")
+        again.awaitRoomlessWeatherOf("Berlin")
+        assertEquals(2, host.requests[FORECAST])
         host.close()
     }
 

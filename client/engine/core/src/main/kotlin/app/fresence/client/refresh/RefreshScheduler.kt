@@ -60,7 +60,7 @@ class RefreshWorld(
 )
 
 internal sealed interface RefreshInput {
-    data class Cell(val cell: AirCell) : RefreshInput
+    data class Cell(val cell: AirCell, val city: String) : RefreshInput
 
     data class Callsign(val callsign: String) : RefreshInput
 }
@@ -158,7 +158,7 @@ class RefreshScheduler internal constructor(
         }
     }
 
-    private class Observed(val best: Choice?, val cell: AirCell?)
+    private class Observed(val best: Choice?, val air: RefreshInput.Cell?)
 
     private suspend fun observe(group: Group, world: RefreshWorld, now: Instant): Observed {
         val source = group.source
@@ -170,9 +170,9 @@ class RefreshScheduler internal constructor(
         val best = selections.mapNotNull { it.choice }.maxByOrNull { it.at }
         if (source.element != RefreshSources.AIR) return Observed(best, null)
         val streamed = selections.mapNotNull { it.input }.maxByOrNull { it.observed_at?.let(::instantOf) ?: Instant.DISTANT_PAST }?.air
-            ?.let { AirCell(it.lat_e1, it.lon_e1) }
-        streamed?.let { memory.rememberCell(group.owner, group.elementId, it) }
-        return Observed(best, streamed ?: memory.cell(group.owner, group.elementId))
+            ?.let { RefreshInput.Cell(AirCell(it.lat_e1, it.lon_e1), it.city) }
+        streamed?.let { memory.rememberCell(group.owner, group.elementId, it.cell) }
+        return Observed(best, streamed ?: memory.cell(group.owner, group.elementId)?.let { RefreshInput.Cell(it, "") })
     }
 
     private suspend fun taskOf(group: Group, world: RefreshWorld, host: RefreshHost, now: Instant): Task? {
@@ -182,7 +182,7 @@ class RefreshScheduler internal constructor(
         val limit = if (host == RefreshHost.Tray) source.trayLimit else source.openLimit
         val dueAt = observed.best?.at?.plus(limit) ?: Instant.DISTANT_PAST
         return when (source.element) {
-            RefreshSources.AIR -> observed.cell?.let { Task(group.owner, source, group.elementId, group.rooms, RefreshInput.Cell(it), limit, dueAt, null) }
+            RefreshSources.AIR -> observed.air?.let { Task(group.owner, source, group.elementId, group.rooms, it, limit, dueAt, null) }
             else -> flightTask(group, observed.best, now, limit, dueAt)
         }
     }
@@ -238,7 +238,7 @@ class RefreshScheduler internal constructor(
 
     private suspend fun attempt(task: Task): Outcome {
         val body = when (val input = task.input) {
-            is RefreshInput.Cell -> fetchers.air(input.cell)
+            is RefreshInput.Cell -> fetchers.air(input.cell).let { it.copy(air = it.air?.copy(city = input.city)) }
             is RefreshInput.Callsign -> fetchers.flight(input.callsign)
         } ?: return Outcome.Nothing
         val fetchedAt = serverClock.now()

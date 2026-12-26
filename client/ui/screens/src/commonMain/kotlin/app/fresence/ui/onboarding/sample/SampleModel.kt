@@ -40,6 +40,7 @@ import fresence.content.v1.HideSettings
 import fresence.content.v1.Layout
 import fresence.content.v1.Pack
 import fresence.content.v1.PersonSettings
+import fresence.content.v1.WeatherPlace
 import fresence.local.v1.Command
 import fresence.local.v1.Config
 import fresence.media.v1.Kind
@@ -112,7 +113,7 @@ fun sampleContent(now: Instant): AccountContent {
         packs = listOf(coder),
         devices = devices,
         settings = PersonSettings(
-            weather_place = "Londinium",
+            weather_place = WeatherPlace(name = "Londinium", area = "Britannia", lat_e4 = 515_072, lon_e4 = -1_276),
             chess_user = "pawnstorm",
             media_ttl = wire(8.hours),
             photo_ttl = wire(8.hours),

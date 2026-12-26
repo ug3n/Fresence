@@ -682,11 +682,11 @@ class UiRatchetsTest {
                 EditableTile.kt EditableTile 226/4/5
                 EditorDrag.kt EditorDrag.land -
                 EditorSaves.kt EditorSaves.flush 34/0/1
-                EditorSaves.kt EditorSaves.leave 67/0/2
+                EditorSaves.kt EditorSaves.leave 66/0/2
                 EditorScreen.kt Editor 485/12/8
                 EditorScreen.kt Grid 78/0/2
                 EditorSheet.kt EditorSheet 63/1/14
-                EditorSheetContent.kt LazyListScope.editorSheetContent 111/0/13
+                EditorSheetContent.kt LazyListScope.editorSheetContent 108/0/13
                 Feedback.kt ColumnScope.FeedbackForm 251/3/6
                 FeedbackSent.kt Sent 77/1/5
                 FirstAccount.kt FirstAccount.make 42/0/0

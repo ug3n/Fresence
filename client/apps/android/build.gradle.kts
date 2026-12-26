@@ -277,6 +277,7 @@ abstract class VerifyNativeAbis : DefaultTask() {
 val verifyDistribution = tasks.register("verifyDistribution")
 
 val playPermissions = setOf(
+    "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.CAMERA",
     "android.permission.FOREGROUND_SERVICE",
@@ -294,7 +295,6 @@ val playPermissions = setOf(
 )
 
 val playDroppedPermissions = setOf(
-    "ACCESS_COARSE_LOCATION",
     "ACTIVITY_RECOGNITION",
     "POST_PROMOTED_NOTIFICATIONS",
     "READ_CALENDAR",

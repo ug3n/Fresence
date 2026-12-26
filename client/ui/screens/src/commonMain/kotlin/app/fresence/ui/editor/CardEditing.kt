@@ -29,6 +29,7 @@ import fresence.content.v1.SceneTile
 import fresence.content.v1.TextTile
 import fresence.content.v1.TileShape
 import fresence.content.v1.Value
+import fresence.content.v1.WeatherPlace
 import fresence.content.v1.Widget
 import fresence.local.v1.Command
 
@@ -146,6 +147,7 @@ internal class CardEditing(
     private val selection: EditorSelection,
     val onEdit: (EditorEdit) -> Unit,
     val pushed: Map<String, Value> = emptyMap(),
+    val weatherPlace: WeatherPlace? = null,
     private val device: () -> okio.ByteString?,
 ) {
     fun edit(after: Layout) = onEdit(EditorEdit.Tiles(shown, after))
@@ -170,7 +172,7 @@ internal class CardEditing(
 
     fun editCommands(next: List<Command>) = onEdit(EditorEdit.Commands(next))
 
-    fun inert() = CardEditing(shown, commands, chessUser, kind, selection, {}, pushed, device)
+    fun inert() = CardEditing(shown, commands, chessUser, kind, selection, {}, pushed, weatherPlace, device)
 
     fun shapeOf(source: String): ValueShape = pushed[source.removePrefix(PUSHED_PREFIX)]?.takeIf { source.startsWith(PUSHED_PREFIX) }?.shape
         ?: builtinShape(source)

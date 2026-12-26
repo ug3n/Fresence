@@ -70,6 +70,8 @@ import app.fresence.model.computerElements
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
 import app.fresence.protocol.CARD_URL_MAX_CHARS
+import app.fresence.ui.editor.city.CityChoice
+import app.fresence.ui.editor.city.CityField
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_background_url
 import app.fresence.ui.resources.editor_battery_keeps_one
@@ -95,6 +97,7 @@ import fresence.content.v1.Form
 import fresence.content.v1.OnMissing
 import fresence.content.v1.TileShape
 import fresence.content.v1.TimeMode
+import fresence.content.v1.WeatherPlace
 import fresence.content.v1.Widget
 import fresence.local.v1.Command
 import fresence.media.v1.Kind
@@ -124,7 +127,7 @@ class PanelContent(
     val backdropMissing: Boolean = false,
     val examples: List<ValueExample> = emptyList(),
     val chessUser: String? = null,
-    val flights: FlightLookup? = null,
+    private val flights: FlightLookup? = null,
     val problems: Set<Problem> = emptySet(),
     val refusal: app.fresence.model.ClientError? = null,
     val preview: (Widget) -> WidgetView = { WidgetView(it, WidgetState.Unknown, null) },
@@ -132,7 +135,12 @@ class PanelContent(
     val cardCell: Dp? = null,
     val own: (@Composable () -> Unit)? = null,
     val remake: (@Composable (DpSize) -> Unit)? = null,
-)
+    private val city: CityChoice? = null,
+) {
+    fun flightFields(widget: Widget) = widget.flight?.let { flight -> flights?.let { flight to it } }
+
+    fun cityFor(widget: Widget) = city.takeIf { widget.kind == WidgetKind.WEATHER || widget.kind == WidgetKind.AIR }
+}
 
 class PanelActions(
     val onChange: (Widget) -> Unit,
@@ -141,6 +149,7 @@ class PanelActions(
     val onCommandChange: (Command) -> Unit = {},
     val onChessUserChange: ((String) -> Unit)? = null,
     val onExample: (name: String, example: Command) -> Unit = { _, _ -> },
+    val onCityChange: (WeatherPlace?) -> Unit = {},
 )
 
 /** The panel as an item of the sheet list, so a swap composes only what the sheet shows. */
@@ -232,8 +241,8 @@ private fun PanelFields(widget: Widget, content: PanelContent, actions: PanelAct
             }
             if (Problem.VALUE_SOURCE in content.problems) Text(stringResource(Problem.VALUE_SOURCE.label), color = MaterialTheme.colorScheme.error)
             Disclosed(onChessUserChange.takeIf { widget.kind == WidgetKind.CHESS }, gap = PanelGap) { ChessUserField(content.chessUser, refusal, it) }
-            val flightFields = widget.flight?.let { flight -> content.flights?.let { lookup -> flight to lookup } }
-            Disclosed(flightFields, gap = PanelGap) { (flight, lookup) ->
+            Disclosed(content.cityFor(widget), gap = PanelGap) { CityField(it, refusal, actions.onCityChange) }
+            Disclosed(content.flightFields(widget), gap = PanelGap) { (flight, lookup) ->
                 FlightBoxes(flight, lookup) { onChange(widget.copy(flight = it)) }
             }
             Disclosed(widget.measure?.takeIf { it.at != null }, gap = PanelGap) { measure ->

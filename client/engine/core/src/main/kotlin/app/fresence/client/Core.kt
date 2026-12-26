@@ -453,6 +453,8 @@ class Core(
 
     override suspend fun useServer(address: String) = move.use(address)
 
+    override suspend fun searchPlaces(query: String) = publish.publicSources.searchPlaces(query)
+
     override suspend fun revokeDevice(device: DeviceId) = env.confirmed { identity.revoke(device) }
 
     override suspend fun reconnectDevice(device: DeviceId) = rooms.readdToAccountGroup(device)

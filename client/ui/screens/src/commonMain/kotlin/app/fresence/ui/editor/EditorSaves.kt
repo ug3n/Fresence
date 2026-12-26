@@ -26,6 +26,7 @@ import app.fresence.uikit.attempt
 import fresence.content.v1.Card
 import fresence.content.v1.Layout
 import fresence.content.v1.PersonSettings
+import fresence.content.v1.WeatherPlace
 import fresence.content.v1.Widget
 import fresence.local.v1.Command
 import kotlinx.coroutines.Job
@@ -63,6 +64,16 @@ private data class Draft<T>(val base: T, val permitted: T = base, val latest: T 
     fun written(sent: T): Draft<T>? = if (latest == sent) null else copy(base = sent, state = SlotState.Open)
 }
 
+private class AccountSetting<T>(val read: (PersonSettings?) -> T, val write: PersonSettings.(T) -> PersonSettings) {
+    var draft by mutableStateOf<Draft<T>?>(null)
+
+    fun dropRefused(): Boolean {
+        if (draft?.refusal == null) return false
+        draft = null
+        return true
+    }
+}
+
 private class Drops(val log: LayoutLog, val permitted: Card?) {
     var away: Boolean? = null
 }
@@ -80,7 +91,8 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
     private val identities = RecentCache<Layout, Layout>(IDENTIFIED_LAYOUTS)
     private var commandDraft by mutableStateOf<Draft<List<Command>>?>(null)
     private val permittedCommands = mutableMapOf<String, Command>()
-    private var chessDraft by mutableStateOf<Draft<String>?>(null)
+    private val chessSetting = AccountSetting({ it?.chess_user.orEmpty() }) { copy(chess_user = it) }
+    private val citySetting = AccountSetting({ it?.weather_place }) { copy(weather_place = it) }
     private val placeFailures = mutableStateMapOf<EditorScope, ClientError>()
     private val dead = mutableSetOf<String>()
     private val removedElements = mutableSetOf<String>()
@@ -96,12 +108,19 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
     internal val model: AppModel get() = seen
     private val content: AccountContent? get() = seen.me?.content
     val commands: List<Command> get() = commandDraft?.latest ?: seen.config.commands
-    val chessUser: String get() = chessDraft?.latest ?: content?.settings?.chess_user.orEmpty()
+    val chessUser: String get() = chessSetting.draft?.latest ?: chessSetting.read(content?.settings)
+    val weatherPlace: WeatherPlace? get() = citySetting.draft.let { if (it != null) it.latest else citySetting.read(content?.settings) }
+
+    fun pickPlace(place: WeatherPlace?) {
+        if (place == weatherPlace) return
+        citySetting.draft = (citySetting.draft ?: Draft(citySetting.read(content?.settings))).typed(place, valid = true)
+        schedule()
+    }
     internal fun see() {
         agent.model.value.takeIf { it.me != null }?.let { seen = it }
     }
     val working: Boolean get() = layouts.values.any { it.draft.dirty } ||
-        commandDraft?.dirty == true || chessDraft?.dirty == true
+        commandDraft?.dirty == true || chessSetting.draft?.dirty == true || citySetting.draft?.dirty == true
 
     init {
         work.launch {
@@ -111,7 +130,8 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
                 for ((scope, held) in layouts.toMap()) {
                     if (held.draft.state == SlotState.Open && shown.slot(scope) != held.draft.base) flush(scope)
                 }
-                if (chessDraft?.let { it.state != SlotState.Writing && it.base != shown.settings?.chess_user.orEmpty() } == true) flushChess()
+                if (chessSetting.draft?.let { it.state != SlotState.Writing && it.base != chessSetting.read(shown.settings) } == true) flushChess()
+                if (citySetting.draft?.let { it.state != SlotState.Writing && it.base != citySetting.read(shown.settings) } == true) flushPlace()
             }
         }
     }
@@ -129,7 +149,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
     }
 
     fun refusal(scope: EditorScope): ClientError? = layouts[scope]?.draft?.refusal ?: placeFailures[scope]
-        ?: commandDraft?.refusal ?: chessDraft?.refusal
+        ?: commandDraft?.refusal ?: chessSetting.draft?.refusal ?: citySetting.draft?.refusal
 
     fun placing(scope: EditorScope): List<MadeTile> = layouts[scope]?.drops?.log?.placing.orEmpty()
 
@@ -138,7 +158,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         val tiles = if (held == null) emptyList() else gate(held, layout(scope)).filter { it.problem.shown }
         val values = Layout().problems(commands, chessUser, keyed = true).filter { problem ->
             when (problem.problem) {
-                Problem.CHESS_USER -> chessDraft?.dirty == true
+                Problem.CHESS_USER -> chessSetting.draft?.dirty == true
                 else -> commandDraft?.let { p -> commands.firstOrNull { it.id == problem.commandId } !in p.base } == true
             }
         }
@@ -282,8 +302,8 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
             commandDraft = draft.typed(commands, commands.all { validCommand(it, draft.base) })
         }
         if (chessUser != this.chessUser) {
-            val draft = chessDraft ?: Draft(content?.settings?.chess_user.orEmpty())
-            chessDraft = draft.typed(chessUser, chessUser.isEmpty() || isChessUser(chessUser) || chessUser == draft.base)
+            val draft = chessSetting.draft ?: Draft(content?.settings?.chess_user.orEmpty())
+            chessSetting.draft = draft.typed(chessUser, chessUser.isEmpty() || isChessUser(chessUser) || chessUser == draft.base)
         }
         for (held in layouts.values) permit(held)
         schedule()
@@ -327,10 +347,8 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
             commandDraft = null
             undone = true
         }
-        if (chessDraft?.refusal != null) {
-            chessDraft = null
-            undone = true
-        }
+        if (chessSetting.dropRefused()) undone = true
+        if (citySetting.dropRefused()) undone = true
         commandDraft?.let { p ->
             if (p.latest != p.permitted) {
                 val latest = p.latest.mapNotNull { permittedCommands[it.id] }
@@ -339,9 +357,9 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
                 undone = true
             }
         }
-        chessDraft?.let { p ->
+        chessSetting.draft?.let { p ->
             if (p.latest != p.permitted) {
-                chessDraft = p.copy(latest = p.permitted)
+                chessSetting.draft = p.copy(latest = p.permitted)
                 undone = true
             }
         }
@@ -386,6 +404,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         flush(scope)
         work.launch { flushCommands() }
         flushChess()
+        flushPlace()
     }
 
     fun reopen(scope: EditorScope) {
@@ -438,6 +457,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
             for (scope in layouts.keys.toList()) flush(scope)
             work.launch { flushCommands() }
             flushChess()
+            flushPlace()
         }
     }
 
@@ -506,25 +526,29 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         }
     }
 
-    private fun flushChess() {
+    private fun flushChess() = flush(chessSetting)
+
+    private fun flushPlace() = flush(citySetting)
+
+    private fun <T> flush(setting: AccountSetting<T>) {
         work.launch {
             accountLock.withLock {
-                val pending = chessDraft ?: return@withLock
+                val pending = setting.draft ?: return@withLock
                 if (pending.refusal != null) return@withLock
                 if (pending.permitted == pending.base) {
-                    if (!pending.dirty) chessDraft = null
+                    if (!pending.dirty) setting.draft = null
                     return@withLock
                 }
                 val shown = content ?: return@withLock
-                val settings = shown.settings?.copy(chess_user = pending.base)
-                    ?: PersonSettings(chess_user = pending.base).takeIf { pending.base.isNotEmpty() }
+                fun PersonSettings.with(value: T) = setting.write(this, value)
+                val settings = shown.settings?.with(pending.base) ?: PersonSettings().with(pending.base).takeIf { it != PersonSettings() }
                 val base = shown.copy(settings = settings)
-                chessDraft = pending.writing()
-                val result = attempt { agent.editAccount(base) { it.copy(settings = (it.settings ?: PersonSettings()).copy(chess_user = pending.permitted)) } }
+                setting.draft = pending.writing()
+                val result = attempt { agent.editAccount(base) { it.copy(settings = (it.settings ?: PersonSettings()).with(pending.permitted)) } }
                 see()
                 result.fold(
-                    { chessDraft = chessDraft?.written(pending.permitted) },
-                    { chessDraft = chessDraft?.refused(it.asClientError()) },
+                    { setting.draft = setting.draft?.written(pending.permitted) },
+                    { setting.draft = setting.draft?.refused(it.asClientError()) },
                 )
             }
         }

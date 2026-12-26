@@ -4,18 +4,22 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeUp
@@ -65,6 +69,7 @@ import kotlin.test.assertTrue
 private const val PHONE_WIDTH = 360
 private const val COMPUTER_INDEX = 1
 private const val WEATHER_INDEX = 4
+private const val SEARCH_WAIT_MS = 10_000L
 private const val PHOTO_INDEX = 5
 private const val CENTRE_TOLERANCE_DP = 40f
 private const val PHONE_HEIGHT = 760
@@ -122,7 +127,7 @@ class CardEditorSnapshotTest {
     }, act = {
         onNodeWithContentDescription("Not all of this card reaches", substring = true).performClick()
         waitForIdle()
-    }, check = TextsLaidOut) { state -> CardEditor(state, platform, onBack = {}) }
+    }, check = SheetTextsLaidOut) { state -> CardEditor(state, platform, onBack = {}) }
 
     @Test
     @Snapshot("client-card-editor#sets-replace-the-edited-card/set-picked")
@@ -144,7 +149,7 @@ class CardEditorSnapshotTest {
             state.applySet(state.sets.first { it.id == id }.id)
             waitForIdle()
             waitUntil(timeoutMillis = PICTURES_TIMEOUT_MS) { pictures.settled }
-        }, check = TextsLaidOut) { state -> CardEditor(state, platform, onBack = {}) }
+        }, check = SheetTextsLaidOut) { state -> CardEditor(state, platform, onBack = {}) }
     }
 
     @Test
@@ -282,6 +287,39 @@ class CardEditorSnapshotTest {
     @Test
     @Snapshot("client-card-editor#tile-panel/desktop-tile-panel")
     fun desktopTilePanelWeather() = desktopTilePanel(dark = true, tile = null, at = WEATHER_INDEX)
+
+    @Test
+    @Snapshot("client-card-editor#city/dialog-on-desktop")
+    fun desktopCitySearch() = desktopTilePanel(dark = true, tile = null, at = WEATHER_INDEX) { searchCity("Lu", answer = "Lundy") }
+
+    @Test
+    @Snapshot("client-card-editor#city/picked-city")
+    fun citySearchPicked() = citySearch(dark = true, query = "", answer = "Londinium")
+
+    @Test
+    @Snapshot("client-card-editor#city/found")
+    fun citySearchFoundLight() = citySearch(dark = false, query = "Lu", answer = "Lundy")
+
+    @Test
+    @Snapshot("client-card-editor#city/unknown-name")
+    fun citySearchMissing() = citySearch(dark = true, query = "Qqq", answer = "No city called Qqq")
+
+    private fun DesktopComposeUiTest.searchCity(query: String, answer: String) {
+        onAllNodes(hasText("Londinium") and hasClickAction()).onLast().performClick()
+        waitForIdle()
+        if (query.isNotEmpty()) onNode(hasSetTextAction()).performTextInput(query)
+        waitUntil(timeoutMillis = SEARCH_WAIT_MS) { onAllNodesWithText(answer).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun citySearch(dark: Boolean, query: String, answer: String) =
+        rule.screen(PHONE_WIDTH, PANEL_HEIGHT, dark = dark, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
+            state.select(EditorScope.Main)
+            waitForIdle()
+            onAllNodesWithTag(GRID_TILE_TAG)[WEATHER_INDEX].performClick()
+            waitForIdle()
+            searchCity(query, answer)
+            waitForIdle()
+        }, check = SheetTextsLaidOut) { state -> CardEditor(state, platform, onBack = {}) }
 
     @Test
     @Snapshot("client-card-editor#tile-panel/desktop-tile-panel")

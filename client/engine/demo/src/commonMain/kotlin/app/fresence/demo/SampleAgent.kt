@@ -101,6 +101,7 @@ import fresence.content.v1.Pack
 import fresence.content.v1.SceneTile
 import fresence.content.v1.Sticker
 import fresence.content.v1.TileProgram
+import fresence.content.v1.WeatherPlace
 import fresence.content.v1.Widget
 import fresence.local.v1.CatVisit
 import fresence.local.v1.Config
@@ -130,6 +131,11 @@ import kotlin.time.Instant
 private const val FIRST_FRESH_SEED = 1000
 private val KEYS_DELAY = 3.seconds
 private val KNOWN_AIRPORTS = setOf("SVO", "DME", "VKO", "LED", "GOJ", "OPO", "LIS", "JFK", "LHR", "CDG", "FRA", "AMS", "IST", "QVO", "QED", "QOJ", "QIN")
+
+private val samplePlaces = listOf(
+    WeatherPlace(name = "Londinium", area = "Britannia", lat_e4 = 515_072, lon_e4 = -1_276),
+    WeatherPlace(name = "Lundy", area = "England, United Kingdom", lat_e4 = 511_781, lon_e4 = -46_700),
+)
 
 private class Arrival(val since: Instant, val inviter: AccountId, val inviterName: String)
 
@@ -649,6 +655,9 @@ class SampleAgent(
     override fun flightCallsign(number: String): String? = number.takeIf { it.uppercase().startsWith("SU") }?.let { "AFL" + it.drop(2) }
 
     override fun knownAirport(code: String): Boolean = code.trim().uppercase() in KNOWN_AIRPORTS
+
+    override suspend fun searchPlaces(query: String): List<WeatherPlace> =
+        samplePlaces.filter { query.trim().length > 1 && it.name.startsWith(query.trim(), ignoreCase = true) }
 
     override suspend fun addIntegrationKey(provider: String, key: String) {
         val clean = key.trim()

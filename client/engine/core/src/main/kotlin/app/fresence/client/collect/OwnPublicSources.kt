@@ -26,12 +26,14 @@ import app.fresence.model.RoomId
 import fresence.content.v1.Element
 import fresence.content.v1.FlightTile
 import fresence.content.v1.PersonSettings
+import fresence.content.v1.WeatherPlace
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.util.Locale
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -75,18 +77,20 @@ internal class OwnPublicSources(
 
     private val runs = SOURCES.map { (id, open) -> open(id) }
 
+    suspend fun searchPlaces(query: String): List<WeatherPlace> = weather.search(query, Locale.getDefault().language)
+
     fun start() {
         for (run in runs) {
             env.scope.launch(env.dispatchers.default) { run.source.run(run.active, run.input) }
         }
     }
 
-    private fun bySetting(id: String, blankAllowed: Boolean, input: (PersonSettings) -> String, fetch: suspend (String) -> Element): Run {
-        fun inputOf(content: AccountContent?): String = input(content?.settings ?: PersonSettings())
+    private fun <T> bySetting(id: String, input: (PersonSettings) -> T, ready: (T) -> Boolean, fetch: suspend (T) -> Element): Run {
+        fun inputOf(content: AccountContent?): T = input(content?.settings ?: PersonSettings())
         val content = accounts.distinctUntilChanged()
         val active = combine(present, privacy, content, wanted) { here, hides, shown, wantedIds ->
             val referenced = shown?.let { Elements.referenced(it, id) } == true || id in wantedIds
-            here && !hides.incognito && referenced && (blankAllowed || inputOf(shown).isNotBlank())
+            here && !hides.incognito && referenced && ready(inputOf(shown))
         }
         val source = PublicSource(env, id, { fetch(inputOf(account())) }, publish, held, reconnect, random)
         return Run(source, active, content.map(::inputOf).distinctUntilChanged())
@@ -98,12 +102,14 @@ internal class OwnPublicSources(
             here && !hides.incognito && shown != null && Elements.referenced(shown, id) && keys.has(IQAIR)
         }
         val source = PublicSource(env, id, ::fetchOwnAir, publish, held, reconnect, random, AIR_SLOT)
-        return Run(source, active, content.map { it?.settings?.weather_place.orEmpty() }.distinctUntilChanged())
+        return Run(source, active, content.map { it?.settings?.weather_place }.distinctUntilChanged())
     }
 
     private suspend fun fetchOwnAir(): Element {
-        val at = weather.locate(account()?.settings?.weather_place.orEmpty())
-        return air.fetch(AirCell.of(at.latitude, at.longitude))
+        val place = account()?.settings?.weather_place
+        val at = weather.locate(place)
+        val element = air.fetch(AirCell.of(at.latitude, at.longitude))
+        return if (place != null) element else element.copy(air = element.air?.copy(city = ""))
     }
 
     private fun ownFlight(id: String): Run {
@@ -122,8 +128,8 @@ internal class OwnPublicSources(
 
     companion object {
         private val SOURCES = linkedMapOf<String, OwnPublicSources.(String) -> Run>(
-            "weather" to { id -> bySetting(id, blankAllowed = true, { it.weather_place }) { weather.fetch(it) } },
-            "chess" to { id -> bySetting(id, blankAllowed = false, { it.chess_user }) { chess.fetch(it) } },
+            "weather" to { id -> bySetting(id, { it.weather_place }, { true }) { weather.fetch(it) } },
+            "chess" to { id -> bySetting(id, { it.chess_user }, String::isNotBlank) { chess.fetch(it) } },
             RefreshSources.AIR to OwnPublicSources::ownAir,
             RefreshSources.FLIGHT to OwnPublicSources::ownFlight,
         )

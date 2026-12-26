@@ -12,6 +12,7 @@ import fresence.content.v1.Layout
 import fresence.content.v1.Pack
 import fresence.content.v1.PersonSettings
 import fresence.content.v1.PrivateContent
+import fresence.content.v1.WeatherPlace
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import kotlin.test.Test
@@ -30,7 +31,7 @@ class AccountContentTest {
         packs_hidden = listOf("p2"),
         devices = listOf(Device(device_id = "phone".encodeUtf8(), name = "Phone", kind = DeviceKind.DEVICE_KIND_PHONE)),
         incognito = Incognito(note = "away", until = at),
-        settings = PersonSettings(weather_place = "Oslo", chess_user = "ann"),
+        settings = PersonSettings(weather_place = WeatherPlace(name = "Oslo"), chess_user = "ann"),
         hide = HideSettings(rules = listOf("r"), packs = listOf("p"), pack_off = listOf("o"), apps = listOf("a")),
         slot_secret = ByteArray(32) { 1 }.toByteString(),
         name_secret = ByteArray(32) { 2 }.toByteString(),

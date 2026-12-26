@@ -12,6 +12,7 @@ import fresence.content.v1.ChessMode
 import fresence.content.v1.ChessResult
 import fresence.content.v1.WeatherCondition
 import fresence.content.v1.WeatherHour
+import fresence.content.v1.WeatherPlace
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -35,7 +36,6 @@ import kotlin.time.Instant
 
 private const val DAY_START = 1_799_971_200L
 private const val HOURS_SERVED = 72
-private const val BERLIN = """{"results": [{"name": "Berlin", "latitude": 52.52, "longitude": 13.41}]}"""
 
 private fun forecast(): String {
     fun column(value: (Int) -> String) = List(HOURS_SERVED, value).joinToString(",", "[", "]")
@@ -85,6 +85,7 @@ private fun forecast(): String {
 }
 
 class WeatherFetcherTest {
+    private val berlin = WeatherPlace(name = "Berlin", lat_e4 = 525_200, lon_e4 = 134_100)
     private val host = FakeHost()
     private val log = RecordingLogger()
     private val http = OkHttpClient()
@@ -101,7 +102,6 @@ class WeatherFetcherTest {
     )
 
     private fun serveBerlin() {
-        host.serve("/v1/search", """{"results": [{"name": "Berlin", "latitude": 52.52, "longitude": 13.41}]}""")
         host.serve("/v1/forecast", forecast())
     }
 
@@ -123,10 +123,10 @@ class WeatherFetcherTest {
     }
 
     @Test
-    fun namedPlaceIsGeocodedAndShows48HoursFromTheCurrentHourWithWindAndDays() = runTest {
+    fun pickedPlaceShows48HoursFromTheCurrentHourWithWindAndDays() = runTest {
         serveBerlin()
 
-        val element = weather().fetch("Berlin")
+        val element = weather().fetch(berlin)
 
         assertEquals("weather", element.id)
         val weather = assertNotNull(element.weather)
@@ -149,7 +149,7 @@ class WeatherFetcherTest {
     fun hoursOfTheModelAreNotShownBeforeTheCurrentOneAndUnknownCodesAreSkipped() = runTest {
         serveBerlin()
 
-        val weather = assertNotNull(weather().fetch("Berlin").weather)
+        val weather = assertNotNull(weather().fetch(berlin).weather)
 
         val starts = weather.hours.map { assertNotNull(it.at).epochSecond }
         assertEquals(false, (DAY_START + 7 * 3600) in starts, "the hour that ended is gone")
@@ -161,18 +161,18 @@ class WeatherFetcherTest {
     fun drizzleUnderABrokenSkyAndRainWithoutAnAmountShowTheSky() = runTest {
         serveBerlin()
 
-        val hours = assertNotNull(weather().fetch("Berlin").weather).hours.associateBy { assertNotNull(it.at).epochSecond }
+        val hours = assertNotNull(weather().fetch(berlin).weather).hours.associateBy { assertNotNull(it.at).epochSecond }
 
         assertEquals(WeatherCondition.WEATHER_CONDITION_MOSTLY_CLEAR, hours.getValue(DAY_START + 9 * 3600).condition)
         assertEquals(WeatherCondition.WEATHER_CONDITION_PARTLY, hours.getValue(DAY_START + 10 * 3600).condition)
     }
 
     @Test
-    fun blankPlaceIsLocatedByTheIpAndCarriesNoPlaceName() = runTest {
+    fun noPickedPlaceIsLocatedByTheIpAndCarriesNoPlaceName() = runTest {
         host.serve("/ip", """{"success": true, "city": "Bishkek", "latitude": 42.87, "longitude": 74.59}""")
         host.serve("/v1/forecast", forecast())
 
-        val weather = assertNotNull(weather().fetch("").weather)
+        val weather = assertNotNull(weather().fetch(null).weather)
 
         assertEquals("", weather.place)
         assertEquals(48, weather.hours.size)
@@ -185,7 +185,7 @@ class WeatherFetcherTest {
         host.serve("/ip2", """{"city": "Osh", "latitude": 40.51, "longitude": 72.8}""")
         host.serve("/v1/forecast", forecast())
 
-        assertEquals(48, assertNotNull(weather().fetch("").weather).hours.size)
+        assertEquals(48, assertNotNull(weather().fetch(null).weather).hours.size)
         assertEquals(1, host.requests["/ip2"])
     }
 
@@ -194,46 +194,66 @@ class WeatherFetcherTest {
         host.serve("/ip", """{"success": false, "message": "limit"}""")
         host.statuses["/ip2"] = 500
 
-        assertFailsWith<ClientError> { weather().fetch("") }
+        assertFailsWith<ClientError> { weather().fetch(null) }
     }
 
     @Test
-    fun unknownPlaceIsNotFound() = runTest {
-        host.serve("/v1/search", "{}")
+    fun searchTellsNamesakesApartByRegionAndCountry() = runTest {
+        host.serve(
+            "/v1/search",
+            """{"results": [
+                {"name": "Springfield", "latitude": 39.80172, "longitude": -89.64371, "admin1": "Illinois", "country": "United States"},
+                {"name": "Berlin", "latitude": 52.52, "longitude": 13.41, "admin1": "Berlin", "country": "Germany"},
+                {"name": "Nowhere", "latitude": 1.0, "longitude": 2.0}
+            ]}""",
+        )
 
-        assertFailsWith<ClientError.NotFound> { weather().fetch("Nowhere") }
+        val found = weather().search(" Spring ", "en")
+
+        assertEquals(
+            listOf(
+                WeatherPlace("Springfield", "Illinois, United States", 398_017, -896_437),
+                WeatherPlace("Berlin", "Germany", 525_200, 134_100),
+                WeatherPlace("Nowhere", "", 10_000, 20_000),
+            ),
+            found,
+        )
+    }
+
+    @Test
+    fun aQueryOfOneLetterAsksNobody() = runTest {
+        assertEquals(emptyList(), weather().search("B", "en"))
+
+        assertNull(host.requests["/v1/search"])
     }
 
     @Test
     fun tooManyRequestsKeepsTheRetryAfterOfTheAnswer() = runTest {
-        host.serve("/v1/search", """{"results": [{"name": "Berlin", "latitude": 52.52, "longitude": 13.41}]}""")
         host.statuses["/v1/forecast"] = 429
         host.retryAfters["/v1/forecast"] = "120"
 
-        val limit = assertFailsWith<ClientError.Limit> { weather().fetch("Berlin") }
+        val limit = assertFailsWith<ClientError.Limit> { weather().fetch(berlin) }
 
         assertEquals(120.seconds, limit.retryAfter)
     }
 
     @Test
     fun serverTroubleIsOfflineAndAnUnreadableAnswerIsFailed() = runTest {
-        host.serve("/v1/search", """{"results": [{"name": "Berlin", "latitude": 52.52, "longitude": 13.41}]}""")
         host.statuses["/v1/forecast"] = 503
 
-        assertEquals(ClientError.Offline, assertFailsWith<ClientError> { weather().fetch("Berlin") })
+        assertEquals(ClientError.Offline, assertFailsWith<ClientError> { weather().fetch(berlin) })
 
         host.statuses.remove("/v1/forecast")
         host.serve("/v1/forecast", "not json")
-        assertEquals("weather_answer", assertFailsWith<ClientError.Failed> { weather().fetch("Berlin") }.reason)
+        assertEquals("weather_answer", assertFailsWith<ClientError.Failed> { weather().fetch(berlin) }.reason)
         assertEquals(listOf("error:catalog_weather_answer_unreadable"), log.events)
     }
 
     @Test
     fun anAnswerWithoutUsableHoursIsFailed() = runTest {
-        host.serve("/v1/search", """{"results": [{"name": "Berlin", "latitude": 52.52, "longitude": 13.41}]}""")
         host.serve("/v1/forecast", """{"hourly": {"time": [1], "temperature_2m": [1.0], "weather_code": [0]}}""")
 
-        assertEquals("weather_answer", assertFailsWith<ClientError.Failed> { weather().fetch("Berlin") }.reason)
+        assertEquals("weather_answer", assertFailsWith<ClientError.Failed> { weather().fetch(berlin) }.reason)
     }
 
     @Test
@@ -333,10 +353,9 @@ class WeatherFetcherTest {
 
     @Test
     fun theLastRowIsDroppedBecauseNoNextRowCoversItsHour() = runTest {
-        host.serve("/v1/search", BERLIN)
         host.serve("/v1/forecast", hourlyJson("precipitation" to "[0.0, 0.0, 2.0]", "wind_gusts_10m" to "[0.0, 0.0, 40.0]"))
 
-        val hours = assertNotNull(weather().fetch("Berlin").weather).hours
+        val hours = assertNotNull(weather().fetch(berlin).weather).hours
 
         assertEquals(listOf(TestEpoch.epochSeconds, TestEpoch.epochSeconds + 3600), hours.map { assertNotNull(it.at).epochSecond })
         assertEquals(listOf(0f, 2.0f), hours.map { it.precip_mm })
@@ -398,7 +417,7 @@ class WeatherFetcherTest {
     fun theForecastRequestAsksForEveryHourlyVariable() = runTest {
         serveBerlin()
 
-        weather().fetch("Berlin")
+        weather().fetch(berlin)
 
         val query = URLDecoder.decode(host.queries.getValue("/v1/forecast"), "UTF-8")
         val asked = query.substringAfter("hourly=").substringBefore("&").split(",")
@@ -407,9 +426,8 @@ class WeatherFetcherTest {
     }
 
     private suspend fun TestScope.firstHour(vararg columns: Pair<String, String>): WeatherHour {
-        host.serve("/v1/search", BERLIN)
         host.serve("/v1/forecast", hourlyJson(*columns))
-        return assertNotNull(weather().fetch("Berlin").weather).hours.first()
+        return assertNotNull(weather().fetch(berlin).weather).hours.first()
     }
 
     private fun hourlyJson(vararg columns: Pair<String, String>): String {

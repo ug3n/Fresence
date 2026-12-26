@@ -21,6 +21,7 @@ import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.status.StatusState
 import fresence.content.v1.Layout
 import fresence.content.v1.PersonSettings
+import fresence.content.v1.WeatherPlace
 import fresence.local.v1.Command
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -436,6 +437,35 @@ class EditorStateTest : MainClockTest() {
         assertEquals(added, agent.model.value.config.commands)
         assertEquals("magnus", content.settings?.chess_user)
         assertEquals("magnus", editor.ui.chessUser)
+    }
+
+    @Test
+    fun aPickedCityShowsAtOnceGoesToTheAccountSettingsAndByIpRemovesIt() = runTestOnMain {
+        val editor = state(null)
+        val oslo = WeatherPlace("Oslo", "Norway", 599_127, 107_461)
+
+        editor.submit(EditorEdit.City(oslo))
+        assertEquals(oslo, editor.ui.weatherPlace)
+        pause()
+        assertEquals(oslo, content.settings?.weather_place)
+
+        editor.submit(EditorEdit.City(null))
+        assertEquals(null, editor.ui.weatherPlace)
+        pause()
+        assertEquals(null, content.settings?.weather_place)
+        assertEquals(null, editor.ui.weatherPlace)
+    }
+
+    @Test
+    fun aCityPickedRightBeforeLeavingIsSaved() = runTestOnMain {
+        val editor = state(null)
+        val oslo = WeatherPlace("Oslo", "Norway", 599_127, 107_461)
+
+        editor.submit(EditorEdit.City(oslo))
+        editor.leave()
+        runCurrent()
+
+        assertEquals(oslo, content.settings?.weather_place)
     }
 
     @Test

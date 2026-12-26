@@ -37,6 +37,7 @@ import app.fresence.ui.platform.AppIcon
 import app.fresence.ui.platform.AppIcons
 import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.BackgroundSharing
+import app.fresence.ui.platform.CityLocator
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.DeviceAccess
@@ -269,6 +270,7 @@ class DesktopPlatform(
     }
     override val haptics: HapticEngine? = null
     override val energy: Energy? = null
+    override val cityLocator: CityLocator? = null
     override val deviceAccess: DeviceAccess? = null
     override val homeWidgets: HomeWidgets? = null
     override val appIcons: AppIcons? = null

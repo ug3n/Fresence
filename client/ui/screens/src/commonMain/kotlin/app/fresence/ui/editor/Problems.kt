@@ -28,6 +28,10 @@ fun isChessUser(name: String): Boolean = ChessUser.matches(name)
 
 data class TileProblem(val grid: GridKind?, val index: Int?, val problem: Problem, val key: String? = null, val commandId: String? = null)
 
+fun List<TileProblem>.concerning(grid: GridKind, index: Int, key: String): Set<Problem> =
+    filter { it.grid == null || (it.grid == grid && if (it.key == null) it.index == index else it.key == key) }
+        .mapTo(mutableSetOf()) { it.problem }
+
 fun Layout.problems(commands: List<Command>, chessUser: String, keyed: Boolean = false): List<TileProblem> {
     val tiles = GridKind.entries.flatMap { grid ->
         val widgets = when (grid) {

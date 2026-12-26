@@ -27,6 +27,7 @@ import app.fresence.platform.collect.isGame
 import app.fresence.platform.copiedLinks
 import app.fresence.platform.fileProviderAuthority
 import app.fresence.platform.haptic.accelerometerSamples
+import app.fresence.platform.location.AndroidCityLocator
 import app.fresence.platform.newOutgoingFile
 import app.fresence.platform.perf.SlowFrames
 import app.fresence.platform.photo.PhotoPicker
@@ -46,6 +47,7 @@ import app.fresence.ui.platform.AppCategory
 import app.fresence.ui.platform.AppIcons
 import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.BackgroundSharing
+import app.fresence.ui.platform.CityLocator
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.CommandShell
@@ -167,6 +169,8 @@ class AndroidPlatform(
     override val clipRecorder: ClipRecorder? = activity?.takeIf { hasCamera }?.let { host -> app.clipRecorder.also { it.attach(host) } }
 
     override val clipMaker: ClipMaker? = photos?.let { GalleryClipMaker(context, app.log) }
+
+    override val cityLocator: CityLocator? = activity?.let { AndroidCityLocator(it, app.dispatchers.io) }
 
     override val screenshots: ScreenshotSource? = photos?.let { picker ->
         object : ScreenshotSource {

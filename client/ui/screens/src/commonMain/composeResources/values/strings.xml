@@ -681,6 +681,16 @@
     <string name="editor_flight_origin">From (IATA)</string>
     <string name="editor_flight_destination">To (IATA)</string>
     <string name="editor_chess_user">chess.com username</string>
+    <string name="editor_city_pill_by_ip">City by IP address</string>
+    <string name="editor_city_by_ip">By IP address</string>
+    <string name="editor_city_locate">Use my location</string>
+    <string name="editor_city_search">Search city</string>
+    <string name="editor_city_clear">Clear</string>
+    <string name="editor_city_none">No city called %1$s</string>
+    <string name="editor_city_offline">No connection. Try again later</string>
+    <string name="editor_city_failed">Search failed. Try again later</string>
+    <string name="editor_city_denied">Location is not allowed</string>
+    <string name="editor_city_unlocated">Could not find your location</string>
     <string name="editor_label">Label</string>
     <string name="editor_icon">Icon</string>
     <string name="editor_icon_none">No icon</string>

@@ -12,6 +12,7 @@ import app.fresence.card.tile.source
 import app.fresence.model.ClientError
 import app.fresence.model.WidgetView
 import app.fresence.model.computerElements
+import app.fresence.ui.editor.city.CityChoice
 import app.fresence.ui.factory.OwnTilePanel
 import app.fresence.ui.factory.RemakeCell
 import app.fresence.ui.factory.remakable
@@ -104,13 +105,9 @@ internal fun LazyListScope.editorSheetContent(
                 backdropMissing = widget.panelBackdropMissing,
                 examples = if (command != null && shell != null) shell.examples() else emptyList(),
                 chessUser = editing.chessUser.ifEmpty { null },
-                flights = env.flights,
-                problems = problems.filter { problem ->
-                    problem.grid == null || (
-                        problem.grid == shownKind &&
-                            if (problem.key == null) problem.index == shownIndex else problem.key == shown.widgets(shownKind)[shownIndex].id
-                        )
-                }.map { it.problem }.toSet(),
+                flights = env.lookups?.flights,
+                city = env.lookups?.let { CityChoice(editing.weatherPlace, it.places, platform.cityLocator, platform.hasHover) },
+                problems = problems.concerning(shownKind, shownIndex, widget.id),
                 refusal = refusal,
                 preview = preview,
                 room = room,
@@ -128,6 +125,7 @@ internal fun LazyListScope.editorSheetContent(
                 },
                 onCommandChange = { next -> editing.onEdit(EditorEdit.CommandChange(next)) },
                 onChessUserChange = { text: String -> editing.onEdit(EditorEdit.ChessUser(text.trim())) },
+                onCityChange = { editing.onEdit(EditorEdit.City(it)) },
                 onExample = { name, example ->
                     if (command != null) {
                         editing.onEdit(EditorEdit.TileChange(shownKind, widget.id, widget.copy(label = name)))
