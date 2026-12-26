@@ -6,23 +6,28 @@ import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.CropRect
 import app.fresence.model.GoneReason
+import app.fresence.model.LocalFile
 import app.fresence.model.MediaKind
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
 import app.fresence.model.SyncBroken
 import app.fresence.model.UpdateDownload
 import app.fresence.model.Updater
+import app.fresence.model.UploadId
 import app.fresence.model.cardFor
 import app.fresence.model.ownAvatar
+import app.fresence.model.toWire
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.media.PostState
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.room.Lifetime
 import app.fresence.uikit.describe
+import fresence.content.v1.PersonSettings
 import fresence.local.v1.Config
 import fresence.local.v1.ViewfinderShape
 import kotlinx.coroutines.CompletableDeferred
@@ -39,7 +44,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class SettingsStateTest : MainClockTest() {
@@ -313,6 +320,40 @@ class SettingsStateTest : MainClockTest() {
         assertEquals(Lifetime.HALF_DAY, view.photo)
         assertEquals(Lifetime.DAY, view.clip)
         assertFalse(view.canUpdate)
+    }
+
+    @Test
+    fun theLifetimeSettingsShowsIsTheOneAPostGets() = runTestOnMain {
+        val posted = mutableListOf<Duration>()
+        val recording = object : Agent by agent {
+            override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
+                posted += ttl
+                throw ClientError.Offline
+            }
+        }
+        val settings = state()
+        val post = closing(PostState(recording, Sample.friends, clock, null)).also { runCurrent() }
+        fun both(ttl: Duration) = PersonSettings(photo_ttl = ttl.toWire(), clip_ttl = ttl.toWire())
+        val cases = listOf(
+            PersonSettings() to Lifetime.DAY,
+            PersonSettings(media_ttl = 1.hours.toWire()) to Lifetime.HOUR,
+            both(Duration.ZERO) to Lifetime.DAY,
+            both((-1).hours) to Lifetime.DAY,
+            both(5.hours) to Lifetime.HOUR,
+            both(500.milliseconds) to Lifetime.HOUR,
+        )
+
+        for ((stored, lifetime) in cases) {
+            agent.editAccount(null) { it.copy(settings = stored) }
+            for (kind in listOf(MediaKind.KIND_PHOTO, MediaKind.KIND_CLIP)) {
+                post.prepare(LocalFile("a.jpg"), kind)
+                post.send()
+                runCurrent()
+                val shown = if (kind == MediaKind.KIND_PHOTO) view(settings).photo else view(settings).clip
+                assertEquals(lifetime, shown, "$kind shown for $stored")
+                assertEquals(lifetime.duration, posted.removeLast(), "$kind posted for $stored")
+            }
+        }
     }
 
     @Test

@@ -125,7 +125,7 @@ class MediaStatesTest : MainClockTest() {
         assertEquals(1, added.size)
         assertEquals(setOf(Sample.friends, Sample.office), added.single().rooms.map { it.id }.toSet())
         assertEquals(Kind.KIND_PHOTO, added.single().kind)
-        assertEquals(clock.now() + 8.hours, added.single().expiresAt, "the account's photo lifetime applies")
+        assertEquals(clock.now() + 12.hours, added.single().expiresAt, "the account's photo lifetime applies")
         assertEquals(setOf(Sample.friends, Sample.office), assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).sent.rooms.map { it.id }.toSet())
     }
 
@@ -175,7 +175,7 @@ class MediaStatesTest : MainClockTest() {
         val added = state.ui.posts.single { it.media !in before }
         val event = assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).sent
         assertEquals(added.rooms, event.rooms)
-        assertEquals(clock.now() + 8.hours, added.expiresAt)
+        assertEquals(clock.now() + 12.hours, added.expiresAt)
         val arrival = state.ui.flow.post.arrival
         state.notify(added.media)
         runCurrent()

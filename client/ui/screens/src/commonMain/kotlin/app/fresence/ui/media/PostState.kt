@@ -26,6 +26,7 @@ import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.room.ClipSender
 import app.fresence.ui.room.SendChoice
+import app.fresence.ui.room.lifetimeOf
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
@@ -53,15 +54,12 @@ import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 import kotlin.time.Clock
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 const val MAX_POSTS = 10
 private const val THUMBNAILS_KEPT = 4
 
-private val DefaultLifetime: Duration = 1.days
 private val SEND_FAILURE_HOLD: Duration = 6.seconds
 private val CATCH_UP: Duration = 2.seconds
 
@@ -380,7 +378,7 @@ class PostState(private val agent: MediaPosting, val room: RoomId, private val c
         val announce = notify
         val postsBefore = ownPosts(agent.model.value, rooms)
         try {
-            val sent = attempt { agent.post(media.file, media.kind, rooms, lifetimeOf(agent.model.value, media.kind), announce) }
+            val sent = attempt { agent.post(media.file, media.kind, rooms, lifetimeOf(agent.model.value.me?.content?.settings, media.kind).duration, announce) }
             sent.onSuccess { upload ->
                 val event = MediaEvent.Sent(media, names, announce, upload, postsBefore)
                 move(SendEvent.Sent(ui))
@@ -578,11 +576,4 @@ private class Published<T>(private var value: T, private val publish: () -> Unit
         this.value = value
         publish()
     }
-}
-
-fun lifetimeOf(model: AppModel, kind: MediaKind): Duration {
-    val settings = model.me?.content?.settings
-    val wire = if (kind == Kind.KIND_CLIP) settings?.clip_ttl else settings?.photo_ttl
-    val stored = wire?.let { it.getSeconds().seconds + it.getNano().nanoseconds }
-    return stored?.takeIf { it > Duration.ZERO } ?: DefaultLifetime
 }

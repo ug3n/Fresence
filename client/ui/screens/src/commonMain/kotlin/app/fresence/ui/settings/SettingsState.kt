@@ -13,8 +13,8 @@ import app.fresence.model.toWire
 import app.fresence.protocol.NAME_MAX_LENGTH
 import app.fresence.ui.leaveBrokenAccount
 import app.fresence.ui.model.accountTag
-import app.fresence.ui.room.DefaultLifetime
 import app.fresence.ui.room.Lifetime
+import app.fresence.ui.room.lifetimeOf
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
 import app.fresence.ui.viewmodel.retryOn
@@ -32,9 +32,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlin.math.absoluteValue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 data class SettingsView(
     val name: String,
@@ -203,8 +200,8 @@ class SettingsState(private val agent: Agent, val version: String, private val c
             rooms = model.rooms.size,
             deviceNames = devices.map { it.name.value },
             hidden = hide?.let { it.rules.size + it.packs.size + it.apps.size } ?: 0,
-            photo = nearest(settings?.photo_ttl?.let(::seconds) ?: settings?.media_ttl?.let(::seconds)),
-            clip = nearest(settings?.clip_ttl?.let(::seconds) ?: settings?.media_ttl?.let(::seconds)),
+            photo = lifetimeOf(settings, MediaKind.KIND_PHOTO),
+            clip = lifetimeOf(settings, MediaKind.KIND_CLIP),
             deviceName = own?.name?.value.orEmpty(),
             deviceKind = own?.kind ?: DeviceKind.DEVICE_KIND_UNSPECIFIED,
             updateOffer = model.catalog.updateOffer,
@@ -227,8 +224,4 @@ class SettingsState(private val agent: Agent, val version: String, private val c
             ui = ui.copy(working = false, failed = failure?.let { ui.failed + (row to it) } ?: ui.failed)
         }
     }
-
-    private fun seconds(d: com.squareup.wire.Duration): Duration = d.getSeconds().seconds
 }
-
-private fun nearest(ttl: Duration?): Lifetime = ttl?.let { t -> Lifetime.entries.minBy { (it.duration - t).absoluteValue } } ?: DefaultLifetime

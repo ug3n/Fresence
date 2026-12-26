@@ -12,9 +12,9 @@ import app.fresence.model.MediaKind
 import app.fresence.model.SessionState
 import app.fresence.model.avatarIn
 import app.fresence.model.resolveCard
-import app.fresence.ui.media.lifetimeOf
 import app.fresence.ui.model.Presence
 import app.fresence.ui.room.Lifetime
+import app.fresence.ui.room.lifetimeOf
 import app.fresence.ui.status.StatusState
 import app.fresence.ui.viewmodel.UiViewModel
 import kotlinx.coroutines.launch
@@ -41,10 +41,12 @@ class FlyoutState(private val agent: Agent, clock: Clock, zone: TimeZone) : UiVi
     fun view(now: Instant): FlyoutView = flyoutView(model, now)
 
     suspend fun postPhoto(path: String) {
-        val rooms = readyRooms(agent.model.value)
-        agent.post(LocalFile(path), MediaKind.KIND_PHOTO, rooms, lifetimeOf(agent.model.value, MediaKind.KIND_PHOTO), notify = false)
+        val model = agent.model.value
+        agent.post(LocalFile(path), MediaKind.KIND_PHOTO, readyRooms(model), photoLifetime(model).duration, notify = false)
     }
 }
+
+private fun photoLifetime(model: AppModel) = lifetimeOf(model.me?.content?.settings, MediaKind.KIND_PHOTO)
 
 private fun readyRooms(model: AppModel) = model.rooms.filter { !it.joining && !it.updateNeeded }.mapTo(mutableSetOf()) { it.id }
 
@@ -73,12 +75,11 @@ fun flyoutView(model: AppModel, now: Instant): FlyoutView {
         }
         FlyoutPerson(member.account, card?.name?.ifBlank { null }, presence, resolved?.dnd == true, resolved?.avatar)
     }.sortedWith(compareBy({ it.presence == Presence.Unknown || it.presence is Presence.Offline }, { it.name.orEmpty().lowercase() }))
-    val ttl = lifetimeOf(model, MediaKind.KIND_PHOTO)
     return FlyoutView(
         mode = mode,
         people = people,
         online = people.count { it.presence == Presence.Online } + 1,
-        photoLifetime = Lifetime.entries.minBy { (it.duration - ttl).absoluteValue },
+        photoLifetime = photoLifetime(model),
         canPost = readyRooms(model).isNotEmpty(),
     )
 }
