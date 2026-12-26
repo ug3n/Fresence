@@ -147,7 +147,7 @@ func whyUnavailable(dir string) error {
 	defer conn.Close()
 	// An empty line is a launch request the app ignores.
 	_, _ = conn.Write([]byte("\n"))
-	return &unavailableError{reason: "the local API is off (turn it on in the settings) or the app is waiting for the keyring"}
+	return &unavailableError{reason: "the local API is off (turn it on in Settings > Advanced > Local API) or the app is waiting for the keyring"}
 }
 
 // The app says "off" before it closes on purpose, so a drop is the app closing or dying. desktop.sock is not asked

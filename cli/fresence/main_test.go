@@ -439,7 +439,7 @@ func TestNoSocket(t *testing.T) {
 		dir := shortRuntimeDir(t)
 		launches := listen(t, dir, launchSocket)
 		got := invoke(dir, "get")
-		if got.code != exitNoSocket || !strings.Contains(got.stderr, "the local API is off") {
+		if got.code != exitNoSocket || !strings.Contains(got.stderr, "the local API is off (turn it on in Settings > Advanced > Local API)") {
 			t.Fatalf("%+v", got)
 		}
 		if line := <-launches; line != "" {

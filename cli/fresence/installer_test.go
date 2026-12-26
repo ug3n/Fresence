@@ -93,6 +93,7 @@ func (b *installBench) publish(version string) {
 	add("Fresence/bin/Fresence", 0o755, shell)
 	add("Fresence/lib/app/Fresence.cfg", 0o644, []byte("java-options=-Dfresence.release="+version+"\n"))
 	add("Fresence/lib/app/libskiko-linux-x64.so", 0o644, nil)
+	add("Fresence/lib/app/resources/fresence", 0o755, shell)
 	b.must(files.Close())
 	b.must(zip.Close())
 	const asset = "fresence-desktop-linux-amd64.tar.gz"
@@ -394,5 +395,31 @@ func TestTheAppStartsAfterTheClosingAnimation(t *testing.T) {
 	}
 	if !strings.Contains(after, "Fresence could not start") {
 		t.Errorf("a failed start was not said: %q", after)
+	}
+}
+
+func TestTheClosingScreenOffersNoCommandBeforeThereIsAnAccount(t *testing.T) {
+	recorder, err := exec.LookPath("script")
+	if err != nil {
+		t.Skip("no script command to give the installer a terminal")
+	}
+	b := newInstallBench(t)
+	cmd := exec.CommandContext(t.Context(), recorder, "-qec", "stty rows 40 cols 120; exec bash "+b.script, "/dev/null")
+	cmd.Env = []string{"HOME=" + b.home, "TMPDIR=" + b.tmp, "PATH=/usr/bin:/bin", "TERM=xterm-256color", "SHELL=/bin/bash"}
+	raw, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%q", err, raw)
+	}
+	if _, err := os.Lstat(b.path(".local/bin/fresence")); err != nil {
+		t.Fatalf("the command was not linked: %v", err)
+	}
+	screen := regexp.MustCompile("\x1b\\[[0-9;?]*[a-zA-Z]").ReplaceAllString(string(raw), "")
+	if !strings.Contains(screen, "Start it from the menu.") {
+		t.Fatalf("the closing screen was not drawn: %q", screen)
+	}
+	for _, command := range []string{"fresence watch", "fresence help"} {
+		if strings.Contains(screen, command) {
+			t.Errorf("the closing screen offers %q", command)
+		}
 	}
 }

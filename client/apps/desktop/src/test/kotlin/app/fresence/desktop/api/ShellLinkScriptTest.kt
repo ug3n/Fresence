@@ -148,7 +148,7 @@ class ShellLinkScriptTest {
                 reasonOf(3, "fresence: the app is not running"),
                 reasonOf(3, "fresence: the app closed the connection"),
                 reasonOf(3, "fresence: the local API is off"),
-                reasonOf(3, "fresence: the local API is off (turn it on in the settings) or the app is waiting for the keyring"),
+                reasonOf(3, "fresence: the local API is off (turn it on in Settings > Advanced > Local API) or the app is waiting for the keyring"),
                 reasonOf(1, "fresence: bad_request: unknown field"),
                 reasonOf(-1, "")
             ].join(", ");

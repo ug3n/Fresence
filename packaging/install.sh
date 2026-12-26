@@ -151,7 +151,7 @@ if $UI; then
     ask_background || true
     TONES=("${DARK[@]}")
     if is_light "$BACKGROUND"; then TONES=("${LIGHT[@]}"); fi
-    TEXT=${TONES[0]} MUTED=${TONES[1]} UNLIT=${TONES[2]} ACCENT=${TONES[3]} GOOD=${TONES[4]} BAD=${TONES[5]} FLAKE=${TONES[6]}
+    TEXT=${TONES[0]} MUTED=${TONES[1]} UNLIT=${TONES[2]} GOOD=${TONES[4]} BAD=${TONES[5]} FLAKE=${TONES[6]}
 fi
 
 FRAME_SECONDS=0.05
@@ -294,17 +294,14 @@ show_work() {
 }
 
 show_result() {
-    local state=$1 opening=$2 command=$3 updates="It updates itself from now on." about="your friends, live in this terminal"
-    local frames=10 i left size opacity title="Fresence $VERSION" texts tab
+    local state=$1 opening=$2 updates="It updates itself from now on."
+    local frames=10 i left size opacity title="Fresence $VERSION" texts
     local final=$((LOGO < RESULT_LOGO ? LOGO : RESULT_LOGO)) start=$(((COLS - LOGO) / 2))
-    local column=$((final + 7)) row=$((($(logo_rows "$final") - 4) / 2 + 1)) rows=$(($(logo_rows "$final") + 2))
+    local column=$((final + 7)) row=$((($(logo_rows "$final") - 2) / 2 + 1)) rows=$(($(logo_rows "$final") + 2))
     trap - WINCH
     if [ "$LOGO" -eq 0 ] || [ "$COLS" -lt 80 ]; then
-        LOGO=0 column=0 row=1 rows=7
-        [ -n "$command" ] || rows=4
+        LOGO=0 column=0 row=1 rows=4
     fi
-    tab=$((column + ${#command} + 10))
-    [ $((tab + ${#about})) -lt "$COLS" ] || about="your friends, live"
     if [ $((column + ${#opening} + ${#updates} + 1)) -lt "$COLS" ]; then opening+=" $updates"; fi
     for ((i = 1; i <= frames * 2; i++)); do
         left=$((i < frames ? frames - i : 0))
@@ -316,14 +313,6 @@ show_result() {
             "$((column + ${#title} + 2))|$row|$GOOD|$opacity|1|$state"
             "$column|$((row + 1))|$MUTED|$opacity||$opening"
         )
-        if [ -n "$command" ]; then
-            texts+=(
-                "$column|$((row + 3))|$ACCENT|$opacity||$command watch"
-                "$tab|$((row + 3))|$MUTED|$opacity||$about"
-                "$column|$((row + 4))|$ACCENT|$opacity||$command help"
-                "$tab|$((row + 4))|$MUTED|$opacity||everything else"
-            )
-        fi
         draw $((i == frames * 2 || ROWS < rows ? rows : ROWS)) \
             "$size" $((3 + (start - 3) * left / 1000)) $((1 + (LOGO_TOP - 1) * left / 1000)) 1000 $((100 - i * 100 / (frames * 2))) "${texts[@]}"
         sleep "$FRAME_SECONDS"
@@ -531,17 +520,12 @@ elif [ -z "$LIBS" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
 fi
 
 if $UI; then
-    COMMAND=""
-    if [ -n "$CLI_LINKED" ]; then
-        COMMAND="$(home "$CLI_LINK")"
-        [[ ":$PATH:" == *":$INSTALL_DIR:"* ]] && COMMAND=fresence
-    fi
     NEXT="Start it from the menu."
     if [ -n "$LIBS" ]; then NEXT="Libraries are missing, see below."; fi
     if $STARTS; then NEXT="The window is opening."; fi
     if $NO_X; then NEXT="Turn on XWayland, then start it."; fi
     if $RUNNING; then NEXT="Quit the running Fresence and open it again."; fi
-    show_result "$STATE" "$NEXT" "$COMMAND"
+    show_result "$STATE" "$NEXT"
     # A tiling window manager resizes the terminal when the window opens, so the app starts after the last frame.
     if $STARTS; then start_app; fi
     if $FAILED; then WARNINGS+=$'\n'"Fresence could not start, run $(home "$LAUNCHER") in a terminal to see why"; fi
