@@ -42,8 +42,12 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.motion.LocalTileMotion
+import app.fresence.card.tile.CardAmbient
+import app.fresence.card.tile.LocalCardAmbient
+import app.fresence.card.tile.providesWithMedia
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.media.FakeClipEngine
 import app.fresence.model.Agent
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
@@ -101,6 +105,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import java.awt.Color as AwtColor
 
 private const val FRAME_MS = 16L
@@ -114,6 +122,9 @@ private const val LEAVE_MIN_MS = 400L
 private const val STILL_WHILE_FADING_MS = 80L
 private const val WAIT_MS = 6_000L
 private const val FAB_LABEL = "Photos and clips"
+private const val WINDOW_CLIP = "/tmp/own-window.mp4"
+private const val FACE_CLIP = "/tmp/own-face.mp4"
+private const val STRAY_BLEND_PX = 100
 private const val SCRIM_TAP_PX = 10f
 private const val POSTS_LABEL = "Your posts"
 private const val OPEN_FULL_LABEL = "Open full size"
@@ -140,6 +151,7 @@ class PostMotionTest : MainClockTest() {
         }
     }
     private var fab = Rect(180f, 700f, 236f, 756f)
+    private val engine = FakeClipEngine()
 
     private var closing by mutableStateOf(false)
     private var closed = 0
@@ -475,6 +487,7 @@ class PostMotionTest : MainClockTest() {
                 val now = remember { mutableStateOf(clock.now()) }
                 TileTime(
                     now,
+                    *LocalCardAmbient providesWithMedia remember { CardAmbient(engine) },
                     LocalRunner provides runner,
                     LocalMinute provides rememberMinute(now),
                     LocalTileMotion provides false,
@@ -497,6 +510,69 @@ class PostMotionTest : MainClockTest() {
         onNodeWithContentDescription(FAB_LABEL).performClick()
         waitForIdle()
         mainClock.autoAdvance = false
+    }
+
+    private fun ComposeUiTest.playing(count: Int, each: () -> Unit = {}) = frames(count) {
+        engine.advance(FRAME_MS.milliseconds)
+        waitForIdle()
+        each()
+    }
+
+    private fun ComposeUiTest.pixelsOf(file: String): Int {
+        val pixels = onRoot().captureToImage().toPixelMap()
+        return (0 until pixels.width step 4).sumOf { x -> (0 until pixels.height step 4).count { y -> engine.shows(file, pixels[x, y]) } }
+    }
+
+    private fun ComposeUiTest.ownClipsInThePostsList(): List<MediaId> {
+        menuOpen(screen = true)
+        val posted = listOf(WINDOW_CLIP, FACE_CLIP).map { file ->
+            val before = sample.model.value.media.items.values.flatten().mapTo(HashSet()) { it.ref.id }
+            runBlocking { sample.post(LocalFile(file), Kind.KIND_CLIP, setOf(Sample.friends), 1.hours, false) }
+            clock.advance(1.minutes)
+            sample.model.value.media.items.values.flatten().map { it.ref.id }.single { it !in before }
+        }
+        runOnIdle { layerPost.openPosts() }
+        playing((SETTLED_MS * 2 / FRAME_MS).toInt())
+        return posted
+    }
+
+    private fun ComposeUiTest.assertViewerShowsOnly(tapped: String, other: String, open: () -> Unit) {
+        open()
+        val opening = List((SETTLED_MS * 2 / FRAME_MS).toInt()) {
+            var seen = 0 to 0
+            playing(1) { seen = pixelsOf(tapped) to pixelsOf(other) }
+            seen
+        }
+        runOnIdle { layerPost.closeViewer() }
+        val report = "(tapped, other) pixels per frame: $opening, players: ${engine.starts.map { it.file }}, rows: ${layerPost.ui.posts.size}"
+        assertTrue(opening.any { it.first > STRAY_BLEND_PX }, "the tapped clip never showed. $report")
+        assertTrue(opening.all { it.second < STRAY_BLEND_PX }, "the viewer showed the other clip. $report")
+    }
+
+    private fun assertDistinctPictures() = assertTrue(engine.colorAt(WINDOW_CLIP, Duration.ZERO) != engine.colorAt(FACE_CLIP, Duration.ZERO))
+
+    @Test
+    fun theOwnClipTappedInItsPostDetailNeverTurnsIntoTheOtherOne() = runEagerOnMainClock {
+        assertDistinctPictures()
+        val posted = ownClipsInThePostsList()
+        listOf(0 to WINDOW_CLIP, 1 to FACE_CLIP).forEach { (at, file) ->
+            runOnIdle { layerPost.open(posted[at]) }
+            playing((SETTLED_MS * 2 / FRAME_MS).toInt())
+            assertViewerShowsOnly(file, listOf(WINDOW_CLIP, FACE_CLIP)[1 - at]) { onNodeWithContentDescription(OPEN_FULL_LABEL).performClick() }
+            playing((SETTLED_MS * 2 / FRAME_MS).toInt())
+            runOnIdle { layerPost.openPosts() }
+            playing((SETTLED_MS * 2 / FRAME_MS).toInt())
+        }
+    }
+
+    @Test
+    fun theOwnClipTappedOnItsListRowNeverTurnsIntoTheOtherOne() = runEagerOnMainClock {
+        assertDistinctPictures()
+        val posted = ownClipsInThePostsList()
+        listOf(0 to WINDOW_CLIP, 1 to FACE_CLIP).forEach { (at, file) ->
+            assertViewerShowsOnly(file, listOf(WINDOW_CLIP, FACE_CLIP)[1 - at]) { runOnIdle { layerPost.view(posted[at]) } }
+            playing((SETTLED_MS * 2 / FRAME_MS).toInt())
+        }
     }
 
     @Test
