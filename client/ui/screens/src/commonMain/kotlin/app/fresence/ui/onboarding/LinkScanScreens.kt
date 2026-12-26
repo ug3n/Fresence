@@ -273,17 +273,27 @@ private fun ScanStep(
 @Composable
 fun PasteCode(title: String, problem: LinkProblem?, onSubmit: (String) -> Unit, modifier: Modifier = Modifier) {
     var code by rememberSaveable { mutableStateOf("") }
-    val submit = { if (code.isNotBlank()) onSubmit(code) }
+    var edited by rememberSaveable(problem) { mutableStateOf(false) }
+    val shown = problem.takeUnless { edited }
+    val submit = {
+        if (code.isNotBlank()) {
+            edited = false
+            onSubmit(code)
+        }
+    }
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Text(title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         OutlinedTextField(
             code,
-            { code = it },
+            {
+                edited = edited || it != code
+                code = it
+            },
             Modifier.fillMaxWidth().focusRequester(rememberFocusOnShow()),
             label = { Text(stringResource(Res.string.link_scan_new_field)) },
             singleLine = true,
-            isError = problem != null,
-            supportingText = problem?.let { { Text(stringResource(problemText(it))) } },
+            isError = shown != null,
+            supportingText = shown?.let { { Text(stringResource(problemText(it))) } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
         )

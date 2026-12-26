@@ -81,7 +81,7 @@ fun LinkConfirmSheet(
         modifier = modifier,
         dialog = dialog,
     ) {
-        LinkConfirm(check, other, busy, onLink, onCancel, problem)
+        LinkConfirm(check, other, busy, onLink, onCancel, problem, dismissible)
     }
 }
 
@@ -94,6 +94,7 @@ fun ColumnScope.LinkConfirm(
     onLink: () -> Unit,
     onCancel: () -> Unit,
     problem: LinkProblem? = null,
+    dismissible: Boolean = true,
     focus: FocusRequester = remember { FocusRequester() },
 ) {
     StepTitle(stringResource(Res.string.link_confirm_title))
@@ -117,7 +118,7 @@ fun ColumnScope.LinkConfirm(
         ) {
             BusyLabel(busy, stringResource(Res.string.link_confirm_link), MaterialTheme.typography.titleMedium)
         }
-        QuietButton(stringResource(Res.string.link_confirm_cancel), onCancel, Modifier.fillMaxWidth(), enabled = !busy)
+        QuietButton(stringResource(Res.string.link_confirm_cancel), onCancel, Modifier.fillMaxWidth(), enabled = !busy && dismissible)
     }
 }
 

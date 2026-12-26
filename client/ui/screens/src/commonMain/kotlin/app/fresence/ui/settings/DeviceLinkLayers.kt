@@ -74,7 +74,16 @@ internal fun PasteComputerCode(state: AccountScanState, events: DevicesEvents) {
                         is AccountScanUi.Scanning ->
                             PasteCode(stringResource(Res.string.link_scan_new_title_account), shown.problem, state::paste)
                         is AccountScanUi.Confirm ->
-                            LinkConfirm(shown.code, LinkPeer.Computer, shown.adding, state::link, events.stopLinking, shown.problem, rememberFocusOnShow())
+                            LinkConfirm(
+                                shown.code,
+                                LinkPeer.Computer,
+                                shown.adding,
+                                state::link,
+                                events.stopLinking,
+                                shown.problem,
+                                dismissible = !shown.serverLeaving,
+                                focus = rememberFocusOnShow(),
+                            )
                         AccountScanUi.Done ->
                             LinkDoneStep(LinkPeer.Computer, thisDevice = false, events.stopLinking, rememberFocusOnShow())
                     }

@@ -8,13 +8,17 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -27,6 +31,7 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runOnMainClock
+import app.fresence.ui.connection.MovingAgent
 import app.fresence.ui.onboarding.AccountScanState
 import app.fresence.ui.onboarding.AccountShowState
 import kotlinx.coroutines.CompletableDeferred
@@ -107,5 +112,42 @@ class LinkStepsInSettingsTest : MainClockTest() {
         pressEnterOn("Link")
 
         onNodeWithText("Done").assertIsFocused()
+    }
+
+    @Test
+    fun cancelInThePastedCodeDialogIsDisabledWhileTheServerMoves() = runOnMainClock {
+        val moving = MovingAgent(agent)
+        val code = runBlocking { OnboardingAgent(clock).newDeviceCode().first() }
+        shown { PasteComputerCode(remember { closing(AccountScanState(moving, code)) }, DevicesEvents()) }
+        onNodeWithText("Cancel").assertIsEnabled()
+
+        moving.startLeaving()
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
+
+        onNodeWithText("Cancel").assertIsNotEnabled()
+    }
+
+    @Test
+    fun typingClearsTheCodeErrorAndTheSameCodeSentAgainSaysItAgain() = runOnMainClock {
+        shown { PasteComputerCode(remember { closing(AccountScanState(agent)) }, DevicesEvents()) }
+        val field = onNode(hasSetTextAction())
+        val refused = SemanticsMatcher.keyIsDefined(SemanticsProperties.Error)
+
+        fun send() {
+            field.performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+        }
+        field.performTextInput("not-a-code")
+        send()
+        field.assert(refused)
+
+        field.performTextInput("x")
+        waitForIdle()
+        field.assert(!refused)
+
+        field.performTextReplacement("not-a-code")
+        send()
+        field.assert(refused)
     }
 }

@@ -31,16 +31,19 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
+import app.fresence.demo.OnboardingAgent
 import app.fresence.demo.SampleAgent
 import app.fresence.demo.demoInviteLink
 import app.fresence.model.Agent
 import app.fresence.ui.connection.MovingAgent
 import app.fresence.ui.connection.ServerDialog
 import app.fresence.ui.connection.ServerState
+import app.fresence.ui.onboarding.AccountScanState
 import app.fresence.ui.onboarding.LinkDeviceScreen
 import app.fresence.ui.onboarding.LinkDeviceSheet
 import app.fresence.ui.onboarding.LinkDeviceState
 import app.fresence.ui.onboarding.LinkRole
+import app.fresence.ui.onboarding.OutsideLinkConfirm
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.rooms.JoinSheet
@@ -50,9 +53,13 @@ import app.fresence.ui.settings.DevicesState
 import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.SHEET_HANDLE_TAG
 import app.fresence.uikit.runComposeUiTest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+
+private typealias MovedSheet = @Composable (Agent, Platform, () -> Unit) -> Unit
 
 @OptIn(ExperimentalTestApi::class)
 class FresenceSheetDialogTest {
@@ -211,7 +218,16 @@ class FresenceSheetDialogTest {
         assertEquals(1, backs)
     }
 
-    private fun keepsThroughAServerMove(sheet: @Composable (Agent, Platform, () -> Unit) -> Unit) = runSkikoOnMainClock(Size(1000f, 700f)) {
+    @Test
+    fun aServerMoveThatStartedKeepsTheOutsideDeviceConfirm() {
+        val code = runBlocking { OnboardingAgent(DemoClock()).newDeviceCode().first() }
+        keepsThroughAServerMove(quiet = "Cancel") { agent, platform, onDismiss ->
+            val state = remember { closing(AccountScanState(agent, code)) }
+            OutsideLinkConfirm(state, platform, onDismiss)
+        }
+    }
+
+    private fun keepsThroughAServerMove(quiet: String = "Not now", sheet: MovedSheet) = runSkikoOnMainClock(Size(1000f, 700f)) {
         val agent = MovingAgent(SampleAgent(DemoClock()))
         val desktop = object : BarePlatform() {
             override val hasHover = true
@@ -227,7 +243,7 @@ class FresenceSheetDialogTest {
         agent.startLeaving()
         waitForIdle()
         clickOutside()
-        onNodeWithText("Not now").performClick()
+        onNodeWithText(quiet).performClick()
         waitForIdle()
         assertEquals(0, dismisses)
 
