@@ -30,8 +30,12 @@ import fresence.content.v1.Layout
 import fresence.content.v1.PhotosTile
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -50,13 +54,13 @@ import okio.ForwardingSink
 import okio.buffer
 import org.junit.ClassRule
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
 import kotlin.test.Test
@@ -80,6 +84,7 @@ private const val ACCOUNT_QUOTA = 16 * MIB
 private val TTL = 1.days
 private val pace = TestPace()
 private const val MAX_OPEN_UPLOADS = 4
+private val TICK = 500.milliseconds
 
 private suspend fun NextHarness.person(name: String): TestDevice = device(name).also { it.createAccount(name) }
 
@@ -164,52 +169,156 @@ private class LostCompletion : Interceptor {
     }
 }
 
-private class SlowUpstream :
-    Interceptor,
-    CoreClock {
-    private val base = Behind(Duration.ZERO)
-    private val stepped = AtomicLong()
-    val shown = LinkedBlockingQueue<Long>()
+private fun Interceptor.Chain.sendingChunks(write: (body: RequestBody, sink: BufferedSink) -> Unit): Response {
+    val request = request()
+    val body = request.body.takeIf { request.method == "PATCH" } ?: return proceed(request)
+    val wrapped = object : RequestBody() {
+        override fun contentType() = body.contentType()
 
-    override fun now() = base.now() + stepped.get().milliseconds
+        override fun contentLength() = body.contentLength()
 
-    override fun monotonic() = base.monotonic() + stepped.get().milliseconds
+        override fun writeTo(sink: BufferedSink) = write(body, sink)
+    }
+    return proceed(request.newBuilder().method(request.method, wrapped).build())
+}
+
+private fun AppModel.sending(): UploadStatus.Uploading? = media.uploads.firstNotNullOfOrNull { it.status as? UploadStatus.Uploading }
+
+// The upload line as the model showed it, timed on the pace.
+private class ShownLine {
+    val samples = ConcurrentLinkedQueue<Pair<Duration, AppModel>>()
+    private val moves = LinkedBlockingQueue<Long>()
+    private val seen = MutableStateFlow(0)
+
+    fun watch(scope: CoroutineScope, device: TestDevice) = scope.launch(Dispatchers.Default) {
+        var last: Long? = null
+        device.model.collect { model ->
+            samples.add(pace.now() to model)
+            seen.update { it + 1 }
+            val sent = model.sending()?.sent ?: return@collect
+            if (sent != last) moves.add(sent)
+            last = sent
+        }
+    }
+
+    fun sent(): List<Long> = samples.mapNotNull { it.second.sending()?.sent }
+
+    // The watcher runs behind the model, so a test waits for it before reading the end of a line.
+    suspend fun awaitDelivered(room: RoomId, count: Int) = withTimeout(30.seconds) {
+        seen.first { samples.any { it.second.media.uploads.isEmpty() && it.second.items(room).size == count } }
+    }
+
+    // Each tick ends when the line moved, or when it evidently stands.
+    fun pass(time: Duration) {
+        var left = time
+        while (left > Duration.ZERO) {
+            val step = minOf(left, TICK)
+            moves.clear()
+            pace.advance(step)
+            nextMove()
+            left -= step
+        }
+    }
+
+    fun standsStill(): List<Long> {
+        while (nextMove() != null) Unit
+        val stood = sent()
+        pace.advance(5.seconds)
+        assertNull(nextMove(), "moved with no chunk in flight after $stood")
+        return stood
+    }
+
+    private fun nextMove(): Long? = moves.poll(500, TimeUnit.MILLISECONDS)
+}
+
+private class SlowUpstream(private val line: ShownLine) : Interceptor {
+    fun wrap(client: OkHttpClient): OkHttpClient = client.newBuilder().addInterceptor(this).build()
+
+    override fun intercept(chain: Interceptor.Chain): Response = chain.sendingChunks { body, sink ->
+        val whole = Buffer().also(body::writeTo)
+        val quarter = whole.size / 4
+        repeat(3) {
+            sink.write(whole, quarter)
+            sink.flush()
+            line.pass(TICK)
+        }
+        sink.writeAll(whole)
+    }
+}
+
+// How a socket on a 220 kbit/s uplink takes a body from its writer: a full buffer at once, then lumps far apart.
+private class LumpyUplink(private val line: ShownLine) : Interceptor {
+    fun wrap(client: OkHttpClient): OkHttpClient = client.newBuilder().addInterceptor(this).build()
+
+    override fun intercept(chain: Interceptor.Chain): Response = chain.sendingChunks { body, sink ->
+        var room = 40L * 1024
+        val socket = object : ForwardingSink(sink) {
+            override fun write(source: Buffer, byteCount: Long) {
+                var left = byteCount
+                while (left > 0) {
+                    if (room == 0L) {
+                        line.pass(2750.milliseconds)
+                        room = 72L * 1024
+                    }
+                    val piece = minOf(room, left)
+                    super.write(source, piece)
+                    super.flush()
+                    room -= piece
+                    left -= piece
+                }
+            }
+        }.buffer()
+        body.writeTo(socket)
+        socket.flush()
+    }
+}
+
+private class AnsweredAfter(private val line: ShownLine, private val time: Duration) : Interceptor {
+    fun wrap(client: OkHttpClient): OkHttpClient = client.newBuilder().addInterceptor(this).build()
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        if (chain.request().method == "PATCH") line.pass(time)
+        return chain.proceed(chain.request())
+    }
+}
+
+// The first chunk is refused as busy after a while, the second is cut after a while; each retry waits for the test.
+private class StalledUploads(private val line: ShownLine) : Interceptor {
+    private val chunks = AtomicInteger()
+    val retries = LinkedBlockingQueue<Int>()
+    val resume = LinkedBlockingQueue<Unit>()
 
     fun wrap(client: OkHttpClient): OkHttpClient = client.newBuilder().addInterceptor(this).build()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val body = request.body.takeIf { request.method == "PATCH" } ?: return chain.proceed(request)
-        val slow = object : RequestBody() {
-            override fun contentType() = body.contentType()
-
-            override fun contentLength() = body.contentLength()
-
-            override fun writeTo(sink: BufferedSink) {
-                val quarter = contentLength() / 4
-                var written = 0L
-                var gate = quarter
-                var last = 0L
-                val throttled = object : ForwardingSink(sink) {
-                    override fun write(source: Buffer, byteCount: Long) {
-                        stepped.addAndGet(20)
-                        super.write(source, byteCount)
-                        sink.flush()
-                        written += byteCount
-                        if (written >= gate && gate <= quarter * 3) {
-                            last = awaitShownAbove(last)
-                            gate += quarter
-                        }
-                    }
-                }.buffer()
-                body.writeTo(throttled)
-                throttled.flush()
-            }
+        if (request.method == "HEAD" && chunks.get() in 1..2) {
+            retries.add(chunks.get())
+            resume.poll(30, TimeUnit.SECONDS)
         }
-        return chain.proceed(request.newBuilder().method(request.method, slow).build())
+        val nth = if (request.method == "PATCH") chunks.incrementAndGet() else 0
+        if (nth != 1 && nth != 2) return chain.proceed(request)
+        line.pass(1500.milliseconds)
+        if (nth == 2) throw IOException("cut")
+        return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(429).message("busy")
+            .header("Retry-After", "1")
+            .body("media_upload_rate_limited\n".toResponseBody("text/plain".toMediaType())).build()
     }
+}
 
-    private fun awaitShownAbove(value: Long): Long = generateSequence { shown.poll(5, TimeUnit.SECONDS) }.firstOrNull { it > value } ?: value
+private fun assertUploadLine(samples: List<Pair<Duration, UploadStatus.Uploading>>, gone: Duration) {
+    val line = samples.map { it.second.sent }
+    assertEquals(0, line.first(), "$line")
+    assertEquals(line.sorted(), line)
+    assertTrue(samples.all { (_, s) -> s.sent == s.total || s.sent <= s.total * 95 / 100 }, "full before the server answered: $line")
+    var moved = samples.first()
+    samples.forEach { sample ->
+        if (sample.second.sent >= moved.second.sent + sample.second.total / 100) {
+            assertTrue(sample.first - moved.first <= 2.seconds, "stood ${sample.first - moved.first} at ${moved.second.sent}: $line")
+            moved = sample
+        }
+    }
+    assertTrue(gone - moved.first <= 2.seconds, "stood ${gone - moved.first} before leaving at ${moved.second.sent}: $line")
 }
 
 class MediaScenarioTest {
@@ -411,27 +520,117 @@ class MediaScenarioTest {
 
     @Test
     fun theUploadLineRisesWhileOneChunkIsStillBeingSent() = scenario {
-        val upstream = SlowUpstream()
-        val ann = harness.device("Ann", clock = upstream, wrapMediaHttp = upstream::wrap).also { it.createAccount("Ann") }
+        val line = ShownLine()
+        val ann = harness.device("Ann", wrapMediaHttp = SlowUpstream(line)::wrap).also { it.createAccount("Ann") }
         val room = ann.createRoom("Clips")
-        val seen = ConcurrentLinkedQueue<UploadStatus.Uploading>()
-        val watch = launch(Dispatchers.Default) {
-            ann.model.collect { model ->
-                val status = model.media.uploads.singleOrNull()?.status as? UploadStatus.Uploading ?: return@collect
-                seen.add(status)
-                upstream.shown.add(status.sent)
-            }
-        }
+        val watch = line.watch(this, ann)
 
-        ann.post(file(jpeg(900 * 1024)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
-        ann.waitItems(room, 1)
+        pace.held {
+            ann.post(file(jpeg(900 * 1024)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+            ann.waitItems(room, 1)
+        }
         watch.cancel()
 
-        val between = seen.filter { it.sent in 1 until it.total }
+        val between = line.samples.mapNotNull { it.second.sending() }.filter { it.sent in 1 until it.total }
         val rising = between.map { it.sent }.distinct()
         assertTrue(rising.size >= 3, "one chunk gave $rising")
         assertEquals(rising.sorted(), rising)
         assertTrue(between.all { it.sent <= it.total * 95 / 100 }, "full before the server answered: $rising")
+    }
+
+    @Test
+    fun theUploadLineOfEachQueuedPostKeepsMovingWhileTheSocketTakesLumps() = scenario {
+        val line = ShownLine()
+        val ann = harness.device("Ann", wrapMediaHttp = LumpyUplink(line)::wrap).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Clips")
+        val watch = line.watch(this, ann)
+
+        val posts = pace.held {
+            val posts = listOf(1, 2).map { ann.post(file(jpeg(150 * 1024, seed = it)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false) }
+            line.awaitDelivered(room, 2)
+            posts
+        }
+        watch.cancel()
+
+        posts.forEach { id ->
+            val queued = line.samples.map { (at, model) -> at to model.media.uploads.singleOrNull { it.id == id } }.dropWhile { it.second == null }
+            val samples = queued.mapNotNull { (at, upload) -> (upload?.status as? UploadStatus.Uploading)?.let { at to it } }
+            assertUploadLine(samples, gone = queued.first { it.second == null }.first)
+        }
+    }
+
+    @Test
+    fun theUploadLineStandsStillWhileNothingIsSentAndNeverFallsBack() = scenario {
+        val shown = ShownLine()
+        val stalled = StalledUploads(shown)
+        val ann = harness.device("Ann", wrapMediaHttp = stalled::wrap).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Clips")
+        val watch = shown.watch(this, ann)
+        suspend fun awaitRetry() = withContext(Dispatchers.IO) { checkNotNull(stalled.retries.poll(30, TimeUnit.SECONDS)) }
+
+        ann.post(file(jpeg(200 * 1024)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        awaitRetry()
+        val busy = pace.held { shown.standsStill() }
+        stalled.resume.add(Unit)
+        awaitRetry()
+        val cut = pace.held {
+            val stood = shown.standsStill()
+            stalled.resume.add(Unit)
+            shown.awaitDelivered(room, 1)
+            stood
+        }
+        watch.cancel()
+
+        val line = shown.sent()
+        assertTrue(busy.last() > 0, "$line")
+        assertEquals(cut.last(), line[cut.size], "$line")
+        assertEquals(line.sorted(), line)
+    }
+
+    @Test
+    fun theUploadLineDoesNotLeapOnAnAnswerAndTheNextPostStartsAtTheMeasuredSpeed() = scenario {
+        val line = ShownLine()
+        val ann = harness.device("Ann", wrapMediaHttp = AnsweredAfter(line, 1.seconds)::wrap).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Clips")
+        val watch = line.watch(this, ann)
+        suspend fun sendAndTakeLine(seed: Int): List<Long> {
+            val id = ann.post(file(jpeg(1536 * 1024, seed = seed)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+            line.awaitDelivered(room, seed)
+            val statuses = line.samples.mapNotNull { (_, model) -> model.media.uploads.singleOrNull { it.id == id }?.status }
+            return statuses.filterIsInstance<UploadStatus.Uploading>().map { it.sent }.distinct().filter { it > 0 }
+        }
+
+        pace.held {
+            val cold = sendAndTakeLine(1)
+            val paced = sendAndTakeLine(2)
+            ann.core.setNetwork(Network(available = true, metered = false, handle = 7))
+            val moved = sendAndTakeLine(3)
+
+            assertTrue(cold.first() < MIB / 4 && cold.none { it == MIB.toLong() }, "jumped to the answered offset: $cold")
+            assertTrue(paced.first() > cold.first() * 2, "the second post started cold: $cold, then $paced")
+            assertTrue(moved.first() < paced.first() / 2, "the speed outlived its network: $paced, then $moved")
+        }
+        watch.cancel()
+    }
+
+    @Test
+    fun theUploadLineMovesWhenEveryChunkIsAnsweredBeforeATick() = scenario {
+        val line = ShownLine()
+        val ann = harness.device("Ann", wrapMediaHttp = AnsweredAfter(line, 400.milliseconds)::wrap).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Clips")
+        val watch = line.watch(this, ann)
+
+        pace.held {
+            ann.post(file(jpeg(2560 * 1024)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+            line.awaitDelivered(room, 1)
+        }
+        watch.cancel()
+
+        val sent = line.sent()
+        val between = line.samples.mapNotNull { it.second.sending() }.filter { it.sent in 1 until it.total }.map { it.sent }.distinct()
+        assertTrue(between.size >= 2, "stood until the whole file was answered: $sent")
+        assertTrue(between.first() < MIB / 4, "jumped to the answered offset: $sent")
+        assertEquals(sent.sorted(), sent)
     }
 
     @Test
@@ -504,8 +703,13 @@ class MediaScenarioTest {
                 harness.setOffline(true)
             }
             ann.log.awaitCount(3, "info:media_upload_offline")
-            val waiting = ann.awaitModel { it.media.uploads.isNotEmpty() }
-            assertEquals(UploadStatus.Queued, waiting.media.uploads.single().status)
+            // The model is derived after the queue has logged, so it is awaited and then watched across later retries.
+            ann.awaitModel("queued while offline") { it.media.uploads.single().status == UploadStatus.Queued }
+            val seen = ConcurrentLinkedQueue<UploadStatus>()
+            val watch = launch(Dispatchers.Default) { ann.model.collect { m -> m.media.uploads.forEach { seen.add(it.status) } } }
+            ann.log.awaitCount(6, "info:media_upload_offline")
+            watch.cancel()
+            assertEquals(setOf<UploadStatus>(UploadStatus.Queued), seen.toSet())
             harness.setOffline(false)
             assertContentEquals(bytes, bob.read(bob.waitItems(room, 1).single()))
         } finally {

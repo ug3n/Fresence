@@ -77,8 +77,8 @@ internal class Tus(http: OkHttpClient, private val origin: String) {
         }
     }
 
-    suspend fun append(location: String, media: ByteString, offset: Long, chunk: ByteArray, onWritten: (Int) -> Unit = {}): Received {
-        val request = Request.Builder().url(location).patch(ReportingBody(chunk, onWritten))
+    suspend fun append(location: String, media: ByteString, offset: Long, chunk: ByteArray): Received {
+        val request = Request.Builder().url(location).patch(PiecedBody(chunk))
             .header("Upload-Offset", offset.toString())
         send(request, appends).use { response ->
             if (response.code == HTTP_CONFLICT) throw ClientError.Failed(REASON_OFFSET_MISMATCH)
@@ -141,19 +141,17 @@ internal class Tus(http: OkHttpClient, private val origin: String) {
 
 private fun unlinkedRefusal(body: String): ClientError? = unlinkedPattern.find(body)?.let { ClientError.NotAllowed(REASON_ACCOUNT_UNLINKED, it.groupValues[1]) }
 
-private class ReportingBody(private val bytes: ByteArray, private val onWritten: (Int) -> Unit) : RequestBody() {
+// Over HTTP/2 OkHttp sends all it has buffered under one write timeout, so a chunk written at once has to cross the
+// link within it. Flushed pieces each get their own.
+private class PiecedBody(private val bytes: ByteArray) : RequestBody() {
     override fun contentType() = offsetStream
 
     override fun contentLength() = bytes.size.toLong()
 
     override fun writeTo(sink: BufferedSink) {
-        var written = 0
-        while (written < bytes.size) {
-            val piece = minOf(WRITE_PIECE, bytes.size - written)
-            sink.write(bytes, written, piece)
+        for (start in bytes.indices step WRITE_PIECE) {
+            sink.write(bytes, start, minOf(WRITE_PIECE, bytes.size - start))
             sink.flush()
-            written += piece
-            onWritten(written)
         }
     }
 }

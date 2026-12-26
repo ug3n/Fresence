@@ -11,10 +11,15 @@ import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import okio.ByteString
 import okio.ByteString.Companion.decodeHex
+import okio.Sink
+import okio.Timeout
+import okio.buffer
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.time.Duration
@@ -23,11 +28,13 @@ import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 
-private fun tus(code: Int, body: String, headers: Map<String, String> = emptyMap()) = Tus(
+private fun tus(code: Int, body: String, headers: Map<String, String> = emptyMap(), sent: (Request) -> Unit = {}) = Tus(
     OkHttpClient.Builder().addInterceptor(
         Interceptor { chain ->
+            sent(chain.request())
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("stub")
                 .headers(headers.toHeaders())
                 .body(body.toResponseBody("text/plain".toMediaType())).build()
@@ -65,6 +72,30 @@ class TusTest {
             server.stop(0)
             handlers.shutdown()
         }
+    }
+
+    // Over HTTP/2 whatever one write hands the transport has to cross the link within one write timeout.
+    @Test
+    fun aChunkOnASlowUplinkIsWrittenInPiecesThatEachGetTheirOwnTimeout() = runTest {
+        val writes = mutableListOf<Long>()
+        val transport = object : Sink {
+            override fun write(source: Buffer, byteCount: Long) {
+                writes += byteCount
+                source.skip(byteCount)
+            }
+
+            override fun flush() = Unit
+
+            override fun timeout() = Timeout.NONE
+
+            override fun close() = Unit
+        }
+        val tus = tus(204, "", mapOf("Upload-Offset" to "$MEDIA_CHUNK_BYTES")) { request -> transport.buffer().use { request.body!!.writeTo(it) } }
+
+        tus.append("http://stub/1", ByteString.EMPTY, 0, ByteArray(MEDIA_CHUNK_BYTES))
+
+        assertEquals(MEDIA_CHUNK_BYTES.toLong(), writes.sum())
+        assertTrue(writes.max() <= 64 * 1024, "one write of ${writes.max()} bytes")
     }
 
     @Test

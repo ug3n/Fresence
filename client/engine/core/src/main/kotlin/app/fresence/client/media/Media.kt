@@ -45,6 +45,7 @@ import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.runtime.derived
 import app.fresence.client.runtime.launchOwned
+import app.fresence.client.runtime.pause
 import app.fresence.client.store.AtomicFile
 import app.fresence.client.store.OutboxStore
 import app.fresence.client.store.UPLOAD_DIR
@@ -93,6 +94,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -118,8 +120,7 @@ import kotlin.time.Instant
 private typealias WireInstant = com.squareup.wire.Instant
 
 const val MEDIA_CHUNK_BYTES = 1 shl 20
-private const val UNANSWERED_CEILING_PERCENT = 95
-private val REPORT_EVERY = 100.milliseconds
+private val PACE_TICK = 500.milliseconds
 
 private val MAX_TTL = 7.days
 private val UPLOAD_FIRST_WAIT = 1.seconds
@@ -178,6 +179,10 @@ class Media internal constructor(
     private val running = MutableStateFlow<Running?>(null)
     private val failures = MutableStateFlow<Map<UploadId, ClientError>>(emptyMap())
     private val progress = MutableStateFlow<Map<UploadId, Long>>(emptyMap())
+
+    // Outlives `progress`, which is dropped while an upload waits offline.
+    private val reached = MutableStateFlow<Map<UploadId, Long>>(emptyMap())
+    private val speed = UploadSpeed()
     private val expiryTicks = MutableStateFlow(0)
     private val refused = RefusedWrites<UploadId>(env.pace, backoffRandom)
     private val sentOp = MutableStateFlow<MediaOp?>(null)
@@ -662,7 +667,7 @@ class Media internal constructor(
         var received = from
         val start = received.of(upload)
         if (start > 0) env.log.info("media_upload_resumed", "upload_id" to id.value, "offset" to start, "bytes" to upload.size)
-        progress.update { it + (id to start) }
+        show(id, reached.value[id] ?: start)
         readingFile { withContext(env.dispatchers.io) { RandomAccessFile(File(dir, upload.sealed_path), "r") } }.use { source ->
             while (received is Received.Part) {
                 val offset = received.bytes
@@ -673,29 +678,42 @@ class Media internal constructor(
                 val length = minOf(chunkBytes.toLong(), upload.size - offset).toInt()
                 val chunk = readingFile { withContext(env.dispatchers.io) { readChunk(source, offset, length) } }
                 if (offset + chunk.size == upload.size) stampFinishing(id)
-                received = session.call { tus.append(upload.location, upload.media_id, offset, chunk, reporter(upload, offset)) }
-                progress.update { it + (id to received.of(upload)) }
+                received = session.call {
+                    paced(upload, offset + chunk.size, chunk.size) { tus.append(upload.location, upload.media_id, offset, chunk) }
+                }
                 failures.update { it - id }
             }
         }
+        show(id, upload.size)
     }
 
-    private fun reporter(upload: PendingUpload, offset: Long): (Int) -> Unit {
-        var reported = env.clock.monotonic()
-        return { written ->
-            val now = env.clock.monotonic()
-            if (now - reported >= REPORT_EVERY) {
-                reported = now
-                raise(upload, offset + written)
+    fun networkChanged() {
+        speed.forget()
+    }
+
+    private suspend fun <T> paced(upload: PendingUpload, chunkEnd: Long, chunkBytes: Int, request: suspend () -> T): T = coroutineScope {
+        val id = UploadId(upload.id)
+        val line = UploadLine(upload.size, reached.value.getValue(id), chunkEnd, chunkBytes, speed.of())
+        val sent = env.pace.now()
+        val ticker = launch {
+            var next = sent
+            while (true) {
+                next += PACE_TICK
+                env.pace.pause(next - env.pace.now())
+                show(id, line.at(env.pace.now() - sent))
             }
+        }
+        request().also {
+            val answered = env.pace.now() - sent
+            speed.answered(chunkBytes, answered)
+            ticker.cancelAndJoin()
+            show(id, line.at(answered))
         }
     }
 
-    // Late reports of a cut request must not bring back progress already dropped.
-    private fun raise(upload: PendingUpload, written: Long) {
-        val id = UploadId(upload.id)
-        val shown = minOf(written, upload.size * UNANSWERED_CEILING_PERCENT / 100)
-        progress.update { held -> if (shown > (held[id] ?: return@update held)) held + (id to shown) else held }
+    private fun show(id: UploadId, sent: Long) {
+        val shown = reached.updateAndGet { it + (id to maxOf(it[id] ?: 0, sent)) }.getValue(id)
+        progress.update { it + (id to shown) }
     }
 
     private fun Received.of(upload: PendingUpload): Long = when (this) {
@@ -739,6 +757,7 @@ class Media internal constructor(
     private fun finish(upload: PendingUpload) {
         val id = UploadId(upload.id)
         progress.update { it - id }
+        reached.update { it - id }
         failures.update { it - id }
         refused.accepted(id)
         AtomicFile(File(dir, upload.sealed_path)).delete()

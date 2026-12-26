@@ -229,7 +229,7 @@ class Core(
     override fun knownAirport(code: String): Boolean = FlightTables.Bundled.airport(code) != null
 
     fun setNetwork(network: Network) {
-        this.network.value = network
+        if (this.network.getAndUpdate { network }?.handle != network.handle) media.networkChanged()
         delivery.setNetwork(network)
     }
 

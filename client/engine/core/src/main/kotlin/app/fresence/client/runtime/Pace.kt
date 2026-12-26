@@ -4,8 +4,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
-// The time retry pauses (backoffs, offline waits) pass on. Watchdogs over IO and server-given retry-after waits stay on
-// the wall clock.
+// The time retry pauses (backoffs, offline waits) and the upload line pass on. Watchdogs over IO and server-given
+// retry-after waits stay on the wall clock.
 interface Pace {
     fun now(): Duration
 
