@@ -2,6 +2,9 @@ package app.fresence.client.delivery
 
 import app.fresence.client.SeededRunner
 import app.fresence.client.identity.AccountWrite
+import app.fresence.client.rooms.RoomReason
+import app.fresence.client.store.OutboxStore
+import app.fresence.client.store.errorOf
 import app.fresence.mls.CommitIntent
 import app.fresence.mls.MlsException
 import app.fresence.mls.Processed
@@ -18,6 +21,7 @@ import fresence.content.v1.Note
 import fresence.content.v1.PhotosTile
 import fresence.content.v1.Place
 import fresence.content.v1.Sticker
+import fresence.content.v1.Tombstone
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -74,8 +78,27 @@ private fun TestScope.resend(writer: ContentWriter) {
     runCurrent()
 }
 
-private fun Rig.intake(writer: ContentWriter) =
-    ContentIntake(env.log, content, { true }, { accountGroup }, forgotten = writer::forgotten, departing = writer::departing)
+private fun Rig.intake(writer: ContentWriter) = ContentIntake(
+    env.log,
+    content,
+    { true },
+    { accountGroup },
+    forgotten = writer::forgotten,
+    departing = writer::departing,
+    unaddressed = writer::unaddress,
+)
+
+private suspend fun Rig.waiting(vararg contents: Content): ContentWriter {
+    catchUps = {}
+    sendFailure[0] = unreachable()
+    return writer().also { writer -> contents.forEach { writer.write(group, it) } }
+}
+
+private fun OutboxStore.rows(): List<Pair<String?, ClientError?>> = state.value.writes.map {
+    Content.ADAPTER.decode(it.content).note?.sticker?.id?.utf8() to it.refused?.let(::errorOf)
+}
+
+private fun notSent(id: String) = id to ClientError.NotFound(RoomReason.NOT_FOUND)
 
 private suspend fun Rig.leaveRoom(writer: ContentWriter) = intake(writer).gone(group) { crypto.deleteGroup(group) }
 
@@ -270,6 +293,73 @@ class ContentResendTest {
         runCurrent()
 
         assertEquals(emptyList(), rig.rows())
+    }
+
+    @Test
+    fun aWaitingStickerOfALeftRoomShowsNotSentOnceAndNeverGoesAfterARejoin() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = {}
+        val writer = rig.writer()
+        writer.write(rig.group, sticker("arrived"))
+        rig.sendFailure[0] = unreachable()
+        val removal = Content(tombstone = Tombstone(removed = sticker("old")))
+        listOf(sticker("cat"), sticker("dog"), named("Bob"), removal).forEach { writer.write(rig.group, it) }
+        val intake = rig.intake(writer)
+
+        intake.left(rig.group)
+        intake.left(rig.group)
+        intake.gone(rig.group) { rig.crypto.deleteGroup(rig.group) }
+        val told = rig.outbox.rows()
+        rig.crypto.createGroup(rig.group)
+        rig.sendFailure[0] = null
+        val sends = rig.sends
+        resend(writer)
+
+        assertEquals(listOf<Pair<String?, ClientError?>>(notSent("cat"), notSent("dog")), told)
+        assertEquals(sends, rig.sends)
+        assertEquals(told, rig.outbox.rows())
+    }
+
+    @Test
+    fun aStickerShownAsNotSentStaysAfterARestartUntilDismissed() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.waiting(sticker("cat"))
+        rig.intake(writer).left(rig.group)
+
+        assertEquals(listOf<Pair<String?, ClientError?>>(notSent("cat")), rig.storedOutbox().rows())
+        writer.discard { true }
+
+        assertEquals(emptyList(), rig.storedOutbox().rows())
+    }
+
+    @Test
+    fun aStickerLeftQueuedOfflineShowsNotSentOnceItsGroupIsGone() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.waiting(sticker("cat"))
+        resend(writer)
+
+        rig.crypto.deleteGroup(rig.group)
+        repeat(2) {
+            writer.wake()
+            runCurrent()
+        }
+
+        assertEquals(listOf<Pair<String?, ClientError?>>(notSent("cat")), rig.outbox.rows())
+    }
+
+    @Test
+    fun aWaitingStickerOfABrokenRoomWaitsUntilThePersonIsOut() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.waiting(sticker("cat"), named("Bob"))
+        val intake = rig.intake(writer)
+
+        rig.crypto.deleteGroup(rig.group, Refusal.UNKNOWN_DEVICE)
+        intake.gone(rig.group) {}
+        resend(writer)
+        assertEquals(listOf<Pair<String?, ClientError?>>("cat" to null), rig.outbox.rows())
+        intake.left(rig.group)
+
+        assertEquals(listOf<Pair<String?, ClientError?>>(notSent("cat")), rig.outbox.rows())
     }
 
     @Test

@@ -139,7 +139,9 @@ internal class Rig(scope: TestScope) {
     var signedIn = true
     var catchUps: suspend (Collection<ByteString>) -> Unit = { echoLastSent() }
     val mls = MlsStore(File(tempDir(), "mls.db"), AesGcmCipher("fresence/mls/v1".encodeToByteArray()) { key }, env.log)
-    val outbox = OutboxStore(env, FileStateStore(File(tempDir(), "outbox.pb"), AesGcmCipher("fresence/outbox/v1".encodeToByteArray()) { key }, env.log))
+    private val outboxFile = File(tempDir(), "outbox.pb")
+    fun storedOutbox() = OutboxStore(env, FileStateStore(outboxFile, AesGcmCipher("fresence/outbox/v1".encodeToByteArray()) { key }, env.log))
+    val outbox = storedOutbox()
     val content = ContentStore(mls, env.log)
     val crypto = MlsCrypto.open(
         "alice".encodeToByteArray().copyOf(32),

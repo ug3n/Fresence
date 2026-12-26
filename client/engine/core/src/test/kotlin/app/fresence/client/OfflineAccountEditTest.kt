@@ -2,7 +2,10 @@ package app.fresence.client
 
 import app.fresence.client.delivery.Network
 import app.fresence.model.AccountId
+import app.fresence.model.ClientError
 import app.fresence.model.PendingKind
+import app.fresence.model.PendingState
+import app.fresence.model.REASON_ROOM_NOT_FOUND
 import com.squareup.wire.GrpcCall
 import fresence.content.v1.Card
 import fresence.content.v1.HideSettings
@@ -172,7 +175,7 @@ class OfflineAccountEditTest {
     }
 
     @Test
-    fun aWriteIntoARoomTheDeviceWasKickedFromIsDroppedNotRetried() = scenario {
+    fun aStickerWaitingWhenItsAuthorWasKickedShowsNotSentAndIsNotRetried() = scenario {
         val ann = harness.device("ann").also { it.createAccount("Ann") }
         val room = ann.createRoom("Work")
         val bob = harness.device("bob").also { it.createAccount("Bob") }
@@ -181,12 +184,18 @@ class OfflineAccountEditTest {
         harness.setOffline(true)
         bob.stick(room, ann.account(), note())
         assertTrue(bob.core.stores.outbox.state.value.writes.isNotEmpty())
+        val account = bob.account()
+        bob.kill()
         harness.setOffline(false)
         ann.core.setNetwork(Network(available = true, metered = false))
-        ann.kick(room, bob.account())
-        bob.core.setNetwork(Network(available = true, metered = false))
-        bob.awaitModel(60.seconds) { m -> m.rooms.none { it.id == room } && m.pending.isEmpty() }
-        bob.core.stores.outbox.state.awaitWhere(60.seconds, "an empty queue", { "${it.writes.size} writes" }) { it.writes.isEmpty() }
+        ann.kick(room, account)
+        val back = harness.device("bob", home = bob.home)
+        back.awaitModel(60.seconds) { m -> m.rooms.none { it.id == room } && m.pending.any { it.state is PendingState.Failed } }
+        back.joinAndWait(ann.invite(room, 1, 1.days))
+
+        val row = back.awaitModel(60.seconds) { m -> m.rooms.any { it.id == room && !it.joining } }.pending.single()
+        assertEquals(PendingKind.Sticker, row.kind)
+        assertEquals(ClientError.NotFound(REASON_ROOM_NOT_FOUND), (row.state as PendingState.Failed).error)
     }
 
     companion object {

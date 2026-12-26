@@ -309,10 +309,7 @@ class ContentIntake(
     private val departing: suspend (suspend () -> Unit) -> Unit = { it() },
     private val unaddressed: suspend (ByteArray) -> Unit = {},
 ) : LogSink {
-    override suspend fun left(group: ByteArray) = departing {
-        forgotten(group)
-        unaddressed(group)
-    }
+    override suspend fun left(group: ByteArray) = departing { unaddressed(group) }
 
     override fun rows(group: ByteArray, event: LogEvent): List<RowWrite> = when (val processed = event.processed) {
         is Processed.Application -> listOfNotNull(accept(group, event, processed.sender, processed.plaintext))
@@ -514,10 +511,21 @@ internal class ContentWriter(
     private suspend fun dropLeftRooms() {
         val rows = outbox.state.value.writes
         val departed = rows.map { it.group }.distinct().filter { left(it) }
-        val stale = rows.filter { it.group in departed && !calledNow(it) }
-        if (stale.isEmpty()) return
-        env.log.info("content_write_left_room", "count" to stale.size)
-        removeRows { row -> !calledNow(row) && stale.any { it === row } }
+        val broken = departed.filter { isBroken(it) }.toSet()
+        val ended = rows.filter { it.group in departed && !calledNow(it) && outOfRoom(it, it.group in broken) !== it }
+        if (ended.isEmpty()) return
+        env.log.info("content_write_left_room", "count" to ended.size)
+        endRows { row -> if (ended.any { it === row } && !calledNow(row)) outOfRoom(row, row.group in broken) else row }
+    }
+
+    private suspend fun isBroken(group: ByteString): Boolean = crypto().broken(group.toByteArray()) != null
+
+    private fun outOfRoom(row: ContentWrite, waits: Boolean): ContentWrite? = when {
+        !madeByPerson(row) || Content.ADAPTER.decode(row.content).note == null -> null
+        row.refused != null -> row
+        progressOf(row).posted || calledNow(row) -> null
+        waits -> row
+        else -> row.copy(refused = refusalOf(ClientError.NotFound(RoomReason.NOT_FOUND)))
     }
 
     // outbox.pb follows the MLS store. The account group keeps its rows: a linked device queues them before its Welcome.
@@ -714,13 +722,29 @@ internal class ContentWriter(
 
     suspend fun forgotten(group: ByteArray) {
         val groupId = group.toByteString()
-        removeRows { it.group == groupId }
+        val broken = isBroken(groupId)
+        endRows { if (it.group == groupId) outOfRoom(it, broken) else it }
     }
 
     suspend fun unaddress(group: ByteArray) {
         val room = group.toByteString()
         val logged = content.all(room).flatMap { it.content.section?.elements.orEmpty() }.map { it.id }.toSet()
-        outbox.depart(room) { it.without(room, logged) }
+        var ended = emptyList<ContentWrite>()
+        outbox.depart(room) { box ->
+            ended = box.writes.filter { it.group == room }
+            box.without(room, logged).copy(writes = box.writes.mapNotNull { if (it.group == room) outOfRoom(it, waits = false) else it })
+        }
+        dropAttempts(ended)
+    }
+
+    private suspend fun endRows(after: (ContentWrite) -> ContentWrite?) {
+        var ended = emptyList<ContentWrite>()
+        outbox.edit { box ->
+            val rows = box.writes.map { it to after(it) }
+            ended = rows.filter { (row, kept) -> kept !== row }.map { it.first }
+            box.copy(writes = rows.mapNotNull { it.second })
+        }
+        dropAttempts(ended)
     }
 
     suspend fun dropEchoed(group: ByteArray) {
