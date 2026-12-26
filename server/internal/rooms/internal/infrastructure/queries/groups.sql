@@ -167,6 +167,9 @@ SELECT DISTINCT other.account_id FROM rooms.routes mine
 JOIN rooms.routes other ON other.group_id = mine.group_id AND other.state = 1
 WHERE mine.account_id = $1 AND mine.state = 1;
 
+-- name: RemoveAccountRoutes :exec
+UPDATE rooms.routes SET state = 2, removed_seq = sqlc.arg(removed_seq) WHERE group_id = sqlc.arg(group_id) AND account_id = sqlc.arg(account_id) AND state <> 2;
+
 -- name: SharesGroup :one
 SELECT EXISTS (
     SELECT 1 FROM rooms.routes a JOIN rooms.routes b ON a.group_id = b.group_id

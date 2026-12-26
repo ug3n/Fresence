@@ -177,6 +177,17 @@ func (h RoomHandler) ListJoinRequests(ctx context.Context, _ *roomsv1.ListJoinRe
 	return &roomsv1.ListJoinRequestsResponse{Requests: out}, nil
 }
 
+func (h RoomHandler) LeaveGroup(ctx context.Context, req *roomsv1.LeaveGroupRequest) (*roomsv1.LeaveGroupResponse, error) {
+	caller, err := callerDevice(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.rooms.LeaveGroup(ctx, caller, req.GetGroupId()); err != nil {
+		return nil, toConnect(err)
+	}
+	return &roomsv1.LeaveGroupResponse{}, nil
+}
+
 func (h RoomHandler) ListRooms(ctx context.Context, _ *roomsv1.ListRoomsRequest) (*roomsv1.ListRoomsResponse, error) {
 	caller, err := callerDevice(ctx)
 	if err != nil {

@@ -51,6 +51,27 @@ func (r *Rooms) checkReservation(ctx context.Context, account, group []byte) err
 	return nil
 }
 
+// LeaveGroup marks the routes as removed instead of deleting them: the other devices of the account still read the log up
+// to here and then learn that they are out.
+func (r *Rooms) LeaveGroup(ctx context.Context, caller domain.Device, group []byte) error {
+	if domain.IsAccountGroup(group, caller.Account) {
+		return fmt.Errorf("%w: the account group cannot be left", domain.ErrMalformed)
+	}
+	if err := takeToken(r.messages, caller); err != nil {
+		return fmt.Errorf("leave group: %w", err)
+	}
+	return r.inSessionTx(ctx, caller, func(ctx context.Context) error {
+		head, err := r.lockedMember(ctx, caller, group)
+		if err != nil {
+			return err
+		}
+		if err := r.store.RemoveAccountRoutes(ctx, group, caller.Account, head.HeadSeq); err != nil {
+			return fmt.Errorf("remove routes: %w", err)
+		}
+		return publishMembership(ctx, r.outbox, group, caller.Account, false, false)
+	})
+}
+
 func (r *Rooms) ListRooms(ctx context.Context, account []byte) ([]Head, error) {
 	heads, err := r.store.RoomsOf(ctx, account)
 	if err != nil {

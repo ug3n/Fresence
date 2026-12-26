@@ -237,6 +237,10 @@ func (s *Store) DeleteRoute(ctx context.Context, group []byte, d domain.Device) 
 	return wrap("delete route", s.q(ctx).DeleteRoute(ctx, db.DeleteRouteParams{GroupID: group, AccountID: d.Account, DeviceID: d.Device}))
 }
 
+func (s *Store) RemoveAccountRoutes(ctx context.Context, group, account []byte, removedSeq uint64) error {
+	return wrap("remove account routes", s.q(ctx).RemoveAccountRoutes(ctx, db.RemoveAccountRoutesParams{GroupID: group, AccountID: account, RemovedSeq: dbSeq(removedSeq)}))
+}
+
 func (s *Store) ConfirmRoute(ctx context.Context, group []byte, d domain.Device) (bool, error) {
 	n, err := s.q(ctx).ConfirmRoute(ctx, db.ConfirmRouteParams{GroupID: group, AccountID: d.Account, DeviceID: d.Device})
 	return n > 0, wrap("confirm route", err)

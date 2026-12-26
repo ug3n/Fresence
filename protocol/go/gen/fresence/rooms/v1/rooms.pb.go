@@ -525,6 +525,86 @@ func (x *SendCommitResponse) GetEpoch() uint64 {
 	return 0
 }
 
+type LeaveGroupRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	GroupId       []byte                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LeaveGroupRequest) Reset() {
+	*x = LeaveGroupRequest{}
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LeaveGroupRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LeaveGroupRequest) ProtoMessage() {}
+
+func (x *LeaveGroupRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LeaveGroupRequest.ProtoReflect.Descriptor instead.
+func (*LeaveGroupRequest) Descriptor() ([]byte, []int) {
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *LeaveGroupRequest) GetGroupId() []byte {
+	if x != nil {
+		return x.GroupId
+	}
+	return nil
+}
+
+type LeaveGroupResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LeaveGroupResponse) Reset() {
+	*x = LeaveGroupResponse{}
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LeaveGroupResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LeaveGroupResponse) ProtoMessage() {}
+
+func (x *LeaveGroupResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LeaveGroupResponse.ProtoReflect.Descriptor instead.
+func (*LeaveGroupResponse) Descriptor() ([]byte, []int) {
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{9}
+}
+
 type SendMessageRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	GroupId []byte                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
@@ -538,7 +618,7 @@ type SendMessageRequest struct {
 
 func (x *SendMessageRequest) Reset() {
 	*x = SendMessageRequest{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[8]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -550,7 +630,7 @@ func (x *SendMessageRequest) String() string {
 func (*SendMessageRequest) ProtoMessage() {}
 
 func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[8]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -563,7 +643,7 @@ func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageRequest.ProtoReflect.Descriptor instead.
 func (*SendMessageRequest) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{8}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SendMessageRequest) GetGroupId() []byte {
@@ -603,7 +683,7 @@ type SendMessageResponse struct {
 
 func (x *SendMessageResponse) Reset() {
 	*x = SendMessageResponse{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[9]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -615,7 +695,7 @@ func (x *SendMessageResponse) String() string {
 func (*SendMessageResponse) ProtoMessage() {}
 
 func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[9]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -628,7 +708,7 @@ func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageResponse.ProtoReflect.Descriptor instead.
 func (*SendMessageResponse) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{9}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SendMessageResponse) GetSeq() uint64 {
@@ -648,7 +728,7 @@ type GetLogRequest struct {
 
 func (x *GetLogRequest) Reset() {
 	*x = GetLogRequest{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[10]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -660,7 +740,7 @@ func (x *GetLogRequest) String() string {
 func (*GetLogRequest) ProtoMessage() {}
 
 func (x *GetLogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[10]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +753,7 @@ func (x *GetLogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLogRequest.ProtoReflect.Descriptor instead.
 func (*GetLogRequest) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{10}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetLogRequest) GetGroupId() []byte {
@@ -703,7 +783,7 @@ type GetLogResponse struct {
 
 func (x *GetLogResponse) Reset() {
 	*x = GetLogResponse{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[11]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -715,7 +795,7 @@ func (x *GetLogResponse) String() string {
 func (*GetLogResponse) ProtoMessage() {}
 
 func (x *GetLogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[11]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -728,7 +808,7 @@ func (x *GetLogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLogResponse.ProtoReflect.Descriptor instead.
 func (*GetLogResponse) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{11}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetLogResponse) GetEntries() []*LogEntry {
@@ -771,7 +851,7 @@ type PendingWelcome struct {
 
 func (x *PendingWelcome) Reset() {
 	*x = PendingWelcome{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[12]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -783,7 +863,7 @@ func (x *PendingWelcome) String() string {
 func (*PendingWelcome) ProtoMessage() {}
 
 func (x *PendingWelcome) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[12]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -796,7 +876,7 @@ func (x *PendingWelcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingWelcome.ProtoReflect.Descriptor instead.
 func (*PendingWelcome) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{12}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PendingWelcome) GetId() uint64 {
@@ -838,7 +918,7 @@ type JoinRefusal struct {
 
 func (x *JoinRefusal) Reset() {
 	*x = JoinRefusal{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[13]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -850,7 +930,7 @@ func (x *JoinRefusal) String() string {
 func (*JoinRefusal) ProtoMessage() {}
 
 func (x *JoinRefusal) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[13]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -863,7 +943,7 @@ func (x *JoinRefusal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JoinRefusal.ProtoReflect.Descriptor instead.
 func (*JoinRefusal) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{13}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *JoinRefusal) GetGroupId() []byte {
@@ -888,7 +968,7 @@ type GetWelcomesRequest struct {
 
 func (x *GetWelcomesRequest) Reset() {
 	*x = GetWelcomesRequest{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[14]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -900,7 +980,7 @@ func (x *GetWelcomesRequest) String() string {
 func (*GetWelcomesRequest) ProtoMessage() {}
 
 func (x *GetWelcomesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[14]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -913,7 +993,7 @@ func (x *GetWelcomesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWelcomesRequest.ProtoReflect.Descriptor instead.
 func (*GetWelcomesRequest) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{14}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{16}
 }
 
 type GetWelcomesResponse struct {
@@ -926,7 +1006,7 @@ type GetWelcomesResponse struct {
 
 func (x *GetWelcomesResponse) Reset() {
 	*x = GetWelcomesResponse{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[15]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -938,7 +1018,7 @@ func (x *GetWelcomesResponse) String() string {
 func (*GetWelcomesResponse) ProtoMessage() {}
 
 func (x *GetWelcomesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[15]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -951,7 +1031,7 @@ func (x *GetWelcomesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWelcomesResponse.ProtoReflect.Descriptor instead.
 func (*GetWelcomesResponse) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{15}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetWelcomesResponse) GetWelcomes() []*PendingWelcome {
@@ -978,7 +1058,7 @@ type AckWelcomesRequest struct {
 
 func (x *AckWelcomesRequest) Reset() {
 	*x = AckWelcomesRequest{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[16]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -990,7 +1070,7 @@ func (x *AckWelcomesRequest) String() string {
 func (*AckWelcomesRequest) ProtoMessage() {}
 
 func (x *AckWelcomesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[16]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1003,7 +1083,7 @@ func (x *AckWelcomesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckWelcomesRequest.ProtoReflect.Descriptor instead.
 func (*AckWelcomesRequest) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{16}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AckWelcomesRequest) GetJoinedIds() []uint64 {
@@ -1028,7 +1108,7 @@ type AckWelcomesResponse struct {
 
 func (x *AckWelcomesResponse) Reset() {
 	*x = AckWelcomesResponse{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[17]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1040,7 +1120,7 @@ func (x *AckWelcomesResponse) String() string {
 func (*AckWelcomesResponse) ProtoMessage() {}
 
 func (x *AckWelcomesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[17]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1053,7 +1133,7 @@ func (x *AckWelcomesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckWelcomesResponse.ProtoReflect.Descriptor instead.
 func (*AckWelcomesResponse) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{17}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{19}
 }
 
 type RegisterInviteRequest struct {
@@ -1067,7 +1147,7 @@ type RegisterInviteRequest struct {
 
 func (x *RegisterInviteRequest) Reset() {
 	*x = RegisterInviteRequest{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[18]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1079,7 +1159,7 @@ func (x *RegisterInviteRequest) String() string {
 func (*RegisterInviteRequest) ProtoMessage() {}
 
 func (x *RegisterInviteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[18]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1092,7 +1172,7 @@ func (x *RegisterInviteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterInviteRequest.ProtoReflect.Descriptor instead.
 func (*RegisterInviteRequest) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{18}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RegisterInviteRequest) GetGroupId() []byte {
@@ -1125,7 +1205,7 @@ type RegisterInviteResponse struct {
 
 func (x *RegisterInviteResponse) Reset() {
 	*x = RegisterInviteResponse{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[19]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1137,7 +1217,7 @@ func (x *RegisterInviteResponse) String() string {
 func (*RegisterInviteResponse) ProtoMessage() {}
 
 func (x *RegisterInviteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[19]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1150,7 +1230,7 @@ func (x *RegisterInviteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterInviteResponse.ProtoReflect.Descriptor instead.
 func (*RegisterInviteResponse) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{19}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RegisterInviteResponse) GetExpiresAt() *timestamppb.Timestamp {
@@ -1170,7 +1250,7 @@ type RevokeInviteRequest struct {
 
 func (x *RevokeInviteRequest) Reset() {
 	*x = RevokeInviteRequest{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[20]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1182,7 +1262,7 @@ func (x *RevokeInviteRequest) String() string {
 func (*RevokeInviteRequest) ProtoMessage() {}
 
 func (x *RevokeInviteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[20]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1195,7 +1275,7 @@ func (x *RevokeInviteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeInviteRequest.ProtoReflect.Descriptor instead.
 func (*RevokeInviteRequest) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{20}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *RevokeInviteRequest) GetGroupId() []byte {
@@ -1220,7 +1300,7 @@ type RevokeInviteResponse struct {
 
 func (x *RevokeInviteResponse) Reset() {
 	*x = RevokeInviteResponse{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[21]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1232,7 +1312,7 @@ func (x *RevokeInviteResponse) String() string {
 func (*RevokeInviteResponse) ProtoMessage() {}
 
 func (x *RevokeInviteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[21]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1245,7 +1325,7 @@ func (x *RevokeInviteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeInviteResponse.ProtoReflect.Descriptor instead.
 func (*RevokeInviteResponse) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{21}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{23}
 }
 
 type RequestJoinRequest struct {
@@ -1262,7 +1342,7 @@ type RequestJoinRequest struct {
 
 func (x *RequestJoinRequest) Reset() {
 	*x = RequestJoinRequest{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[22]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1274,7 +1354,7 @@ func (x *RequestJoinRequest) String() string {
 func (*RequestJoinRequest) ProtoMessage() {}
 
 func (x *RequestJoinRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[22]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1287,7 +1367,7 @@ func (x *RequestJoinRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestJoinRequest.ProtoReflect.Descriptor instead.
 func (*RequestJoinRequest) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{22}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *RequestJoinRequest) GetGroupId() []byte {
@@ -1340,7 +1420,7 @@ type RequestJoinResponse struct {
 
 func (x *RequestJoinResponse) Reset() {
 	*x = RequestJoinResponse{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[23]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1352,7 +1432,7 @@ func (x *RequestJoinResponse) String() string {
 func (*RequestJoinResponse) ProtoMessage() {}
 
 func (x *RequestJoinResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[23]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1365,7 +1445,7 @@ func (x *RequestJoinResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestJoinResponse.ProtoReflect.Descriptor instead.
 func (*RequestJoinResponse) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{23}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{25}
 }
 
 type JoinRequest struct {
@@ -1382,7 +1462,7 @@ type JoinRequest struct {
 
 func (x *JoinRequest) Reset() {
 	*x = JoinRequest{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[24]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1394,7 +1474,7 @@ func (x *JoinRequest) String() string {
 func (*JoinRequest) ProtoMessage() {}
 
 func (x *JoinRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[24]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1407,7 +1487,7 @@ func (x *JoinRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JoinRequest.ProtoReflect.Descriptor instead.
 func (*JoinRequest) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{24}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *JoinRequest) GetGroupId() []byte {
@@ -1460,7 +1540,7 @@ type ListJoinRequestsRequest struct {
 
 func (x *ListJoinRequestsRequest) Reset() {
 	*x = ListJoinRequestsRequest{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[25]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1472,7 +1552,7 @@ func (x *ListJoinRequestsRequest) String() string {
 func (*ListJoinRequestsRequest) ProtoMessage() {}
 
 func (x *ListJoinRequestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[25]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1485,7 +1565,7 @@ func (x *ListJoinRequestsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJoinRequestsRequest.ProtoReflect.Descriptor instead.
 func (*ListJoinRequestsRequest) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{25}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{27}
 }
 
 type ListJoinRequestsResponse struct {
@@ -1497,7 +1577,7 @@ type ListJoinRequestsResponse struct {
 
 func (x *ListJoinRequestsResponse) Reset() {
 	*x = ListJoinRequestsResponse{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[26]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1509,7 +1589,7 @@ func (x *ListJoinRequestsResponse) String() string {
 func (*ListJoinRequestsResponse) ProtoMessage() {}
 
 func (x *ListJoinRequestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[26]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1522,7 +1602,7 @@ func (x *ListJoinRequestsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJoinRequestsResponse.ProtoReflect.Descriptor instead.
 func (*ListJoinRequestsResponse) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{26}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListJoinRequestsResponse) GetRequests() []*JoinRequest {
@@ -1543,7 +1623,7 @@ type RefuseJoinRequest struct {
 
 func (x *RefuseJoinRequest) Reset() {
 	*x = RefuseJoinRequest{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[27]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1555,7 +1635,7 @@ func (x *RefuseJoinRequest) String() string {
 func (*RefuseJoinRequest) ProtoMessage() {}
 
 func (x *RefuseJoinRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[27]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1568,7 +1648,7 @@ func (x *RefuseJoinRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefuseJoinRequest.ProtoReflect.Descriptor instead.
 func (*RefuseJoinRequest) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{27}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *RefuseJoinRequest) GetGroupId() []byte {
@@ -1600,7 +1680,7 @@ type RefuseJoinResponse struct {
 
 func (x *RefuseJoinResponse) Reset() {
 	*x = RefuseJoinResponse{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[28]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1612,7 +1692,7 @@ func (x *RefuseJoinResponse) String() string {
 func (*RefuseJoinResponse) ProtoMessage() {}
 
 func (x *RefuseJoinResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[28]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1625,7 +1705,7 @@ func (x *RefuseJoinResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefuseJoinResponse.ProtoReflect.Descriptor instead.
 func (*RefuseJoinResponse) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{28}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{30}
 }
 
 type ListRoomsRequest struct {
@@ -1636,7 +1716,7 @@ type ListRoomsRequest struct {
 
 func (x *ListRoomsRequest) Reset() {
 	*x = ListRoomsRequest{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[29]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1648,7 +1728,7 @@ func (x *ListRoomsRequest) String() string {
 func (*ListRoomsRequest) ProtoMessage() {}
 
 func (x *ListRoomsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[29]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1661,7 +1741,7 @@ func (x *ListRoomsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomsRequest.ProtoReflect.Descriptor instead.
 func (*ListRoomsRequest) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{29}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{31}
 }
 
 type RoomHead struct {
@@ -1675,7 +1755,7 @@ type RoomHead struct {
 
 func (x *RoomHead) Reset() {
 	*x = RoomHead{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[30]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1687,7 +1767,7 @@ func (x *RoomHead) String() string {
 func (*RoomHead) ProtoMessage() {}
 
 func (x *RoomHead) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[30]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1700,7 +1780,7 @@ func (x *RoomHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomHead.ProtoReflect.Descriptor instead.
 func (*RoomHead) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{30}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *RoomHead) GetGroupId() []byte {
@@ -1733,7 +1813,7 @@ type ListRoomsResponse struct {
 
 func (x *ListRoomsResponse) Reset() {
 	*x = ListRoomsResponse{}
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[31]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1745,7 +1825,7 @@ func (x *ListRoomsResponse) String() string {
 func (*ListRoomsResponse) ProtoMessage() {}
 
 func (x *ListRoomsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[31]
+	mi := &file_fresence_rooms_v1_rooms_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1758,7 +1838,7 @@ func (x *ListRoomsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomsResponse.ProtoReflect.Descriptor instead.
 func (*ListRoomsResponse) Descriptor() ([]byte, []int) {
-	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{31}
+	return file_fresence_rooms_v1_rooms_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListRoomsResponse) GetRooms() []*RoomHead {
@@ -1801,7 +1881,10 @@ const file_fresence_rooms_v1_rooms_proto_rawDesc = "" +
 	"\x04meta\x18\x05 \x01(\v2\x17.fresence.rooms.v1.MetaR\x04meta\"<\n" +
 	"\x12SendCommitResponse\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12\x14\n" +
-	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\"s\n" +
+	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\".\n" +
+	"\x11LeaveGroupRequest\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\fR\agroupId\"\x14\n" +
+	"\x12LeaveGroupResponse\"s\n" +
 	"\x12SendMessageRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\x12\x18\n" +
@@ -1884,7 +1967,8 @@ const file_fresence_rooms_v1_rooms_proto_rawDesc = "" +
 	"\x16ENTRY_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16ENTRY_KIND_APPLICATION\x10\x01\x12\x17\n" +
 	"\x13ENTRY_KIND_PROPOSAL\x10\x02\x12\x15\n" +
-	"\x11ENTRY_KIND_COMMIT\x10\x032\xbd\t\n" +
+	"\x11ENTRY_KIND_COMMIT\x10\x032\x9e\n" +
+	"\n" +
 	"\vRoomService\x12b\n" +
 	"\vCreateGroup\x12%.fresence.rooms.v1.CreateGroupRequest\x1a&.fresence.rooms.v1.CreateGroupResponse\"\x04\x80\xb5\x18\x02\x12_\n" +
 	"\n" +
@@ -1898,7 +1982,9 @@ const file_fresence_rooms_v1_rooms_proto_rawDesc = "" +
 	"\vRequestJoin\x12%.fresence.rooms.v1.RequestJoinRequest\x1a&.fresence.rooms.v1.RequestJoinResponse\"\x04\x80\xb5\x18\x02\x12q\n" +
 	"\x10ListJoinRequests\x12*.fresence.rooms.v1.ListJoinRequestsRequest\x1a+.fresence.rooms.v1.ListJoinRequestsResponse\"\x04\x80\xb5\x18\x02\x12_\n" +
 	"\n" +
-	"RefuseJoin\x12$.fresence.rooms.v1.RefuseJoinRequest\x1a%.fresence.rooms.v1.RefuseJoinResponse\"\x04\x80\xb5\x18\x02\x12\\\n" +
+	"RefuseJoin\x12$.fresence.rooms.v1.RefuseJoinRequest\x1a%.fresence.rooms.v1.RefuseJoinResponse\"\x04\x80\xb5\x18\x02\x12_\n" +
+	"\n" +
+	"LeaveGroup\x12$.fresence.rooms.v1.LeaveGroupRequest\x1a%.fresence.rooms.v1.LeaveGroupResponse\"\x04\x80\xb5\x18\x02\x12\\\n" +
 	"\tListRooms\x12#.fresence.rooms.v1.ListRoomsRequest\x1a$.fresence.rooms.v1.ListRoomsResponse\"\x04\x80\xb5\x18\x02B\xcd\x01\n" +
 	"\x15com.fresence.rooms.v1B\n" +
 	"RoomsProtoP\x01ZBgithub.com/ug3n/Fresence/protocol/go/gen/fresence/rooms/v1;roomsv1\xa2\x02\x03FRX\xaa\x02\x11Fresence.Rooms.V1\xca\x02\x11Fresence\\Rooms\\V1\xe2\x02\x1dFresence\\Rooms\\V1\\GPBMetadata\xea\x02\x13Fresence::Rooms::V1b\x06proto3"
@@ -1916,7 +2002,7 @@ func file_fresence_rooms_v1_rooms_proto_rawDescGZIP() []byte {
 }
 
 var file_fresence_rooms_v1_rooms_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_fresence_rooms_v1_rooms_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_fresence_rooms_v1_rooms_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_fresence_rooms_v1_rooms_proto_goTypes = []any{
 	(EntryKind)(0),                   // 0: fresence.rooms.v1.EntryKind
 	(*DeviceRef)(nil),                // 1: fresence.rooms.v1.DeviceRef
@@ -1927,74 +2013,78 @@ var file_fresence_rooms_v1_rooms_proto_goTypes = []any{
 	(*CreateGroupResponse)(nil),      // 6: fresence.rooms.v1.CreateGroupResponse
 	(*SendCommitRequest)(nil),        // 7: fresence.rooms.v1.SendCommitRequest
 	(*SendCommitResponse)(nil),       // 8: fresence.rooms.v1.SendCommitResponse
-	(*SendMessageRequest)(nil),       // 9: fresence.rooms.v1.SendMessageRequest
-	(*SendMessageResponse)(nil),      // 10: fresence.rooms.v1.SendMessageResponse
-	(*GetLogRequest)(nil),            // 11: fresence.rooms.v1.GetLogRequest
-	(*GetLogResponse)(nil),           // 12: fresence.rooms.v1.GetLogResponse
-	(*PendingWelcome)(nil),           // 13: fresence.rooms.v1.PendingWelcome
-	(*JoinRefusal)(nil),              // 14: fresence.rooms.v1.JoinRefusal
-	(*GetWelcomesRequest)(nil),       // 15: fresence.rooms.v1.GetWelcomesRequest
-	(*GetWelcomesResponse)(nil),      // 16: fresence.rooms.v1.GetWelcomesResponse
-	(*AckWelcomesRequest)(nil),       // 17: fresence.rooms.v1.AckWelcomesRequest
-	(*AckWelcomesResponse)(nil),      // 18: fresence.rooms.v1.AckWelcomesResponse
-	(*RegisterInviteRequest)(nil),    // 19: fresence.rooms.v1.RegisterInviteRequest
-	(*RegisterInviteResponse)(nil),   // 20: fresence.rooms.v1.RegisterInviteResponse
-	(*RevokeInviteRequest)(nil),      // 21: fresence.rooms.v1.RevokeInviteRequest
-	(*RevokeInviteResponse)(nil),     // 22: fresence.rooms.v1.RevokeInviteResponse
-	(*RequestJoinRequest)(nil),       // 23: fresence.rooms.v1.RequestJoinRequest
-	(*RequestJoinResponse)(nil),      // 24: fresence.rooms.v1.RequestJoinResponse
-	(*JoinRequest)(nil),              // 25: fresence.rooms.v1.JoinRequest
-	(*ListJoinRequestsRequest)(nil),  // 26: fresence.rooms.v1.ListJoinRequestsRequest
-	(*ListJoinRequestsResponse)(nil), // 27: fresence.rooms.v1.ListJoinRequestsResponse
-	(*RefuseJoinRequest)(nil),        // 28: fresence.rooms.v1.RefuseJoinRequest
-	(*RefuseJoinResponse)(nil),       // 29: fresence.rooms.v1.RefuseJoinResponse
-	(*ListRoomsRequest)(nil),         // 30: fresence.rooms.v1.ListRoomsRequest
-	(*RoomHead)(nil),                 // 31: fresence.rooms.v1.RoomHead
-	(*ListRoomsResponse)(nil),        // 32: fresence.rooms.v1.ListRoomsResponse
-	(*timestamppb.Timestamp)(nil),    // 33: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),      // 34: google.protobuf.Duration
+	(*LeaveGroupRequest)(nil),        // 9: fresence.rooms.v1.LeaveGroupRequest
+	(*LeaveGroupResponse)(nil),       // 10: fresence.rooms.v1.LeaveGroupResponse
+	(*SendMessageRequest)(nil),       // 11: fresence.rooms.v1.SendMessageRequest
+	(*SendMessageResponse)(nil),      // 12: fresence.rooms.v1.SendMessageResponse
+	(*GetLogRequest)(nil),            // 13: fresence.rooms.v1.GetLogRequest
+	(*GetLogResponse)(nil),           // 14: fresence.rooms.v1.GetLogResponse
+	(*PendingWelcome)(nil),           // 15: fresence.rooms.v1.PendingWelcome
+	(*JoinRefusal)(nil),              // 16: fresence.rooms.v1.JoinRefusal
+	(*GetWelcomesRequest)(nil),       // 17: fresence.rooms.v1.GetWelcomesRequest
+	(*GetWelcomesResponse)(nil),      // 18: fresence.rooms.v1.GetWelcomesResponse
+	(*AckWelcomesRequest)(nil),       // 19: fresence.rooms.v1.AckWelcomesRequest
+	(*AckWelcomesResponse)(nil),      // 20: fresence.rooms.v1.AckWelcomesResponse
+	(*RegisterInviteRequest)(nil),    // 21: fresence.rooms.v1.RegisterInviteRequest
+	(*RegisterInviteResponse)(nil),   // 22: fresence.rooms.v1.RegisterInviteResponse
+	(*RevokeInviteRequest)(nil),      // 23: fresence.rooms.v1.RevokeInviteRequest
+	(*RevokeInviteResponse)(nil),     // 24: fresence.rooms.v1.RevokeInviteResponse
+	(*RequestJoinRequest)(nil),       // 25: fresence.rooms.v1.RequestJoinRequest
+	(*RequestJoinResponse)(nil),      // 26: fresence.rooms.v1.RequestJoinResponse
+	(*JoinRequest)(nil),              // 27: fresence.rooms.v1.JoinRequest
+	(*ListJoinRequestsRequest)(nil),  // 28: fresence.rooms.v1.ListJoinRequestsRequest
+	(*ListJoinRequestsResponse)(nil), // 29: fresence.rooms.v1.ListJoinRequestsResponse
+	(*RefuseJoinRequest)(nil),        // 30: fresence.rooms.v1.RefuseJoinRequest
+	(*RefuseJoinResponse)(nil),       // 31: fresence.rooms.v1.RefuseJoinResponse
+	(*ListRoomsRequest)(nil),         // 32: fresence.rooms.v1.ListRoomsRequest
+	(*RoomHead)(nil),                 // 33: fresence.rooms.v1.RoomHead
+	(*ListRoomsResponse)(nil),        // 34: fresence.rooms.v1.ListRoomsResponse
+	(*timestamppb.Timestamp)(nil),    // 35: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),      // 36: google.protobuf.Duration
 }
 var file_fresence_rooms_v1_rooms_proto_depIdxs = []int32{
 	1,  // 0: fresence.rooms.v1.Meta.added:type_name -> fresence.rooms.v1.DeviceRef
 	1,  // 1: fresence.rooms.v1.Meta.removed:type_name -> fresence.rooms.v1.DeviceRef
 	1,  // 2: fresence.rooms.v1.WelcomeSend.to:type_name -> fresence.rooms.v1.DeviceRef
 	0,  // 3: fresence.rooms.v1.LogEntry.kind:type_name -> fresence.rooms.v1.EntryKind
-	33, // 4: fresence.rooms.v1.LogEntry.at:type_name -> google.protobuf.Timestamp
+	35, // 4: fresence.rooms.v1.LogEntry.at:type_name -> google.protobuf.Timestamp
 	3,  // 5: fresence.rooms.v1.SendCommitRequest.welcomes:type_name -> fresence.rooms.v1.WelcomeSend
 	2,  // 6: fresence.rooms.v1.SendCommitRequest.meta:type_name -> fresence.rooms.v1.Meta
 	4,  // 7: fresence.rooms.v1.GetLogResponse.entries:type_name -> fresence.rooms.v1.LogEntry
-	13, // 8: fresence.rooms.v1.GetWelcomesResponse.welcomes:type_name -> fresence.rooms.v1.PendingWelcome
-	14, // 9: fresence.rooms.v1.GetWelcomesResponse.refusals:type_name -> fresence.rooms.v1.JoinRefusal
-	34, // 10: fresence.rooms.v1.RegisterInviteRequest.lifetime:type_name -> google.protobuf.Duration
-	33, // 11: fresence.rooms.v1.RegisterInviteResponse.expires_at:type_name -> google.protobuf.Timestamp
-	25, // 12: fresence.rooms.v1.ListJoinRequestsResponse.requests:type_name -> fresence.rooms.v1.JoinRequest
-	31, // 13: fresence.rooms.v1.ListRoomsResponse.rooms:type_name -> fresence.rooms.v1.RoomHead
+	15, // 8: fresence.rooms.v1.GetWelcomesResponse.welcomes:type_name -> fresence.rooms.v1.PendingWelcome
+	16, // 9: fresence.rooms.v1.GetWelcomesResponse.refusals:type_name -> fresence.rooms.v1.JoinRefusal
+	36, // 10: fresence.rooms.v1.RegisterInviteRequest.lifetime:type_name -> google.protobuf.Duration
+	35, // 11: fresence.rooms.v1.RegisterInviteResponse.expires_at:type_name -> google.protobuf.Timestamp
+	27, // 12: fresence.rooms.v1.ListJoinRequestsResponse.requests:type_name -> fresence.rooms.v1.JoinRequest
+	33, // 13: fresence.rooms.v1.ListRoomsResponse.rooms:type_name -> fresence.rooms.v1.RoomHead
 	5,  // 14: fresence.rooms.v1.RoomService.CreateGroup:input_type -> fresence.rooms.v1.CreateGroupRequest
 	7,  // 15: fresence.rooms.v1.RoomService.SendCommit:input_type -> fresence.rooms.v1.SendCommitRequest
-	9,  // 16: fresence.rooms.v1.RoomService.SendMessage:input_type -> fresence.rooms.v1.SendMessageRequest
-	11, // 17: fresence.rooms.v1.RoomService.GetLog:input_type -> fresence.rooms.v1.GetLogRequest
-	15, // 18: fresence.rooms.v1.RoomService.GetWelcomes:input_type -> fresence.rooms.v1.GetWelcomesRequest
-	17, // 19: fresence.rooms.v1.RoomService.AckWelcomes:input_type -> fresence.rooms.v1.AckWelcomesRequest
-	19, // 20: fresence.rooms.v1.RoomService.RegisterInvite:input_type -> fresence.rooms.v1.RegisterInviteRequest
-	21, // 21: fresence.rooms.v1.RoomService.RevokeInvite:input_type -> fresence.rooms.v1.RevokeInviteRequest
-	23, // 22: fresence.rooms.v1.RoomService.RequestJoin:input_type -> fresence.rooms.v1.RequestJoinRequest
-	26, // 23: fresence.rooms.v1.RoomService.ListJoinRequests:input_type -> fresence.rooms.v1.ListJoinRequestsRequest
-	28, // 24: fresence.rooms.v1.RoomService.RefuseJoin:input_type -> fresence.rooms.v1.RefuseJoinRequest
-	30, // 25: fresence.rooms.v1.RoomService.ListRooms:input_type -> fresence.rooms.v1.ListRoomsRequest
-	6,  // 26: fresence.rooms.v1.RoomService.CreateGroup:output_type -> fresence.rooms.v1.CreateGroupResponse
-	8,  // 27: fresence.rooms.v1.RoomService.SendCommit:output_type -> fresence.rooms.v1.SendCommitResponse
-	10, // 28: fresence.rooms.v1.RoomService.SendMessage:output_type -> fresence.rooms.v1.SendMessageResponse
-	12, // 29: fresence.rooms.v1.RoomService.GetLog:output_type -> fresence.rooms.v1.GetLogResponse
-	16, // 30: fresence.rooms.v1.RoomService.GetWelcomes:output_type -> fresence.rooms.v1.GetWelcomesResponse
-	18, // 31: fresence.rooms.v1.RoomService.AckWelcomes:output_type -> fresence.rooms.v1.AckWelcomesResponse
-	20, // 32: fresence.rooms.v1.RoomService.RegisterInvite:output_type -> fresence.rooms.v1.RegisterInviteResponse
-	22, // 33: fresence.rooms.v1.RoomService.RevokeInvite:output_type -> fresence.rooms.v1.RevokeInviteResponse
-	24, // 34: fresence.rooms.v1.RoomService.RequestJoin:output_type -> fresence.rooms.v1.RequestJoinResponse
-	27, // 35: fresence.rooms.v1.RoomService.ListJoinRequests:output_type -> fresence.rooms.v1.ListJoinRequestsResponse
-	29, // 36: fresence.rooms.v1.RoomService.RefuseJoin:output_type -> fresence.rooms.v1.RefuseJoinResponse
-	32, // 37: fresence.rooms.v1.RoomService.ListRooms:output_type -> fresence.rooms.v1.ListRoomsResponse
-	26, // [26:38] is the sub-list for method output_type
-	14, // [14:26] is the sub-list for method input_type
+	11, // 16: fresence.rooms.v1.RoomService.SendMessage:input_type -> fresence.rooms.v1.SendMessageRequest
+	13, // 17: fresence.rooms.v1.RoomService.GetLog:input_type -> fresence.rooms.v1.GetLogRequest
+	17, // 18: fresence.rooms.v1.RoomService.GetWelcomes:input_type -> fresence.rooms.v1.GetWelcomesRequest
+	19, // 19: fresence.rooms.v1.RoomService.AckWelcomes:input_type -> fresence.rooms.v1.AckWelcomesRequest
+	21, // 20: fresence.rooms.v1.RoomService.RegisterInvite:input_type -> fresence.rooms.v1.RegisterInviteRequest
+	23, // 21: fresence.rooms.v1.RoomService.RevokeInvite:input_type -> fresence.rooms.v1.RevokeInviteRequest
+	25, // 22: fresence.rooms.v1.RoomService.RequestJoin:input_type -> fresence.rooms.v1.RequestJoinRequest
+	28, // 23: fresence.rooms.v1.RoomService.ListJoinRequests:input_type -> fresence.rooms.v1.ListJoinRequestsRequest
+	30, // 24: fresence.rooms.v1.RoomService.RefuseJoin:input_type -> fresence.rooms.v1.RefuseJoinRequest
+	9,  // 25: fresence.rooms.v1.RoomService.LeaveGroup:input_type -> fresence.rooms.v1.LeaveGroupRequest
+	32, // 26: fresence.rooms.v1.RoomService.ListRooms:input_type -> fresence.rooms.v1.ListRoomsRequest
+	6,  // 27: fresence.rooms.v1.RoomService.CreateGroup:output_type -> fresence.rooms.v1.CreateGroupResponse
+	8,  // 28: fresence.rooms.v1.RoomService.SendCommit:output_type -> fresence.rooms.v1.SendCommitResponse
+	12, // 29: fresence.rooms.v1.RoomService.SendMessage:output_type -> fresence.rooms.v1.SendMessageResponse
+	14, // 30: fresence.rooms.v1.RoomService.GetLog:output_type -> fresence.rooms.v1.GetLogResponse
+	18, // 31: fresence.rooms.v1.RoomService.GetWelcomes:output_type -> fresence.rooms.v1.GetWelcomesResponse
+	20, // 32: fresence.rooms.v1.RoomService.AckWelcomes:output_type -> fresence.rooms.v1.AckWelcomesResponse
+	22, // 33: fresence.rooms.v1.RoomService.RegisterInvite:output_type -> fresence.rooms.v1.RegisterInviteResponse
+	24, // 34: fresence.rooms.v1.RoomService.RevokeInvite:output_type -> fresence.rooms.v1.RevokeInviteResponse
+	26, // 35: fresence.rooms.v1.RoomService.RequestJoin:output_type -> fresence.rooms.v1.RequestJoinResponse
+	29, // 36: fresence.rooms.v1.RoomService.ListJoinRequests:output_type -> fresence.rooms.v1.ListJoinRequestsResponse
+	31, // 37: fresence.rooms.v1.RoomService.RefuseJoin:output_type -> fresence.rooms.v1.RefuseJoinResponse
+	10, // 38: fresence.rooms.v1.RoomService.LeaveGroup:output_type -> fresence.rooms.v1.LeaveGroupResponse
+	34, // 39: fresence.rooms.v1.RoomService.ListRooms:output_type -> fresence.rooms.v1.ListRoomsResponse
+	27, // [27:40] is the sub-list for method output_type
+	14, // [14:27] is the sub-list for method input_type
 	14, // [14:14] is the sub-list for extension type_name
 	14, // [14:14] is the sub-list for extension extendee
 	0,  // [0:14] is the sub-list for field type_name
@@ -2011,7 +2101,7 @@ func file_fresence_rooms_v1_rooms_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fresence_rooms_v1_rooms_proto_rawDesc), len(file_fresence_rooms_v1_rooms_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   32,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

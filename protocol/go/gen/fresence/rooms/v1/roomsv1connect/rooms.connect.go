@@ -47,6 +47,8 @@ const (
 	RoomServiceListJoinRequestsProcedure = "/fresence.rooms.v1.RoomService/ListJoinRequests"
 	// RoomServiceRefuseJoinProcedure is the procedure name of the RoomService's RefuseJoin RPC.
 	RoomServiceRefuseJoinProcedure = "/fresence.rooms.v1.RoomService/RefuseJoin"
+	// RoomServiceLeaveGroupProcedure is the procedure name of the RoomService's LeaveGroup RPC.
+	RoomServiceLeaveGroupProcedure = "/fresence.rooms.v1.RoomService/LeaveGroup"
 	// RoomServiceListRoomsProcedure is the procedure name of the RoomService's ListRooms RPC.
 	RoomServiceListRoomsProcedure = "/fresence.rooms.v1.RoomService/ListRooms"
 )
@@ -129,6 +131,13 @@ var (
 			Procedure:  RoomServiceRefuseJoinProcedure,
 		}
 	})
+	roomServiceLeaveGroupSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_fresence_rooms_v1_rooms_proto.Services().ByName("RoomService").Methods().ByName("LeaveGroup"),
+			Procedure:  RoomServiceLeaveGroupProcedure,
+		}
+	})
 	roomServiceListRoomsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -172,8 +181,12 @@ type RoomServiceClient interface {
 	ListJoinRequests(context.Context, *v1.ListJoinRequestsRequest) (*v1.ListJoinRequestsResponse, error)
 	// Turns the request away for good: its sender learns it from GetWelcomes. Only the device that registered the invite.
 	RefuseJoin(context.Context, *v1.RefuseJoinRequest) (*v1.RefuseJoinResponse, error)
-	// Every group the caller's account has a place in, including unacknowledged ones and those another account removed
-	// it from.
+	// For an account that cannot commit itself out of a group: the last one of a room, or a device that lost the group
+	// state. Ends what the server routes to the account on all its devices; a later Welcome brings it back. Only a
+	// confirmed device, never the account group.
+	LeaveGroup(context.Context, *v1.LeaveGroupRequest) (*v1.LeaveGroupResponse, error)
+	// Every group the caller's account has a place in, including unacknowledged ones, those another account removed
+	// it from and those it left with LeaveGroup.
 	ListRooms(context.Context, *v1.ListRoomsRequest) (*v1.ListRoomsResponse, error)
 }
 
@@ -217,8 +230,12 @@ type RoomServiceHandler interface {
 	ListJoinRequests(context.Context, *v1.ListJoinRequestsRequest) (*v1.ListJoinRequestsResponse, error)
 	// Turns the request away for good: its sender learns it from GetWelcomes. Only the device that registered the invite.
 	RefuseJoin(context.Context, *v1.RefuseJoinRequest) (*v1.RefuseJoinResponse, error)
-	// Every group the caller's account has a place in, including unacknowledged ones and those another account removed
-	// it from.
+	// For an account that cannot commit itself out of a group: the last one of a room, or a device that lost the group
+	// state. Ends what the server routes to the account on all its devices; a later Welcome brings it back. Only a
+	// confirmed device, never the account group.
+	LeaveGroup(context.Context, *v1.LeaveGroupRequest) (*v1.LeaveGroupResponse, error)
+	// Every group the caller's account has a place in, including unacknowledged ones, those another account removed
+	// it from and those it left with LeaveGroup.
 	ListRooms(context.Context, *v1.ListRoomsRequest) (*v1.ListRoomsResponse, error)
 }
 
@@ -238,6 +255,7 @@ func RegisterRoomServiceHandler(server *connect.Server, svc RoomServiceHandler) 
 		connect.Method{Spec: roomServiceRequestJoinSpec(), Handler: adapter.requestJoin},
 		connect.Method{Spec: roomServiceListJoinRequestsSpec(), Handler: adapter.listJoinRequests},
 		connect.Method{Spec: roomServiceRefuseJoinSpec(), Handler: adapter.refuseJoin},
+		connect.Method{Spec: roomServiceLeaveGroupSpec(), Handler: adapter.leaveGroup},
 		connect.Method{Spec: roomServiceListRoomsSpec(), Handler: adapter.listRooms},
 	)
 }
@@ -287,6 +305,10 @@ func (UnimplementedRoomServiceHandler) ListJoinRequests(context.Context, *v1.Lis
 
 func (UnimplementedRoomServiceHandler) RefuseJoin(context.Context, *v1.RefuseJoinRequest) (*v1.RefuseJoinResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "fresence.rooms.v1.RoomService.RefuseJoin is not implemented")
+}
+
+func (UnimplementedRoomServiceHandler) LeaveGroup(context.Context, *v1.LeaveGroupRequest) (*v1.LeaveGroupResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fresence.rooms.v1.RoomService.LeaveGroup is not implemented")
 }
 
 func (UnimplementedRoomServiceHandler) ListRooms(context.Context, *v1.ListRoomsRequest) (*v1.ListRoomsResponse, error) {
@@ -380,6 +402,14 @@ func (c *roomServiceClient) ListJoinRequests(ctx context.Context, req *v1.ListJo
 func (c *roomServiceClient) RefuseJoin(ctx context.Context, req *v1.RefuseJoinRequest) (*v1.RefuseJoinResponse, error) {
 	var res v1.RefuseJoinResponse
 	if err := c.client.CallUnary(ctx, roomServiceRefuseJoinSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *roomServiceClient) LeaveGroup(ctx context.Context, req *v1.LeaveGroupRequest) (*v1.LeaveGroupResponse, error) {
+	var res v1.LeaveGroupResponse
+	if err := c.client.CallUnary(ctx, roomServiceLeaveGroupSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -521,6 +551,18 @@ func (h roomServiceHandler) refuseJoin(ctx context.Context, _ connect.Spec, stre
 		return err
 	}
 	res, err := h.svc.RefuseJoin(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h roomServiceHandler) leaveGroup(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.LeaveGroupRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.LeaveGroup(ctx, &req)
 	if err != nil {
 		return err
 	}

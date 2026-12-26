@@ -1370,6 +1370,21 @@ func (q *Queries) RefuseRequestsOfInvite(ctx context.Context, arg RefuseRequests
 	return items, nil
 }
 
+const removeAccountRoutes = `-- name: RemoveAccountRoutes :exec
+UPDATE rooms.routes SET state = 2, removed_seq = $1 WHERE group_id = $2 AND account_id = $3 AND state <> 2
+`
+
+type RemoveAccountRoutesParams struct {
+	RemovedSeq int64
+	GroupID    []byte
+	AccountID  []byte
+}
+
+func (q *Queries) RemoveAccountRoutes(ctx context.Context, arg RemoveAccountRoutesParams) error {
+	_, err := q.db.Exec(ctx, removeAccountRoutes, arg.RemovedSeq, arg.GroupID, arg.AccountID)
+	return err
+}
+
 const removedSeq = `-- name: RemovedSeq :one
 SELECT COALESCE(max(removed_seq), 0)::bigint FROM rooms.routes WHERE group_id = $1 AND account_id = $2 AND state = 2
 `

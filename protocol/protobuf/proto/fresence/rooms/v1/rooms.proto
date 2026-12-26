@@ -62,8 +62,14 @@ service RoomService {
   rpc RefuseJoin(RefuseJoinRequest) returns (RefuseJoinResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
-  // Every group the caller's account has a place in, including unacknowledged ones and those another account removed
-  // it from.
+  // For an account that cannot commit itself out of a group: the last one of a room, or a device that lost the group
+  // state. Ends what the server routes to the account on all its devices; a later Welcome brings it back. Only a
+  // confirmed device, never the account group.
+  rpc LeaveGroup(LeaveGroupRequest) returns (LeaveGroupResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
+  // Every group the caller's account has a place in, including unacknowledged ones, those another account removed
+  // it from and those it left with LeaveGroup.
   rpc ListRooms(ListRoomsRequest) returns (ListRoomsResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
@@ -119,6 +125,12 @@ message SendCommitResponse {
   uint64 seq = 1;
   uint64 epoch = 2; // the epoch after the commit
 }
+
+message LeaveGroupRequest {
+  bytes group_id = 1;
+}
+
+message LeaveGroupResponse {}
 
 message SendMessageRequest {
   bytes group_id = 1;

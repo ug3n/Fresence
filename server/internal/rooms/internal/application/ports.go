@@ -129,7 +129,9 @@ type RouteStore interface {
 	// ConfirmRoute makes a pending device a member; false when the device is in another state.
 	ConfirmRoute(ctx context.Context, group []byte, d domain.Device) (bool, error)
 	DeletePendingRoute(ctx context.Context, group []byte, d domain.Device) error
-	// RemovedSeq is the last log seq at which a device of the account was removed by another account, 0 if none.
+	RemoveAccountRoutes(ctx context.Context, group, account []byte, removedSeq uint64) error
+	// RemovedSeq is the last log seq at which a device of the account was removed by another account or by LeaveGroup,
+	// 0 if none.
 	RemovedSeq(ctx context.Context, group, account []byte) (uint64, error)
 	// DeviceRemovedSeq is the log seq at which the device was removed, false if it is not a removed route.
 	DeviceRemovedSeq(ctx context.Context, group []byte, d domain.Device) (uint64, bool, error)
