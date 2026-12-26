@@ -128,6 +128,16 @@ private class Plan(
     val tag: CommitTag = CommitTag(kind = EDIT),
 )
 
+private fun openJoinOf(link: InviteLink, requestId: JoinRequestId, askedAt: com.squareup.wire.Instant) = OpenJoin(
+    link.group_id,
+    link.invite_id,
+    requestId.bytes,
+    link.inviter_account_id,
+    link.room_name,
+    link.inviter_name,
+    askedAt,
+)
+
 private fun joinedRow(open: OpenJoin?) = GroupRow(
     leaving = open?.withdrawn == true,
     withdrawn = open?.withdrawn == true,
@@ -278,15 +288,7 @@ class Rooms(
                 me.account.bytes.toByteArray(),
                 me.device.bytes.toByteArray(),
             ).toByteString()
-            val open = OpenJoin(
-                parsed.group_id,
-                parsed.invite_id,
-                requestId.bytes,
-                parsed.inviter_account_id,
-                parsed.room_name,
-                parsed.inviter_name,
-                wireOf(env.clock.now()),
-            )
+            val open = openJoinOf(parsed, requestId, wireOf(env.clock.now()))
             val earlier = store.row(JOIN, parsed.group_id)
             store.putRow(JOIN, parsed.group_id, OpenJoin.ADAPTER.encodeByteString(open))
             try {
@@ -294,12 +296,21 @@ class Rooms(
                     rooms.RequestJoin().execute(RequestJoinRequest(parsed.group_id, parsed.invite_id, requestId.bytes, me.account.bytes, me.device.bytes, mac))
                 }
             } catch (e: ClientError) {
-                if (e.provesNotStored()) store.writeRows(listOf(RowWrite(JOIN, parsed.group_id, earlier)))
-                throw e
+                if (!e.provesNotStored()) throw e
+                store.writeRows(listOf(RowWrite(JOIN, parsed.group_id, earlier)))
+                if (!admittedByEarlierRequest(parsed.group_id)) throw e
+                return@section RoomId(parsed.group_id).also { sent(it) }
             }
             if (groupRow(parsed.group_id) != null) forget(parsed.group_id)
             RoomId(parsed.group_id).also { sent(it) }
         }
+    }
+
+    // The Welcome for an earlier request may wait already, so a refusal is believed only after the Welcomes are read.
+    private suspend fun admittedByEarlierRequest(group: ByteString): Boolean {
+        if (openJoin(group)?.takeIf { !it.refused && !it.withdrawn } == null) return false
+        acceptWelcomes()
+        return held(group) && groupRow(group)?.withdrawn == false
     }
 
     fun mayBeHeld(room: RoomId, requestId: JoinRequestId): Boolean = openJoin(room.bytes)?.takeIf { !it.refused }?.request_id == requestId.bytes

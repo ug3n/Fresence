@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
@@ -69,9 +70,9 @@ private class SilentLink(private val delivers: Boolean = false) {
     }
 }
 
-// No Welcome is seen until `arrive` is set, so a resend is answered first. Held back as an empty answer: a call that
-// waited would hold the rooms section, and the resend with it.
-private class LateWelcome {
+// No Welcome is seen until `arrive` is set, by the test or with `onceRefused` by the refused resend. Held back as an empty
+// answer: a call that waited would hold the rooms section, and the resend with it.
+private class LateWelcome(private val onceRefused: Boolean = false) {
     val arrive = AtomicBoolean()
     val requestId = CompletableDeferred<ByteString>()
 
@@ -81,7 +82,12 @@ private class LateWelcome {
             return object : GrpcCall<RequestJoinRequest, RequestJoinResponse> by call {
                 override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse {
                     requestId.complete(request.request_id)
-                    return call.execute(request)
+                    try {
+                        return call.execute(request)
+                    } catch (e: IOException) {
+                        if (onceRefused) arrive.set(true)
+                        throw e
+                    }
                 }
             }
         }
@@ -126,8 +132,8 @@ private class LostAnswer(private val failure: () -> IOException) {
     }
 }
 
-// The server gets the first request and only its answer is lost; every later one is refused.
-private class RefusedAfterALostAnswer(private val refusal: ClientError) {
+// The first request gets no answer, with `delivers` after the server took it; every later one is refused.
+private class RefusedAfterALostAnswer(private val refusal: ClientError, private val delivers: Boolean = true) {
     private val sent = AtomicBoolean()
 
     fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
@@ -136,7 +142,7 @@ private class RefusedAfterALostAnswer(private val refusal: ClientError) {
             return object : GrpcCall<RequestJoinRequest, RequestJoinResponse> by call {
                 override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse {
                     if (!sent.compareAndSet(false, true)) throw refusal
-                    call.execute(request)
+                    if (delivers) call.execute(request)
                     throw IOException("link lost")
                 }
             }
@@ -183,9 +189,15 @@ private suspend fun CoroutineScope.answeredInTheSheet(error: ClientError) {
 
 private class SpentJoin(val ann: TestDevice, val bob: TestDevice, val room: RoomId, val link: String, val welcome: LateWelcome)
 
-// Bob is killed before the answer to a join that arrived, Ann admits him, which spends the one-use invite, and the
-// restarted Bob has its resend refused before it sees the Welcome.
 private suspend fun CoroutineScope.refusedAfterAdmission(): SpentJoin {
+    val spent = restartedAfterAdmission(LateWelcome())
+    spent.bob.awaitModel("the resend refused") { m -> m.joinFailed() && m.rooms.none { it.id == spent.room } }
+    return spent
+}
+
+// Bob is killed before the answer to a join that arrived, Ann admits him, which spends the one-use invite, and Bob
+// starts again.
+private suspend fun CoroutineScope.restartedAfterAdmission(welcome: LateWelcome): SpentJoin {
     val harness = JoinUnansweredScenarioTest.harness
     val retirement = Retirement()
     val ann = harness.device("Ann", wrapRoomService = retirement::wrap).also { it.createAccount("Ann") }
@@ -200,14 +212,12 @@ private suspend fun CoroutineScope.refusedAfterAdmission(): SpentJoin {
     bob.kill()
     withTimeout(ADMITTED_WITHIN) { retirement.done.await() }
 
-    val welcome = LateWelcome()
     val again = harness.device("Bob again", home = bob.home, wrapRoomService = welcome::wrap)
-    again.awaitModel("the resend refused") { m ->
-        m.pending.any { it.kind == PendingKind.Join && it.state is PendingState.Failed } && m.rooms.none { it.id == room }
-    }
     assertEquals(silent.requestId.await(), welcome.requestId.await())
     return SpentJoin(ann, again, room, link, welcome)
 }
+
+private fun AppModel.joinFailed() = pending.any { it.kind == PendingKind.Join && it.state is PendingState.Failed }
 
 private suspend fun TestDevice.members(room: RoomId, count: Int) =
     awaitModel("$count members", 60.seconds) { m -> m.rooms.any { it.id == room && it.members.size == count } }
@@ -351,6 +361,37 @@ class JoinUnansweredScenarioTest {
         spent.bob.inRoom(spent.room)
         spent.bob.awaitModel("nothing left to send") { it.queuedJoins() == 0 }
         Unit
+    }
+
+    @Test
+    fun aJoinAdmittedBeforeItsResendIsRefusedNeverShowsAsFailed() = unanswered {
+        val spent = restartedAfterAdmission(LateWelcome(onceRefused = true))
+
+        val settled = spent.bob.awaitModel("failed or joined", 60.seconds) { m ->
+            m.joinFailed() || m.rooms.any { it.id == spent.room && !it.joining }
+        }
+
+        assertFalse(settled.joinFailed())
+        spent.bob.awaitModel("nothing left to send") { it.queuedJoins() == 0 }
+        Unit
+    }
+
+    @Test
+    fun aRefusedResendOverAWithdrawnMembershipShowsAsFailed() = unanswered {
+        val spent = refusedAfterAdmission()
+        spent.ann.members(spent.room, 2)
+        spent.ann.kill()
+        spent.bob.cancelJoin(spent.link)
+        spent.welcome.arrive.set(true)
+        spent.bob.core.rooms.refresh()
+        spent.bob.kill()
+        val lost = RefusedAfterALostAnswer(ClientError.NotFound("invite_not_found"), delivers = false)
+        val again = harness.device("Bob once more", home = spent.bob.home, wrapRoomService = lost::wrap)
+
+        assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { again.join(spent.link) })
+
+        val settled = again.awaitModel("failed or taken as joined", 60.seconds) { m -> m.joinFailed() || m.queuedJoins() == 0 }
+        assertTrue(settled.joinFailed())
     }
 
     @Test
