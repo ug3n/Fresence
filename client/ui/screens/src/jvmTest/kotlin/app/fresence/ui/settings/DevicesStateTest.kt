@@ -6,7 +6,9 @@ import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
+import app.fresence.model.DeviceName
 import app.fresence.model.DevicePresenceView
+import app.fresence.model.DeviceView
 import app.fresence.model.ElementId
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
@@ -15,9 +17,11 @@ import app.fresence.ui.onboarding.LinkDeviceState
 import app.fresence.ui.onboarding.LinkRole
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
+import fresence.content.v1.DeviceKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
+import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -267,6 +271,44 @@ class DevicesStateTest : MainClockTest() {
 
         assertEquals(2, names().size)
         assertTrue(state.ui.sheetRow!!.isThis)
+    }
+
+    private fun device(id: DeviceId, name: String) = DeviceView(id, DeviceName(name), DeviceKind.DEVICE_KIND_LAPTOP)
+
+    private fun linked(vararg devices: DeviceView): SampleAgent {
+        val sample = sampleModel(clock.now())
+        return SampleAgent(clock, sample.copy(me = sample.me!!.copy(devices = devices.toList())))
+    }
+
+    private fun DevicesState.shown() = ui.view.rows.map { it.name to it.number }
+
+    @Test
+    fun computersWithOneNameAreNumberedInTheOrderTheyWereLinked() = runTestOnMain {
+        val agent = linked(
+            device(DeviceId("a".encodeUtf8()), "laptop"),
+            device(Sample.desktop, "laptop"),
+            device(DeviceId("c".encodeUtf8()), "laptop 2"),
+            device(DeviceId("d".encodeUtf8()), "laptop"),
+            device(phone, "Pixel"),
+        )
+
+        val expected = listOf("laptop" to 3, "laptop" to null, "laptop 2" to null, "laptop" to 4, "Pixel" to null)
+        assertEquals(expected, state(agent).shown())
+    }
+
+    @Test
+    fun theRemoveDialogKeepsTheNumberOfTheDeviceItWasOpenedFor() = runTestOnMain {
+        val first = DeviceId("a".encodeUtf8())
+        val agent = linked(device(first, "laptop"), device(Sample.desktop, "Work PC"), device(phone, "laptop"))
+        val state = state(agent)
+        state.open(phone)
+        state.askRemove()
+
+        agent.revokeDevice(first)
+        runCurrent()
+
+        assertNull(state.ui.sheetRow?.number)
+        assertEquals(2, (state.ui.sheet as DeviceSheet.Removing).row.number)
     }
 
     @Test

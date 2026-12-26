@@ -176,16 +176,14 @@ private fun DeviceList(ui: DevicesUiState, events: DevicesEvents, linkLocked: Bo
     ui.sheetRow?.let { row ->
         DeviceSheetLayer(row, ui, events, dialog = rememberLayoutClass(asDialog) == LayoutClass.DESKTOP)
     }
-    if (ui.removing) {
-        ui.sheetRow?.let {
-            ConfirmDialog(
-                title = stringResource(Res.string.devices_remove_title, deviceName(it)),
-                body = stringResource(Res.string.devices_remove_hint),
-                confirm = stringResource(Res.string.action_remove),
-                onConfirm = events.remove,
-                onDismiss = events.cancelRemove,
-            )
-        }
+    (ui.sheet as? DeviceSheet.Removing)?.let {
+        ConfirmDialog(
+            title = stringResource(Res.string.devices_remove_title, deviceName(it.row)),
+            body = stringResource(Res.string.devices_remove_hint),
+            confirm = stringResource(Res.string.action_remove),
+            onConfirm = events.remove,
+            onDismiss = events.cancelRemove,
+        )
     }
     LeaveEffect(events.leave)
 }
@@ -217,7 +215,7 @@ private fun DeviceHead(row: DeviceRow, ui: DevicesUiState, events: DevicesEvents
             if (ui.renaming) {
                 NameInput(name, shown, style, events.rename, events.cancelRename, Modifier.fillMaxWidth(), NAME_MAX_LENGTH, lines = 2)
             } else {
-                Text(shown.ifBlank { stringResource(Res.string.device_unnamed) }, style = style, maxLines = 2)
+                Text(deviceName(row, shown), style = style, maxLines = 2)
             }
             Text(
                 failure.reasonOr(deviceLine(row), Res.string.settings_failed_renamed).orEmpty(),
@@ -307,7 +305,10 @@ private fun DeviceFeed.scopeText(): String? {
 }
 
 @Composable
-private fun deviceName(row: DeviceRow): String = row.name.ifBlank { stringResource(Res.string.device_unnamed) }
+private fun deviceName(row: DeviceRow, shown: String = row.name): String {
+    val name = shown.ifBlank { stringResource(Res.string.device_unnamed) }
+    return row.number?.takeIf { shown == row.name }?.let { "$name $it" } ?: name
+}
 
 private val DeviceRow.isLive: Boolean get() = isThis || presence == DevicePresence.Online
 

@@ -3,6 +3,7 @@ package app.fresence.ui.settings
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.DeviceId
+import app.fresence.model.DeviceView
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
 import app.fresence.protocol.NAME_MAX_LENGTH
@@ -38,7 +39,14 @@ sealed interface DevicePresence {
 
 data class DeviceBattery(val level: Float, val charging: Boolean)
 
-data class DeviceRow(val id: DeviceId, val name: String, val kind: DeviceKind, val presence: DevicePresence, val battery: DeviceBattery? = null) {
+data class DeviceRow(
+    val id: DeviceId,
+    val name: String,
+    val kind: DeviceKind,
+    val presence: DevicePresence,
+    val battery: DeviceBattery? = null,
+    val number: Int? = null,
+) {
     val isThis: Boolean get() = presence == DevicePresence.This
 }
 
@@ -59,7 +67,9 @@ sealed interface DeviceSheet {
 
     data class Renaming(override val device: DeviceId) : DeviceSheet
 
-    data class Removing(override val device: DeviceId) : DeviceSheet
+    data class Removing(val row: DeviceRow) : DeviceSheet {
+        override val device: DeviceId get() = row.id
+    }
 }
 
 data class DevicesUiState(
@@ -132,7 +142,7 @@ class DevicesState(private val agent: Agent, private val confirmed: ConfirmedAct
 
     fun askRemove() {
         val row = ui.sheetRow ?: return
-        if (!row.isThis) ui = ui.copy(sheet = DeviceSheet.Removing(row.id))
+        if (!row.isThis) ui = ui.copy(sheet = DeviceSheet.Removing(row))
     }
 
     fun cancelRemove() {
@@ -189,6 +199,7 @@ class DevicesState(private val agent: Agent, private val confirmed: ConfirmedAct
         val me = model.me ?: return DevicesView(emptyList(), emptyMap())
         val batteries = batteries(model)
         val ordered = me.devices.filter { it.id == me.device } + me.devices.filter { it.id != me.device }
+        val numbers = numbersOfRepeatedNames(me.devices)
         val rows = ordered.map { device ->
             val told = me.presence[device.id]
             val presence = when {
@@ -196,7 +207,7 @@ class DevicesState(private val agent: Agent, private val confirmed: ConfirmedAct
                 told?.online == true -> DevicePresence.Online
                 else -> told?.lastSeen?.let(DevicePresence::LastSeen) ?: DevicePresence.Unknown
             }
-            DeviceRow(device.id, device.name.value, device.kind, presence, batteries[device.id])
+            DeviceRow(device.id, device.name.value, device.kind, presence, batteries[device.id], numbers[device.id])
         }
         val roomNames = model.rooms.associate { it.id to it.name.value }
         return DevicesView(rows, rows.associate { it.id to feedOf(model, it.id, roomNames) })
@@ -227,6 +238,14 @@ class DevicesState(private val agent: Agent, private val confirmed: ConfirmedAct
         }
         return DeviceFeed(elements, main, rooms)
     }
+}
+
+private fun numbersOfRepeatedNames(devices: List<DeviceView>): Map<DeviceId, Int> {
+    val names = devices.mapTo(HashSet()) { it.name.value }
+    return devices.groupBy { it.name.value }.flatMap { (name, namesakes) ->
+        val free = generateSequence(2) { it + 1 }.filter { "$name $it" !in names }.iterator()
+        namesakes.drop(1).map { it.id to free.next() }
+    }.toMap()
 }
 
 private fun Layout?.widgets(): List<Widget> = this?.let { it.row + it.detail }.orEmpty()

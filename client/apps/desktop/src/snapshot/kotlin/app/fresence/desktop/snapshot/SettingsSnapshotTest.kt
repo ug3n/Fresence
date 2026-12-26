@@ -111,7 +111,7 @@ class SettingsSnapshotTest {
 
     @Test
     @Snapshot("client-settings#devices-list-and-device-sheet")
-    fun removeDeviceDialog() = devices(DevicesUiWithLaptop.copy(sheet = DeviceSheet.Removing(Sample.phone))) {
+    fun removeDeviceDialog() = devices(DevicesUiWithLaptop.copy(sheet = DeviceSheet.Removing(DevicesUiWithLaptop.view.rows.first { it.id == Sample.phone }))) {
         assertTextsLaidOut(scope = isDialog() and hasAnyDescendant(hasText("Remove Pixel?")))
     }
 

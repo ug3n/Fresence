@@ -1,5 +1,8 @@
 package app.fresence.client.crypto
 
+import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.toMe
+import app.fresence.model.AccountContent
 import app.fresence.model.DeviceId
 import fresence.identity.v1.AddDevice
 import fresence.identity.v1.Close
@@ -16,6 +19,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 private fun JsonObject.links(): List<SignedLink> = objects("links").map { SignedLink(it.bytes("link"), it.bytes("signer"), it.bytes("sig")) }
 
@@ -113,6 +117,22 @@ class ChainVectorsTest {
         assertTrue(state.closed)
         val next = signLink(Link(seq = 2, prev = linkHash(close.link), close = Close()), a)
         assertEquals(ChainRule.CLOSED, assertFailsWith<ChainViolation> { state.replay(next) }.rule)
+    }
+
+    @Test
+    fun theDevicesOfTheAccountComeInTheOrderTheyWereLinked() {
+        val keys = List(4) { SigningKey.generate(random) }.sortedWith { a, b -> b.publicKey.compareTo(a.publicKey) }
+        val genesis = signLink(genesis(keys[0], 0), keys[0])
+        val account = accountIdOf(genesis)
+        val links = keys.drop(1).runningFold(genesis) { head, key ->
+            val seq = keys.indexOf(key).toLong()
+            signLink(Link(seq = seq, prev = linkHash(head.link), add_device = addOf(account, key)), keys[0])
+        }
+        val own = DeviceId(keys[0].publicKey)
+
+        val me = IdentityState.Ready(account, own, mapOf(account to ChainState.validate(links))).toMe(AccountContent(), Instant.fromEpochSeconds(0))
+
+        assertEquals(keys.map { DeviceId(it.publicKey) }, me.devices.map { it.id })
     }
 
     private fun genesis(key: SigningKey, seq: Long) = Link(seq = seq, genesis = Genesis(device = Device(sign_key = key.publicKey)))

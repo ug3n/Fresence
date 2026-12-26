@@ -67,7 +67,7 @@ internal fun Map<AccountId, ChainState>.lists(account: AccountId, device: Device
 
 internal fun IdentityState.Ready.toMe(content: AccountContent, now: Instant): Me {
     val described = content.devices.associateBy { DeviceId(it.device_id) }
-    val devices = chains[account]?.activeDevices().orEmpty().map { d ->
+    val devices = chains[account]?.linkedDevices().orEmpty().map { d ->
         val id = DeviceId(d.sign_key)
         DeviceView(id, DeviceName(described[id]?.name.orEmpty()), described[id]?.kind ?: DeviceKind.DEVICE_KIND_UNSPECIFIED)
     }

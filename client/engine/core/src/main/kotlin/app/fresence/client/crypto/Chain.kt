@@ -119,6 +119,8 @@ class ChainState private constructor(
 
     fun activeDevices(): List<Device> = devices.values.filter { it.active }.map { it.device }.sortedWith { a, b -> a.sign_key.compareTo(b.sign_key) }
 
+    fun linkedDevices(): List<Device> = devices.values.filter { it.active }.sortedBy { it.addedSeq }.map { it.device }
+
     fun replay(signed: SignedLink): ChainState = apply(signed)
 
     fun append(signed: SignedLink): ChainState = apply(signed)
