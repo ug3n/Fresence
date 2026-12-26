@@ -150,7 +150,7 @@ internal class PublishGraph(
 
     val refreshScheduler = RefreshScheduler(
         env, serverClock, integrationKeys, refreshView.state, refreshWorld, data.privacy, publicSources.refreshFetchers,
-        publisher, FlightTables.Bundled, RefreshMemory(stores.sync), base.test.publicSourceRandom,
+        publisher, FlightTables.Bundled, RefreshMemory(stores.sync), base.reconnect, base.test.publicSourceRandom,
     )
 }
 

@@ -5,6 +5,7 @@ import app.fresence.client.TestHome
 import app.fresence.client.runtime.Privacy
 import app.fresence.model.AccountId
 import app.fresence.model.CardKey
+import app.fresence.model.ClientError
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
 import fresence.content.v1.Card
@@ -129,6 +130,29 @@ class RefreshSchedulerTest {
         assertEquals(0, alice.airFetches.size)
         advanceTimeBy(20.minutes)
         assertEquals(1, alice.airFetches.size)
+    }
+
+    @Test
+    fun aReconnectEndsTheOfflineWaitButNotTheOneTheServerNamed() = runTest {
+        val alice = airStage().viewer(aliceId, inFirstSeconds)
+        alice.airFailure = ClientError.Limit("rate_limited", 20.minutes)
+        alice.onScreen(listOf(roomA))
+        advanceTimeBy(5.minutes)
+        assertEquals(1, alice.airFetches.size)
+
+        alice.airFailure = ClientError.Offline
+        alice.reconnect.signal()
+        advanceTimeBy(31.seconds)
+        assertEquals(1, alice.airFetches.size, "a 429 keeps the time the server named")
+
+        advanceTimeBy(30.minutes)
+        val failed = alice.airFetches.size
+        alice.airFailure = null
+        alice.reconnect.signal()
+        advanceTimeBy(31.seconds)
+
+        assertEquals(failed + 1, alice.airFetches.size, "the network is back")
+        assertEquals(1, alice.published.size)
     }
 
     @Test

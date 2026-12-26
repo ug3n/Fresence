@@ -9,6 +9,7 @@ import app.fresence.client.integrations.IntegrationKeys
 import app.fresence.client.runtime.Backoff
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Privacy
+import app.fresence.client.runtime.Reconnect
 import app.fresence.client.runtime.RoomElements
 import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.catchNonCancel
@@ -95,6 +96,7 @@ class RefreshScheduler internal constructor(
     private val outbox: RefreshOutbox,
     private val tables: FlightTables,
     private val memory: RefreshMemory,
+    private val reconnect: Reconnect,
     private val random: Random,
 ) {
     private val attempts = MutableStateFlow<Map<Pair<AccountId, String>, Instant>>(emptyMap())
@@ -198,11 +200,10 @@ class RefreshScheduler internal constructor(
 
     private suspend fun execute(task: Task) {
         val backoff = Backoff(FIRST_RETRY, task.limit, random)
-        var retryAt = Instant.DISTANT_PAST
         while (true) {
             val now = serverClock.now()
             val last = attempts.value[task.key]?.plus(task.limit) ?: Instant.DISTANT_PAST
-            val ready = maxOf(task.dueAt, task.window?.start ?: Instant.DISTANT_PAST, last, retryAt)
+            val ready = maxOf(task.dueAt, task.window?.start ?: Instant.DISTANT_PAST, last)
             if (now < ready) {
                 delay(ready - now)
                 continue
@@ -211,21 +212,27 @@ class RefreshScheduler internal constructor(
             delay(MAX_DELAY * random.nextDouble())
             if (privacy.value.incognito || (task.source.provider != null && !keys.has(task.source.provider))) return
             var outcome: Outcome? = null
+            val reconnects = reconnect.count.value
             val failure = catchNonCancel({ it }) {
                 outcome = attempt(task)
                 null
             }
             when {
-                failure != null -> {
-                    val wait = (failure as? ClientError.Limit)?.retryAfter ?: backoff.next()
-                    logFailure(task, failure, wait)
-                    retryAt = serverClock.now() + wait
-                }
+                failure != null -> waitOut(task, failure, backoff, reconnects)
                 else -> {
                     attempts.update { it + (task.key to serverClock.now()) }
                     if (outcome == Outcome.Published) return
                 }
             }
+        }
+    }
+
+    private suspend fun waitOut(task: Task, failure: Exception, backoff: Backoff, reconnects: Int) {
+        val wait = (failure as? ClientError.Limit)?.retryAfter ?: backoff.next()
+        logFailure(task, failure, wait)
+        when {
+            failure !is ClientError.Offline -> delay(wait)
+            reconnect.wait(wait, reconnects) -> backoff.reset()
         }
     }
 

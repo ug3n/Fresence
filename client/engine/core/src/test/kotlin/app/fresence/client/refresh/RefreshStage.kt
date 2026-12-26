@@ -10,6 +10,7 @@ import app.fresence.client.integrations.IntegrationKeys
 import app.fresence.client.integrations.KeyAnswer
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Privacy
+import app.fresence.client.runtime.Reconnect
 import app.fresence.client.runtime.ServerClock
 import app.fresence.client.store.AesGcmCipher
 import app.fresence.client.store.FileStateStore
@@ -178,6 +179,8 @@ class Viewer(
     val env: CoreEnv = CoreEnv(scope, base.dispatchers, base.clock, log)
     val sync = SyncStore(env, FileStateStore(File(home.dir, "sync.pb"), AesGcmCipher("fresence/sync/v1".encodeToByteArray()) { home.key }, log))
     val view = RefreshView()
+    val reconnect = Reconnect()
+    var airFailure: Exception? = null
     internal val privacy = MutableStateFlow(Privacy())
     val airFetches = mutableListOf<AirCell>()
     val flightFetches = mutableListOf<String>()
@@ -215,6 +218,7 @@ class Viewer(
         RefreshFetchers(
             air = { cell ->
                 airFetches += cell
+                airFailure?.let { throw it }
                 Element(id = "air", air = AirQuality(us_aqi = 120, main_pollutant = "p2", lat_e1 = cell.latE1, lon_e1 = cell.lonE1, city = "Moscow"))
             },
             flight = { callsign ->
@@ -225,6 +229,7 @@ class Viewer(
         outbox,
         FlightTables.Bundled,
         RefreshMemory(sync),
+        reconnect,
         random,
     ).also { it.start() }
 
