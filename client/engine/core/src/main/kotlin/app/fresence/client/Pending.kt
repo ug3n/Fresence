@@ -82,6 +82,13 @@ internal fun targetOf(write: ContentWrite): PendingTarget? {
     }
 }
 
+// A removal shares its target with the sticker it takes back, so a press on a row that has gone must match the kind too.
+internal fun isShownAs(write: ContentWrite, row: PendingWrite): Boolean = targetOf(write) == row.target &&
+    (row.target == PendingTarget.Account || stickerKindOf(Content.ADAPTER.decode(write.content)) == row.kind)
+
+private fun stickerKindOf(content: Content): PendingKind =
+    if (content.tombstone != null || content.hidden != null) PendingKind.StickerRemoval else PendingKind.Sticker
+
 private fun Content.isAccountData(): Boolean = account != null || avatar != null
 
 private fun Content.isRepeat(): Boolean = repeats_seq != 0L
@@ -97,7 +104,7 @@ private fun stickerTargetOf(content: Content, room: RoomId): PendingTarget.Stick
 
 private fun stickerRowOf(write: ContentWrite, content: Content, halted: ClientError?): PendingWrite? {
     val target = stickerTargetOf(content, RoomId(write.group)) ?: return null
-    val kind = if (content.tombstone != null || content.hidden != null) PendingKind.StickerRemoval else PendingKind.Sticker
+    val kind = stickerKindOf(content)
     val error = write.refused?.let(::errorOf) ?: halted
     return PendingWrite(kind, target, error?.let { PendingState.Failed(it) } ?: PendingState.Waiting)
 }

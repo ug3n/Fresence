@@ -47,6 +47,8 @@ import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Note
 import fresence.content.v1.SectionContent
+import fresence.content.v1.Sticker
+import fresence.content.v1.Tombstone
 import fresence.local.v1.ContentWrite
 import fresence.local.v1.SendAttempt
 import fresence.local.v1.StoredObject
@@ -499,7 +501,20 @@ internal class ContentWriter(
         resend.retryNow()
     }
 
-    suspend fun discard(chosen: (ContentWrite) -> Boolean) = removeRows { it.refused != null && chosen(it) }
+    suspend fun discard(chosen: (ContentWrite) -> Boolean) {
+        endRows { if (chosen(it)) takenBack(it) else it }
+        resend.retryNow()
+    }
+
+    // A sealed attempt may have reached the room, so a removal takes the sticker's place.
+    private fun takenBack(row: ContentWrite): ContentWrite? {
+        if (row.refused != null) return null
+        val sticker = Content.ADAPTER.decode(row.content).note?.sticker?.id ?: return row
+        if (attemptOf(row) == null) return null
+        content.clearEcho(row.group, attemptKey(row.content))
+        val named = Content(note = Note(sticker = Sticker(id = sticker)))
+        return ContentWrite(row.group, Content(tombstone = Tombstone(removed = named)).encodeByteString())
+    }
 
     // A lost state hides no row: the loop has no wake of its own, its paused retries are what load the device again.
     private suspend fun known(group: ByteString): Boolean = catchNonCancel({ it is MlsStateLost }) {
@@ -825,6 +840,7 @@ internal class ContentWriter(
                     sectionOf(row)?.let { section -> outbox.edit { it.withAnswer(row.group, section, refusal = null) } }
                     row
                 }
+                outbox.state.value.writes.none { it === row } -> null
                 else -> {
                     env.log.debug("content_write_stale", "group" to row.group.hex())
                     remove(row)
@@ -854,8 +870,8 @@ internal class ContentWriter(
         throw e
     }
 
-    // False when the log has moved past a derived row or a post of a section is no longer meant for the room, checked
-    // before every attempt: nothing left.
+    // False when the log has moved past a derived row, a post of a section is no longer meant for the room or the row
+    // has left the queue, checked before every attempt: nothing left.
     private suspend fun post(row: ContentWrite): Boolean {
         val slot = slot(row)
         var attempt = 1
@@ -863,6 +879,7 @@ internal class ContentWriter(
             settle(row.group)
             if (movedPast(row) || carriesUnwantedPost(row) || carriesStaleCard(row)) return false
             val out = sealed(row)
+            if (!setOut(row)) return false
             try {
                 val request = SendMessageRequest(group_id = row.group, epoch = out.epoch, message = out.wire.toByteString(), slot = slot)
                 session.call { rooms.SendMessage().execute(request) }
@@ -872,6 +889,17 @@ internal class ContentWriter(
                 catchUp(listOf(row.group))
             }
         }
+    }
+
+    // Asked on the outbox writer, where `discard` decides too: a row is either taken back or sent.
+    private suspend fun setOut(row: ContentWrite): Boolean {
+        var queued = false
+        outbox.edit { box ->
+            queued = box.writes.any { it === row }
+            box
+        }
+        if (!queued) dropAttempts(listOf(row))
+        return queued
     }
 
     private suspend fun sealed(row: ContentWrite): Outgoing {

@@ -302,7 +302,16 @@ class ConnectionStateTest : MainClockTest() {
         )
         stage.pending(*waiting.toTypedArray())
         runCurrent()
+        val offered = state.ui.value.rows.filter { it.canCancel }.map { it.write.kind }.toSet()
+        assertEquals(setOf(PendingKind.Sticker, PendingKind.Avatar), offered, "a waiting removal or profile change has no cancel")
+
+        stage.pending(*waiting.map { it.copy(state = PendingState.Failed(ClientError.NotAllowed("refused"))) }.toTypedArray())
+        runCurrent()
         assertTrue(state.ui.value.rows.all { it.canCancel })
+
+        stage.pending(*waiting.map { it.copy(state = PendingState.Failed(ClientError.UpgradeRequired("9.9"))) }.toTypedArray())
+        runCurrent()
+        assertEquals(offered, state.ui.value.rows.filter { it.canCancel }.map { it.write.kind }.toSet(), "an upgrade is not a refusal")
 
         stage.pending(*waiting.map { it.copy(state = PendingState.Sending(0f)) }.toTypedArray())
         runCurrent()

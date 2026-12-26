@@ -134,6 +134,7 @@ internal class Rig(scope: TestScope) {
     val cryptoFailure = arrayOfNulls<Exception>(1)
     val sentNames = mutableListOf<String?>()
     val sentSlots = mutableListOf<ByteString>()
+    val departed = mutableListOf<Content>()
     val requests = mutableListOf<SendMessageRequest>()
     var accountGroup = false
     var signedIn = true
@@ -166,6 +167,7 @@ internal class Rig(scope: TestScope) {
         }
         object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
             override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
+                outbox.state.value.writes.lastOrNull()?.let { departed += Content.ADAPTER.decode(it.content) }
                 hold.await()
                 sentSlots += request.slot
                 requests += request
@@ -498,6 +500,135 @@ class ContentWriterTest {
 
         assertEquals(1, rig.sends)
     }
+
+    @Test
+    fun aWaitingStickerCancelledWhileAnotherWriteIsOnItsWayIsNeverSent() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.hold = CompletableDeferred()
+        val card = launch { writer.write(groupId, card("A")) }
+        runCurrent()
+        val waiting = launch { writer.write(groupId, sticker("a")) }
+        runCurrent()
+
+        val cancel = launch { writer.discard { Content.ADAPTER.decode(it.content).note != null } }
+        runCurrent()
+        assertTrue(cancel.isCompleted, "cancel does not wait for another send")
+        rig.hold.complete(Unit)
+        card.join()
+        waiting.join()
+
+        assertEquals(listOf(card("A")), rig.departed)
+        assertEquals(emptyList(), rig.outbox.state.value.writes)
+    }
+
+    @Test
+    fun aStickerCancelledAfterItsTryFailedOfflineLeavesAsARemovalOnly() = runTest {
+        aStickerWithALostTryIsTakenBack(ClientError.Offline)
+    }
+
+    @Test
+    fun aStickerCancelledAfterItsAnswerWasLostLeavesARemoval() = runTest {
+        aStickerWithALostTryIsTakenBack(GrpcException(GrpcStatus.UNAVAILABLE, "gone"))
+    }
+
+    private suspend fun TestScope.aStickerWithALostTryIsTakenBack(failure: Throwable) {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.failOnce = failure
+        writer.write(groupId, sticker("a"))
+        rig.departed.clear()
+
+        writer.discard { true }
+        backgroundScope.launch { writer.run() }
+        advanceUntilIdle()
+        runCurrent()
+
+        assertEquals(listOf(removalOf("a")), rig.departed)
+        assertEquals(emptyList(), rig.outbox.state.value.writes)
+    }
+
+    @Test
+    fun aStickerCancelledDuringASendThatSucceedsIsFollowedByARemoval() = runTest {
+        aStickerCancelledDuringItsSendIsTakenBack(failure = null)
+    }
+
+    @Test
+    fun aStickerCancelledDuringASendThatFailsIsNotPutAgain() = runTest {
+        aStickerCancelledDuringItsSendIsTakenBack(GrpcException(GrpcStatus.UNAVAILABLE, "gone"))
+    }
+
+    private suspend fun TestScope.aStickerCancelledDuringItsSendIsTakenBack(failure: Throwable?) {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = { _ -> }
+        val writer = rig.writer()
+        rig.hold = CompletableDeferred()
+        rig.failOnce = failure
+        val write = launch { writer.write(groupId, sticker("a")) }
+        runCurrent()
+
+        val cancel = launch { writer.discard { true } }
+        runCurrent()
+        assertTrue(cancel.isCompleted, "cancel does not wait for the send")
+        rig.hold.complete(Unit)
+        write.join()
+        backgroundScope.launch { writer.run() }
+        advanceUntilIdle()
+        runCurrent()
+
+        assertEquals(listOf(sticker("a"), removalOf("a")), rig.departed)
+    }
+
+    @Test
+    fun aStickerSentBeforeARestartIsStillTakenBackByARemoval() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = { _ -> }
+        rig.writer().write(groupId, sticker("a"))
+
+        val restarted = rig.writer()
+        restarted.discard { true }
+        backgroundScope.launch { restarted.run() }
+        advanceUntilIdle()
+        runCurrent()
+
+        assertEquals(listOf(sticker("a"), removalOf("a")), rig.departed)
+    }
+
+    @Test
+    fun aRemovalOfACancelledStickerDoesNotWaitOutTheBackoffOfItsSend() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.sendFailure[0] = ClientError.Offline
+        writer.write(groupId, sticker("a"))
+        backgroundScope.launch { writer.run() }
+        runCurrent()
+        rig.sendFailure[0] = null
+        rig.departed.clear()
+
+        writer.discard { true }
+        runCurrent()
+
+        assertEquals(listOf(removalOf("a")), rig.departed)
+    }
+
+    @Test
+    fun aWriteEchoedJustBeforeItsSendIsNotReportedAsReachingNobody() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.receiveLeaveProposal()
+        val writer = rig.writer()
+        rig.catchUps = { _ ->
+            rig.commitProposals()
+            writer.confirmed(groupId, card("A").encode())
+        }
+
+        assertTrue(writer.writeOrThrow(groupId, card("A")))
+
+        assertEquals(0, rig.sends)
+    }
+
+    private fun sticker(id: String) = Content(note = Note(sticker = Sticker(id = id.encodeUtf8())))
+
+    private fun removalOf(id: String) = Content(tombstone = Tombstone(removed = sticker(id)))
 
     @Test
     fun aWriteOfARemovedDeviceIsRefusedOnceAndNeverRetried() = runTest {

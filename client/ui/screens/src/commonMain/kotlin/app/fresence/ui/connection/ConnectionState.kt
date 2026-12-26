@@ -46,6 +46,7 @@ private val FinalOnceSent = setOf(
     PendingKind.Avatar,
 )
 
+private val CancelledOnlyWhenRefused = setOf(PendingKind.Account, PendingKind.StickerRemoval)
 private val KeptWhenRefused = setOf(
     PendingKind.Sticker,
     PendingKind.StickerRemoval,
@@ -84,7 +85,9 @@ data class PendingRow(val write: PendingWrite) {
                 failed && write.kind != PendingKind.Join && error?.roomGone != true &&
                 (write.kind in KeptWhenRefused || error?.retryable == true)
             )
-    val canCancel: Boolean get() = actionable && !(write.kind in FinalOnceSent && write.state is PendingState.Sending)
+    val canCancel: Boolean
+        get() = actionable && !(write.kind in FinalOnceSent && write.state is PendingState.Sending) &&
+            (failed && error !is ClientError.UpgradeRequired || write.kind !in CancelledOnlyWhenRefused)
 }
 
 private const val MS_IN_MINUTE = 60_000L

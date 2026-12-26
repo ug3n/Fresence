@@ -401,7 +401,7 @@ class Core(
 
     override suspend fun cancelPending(write: PendingWrite) {
         when (val target = write.target) {
-            PendingTarget.Account, is PendingTarget.Sticker -> group.writer.discard { targetOf(it) == target }
+            PendingTarget.Account, is PendingTarget.Sticker -> group.writer.discard { isShownAs(it, write) }
             is PendingTarget.Avatar -> Unit
             is PendingTarget.Upload -> media.cancel(target.id)
             is PendingTarget.Join -> data.rememberedJoins.cancel(target.link)

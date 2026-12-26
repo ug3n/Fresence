@@ -20,6 +20,8 @@ import fresence.local.v1.WantedMedia
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class PendingTest {
     private val room = "room".encodeUtf8()
@@ -39,6 +41,16 @@ class PendingTest {
     @Test
     fun aStickerWriteWaitsWhileTheSessionRuns() {
         assertEquals(listOf<PendingState>(PendingState.Waiting), stickerStates(null))
+    }
+
+    @Test
+    fun aSecondCancelOnAStaleStickerRowDoesNotReachTheQueuedRemoval() {
+        val put = box.writes.single()
+        val removal = put.copy(content = Content(tombstone = Tombstone(removed = Content.ADAPTER.decode(put.content))).encodeByteString())
+        val stale = pendingOf(box, emptyList(), emptyList(), emptyList(), emptyList()).single()
+
+        assertTrue(isShownAs(put, stale))
+        assertFalse(isShownAs(removal, stale))
     }
 
     @Test
