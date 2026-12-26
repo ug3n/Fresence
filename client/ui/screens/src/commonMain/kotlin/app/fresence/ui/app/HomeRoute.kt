@@ -211,7 +211,8 @@ internal class HomeNavigator(
             if (top == HomeRoute.Home) {
                 setOfNotNull(current, beside?.let { RoomId(it.decodeHex()) })
             } else {
-                setOfNotNull((top as? HomeRoute.RoomPage)?.let { RoomId(it.room.decodeHex()) })
+                val inSettings = settingsPane.shown?.takeIf { top == HomeRoute.Settings && it.page == SettingsSubpage.Room }?.arg
+                setOfNotNull(((top as? HomeRoute.RoomPage)?.room ?: inSettings)?.let { RoomId(it.decodeHex()) })
             }
         }
 
@@ -233,23 +234,15 @@ internal class HomeNavigator(
         rooms.select(room)
     }
 
-    fun openRoom(room: RoomId) {
-        pages.reset(HomePath)
-        rooms.select(room)
-        panel = room.bytes.hex()
-    }
-
     fun openRoomPage(room: RoomId) {
         if (computer) {
             panel = room.bytes.hex()
         } else {
-            pages.open(HomeRoute.RoomPage(room.bytes.hex()))
+            openListedRoom(room)
         }
     }
 
-    fun openListedRoom(room: RoomId) {
-        if (computer) openRoom(room) else openRoomPage(room)
-    }
+    fun openListedRoom(room: RoomId) = pages.open(HomeRoute.RoomPage(room.bytes.hex()))
 
     fun closePanel() {
         panel = null

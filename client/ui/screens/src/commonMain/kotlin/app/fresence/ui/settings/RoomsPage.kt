@@ -1,13 +1,21 @@
 package app.fresence.ui.settings
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,22 +53,34 @@ fun RoomsPage(state: RoomsListState, onBack: (() -> Unit)?, onOpen: (RoomId) -> 
 fun RoomsContent(ui: RoomsListUiState, onBack: (() -> Unit)?, onOpen: (RoomId) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize()) {
         FresenceTopBar(onBack) { Text(stringResource(Res.string.settings_rooms)) }
-        SettingsColumn(Modifier) {
-            SettingsGroup {
-                val rows = ui.rows
-                rows.forEachIndexed { i, row ->
-                    SettingsItem(
-                        groupPosition(i, rows.size),
-                        "group",
-                        IconTone.SECONDARY,
-                        row.name,
-                        if (row.broken) stringResource(Res.string.room_broken_hint) else onlineLine(row.online),
-                        onClick = { onOpen(row.id) },
-                        navigates = !row.broken,
-                        summaryColor = if (row.broken) MaterialTheme.colorScheme.error else Color.Unspecified,
-                        trailing = { if (row.broken) Symbol("link_off", size = 22.dp, tint = MaterialTheme.colorScheme.error) },
-                    )
-                }
+        SettingsColumn(Modifier) { RoomRows(ui.rows, onOpen) }
+    }
+}
+
+@Composable
+private fun RoomRows(rows: List<RoomListRow>, onOpen: (RoomId) -> Unit) {
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    val returnTo = remember { opened }
+    val returned = remember { FocusRequester() }
+    LaunchedEffect(returned) { if (rows.any { it.id.bytes.hex() == returnTo }) returned.requestFocus() }
+    SettingsGroup {
+        rows.forEachIndexed { i, row ->
+            val hex = row.id.bytes.hex()
+            Box(if (hex == returnTo) Modifier.focusRequester(returned) else Modifier) {
+                SettingsItem(
+                    groupPosition(i, rows.size),
+                    "group",
+                    IconTone.SECONDARY,
+                    row.name,
+                    if (row.broken) stringResource(Res.string.room_broken_hint) else onlineLine(row.online),
+                    onClick = {
+                        opened = hex
+                        onOpen(row.id)
+                    },
+                    navigates = !row.broken,
+                    summaryColor = if (row.broken) MaterialTheme.colorScheme.error else Color.Unspecified,
+                    trailing = { if (row.broken) Symbol("link_off", size = 22.dp, tint = MaterialTheme.colorScheme.error) },
+                )
             }
         }
     }

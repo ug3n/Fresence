@@ -26,6 +26,7 @@ import app.fresence.ui.feedback.CrashOffer
 import app.fresence.ui.feedback.FeedbackEntry
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.feedback.LocalFeedback
+import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.AppCategory
 import app.fresence.ui.platform.BackgroundSharing
 import app.fresence.ui.platform.FeedbackChannel
@@ -43,6 +44,8 @@ import app.fresence.ui.report.MemorySentReports
 import app.fresence.ui.report.SentReport
 import app.fresence.ui.report.SentReports
 import app.fresence.ui.rooms.AwaitedJoin
+import app.fresence.ui.rooms.RoomPageScreen
+import app.fresence.ui.rooms.RoomPageState
 import app.fresence.ui.settings.AboutContent
 import app.fresence.ui.settings.AboutLinks
 import app.fresence.ui.settings.AdvancedContent
@@ -314,14 +317,26 @@ class SettingsScreensSnapshotTest {
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
     fun desktopAbout() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsPane(SettingsSection.About))
 
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/nested-page")
+    fun desktopRoomInRooms() = desktop(
+        LAPTOP_WIDTH,
+        LAPTOP_HEIGHT,
+        SettingsPane(SettingsSection.Rooms, listOf(SettingsOpen(SettingsSubpage.Room, Sample.friends.bytes.hex()))),
+    )
+
     private class DesktopHost(
         val pane: SettingsPane,
         val graph: AppGraph,
         val scope: CoroutineScope,
         val settings: SettingsState,
         val feedback: FeedbackState,
+        val room: RoomPageState,
     ) : AutoCloseable {
-        override fun close() = settings.close()
+        override fun close() {
+            settings.close()
+            room.close()
+        }
     }
 
     private fun desktop(width: Int, height: Int, pane: SettingsPane) = rule.screen(
@@ -332,13 +347,14 @@ class SettingsScreensSnapshotTest {
             val agent = SampleAgent(DemoClock())
             val settings = SettingsState(agent, SETTINGS_VERSION)
             val graph = AppGraph(agent, DemoClock(), TimeZone.UTC, SETTINGS_VERSION, InPlace, AwaitedJoin())
-            DesktopHost(pane, graph, scope, settings, FeedbackState(agent, reporting.sentReports, settings.version))
+            val feedback = FeedbackState(agent, reporting.sentReports, settings.version)
+            DesktopHost(pane, graph, scope, settings, feedback, RoomPageState(agent, Sample.friends, DemoClock()))
         },
         check = TextsLaidOut,
     ) { host ->
         SettingsDesktop(
             host.pane, host.graph, reporting, host.scope, host.settings, host.feedback,
-            onClose = {}, onOpenRoom = {}, onEditCard = {},
+            onClose = {}, roomPage = { _, back, _ -> RoomPageScreen(host.room, reporting, back) }, onEditCard = {},
         )
     }
 

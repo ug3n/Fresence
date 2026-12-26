@@ -23,9 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import app.fresence.model.RoomId
 import app.fresence.ui.energy.EnergyScreen
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.platform.AppOnly
@@ -112,7 +113,7 @@ enum class SettingsSection(val icon: String, val title: StringResource) {
 internal fun newsSections(updateOffer: String?, reportNews: Boolean): Set<SettingsSection> =
     setOfNotNull(SettingsSection.Advanced.takeIf { updateOffer != null }, SettingsSection.About.takeIf { reportNews })
 
-enum class SettingsSubpage { Hidden, Integrations, Shortcuts, Security, Energy, Licenses, Reports, Report }
+enum class SettingsSubpage { Hidden, Integrations, Shortcuts, Security, Energy, Licenses, Reports, Report, Room }
 
 @Serializable
 data class SettingsOpen(val page: SettingsSubpage, val arg: String = "") : NavKey
@@ -122,11 +123,15 @@ class SettingsPane(section: SettingsSection = SettingsSection.Profile, opened: L
     var section by mutableStateOf(section)
         private set
 
+    var visit by mutableIntStateOf(0)
+        private set
+
     val stack = NavBackStack<SettingsOpen>().apply { addAll(opened) }
 
     val shown: SettingsOpen? get() = stack.lastOrNull()
 
     fun select(next: SettingsSection) {
+        if (next != section) visit++
         section = next
         stack.clear()
     }
@@ -140,6 +145,7 @@ class SettingsPane(section: SettingsSection = SettingsSection.Profile, opened: L
     }
 
     fun show(next: SettingsSection, vararg pages: SettingsSubpage) {
+        if (next != section) visit++
         section = next
         stack.clear()
         stack.addAll(pages.map { SettingsOpen(it) })
@@ -161,6 +167,8 @@ class SettingsPane(section: SettingsSection = SettingsSection.Profile, opened: L
 @Composable
 fun rememberSettingsPane(): SettingsPane = rememberSaveable(saver = SettingsPane.Saver) { SettingsPane() }
 
+typealias RoomPageSlot = @Composable (room: String, onBack: () -> Unit, onVanish: () -> Unit) -> Unit
+
 interface SettingsGraph {
     val roomsList: GraphFactory
     val devices: GraphFactory
@@ -180,12 +188,13 @@ fun SettingsDesktop(
     settings: SettingsState,
     feedback: FeedbackState,
     onClose: () -> Unit,
-    onOpenRoom: (RoomId) -> Unit,
+    roomPage: RoomPageSlot,
     onEditCard: () -> Unit,
     onServer: (() -> Unit)? = null,
     onConnectShell: (() -> Unit)? = null,
     onHaveAccount: (() -> Unit)? = null,
 ) {
+    val sections = rememberSaveableStateHolder()
     BackHandler(enabled = pane.stack.isNotEmpty(), onBack = pane::back)
     val news = newsSections(
         settings.uiState.collectAsStateWithLifecycle().value.view?.updateOffer,
@@ -196,15 +205,17 @@ fun SettingsDesktop(
             Row(Modifier.widthIn(max = ListWidth + GroupGap + ScreenColumnWidth).fillMaxHeight()) {
                 SectionList(pane, news, onClose)
                 Crossfade(
-                    pane.section to pane.shown,
+                    Triple(pane.section, pane.visit, pane.shown),
                     Modifier.padding(start = GroupGap).weight(1f).fillMaxHeight(),
                     MaterialTheme.motionScheme.defaultEffectsSpec(),
                     label = "settings_detail",
-                ) { (section, open) ->
+                ) { (section, visit, open) ->
                     if (open == null) {
-                        SectionPage(section, pane, graph, platform, settings, feedback, onOpenRoom, onServer, onConnectShell, onHaveAccount)
+                        sections.SaveableStateProvider("${section.name}:$visit") {
+                            SectionPage(section, pane, graph, platform, settings, feedback, onServer, onConnectShell, onHaveAccount)
+                        }
                     } else {
-                        SubPage(open, pane, graph, platform, scope, feedback, onEditCard)
+                        SubPage(open, pane, graph, platform, scope, feedback, onEditCard, roomPage)
                     }
                 }
             }
@@ -257,14 +268,17 @@ private fun SectionPage(
     platform: Platform,
     settings: SettingsState,
     feedback: FeedbackState,
-    onOpenRoom: (RoomId) -> Unit,
     onServer: (() -> Unit)?,
     onConnectShell: (() -> Unit)?,
     onHaveAccount: (() -> Unit)?,
 ) {
     when (section) {
         SettingsSection.Profile -> ProfilePage(settings, platform, onBack = null)
-        SettingsSection.Rooms -> RoomsPage(viewModelOf<RoomsListState>(graph.roomsList), onBack = null, onOpen = onOpenRoom)
+        SettingsSection.Rooms -> RoomsPage(
+            viewModelOf<RoomsListState>(graph.roomsList),
+            onBack = null,
+            onOpen = { pane.open(SettingsSubpage.Room, it.bytes.hex()) },
+        )
         SettingsSection.Devices ->
             DevicesPage(viewModelOf<DevicesState>(graph.devices), platform, asDialog = true, onBack = null, onHaveAccount = onHaveAccount)
         SettingsSection.Media -> LifetimesPage(settings, onBack = null)
@@ -302,6 +316,7 @@ private fun SubPage(
     scope: CoroutineScope,
     feedback: FeedbackState,
     onEditCard: () -> Unit,
+    roomPage: RoomPageSlot,
 ) {
     val runner = LocalRunner.current
     when (open.page) {
@@ -338,5 +353,6 @@ private fun SubPage(
                 ReportScreen(report, onBack = pane::back, device = feedbackUi.devices[report.code])
             }
         }
+        SettingsSubpage.Room -> roomPage(open.arg, pane::back) { if (pane.shown == open) pane.back() }
     }
 }

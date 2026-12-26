@@ -584,7 +584,7 @@ class UiRatchetsTest {
             "screens/PageStack.kt PageHost" to 6,
             "screens/PostLayer.kt BoxScope.PostLayer" to 7,
             "screens/RoomHeader.kt RoomPanelLayer" to 6,
-            "screens/Shell.kt HomeScreen" to 10,
+            "screens/Shell.kt HomeScreen" to 9,
             "screens/StickerViewer.kt BoxScope.StickerViewer" to 9,
         )
 
@@ -717,7 +717,7 @@ class UiRatchetsTest {
                 SettingsPage.kt AccountGroup 85/0/4
                 SettingsPage.kt DeviceGroup 85/0/7
                 SettingsRows.kt SettingsRow 67/0/15
-                Shell.kt HomeScreen 262/10/18
+                Shell.kt HomeScreen 257/9/18
                 Shell.kt Shell 97/5/13
                 StickerEditor.kt AwaitPointerEventScope.draw 41/0/2
                 StickerEditor.kt BoxScope.StickerEditorOverlay 194/4/5

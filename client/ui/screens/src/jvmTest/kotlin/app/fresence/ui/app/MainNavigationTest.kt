@@ -25,11 +25,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -369,6 +373,56 @@ class MainNavigationTest : MainClockTest() {
         assertTrue(selected)
     }
 
+    private fun ComposeUiTest.openRoomFromSettings(room: String) {
+        onNodeWithContentDescription("Settings").performClick()
+        waitForIdle()
+        onAllNodesWithText("Rooms").onFirst().performClick()
+        waitForIdle()
+        onNodeWithText(room).performScrollTo().performClick()
+        waitForIdle()
+    }
+
+    @Test
+    fun aRoomInWideSettingsOpensThereAndTheHomeKeepsItsRoom() = runBare {
+        val shell = StackShell(computer = true).also { it.show(this) }
+        waitForIdle()
+        onNodeWithTag("room_title").assertTextContains("Friends", substring = true)
+
+        openRoomFromSettings("Weekend")
+        assertEquals("settings", shell.screen)
+        onAllNodesWithContentDescription("Back").assertCountEquals(2)
+        onAllNodesWithContentDescription("Back")[1].performClick()
+        waitForIdle()
+        onAllNodesWithContentDescription("Back").assertCountEquals(1)
+        onAllNodesWithContentDescription("Back")[0].performClick()
+        waitForIdle()
+
+        assertEquals("home", shell.screen)
+        onNodeWithTag("room_title").assertTextContains("Friends", substring = true)
+    }
+
+    @Test
+    fun aRoomInPhoneSettingsOpensAsAPageAndBackReturnsToTheRooms() = runBare {
+        val shell = StackShell().also { it.show(this) }
+        openRoomFromSettings("Weekend")
+        assertEquals("room_page", shell.screen)
+
+        shell.back.back()
+        waitForIdle()
+        assertEquals("rooms", shell.screen)
+    }
+
+    @Test
+    fun aRoomInNarrowSettingsOnAComputerOpensAsAPageAndBackReturnsToTheRooms() = runSkikoOnMainClock(size = Size(NARROW_WIDTH, NARROW_HEIGHT)) {
+        val shell = StackShell(computer = true).also { it.show(this) }
+        openRoomFromSettings("Weekend")
+        assertEquals("room_page", shell.screen)
+
+        shell.back.back()
+        waitForIdle()
+        assertEquals("rooms", shell.screen)
+    }
+
     @Test
     fun aCoveredPageIsOutOfSemanticsAndRefusesFocus() = runBare {
         val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home, HomeRoute.Settings))
@@ -629,6 +683,8 @@ class MainNavigationTest : MainClockTest() {
         const val MOUNT_AND_SHOW_FRAMES = 2
         const val HELD_PROGRESS = 0.5f
         const val SETTLE_FRAMES = 30
+        const val NARROW_WIDTH = 700f
+        const val NARROW_HEIGHT = 900f
         const val LATE_PARTS = 6
         const val DARK = 0.35f
         const val PARALLAX_AT_REST = 0.3f

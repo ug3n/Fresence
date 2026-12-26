@@ -94,6 +94,7 @@ import app.fresence.ui.resources.room_removed_notice
 import app.fresence.ui.room.warmEditorStrings
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.HomeStart
+import app.fresence.ui.rooms.InviteShelf
 import app.fresence.ui.rooms.JoinSheet
 import app.fresence.ui.rooms.JoinState
 import app.fresence.ui.rooms.RoomPageScreen
@@ -596,12 +597,7 @@ private fun HomeScreen(
             ConnectionPanelLayer(connectionHost)
         }
         page<HomeRoute.RoomPage> { route ->
-            val opening = rememberSaveable(route.room) { Random.nextLong().toString() }
-            val page = viewModelOf<RoomPageState>(graph.roomPage(RoomId(route.room.decodeHex()), rooms.inviteShelf), opening)
-            val pageUi by page.uiState.collectAsStateWithLifecycle()
-            val gone = pageUi.closed
-            LaunchedEffect(gone) { if (gone && pages.top == route) pages.pop() }
-            RoomPageScreen(page, platform, onBack = pages::pop, connection = connection)
+            RoomPageVisit(graph, route.room, rooms.inviteShelf, platform, connection, pages::pop) { if (pages.top == route) pages.pop() }
         }
         page<HomeRoute.Editor> {
             editor?.let {
@@ -707,7 +703,7 @@ private fun HomeScreen(
                     settings,
                     feedback,
                     onClose = pages::pop,
-                    onOpenRoom = navigator::openRoom,
+                    roomPage = { room, back, gone -> RoomPageVisit(graph, room, rooms.inviteShelf, platform, connection, back, gone) },
                     onEditCard = { navigator.openEditor(null) },
                     onServer = onPickServer,
                     onConnectShell = { pages.open(HomeRoute.ConnectShell) },
@@ -750,6 +746,24 @@ private fun HomeScreen(
         }
     }
     PageHost(pages, LocalRoutePush.current, entries, color = { pageColor(it) })
+}
+
+@Composable
+internal fun RoomPageVisit(
+    graph: AppGraph,
+    room: String,
+    inviteShelf: InviteShelf,
+    platform: Platform,
+    connection: ConnectionState?,
+    onBack: () -> Unit,
+    onVanish: () -> Unit,
+) {
+    val opening = rememberSaveable(room) { Random.nextLong().toString() }
+    val page = viewModelOf<RoomPageState>(graph.roomPage(RoomId(room.decodeHex()), inviteShelf), opening)
+    val gone = page.uiState.collectAsStateWithLifecycle().value.closed
+    val vanish by rememberUpdatedState(onVanish)
+    LaunchedEffect(gone) { if (gone) vanish() }
+    RoomPageScreen(page, platform, onBack, connection = connection)
 }
 
 @Composable
