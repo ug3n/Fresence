@@ -480,7 +480,7 @@ private suspend fun ComposeWindow.bringToFront() {
     if (extendedState == Frame.ICONIFIED) extendedState = Frame.NORMAL
     isAlwaysOnTop = true
     toFront()
-    requestFocus()
+    mostRecentFocusOwner?.requestFocus()
     isAlwaysOnTop = false
 }
 
