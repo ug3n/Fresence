@@ -1,7 +1,7 @@
 {
  "compose": {
   "client/apps/desktop": 7,
-  "client/ui/card": 20,
+  "client/ui/card": 21,
   "client/ui/design": 6,
   "client/ui/screens": 108
  },
