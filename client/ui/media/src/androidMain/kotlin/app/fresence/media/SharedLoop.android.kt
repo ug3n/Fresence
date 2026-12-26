@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.graphics.ImageFormat
+import android.graphics.Picture
 import android.hardware.HardwareBuffer
 import android.media.Image
 import android.media.ImageReader
@@ -199,17 +200,17 @@ private class SharedLoop(private val owner: FilePlayer) : FileEngine {
 
     val lendable: ExoPlayer? get() = player.takeUnless { failed }
 
-    // A frame backed by a reader image aliases once the image closes, so the kept frame becomes a copy of its own.
+    // A reader's image aliases once it closes, and reading it back to copy it can fail, so the GPU draws the kept frame.
     private fun detachFrame() {
-        val current = owner.frame ?: return
-        val bitmap = current.asAndroidBitmap()
-        val hardware = try {
-            bitmap.copy(Bitmap.Config.HARDWARE, false)
+        val current = owner.frame?.asAndroidBitmap() ?: return
+        val picture = Picture()
+        picture.beginRecording(current.width, current.height).drawBitmap(current, 0f, 0f, null)
+        picture.endRecording()
+        owner.frame = try {
+            Bitmap.createBitmap(picture, current.width, current.height, Bitmap.Config.HARDWARE).asImageBitmap()
         } catch (_: RuntimeException) {
             null
         }
-        val copy = hardware ?: bitmap.copy(Bitmap.Config.ARGB_8888, false)
-        owner.frame = copy?.asImageBitmap()
     }
 
     fun cancelClosing() {
