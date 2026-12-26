@@ -37,6 +37,7 @@ import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.client.RecordingLog
+import app.fresence.demo.DemoClock
 import app.fresence.desktop.CheckedScope
 import app.fresence.desktop.DesktopPlatform
 import app.fresence.desktop.MainContent
@@ -74,6 +75,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private val core = testDesktopCore(tempDir("fresence-journey"), scope, log, origin = origin)
     private val camera = Camera()
     private val clipboard = OwnClipboard()
+    private val clock = DemoClock()
     private val platform = DesktopPlatform().let { if (spec.phone) PhonePlatform(it, camera) else it }
     var isOpen = false
         private set
@@ -87,7 +89,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
             val client by core.client.collectAsState()
             client?.let {
                 CompositionLocalProvider(LocalClipboard provides clipboard) {
-                    if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true)
+                    if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true, clock = clock)
                 }
             }
         }
@@ -167,7 +169,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     @Composable
     private fun PhoneContent(state: AppState) {
         val cards = remember { CardAmbient(FfmpegClipDecoder) }
-        CompositionLocalProvider(*LocalCardAmbient providesWithMedia cards) { Shell(state, platform, scope, computer = false) }
+        CompositionLocalProvider(*LocalCardAmbient providesWithMedia cards) { Shell(state, platform, scope, computer = false, clock = clock) }
     }
 }
 
