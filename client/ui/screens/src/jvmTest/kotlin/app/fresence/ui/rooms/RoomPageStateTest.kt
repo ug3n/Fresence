@@ -106,7 +106,15 @@ class RoomPageStateTest : MainClockTest() {
     fun aPressThatFailsOfflineIsSaidAtTheControlThatWasPressed() = runTestOnMain {
         val invite = page().ui.page!!.invites.first().seq
         val presses = listOf<Pair<RoomPageSource, RoomPageState.() -> Unit>>(
-            RoomPageSource.Member(Sample.me) to { leave() },
+            RoomPageSource.Leave to {
+                askLeave()
+                leave()
+            },
+            RoomPageSource.Member(Sample.me) to {
+                openMember(Sample.me)
+                askLeave()
+                leave()
+            },
             RoomPageSource.Member(Sample.nora) to {
                 askRemove(Sample.nora)
                 confirmRemove()
@@ -130,6 +138,21 @@ class RoomPageStateTest : MainClockTest() {
         assertTrue(renaming.ui.renaming)
         assertNotNull(renaming.ui.renameRetry)
         assertEquals(emptyList(), renaming.ui.events)
+    }
+
+    @Test
+    fun aRefusedLeaveIsSaidOnceAlsoAfterLeavingFromTheOtherRow() = runTestOnMain {
+        val page = page(on = Offline(agent))
+        page.askLeave()
+        page.leave()
+        runCurrent()
+
+        page.openMember(Sample.me)
+        page.askLeave()
+        page.leave()
+        runCurrent()
+
+        assertEquals(RoomPageSource.Member(Sample.me), page.ui.events.single().source)
     }
 
     @Test

@@ -73,6 +73,7 @@ sealed interface RoomPageSource {
     data object Incognito : RoomPageSource
     data class Member(val account: AccountId) : RoomPageSource
     data class Invite(val seq: InviteSeq) : RoomPageSource
+    data object Leave : RoomPageSource
     data object Page : RoomPageSource
 }
 
@@ -147,6 +148,8 @@ class RoomPageState(
     RoomPageActions {
     private val flow = MutableStateFlow(RoomPageUiState(project(agent.model.value)))
     val uiState: StateFlow<RoomPageUiState> = flow.asStateFlow()
+
+    private var leaveAskedOn: RoomPageSource = RoomPageSource.Leave
 
     var ui: RoomPageUiState
         get() = flow.value
@@ -229,6 +232,7 @@ class RoomPageState(
     }
 
     override fun askLeave() {
+        leaveAskedOn = ui.sheet?.let(RoomPageSource::Member) ?: RoomPageSource.Leave
         ui = ui.copy(sheet = null, leaving = true)
     }
 
@@ -239,8 +243,8 @@ class RoomPageState(
     override fun leave() {
         ui = ui.copy(leaving = false)
         if (ui.working) return
-        val me = ui.page?.members?.firstOrNull { it.me }?.account ?: return
-        act(RoomPageSource.Member(me), RoomPageAction.Leave) {
+        ui = ui.copy(events = ui.events.filterNot { it is RoomPageEvent.Failed && it.action == RoomPageAction.Leave })
+        act(leaveAskedOn, RoomPageAction.Leave) {
             ui = ui.copy(leaveUnderWay = true)
             try {
                 confirmed.finish(ConfirmedAct.LeaveRoom, "$room") { agent.leave(room) }
@@ -313,7 +317,7 @@ private fun RoomPageSource.shownOn(page: RoomPageView?): RoomPageSource {
     val onScreen = when (this) {
         is RoomPageSource.Member -> page?.members?.any { it.account == account } == true
         is RoomPageSource.Invite -> page?.invites?.any { it.seq == seq } == true
-        RoomPageSource.Mute, RoomPageSource.Incognito, RoomPageSource.Page -> true
+        RoomPageSource.Mute, RoomPageSource.Incognito, RoomPageSource.Leave, RoomPageSource.Page -> true
     }
     return if (onScreen) this else RoomPageSource.Page
 }

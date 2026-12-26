@@ -463,10 +463,10 @@ private fun LazyListScope.endItems(page: RoomPageView, ui: RoomPageUiState, rows
 }
 
 private fun LazyListScope.leaveItem(page: RoomPageView, ui: RoomPageUiState, rows: Color, onLeave: () -> Unit) {
-    val me = page.members.firstOrNull { MemberAction.Leave in it.actions } ?: return
+    if (page.members.none { MemberAction.Leave in it.actions }) return
     item(key = "leave") {
         val colors = MaterialTheme.colorScheme
-        val failure = ui.failure(RoomPageSource.Member(me.account))
+        val failure = ui.failure(RoomPageSource.Leave)
         val container by animateColorAsState(
             rows.takeOrElse { colors.surfaceContainer }.let { if (failure != null) colors.failedTint(it) else it },
             MaterialTheme.motionScheme.defaultEffectsSpec(),
