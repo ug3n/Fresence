@@ -8,7 +8,7 @@ import org.jetbrains.compose.resources.StringResource
 class IntegrationProvider(val id: String, val name: String, val icon: String, val hint: StringResource, val keyUrl: String)
 
 val IntegrationProviders = listOf(
-    IntegrationProvider(IQAIR, "IQAir", "air", Res.string.integrations_air_hint, "https://www.iqair.com/dashboard/api"),
+    IntegrationProvider(IQAIR, "IQAir", "air", Res.string.integrations_air_hint, "https://dashboard.iqair.com/"),
 )
 
 fun integrationProvider(id: String): IntegrationProvider? = IntegrationProviders.firstOrNull { it.id == id }
