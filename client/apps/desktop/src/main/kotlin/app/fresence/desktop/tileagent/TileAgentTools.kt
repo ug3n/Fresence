@@ -108,6 +108,14 @@ internal fun wishWait(arguments: JsonObject, longest: Duration?): Duration = whe
     else -> WISH_WAIT
 }
 
+private fun takenBackNotice(tiles: List<String>): String = tiles.joinToString("\n") {
+    "The user took back the request for tile $it. Stop working on that request, no program is stored for it."
+}
+
+private fun replacedNotice(tiles: List<String>): String = tiles.joinToString("\n") {
+    "The user replaced the request for tile $it. Drop the earlier one and work on the one below."
+}
+
 internal class TileAgentTools(private val bench: TileBench, private val log: Logger, private val painter: TilePainter) {
     /** Every tool but [WISHES_TOOL], whose answer has to be taken back when it is not delivered; null for an unknown name. */
     suspend fun call(name: String, arguments: JsonObject, session: String?): ToolResult? = when (name) {
@@ -117,8 +125,10 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         else -> null
     }
 
-    fun wishes(taken: List<TileWishHeld>, waited: Duration): ToolResult {
-        if (taken.isEmpty()) return ToolResult(noWishes(waited))
+    fun wishes(taken: List<TileWishHeld>, waited: Duration, dropped: List<String>): ToolResult {
+        val (replaced, gone) = dropped.partition { tile -> taken.any { it.tile == tile } }
+        val notice = listOf(takenBackNotice(gone), replacedNotice(replaced)).filter { it.isNotEmpty() }.joinToString("") { it + "\n" }
+        if (taken.isEmpty()) return ToolResult(notice + noWishes(waited))
         val known = bench.list().associateBy { it.tile }
         val lines = taken.joinToString("\n") { wish ->
             val tile = known[wish.tile]
@@ -126,7 +136,7 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
             "- $kind: ${wish.text}" + if (wish.problem.isEmpty()) "" else "\n  Your last program for it was not stored: ${wish.problem}"
         }
         return ToolResult(
-            "${taken.size} waiting:\n$lines\n" +
+            "$notice${taken.size} waiting:\n$lines\n" +
                 "Next: tile_guide if you have not read it, tile_list with the id for the code of a change, then tile_put.",
         )
     }
@@ -177,15 +187,19 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         val put = bench.put(id, code, name, note, printed, tilePalettes, session, source = arguments.string("source"))
         return when (put) {
             is TilePut.Added -> pictured(added(put), put.drawings)
-            is TilePut.Refused -> pictured(
-                ToolResult(
-                    "Not stored: ${put.reason}.${problems(
-                        put.findings,
-                    )}\nNext: fix that and call tile_put again. The user does not see this problem, only that you are still at work.",
-                    failed = true,
-                ),
-                put.drawings,
-            )
+            is TilePut.Refused -> if (put.takenBack) {
+                ToolResult("Not stored.\n${takenBackNotice(listOf(put.tile))}\nNext: call $WISHES_TOOL.", failed = true)
+            } else {
+                pictured(
+                    ToolResult(
+                        "Not stored: ${put.reason}.${problems(
+                            put.findings,
+                        )}\nNext: fix that and call tile_put again. The user does not see this problem, only that you are still at work.",
+                        failed = true,
+                    ),
+                    put.drawings,
+                )
+            }
         }
     }
 

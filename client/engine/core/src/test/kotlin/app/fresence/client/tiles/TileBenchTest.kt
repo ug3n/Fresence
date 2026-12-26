@@ -8,6 +8,7 @@ import app.fresence.model.tileVersions
 import fresence.content.v1.TileAgentLink
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -283,6 +284,86 @@ class TileBenchTest {
 
         assertEquals("make them red", held.wishes.getValue("cups").text)
         assertNull(held.wishes.getValue("cups").taken_at)
+    }
+
+    @Test
+    fun aTakenBackRequestIsNotStoredWhenTheAgentPutsIt() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO, "agent")
+        held.bench.stop("cups")
+
+        assertTrue(assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS, session = "agent")).takenBack)
+        assertTrue(assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS, session = "agent")).takenBack)
+        assertEquals(emptyList(), held.account.value!!.tileVersions("cups"))
+    }
+
+    @Test
+    fun aRequestTakenBackWhileTheProgramWasCheckedIsNotStored() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO, "agent")
+        val put = async(start = CoroutineStart.UNDISPATCHED) { held.bench.put("cups", DRAWS, session = "agent") }
+        held.bench.stop("cups")
+
+        assertTrue(assertIs<TilePut.Refused>(put.await()).takenBack)
+        assertEquals(emptyList(), held.account.value!!.tileVersions("cups"))
+    }
+
+    @Test
+    fun theOldProgramDoesNotAnswerTheRequestThatReplacedTheTakenBackOne() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO, "agent")
+        held.bench.stop("cups")
+        advanceTimeBy(1.seconds)
+        held.bench.wish("cups", "show my sleep")
+
+        assertTrue(assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS, session = "agent")).takenBack)
+        assertEquals(emptyList(), held.account.value!!.tileVersions("cups"))
+        assertNull(held.wishes.getValue("cups").taken_at)
+        assertEquals(listOf("show my sleep"), held.bench.wishes(ZERO, "agent").map { it.text })
+        assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, session = "agent"))
+    }
+
+    @Test
+    fun theAgentHearsOnceThatItsRequestWasTakenBack() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO, "agent")
+        assertEquals(emptyList(), held.bench.takenBack("agent"))
+        held.bench.stop("cups")
+
+        assertEquals(emptyList(), held.bench.takenBack("another"))
+        assertEquals(listOf("cups"), held.bench.takenBack("agent"))
+        assertEquals(emptyList(), held.bench.takenBack("agent"))
+        assertTrue(assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS, session = "agent")).takenBack)
+    }
+
+    @Test
+    fun aFinishedRequestIsNotTakenForATakenBackOne() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO, "agent")
+        assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, session = "agent"))
+        advanceTimeBy(6.minutes)
+        held.bench.wish("sleep", "show my sleep")
+
+        assertNull(held.wishes["cups"])
+        assertIs<TilePut.Added>(held.bench.put("cups", DRAWS.replace("#000000", "#ffffff"), session = "agent"))
+        assertEquals(listOf("sleep"), held.bench.wishes(ZERO, "agent").map { it.tile })
+        assertEquals(emptyList(), held.bench.takenBack("agent"))
+    }
+
+    @Test
+    fun aRequestGivenBackByAnAgentThatLostItsConnectionIsStillKnownAsTakenBack() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wishes(ZERO, "agent")
+        held.bench.left("agent")
+        held.bench.stop("cups")
+
+        assertTrue(assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS, session = "agent")).takenBack)
     }
 
     @Test

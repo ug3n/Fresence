@@ -82,8 +82,14 @@ sealed interface TilePut {
         val drawings: List<TileDrawing>,
     ) : TilePut
 
-    /** Nothing was stored. */
-    data class Refused(val tile: String, val findings: List<TileFinding>, val reason: String, val drawings: List<TileDrawing> = emptyList()) : TilePut
+    /** Nothing was stored. `takenBack` is a program for a request that is not asked any more. */
+    data class Refused(
+        val tile: String,
+        val findings: List<TileFinding>,
+        val reason: String,
+        val drawings: List<TileDrawing> = emptyList(),
+        val takenBack: Boolean = false,
+    ) : TilePut
 }
 
 data class TileVersionSummary(val number: Int, val name: String, val note: String)
@@ -102,7 +108,17 @@ class TileBench(
     /** The end of a call; an `idle` one was a wait that brought nothing, so the agent asks again or stops. */
     private class Call(val at: Instant, val idle: Boolean = false)
 
-    private data class Calls(val listening: Int = 0, val last: Map<String?, Call> = emptyMap(), val takenBy: Map<String, String?> = emptyMap())
+    /** The request a session was last given or answered for a tile, by the time it was made. */
+    private data class Asked(val madeAt: Instant?, val answered: Boolean = false, val told: Boolean = false) {
+        fun stands(wish: TileWish?) = if (wish == null) answered else wish.made_at?.toKotlinInstant() == madeAt
+    }
+
+    private data class Calls(
+        val listening: Int = 0,
+        val last: Map<String?, Call> = emptyMap(),
+        val takenBy: Map<String, String?> = emptyMap(),
+        val asked: Map<Pair<String?, String>, Asked> = emptyMap(),
+    )
 
     private val calls = MutableStateFlow(Calls())
 
@@ -166,12 +182,25 @@ class TileBench(
         if (content.value?.tile_agent?.device == here) edit { it.copy(tile_agent = null) }
     }
 
+    /** The tiles whose request `session` still holds although it is not asked any more, each named once. */
+    fun takenBack(session: String?): List<String> {
+        val wishes = content.value?.tile_wishes.orEmpty()
+        val gone = calls.value.asked.filter { (key, asked) -> key.first == session && !asked.told && !asked.stands(wishes[key.second]) }
+        calls.update { it.copy(asked = it.asked + gone.mapValues { (_, asked) -> asked.copy(told = true) }) }
+        return gone.keys.map { it.second }
+    }
+
+    private fun remember(session: String?, asked: Map<String, Asked>) =
+        calls.update { held -> held.copy(asked = held.asked + asked.mapKeys { session to it.key }) }
+
     /** The waiting wishes, now marked taken; with none it waits up to `wait` for one. */
     suspend fun wishes(wait: Duration, session: String? = null): List<TileWishHeld> {
         called(session = session)
         val worked = release(session)
         change { it.settled(worked) }
-        calls.update { it.copy(listening = it.listening + 1) }
+        calls.update { held ->
+            held.copy(listening = held.listening + 1, asked = held.asked.filterNot { (key, asked) -> key.first == session && asked.answered })
+        }
         var ended: Call? = null
         try {
             val deadline = env.clock.monotonic() + wait
@@ -180,6 +209,8 @@ class TileBench(
                 val left = deadline - env.clock.monotonic()
                 if (taken.isNotEmpty() || !left.isPositive()) {
                     hold(taken.map { it.tile }, session)
+                    val given = content.value?.tile_wishes.orEmpty()
+                    remember(session, taken.associate { it.tile to Asked(given[it.tile]?.made_at?.toKotlinInstant()) })
                     ended = Call(env.clock.now(), idle = taken.isEmpty() && wait.isPositive())
                     return taken
                 }
@@ -258,11 +289,15 @@ class TileBench(
         source: String? = null,
     ): TilePut {
         val wish = content.value?.wishInWork(tile, env.clock.now())
-        val put = store(Offer(tile, code, source, name, note, printed, schemes, wish?.text, wish?.version?.takeIf { it > 0 })) { version ->
+        val asked = calls.value.asked[session to tile] ?: wish?.let { Asked(it.made_at?.toKotlinInstant(), answered = it.version > 0) }
+        val offer = Offer(tile, code, source, name, note, printed, schemes, wish?.text, wish?.version?.takeIf { it > 0 })
+        if (content.value?.let { asked?.stands(it.tile_wishes[tile]) } == false) return takenBack(tile)
+        val put = store(offer, stands = { asked?.stands(tile_wishes[tile]) != false }) { version ->
             if (wish != null && tile_wishes[tile] == wish) withWish(tile, wish.madeAs(version, env.clock.now())) else this
         }
-        if (wish == null) return put
+        if (wish == null || put is TilePut.Refused && put.takenBack) return put
         hold(listOf(tile), session)
+        remember(session, mapOf(tile to Asked(wish.made_at?.toKotlinInstant(), answered = put is TilePut.Added || wish.version > 0)))
         if (put is TilePut.Refused) {
             val broken = wish.brokenBy(put.problem(), env.clock.now())
             change { if (it.tile_wishes[tile] == wish) it.withWish(tile, broken) else it }
@@ -290,7 +325,7 @@ class TileBench(
         val replaces: Int? = null,
     )
 
-    private suspend fun store(offer: Offer, answer: AccountContent.(Int) -> AccountContent): TilePut {
+    private suspend fun store(offer: Offer, stands: AccountContent.() -> Boolean = { true }, answer: AccountContent.(Int) -> AccountContent): TilePut {
         val tile = offer.tile
         fun refused(reason: String, findings: List<TileFinding> = emptyList(), drawings: List<TileDrawing> = emptyList()) =
             TilePut.Refused(tile, findings, reason, drawings)
@@ -306,22 +341,37 @@ class TileBench(
         }
         val check = check(runner, declared, now, offer.schemes)
         if (check.drawings.isEmpty()) return refused("the program draws in no size", check.findings)
-        val asked = offer.request ?: held.tileVersions(tile).lastOrNull()?.second?.program?.request ?: held.tiles[tile]?.request.orEmpty()
-        val program = TileProgram(name = offer.name ?: declared.name, request = asked, code = offer.code, source = declared.kept(source))
+        val program = TileProgram(name = offer.name ?: declared.name, request = held.requestOf(offer), code = offer.code, source = declared.kept(source))
         val draft = TileDraft(program = program, note = offer.note, put_at = now())
         val before = offer.replaces?.let { held.program(tile, it) }?.takeIf { sameSource(tile, it, declared, now) }
-        var version = 0
-        try {
-            edit { account ->
-                val after = account.withoutMade(env.clock.now()).withDraft(tile, draft, offer.replaces).replacedOnCard(tile, before, program)
-                version = offer.replaces?.takeIf { after.program(tile, it) == program } ?: after.tileVersions(tile).last().first
-                after.answer(version)
-            }
+        val version = try {
+            addVersion(tile, draft, offer.replaces, before, stands, answer)
         } catch (e: ClientError.Limit) {
             return refused("the account refuses the version: ${e.message}", check.findings, check.drawings)
-        }
+        } ?: return takenBack(tile)
         val approval = declared.shell?.takeIf { approvedLines()[tile] != it }
         return TilePut.Added(tile, version, check.findings, approval, offer.printed?.let { runner.read(it, declared.keys, now) }, check.drawings)
+    }
+
+    /** Null when nothing was added: the request the draft was made for no longer stands. */
+    private suspend fun addVersion(
+        tile: String,
+        draft: TileDraft,
+        replaces: Int?,
+        before: TileProgram?,
+        stands: AccountContent.() -> Boolean,
+        answer: AccountContent.(Int) -> AccountContent,
+    ): Int? {
+        var version: Int? = null
+        edit { account ->
+            if (!account.stands()) return@edit account
+            val program = checkNotNull(draft.program)
+            val after = account.withoutMade(env.clock.now()).withDraft(tile, draft, replaces).replacedOnCard(tile, before, program)
+            val number = replaces?.takeIf { after.program(tile, it) == program } ?: after.tileVersions(tile).last().first
+            version = number
+            after.answer(number)
+        }
+        return version
     }
 
     private suspend fun TileRunner.describeNew(now: Long): TileResult<TileDeclaration> {
@@ -330,6 +380,11 @@ class TileBench(
         val why = "request: the user's words are not part of a program, the whole room can read tile.js; leave it out"
         return TileResult.Failed(TileProblem.Thrown(why, null))
     }
+
+    private fun takenBack(tile: String) = TilePut.Refused(tile, emptyList(), "the request was taken back", takenBack = true)
+
+    private fun AccountContent.requestOf(offer: Offer): String =
+        offer.request ?: tileVersions(offer.tile).lastOrNull()?.second?.program?.request ?: tiles[offer.tile]?.request.orEmpty()
 
     private fun AccountContent.textsRefusal(offer: Offer): String? {
         val known = listOfNotNull(tiles[offer.tile], tileVersions(offer.tile).lastOrNull()?.second?.program)

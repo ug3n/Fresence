@@ -326,7 +326,8 @@ internal class TileAgentServer(
             out.flush()
         }
         val session = exchange.session()
-        val wait = wishWait(arguments, exchange.longestWait())
+        val dropped = bench.takenBack(session)
+        val wait = if (dropped.isEmpty()) wishWait(arguments, exchange.longestWait()) else Duration.ZERO
         val work = server.cancellable(session to id) { bench.wishes(wait, session).also { taken = it } }
         try {
             while (withTimeoutOrNull(heartbeat) { work.join() } == null) beat()
@@ -336,7 +337,7 @@ internal class TileAgentServer(
                 beat()
                 delay(HANG_UP_SHOWS)
                 beat()
-                result(id, content(tools.wishes(work.await(), wait)))
+                result(id, content(tools.wishes(work.await(), wait, dropped)))
             }
             out.write(message.toString().encodeToByteArray())
             out.close()

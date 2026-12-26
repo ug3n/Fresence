@@ -79,8 +79,9 @@ class TileAgentServerTest {
     private val log = Lines()
     private val account = MutableStateFlow<AccountContent?>(AccountContent())
     private val config = MutableStateFlow(Config())
+    private val time = TestCoroutineScheduler()
     private val bench = TileBench(
-        CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(TestCoroutineScheduler()), log),
+        CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(time), log),
         account,
         { emptyMap() },
         { "device".encodeUtf8() },
@@ -195,6 +196,42 @@ class TileAgentServerTest {
         assertTrue("source.js" in without && "Not stored" in without, without)
         assertEquals(listOf(source), account.value!!.tileVersions("cups").map { it.second.program?.source })
         assertTrue("source.js:\nsource(" in call("tile_guide", """{"example":"gpu"}""").answer().text)
+    }
+
+    @Test
+    fun anAgentAtWorkOnATakenBackRequestIsToldToStopAtItsNextCall() {
+        connect()
+        runBlocking { bench.wish("cups", "count my cups") }
+        val session = listOf("Mcp-Session-Id: first")
+        call("tile_wishes", headers = session).answer()
+        runBlocking { bench.stop("cups") }
+
+        val code = Json.encodeToString(kotlinx.serialization.serializer<String>(), DRAWS)
+        val put = call("tile_put", """{"id":"cups","code":$code}""", session).answer()
+        val next = call("tile_wishes", """{"wait":true}""", session).answer().text
+
+        assertTrue("took back the request for tile cups" in put.text, put.text)
+        assertEquals(emptyList(), account.value!!.tileVersions("cups"))
+        assertTrue("took back the request for tile cups" in next, next)
+    }
+
+    @Test
+    fun aRequestTypedAfterATakenBackOneIsHandedOutAsTheOneToWorkOn() {
+        connect()
+        runBlocking { bench.wish("cups", "count my cups") }
+        val session = listOf("Mcp-Session-Id: first")
+        call("tile_wishes", headers = session).answer()
+        runBlocking {
+            bench.stop("cups")
+            time.advanceTimeBy(1.seconds)
+            bench.wish("cups", "count my spoons")
+        }
+
+        val next = call("tile_wishes", """{"wait":true}""", session).answer().text
+
+        assertTrue("replaced the request for tile cups" in next, next)
+        assertTrue("took back" !in next, next)
+        assertTrue("count my spoons" in next, next)
     }
 
     private fun awaitAway() = runBlocking { withTimeout(10.seconds) { bench.status.first { it == TileAgentStatus.AWAY } } }
