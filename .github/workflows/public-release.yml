@@ -11,6 +11,8 @@ permissions:
 
 env:
   TAG: ${{ github.ref_name }}
+  # Maven Central answers the runners with 429; Gradle's own 3 tries end within a second.
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=1000
 
 jobs:
   server-checks:
@@ -126,21 +128,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build the natives in the reproducible container
+      - name: Check that the public build values are set
+        env:
+          FRESENCE_FIREBASE_APP_ID: ${{ vars.FRESENCE_FIREBASE_APP_ID }}
+          FRESENCE_FIREBASE_PROJECT_ID: ${{ vars.FRESENCE_FIREBASE_PROJECT_ID }}
+          FRESENCE_FIREBASE_API_KEY: ${{ vars.FRESENCE_FIREBASE_API_KEY }}
+          FRESENCE_FIREBASE_SENDER_ID: ${{ vars.FRESENCE_FIREBASE_SENDER_ID }}
+          FRESENCE_SENTRY_DSN: ${{ vars.FRESENCE_SENTRY_DSN }}
         run: |
-          docker build --target natives -t fresence-natives client/release/reproducible
-          mkdir natives
-          docker run --rm -e SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
-            -v "$PWD":/src:ro -v "$PWD/natives":/out fresence-natives /src /out
+          for name in FRESENCE_FIREBASE_{APP_ID,PROJECT_ID,API_KEY,SENDER_ID} FRESENCE_SENTRY_DSN; do
+            [ -n "${!name}" ] || { echo "error: the repository variable $name is not set" >&2; exit 1; }
+          done
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: natives
-          path: |
-            natives/libs
-            natives/uniffi
-          if-no-files-found: error
-          retention-days: 1
+      - uses: ./.github/actions/natives
 
   build-linux:
     if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
@@ -172,7 +172,6 @@ jobs:
     if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
     needs: [natives]
     runs-on: ubuntu-24.04
-    environment: release
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -201,7 +200,7 @@ jobs:
         working-directory: client
         run: xvfb-run -a ./gradlew :desktopApp:trainAotCache -Pfresence.mlsNatives=../../../natives -PreleaseVersionName="${TAG#v}"
         env:
-          FRESENCE_SENTRY_DSN: ${{ secrets.FRESENCE_SENTRY_DSN }}
+          FRESENCE_SENTRY_DSN: ${{ vars.FRESENCE_SENTRY_DSN }}
 
       - name: Check that the app-image carries the fresence command and the shell module
         run: |
@@ -225,7 +224,6 @@ jobs:
     if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
     needs: [natives]
     runs-on: windows-latest
-    environment: release
     permissions:
       contents: read
       actions: read
@@ -261,7 +259,7 @@ jobs:
         working-directory: client
         run: ./gradlew :desktopApp:createDistributable -Pfresence.mlsNatives=../../../natives -PreleaseVersionName="${TAG#v}"
         env:
-          FRESENCE_SENTRY_DSN: ${{ secrets.FRESENCE_SENTRY_DSN }}
+          FRESENCE_SENTRY_DSN: ${{ vars.FRESENCE_SENTRY_DSN }}
 
       # Not yet run on a Windows runner; a failure leaves the app-image without the cache line, which starts as before.
       - name: Train the AOT cache
@@ -270,7 +268,7 @@ jobs:
         working-directory: client
         run: ./gradlew :desktopApp:trainAotCache -Pfresence.mlsNatives=../../../natives -PreleaseVersionName="${TAG#v}"
         env:
-          FRESENCE_SENTRY_DSN: ${{ secrets.FRESENCE_SENTRY_DSN }}
+          FRESENCE_SENTRY_DSN: ${{ vars.FRESENCE_SENTRY_DSN }}
 
       - name: Wait for the third-party notices from build-linux
         env:
@@ -311,7 +309,6 @@ jobs:
     if: github.repository == 'ug3n/Fresence' && startsWith(github.ref, 'refs/tags/v')
     needs: [natives]
     runs-on: ubuntu-24.04
-    environment: release
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -332,35 +329,26 @@ jobs:
           client/release/reproducible/toolchain.sh "$RUNNER_TEMP/jdk" "$ANDROID_HOME"
           echo "JDK_DIR=$RUNNER_TEMP/jdk" >> "$GITHUB_ENV"
 
-      - name: Decode signing keystore
-        run: base64 -d <<< "$FRESENCE_KEYSTORE_BASE64" > "$RUNNER_TEMP/fresence-release.jks"
-        env:
-          FRESENCE_KEYSTORE_BASE64: ${{ secrets.FRESENCE_KEYSTORE_BASE64 }}
-
-      - name: Build release APK and check the Play variant
+      - name: Build the unsigned release APK and check the Play variant
         run: client/release/reproducible/apk.sh natives "${TAG#v}" :androidApp:verifyDistribution
         env:
-          FRESENCE_KEYSTORE_FILE: ${{ runner.temp }}/fresence-release.jks
-          FRESENCE_KEYSTORE_PASSWORD: ${{ secrets.FRESENCE_KEYSTORE_PASSWORD }}
-          FRESENCE_KEY_ALIAS: ${{ secrets.FRESENCE_KEY_ALIAS }}
-          FRESENCE_KEY_PASSWORD: ${{ secrets.FRESENCE_KEY_PASSWORD }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          FRESENCE_FIREBASE_APP_ID: ${{ secrets.FRESENCE_FIREBASE_APP_ID }}
-          FRESENCE_FIREBASE_PROJECT_ID: ${{ secrets.FRESENCE_FIREBASE_PROJECT_ID }}
-          FRESENCE_FIREBASE_API_KEY: ${{ secrets.FRESENCE_FIREBASE_API_KEY }}
-          FRESENCE_FIREBASE_SENDER_ID: ${{ secrets.FRESENCE_FIREBASE_SENDER_ID }}
-          FRESENCE_SENTRY_DSN: ${{ secrets.FRESENCE_SENTRY_DSN }}
+          FRESENCE_FIREBASE_APP_ID: ${{ vars.FRESENCE_FIREBASE_APP_ID }}
+          FRESENCE_FIREBASE_PROJECT_ID: ${{ vars.FRESENCE_FIREBASE_PROJECT_ID }}
+          FRESENCE_FIREBASE_API_KEY: ${{ vars.FRESENCE_FIREBASE_API_KEY }}
+          FRESENCE_FIREBASE_SENDER_ID: ${{ vars.FRESENCE_FIREBASE_SENDER_ID }}
+          FRESENCE_SENTRY_DSN: ${{ vars.FRESENCE_SENTRY_DSN }}
 
-      - name: Verify APK signature
-        run: '"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs unsynced/app/build/androidApp/outputs/apk/github/release/androidApp-github-release.apk'
-
-      - name: Name the APK
-        run: cp unsynced/app/build/androidApp/outputs/apk/github/release/androidApp-github-release.apk fresence-android.apk
+      - name: Name the APK and its R8 mapping
+        run: |
+          outputs=unsynced/app/build/androidApp/outputs
+          mkdir android-unsigned
+          cp "$outputs/apk/github/release/androidApp-github-release-unsigned.apk" android-unsigned/fresence-android-unsigned.apk
+          cp "$outputs/mapping/githubRelease/mapping.txt" android-unsigned/
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: android-apk
-          path: fresence-android.apk
+          name: android-unsigned
+          path: android-unsigned
           if-no-files-found: error
           retention-days: 1
 
@@ -390,8 +378,8 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: android-apk
-          path: dist
+          name: android-unsigned
+          path: android-unsigned
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -412,6 +400,40 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "$TAG" --pattern checksums.txt --dir dist
+
+      - name: Sign the APK
+        if: steps.release.outputs.published == 'false'
+        env:
+          FRESENCE_KEYSTORE_BASE64: ${{ secrets.FRESENCE_KEYSTORE_BASE64 }}
+          FRESENCE_KEYSTORE_PASSWORD: ${{ secrets.FRESENCE_KEYSTORE_PASSWORD }}
+          FRESENCE_KEY_ALIAS: ${{ secrets.FRESENCE_KEY_ALIAS }}
+          FRESENCE_KEY_PASSWORD: ${{ secrets.FRESENCE_KEY_PASSWORD }}
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" >/dev/null
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          keystore="$RUNNER_TEMP/fresence-release.jks"
+          base64 -d <<< "$FRESENCE_KEYSTORE_BASE64" > "$keystore"
+          "$apksigner" sign --ks "$keystore" --ks-key-alias "$FRESENCE_KEY_ALIAS" \
+            --ks-pass env:FRESENCE_KEYSTORE_PASSWORD --key-pass env:FRESENCE_KEY_PASSWORD \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false \
+            --alignment-preserved true \
+            --out dist/fresence-android.apk android-unsigned/fresence-android-unsigned.apk
+          rm -f "$keystore"
+          "$apksigner" verify --print-certs dist/fresence-android.apk
+
+      - name: Upload the R8 mapping to Sentry
+        if: steps.release.outputs.published == 'false'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          cli="$RUNNER_TEMP/sentry-cli"
+          curl -fsSL --retry 5 -o "$cli" https://github.com/getsentry/sentry-cli/releases/download/3.8.2/sentry-cli-Linux-x86_64
+          echo "c958865f9d4000183509ea21b1f04925d5390de6d8d87386b9e69f2b305070c3  $cli" | sha256sum -c -
+          chmod +x "$cli"
+          uuid=$(unzip -p dist/fresence-android.apk assets/sentry-debug-meta.properties | sed -n 's/^io\.sentry\.ProguardUuids=//p')
+          [ -n "$uuid" ] || { echo "error: no mapping id in the APK" >&2; exit 1; }
+          "$cli" --url https://de.sentry.io upload-proguard --org fresence --project fresence --uuid "$uuid" --require-one \
+            android-unsigned/mapping.txt
 
       - name: Sign release checksums
         if: steps.release.outputs.published == 'false'

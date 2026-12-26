@@ -10,7 +10,8 @@ native=$repo/client/engine/core/native
 ndk_bin=${ANDROID_NDK_HOME:?ANDROID_NDK_HOME is not set}/toolchains/llvm/prebuilt/linux-x86_64/bin
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
 
-export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$repo" log -1 --format=%ct 2>/dev/null || echo 0)}
+# ld writes it into the DLL header; a commit time here would break the CI cache, whose key is the sources alone.
+export SOURCE_DATE_EPOCH=0
 export CARGO_TARGET_DIR=$out/target
 export CARGO_INCREMENTAL=0
 export RUSTFLAGS="--remap-path-prefix=$native=/fresence/native --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$CARGO_TARGET_DIR=/target -C link-arg=-Wl,--build-id=none"

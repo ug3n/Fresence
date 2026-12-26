@@ -1,0 +1,35 @@
+name: natives
+description: Uploads the release natives as the artifact "natives", from the cache or from a build in the reproducible container.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: cache
+      with:
+        path: |
+          natives/libs
+          natives/uniffi
+          natives/natives.txt
+        key: natives-${{ hashFiles('client/engine/core/native/**', 'client/release/reproducible/Dockerfile', 'client/release/reproducible/natives.sh') }}
+
+    - name: Build the natives in the reproducible container
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        docker build --target natives -t fresence-natives client/release/reproducible
+        mkdir natives
+        docker run --rm -v "$PWD":/src:ro -v "$PWD/natives":/out fresence-natives /src /out
+
+    - name: Print the checksums and tool versions
+      shell: bash
+      run: cat natives/natives.txt
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: natives
+        path: |
+          natives/libs
+          natives/uniffi
+        if-no-files-found: error
+        retention-days: 1

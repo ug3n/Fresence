@@ -12,7 +12,7 @@ The first run downloads the image, the SDK and the Gradle dependencies and takes
 
 ## What is pinned
 
-`Dockerfile`: Debian bookworm by digest with apt on a snapshot, rustup and the Rust toolchain, Android NDK. `toolchain.sh`: JDK 25 and 17, SDK platform, build-tools, by checksum. The release workflow builds the natives in the `natives` stage and the APK with the same `toolchain.sh` and `apk.sh`.
+`Dockerfile`: Debian bookworm by digest with apt on a snapshot, rustup and the Rust toolchain, Android NDK. `toolchain.sh`: JDK 25 and 17, SDK platform, build-tools, by checksum. The release workflow builds the natives in the `natives` stage and the APK with the same `toolchain.sh` and `apk.sh`. It takes the natives from the GitHub Actions cache when `client/engine/core/native/`, `Dockerfile` and `natives.sh` have not changed (`.github/actions/natives`); `verify.sh` always builds them.
 
 ## Natives only
 
