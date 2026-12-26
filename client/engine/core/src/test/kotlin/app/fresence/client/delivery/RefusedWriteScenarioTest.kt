@@ -7,6 +7,7 @@ import app.fresence.client.TestPace
 import app.fresence.client.WallJumpClock
 import app.fresence.client.awaitModel
 import app.fresence.client.contract.note
+import app.fresence.client.identity.accountGroupId
 import app.fresence.client.joinAndWait
 import app.fresence.client.rpc.toClientError
 import app.fresence.client.scenario
@@ -30,6 +31,10 @@ import com.squareup.wire.GrpcCall
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
 import fresence.content.v1.Card
+import fresence.content.v1.Layout
+import fresence.content.v1.Place
+import fresence.content.v1.TextTile
+import fresence.content.v1.Widget
 import fresence.delivery.v1.DeliveryServiceClient
 import fresence.delivery.v1.SubscribeRequest
 import fresence.rooms.v1.RoomServiceClient
@@ -45,6 +50,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -69,7 +75,12 @@ private const val SERVER_FULL = "room_log_server_quota"
 
 private val pace = TestPace()
 
-private class RefusedSends(private val reason: String = quota.reason, private val only: () -> RoomId? = { null }) {
+private class RefusedSends(
+    private val reason: String = quota.reason,
+    private val status: GrpcStatus = GrpcStatus.RESOURCE_EXHAUSTED,
+    private val fits: Int = 0,
+    private val only: () -> RoomId? = { null },
+) {
     val on = AtomicBoolean(false)
     val refused = AtomicInteger()
 
@@ -78,10 +89,9 @@ private class RefusedSends(private val reason: String = quota.reason, private va
             val call = real.SendMessage()
             return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
                 override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
-                    if (on.get() && only().let { it == null || it.bytes == request.group_id }) {
+                    if (on.get() && request.message.size > fits && only().let { it == null || it.bytes == request.group_id }) {
                         refused.incrementAndGet()
                         val info = AnyMessage.pack(ErrorInfo(reason = reason, domain = "fresence"))
-                        val status = GrpcStatus.RESOURCE_EXHAUSTED
                         throw GrpcException(status, "x", Status(code = status.code, details = listOf(info)).encode(), null)
                     }
                     return call.execute(request)
@@ -234,6 +244,62 @@ class RefusedWriteScenarioTest {
         assertFailsWith<ClientError.Limit> { ann.rename("Annie") }
         ann.cancelPending(ann.awaitModel { it.notSent(PendingKind.Account).size == 1 }.notSent(PendingKind.Account).single())
         ann.awaitModel { it.me?.content?.main_card?.name == "Anna" && it.notSent(PendingKind.Account).isEmpty() }
+    }
+
+    @Test
+    fun aLinkedComputerGetsTheCardByItselfThoughTheAccountLogWasFullRightAfterTheAdd() =
+        aLinkedComputerGetsTheCardAfter("account_log_quota", GrpcStatus.RESOURCE_EXHAUSTED)
+
+    @Test
+    fun aLinkedComputerGetsTheCardByItselfThoughTheLogOfAnUnlinkedAccountWasFullRightAfterTheAdd() =
+        aLinkedComputerGetsTheCardAfter("account_unlinked", GrpcStatus.PERMISSION_DENIED)
+
+    @Test
+    fun aLinkedComputerGetsTheRecordsAndEditsThatFitWhileTheCardIsTooLargeForTheAccountLog() = scenario {
+        var accountLog: RoomId? = null
+        val refusal = RefusedSends("account_log_quota", fits = 8_000) { accountLog }
+        val phone = harness.device("phone", wrapRoomService = refusal::wrap).also { it.createAccount("Ann") }
+        accountLog = RoomId(accountGroupId(phone.account()).toByteString())
+        val note = Widget(id = "note", place = Place(cols = 2, rows = 1), text = TextTile(text = "x".repeat(20_000)))
+        phone.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout(detail = listOf(note)))) }
+        phone.editAccount(null) { it.copy(feedback_devices = mapOf("one" to "phone")) }
+        phone.awaitModel(30.seconds) { it.pending.isEmpty() }
+        val laptop = harness.device("laptop")
+
+        refusal.on.set(true)
+        pace.held {
+            laptop.joinAccountOf(phone)
+            laptop.awaitModel(30.seconds) { it.me?.content?.feedback_devices?.keys == setOf("one") }
+            assertEquals(1, refusal.refused.get(), "only the card is too large, and it waits")
+            phone.editAccount(null) { it.copy(feedback_devices = it.feedback_devices + ("two" to "phone")) }
+            laptop.awaitModel(30.seconds) { it.me?.content?.feedback_devices?.keys == setOf("one", "two") }
+        }
+        refusal.on.set(false)
+        pace.advance(2.hours)
+
+        laptop.awaitModel(30.seconds) { it.me?.content?.main_card?.name == "Ann" }
+    }
+
+    private fun aLinkedComputerGetsTheCardAfter(reason: String, status: GrpcStatus) = scenario {
+        var accountLog: RoomId? = null
+        val refusal = RefusedSends(reason, status) { accountLog }
+        val phone = harness.device("phone", wrapRoomService = refusal::wrap).also { it.createAccount("Ann") }
+        accountLog = RoomId(accountGroupId(phone.account()).toByteString())
+        phone.editAccount(null) { it.copy(feedback_devices = mapOf("one" to "phone", "two" to "phone")) }
+        phone.awaitModel(30.seconds) { it.pending.isEmpty() }
+        val laptop = harness.device("laptop")
+
+        refusal.on.set(true)
+        pace.held {
+            laptop.joinAccountOf(phone)
+            phone.awaitModel(30.seconds) { refusal.refused.get() > 0 }
+        }
+        refusal.on.set(false)
+        pace.advance(2.hours)
+
+        laptop.awaitModel(30.seconds) { m ->
+            m.me?.content?.let { it.main_card?.name == "Ann" && it.feedback_devices.size == 2 } == true
+        }
     }
 
     @Test

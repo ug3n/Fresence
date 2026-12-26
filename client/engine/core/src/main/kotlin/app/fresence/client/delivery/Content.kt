@@ -435,6 +435,7 @@ internal class RoomCardCheck(val accountGroup: () -> ByteString?, val stillAsks:
 // read against the log before every try, and merged over a card that changed since it was made. The error of a write the server
 // refuses for good reaches the caller. If the person made the write, the row stays marked with the refusal until they
 // send it again, delete it or replace it; a card, a section or a restated object is dropped, its source makes it again.
+// A repeat has no source that would: refused until space is freed it stays a row and waits alone, a smaller one may fit.
 // A section refused until space is freed is dropped the same way and the refusal is kept on each post it carried: the
 // publisher plans a new section when it is time to ask again. A section with a post its room should no longer get, or a
 // room card the account no longer asks for, is dropped instead of sent. A write this build cannot send (upgrade required, a crypto error that repeats) stays a row and
@@ -462,6 +463,7 @@ internal class ContentWriter(
     private val progress = MutableStateFlow(emptyList<Progress>())
     private val logRead = mutableSetOf<ByteString>()
     private val serverFullFor = RefusedWrites<ByteString>(env.pace)
+    private val refusedRepeats = RefusedWrites<Pair<ByteString, String>>(env.pace)
 
     // What a write() call is sending, left alone by the resend loop: a refusal the loop got would not reach the caller.
     private val calling = MutableStateFlow(emptyList<ContentWrite>())
@@ -477,7 +479,7 @@ internal class ContentWriter(
         next = {
             dropLeftRooms()
             outbox.state.value.writes.filter { row ->
-                row.refused == null && !progressOf(row).posted && !calledNow(row) && !serverFullFor.holds(row.group, Unit) && known(row.group)
+                row.refused == null && !progressOf(row).posted && !calledNow(row) && !waitsForSpace(row) && known(row.group)
             }.map { it to sendRank(it) }.sortedBy { it.second }.map { it.first }
         },
         send = ::resendOnce,
@@ -490,15 +492,25 @@ internal class ContentWriter(
         catchNonCancel({ e -> env.log.warn("content_attempts_unswept", cause = e) }) { dropOrphanAttempts() }
         coroutineScope {
             launch { serverFullFor.wakeWhenDue(::wake) }
+            launch { refusedRepeats.wakeWhenDue(::wake) }
             resend.run()
         }
     }
+
+    private fun waitsForSpace(row: ContentWrite): Boolean = serverFullFor.holds(row.group, Unit) ||
+        isRepeat(row) && refusedRepeats.holds(objectOf(row), Unit)
+
+    private fun objectOf(row: ContentWrite): Pair<ByteString, String> = row.group to attemptKey(row.content)
 
     private suspend fun hold(row: ContentWrite, e: Exception): Boolean {
         if (e !is ClientError) return false
         val waits = awaitsSpace(row, e)
         if (waits) dropUntilFreed(row, e)
-        return if (e.serverFull()) serverFullFor.refuse(row.group, Unit, e) else waits
+        return when {
+            e.serverFull() -> serverFullFor.refuse(row.group, Unit, e)
+            waits && isRepeat(row) -> refusedRepeats.refuse(objectOf(row), Unit, e)
+            else -> waits
+        }
     }
 
     // The log is read first: an earlier attempt with a lost answer may have arrived. The posts are marked in the write
@@ -517,7 +529,9 @@ internal class ContentWriter(
     private fun sectionOf(row: ContentWrite): SectionContent? = Content.ADAPTER.decode(row.content).section
 
     private fun awaitsSpace(row: ContentWrite, e: Exception): Boolean =
-        e is ClientError.Limit && e.limitKind()?.passes == LimitPasses.WhenFreed && sectionOf(row) != null
+        e is ClientError && e.limitKind()?.passes == LimitPasses.WhenFreed && (isRepeat(row) || e is ClientError.Limit && sectionOf(row) != null)
+
+    private fun isRepeat(row: ContentWrite): Boolean = Content.ADAPTER.decode(row.content).repeats_seq != 0L
 
     // A kill between the outbox edit and the drop leaves an attempt whose write is gone. Nothing seals under `serial`.
     private suspend fun dropOrphanAttempts() = serial.withLock {
@@ -883,6 +897,7 @@ internal class ContentWriter(
         }
         if (sent != null) {
             serverFullFor.accepted(sent.group)
+            refusedRepeats.accepted(objectOf(sent))
             readBack(sent.group)
             if (echoed(sent)) remove(sent)
         }
@@ -1021,7 +1036,7 @@ internal class ContentWriter(
             SendOutcome.Retry(WEDGED_WAIT, reconnectCuts = false)
         }
         WriteFate.Retry -> when (e) {
-            is ClientError.Limit if hold(row, e) -> SendOutcome.Done
+            is ClientError if hold(row, e) -> SendOutcome.Done
             is ClientError.Limit -> SendOutcome.Retry(e.retryAfter ?: RETRY_FIRST, reconnectCuts = false)
             is ClientError.Failed if e.reason == REASON_EPOCH_MOVED -> SendOutcome.Retry()
             else -> SendOutcome.Retry(OFFLINE_WAIT)
