@@ -156,5 +156,22 @@ class LinkScanSnapshotTest {
 
     @Test
     @Snapshot(WAITING_SPEC)
+    fun leaveTenRoomsInRussian() {
+        russian()
+        leave(
+            NARROW_WIDTH,
+            NARROW_HEIGHT,
+            listOf("Футбол по субботам", "Семья", "Ночная смена", "Настолки", "Скалодром", "Соседи", "Книжный клуб", "Рейд", "Велосипеды", "Хор"),
+        )
+    }
+
+    @Test
+    @Snapshot(DESKTOP_SPEC)
+    fun leaveTwoRoomsOnAComputer() = still(DESKTOP_WIDTH, DESKTOP_HEIGHT) {
+        LeaveRoomsSheet(listOf("Saturday football", "Family"), computer = true, leaving = false, dialog = true, onLeave = {}, onCancel = {})
+    }
+
+    @Test
+    @Snapshot(WAITING_SPEC)
     fun leavingInProgress() = leave(PHONE_WIDTH, PHONE_HEIGHT, listOf("Saturday football", "Family"), leaving = true)
 }

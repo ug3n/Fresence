@@ -1,13 +1,16 @@
 package app.fresence.ui.onboarding
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,9 +22,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.fresence.ui.BusyLabel
+import app.fresence.ui.avatar.Avatar
+import app.fresence.ui.model.Presence
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_done
 import app.fresence.ui.resources.link_confirm_cancel
@@ -39,10 +43,9 @@ import app.fresence.ui.resources.link_done_other
 import app.fresence.ui.resources.link_done_phone
 import app.fresence.ui.resources.link_done_this_computer
 import app.fresence.ui.resources.link_done_this_phone
-import app.fresence.ui.resources.link_leave_body_computer
-import app.fresence.ui.resources.link_leave_body_phone
 import app.fresence.ui.resources.link_leave_join
 import app.fresence.ui.resources.link_leave_title
+import app.fresence.ui.resources.roompage_leave_title
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Button
 import app.fresence.uikit.FresenceSheet
@@ -50,6 +53,8 @@ import app.fresence.uikit.Symbol
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
+private const val ShownRooms = 4
+private val RoomFace = 56.dp
 private val ActionHeight = 56.dp
 private val SheetPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp)
 
@@ -176,14 +181,8 @@ fun LeaveRoomsSheet(
         modifier = modifier,
         dialog = dialog,
     ) {
-        Symbol("warning", size = 40.dp, tint = MaterialTheme.colorScheme.error)
-        StepTitle(pluralStringResource(Res.plurals.link_leave_title, rooms.size, rooms.size))
-        Quiet(stringResource(if (computer) Res.string.link_leave_body_computer else Res.string.link_leave_body_phone))
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-            rooms.filter { it.isNotBlank() }.forEach {
-                Text(it, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+        RoomFaces(rooms)
+        StepTitle(leaveTitle(rooms))
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = onLeave,
@@ -195,6 +194,28 @@ fun LeaveRoomsSheet(
             }
             QuietButton(stringResource(Res.string.link_confirm_cancel), onCancel, Modifier.fillMaxWidth(), enabled = !leaving)
         }
+    }
+}
+
+@Composable
+private fun RoomFaces(rooms: List<String>, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        rooms.take(ShownRooms).forEach { Avatar(it, Presence.Unknown, size = RoomFace) }
+        if (rooms.size > ShownRooms) {
+            Box(Modifier.size(RoomFace).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape), Alignment.Center) {
+                Text("+${rooms.size - ShownRooms}", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun leaveTitle(rooms: List<String>): String {
+    val only = rooms.singleOrNull()?.takeIf { it.isNotBlank() }
+    return if (only != null) {
+        stringResource(Res.string.roompage_leave_title, only)
+    } else {
+        pluralStringResource(Res.plurals.link_leave_title, rooms.size, rooms.size)
     }
 }
 

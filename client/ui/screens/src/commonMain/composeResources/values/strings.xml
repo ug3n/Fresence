@@ -1527,8 +1527,6 @@
         <item quantity="one">Leave %1$d room?</item>
         <item quantity="other">Leave %1$d rooms?</item>
     </plurals>
-    <string name="link_leave_body_phone">This phone joins your other account. These rooms stay behind</string>
-    <string name="link_leave_body_computer">This computer joins your other account. These rooms stay behind</string>
     <string name="link_leave_join">Leave and join</string>
 </resources>
 

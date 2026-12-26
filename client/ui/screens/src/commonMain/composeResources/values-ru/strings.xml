@@ -1574,8 +1574,6 @@
         <item quantity="many">Выйти из %1$d комнат?</item>
         <item quantity="other">Выйти из %1$d комнаты?</item>
     </plurals>
-    <string name="link_leave_body_phone">Этот телефон перейдет в другой ваш аккаунт и выйдет из этих комнат</string>
-    <string name="link_leave_body_computer">Этот компьютер перейдет в другой ваш аккаунт и выйдет из этих комнат</string>
     <string name="link_leave_join">Выйти и перейти</string>
 </resources>
 
