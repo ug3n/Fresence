@@ -150,7 +150,7 @@ func (h RoomHandler) RequestJoin(ctx context.Context, req *roomsv1.RequestJoinRe
 	}
 	err = h.rooms.RequestJoin(ctx, caller, application.JoinRequest{
 		Group: req.GetGroupId(), Invite: req.GetInviteId(), Request: req.GetRequestId(),
-		JoinerAccount: req.GetJoinerAccountId(), JoinerKey: req.GetJoinerDeviceKey(), MAC: req.GetMac(),
+		JoinerAccount: req.GetJoinerAccountId(), JoinerKey: req.GetJoinerDeviceId(), MAC: req.GetMac(),
 	})
 	if err != nil {
 		return nil, toConnect(err)
@@ -171,7 +171,7 @@ func (h RoomHandler) ListJoinRequests(ctx context.Context, _ *roomsv1.ListJoinRe
 	for i, r := range reqs {
 		out[i] = &roomsv1.JoinRequest{
 			GroupId: r.Group, InviteId: r.Invite, RequestId: r.Request,
-			JoinerAccountId: r.JoinerAccount, JoinerDeviceKey: r.JoinerKey, Mac: r.MAC,
+			JoinerAccountId: r.JoinerAccount, JoinerDeviceId: r.JoinerKey, Mac: r.MAC,
 		}
 	}
 	return &roomsv1.ListJoinRequestsResponse{Requests: out}, nil

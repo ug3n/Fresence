@@ -47,7 +47,7 @@ func RoomCreatedSubscription(a *application.RoomActivity) platform.Subscription 
 		Name: "stats_room_created", Subject: roomsevents.SubjectRoomCreated,
 		Handle: platform.HandleEvent(func(ctx context.Context, e *roomsevents.RoomCreated) error {
 			at, _ := platform.CommittedAt(ctx)
-			return a.Created(ctx, e.GetRoomId(), at)
+			return a.Created(ctx, e.GetGroupId(), at)
 		}),
 	}
 }
@@ -60,7 +60,7 @@ func MembershipChangedSubscription(a *application.RoomActivity) platform.Subscri
 				return nil
 			}
 			at, _ := platform.CommittedAt(ctx)
-			return a.Joined(ctx, e.GetRoomId(), e.GetAccountId(), at)
+			return a.Joined(ctx, e.GetGroupId(), e.GetAccountId(), at)
 		}),
 	}
 }

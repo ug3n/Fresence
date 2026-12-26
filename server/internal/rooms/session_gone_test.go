@@ -146,7 +146,7 @@ func TestAJoinRequestWhoseBodyEndsAfterItsSessionIsNotStored(t *testing.T) {
 		}
 		return &roomsv1.RequestJoinRequest{
 			GroupId: theirs, InviteId: id16(1), RequestId: id16(2),
-			JoinerAccountId: caller.actor.Account, JoinerDeviceKey: caller.actor.Device(), Mac: make([]byte, 32),
+			JoinerAccountId: caller.actor.Account, JoinerDeviceId: caller.actor.Device(), Mac: make([]byte, 32),
 		}
 	}}, erased, closed, revoked)
 }

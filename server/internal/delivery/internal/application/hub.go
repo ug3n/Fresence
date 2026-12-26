@@ -209,7 +209,7 @@ func (h *Hub) onMembership(account []byte) func(context.Context, []byte) {
 			return
 		}
 		for _, s := range h.targets(h.byAccount, account) {
-			s.push(item{kind: itemMembership, room: m.GetRoomId(), member: m.GetMember(), trace: trace.SpanContextFromContext(ctx), committed: committedOf(ctx)})
+			s.push(item{kind: itemMembership, room: m.GetGroupId(), member: m.GetMember(), trace: trace.SpanContextFromContext(ctx), committed: committedOf(ctx)})
 		}
 	}
 }
@@ -221,10 +221,10 @@ func (h *Hub) onJoinRequest(account []byte) func(context.Context, []byte) {
 		if proto.Unmarshal(data, &j) != nil {
 			return
 		}
-		msg := &deliveryv1.SubscribeResponse{Body: &deliveryv1.SubscribeResponse_JoinRequest{JoinRequest: &deliveryv1.JoinRequestItem{GroupId: j.GetRoomId()}}}
+		msg := &deliveryv1.SubscribeResponse{Body: &deliveryv1.SubscribeResponse_JoinRequest{JoinRequest: &deliveryv1.JoinRequestItem{GroupId: j.GetGroupId()}}}
 		for _, s := range h.targets(h.byAccount, account) {
 			if bytes.Equal(s.Device, j.GetDeviceId()) {
-				s.push(item{kind: itemJoinRequest, room: j.GetRoomId(), msg: msg, trace: trace.SpanContextFromContext(ctx), committed: committedOf(ctx)})
+				s.push(item{kind: itemJoinRequest, room: j.GetGroupId(), msg: msg, trace: trace.SpanContextFromContext(ctx), committed: committedOf(ctx)})
 			}
 		}
 	}

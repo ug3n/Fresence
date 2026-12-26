@@ -75,16 +75,16 @@ var subscriptions = fx.Options(
 	subscription(
 		"delivery_join_refused", roomsevents.SubjectJoinRefused,
 		func(d deps, ctx context.Context, e *roomsevents.JoinRefused) error {
-			return d.Hub.RelayWelcome(ctx, e.GetAccountId(), e.GetRoomId(), 0)
+			return d.Hub.RelayWelcome(ctx, e.GetAccountId(), e.GetGroupId(), 0)
 		}),
 	subscription(
 		"delivery_group_log_appended", roomsevents.SubjectEventAppended,
 		func(d deps, ctx context.Context, e *roomsevents.EventAppended) error {
-			if err := d.Hub.RelayGroupLog(ctx, e.GetRoomId(), e.GetSeq()); err != nil {
+			if err := d.Hub.RelayGroupLog(ctx, e.GetGroupId(), e.GetSeq()); err != nil {
 				return fmt.Errorf("relay group log: %w", err)
 			}
 			for _, account := range e.GetWelcomedAccounts() {
-				if err := d.Hub.RelayWelcome(ctx, account, e.GetRoomId(), e.GetSeq()); err != nil {
+				if err := d.Hub.RelayWelcome(ctx, account, e.GetGroupId(), e.GetSeq()); err != nil {
 					return fmt.Errorf("relay welcome: %w", err)
 				}
 			}
@@ -93,7 +93,7 @@ var subscriptions = fx.Options(
 	subscription(
 		"delivery_group_log_wake", roomsevents.SubjectEventAppended,
 		func(d deps, ctx context.Context, e *roomsevents.EventAppended) error {
-			if err := d.Wakes.Deliver(ctx, e.GetRoomId(), e.GetSenderDevice()); err != nil {
+			if err := d.Wakes.Deliver(ctx, e.GetGroupId(), e.GetSenderDevice()); err != nil {
 				return fmt.Errorf("wake devices: %w", err)
 			}
 			if err := d.Wakes.DeliverTo(ctx, e.GetWelcomedAccounts(), e.GetSenderDevice()); err != nil {

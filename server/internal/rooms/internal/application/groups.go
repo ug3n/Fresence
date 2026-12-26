@@ -33,7 +33,7 @@ func (r *Rooms) CreateGroup(ctx context.Context, caller domain.Device, group []b
 		if err := r.store.SetRoute(ctx, group, caller, domain.RouteMember, 0); err != nil {
 			return fmt.Errorf("route creator: %w", err)
 		}
-		if err := r.outbox.Add(ctx, events.SubjectRoomCreated, &events.RoomCreated{RoomId: group}); err != nil {
+		if err := r.outbox.Add(ctx, events.SubjectRoomCreated, &events.RoomCreated{GroupId: group}); err != nil {
 			return fmt.Errorf("publish room created: %w", err)
 		}
 		return publishMembership(ctx, r.outbox, group, caller.Account, true, false)

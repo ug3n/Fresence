@@ -46,7 +46,7 @@ func (r *Rooms) RegisterInvite(ctx context.Context, caller domain.Device, group,
 		if n > domain.MaxLiveInvites {
 			return domain.ErrInviteQuota
 		}
-		if err := r.outbox.Add(ctx, events.SubjectInviteCreated, &events.InviteCreated{RoomId: group, AccountId: caller.Account}); err != nil {
+		if err := r.outbox.Add(ctx, events.SubjectInviteCreated, &events.InviteCreated{GroupId: group, AccountId: caller.Account}); err != nil {
 			return fmt.Errorf("publish invite created: %w", err)
 		}
 		return nil
@@ -113,7 +113,7 @@ func takeToken(limiter *platform.KeyedLimiter, caller domain.Device) error {
 
 func publishRefused(ctx context.Context, outbox platform.Outbox, group []byte, accounts [][]byte) error {
 	for _, a := range accounts {
-		if err := outbox.Add(ctx, events.SubjectJoinRefused, &events.JoinRefused{RoomId: group, AccountId: a}); err != nil {
+		if err := outbox.Add(ctx, events.SubjectJoinRefused, &events.JoinRefused{GroupId: group, AccountId: a}); err != nil {
 			return fmt.Errorf("publish join refused: %w", err)
 		}
 	}
@@ -205,7 +205,7 @@ func (r *Rooms) RequestJoin(ctx context.Context, caller domain.Device, req JoinR
 		if !inserted {
 			return nil
 		}
-		err = r.outbox.Add(ctx, events.SubjectJoinRequested, &events.JoinRequested{RoomId: req.Group, AccountId: invite.Account, DeviceId: invite.Device})
+		err = r.outbox.Add(ctx, events.SubjectJoinRequested, &events.JoinRequested{GroupId: req.Group, AccountId: invite.Account, DeviceId: invite.Device})
 		if err != nil {
 			return fmt.Errorf("publish join request: %w", err)
 		}

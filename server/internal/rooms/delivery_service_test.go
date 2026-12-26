@@ -365,7 +365,7 @@ func TestInviteRegistryAndJoinRequests(t *testing.T) {
 
 	join := &roomsv1.RequestJoinRequest{
 		GroupId: group, InviteId: invite, RequestId: make([]byte, 16),
-		JoinerAccountId: bob.actor.Account, JoinerDeviceKey: bob.actor.Device(), Mac: make([]byte, 32),
+		JoinerAccountId: bob.actor.Account, JoinerDeviceId: bob.actor.Device(), Mac: make([]byte, 32),
 	}
 	if _, err := w.rooms.RequestJoin(w.as(bob), join); err != nil {
 		t.Fatal(err)
@@ -392,7 +392,7 @@ func TestInviteRegistryAndJoinRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	join.RequestId = append(make([]byte, 15), 2)
-	join.JoinerAccountId, join.JoinerDeviceKey = carol.actor.Account, carol.actor.Device()
+	join.JoinerAccountId, join.JoinerDeviceId = carol.actor.Account, carol.actor.Device()
 	_, err = w.rooms.RequestJoin(w.as(carol), join)
 	platformtest.Expect(t, err, connect.CodeNotFound, "invite_not_found")
 }
@@ -410,7 +410,7 @@ func TestANewJoinRequestReplacesTheEarlierOneOfTheSameDevice(t *testing.T) {
 		}
 		if _, err := w.rooms.RequestJoin(w.as(who), &roomsv1.RequestJoinRequest{
 			GroupId: group, InviteId: id, RequestId: id,
-			JoinerAccountId: who.actor.Account, JoinerDeviceKey: who.actor.Device(), Mac: make([]byte, 32),
+			JoinerAccountId: who.actor.Account, JoinerDeviceId: who.actor.Device(), Mac: make([]byte, 32),
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -447,7 +447,7 @@ func TestExpiredInviteTakesNoRequests(t *testing.T) {
 	w.signIn(bob)
 	_, err := w.rooms.RequestJoin(w.as(bob), &roomsv1.RequestJoinRequest{
 		GroupId: group, InviteId: invite, RequestId: make([]byte, 16),
-		JoinerAccountId: bob.actor.Account, JoinerDeviceKey: bob.actor.Device(), Mac: make([]byte, 32),
+		JoinerAccountId: bob.actor.Account, JoinerDeviceId: bob.actor.Device(), Mac: make([]byte, 32),
 	})
 	platformtest.Expect(t, err, connect.CodeNotFound, "invite_not_found")
 }

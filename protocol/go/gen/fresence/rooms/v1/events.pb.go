@@ -23,7 +23,7 @@ const (
 
 type RoomCreated struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        []byte                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	GroupId       []byte                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,16 +58,16 @@ func (*RoomCreated) Descriptor() ([]byte, []int) {
 	return file_fresence_rooms_v1_events_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *RoomCreated) GetRoomId() []byte {
+func (x *RoomCreated) GetGroupId() []byte {
 	if x != nil {
-		return x.RoomId
+		return x.GroupId
 	}
 	return nil
 }
 
 type EventAppended struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
-	RoomId           []byte                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	GroupId          []byte                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	Seq              uint64                 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
 	SenderDevice     []byte                 `protobuf:"bytes,3,opt,name=sender_device,json=senderDevice,proto3" json:"sender_device,omitempty"`
 	WelcomedAccounts [][]byte               `protobuf:"bytes,4,rep,name=welcomed_accounts,json=welcomedAccounts,proto3" json:"welcomed_accounts,omitempty"`
@@ -105,9 +105,9 @@ func (*EventAppended) Descriptor() ([]byte, []int) {
 	return file_fresence_rooms_v1_events_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *EventAppended) GetRoomId() []byte {
+func (x *EventAppended) GetGroupId() []byte {
 	if x != nil {
-		return x.RoomId
+		return x.GroupId
 	}
 	return nil
 }
@@ -135,7 +135,7 @@ func (x *EventAppended) GetWelcomedAccounts() [][]byte {
 
 type MembershipChanged struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        []byte                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	GroupId       []byte                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	AccountId     []byte                 `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	Member        bool                   `protobuf:"varint,3,opt,name=member,proto3" json:"member,omitempty"`
 	Final         bool                   `protobuf:"varint,4,opt,name=final,proto3" json:"final,omitempty"`
@@ -173,9 +173,9 @@ func (*MembershipChanged) Descriptor() ([]byte, []int) {
 	return file_fresence_rooms_v1_events_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *MembershipChanged) GetRoomId() []byte {
+func (x *MembershipChanged) GetGroupId() []byte {
 	if x != nil {
-		return x.RoomId
+		return x.GroupId
 	}
 	return nil
 }
@@ -203,7 +203,7 @@ func (x *MembershipChanged) GetFinal() bool {
 
 type JoinRequested struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        []byte                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	GroupId       []byte                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	AccountId     []byte                 `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	DeviceId      []byte                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -240,9 +240,9 @@ func (*JoinRequested) Descriptor() ([]byte, []int) {
 	return file_fresence_rooms_v1_events_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *JoinRequested) GetRoomId() []byte {
+func (x *JoinRequested) GetGroupId() []byte {
 	if x != nil {
-		return x.RoomId
+		return x.GroupId
 	}
 	return nil
 }
@@ -263,7 +263,7 @@ func (x *JoinRequested) GetDeviceId() []byte {
 
 type RoomDeleted struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        []byte                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	GroupId       []byte                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -298,16 +298,16 @@ func (*RoomDeleted) Descriptor() ([]byte, []int) {
 	return file_fresence_rooms_v1_events_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *RoomDeleted) GetRoomId() []byte {
+func (x *RoomDeleted) GetGroupId() []byte {
 	if x != nil {
-		return x.RoomId
+		return x.GroupId
 	}
 	return nil
 }
 
 type JoinRefused struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        []byte                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	GroupId       []byte                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	AccountId     []byte                 `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -343,9 +343,9 @@ func (*JoinRefused) Descriptor() ([]byte, []int) {
 	return file_fresence_rooms_v1_events_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *JoinRefused) GetRoomId() []byte {
+func (x *JoinRefused) GetGroupId() []byte {
 	if x != nil {
-		return x.RoomId
+		return x.GroupId
 	}
 	return nil
 }
@@ -359,7 +359,7 @@ func (x *JoinRefused) GetAccountId() []byte {
 
 type InviteCreated struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        []byte                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	GroupId       []byte                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	AccountId     []byte                 `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -395,9 +395,9 @@ func (*InviteCreated) Descriptor() ([]byte, []int) {
 	return file_fresence_rooms_v1_events_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *InviteCreated) GetRoomId() []byte {
+func (x *InviteCreated) GetGroupId() []byte {
 	if x != nil {
-		return x.RoomId
+		return x.GroupId
 	}
 	return nil
 }
@@ -413,33 +413,33 @@ var File_fresence_rooms_v1_events_proto protoreflect.FileDescriptor
 
 const file_fresence_rooms_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1efresence/rooms/v1/events.proto\x12\x11fresence.rooms.v1\"&\n" +
-	"\vRoomCreated\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\fR\x06roomId\"\x8c\x01\n" +
-	"\rEventAppended\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\fR\x06roomId\x12\x10\n" +
+	"\x1efresence/rooms/v1/events.proto\x12\x11fresence.rooms.v1\"(\n" +
+	"\vRoomCreated\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\fR\agroupId\"\x8e\x01\n" +
+	"\rEventAppended\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12#\n" +
 	"\rsender_device\x18\x03 \x01(\fR\fsenderDevice\x12+\n" +
-	"\x11welcomed_accounts\x18\x04 \x03(\fR\x10welcomedAccounts\"y\n" +
-	"\x11MembershipChanged\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\fR\x06roomId\x12\x1d\n" +
+	"\x11welcomed_accounts\x18\x04 \x03(\fR\x10welcomedAccounts\"{\n" +
+	"\x11MembershipChanged\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\fR\taccountId\x12\x16\n" +
 	"\x06member\x18\x03 \x01(\bR\x06member\x12\x14\n" +
-	"\x05final\x18\x04 \x01(\bR\x05final\"d\n" +
-	"\rJoinRequested\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\fR\x06roomId\x12\x1d\n" +
+	"\x05final\x18\x04 \x01(\bR\x05final\"f\n" +
+	"\rJoinRequested\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\fR\taccountId\x12\x1b\n" +
-	"\tdevice_id\x18\x03 \x01(\fR\bdeviceId\"&\n" +
-	"\vRoomDeleted\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\fR\x06roomId\"E\n" +
-	"\vJoinRefused\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\fR\x06roomId\x12\x1d\n" +
+	"\tdevice_id\x18\x03 \x01(\fR\bdeviceId\"(\n" +
+	"\vRoomDeleted\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\fR\agroupId\"G\n" +
+	"\vJoinRefused\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x1d\n" +
 	"\n" +
-	"account_id\x18\x02 \x01(\fR\taccountId\"G\n" +
-	"\rInviteCreated\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\fR\x06roomId\x12\x1d\n" +
+	"account_id\x18\x02 \x01(\fR\taccountId\"I\n" +
+	"\rInviteCreated\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\fR\taccountIdB\xce\x01\n" +
 	"\x15com.fresence.rooms.v1B\vEventsProtoP\x01ZBgithub.com/ug3n/Fresence/protocol/go/gen/fresence/rooms/v1;roomsv1\xa2\x02\x03FRX\xaa\x02\x11Fresence.Rooms.V1\xca\x02\x11Fresence\\Rooms\\V1\xe2\x02\x1dFresence\\Rooms\\V1\\GPBMetadata\xea\x02\x13Fresence::Rooms::V1b\x06proto3"

@@ -325,7 +325,7 @@ func (w *world) requestJoin(group []byte, author, joiner *person) {
 	}
 	_, err = w.rooms.RequestJoin(w.as(joiner), &roomsv1.RequestJoinRequest{
 		GroupId: group, InviteId: invite, RequestId: make([]byte, 16),
-		JoinerAccountId: joiner.actor.Account, JoinerDeviceKey: joiner.actor.Device(), Mac: make([]byte, 32),
+		JoinerAccountId: joiner.actor.Account, JoinerDeviceId: joiner.actor.Device(), Mac: make([]byte, 32),
 	})
 	if err != nil {
 		w.t.Fatal(err)

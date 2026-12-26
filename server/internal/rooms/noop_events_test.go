@@ -22,7 +22,7 @@ func (w *world) registerInvite(p *person, group, invite []byte) error {
 func (w *world) requestJoin(p *person, group, invite, request []byte) error {
 	_, err := w.rooms.RequestJoin(w.as(p), &roomsv1.RequestJoinRequest{
 		GroupId: group, InviteId: invite, RequestId: request,
-		JoinerAccountId: p.actor.Account, JoinerDeviceKey: p.actor.Device(), Mac: make([]byte, 32),
+		JoinerAccountId: p.actor.Account, JoinerDeviceId: p.actor.Device(), Mac: make([]byte, 32),
 	})
 	return err
 }

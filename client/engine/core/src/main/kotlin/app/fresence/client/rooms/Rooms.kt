@@ -817,7 +817,7 @@ class Rooms(
             request.invite_id.toByteArray(),
             request.request_id.toByteArray(),
             request.joiner_account_id.toByteArray(),
-            request.joiner_device_key.toByteArray(),
+            request.joiner_device_id.toByteArray(),
         )
         if (!MessageDigest.isEqual(expected, request.mac.toByteArray())) {
             env.log.warn("rooms_join_request_mac_refused", "group_id" to request.group_id.hex())
@@ -839,7 +839,7 @@ class Rooms(
                     val current = invites().firstOrNull { it.invite_id == request.invite_id } ?: return@commit null
                     refused = neverAdmitted(request, current, policy, members, me)
                     val replaced = replacedByAdmitting(request, current, policy, members, me, env.clock.now()) ?: return@commit null
-                    val joiner = listOf(DeviceId(request.joiner_device_key))
+                    val joiner = listOf(DeviceId(request.joiner_device_id))
                     val keyPackages = claimed
                         ?: identity.upkeep.claim(request.group_id.toByteArray(), AccountId(request.joiner_account_id), joiner).also { claimed = it }
                     val tag = CommitTag(kind = ANSWER, invite_id = request.invite_id, request_id = request.request_id)

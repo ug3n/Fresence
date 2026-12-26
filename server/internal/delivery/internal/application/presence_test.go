@@ -179,7 +179,7 @@ func TestEntryAppendedAsSoonAsAStreamHearsOfItsNewGroupIsNotLost(t *testing.T) {
 	pres := application.NewPresence(registry, r.store, noLastSeen{}, wallClock{}, log)
 	hub := application.NewHub(registry, infrastructure.NewWire(r.bus), liveDevices{}, joinedRoom{}, noChains{}, pres, wallClock{}, log, application.Tuning{})
 	room := []byte("room-a")
-	joined, err := proto.Marshal(&roomsv1.MembershipChanged{AccountId: account, RoomId: room, Member: true})
+	joined, err := proto.Marshal(&roomsv1.MembershipChanged{AccountId: account, GroupId: room, Member: true})
 	if err != nil {
 		t.Fatal(err)
 	}

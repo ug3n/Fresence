@@ -164,7 +164,7 @@ func (r *Rooms) lockedMember(ctx context.Context, caller domain.Device, group []
 
 // publishMembership announces a change of confirmed membership; final marks that the account has no route left in the group.
 func publishMembership(ctx context.Context, outbox platform.Outbox, group, account []byte, member, final bool) error {
-	err := outbox.Add(ctx, events.SubjectMembershipChanged, &events.MembershipChanged{RoomId: group, AccountId: account, Member: member, Final: final})
+	err := outbox.Add(ctx, events.SubjectMembershipChanged, &events.MembershipChanged{GroupId: group, AccountId: account, Member: member, Final: final})
 	if err != nil {
 		return fmt.Errorf("publish membership: %w", err)
 	}
@@ -178,7 +178,7 @@ func (r *Rooms) publishAppended(ctx context.Context, group []byte, seq uint64, s
 			welcomed = append(welcomed, w.To.Account)
 		}
 	}
-	if err := r.outbox.Add(ctx, events.SubjectEventAppended, &events.EventAppended{RoomId: group, Seq: seq, SenderDevice: sender, WelcomedAccounts: welcomed}); err != nil {
+	if err := r.outbox.Add(ctx, events.SubjectEventAppended, &events.EventAppended{GroupId: group, Seq: seq, SenderDevice: sender, WelcomedAccounts: welcomed}); err != nil {
 		return fmt.Errorf("publish appended: %w", err)
 	}
 	return nil

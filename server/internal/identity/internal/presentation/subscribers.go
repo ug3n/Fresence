@@ -16,7 +16,7 @@ func MembershipSubscription(l *application.Linking) platform.Subscription {
 			if !e.GetMember() {
 				return nil
 			}
-			return l.RoomJoined(ctx, e.GetRoomId())
+			return l.RoomJoined(ctx, e.GetGroupId())
 		}),
 	}
 }

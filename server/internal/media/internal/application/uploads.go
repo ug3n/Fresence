@@ -269,7 +269,7 @@ func (u *Uploads) Finish(ctx context.Context, caller Caller, id []byte) error {
 		if err := u.store.InsertObject(ctx, object); err != nil {
 			return fmt.Errorf("insert object: %w", err)
 		}
-		stored := &events.MediaStored{MediaId: id, AccountId: upload.Owner, Kind: protoKind(d.Kind), RoomIds: d.Rooms}
+		stored := &events.MediaStored{MediaId: id, AccountId: upload.Owner, Kind: protoKind(d.Kind), GroupIds: d.Rooms}
 		if err := u.outbox.Add(ctx, events.SubjectMediaStored, stored); err != nil {
 			return fmt.Errorf("publish stored: %w", err)
 		}

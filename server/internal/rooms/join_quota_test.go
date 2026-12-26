@@ -16,7 +16,7 @@ func (w *world) joinAs(who *person, group []byte, key []byte, request byte) erro
 	w.t.Helper()
 	_, err := w.rooms.RequestJoin(w.as(who), &roomsv1.RequestJoinRequest{
 		GroupId: group, InviteId: requestID(1), RequestId: requestID(request),
-		JoinerAccountId: who.actor.Account, JoinerDeviceKey: key, Mac: make([]byte, 32),
+		JoinerAccountId: who.actor.Account, JoinerDeviceId: key, Mac: make([]byte, 32),
 	})
 	return err
 }

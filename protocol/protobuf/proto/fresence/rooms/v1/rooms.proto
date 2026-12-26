@@ -196,7 +196,7 @@ message RequestJoinRequest {
   bytes invite_id = 2;
   bytes request_id = 3;
   bytes joiner_account_id = 4;
-  bytes joiner_device_key = 5;
+  bytes joiner_device_id = 5;
   bytes mac = 6;
 }
 
@@ -207,7 +207,7 @@ message JoinRequest {
   bytes invite_id = 2;
   bytes request_id = 3;
   bytes joiner_account_id = 4;
-  bytes joiner_device_key = 5;
+  bytes joiner_device_id = 5;
   bytes mac = 6;
 }
 

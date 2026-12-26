@@ -18,7 +18,7 @@ func MembershipSubscription(l *application.Lifecycle) platform.Subscription {
 			if e.GetMember() || !e.GetFinal() {
 				return nil
 			}
-			return l.OwnerLeftRoom(ctx, e.GetAccountId(), e.GetRoomId())
+			return l.OwnerLeftRoom(ctx, e.GetAccountId(), e.GetGroupId())
 		}),
 	}
 }

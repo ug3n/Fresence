@@ -26,7 +26,7 @@ func (w *world) ask(who *person, group []byte, request byte) {
 	w.t.Helper()
 	_, err := w.rooms.RequestJoin(w.as(who), &roomsv1.RequestJoinRequest{
 		GroupId: group, InviteId: requestID(1), RequestId: requestID(request),
-		JoinerAccountId: who.actor.Account, JoinerDeviceKey: who.actor.Device(), Mac: make([]byte, 32),
+		JoinerAccountId: who.actor.Account, JoinerDeviceId: who.actor.Device(), Mac: make([]byte, 32),
 	})
 	if err != nil {
 		w.t.Fatal(err)

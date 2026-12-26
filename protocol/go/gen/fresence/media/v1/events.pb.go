@@ -26,7 +26,7 @@ type MediaStored struct {
 	MediaId       []byte                 `protobuf:"bytes,1,opt,name=media_id,json=mediaId,proto3" json:"media_id,omitempty"`
 	AccountId     []byte                 `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	Kind          Kind                   `protobuf:"varint,3,opt,name=kind,proto3,enum=fresence.media.v1.Kind" json:"kind,omitempty"`
-	RoomIds       [][]byte               `protobuf:"bytes,4,rep,name=room_ids,json=roomIds,proto3" json:"room_ids,omitempty"`
+	GroupIds      [][]byte               `protobuf:"bytes,4,rep,name=group_ids,json=groupIds,proto3" json:"group_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -82,9 +82,9 @@ func (x *MediaStored) GetKind() Kind {
 	return Kind_KIND_UNSPECIFIED
 }
 
-func (x *MediaStored) GetRoomIds() [][]byte {
+func (x *MediaStored) GetGroupIds() [][]byte {
 	if x != nil {
-		return x.RoomIds
+		return x.GroupIds
 	}
 	return nil
 }
@@ -145,13 +145,13 @@ var File_fresence_media_v1_events_proto protoreflect.FileDescriptor
 
 const file_fresence_media_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1efresence/media/v1/events.proto\x12\x11fresence.media.v1\x1a\x1dfresence/media/v1/media.proto\"\x8f\x01\n" +
+	"\x1efresence/media/v1/events.proto\x12\x11fresence.media.v1\x1a\x1dfresence/media/v1/media.proto\"\x91\x01\n" +
 	"\vMediaStored\x12\x19\n" +
 	"\bmedia_id\x18\x01 \x01(\fR\amediaId\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\fR\taccountId\x12+\n" +
-	"\x04kind\x18\x03 \x01(\x0e2\x17.fresence.media.v1.KindR\x04kind\x12\x19\n" +
-	"\broom_ids\x18\x04 \x03(\fR\aroomIds\"H\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x17.fresence.media.v1.KindR\x04kind\x12\x1b\n" +
+	"\tgroup_ids\x18\x04 \x03(\fR\bgroupIds\"H\n" +
 	"\fMediaDeleted\x12\x19\n" +
 	"\bmedia_id\x18\x01 \x01(\fR\amediaId\x12\x1d\n" +
 	"\n" +

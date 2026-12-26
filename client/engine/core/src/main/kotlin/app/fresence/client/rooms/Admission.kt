@@ -35,7 +35,7 @@ internal fun neverAdmitted(request: JoinRequest, invite: InviteRow, policy: Room
 internal fun replacedByAdmitting(request: JoinRequest, invite: InviteRow, policy: RoomPolicy, members: List<Leaf>, me: AccountId, now: Instant): List<Leaf>? {
     val joiner = request.joiner_account_id
     val live = invite.usable(now) && request.request_id !in invite.answered
-    val replaced = members.filter { it.account.toByteString() == joiner && it.key.toByteString() == request.joiner_device_key }
+    val replaced = members.filter { it.account.toByteString() == joiner && it.key.toByteString() == request.joiner_device_id }
     val allowed = !barred(joiner, invite, policy, me) &&
         (policy.role(joiner) == null && members.none { it.account.toByteString() == joiner } || replaced.isNotEmpty())
     return replaced.takeIf { live && allowed }
