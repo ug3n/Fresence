@@ -126,11 +126,11 @@ func parseRead(name string, args []string) (command, error) {
 		}
 		switch {
 		case name == "get" && drawn:
-			return getScreen(runtimeDir, read, out)
+			return withConsent(runtimeDir, out, func() error { return getScreen(runtimeDir, read, out) })
 		case name == "get":
 			return ask(protocol.ApiRequest{Get: read}, printJSON)(runtimeDir, out)
 		case drawn:
-			return watchScreen(runtimeDir, read, out)
+			return withConsent(runtimeDir, out, func() error { return watchScreen(runtimeDir, read, out) })
 		}
 		return stream(runtimeDir, protocol.ApiRequest{Watch: read}, func(ok json.RawMessage) error { return printJSON(out, ok) })
 	}, nil

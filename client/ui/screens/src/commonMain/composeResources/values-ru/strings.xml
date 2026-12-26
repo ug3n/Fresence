@@ -1339,6 +1339,10 @@
     <string name="settings_notifications">Уведомления</string>
     <string name="settings_local_api">Локальный API</string>
     <string name="settings_local_api_hint">Программы на этом компьютере увидят карточки друзей, смогут добавлять значения для вашей карточки и нажимать на ваши плитки</string>
+    <string name="api_consent_window">Доступ к Fresence</string>
+    <string name="api_consent_title">Показать друзей программам на этом компьютере?</string>
+    <string name="api_consent_body">Любая ваша программа увидит их карточки, сможет добавлять значения на вашу карточку и нажимать на ваши плитки.</string>
+    <string name="api_consent_allow">Разрешить</string>
     <string name="connect_shell_title">Подключить оболочку</string>
     <string name="connect_shell_heading">Добавьте плитки Fresence к виджетам своей оболочки</string>
     <string name="connect_shell_note">Ваш агент подключит их и изменит конфиг оболочки. Какие показывать, выбираете вы.</string>

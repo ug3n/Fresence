@@ -1,6 +1,8 @@
 package app.fresence.desktop
 
 import app.fresence.client.runtime.Logger
+import app.fresence.desktop.api.API_CONSENT_REQUEST
+import app.fresence.desktop.api.ApiConsent
 import app.fresence.model.AccountEditing
 import app.fresence.model.ClientError
 import app.fresence.model.SessionState
@@ -8,6 +10,8 @@ import app.fresence.model.toWire
 import app.fresence.ui.app.incomingLinkOf
 import app.fresence.ui.model.IncognitoChoice
 import fresence.content.v1.Incognito
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
 import java.io.Closeable
@@ -95,6 +99,17 @@ private val HANDOVER_POLL = 50.milliseconds
 // Never released by the app: the data folder stays in use after close(), and the OS frees the lock of a process that ended.
 private val heldLocks = CopyOnWriteArrayList<FileLock>()
 
+internal class LaunchRequests(private val first: Launch) {
+    private val received = Channel<Launch>(Channel.UNLIMITED).apply { trySend(first) }
+    val launches: ReceiveChannel<Launch> = received
+    val consent = ApiConsent()
+
+    fun claim(lock: Path, socket: Path): SingleInstance? = SingleInstance.claim(lock, socket, first, onConsentRequest = consent::take) {
+        ProcessLog.info("desktop_launch_request", "action" to it.request.action)
+        received.trySend(it)
+    }
+}
+
 internal class SingleInstance private constructor(private val server: ServerSocketChannel, private val path: Path) : Closeable {
     @Synchronized
     override fun close() {
@@ -124,6 +139,7 @@ internal class SingleInstance private constructor(private val server: ServerSock
             time: TimeSource = TimeSource.Monotonic,
             pause: () -> Unit = { Thread.sleep(HANDOVER_POLL.inWholeMilliseconds) },
             acquire: (FileChannel) -> FileLock? = FileChannel::tryLock,
+            onConsentRequest: (SocketChannel) -> Unit = SocketChannel::close,
             onLaunch: (Launch) -> Unit,
         ): SingleInstance? {
             val started = time.markNow()
@@ -133,7 +149,7 @@ internal class SingleInstance private constructor(private val server: ServerSock
                 } catch (e: IOException) {
                     // A file system without locks: two launches at one instant are rarer than an app that never starts.
                     ProcessLog.warn("desktop_lock_unavailable", cause = e)
-                    return if (launch.request == LaunchRequest.QUIT) null else listen(socket, onLaunch)
+                    return if (launch.request == LaunchRequest.QUIT) null else listen(socket, onConsentRequest, onLaunch)
                 }
                 if (held != null) {
                     if (launch.request == LaunchRequest.QUIT) {
@@ -141,7 +157,7 @@ internal class SingleInstance private constructor(private val server: ServerSock
                         return null
                     }
                     heldLocks.add(held)
-                    return listen(socket, onLaunch)
+                    return listen(socket, onConsentRequest, onLaunch)
                 }
                 if (started.elapsedNow() >= HANDOVER_PATIENCE) {
                     ProcessLog.warn("desktop_launch_unanswered", "action" to launch.request.action)
@@ -167,7 +183,7 @@ internal class SingleInstance private constructor(private val server: ServerSock
             return lock
         }
 
-        private fun listen(path: Path, onLaunch: (Launch) -> Unit): SingleInstance {
+        private fun listen(path: Path, onConsentRequest: (SocketChannel) -> Unit, onLaunch: (Launch) -> Unit): SingleInstance {
             Files.createDirectories(path.parent)
             Files.deleteIfExists(path)
             val server = ServerSocketChannel.open(StandardProtocolFamily.UNIX).bind(UnixDomainSocketAddress.of(path))
@@ -178,12 +194,17 @@ internal class SingleInstance private constructor(private val server: ServerSock
                     } catch (_: IOException) {
                         break
                     }
-                    val launch = try {
-                        channel.use(::read)
+                    val line = try {
+                        readLine(channel)
                     } catch (_: IOException) {
-                        null
+                        ""
                     }
-                    launch?.let(onLaunch)
+                    if (line == API_CONSENT_REQUEST) {
+                        onConsentRequest(channel)
+                        continue
+                    }
+                    channel.close()
+                    Launch.decode(line)?.let(onLaunch)
                 }
             }
             val instance = SingleInstance(server, path)
@@ -193,10 +214,12 @@ internal class SingleInstance private constructor(private val server: ServerSock
             return instance
         }
 
-        private fun read(channel: SocketChannel): Launch? {
+        private fun readLine(channel: SocketChannel): String {
             val buffer = ByteBuffer.allocate(MAX_LAUNCH_BYTES)
-            while (buffer.hasRemaining() && channel.read(buffer) >= 0) {}
-            return Launch.decode(String(buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8).trim())
+            while (buffer.hasRemaining() && channel.read(buffer) >= 0) {
+                if (buffer.position() > 0 && buffer.get(buffer.position() - 1) == '\n'.code.toByte()) break
+            }
+            return String(buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8).trim()
         }
     }
 }

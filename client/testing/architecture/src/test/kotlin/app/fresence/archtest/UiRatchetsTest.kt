@@ -652,7 +652,7 @@ class UiRatchetsTest {
                 Flyout.kt Flyout 120/2/8
                 FlyoutActions.kt FlyoutActions 106/2/8
                 Main.kt ApplicationScope.AppWindow 135/10/14
-                Main.kt main 69/0/1
+                Main.kt main 66/0/1
                 SteamAppInfo.kt scanAssets 17/0/1
             """,
             "media" to """

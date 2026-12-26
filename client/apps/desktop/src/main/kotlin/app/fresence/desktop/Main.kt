@@ -48,6 +48,7 @@ import app.fresence.client.rpc.TracedLogger
 import app.fresence.client.runtime.CoreDispatchers
 import app.fresence.client.store.LOCAL_APPS_FILE
 import app.fresence.client.store.readLocalApps
+import app.fresence.desktop.api.ApiConsentWindow
 import app.fresence.desktop.api.serveDemoApi
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
 import app.fresence.desktop.ffmpeg.image
@@ -92,6 +93,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -143,12 +145,8 @@ private fun installProcessWide(log: TracedLogger) {
 
 fun main(args: Array<String>) {
     val launch = Launch.of(args)
-    val launches = Channel<Launch>(Channel.UNLIMITED)
-    launches.trySend(launch)
-    val instance = SingleInstance.claim(instanceLockPath(APP_DIR), instanceSocketPath(APP_DIR), launch) {
-        ProcessLog.info("desktop_launch_request", "action" to it.request.action)
-        launches.trySend(it)
-    } ?: return
+    val requests = LaunchRequests(launch)
+    val instance = requests.claim(instanceLockPath(APP_DIR), instanceSocketPath(APP_DIR)) ?: return
     captureOutput(osCapabilities.outputFile?.invoke())
     val reports = LogReports { Clock.System.now() }
     val logFile = LogFile(stateDir(APP_DIR).resolve(LOG_DIR).toFile(), desktopLogSession()) { Clock.System.now() }
@@ -206,9 +204,10 @@ fun main(args: Array<String>) {
     }
     application {
         AppWindow(
-            launch, launches, core, updates, platform, slowFrames, actions, reports,
+            launch, requests.launches, core, updates, platform, slowFrames, actions, reports,
             app, presence, savedBounds, windowBounds, appIcons, ::shutdown,
         )
+        ApiConsentWindow(requests.consent, core, platform, appIcons, actions, app::open)
     }
 }
 
@@ -216,7 +215,7 @@ fun main(args: Array<String>) {
 @Suppress("ktlint:compose:mutable-params-check")
 private fun ApplicationScope.AppWindow(
     launch: Launch,
-    launches: Channel<Launch>,
+    launches: ReceiveChannel<Launch>,
     core: DesktopCore,
     updates: DesktopUpdates?,
     platform: DesktopPlatform,
@@ -350,7 +349,7 @@ private fun ApplicationScope.AppWindow(
     }
 }
 
-private val FORCED_DARK = System.getProperty("fresence.dark") == "true"
+internal val FORCED_DARK = System.getProperty("fresence.dark") == "true"
 
 internal fun appIsDark(): Boolean = FORCED_DARK || currentSystemTheme == SystemTheme.DARK
 
@@ -381,11 +380,11 @@ internal fun LaunchReveal(showing: () -> Boolean, ready: Boolean, surface: Color
 @OptIn(InternalComposeUiApi::class)
 @Suppress("DEPRECATION")
 @Composable
-private fun DarkWhenForced(content: @Composable () -> Unit) {
+internal fun DarkWhenForced(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSystemTheme provides if (FORCED_DARK) ComposeSystemTheme.Dark else LocalSystemTheme.current, content)
 }
 
-private fun appIconImage(icon: AppIcon): BufferedImage {
+internal fun appIconImage(icon: AppIcon): BufferedImage {
     val resource = if (icon == AppIcon.WREATH) "/fresence-wreath.png" else "/fresence.png"
     return ImageIO.read(object {}.javaClass.getResource(resource))
 }
@@ -475,7 +474,7 @@ private fun reportCrashes(): ReportConsent {
 
 // Windows keeps a background window behind the foreground one on toFront(); a moment on top lifts it.
 // Only on a shown window: on a hidden one setAlwaysOnTop activates it, AWT drops that focus and no key arrives.
-private suspend fun ComposeWindow.bringToFront() {
+internal suspend fun ComposeWindow.bringToFront() {
     awaitUntil(Duration.INFINITE) { isShowing }
     if (extendedState == Frame.ICONIFIED) extendedState = Frame.NORMAL
     isAlwaysOnTop = true

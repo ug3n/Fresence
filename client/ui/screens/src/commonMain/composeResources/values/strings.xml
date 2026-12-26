@@ -1298,6 +1298,10 @@
     <string name="settings_notifications">Notifications</string>
     <string name="settings_local_api">Local API</string>
     <string name="settings_local_api_hint">Programs on this computer will see friends' cards, can add values for your card and press your tiles</string>
+    <string name="api_consent_window">Access to Fresence</string>
+    <string name="api_consent_title">Let programs on this computer see your friends?</string>
+    <string name="api_consent_body">Any program you run will see their cards, can add values to your card and press your tiles.</string>
+    <string name="api_consent_allow">Allow</string>
     <string name="connect_shell_title">Connect your shell</string>
     <string name="connect_shell_heading">Add Fresence tiles to your shell's widgets</string>
     <string name="connect_shell_note">Your agent connects them and edits your shell's config. You pick which ones to show.</string>
