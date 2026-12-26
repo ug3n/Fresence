@@ -3,6 +3,8 @@ package app.fresence.ui.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,18 +25,24 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.media.VIEWER_NOTIFY
 import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.card.tile.postId
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.model.ClientError
+import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.MediaItem
+import app.fresence.model.MediaPosting
 import app.fresence.model.MediaRef
 import app.fresence.model.StickerId
 import app.fresence.ui.media.OutboxState
+import app.fresence.ui.media.PostAct
 import app.fresence.ui.media.PostLayer
 import app.fresence.ui.media.PostState
 import app.fresence.ui.model.PersonUi
@@ -46,7 +54,9 @@ import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.rooms.AwaitedJoin
+import app.fresence.ui.rooms.FRESH_PILL_TAG
 import app.fresence.ui.rooms.MediaFiles
+import app.fresence.ui.rooms.OwnCard
 import app.fresence.ui.rooms.RoomCards
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.rooms.SampleCards
@@ -64,6 +74,7 @@ import fresence.media.v1.Kind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
@@ -71,6 +82,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalTestApi::class)
 class ViewerEntryParityTest : MainClockTest() {
@@ -102,7 +115,8 @@ class ViewerEntryParityTest : MainClockTest() {
         }.toList()
     }
 
-    private val actions = mapOf("series dots" to "TileSeries(", "share" to "onShare =", "owner header" to "owner =")
+    private val actions =
+        mapOf("series dots" to "TileSeries(", "share" to "onShare =", "owner header" to "owner =", "own post actions" to "ownActions =")
 
     /** Entries that deliberately lack an action, with the reason; an entry not listed has all of them. */
     private val lacking = mapOf<String, Pair<Set<String>, String>>()
@@ -211,6 +225,117 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     private class Walk(val states: List<String>, val flights: List<Int>)
+
+    @Test
+    fun deletingTheOnlyPostOfThePillClosesTheViewerAndTakesThePillAway() = ownPill(posts = 1) { agent, _ ->
+        deleteShown()
+        assertEquals(0, agent.ownPosts().size)
+        onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun deletingTheNewestPostOfThePillClosesTheViewerAndKeepsThePill() = ownPill(posts = 3) { agent, _ ->
+        deleteShown()
+        assertEquals(2, agent.ownPosts().size)
+        onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun deletingAPagedToPostOfThePillKeepsTheViewerOnTheOthers() = ownPill(posts = 3) { agent, _ ->
+        onRoot().performTouchInput { swipeRight() }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        deleteShown()
+        assertEquals(2, agent.ownPosts().size)
+        onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun aDeleteThatFailsKeepsThePostInThePill() = ownPill(posts = 1, deleteFails = true) { agent, post ->
+        deleteShown()
+        assertEquals(1, agent.ownPosts().size)
+        assertEquals(listOf(PostAct.DELETE), post().ui.failures.values.map { it.act })
+        onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun aSecondPressOfTheBellDoesNotNotifyAgain() {
+        var notified = 0
+        ownPill(posts = 1, onNotify = { notified++ }) { _, _ ->
+            repeat(2) {
+                onNodeWithTag(VIEWER_NOTIFY).performClick()
+                mainClock.advanceTimeBy(SETTLE_MS)
+            }
+            assertEquals(1, notified)
+        }
+    }
+
+    private fun SampleAgent.ownPosts() = model.value.media.items.values.flatten().filter { it.owner == Sample.me }.map { it.ref.id }.toSet()
+
+    private fun ComposeUiTest.deleteShown() {
+        onNodeWithContentDescription("Delete photo").performClick()
+        mainClock.advanceTimeBy(ASK_MS)
+        onNodeWithText("Delete").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+    }
+
+    private fun ownPill(posts: Int, deleteFails: Boolean = false, onNotify: () -> Unit = {}, check: ComposeUiTest.(SampleAgent, () -> PostState) -> Unit) =
+        runEagerOnMainClock {
+            val clock = DemoClock()
+            val agent = SampleAgent(clock)
+            runBlocking {
+                agent.deleteOwnPosts()
+                repeat(posts) {
+                    agent.post(LocalFile("shot-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), 1.hours, notify = false)
+                    clock.advance(1.seconds)
+                }
+            }
+            val posting = object : MediaPosting by agent {
+                override suspend fun deleteMedia(media: MediaId) {
+                    if (deleteFails) throw ClientError.Failed("offline")
+                    agent.deleteMedia(media)
+                }
+
+                override suspend fun notifyMedia(media: MediaId) {
+                    onNotify()
+                    agent.notifyMedia(media)
+                }
+            }
+            val ids = agent.ownPosts()
+            agent.mediaOnScreen(ids)
+            runBlocking { agent.model.first { model -> model.media.files.keys.containsAll(ids) } }
+            val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+            files.show("card", ids)
+            lateinit var post: PostState
+            setContent {
+                MaterialTheme {
+                    val scope = rememberCoroutineScope()
+                    post = remember { closing(PostState(posting, Sample.weekend, clock, null)) }
+                    val model by agent.model.collectAsState()
+                    val room = checkNotNull(roomUi(model, Sample.weekend, clock.now()))
+                    val now = remember { mutableStateOf(clock.now()) }
+                    TileTime(now, LocalRunner provides rememberRunner(scope), LocalMinute provides rememberMinute(now)) {
+                        MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
+                            RoomCards(
+                                room.copy(cards = room.cards.map { if (it is PersonUi && !it.me) it.copy(card = it.card.copy(posts = emptyList())) else it }),
+                                onUpdate = {},
+                                onLeave = {},
+                                media = files,
+                                own = remember { OwnCard(null, null, null, post) },
+                            )
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            mainClock.autoAdvance = false
+            onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
+            check(agent) { post }
+        }
 
     @Test
     fun aSampleFriendOpensAndClosesTheViewerLikeARealMember() {
@@ -346,6 +471,7 @@ class ViewerEntryParityTest : MainClockTest() {
         const val WINDOW_HEIGHT = 800
         const val FETCH_TIMEOUT_MS = 20_000L
         const val SETTLE_MS = 1_500L
+        const val ASK_MS = 500L
         const val CENTRE_PX = 20
         const val PLAIN_COLORS = 8
         const val FAB_LABEL = "Photos and clips"

@@ -31,7 +31,7 @@ sealed interface PostCover {
 
     data class LastRoomAsked(val request: LastRoom) : PostCover
 
-    data class Viewer(val media: MediaId, val deletesOnClose: Boolean = false) : PostCover
+    data class Viewer(val media: MediaId, val deletesOnClose: Boolean = false, val onCard: Boolean = false) : PostCover
 }
 
 internal sealed interface ScreenEvent {
@@ -57,7 +57,7 @@ internal sealed interface ScreenEvent {
 
     data object LastRoomClosed : Cover
 
-    data class Viewed(val media: MediaId) : Cover
+    data class Viewed(val media: MediaId, val onCard: Boolean = false) : Cover
 
     data object DeleteLeftForClose : Cover
 
@@ -89,7 +89,7 @@ private fun PostPage.closed(): PostPage = when (this) {
 private fun PostCover.on(event: ScreenEvent.Cover): PostCover = when (event) {
     is ScreenEvent.LastRoomAsked -> raised(PostCover.LastRoomAsked(event.request))
     ScreenEvent.LastRoomClosed -> if (this is PostCover.LastRoomAsked) PostCover.None else this
-    is ScreenEvent.Viewed -> raised(PostCover.Viewer(event.media))
+    is ScreenEvent.Viewed -> raised(PostCover.Viewer(event.media, onCard = event.onCard))
     ScreenEvent.DeleteLeftForClose -> if (this is PostCover.Viewer) copy(deletesOnClose = true) else this
     ScreenEvent.ViewerClosed -> if (this is PostCover.Viewer) PostCover.None else this
     is ScreenEvent.Listed -> if (pendingDelete?.let { it !in event.posts } == true) PostCover.None else this

@@ -229,7 +229,7 @@ fun RoomsWithPanel(
     onClosePage: () -> Unit,
     onUpdate: () -> Unit,
     modifier: Modifier = Modifier,
-    postLayer: (@Composable BoxScope.() -> Unit)? = null,
+    postLayer: RoomPosts? = null,
     start: HomeStart? = null,
     onLink: (String) -> Unit = state::openLink,
     layout: LayoutClass = LayoutClass.PHONE,
@@ -265,7 +265,7 @@ fun RoomsScreen(
     onUpdate: () -> Unit,
     modifier: Modifier = Modifier,
     beside: BesidePanel = BesidePanel(),
-    postLayer: (@Composable BoxScope.() -> Unit)? = null,
+    postLayer: RoomPosts? = null,
     start: HomeStart? = null,
     onLink: (String) -> Unit = state::openLink,
     layout: LayoutClass = LayoutClass.PHONE,
@@ -309,7 +309,7 @@ fun RoomsContent(
     onUpdate: () -> Unit,
     modifier: Modifier = Modifier,
     beside: BesidePanel = BesidePanel(),
-    postLayer: (@Composable BoxScope.() -> Unit)? = null,
+    postLayer: RoomPosts? = null,
     start: HomeStart? = null,
     onLink: (String) -> Unit = actions::openLink,
     layout: LayoutClass = LayoutClass.PHONE,
@@ -336,7 +336,7 @@ fun RoomsContent(
         val wide = homeLanes(maxWidth, layout) > 1
         val inviteFirst = homeMode(current, samples.isNotEmpty(), wide) as? HomeMode.InviteFirst
         swipe.fabHidden = inviteFirst != null
-        val ownCard = rememberOwnCard(ui, actions, start, platform, nameField, arrival)
+        val ownCard = rememberOwnCard(ui, actions, start, platform, nameField, arrival, postLayer?.own)
         val cardsHeight = with(LocalDensity.current) { aloneCards.of(current?.id).toDp() }
         val actionsFit = cardsHeight + AloneActionsHeight <= maxHeight - HeaderSlot - CardsPadding.calculateTopPadding() * 2
         val dockBottom = inviteFirst != null && (maxWidth < CompactWidth || (inviteFirst.beside && !actionsFit))
@@ -455,7 +455,7 @@ fun RoomsContent(
         }
         if (postLayer != null) {
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalRoomSwipe provides swipe) { postLayer(this) }
+                CompositionLocalProvider(LocalRoomSwipe provides swipe) { postLayer.layer(this) }
             }
         }
         RoomPanelLayer(roomPanel)

@@ -3,7 +3,6 @@ package app.fresence.ui.app
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -99,6 +98,7 @@ import app.fresence.ui.rooms.JoinSheet
 import app.fresence.ui.rooms.JoinState
 import app.fresence.ui.rooms.RoomPageScreen
 import app.fresence.ui.rooms.RoomPageState
+import app.fresence.ui.rooms.RoomPosts
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.rooms.RoomsWithPanel
 import app.fresence.ui.season.LocalSeason
@@ -570,9 +570,9 @@ private fun HomeScreen(
             val post = current?.let { room -> viewModelOf<PostState>(graph.post(room, platform.photoSources, rooms.media, platform::logWarn), room) }
             val outbox = viewModelOf<OutboxState>(graph.outbox)
             val clips = platform.clipRecorder?.let { recorder -> viewModelOf<ClipRecorderState>(graph.clips(recorder), recorder) }
-            val postLayer: (@Composable BoxScope.() -> Unit)? =
+            val postLayer: RoomPosts? =
                 if (post != null && (clips != null || post.photoSources.isNotEmpty() || platform.mediaPicker != null || posting != null)) {
-                    {
+                    RoomPosts(post) {
                         PostLayer(
                             post, outbox, clips, platform, desktop = computer, request = posting, onRequestHandle = onPostHandle,
                             owner = rooms.roomState(post.room).uiState.collectAsStateWithLifecycle().value

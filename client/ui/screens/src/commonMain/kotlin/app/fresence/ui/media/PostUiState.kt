@@ -68,7 +68,7 @@ data class PostUiState(
     val postsOpen: Boolean get() = screen.page.inPosts
     val askingDelete: MediaId? get() = screen.detail?.takeIf { it.asking }?.media
     val lastRoom: LastRoom? get() = (screen.cover as? PostCover.LastRoomAsked)?.request
-    val viewing: MediaId? get() = screen.viewer?.media
+    val viewing: MediaId? get() = screen.viewer?.takeUnless { it.onCard }?.media
     val deleteAfterViewer: MediaId? get() = screen.pendingDelete
     val send: SendPhase get() = flow.send
     val pending: PendingMedia? get() = send.pending

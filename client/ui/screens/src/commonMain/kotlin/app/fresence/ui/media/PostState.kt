@@ -28,6 +28,7 @@ import app.fresence.ui.platform.VideoFile
 import app.fresence.ui.room.ClipSender
 import app.fresence.ui.room.lifetimeOf
 import app.fresence.ui.rooms.MediaFiles
+import app.fresence.ui.rooms.OwnCardPosts
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
 import app.fresence.uikit.Answer
@@ -40,14 +41,18 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okio.ByteString.Companion.decodeHex
 import okio.buffer
 import okio.use
 import org.jetbrains.compose.resources.decodeToImageBitmap
@@ -83,7 +88,8 @@ class PostState(
     shared: MediaFiles? = null,
     private val logWarn: LogError = { _, _, _ -> },
 ) : UiViewModel(),
-    ClipSender {
+    ClipSender,
+    OwnCardPosts {
     private var chosen by published(setOf(room))
     private var screen by published(PostScreen())
     private var events by published(emptyList<MediaEvent>())
@@ -107,6 +113,8 @@ class PostState(
 
     private val state = MutableStateFlow(derive())
     override val uiState: StateFlow<PostUiState> = state.asStateFlow()
+    private var closeOnCard: (() -> Unit)? = null
+    override val cardActions = state.map { ownActions(it.posts) }.stateIn(work, SharingStarted.Eagerly, ownActions(state.value.posts))
 
     val ui: PostUiState get() = state.value
 
@@ -458,12 +466,18 @@ class PostState(
 
     private fun PostUiState.roomsOf(media: MediaId): Set<RoomId>? = posts.firstOrNull { it.media == media }?.rooms?.mapTo(mutableSetOf()) { it.id }
 
-    fun view(media: MediaId) {
+    fun view(media: MediaId, onCard: Boolean = false) {
         if (ui.posts.none { it.media == media }) return
-        move(ScreenEvent.Viewed(media))
+        move(ScreenEvent.Viewed(media, onCard))
     }
 
-    fun closeViewer() {
+    override fun viewOnCard(post: String, close: () -> Unit) {
+        view(MediaId(post.decodeHex()), onCard = true)
+        closeOnCard = close
+    }
+
+    override fun closeViewer() {
+        closeOnCard = null
         val waiting = screen.pendingDelete
         move(ScreenEvent.ViewerClosed)
         waiting?.let(::delete)
@@ -495,6 +509,7 @@ class PostState(
         if (media in deleting || screen.pendingDelete == media) return
         if (screen.viewer?.media == media) {
             move(ScreenEvent.DeleteLeftForClose)
+            closeOnCard?.invoke()
             return
         }
         deleting += media

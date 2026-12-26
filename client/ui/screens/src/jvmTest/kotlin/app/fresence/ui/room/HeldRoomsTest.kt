@@ -78,6 +78,7 @@ import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.rooms.AwaitedJoin
+import app.fresence.ui.rooms.RoomPosts
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.status.StatusState
@@ -530,7 +531,7 @@ class HeldRoomsTest : MainClockTest() {
                             status = status,
                             onEditCard = {},
                             onUpdate = {},
-                            postLayer = { state.swipe = LocalRoomSwipe.current },
+                            postLayer = RoomPosts { state.swipe = LocalRoomSwipe.current },
                         )
                     }
                 }

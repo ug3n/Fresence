@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.cat.CatColumn
 import app.fresence.card.cat.keepsClearOfCat
 import app.fresence.card.geometry.GridKind
@@ -296,6 +297,7 @@ fun PersonCard(
             own = card.me,
             onOpened = viewer.markOpened,
             onShare = share,
+            ownActions = own?.posts?.takeIf { viewing.paged }?.cardActions?.collectAsStateWithLifecycle()?.value,
             owner = owner,
         )
         rememberMediaViewing(
@@ -316,10 +318,9 @@ fun PersonCard(
     val clip = items.newest(WidgetKind.CLIPS)
     val fetch = LocalMediaFetch.current.copy(photoUnavailable = photo?.unavailable == true, clipUnavailable = clip?.unavailable == true)
     val missing = reveal != null && media?.unavailable(reveal.post) == true
-    val fetched = reveal == null || media == null || media.file(reveal.post) != null
     val tilelessItem = tilelessReveal?.takeIf { !missing }?.let { it.element.seriesItem(media?.file(it.post)) }?.takeIf { it.file != null }
     fun revealing(grid: GridKind): Revealing? = when {
-        reveal != null && spot?.grid == grid && fetched ->
+        reveal != null && spot?.grid == grid && (media == null || media.file(reveal.post) != null) ->
             Revealing(spot.kind, opens = true, onDone = { onReveal(reveal, null) }, serial = reveal.serial, item = reveal.post)
         else -> null
     }
@@ -332,7 +333,7 @@ fun PersonCard(
         if (open) haptics.play(Haptic.DETAIL_OPENED)
     }
     SideEffect {
-        viewer.picked(tileless.picked, allPosts.firstOrNull { it.id == tileless.picked })
+        viewer.picked(tileless.picked, allPosts.firstOrNull { it.id == tileless.picked }, own?.posts, mediaViewing)
         viewer.watching(reveal, spot?.grid, missing, tilelessItem, onReveal)
         scroll.shown(account, follow, expanded, hasDetail, incomingSticker, density)
     }

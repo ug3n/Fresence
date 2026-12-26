@@ -5,6 +5,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import app.fresence.card.geometry.GridKind
+import app.fresence.card.media.MediaViewing
 import app.fresence.card.tile.SeriesItem
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +22,7 @@ internal class TilelessViewer(
     private val frame: () -> Rect,
     private val origin: (card: Rect) -> Offset,
 ) {
-    private class Pick(val post: String?, val pending: SeriesItem?)
+    private class Pick(val post: String?, val pending: SeriesItem?, val posts: OwnCardPosts?)
 
     private class Watch(
         val reveal: MediaReveal?,
@@ -35,12 +36,17 @@ internal class TilelessViewer(
 
     private val picks = MutableStateFlow<Pick?>(null)
     private val watches = MutableStateFlow<Watch?>(null)
+    private var drawn: MediaViewing? = null
+    private var viewed: OwnCardPosts? = null
 
     val markOpened: (SeriesItem) -> Unit = { item ->
         send(CardEvent.ItemShown(item.id))
         markSeen(item)
     }
-    val close: () -> Unit = { send(CardEvent.ViewerClosed) }
+    val close: () -> Unit = {
+        send(CardEvent.ViewerClosed)
+        release()
+    }
 
     fun pick(offered: List<SeriesItem>, seen: Set<String>?) {
         val item = offered.firstOrNull { seen != null && it.id !in seen } ?: offered.last()
@@ -50,15 +56,24 @@ internal class TilelessViewer(
     fun pages(viewing: TilelessPhase.Viewing, offered: List<SeriesItem>): List<SeriesItem> =
         offered.takeIf { viewing.paged && it.any { post -> post.id == viewing.item.id } } ?: listOf(viewing.item)
 
-    fun picked(post: String?, pending: SeriesItem?) {
-        picks.value = Pick(post, pending)
+    fun picked(post: String?, pending: SeriesItem?, posts: OwnCardPosts?, viewing: MediaViewing?) {
+        drawn = viewing
+        picks.value = Pick(post, pending, posts)
     }
 
     fun watching(reveal: MediaReveal?, grid: GridKind?, missing: Boolean, readyItem: SeriesItem?, report: (MediaReveal, WatchMiss?) -> Unit) {
         watches.value = Watch(reveal, grid, missing, readyItem, report)
     }
 
-    suspend fun run(): Unit = coroutineScope {
+    suspend fun run() {
+        try {
+            follow()
+        } finally {
+            release()
+        }
+    }
+
+    private suspend fun follow(): Unit = coroutineScope {
         val watched = watches.filterNotNull()
         launch {
             picks.filterNotNull().distinctUntilChangedBy { Triple(it.post, it.pending?.file, it.pending?.unavailable) }.collectLatest(::openPicked)
@@ -72,8 +87,17 @@ internal class TilelessViewer(
         when {
             pick.post == null -> Unit
             pending == null || pending.unavailable -> send(CardEvent.PillDropped)
-            pending.file != null -> send(CardEvent.PillOpened(pending, origin(frame())))
+            pending.file != null -> {
+                send(CardEvent.PillOpened(pending, origin(frame())))
+                viewed = pick.posts
+                viewed?.viewOnCard(pending.id) { drawn?.close() }
+            }
         }
+    }
+
+    private fun release() {
+        viewed?.closeViewer()
+        viewed = null
     }
 
     private fun answer(watch: Watch) {

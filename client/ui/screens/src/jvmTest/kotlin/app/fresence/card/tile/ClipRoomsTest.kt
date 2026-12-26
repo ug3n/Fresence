@@ -30,6 +30,7 @@ import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.room.CountingPlatform
 import app.fresence.ui.rooms.AwaitedJoin
+import app.fresence.ui.rooms.RoomPosts
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.status.StatusState
@@ -90,7 +91,7 @@ class ClipRoomsTest : MainClockTest() {
                 TileTime(now, LocalRunner provides runner, LocalTileMotion provides false) {
                     CompositionLocalProvider(*LocalCardAmbient providesWithMedia cards) {
                         val rooms = @Composable {
-                            RoomsScreen(room.home, CountingPlatform(), {}, {}, status, {}, {}, postLayer = { probe() })
+                            RoomsScreen(room.home, CountingPlatform(), {}, {}, status, {}, {}, postLayer = RoomPosts { probe() })
                         }
                         Box(Modifier.fillMaxSize()) {
                             if (fullscreenHost) {

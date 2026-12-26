@@ -109,6 +109,7 @@ import app.fresence.ui.room.clip.FabMargin
 import app.fresence.ui.room.clip.after
 import app.fresence.ui.room.clip.ink
 import app.fresence.ui.rooms.AwaitedJoin
+import app.fresence.ui.rooms.RoomPosts
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.rooms.roomUi
@@ -353,7 +354,7 @@ abstract class RoomSwipeScenes : MainClockTest() {
                         onEditCard = {},
                         onUpdate = {},
                         postLayer = if (state.tracked) {
-                            {
+                            RoomPosts {
                                 val swipe = checkNotNull(LocalRoomSwipe.current)
                                 state.swipe = swipe
                                 if (state.fab) {

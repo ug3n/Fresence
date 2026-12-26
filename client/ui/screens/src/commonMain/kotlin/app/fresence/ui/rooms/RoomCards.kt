@@ -104,7 +104,7 @@ fun RoomCards(
     var viewport by remember { mutableStateOf(Rect.Zero) }
     val alone = !ui.joining && ui.cards.all { (it as? PersonUi)?.me == true }
     val ownOpens = alone || (ui.joining && !ui.refused)
-    val ownHere = remember(own, alone) { if (alone) own else own?.nameOnly() }
+    val ownHere = remember(own, alone) { if (alone) own else own?.withoutTryOn() }
     val beside = samples as? SamplesPlace.Beside
     val aside = beside?.samples?.takeIf { alone }.orEmpty()
     val rings = rememberRoomRings(ui, handoff.takeIf { samples?.onArrive != null }) { samples?.onArrive?.invoke() }
@@ -151,7 +151,7 @@ fun RoomCards(
 
 private fun RoomCardUi.laneKey(): String = if (isMe) OWN_CARD_KEY else account.bytes.hex()
 
-private fun OwnCard.nameOnly() = OwnCard(name, null, arrival)
+private fun OwnCard.withoutTryOn() = OwnCard(name, null, arrival, posts)
 
 private fun RoomCardUi.launchEntry(own: OwnCard?): Modifier = Modifier.launchEntry(own?.arrival?.entry.takeIf { isMe }, LaunchEntry.OWN)
 

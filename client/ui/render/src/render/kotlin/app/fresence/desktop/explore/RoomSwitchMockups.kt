@@ -45,6 +45,7 @@ import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.Platform
+import app.fresence.ui.rooms.RoomPosts
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalRunner
@@ -152,7 +153,9 @@ class RoomSwitchMockups {
                                 home.status,
                                 {},
                                 {},
-                                postLayer = posts?.let { holders -> { PostLayer(holders.post, holders.outbox, clips, shown, desktop = false) } },
+                                postLayer = posts?.let { holders ->
+                                    RoomPosts(holders.post) { PostLayer(holders.post, holders.outbox, clips, shown, desktop = false) }
+                                },
                             )
                         }
                     }

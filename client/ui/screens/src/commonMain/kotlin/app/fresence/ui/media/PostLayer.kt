@@ -232,6 +232,15 @@ class PostViewing(val media: MediaViewing, val opened: MediaId, val thumbs: Muta
     fun hostedBy(itemId: String?, row: MediaId): Boolean = media.current.id == itemId || (row == opened && media.current.id !in thumbs)
 }
 
+internal fun PostState.ownActions(rows: List<PostRow>): OwnPostActions {
+    val rowOf = rows.associateBy { it.media.bytes.hex() }
+    return OwnPostActions(
+        notified = { rowOf[it.id]?.notified == true },
+        notify = { rowOf[it.id]?.let { row -> notify(row.media) } },
+        delete = { rowOf[it.id]?.let { row -> delete(row.media) } },
+    )
+}
+
 @Composable
 private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAction?, owner: PostRingEntry?): PostViewing? {
     val id = ui.viewing ?: return null
@@ -242,12 +251,7 @@ private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAc
     val items = inRoom.mapNotNull(post::viewerItem).sortedWith(SeriesOrder)
     val start = items.indexOfFirst { it.id == post.viewerItem(row)?.id }
     if (start < 0) return null
-    val rowOf = inRoom.associateBy { post.viewerItem(it)?.id }
-    val actions = OwnPostActions(
-        notified = { rowOf[it.id]?.notified == true },
-        notify = { rowOf[it.id]?.let { row -> post.notify(row.media) } },
-        delete = { rowOf[it.id]?.let { row -> post.delete(row.media) } },
-    )
+    val actions = post.ownActions(inRoom)
     val series = TileSeries(items, seen = items.mapTo(HashSet()) { it.id }, own = true, onShare = share, ownActions = actions, owner = owner)
     val viewing = rememberMediaViewing(series, start, DpSize(PostedHeroHeight, PostedHeroHeight), post::closeViewer) ?: return null
     val thumbs = remember(id) { mutableStateListOf<String>() }
