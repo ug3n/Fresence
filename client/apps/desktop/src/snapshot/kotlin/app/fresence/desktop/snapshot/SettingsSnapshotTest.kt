@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.settings.AdvancedContent
+import app.fresence.ui.settings.DeviceSheet
 import app.fresence.ui.settings.DevicesContent
 import app.fresence.ui.settings.DevicesEvents
 import app.fresence.ui.settings.DevicesUiState
@@ -95,7 +96,7 @@ class SettingsSnapshotTest {
 
     @Test
     @Snapshot("client-settings#devices-list-and-device-sheet/another-device")
-    fun anotherDevice() = devices(DevicesUiWithLaptop.copy(sheet = Sample.phone), DialogTextsLaidOut)
+    fun anotherDevice() = devices(DevicesUiWithLaptop.copy(sheet = DeviceSheet.Shown(Sample.phone)), DialogTextsLaidOut)
 
     @Test
     @Snapshot("client-settings#devices-list-and-device-sheet/reconnect-a-device")
@@ -106,21 +107,21 @@ class SettingsSnapshotTest {
     fun deviceReconnected() = reconnect(Reconnect.DONE)
 
     private fun reconnect(step: Reconnect) =
-        devices(DevicesUiWithLaptop.copy(sheet = Sample.phone, reconnects = mapOf(Sample.phone to step)), DialogTextsLaidOut)
+        devices(DevicesUiWithLaptop.copy(sheet = DeviceSheet.Shown(Sample.phone), reconnects = mapOf(Sample.phone to step)), DialogTextsLaidOut)
 
     @Test
     @Snapshot("client-settings#devices-list-and-device-sheet")
-    fun removeDeviceDialog() = devices(DevicesUiWithLaptop.copy(sheet = Sample.phone, removing = true)) {
+    fun removeDeviceDialog() = devices(DevicesUiWithLaptop.copy(sheet = DeviceSheet.Removing(Sample.phone))) {
         assertTextsLaidOut(scope = isDialog() and hasAnyDescendant(hasText("Remove Pixel?")))
     }
 
     @Test
     @Snapshot("client-settings#devices-list-and-device-sheet")
-    fun renameInTheDeviceSheet() = devices(DevicesUiWithLaptop.copy(sheet = Sample.phone, renaming = true), DialogTextsLaidOut)
+    fun renameInTheDeviceSheet() = devices(DevicesUiWithLaptop.copy(sheet = DeviceSheet.Renaming(Sample.phone)), DialogTextsLaidOut)
 
     @Test
     @Snapshot("client-settings#devices-list-and-device-sheet/this-device")
-    fun thisDevice() = devices(DevicesUiWithLaptop.copy(sheet = Sample.desktop))
+    fun thisDevice() = devices(DevicesUiWithLaptop.copy(sheet = DeviceSheet.Shown(Sample.desktop)))
 
     private fun settings(swipes: Int = 0) = rule.screen(
         PHONE_WIDTH,

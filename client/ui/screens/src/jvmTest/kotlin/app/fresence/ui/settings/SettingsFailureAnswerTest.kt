@@ -369,7 +369,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
         waitForIdle()
 
         onNodeWithText(UNREACHABLE, substring = true).assertExists()
-        assertEquals(Sample.phone, state.ui.sheet)
+        assertEquals(Sample.phone, state.ui.sheet?.device)
         noPill()
     }
 

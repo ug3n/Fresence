@@ -10,6 +10,7 @@ import app.fresence.ui.settings.AdvancedContent
 import app.fresence.ui.settings.AvatarEditUiState
 import app.fresence.ui.settings.AvatarPickFailure
 import app.fresence.ui.settings.DeviceAct
+import app.fresence.ui.settings.DeviceSheet
 import app.fresence.ui.settings.DevicesContent
 import app.fresence.ui.settings.DevicesEvents
 import app.fresence.ui.settings.HideContent
@@ -112,7 +113,7 @@ class SettingsNoticeSnapshotTest {
         W,
         H,
         dark = true,
-        make = { DevicesUi.copy(sheet = Sample.phone).failed(Sample.phone, DeviceAct.RENAME) },
+        make = { DevicesUi.copy(sheet = DeviceSheet.Shown(Sample.phone)).failed(Sample.phone, DeviceAct.RENAME) },
         check = TextsLaidOut,
     ) { DevicesContent(it, DevicesEvents(), platform, asDialog = false, onBack = {}) }
 
@@ -122,7 +123,7 @@ class SettingsNoticeSnapshotTest {
         W,
         H,
         dark = true,
-        make = { DevicesUi.copy(sheet = Sample.phone).failed(Sample.phone, DeviceAct.RECONNECT) },
+        make = { DevicesUi.copy(sheet = DeviceSheet.Shown(Sample.phone)).failed(Sample.phone, DeviceAct.RECONNECT) },
         check = DialogTextsLaidOut,
     ) { DevicesContent(it, DevicesEvents(), platform, asDialog = false, onBack = {}) }
 

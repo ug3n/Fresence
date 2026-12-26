@@ -180,7 +180,7 @@ class FresenceSheetDialogTest {
         onNode(hasSetTextAction()).performTextInput("Work phone")
         onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
-        assertEquals(Sample.phone, state.ui.sheet)
+        assertEquals(Sample.phone, state.ui.sheet?.device)
         assertFalse(state.ui.renaming)
         assertEquals(old, state.ui.sheetRow!!.name)
     }

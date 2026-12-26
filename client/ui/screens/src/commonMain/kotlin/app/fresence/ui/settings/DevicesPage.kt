@@ -174,7 +174,7 @@ private fun DeviceList(ui: DevicesUiState, events: DevicesEvents, linkLocked: Bo
         }
     }
     ui.sheetRow?.let { row ->
-        DeviceSheet(row, ui, events, dialog = rememberLayoutClass(asDialog) == LayoutClass.DESKTOP)
+        DeviceSheetLayer(row, ui, events, dialog = rememberLayoutClass(asDialog) == LayoutClass.DESKTOP)
     }
     if (ui.removing) {
         ui.sheetRow?.let {
@@ -191,7 +191,7 @@ private fun DeviceList(ui: DevicesUiState, events: DevicesEvents, linkLocked: Bo
 }
 
 @Composable
-private fun DeviceSheet(row: DeviceRow, ui: DevicesUiState, events: DevicesEvents, dialog: Boolean) {
+private fun DeviceSheetLayer(row: DeviceRow, ui: DevicesUiState, events: DevicesEvents, dialog: Boolean) {
     val name = remember(row.id) { NameField() }
     FresenceSheet(
         onDismiss = {

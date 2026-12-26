@@ -52,19 +52,29 @@ enum class Reconnect { RUNNING, DONE }
 
 data class DeviceTarget(val device: DeviceId, val act: DeviceAct)
 
+sealed interface DeviceSheet {
+    val device: DeviceId
+
+    data class Shown(override val device: DeviceId) : DeviceSheet
+
+    data class Renaming(override val device: DeviceId) : DeviceSheet
+
+    data class Removing(override val device: DeviceId) : DeviceSheet
+}
+
 data class DevicesUiState(
     val view: DevicesView,
-    val sheet: DeviceId? = null,
-    val renaming: Boolean = false,
-    val removing: Boolean = false,
+    val sheet: DeviceSheet? = null,
     val failed: Map<DeviceTarget, SettingsFailure> = emptyMap(),
     val reconnects: Map<DeviceId, Reconnect> = emptyMap(),
     val linking: LinkDeviceState? = null,
 ) {
     fun failure(device: DeviceId, act: DeviceAct): SettingsFailure? = failed[DeviceTarget(device, act)]
 
-    val sheetRow: DeviceRow? get() = view.rows.firstOrNull { it.id == sheet }
-    val sheetFeed: DeviceFeed? get() = sheet?.let { view.feeds[it] }
+    val renaming: Boolean get() = sheet is DeviceSheet.Renaming
+    val removing: Boolean get() = sheet is DeviceSheet.Removing
+    val sheetRow: DeviceRow? get() = view.rows.firstOrNull { it.id == sheet?.device }
+    val sheetFeed: DeviceFeed? get() = sheet?.let { view.feeds[it.device] }
 }
 
 class DevicesState(private val agent: Agent, private val confirmed: ConfirmedActions = InPlace) : UiViewModel() {
@@ -81,39 +91,37 @@ class DevicesState(private val agent: Agent, private val confirmed: ConfirmedAct
     init {
         work.launch {
             agent.model.map(::project).distinctUntilChanged().collect { view ->
-                val gone = ui.sheet != null && view.rows.none { it.id == ui.sheet }
-                ui = ui.copy(view = view, sheet = ui.sheet.takeUnless { gone }, renaming = ui.renaming && !gone, removing = ui.removing && !gone)
+                ui = ui.copy(view = view, sheet = ui.sheet?.takeIf { sheet -> view.rows.any { it.id == sheet.device } })
             }
         }
     }
 
     fun open(device: DeviceId) {
-        if (ui.view.rows.any { it.id == device }) ui = ui.copy(sheet = device)
+        if (ui.view.rows.any { it.id == device }) ui = ui.copy(sheet = DeviceSheet.Shown(device))
     }
 
     fun closeSheet() {
-        val seen = ui.sheet
+        val seen = ui.sheet?.device
         ui = ui.copy(
             sheet = null,
-            renaming = false,
-            removing = false,
             failed = ui.failed.filterKeys { it.act == DeviceAct.REMOVE || it.device != seen },
             reconnects = ui.reconnects.filter { (device, step) -> step == Reconnect.RUNNING || device != seen },
         )
     }
 
     fun startRename() {
-        if (ui.sheet != null) ui = ui.copy(renaming = true)
+        ui.sheet?.let { ui = ui.copy(sheet = DeviceSheet.Renaming(it.device)) }
     }
 
     fun cancelRename() {
-        ui = ui.copy(renaming = false)
+        val renaming = ui.sheet as? DeviceSheet.Renaming ?: return
+        ui = ui.copy(sheet = DeviceSheet.Shown(renaming.device))
     }
 
     fun rename(name: String) {
-        val device = ui.sheet ?: return
+        val device = ui.sheet?.device ?: return
         val trimmed = name.trim().take(NAME_MAX_LENGTH)
-        ui = ui.copy(renaming = false)
+        cancelRename()
         if (trimmed.isEmpty() || trimmed == ui.sheetRow?.name) return
         act(device, DeviceAct.RENAME) {
             agent.editAccount(null) { content ->
@@ -124,17 +132,18 @@ class DevicesState(private val agent: Agent, private val confirmed: ConfirmedAct
 
     fun askRemove() {
         val row = ui.sheetRow ?: return
-        if (!row.isThis) ui = ui.copy(removing = true)
+        if (!row.isThis) ui = ui.copy(sheet = DeviceSheet.Removing(row.id))
     }
 
     fun cancelRemove() {
-        ui = ui.copy(removing = false)
+        val removing = ui.sheet as? DeviceSheet.Removing ?: return
+        ui = ui.copy(sheet = DeviceSheet.Shown(removing.device))
     }
 
     fun remove() {
         val row = ui.sheetRow ?: return
         if (row.isThis || !ui.removing) return
-        ui = ui.copy(sheet = null, renaming = false, removing = false)
+        ui = ui.copy(sheet = null)
         act(row.id, DeviceAct.REMOVE) { confirmed.finish(ConfirmedAct.UnlinkDevice, "${row.id}") { agent.revokeDevice(row.id) } }
     }
 
