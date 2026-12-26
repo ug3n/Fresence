@@ -1,5 +1,6 @@
 package app.fresence.ui.media
 
+import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.card.tile.ClipPost
 import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
@@ -22,7 +23,8 @@ sealed interface MediaEvent {
 
     class SendFailed(val error: ClientError) : MediaEvent
 
-    data class Sent(val media: PendingMedia, val rooms: List<RoomChoice>, val notify: Boolean, val upload: UploadId) : MediaEvent
+    data class Sent(val media: PendingMedia, val rooms: List<RoomChoice>, val notify: Boolean, val upload: UploadId, val cover: ImageBitmap? = null) :
+        MediaEvent
 }
 
 // A post by this account, one row for the media however many rooms show it.

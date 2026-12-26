@@ -64,7 +64,7 @@ private class Outbox : ClipSender {
         resets++
     }
 
-    override suspend fun deliver(file: LocalFile, kind: MediaKind): Boolean {
+    override suspend fun deliver(file: LocalFile, kind: MediaKind, cover: ImageBitmap?): Boolean {
         delivered += file.path
         return accepts
     }

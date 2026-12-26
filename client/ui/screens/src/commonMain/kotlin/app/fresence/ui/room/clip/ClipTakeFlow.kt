@@ -218,10 +218,9 @@ class ClipTakeFlow(private val control: ClipControl, private val scope: Coroutin
             return
         }
         if (flies) screen.coverWith(finished.file)
-        if (post.deliver(LocalFile(finished.file), Kind.KIND_CLIP)) {
+        if (post.deliver(LocalFile(finished.file), Kind.KIND_CLIP, screen.cover)) {
             session.delivered()
             if (!flies) screen.fadeOut()
-            control.landedCover = screen.cover
             control.reset()
         } else {
             keepFinished(finished, session, screen)

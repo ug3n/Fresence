@@ -48,7 +48,7 @@ private object ReviewSender : ClipSender {
 
     override fun resetChoice() = Unit
 
-    override suspend fun deliver(file: LocalFile, kind: Kind): Boolean = false
+    override suspend fun deliver(file: LocalFile, kind: Kind, cover: ImageBitmap?): Boolean = false
 }
 
 class ClipRecreationTest {

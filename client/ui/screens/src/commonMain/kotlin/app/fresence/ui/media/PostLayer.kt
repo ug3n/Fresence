@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -59,7 +58,6 @@ import app.fresence.ui.room.FabOutboxMark
 import app.fresence.ui.room.LocalRoomSwipe
 import app.fresence.ui.room.MediaMenuShell
 import app.fresence.ui.room.PhotoFab
-import app.fresence.ui.room.clip.ClipControl
 import app.fresence.ui.room.clip.ClipFab
 import app.fresence.ui.room.clip.ClipFabSize
 import app.fresence.ui.room.clip.ClipFromVideoScreen
@@ -165,8 +163,6 @@ fun BoxScope.PostLayer(
                     }
                     val clipLanding = clips?.control?.gesture?.stage == ClipStage.SENT
                     val flying = phase.arrival as? ArrivalPhase.Flying
-                    val arrivalCover = flying?.let { claimedCover(post, it.sent, clips?.control) }
-                    clips?.control?.landedCover?.takeIf { flying == null && !clipLanding }?.let { LandedCover(it) }
                     flying?.takeIf { ui.send !is SendPhase.Closing && !clipLanding }?.let {
                         key(it.sent) {
                             ArrivalFab(
@@ -175,7 +171,7 @@ fun BoxScope.PostLayer(
                                 it.stage == ArrivalStage.LEAVING,
                                 Modifier.matchParentSize(),
                                 flown = !desktop,
-                                cover = arrivalCover,
+                                cover = it.sent.cover,
                                 uploaded = { outbox.ring.takeOver(it.sent.upload, it.uploaded) },
                             )
                         }
@@ -230,22 +226,6 @@ fun BoxScope.PostLayer(
             PostArrival(flying.sent, fabBounds, flying.stage, phase.menuOpen, { send(PostEvent.Staged(it)) }) { send(PostEvent.ArrivalFinished) }
         }
     }
-}
-
-// The arrival takes the picture out of ClipControl's waiting slot, so none is left on the button after it ends.
-@Composable
-private fun claimedCover(post: PostState, sent: MediaEvent.Sent, control: ClipControl?): ImageBitmap? {
-    var claimed by remember(sent) { mutableStateOf<ImageBitmap?>(null) }
-    val waiting = control?.landedCover
-    SideEffect {
-        // A newer post's picture may land before this composition has seen its arrival.
-        val latest = post.ui.flow.post.arrival as? ArrivalPhase.Flying
-        if (waiting != null && (latest == null || latest.sent === sent)) {
-            claimed = waiting
-            control.landedCover = null
-        }
-    }
-    return waiting ?: claimed
 }
 
 class PostViewing(val media: MediaViewing, val opened: MediaId, val thumbs: MutableList<String>) {

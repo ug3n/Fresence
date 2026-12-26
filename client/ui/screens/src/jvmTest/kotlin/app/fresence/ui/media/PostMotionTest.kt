@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +49,7 @@ import app.fresence.demo.SampleAgent
 import app.fresence.media.FakeClipEngine
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
+import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.ModelSource
@@ -76,7 +76,6 @@ import app.fresence.ui.room.FabRingStroke
 import app.fresence.ui.room.MEDIA_MENU_TAG
 import app.fresence.ui.room.NoMotion
 import app.fresence.ui.room.RoomToggles
-import app.fresence.ui.room.clip.ClipControl
 import app.fresence.ui.settings.solidPhoto
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalRunner
@@ -108,6 +107,7 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
@@ -742,7 +742,17 @@ class PostMotionTest : MainClockTest() {
         trace.assertNoBlink("the clip picture on the post button", Rect(center, MARK_REACH_PX))
     }
 
-    // The order of ClipTakeFlow: the post is delivered, then the overlay leaves its picture for the button.
+    @Test
+    fun theClipPictureDoesNotStayOnThePostButtonAfterTheUploadIsRefused() = runEagerOnMainClock {
+        sample.uploadRefusal = ClientError.Limit("media_quota", null)
+        val center = landClip()
+        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
+
+        assertEquals(ArrivalPhase.None, layerPost.ui.flow.post.arrival, "the refused upload is still arriving")
+        val pixel = onRoot().captureToImage().toPixelMap()[center.x.toInt(), center.y.toInt()]
+        assertNotEquals(Color.Red, pixel, "the clip picture is parked on the post button")
+    }
+
     private fun ComposeUiTest.landClip(): Offset {
         val cover = ImageBitmap(8, 8).also { Canvas(it).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { color = Color.Red }) }
         mainClock.autoAdvance = false
@@ -753,7 +763,6 @@ class PostMotionTest : MainClockTest() {
                 layerPost = remember { closing(PostState(agent, Sample.friends, clock, null)) }
                 val outbox = remember { closing(OutboxState(agent)) }
                 val clips = remember { closing(ClipRecorderState(recorder)) }
-                SideEffect { clipControl = clips.control }
                 val now = remember { mutableStateOf(clock.now()) }
                 TileTime(now, LocalRunner provides runner, LocalMinute provides rememberMinute(now), LocalTileMotion provides false) {
                     Box(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) { PostLayer(layerPost, outbox, clips, BarePlatform(), desktop = false) }
@@ -764,12 +773,10 @@ class PostMotionTest : MainClockTest() {
         val center = onNodeWithContentDescription(FAB_LABEL).fetchSemanticsNode().boundsInRoot.center
         layerPost.resetChoice()
         actions.launch {
-            if (layerPost.deliver(LocalFile("/tmp/landed-clip.mp4"), Kind.KIND_CLIP)) checkNotNull(clipControl).landedCover = cover
+            layerPost.deliver(LocalFile("/tmp/landed-clip.mp4"), Kind.KIND_CLIP, cover)
         }
         return center
     }
-
-    private var clipControl: ClipControl? = null
 
     private val recorder = object : ClipRecorder {
         override val permitted = true

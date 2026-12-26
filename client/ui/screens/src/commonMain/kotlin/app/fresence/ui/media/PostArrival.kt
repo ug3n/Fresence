@@ -106,12 +106,6 @@ private fun SentPicture(sent: MediaEvent.Sent, cover: ImageBitmap?, modifier: Mo
     }
 }
 
-// The clip overlay leaves a frame before the arrival is composed from post.uiState; this holds that frame.
-@Composable
-internal fun LandedCover(cover: ImageBitmap) {
-    Image(cover, null, Modifier.size(ClipFabSize - PictureInset * 2).clip(CircleShape), contentScale = ContentScale.Crop)
-}
-
 // The full ring takes over from the outbox progress ring at the same size and stroke. A picture that flew in from the
 // send step is already in place and does not pop.
 @Composable

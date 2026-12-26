@@ -375,21 +375,21 @@ class PostState(
         work.launch { transmit(media) }
     }
 
-    override suspend fun deliver(file: LocalFile, kind: MediaKind): Boolean {
+    override suspend fun deliver(file: LocalFile, kind: MediaKind, cover: ImageBitmap?): Boolean {
         if (!ui.canPost || ui.submitting) return false
         move(SendEvent.Submitted)
         sendFailure.clear()
-        return transmit(PendingMedia(file, kind))
+        return transmit(PendingMedia(file, kind), cover)
     }
 
-    private suspend fun transmit(media: PendingMedia): Boolean {
+    private suspend fun transmit(media: PendingMedia, cover: ImageBitmap? = null): Boolean {
         val rooms = ui.chosen
         val names = ui.targets.filter { it.id in rooms }
         val announce = notify
         try {
             val sent = attempt { agent.post(media.file, media.kind, rooms, lifetimeOf(agent.model.value.me?.content?.settings, media.kind).duration, announce) }
             sent.onSuccess { upload ->
-                val event = MediaEvent.Sent(media, names, announce, upload)
+                val event = MediaEvent.Sent(media, names, announce, upload, cover)
                 move(SendEvent.Sent(ui))
                 move(PostEvent.Arrived(event))
                 watchArrival(event)

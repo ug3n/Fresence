@@ -16,7 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -42,6 +46,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import app.fresence.card.motion.LocalTileMotion
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
@@ -51,13 +56,20 @@ import app.fresence.model.MediaKind
 import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import app.fresence.model.UploadId
+import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TestBack
+import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.WithRunner
+import app.fresence.ui.app.closing
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.app.testPost
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.media.ArrivalPhase
+import app.fresence.ui.media.ArrivalStage
+import app.fresence.ui.media.ClipRecorderState
+import app.fresence.ui.media.OutboxState
+import app.fresence.ui.media.PostLayer
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.ClipSession
@@ -69,6 +81,7 @@ import app.fresence.ui.room.clip.ClipOverlay
 import app.fresence.ui.room.clip.ClipStage
 import app.fresence.ui.room.clip.ClipStartDelay
 import app.fresence.ui.room.clip.editor
+import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.NoticeHost
@@ -76,6 +89,8 @@ import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.Runner
 import app.fresence.uikit.assertInsideWindow
 import app.fresence.uikit.assertTextsLaidOut
+import app.fresence.uikit.captureToImage
+import app.fresence.uikit.rememberMinute
 import fresence.media.v1.Kind
 import kotlinx.coroutines.Job
 import kotlin.math.abs
@@ -106,11 +121,12 @@ private val TrimHandleInset = 32.dp
 private const val ROW_SLACK = 1.5f
 private val LengthSlack = 400.milliseconds
 private const val SETTLE_MS = 1000L
+private const val ARRIVAL_FRAMES = 300
 
 @OptIn(ExperimentalTestApi::class)
 class ClipSendStepTest : MainClockTest() {
     private val back = TestBack()
-    private val control = ClipControl()
+    private var control = ClipControl()
     private val clock = DemoClock()
     private val sample = SampleAgent(clock)
     private val posted = mutableListOf<LocalFile>()
@@ -246,7 +262,50 @@ class ClipSendStepTest : MainClockTest() {
         stop()
         send()
         assertEquals(listOf("take.mp4"), session.asked)
-        assertSame(session.still, control.landedCover)
+        assertSame(session.still, (post.ui.flow.post.arrival as ArrivalPhase.Flying).sent.cover)
+    }
+
+    @Test
+    fun theSentClipPictureNeverLeavesTheButtonBetweenTheLandingAndTheArrival() = runBare {
+        session.still = ImageBitmap(8, 8).also { Canvas(it).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { color = Color.Red }) }
+        postLayer()
+        handsFree(2.seconds)
+        stop()
+        val center = checkNotNull(control.fab).boundsInRoot().center
+        sendNode().performClick()
+
+        var arrived = false
+        val red = mutableListOf<Boolean>()
+        for (frame in 0 until ARRIVAL_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            val arrival = post.ui.flow.post.arrival as? ArrivalPhase.Flying
+            arrived = arrived || arrival != null
+            if (arrived && (arrival == null || arrival.stage == ArrivalStage.LEAVING)) break
+            red += onRoot().captureToImage().toPixelMap()[center.x.toInt(), center.y.toInt()] == Color.Red
+        }
+
+        val landed = red.indexOf(true)
+        assertTrue(arrived && landed >= 0, "the picture never reached the button: arrived=$arrived, $red")
+        val plain = (landed..red.lastIndex).filterNot { red[it] }
+        assertEquals(emptyList(), plain, "frames after the landing on $landed show the plain button")
+    }
+
+    private fun ComposeUiTest.postLayer() {
+        val clips = closing(ClipRecorderState(recorder))
+        control = clips.control
+        val outbox = closing(OutboxState(agent))
+        mainClock.autoAdvance = false
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                WithRunner {
+                    val now = remember { mutableStateOf(clock.now()) }
+                    TileTime(now, LocalMinute provides rememberMinute(now), LocalTileMotion provides false) {
+                        Box(Modifier.size(360.dp, 760.dp)) { PostLayer(post, outbox, clips, BarePlatform(), desktop = false) }
+                    }
+                }
+            }
+        }
+        frames(SETTLE_MS)
     }
 
     @Test

@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -79,7 +80,7 @@ interface ClipSender {
     fun toggle(target: RoomId)
     fun toggleNotify()
     fun resetChoice()
-    suspend fun deliver(file: LocalFile, kind: MediaKind): Boolean
+    suspend fun deliver(file: LocalFile, kind: MediaKind, cover: ImageBitmap? = null): Boolean
 }
 
 @Composable

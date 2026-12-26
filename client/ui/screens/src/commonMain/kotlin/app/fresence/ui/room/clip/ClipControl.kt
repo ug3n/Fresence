@@ -13,7 +13,6 @@ import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.LayoutCoordinates
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.clip.ClipHints
@@ -54,7 +53,6 @@ class ClipControl(initialCamera: ClipCamera = ClipCamera.FRONT, initialHints: Cl
     var camera by mutableStateOf(initialCamera)
         private set
     var viewfinder by mutableStateOf(ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED)
-    var landedCover: ImageBitmap? by mutableStateOf(null)
     var grown by mutableFloatStateOf(0f)
 
     // What the recorder last said it holds: it binds the camera some time after the tap.
