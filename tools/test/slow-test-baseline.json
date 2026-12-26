@@ -190,6 +190,7 @@
   "card:SkyLeavesTextTest": 2.1,
   "card:SlotFitTest": 14.7,
   "card:StickerFitTest": 2.6,
+  "core:AccountCodeScenarioTest": 59.6,
   "core:AccountCreationCrashScenarioTest": 16.3,
   "core:AccountDataSyncScenarioTest": 13.5,
   "core:AccountDeletionScenarioTest": 12.0,

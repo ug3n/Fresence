@@ -6,6 +6,7 @@ import app.fresence.client.crypto.coSignAdd
 import app.fresence.client.crypto.verifyAddDevice
 import app.fresence.client.rpc.Session
 import app.fresence.client.runtime.RandomSource
+import app.fresence.client.runtime.catchNonCancel
 import app.fresence.mls.MlsException
 import app.fresence.mls.ProvisionDirection
 import app.fresence.mls.ProvisionKey
@@ -162,12 +163,24 @@ class Provisioning(
     suspend fun watch(code: ProvisionCode): Nothing = receive<Nothing>(code.channelId) { null }
 
     internal suspend fun admit(code: ProvisionCode, key: ProvisionKey, join: Join, onReady: suspend () -> Unit) = confirmed {
-        if (code.shownBy == Side.LIVE) throughOffline(poll) { refuseWithdrawn(code) }
-        appendAddDevice(join.deviceKey, join.coSig)
+        if (code.shownBy == Side.LIVE) appendForScanner(code, join) else appendAddDevice(join.deviceKey, join.coSig)
         receive(code.channelId, throughOffline = true) { message ->
             open(key, code, ProvisionDirection.TO_LIVE_DEVICE, message)?.let(Ready::parse)?.takeIf { it.deviceKey == join.deviceKey }
         }
         onReady()
+    }
+
+    // The device that scanned waits for this link, so giving up on it withdraws the code.
+    private suspend fun appendForScanner(code: ProvisionCode, join: Join) {
+        try {
+            throughOffline(poll) {
+                refuseWithdrawn(code)
+                appendAddDevice(join.deviceKey, join.coSig)
+            }
+        } catch (e: ClientError) {
+            catchNonCancel({}) { withdraw(code) }
+            throw e
+        }
     }
 
     suspend fun refuseWithdrawn(code: ProvisionCode) {

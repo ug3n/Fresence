@@ -60,7 +60,7 @@ interface DeviceLinking : ModelSource {
     // the account had already confirmed it.
     fun joinByCode(code: String): Flow<String>
 
-    // Never asks the server. Throws InvalidCode for a malformed code and for one of another server.
+    // Never asks the server. Throws InvalidCode for a malformed code and for an account's code of another server.
     fun linkCodeSide(code: String): LinkCodeSide
     suspend fun revokeDevice(device: DeviceId)
 

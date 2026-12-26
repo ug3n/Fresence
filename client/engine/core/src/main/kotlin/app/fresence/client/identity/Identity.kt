@@ -348,8 +348,11 @@ class Identity(
         val account = ready().account
         if (!verifiesCoSig(account, deviceKey, coSig)) throw ClientError.InvalidCode(ErrorReason.ERROR_REASON_CO_SIG.wire)
         retryConflicts { attempt ->
-            if (attempt > 0) chains.refresh(account)
-            val chain = checkNotNull(chains.held(account)).also { if (it.activeCount >= MAX_ACTIVE_DEVICES) throw ClientError.Failed("device_limit") }
+            if (attempt > 0 && chains.refresh(account) == ChainOutcome.NO_ANSWER) throw ClientError.Offline
+            val chain = checkNotNull(chains.held(account))
+            // A repeat after a lost answer finds its own link already there.
+            if (chain.isActive(DeviceId(deviceKey))) return@retryConflicts
+            if (chain.activeCount >= MAX_ACTIVE_DEVICES) throw ClientError.Failed("device_limit")
             val (seq, head) = chain.head()
             val link = Link(seq = seq + 1, prev = head, add_device = AddDevice(device = Device(sign_key = deviceKey), co_sig = coSig))
             session.callPublic { accounts.AppendLink().execute(AppendLinkRequest(account_id = account.bytes, signed_link = signLink(link, keys.signingKey()))) }

@@ -246,8 +246,9 @@ class SampleAgent(
 
     override fun linkCodeSide(code: String): LinkCodeSide {
         val parsed = parseDeviceCode(code)
+        if (parsed.device != null) return LinkCodeSide.NewDevice
         if (parsed.server != Sample.SERVER) throw ClientError.InvalidCode("other_server")
-        return if (parsed.device == null) LinkCodeSide.Account else LinkCodeSide.NewDevice
+        return LinkCodeSide.Account
     }
 
     private fun joinedBy(device: DeviceId) {

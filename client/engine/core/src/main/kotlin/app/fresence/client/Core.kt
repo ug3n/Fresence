@@ -389,10 +389,10 @@ class Core(
         try {
             send(AccountCodeStep.Code(shown.code.toText()))
             val join = identity.awaitJoin(shown)
-            val admit = env.scope.async(env.dispatchers.default, start = CoroutineStart.LAZY) { identity.admit(shown, join) { rooms.refresh() } }
+            val admit = env.scope.async(env.dispatchers.default, start = CoroutineStart.LAZY) { identity.admit(shown, join, ::joinRoomsWithNewDevice) }
             admission = admit
             send(AccountCodeStep.Request(linkCheck(shown.code, join.deviceKey)) { if (confirmed.complete(true)) admit.start() })
-            val watching = launch { identity.watchCode(shown) }
+            val watching = launch { catchNonCancel({ e -> if (!confirmed.isCompleted) throw e }) { identity.watchCode(shown) } }
             confirmed.await()
             watching.cancel()
             admit.await()
@@ -435,14 +435,20 @@ class Core(
 
     override fun linkCodeSide(code: String): LinkCodeSide {
         val parsed = parseProvisionCode(code)
+        if (parsed.shownBy == Side.NEW) return LinkCodeSide.NewDevice
         if (parsed.server != base.origin) throw ClientError.InvalidCode("other_server")
-        return if (parsed.shownBy == Side.NEW) LinkCodeSide.NewDevice else LinkCodeSide.Account
+        return LinkCodeSide.Account
     }
 
     override suspend fun addDevice(code: String) {
         // A code the account shows must not move this device to its server.
         if (parseProvisionCode(code).shownBy != Side.NEW) throw ClientError.InvalidCode(REASON_PROVISION_WRONG_SIDE)
-        if (!move.movesForDeviceCode(code)) identity.addByNewCode(code) { rooms.refresh() }
+        if (!move.movesForDeviceCode(code)) identity.addByNewCode(code, ::joinRoomsWithNewDevice)
+    }
+
+    // The device is in the account by now: a failure here is no failure of the linking, the next pass adds its leaves.
+    private suspend fun joinRoomsWithNewDevice() {
+        catchNonCancel({ e -> env.log.info("new_device_not_in_rooms", cause = e) }) { rooms.refresh() }
     }
 
     override suspend fun useServer(address: String) = move.use(address)
