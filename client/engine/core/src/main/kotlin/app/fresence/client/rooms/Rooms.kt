@@ -18,6 +18,7 @@ import app.fresence.client.rpc.REASON_DEVICE_REMOVED
 import app.fresence.client.rpc.REASON_EPOCH_MOVED
 import app.fresence.client.rpc.Session
 import app.fresence.client.rpc.namedWait
+import app.fresence.client.rpc.provesNotStored
 import app.fresence.client.rpc.tellingLost
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.RandomSource
@@ -288,11 +289,11 @@ class Rooms(
             val earlier = store.row(JOIN, parsed.group_id)
             store.putRow(JOIN, parsed.group_id, OpenJoin.ADAPTER.encodeByteString(open))
             try {
-                session.call {
+                session.write {
                     rooms.RequestJoin().execute(RequestJoinRequest(parsed.group_id, parsed.invite_id, requestId.bytes, me.account.bytes, me.device.bytes, mac))
                 }
             } catch (e: ClientError) {
-                store.writeRows(listOf(RowWrite(JOIN, parsed.group_id, earlier)))
+                if (e.provesNotStored()) store.writeRows(listOf(RowWrite(JOIN, parsed.group_id, earlier)))
                 throw e
             }
             if (groupRow(parsed.group_id) != null) forget(parsed.group_id)

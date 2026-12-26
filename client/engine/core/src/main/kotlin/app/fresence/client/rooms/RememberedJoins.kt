@@ -2,9 +2,11 @@ package app.fresence.client.rooms
 
 import app.fresence.client.crypto.instantOf
 import app.fresence.client.crypto.wireOf
+import app.fresence.client.rpc.IN_DOUBT_REASONS
 import app.fresence.client.rpc.OutboxLoop
 import app.fresence.client.rpc.REASON_CONFLICT
 import app.fresence.client.rpc.SendOutcome
+import app.fresence.client.rpc.provesNotStored
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Reconnect
 import app.fresence.client.runtime.catchNonCancel
@@ -198,10 +200,10 @@ class RememberedJoins(
 
 private val RETRY_FIRST = 2.seconds
 private val RETRY_CAP = 5.minutes
-private val TRANSIENT = setOf("internal", REASON_CONFLICT)
+private val TRANSIENT = IN_DOUBT_REASONS + REASON_CONFLICT
 
 // Every other answer to the person's own tap is theirs to read, and leaves nothing queued.
-private fun unanswered(e: ClientError): Boolean = e == ClientError.Offline || e == ClientError.NotSent || e is ClientError.Limit && e.retryAfter != null
+private fun unanswered(e: ClientError): Boolean = !e.provesNotStored() || e == ClientError.NotSent || e is ClientError.Limit && e.retryAfter != null
 
 private fun refuses(e: ClientError): Boolean = when (e) {
     ClientError.Offline, ClientError.NotSent, is ClientError.Gone, is ClientError.UpgradeRequired -> false

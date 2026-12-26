@@ -14,6 +14,8 @@ import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
 import app.fresence.model.RoomId
 import com.squareup.wire.GrpcCall
+import com.squareup.wire.GrpcException
+import com.squareup.wire.GrpcStatus
 import fresence.rooms.v1.GetWelcomesRequest
 import fresence.rooms.v1.GetWelcomesResponse
 import fresence.rooms.v1.RequestJoinRequest
@@ -29,6 +31,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
 import okio.ByteString
 import org.junit.ClassRule
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -106,6 +109,23 @@ private class Retirement {
     }
 }
 
+// The server gets the first request and only its answer is lost; no later request gets through.
+private class LostAnswer(private val failure: () -> IOException) {
+    private val sent = AtomicBoolean()
+
+    fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
+        override fun RequestJoin(): GrpcCall<RequestJoinRequest, RequestJoinResponse> {
+            val call = client.RequestJoin()
+            return object : GrpcCall<RequestJoinRequest, RequestJoinResponse> by call {
+                override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse {
+                    if (sent.compareAndSet(false, true)) call.execute(request)
+                    throw failure()
+                }
+            }
+        }
+    }
+}
+
 private class Answering(private val error: ClientError) {
     fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
         override fun RequestJoin(): GrpcCall<RequestJoinRequest, RequestJoinResponse> {
@@ -115,6 +135,20 @@ private class Answering(private val error: ClientError) {
             }
         }
     }
+}
+
+private suspend fun CoroutineScope.admittedAfterALostAnswer(failure: () -> IOException) {
+    val harness = JoinUnansweredScenarioTest.harness
+    val ann = harness.device("Ann").also { it.createAccount("Ann") }
+    val room = ann.createRoom("Flat")
+    val link = ann.invite(room, maxUses = 1, ttl = TTL)
+    val lost = LostAnswer(failure)
+    val bob = harness.device("Bob", wrapRoomService = lost::wrap).also { it.createAccount("Bob") }
+
+    assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { bob.join(link) })
+
+    bob.inRoom(room)
+    bob.awaitModel("nothing left to send") { it.queuedJoins() == 0 }
 }
 
 private suspend fun CoroutineScope.answeredInTheSheet(error: ClientError) {
@@ -191,6 +225,16 @@ class JoinUnansweredScenarioTest {
         again.inRoom(room)
         again.awaitModel("nothing left to send") { it.queuedJoins() == 0 }
         Unit
+    }
+
+    @Test
+    fun aDeliveredJoinWhoseAnswerIsLostIsStillTakenWhenAdmitted() = unanswered {
+        admittedAfterALostAnswer { IOException("link lost") }
+    }
+
+    @Test
+    fun aDeliveredJoinAnsweredWithAnUnknownStatusIsStillTakenWhenAdmitted() = unanswered {
+        admittedAfterALostAnswer { GrpcException(GrpcStatus.UNKNOWN, null) }
     }
 
     @Test
