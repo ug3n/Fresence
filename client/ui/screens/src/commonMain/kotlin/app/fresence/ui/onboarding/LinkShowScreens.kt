@@ -99,9 +99,11 @@ private val DialogAround = 300.dp
 private val WidePlateMin = 240.dp
 private val WidePlateMax = 452.dp
 private val UnderPlate = 120.dp
+private val UnderPlateGap = 16.dp
 private val PageInset = 24.dp
 private val QuietZone = 24.dp
 private val PictureSize = 40.dp
+private val UnderCode = PictureSize + UnderPlateGap
 private val ButtonHeight = 48.dp
 private val ButtonWidth = 200.dp
 
@@ -159,7 +161,7 @@ fun NewShowContent(
             is NewShowUi.Showing -> ShownCode.Code(shown.code)
             is NewShowUi.Stopped -> ShownCode.Stopped(shown.problem)
         }
-        ShowPage(onBack, onServer = onServer) { wide, height ->
+        ShowPage(onBack, onServer = onServer, action = { (code as? ShownCode.Code)?.let { CopyCode(it.code) } }) { wide, height ->
             val title = stringResource(if (computer) Res.string.device_link_new_title else Res.string.link_show_this_phone)
             val steps = listOf(
                 if (computer) Res.string.link_show_step_open_phone else Res.string.link_show_step_open_other,
@@ -168,7 +170,7 @@ fun NewShowContent(
             )
             val below: @Composable ColumnScope.(ShownCode) -> Unit = { face ->
                 when (face) {
-                    is ShownCode.Code -> OwnCode(face.code)
+                    is ShownCode.Code -> LinkPictureRow(face.code, size = PictureSize)
                     is ShownCode.Stopped -> Stopped(face.problem, computer, onRetry)
                     ShownCode.Making -> Unit
                 }
@@ -180,7 +182,7 @@ fun NewShowContent(
                         Text(title, style = MaterialTheme.typography.displaySmall)
                         Steps(steps, large = true)
                     }
-                    CodeFace(code, plate, Modifier.width(plate), below)
+                    CodeFace(code, plate, Modifier.width(plate), UnderCode, below)
                 }
             } else {
                 Column(
@@ -189,7 +191,7 @@ fun NewShowContent(
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                    CodeFace(code, NarrowPlate, Modifier.widthIn(max = NarrowPlate), below)
+                    CodeFace(code, NarrowPlate, Modifier.widthIn(max = NarrowPlate), UnderCode, below)
                     Steps(steps, large = false)
                 }
             }
@@ -337,15 +339,17 @@ private fun ShowPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onServer: (() -> Unit)? = null,
+    action: @Composable () -> Unit = {},
     content: @Composable (wide: Boolean, height: Dp) -> Unit,
 ) {
     BackHandler { onBack() }
     Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard)) {
-        Box(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
             val label = stringResource(KitRes.string.action_back)
             Tooltip(label) {
                 IconButton(onClick = onBack, Modifier.size(ButtonHeight)) { Symbol("arrow_back", contentDescription = label) }
             }
+            Box(Modifier.align(Alignment.TopEnd)) { action() }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val wide = maxWidth >= WideFrom
@@ -386,7 +390,13 @@ private fun Steps(texts: List<StringResource>, large: Boolean, modifier: Modifie
 }
 
 @Composable
-private fun CodeFace(shown: ShownCode, plate: Dp, modifier: Modifier = Modifier, below: @Composable ColumnScope.(ShownCode) -> Unit) {
+private fun CodeFace(
+    shown: ShownCode,
+    plate: Dp,
+    modifier: Modifier = Modifier,
+    underMin: Dp = UnderPlate,
+    below: @Composable ColumnScope.(ShownCode) -> Unit,
+) {
     Crossfade(shown, modifier, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()) { face ->
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             val colors = MaterialTheme.colorScheme
@@ -403,26 +413,21 @@ private fun CodeFace(shown: ShownCode, plate: Dp, modifier: Modifier = Modifier,
                     }
                 }
             }
-            Column(Modifier.heightIn(min = UnderPlate).padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) { below(face) }
+            Column(Modifier.heightIn(min = underMin).padding(top = UnderPlateGap), horizontalAlignment = Alignment.CenterHorizontally) { below(face) }
         }
     }
 }
 
 @Composable
-private fun ColumnScope.OwnCode(code: String) {
+private fun CopyCode(code: String) {
     val runner = LocalRunner.current
     val copied = rememberAnswer<Unit> { CopiedHold }
-    LinkPictureRow(code, size = PictureSize)
-    Spacer(Modifier.height(16.dp))
-    TextButton(onClick = { runner.copy(code) { copied.show(Unit) } }, shapes = ButtonDefaults.shapes()) {
-        val done = copied.value != null
-        CopySymbol(
-            done,
-            Modifier.padding(end = ButtonDefaults.IconSpacing),
-            ButtonDefaults.IconSize,
-            contentDescription = if (done) stringResource(KitRes.string.action_copied) else null,
-        )
-        Text(stringResource(Res.string.link_show_copy), textAlign = TextAlign.Center)
+    val done = copied.value != null
+    val label = stringResource(Res.string.link_show_copy)
+    Tooltip(label) {
+        IconButton(onClick = { runner.copy(code) { copied.show(Unit) } }, Modifier.size(ButtonHeight)) {
+            CopySymbol(done, contentDescription = if (done) stringResource(KitRes.string.action_copied) else label)
+        }
     }
 }
 

@@ -1102,7 +1102,7 @@
     <string name="link_show_step_open_other">Откройте на другом устройстве Настройки, затем Устройства</string>
     <string name="link_show_step_scan">Нажмите "Привязать устройство" и отсканируйте этот код</string>
     <string name="link_show_step_compare">Проверьте, что картинки совпадают, и нажмите "Привязать"</string>
-    <string name="link_show_copy">Нет камеры? Скопируйте код</string>
+    <string name="link_show_copy">Скопировать код</string>
     <string name="link_show_account_title">Привязать телефон</string>
     <string name="link_show_account_title_new">Привязать новый телефон</string>
     <string name="link_show_account_step_open">Откройте Fresence на телефоне</string>

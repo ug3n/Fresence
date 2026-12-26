@@ -12,7 +12,9 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.platform.asAwtTransferable
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.fresence.demo.DemoClock
@@ -66,7 +68,7 @@ class LinkShowActionsTest {
         }
         waitForIdle()
 
-        onNodeWithText("No camera? Copy the code").performClick()
+        onNodeWithContentDescription("Copy code").performClick()
         waitForIdle()
         assertEquals("code-1", clipboard.text)
 
@@ -76,7 +78,8 @@ class LinkShowActionsTest {
         waitForIdle()
         assertEquals(2, asked)
 
-        onNodeWithText("No camera? Copy the code").performClick()
+        waitUntil { onAllNodesWithContentDescription("Copy code").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithContentDescription("Copy code").performClick()
         waitForIdle()
         assertEquals("code-2", clipboard.text)
     }
