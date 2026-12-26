@@ -107,6 +107,15 @@ private fun TestScope.appState(agent: Agent, carry: LinkCarry) =
 
 private fun inTwoRooms() = ready("Quiet Otter").copy(rooms = SampleAgent(DemoClock()).model.value.rooms.take(2))
 
+private fun inTheStarterRoom(friends: Int = 0): AppModel {
+    val model = ready("Quiet Otter")
+    val me = checkNotNull(model.me).account
+    val sample = SampleAgent(DemoClock()).model.value.rooms.first { it.members.size > friends }
+    val members = sample.members.take(1 + friends).mapIndexed { i, member -> if (i == 0) member.copy(account = me) else member }
+    val room = sample.copy(members = members, invites = emptyList())
+    return model.copy(rooms = listOf(room), config = model.config.copy(first_room = room.id.bytes.hex()))
+}
+
 class AppStateTest {
     @Test
     fun aClipTapWaitsForTheHomeToOpenItOnce() = runTest {
@@ -238,6 +247,23 @@ class AppStateTest {
         assertEquals(emptyList(), state.leaveAsked)
         assertEquals(1, agent.deletes)
         assertTrue(state.linkShown)
+    }
+
+    @Test
+    fun aFreshInstallIsNotAskedAboutTheRoomItMadeItself() = runTest {
+        val fresh = LinkingAgent(inTheStarterRoom())
+        val alone = appState(fresh)
+        alone.startLinking(scans = false)
+        runCurrent()
+        assertEquals(emptyList(), alone.leaveAsked)
+        assertEquals(1, fresh.deletes)
+
+        val shared = LinkingAgent(inTheStarterRoom(friends = 1))
+        val withAFriend = appState(shared)
+        withAFriend.startLinking(scans = false)
+        runCurrent()
+        assertEquals(1, withAFriend.leaveAsked.size)
+        assertEquals(0, shared.deletes)
     }
 
     @Test

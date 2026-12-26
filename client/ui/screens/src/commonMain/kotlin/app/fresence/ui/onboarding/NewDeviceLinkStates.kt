@@ -126,12 +126,13 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
             return
         }
         val model = agent.model.value
+        val lost = model.roomsLostByLeaving()
         val refusal = LinkProblem.CodeFromNewDevice.takeIf { side == LinkCodeSide.NewDevice }
             ?: LinkProblem.CodeForNewDevice.takeUnless { model.canLeaveForLinking() }
         if (refusal != null) {
             state.value = NewScanUi.Scanning(code, refusal)
-        } else if (model.me != null && model.rooms.isNotEmpty()) {
-            state.value = NewScanUi.AskLeave(code, model.rooms.map { it.name })
+        } else if (model.me != null && lost.isNotEmpty()) {
+            state.value = NewScanUi.AskLeave(code, lost.map { it.name })
         } else {
             join(code)
         }
@@ -166,7 +167,7 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
     private fun join(code: String) {
         val model = agent.model.value
         carry.code = code
-        state.value = if (model.me != null) NewScanUi.Leaving(model.rooms.map { it.name }) else NewScanUi.Requesting
+        state.value = if (model.me != null) NewScanUi.Leaving(model.roomsLostByLeaving().map { it.name }) else NewScanUi.Requesting
         joining = work.launch {
             attempt {
                 withContext(NonCancellable) { agent.leaveForLinking() }

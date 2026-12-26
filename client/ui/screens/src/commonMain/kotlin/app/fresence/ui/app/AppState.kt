@@ -24,6 +24,7 @@ import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.onboarding.LinkCarry
+import app.fresence.ui.onboarding.roomsLostByLeaving
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.rooms.AwaitedJoin
@@ -270,7 +271,7 @@ class AppState(
         private set
 
     suspend fun startLinking(scans: Boolean) {
-        val rooms = agent.model.value.rooms
+        val rooms = agent.model.value.roomsLostByLeaving()
         if (!scans && rooms.isNotEmpty()) {
             leaveAsked = rooms.map { it.name }
         } else {

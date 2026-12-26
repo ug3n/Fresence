@@ -48,12 +48,16 @@ private fun starterRoom(model: AppModel, name: String): RoomView? {
     return model.rooms.singleOrNull()?.takeIf { model.config.generated_name.isNotEmpty() && it.name.value == name && it.onlyMine(me) }
 }
 
-private fun untouched(model: AppModel, room: RoomView, name: String): Boolean {
+private fun untouched(model: AppModel, room: RoomView, name: String) = room.name.value == name && unused(model, room)
+
+private fun unused(model: AppModel, room: RoomView): Boolean {
     val me = model.me ?: return false
     val posting = model.media.uploads.any { room.id in it.rooms } || model.pending.any { (it.target as? PendingTarget.Sticker)?.room == room.id }
-    return room.name.value == name && room.onlyMine(me.account) && !posting && model.media.items[room.id].isNullOrEmpty() &&
+    return room.onlyMine(me.account) && !posting && model.media.items[room.id].isNullOrEmpty() &&
         model.feed[room.id].orEmpty().all { it.content.avatar != null } && room.id.bytes.hex() !in me.content.room_cards
 }
+
+internal fun AppModel.roomsLostByLeaving(): List<RoomView> = rooms.filterNot { it.id.bytes.hex() == config.first_room && unused(this, it) }
 
 private fun joinedOne(model: AppModel): Boolean {
     val me = model.me?.account ?: return false
