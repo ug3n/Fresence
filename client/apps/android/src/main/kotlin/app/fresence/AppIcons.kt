@@ -1,5 +1,6 @@
 package app.fresence
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.os.Build
@@ -76,9 +77,16 @@ internal class AndroidAppIcons(private val activity: ComponentActivity, private 
 
     private fun applyPending() {
         val icon = pending.icon ?: return
+        if (coveredInItsTask()) return
         pending.icon = null
         setEnabled(icon, true)
         AppIcon.entries.filter { it != icon }.forEach { setEnabled(it, false) }
+    }
+
+    private fun coveredInItsTask(): Boolean {
+        val tasks = activity.getSystemService(ActivityManager::class.java).appTasks.mapNotNull { it.taskInfo }
+        val top = tasks.firstOrNull { it.taskId == activity.taskId }?.topActivity ?: return false
+        return top.className != activity.javaClass.name
     }
 
     private fun applied(): AppIcon = AppIcon.entries.firstOrNull { it != AppIcon.RINGS && enabled(it) } ?: AppIcon.RINGS
