@@ -3,11 +3,13 @@ package app.fresence.ui.rooms
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalClipboard
 import app.fresence.model.inviteLinkOrNull
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
@@ -44,10 +46,15 @@ private fun JoinByLinkDialog(platform: Platform, onLink: (String) -> Unit, onDis
             onLink(text)
         }
     }
+    val clipboard = LocalClipboard.current
     FresenceDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.room_join)) },
-        text = { InviteLinkEntry(platform, onLink = entered, modifier = Modifier.fillMaxWidth().focusRequester(rememberFocusOnShow())) },
+        text = {
+            CompositionLocalProvider(LocalClipboard provides clipboard) {
+                InviteLinkEntry(platform, onLink = entered, modifier = Modifier.fillMaxWidth().focusRequester(rememberFocusOnShow()))
+            }
+        },
         confirmButton = { CancelButton(onDismiss) },
     )
 }
