@@ -33,7 +33,9 @@ import app.fresence.uikit.Answer
 import app.fresence.uikit.attempt
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +44,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.buffer
 import okio.use
@@ -465,6 +468,12 @@ class PostState(private val agent: MediaPosting, val room: RoomId, private val c
         waiting?.let(::delete)
     }
 
+    fun viewerGone(media: MediaId) {
+        if (screen.pendingDelete == media) closeViewer()
+    }
+
+    override fun onClose() = closeViewer()
+
     fun viewerItem(row: PostRow): SeriesItem? {
         val model = agent.model.value
         val account = model.me?.account ?: return null
@@ -490,11 +499,14 @@ class PostState(private val agent: MediaPosting, val room: RoomId, private val c
         failures -= media
         move(ScreenEvent.PostClosed)
         if (ui.posts.isEmpty()) move(ScreenEvent.PostsClosed)
-        work.launch {
-            attempt { agent.deleteMedia(media) }.onFailure {
-                deleting -= media
-                move(ScreenEvent.DeleteFailed)
-                failed(media, PostFailure(PostAct.DELETE, it.asClientError()))
+        // Leaving the room closes this ViewModel: the delete the person asked for starts at once and is not cancelled with it.
+        work.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                attempt { agent.deleteMedia(media) }.onFailure {
+                    deleting -= media
+                    move(ScreenEvent.DeleteFailed)
+                    failed(media, PostFailure(PostAct.DELETE, it.asClientError()))
+                }
             }
         }
     }

@@ -474,6 +474,51 @@ class MediaStatesTest : MainClockTest() {
     }
 
     @Test
+    fun aDeleteLeftForTheViewerRunsWhenTheRoomIsLeftBeforeTheViewerCloses() = runTestOnMain {
+        var deletes = 0
+        val counting = object : Agent by agent {
+            override suspend fun deleteMedia(media: MediaId) {
+                deletes++
+                agent.deleteMedia(media)
+            }
+        }
+        val state = closing(PostState(counting, Sample.friends, clock, null)).also { runCurrent() }
+        val media = state.ui.posts.first().media
+        state.view(media)
+        state.delete(media)
+
+        state.close()
+        state.closeViewer()
+        runCurrent()
+
+        assertEquals(1, deletes)
+        assertEquals(null, state.ui.deleteAfterViewer)
+        assertTrue(agent.model.value.media.items.values.flatten().none { it.ref.id == media })
+    }
+
+    @Test
+    fun aDeleteStillOnItsWayReachesTheServerAfterTheRoomIsLeft() = runTestOnMain {
+        val answer = CompletableDeferred<Unit>()
+        val held = object : Agent by agent {
+            override suspend fun deleteMedia(media: MediaId) {
+                answer.await()
+                agent.deleteMedia(media)
+            }
+        }
+        val state = closing(PostState(held, Sample.friends, clock, null)).also { runCurrent() }
+        val media = state.ui.posts.first().media
+        state.view(media)
+        state.delete(media)
+        state.closeViewer()
+
+        state.close()
+        answer.complete(Unit)
+        runCurrent()
+
+        assertTrue(agent.model.value.media.items.values.flatten().none { it.ref.id == media })
+    }
+
+    @Test
     fun thePostsSheetCanOpenForAnOutboxWithoutLivePosts() = runTestOnMain {
         val model = agent.model.value
         val own = SampleAgent(clock, model.copy(media = model.media.copy(items = emptyMap())))

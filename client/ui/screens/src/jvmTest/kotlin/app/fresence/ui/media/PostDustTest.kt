@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -84,6 +86,7 @@ class PostDustTest : MainClockTest() {
     private val clock = DemoClock()
     private val agent = SampleAgent(clock)
     private lateinit var post: PostState
+    private var layerShown by mutableStateOf(true)
 
     private fun ComposeUiTest.listOpen(sources: PhotoSources? = null) {
         setContent {
@@ -96,7 +99,7 @@ class PostDustTest : MainClockTest() {
                 TileTime(now, LocalRunner provides runner, LocalMinute provides rememberMinute(now), LocalTileMotion provides false) {
                     MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
                         Box(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
-                            PostLayer(post, outbox, null, BarePlatform(), desktop = false)
+                            if (layerShown) PostLayer(post, outbox, null, BarePlatform(), desktop = false)
                         }
                     }
                 }
@@ -345,6 +348,24 @@ class PostDustTest : MainClockTest() {
         assertTrue(postWhileFlying, "the post left the list while the viewer was still flying back to its thumb")
         frames(DUST_MS + SETTLED_MS)
         assertTrue(post.ui.posts.none { it.media == deleted }, "the post was not deleted after the viewer landed")
+    }
+
+    @Test
+    fun aPostDeletedFromTheViewerDoesNotStayWhenTheLayerLeavesBeforeTheViewerLands() = runEagerOnMainClock {
+        listOpen()
+        val deleted = post.ui.posts.first().media
+        tapRow(0)
+        frames(FRAME_MS * OPEN_FRAMES)
+        onNodeWithContentDescription(DELETE_PHOTO).performClick()
+        frames(FRAME_MS * CONFIRM_GAP_FRAMES)
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        frames(FRAME_MS)
+        assertTrue(agent.model.value.media.items.values.flatten().any { it.ref.id == deleted }, "the delete did not wait for the viewer")
+
+        layerShown = false
+        frames(SETTLED_MS)
+
+        assertTrue(agent.model.value.media.items.values.flatten().none { it.ref.id == deleted }, "the post stayed after the layer left mid-close")
     }
 
     @Test

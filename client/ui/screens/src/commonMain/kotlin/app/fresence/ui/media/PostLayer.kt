@@ -238,6 +238,7 @@ class PostViewing(val media: MediaViewing, val opened: MediaId, val thumbs: Muta
 @Composable
 private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAction?, owner: PostRingEntry?): PostViewing? {
     val id = ui.viewing ?: return null
+    DisposableEffect(post, id) { onDispose { post.viewerGone(id) } }
     val row = ui.posts.firstOrNull { it.media == id } ?: return null
     val inRoom = ui.posts.filter { posted -> posted.media == id || posted.rooms.any { it.id == post.room } }
     inRoom.forEach { key(it.media) { PostMediaFile(post, it) } }
