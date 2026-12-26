@@ -17,6 +17,8 @@ import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import com.squareup.wire.GrpcCall
+import fresence.rooms.v1.RequestJoinRequest
+import fresence.rooms.v1.RequestJoinResponse
 import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendMessageRequest
 import fresence.rooms.v1.SendMessageResponse
@@ -57,6 +59,9 @@ private class Network : Interceptor {
     var messagesDown = false
 
     @Volatile
+    var joinAnswersLost = false
+
+    @Volatile
     var lastAnswerHeld: CountDownLatch? = null
     val answerArrived = CountDownLatch(1)
 
@@ -75,6 +80,16 @@ private class Network : Interceptor {
     }
 
     fun rooms(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
+        override fun RequestJoin(): GrpcCall<RequestJoinRequest, RequestJoinResponse> {
+            val call = client.RequestJoin()
+            return object : GrpcCall<RequestJoinRequest, RequestJoinResponse> by call {
+                override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse {
+                    if (joinAnswersLost) call.execute(request).also { throw IOException("held") }
+                    return call.execute(request)
+                }
+            }
+        }
+
         override fun SendMessage(): GrpcCall<SendMessageRequest, SendMessageResponse> {
             val call = client.SendMessage()
             return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
@@ -238,6 +253,85 @@ class RoomsLeftPostScenarioTest {
     }
 
     @Test
+    fun aPhotoWaitingWhenItsAuthorCancelledAnUnansweredJoinIsNotPostedAfterANewOne() = leftPostScenario {
+        val network = Network()
+        val mal = harness.person("Mal")
+        val vic = harness.person("Vic", network)
+        val room = mal.createRoom("Dinner")
+        val link = mal.invite(room, 1, 1.days)
+        val again = mal.invite(room, 1, 1.days)
+        mal.stop()
+        vic.join(link)
+        vic.awaitModel("Vic asked to join", WAIT) { m -> m.rooms.any { it.id == room } }
+        network.uploadsDown = true
+        vic.postWaiting(setOf(room))
+
+        network.joinAnswersLost = true
+        vic.join(again)
+        vic.cancelJoin(again)
+        vic.awaitModel("Vic's photo is shown as not sent", WAIT) { it.failures() == listOf(ClientError.NotFound(RoomReason.NOT_FOUND)) }
+        network.joinAnswersLost = false
+        val back = harness.restarted(mal, Network())
+        vic.joins(back, room)
+        network.uploadsDown = false
+
+        vic.postsAgainAndOnlyThatArrives(back, room)
+    }
+
+    @Test
+    fun aPhotoWaitingForAJoinCancelledOverACalledOffMembershipIsNotPostedAfterANewOne() = leftPostScenario {
+        val network = Network()
+        val mal = harness.person("Mal")
+        val vic = harness.person("Vic", network)
+        val room = mal.createRoom("Dinner")
+        val link = mal.invite(room, 1, 1.days)
+        val again = mal.invite(room, 1, 1.days)
+        vic.join(link)
+        vic.awaitModel("Vic asked to join", WAIT) { m -> m.rooms.any { it.id == room } }
+        vic.leave(room)
+        mal.core.rooms.refresh()
+        mal.stop()
+        vic.core.rooms.refresh()
+
+        network.joinAnswersLost = true
+        vic.join(again)
+        network.uploadsDown = true
+        vic.postWaiting(setOf(room))
+        vic.cancelJoin(again)
+        vic.awaitModel("Vic's photo is shown as not sent", WAIT) { it.failures() == listOf(ClientError.NotFound(RoomReason.NOT_FOUND)) }
+        network.joinAnswersLost = false
+        val back = harness.restarted(mal, Network())
+        vic.joins(back, room)
+        network.uploadsDown = false
+
+        vic.postsAgainAndOnlyThatArrives(back, room)
+    }
+
+    @Test
+    fun aPhotoWaitingForAJoinThatWasRefusedIsNotPostedAfterANewOne() = leftPostScenario {
+        val network = Network()
+        val mal = harness.person("Mal")
+        val vic = harness.person("Vic", network)
+        val room = mal.createRoom("Dinner")
+        vic.joins(mal, room)
+        val stale = mal.invite(room, 1, 1.days)
+        mal.kicks(vic, room)
+        vic.join(stale)
+        vic.awaitModel("Vic asked to join", WAIT) { m -> m.rooms.any { it.id == room } }
+        network.uploadsDown = true
+        vic.postWaiting(setOf(room))
+
+        mal.core.rooms.refresh()
+        vic.core.rooms.refresh()
+        vic.awaitModel("Vic is refused", WAIT) { m -> m.rooms.any { it.id == room && it.refused } }
+        vic.post(photo(3), MediaKind.KIND_PHOTO, setOf(room), 1.hours, false)
+        vic.joins(mal, room)
+        network.uploadsDown = false
+
+        vic.postsAgainAndOnlyThatArrives(mal, room)
+    }
+
+    @Test
     fun aPhotoUploadedButNotYetInTheRoomIsNotPostedAfterARemovalAndAReinvite() = leftPostScenario {
         val network = Network()
         val mal = harness.person("Mal")
@@ -281,7 +375,7 @@ class RoomsLeftPostScenarioTest {
     }
 
     @Test
-    fun aPhotoStillBeingEncodedWhenItsAuthorLeftOrWasRemovedIsNotAddressedToThatRoom() = leftPostScenario {
+    fun aPhotoStillBeingEncodedWhenItsAuthorLeftOrWasRemovedIsNotAddressedThereEvenAfterAReinvite() = leftPostScenario {
         val network = Network()
         val encoding = CountDownLatch(1)
         val removed = CountDownLatch(1)
@@ -303,9 +397,9 @@ class RoomsLeftPostScenarioTest {
         vic.seesItIsGone(room)
         mal.kicks(vic, office)
         network.uploadsDown = true
+        vic.joins(mal, room)
         removed.countDown()
         posting.await()
-        vic.joins(mal, room)
         network.uploadsDown = false
 
         vic.postsAgainAndOnlyThatArrives(mal, room)

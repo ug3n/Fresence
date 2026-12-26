@@ -240,6 +240,7 @@ class Media internal constructor(
         if (kind != MediaKind.KIND_PHOTO && kind != MediaKind.KIND_CLIP) throw ClientError.Failed("media_kind_invalid")
         if (ttl <= Duration.ZERO || ttl > MAX_TTL) throw ClientError.Failed("media_ttl_invalid")
         if (rooms.isEmpty()) throw ClientError.Failed("media_rooms_invalid")
+        val departedBefore = outbox.departures
         val known = this.rooms.state.value.rooms.keys
         if (!known.containsAll(rooms)) throw ClientError.NotFound(RoomReason.NOT_FOUND)
         val sourceLimit = if (kind == MediaKind.KIND_PHOTO && photos != null) MAX_PHOTO_SOURCE_BYTES else MEDIA_MAX_BYTES
@@ -269,8 +270,9 @@ class Media internal constructor(
         )
         try {
             outbox.edit { box ->
-                val open = this.rooms.state.value.rooms.filterValues { !it.leaving }.keys
-                box.copy(uploads = box.uploads + upload.copy(rooms = upload.rooms.filter { RoomId(it) in open }))
+                val open = this.rooms.state.value.rooms.filterValues { !it.leaving && !it.refused }.keys
+                val kept = upload.rooms.filter { RoomId(it) in open && outbox.departures[it] == departedBefore[it] }
+                box.copy(uploads = box.uploads + upload.copy(rooms = kept))
             }
         } catch (e: ClientError) {
             finish(upload)

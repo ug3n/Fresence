@@ -178,9 +178,15 @@ private fun joinedRows(group: ByteString, open: OpenJoin?): List<RowWrite> =
 private fun policyIn(extensions: List<GroupExtension>, leaves: List<Leaf>): RoomPolicy? =
     extensions.firstOrNull { it.kind == ROOM_POLICY_KIND }?.let { RoomPolicy.decode(it.data, leaves.map { leaf -> leaf.account.toByteString() }) }
 
-private fun MlsStore.markRefused(group: ByteString, open: OpenJoin) = putRow(JOIN, group, OpenJoin.ADAPTER.encodeByteString(open.copy(refused = true)))
+private suspend fun LogSink.markRefused(store: MlsStore, group: ByteString, open: OpenJoin) = endJoin(store, group, open.copy(refused = true))
 
-private fun MlsStore.markWithdrawn(group: ByteString, open: OpenJoin) = putRow(JOIN, group, OpenJoin.ADAPTER.encodeByteString(open.copy(withdrawn = true)))
+private suspend fun LogSink.markWithdrawn(store: MlsStore, group: ByteString, open: OpenJoin) = endJoin(store, group, open.copy(withdrawn = true))
+
+private suspend fun LogSink.endJoin(store: MlsStore, group: ByteString, ended: OpenJoin) {
+    val membership = store.row(GROUP, group)?.let { GroupRow.ADAPTER.decode(it) }
+    if (membership?.withdrawn != false) left(group.toByteArray())
+    store.putRow(JOIN, group, OpenJoin.ADAPTER.encodeByteString(ended))
+}
 
 // Rooms are MLS groups. Everything MLS knows of a group (epoch, members, extensions, cursor, broken reason, pending proposals
 // and the tag of a pending commit) is read from MlsCrypto. The rows of MlsStore only mark the groups this device holds and
@@ -346,7 +352,7 @@ class Rooms(
 
     // The request may have reached the server: the row stays, so that the Welcome is taken and the own leaf leaves.
     suspend fun withdrawJoin(room: RoomId, requestId: JoinRequestId) = section(room.bytes.hex()) {
-        openJoin(room.bytes)?.takeIf { it.request_id == requestId.bytes }?.let { store.markWithdrawn(room.bytes, it) }
+        openJoin(room.bytes)?.takeIf { it.request_id == requestId.bytes }?.let { sink.markWithdrawn(store, room.bytes, it) }
     }
 
     // Own siblings leave inline first, then the own leaf is proposed; every epoch proposes it again until a commit removes it.
@@ -493,8 +499,7 @@ class Rooms(
     private suspend fun leaveLocked(id: ByteString) {
         val me = identity.state.value.requireReady().account
         val open = openJoin(id)?.takeIf { !it.withdrawn }
-        if (open != null && groupRow(id) == null) sink.left(id.toByteArray())
-        if (open != null) store.markWithdrawn(id, open)
+        if (open != null) sink.markWithdrawn(store, id, open)
         if (groupRow(id) == null) {
             if (open == null) throw ClientError.NotFound(RoomReason.NOT_FOUND)
             return
@@ -719,7 +724,7 @@ class Rooms(
         val rejected = outcomes.filterValues { it == Outcome.REJECTED }.keys.toList()
         if (joined.isNotEmpty() || rejected.isNotEmpty()) ack(joined, rejected)
         for (refusal in pending.refusals) {
-            openJoin(refusal.group_id)?.takeIf { it.request_id == refusal.request_id }?.let { store.markRefused(refusal.group_id, it) }
+            openJoin(refusal.group_id)?.takeIf { it.request_id == refusal.request_id }?.let { sink.markRefused(store, refusal.group_id, it) }
         }
     }
 
@@ -768,7 +773,7 @@ class Rooms(
                 val signer = seen?.let { AccountId(it.signer.account.toByteString()) }
                 if (!fresh && !logs.refreshChains(leafFacts.missed() + setOfNotNull(signer))) return Outcome.RETRY
             } catch (e: MlsException) {
-                open?.let { store.markRefused(welcome.group_id, it) }
+                open?.let { sink.markRefused(store, welcome.group_id, it) }
                 env.log.warn("rooms_welcome_refused", cause = e)
                 return Outcome.REJECTED
             }

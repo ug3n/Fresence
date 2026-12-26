@@ -720,7 +720,7 @@ internal class ContentWriter(
     suspend fun unaddress(group: ByteArray) {
         val room = group.toByteString()
         val logged = content.all(room).flatMap { it.content.section?.elements.orEmpty() }.map { it.id }.toSet()
-        outbox.edit { it.without(room, logged) }
+        outbox.depart(room) { it.without(room, logged) }
     }
 
     suspend fun dropEchoed(group: ByteArray) {

@@ -7,7 +7,9 @@ import fresence.local.v1.Refusal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import okio.ByteString
 import java.io.IOException
 
 // outbox.pb: the person's writes the server does not have yet. An edit is on disk before it is published, so the
@@ -17,6 +19,15 @@ class OutboxStore(private val env: CoreEnv, private val file: FileStateStore) {
     private val mutableState = MutableStateFlow(load())
 
     val state: StateFlow<Outbox> = mutableState.asStateFlow()
+
+    private val departed = MutableStateFlow(emptyMap<ByteString, Int>())
+
+    val departures: Map<ByteString, Int> get() = departed.value
+
+    suspend fun depart(room: ByteString, transform: (Outbox) -> Outbox): Outbox = edit { box ->
+        departed.update { it + (room to it.getOrElse(room) { 0 } + 1) }
+        transform(box)
+    }
 
     // The block never suspends on the one disk thread, so edits run one after another on the latest written state.
     suspend fun edit(transform: (Outbox) -> Outbox): Outbox = withContext(disk) {
