@@ -596,6 +596,26 @@ class PostMotionTest : MainClockTest() {
 
     @Test
     fun aLandedClipKeepsItsPictureOnTheButtonInEveryFrameUntilTheArrivalTakesOver() = runEagerOnMainClock {
+        val center = landClip()
+        repeat(6) { frame ->
+            mainClock.advanceTimeByFrame()
+            val pixel = onRoot().captureToImage().toPixelMap()[center.x.toInt(), center.y.toInt()]
+            assertEquals(Color.Red, pixel, "frame $frame after the landing shows the plain button")
+        }
+    }
+
+    @Test
+    fun theClipPictureNeverReturnsToThePostButtonAfterTheArrivalHasFaded() = runEagerOnMainClock {
+        val center = landClip()
+        mainClock.advanceTimeUntil(WAIT_MS) { (layerPost.ui.flow.post.arrival as? ArrivalPhase.Flying)?.stage == ArrivalStage.LEAVING }
+        val trace = traceFrames((SETTLED_MS * 2 / FRAME_MS).toInt(), FRAME_MS, pixels = true)
+
+        assertEquals(ArrivalPhase.None, layerPost.ui.flow.post.arrival, "the trace ended before the arrival did")
+        trace.assertNoBlink("the clip picture on the post button", Rect(center, MARK_REACH_PX))
+    }
+
+    // The order of ClipTakeFlow: the post is delivered, then the overlay leaves its picture for the button.
+    private fun ComposeUiTest.landClip(): Offset {
         val cover = ImageBitmap(8, 8).also { Canvas(it).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { color = Color.Red }) }
         mainClock.autoAdvance = false
         setContent {
@@ -615,13 +635,10 @@ class PostMotionTest : MainClockTest() {
         frames((SETTLED_MS / FRAME_MS).toInt())
         val center = onNodeWithContentDescription(FAB_LABEL).fetchSemanticsNode().boundsInRoot.center
         layerPost.resetChoice()
-        checkNotNull(clipControl).landedCover = cover
-        actions.launch { layerPost.deliver(LocalFile("/tmp/landed-clip.mp4"), Kind.KIND_CLIP) }
-        repeat(6) { frame ->
-            mainClock.advanceTimeByFrame()
-            val pixel = onRoot().captureToImage().toPixelMap()[center.x.toInt(), center.y.toInt()]
-            assertEquals(Color.Red, pixel, "frame $frame after the landing shows the plain button")
+        actions.launch {
+            if (layerPost.deliver(LocalFile("/tmp/landed-clip.mp4"), Kind.KIND_CLIP)) checkNotNull(clipControl).landedCover = cover
         }
+        return center
     }
 
     private var clipControl: ClipControl? = null

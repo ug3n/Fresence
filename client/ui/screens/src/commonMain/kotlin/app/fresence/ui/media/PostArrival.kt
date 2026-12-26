@@ -106,7 +106,7 @@ private fun SentPicture(sent: MediaEvent.Sent, cover: ImageBitmap?, modifier: Mo
     }
 }
 
-// The clip overlay leaves a frame before PostEvents hands the Sent event over to the arrival; the cover holds that frame.
+// The clip overlay leaves a frame before the arrival is composed from post.uiState; this holds that frame.
 @Composable
 internal fun LandedCover(cover: ImageBitmap) {
     Image(cover, null, Modifier.size(ClipFabSize - PictureInset * 2).clip(CircleShape), contentScale = ContentScale.Crop)

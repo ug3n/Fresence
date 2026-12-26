@@ -582,7 +582,7 @@ class UiRatchetsTest {
             "desktopApp/Main.kt ApplicationScope.AppWindow" to 10,
             "screens/EditorScreen.kt Editor" to 12,
             "screens/PageStack.kt PageHost" to 6,
-            "screens/PostLayer.kt BoxScope.PostLayer" to 8,
+            "screens/PostLayer.kt BoxScope.PostLayer" to 7,
             "screens/RoomHeader.kt RoomPanelLayer" to 6,
             "screens/Shell.kt HomeScreen" to 10,
             "screens/StickerViewer.kt BoxScope.StickerViewer" to 9,
@@ -702,7 +702,7 @@ class UiRatchetsTest {
                 PageStack.kt PageStack.tick 29/0/3
                 PersonCard.kt PersonCard 281/5/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6
-                PostLayer.kt BoxScope.PostLayer 137/8/10
+                PostLayer.kt BoxScope.PostLayer 137/7/10
                 PostMenu.kt PostedBody 111/3/7
                 PostMenu.kt PostsFlow 77/0/4
                 PullHint.kt PullHint 98/0/5
