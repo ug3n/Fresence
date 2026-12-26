@@ -27,6 +27,7 @@ const val REASON_UPGRADE_REQUIRED = "upgrade_required"
 const val REASON_CONFLICT = "conflict"
 const val REASON_EPOCH_MOVED = "epoch_moved"
 const val REASON_DEVICE_REMOVED = "device_removed"
+const val REASON_GROUP_NOT_FOUND = "group_not_found"
 
 private const val RETRY_AFTER_MS = "retry_after_ms"
 private const val LIMIT_NAME = "limit"

@@ -2,6 +2,7 @@ package app.fresence.ui.app
 
 import app.fresence.model.ClientError
 import app.fresence.model.GoneReason
+import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.uikit.describe
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -37,6 +38,8 @@ class DescribeTest {
     @Test
     fun clientReasonsKeepTheirUserFacingText() = runBlocking {
         val cases = listOf(
+            ClientError.NotFound(REASON_ROOM_NOT_FOUND) to "You are no longer in this room",
+            ClientError.NotFound("invite_gone") to "Not found, the code may have expired",
             ClientError.NotAllowed("camera_denied") to "Taking a photo needs access to the camera",
             ClientError.NotAllowed("not_admin") to "Only a room admin can do this",
             ClientError.NotAllowed("no_admin") to "The room needs at least one admin",

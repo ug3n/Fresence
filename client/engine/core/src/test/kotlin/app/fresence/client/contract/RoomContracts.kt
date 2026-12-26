@@ -6,6 +6,7 @@ import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.InviteSeq
 import app.fresence.model.JoinResult
+import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.StickerId
@@ -309,6 +310,16 @@ abstract class StickerBoardContract : ContractBase() {
         val stranger = AccountId(Random(11).nextBytes(32).toByteString())
 
         assertFailsWith<ClientError.NotAllowed> { me.stick(room, stranger, note()) }
+    }
+
+    @Test
+    @Covers("stick")
+    fun aStickerIntoARoomTheUserIsNotInNamesTheMissingRoom() = sceneCase {
+        val elsewhere = RoomId(Random(12).nextBytes(32).toByteString())
+
+        val refusal = assertFailsWith<ClientError.NotFound> { me.stick(elsewhere, friend, note()) }
+
+        assertEquals(REASON_ROOM_NOT_FOUND, refusal.reason)
     }
 
     @Test

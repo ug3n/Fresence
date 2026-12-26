@@ -4,6 +4,7 @@ import app.fresence.client.delivery.feed.RoomFeed
 import app.fresence.client.identity.Identity
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.requireReady
+import app.fresence.client.rooms.RoomReason
 import app.fresence.client.rooms.Rooms
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.RandomSource
@@ -73,7 +74,7 @@ internal class Stickers(
     suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker {
         val me = ready().account
         if (owner == me) throw ClientError.NotAllowed("sticker_on_self")
-        val policy = rooms.state.value.rooms[room]?.policy ?: throw ClientError.NotFound("room")
+        val policy = rooms.state.value.rooms[room]?.policy ?: throw ClientError.NotFound(RoomReason.NOT_FOUND)
         val target = policy.members.firstOrNull { it.account == owner.bytes }
         if (policy.members.none { it.account == me.bytes } || target == null) throw ClientError.NotAllowed("sticker_not_member")
         if (stacks(room)[owner]?.full == true) throw ClientError.Limit("sticker_stack_full", null)

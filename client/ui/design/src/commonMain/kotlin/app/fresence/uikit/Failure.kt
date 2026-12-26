@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
 import app.fresence.model.ClientError
 import app.fresence.model.REASON_ACCOUNT_UNLINKED
+import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.action_copied
 import app.fresence.uikit.resources.action_copy
@@ -40,6 +41,7 @@ import app.fresence.uikit.resources.error_offer_gone
 import app.fresence.uikit.resources.error_offer_mismatch
 import app.fresence.uikit.resources.error_photo_format
 import app.fresence.uikit.resources.error_photo_too_big
+import app.fresence.uikit.resources.error_room_gone
 import app.fresence.uikit.resources.error_room_rule
 import app.fresence.uikit.resources.error_unreachable
 import app.fresence.uikit.resources.loadString
@@ -49,7 +51,7 @@ import org.jetbrains.compose.resources.stringResource
 suspend fun describe(e: Throwable): String = loadString(
     when (e) {
         ClientError.Offline, ClientError.NotSent -> Res.string.error_unreachable
-        is ClientError.NotFound -> Res.string.error_not_found
+        is ClientError.NotFound -> if (e.reason == REASON_ROOM_NOT_FOUND) Res.string.error_room_gone else Res.string.error_not_found
         is ClientError.NotAllowed -> when (e.reason) {
             "camera_denied" -> Res.string.error_camera_denied
             "not_admin" -> Res.string.error_not_admin

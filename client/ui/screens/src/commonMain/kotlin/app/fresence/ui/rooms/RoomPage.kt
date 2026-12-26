@@ -696,7 +696,7 @@ private fun RoomPageAction.label() = when (this) {
 private fun ClientError.shortReason() = when (refusal()) {
     Refusal.Offline -> Res.string.roompage_failed_offline
     Refusal.Unlinked, Refusal.Denied -> Res.string.roompage_failed_denied
-    Refusal.TooLarge, Refusal.Other -> Res.string.roompage_failed_other
+    Refusal.RoomGone, Refusal.TooLarge, Refusal.Other -> Res.string.roompage_failed_other
 }
 
 @Composable

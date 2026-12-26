@@ -19,6 +19,7 @@ import app.fresence.client.delivery.publish.withdrawnKey
 import app.fresence.client.delivery.roomsWithout
 import app.fresence.client.identity.Identity
 import app.fresence.client.identity.IdentityState
+import app.fresence.client.rooms.RoomReason
 import app.fresence.client.rooms.Rooms
 import app.fresence.client.rpc.IN_DOUBT_REASONS
 import app.fresence.client.rpc.LimitPasses
@@ -240,7 +241,7 @@ class Media internal constructor(
         if (ttl <= Duration.ZERO || ttl > MAX_TTL) throw ClientError.Failed("media_ttl_invalid")
         if (rooms.isEmpty()) throw ClientError.Failed("media_rooms_invalid")
         val known = this.rooms.state.value.rooms.keys
-        if (!known.containsAll(rooms)) throw ClientError.NotFound("media_not_member")
+        if (!known.containsAll(rooms)) throw ClientError.NotFound(RoomReason.NOT_FOUND)
         val sourceLimit = if (kind == MediaKind.KIND_PHOTO && photos != null) MAX_PHOTO_SOURCE_BYTES else MEDIA_MAX_BYTES
         val source = withContext(env.dispatchers.io) { readFile(file, sourceLimit) }
         val (plain, template) = withContext(env.dispatchers.default) { prepare(file, kind, source) }
@@ -339,7 +340,7 @@ class Media internal constructor(
     // expired copy, which a later republish from that device overrides.
     suspend fun setRooms(media: MediaId, rooms: Set<RoomId>) {
         if (rooms.isEmpty()) return delete(media)
-        if (!this.rooms.state.value.rooms.keys.containsAll(rooms)) throw ClientError.NotFound("media_not_member")
+        if (!this.rooms.state.value.rooms.keys.containsAll(rooms)) throw ClientError.NotFound(RoomReason.NOT_FOUND)
         val (element, audience) = ownPost(media) ?: throw ClientError.NotFound("media_not_found")
         if (rooms == audience) return
         val now = serverClock.now()

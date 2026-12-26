@@ -7,6 +7,8 @@ enum class GoneReason { DeviceRevoked, AccountClosed, AccountErased, AccountDele
 const val REASON_REGISTRATION_RATE_LIMITED = "registration_rate_limited"
 const val REASON_INTEGRITY_UNAVAILABLE = "registration_integrity_unavailable"
 const val REASON_ACCOUNT_UNLINKED = "account_unlinked"
+
+const val REASON_ROOM_NOT_FOUND = "room_not_found"
 const val REASON_SERVER_ADDRESS = "server_address"
 const val REASON_SERVER_INSECURE = "server_insecure"
 const val REASON_ACCOUNT_IN_USE = "account_in_use"

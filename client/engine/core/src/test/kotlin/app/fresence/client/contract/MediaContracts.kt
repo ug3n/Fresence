@@ -6,6 +6,7 @@ import app.fresence.model.CropRect
 import app.fresence.model.MediaId
 import app.fresence.model.MediaKind
 import app.fresence.model.MediaRef
+import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.model.avatarIn
@@ -145,9 +146,10 @@ abstract class MediaPostingContract : ContractBase() {
         signUp()
         roomNamed("Home")
 
-        assertFailsWith<ClientError.NotFound> {
+        val refusal = assertFailsWith<ClientError.NotFound> {
             post(jpegFile(), MediaKind.KIND_PHOTO, setOf(RoomId(Random(9).nextBytes(32).toByteString())), 1.hours, notify = false)
         }
+        assertEquals(REASON_ROOM_NOT_FOUND, refusal.reason)
     }
 
     @Test

@@ -48,6 +48,7 @@ import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaKind
+import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.ui.app.MainClockTest
@@ -93,6 +94,7 @@ private const val STOP = "Stop"
 private const val SEND = "Send"
 private const val NOT_SENT = "Not sent, try again"
 private const val OFFLINE = "Offline, try again"
+private const val ROOM_GONE = "You are no longer in this room"
 private const val LARGE_FONT = 1.3f
 private const val RECORD_MORE = "Record more"
 private const val EDIT = "Edit"
@@ -359,6 +361,18 @@ class ClipSendStepTest : MainClockTest() {
         onNodeWithText(OFFLINE).assertExists()
         assertTextsLaidOut(hasText(OFFLINE))
         assertInsideWindow(hasText(OFFLINE))
+    }
+
+    @Test
+    fun aSendIntoALeftRoomSaysSoAndFitsTheBarAtTheLargestFontScale() = runBare {
+        failPosts = 1
+        failure = ClientError.NotFound(REASON_ROOM_NOT_FOUND)
+        overlay(fontScale = LARGE_FONT)
+        handsFree(2.seconds)
+        stop()
+        send()
+        assertTextsLaidOut(hasText(ROOM_GONE))
+        assertInsideWindow(hasText(ROOM_GONE))
     }
 
     @Test

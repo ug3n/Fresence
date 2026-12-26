@@ -202,7 +202,7 @@
   "core:CatalogPacksTest": 2.0,
   "core:CatalogUpgradeTest": 1.2,
   "core:ContentResendTest": 25.0,
-  "core:ContentWriterTest": 15.0,
+  "core:ContentWriterTest": 81.9,
   "core:DaySectionScenarioTest": 8.1,
   "core:DeliveryScenarioTest": 5.3,
   "core:FeedKeyScenarioTest": 15.4,

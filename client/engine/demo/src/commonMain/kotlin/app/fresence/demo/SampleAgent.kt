@@ -39,6 +39,7 @@ import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
 import app.fresence.model.PendingWrite
 import app.fresence.model.PersonView
+import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import app.fresence.model.RoomName
 import app.fresence.model.RoomView
@@ -694,7 +695,7 @@ class SampleAgent(
         return state.value.me ?: throw ClientError.NotAllowed("no_account")
     }
 
-    private fun room(id: RoomId): RoomView = state.value.rooms.firstOrNull { it.id == id } ?: throw ClientError.NotFound("room")
+    private fun room(id: RoomId): RoomView = state.value.rooms.firstOrNull { it.id == id } ?: throw ClientError.NotFound(REASON_ROOM_NOT_FOUND)
 
     private fun changeRoom(id: RoomId, change: (RoomView) -> RoomView) = change { m -> m.copy(rooms = m.rooms.map { if (it.id == id) change(it) else it }) }
 

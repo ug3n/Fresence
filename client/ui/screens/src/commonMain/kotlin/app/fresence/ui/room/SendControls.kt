@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import app.fresence.card.tile.FitText
 import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaKind
@@ -42,16 +43,20 @@ import app.fresence.ui.resources.media_notify
 import app.fresence.ui.resources.photo_send
 import app.fresence.ui.resources.send_failed
 import app.fresence.ui.resources.send_offline
+import app.fresence.ui.viewmodel.Refusal
+import app.fresence.ui.viewmodel.refusal
 import app.fresence.uikit.Answer
 import app.fresence.uikit.Button
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.ToggleButton
 import app.fresence.uikit.rememberHaptics
+import app.fresence.uikit.resources.error_room_gone
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+import app.fresence.uikit.resources.Res as KitRes
 
 private val ToggleGap = 8.dp
 private val ToggleHeight = 40.dp
@@ -235,7 +240,12 @@ internal fun SendBar(
 private fun SendFailedLabel(error: ClientError, modifier: Modifier = Modifier) {
     Row(modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
         Symbol("error", size = 20.dp)
-        Text(stringResource(if (error == ClientError.Offline) Res.string.send_offline else Res.string.send_failed), Modifier.padding(start = 8.dp))
+        val text = when (error.refusal()) {
+            Refusal.Offline -> Res.string.send_offline
+            Refusal.RoomGone -> KitRes.string.error_room_gone
+            else -> Res.string.send_failed
+        }
+        FitText(stringResource(text), Modifier.padding(start = 8.dp), maxLines = 2)
     }
 }
 

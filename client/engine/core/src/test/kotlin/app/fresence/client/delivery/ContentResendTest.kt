@@ -278,7 +278,8 @@ class ContentResendTest {
         val writer = rig.writer()
         rig.crypto.deleteGroup(rig.group, Refusal.UNKNOWN_DEVICE)
 
-        assertFailsWith<ClientError.NotFound> { writer.write(rig.group, named("Bob")) }
+        val refusal = assertFailsWith<ClientError.Failed> { writer.write(rig.group, named("Bob")) }
+        assertEquals("room_broken", refusal.reason)
         resend(writer)
 
         assertEquals(emptyList(), rig.rows())

@@ -9,6 +9,7 @@
     <string name="error_already_linked">This device is already linked to an account</string>
     <string name="error_not_admin">Only a room admin can do this</string>
     <string name="error_not_found">Not found, the code may have expired</string>
+    <string name="error_room_gone">You are no longer in this room</string>
     <string name="error_invalid">The agent rejected the data</string>
     <string name="error_photo_format">Unreadable picture, use JPEG, PNG or WebP</string>
     <string name="error_avatar_too_big">Could not fit the avatar, try another picture</string>

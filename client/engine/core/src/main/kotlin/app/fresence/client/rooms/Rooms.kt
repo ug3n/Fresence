@@ -47,6 +47,7 @@ import app.fresence.model.InvitePreviewView
 import app.fresence.model.InviteSeq
 import app.fresence.model.MAX_INVITE_DAYS
 import app.fresence.model.MAX_INVITE_USES
+import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import app.fresence.model.RoomName
 import app.fresence.model.parseInviteLink
@@ -98,7 +99,7 @@ internal object RoomReason {
     const val BROKEN = "room_broken"
     const val BUSY = "room_busy"
     const val CREATE_REFUSED = "room_create_refused"
-    const val NOT_FOUND = "room_not_found"
+    const val NOT_FOUND = REASON_ROOM_NOT_FOUND
     const val NOT_ADMIN = "not_admin"
     const val NAME_EMPTY = "name_empty"
     const val KICK_SELF = "kick_self"

@@ -40,6 +40,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.GoneReason
 import app.fresence.model.PendingKind
+import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import com.google.rpc.ErrorInfo
 import com.google.rpc.Status
@@ -498,12 +499,20 @@ class ContentWriterTest {
 
     @Test
     fun aWriteOfARemovedDeviceIsRefusedOnceAndNeverRetried() = runTest {
+        aWriteTheServerPutsOutOfItsRoom(GrpcStatus.PERMISSION_DENIED, "device_removed")
+    }
+
+    @Test
+    fun aWriteIntoARoomTheServerNoLongerHasSaysTheRoomIsGone() = runTest {
+        aWriteTheServerPutsOutOfItsRoom(GrpcStatus.NOT_FOUND, "group_not_found")
+    }
+
+    private suspend fun TestScope.aWriteTheServerPutsOutOfItsRoom(status: GrpcStatus, reason: String) {
         val rig = Rig(this).also { it.start() }
-        val info = AnyMessage.pack(ErrorInfo(reason = "device_removed", domain = "fresence"))
-        val status = GrpcStatus.PERMISSION_DENIED
+        val info = AnyMessage.pack(ErrorInfo(reason = reason, domain = "fresence"))
         rig.sendFailure[0] = GrpcException(status, "x", Status(code = status.code, details = listOf(info)).encode(), null)
-        val thrown = assertFailsWith<ClientError.NotAllowed> { rig.writer().write(groupId, card("A")) }
-        assertEquals("device_removed", thrown.reason)
+        val thrown = assertFailsWith<ClientError.NotFound> { rig.writer().write(groupId, card("A")) }
+        assertEquals(REASON_ROOM_NOT_FOUND, thrown.reason)
         assertEquals(1, rig.sends)
         assertEquals(emptyList(), rig.rows())
     }

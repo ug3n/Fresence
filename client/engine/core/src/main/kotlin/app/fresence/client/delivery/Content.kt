@@ -16,7 +16,9 @@ import app.fresence.client.rpc.LimitOwner
 import app.fresence.client.rpc.LimitPasses
 import app.fresence.client.rpc.OutboxLoop
 import app.fresence.client.rpc.REASON_CONFLICT
+import app.fresence.client.rpc.REASON_DEVICE_REMOVED
 import app.fresence.client.rpc.REASON_EPOCH_MOVED
+import app.fresence.client.rpc.REASON_GROUP_NOT_FOUND
 import app.fresence.client.rpc.SendOutcome
 import app.fresence.client.rpc.Session
 import app.fresence.client.rpc.clears
@@ -517,6 +519,15 @@ internal class ContentWriter(
         return group != account && absent(group)
     }
 
+    private suspend fun notHeld(group: ByteString): ClientError =
+        if (crypto().broken(group.toByteArray()) == null) ClientError.NotFound(RoomReason.NOT_FOUND) else ClientError.Failed(RoomReason.BROKEN)
+
+    private fun Exception.putsOutOf(group: ByteString): Boolean = group != accountGroup() && when (this) {
+        is ClientError.NotAllowed -> reason == REASON_DEVICE_REMOVED
+        is ClientError.NotFound -> reason == REASON_GROUP_NOT_FOUND
+        else -> false
+    }
+
     suspend fun departing(depart: suspend () -> Unit) = membership.withLock { depart() }
 
     // A read that failed says nothing about the group.
@@ -599,7 +610,7 @@ internal class ContentWriter(
         var claimed = fresh
         calling.update { it + fresh }
         try {
-            val queued = enqueue(fresh) ?: throw ClientError.NotFound(RoomReason.NOT_FOUND)
+            val queued = enqueue(fresh) ?: throw notHeld(fresh.first().group)
             return block(queued) { row ->
                 claimed = claimed + row
                 calling.update { it + row }
@@ -626,7 +637,7 @@ internal class ContentWriter(
             throw e
         } catch (e: Exception) {
             when (fateOfRow(leaving, e)) {
-                WriteFate.Final -> throw e
+                WriteFate.Final -> throw if (e.putsOutOf(leaving.group)) ClientError.NotFound(RoomReason.NOT_FOUND) else e
                 WriteFate.Wedged -> wedged(leaving.group, e)
                 WriteFate.Retry -> {
                     hold(leaving, e)
@@ -635,7 +646,7 @@ internal class ContentWriter(
             }
             Result.failure(e)
         }
-        if (!progressOf(leaving).posted && membership.withLock { left(leaving.group) }) throw ClientError.NotFound(RoomReason.NOT_FOUND)
+        if (!progressOf(leaving).posted && membership.withLock { left(leaving.group) }) throw notHeld(leaving.group)
         return sent
     }
 

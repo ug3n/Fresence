@@ -9,6 +9,7 @@
     <string name="error_already_linked">Устройство уже привязано к аккаунту</string>
     <string name="error_not_admin">Это может сделать только админ комнаты</string>
     <string name="error_not_found">Не нашлось, возможно, код устарел</string>
+    <string name="error_room_gone">Вас больше нет в этой комнате</string>
     <string name="error_invalid">Агент не принял данные</string>
     <string name="error_photo_format">Картинка не читается, подойдут JPEG, PNG и WebP</string>
     <string name="error_avatar_too_big">Не получилось уменьшить аватар, попробуйте другую картинку</string>
