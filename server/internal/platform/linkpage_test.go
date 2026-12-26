@@ -1,8 +1,11 @@
 package platform_test
 
 import (
+	"encoding/xml"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -10,7 +13,10 @@ import (
 	"github.com/ug3n/Fresence/server/internal/platform/platformtest"
 )
 
-var remoteResource = regexp.MustCompile(`src=|url\(|@import|fetch\(|XMLHttpRequest|sendBeacon|<link[^>]+href="(https?:)?//`)
+var (
+	remoteResource = regexp.MustCompile(`src=|url\(|@import|fetch\(|XMLHttpRequest|sendBeacon|<link[^>]+href="(https?:)?//`)
+	signInWording  = regexp.MustCompile(`(?i)sign(ed)? in|войд|вошли|войти`)
+)
 
 func TestJoinServesAPageThatHandsTheInviteToTheApp(t *testing.T) {
 	t.Parallel()
@@ -22,7 +28,45 @@ func TestLinkServesAPageThatHandsTheDeviceCodeToTheApp(t *testing.T) {
 	assertLinkPage(t, "/link")
 }
 
-func assertLinkPage(t *testing.T, path string) {
+func TestTheLinkPageDoesNotSendToASignInTheAppDoesNotHave(t *testing.T) {
+	t.Parallel()
+	page := assertLinkPage(t, "/link")
+	for _, locale := range []string{"values", "values-ru"} {
+		labels := appStrings(t, locale)
+		for _, name := range []string{"onboarding_show_code", "settings_link_device"} {
+			if label := labels[name]; label == "" || !strings.Contains(page, label) {
+				t.Errorf("page misses the app's %s of %s: %q", name, locale, label)
+			}
+		}
+	}
+	if found := signInWording.FindString(page); found != "" {
+		t.Errorf("page speaks of a sign-in: %q", found)
+	}
+}
+
+func appStrings(t *testing.T, locale string) map[string]string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("../../../client/ui/screens/src/commonMain/composeResources", locale, "strings.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var resources struct {
+		Strings []struct {
+			Name  string `xml:"name,attr"`
+			Value string `xml:",chardata"`
+		} `xml:"string"`
+	}
+	if err := xml.Unmarshal(raw, &resources); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, s := range resources.Strings {
+		out[s.Name] = s.Value
+	}
+	return out
+}
+
+func assertLinkPage(t *testing.T, path string) string {
 	t.Helper()
 	app := platformtest.App(t)
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, app.URL+path, nil)
@@ -58,4 +102,5 @@ func assertLinkPage(t *testing.T, path string) {
 	if strings.Contains(page, "fresence.ug3n.com") {
 		t.Error("page names the hosted origin, it must use its own")
 	}
+	return page
 }
