@@ -72,7 +72,9 @@ import app.fresence.uikit.Tooltip
 import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.resources.limit_invite_full
+import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.Motion
+import app.fresence.uikit.theme.TextFocusBleed
 import app.fresence.uikit.theme.cardSurface
 import app.fresence.uikit.theme.floatingSurface
 import kotlinx.coroutines.flow.Flow
@@ -104,7 +106,13 @@ internal fun RoomTitle(title: String, expanded: Boolean, onClick: () -> Unit, mo
     Row(
         modifier.heightIn(
             min = 48.dp,
-        ).clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = description, onClick = onClick),
+        ).clickable(
+            interactionSource = null,
+            indication = FocusLayer(MaterialTheme.shapes.small, bleed = TextFocusBleed),
+            role = Role.Button,
+            onClickLabel = description,
+            onClick = onClick,
+        ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {

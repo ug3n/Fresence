@@ -1020,13 +1020,16 @@ class HoldMenuTest : MainClockTest() {
         val name = onNodeWithTag("own_name")
         fun behindTheName() = name.captureToImage().toPixelMap()[1, 1]
         val rest = behindTheName()
-        name.performTouchInput { down(center) }
+        name.performMouseInput {
+            moveTo(center)
+            press()
+        }
         val held = List(8) {
             mainClock.advanceTimeBy(125)
             behindTheName()
         }
         assertTrue(menu.open)
-        name.performTouchInput { up() }
+        name.performMouseInput { release() }
         waitForIdle()
         mainClock.advanceTimeBy(1000)
         assertEquals(List(9) { rest }, held + behindTheName())
@@ -1782,12 +1785,15 @@ class HoldMenuTest : MainClockTest() {
             return if (ink.isEmpty()) null else (ink.first() + ink.last()) / 2
         }
         val rest = inkCentre(mark.left.toInt() - overhang)
-        onAllNodesWithText("Nika").onFirst().performTouchInput { down(center) }
+        onAllNodesWithText("Nika").onFirst().performMouseInput {
+            moveTo(center)
+            press()
+        }
         repeat(2 * HOLD_FRAMES) { mainClock.advanceTimeBy(FRAME_MS) }
-        onRoot().performTouchInput { up() }
+        onRoot().performMouseInput { release() }
         onNodeWithContentDescription("Rename").assertExists()
         assertEquals(rest, inkCentre(mark.left.toInt() - overhang), "the pencil moved sideways as the handle took over")
-        onRoot().performTouchInput { click(Offset(width / 2f, height - 2f)) }
+        onRoot().performMouseInput { click(Offset(width / 2f, height - 2f)) }
         repeat(HOLD_FRAMES) {
             mainClock.advanceTimeBy(FRAME_MS)
             assertNull(inkCentre(mark.right.toInt() + overhang), "a second pencil beside the name on close")

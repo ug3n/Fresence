@@ -83,8 +83,10 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.awaitDrawn
 import app.fresence.uikit.awaitSteadyFrames
 import app.fresence.uikit.awaitUntil
+import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.Stagger
+import app.fresence.uikit.theme.TextFocusBleed
 import fresence.content.v1.Card
 import fresence.content.v1.Device
 import fresence.content.v1.Element
@@ -194,7 +196,12 @@ internal fun OwnName(name: String, renamable: Boolean, place: NameField? = null,
         Row(
             Modifier
                 .heightIn(min = 24.dp)
-                .clickable(interactionSource = null, indication = null, onClickLabel = label, role = Role.Button) { editing = true }
+                .clickable(
+                    interactionSource = null,
+                    indication = FocusLayer(MaterialTheme.shapes.extraSmall, bleed = TextFocusBleed),
+                    onClickLabel = label,
+                    role = Role.Button,
+                ) { editing = true }
                 .testTag("own_name"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(NamePencilGap),
