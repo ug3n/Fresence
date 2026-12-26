@@ -156,7 +156,7 @@ fun BoxScope.PostLayer(
                 ) {
                     val sending by outbox.uiState.collectAsStateWithLifecycle()
                     if (clips != null) {
-                        val busy = sending.sending.isNotEmpty() || phase.arriving
+                        val busy = sending.underWay || phase.arriving
                         ClipFab(clips.recorder, clips.control, menuOpen = phase.menuOpen, onTap = { toggleMenu() }, sending = busy)
                     } else {
                         PhotoFab(fabAnswer, onClick = { toggleMenu() })
@@ -177,7 +177,7 @@ fun BoxScope.PostLayer(
                             )
                         }
                     }
-                    FabOutboxMark(sending.sending.isNotEmpty(), sending.sendingProgress, sending.waiting, Modifier.matchParentSize())
+                    FabOutboxMark(sending.underWay, sending.sendingProgress, sending.held, Modifier.matchParentSize())
                 }
             }
         }

@@ -30,6 +30,8 @@ data class OutboxUiState(val rows: List<OutboxRow> = emptyList(), val online: Bo
         get() = rows.any { ((it.phase as? OutboxPhase.Failed)?.error as? ClientError.Limit)?.reason == OWN_STORAGE_REASON }
     val sending: List<OutboxRow> get() = rows.filter { it.phase is OutboxPhase.Sending }
     val waiting: Boolean get() = rows.any { it.phase is OutboxPhase.Waiting }
+    val underWay: Boolean get() = sending.isNotEmpty() || online && waiting
+    val held: Boolean get() = !online && waiting
     val sendingProgress: Float
         get() = sending.map { (it.phase as OutboxPhase.Sending).progress }.takeIf { it.isNotEmpty() }?.average()?.toFloat() ?: 0f
 }

@@ -53,6 +53,7 @@ import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.ModelSource
 import app.fresence.model.RoomId
+import app.fresence.model.SessionState
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.model.UploadView
@@ -131,6 +132,7 @@ private const val OPEN_FULL_LABEL = "Open full size"
 private const val SEND_LABEL = "Send"
 private const val RING_TAG = "ring"
 private const val RING_TOLERANCE = 0.05f
+private const val MARK_REACH_PX = 8f
 private const val ROW_TEXT = "h left"
 private const val PLAIN_COLORS = 8
 private const val THUMB_SNAP_INK = 0.02f
@@ -671,6 +673,41 @@ class PostMotionTest : MainClockTest() {
 
         val radius = (FabRingSize - FabRingStroke).value * trace.density / 2
         trace.assertWholeRing("the upload ring", button.center, radius, degrees = listOf(0, 45, 90, 135, 180))
+    }
+
+    @Test
+    fun theScheduleClockNeverFlashesOnThePostButtonBetweenSendAndTheRingWhileOnline() = runEagerOnMainClock {
+        postButton()
+        val around = onNodeWithContentDescription(FAB_LABEL).fetchSemanticsNode().boundsInRoot.inflate(MARK_REACH_PX)
+        val settled = (SETTLED_MS / FRAME_MS).toInt()
+        val trace = traceFrames(settled * 2, FRAME_MS, pixels = true) { frame ->
+            if (frame == 0) upload(UploadStatus.Queued)
+            if (frame == settled) upload(UploadStatus.Uploading(0, 100))
+        }
+
+        val ring = trace.images.last()
+        assertTrue(ring.differing(trace.images.first(), around) > 0, "the ring was never drawn")
+        val other = (settled..trace.images.lastIndex).filter { trace.images[it].differing(ring, around) > 0 }
+        assertTrue(other.isEmpty(), "the queued upload did not look like the empty ring in frames $other")
+    }
+
+    @Test
+    fun aQueuedPostKeepsItsClockOnThePostButtonWhileOffline() = runEagerOnMainClock {
+        uploading.value = uploading.value.copy(session = SessionState.Offline(clock.now()))
+        postButton()
+        val button = onNodeWithContentDescription(FAB_LABEL).fetchSemanticsNode().boundsInRoot
+        val badge = Rect(button.center.x, button.top, button.right, button.center.y)
+        val underRing = Rect(button.left - MARK_REACH_PX, button.center.y, button.center.x, button.bottom + MARK_REACH_PX)
+        val trace = traceFrames((SETTLED_MS / FRAME_MS).toInt(), FRAME_MS, pixels = true) { frame ->
+            if (frame == 0) upload(UploadStatus.Queued)
+        }
+
+        assertTrue(trace.images.last().differing(trace.images.first(), badge) > 0, "no clock on the button offline")
+        assertEquals(0, trace.images.last().differing(trace.images.first(), underRing), "a ring turns offline")
+    }
+
+    private fun PixelMap.differing(other: PixelMap, region: Rect): Int = (region.left.toInt() until region.right.toInt()).sumOf { x ->
+        (region.top.toInt() until region.bottom.toInt()).count { y -> this[x, y] != other[x, y] }
     }
 
     @Test
