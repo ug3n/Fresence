@@ -62,6 +62,8 @@ object Motion {
 
     val arrivalSweep: FiniteAnimationSpec<Float> = tween(900, easing = FastOutSlowInEasing)
 
+    val uploadFollow: FiniteAnimationSpec<Float> = tween(1_000, easing = LinearEasing)
+
     val arrivalLeave: FiniteAnimationSpec<Float> = tween(650, easing = FastOutSlowInEasing)
 
     val noticeRise: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 220f, visibilityThreshold = 0.001f)

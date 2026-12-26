@@ -118,6 +118,8 @@ import kotlin.time.Instant
 private typealias WireInstant = com.squareup.wire.Instant
 
 const val MEDIA_CHUNK_BYTES = 1 shl 20
+private const val UNANSWERED_CEILING_PERCENT = 95
+private val REPORT_EVERY = 100.milliseconds
 
 private val MAX_TTL = 7.days
 private val UPLOAD_FIRST_WAIT = 1.seconds
@@ -665,11 +667,29 @@ class Media internal constructor(
                 }
                 val chunk = withContext(env.dispatchers.io) { readChunk(source, offset, minOf(chunkBytes.toLong(), upload.size - offset).toInt()) }
                 if (offset + chunk.size == upload.size) stampFinishing(id)
-                received = session.call { tus.append(upload.location, upload.media_id, offset, chunk) }
+                received = session.call { tus.append(upload.location, upload.media_id, offset, chunk, reporter(upload, offset)) }
                 progress.update { it + (id to received.of(upload)) }
                 failures.update { it - id }
             }
         }
+    }
+
+    private fun reporter(upload: PendingUpload, offset: Long): (Int) -> Unit {
+        var reported = env.clock.monotonic()
+        return { written ->
+            val now = env.clock.monotonic()
+            if (now - reported >= REPORT_EVERY) {
+                reported = now
+                raise(upload, offset + written)
+            }
+        }
+    }
+
+    // Late reports of a cut request must not bring back progress already dropped.
+    private fun raise(upload: PendingUpload, written: Long) {
+        val id = UploadId(upload.id)
+        val shown = minOf(written, upload.size * UNANSWERED_CEILING_PERCENT / 100)
+        progress.update { held -> if (shown > (held[id] ?: return@update held)) held + (id to shown) else held }
     }
 
     private fun Received.of(upload: PendingUpload): Long = when (this) {

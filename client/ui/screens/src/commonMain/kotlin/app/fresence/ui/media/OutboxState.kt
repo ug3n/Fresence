@@ -8,6 +8,7 @@ import app.fresence.model.SessionState
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.ui.connection.OWN_STORAGE_REASON
+import app.fresence.ui.room.UploadRing
 import app.fresence.ui.viewmodel.UiViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,7 @@ data class OutboxUiState(val rows: List<OutboxRow> = emptyList(), val online: Bo
     val waiting: Boolean get() = rows.any { it.phase is OutboxPhase.Waiting }
     val underWay: Boolean get() = sending.isNotEmpty() || online && waiting
     val held: Boolean get() = !online && waiting
+    val ringUpload: UploadId? get() = (sending.firstOrNull() ?: rows.firstOrNull { it.phase is OutboxPhase.Waiting })?.id
     val sendingProgress: Float
         get() = sending.map { (it.phase as OutboxPhase.Sending).progress }.takeIf { it.isNotEmpty() }?.average()?.toFloat() ?: 0f
 }
@@ -41,6 +43,8 @@ data class OutboxUiState(val rows: List<OutboxRow> = emptyList(), val online: Bo
 class OutboxState(agent: ModelSource) : UiViewModel() {
     private val flow = MutableStateFlow(project(agent.model.value))
     val uiState: StateFlow<OutboxUiState> = flow.asStateFlow()
+
+    internal val ring = UploadRing()
 
     val ui: OutboxUiState get() = flow.value
 

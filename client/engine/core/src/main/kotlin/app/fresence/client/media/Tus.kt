@@ -14,8 +14,10 @@ import fresence.media.v1.Kind
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import okio.ByteString
 import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8
@@ -75,8 +77,8 @@ internal class Tus(http: OkHttpClient, private val origin: String) {
         }
     }
 
-    suspend fun append(location: String, media: ByteString, offset: Long, chunk: ByteArray): Received {
-        val request = Request.Builder().url(location).patch(chunk.toRequestBody(offsetStream))
+    suspend fun append(location: String, media: ByteString, offset: Long, chunk: ByteArray, onWritten: (Int) -> Unit = {}): Received {
+        val request = Request.Builder().url(location).patch(ReportingBody(chunk, onWritten))
             .header("Upload-Offset", offset.toString())
         send(request, appends).use { response ->
             if (response.code == HTTP_CONFLICT) throw ClientError.Failed(REASON_OFFSET_MISMATCH)
@@ -138,6 +140,25 @@ internal class Tus(http: OkHttpClient, private val origin: String) {
 }
 
 private fun unlinkedRefusal(body: String): ClientError? = unlinkedPattern.find(body)?.let { ClientError.NotAllowed(REASON_ACCOUNT_UNLINKED, it.groupValues[1]) }
+
+private class ReportingBody(private val bytes: ByteArray, private val onWritten: (Int) -> Unit) : RequestBody() {
+    override fun contentType() = offsetStream
+
+    override fun contentLength() = bytes.size.toLong()
+
+    override fun writeTo(sink: BufferedSink) {
+        var written = 0
+        while (written < bytes.size) {
+            val piece = minOf(WRITE_PIECE, bytes.size - written)
+            sink.write(bytes, written, piece)
+            sink.flush()
+            written += piece
+            onWritten(written)
+        }
+    }
+}
+
+private const val WRITE_PIECE = 16 * 1024
 
 private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_FORBIDDEN = 403

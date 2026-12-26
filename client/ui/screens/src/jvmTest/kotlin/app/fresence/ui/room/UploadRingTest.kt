@@ -1,0 +1,97 @@
+package app.fresence.ui.room
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.unit.dp
+import app.fresence.model.LocalFile
+import app.fresence.model.UploadId
+import app.fresence.ui.app.runEagerOnMainClock
+import app.fresence.ui.media.ARRIVAL_FAB_TAG
+import app.fresence.ui.media.ArrivalFab
+import app.fresence.ui.media.MediaEvent
+import app.fresence.ui.media.PendingMedia
+import fresence.media.v1.Kind
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+private const val FRAME_MS = 16L
+private const val LARGEST_STEP = 0.02f
+
+@OptIn(ExperimentalTestApi::class)
+class UploadRingTest {
+    @Test
+    fun theUploadLineMovesWithoutStopsFallsOrJumpsBetweenUnevenUpdates() = runEagerOnMainClock {
+        mainClock.autoAdvance = false
+        var sent by mutableFloatStateOf(0f)
+        setContent {
+            MaterialTheme { FabOutboxMark(sending = true, sendingProgress = sent, waiting = false, modifier = Modifier.size(80.dp)) }
+        }
+        fun drawn() = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        val frames = mutableListOf<Float>()
+        fun advance(ms: Long) = repeat((ms / FRAME_MS).toInt()) {
+            mainClock.advanceTimeByFrame()
+            frames += drawn()
+        }
+
+        advance(100)
+        listOf(0.08f to 100L, 0.1f to 200L, 0.45f to 700L, 0.4f to 100L, 0.6f to 500L, 0.62f to 300L, 0.9f to 700L)
+            .forEach { (update, gap) ->
+                sent = update
+                advance(gap)
+            }
+        val whileUpdating = frames.dropWhile { it == 0f }
+        advance(1500)
+
+        val steps = frames.zipWithNext { a, b -> b - a }
+        assertTrue(steps.all { it >= 0f }, "the line fell: $frames")
+        assertTrue(steps.all { it <= LARGEST_STEP }, "the line jumped by ${steps.max()}: $frames")
+        val stood = whileUpdating.zipWithNext().count { (a, b) -> a == b }
+        assertTrue(stood <= 1, "the line stood for $stood frames: $whileUpdating")
+        assertTrue(frames.last() == 0.9f, "the line ended at ${frames.last()}")
+    }
+
+    @Test
+    fun theArrivalRingStartsWhereTheUploadLineWasDrawnNotWhereTheServerWas() = runEagerOnMainClock {
+        mainClock.autoAdvance = false
+        val upload = UploadId("clip")
+        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/ring.jpg"), Kind.KIND_PHOTO), emptyList(), false, upload)
+        val ring = UploadRing()
+        var sending by mutableStateOf(true)
+        var landed by mutableStateOf(false)
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(80.dp)) {
+                    FabOutboxMark(sending, 0.9f, waiting = false, Modifier.matchParentSize(), upload, ring)
+                    if (landed) {
+                        val uploaded = { ring.takeOver(upload, 0.9f) }
+                        ArrivalFab(sent, landed = true, leaving = false, Modifier.matchParentSize(), flown = true, uploaded = uploaded)
+                    }
+                }
+            }
+        }
+        repeat(12) { mainClock.advanceTimeByFrame() }
+        val drawn = ring.takeOver(upload, 0.9f)
+        assertTrue(drawn in 0.05f..0.5f, "the line was not mid move: $drawn")
+
+        sending = false
+        landed = true
+        mainClock.advanceTimeByFrame()
+        val start = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo) and hasAnyAncestor(hasTestTag(ARRIVAL_FAB_TAG)))
+            .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+
+        assertTrue(start in drawn..drawn + LARGEST_STEP, "the arrival started at $start, the line was at $drawn")
+        assertTrue(ring.takeOver(UploadId("other"), 0.9f) == 0.9f, "another upload took this line")
+    }
+}

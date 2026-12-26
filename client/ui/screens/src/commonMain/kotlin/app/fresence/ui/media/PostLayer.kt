@@ -176,11 +176,11 @@ fun BoxScope.PostLayer(
                                 Modifier.matchParentSize(),
                                 flown = !desktop,
                                 cover = arrivalCover,
-                                uploaded = { it.uploaded },
+                                uploaded = { outbox.ring.takeOver(it.sent.upload, it.uploaded) },
                             )
                         }
                     }
-                    FabOutboxMark(sending.underWay, sending.sendingProgress, sending.held, Modifier.matchParentSize())
+                    FabOutboxMark(sending.underWay, sending.sendingProgress, sending.held, Modifier.matchParentSize(), sending.ringUpload, outbox.ring)
                 }
             }
         }
