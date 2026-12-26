@@ -182,6 +182,35 @@ func TestEntryWakesTheDevicesOfTheGroupMembersOnly(t *testing.T) {
 	w.wantPushed("bob-phone")
 }
 
+func TestAJoinRequestWakesTheInvitingDeviceThatHasNoStream(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	alice, carol := w.register("alice"), w.register("carol")
+	tablet := w.sibling(alice)
+	group := w.newGroup(alice, "join-wake")
+	w.setTarget(alice, "alice-phone")
+	w.setTarget(tablet, "alice-tablet")
+
+	w.requestJoin(group, alice, carol)
+	platformtest.Eventually(t, "the wake of the join request", func() bool { return len(w.sender.pushed()) > 0 })
+	time.Sleep(settle)
+	w.wantPushed("alice-phone")
+}
+
+func TestAJoinRequestDoesNotPushTheInvitingDeviceThatStreams(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	alice, carol := w.register("alice"), w.register("carol")
+	group := w.newGroup(alice, "join-stream")
+	f := w.subscribe(alice)
+	f.waitOpen()
+	w.setTarget(alice, "alice-phone")
+
+	w.requestJoin(group, alice, carol)
+	platformtest.Eventually(t, "the wake of the join request decided", func() bool { return w.pushTotal("streaming") == 1 })
+	w.wantPushed()
+}
+
 func TestEntryDoesNotWakeTheDeviceThatSentIt(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

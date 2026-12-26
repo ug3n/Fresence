@@ -138,16 +138,23 @@ func (w *Wakes) Deliver(ctx context.Context, group, sender []byte) error {
 
 // DeliverTo pushes the devices of the named accounts, such as those a Welcome is for, which are not routed to the group
 // yet. It claims the pushes in the transaction of ctx and sends them once that has committed.
-//
-//nolint:contextcheck // the sends must not inherit the committed transaction of ctx
 func (w *Wakes) DeliverTo(ctx context.Context, accounts [][]byte, sender []byte) error {
+	return w.deliver(ctx, accounts, func(device []byte) bool { return !bytes.Equal(device, sender) })
+}
+
+func (w *Wakes) DeliverToDevice(ctx context.Context, account, device []byte) error {
+	return w.deliver(ctx, [][]byte{account}, func(d []byte) bool { return bytes.Equal(d, device) })
+}
+
+//nolint:contextcheck // the sends must not inherit the committed transaction of ctx
+func (w *Wakes) deliver(ctx context.Context, accounts [][]byte, wanted func(device []byte) bool) error {
 	devices, err := w.store.PushDevices(ctx, accounts)
 	if err != nil {
 		return fmt.Errorf("list push devices: %w", err)
 	}
 	var asleep [][]byte
 	for _, d := range devices {
-		if bytes.Equal(d.Device, sender) {
+		if !wanted(d.Device) {
 			continue
 		}
 		if w.streams.HasStream(d.Account, d.Device) {

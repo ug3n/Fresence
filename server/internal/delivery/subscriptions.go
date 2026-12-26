@@ -70,7 +70,13 @@ var subscriptions = fx.Options(
 			if err != nil {
 				return fmt.Errorf("marshal join request notice: %w", err)
 			}
-			return d.Hub.RelayJoinRequest(ctx, e.GetAccountId(), payload)
+			if err := d.Hub.RelayJoinRequest(ctx, e.GetAccountId(), payload); err != nil {
+				return fmt.Errorf("relay join request: %w", err)
+			}
+			if err := d.Wakes.DeliverToDevice(ctx, e.GetAccountId(), e.GetDeviceId()); err != nil {
+				return fmt.Errorf("wake the inviting device: %w", err)
+			}
+			return nil
 		}),
 	subscription(
 		"delivery_join_refused", roomsevents.SubjectJoinRefused,
