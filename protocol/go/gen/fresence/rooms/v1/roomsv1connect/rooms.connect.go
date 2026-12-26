@@ -140,18 +140,40 @@ var (
 
 // RoomServiceClient is a client for the fresence.rooms.v1.RoomService service.
 type RoomServiceClient interface {
+	// The calling device becomes the first member. A taken id is refused with group_exists.
 	CreateGroup(context.Context, *v1.CreateGroupRequest) (*v1.CreateGroupResponse, error)
+	// Accepted only at the group's current epoch; any other epoch is aborted with epoch_moved. A byte-equal resend of
+	// the accepted commit by the same device returns its result again, ignoring welcomes and meta. welcomes go to
+	// exactly the devices of meta.added.
 	SendCommit(context.Context, *v1.SendCommitRequest) (*v1.SendCommitResponse, error)
+	// Appends an application message or a by-reference proposal at the group's current epoch; any other epoch is aborted
+	// with epoch_moved. A resend is appended again unless it has a slot.
 	SendMessage(context.Context, *v1.SendMessageRequest) (*v1.SendMessageResponse, error)
+	// One page of entries after after_seq, in seq order: at most 100 entries and 4 MiB of messages. A reader asks again
+	// after the last seq until a page is empty or ends at head_seq or above; a short page alone is not the end. An
+	// account removed by another account reads up to the removing commit. A removed device that has read up to its
+	// removal is refused with device_removed.
 	GetLog(context.Context, *v1.GetLogRequest) (*v1.GetLogResponse, error)
+	// What waits for the calling device. A Welcome repeats until it is acknowledged, a refusal until the device asks
+	// to join that group again or is welcomed to it.
 	GetWelcomes(context.Context, *v1.GetWelcomesRequest) (*v1.GetWelcomesResponse, error)
+	// Takes ids of the calling device's Welcomes and deletes them. joined_ids make the device a member of their groups,
+	// which it must be to send there; rejected_ids drop its pending place. A joined Welcome over the account's room
+	// limit stays pending and the call still succeeds.
 	AckWelcomes(context.Context, *v1.AckWelcomesRequest) (*v1.AckWelcomesResponse, error)
+	// By a member of the group. lifetime is at most 30 days.
 	RegisterInvite(context.Context, *v1.RegisterInviteRequest) (*v1.RegisterInviteResponse, error)
+	// Only the device that registered the invite. The requests waiting on it are refused.
 	RevokeInvite(context.Context, *v1.RevokeInviteRequest) (*v1.RevokeInviteResponse, error)
+	// The caller asks for its own account and device. The request is held for the inviting device until the invite
+	// expires, and replaces the device's earlier request to the group. The server does not check mac.
 	RequestJoin(context.Context, *v1.RequestJoinRequest) (*v1.RequestJoinResponse, error)
+	// Requests waiting on the unexpired invites that the calling device registered.
 	ListJoinRequests(context.Context, *v1.ListJoinRequestsRequest) (*v1.ListJoinRequestsResponse, error)
 	// Turns the request away for good: its sender learns it from GetWelcomes. Only the device that registered the invite.
 	RefuseJoin(context.Context, *v1.RefuseJoinRequest) (*v1.RefuseJoinResponse, error)
+	// Every group the caller's account has a place in, including unacknowledged ones and those another account removed
+	// it from.
 	ListRooms(context.Context, *v1.ListRoomsRequest) (*v1.ListRoomsResponse, error)
 }
 
@@ -163,18 +185,40 @@ func NewRoomServiceClient(client *connect.Client) RoomServiceClient {
 
 // RoomServiceHandler is an implementation of the fresence.rooms.v1.RoomService service.
 type RoomServiceHandler interface {
+	// The calling device becomes the first member. A taken id is refused with group_exists.
 	CreateGroup(context.Context, *v1.CreateGroupRequest) (*v1.CreateGroupResponse, error)
+	// Accepted only at the group's current epoch; any other epoch is aborted with epoch_moved. A byte-equal resend of
+	// the accepted commit by the same device returns its result again, ignoring welcomes and meta. welcomes go to
+	// exactly the devices of meta.added.
 	SendCommit(context.Context, *v1.SendCommitRequest) (*v1.SendCommitResponse, error)
+	// Appends an application message or a by-reference proposal at the group's current epoch; any other epoch is aborted
+	// with epoch_moved. A resend is appended again unless it has a slot.
 	SendMessage(context.Context, *v1.SendMessageRequest) (*v1.SendMessageResponse, error)
+	// One page of entries after after_seq, in seq order: at most 100 entries and 4 MiB of messages. A reader asks again
+	// after the last seq until a page is empty or ends at head_seq or above; a short page alone is not the end. An
+	// account removed by another account reads up to the removing commit. A removed device that has read up to its
+	// removal is refused with device_removed.
 	GetLog(context.Context, *v1.GetLogRequest) (*v1.GetLogResponse, error)
+	// What waits for the calling device. A Welcome repeats until it is acknowledged, a refusal until the device asks
+	// to join that group again or is welcomed to it.
 	GetWelcomes(context.Context, *v1.GetWelcomesRequest) (*v1.GetWelcomesResponse, error)
+	// Takes ids of the calling device's Welcomes and deletes them. joined_ids make the device a member of their groups,
+	// which it must be to send there; rejected_ids drop its pending place. A joined Welcome over the account's room
+	// limit stays pending and the call still succeeds.
 	AckWelcomes(context.Context, *v1.AckWelcomesRequest) (*v1.AckWelcomesResponse, error)
+	// By a member of the group. lifetime is at most 30 days.
 	RegisterInvite(context.Context, *v1.RegisterInviteRequest) (*v1.RegisterInviteResponse, error)
+	// Only the device that registered the invite. The requests waiting on it are refused.
 	RevokeInvite(context.Context, *v1.RevokeInviteRequest) (*v1.RevokeInviteResponse, error)
+	// The caller asks for its own account and device. The request is held for the inviting device until the invite
+	// expires, and replaces the device's earlier request to the group. The server does not check mac.
 	RequestJoin(context.Context, *v1.RequestJoinRequest) (*v1.RequestJoinResponse, error)
+	// Requests waiting on the unexpired invites that the calling device registered.
 	ListJoinRequests(context.Context, *v1.ListJoinRequestsRequest) (*v1.ListJoinRequestsResponse, error)
 	// Turns the request away for good: its sender learns it from GetWelcomes. Only the device that registered the invite.
 	RefuseJoin(context.Context, *v1.RefuseJoinRequest) (*v1.RefuseJoinResponse, error)
+	// Every group the caller's account has a place in, including unacknowledged ones and those another account removed
+	// it from.
 	ListRooms(context.Context, *v1.ListRoomsRequest) (*v1.ListRoomsResponse, error)
 }
 

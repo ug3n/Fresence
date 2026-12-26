@@ -44,16 +44,7 @@ internal const val HTTP_SERVER_ERROR = 500
 // Refusals a client meets in normal use and answers itself: another device won a feed slot, the account chain moved.
 private val routineRefusals = setOf("feed_stale_rev", "feed_stale_chain")
 
-private val inviteOrPackCodeReasons = setOf(
-    "pack_id_invalid",
-    "offer_missing",
-    "offer_used",
-    "offer_expired",
-    "offer_issuer_revoked",
-    "offer_signer",
-    "offer_expiry_too_far",
-    "verifier_sig",
-)
+private const val REASON_PACK_ID_INVALID = "pack_id_invalid"
 
 suspend inline fun <T> mapErrors(log: Logger, block: () -> T): T = catchNonCancel({
     noteServerAnswer(it)
@@ -196,7 +187,7 @@ private fun fromGrpc(e: GrpcException): ClientError {
         GrpcStatus.RESOURCE_EXHAUSTED -> ClientError.Limit(reason.ifEmpty { "limit" }, retryAfterOf(info))
         GrpcStatus.FAILED_PRECONDITION -> failedPrecondition(reason, info)
         GrpcStatus.INVALID_ARGUMENT ->
-            if (reason in inviteOrPackCodeReasons) ClientError.InvalidCode(reason) else ClientError.Failed(reason.ifEmpty { "invalid_argument" })
+            if (reason == REASON_PACK_ID_INVALID) ClientError.InvalidCode(reason) else ClientError.Failed(reason.ifEmpty { "invalid_argument" })
         GrpcStatus.ABORTED -> ClientError.Failed(if (reason == REASON_EPOCH_MOVED) REASON_EPOCH_MOVED else REASON_CONFLICT)
         else -> ClientError.Failed(reason.ifEmpty { e.grpcStatus.name.lowercase() })
     }

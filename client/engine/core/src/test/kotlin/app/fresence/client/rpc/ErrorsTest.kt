@@ -131,9 +131,7 @@ class ErrorsTest {
 
     @Test
     fun `unusable codes are invalid code`() {
-        listOf("offer_missing", "offer_used", "offer_expired", "verifier_sig", "pack_id_invalid").forEach {
-            assertEquals(ClientError.InvalidCode(it), grpc(GrpcStatus.INVALID_ARGUMENT, it).toClientError(), it)
-        }
+        assertEquals(ClientError.InvalidCode("pack_id_invalid"), grpc(GrpcStatus.INVALID_ARGUMENT, "pack_id_invalid").toClientError())
         assertEquals(ClientError.Failed("invalid_blob"), grpc(GrpcStatus.INVALID_ARGUMENT, "invalid_blob").toClientError())
     }
 

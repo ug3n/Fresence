@@ -14,12 +14,12 @@ service AccountService {
   rpc GetRegistrationChallenge(GetRegistrationChallengeRequest) returns (GetRegistrationChallengeResponse) {
     option (fresence.options.v1.access) = ACCESS_PUBLIC;
   }
-  // Public: a link is authenticated by its signatures, and a device joining by a link offer
-  // has no session yet.
+  // Public: no session is checked. A link is accepted by its signature from an active device of the account.
   rpc AppendLink(AppendLinkRequest) returns (AppendLinkResponse) {
     option (fresence.options.v1.access) = ACCESS_PUBLIC;
   }
-  // Public: a device joining by a link offer reads the head before it can sign in.
+  // Public: a newly paired device reads the chain until its key is active, before it can sign in. Anyone who knows an
+  // account id can read its chain.
   rpc GetChain(GetChainRequest) returns (GetChainResponse) {
     option (fresence.options.v1.access) = ACCESS_PUBLIC;
   }

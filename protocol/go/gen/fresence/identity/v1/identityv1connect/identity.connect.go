@@ -128,10 +128,10 @@ type AccountServiceClient interface {
 	CreateAccount(context.Context, *v1.CreateAccountRequest) (*v1.CreateAccountResponse, error)
 	// Public: a device without an account asks for the proof of work parameters before it creates one.
 	GetRegistrationChallenge(context.Context, *v1.GetRegistrationChallengeRequest) (*v1.GetRegistrationChallengeResponse, error)
-	// Public: a link is authenticated by its signatures, and a device joining by a link offer
-	// has no session yet.
+	// Public: no session is checked. A link is accepted by its signature from an active device of the account.
 	AppendLink(context.Context, *v1.AppendLinkRequest) (*v1.AppendLinkResponse, error)
-	// Public: a device joining by a link offer reads the head before it can sign in.
+	// Public: a newly paired device reads the chain until its key is active, before it can sign in. Anyone who knows an
+	// account id can read its chain.
 	GetChain(context.Context, *v1.GetChainRequest) (*v1.GetChainResponse, error)
 	// Publishes one-use KeyPackages of the calling device.
 	PublishKeyPackages(context.Context, *v1.PublishKeyPackagesRequest) (*v1.PublishKeyPackagesResponse, error)
@@ -155,10 +155,10 @@ type AccountServiceHandler interface {
 	CreateAccount(context.Context, *v1.CreateAccountRequest) (*v1.CreateAccountResponse, error)
 	// Public: a device without an account asks for the proof of work parameters before it creates one.
 	GetRegistrationChallenge(context.Context, *v1.GetRegistrationChallengeRequest) (*v1.GetRegistrationChallengeResponse, error)
-	// Public: a link is authenticated by its signatures, and a device joining by a link offer
-	// has no session yet.
+	// Public: no session is checked. A link is accepted by its signature from an active device of the account.
 	AppendLink(context.Context, *v1.AppendLinkRequest) (*v1.AppendLinkResponse, error)
-	// Public: a device joining by a link offer reads the head before it can sign in.
+	// Public: a newly paired device reads the chain until its key is active, before it can sign in. Anyone who knows an
+	// account id can read its chain.
 	GetChain(context.Context, *v1.GetChainRequest) (*v1.GetChainResponse, error)
 	// Publishes one-use KeyPackages of the calling device.
 	PublishKeyPackages(context.Context, *v1.PublishKeyPackagesRequest) (*v1.PublishKeyPackagesResponse, error)

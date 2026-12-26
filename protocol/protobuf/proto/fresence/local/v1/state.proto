@@ -183,17 +183,10 @@ message ChainCache {
   bytes head = 3; // SHA-256 of the last link
   bool closed = 4;
   repeated ChainDevice devices = 5;
-  repeated ChainOffer offers = 6;
+  reserved 6;
+  reserved "offers";
   repeated bytes link_hashes = 7; // SHA-256 of every link, index = seq, to tell a divergent shorter chain after a restart
   bytes closed_by = 8; // sign key of the device that signed the closing link
-}
-
-message ChainOffer {
-  uint64 seq = 1; // seq of the link offer
-  bytes verifier = 2;
-  google.protobuf.Timestamp expires_at = 3;
-  bytes issuer = 4; // sign key of the issuing device
-  bool used = 5;
 }
 
 message ChainDevice {

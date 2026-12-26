@@ -6,34 +6,55 @@ import "fresence/options/v1/access.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 
+// Delivery of MLS groups. group_id, account_id and device_id are 32 bytes, invite_id and request_id 16.
 service RoomService {
+  // The calling device becomes the first member. A taken id is refused with group_exists.
   rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
+  // Accepted only at the group's current epoch; any other epoch is aborted with epoch_moved. A byte-equal resend of
+  // the accepted commit by the same device returns its result again, ignoring welcomes and meta. welcomes go to
+  // exactly the devices of meta.added.
   rpc SendCommit(SendCommitRequest) returns (SendCommitResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
+  // Appends an application message or a by-reference proposal at the group's current epoch; any other epoch is aborted
+  // with epoch_moved. A resend is appended again unless it has a slot.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
+  // One page of entries after after_seq, in seq order: at most 100 entries and 4 MiB of messages. A reader asks again
+  // after the last seq until a page is empty or ends at head_seq or above; a short page alone is not the end. An
+  // account removed by another account reads up to the removing commit. A removed device that has read up to its
+  // removal is refused with device_removed.
   rpc GetLog(GetLogRequest) returns (GetLogResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
+  // What waits for the calling device. A Welcome repeats until it is acknowledged, a refusal until the device asks
+  // to join that group again or is welcomed to it.
   rpc GetWelcomes(GetWelcomesRequest) returns (GetWelcomesResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
+  // Takes ids of the calling device's Welcomes and deletes them. joined_ids make the device a member of their groups,
+  // which it must be to send there; rejected_ids drop its pending place. A joined Welcome over the account's room
+  // limit stays pending and the call still succeeds.
   rpc AckWelcomes(AckWelcomesRequest) returns (AckWelcomesResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
+  // By a member of the group. lifetime is at most 30 days.
   rpc RegisterInvite(RegisterInviteRequest) returns (RegisterInviteResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
+  // Only the device that registered the invite. The requests waiting on it are refused.
   rpc RevokeInvite(RevokeInviteRequest) returns (RevokeInviteResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
+  // The caller asks for its own account and device. The request is held for the inviting device until the invite
+  // expires, and replaces the device's earlier request to the group. The server does not check mac.
   rpc RequestJoin(RequestJoinRequest) returns (RequestJoinResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
+  // Requests waiting on the unexpired invites that the calling device registered.
   rpc ListJoinRequests(ListJoinRequestsRequest) returns (ListJoinRequestsResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
@@ -41,6 +62,8 @@ service RoomService {
   rpc RefuseJoin(RefuseJoinRequest) returns (RefuseJoinResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
+  // Every group the caller's account has a place in, including unacknowledged ones and those another account removed
+  // it from.
   rpc ListRooms(ListRoomsRequest) returns (ListRoomsResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }

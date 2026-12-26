@@ -240,6 +240,8 @@ message TextTile {
 }
 
 enum Form {
+  reserved 5, 26, 29;
+  reserved "FORM_CELLS", "FORM_BATTERY", "FORM_FLAP";
   FORM_UNSPECIFIED = 0;
   FORM_RING = 1;
   FORM_DIAL = 2;
@@ -265,14 +267,8 @@ enum Form {
   FORM_HERO = 23;
   FORM_DAY = 24;
   FORM_CHIP = 25;
-  reserved 26;
-  reserved "FORM_BATTERY";
-  reserved 5;
-  reserved "FORM_CELLS";
   FORM_BELL = 27;
   FORM_FACE = 28;
-  reserved 29;
-  reserved "FORM_FLAP";
   FORM_GLOBE = 30;
   FORM_TANGERINE = 31;
   FORM_FIR = 32;
