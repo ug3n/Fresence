@@ -1501,5 +1501,30 @@
     <string name="factory_trouble_approval">Not running: open the Factory to allow %1$s</string>
     <string name="factory_trouble_data">No data: %1$s</string>
     <string name="factory_trouble_failed">Stopped with an error: %1$s</string>
+    <string name="link_scan_new_camera">Scan your computer's code</string>
+    <string name="link_scan_new_paste">Paste a code</string>
+    <string name="link_scan_new_show">Show a code</string>
+    <string name="link_scan_new_title_account">Paste the new computer's code</string>
+    <string name="link_scan_new_title_new">Paste your computer's code</string>
+    <string name="link_scan_new_field">Code</string>
+    <string name="link_confirm_title">Check the pictures</string>
+    <string name="link_confirm_computer">Your computer shows the same</string>
+    <string name="link_confirm_phone">Your phone shows the same</string>
+    <string name="link_confirm_link">Link</string>
+    <string name="link_confirm_cancel">Cancel</string>
+    <string name="link_confirm_press_computer">Press Link on your computer</string>
+    <string name="link_confirm_press_phone">Press Link on your phone</string>
+    <string name="link_confirm_match">These pictures must match</string>
+    <string name="link_done_this_computer">This computer is linked</string>
+    <string name="link_done_this_phone">This phone is linked</string>
+    <string name="link_done_computer">Your computer is linked</string>
+    <string name="link_done_phone">Your phone is linked</string>
+    <plurals name="link_leave_title">
+        <item quantity="one">Leave %1$d room?</item>
+        <item quantity="other">Leave %1$d rooms?</item>
+    </plurals>
+    <string name="link_leave_body_phone">This phone joins your other account. These rooms stay behind</string>
+    <string name="link_leave_body_computer">This computer joins your other account. These rooms stay behind</string>
+    <string name="link_leave_join">Leave and join</string>
 </resources>
 

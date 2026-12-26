@@ -1,0 +1,168 @@
+package app.fresence.ui.onboarding
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.fresence.ui.BusyLabel
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_done
+import app.fresence.ui.resources.link_confirm_cancel
+import app.fresence.ui.resources.link_confirm_computer
+import app.fresence.ui.resources.link_confirm_link
+import app.fresence.ui.resources.link_confirm_match
+import app.fresence.ui.resources.link_confirm_phone
+import app.fresence.ui.resources.link_confirm_press_computer
+import app.fresence.ui.resources.link_confirm_press_phone
+import app.fresence.ui.resources.link_confirm_title
+import app.fresence.ui.resources.link_done_computer
+import app.fresence.ui.resources.link_done_phone
+import app.fresence.ui.resources.link_done_this_computer
+import app.fresence.ui.resources.link_done_this_phone
+import app.fresence.ui.resources.link_leave_body_computer
+import app.fresence.ui.resources.link_leave_body_phone
+import app.fresence.ui.resources.link_leave_join
+import app.fresence.ui.resources.link_leave_title
+import app.fresence.uikit.BackHandler
+import app.fresence.uikit.Button
+import app.fresence.uikit.FresenceSheet
+import app.fresence.uikit.Symbol
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+private val ActionHeight = 56.dp
+private val SheetPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp)
+
+enum class LinkPeer { Computer, Phone }
+
+@Composable
+fun LinkConfirmSheet(
+    check: String,
+    other: LinkPeer,
+    busy: Boolean,
+    dialog: Boolean,
+    onLink: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    problem: LinkProblem? = null,
+    dismissible: Boolean = true,
+) {
+    FresenceSheet(
+        onCancel,
+        dismissible = !busy && dismissible,
+        padding = SheetPadding,
+        spacing = 20.dp,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier,
+        dialog = dialog,
+    ) {
+        LinkConfirm(check, other, busy, onLink, onCancel, problem)
+    }
+}
+
+@Suppress("ktlint:compose:modifier-missing-check")
+@Composable
+fun ColumnScope.LinkConfirm(check: String, other: LinkPeer, busy: Boolean, onLink: () -> Unit, onCancel: () -> Unit, problem: LinkProblem? = null) {
+    StepTitle(stringResource(Res.string.link_confirm_title))
+    LinkPictureRow(check)
+    Quiet(stringResource(if (other == LinkPeer.Computer) Res.string.link_confirm_computer else Res.string.link_confirm_phone))
+    problem?.let { Quiet(stringResource(problemText(it)), color = MaterialTheme.colorScheme.error) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onLink, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = ActionHeight)) {
+            BusyLabel(busy, stringResource(Res.string.link_confirm_link), MaterialTheme.typography.titleMedium)
+        }
+        QuietButton(stringResource(Res.string.link_confirm_cancel), onCancel, Modifier.fillMaxWidth(), enabled = !busy)
+    }
+}
+
+@Composable
+fun LinkWaiting(check: String, other: LinkPeer, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    BackHandler(onBack = onBack)
+    LinkPage(onBack, modifier) {
+        StepTitle(stringResource(if (other == LinkPeer.Computer) Res.string.link_confirm_press_computer else Res.string.link_confirm_press_phone))
+        LinkPictureRow(check)
+        Quiet(stringResource(Res.string.link_confirm_match))
+    }
+}
+
+@Composable
+fun LinkDone(peer: LinkPeer, thisDevice: Boolean, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    val computer = peer == LinkPeer.Computer
+    val text = when {
+        thisDevice && computer -> Res.string.link_done_this_computer
+        thisDevice -> Res.string.link_done_this_phone
+        computer -> Res.string.link_done_computer
+        else -> Res.string.link_done_phone
+    }
+    BackHandler(onBack = onDone)
+    LinkPage(onBack = onDone, modifier) {
+        Symbol("check_circle", size = 96.dp, tint = MaterialTheme.colorScheme.primary)
+        StepTitle(stringResource(text))
+        QuietButton(stringResource(Res.string.action_done), onDone)
+    }
+}
+
+@Composable
+fun LeaveRoomsSheet(
+    rooms: List<String>,
+    computer: Boolean,
+    leaving: Boolean,
+    dialog: Boolean,
+    onLeave: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FresenceSheet(
+        onCancel,
+        dismissible = !leaving,
+        padding = SheetPadding,
+        spacing = 20.dp,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier,
+        dialog = dialog,
+    ) {
+        Symbol("warning", size = 40.dp, tint = MaterialTheme.colorScheme.error)
+        StepTitle(pluralStringResource(Res.plurals.link_leave_title, rooms.size, rooms.size))
+        Quiet(stringResource(if (computer) Res.string.link_leave_body_computer else Res.string.link_leave_body_phone))
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            rooms.filter { it.isNotBlank() }.forEach {
+                Text(it, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onLeave,
+                enabled = !leaving,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = ActionHeight),
+            ) {
+                BusyLabel(leaving, stringResource(Res.string.link_leave_join), MaterialTheme.typography.titleMedium)
+            }
+            QuietButton(stringResource(Res.string.link_confirm_cancel), onCancel, Modifier.fillMaxWidth(), enabled = !leaving)
+        }
+    }
+}
+
+@Composable
+private fun StepTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+}
+
+@Composable
+private fun Quiet(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Text(text, modifier.fillMaxWidth(), color = color, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+}

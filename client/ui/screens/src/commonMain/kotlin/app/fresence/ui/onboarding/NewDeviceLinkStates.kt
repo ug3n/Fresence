@@ -80,7 +80,7 @@ sealed interface NewScanUi {
 
     data class AskLeave(val code: String, val rooms: List<RoomName>) : NewScanUi
 
-    data object Leaving : NewScanUi
+    data class Leaving(val rooms: List<RoomName>) : NewScanUi
 
     data object Requesting : NewScanUi
 
@@ -89,7 +89,7 @@ sealed interface NewScanUi {
     data object Done : NewScanUi
 }
 
-val NewScanUi.dismissible: Boolean get() = this != NewScanUi.Leaving
+val NewScanUi.dismissible: Boolean get() = this !is NewScanUi.Leaving
 
 class NewScanState<A>(private val agent: A, link: String = "") : UiViewModel() where A : DeviceLinking, A : AccountEditing {
     private val state = MutableStateFlow<NewScanUi>(NewScanUi.Scanning())
@@ -144,7 +144,8 @@ class NewScanState<A>(private val agent: A, link: String = "") : UiViewModel() w
     }
 
     private fun join(code: String) {
-        state.value = if (agent.model.value.me != null) NewScanUi.Leaving else NewScanUi.Requesting
+        val model = agent.model.value
+        state.value = if (model.me != null) NewScanUi.Leaving(model.rooms.map { it.name }) else NewScanUi.Requesting
         joining = work.launch {
             attempt {
                 if (agent.model.value.me != null) {

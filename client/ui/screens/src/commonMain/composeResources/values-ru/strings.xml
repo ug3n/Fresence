@@ -1546,5 +1546,32 @@
     <string name="factory_trouble_approval">Не работает: разрешите в фабрике команду %1$s</string>
     <string name="factory_trouble_data">Нет данных: %1$s</string>
     <string name="factory_trouble_failed">Остановился с ошибкой: %1$s</string>
+    <string name="link_scan_new_camera">Отсканируйте код с компьютера</string>
+    <string name="link_scan_new_paste">Вставить код</string>
+    <string name="link_scan_new_show">Показать код</string>
+    <string name="link_scan_new_title_account">Вставьте код нового компьютера</string>
+    <string name="link_scan_new_title_new">Вставьте код с компьютера</string>
+    <string name="link_scan_new_field">Код</string>
+    <string name="link_confirm_title">Сверьте картинки</string>
+    <string name="link_confirm_computer">На компьютере такие же</string>
+    <string name="link_confirm_phone">На телефоне такие же</string>
+    <string name="link_confirm_link">Привязать</string>
+    <string name="link_confirm_cancel">Отмена</string>
+    <string name="link_confirm_press_computer">Нажмите "Привязать" на компьютере</string>
+    <string name="link_confirm_press_phone">Нажмите "Привязать" на телефоне</string>
+    <string name="link_confirm_match">Картинки должны совпадать</string>
+    <string name="link_done_this_computer">Этот компьютер привязан</string>
+    <string name="link_done_this_phone">Этот телефон привязан</string>
+    <string name="link_done_computer">Ваш компьютер привязан</string>
+    <string name="link_done_phone">Ваш телефон привязан</string>
+    <plurals name="link_leave_title">
+        <item quantity="one">Выйти из %1$d комнаты?</item>
+        <item quantity="few">Выйти из %1$d комнат?</item>
+        <item quantity="many">Выйти из %1$d комнат?</item>
+        <item quantity="other">Выйти из %1$d комнаты?</item>
+    </plurals>
+    <string name="link_leave_body_phone">Этот телефон перейдет в другой ваш аккаунт и выйдет из этих комнат</string>
+    <string name="link_leave_body_computer">Этот компьютер перейдет в другой ваш аккаунт и выйдет из этих комнат</string>
+    <string name="link_leave_join">Выйти и перейти</string>
 </resources>
 
