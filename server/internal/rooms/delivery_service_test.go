@@ -491,6 +491,35 @@ func TestInviteQuotaPerDevice(t *testing.T) {
 		}
 	}
 	platformtest.Expect(t, register(100), connect.CodeResourceExhausted, "invite_quota")
+	platformtest.Expect(t, register(100), connect.CodeResourceExhausted, "invite_quota")
+}
+
+func TestRepeatedRegisterInviteAtTheQuotaIsNotRefused(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	alice := w.register("alice")
+	group := w.newGroup(alice, "g14")
+	register := func(i byte) (*roomsv1.RegisterInviteResponse, error) {
+		invite := make([]byte, 16)
+		invite[0] = i
+		return w.rooms.RegisterInvite(w.as(alice), &roomsv1.RegisterInviteRequest{GroupId: group, InviteId: invite, Lifetime: durationpb.New(time.Hour)})
+	}
+	var last *roomsv1.RegisterInviteResponse
+	for i := range byte(20) {
+		res, err := register(i + 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = res
+	}
+	w.clock.Advance(time.Minute)
+	repeated, err := register(20)
+	if err != nil {
+		t.Fatalf("a repeat that stores nothing is refused: %v", err)
+	}
+	if got, want := repeated.GetExpiresAt().AsTime(), last.GetExpiresAt().AsTime().Truncate(time.Microsecond); !got.Equal(want) {
+		t.Fatalf("a repeated registration answers %s, the invite expires at %s", got, want)
+	}
 }
 
 func TestLogAndWelcomesExpireAfterNinetyDaysButTheGroupStays(t *testing.T) {

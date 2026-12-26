@@ -24,13 +24,6 @@ func (r *Rooms) RegisterInvite(ctx context.Context, caller domain.Device, group,
 		if _, err := r.lockedMember(ctx, caller, group); err != nil {
 			return err
 		}
-		n, err := r.store.CountLiveInvites(ctx, caller, now)
-		if err != nil {
-			return fmt.Errorf("count invites: %w", err)
-		}
-		if n >= domain.MaxLiveInvites {
-			return domain.ErrInviteQuota
-		}
 		inserted, err := r.store.InsertInvite(ctx, group, invite, caller, expires, now)
 		if err != nil {
 			return fmt.Errorf("register invite: %w", err)
@@ -45,6 +38,13 @@ func (r *Rooms) RegisterInvite(ctx context.Context, caller domain.Device, group,
 			}
 			expires = stored.Expires
 			return nil
+		}
+		n, err := r.store.CountLiveInvites(ctx, caller, now)
+		if err != nil {
+			return fmt.Errorf("count invites: %w", err)
+		}
+		if n > domain.MaxLiveInvites {
+			return domain.ErrInviteQuota
 		}
 		if err := r.outbox.Add(ctx, events.SubjectInviteCreated, &events.InviteCreated{RoomId: group, AccountId: caller.Account}); err != nil {
 			return fmt.Errorf("publish invite created: %w", err)
