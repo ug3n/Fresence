@@ -637,9 +637,10 @@ class Rooms(
     // broken group keeps its row; dropQueue clears what was queued for it.
     private suspend fun forget(id: ByteString) {
         val group = id.toByteArray()
-        sink.gone(group)
-        logs.drop(id)
-        crypto.deleteGroup(group, rows = listOf(RowWrite(GROUP, id, null)) + transport.unstage(group))
+        sink.gone(group) {
+            logs.drop(id)
+            crypto.deleteGroup(group, rows = listOf(RowWrite(GROUP, id, null)) + transport.unstage(group))
+        }
     }
 
     // outbox.pb is a file of its own, so the queue cannot go in the write that breaks the group. Once only: what the person

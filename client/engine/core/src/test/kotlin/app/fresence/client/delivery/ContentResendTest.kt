@@ -6,6 +6,7 @@ import app.fresence.mls.CommitIntent
 import app.fresence.mls.MlsException
 import app.fresence.mls.Processed
 import app.fresence.mls.Refusal
+import app.fresence.model.ClientError
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
 import fresence.content.v1.AccountContent
@@ -19,7 +20,9 @@ import fresence.content.v1.Place
 import fresence.content.v1.Sticker
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -70,15 +73,153 @@ private fun TestScope.resend(writer: ContentWriter) {
     runCurrent()
 }
 
+private fun Rig.intake(writer: ContentWriter) =
+    ContentIntake(env.log, content, { true }, { accountGroup }, forgotten = writer::forgotten, departing = writer::departing)
+
+private suspend fun Rig.leaveRoom(writer: ContentWriter) = intake(writer).gone(group) { crypto.deleteGroup(group) }
+
 @RunWith(SeededRunner::class)
 class ContentResendTest {
+    @Test
+    fun aWriteMadeAfterLeavingIsNotSentOnceTheDeviceRejoins() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.leaveRoom(writer)
+
+        runCatching { writer.write(rig.group, named("Bob")) }
+        rig.crypto.createGroup(rig.group)
+        resend(writer)
+
+        assertEquals(0, rig.sends)
+    }
+
+    @Test
+    fun aRepeatMadeAfterLeavingIsNotSentOnceTheDeviceRejoins() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.read(1, named("Bob"))
+        val logged = rig.content.all(rig.group.toByteString()).single()
+        val writer = rig.writer()
+        rig.leaveRoom(writer)
+
+        writer.repeat(logged)
+        rig.crypto.createGroup(rig.group)
+        resend(writer)
+
+        assertEquals(0, rig.sends)
+    }
+
+    @Test
+    fun aWriteIntoARoomJustLeftReachesTheCallerAsNotFound() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.leaveRoom(writer)
+
+        assertFailsWith<ClientError.NotFound> { writer.write(rig.group, named("Bob")) }
+    }
+
+    @Test
+    fun aWriteCutOffByLeavingItsRoomReachesTheCallerAsNotFound() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.hold = CompletableDeferred()
+        rig.sendFailure[0] = unreachable()
+        val written = backgroundScope.async { runCatching { writer.write(rig.group, named("Bob")) } }
+        runCurrent()
+
+        rig.leaveRoom(writer)
+        rig.hold.complete(Unit)
+
+        assertIs<ClientError.NotFound>(written.await().exceptionOrNull())
+    }
+
+    @Test
+    fun aWriteThatFailsBeforeItsLeftRoomIsDeletedReachesTheCallerAsNotFound() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.hold = CompletableDeferred()
+        rig.sendFailure[0] = unreachable()
+        val written = backgroundScope.async { runCatching { writer.write(rig.group, named("Bob")) } }
+        runCurrent()
+
+        rig.intake(writer).gone(rig.group) {
+            rig.hold.complete(Unit)
+            runCurrent()
+            rig.crypto.deleteGroup(rig.group)
+        }
+
+        assertIs<ClientError.NotFound>(written.await().exceptionOrNull())
+    }
+
+    @Test
+    fun aWriteStillWaitingToLeaveWhenItsRoomIsLeftReachesTheCallerAsNotFound() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.hold = CompletableDeferred()
+        backgroundScope.launch { writer.write(rig.group, named("Ann")) }
+        runCurrent()
+        val written = backgroundScope.async { runCatching { writer.write(rig.group, named("Bob")) } }
+        runCurrent()
+
+        rig.leaveRoom(writer)
+        rig.hold.complete(Unit)
+
+        assertIs<ClientError.NotFound>(written.await().exceptionOrNull())
+    }
+
+    @Test
+    fun aWriteMadeWhileItsRoomIsBeingLeftIsRefused() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.sendFailure[0] = unreachable()
+        val writer = rig.writer()
+        var written: Deferred<Result<Unit>>? = null
+
+        rig.intake(writer).gone(rig.group) {
+            written = backgroundScope.async { runCatching { writer.write(rig.group, named("Bob")) } }
+            runCurrent()
+            rig.crypto.deleteGroup(rig.group)
+        }
+
+        assertIs<ClientError.NotFound>(written?.await()?.exceptionOrNull())
+        assertEquals(emptyList(), rig.rows())
+    }
+
+    @Test
+    fun aQueuedWriteOfARoomStillHeldIsSentAfterAnotherRoomIsLeft() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val other = "other".encodeToByteArray()
+        rig.crypto.createGroup(other)
+        rig.catchUps = {}
+        rig.sendFailure[0] = unreachable()
+        val writer = rig.writer()
+        writer.write(rig.group, named("Bob"))
+
+        writer.forgotten(other)
+        rig.crypto.deleteGroup(other)
+        rig.sendFailure[0] = null
+        resend(writer)
+
+        assertEquals(listOf<String?>("Bob"), rig.sentNames.takeLast(1))
+    }
+
+    @Test
+    fun aWriteIntoARoomTheDeviceRejoinedIsSent() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.leaveRoom(writer)
+        rig.crypto.createGroup(rig.group)
+
+        writer.write(rig.group, named("Bob"))
+
+        assertEquals(listOf<String?>("Bob"), rig.sentNames)
+    }
+
     @Test
     fun aWriteQueuedAfterTheDeviceLeftItsRoomDoesNotStayQueued() = runTest {
         val rig = Rig(this).also { it.start() }
         val writer = rig.writer()
         rig.crypto.deleteGroup(rig.group)
 
-        assertFailsWith<MlsException.UnknownGroup> { writer.writeOrThrow(rig.group, named("Bob")) }
+        assertFailsWith<ClientError.NotFound> { writer.writeOrThrow(rig.group, named("Bob")) }
         resend(writer)
 
         assertEquals(emptyList(), rig.rows())
@@ -121,7 +262,7 @@ class ContentResendTest {
         val writer = rig.writer()
         rig.crypto.deleteGroup(rig.group, Refusal.UNKNOWN_DEVICE)
 
-        writer.write(rig.group, named("Bob"))
+        assertFailsWith<ClientError.NotFound> { writer.write(rig.group, named("Bob")) }
         resend(writer)
 
         assertEquals(emptyList(), rig.rows())

@@ -10,6 +10,7 @@ import app.fresence.client.identity.newestByKey
 import app.fresence.client.rooms.LogEvent
 import app.fresence.client.rooms.LogSink
 import app.fresence.client.rooms.RoomPolicy
+import app.fresence.client.rooms.RoomReason
 import app.fresence.client.rpc.IN_DOUBT_REASONS
 import app.fresence.client.rpc.LimitOwner
 import app.fresence.client.rpc.LimitPasses
@@ -302,6 +303,7 @@ class ContentIntake(
     private val confirmed: suspend (ByteArray, ByteArray) -> Unit = { _, _ -> },
     private val forgotten: suspend (ByteArray) -> Unit = {},
     private val dropEchoed: suspend (ByteArray) -> Unit = {},
+    private val departing: suspend (suspend () -> Unit) -> Unit = { it() },
 ) : LogSink {
     override fun rows(group: ByteArray, event: LogEvent): List<RowWrite> = when (val processed = event.processed) {
         is Processed.Application -> listOfNotNull(accept(group, event, processed.sender, processed.plaintext))
@@ -324,9 +326,10 @@ class ContentIntake(
         if (events.any { it.processed is Processed.Application || it.processed is Processed.OwnMessage }) store.notifyChanged(group.toByteString())
     }
 
-    override suspend fun gone(group: ByteArray) {
+    override suspend fun gone(group: ByteArray, delete: suspend () -> Unit) = departing {
         store.forget(group.toByteString())
         forgotten(group)
+        delete()
     }
 
     override suspend fun reopened(group: ByteArray) {
@@ -416,6 +419,7 @@ internal class ContentWriter(
     private class Progress(val row: ContentWrite, val posted: Boolean = false, val strikes: Int = 0, val refusal: ClientError? = null)
 
     private val serial = Mutex()
+    private val membership = Mutex()
     private val progress = MutableStateFlow(emptyList<Progress>())
     private val logRead = mutableSetOf<ByteString>()
     private val serverFullFor = RefusedWrites<ByteString>(env.pace)
@@ -498,16 +502,22 @@ internal class ContentWriter(
 
     private fun isAccountGroup(group: ByteArray): Boolean = accountGroup()?.toByteArray().contentEquals(group)
 
-    // outbox.pb follows the MLS store. The account group keeps its rows: a linked device queues them before its Welcome.
     private suspend fun dropLeftRooms() {
-        val account = accountGroup() ?: return
-        val rows = outbox.state.value.writes.filter { it.group != account }
-        val left = rows.map { it.group }.distinct().filter { absent(it) }
-        val stale = rows.filter { it.group in left && !calledNow(it) }
+        val rows = outbox.state.value.writes
+        val departed = rows.map { it.group }.distinct().filter { left(it) }
+        val stale = rows.filter { it.group in departed && !calledNow(it) }
         if (stale.isEmpty()) return
         env.log.info("content_write_left_room", "count" to stale.size)
         removeRows { row -> !calledNow(row) && stale.any { it === row } }
     }
+
+    // outbox.pb follows the MLS store. The account group keeps its rows: a linked device queues them before its Welcome.
+    private suspend fun left(group: ByteString): Boolean {
+        val account = accountGroup() ?: return false
+        return group != account && absent(group)
+    }
+
+    suspend fun departing(depart: suspend () -> Unit) = membership.withLock { depart() }
 
     // A read that failed says nothing about the group.
     private suspend fun absent(group: ByteString): Boolean = catchNonCancel({ false }) { crypto().cursor(group.toByteArray()) == null }
@@ -560,7 +570,7 @@ internal class ContentWriter(
         val repeat = logged.content.copy(repeats_seq = logged.valueSeq)
         val device = if (perDevice(logged.key)) logged.device.bytes else ByteString.EMPTY
         val row = ContentWrite(logged.group, repeat.encodeByteString(), logged.author.bytes, logged.seq, derived_device = device)
-        if (enqueue(listOf(row), yields = true).isNotEmpty()) resend.wake()
+        if (!enqueue(listOf(row), yields = true).isNullOrEmpty()) resend.wake()
     }
 
     private suspend fun readBack(group: ByteString) {
@@ -586,7 +596,8 @@ internal class ContentWriter(
         var claimed = fresh
         calling.update { it + fresh }
         try {
-            return block(enqueue(fresh)) { row ->
+            val queued = enqueue(fresh) ?: throw ClientError.NotFound(RoomReason.NOT_FOUND)
+            return block(queued) { row ->
                 claimed = claimed + row
                 calling.update { it + row }
             }
@@ -599,7 +610,7 @@ internal class ContentWriter(
     // A failure when the row stays queued for a later try.
     private suspend fun send(row: ContentWrite, claim: (ContentWrite) -> Unit): Result<Boolean> {
         var leaving = row
-        return try {
+        val sent = try {
             if (row.base_card != null || checkedCard(row) != null) readLogs(row)
             val rebased = rebase(row, claim)
             if (rebased == null) {
@@ -621,6 +632,8 @@ internal class ContentWriter(
             }
             Result.failure(e)
         }
+        if (!progressOf(leaving).posted && membership.withLock { left(leaving.group) }) throw ClientError.NotFound(RoomReason.NOT_FOUND)
+        return sent
     }
 
     // The row as it should leave now that the log was read: a card edit is merged over the newest logged card. Null when
@@ -646,23 +659,26 @@ internal class ContentWriter(
     private fun calledNow(row: ContentWrite): Boolean = calling.value.any { it.group == row.group && it.content == row.content }
 
     // The rows now in the queue, added in one write. A yielding row is left out when a write of its object is there.
-    private suspend fun enqueue(fresh: List<ContentWrite>, yields: Boolean = false): List<ContentWrite> {
+    private suspend fun enqueue(fresh: List<ContentWrite>, yields: Boolean = false): List<ContentWrite>? {
         val queued = mutableListOf<ContentWrite>()
         val replaced = mutableListOf<ContentWrite>()
-        outbox.edit { box ->
-            fresh.fold(box) { held, row ->
-                val key = objectKey(Content.ADAPTER.decode(row.content))
-                if (yields && held.writes.any { it.refused == null && replaces(it, row.group, key) }) return@fold held
-                key?.let { content.clearEcho(row.group, it) }
-                val same = held.writes.firstOrNull { it == row }
-                if (same != null) {
-                    queued += same
-                    return@fold held
+        membership.withLock {
+            if (fresh.any { left(it.group) }) return null
+            outbox.edit { box ->
+                fresh.fold(box) { held, row ->
+                    val key = objectKey(Content.ADAPTER.decode(row.content))
+                    if (yields && held.writes.any { it.refused == null && replaces(it, row.group, key) }) return@fold held
+                    key?.let { content.clearEcho(row.group, it) }
+                    val same = held.writes.firstOrNull { it == row }
+                    if (same != null) {
+                        queued += same
+                        return@fold held
+                    }
+                    val (gone, kept) = held.writes.partition { replaces(it, row.group, key) && !(yields && it.refused != null) }
+                    replaced += gone
+                    queued += row
+                    held.copy(writes = kept + row)
                 }
-                val (gone, kept) = held.writes.partition { replaces(it, row.group, key) && !(yields && it.refused != null) }
-                replaced += gone
-                queued += row
-                held.copy(writes = kept + row)
             }
         }
         dropAttempts(replaced)
