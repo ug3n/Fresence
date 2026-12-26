@@ -1096,6 +1096,20 @@
     <string name="device_link_problem_for_new_device">Это код для нового устройства</string>
     <string name="device_link_problem_from_new_device">Это код другого нового устройства</string>
     <string name="device_link_code_not_made">Код не создан</string>
+    <string name="link_show_this_phone">Привязать этот телефон</string>
+    <string name="link_show_step_open_phone">Откройте на телефоне Настройки, затем Устройства</string>
+    <string name="link_show_step_open_other">Откройте на другом устройстве Настройки, затем Устройства</string>
+    <string name="link_show_step_scan">Нажмите \"Привязать устройство\" и отсканируйте этот код</string>
+    <string name="link_show_step_compare">Проверьте, что картинки совпадают, и нажмите \"Привязать\"</string>
+    <string name="link_show_copy">Нет камеры? Скопируйте код</string>
+    <string name="link_show_account_title">Привязать телефон</string>
+    <string name="link_show_account_title_new">Привязать новый телефон</string>
+    <string name="link_show_account_step_open">Откройте Fresence на телефоне</string>
+    <string name="link_show_account_step_open_new">Откройте Fresence на новом телефоне</string>
+    <string name="link_show_account_step_scan">Нажмите \"Я уже пользуюсь Fresence\" и отсканируйте этот код</string>
+    <string name="link_show_link_computer">Привязать компьютер</string>
+    <string name="link_show_refused_phone">Отклонено на телефоне</string>
+    <string name="link_show_try_again">Повторить</string>
 
     <string name="roompage_online">В сети</string>
     <string name="roompage_hidden">Скрыт</string>
