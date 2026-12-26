@@ -63,6 +63,8 @@
 # tools/build/gradle --hush on|off|status keeps builds off this box (the board's Offload room has the switch): a run goes to an offload host
 # or waits, an offloadable build already running here is cancelled and goes to a host, and Gradle daemons of the fresence-gradle
 # scopes stop once no local slot is held. A run that cannot leave (not offloadable, sandboxed, no host) waits until hush is off.
+# With a host name (--hush on|off|status <host>) it takes that offload host out of the list instead: no new run goes there
+# until --hush off <host>, a reboot included; a run already there finishes.
 set -euo pipefail
 
 ROOT="${FRESENCE_GRADLE_TREE:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}"
@@ -273,6 +275,7 @@ mkdir -p "$LOCKS"
 # Hosts whose unfiltered verifyRoborazziJvm passed against this box's baselines, one per line; FRESENCE_OFFLOAD_PROBE=<host>
 # sends that run there alone and rewrites the host's line by the result.
 SNAPSHOT_HOSTS="$OFFLOAD_MAIN/unsynced/board/offload-snapshot-hosts"
+OFF_HOSTS="$OFFLOAD_MAIN/unsynced/board/offload-off-hosts"
 SNAPSHOT_PROBE="${FRESENCE_OFFLOAD_PROBE:-}"
 
 snapshot_run() {
@@ -1097,10 +1100,17 @@ box_quiet() {
   awk -v cores="$(nproc)" -v per_core="$SHORT_LOCAL_MAX_LOAD_PER_CORE" '{ exit !($1 + 0 <= per_core * cores) }' "$LOADAVG" 2>/dev/null
 }
 
+off_hosts() {
+  [[ -f "$OFF_HOSTS" ]] && cat "$OFF_HOSTS"
+  return 0
+}
+
 candidate_hosts() {
-  ((${heavy:-0})) || echo "$PRIMARY_OFFLOAD_HOST"
-  [[ -n "${FRESENCE_OFFLOAD_ONLY:-}" && -n "${FRESENCE_OFFLOAD_HOST:-}" ]] || joined_hosts | grep -vxF "$PRIMARY_OFFLOAD_HOST" || true
-  ((!${heavy:-0})) || echo "$PRIMARY_OFFLOAD_HOST"
+  {
+    ((${heavy:-0})) || echo "$PRIMARY_OFFLOAD_HOST"
+    [[ -n "${FRESENCE_OFFLOAD_ONLY:-}" && -n "${FRESENCE_OFFLOAD_HOST:-}" ]] || joined_hosts | grep -vxF "$PRIMARY_OFFLOAD_HOST" || true
+    ((!${heavy:-0})) || echo "$PRIMARY_OFFLOAD_HOST"
+  } | grep -vxF -f <(off_hosts) || true
 }
 
 offload_hosts() {
@@ -1459,7 +1469,27 @@ hush_reap() {
   done
 }
 
+hush_host() {
+  local action="$1" host="$2" kept
+  case "$action" in
+    on | off)
+      if [[ "$action" == on ]] && ! { echo "$DEFAULT_OFFLOAD_HOST"; joined_hosts; } | grep -qxF "$host"; then
+        echo "tools/build/gradle: no offload host named $host" >&2
+        return 2
+      fi
+      mkdir -p "${OFF_HOSTS%/*}"
+      kept="$(off_hosts | grep -vxF "$host" || true)"
+      { [[ -z "$kept" ]] || echo "$kept"; [[ "$action" == off ]] || echo "$host"; } >"$OFF_HOSTS.new"
+      mv "$OFF_HOSTS.new" "$OFF_HOSTS"
+      offload_log "hush_$action" host="$host"
+      echo "tools/build/gradle: hush of $host is $action" ;;
+    status) off_hosts | grep -qxF "$host" && echo on || echo off ;;
+    *) echo "usage: tools/build/gradle --hush on|off|status [host]" >&2; return 2 ;;
+  esac
+}
+
 hush_command() {
+  [[ -z "${2:-}" ]] || { hush_host "$@"; return; }
   case "$1" in
     on)
       mkdir -p "$LOCKS"
@@ -1471,7 +1501,7 @@ hush_command() {
       echo "tools/build/gradle: hush is off" ;;
     status) hush_on && echo on || echo off ;;
     reap) hush_reap ;;
-    *) echo "usage: tools/build/gradle --hush on|off|status" >&2; return 2 ;;
+    *) echo "usage: tools/build/gradle --hush on|off|status [host]" >&2; return 2 ;;
   esac
 }
 
@@ -2024,7 +2054,7 @@ if [[ "${1:-}" == --stop ]]; then
   exit
 fi
 if [[ "${1:-}" == --hush ]]; then
-  hush_command "${2:-status}"
+  hush_command "${2:-status}" "${3:-}"
   exit
 fi
 # A whole render draws every scene for 20+ minutes; a change is checked on the scenes it touches.

@@ -29,7 +29,7 @@ functions = "\n".join(
                   "run_clock", "idle_start", "idle_stop", "kill_tree", "host_run_alive_script",
                   "size_mb", "tests_as_property", "runs_headless", "memory_cap", "cap_scope", "daemon_homes", "scope_oom_killed", "check_memory_cap", "keep_task_times", "run", "finish",
                   "tree_hash", "reuse_eligible", "reuse_key", "reuse_lookup", "reuse_store", "store_finish",
-                  "pull_results", "impact_log_dir", "host_impact_digest", "pull_impact", "host_script", "offload_timing", "run_offloaded", "offload_runs", "leave_host", "infra_cause", "hung_classes", "infra_retry", "last_attempt", "offload_reachable", "offload_down_seconds", "offload_failed_retry", "opportunistic_up", "opportunistic_down", "opportunistic_refresh", "opportunistic_reachable", "mark_offload_lost", "mark_offload_failed", "hush_on", "local_slots_idle", "hush_reap", "stop_client", "cancel_build", "hush_yield", "hush_watch", "hush_unwatch", "gate_note", "gate_active", "lane_run", "lane_checkout", "own_tree_claim", "stable_init_script", "lane_builds", "lane_cap_reached", "stop_daemons", "host_stop_orphans",
+                  "pull_results", "impact_log_dir", "host_impact_digest", "pull_impact", "host_script", "offload_timing", "run_offloaded", "offload_runs", "leave_host", "infra_cause", "hung_classes", "infra_retry", "last_attempt", "offload_reachable", "offload_down_seconds", "offload_failed_retry", "opportunistic_up", "opportunistic_down", "opportunistic_refresh", "opportunistic_reachable", "mark_offload_lost", "mark_offload_failed", "hush_on", "off_hosts", "hush_host", "hush_command", "local_slots_idle", "hush_reap", "stop_client", "cancel_build", "hush_yield", "hush_watch", "hush_unwatch", "gate_note", "gate_active", "lane_run", "lane_checkout", "own_tree_claim", "stable_init_script", "lane_builds", "lane_cap_reached", "stop_daemons", "host_stop_orphans",
                   "candidate_hosts", "box_quiet", "tree_compiled", "host_waiting", "offload_host_side", "stop_lru_daemon", "daemon_scopes",
                   "scope_last_used", "lru_daemon_scope", "warm_sets_fit", "trim_warm_sets", "daemon_idle_flag",
                   "history_peaks", "peak_table", "measured_peak_gb", "derived_slot_cap", "reserved_gb", "free_gb", "admit_here",
@@ -37,7 +37,7 @@ functions = "\n".join(
                   "recording_run", "args_with_list_files", "resume_args", "background_run", "lane_waiting_here", "background_yields", "ticket_overdue", "mark_heavy_live", "unmark_heavy_live", "heavy_quiet", "recording_waits_for_quiet", "default_run_seconds", "record_cooling_down", "ticket_waiting_in", "run_waiting", "record_preempted", "record_yield", "record_requeue", "attempt_reported", "stop_host_run",
                   "spread_filters", "spread_child_args", "spread_plan", "spread_run")]
     + ['ROOT="${ROOT:-/nonexistent}" OFFLOAD_MAIN="${OFFLOAD_MAIN:-/nonexistent}" RUN_ROOT="${RUN_ROOT:-/nonexistent}"']
-    + ['HUSH="${LOCKS:-/nonexistent}/hush" yielded=false record_yielded=false record_yields=0 record_window=false record_since="" host_run_open=false RECORDING="${RECORDING:-}" hush_watch_pid="" can_offload=false']
+    + ['HUSH="${LOCKS:-/nonexistent}/hush" yielded=false record_yielded=false record_yields=0 record_window=false record_since="" host_run_open=false OFF_HOSTS="${OFF_HOSTS:-/nonexistent}" RECORDING="${RECORDING:-}" hush_watch_pid="" can_offload=false']
     + re.findall(r'^\[\[ .* "\$ROOT/client.*\]\] \|\| (APP=client .*)$', script, re.M)
     + ["HARNESS_APP=client"]
     + re.findall(r"^(?:SPREAD_[A-Z_]+=.*|spread_pids=\(\))$", script, re.M)
@@ -1210,6 +1210,26 @@ class HeavyGateTest(unittest.TestCase):
         self.assertEqual(self.bash(joined + 'args=(":screens:jvmTest"); offload_hosts'), "primarypc")
         del self.env["FRESENCE_OFFLOAD_ONLY"]
         self.assertEqual(self.bash(joined + 'args=(":screens:jvmTest"); offload_hosts'), "joinedpc\nother-pc\nprimarypc")
+
+    def hush_stubs(self):
+        self.env["OFF_HOSTS"] = str(self.locks / "board/offload-off-hosts")
+        return 'joined_hosts() { printf "joinedpc\\nother-pc\\n"; }; offload_log() { :; }; DEFAULT_OFFLOAD_HOST=other-host\n'
+
+    def test_a_hushed_host_takes_no_run_until_it_is_unhushed(self):
+        stubs = self.hush_stubs()
+        hosts = lambda: self.bash(stubs + 'args=(":screens:jvmTest"); offload_hosts')
+        self.bash(stubs + "hush_command on joinedpc; hush_command on other-host")
+        self.assertEqual(hosts(), "other-pc")
+        self.assertEqual(self.bash(stubs + "hush_command status joinedpc; hush_command status other-pc; hush_command status"), "on\noff\noff")
+        self.bash(stubs + "hush_command off joinedpc; hush_command off other-host")
+        self.assertEqual(hosts(), "joinedpc\nother-pc\nother-host")
+
+    def test_hushing_an_unknown_host_is_refused(self):
+        stubs = self.hush_stubs()
+        refused = run_bash(stubs + "hush_command on joindpc", self.env, check=False)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("joindpc", refused.stderr)
+        self.assertFalse((self.locks / "board/offload-off-hosts").exists())
 
     def test_a_probe_goes_to_its_host_alone_and_first(self):
         self.snapshot_env([], root="/repo")
