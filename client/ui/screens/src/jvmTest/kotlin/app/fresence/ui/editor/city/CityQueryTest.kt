@@ -54,6 +54,16 @@ class CityQueryTest {
     }
 
     @Test
+    fun doneNeverTakesAPlaceOfTheNameTypedBefore() = runTest {
+        val query = CityQuery(places, null)
+        query.ask("London")
+        assertEquals(ontario, query.best)
+
+        query.type("Londonderry")
+        assertEquals(null, query.best)
+    }
+
+    @Test
     fun anUnknownNameIsNamedBack() = runTest {
         places.found = emptyList()
 

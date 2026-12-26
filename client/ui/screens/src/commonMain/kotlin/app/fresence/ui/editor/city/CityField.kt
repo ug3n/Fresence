@@ -144,7 +144,7 @@ private fun CityQueryField(query: CityQuery, onPick: (WeatherPlace?) -> Unit) {
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { (query.results as? CityResults.Found)?.let { onPick(it.places.first()) } }),
+        keyboardActions = KeyboardActions(onDone = { query.best?.let(onPick) }),
         shape = CircleShape,
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
     )

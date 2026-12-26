@@ -42,6 +42,9 @@ internal class CityQuery(private val places: PlaceSearch, private val locator: C
         private set
     var locating by mutableStateOf(false)
         private set
+    private var answered = ""
+
+    val best: WeatherPlace? get() = (results as? CityResults.Found)?.places?.first()?.takeIf { answered == text.trim() }
 
     fun type(next: String) {
         text = next
@@ -55,7 +58,7 @@ internal class CityQuery(private val places: PlaceSearch, private val locator: C
             return
         }
         val fix = near
-        results = attempt { places.searchPlaces(name) }.fold(
+        val answer: CityResults = attempt { places.searchPlaces(name) }.fold(
             { found ->
                 if (found.isEmpty()) {
                     CityResults.Missing(name)
@@ -65,6 +68,8 @@ internal class CityQuery(private val places: PlaceSearch, private val locator: C
             },
             { if (it.asClientError() == ClientError.Offline) CityResults.Offline else CityResults.Failed },
         )
+        answered = name
+        results = answer
     }
 
     suspend fun locate() {
