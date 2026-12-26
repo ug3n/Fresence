@@ -10,9 +10,11 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 class MediaPlayersTest {
@@ -125,6 +127,25 @@ class MediaPlayersTest {
         players.drop(file)
         assertNull(players[file])
         assertSame(landed, players.frame(file))
+    }
+
+    @Test
+    fun aNewPlayerStartsWhereTheKeptFrameIsUnlessTheRunEndedOrWasRewound() {
+        val players = MediaPlayers()
+        fun closedAt(ended: Boolean) {
+            players.of(file).shows(ImageBitmap(2, 1), 2.seconds)
+            players.of(file).ended = ended
+            players.drop(file)
+        }
+        closedAt(ended = false)
+        assertEquals(2.seconds, players.of(file).at)
+        players.rewindEnded(file)
+        assertEquals(Duration.ZERO, players.of(file).at)
+        players.drop(file)
+        closedAt(ended = true)
+        assertNotNull(players.frame(file))
+        assertEquals(Duration.ZERO, players.of(file).at)
+        assertNull(players.frame(file))
     }
 
     @Test

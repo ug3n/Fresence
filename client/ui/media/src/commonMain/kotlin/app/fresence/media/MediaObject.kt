@@ -69,7 +69,7 @@ class FilePlayer(val file: String) {
     }
 }
 
-// A file's held frame outlives its player, so a still keeps the frame it last showed after the player closes.
+// The last frame of a file and its position outlive the player together: what a still draws is where the next player starts.
 class MediaPlayers {
     private val players = mutableStateMapOf<String, FilePlayer>()
     private val idleOrder = mutableListOf<String>()
@@ -82,11 +82,14 @@ class MediaPlayers {
     fun rotation(file: String): Int = players[file]?.takeIf { it.frame != null }?.rotation ?: closedFrames[file]?.rotation ?: 0
 
     private fun close(file: String) {
-        players[file]?.let { player -> player.frame?.let { closedFrames[file] = ClosedFrame(it, player.rotation) } }
+        players[file]?.let { player -> player.frame?.let { closedFrames[file] = ClosedFrame(it, player.at, player.rotation, player.ended) } }
         players -= file
     }
 
-    fun of(file: String): FilePlayer = players.getOrPut(file) { FilePlayer(file) }
+    fun of(file: String): FilePlayer = players.getOrPut(file) {
+        if (closedFrames[file]?.ended == true) closedFrames.remove(file)
+        FilePlayer(file).also { it.at = closedFrames[file]?.at ?: Duration.ZERO }
+    }
 
     fun share(file: String, host: Any): FilePlayer = of(file).also { if (host !in it.sharers) it.sharers += host }
 
@@ -106,7 +109,10 @@ class MediaPlayers {
 
     // A run that ended keeps its player on the last frame until a place that plays the file again rewinds it.
     fun rewindEnded(file: String) {
-        closedFrames.remove(file)
+        if (closedFrames[file] != null) {
+            closedFrames.remove(file)
+            players[file]?.takeIf { it.frame == null }?.let { it.at = Duration.ZERO }
+        }
         val player = players[file]?.takeIf { it.ended } ?: return
         player.ended = false
         player.onRewind?.invoke()
@@ -198,7 +204,7 @@ class MediaHost(val decoder: ClipDecoder? = null, val still: StillDrawing? = nul
     var seekReportLimit: Duration? = null
 }
 
-private class ClosedFrame(val image: ImageBitmap, val rotation: Int)
+private class ClosedFrame(val image: ImageBitmap, val at: Duration, val rotation: Int, val ended: Boolean)
 
 private const val KEPT_CLOSED_FRAMES = 4
 

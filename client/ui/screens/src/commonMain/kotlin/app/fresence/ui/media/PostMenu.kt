@@ -111,6 +111,7 @@ import app.fresence.card.tile.ClipPost
 import app.fresence.card.tile.Lifetime
 import app.fresence.card.tile.clipPreview
 import app.fresence.card.tile.rememberClipStill
+import app.fresence.media.FileFrameBox
 import app.fresence.media.SlotShape
 import app.fresence.media.mediaSlot
 import app.fresence.model.MediaId
@@ -550,13 +551,20 @@ internal fun PostThumb(
     ) {
         val shown = if (clip != null) still else bitmap
         if (shown != null && picture) {
-            Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            ThumbStill(post, row, shown)
         } else if (shown == null && picture && (failed || row.kind == Kind.KIND_CLIP)) {
             Symbol(if (row.kind == Kind.KIND_CLIP) "videocam" else "photo_camera", tint = colors.onSurfaceVariant)
         }
         hosting?.ThumbPicture(Modifier.matchParentSize())
         onPhoto()
     }
+}
+
+@Composable
+private fun ThumbStill(post: PostState, row: PostRow, still: ImageBitmap) {
+    val file = row.clip?.let { post.files.file(row.media.bytes.hex()) }
+    val fill = Modifier.fillMaxSize()
+    if (file != null) FileFrameBox(file, still, fill) else Image(still, null, fill, contentScale = ContentScale.Crop)
 }
 
 @Composable

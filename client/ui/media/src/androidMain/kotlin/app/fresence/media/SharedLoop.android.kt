@@ -138,6 +138,7 @@ private class SharedLoop(private val owner: FilePlayer) {
                 }
             })
             setVideoFrameMetadataListener(counter)
+            if (owner.at > Duration.ZERO) seekTo(owner.at.inWholeMilliseconds)
         }
     }
 

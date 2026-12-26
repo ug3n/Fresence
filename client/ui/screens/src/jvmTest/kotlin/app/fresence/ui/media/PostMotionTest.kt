@@ -114,6 +114,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import java.awt.Color as AwtColor
 
 private const val FRAME_MS = 16L
@@ -659,6 +660,25 @@ class PostMotionTest : MainClockTest() {
         runOnIdle { layerPost.closePosts() }
         playing((SETTLED_MS * 2 / FRAME_MS).toInt())
         assertShown(FACE_CLIP, "the menu tile")
+    }
+
+    @Test
+    fun aWatchedClipInYourPostsDoesNotCutFromItsStillToTheLastWatchedFrameOnTheTap() = runEagerOnMainClock {
+        val posted = ownClipsInThePostsList()
+        fun drawn(): Duration? {
+            val pixels = onRoot().captureToImage().toPixelMap()
+            return (0 until pixels.width step 4).flatMap { x -> (0 until pixels.height step 4).map { y -> pixels[x, y] } }
+                .filter { engine.shows(WINDOW_CLIP, it) }
+                .mapNotNull(engine::positionIn)
+                .maxOrNull()
+        }
+        runOnIdle { layerPost.view(posted[0]) }
+        playing((SETTLED_MS * 4 / FRAME_MS).toInt())
+        val watched = checkNotNull(drawn())
+        runOnIdle { layerPost.closeViewer() }
+        playing((SETTLED_MS * 2 / FRAME_MS).toInt())
+        val row = checkNotNull(drawn())
+        assertTrue(watched > 1.seconds && row >= watched - 200.milliseconds, "watched to $watched, the list row draws $row")
     }
 
     @Test
