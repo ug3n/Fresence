@@ -278,14 +278,14 @@ private fun ClipFace(clip: ClipPost, file: String?, live: Boolean, loops: Boolea
 @Composable
 internal fun SeriesPlayback.ClaimClipAudio(audio: ClipAudio, muted: Boolean) {
     val token = remember(this) { Any() }
-    val audible = phase is ClipPhase.Playing && hasSound && !muted
+    val audible = (phase is ClipPhase.Playing || phase is ClipPhase.Seeking) && !paused && hasSound && !muted
     LaunchedEffect(audible) {
         if (!audible) return@LaunchedEffect
         audio.loud = token
         snapshotFlow { audio.loud }.first { it !== token }
         pauseTo(true)
     }
-    DisposableEffect(token) { onDispose { audio.release(token) } }
+    DisposableEffect(token, audible) { onDispose { audio.release(token) } }
 }
 
 @Composable

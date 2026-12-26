@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -25,14 +26,15 @@ import app.fresence.card.geometry.Place
 import app.fresence.card.grid.CARD_RESIZE_MS
 import app.fresence.card.grid.CardGrid
 import app.fresence.card.media.HostedViewer
+import app.fresence.card.media.VIEWER_METER
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.UI_WAIT_MS
 import app.fresence.uikit.runComposeUiTest
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -231,20 +233,60 @@ class ClipSoundTest {
     }
 
     @Test
-    @Ignore("#591: a paused clip keeps the audio token until it is disposed, and its player is paused a frame late")
     fun aPausedClipReleasesItsSoundInTheFrameOfThePause() = runComposeUiTest {
         val decoder = soundDecoder()
         val cards = CardAmbient(decoder)
         show(cards) { opened("pause-frame.mp4") }
-        waitUntil(timeoutMillis = UI_WAIT_MS) { "pause-frame.mp4" in decoder.loudFiles }
-        waitForIdle()
-        assertNotNull(cards.audio.loud)
+        awaitHeard("pause-frame.mp4", decoder, cards.audio)
         mainClock.autoAdvance = false
-        onRoot().performTouchInput { click(Offset(PAUSE_TAP, PAUSE_TAP)) }
+        onRoot().performKeyInput { keyDown(Key.Spacebar) }
         mainClock.advanceTimeByFrame()
 
         assertNotNull(decoder.pauses.getValue("pause-frame.mp4").value, "the player runs on in the frame of the pause")
         assertNull(cards.audio.loud, "the paused clip still holds the audio token")
+    }
+
+    @Test
+    fun aMutedClipReleasesItsSoundAndTakesItBackWhenUnmuted() = runComposeUiTest {
+        val decoder = soundDecoder()
+        val cards = CardAmbient(decoder)
+        show(cards) { opened("muted-token.mp4") }
+        awaitHeard("muted-token.mp4", decoder, cards.audio)
+
+        onRoot().performKeyInput { pressKey(Key.M) }
+        waitForIdle()
+        assertNull(cards.audio.loud, "the muted clip still holds the audio token")
+        onRoot().performKeyInput { pressKey(Key.M) }
+        waitForIdle()
+
+        assertNotNull(cards.audio.loud)
+        assertNull(decoder.pauses.getValue("muted-token.mp4").value)
+    }
+
+    @Test
+    fun aSeekKeepsTheSoundUntilAnotherClipTakesIt() = runComposeUiTest {
+        val decoder = soundDecoder()
+        val cards = CardAmbient(decoder)
+        lateinit var otherSound: ClipSound
+        show(cards) {
+            otherSound = rememberClipSound()
+            HostedViewer(TileSeries(listOf(clip.toReel("seek-token.mp4")), emptySet()), 0, Rect(0f, 0f, 100f, 100f), {}, {})
+        }
+        awaitHeard("seek-token.mp4", decoder, cards.audio)
+        val meter = onNodeWithTag(VIEWER_METER, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        onRoot().performTouchInput { down(meter.center) }
+        waitForIdle()
+        assertNotNull(decoder.pauses.getValue("seek-token.mp4").value)
+        assertNotNull(cards.audio.loud, "a seek gave up the sound")
+
+        otherSound.toggle()
+        waitForIdle()
+        onRoot().performTouchInput { up() }
+        mainClock.advanceTimeBy(SEEK_SETTLED_MS)
+        waitForIdle()
+
+        assertNotNull(decoder.pauses.getValue("seek-token.mp4").value, "the viewer plays over the other clip")
+        assertTrue(otherSound.loud, "the sought clip took the sound back")
     }
 
     @Test
@@ -262,6 +304,11 @@ class ClipSoundTest {
         assertNotNull(decoder.pauses.getValue("closing.mp4").value, "the closed viewer plays on")
     }
 
+    private fun ComposeUiTest.awaitHeard(file: String, decoder: FakeClipDecoder, audio: ClipAudio) {
+        waitUntil(timeoutMillis = UI_WAIT_MS) { file in decoder.loudFiles && audio.loud != null }
+        waitForIdle()
+    }
+
     private fun ComposeUiTest.openTile() {
         onRoot().performTouchInput { click(Offset(10f, 120f)) }
         mainClock.advanceTimeBy(CARD_RESIZE_MS * 2L)
@@ -270,4 +317,4 @@ class ClipSoundTest {
 }
 
 private val HEARD_FOR = 5.seconds
-private const val PAUSE_TAP = 150f
+private const val SEEK_SETTLED_MS = 1_000L
