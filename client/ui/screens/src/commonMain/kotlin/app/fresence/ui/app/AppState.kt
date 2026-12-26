@@ -293,8 +293,8 @@ class AppState(
         private set
 
     suspend fun startLinking(scans: Boolean) {
-        val rooms = agent.model.value.roomsLostByLeaving()
-        if (!scans && rooms.isNotEmpty()) {
+        val rooms = if (scans) emptyList() else agent.roomsLostByLeaving()
+        if (rooms.isNotEmpty()) {
             leaveAsked = rooms.map { it.name }
         } else {
             openLink(leaves = !scans)

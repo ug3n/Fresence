@@ -22,6 +22,8 @@ import app.fresence.model.AccountId
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.ElementId
+import app.fresence.model.LocalFile
+import app.fresence.model.MediaKind
 import app.fresence.model.RoomId
 import app.fresence.model.RoomView
 import com.google.rpc.ErrorInfo
@@ -66,6 +68,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
@@ -74,10 +77,12 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -810,6 +815,30 @@ class RoomsRecoveryScenarioTest {
 
         assertNotNull(withTimeoutOrNull(30.seconds) { ann.rooms.state.first { state -> state.rooms.values.any { it.policy?.name == "Dinner" } } })
         ann.identity.crypto.createGroup(ByteArray(32))
+    }
+
+    @Test
+    fun theModelSaysTheRoomsAreReadOnlyOnceTheyAre() = recoveryScenario {
+        val first = harness.person("Ann")
+        val room = first.createRoom("Dinner")
+        val bob = harness.joined(first, "Bob", room)
+        first.stickText(room, bob.account(), "Milk")
+        val photo = File(checkNotNull(javaClass.getResource("/photos/avatar.jpg")).toURI())
+        first.post(LocalFile(photo.path), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        first.awaitModel { it.media.uploads.isEmpty() && it.media.items[room].orEmpty().isNotEmpty() }
+        first.stop()
+        val ann = harness.device("Ann again", home = first.home, start = false)
+
+        val before = ann.core.model.value
+        assertNotNull(before.me)
+        assertFalse(before.roomsLoaded)
+
+        ann.identity.start()
+        ann.rooms.start()
+        val after = assertNotNull(withTimeoutOrNull(30.seconds) { ann.core.model.first { it.roomsLoaded } })
+        assertEquals(listOf(room), after.rooms.map { it.id })
+        assertTrue(after.feed[room].orEmpty().isNotEmpty(), "the notes of a room come after the room is said to be read")
+        assertTrue(after.media.items[room].orEmpty().isNotEmpty(), "the photos of a room come after the room is said to be read")
     }
 
     @Test

@@ -54,7 +54,12 @@ import okio.ByteString.Companion.encodeUtf8
 import kotlin.time.Duration
 import kotlin.time.Instant
 
-internal class FeedView(val entries: Map<RoomId, List<FeedEntry>>, val queued: List<PendingWrite>, val syncedAt: Map<RoomId, Instant>)
+internal class FeedView(
+    val entries: Map<RoomId, List<FeedEntry>>,
+    val queued: List<PendingWrite>,
+    val syncedAt: Map<RoomId, Instant>,
+    val roomsRead: Boolean = false,
+)
 
 private const val HIDDEN = "hidden"
 
@@ -88,6 +93,7 @@ internal class RoomFeed(
     val view: StateFlow<FeedView> = merge(
         store.changed.map { },
         rooms.state.map { },
+        rooms.loaded.map { },
         flying.map { },
         writer.queued.map { },
         sync.state.map { it.room_first_synced_at }.distinctUntilChanged().map { },
@@ -197,10 +203,11 @@ internal class RoomFeed(
 
     private fun viewNow(): FeedView {
         val me = (identity.state.value as? IdentityState.Ready)?.account
+        val roomsRead = rooms.loaded.value
         val state = rooms.state.value
         val shown = state.shown()
         val queued = flying.value.groupBy { it.kind to it.target }.map { (row, _) -> PendingWrite(row.first, row.second, PendingState.Sending(0f)) }
-        return FeedView(shown, queued, firstSynced(sync.state.value))
+        return FeedView(shown, queued, firstSynced(sync.state.value), roomsRead)
     }
 
     private fun RoomsState.shown(): Map<RoomId, List<FeedEntry>> = rooms.mapNotNull { (room, entry) ->

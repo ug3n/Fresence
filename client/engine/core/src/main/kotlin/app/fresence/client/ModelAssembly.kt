@@ -116,14 +116,16 @@ internal class ModelAssembly(
         val own = link.presence[ready?.account]?.let { if (link.link is StreamLink.Online) it else it.withoutOnlineDevices() }
         val me = ready?.toMe(ready.content, now)?.copy(presence = own?.devices.orEmpty())
         val feedView = read(feed)
+        val mediaState = read(media)
         return AppModel(
             session = state,
             me = me,
             rooms = ready?.let { read(rooms).withoutQueued(read(rememberedJoins)).toViews(it.account, it.chains, read(forks), now) }.orEmpty(),
+            roomsLoaded = roomsAndPostsRead(ready, feedView, mediaState),
             removedFrom = ready?.let { read(rooms).removed.mapValues { RoomName(it.value) } }.orEmpty(),
             people = if (ready != null && me != null) peopleOf(ready, me, link) else emptyMap(),
             cards = read(cards),
-            media = read(media),
+            media = mediaState,
             config = read(config),
             catalog = read(catalog),
             unpublished = read(unpublished),
@@ -141,6 +143,8 @@ internal class ModelAssembly(
             erasing = false,
         )
     }
+
+    private fun roomsAndPostsRead(ready: IdentityState.Ready?, feed: FeedView, media: MediaState) = ready == null || (feed.roomsRead && media.itemsRead)
 
     // A card drops the posts of devices not listed here, so an account is listed with or without presence from the stream.
     private fun peopleOf(id: IdentityState.Ready, me: Me, link: DeliveryState): Map<AccountId, PersonView> =

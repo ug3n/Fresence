@@ -267,6 +267,34 @@ class AppStateTest {
     }
 
     @Test
+    fun aLinkStartedBeforeTheRoomsAreReadWaitsForThemAndAsks() = runTest {
+        val read = inTwoRooms()
+        val agent = LinkingAgent(read.copy(rooms = emptyList(), roomsLoaded = false))
+        val state = appState(agent)
+
+        val click = launch { state.startLinking(scans = false) }
+        runCurrent()
+        assertEquals(0, agent.deletes, "the account was deleted with its rooms unread")
+        assertEquals(false, state.linkShown)
+
+        agent.model.value = read
+        runCurrent()
+        assertEquals(2, state.leaveAsked.size)
+        assertEquals(0, agent.deletes)
+        click.cancel()
+    }
+
+    @Test
+    fun anAccountWhoseRoomsAreUnreadIsNeverLeft() = runTest {
+        val agent = LinkingAgent(ready("Quiet Otter").copy(roomsLoaded = false))
+        val state = appState(agent)
+
+        assertFailsWith<ClientError.NotAllowed> { state.linkThisDevice() }
+        assertEquals(0, agent.deletes)
+        assertEquals(false, agent.model.value.config.linking)
+    }
+
+    @Test
     fun aComputerThatCannotLeaveStaysOnTheFirstHome() = runTest {
         val state = appState(LinkingAgent(ready("Quiet Otter"), offline = true))
 

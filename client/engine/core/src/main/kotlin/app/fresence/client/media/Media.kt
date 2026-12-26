@@ -220,7 +220,9 @@ class Media internal constructor(
     ) { elements, posted, account, _ -> elements?.let { itemsOf(it, posted, account) } }.stateIn(env.scope, SharingStarted.Eagerly, null)
 
     val state: StateFlow<MediaState> = env.derived(outbox.state.map { it.uploads }.distinctUntilChanged(), failures, progress, delivered, files, unavailable) {
-        MediaState(uploadViews(outbox.state.value.uploads, failures.value, progress.value), delivered.value.orEmpty(), files.value, unavailable.value)
+        val items = delivered.value
+        val uploading = uploadViews(outbox.state.value.uploads, failures.value, progress.value)
+        MediaState(uploading, items.orEmpty(), files.value, unavailable.value, itemsRead = items != null)
     }
 
     internal fun start() {

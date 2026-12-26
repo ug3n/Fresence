@@ -16,6 +16,7 @@ import app.fresence.ui.leaveForLinking
 import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -117,6 +118,7 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
     UiViewModel() where A : DeviceLinking, A : AccountEditing {
     private val state = MutableStateFlow<NewScanUi>(NewScanUi.Scanning())
     val ui: StateFlow<NewScanUi> = state.asStateFlow()
+    private var asking: Job? = null
     private var joining: Job? = null
 
     init {
@@ -138,6 +140,7 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
     fun paste(text: String) {
         val code = text.trim()
         if (code.isEmpty() || state.value !is NewScanUi.Scanning) return
+        asking?.cancel()
         val side = try {
             agent.linkCodeSide(code)
         } catch (e: ClientError.InvalidCode) {
@@ -145,21 +148,22 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
             return
         }
         val model = agent.model.value
-        val lost = model.roomsLostByLeaving()
         val refusal = LinkProblem.CodeFromNewDevice.takeIf { side == LinkCodeSide.NewDevice }
             ?: LinkProblem.CodeForNewDevice.takeUnless { model.canLeaveForLinking() }
         if (refusal != null) {
             state.value = NewScanUi.Scanning(code, refusal)
-        } else if (model.me != null && lost.isNotEmpty()) {
-            state.value = NewScanUi.AskLeave(code, lost.map { it.name })
-        } else {
-            join(code)
+            return
+        }
+        state.value = NewScanUi.Scanning(ignored = code)
+        asking = work.launch(start = CoroutineStart.UNDISPATCHED) {
+            val lost = agent.roomsLostByLeaving().map { it.name }
+            if (lost.isEmpty()) join(code, lost) else state.value = NewScanUi.AskLeave(code, lost)
         }
     }
 
     fun leave() {
         val current = state.value as? NewScanUi.AskLeave ?: return
-        join(current.code)
+        join(current.code, current.rooms)
     }
 
     fun cancelLeave() {
@@ -169,6 +173,7 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
 
     fun dismiss() {
         if (!state.value.dismissible) return
+        asking?.cancel()
         joining?.cancel()
         joining = null
         carry.code = ""
@@ -183,10 +188,9 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
         }
     }
 
-    private fun join(code: String) {
-        val model = agent.model.value
+    private fun join(code: String, lost: List<RoomName>) {
         carry.code = code
-        state.value = if (model.me != null) NewScanUi.Leaving(model.roomsLostByLeaving().map { it.name }) else NewScanUi.Requesting
+        state.value = if (agent.model.value.me != null) NewScanUi.Leaving(lost) else NewScanUi.Requesting
         joining = work.launch {
             attempt {
                 withContext(NonCancellable) { agent.leaveForLinking() }

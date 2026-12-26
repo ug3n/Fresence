@@ -8,6 +8,8 @@ import app.fresence.model.Me
 import app.fresence.model.REASON_ACCOUNT_SHARED
 import kotlin.time.Duration.Companion.seconds
 
+internal const val REASON_ROOMS_UNREAD = "rooms_unread"
+
 internal val LinkedCardCeiling = 30.seconds
 
 // The account being left has this device alone, or is broken.
@@ -19,6 +21,7 @@ internal fun AppModel.canLeaveForLinking(): Boolean = (me?.devices?.size ?: 0) <
 
 internal suspend fun AccountEditing.leaveForLinking() {
     if (!model.value.canLeaveForLinking()) throw ClientError.NotAllowed(REASON_ACCOUNT_SHARED)
+    if (!model.value.roomsLoaded) throw ClientError.NotAllowed(REASON_ROOMS_UNREAD)
     linkingAfter { if (model.value.me != null) deleteAccount() }
 }
 

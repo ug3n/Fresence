@@ -23,6 +23,7 @@ data class AppModel(
     val session: SessionState,
     val me: Me?,
     val rooms: List<RoomView>,
+    val roomsLoaded: Boolean,
     val removedFrom: Map<RoomId, RoomName>,
     val people: Map<AccountId, PersonView>,
     val cards: Map<RoomId, Map<AccountId, MemberCard>>,
@@ -50,6 +51,7 @@ data class AppModel(
             session = SessionState.NoAccount,
             me = null,
             rooms = emptyList(),
+            roomsLoaded = true,
             removedFrom = emptyMap(),
             people = emptyMap(),
             cards = emptyMap(),
@@ -184,6 +186,7 @@ data class MediaState(
     val items: Map<RoomId, List<MediaItem>> = emptyMap(),
     val files: Map<MediaId, String> = emptyMap(),
     val unavailable: Set<MediaId> = emptySet(),
+    val itemsRead: Boolean = false,
 )
 
 data class UploadView(val id: UploadId, val kind: MediaKind, val rooms: Set<RoomId>, val status: UploadStatus)

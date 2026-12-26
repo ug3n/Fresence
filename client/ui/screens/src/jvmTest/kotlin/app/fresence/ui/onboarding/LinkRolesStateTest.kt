@@ -276,6 +276,25 @@ class LinkRolesStateTest : MainClockTest() {
     }
 
     @Test
+    fun anAccountsCodeThatStartsTheAppAsksOnceTheRoomsAreRead() = runTestOnMain {
+        var deleted = 0
+        val alone = aloneDevice { deleted++ }
+        val read = alone.model.value
+        alone.model.value = read.copy(rooms = emptyList(), roomsLoaded = false)
+        val code = accountCode()
+
+        val joins = closing(NewScanState(alone, code))
+        runCurrent()
+        assertEquals(0, deleted, "the account was deleted with its rooms unread")
+        assertEquals(NewScanUi.Scanning(ignored = code), joins.ui.value)
+
+        alone.model.value = read
+        runCurrent()
+        assertEquals(read.rooms.map { it.name }, assertIs<NewScanUi.AskLeave>(joins.ui.value).rooms)
+        assertEquals(0, deleted)
+    }
+
+    @Test
     fun cancellingTheLeaveKeepsTheRoomsAndDeletesNothing() = runTestOnMain {
         var deleted = 0
         val alone = aloneDevice { deleted++ }

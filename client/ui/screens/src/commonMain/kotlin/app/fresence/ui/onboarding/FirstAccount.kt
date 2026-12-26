@@ -1,5 +1,6 @@
 package app.fresence.ui.onboarding
 
+import app.fresence.model.AccountEditing
 import app.fresence.model.AccountId
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
@@ -57,7 +58,10 @@ private fun unused(model: AppModel, room: RoomView): Boolean {
         model.feed[room.id].orEmpty().all { it.content.avatar != null } && room.id.bytes.hex() !in me.content.room_cards
 }
 
-internal fun AppModel.roomsLostByLeaving(): List<RoomView> = rooms.filterNot { it.id.bytes.hex() == config.first_room && unused(this, it) }
+internal suspend fun AccountEditing.roomsLostByLeaving(): List<RoomView> {
+    val read = model.first { it.roomsLoaded }
+    return read.rooms.filterNot { it.id.bytes.hex() == read.config.first_room && unused(read, it) }
+}
 
 private fun joinedOne(model: AppModel): Boolean {
     val me = model.me?.account ?: return false
