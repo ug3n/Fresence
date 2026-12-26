@@ -106,6 +106,7 @@ The apps update when the server says their version is too old; they do not look 
 - Usage access: which app is open.
 - Notification access: what is playing. The app asks for no notification types.
 - Camera: scan QR codes, take photos and clips. Microphone: sound of clips.
+- Approximate location: the city of the weather and air tiles, read only when you press "Use my location" there. The system geocoder turns it into a city name.
 - Vibrate: touch feedback.
 - Activity recognition and Health Connect steps and sleep, also in the background: the steps and sleep tiles.
 - Install packages: install its own update.
