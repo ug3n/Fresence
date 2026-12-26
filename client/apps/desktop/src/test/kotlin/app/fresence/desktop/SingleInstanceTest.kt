@@ -1,6 +1,7 @@
 package app.fresence.desktop
 
 import app.fresence.desktop.os.HostOs
+import java.io.IOException
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
 import java.nio.ByteBuffer
@@ -181,6 +182,15 @@ class SingleInstanceTest {
         val instance = SingleInstance.claim(lock, socket, Launch(LaunchRequest.OPEN)) {}
 
         assertNotNull(instance).close()
+    }
+
+    @Test
+    fun aFileSystemWithoutLocksStillStartsTheApp() {
+        val lock = socket.resolveSibling("desktop.lock")
+
+        val instance = SingleInstance.claim(lock, socket, Launch(LaunchRequest.OPEN), acquire = { throw IOException("No locks available") }) {}
+
+        assertNotNull(instance).use { assertTrue(SingleInstance.forward(socket, Launch(LaunchRequest.OPEN))) }
     }
 
     @Test

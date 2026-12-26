@@ -123,11 +123,18 @@ internal class SingleInstance private constructor(private val server: ServerSock
             launch: Launch,
             time: TimeSource = TimeSource.Monotonic,
             pause: () -> Unit = { Thread.sleep(HANDOVER_POLL.inWholeMilliseconds) },
+            acquire: (FileChannel) -> FileLock? = FileChannel::tryLock,
             onLaunch: (Launch) -> Unit,
         ): SingleInstance? {
             val started = time.markNow()
             while (!forward(socket, launch)) {
-                val held = tryLock(lock)
+                val held = try {
+                    tryLock(lock, acquire)
+                } catch (e: IOException) {
+                    // A file system without locks: two launches at one instant are rarer than an app that never starts.
+                    ProcessLog.warn("desktop_lock_unavailable", cause = e)
+                    return if (launch.request == LaunchRequest.QUIT) null else listen(socket, onLaunch)
+                }
                 if (held != null) {
                     if (launch.request == LaunchRequest.QUIT) {
                         held.channel().close()
@@ -145,13 +152,16 @@ internal class SingleInstance private constructor(private val server: ServerSock
             return null
         }
 
-        private fun tryLock(path: Path): FileLock? {
+        private fun tryLock(path: Path, acquire: (FileChannel) -> FileLock?): FileLock? {
             Files.createDirectories(path.parent)
             val channel = FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
             val lock = try {
-                channel.tryLock()
+                acquire(channel)
             } catch (_: OverlappingFileLockException) {
                 null
+            } catch (e: IOException) {
+                channel.close()
+                throw e
             }
             if (lock == null) channel.close()
             return lock
