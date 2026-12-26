@@ -165,9 +165,9 @@ internal class DesktopCollector(
 
     private suspend fun mediaElement(request: CollectRequest, hidden: HideRules, hiddenApps: HiddenApps, now: Instant): Element? {
         val source = sources.media ?: return null
-        val read = guard.read("media") { source.media(request.config, hidden, hiddenApps) }?.let(::withCover)
+        val element = history.mediaElement(guard, now, hidden) { source.media(request.config, hidden, hiddenApps)?.let(::withCover) }
         seen.read(SeenKind.PLAYERS, guard.failing("media"))
-        return history.mediaElement(now, read, hidden)
+        return element
     }
 
     private fun withCover(media: Media): Media {

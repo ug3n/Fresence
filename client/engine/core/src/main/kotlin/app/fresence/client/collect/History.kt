@@ -100,11 +100,12 @@ class History(private val zone: () -> ZoneId = ZoneId::systemDefault) {
     private fun dayStart(now: Instant): Instant = now.toJavaInstant().atZone(zone()).toLocalDate().atStartOfDay(zone()).toInstant().toKotlinInstant()
 }
 
-// With nothing playing the media element still carries the tracks finished today, so a card can show them.
-fun History.mediaElement(now: Instant, media: Media?, hidden: HideRules): Element? {
-    val seen = observeMedia(now, media, hidden)
-    if (seen != null) return Element(id = "media", media = seen)
-    return recentToday(now, hidden).takeIf { it.isNotEmpty() }?.let { Element(id = "media", media = Media(recent = it)) }
+private class MediaAnswer(val media: Media?)
+
+// No element only for a failed read: a card waits for an element, so "nothing plays" sends one too, with the tracks finished today.
+suspend fun History.mediaElement(guard: SourceGuard, now: Instant, hidden: HideRules, read: suspend () -> Media?): Element? {
+    val answer = guard.read("media") { MediaAnswer(read()) } ?: return null
+    return Element(id = "media", media = observeMedia(now, answer.media, hidden) ?: Media(recent = recentToday(now, hidden)))
 }
 
 fun History.gameElement(now: Instant, game: Game?, hidden: HideRules): Element? = observeGame(now, game, hidden)?.let { Element(id = "game", game = it) }

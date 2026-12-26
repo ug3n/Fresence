@@ -38,9 +38,6 @@ internal class AndroidSources(
     val music: (config: Config, hidden: HideRules) -> Media?,
 )
 
-// A music source that answered, possibly with nothing playing; a failed read is no answer.
-private class MusicAnswer(val media: Media?)
-
 // What an Android device reads for the elements some card shows; the readings carry raw numbers and no text.
 internal class AndroidReadings(
     private val sources: AndroidSources,
@@ -71,10 +68,7 @@ internal class AndroidReadings(
                 }
                 history.gameElement(now, game, hidden)?.let(::add)
             }
-            if ("media" in wanted) {
-                val answered = guard.read("media") { MusicAnswer(sources.music(request.config, hidden)) }
-                if (answered != null) add(history.mediaElement(now, answered.media, hidden) ?: Element(id = "media", media = Media()))
-            }
+            if ("media" in wanted) history.mediaElement(guard, now, hidden) { sources.music(request.config, hidden) }?.let(::add)
             if (request.present && "time_zone" in wanted) {
                 add(Element(id = "time_zone", time_zone = TimeZone(utc_offset_s = zone().offsetAt(now).totalSeconds)))
             }

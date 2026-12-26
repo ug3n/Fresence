@@ -215,6 +215,15 @@ class DesktopCollectorTest {
     }
 
     @Test
+    fun `a desktop with nothing playing answers with an empty media element`() = runTest {
+        val collector = collector(DesktopSources(media = { _, _, _ -> null }))
+
+        val state = collector.collect(CollectRequest(Config(), null, true, setOf("media")))
+
+        assertEquals(Media(), state["media"]?.media)
+    }
+
+    @Test
     fun `a failing source keeps the other values and logs once`() = runTest {
         val collector = collector(DesktopSources(system = { error("no /proc") }))
         val config = CollectRequest(Config(), null, true, setOf("battery", "time_zone"))
@@ -269,7 +278,7 @@ class DesktopCollectorTest {
         clock.now = noon + 3.minutes
         assertEquals(listOf("first"), collector.collect(config)["media"]?.media?.recent?.map { it.title })
 
-        assertNull(collector.collect(CollectRequest(Config(), HideSettings(apps = listOf(spotify)), true, setOf("media")))["media"]?.media?.recent)
+        assertEquals(Media(), collector.collect(CollectRequest(Config(), HideSettings(apps = listOf(spotify)), true, setOf("media")))["media"]?.media)
     }
 
     @Test

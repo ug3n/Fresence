@@ -592,7 +592,7 @@ class UiRatchetsTest {
         // function is already gone. A number only falls.
         val FUNCTION_CEILINGS = mapOf(
             "androidApp" to """
-                AndroidReadings.kt AndroidReadings.collect 28/0/1
+                AndroidReadings.kt AndroidReadings.collect 25/0/1
                 BitmapPhotoEncoder.kt decodeUpright 35/0/3
                 WidgetCard.kt Avatar 45/0/3
                 WidgetModel.kt AppModel.widgetMember 43/0/3
