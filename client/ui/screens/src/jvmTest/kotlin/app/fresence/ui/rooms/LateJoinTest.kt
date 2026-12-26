@@ -262,9 +262,6 @@ class LateJoinTest : MainClockTest() {
     @Test
     fun aDismissedInviteSheetStopsItsJoin() = stopsWhatItAsked("Join") { IncomingLink.Invite(it.link) }
 
-    @Test
-    fun aDismissedDeviceCodeSheetStopsItsLink() = stopsWhatItAsked("It's mine") { IncomingLink.Device("fresence://link#code") }
-
     private fun stopsWhatItAsked(confirm: String, link: (Home) -> IncomingLink) = inWindow {
         val home = newcomer()
         home.agent.sent = CompletableDeferred()

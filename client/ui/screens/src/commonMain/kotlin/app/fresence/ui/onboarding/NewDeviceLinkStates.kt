@@ -22,6 +22,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,6 +103,14 @@ val NewScanUi.dismissible: Boolean get() = this !is NewScanUi.Leaving
 class LinkCarry {
     var code: String = ""
     var open: Boolean by mutableStateOf(false)
+    var brought: Boolean by mutableStateOf(false)
+    val arrived = MutableStateFlow<String?>(null)
+
+    fun bring(link: String) {
+        arrived.value = link
+        brought = true
+        open = true
+    }
 }
 
 class NewScanState<A>(private val agent: A, link: String = "", private val carry: LinkCarry = LinkCarry()) :
@@ -113,6 +122,12 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
     init {
         val model = agent.model.value
         if (model.config.linking && model.me?.cameByCode() == true) arrive() else paste(carry.code.ifEmpty { link })
+        work.launch {
+            carry.arrived.filterNotNull().collect {
+                carry.arrived.value = null
+                paste(it)
+            }
+        }
     }
 
     fun scanned(text: String) {

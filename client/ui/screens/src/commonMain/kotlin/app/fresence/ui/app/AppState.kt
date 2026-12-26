@@ -6,8 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
+import app.fresence.model.ClientError
 import app.fresence.model.Connection
 import app.fresence.model.GoneReason
+import app.fresence.model.LinkCodeSide
 import app.fresence.model.RoomId
 import app.fresence.model.RoomName
 import app.fresence.model.SessionState
@@ -237,7 +239,27 @@ class AppState(
 
     fun open(link: IncomingLink) {
         awaitedJoin.end()
-        incoming = link
+        if (link is IncomingLink.Device && !addsNewDevice(link.text)) {
+            incoming = null
+            linkCarry.bring(link.text)
+        } else {
+            incoming = link
+        }
+    }
+
+    fun pasted(text: String, invite: (String) -> Unit) {
+        val link = incomingLinkOf(text)
+        if (link is IncomingLink.Device) return open(link)
+        if (hasAccount) invite(text) else open(IncomingLink.Invite(text.trim()))
+    }
+
+    private fun addsNewDevice(code: String): Boolean {
+        if (linkShown || agent.model.value.me == null) return false
+        return try {
+            agent.linkCodeSide(code) == LinkCodeSide.NewDevice
+        } catch (_: ClientError.InvalidCode) {
+            false
+        }
     }
 
     fun opened() {
@@ -289,6 +311,7 @@ class AppState(
     }
 
     private suspend fun openLink(leaves: Boolean) {
+        linkCarry.brought = false
         linkCarry.open = true
         if (!leaves) return
         val left = attempt { linkThisDevice() }
@@ -300,6 +323,7 @@ class AppState(
     suspend fun stopLinking() {
         if (agent.model.value.leavesAccount()) return
         linkCarry.open = false
+        linkCarry.arrived.value = null
         endLinking()
     }
 

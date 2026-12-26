@@ -11,6 +11,8 @@ import app.fresence.model.REASON_PROVISION_EXPIRED
 import app.fresence.model.REASON_PROVISION_USED
 import app.fresence.model.REASON_PROVISION_WITHDRAWN
 import app.fresence.model.SessionState
+import app.fresence.ui.app.AppState
+import app.fresence.ui.app.IncomingLink
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -24,7 +26,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LinkRolesStateTest : MainClockTest() {
@@ -323,6 +327,105 @@ class LinkRolesStateTest : MainClockTest() {
         assertEquals(emptyList(), joinedByTheLeft)
         assertEquals(listOf(code), joinedByTheNext)
         assertEquals(NewScanUi.Waiting("check"), arrived.ui.value)
+    }
+
+    private fun TestScope.appState(agent: Agent) = AppState(agent, "0.30.1", backgroundScope, onStartOver = {}).also { runCurrent() }
+
+    @Test
+    fun anAccountsCodeOpenedFromOutsideOnADeviceAloneInItsAccountJoins() = runTestOnMain {
+        var deleted = 0
+        val alone = aloneDevice { deleted++ }
+        alone.model.value = alone.model.value.copy(rooms = emptyList())
+        val state = appState(alone)
+
+        state.open(IncomingLink.Device(accountCode()))
+        val joins = closing(NewScanState(alone, carry = state.linkCarry))
+        runCurrent()
+
+        assertTrue(state.linkShown)
+        assertNull(state.incoming)
+        assertIs<NewScanUi.Leaving>(joins.ui.value)
+        assertEquals(1, deleted)
+    }
+
+    @Test
+    fun anAccountsCodeFromOutsideAsksAboutAFriendsRoomAndCancelDeletesNothing() = runTestOnMain {
+        var deleted = 0
+        val alone = aloneDevice { deleted++ }
+        val state = appState(alone)
+        val code = accountCode()
+
+        state.open(IncomingLink.Device(code))
+        val joins = closing(NewScanState(alone, carry = state.linkCarry))
+        runCurrent()
+        assertEquals(alone.model.value.rooms.map { it.name }, assertIs<NewScanUi.AskLeave>(joins.ui.value).rooms)
+        joins.cancelLeave()
+        advanceUntilIdle()
+
+        assertEquals(NewScanUi.Scanning(ignored = code), joins.ui.value)
+        assertEquals(0, deleted)
+    }
+
+    @Test
+    fun theSameCodeOpenedTwiceWhileLinkingIsOpenAsksOnce() = runTestOnMain {
+        val alone = aloneDevice {}
+        val state = appState(alone)
+        val joins = closing(NewScanState(alone, carry = state.linkCarry))
+        val code = accountCode()
+
+        state.open(IncomingLink.Device(code))
+        runCurrent()
+        val asked = assertIs<NewScanUi.AskLeave>(joins.ui.value)
+        state.open(IncomingLink.Device(code))
+        runCurrent()
+
+        assertEquals(asked, joins.ui.value)
+        assertNull(state.incoming)
+    }
+
+    @Test
+    fun aNewDevicesCodeFromOutsideOpensTheConfirmStepAndAddsNothingUntilLink() = runTestOnMain {
+        val state = appState(account)
+        val code = newDeviceCode()
+        val before = devices()
+
+        state.open(IncomingLink.Device(code))
+        state.open(IncomingLink.Device(code))
+        val scans = closing(AccountScanState(account, code))
+        runCurrent()
+
+        assertEquals(IncomingLink.Device(code), state.incoming)
+        assertFalse(state.linkShown)
+        assertEquals(AccountScanUi.Confirm(code), scans.ui.value)
+        assertEquals(before, devices())
+        scans.link()
+        advanceUntilIdle()
+        assertEquals(before + 1, devices())
+    }
+
+    @Test
+    fun aNewDevicesCodeFromOutsideOnADeviceWithoutAnAccountSaysWhy() = runTestOnMain {
+        val state = appState(fresh)
+
+        state.open(IncomingLink.Device(newDeviceCode()))
+        val joins = closing(NewScanState(fresh, carry = state.linkCarry))
+        runCurrent()
+
+        assertEquals(LinkProblem.CodeFromNewDevice, assertIs<NewScanUi.Scanning>(joins.ui.value).problem)
+    }
+
+    @Test
+    fun aPastedDeviceCodeOpensItsStepAndAPastedInviteStillOpensTheInvite() = runTestOnMain {
+        val state = appState(account)
+        val invites = mutableListOf<String>()
+        val invite = "https://fresence.ug3n.com/join#AAAA"
+        val code = newDeviceCode()
+
+        state.pasted(invite) { invites += it }
+        state.pasted(code) { invites += it }
+
+        assertEquals(listOf(invite), invites)
+        assertEquals(IncomingLink.Device(code), state.incoming)
     }
 
     @Test

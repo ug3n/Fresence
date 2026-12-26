@@ -66,16 +66,16 @@ import app.fresence.ui.media.PostRequest
 import app.fresence.ui.media.PostState
 import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.model.PersonUi
+import app.fresence.ui.onboarding.AccountScanState
 import app.fresence.ui.onboarding.FirstAccount
 import app.fresence.ui.onboarding.LeaveRoomsSheet
-import app.fresence.ui.onboarding.LinkDeviceSheet
-import app.fresence.ui.onboarding.LinkDeviceState
 import app.fresence.ui.onboarding.LinkDone
 import app.fresence.ui.onboarding.LinkPeer
 import app.fresence.ui.onboarding.NewScanScreen
 import app.fresence.ui.onboarding.NewScanState
 import app.fresence.ui.onboarding.NewShowScreen
 import app.fresence.ui.onboarding.NewShowState
+import app.fresence.ui.onboarding.OutsideLinkConfirm
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.LayoutClass
@@ -359,7 +359,6 @@ private fun HomeStage(
     warmEditor: suspend () -> Unit,
 ) {
     val start = rememberHomeStart(state, platform, graph, onDemo)
-    val account = state.hasAccount
     LeaveToLink(state, platform)
     EarlyInviteNotice(state)
     RemovalNotices(state.agent, platform)
@@ -381,13 +380,7 @@ private fun HomeStage(
         onUpdate = state::update,
         onPickServer = state::pickServer,
         start = start,
-        onEarlyLink = if (account) {
-            null
-        } else {
-            { text ->
-                state.open(IncomingLink.Invite(text.trim()))
-            }
-        },
+        onLink = state::pasted,
     )
 }
 
@@ -458,7 +451,7 @@ private fun LinkThisDevice(state: AppState, platform: Platform, graph: AppGraph,
     val stop: () -> Unit = { runner.run("stop_linking", { state.stopLinking() }) }
     val back = { if (!state.leavingAccount) stop() }
     MarkScreen("link_device")
-    val scans = remember(graph) { platform.qrScanner != null || carry.code.isNotEmpty() }
+    val scans = remember(graph, carry.brought) { platform.qrScanner != null || carry.brought || carry.code.isNotEmpty() }
     if (scans) {
         NewScanScreen(viewModelOf<NewScanState<*>>(graph.scanNewDevice(carry)), platform, back, stop)
     } else {
@@ -483,10 +476,8 @@ private fun IncomingInvite(state: AppState, graph: AppGraph, platform: Platform)
 @Composable
 private fun IncomingDevice(state: AppState, graph: AppGraph, platform: Platform) {
     val link = state.incoming as? IncomingLink.Device
-    val linking = viewModelOfOrNull<LinkDeviceState>(graph.linkDevice(link?.text.orEmpty()), link?.text) ?: return
-    LinkDeviceSheet(linking, platform, onDismiss = state::opened)
-    val linkingUi by linking.ui.collectAsStateWithLifecycle()
-    LaunchedEffect(linkingUi.added) { if (linkingUi.added) state.opened() }
+    val scan = viewModelOfOrNull<AccountScanState>(graph.scanAccount(link?.text.orEmpty()), link?.text) ?: return
+    OutsideLinkConfirm(scan, platform, onClose = state::opened)
 }
 
 @Composable
@@ -516,7 +507,7 @@ private fun HomeScreen(
     onUpdate: () -> Unit,
     onPickServer: () -> Unit,
     start: HomeStart?,
-    onEarlyLink: ((String) -> Unit)?,
+    onLink: (String, (String) -> Unit) -> Unit,
     warmEditor: suspend () -> Unit,
 ) {
     val runner = LocalRunner.current
@@ -598,7 +589,7 @@ private fun HomeScreen(
                 onUpdate = onUpdate,
                 postLayer = postLayer,
                 start = start,
-                onLink = onEarlyLink ?: rooms::openLink,
+                onLink = { onLink(it, rooms::openLink) },
                 layout = layoutClass,
                 connection = connectionHost,
             )

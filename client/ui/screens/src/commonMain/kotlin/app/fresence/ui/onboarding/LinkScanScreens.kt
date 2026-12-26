@@ -24,9 +24,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -183,6 +185,30 @@ fun AccountScanScreen(
             dismissible = !it.serverLeaving,
         )
     }
+}
+
+@Composable
+fun OutsideLinkConfirm(state: AccountScanState, platform: Platform, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val ui by state.ui.collectAsStateWithLifecycle()
+    val dialog = rememberLayoutClass(platform.hasHover) == LayoutClass.DESKTOP
+    HapticOnChange(ui.outcome())
+    val confirm = ui as? AccountScanUi.Confirm
+    val close by rememberUpdatedState(onClose)
+    if (confirm == null) {
+        LaunchedEffect(state) { close() }
+        return
+    }
+    LinkConfirmSheet(
+        confirm.code,
+        LinkPeer.Other,
+        busy = confirm.adding,
+        dialog = dialog,
+        onLink = state::link,
+        onCancel = onClose,
+        modifier = modifier,
+        problem = confirm.problem,
+        dismissible = !confirm.serverLeaving,
+    )
 }
 
 private fun AccountScanUi.outcome(): Haptic? = when (this) {
