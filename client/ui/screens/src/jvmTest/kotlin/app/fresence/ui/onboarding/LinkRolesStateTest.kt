@@ -28,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -512,5 +513,161 @@ class LinkRolesStateTest : MainClockTest() {
 
         assertEquals(0, asking)
         assertEquals(NewScanUi.Scanning(), joins.ui.value)
+    }
+
+    @Test
+    fun theCodeANewDeviceShowsIsAcceptedByTheAccount() = runTestOnMain {
+        val shows = closing(NewShowState(fresh)).also { runCurrent() }
+        val code = assertIs<NewShowUi.Showing>(shows.ui.value).code
+        val before = devices()
+        val scans = scans()
+
+        scans.paste("  $code\n")
+        assertEquals(AccountScanUi.Confirm(code), scans.ui.value)
+        scans.link()
+        runCurrent()
+
+        assertEquals(before + 1, devices())
+    }
+
+    @Test
+    fun leavingTheNewDevicesCodeEndsItsPairingAndOnlyOneRunsAtATime() = runTestOnMain {
+        var pairing = 0
+        val waiting = object : Agent by fresh {
+            override fun newDeviceCode(): Flow<String> = flow {
+                pairing++
+                try {
+                    emit("code")
+                    awaitCancellation()
+                } finally {
+                    pairing--
+                }
+            }
+        }
+        val shows = closing(NewShowState(waiting)).also { runCurrent() }
+        shows.show()
+        shows.retry()
+        runCurrent()
+        assertEquals(1, pairing)
+
+        shows.dismiss()
+        runCurrent()
+        assertEquals(0, pairing)
+
+        shows.show()
+        runCurrent()
+        assertEquals(1, pairing)
+    }
+
+    @Test
+    fun theCodeIsAskedForOnlyOnceTheAccountBeingLeftIsGone() = runTestOnMain {
+        var asked = 0
+        val leaving = object : Agent by fresh {
+            override val model = MutableStateFlow(fresh.model.value.copy(me = account.model.value.me))
+
+            override fun newDeviceCode(): Flow<String> = flow {
+                asked++
+                emit("code")
+                awaitCancellation()
+            }
+        }
+        val shows = closing(NewShowState(leaving)).also { runCurrent() }
+        assertEquals(NewShowUi.Making, shows.ui.value)
+        assertEquals(0, asked)
+
+        leaving.model.value = fresh.model.value
+        runCurrent()
+
+        assertEquals(NewShowUi.Showing("code"), shows.ui.value)
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun aNewDeviceOfflineSaysSoAndMakesACodeOnRetry() = runTestOnMain {
+        var asked = 0
+        val flaky = object : Agent by fresh {
+            override fun newDeviceCode(): Flow<String> = flow {
+                if (asked++ == 0) throw ClientError.Offline
+                emit("code")
+                awaitCancellation()
+            }
+        }
+        val shows = closing(NewShowState(flaky)).also { runCurrent() }
+        assertEquals(NewShowUi.Stopped(LinkProblem.Offline), shows.ui.value)
+
+        shows.retry()
+        runCurrent()
+
+        assertEquals(NewShowUi.Showing("code"), shows.ui.value)
+    }
+
+    @Test
+    fun anAddThatFailedOfflineSucceedsWhenLinkIsPressedAgain() = runTestOnMain {
+        var adds = 0
+        val flaky = object : Agent by account {
+            override suspend fun addDevice(code: String) {
+                if (adds++ == 0) throw ClientError.Offline
+                account.addDevice(code)
+            }
+        }
+        val before = devices()
+        val scans = scans(flaky)
+        scans.scanned(newDeviceCode())
+        scans.link()
+        runCurrent()
+        assertEquals(before, devices())
+
+        scans.link()
+        runCurrent()
+
+        assertEquals(AccountScanUi.Done, scans.ui.value)
+        assertEquals(before + 1, devices())
+    }
+
+    @Test
+    fun anExhaustedCodeIsSaidAsUsedAndAnotherLimitAsItself() = runTestOnMain {
+        var limit = ClientError.Limit("provision_quota", null)
+        val full = object : Agent by account {
+            override suspend fun addDevice(code: String) = throw limit
+        }
+        val code = newDeviceCode()
+        val scans = scans(full)
+        scans.scanned(code)
+
+        scans.link()
+        runCurrent()
+        assertEquals(AccountScanUi.Confirm(code, problem = LinkProblem.CodeUsed), scans.ui.value)
+
+        limit = ClientError.Limit("device_quota", null)
+        scans.link()
+        runCurrent()
+        assertEquals(AccountScanUi.Confirm(code, problem = LinkProblem.Limited(limit)), scans.ui.value)
+    }
+
+    @Test
+    fun aBlankTextOrOneThatIsNotACodeAddsNothingToTheAccount() = runTestOnMain {
+        val before = devices()
+        val scans = scans()
+
+        scans.paste("   ")
+        assertEquals(AccountScanUi.Scanning(), scans.ui.value)
+
+        scans.paste("not-a-code")
+        scans.link()
+        runCurrent()
+
+        assertEquals(AccountScanUi.Scanning("not-a-code", LinkProblem.InvalidCode), scans.ui.value)
+        assertEquals(before, devices())
+    }
+
+    @Test
+    fun bothDevicesShowTheSamePicturesAndAnotherCodeShowsOthers() = runTestOnMain {
+        val link = newDeviceCode()
+        val swapped = link.dropLast(1) + if (link.last() == 'A') 'B' else 'A'
+
+        assertEquals(4, linkPictures(link).size)
+        assertEquals(linkPictures(link), linkPictures("fresence://link#" + link.substringAfter('#')))
+        assertEquals(linkPictures(link), linkPictures("  $link\n"))
+        assertNotEquals(linkPictures(link), linkPictures(swapped))
     }
 }
