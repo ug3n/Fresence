@@ -1,4 +1,6 @@
 import com.android.build.api.artifact.SingleArtifact
+import org.gradle.work.DisableCachingByDefault
+import java.nio.file.Files
 import java.util.zip.ZipFile
 
 plugins {
@@ -156,6 +158,46 @@ composeCompiler {
         metricsDestination.set(layout.buildDirectory.dir("compose-reports"))
     }
 }
+
+// The jars DefaultSdkProvider of libs.robolectric names for sdk 33-36: change them together with its version.
+val robolectricSdkJars = listOf("13-robolectric-9030017-i7", "14-robolectric-10818077-i7", "15-robolectric-13954326-i7", "16-robolectric-13921718-i7")
+    .map { configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:$it")) }
+
+@DisableCachingByDefault(because = "links files of the local Gradle cache")
+abstract class LinkRobolectricSdks : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val jars: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val directory: DirectoryProperty
+
+    @TaskAction
+    fun link() {
+        jars.forEach { jar ->
+            val link = directory.get().asFile.toPath().resolve(jar.name)
+            Files.deleteIfExists(link)
+            runCatching { Files.createSymbolicLink(link, jar.toPath()) }.onFailure { Files.copy(jar.toPath(), link) }
+        }
+    }
+}
+
+val linkRobolectricSdks = tasks.register<LinkRobolectricSdks>("linkRobolectricSdks") {
+    jars.from(robolectricSdkJars)
+    directory.set(layout.buildDirectory.dir("robolectric-sdks"))
+}
+
+abstract class OfflineRobolectric : CommandLineArgumentProvider {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sdks: DirectoryProperty
+
+    override fun asArguments() = listOf("-Drobolectric.offline=true", "-Drobolectric.dependency.dir=${sdks.get().asFile.absolutePath}")
+}
+
+val offlineRobolectric = objects.newInstance<OfflineRobolectric>().apply { sdks.set(linkRobolectricSdks.flatMap { it.directory }) }
+
+tasks.withType<Test>().configureEach { jvmArgumentProviders += offlineRobolectric }
 
 abstract class VerifyManifestPermission : DefaultTask() {
     @get:InputFile
