@@ -36,8 +36,8 @@ class FeedbackRestorationTest : MainClockTest() {
         val agent = SampleAgent(DemoClock())
         setContent {
             val appActions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", appActions) {} }
             recreation.Host {
-                val state = remember { AppState(agent, "test", appActions) {} }
                 TestShell(state, ReportingPlatform, appActions, computer = false)
             }
         }
