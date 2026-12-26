@@ -21,11 +21,11 @@ private const val LITERAL_CHARS = 512
 private val programs = TileGuide.examples
 
 private val requests = mapOf(
-    "coffee" to "how many coffees I had today, I tap after each one. too many should show that I am shaking",
+    "coffee" to "how many coffees I had today, I tap after each one. too many should look alarming",
     "review" to "how many pull requests wait for my review",
     "gpu" to "GPU load as a lava lamp, turns red when it runs hot",
-    "water" to "how much water I drank today, I tap after each glass. the whole tile is a glass",
-    "trip" to "days until Lisbonne, the sun grows as the flight gets closer",
+    "water" to "how much water I drank today, I tap after each glass. the tile fills up",
+    "trip" to "days until Lisbonne, the sign grows as the flight gets closer",
 )
 private val sizes = listOf(1 to 1, 2 to 1, 2 to 2, 4 to 1, 4 to 2)
 private val drawnAt = Instant.parse("2026-11-08T12:00:00Z").toEpochMilli()

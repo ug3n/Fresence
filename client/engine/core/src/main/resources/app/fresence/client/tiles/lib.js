@@ -34,13 +34,13 @@ const between = (from, to, start, end) => ({ from, to, start, end });
 const shape = (name, x, y, size, more = {}) =>
   ({ k: "shape", shape: name, x, y, w: Array.isArray(size) ? size[0] : size, h: Array.isArray(size) ? size[1] : size, ...more });
 const lobes = (n, depth = 0.16) => n < 3 ? "circle" : `lobes:${Math.round(n)}:${depth}`;
-const rect = (x, y, w, h, r, more = {}) => ({ k: "shape", shape: `round:${(w / h).toFixed(3)}:${(r / Math.max(w, h)).toFixed(3)}`, x: x + w / 2, y: y + h / 2, w: Math.max(w, h), h: Math.max(w, h), ...more });
+const rect = (x, y, w, h, r = Math.min(w, h) * 0.25, more = {}) => ({ k: "shape", shape: `round:${(w / h).toFixed(3)}:${(r / Math.max(w, h)).toFixed(3)}`, x: x + w / 2, y: y + h / 2, w: Math.max(w, h), h: Math.max(w, h), ...more });
 const outline = (name, x, y, size, width, color, share = 1, more = {}) => shape(name, x, y, size, { stroke: color, width, trim: [0, share], ...more });
 const path = (d, x, y, more = {}) => ({ k: "path", d, x, y, ...more });
 const line = (points, more = {}) => ({ k: "line", points: points.flat(), ...more });
 const goo = (blobs, more = {}) => ({ k: "goo", blobs: blobs.flat(), ...more });
 const liquid = (level, more = {}) => ({ k: "liquid", level, ...more });
-const group = (x, y, children, more = {}) => ({ k: "group", x, y, children: children.flat(9).filter(Boolean), ...more });
+const group = (x, y, children, more = {}) => ({ k: "group", x, y, children: [children].flat(9).filter(Boolean), ...more });
 const icon = (name, x, y, size, more = {}) => ({ k: "icon", text: name, face: "icon", x, y, size, ...more });
 const text = (value, x, y, size, more = {}) => ({ k: "text", text: String(value), x, y, size, face: "strong", fill: "onSurface", ...more });
 
@@ -92,8 +92,8 @@ const __PETS = {
 };
 
 // One Material widget in every size: a hue, a sign in a big shape, one value. The sign is an icon, "cat", "dog" or a picture in a box from -46 to 46.
-const widget = ({ cols, rows }, { color = "primary", look, icon: sign, picture = __PETS[sign], shape: name = "cookie9", label, value, unit, foot }) => {
-  const kind = look === "band" && !foot ? "bold" : look ?? (picture ? "soft" : "bold"), bold = kind === "bold", p = paints(color);
+const widget = ({ cols, rows, one }, { color = "primary", look, icon: sign, picture = __PETS[sign], shape: name = "cookie9", label, value, unit, foot, share = 1, count = 1 }) => {
+  const kind = look === "band" && !foot ? "bold" : look ?? (picture ? "soft" : "bold"), bold = ["bold", "grow", "fill"].includes(kind), p = paints(color);
   const c = bold ? { ...p, plate: p.accent, accent: p.on, ink: p.on, on: p.accent, field: p.on } : p;
   const number = bold ? c.ink : apart(c.accent, c.plate, 0.42);
   const say = (id, words, x, y, room, size, more = {}) => {
@@ -101,6 +101,7 @@ const widget = ({ cols, rows }, { color = "primary", look, icon: sign, picture =
     return words !== undefined && words !== "" && s >= 11 && text(words, x, y, s, { id, base: "mid", fill: c.ink, ...more });
   };
   const badge = (x, y, size) => group(x, y, [
+    kind === "grow" && shape(name, 0, 0, 156, { id: "halo", fill: mix(c.plate, c.accent, 0.3) }),
     shape(name, 0, 0, 128, { id: "badge", fill: c.accent }),
     picture ? group(0, 0, typeof picture === "function" ? picture(c) : picture, { id: "picture", scale: ["clover4", "heart", "burst"].includes(name) ? 0.82 : 1 }) : icon(sign, 0, 0, 72, { id: "sign", fill: c.on, align: "center", base: "mid" }),
   ], { id: "mark", scale: size / 128 });
@@ -116,6 +117,35 @@ const widget = ({ cols, rows }, { color = "primary", look, icon: sign, picture =
     ];
   };
   const shown = nodes => ({ plate: c.plate, nodes });
+  const full = clamp(share), w = cols * 80 - 8, h = rows * 80 - 8;
+  const line = (words, x, y, room, size) => say("foot", words, x, y, room, size, { fill: fade(c.ink, 0.85) });
+  const queue = (x, y, size, step) => {
+    const shownCount = clamp(Math.round(count), 1, Math.max(1, Math.floor((w + size / 2 - x) / step)));
+    return [
+      range(shownCount - 1, i => shownCount - 1 - i).map(i => [
+        shape(name, x + i * step, y, size + 8, { id: `gap${i}`, fill: c.plate }),
+        shape(name, x + i * step, y, size, { id: `copy${i}`, fill: mix(c.accent, c.plate, i % 2 ? 0.55 : 0.3) }),
+      ]),
+      shape(name, x, y, size + 8, { id: "gap0", fill: c.plate }),
+      count < 1 ? group(0, 0, badge(x, y, size), { id: "none", alpha: 0.45 }) : badge(x, y, size),
+    ];
+  };
+  if (["grow", "fill", "stack"].includes(kind)) {
+    const water = kind === "fill" && liquid(lerp(h + 6, -8, full), { id: "level", fill: mix(p.accent, "#000000", 0.32), fill2: mix(p.accent, "#000000", 0.16), amp: 3, length: Math.max(90, w / 2) });
+    const form = (x, y, small, big, step) => kind === "stack" ? queue(x, y, small * 0.45 + big * 0.55, step) : badge(x, y, kind === "fill" ? small : lerp(small, big, full));
+    if (one) return shown(kind === "fill"
+      ? [water, text(value, 36, 36, fit(value, 54, 34, "hero"), { id: "value", face: "hero", align: "center", base: "mid", fill: c.ink })]
+      : [shape(name, 36, 36, kind === "grow" ? lerp(56, 76, full) : 66, { id: "badge", fill: c.accent }),
+        text(value, 36, 36, fit(value, 46, 32, "hero"), { id: "value", face: "hero", align: "center", base: "mid", fill: c.on })]);
+    if (rows === 1) {
+      const wide = cols === 4, room = 72;
+      return shown([water, form(wide ? kind === "stack" ? 208 : 268 : kind === "stack" ? 108 : 118, 36, wide ? 48 : 42, wide ? 88 : 64, wide ? 16 : 11),
+        wide ? hero(18, 36, kind === "stack" ? 140 : 190, 48, 130)
+          : [text(value, 16, unit || label ? 28 : 36, fit(value, room, 36, "hero"), { id: "value", face: "hero", base: "mid", fill: number }), say("label", unit ?? label, 16, 54, room, 14)]]);
+    }
+    if (cols === 2) return shown([water, form(kind === "stack" ? 92 : 112, 42, 52, 92, 15), say("label", label, 16, 92, 120, 14), hero(16, 120, 124, 46, 100)]);
+    return shown([water, form(kind === "stack" ? 206 : 244, 76, 84, 160, 24), say("label", label, 20, 28, 150, 16), hero(20, 74, kind === "stack" ? 124 : 150, 72, kind === "stack" ? 96 : 150), line(foot, 20, 126, 150, 16)]);
+  }
 
   if (cols === 1) return shown(fit(value, 48, 32, "hero") < 13 ? [badge(36, 36, 66)] : [
     shape(name, 36, 36, 66, { id: "badge", fill: c.accent }),

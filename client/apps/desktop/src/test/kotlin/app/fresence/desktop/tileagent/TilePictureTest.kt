@@ -46,7 +46,7 @@ private fun drawings(code: String): List<TileDrawing> = runBlocking {
 class TilePictureTest {
     @Test
     fun everyCellIsDrawnInItsSchemeAndTheSmallestIsBigEnoughToJudge() = runBlocking {
-        val picture = offscreenPainter.paint(drawings(TileGuide.example("water")!!))
+        val picture = offscreenPainter.paint(drawings(TileGuide.example("gpu")!!))
 
         val image = ImageIO.read(picture.png.inputStream())
         assertTrue(maxOf(image.width, image.height) <= 1536, "${image.width}x${image.height}")

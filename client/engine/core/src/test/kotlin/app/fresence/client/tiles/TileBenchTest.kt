@@ -77,6 +77,22 @@ class TileBenchTest {
     }
 
     @Test
+    fun aWidgetThatShowsAShareOrACountHasNoFaultsFromNothingToTooMuch() = runTest {
+        val held = Workbench(this)
+        val moved = listOf("grow" to "share", "fill" to "share", "stack" to "count")
+        val amounts = listOf("0" to "orange", "0.5" to "yellow", "1" to "blue", "40" to "purple")
+        for ((look, by) in moved) {
+            for ((amount, colour) in amounts) {
+                val words = "label: 'Не занимался', value: '88888', unit: 'километров', foot: 'до Нового года'"
+                val options = "look: '$look', $by: $amount, color: '$colour', icon: 'flight', shape: 'burst', $words"
+                val code = "tile({ name: 'W', render: t => widget(t, { $options }) });"
+                val put = assertIs<TilePut.Added>(held.bench.put("$look$colour", code), options)
+                assertEquals(emptyList(), put.findings.filter { it.fault }.map { it.problem.describe() }, options)
+            }
+        }
+    }
+
+    @Test
     fun aNewLookOfATileWithASourceNeverLosesItSilently() = runTest {
         val held = Workbench(this, approved = mapOf("cups" to "cups-today"))
         val source = "source({ shell: 'cups-today', read: printed => ({ cups: +printed }) });"

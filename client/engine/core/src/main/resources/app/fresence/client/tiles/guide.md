@@ -1,22 +1,68 @@
 # How to make a Fresence tile
 
-You write `tile.js`, and `source.js` beside it when the tile reads data from outside or what Fresence knows. Friends of the user see the tile on a card among music, games and photos. It has to say one thing in two seconds, and it should be the user's idea, not a dashboard widget.
+You write `tile.js`, and `source.js` beside it when the tile reads data from outside or what Fresence knows. Friends of the user see the tile on a card among music, games and photos. It has to say one thing in two seconds, in the Material 3 Expressive style: one strong colour, one big shape, one huge value.
 
-## Start with the idea
+## 1. Start with `widget`
 
-Write one sentence before any code: what is the thing that moves or grows, and which data drives it. "The lava is the load: more load, more lava, red when hot." "The server is a pet: awake, sleepy when the ping grows, spiky when it is down." If the sentence is "a number with a ring", think again: a big number plus a ring, a bar or a sparkline is what every dashboard has.
+`widget` draws that style in all five sizes, light and dark, and places everything itself. You choose what the tile is about, its words, its colour and its sign, and how the data moves it. Nearly every wish is a `widget`.
 
-Two ways to fail. An illustration: a mug with a handle and steam, a walking man, a flag and a dashed goal line are small parts, and people call it clip art. A generic shape: a flower that grows with the number could be about anything, and people say the metaphor is lost.
+```js
+render(t) {
+  const { data, knobs } = t, wet = data.condition === "rain";
+  return widget(t, {
+    look: "bold", color: wet ? "blue" : "orange", icon: wet ? "rainy" : "sunny", shape: wet ? "cookie9" : "sunny",
+    label: "Outside", value: `${data.temp}°`, foot: wet ? "take an umbrella" : "dry",
+  });
+}
+```
 
-Between them is the subject as one fat form. Take the thing or the character the phrase is about, keep only its silhouette, make it big, and let the data change it: ghosts queue up for the reviews that wait, a sleepy creature wakes up with each cup and shakes after too many, the server is a face that gets spikes when it is down, the sun comes closer with the trip, the tile itself fills with water. Free paths are there for a silhouette no Material shape gives.
+First the one number or word the tile is about. Then `look`, by what the data does:
 
-The test: cover the text. A stranger must still name the subject, or at least its mood. If only the number tells what the tile is about, find another form.
+- `"grow"`: something comes closer, gets stronger or hotter: days to a trip, load, noise. The sign grows with `share` from 0 to 1 until the tile's edge cuts it.
+- `"fill"`: something fills up or runs out: water, a disk, a goal, a battery. The tile itself is filled to `share`.
+- `"stack"`: things that wait or were collected, 0 to about 12: reviews, cups, books. Copies of the sign's shape stand behind it, `count` in all.
+- `"bold"`: a fact to notice: weather, a price, what plays. The sign in a white shape on a strong colour.
+- `"band"`: a date or an event. A stripe below with `foot` says which one.
+- `"soft"`: something quiet: a pet, home, sleep. A pale tile, the sign in a strong shape.
 
-## Composition
+The rest:
 
-A good tile is two things: one block of text and one form.
+- `color`: `"red" "orange" "yellow" "green" "teal" "blue" "indigo" "purple" "pink"`, the one that fits the mood.
+- `icon`: the sign, a Material Symbol: the thing the user named, or the nearest one. Certain to exist: `cat dog celebration cake redeem favorite smoke_free no_drinks fitness_center directions_run directions_walk directions_bike hiking pool sports_soccer sports_esports skateboarding chess self_improvement menu_book school work code bug_report rocket_launch local_cafe local_pizza lunch_dining icecream restaurant kitchen water_drop potted_plant local_florist park forest eco sunny bedtime rainy ac_unit thunderstorm cloud beach_access flight train directions_car luggage home key music_note headphones movie photo_camera brush palette savings payments shopping_cart trending_up bolt battery_full computer memory timer alarm calendar_month mood medication bed shower cleaning_services local_laundry_service child_care stroller cruelty_free owl raven group call mail star trophy diamond local_fire_department ecg_heart language`
+- `shape`: what the sign stands on. `"cookie9"` and `"cookie12"` are calm, `"sunny"`, `"softburst"` and `"burst"` are loud, `"clover4"` and `"flower"` are kind; also `"ghostish"`, `"heart"`, `"gem"`, `"cookie6"`, `"pill"`.
+- `label`: what the value is, at most 11 characters.
+- `value`: the number with its sign (`4°`, `62%`, `$84k`), at most 5 characters, or one short word. In the small sizes it stands alone.
+- `unit`: a word after it: `days`, `of 8`. Never a sign like `°C`.
+- `foot`: one more fact, at most 14 characters. Only what the data or the clock knows, never an invented fact, never the label again.
+
+Let the state change the sign and not only the number: another `icon` (`"battery_full"`, `"bolt"`), another `shape` (calm `"cookie9"`, loud `"burst"`: it morphs), another `color` when it is a different mood. Two or three such states are what makes the tile alive.
+
+More goes beside it: `return { ...widget(t, { ... }), tap: "cup" }`.
+
+## 2. When the user describes a scene
+
+"A snail with a backpack walks to a village, further with every step." Do not illustrate it. Small drawn parts look crooked and cheap beside the rest of the card. Take the one hero and the one thing the data does to it, and say it with a `widget`: the sign is the snail, the tile fills to the share of the way, at the goal the shape bursts and the colour changes.
+
+If no icon is the hero, draw it as the sign: `picture: c => [ ... ]` instead of `icon`, a silhouette in the box from -46 to 46 both ways, centre `0, 0`, x right, y down, that fills the box:
+
+- Two to five fat forms, only two colours: `c.on` for the silhouette, `c.accent` for what is cut out of it.
+- `path("M... Z", 0, 0, { id, fill })` with curves (`C`, `Q`), the right half mirrored to the left; `shape("circle", x, y, size, { id, fill })`; `rect(x, y, w, h, r, { id, fill })`.
+- A face only when the user asked for a creature or a character: two oval eyes, and no mouth, nose or whiskers. Never a face on a thing: a teapot, a cup, a planet or a server has none.
+- No lines, no small details, no text in it. Every part overlaps the one it belongs to.
+- The data may change it: a wider body, closed eyes, one prop.
+
+A ghost:
+
+`picture: c => [path("M-36 42 L-36 -8 Q-36 -44 0 -44 Q36 -44 36 -8 L36 42 L18 30 L0 42 L-18 30 Z", 0, 0, { id: "body", fill: c.on }), shape("circle", -13, -8, [11, 16], { id: "eye1", fill: c.accent }), shape("circle", 13, -8, [11, 16], { id: "eye2", fill: c.accent })]`
+
+## 3. When the tile itself is the thing
+
+A matter, a place or an effect, and not an object: lava, water, a galaxy, a black hole, fire, a sky. Then the tile is the inside of it. No vessel, no window, no frame and no ground: a lava lamp is only its liquid, from edge to edge. One effect fills the tile or is cut by its edges, made of a few smooth big forms in two or three tones, and the text stands where it is calm. Read the example `gpu`.
+
+This, a grid of days, a game board or a style the user named (pixels, terminal, neon, realistic) is what you place yourself: `render` returns `{ plate, nodes }`, and:
 
 - One form, big. A Material shape, a liquid or a fat ribbon, at least 70% of the tile's height, or cut by the tile's edge on purpose. At most four more shapes, and only inside it or behind it as its shadow (a face, a paler ring, copies queued behind). The exception is a grid of equal marks where each mark is a datum.
+- Parts of one colour melt into one blob, so a bent head or a folded arm is lost. A part that hangs in front lies on a copy of itself in a darker tone, 6 larger, and what is behind it is darker: `mix(fill, "#000000", 0.25)`. A pose has to be readable from the outline alone: air between the head and the body.
 - Fat, not drawn. Filled forms, no pictures made of outlines, no dashes, axes, ticks or frames. A ribbon is 8 or wider. An icon sits inside a form, never alone.
 - One block of text: the value, two to three times larger than anything else, a label of one or two words above or below it on the same left edge, and at most one quiet note on the value's line (a unit, a change). `title(...)` does exactly that. No status word that the form or the colour already says, no second block in another corner.
 - Two or three tones of one role or hue: the plate, the form, its shadow. A second one only for a thing that has its own colour (a sun over a blue plate) or when the state changes.
@@ -110,8 +156,6 @@ Every node takes `id`, `x`, `y`, `fill`, `alpha`, `rotate` (degrees, clockwise) 
 - `title({x, y, w, size}, {label, value, note, ink})`: the house block, a small label over a big value that fits `w`.
 
 `measure(text, size, face)` and `fit(text, room, size, face)` use the real fonts.
-
-`widget(input, { look, color, icon, shape, label, value, unit, foot })` is a finished Material 3 Expressive layout in all five sizes for one number about one subject: a big sign in a shape beside the number. `look` is `"bold"` (the whole tile in the colour), `"band"` (a stripe with `foot`) or `"soft"`; `icon` is an icon, `"cat"` or `"dog"`, or `picture: c => [...]` draws a sign of your own from -46 to 46 in `c.on` and `c.accent`. Take it when the idea is a number; draw the tile yourself when the picture is the idea.
 
 ## Ids are the motion
 

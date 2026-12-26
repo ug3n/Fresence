@@ -68,6 +68,26 @@ class TileRunnerTest {
     }
 
     @Test
+    fun theDataMovesTheFormOfAWidgetAndNotOnlyItsNumber() = runTest {
+        suspend fun drawn(options: String) = assertIs<TileResult.Ok<Scene>>(
+            draw(tile("return widget(input, { value: 1, icon: 'flight', $options });"), input = TileInput(4, 2, NOW)),
+        ).value.nodes
+        suspend fun grown(share: Double) = drawn("look: 'grow', share: $share").single { it.id == "mark" }.scale!!.value_!!
+        suspend fun filledFrom(share: Double) = drawn("look: 'fill', share: $share").single { it.id == "level" }.liquid!!.level!!.value_!!
+        suspend fun copies(count: Int) = drawn("look: 'stack', count: $count").count { it.id.startsWith("copy") }
+
+        assertTrue(grown(0.1) < grown(0.9))
+        assertTrue(filledFrom(0.1) > filledFrom(0.9))
+        assertEquals(listOf(0, 0, 2), listOf(copies(0), copies(1), copies(3)))
+    }
+
+    @Test
+    fun aGroupTakesOneNodeAsWellAsAList() = runTest {
+        val group = scene(tile("return { nodes: [group(0, 0, text('a', 0, 0, 12))] };")).nodes.single()
+        assertEquals("a", group.group!!.children.single().text!!.text)
+    }
+
+    @Test
     fun aProgramMayNameItsOwnHelpersAsTheLibraryDoes() = runTest {
         val own = "const plural = (n) => n + ' cups';\n"
         assertEquals("2 cups", scene(own + tile("return { nodes: [text(plural(2), 0, 0, 12)] };")).nodes.single().text!!.text)
