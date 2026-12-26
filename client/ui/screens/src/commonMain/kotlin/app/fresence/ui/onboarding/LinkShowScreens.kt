@@ -252,7 +252,7 @@ fun AccountShowFrame(
             },
         )
     } else {
-        ShowPage(onClose, modifier) { _, _ ->
+        ShowPage(onClose, modifier, action = { (ui as? AccountShowUi.Showing)?.let { CopyCode(it.code) } }) { _, _ ->
             AccountShowContent(ui, computer, onRetry, confirm, done, Modifier.widthIn(max = NarrowWidth).fillMaxWidth(), onLinkComputer)
         }
     }
@@ -310,12 +310,7 @@ fun AccountShowContent(
                 is AccountShowUi.Showing -> ShownCode.Code(shown.code)
                 is AccountShowUi.Stopped -> ShownCode.Stopped(shown.problem)
             }
-            Text(
-                stringResource(if (computer) Res.string.link_show_account_title else Res.string.link_show_account_title_new),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
+            AccountTitle(computer, code)
             Spacer(Modifier.height(20.dp))
             CodeFace(code, if (computer) dialogPlate() else NarrowPlate, Modifier.fillMaxWidth()) { face ->
                 if (face is ShownCode.Stopped) {
@@ -335,6 +330,20 @@ fun AccountShowContent(
                 LinkComputerButton(it)
             }
         }
+    }
+}
+
+@Composable
+private fun AccountTitle(computer: Boolean, code: ShownCode) {
+    Box(Modifier.fillMaxWidth().then(if (computer) Modifier.heightIn(min = ButtonHeight) else Modifier)) {
+        Text(
+            stringResource(if (computer) Res.string.link_show_account_title else Res.string.link_show_account_title_new),
+            Modifier.align(Alignment.Center).padding(horizontal = if (computer) ButtonHeight else 0.dp),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        if (computer && code is ShownCode.Code) Box(Modifier.align(Alignment.CenterEnd)) { CopyCode(code.code) }
     }
 }
 

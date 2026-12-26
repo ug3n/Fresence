@@ -108,4 +108,29 @@ class LinkShowActionsTest {
         waitForIdle()
         assertEquals("code-2", clipboard.text)
     }
+
+    @Test
+    fun aComputerWithTheAccountGivesItsCodeToAPhoneWithoutACamera() = copiesTheAccountCode(computer = true)
+
+    @Test
+    fun aPhoneWithTheAccountGivesItsCodeToADeviceWithoutACamera() = copiesTheAccountCode(computer = false)
+
+    private fun copiesTheAccountCode(computer: Boolean) = runSkikoOnMainClock {
+        val clipboard = KeptClipboard()
+        setContent {
+            CompositionLocalProvider(LocalClipboard provides clipboard) {
+                MaterialTheme {
+                    WithRunner {
+                        AccountShowFrame(AccountShowUi.Showing("code-1"), computer, onClose = {}, onRetry = {}, confirm = {}, done = {})
+                    }
+                }
+            }
+        }
+        waitForIdle()
+
+        onNodeWithContentDescription("Copy code").performClick()
+        waitForIdle()
+
+        assertEquals("code-1", clipboard.text)
+    }
 }
