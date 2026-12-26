@@ -58,6 +58,7 @@ import app.fresence.ui.resources.join_row_room
 import app.fresence.ui.resources.join_row_title
 import app.fresence.ui.resources.join_update
 import app.fresence.ui.resources.room_invite
+import app.fresence.ui.resources.room_join
 import app.fresence.ui.resources.room_members
 import app.fresence.ui.resources.room_menu
 import app.fresence.ui.resources.room_mute
@@ -93,6 +94,7 @@ internal class RoomMenu(
     val onCancelJoin: (JoinRowItem) -> Unit = {},
     val onMute: (RoomId, Boolean) -> Unit = { _, _ -> },
     val onNewRoom: () -> Unit = {},
+    val onJoinRoom: () -> Unit = {},
 ) {
     val title: String get() = rooms.firstOrNull { it.id == current }?.name.orEmpty()
     val titleBroken: Boolean get() = rooms.firstOrNull { it.id == current }?.broken == true
@@ -137,7 +139,7 @@ internal fun RoomPanel(menu: RoomMenu, onClose: () -> Unit, modifier: Modifier =
     Surface(modifier.padding(horizontal = 8.dp), shape = MaterialTheme.shapes.extraLarge, color = colors.cardSurface, shadowElevation = 6.dp) {
         Column(Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold)).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Spacer(Modifier.height(HeaderSlot))
-            val listed = others.size + 1
+            val listed = others.size + 2
             Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(RowGap)) {
                 others.forEachIndexed { i, room ->
                     PanelRow(closing { menu.onSelect(room.id) }, rowShape(i, listed), "room_panel_row") {
@@ -146,9 +148,13 @@ internal fun RoomPanel(menu: RoomMenu, onClose: () -> Unit, modifier: Modifier =
                         MuteButton(room.muted) { menu.onMute(room.id, !room.muted) }
                     }
                 }
-                PanelRow(closing(menu.onNewRoom), rowShape(listed - 1, listed), "room_panel_new") {
+                PanelRow(closing(menu.onNewRoom), rowShape(listed - 2, listed), "room_panel_new") {
                     Symbol("add", size = 22.dp, tint = colors.primary)
                     RowLabel(stringResource(Res.string.room_new), colors.primary)
+                }
+                PanelRow(closing(menu.onJoinRoom), rowShape(listed - 1, listed), "room_panel_join") {
+                    Symbol("arrow_forward", size = 22.dp, tint = colors.primary)
+                    RowLabel(stringResource(Res.string.room_join), colors.primary)
                 }
             }
             if (menu.joins.isNotEmpty()) {

@@ -177,6 +177,7 @@
     <string name="room_unmute">Unmute</string>
     <string name="room_new">New room</string>
     <string name="room_new_confirm">Create</string>
+    <string name="room_join">Join a room</string>
     <string name="room_invite">Invite</string>
     <string name="room_invite_hint">QR code or text to pass on</string>
     <string name="room_leave">Leave room</string>

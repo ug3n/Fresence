@@ -115,8 +115,9 @@ data class RoomsOverlayState(
     val stickersDrawn: Boolean = false,
     val draft: StickerDraft? = null,
     val newRoom: NewRoom? = null,
+    val joinByLink: Boolean = false,
 ) {
-    val asking: Boolean get() = invite != null || join != null || newRoom != null
+    val asking: Boolean get() = invite != null || join != null || newRoom != null || joinByLink
 
     val anyOpen: Boolean get() = asking || reveal != null || stickers != null || draft != null
 
@@ -150,6 +151,8 @@ interface InviteActions {
     fun openNewRoom()
     fun createRoom(name: String)
     fun closeNewRoom()
+    fun openJoinByLink()
+    fun closeJoinByLink()
 }
 
 data class NewRoom(val failure: ClientError? = null)
@@ -407,6 +410,10 @@ class RoomsState(
     }
 
     override fun openNewRoom() = overlay { copy(newRoom = NewRoom()) }
+
+    override fun openJoinByLink() = overlay { copy(joinByLink = true) }
+
+    override fun closeJoinByLink() = overlay { copy(joinByLink = false) }
 
     override fun createRoom(name: String) {
         val typed = name.trim().take(ROOM_NAME_LIMIT)

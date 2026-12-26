@@ -174,6 +174,7 @@
     <string name="room_unmute">Включить звук</string>
     <string name="room_new">Новая комната</string>
     <string name="room_new_confirm">Создать</string>
+    <string name="room_join">Войти в комнату</string>
     <string name="room_invite">Пригласить</string>
     <string name="room_invite_hint">QR-код или строка для друга</string>
     <string name="room_leave">Выйти из комнаты</string>

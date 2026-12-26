@@ -492,7 +492,7 @@ fun RoomsContent(
     status.ui.collectAsStateWithLifecycle().value.events.firstOrNull()?.let { event ->
         RoomFailure(event, (event as StatusEvent.Failed).error, null, connection?.state) { status.consumed(event) }
     }
-    EntryLayers(overlay, working, platform, actions)
+    EntryLayers(overlay, working, platform, actions, onLink)
     ui.events.firstOrNull()?.let { event ->
         val failed = event as RoomsEvent.Failed
         RoomFailure(event, failed.error, failed.retry, connection?.state) { actions.consumed(event) }
@@ -728,6 +728,7 @@ private fun VisibleRoomHeader(
             onCancelJoin = invites::cancelJoin,
             onMute = actions::setMuted,
             onNewRoom = invites::openNewRoom,
+            onJoinRoom = invites::openJoinByLink,
         )
     }
     RoomHeader(menu, roomPanel, onSettings, modifier, connection)
