@@ -6,10 +6,12 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -131,7 +133,11 @@ internal fun TileStage(
 @Composable
 private fun VersionStep(page: FactoryPage.Stage, shown: Int, passing: Int, events: FactoryEvents) {
     val count = page.versions.size
-    AnimatedVisibility(count > 1, enter = fadeIn(Motion.disclose()), exit = fadeOut(Motion.disclose())) {
+    AnimatedVisibility(
+        count > 1 && !page.line.offersDrawing,
+        enter = fadeIn(Motion.disclose()) + expandVertically(Motion.disclose()),
+        exit = fadeOut(Motion.disclose()) + shrinkVertically(Motion.disclose()),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StepArrow("chevron_left", stringResource(Res.string.factory_version_before), page.beside(shown - 1), events)
             Text(
@@ -143,6 +149,8 @@ private fun VersionStep(page: FactoryPage.Stage, shown: Int, passing: Int, event
         }
     }
 }
+
+private val FactoryLine.offersDrawing: Boolean get() = this == FactoryLine.Unclaimed || this is FactoryLine.GaveUp
 
 private fun FactoryPage.Stage.beside(index: Int): Int? = versions.getOrNull(index)?.number?.takeUnless { working }
 
@@ -252,7 +260,7 @@ private fun StatusLine(line: FactoryLine, drawers: Drawers?, events: FactoryEven
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
             Words(shown.status())
             shown.why()?.let { Why(it) }
-            if (shown == FactoryLine.Unclaimed || shown is FactoryLine.GaveUp) {
+            if (shown.offersDrawing) {
                 drawers?.let { DrawSteps(it, events, Modifier.padding(top = 8.dp)) }
             }
             if (shown is FactoryLine.GaveUp || shown is FactoryLine.Drawing && shown.silent) SaidButton(events)

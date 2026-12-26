@@ -1428,7 +1428,6 @@
     <string name="factory_draw_once">Запустится один раз на этом компьютере, под твоим аккаунтом</string>
     <string name="factory_pick_another">Выбрать другого</string>
     <string name="factory_who_draws">Кто нарисует?</string>
-    <string name="factory_found_note">Есть на этом компьютере. Запустится сразу</string>
     <string name="factory_any_chat">Любой чат с ИИ</string>
     <string name="factory_any_chat_note">Скопируем задание, ты вставишь ответ</string>
     <string name="factory_another_agent">Другой агент</string>

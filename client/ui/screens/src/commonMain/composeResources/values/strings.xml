@@ -1383,7 +1383,6 @@
     <string name="factory_draw_once">Runs once on this computer, under your account</string>
     <string name="factory_pick_another">Pick another</string>
     <string name="factory_who_draws">Who draws it?</string>
-    <string name="factory_found_note">On this computer. Starts right away</string>
     <string name="factory_any_chat">Any AI chat</string>
     <string name="factory_any_chat_note">Copy the task there and paste the answer here</string>
     <string name="factory_another_agent">Another agent</string>

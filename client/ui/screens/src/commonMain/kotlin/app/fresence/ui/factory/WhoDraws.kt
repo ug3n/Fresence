@@ -2,16 +2,22 @@ package app.fresence.ui.factory
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,7 +36,6 @@ import app.fresence.ui.resources.factory_cancel
 import app.fresence.ui.resources.factory_draw
 import app.fresence.ui.resources.factory_draw_once
 import app.fresence.ui.resources.factory_draw_with
-import app.fresence.ui.resources.factory_found_note
 import app.fresence.ui.resources.factory_pick_another
 import app.fresence.ui.resources.factory_said
 import app.fresence.ui.resources.factory_said_nothing
@@ -38,13 +43,15 @@ import app.fresence.ui.resources.factory_understood
 import app.fresence.ui.resources.factory_who_draws
 import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.Tooltip
 import app.fresence.uikit.theme.MonoFamily
 import org.jetbrains.compose.resources.stringResource
 
 private val SAID_HEIGHT = 280.dp
 private val STEP_WIDTH = 440.dp
 
-/** The button names the agent it starts; before the first choice it is `onUnpick`. */
+/** The button names the agent it starts and its second half picks another; before the first choice it is `onUnpick`. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DrawSteps(
     drawers: Drawers,
@@ -54,26 +61,34 @@ internal fun DrawSteps(
     onUnpick: () -> Unit = events.onChoice,
 ) {
     val picked = drawers.picked
-    Column(modifier.widthIn(max = STEP_WIDTH), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-        Button({ if (picked == null) onUnpick() else events.onDraw(picked) }, Modifier.heightIn(min = 56.dp), enabled = enabled) {
-            Symbol("draw", Modifier.padding(end = 8.dp), size = 20.dp)
-            Text(
-                if (picked == null) stringResource(Res.string.factory_draw) else stringResource(Res.string.factory_draw_with, picked.name),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-            )
-        }
-        if (picked != null) {
-            Text(
-                stringResource(Res.string.factory_draw_once),
-                Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            TextButton(events.onChoice, enabled = enabled) { Text(stringResource(Res.string.factory_pick_another)) }
+    val tall = SplitButtonDefaults.MediumContainerHeight
+    if (picked == null) {
+        Button(onUnpick, modifier.heightIn(min = tall), enabled = enabled) { DrawLabel(stringResource(Res.string.factory_draw)) }
+    } else {
+        Row(modifier.widthIn(max = STEP_WIDTH).height(IntrinsicSize.Min), Arrangement.spacedBy(SplitButtonDefaults.Spacing)) {
+            SplitButtonDefaults.LeadingButton(
+                { events.onDraw(picked) },
+                Modifier.weight(1f, fill = false).heightIn(min = tall),
+                enabled,
+                SplitButtonDefaults.leadingButtonShapesFor(tall),
+            ) { DrawLabel(stringResource(Res.string.factory_draw_with, picked.name)) }
+            SplitButtonDefaults.TrailingButton(
+                events.onChoice,
+                Modifier.fillMaxHeight().heightIn(min = tall),
+                enabled,
+                SplitButtonDefaults.trailingButtonShapesFor(tall),
+            ) {
+                val another = stringResource(Res.string.factory_pick_another)
+                Tooltip(another) { Symbol("keyboard_arrow_down", contentDescription = another) }
+            }
         }
     }
+}
+
+@Composable
+private fun RowScope.DrawLabel(text: String) {
+    Symbol("draw", Modifier.padding(end = 8.dp), size = 20.dp)
+    Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -84,7 +99,7 @@ internal fun WhoDrawsSheet(found: List<TileAgentProgram>, events: FactoryEvents)
     val (starting, byHand) = found.partition { it.starts }
     FresenceSheet(events.onCloseChoice, padding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 16.dp), spacing = 8.dp) {
         Text(stringResource(Res.string.factory_who_draws), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.headlineSmall)
-        for (agent in starting) Drawer("computer", agent.name, stringResource(Res.string.factory_found_note)) { events.onDraw(agent) }
+        for (agent in starting) Drawer("computer", agent.name, stringResource(Res.string.factory_draw_once)) { events.onDraw(agent) }
         Drawer("chat", stringResource(Res.string.factory_any_chat), stringResource(Res.string.factory_any_chat_note), events.onDrawByChat)
         for (agent in byHand) Drawer("terminal", agent.name, stringResource(Res.string.factory_by_hand_note)) { events.onByHand(agent) }
         Drawer("terminal", stringResource(Res.string.factory_another_agent), stringResource(Res.string.factory_by_hand_note)) { events.onByHand(null) }
