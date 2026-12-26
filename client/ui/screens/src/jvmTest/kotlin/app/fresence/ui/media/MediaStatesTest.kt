@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
+import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
@@ -37,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
@@ -192,14 +194,14 @@ class MediaStatesTest : MainClockTest() {
 
     private class HeldUpload(private val sample: SampleAgent, scope: CoroutineScope) : Agent by sample {
         private val rows = MutableStateFlow<List<UploadView>>(emptyList())
-        private var publish: (suspend () -> Unit)? = null
         override val model = combine(sample.model, rows) { live, held -> live.copy(media = live.media.copy(uploads = held)) }
             .stateIn(scope, SharingStarted.Eagerly, sample.model.value)
 
         override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
-            publish = { sample.post(file, kind, rooms, ttl, notify) }
-            rows.value = listOf(UploadView(HELD, kind, rooms, UploadStatus.Queued))
-            return HELD
+            sample.uploadsHeld = true
+            val id = sample.post(file, kind, rooms, ttl, notify)
+            rows.value = listOf(sample.model.value.media.uploads.single { it.id == id })
+            return id
         }
 
         fun progress(percent: Long) {
@@ -214,12 +216,8 @@ class MediaStatesTest : MainClockTest() {
             rows.value = emptyList()
         }
 
-        suspend fun posted() {
-            checkNotNull(publish).invoke()
-        }
-
-        private companion object {
-            val HELD = UploadId("up-held")
+        fun posted() {
+            sample.uploadsHeld = false
         }
     }
 
@@ -293,6 +291,90 @@ class MediaStatesTest : MainClockTest() {
             released.await()
             return sample.post(file, kind, rooms, ttl, notify)
         }
+    }
+
+    private class LaggingModel(private val sample: SampleAgent, private val post: SlowPost = SlowPost(sample)) : Agent by post {
+        private val seen = MutableStateFlow(sample.model.value)
+        override val model: StateFlow<AppModel> = seen
+        val released get() = post.released
+
+        fun catchUp() {
+            seen.value = sample.model.value
+        }
+    }
+
+    private fun TestScope.send(agent: Agent, events: MutableList<FlowEvent>): PostState {
+        val state = closing(PostState(agent, Sample.friends, clock, Gallery(null)))
+        state.moved = { event, _, _ -> events += event }
+        runCurrent()
+        state.prepare(LocalFile("/tmp/next.jpg"), Kind.KIND_PHOTO)
+        state.send()
+        runCurrent()
+        return state
+    }
+
+    private suspend fun TestScope.sendWhileAnEarlierClipLands(events: MutableList<FlowEvent>): Pair<PostState, LaggingModel> {
+        agent.uploadsHeld = true
+        agent.post(LocalFile("/tmp/earlier.mp4"), Kind.KIND_CLIP, setOf(Sample.friends), 1.hours, false)
+        val lagging = LaggingModel(agent)
+        val state = send(lagging, events)
+
+        agent.uploadsHeld = false
+        agent.uploadsHeld = true
+        lagging.catchUp()
+        lagging.released.complete(Unit)
+        runCurrent()
+        state.closeSend()
+        runCurrent()
+        return state to lagging
+    }
+
+    @Test
+    fun anEarlierClipThatLandsLateDoesNotLandTheNextSend() = runTestOnMain {
+        val events = mutableListOf<FlowEvent>()
+        val (state, lagging) = sendWhileAnEarlierClipLands(events)
+        assertEquals(ArrivalStage.UPLOADING, assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).stage)
+
+        lagging.catchUp()
+        runCurrent()
+        assertTrue(events.none { it is PostEvent.Landed }, "the earlier clip landed the photo: $events")
+
+        agent.uploadsHeld = false
+        lagging.catchUp()
+        runCurrent()
+        assertEquals(ArrivalStage.LANDED, assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).stage)
+    }
+
+    @Test
+    fun aCancelledSendIsNotLandedByAnEarlierClipThatLandedLate() = runTestOnMain {
+        val events = mutableListOf<FlowEvent>()
+        val (state, lagging) = sendWhileAnEarlierClipLands(events)
+
+        lagging.catchUp()
+        runCurrent()
+        agent.cancelUpload(agent.model.value.media.uploads.last().id)
+        lagging.catchUp()
+        advanceTimeBy(2.seconds)
+        runCurrent()
+
+        assertEquals(ArrivalPhase.None, state.ui.flow.post.arrival)
+        assertTrue(events.none { it is PostEvent.Landed }, "the earlier clip landed the cancelled photo: $events")
+    }
+
+    @Test
+    fun aSendWhoseUploadRowNeverShowedStillLandsOnItsPost() = runTestOnMain {
+        agent.uploadsHeld = true
+        val lagging = LaggingModel(agent)
+        lagging.released.complete(Unit)
+        val state = send(lagging, mutableListOf())
+        state.closeSend()
+        runCurrent()
+
+        agent.uploadsHeld = false
+        lagging.catchUp()
+        runCurrent()
+
+        assertEquals(ArrivalStage.LANDED, assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).stage)
     }
 
     @Test

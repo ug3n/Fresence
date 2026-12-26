@@ -210,6 +210,7 @@ class Media internal constructor(
     private val files = MutableStateFlow<Map<MediaId, String>>(emptyMap())
     private val unavailable = MutableStateFlow<Set<MediaId>>(emptySet())
     private val held = MutableStateFlow<Set<String>>(emptySet())
+    private val postIds = MutableStateFlow<Map<UploadId, MediaId>>(emptyMap())
 
     internal val sendingOp: StateFlow<MediaOp?> = sentOp
 
@@ -221,10 +222,12 @@ class Media internal constructor(
         expiryTicks,
     ) { elements, posted, account, _ -> elements?.let { itemsOf(it, posted, account) } }.stateIn(env.scope, SharingStarted.Eagerly, null)
 
-    val state: StateFlow<MediaState> = env.derived(outbox.state.map { it.uploads }.distinctUntilChanged(), failures, progress, delivered, files, unavailable) {
+    private val uploadRows = outbox.state.map { it.uploads }.distinctUntilChanged()
+
+    val state: StateFlow<MediaState> = env.derived(uploadRows, failures, progress, delivered, files, unavailable, postIds) {
         val items = delivered.value
         val uploading = uploadViews(outbox.state.value.uploads, failures.value, progress.value)
-        MediaState(uploading, items.orEmpty(), files.value, unavailable.value, itemsRead = items != null)
+        MediaState(uploading, items.orEmpty(), files.value, unavailable.value, itemsRead = items != null, postIds = postIds.value)
     }
 
     internal fun start() {
@@ -715,6 +718,7 @@ class Media internal constructor(
         val ttl = upload.ttl?.let(::durationOf) ?: throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
         val audience = upload.rooms.map { RoomId(it) }.toSet()
         val element = announced(upload, finished, ttl)
+        postIds.update { it + (UploadId(upload.id) to MediaId(upload.media_id)) }
         keepingSent(upload) { publisher.submitMedia(element, audience, upload.id, null) }
         if (pending(UploadId(upload.id)) == null) {
             finish(upload)

@@ -181,12 +181,15 @@ data class FlightView(val phase: FlightPhase, val eta: Duration?, val lastSeen: 
 data class RefreshedFrom(val account: AccountId, val at: Instant)
 
 // files: the plaintext of a live post on this device by post id, an absolute path; unavailable: live posts the server no longer has.
+// postIds: the post id of each upload sent since the process started, set before items list the post and kept after the
+// upload row is gone.
 data class MediaState(
     val uploads: List<UploadView> = emptyList(),
     val items: Map<RoomId, List<MediaItem>> = emptyMap(),
     val files: Map<MediaId, String> = emptyMap(),
     val unavailable: Set<MediaId> = emptySet(),
     val itemsRead: Boolean = false,
+    val postIds: Map<UploadId, MediaId> = emptyMap(),
 )
 
 data class UploadView(val id: UploadId, val kind: MediaKind, val rooms: Set<RoomId>, val status: UploadStatus)

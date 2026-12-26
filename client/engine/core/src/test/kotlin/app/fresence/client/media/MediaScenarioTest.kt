@@ -273,13 +273,14 @@ class MediaScenarioTest {
         val busy = BusyUploads { method, _ -> Refusal("60").takeIf { method == "PATCH" } }
         val ann = harness.device("Ann", wrapMediaHttp = busy::wrap).also { it.createAccount("Ann") }
         val room = ann.createRoom("Restart")
-        ann.post(file(jpeg(100_000, seed = 9)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val upload = ann.post(file(jpeg(100_000, seed = 9)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
         ann.log.awaitCount(1, "info:outbox_paused")
         ann.stop()
 
         val restarted = harness.device("Ann", home = ann.home)
 
-        restarted.awaitModel(30.seconds) { it.media.uploads.isEmpty() && it.items(room).size == 1 }
+        val posted = restarted.awaitModel(30.seconds) { it.media.uploads.isEmpty() && it.items(room).size == 1 }
+        assertEquals(posted.items(room).single().ref.id, posted.media.postIds[upload])
     }
 
     @Test

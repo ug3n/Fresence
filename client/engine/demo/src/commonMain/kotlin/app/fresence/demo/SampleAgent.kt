@@ -545,8 +545,10 @@ class SampleAgent(
         } else {
             clipElement(stamp, now, seed, Duration.ZERO, ttl).let { if (notify) it.copy(clip = it.clip?.copy(notify_at = wire(now))) else it }
         }
-        (element.photo?.media_id ?: element.clip?.media_id)?.let { postedMedia[MediaId(it)] = file }
+        val media = MediaId(checkNotNull(element.photo?.media_id ?: element.clip?.media_id))
+        postedMedia[media] = file
         val id = UploadId("up-$seed")
+        change { it.copy(media = it.media.copy(postIds = it.media.postIds + (id to media))) }
         val refusal = uploadRefusal
         when {
             refusal != null -> holdRefused(id, kind, rooms, refusal)

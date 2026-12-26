@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -387,11 +386,10 @@ class PostState(
         val rooms = ui.chosen
         val names = ui.targets.filter { it.id in rooms }
         val announce = notify
-        val postsBefore = ownPosts(agent.model.value, rooms)
         try {
             val sent = attempt { agent.post(media.file, media.kind, rooms, lifetimeOf(agent.model.value.me?.content?.settings, media.kind).duration, announce) }
             sent.onSuccess { upload ->
-                val event = MediaEvent.Sent(media, names, announce, upload, postsBefore)
+                val event = MediaEvent.Sent(media, names, announce, upload)
                 move(SendEvent.Sent(ui))
                 move(PostEvent.Arrived(event))
                 watchArrival(event)
@@ -406,27 +404,21 @@ class PostState(
         arrival?.cancel()
         arrival = work.launch {
             var uploaded = 0f
-            val rooms = sent.rooms.mapTo(mutableSetOf()) { it.id }
             val rowOf = { model: AppModel -> model.media.uploads.firstOrNull { it.id == sent.upload } }
-            val shows = { model: AppModel -> (ownPosts(model, rooms) - sent.postsBefore).isNotEmpty() }
-            val queued = withTimeoutOrNull(CATCH_UP) { agent.model.first { rowOf(it) != null || shows(it) } }
-            val posted = when {
-                queued == null -> false
-                shows(queued) -> true
-                else -> {
-                    val left = agent.model.map(rowOf)
-                        .onEach { row -> (row?.status as? UploadStatus.Uploading)?.let { uploaded = it.sent.toFloat() / it.total.coerceAtLeast(1) } }
-                        .first { it == null || it.status is UploadStatus.Failed }
-                    left == null && withTimeoutOrNull(CATCH_UP) { agent.model.first(shows) } != null
-                }
+            val landed = { model: AppModel ->
+                val post = model.media.postIds[sent.upload]
+                post != null && model.media.items.values.any { items -> items.any { it.ref.id == post } }
+            }
+            // The model lags the return of post(): neither the row nor the post says nothing yet.
+            val shown = withTimeoutOrNull(CATCH_UP) { agent.model.first { rowOf(it) != null || landed(it) } }
+            val posted = shown != null && run {
+                val left = agent.model
+                    .onEach { model -> (rowOf(model)?.status as? UploadStatus.Uploading)?.let { uploaded = it.sent.toFloat() / it.total.coerceAtLeast(1) } }
+                    .first { landed(it) || rowOf(it).let { row -> row == null || row.status is UploadStatus.Failed } }
+                landed(left) || rowOf(left) == null && withTimeoutOrNull(CATCH_UP) { agent.model.first(landed) } != null
             }
             move(if (posted) PostEvent.Landed(uploaded) else PostEvent.ArrivalFinished)
         }
-    }
-
-    private fun ownPosts(model: AppModel, rooms: Set<RoomId>): Set<MediaId> {
-        val me = model.me?.account ?: return emptySet()
-        return rooms.flatMapTo(mutableSetOf()) { room -> model.media.items[room].orEmpty().filter { it.owner == me }.map { it.ref.id } }
     }
 
     fun togglePosted(media: MediaId, room: RoomId) {

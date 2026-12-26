@@ -22,13 +22,7 @@ sealed interface MediaEvent {
 
     class SendFailed(val error: ClientError) : MediaEvent
 
-    data class Sent(
-        val media: PendingMedia,
-        val rooms: List<RoomChoice>,
-        val notify: Boolean,
-        val upload: UploadId,
-        val postsBefore: Set<MediaId> = emptySet(),
-    ) : MediaEvent
+    data class Sent(val media: PendingMedia, val rooms: List<RoomChoice>, val notify: Boolean, val upload: UploadId) : MediaEvent
 }
 
 // A post by this account, one row for the media however many rooms show it.
