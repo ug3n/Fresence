@@ -60,9 +60,7 @@
     <string name="incompatible_body_unknown">The agent speaks a different local API. Install the same release of the agent and the app.</string>
 
     <string name="offer_type">Type it in</string>
-    <string name="offer_ticket_link_new">Link a new device</string>
     <string name="offer_other_code">Another code</string>
-    <string name="link_paste_title">Code from the new device</string>
     <string name="rooms_paste_title">Got an invite?</string>
     <string name="rooms_paste_invite">Paste invite</string>
     <string name="rooms_create">Create a room</string>
@@ -95,8 +93,6 @@
     <string name="linking_waiting">Waiting for the other device</string>
     <string name="ticket_new_device">New device</string>
     <string name="ticket_invite">Invite</string>
-    <string name="link_show_title">Sign in as %1$s</string>
-    <string name="link_show_title_unnamed">Sign in to your account</string>
     <string name="invite_ticket_title">Join %1$s on Fresence</string>
     <string name="invite_ticket_title_unnamed">Join me on Fresence</string>
     <string name="invite_here_one">Already here: %1$s</string>
@@ -645,16 +641,7 @@
         <item quantity="other">%1$s · %2$d rules</item>
     </plurals>
 
-    <string name="link_title">Link a device</string>
-    <string name="link_show_hint">Scan it on the new device or paste the link there</string>
-    <string name="link_scan_title">Point the camera at the code on the new device</string>
-    <string name="link_scan_hint">On a new computer it is under "%1$s"</string>
-    <string name="link_mine">My code</string>
-    <string name="link_scan_instead">Scan instead</string>
-    <string name="link_enter_instead">Enter a code from the new device</string>
-    <string name="link_expired">This code no longer works</string>
     <string name="link_new_code">New code</string>
-    <string name="link_done">Device linked</string>
 
     <string name="editor_unsaved">Not saved: %1$s</string>
     <string name="editor_leave_title">Leave without the latest edits?</string>
@@ -1050,16 +1037,6 @@
     <string name="connection_line_sending">Sending</string>
     <string name="connection_reason_offline">No connection, try again</string>
     <string name="device_link_new_title">Link this computer</string>
-    <string name="device_link_confirm_title">Link a device?</string>
-    <string name="device_link_confirm_body">It will see your rooms and post as you. Check that its screen shows the same pictures</string>
-    <string name="device_link_confirm_yes">It's mine</string>
-    <string name="device_link_new_waiting">On your phone: Settings - Devices</string>
-    <string name="device_link_existing_title">Link a device</string>
-    <string name="device_link_existing_body">Scan the code shown on the new device, or type it here</string>
-    <string name="device_link_existing_input">Code from the new device</string>
-    <string name="device_link_existing_add">Add device</string>
-    <string name="device_link_existing_added">Device added</string>
-    <string name="device_link_existing_added_body">It joins your account as soon as it connects</string>
     <string name="device_link_problem_offline">No connection</string>
     <string name="device_link_problem_invalid">This code does not work</string>
     <string name="device_link_problem_other_server">This code is for another server</string>
@@ -1069,7 +1046,6 @@
     <string name="device_link_problem_refused">Refused on your other device</string>
     <string name="device_link_problem_for_new_device">This code is for a new device</string>
     <string name="device_link_problem_from_new_device">This code is from another new device</string>
-    <string name="device_link_code_not_made">Code not made</string>
     <string name="link_show_this_phone">Link this phone</string>
     <string name="link_show_step_open_phone">On your phone, open Settings, then Devices</string>
     <string name="link_show_step_open_other">On your other device, open Settings, then Devices</string>

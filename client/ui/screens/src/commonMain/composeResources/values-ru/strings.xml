@@ -57,9 +57,7 @@
     <string name="incompatible_body_unknown">Агент говорит на другой версии локального API. Установите агент и приложение из одного релиза.</string>
 
     <string name="offer_type">Ввести вручную</string>
-    <string name="offer_ticket_link_new">Привязать новое устройство</string>
     <string name="offer_other_code">Другой код</string>
-    <string name="link_paste_title">Код с нового устройства</string>
     <string name="rooms_paste_title">Есть приглашение?</string>
     <string name="rooms_paste_invite">Вставить приглашение</string>
     <string name="rooms_create">Создать комнату</string>
@@ -92,8 +90,6 @@
     <string name="linking_waiting">Ждем другое устройство</string>
     <string name="ticket_new_device">Новое устройство</string>
     <string name="ticket_invite">Приглашение</string>
-    <string name="link_show_title">Вход как %1$s</string>
-    <string name="link_show_title_unnamed">Вход в ваш аккаунт</string>
     <string name="invite_ticket_title">%1$s зовет в Fresence</string>
     <string name="invite_ticket_title_unnamed">Присоединяйтесь ко мне в Fresence</string>
     <string name="invite_here_one">Уже здесь: %1$s</string>
@@ -668,16 +664,7 @@
         <item quantity="other">%1$s · %2$d правила</item>
     </plurals>
 
-    <string name="link_title">Привязать устройство</string>
-    <string name="link_show_hint">Отсканируйте его на новом устройстве или вставьте там ссылку</string>
-    <string name="link_scan_title">Наведите камеру на код на новом устройстве</string>
-    <string name="link_scan_hint">На новом компьютере он под кнопкой "%1$s"</string>
-    <string name="link_mine">Мой код</string>
-    <string name="link_scan_instead">Сканировать</string>
-    <string name="link_enter_instead">Ввести код с нового устройства</string>
-    <string name="link_expired">Этот код больше не действует</string>
     <string name="link_new_code">Новый код</string>
-    <string name="link_done">Устройство привязано</string>
 
     <string name="editor_unsaved">Не сохранено: %1$s</string>
     <string name="editor_leave_title">Выйти без последних правок?</string>
@@ -1077,16 +1064,6 @@
     <string name="connection_line_sending">Отправляется</string>
     <string name="connection_reason_offline">Нет связи, повторите</string>
     <string name="device_link_new_title">Привязать этот компьютер</string>
-    <string name="device_link_confirm_title">Привязать устройство?</string>
-    <string name="device_link_confirm_body">Оно увидит ваши комнаты и сможет публиковать от вашего имени. Проверьте, что на его экране те же картинки</string>
-    <string name="device_link_confirm_yes">Привязать</string>
-    <string name="device_link_new_waiting">На телефоне: Настройки - Устройства</string>
-    <string name="device_link_existing_title">Привязать устройство</string>
-    <string name="device_link_existing_body">Отсканируйте код на новом устройстве или введите его здесь</string>
-    <string name="device_link_existing_input">Код с нового устройства</string>
-    <string name="device_link_existing_add">Добавить устройство</string>
-    <string name="device_link_existing_added">Устройство добавлено</string>
-    <string name="device_link_existing_added_body">Оно подключится к аккаунту, как только выйдет на связь</string>
     <string name="device_link_problem_offline">Нет связи</string>
     <string name="device_link_problem_invalid">Этот код не подходит</string>
     <string name="device_link_problem_other_server">Этот код с другого сервера</string>
@@ -1096,7 +1073,6 @@
     <string name="device_link_problem_refused">Отклонено на другом устройстве</string>
     <string name="device_link_problem_for_new_device">Это код для нового устройства</string>
     <string name="device_link_problem_from_new_device">Это код другого нового устройства</string>
-    <string name="device_link_code_not_made">Код не создан</string>
     <string name="link_show_this_phone">Привязать этот телефон</string>
     <string name="link_show_step_open_phone">Откройте на телефоне Настройки, затем Устройства</string>
     <string name="link_show_step_open_other">Откройте на другом устройстве Настройки, затем Устройства</string>
