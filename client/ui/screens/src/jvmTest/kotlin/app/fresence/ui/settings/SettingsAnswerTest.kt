@@ -321,6 +321,19 @@ class SettingsAnswerTest : MainClockTest() {
     }
 
     @Test
+    fun aComputerLinksAPhoneInTheDialogAndSaysItIsDone() = runOnMainClock {
+        val state = closing(DevicesState(sample))
+        page { DevicesPage(state, BarePlatform(), asDialog = true, onBack = null) }
+        onNodeWithText("Link a device").performClick()
+        waitForIdle()
+
+        onNodeWithText("Link").performClick()
+        waitForIdle()
+
+        onNodeWithText("Your phone is linked").assertExists()
+    }
+
+    @Test
     fun aLockedDeviceLinkSaysItIsInTheAppAndOpensNoCodeField() = runOnMainClock {
         val state = closing(DevicesState(sample))
         page { DevicesPage(state, Demo, asDialog = false, onBack = {}) }

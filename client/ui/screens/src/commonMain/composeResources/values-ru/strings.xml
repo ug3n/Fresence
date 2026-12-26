@@ -408,6 +408,7 @@
     <string name="settings_this_device">это устройство</string>
     <string name="settings_link_device">Привязать устройство</string>
     <string name="settings_link_device_hint">Добавьте телефон или компьютер в аккаунт</string>
+    <string name="link_have_account">Я уже пользуюсь Fresence</string>
     <string name="settings_revoke">Отвязать</string>
     <string name="settings_revoke_title">Отвязать %1$s?</string>
     <string name="settings_revoke_body">Устройство потеряет доступ к аккаунту и комнатам. Снова привязать его можно кодом.</string>

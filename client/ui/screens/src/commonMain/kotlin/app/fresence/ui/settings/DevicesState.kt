@@ -7,8 +7,9 @@ import app.fresence.model.DeviceView
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
 import app.fresence.protocol.NAME_MAX_LENGTH
-import app.fresence.ui.onboarding.LinkDeviceState
-import app.fresence.ui.onboarding.LinkRole
+import app.fresence.ui.onboarding.AccountScanState
+import app.fresence.ui.onboarding.AccountShowState
+import app.fresence.ui.onboarding.AccountShowUi
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
 import app.fresence.ui.viewmodel.retryOn
@@ -72,13 +73,21 @@ sealed interface DeviceSheet {
     }
 }
 
+sealed interface LinkLayer {
+    data class Show(val state: AccountShowState) : LinkLayer
+
+    data class Scan(val state: AccountScanState) : LinkLayer
+}
+
 data class DevicesUiState(
     val view: DevicesView,
     val sheet: DeviceSheet? = null,
     val failed: Map<DeviceTarget, SettingsFailure> = emptyMap(),
     val reconnects: Map<DeviceId, Reconnect> = emptyMap(),
-    val linking: LinkDeviceState? = null,
+    val linking: LinkLayer? = null,
 ) {
+    val alone: Boolean get() = view.rows.size == 1
+
     fun failure(device: DeviceId, act: DeviceAct): SettingsFailure? = failed[DeviceTarget(device, act)]
 
     val renaming: Boolean get() = sheet is DeviceSheet.Renaming
@@ -96,7 +105,7 @@ class DevicesState(private val agent: Agent, private val confirmed: ConfirmedAct
             flow.value = value
         }
 
-    val linking: LinkDeviceState? get() = ui.linking
+    val linking: LinkLayer? get() = ui.linking
 
     init {
         work.launch {
@@ -172,13 +181,43 @@ class DevicesState(private val agent: Agent, private val confirmed: ConfirmedAct
         }
     }
 
-    fun startLinking() {
-        if (linking == null) ui = ui.copy(linking = own(LinkDeviceState(agent, LinkRole.ExistingDevice)))
+    fun startLinking(camera: Boolean) {
+        if (linking == null) ui = ui.copy(linking = if (camera) scanning() else showing())
+    }
+
+    fun linkTheOtherWay() {
+        val current = linking ?: return
+        end(current)
+        ui = ui.copy(
+            linking = when (current) {
+                is LinkLayer.Show -> scanning()
+                is LinkLayer.Scan -> showing()
+            },
+        )
+    }
+
+    fun leaveShownCode() {
+        val shown = linking as? LinkLayer.Show ?: return
+        if (shown.state.ui.value == AccountShowUi.Done) stopLinking() else linkTheOtherWay()
     }
 
     fun stopLinking() {
-        linking?.close()
+        linking?.let(::end)
         ui = ui.copy(linking = null)
+    }
+
+    private fun showing() = LinkLayer.Show(own(AccountShowState(agent)))
+
+    private fun scanning() = LinkLayer.Scan(own(AccountScanState(agent)))
+
+    private fun end(link: LinkLayer) {
+        when (link) {
+            is LinkLayer.Show -> {
+                link.state.dismiss()
+                link.state.close()
+            }
+            is LinkLayer.Scan -> link.state.close()
+        }
     }
 
     fun leave() {

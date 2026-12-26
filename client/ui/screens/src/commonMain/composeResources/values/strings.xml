@@ -395,6 +395,7 @@
     <string name="settings_this_device">this device</string>
     <string name="settings_link_device">Link a device</string>
     <string name="settings_link_device_hint">Add a phone or a computer to your account</string>
+    <string name="link_have_account">I already use Fresence</string>
     <string name="settings_revoke">Unlink</string>
     <string name="settings_revoke_title">Unlink %1$s?</string>
     <string name="settings_revoke_body">The device will lose access to the account and rooms. You can link it again with a code.</string>

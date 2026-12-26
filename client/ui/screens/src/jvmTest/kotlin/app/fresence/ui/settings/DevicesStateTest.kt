@@ -1,8 +1,8 @@
 package app.fresence.ui.settings
 
 import app.fresence.demo.DemoClock
-import app.fresence.demo.OnboardingAgent
 import app.fresence.demo.SampleAgent
+import app.fresence.model.AccountCodeStep
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
@@ -10,21 +10,26 @@ import app.fresence.model.DeviceName
 import app.fresence.model.DevicePresenceView
 import app.fresence.model.DeviceView
 import app.fresence.model.ElementId
+import app.fresence.model.REASON_PROVISION_WITHDRAWN
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
-import app.fresence.ui.onboarding.LinkDeviceState
-import app.fresence.ui.onboarding.LinkRole
+import app.fresence.ui.onboarding.AccountShowUi
+import app.fresence.ui.onboarding.LinkProblem
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import fresence.content.v1.DeviceKind
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -320,21 +325,119 @@ class DevicesStateTest : MainClockTest() {
         assertNull(state.ui.sheet)
     }
 
+    private fun DevicesState.shownCode() = assertIs<LinkLayer.Show>(linking).state
+
+    private fun accountCodes(codes: (Int) -> Flow<AccountCodeStep>) = object : Agent by agent {
+        var asked = 0
+
+        override fun accountCode(): Flow<AccountCodeStep> = codes(++asked)
+    }
+
     @Test
-    fun linkingAddsTheDeviceThatShowsACode() = runTestOnMain {
+    fun linkingByAShownCodeListsTheNewDevice() = runTestOnMain {
         val state = state()
-        val newDevice = closing(LinkDeviceState(OnboardingAgent(clock), LinkRole.NewDevice)).also { runCurrent() }
         val before = names().size
 
-        state.startLinking()
-        val linking = assertNotNull(state.linking)
-        linking.type(assertNotNull(newDevice.ui.value.code))
-        linking.add()
+        state.startLinking(camera = false)
+        runCurrent()
+        state.shownCode().link()
         runCurrent()
 
-        assertTrue(linking.ui.value.added)
+        assertEquals(AccountShowUi.Done, state.shownCode().ui.value)
         assertEquals(before + 1, state.ui.view.rows.size)
-        state.stopLinking()
+        state.leaveShownCode()
         assertNull(state.linking)
+    }
+
+    @Test
+    fun closingTheLinkDialogWithdrawsTheShownCode() = runTestOnMain {
+        var waiting = 0
+        val state = state(
+            accountCodes {
+                flow {
+                    waiting++
+                    try {
+                        emit(AccountCodeStep.Code("code"))
+                        awaitCancellation()
+                    } finally {
+                        waiting--
+                    }
+                }
+            },
+        )
+        state.startLinking(camera = false)
+        runCurrent()
+        assertEquals(1, waiting)
+
+        state.stopLinking()
+        runCurrent()
+
+        assertEquals(0, waiting)
+    }
+
+    @Test
+    fun aSecondOpeningStartsFromANewCodeNotFromDone() = runTestOnMain {
+        val state = state(
+            accountCodes { opening ->
+                flow {
+                    if (opening > 1) {
+                        emit(AccountCodeStep.Code("second"))
+                        awaitCancellation()
+                    }
+                }
+            },
+        )
+        state.startLinking(camera = false)
+        runCurrent()
+        assertEquals(AccountShowUi.Done, state.shownCode().ui.value)
+
+        state.stopLinking()
+        state.startLinking(camera = false)
+        runCurrent()
+
+        assertEquals(AccountShowUi.Showing("second"), state.shownCode().ui.value)
+    }
+
+    @Test
+    fun aRefusalOnTheOtherDeviceIsSaidAndANewCodeCanBeAsked() = runTestOnMain {
+        val state = state(
+            accountCodes { asked ->
+                flow {
+                    if (asked == 1) throw ClientError.InvalidCode(REASON_PROVISION_WITHDRAWN)
+                    emit(AccountCodeStep.Code("again"))
+                    awaitCancellation()
+                }
+            },
+        )
+        state.startLinking(camera = false)
+        runCurrent()
+        assertEquals(AccountShowUi.Stopped(LinkProblem.Refused), state.shownCode().ui.value)
+
+        state.shownCode().retry()
+        runCurrent()
+
+        assertEquals(AccountShowUi.Showing("again"), state.shownCode().ui.value)
+    }
+
+    @Test
+    fun goingBackFromAPhonesShownCodeReturnsToTheCamera() = runTestOnMain {
+        val state = state()
+        state.startLinking(camera = true)
+        state.linkTheOtherWay()
+        runCurrent()
+
+        state.leaveShownCode()
+
+        assertIs<LinkLayer.Scan>(state.linking)
+    }
+
+    @Test
+    fun onlyADeviceAloneInItsAccountIsAloneThere() = runTestOnMain {
+        val sample = sampleModel(clock.now())
+        val me = sample.me!!
+        val solo = SampleAgent(clock, sample.copy(me = me.copy(devices = me.devices.filter { it.id == me.device })))
+
+        assertTrue(state(solo).ui.alone)
+        assertFalse(state().ui.alone)
     }
 }

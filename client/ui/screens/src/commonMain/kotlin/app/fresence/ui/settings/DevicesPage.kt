@@ -51,7 +51,7 @@ import app.fresence.ui.layer.NameField
 import app.fresence.ui.layer.NameInput
 import app.fresence.ui.layer.SaveNameButton
 import app.fresence.ui.layer.endsRenameOnTouchOutside
-import app.fresence.ui.onboarding.LinkDeviceScreen
+import app.fresence.ui.onboarding.AccountScanScreen
 import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.Platform
@@ -75,6 +75,7 @@ import app.fresence.ui.resources.devices_remove_title
 import app.fresence.ui.resources.devices_scope_all
 import app.fresence.ui.resources.devices_scope_all_and
 import app.fresence.ui.resources.devices_scope_rooms
+import app.fresence.ui.resources.link_have_account
 import app.fresence.ui.resources.posts_seen_in
 import app.fresence.ui.resources.settings_device
 import app.fresence.ui.resources.settings_devices
@@ -110,36 +111,62 @@ class DevicesEvents(
     val cancelRemove: () -> Unit = {},
     val remove: () -> Unit = {},
     val reconnect: () -> Unit = {},
-    val startLinking: () -> Unit = {},
+    val startLinking: (camera: Boolean) -> Unit = {},
+    val linkTheOtherWay: () -> Unit = {},
+    val leaveShownCode: () -> Unit = {},
     val stopLinking: () -> Unit = {},
     val leave: () -> Unit = {},
 )
 
 private fun DevicesState.events() = DevicesEvents(
-    ::open, ::closeSheet, ::startRename, ::cancelRename, ::rename, ::askRemove, ::cancelRemove, ::remove, ::reconnect, ::startLinking, ::stopLinking,
-    ::leave,
+    ::open, ::closeSheet, ::startRename, ::cancelRename, ::rename, ::askRemove, ::cancelRemove, ::remove, ::reconnect, ::startLinking, ::linkTheOtherWay,
+    ::leaveShownCode, ::stopLinking, ::leave,
 )
 
 @Composable
-fun DevicesPage(state: DevicesState, platform: Platform, asDialog: Boolean, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun DevicesPage(
+    state: DevicesState,
+    platform: Platform,
+    asDialog: Boolean,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    onHaveAccount: (() -> Unit)? = null,
+) {
     val ui by state.uiState.collectAsStateWithLifecycle()
-    DevicesContent(ui, remember(state) { state.events() }, platform, asDialog, onBack, modifier)
+    DevicesContent(ui, remember(state) { state.events() }, platform, asDialog, onBack, modifier, onHaveAccount)
 }
 
 @Composable
-fun DevicesContent(ui: DevicesUiState, events: DevicesEvents, platform: Platform, asDialog: Boolean, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
-    Crossfade(ui.linking, modifier, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "devices_linking") { linking ->
-        if (linking != null) {
-            LinkDeviceScreen(linking, platform, onBack = events.stopLinking, onDone = events.stopLinking)
-        } else {
-            DeviceList(ui, events, AppOnly.DEVICE_LINK in platform.appOnly, asDialog, onBack)
+fun DevicesContent(
+    ui: DevicesUiState,
+    events: DevicesEvents,
+    platform: Platform,
+    asDialog: Boolean,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    onHaveAccount: (() -> Unit)? = null,
+) {
+    val camera = platform.qrScanner != null
+    Crossfade(ui.linking.takeIf { camera }, modifier, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "devices_linking") { full ->
+        when (full) {
+            is LinkLayer.Scan ->
+                AccountScanScreen(full.state, platform, onBack = events.stopLinking, onDone = events.stopLinking, onShowCode = events.linkTheOtherWay)
+            is LinkLayer.Show -> ShownAccountCode(full.state, computer = false, events)
+            null -> DeviceList(ui, events, platform, asDialog, onBack, onHaveAccount.takeIf { ui.alone })
+        }
+    }
+    if (!camera) {
+        when (val link = ui.linking) {
+            is LinkLayer.Show -> ShownAccountCode(link.state, computer = true, events)
+            is LinkLayer.Scan -> PasteComputerCode(link.state, events)
+            null -> Unit
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeviceList(ui: DevicesUiState, events: DevicesEvents, linkLocked: Boolean, asDialog: Boolean, onBack: (() -> Unit)?) {
+private fun DeviceList(ui: DevicesUiState, events: DevicesEvents, platform: Platform, asDialog: Boolean, onBack: (() -> Unit)?, onHaveAccount: (() -> Unit)?) {
     Scaffold(topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.settings_devices)) } }) { padding ->
         SettingsColumn(Modifier.padding(padding)) {
             SettingsGroup {
@@ -158,18 +185,22 @@ private fun DeviceList(ui: DevicesUiState, events: DevicesEvents, linkLocked: Bo
                         trailing = { charge?.let { ChargeText(it, row.isLive) } },
                     )
                 }
-                if (linkLocked) {
+                if (AppOnly.DEVICE_LINK in platform.appOnly) {
                     AppOnlyItem(GroupPosition.LAST, "add_link", stringResource(Res.string.settings_link_device))
                     return@SettingsGroup
                 }
+                val rows = count + if (onHaveAccount != null) 1 else 0
                 SettingsItem(
-                    GroupPosition.LAST,
+                    groupPosition(count - 1, rows),
                     "add_link",
                     IconTone.PRIMARY,
                     stringResource(Res.string.settings_link_device),
                     stringResource(Res.string.settings_link_device_hint),
-                    onClick = events.startLinking,
+                    onClick = { events.startLinking(platform.qrScanner != null) },
                 )
+                onHaveAccount?.let {
+                    SettingsItem(GroupPosition.LAST, "login", IconTone.SECONDARY, stringResource(Res.string.link_have_account), null, onClick = it)
+                }
             }
         }
     }
