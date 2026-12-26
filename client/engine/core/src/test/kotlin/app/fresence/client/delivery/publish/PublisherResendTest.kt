@@ -18,6 +18,7 @@ import app.fresence.client.delivery.put
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.PrivacyFlow
 import app.fresence.client.pushed.PushedValues
+import app.fresence.client.rooms.GatedRoomService
 import app.fresence.client.rooms.InvitePolicy
 import app.fresence.client.rooms.PolicyMember
 import app.fresence.client.rooms.Role
@@ -141,6 +142,7 @@ private class Rig(scope: TestScope) {
             }
         }
     } as RoomServiceClient
+    private val gated by lazy { GatedRoomService(roomService, stores.mls) }
 
     private val sessions = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SessionServiceClient::class.java)) { _, method, _ ->
         error(method.name)
@@ -185,7 +187,7 @@ private class Rig(scope: TestScope) {
     val publisher = Publisher(
         env,
         content,
-        ContentWriter(env, roomService, session, { crypto }, stores.outbox, echo, Reconnect(), content, { ByteString.of(1) }, { null }, serverClock),
+        ContentWriter(env, gated, session, { crypto }, stores.outbox, echo, Reconnect(), content, { ByteString.of(1) }, { null }, serverClock),
         echo,
         identity,
         rooms,

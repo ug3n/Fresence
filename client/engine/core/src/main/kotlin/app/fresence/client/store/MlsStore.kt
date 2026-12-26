@@ -145,6 +145,10 @@ class MlsStore(
 
     fun removeRow(kind: String, id: ByteString) = writeRows(listOf(RowWrite(kind, id, null)))
 
+    fun removeRow(kind: String, id: ByteString, holding: ByteString) = turns.withLock {
+        if (row(kind, id) == holding) removeRow(kind, id)
+    }
+
     fun writeRows(rows: List<RowWrite>) = apply(Changes(emptyList(), emptyList()), rows)
 
     fun removeRows(kind: String, ids: List<ByteString>) = writeRows(ids.map { RowWrite(kind, it, null) })

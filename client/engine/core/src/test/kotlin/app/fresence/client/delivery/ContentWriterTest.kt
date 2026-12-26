@@ -11,6 +11,7 @@ import app.fresence.client.crypto.SecureRandomSource
 import app.fresence.client.crypto.SigningDeviceKey
 import app.fresence.client.crypto.SigningKey
 import app.fresence.client.delivery.feed.newestOwn
+import app.fresence.client.rooms.GatedRoomService
 import app.fresence.client.rooms.LogEvent
 import app.fresence.client.rpc.DeviceSigner
 import app.fresence.client.rpc.REASON_EPOCH_MOVED
@@ -243,7 +244,7 @@ internal class Rig(scope: TestScope) {
     }
 
     fun writer() = ContentWriter(
-        env, rooms, session, ::cryptoOrFail, outbox, { catchUps(it) }, Reconnect(), content,
+        env, GatedRoomService(rooms, mls), session, ::cryptoOrFail, outbox, { catchUps(it) }, Reconnect(), content,
         { "slot key".encodeUtf8() }, ::knownAccountGroup, ServerClock(env.clock),
     )
 

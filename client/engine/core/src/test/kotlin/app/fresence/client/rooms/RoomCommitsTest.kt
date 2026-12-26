@@ -71,7 +71,7 @@ private fun TestScope.staging(rooms: RoomServiceClient = unused<RoomServiceClien
     val stores = Stores.open(env, tempDir(), key = aesKey().let { key -> { key } })
     val tokens = TokenCache(env.clock).also { it.set("t", TestEpoch + 1.hours, issuedAt = TestEpoch) }
     val session = Session(env, unused<SessionServiceClient>(), stores.keys, "http://127.0.0.1:1", KeyStoreSigner(stores.keys), tokens)
-    return Staging(RoomCommits(rooms, session, stores.mls), stores.mls)
+    return Staging(RoomCommits(GatedRoomService(rooms, stores.mls), session, stores.mls), stores.mls)
 }
 
 private typealias CommitCall = GrpcCall<SendCommitRequest, SendCommitResponse>

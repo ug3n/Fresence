@@ -8,6 +8,7 @@ import app.fresence.client.identity.AccountObjects
 import app.fresence.client.identity.AccountWrite
 import app.fresence.client.identity.LoggedObject
 import app.fresence.client.identity.newestByKey
+import app.fresence.client.rooms.GatedRoomService
 import app.fresence.client.rooms.LogEvent
 import app.fresence.client.rooms.LogSink
 import app.fresence.client.rooms.RoomPolicy
@@ -52,7 +53,6 @@ import fresence.content.v1.Tombstone
 import fresence.local.v1.ContentWrite
 import fresence.local.v1.SendAttempt
 import fresence.local.v1.StoredObject
-import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendMessageRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -418,7 +418,7 @@ internal class RoomCardCheck(val accountGroup: () -> ByteString?, val stillAsks:
 // the new epoch.
 internal class ContentWriter(
     private val env: CoreEnv,
-    private val rooms: RoomServiceClient,
+    private val rooms: GatedRoomService,
     private val session: Session,
     private val crypto: () -> MlsCrypto,
     private val outbox: OutboxStore,

@@ -12,7 +12,6 @@ import app.fresence.client.store.RowWrite
 import app.fresence.model.ClientError
 import fresence.rooms.v1.DeviceRef
 import fresence.rooms.v1.Meta
-import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendCommitRequest
 import fresence.rooms.v1.WelcomeSend
 import kotlinx.coroutines.delay
@@ -27,7 +26,7 @@ private val DEFAULT_RETRY_AFTER = 1.seconds
 // The request of a commit is a store row written in the same file write as the commit, and SendCommit posts that row. The
 // row stays until the log shows the commit or the DS answers a refusal that stored nothing, and the caller drops it with the pending commit; a lost reply is an exception and the next pass
 // sends the same bytes again, which the DS answers as the original.
-class RoomCommits(private val rooms: RoomServiceClient, private val session: Session, private val store: MlsStore) : CommitTransport {
+class RoomCommits(private val rooms: GatedRoomService, private val session: Session, private val store: MlsStore) : CommitTransport {
     override fun stage(groupId: ByteArray, welcomeFor: List<Addressed>, removed: List<DeviceRef>): (Committed) -> List<RowWrite> = { committed ->
         val welcome = committed.welcome?.toByteString()
         val request = SendCommitRequest(

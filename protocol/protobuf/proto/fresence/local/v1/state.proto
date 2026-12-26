@@ -227,6 +227,11 @@ message GroupRow {
   bool withdrawn = 9; // joined after the person had left the wait: leaving from the first epoch and never shown
 }
 
+// Kept from the Welcome until the server has the ack of it: a write of this device to the group is refused before that.
+message UnconfirmedJoinRow {
+  uint64 welcome_id = 1;
+}
+
 // A room an admin took this account out of, kept until the person has been told.
 message RemovedRow {
   string name = 1;

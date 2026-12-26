@@ -14,6 +14,7 @@ import app.fresence.client.identity.Identity
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.accountGroupId
 import app.fresence.client.identity.goneReason
+import app.fresence.client.rooms.GatedRoomService
 import app.fresence.client.rooms.ROOM_POLICY_KIND
 import app.fresence.client.rooms.Rooms
 import app.fresence.model.AccountId
@@ -26,6 +27,7 @@ import okio.ByteString.Companion.toByteString
 internal class GroupGraph(private val base: BaseGraph, inviterName: () -> String, roomCard: (RoomId) -> Card?) {
     private val env = base.env
     private val stores = base.stores
+    private val roomService = GatedRoomService(base.roomService, stores.mls)
 
     private val roomsRef: Lazy<Rooms> = lazy { rooms }
 
@@ -53,13 +55,13 @@ internal class GroupGraph(private val base: BaseGraph, inviterName: () -> String
     )
 
     val rooms: Rooms = Rooms(
-        env, base.roomService, base.session, identity, stores.mls, base.random, base.origin, inviterName, contentIntake,
+        env, roomService, base.session, identity, stores.mls, base.random, base.origin, inviterName, contentIntake,
     )
 
     val catchUp: suspend (Collection<ByteString>) -> Unit = { rooms.catchUp(it) }
 
     val writer: ContentWriter = ContentWriter(
-        env, base.roomService, base.session, { identity.crypto }, stores.outbox, catchUp, base.reconnect, base.contentStore,
+        env, roomService, base.session, { identity.crypto }, stores.outbox, catchUp, base.reconnect, base.contentStore,
         { stores.keys.slotKey(base.random) }, ::accountGroup, base.serverClock,
         RoomCardCheck(::accountGroup) { group, card -> roomCard(RoomId(group)) == card },
     )

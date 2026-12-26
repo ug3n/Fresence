@@ -30,8 +30,11 @@ class Hold {
         val caller = launch(start = CoroutineStart.UNDISPATCHED) { action() }
         reached.await()
         gate.set(null)
-        other()
-        request.complete(Unit)
+        try {
+            other()
+        } finally {
+            request.complete(Unit)
+        }
     }
 
     // What Back does to a page: its call is cancelled while the server has not answered.

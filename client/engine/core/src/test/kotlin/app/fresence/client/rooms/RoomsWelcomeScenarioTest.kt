@@ -1,5 +1,6 @@
 package app.fresence.client.rooms
 
+import app.fresence.client.Hold
 import app.fresence.client.NextHarness
 import app.fresence.client.TestDevice
 import app.fresence.client.TestPace
@@ -7,13 +8,17 @@ import app.fresence.client.WallJumpClock
 import app.fresence.client.awaitModel
 import app.fresence.client.awaitPasses
 import app.fresence.client.awaitWelcomeCommits
+import app.fresence.client.delivery.Network
 import app.fresence.client.identity.accountGroupId
 import app.fresence.client.scenario
 import app.fresence.model.AccountId
+import app.fresence.model.AppModel
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.RoomView
+import app.fresence.model.stickerStacks
 import com.squareup.wire.GrpcCall
+import fresence.content.v1.Device
 import fresence.rooms.v1.AckWelcomesRequest
 import fresence.rooms.v1.AckWelcomesResponse
 import fresence.rooms.v1.GetWelcomesRequest
@@ -26,7 +31,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
 import org.junit.ClassRule
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -168,7 +175,102 @@ private class WelcomeFeed {
     }
 }
 
+private typealias AckCall = GrpcCall<AckWelcomesRequest, AckWelcomesResponse>
+
+private fun ackingThrough(wrap: (AckCall) -> AckCall): (RoomServiceClient) -> RoomServiceClient = { real ->
+    object : RoomServiceClient by real {
+        override fun AckWelcomes() = wrap(real.AckWelcomes())
+    }
+}
+
+private fun GrpcCall<AckWelcomesRequest, AckWelcomesResponse>.cutOnce(armed: AtomicBoolean, cut: () -> Unit) =
+    object : GrpcCall<AckWelcomesRequest, AckWelcomesResponse> by this {
+        override suspend fun execute(request: AckWelcomesRequest): AckWelcomesResponse {
+            if (armed.getAndSet(false)) {
+                cut()
+                throw IOException("the network is lost")
+            }
+            return this@cutOnce.execute(request)
+        }
+    }
+
+private fun GrpcCall<AckWelcomesRequest, AckWelcomesResponse>.lostUntil(open: AtomicBoolean) =
+    object : GrpcCall<AckWelcomesRequest, AckWelcomesResponse> by this {
+        override suspend fun execute(request: AckWelcomesRequest): AckWelcomesResponse {
+            if (!open.get()) throw IOException("lost before the server")
+            return this@lostUntil.execute(request)
+        }
+    }
+
+private fun AppModel.notesOn(room: RoomId, owner: AccountId): List<String> =
+    stickerStacks(room)[owner]?.let { it.shown + it.waiting }.orEmpty().mapNotNull { it.sticker.items.singleOrNull()?.text?.text }
+
+private suspend fun TestDevice.awaitSticker(room: RoomId, owner: AccountId, text: String) = awaitModel("the sticker $text") { m ->
+    m.stickerStacks(room)[owner]?.shown.orEmpty().any { it.sticker.items.singleOrNull()?.text?.text == text }
+}
+
 class RoomsWelcomeScenarioTest {
+    @Test
+    fun aNoteWrittenBeforeTheJoinConfirmationGoesOutOnceAfterARestart() = welcomeScenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val annId = ann.account()
+        val acks = AtomicBoolean(false)
+        val losingAcks = ackingThrough { it.lostUntil(acks) }
+        val bob = harness.person("Bob", losingAcks)
+
+        bob.join(ann.invite(room, maxUses = 1, ttl = TTL))
+        bob.awaitModel("the room at Bob") { m -> m.rooms.any { it.id == room && !it.joining } }
+        harness.setOffline(true)
+        bob.stickText(room, annId, "kept")
+        bob.kill()
+        harness.setOffline(false)
+        val back = harness.device("Bob", home = bob.home, wrapRoomService = losingAcks)
+        back.awaitModel("the room after the restart") { m -> m.rooms.any { it.id == room && !it.joining } }
+        val written = runCatching { back.stickText(room, annId, "after") }
+
+        assertNull(written.exceptionOrNull())
+        acks.set(true)
+        back.core.setNetwork(Network(available = true, metered = false))
+        val seen = ann.awaitModel("both notes") { m -> m.notesOn(room, annId).containsAll(listOf("kept", "after")) }
+        assertEquals(listOf("after", "kept"), seen.notesOn(room, annId).sorted())
+        back.awaitModel("nothing left unsent") { it.pending.isEmpty() }
+    }
+
+    @Test
+    fun aNoteWrittenRightAfterTheNetworkCutTheJoinConfirmationGoesOut() = welcomeScenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val annId = ann.account()
+        val armed = AtomicBoolean(true)
+        val bob = harness.person("Bob", ackingThrough { it.cutOnce(armed) { harness.setOffline(true) } })
+
+        bob.join(ann.invite(room, maxUses = 1, ttl = TTL))
+        bob.awaitModel("the room at Bob") { m -> !armed.get() && m.rooms.any { it.id == room && !it.joining } }
+        harness.setOffline(false)
+        bob.core.setNetwork(Network(available = true, metered = false))
+        val written = runCatching { bob.stickText(room, annId, "cut") }
+
+        ann.awaitSticker(room, annId, "cut")
+        assertNull(written.exceptionOrNull())
+        bob.awaitModel("nothing left unsent") { it.pending.isEmpty() }
+    }
+
+    @Test
+    fun aDeviceEntryWrittenOnALinkedDeviceBeforeTheServerHeardItsJoinReachesTheFirstOne() = welcomeScenario {
+        val phone = harness.person("Ann")
+        val hold = Hold()
+        val desktop = harness.device("Ann desktop", wrapRoomService = ackingThrough(hold::on))
+        val kettle = Device(device_id = "kettle".encodeUtf8(), name = "Kettle")
+
+        // The edit returns after it read the log back, and that waits for the join holding the ack: it is not awaited here.
+        hold.overtake(action = { desktop.joinAccountOf(phone) }) {
+            desktop.awaitModel("the account at the desktop") { it.me != null }
+            launch { desktop.editAccount(null) { it.copy(devices = it.devices + kettle) } }
+            phone.awaitModel("the desktop's entry") { m -> m.me?.content?.devices.orEmpty().any { it.name == "Kettle" } }
+        }
+    }
+
     @Test
     fun aRevokedDeviceLeafIsRemovedOnceByHonestDevicesAndANewDeviceIsAddedAfterwards() = welcomeScenario {
         val ann = harness.person("Ann")

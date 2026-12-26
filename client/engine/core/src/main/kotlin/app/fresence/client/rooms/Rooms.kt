@@ -196,7 +196,7 @@ private suspend fun LogSink.endJoin(store: MlsStore, group: ByteString, ended: O
 // log, builds its intent from that state, and a commit that lost the epoch race is built again.
 class Rooms(
     private val env: CoreEnv,
-    private val rooms: RoomServiceClient,
+    private val rooms: GatedRoomService,
     private val session: Session,
     private val identity: Identity,
     private val store: MlsStore,
@@ -683,7 +683,7 @@ class Rooms(
         if (left) sink.left(group)
         sink.gone(group) {
             logs.drop(id)
-            crypto.deleteGroup(group, rows = listOf(RowWrite(GROUP, id, null)) + transport.unstage(group))
+            crypto.deleteGroup(group, rows = listOf(RowWrite(GROUP, id, null), rooms.joins.forgotten(id)) + transport.unstage(group))
         }
     }
 
@@ -733,6 +733,7 @@ class Rooms(
 
     private suspend fun ack(joined: List<Long>, rejected: List<Long>) {
         session.call { rooms.AckWelcomes().execute(AckWelcomesRequest(joined_ids = joined, rejected_ids = rejected)) }
+        rooms.joins.acked(joined + rejected)
     }
 
     // ACKED: joined and reported before the first write, because the server refuses a write of a device it has not
@@ -765,7 +766,8 @@ class Rooms(
                 },
             )
             try {
-                crypto.join(welcome.welcome.toByteArray(), 0L, rules, joinedRows(welcome.group_id, open) + removals.cleared(welcome.group_id))
+                val rows = joinedRows(welcome.group_id, open) + rooms.joins.joined(welcome.group_id, welcome.id) + removals.cleared(welcome.group_id)
+                crypto.join(welcome.welcome.toByteArray(), 0L, rules, rows)
                 ack(listOf(welcome.id), emptyList())
                 tendGroup(welcome.group_id)
                 return Outcome.ACKED
