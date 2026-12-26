@@ -9,6 +9,7 @@ import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
 import app.fresence.model.PendingWrite
 import app.fresence.model.PendingWrites
+import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import app.fresence.ui.model.Names
 import app.fresence.ui.viewmodel.UiViewModel
@@ -62,6 +63,8 @@ private val unfixable = unreadable + setOf(
     "too_large",
 )
 
+internal val ClientError.roomGone: Boolean get() = this is ClientError.NotFound && reason == REASON_ROOM_NOT_FOUND
+
 val ClientError.retryable: Boolean
     get() = when (this) {
         is ClientError.Failed -> reason !in unfixable
@@ -78,7 +81,8 @@ data class PendingRow(val write: PendingWrite) {
     val canRetry: Boolean
         get() = actionable && (
             write.state is PendingState.Held ||
-                failed && write.kind != PendingKind.Join && (write.kind in KeptWhenRefused || error?.retryable == true)
+                failed && write.kind != PendingKind.Join && error?.roomGone != true &&
+                (write.kind in KeptWhenRefused || error?.retryable == true)
             )
     val canCancel: Boolean get() = actionable && !(write.kind in FinalOnceSent && write.state is PendingState.Sending)
 }

@@ -249,10 +249,13 @@ class RoomsLeftPostScenarioTest {
         vic.awaitModel("Vic's photo is uploaded", WAIT) { m -> m.media.uploads.isEmpty() && m.items(room).size == 1 }
 
         mal.kicks(vic, room)
+        vic.awaitModel("Vic's photo is shown as not sent", WAIT) { it.failures() == listOf(ClientError.NotFound(RoomReason.NOT_FOUND)) }
         vic.joins(mal, room)
         network.messagesDown = false
 
         vic.postsAgainAndOnlyThatArrives(mal, room)
+        mal.kicks(vic, room)
+        assertEquals(1, vic.awaitModel { true }.media.uploads.size, "a photo the room had is not shown as not sent")
     }
 
     @Test

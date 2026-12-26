@@ -45,6 +45,7 @@ import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
+import app.fresence.model.MediaKind
 import app.fresence.model.RoomId
 import app.fresence.model.cardFor
 import app.fresence.model.scene.TILE_PREFIX
@@ -59,6 +60,7 @@ import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SectionContent
 import fresence.local.v1.Config
 import fresence.local.v1.Outbox
+import fresence.local.v1.PendingUpload
 import fresence.local.v1.WantedMedia
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -800,13 +802,21 @@ private class Collected(val elements: Map<String, Element>, val shareable: Boole
 
 internal fun withdrawnKey(id: String) = "$id#withdrawn"
 
-internal fun Outbox.without(room: ByteString): Outbox = copy(
-    uploads = uploads.map { it.copy(rooms = it.rooms - room) },
-    media = media.mapNotNull { wanted ->
-        if (room !in wanted.rooms) return@mapNotNull wanted
-        wanted.copy(rooms = wanted.rooms - room, refusals = wanted.refusals.filter { it.room != room }).takeIf { it.rooms.isNotEmpty() }
-    },
-)
+internal fun Outbox.without(room: ByteString, logged: Set<String>): Outbox {
+    val neverArrived = media.filter { it.key == it.element?.id && it.key !in logged && room in it.rooms && (it.rooms - room).isEmpty() }
+    return copy(
+        uploads = uploads.map { it.copy(rooms = it.rooms - room) } + neverArrived.map { notSent(checkNotNull(it.element)) },
+        media = media.mapNotNull { wanted ->
+            if (room !in wanted.rooms) return@mapNotNull wanted
+            wanted.copy(rooms = wanted.rooms - room, refusals = wanted.refusals.filter { it.room != room }).takeIf { it.rooms.isNotEmpty() }
+        },
+    )
+}
+
+private fun notSent(element: Element): PendingUpload {
+    val kind = if (element.clip != null) MediaKind.KIND_CLIP else MediaKind.KIND_PHOTO
+    return PendingUpload(id = element.id, kind = kind, sealed_path = element.id)
+}
 
 // A tile as drawn: once for all rooms, or for one room.
 private data class SceneOf(val tile: String, val room: RoomId?)

@@ -103,6 +103,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.limitText
 import app.fresence.uikit.resources.action_retry
+import app.fresence.uikit.resources.error_room_gone
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.coarseSpan
 import app.fresence.uikit.time.spanAgo
@@ -453,6 +454,7 @@ private fun PendingRow.line(online: Boolean): String? {
 }
 
 internal fun ClientError.reasonText() = when {
+    roomGone -> KitRes.string.error_room_gone
     this is ClientError.Limit && reason.endsWith("too_large") -> Res.string.outbox_reason_too_large
     this is ClientError.Failed && reason in unreadable -> Res.string.outbox_reason_unreadable
     this == ClientError.Offline -> Res.string.connection_reason_offline
