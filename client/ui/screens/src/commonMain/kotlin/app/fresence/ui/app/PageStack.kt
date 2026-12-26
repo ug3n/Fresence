@@ -64,7 +64,6 @@ import app.fresence.uikit.LocalPageBack
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.MotionProgress
 import app.fresence.uikit.OpenLayers
-import app.fresence.uikit.PageBack
 import app.fresence.uikit.PagePosition
 import app.fresence.uikit.position
 import app.fresence.uikit.theme.Motion
@@ -362,7 +361,8 @@ fun <T : NavKey> PageHost(
     pages.backStack.zip(decorated).forEach { (route, entry) -> cache[route] = entry }
     cache.keys.retainAll(pages.layers.toSet())
     val back = rememberNavigationEventState(NavigationEventInfo.None)
-    NavigationBackHandler(back, isBackEnabled = pages.entries.size > 1, onBackCancelled = pages::cancelSwipe, onBackCompleted = pages::completeSwipe)
+    val completed = LocalPageBack.current.acting(pages::completeSwipe)
+    NavigationBackHandler(back, isBackEnabled = pages.entries.size > 1, onBackCancelled = pages::cancelSwipe, onBackCompleted = completed)
     SideEffect { pages.spec = spec }
     MarkFrames(FrameAction.ROUTE_PUSH, pages.motion) { pages.moving && !pages.swiping }
     MarkFrames(FrameAction.BACK_SWIPE, pages.motion) { pages.swiping }
@@ -440,7 +440,8 @@ private fun PageLayer(tag: String, gate: PageGate<*>, place: () -> PagePlace, co
     val paused = remember(scrolling, gate) { { scrolling() || gate.moving() } }
     val stillness = remember { RoomStillness() }
     LaunchedEffect(stillness, paused, gate) { stillness.watch(paused, gate.live::value) }
-    val layers = remember { OpenLayers() }
+    val outer = LocalPageBack.current.layers
+    val layers = remember(outer) { OpenLayers(outer) }
     val surface = MaterialTheme.colorScheme.color()
     Box(
         Modifier
@@ -464,7 +465,7 @@ private fun PageLayer(tag: String, gate: PageGate<*>, place: () -> PagePlace, co
                 LocalTilesShown provides gate.live,
                 LocalLivePaused provides paused,
                 LocalRoomStill provides stillness,
-                LocalPageBack provides PageBack(top.value, layers),
+                LocalPageBack provides LocalPageBack.current.copy(enabled = top.value, layers = layers),
                 content = content,
             )
         }

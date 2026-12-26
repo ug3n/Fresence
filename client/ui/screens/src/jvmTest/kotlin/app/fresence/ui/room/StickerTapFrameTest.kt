@@ -23,6 +23,7 @@ import app.fresence.ui.app.closing
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.status.StatusState
@@ -58,7 +59,7 @@ class StickerTapFrameTest : MainClockTest() {
             val scope = rememberCoroutineScope()
             MaterialTheme {
                 WithRunner {
-                    rooms = remember { closing(RoomsState(source, clock)).also { it.select(Sample.friends) } }
+                    rooms = remember { closing(RoomsState(source, clock, awaitedJoin = AwaitedJoin())).also { it.select(Sample.friends) } }
                     val zone = LocalZone.current
                     val status = remember { closing(StatusState(source, clock, zone)) }
                     val time = remember { mutableStateOf(clock.now()) }

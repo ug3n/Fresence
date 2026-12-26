@@ -77,6 +77,7 @@ import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.status.StatusState
@@ -508,7 +509,7 @@ class HeldRoomsTest : MainClockTest() {
             MaterialTheme {
                 val actions = rememberCoroutineScope()
                 val runner = rememberRunner(actions)
-                state.home = remember { closing(RoomsState(state.agent, state.clock)) }
+                state.home = remember { closing(RoomsState(state.agent, state.clock, awaitedJoin = AwaitedJoin())) }
                 val zone = LocalZone.current
                 val status = remember { closing(StatusState(state.agent, state.clock, zone)) }
                 val now = remember { mutableStateOf(Now) }

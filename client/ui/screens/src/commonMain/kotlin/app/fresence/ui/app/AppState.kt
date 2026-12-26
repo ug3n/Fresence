@@ -21,6 +21,7 @@ import app.fresence.ui.leaveForLinking
 import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.model.MediaTarget
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.uikit.attempt
 import fresence.local.v1.RemovalReason
 import kotlinx.coroutines.CoroutineScope
@@ -179,7 +180,10 @@ class AppState(
     var watching: MediaTarget? by mutableStateOf(null)
         private set
 
+    val awaitedJoin = AwaitedJoin()
+
     fun watch(target: MediaTarget) {
+        awaitedJoin.end()
         watching = target
     }
 
@@ -191,6 +195,7 @@ class AppState(
         private set
 
     fun preparePost(request: PostRequest) {
+        awaitedJoin.end()
         posting = request
     }
 
@@ -202,6 +207,7 @@ class AppState(
         private set
 
     fun open(link: IncomingLink) {
+        awaitedJoin.end()
         incoming = link
     }
 

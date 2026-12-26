@@ -32,7 +32,7 @@ import kotlin.test.assertEquals
 class RoomPanelClosesOnLeaveTest : MainClockTest() {
     private val clock = DemoClock()
     private val agent = SampleAgent(clock)
-    private val rooms by lazy { closing(RoomsState(agent, clock)) }
+    private val rooms by lazy { closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())) }
     private val page by lazy { closing(RoomPageState(agent, Sample.friends, clock)) }
     private var closes = 0
 

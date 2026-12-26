@@ -87,6 +87,7 @@ import app.fresence.ui.resources.onboarding_random_names
 import app.fresence.ui.resources.room_refused_notice
 import app.fresence.ui.resources.room_removed_notice
 import app.fresence.ui.room.warmEditorStrings
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.HomeStart
 import app.fresence.ui.rooms.JoinSheet
 import app.fresence.ui.rooms.JoinState
@@ -135,18 +136,22 @@ import app.fresence.uikit.FrameMarks
 import app.fresence.uikit.LocalFrameMarks
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalNow
+import app.fresence.uikit.LocalPageBack
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.LocalZone
 import app.fresence.uikit.MarkScreen
 import app.fresence.uikit.Notice
 import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.NoticeResult
+import app.fresence.uikit.OpenLayers
+import app.fresence.uikit.PageBack
 import app.fresence.uikit.StatePart
 import app.fresence.uikit.attempt
 import app.fresence.uikit.confirm.confirmed
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.rememberTicker
+import app.fresence.uikit.reportsUserActed
 import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.theme.FresenceTheme
 import app.fresence.uikit.theme.Motion
@@ -203,9 +208,8 @@ fun Shell(
         val frameMarks = remember(platform) { FrameMarks(platform::markFrameState) }
         var choosingApps by rememberSaveable { mutableStateOf(false) }
         val zone = LocalZone.current
-        val graph = retain(state.agent, clock, zone, state.version, runner) { AppGraph(state.agent, clock, zone, state.version, runner.confirmed) }
+        val graph = retain(state, clock, zone, runner) { AppGraph(state.agent, clock, zone, state.version, runner.confirmed, state.awaitedJoin) }
         val today by remember(ticker, zone) { derivedStateOf { platform.seasonDate ?: ticker.value.toLocalDateTime(zone).date } }
-        val season = activeSeason(today)
         LaunchedEffect(platform.appIcons, today, state.seasonOff) {
             val icons = platform.appIcons ?: return@LaunchedEffect
             val mark = seasonIconPass(icons, today, state.seasonOff, state.agent.model.value.config.season_icon) ?: return@LaunchedEffect
@@ -218,10 +222,11 @@ fun Shell(
         CompositionLocalProvider(
             LocalAccess provides access,
             LocalRunner provides runner,
+            LocalPageBack provides PageBack(layers = remember { OpenLayers() }, userActed = state.awaitedJoin::end),
             LocalFrameMarks provides frameMarks,
             LocalNow provides ticker,
             LocalMinute provides rememberMinute(ticker),
-            LocalSeason provides season.takeUnless { state.seasonOff },
+            LocalSeason provides activeSeason(today).takeUnless { state.seasonOff },
             LocalSeenMedia provides platform.seenMedia,
             LocalLogError provides platform::logError,
             LocalLogWarn provides platform::logWarn,
@@ -240,7 +245,7 @@ fun Shell(
                     if (state.ui is AppStage.Home || state.linking) PickedServer(state, graph, platform)
                 },
             )
-            Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Surface(modifier.fillMaxSize().reportsUserActed(), color = MaterialTheme.colorScheme.surface) {
                 ReportLayer(feedback, platform, onReports = { reportsRequests.tryEmit(Unit) }, overlays = overlays) {
                     MediaScreenLayout(Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize()) {
@@ -359,7 +364,7 @@ private fun HomeStage(
         computer,
         clock,
         state.watching,
-        remember(state, roomOpens) { merge(roomOpens, state.roomsToShow) },
+        remember(state, roomOpens) { merge(state.awaitedJoin.endedBy(roomOpens), state.roomsToShow) },
         editCards,
         feedback,
         reportsRequests,
@@ -378,6 +383,18 @@ private fun HomeStage(
             }
         },
     )
+}
+
+@Composable
+private fun LateRoomOpen(agent: Agent, awaited: AwaitedJoin, navigator: HomeNavigator, rooms: RoomsState) {
+    val layers = LocalPageBack.current.layers
+    val listed by remember(agent, awaited) { awaited.listed(agent.model) }.collectAsStateWithLifecycle(null)
+    val room = listed ?: return
+    // An effect starts after composition, so a sheet that has just closed itself no longer counts as open.
+    LaunchedEffect(room) {
+        val covered = layers?.any == true || rooms.overlayState.value.anyOpen
+        if (awaited.take(room) && navigator.atBareHome && !covered) navigator.showRoom(room)
+    }
 }
 
 @Composable
@@ -442,6 +459,7 @@ private fun IncomingInvite(state: AppState, graph: AppGraph, platform: Platform)
     val join = viewModelOf<JoinState>(graph.join(link.text), opening)
     JoinSheet(join, platform, onLeave = { joined ->
         joined?.let(state::show)
+        join.awaited?.let(graph.awaitedJoin::hold)
         state.opened()
     })
 }
@@ -486,7 +504,6 @@ private fun HomeScreen(
     warmEditor: suspend () -> Unit,
 ) {
     val runner = LocalRunner.current
-    val scope = runner.actions
     val layoutClass by rememberUpdatedState(rememberLayoutClass(computer))
     val connection = viewModelOf<ConnectionState>(graph.connection)
     val connectionHost = remember(connection) { ConnectionPanelHost(connection) }
@@ -530,6 +547,7 @@ private fun HomeScreen(
     }
     val entries = entryProvider<HomeRoute> {
         page<HomeRoute.Home> {
+            LateRoomOpen(agent, graph.awaitedJoin, navigator, rooms)
             val panelOpening = rememberSaveable(navigator.panel == null) { Random.nextLong().toString() }
             val panel = navigator.panel?.let { hex ->
                 viewModelOf<RoomPageState>(graph.roomPage(RoomId(hex.decodeHex()), rooms.inviteShelf), "$panelOpening:$hex")
@@ -680,7 +698,7 @@ private fun HomeScreen(
                     navigator.settingsPane,
                     graph,
                     platform,
-                    scope,
+                    runner.actions,
                     settings,
                     feedback,
                     onClose = pages::pop,

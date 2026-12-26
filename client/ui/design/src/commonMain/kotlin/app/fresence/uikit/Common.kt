@@ -209,10 +209,10 @@ fun rememberFocusOnShow(shown: Boolean = true, delayMillis: Long = 0): FocusRequ
 }
 
 @Stable
-class OpenLayers {
+class OpenLayers(private val under: OpenLayers? = null) {
     private var count by mutableIntStateOf(0)
 
-    val any: Boolean get() = count > 0
+    val any: Boolean get() = count > 0 || under?.any == true
 
     internal fun opened(): () -> Unit {
         count++
@@ -221,20 +221,28 @@ class OpenLayers {
 }
 
 // enabled is false on a page covered by another, so a layer left open there cannot take back.
-data class PageBack(val enabled: Boolean = true, val layers: OpenLayers? = null)
+data class PageBack(val enabled: Boolean = true, val layers: OpenLayers? = null, val userActed: () -> Unit = {}) {
+    fun acting(action: () -> Unit): () -> Unit = {
+        userActed()
+        action()
+    }
+}
 
 val LocalPageBack = compositionLocalOf { PageBack() }
 
 @Composable
-internal fun layerTakesBack(open: Boolean): Boolean {
-    val page = LocalPageBack.current
-    if (open && page.layers != null) {
-        DisposableEffect(page.layers) {
-            val closed = page.layers.opened()
-            onDispose { closed() }
-        }
+private fun CountsAsOpenLayer() {
+    val layers = LocalPageBack.current.layers ?: return
+    DisposableEffect(layers) {
+        val closed = layers.opened()
+        onDispose { closed() }
     }
-    return open && page.enabled
+}
+
+@Composable
+internal fun layerTakesBack(open: Boolean): Boolean {
+    if (open) CountsAsOpenLayer()
+    return open && LocalPageBack.current.enabled
 }
 
 @Composable
@@ -242,7 +250,7 @@ fun BackHandler(enabled: Boolean = true, onBack: () -> Unit) {
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = layerTakesBack(enabled),
-        onBackCompleted = onBack,
+        onBackCompleted = LocalPageBack.current.acting(onBack),
     )
 }
 
@@ -292,11 +300,12 @@ fun FresenceDialog(
 ) {
     var surfaceTop by remember { mutableStateOf<Float?>(null) }
     val edge = remember { { surfaceTop } }
+    CountsAsOpenLayer()
     AlertDialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = LocalPageBack.current.acting(onDismissRequest),
         confirmButton = confirmButton,
         containerColor = MaterialTheme.colorScheme.cardSurface,
-        modifier = Modifier.onGloballyPositioned { surfaceTop = it.boundsInWindow().top },
+        modifier = Modifier.onGloballyPositioned { surfaceTop = it.boundsInWindow().top }.reportsUserActed(),
         dismissButton = dismissButton,
         title = title,
         text = {
@@ -465,7 +474,7 @@ fun FresenceSheet(
     val scrimShown = animateFloatAsState(if (state.targetValue == SheetValue.Hidden) 0f else 1f, motion.defaultEffectsSpec())
     MaterialTheme(motionScheme = remember(motion) { Motion.sheetScheme(motion) }) {
         ModalBottomSheet(
-            onDismissRequest = { if (canDismiss) notifyDismiss() else refuse() },
+            onDismissRequest = LocalPageBack.current.acting { if (canDismiss) notifyDismiss() else refuse() },
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
             modifier = Modifier
                 .onGloballyPositioned { scrimOrigin = it.boundsInWindow().topLeft }
@@ -502,7 +511,7 @@ fun FresenceSheet(
                 val focus = LocalFocusManager.current
                 BackHandler(keyboardIsOpen()) { focus.clearFocus() }
                 val room = if (withKeyboard) keyboardFit.fit(steadyKeyboard(), WindowInsets.safeDrawingWithoutKeyboard) else Modifier
-                Box(modifier.then(room).sheetVeil(fade, MaterialTheme.colorScheme.sheetSurface, BottomSheetDefaults.ExpandedShape)) {
+                Box(modifier.then(room).sheetVeil(fade, MaterialTheme.colorScheme.sheetSurface, BottomSheetDefaults.ExpandedShape).reportsUserActed()) {
                     Column {
                         Box(Modifier.fillMaxWidth(), Alignment.Center) { SheetHandle() }
                         val body = Modifier.fillMaxWidth().padding(padding).navigationBarsPadding()
@@ -553,7 +562,8 @@ private fun SheetDialog(
         LaunchedEffect(Unit) { dismiss() }
         return
     }
-    val request = { if (dismissible) dismiss() else refuse() }
+    CountsAsOpenLayer()
+    val request = LocalPageBack.current.acting { if (dismissible) dismiss() else refuse() }
     var surfaceTop by remember { mutableStateOf<Float?>(null) }
     val edge = remember { { surfaceTop } }
     val focus = rememberFocusOnShow()
@@ -574,7 +584,7 @@ private fun SheetDialog(
         Dialog(onDismissRequest = request, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(
                 Modifier.widthIn(max = width).fillMaxWidth().heightIn(max = maxHeight).onGloballyPositioned { surfaceTop = it.boundsInWindow().top }
-                    .then(escape).focusRequester(focus).focusable(),
+                    .reportsUserActed().then(escape).focusRequester(focus).focusable(),
                 shape = SheetDialogShape,
                 color = colors.sheetSurface,
             ) {
@@ -586,7 +596,8 @@ private fun SheetDialog(
         val position = remember(anchor, gap) { PopoverPosition(anchor, gap) }
         Popup(position, onDismissRequest = request, properties = PopupProperties(focusable = true)) {
             Surface(
-                Modifier.width(PopoverWidth).onGloballyPositioned { surfaceTop = it.boundsInWindow().top }.then(escape).focusRequester(focus).focusable(),
+                Modifier.width(PopoverWidth).onGloballyPositioned { surfaceTop = it.boundsInWindow().top }.reportsUserActed()
+                    .then(escape).focusRequester(focus).focusable(),
                 shape = PopoverShape,
                 color = colors.floatingSurface,
                 shadowElevation = 12.dp,

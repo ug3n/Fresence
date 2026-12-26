@@ -51,6 +51,7 @@ import app.fresence.desktop.saveMockup
 import app.fresence.desktop.saveVideo
 import app.fresence.desktop.touch
 import app.fresence.desktop.useRenderImageLoader
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.status.StatusState
@@ -102,7 +103,7 @@ class TileUndoMockups {
             MaterialTheme(colorScheme = scheme, typography = fresenceTypography()) {
                 CompositionLocalProvider(LocalContentColor provides scheme.onSurface, LocalRunner provides rememberRunner(rememberCoroutineScope())) {
                     Surface(Modifier.fillMaxSize(), color = scheme.surface) {
-                        val rooms = remember { RoomsState(stage.agent, stage.clock) }
+                        val rooms = remember { RoomsState(stage.agent, stage.clock, awaitedJoin = AwaitedJoin()) }
                         val status = remember { StatusState(stage.agent, stage.clock, TimeZone.UTC) }
                         RoomsScreen(rooms, platform, {}, {}, status, {}, {})
                         Notice(stage)

@@ -217,6 +217,8 @@ internal class HomeNavigator(
 
     val profileIntent: ProfileIntent? get() = opened.profileIntent
 
+    val atBareHome: Boolean get() = pages.top == HomeRoute.Home && panel == null
+
     val editorStart: RoomId? get() = opened.editorFrom.takeIf { it.isNotEmpty() }?.let { RoomId(it.decodeHex()) }
 
     val editorKey: String? get() = opened.editorFrom.takeIf { HomeRoute.Editor in pages.layers }

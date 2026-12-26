@@ -85,6 +85,7 @@ import app.fresence.ui.onboarding.sample.weatherOf
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.room.sticker.StickerStage
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.status.StatusState
@@ -237,7 +238,7 @@ class LandingCardMockups {
                 MaterialTheme(colorScheme = scheme, typography = fresenceTypography()) {
                     CompositionLocalProvider(LocalContentColor provides scheme.onSurface, LocalRunner provides rememberRunner(rememberCoroutineScope())) {
                         Surface(Modifier.fillMaxSize(), color = scheme.surfaceContainer) {
-                            val rooms = remember { RoomsState(agent, clock).also { it.select(Sample.friends) } }
+                            val rooms = remember { RoomsState(agent, clock, awaitedJoin = AwaitedJoin()).also { it.select(Sample.friends) } }
                             val status = remember { StatusState(agent, clock, TimeZone.UTC) }
                             RoomsScreen(rooms, platform, {}, {}, status, {}, {})
                         }
@@ -1129,7 +1130,7 @@ class LandingCardMockups {
                 CompositionLocalProvider(LocalContentColor provides scheme.onSurface, LocalRunner provides rememberRunner(rememberCoroutineScope())) {
                     MediaScreenLayout {
                         Surface(Modifier.fillMaxSize(), color = background ?: scheme.surfaceContainer) {
-                            val rooms = remember { RoomsState(stage.agent, demo).also { it.select(Sample.friends) } }
+                            val rooms = remember { RoomsState(stage.agent, demo, awaitedJoin = AwaitedJoin()).also { it.select(Sample.friends) } }
                             stage.rooms = rooms
                             val status = remember { StatusState(stage.agent, demo, TimeZone.UTC) }
                             RoomsScreen(rooms, platform, {}, {}, status, {}, {})

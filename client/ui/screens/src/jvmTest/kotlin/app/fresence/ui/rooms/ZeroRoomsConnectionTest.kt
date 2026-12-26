@@ -129,7 +129,7 @@ class ZeroRoomsConnectionTest : MainClockTest() {
     private val stage = RoomlessStage(clock)
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val host by lazy { ConnectionPanelHost(closing(ConnectionState(stage, clock, grace = Duration.ZERO))) }
-    private val state by lazy { closing(RoomsState(stage, clock)) }
+    private val state by lazy { closing(RoomsState(stage, clock, awaitedJoin = AwaitedJoin())) }
 
     private fun ComposeUiTest.home(agent: Agent = stage, rooms: RoomsState = state, start: HomeStart? = null, fontScale: Float = 1f) {
         setContent {
@@ -212,7 +212,7 @@ class ZeroRoomsConnectionTest : MainClockTest() {
     private fun ComposeUiTest.newcomer(agent: Agent, fontScale: Float = 1f) {
         stage.state.update { it.copy(me = null, connection = Connection.Connected) }
         val account = closing(FirstAccount(agent, set = null, generated = "Quiet Otter", roomName = "Home", online = flowOf(false)))
-        home(agent, closing(RoomsState(agent, clock)), HomeStart(account, onDemo = null, onShowCode = null), fontScale)
+        home(agent, closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())), HomeStart(account, onDemo = null, onShowCode = null), fontScale)
     }
 
     @Test

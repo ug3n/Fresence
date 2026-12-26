@@ -45,6 +45,7 @@ import app.fresence.ui.onboarding.sample.sampleConfig
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.rooms.RoomCards
 import app.fresence.ui.rooms.RoomsState
@@ -236,7 +237,7 @@ class ViewerEntryParityTest : MainClockTest() {
             } else {
                 sampleModel(clock.now())
             }
-            val state = closing(RoomsState(SampleAgent(clock, model), clock)).also { runCurrent() }
+            val state = closing(RoomsState(SampleAgent(clock, model), clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
             val room = if (sample) SamplesRoom else Sample.friends
             fun theo() = checkNotNull(state.personCard(room, Sample.theo))
             val before = theo()
@@ -276,7 +277,7 @@ class ViewerEntryParityTest : MainClockTest() {
             }
             val agent = SampleAgent(clock, model)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-            val state = closing(RoomsState(agent, clock))
+            val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin()))
             val ilya = if (sample) {
                 checkNotNull(state.sampleHome.card(Sample.ilya))
             } else {

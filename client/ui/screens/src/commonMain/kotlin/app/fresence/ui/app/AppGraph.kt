@@ -23,6 +23,7 @@ import app.fresence.ui.onboarding.LinkRole
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.report.SentReports
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.InviteShelf
 import app.fresence.ui.rooms.JoinState
 import app.fresence.ui.rooms.MediaFiles
@@ -47,7 +48,8 @@ import kotlinx.datetime.TimeZone
 import kotlin.random.Random
 import kotlin.time.Clock
 
-class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val version: String, val confirmed: ConfirmedActions) : SettingsGraph {
+class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val version: String, val confirmed: ConfirmedActions, val awaitedJoin: AwaitedJoin) :
+    SettingsGraph {
     val id = Random.nextLong()
     val widgets = factory { WidgetsState(agent) }
     override val view = factory { ViewState(agent) }
@@ -69,7 +71,9 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
 
     fun feedback(sent: SentReports?) = factory { FeedbackState(agent, sent, version) }
 
-    fun rooms(logWarn: LogError) = factory { RoomsState(agent, clock, confirmed = confirmed, logWarn = logWarn) }
+    fun rooms(logWarn: LogError) = factory {
+        RoomsState(agent, clock, confirmed = confirmed, awaitedJoin = awaitedJoin, logWarn = logWarn)
+    }
 
     fun join(link: String) = factory { JoinState(agent, link) }
 

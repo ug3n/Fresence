@@ -95,7 +95,7 @@ class JoinRowsTest : MainClockTest() {
     private val clock = DemoClock()
     private val stage = JoinStage(clock)
     private val felt = FeltHaptics()
-    private val state by lazy { closing(RoomsState(stage, clock)) }
+    private val state by lazy { closing(RoomsState(stage, clock, awaitedJoin = AwaitedJoin())) }
 
     private fun ComposeUiTest.panel() = setContent {
         WithRunner {

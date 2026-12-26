@@ -29,6 +29,7 @@ import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.room.CountingPlatform
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.status.StatusState
@@ -83,7 +84,7 @@ class ClipRoomsTest : MainClockTest() {
             MaterialTheme {
                 val actions = rememberCoroutineScope()
                 val runner = rememberRunner(actions)
-                room.home = remember { closing(RoomsState(room.agent, room.clock)) }
+                room.home = remember { closing(RoomsState(room.agent, room.clock, awaitedJoin = AwaitedJoin())) }
                 val zone = LocalZone.current
                 val status = remember { closing(StatusState(room.agent, room.clock, zone)) }
                 TileTime(now, LocalRunner provides runner, LocalTileMotion provides false) {

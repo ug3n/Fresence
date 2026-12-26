@@ -63,6 +63,7 @@ import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.FRESH_PILL_TAG
 import app.fresence.ui.rooms.RoomCards
 import app.fresence.ui.rooms.RoomsState
@@ -190,7 +191,7 @@ class LandingContractTest : MainClockTest() {
             val photo = element.photo ?: element.clip?.let { Photo(media_id = it.media_id, key = it.key, posted_at = it.posted_at) }
             element.copy(clip = null, photo = photo?.patternSized()?.copy(expires_at = (DEMO_START + 23.hours).toWire()))
         }
-        val state = closing(RoomsState(SampleAgent(clock, model), clock))
+        val state = closing(RoomsState(SampleAgent(clock, model), clock, awaitedJoin = AwaitedJoin()))
         val room = checkNotNull(roomUi(model, Sample.friends, DEMO_START))
         val person = room.cards.filterIsInstance<PersonUi>().single { it.account == owner }
         val posts = person.card.posts.sortedBy { it.postedAt }

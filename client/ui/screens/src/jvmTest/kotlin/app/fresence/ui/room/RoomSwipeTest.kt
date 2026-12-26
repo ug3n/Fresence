@@ -108,6 +108,7 @@ import app.fresence.ui.room.clip.ClipFabSize
 import app.fresence.ui.room.clip.FabMargin
 import app.fresence.ui.room.clip.after
 import app.fresence.ui.room.clip.ink
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.rooms.roomUi
@@ -309,7 +310,7 @@ abstract class RoomSwipeScenes : MainClockTest() {
             state.fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec()
             val actions = rememberCoroutineScope()
             val runner = rememberRunner(actions)
-            state.home = remember { closing(RoomsState(state.agent, state.clock)).also { it.select(selected) } }
+            state.home = remember { closing(RoomsState(state.agent, state.clock, awaitedJoin = AwaitedJoin())).also { it.select(selected) } }
             LaunchedEffect(state.home) { state.home.uiState.map { it.current }.distinctUntilChanged().collect { state.selections += it } }
             val zone = LocalZone.current
             val status = remember { closing(StatusState(state.agent, state.clock, zone)) }

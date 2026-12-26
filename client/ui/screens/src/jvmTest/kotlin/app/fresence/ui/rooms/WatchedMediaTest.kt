@@ -49,9 +49,11 @@ import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.SeenMedia
+import app.fresence.uikit.FRAME_STATE
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.FrameMarks
 import app.fresence.uikit.MotionLog
+import app.fresence.uikit.StatePart
 import fresence.content.v1.Layout
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -94,7 +96,7 @@ class WatchedMediaTest : MainClockTest() {
 
     private fun runBare(size: Size? = null, block: ComposeUiTest.() -> Unit) = runSkikoOnMainClock(size) { block() }
 
-    private fun TestScope.home() = closing(RoomsState(agent, clock)).also { runCurrent() }
+    private fun TestScope.home() = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
 
     private fun TestScope.appState() = AppState(agent, "0.30.1", backgroundScope) {}.also { runCurrent() }
 
@@ -180,6 +182,20 @@ class WatchedMediaTest : MainClockTest() {
     }
 
     @Test
+    fun aLateJoinedRoomDoesNotOpenUnderTheViewer() = runBare {
+        val (older, _) = mayasPhotos()
+        val shell = showShell(RecordingSeen(setOf(older)))
+        shell.app.watch(MediaTarget(Sample.friends, Sample.maya, MediaId(older.decodeHex())))
+        mainClock.advanceTimeUntil(timeoutMillis = 20_000) { showsDescription(CLOSE) && shell.app.watching == null }
+        val shown = shell.platform.room
+
+        shell.app.awaitedJoin.hold(sampleModel(clock.now()).rooms.first { it.id != Sample.friends }.id)
+        waitForIdle()
+
+        assertEquals(shown, shell.platform.room)
+    }
+
+    @Test
     fun aWidgetTapNamingTheOlderOfTwoPostsOpensThatPostNotTheOneTheTileWouldOpen() = runBare {
         val (older, newer) = mayasPhotos()
         val seen = RecordingSeen(setOf(older))
@@ -222,7 +238,7 @@ class WatchedMediaTest : MainClockTest() {
         val post = mine.getValue(me).elements.values.flatMap { it.keys }.first { it.value.startsWith("photo:") }.value.substringAfter(':')
         val elsewhere = model.rooms.map { it.id }.first { it != room }
         val without = model.copy(cards = model.cards + (elsewhere to (model.cards[elsewhere].orEmpty() - me)))
-        val rooms = closing(RoomsState(SampleAgent(clock, without), clock)).also { runCurrent() }
+        val rooms = closing(RoomsState(SampleAgent(clock, without), clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
 
         rooms.watch(MediaTarget(elsewhere, me, MediaId(post.decodeHex()))) {}
         runCurrent()
@@ -407,22 +423,23 @@ class WatchedMediaTest : MainClockTest() {
 
     private fun ComposeUiTest.showsHome() = onAllNodesWithTag("room_title").fetchSemanticsNodes().isNotEmpty()
 
-    private class Shown(val app: AppState, val back: TestBack)
+    private class Shown(val app: AppState, val back: TestBack, val platform: SeenPlatform)
 
     private fun ComposeUiTest.showShell(seen: SeenMedia, agent: Agent = SampleAgent(clock, sampleModel(clock.now()))): Shown {
         val actions = CoroutineScope(Dispatchers.Unconfined)
         val app = AppState(agent, "0.30.1", actions) {}
         val back = TestBack()
+        val platform = SeenPlatform(seen)
         setContent {
             val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
             DisposableEffect(dispatcher) {
                 dispatcher?.addInput(back)
                 onDispose { dispatcher?.removeInput(back) }
             }
-            TestShell(app, SeenPlatform(seen), actions, computer = false, clock = clock)
+            TestShell(app, platform, actions, computer = false, clock = clock)
         }
         waitForIdle()
-        return Shown(app, back)
+        return Shown(app, back, platform)
     }
 
     private fun mayasPhotos(): List<String> = sampleModel(clock.now()).cards.getValue(Sample.friends).getValue(Sample.maya).elements.values
@@ -463,7 +480,13 @@ class WatchedMediaTest : MainClockTest() {
         ) = throw IllegalStateException("broken")
     }
 
-    private class SeenPlatform(override val seenMedia: SeenMedia) : BarePlatform()
+    private class SeenPlatform(override val seenMedia: SeenMedia) : BarePlatform() {
+        var room: String? = null
+
+        override fun markFrameState(key: String, value: String?) {
+            if (key == FRAME_STATE) room = value?.split(';')?.firstOrNull { it.startsWith("${StatePart.ROOM}=") }?.substringAfter('=')
+        }
+    }
 
     private class LoggingPlatform : BarePlatform() {
         val errors = mutableListOf<Pair<String, List<Pair<String, Any?>>>>()

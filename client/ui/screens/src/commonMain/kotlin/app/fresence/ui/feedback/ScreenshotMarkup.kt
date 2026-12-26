@@ -99,6 +99,7 @@ import app.fresence.uikit.PressSurface
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.position
+import app.fresence.uikit.reportsUserActed
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.scroll.wheelNotches
 import app.fresence.uikit.tileAt
@@ -221,7 +222,7 @@ fun ScreenshotMarkup(
         }
     }
     Surface(
-        Modifier.fillMaxSize().focusRequester(keys).focusable().onKeyEvent { event ->
+        Modifier.fillMaxSize().reportsUserActed().focusRequester(keys).focusable().onKeyEvent { event ->
             event.isUndo().also { if (it) undo() }
         },
         color = MaterialTheme.colorScheme.surfaceContainerLowest,

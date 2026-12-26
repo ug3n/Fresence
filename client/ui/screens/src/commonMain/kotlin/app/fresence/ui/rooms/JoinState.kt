@@ -5,6 +5,7 @@ import app.fresence.model.InvitePreviewView
 import app.fresence.model.JoinResult
 import app.fresence.model.RoomAdmin
 import app.fresence.model.RoomId
+import app.fresence.model.parseInviteLink
 import app.fresence.ui.model.JoinProblem
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
@@ -35,6 +36,8 @@ class JoinState(private val agent: RoomAdmin, val link: String) : UiViewModel() 
         private set(value) {
             flow.value = value
         }
+
+    val awaited: RoomId? get() = if (ui.remembered && !ui.refused) RoomId(parseInviteLink(link).group_id) else null
 
     fun join() {
         if (ui.preview == null || ui.joining || ui.leaving) return

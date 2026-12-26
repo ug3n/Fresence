@@ -21,6 +21,7 @@ import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import app.fresence.ui.connection.AccountProblem
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.JoinState
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.uikit.resources.unlinked_generic
@@ -450,7 +451,7 @@ class FirstAccountTest : MainClockTest() {
 
     @Test
     fun aFreshAccountLandsInARoomWithOnlyMeWherePostingWorks() = runTestOnMain {
-        val home = closing(RoomsState(agent, DemoClock()))
+        val home = closing(RoomsState(agent, DemoClock(), awaitedJoin = AwaitedJoin()))
         val first = first()
         settle { first.ui.value.done && home.ui.current != null }
 

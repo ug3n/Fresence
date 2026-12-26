@@ -7,6 +7,7 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsState
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
@@ -19,7 +20,7 @@ class JoinBackTest : MainClockTest() {
         val clock = DemoClock()
         val agent = OnboardingAgent(clock)
         agent.createAccount("Nika")
-        val state = closing(RoomsState(agent, clock))
+        val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin()))
         val first = demoInviteLink(Sample.SERVER, Sample.weekend.bytes, 1, "Weekend", "Maya")
         val second = demoInviteLink(Sample.SERVER, Sample.office.bytes, 1, "Office", "Theo")
         for (link in listOf(first, second)) {

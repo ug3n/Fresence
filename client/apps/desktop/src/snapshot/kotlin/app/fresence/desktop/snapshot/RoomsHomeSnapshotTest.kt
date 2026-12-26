@@ -62,6 +62,7 @@ import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.QrScanner
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomPageState
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
@@ -712,7 +713,7 @@ class RoomsHomeRoomSnapshotTest : RoomsHomeSnapshotBase() {
         make = {
             val clock = DemoClock()
             val agent = SampleAgent(clock).apply { placeCoffee() }
-            RoomsHomeHolders(RoomsState(agent, clock), StatusState(agent, clock, TimeZone.UTC))
+            RoomsHomeHolders(RoomsState(agent, clock, awaitedJoin = AwaitedJoin()), StatusState(agent, clock, TimeZone.UTC))
         },
         act = { home ->
             samplePostsLent(home.rooms)

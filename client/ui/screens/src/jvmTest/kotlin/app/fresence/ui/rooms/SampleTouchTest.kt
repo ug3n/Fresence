@@ -150,7 +150,7 @@ class SampleTouchTest : MainClockTest() {
     @Test
     fun aHoldOnASampleOffersStickersAndNoActionThatNeedsARoom() = runSkikoOnMainClock(size = PHONE) {
         val watched = Watched(SampleAgent(clock, firstHome()))
-        val state = closing(RoomsState(watched.agent, clock))
+        val state = closing(RoomsState(watched.agent, clock, awaitedJoin = AwaitedJoin()))
         home(state, watched.agent)
         val mark = watched.calls.size
 
@@ -172,7 +172,7 @@ class SampleTouchTest : MainClockTest() {
     @Test
     fun openingASamplePhotoOpensTheMediaViewerAndTouchesNoWritePath() = runSkikoOnMainClock(size = PHONE) {
         val watched = Watched(SampleAgent(clock, firstHome()))
-        val state = closing(RoomsState(watched.agent, clock))
+        val state = closing(RoomsState(watched.agent, clock, awaitedJoin = AwaitedJoin()))
         home(state, watched.agent)
         val mark = watched.calls.size
         val posts = state.sampleHome.cards.filterIsInstance<PersonUi>().first { it.account == Sample.ilya }.card.posts
@@ -192,7 +192,7 @@ class SampleTouchTest : MainClockTest() {
         val full = sampleModel(clock.now(), sampleConfig().copy(samples_gone = false))
         val agent = Arriving(clock, full)
         val watched = Watched(agent)
-        val state = closing(RoomsState(watched.agent, clock)).also { runCurrent() }
+        val state = closing(RoomsState(watched.agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         val theo = checkNotNull(state.sampleHome.card(Sample.theo))
         val before = theo.stickers.size
         val mark = watched.calls.size
@@ -209,14 +209,14 @@ class SampleTouchTest : MainClockTest() {
 
         assertEquals(before, checkNotNull(state.sampleHome.card(Sample.theo)).stickers.size)
         assertEquals(listOf("editConfig"), watched.writesSince(mark))
-        val next = closing(RoomsState(watched.agent, clock)).also { runCurrent() }
+        val next = closing(RoomsState(watched.agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         assertTrue(next.sampleHome.cards.isEmpty())
     }
 
     @Test
     fun aSampleWhosePillPostMovesIntoItsDetailDoesNotShrinkByThePillBeforeItGrows() = runSkikoOnMainClock(size = PHONE) {
         val watched = Watched(SampleAgent(clock, firstHome()))
-        val state = closing(RoomsState(watched.agent, clock))
+        val state = closing(RoomsState(watched.agent, clock, awaitedJoin = AwaitedJoin()))
         home(state, watched.agent)
         val posts = state.sampleHome.cards.filterIsInstance<PersonUi>().first { it.account == Sample.ilya }.card.posts
         waitUntil(timeoutMillis = FILE_WAIT_MS) { posts.all { state.media.file(it.postId) != null } }
@@ -235,7 +235,7 @@ class SampleTouchTest : MainClockTest() {
     @Test
     fun theNotesOnASampleMakeRoomWhileANewOneIsStillFlyingNotAfterItLands() = runSkikoOnMainClock(size = PHONE) {
         val agent = SampleAgent(clock, firstHome())
-        val state = closing(RoomsState(agent, clock))
+        val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin()))
         home(state, agent)
         val theo = checkNotNull(state.sampleHome.card(Sample.theo))
         runBlocking { repeat(2) { state.stick(SamplesRoom, Sample.theo, theo.stickers.first().sticker) } }
@@ -251,7 +251,7 @@ class SampleTouchTest : MainClockTest() {
 
     @Test
     fun aTornSampleStickerLeavesTheStackAsItWas() = runTestOnMain {
-        val state = closing(RoomsState(Watched(SampleAgent(clock, firstHome())).agent, clock)).also { runCurrent() }
+        val state = closing(RoomsState(Watched(SampleAgent(clock, firstHome())).agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         val theo = checkNotNull(state.sampleHome.card(Sample.theo))
         state.stick(SamplesRoom, Sample.theo, theo.stickers.first().sticker)
         val stuck = checkNotNull(state.sampleHome.card(Sample.theo))
@@ -270,7 +270,7 @@ class SampleTouchTest : MainClockTest() {
 
     private fun closingAReorderedPile(taps: List<Int>, restMs: Long) = runSkikoOnMainClock(size = PHONE) {
         val agent = SampleAgent(clock, sampleModel(clock.now()))
-        home(closing(RoomsState(agent, clock)), agent)
+        home(closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())), agent)
         val before = rowPlaces()
         mainClock.autoAdvance = false
         onNodeWithContentDescription(THEO_NOTES.last(), substring = true).performTouchInput { click() }
@@ -310,7 +310,7 @@ class SampleTouchTest : MainClockTest() {
 
     @Test
     fun theSamplesNeverReactBackWhateverIsPutOnThem() = runTestOnMain {
-        val state = closing(RoomsState(Watched(SampleAgent(clock, firstHome())).agent, clock)).also { runCurrent() }
+        val state = closing(RoomsState(Watched(SampleAgent(clock, firstHome())).agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         val theo = checkNotNull(state.sampleHome.card(Sample.theo))
         state.stick(SamplesRoom, Sample.theo, theo.stickers.first().sticker)
         val stacks = state.sampleHome.cards.filterIsInstance<PersonUi>().associate { it.account to it.stickers.size }

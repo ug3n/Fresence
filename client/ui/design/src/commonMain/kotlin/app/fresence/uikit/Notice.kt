@@ -290,7 +290,7 @@ private fun SheetNotice(notices: Notices, item: ShownNotice?, modifier: Modifier
     val shown = animateFloatAsState(if (pulled) 0f else 1f, MaterialTheme.motionScheme.fastEffectsSpec())
     Box(modifier) {
         Popup(popupPositionProvider = placement, properties = PopupProperties(focusable = false)) {
-            AnimatedNotice(notices, item, Modifier.widthIn(max = NoticeMaxWidth).graphicsLayer { alpha = shown.value })
+            AnimatedNotice(notices, item, Modifier.widthIn(max = NoticeMaxWidth).graphicsLayer { alpha = shown.value }.reportsUserActed())
         }
     }
 }

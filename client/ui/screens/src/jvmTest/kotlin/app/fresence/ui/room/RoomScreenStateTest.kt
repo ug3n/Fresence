@@ -33,6 +33,7 @@ import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.rooms.roomUi
@@ -69,7 +70,7 @@ class RoomScreenStateTest : MainClockTest() {
         MaterialTheme {
             val actions = rememberCoroutineScope()
             val runner = rememberRunner(actions)
-            home = remember { closing(RoomsState(agent, clock)) }
+            home = remember { closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())) }
             val zone = LocalZone.current
             val status = remember { closing(StatusState(agent, clock, zone)) }
             val now = remember { mutableStateOf(Now) }

@@ -11,6 +11,7 @@ import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.media.Live
 import app.fresence.media.LiveCounters
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.viewModelOf
 import app.fresence.uikit.confirm.InPlace
@@ -80,7 +81,7 @@ class UiViewModelTest : MainClockTest() {
     @Test
     fun aGraphFactoryGivesOneViewModelPerStoreAcrossRecompositions() = runOnMainClock {
         val clock = DemoClock()
-        val factory = AppGraph(SampleAgent(clock), clock, TimeZone.UTC, "test", InPlace).factory { Ticker() }
+        val factory = AppGraph(SampleAgent(clock), clock, TimeZone.UTC, "test", InPlace, AwaitedJoin()).factory { Ticker() }
         val made = mutableSetOf<Ticker>()
         var tick by mutableIntStateOf(0)
         val owner = storeOwnerClearedAtEnd()
@@ -98,8 +99,8 @@ class UiViewModelTest : MainClockTest() {
     @Test
     fun aNewGraphGetsItsOwnViewModelsFromTheSameStore() = runOnMainClock {
         val clock = DemoClock()
-        val first = AppGraph(SampleAgent(clock), clock, TimeZone.UTC, "test", InPlace)
-        val second = AppGraph(SampleAgent(clock), clock, TimeZone.UTC, "test", InPlace)
+        val first = AppGraph(SampleAgent(clock), clock, TimeZone.UTC, "test", InPlace, AwaitedJoin())
+        val second = AppGraph(SampleAgent(clock), clock, TimeZone.UTC, "test", InPlace, AwaitedJoin())
         var graph by mutableStateOf(first)
         val made = mutableListOf<Ticker>()
         val owner = storeOwnerClearedAtEnd()
@@ -114,7 +115,7 @@ class UiViewModelTest : MainClockTest() {
     @Test
     fun viewModelsOfTheSameSimpleNameDoNotReplaceEachOther() = runOnMainClock {
         val clock = DemoClock()
-        val graph = AppGraph(SampleAgent(clock), clock, TimeZone.UTC, "test", InPlace)
+        val graph = AppGraph(SampleAgent(clock), clock, TimeZone.UTC, "test", InPlace, AwaitedJoin())
         val made = mutableSetOf<UiViewModel>()
         var tick by mutableIntStateOf(0)
         val owner = storeOwnerClearedAtEnd()
@@ -133,7 +134,7 @@ class UiViewModelTest : MainClockTest() {
     @Test
     fun keyedViewModelsOfTheSameSimpleNameKeepTheirOwnSlots() = runOnMainClock {
         val clock = DemoClock()
-        val graph = AppGraph(SampleAgent(clock), clock, TimeZone.UTC, "test", InPlace)
+        val graph = AppGraph(SampleAgent(clock), clock, TimeZone.UTC, "test", InPlace, AwaitedJoin())
         val made = mutableSetOf<UiViewModel>()
         var tick by mutableIntStateOf(0)
         val owner = storeOwnerClearedAtEnd()

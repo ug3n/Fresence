@@ -36,7 +36,7 @@ class RoomsContentTest : MainClockTest() {
     private val stage = RoomlessStage(clock).apply {
         state.update { it.copy(connection = Connection.Connected, config = it.config.copy(samples_gone = false)) }
     }
-    private val state by lazy { closing(RoomsState(stage, clock)) }
+    private val state by lazy { closing(RoomsState(stage, clock, awaitedJoin = AwaitedJoin())) }
 
     @Test
     fun theHomeRendersTheSamplesFromStateValuesAlone() = runOnMainClock {

@@ -114,6 +114,8 @@ data class RoomsOverlayState(
     val stickersDrawn: Boolean = false,
     val draft: StickerDraft? = null,
 ) {
+    val anyOpen: Boolean get() = invite != null || join != null || reveal != null || stickers != null || draft != null
+
     fun viewingStickers(room: RoomId): AccountId? = stickers?.takeIf { it.room == room && stickersDrawn }?.owner
 
     fun incomingSticker(room: RoomId): AccountId? = draft?.takeIf { (it.flying || it.inPlace) && it.room == room }?.owner
@@ -168,6 +170,7 @@ class RoomsState(
     private val clock: Clock,
     samplesElapsed: Duration = Duration.ZERO,
     private val confirmed: ConfirmedActions = InPlace,
+    private val awaitedJoin: AwaitedJoin,
     logWarn: LogError = { _, _, _ -> },
 ) : UiViewModel(),
     HomeActions {
@@ -404,8 +407,10 @@ class RoomsState(
 
     override fun closeJoin() {
         join?.ui?.joined?.let { selected.value = it }
+        val awaited = join?.awaited
         join?.close()
         overlay { copy(join = null) }
+        awaited?.let(awaitedJoin::hold)
     }
 
     override fun consumed(event: RoomsEvent) {

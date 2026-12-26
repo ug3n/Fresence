@@ -59,7 +59,7 @@ class ZeroRoomsToggleTest : MainClockTest() {
     }
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val host by lazy { ConnectionPanelHost(closing(ConnectionState(stage, clock, grace = Duration.ZERO))) }
-    private val state by lazy { closing(RoomsState(stage, clock)) }
+    private val state by lazy { closing(RoomsState(stage, clock, awaitedJoin = AwaitedJoin())) }
 
     private fun ComposeUiTest.home() {
         setContent {

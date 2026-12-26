@@ -22,6 +22,7 @@ import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.onboarding.sample.regularModel
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.status.StatusState
@@ -48,7 +49,7 @@ class RoomRestFramesTest : MainClockTest() {
             val scope = rememberCoroutineScope()
             MaterialTheme {
                 WithRunner {
-                    val rooms = remember { closing(RoomsState(source, clock)) }
+                    val rooms = remember { closing(RoomsState(source, clock, awaitedJoin = AwaitedJoin())) }
                     val zone = LocalZone.current
                     val status = remember { closing(StatusState(source, clock, zone)) }
                     val time = remember { mutableStateOf(clock.now()) }

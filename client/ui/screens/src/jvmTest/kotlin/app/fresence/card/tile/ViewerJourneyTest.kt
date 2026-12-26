@@ -46,6 +46,7 @@ import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.FRESH_PILL_TAG
 import app.fresence.ui.rooms.RoomCards
 import app.fresence.ui.rooms.RoomsState
@@ -228,7 +229,7 @@ class ViewerJourneyTest : MainClockTest() {
             },
         )
         val agent = SampleAgent(clock, model)
-        val state = closing(RoomsState(agent, clock))
+        val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin()))
         val room = checkNotNull(roomUi(model, Sample.friends, DEMO_START))
         val person = room.cards.filterIsInstance<PersonUi>().single { it.account == journey.owner }
         markers = person.card.posts.sortedBy { it.postedAt }.mapIndexed { index, post -> Marker(post.postId, Colors[index]) }

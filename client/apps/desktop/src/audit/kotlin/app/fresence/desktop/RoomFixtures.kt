@@ -50,6 +50,7 @@ import app.fresence.ui.onboarding.sample.sampleBytes
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.Sharing
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.JoinState
 import app.fresence.ui.rooms.RoomPageState
 import app.fresence.ui.rooms.RoomsState
@@ -156,7 +157,7 @@ fun AppModel.named(account: AccountId, name: String): AppModel {
 fun roomsHome(room: RoomId?, samplesAt: Duration = Duration.ZERO, edit: (AppModel) -> AppModel = { it }): (CoroutineScope) -> RoomsHomeHolders = {
     val clock = DemoClock()
     val agent = SampleAgent(clock, edit(sampleModel(clock.now())))
-    val rooms = RoomsState(agent, clock, samplesElapsed = samplesAt)
+    val rooms = RoomsState(agent, clock, samplesElapsed = samplesAt, awaitedJoin = AwaitedJoin())
         .also { state -> room?.let(state::select) }
     RoomsHomeHolders(rooms, StatusState(agent, clock, TimeZone.UTC))
 }

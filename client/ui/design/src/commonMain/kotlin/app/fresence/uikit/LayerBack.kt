@@ -319,7 +319,7 @@ fun LayerBackHandler(
         back,
         isBackEnabled = enabled,
         onBackCancelled = { if (motion.givenUp) motion.on(BackEvent.GestureEnd) else cancel() },
-        onBackCompleted = {
+        onBackCompleted = LocalPageBack.current.acting {
             if (motion.givenUp) {
                 motion.on(BackEvent.GestureEnd)
             } else if (enabledNow) {

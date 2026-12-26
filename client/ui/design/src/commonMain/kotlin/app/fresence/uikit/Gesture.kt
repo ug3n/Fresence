@@ -24,6 +24,7 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -303,6 +304,22 @@ fun Modifier.returnsFocus(to: FocusRequester, active: () -> Boolean): Modifier {
         // The control clicks on this same event, after the preview, so the request waits for the effect.
         if (event.type == KeyEventType.KeyUp && event.key in ClickKeys) keyClicks++
         false
+    }
+}
+
+@Composable
+fun Modifier.reportsUserActed(): Modifier {
+    val acted = LocalPageBack.current.userActed
+    return onPreviewKeyEvent {
+        if (it.type == KeyEventType.KeyDown) acted()
+        false
+    }.pointerInput(acted) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Scroll || event.changes.any { it.changedToDownIgnoreConsumed() }) acted()
+            }
+        }
     }
 }
 

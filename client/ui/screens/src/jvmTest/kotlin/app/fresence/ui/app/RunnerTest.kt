@@ -23,6 +23,7 @@ import app.fresence.model.RoomId
 import app.fresence.model.SessionState
 import app.fresence.model.SyncBroken
 import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.InviteShelf
 import app.fresence.ui.rooms.RoomPageState
 import app.fresence.ui.rooms.RoomsState
@@ -158,7 +159,7 @@ private fun brokenSync(clock: DemoClock): SampleAgent {
 class RunnerTest : MainClockTest() {
     private val clock = DemoClock()
 
-    private fun graph(agent: Agent, runner: Runner) = AppGraph(agent, clock, TimeZone.UTC, "test", runner.confirmed)
+    private fun graph(agent: Agent, runner: Runner) = AppGraph(agent, clock, TimeZone.UTC, "test", runner.confirmed, AwaitedJoin())
 
     @Test
     fun deleteAccountFailingAfterBackNamesItAndOffersNoRetry() = runOnMainClock {
@@ -437,7 +438,7 @@ class RunnerTest : MainClockTest() {
                 return sample.createRoom(name)
             }
         }
-        val state = closing(RoomsState(agent, clock))
+        val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin()))
         repeat(3) { state.inviteFriend("Friends") }
         runCurrent()
         assertEquals(1, requests)

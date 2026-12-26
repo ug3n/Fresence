@@ -148,6 +148,7 @@ import app.fresence.uikit.Haptic
 import app.fresence.uikit.IconButton
 import app.fresence.uikit.InspectedScreen
 import app.fresence.uikit.LocalNow
+import app.fresence.uikit.LocalPageBack
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.PressSurface
@@ -164,6 +165,7 @@ import app.fresence.uikit.rememberDisclosure
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.rememberSettle
+import app.fresence.uikit.reportsUserActed
 import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.MonoFamily
 import app.fresence.uikit.theme.Motion
@@ -299,7 +301,7 @@ fun ColumnScope.FeedbackForm(
         attachScreenshot = true
     }
     if (markingUp && original != null) {
-        Dialog(onDismissRequest = { markingUp = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Dialog(onDismissRequest = LocalPageBack.current.acting { markingUp = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             ScreenshotMarkup(original, marked?.marks.orEmpty(), onDone = {
                 marked = it
                 attachScreenshot = true
@@ -621,7 +623,12 @@ private fun ShareMenu(onShare: () -> Unit) = Box {
     Tooltip(more) {
         IconButton(onClick = { open = true }, shapes = IconButtonDefaults.shapes()) { Symbol("more_vert", contentDescription = more) }
     }
-    DropdownMenu(open, onDismissRequest = { open = false }) {
+    val acted = LocalPageBack.current.userActed
+    val dismiss = {
+        acted()
+        open = false
+    }
+    DropdownMenu(open, onDismissRequest = dismiss, modifier = Modifier.reportsUserActed()) {
         DropdownMenuItem(
             text = { Text(stringResource(Res.string.feedback_share)) },
             leadingIcon = { Symbol("share") },

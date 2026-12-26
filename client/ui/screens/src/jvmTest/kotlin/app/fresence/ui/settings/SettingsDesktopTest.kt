@@ -42,6 +42,7 @@ import app.fresence.ui.report.FeedbackKind
 import app.fresence.ui.report.MemorySentReports
 import app.fresence.ui.report.SentReport
 import app.fresence.ui.report.SentReports
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.confirm.InPlace
 import kotlinx.coroutines.CoroutineScope
@@ -87,7 +88,7 @@ class SettingsDesktopTest : MainClockTest() {
                     WithRunner {
                         SettingsDesktop(
                             pane,
-                            AppGraph(agent, DemoClock(), TimeZone.UTC, "0.9.0", InPlace),
+                            AppGraph(agent, DemoClock(), TimeZone.UTC, "0.9.0", InPlace, AwaitedJoin()),
                             platform,
                             scope,
                             settings,

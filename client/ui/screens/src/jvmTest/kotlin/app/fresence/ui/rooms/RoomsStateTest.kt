@@ -70,7 +70,7 @@ import kotlin.time.Duration.Companion.seconds
 class RoomsStateTest : MainClockTest() {
     private val clock = DemoClock()
 
-    private fun TestScope.home(agent: SampleAgent = SampleAgent(clock)) = closing(RoomsState(agent, clock)).also { runCurrent() }
+    private fun TestScope.home(agent: SampleAgent = SampleAgent(clock)) = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
 
     private fun withoutRooms(): SampleAgent {
         val model = sampleModel(clock.now())
@@ -132,7 +132,7 @@ class RoomsStateTest : MainClockTest() {
                 told += cards
             }
         }
-        return closing(RoomsState(counting, clock)).also { runCurrent() } to told
+        return closing(RoomsState(counting, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() } to told
     }
 
     @Test
@@ -225,7 +225,7 @@ class RoomsStateTest : MainClockTest() {
         val refusing = object : Agent by source {
             override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker = throw ClientError.Limit("too_large", null)
         }
-        val state = closing(RoomsState(refusing, clock))
+        val state = closing(RoomsState(refusing, clock, awaitedJoin = AwaitedJoin()))
         runCurrent()
         val note = checkNotNull(state.personCard(Sample.friends, Sample.theo)).stickers.first().sticker
 
@@ -276,7 +276,7 @@ class RoomsStateTest : MainClockTest() {
         val stuck = PendingWrite(PendingKind.Sticker, target, PendingState.Failed(ClientError.Limit("too_large", null)))
         val refused = checkNotNull(theo(model.copy(pending = listOf(stuck))).stickers.first().refused)
         val agent = Deciding(clock)
-        val state = closing(RoomsState(agent, clock)).also { runCurrent() }
+        val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
 
         state.resendSticker(refused)
         state.discardSticker(refused)
@@ -328,7 +328,7 @@ class RoomsStateTest : MainClockTest() {
                 throw ClientError.Offline
             }
         }
-        val state = closing(RoomsState(refusing, clock))
+        val state = closing(RoomsState(refusing, clock, awaitedJoin = AwaitedJoin()))
         val cards = checkNotNull(roomUi(source.model.value, Sample.friends, clock.now())).cards.filterIsInstance<PersonUi>()
         val theo = cards.first { it.account == Sample.theo }
         val own = cards.first { it.me }
@@ -351,7 +351,7 @@ class RoomsStateTest : MainClockTest() {
                 return source.createRoom(name)
             }
         }
-        val state = closing(RoomsState(flaky, clock))
+        val state = closing(RoomsState(flaky, clock, awaitedJoin = AwaitedJoin()))
         runCurrent()
 
         state.inviteFriend("Friends")
@@ -384,7 +384,7 @@ class RoomsStateTest : MainClockTest() {
 
             override suspend fun editConfig(edit: (Config) -> Config): Unit = throw ClientError.Offline
         }
-        val state = closing(RoomsState(slow, clock))
+        val state = closing(RoomsState(slow, clock, awaitedJoin = AwaitedJoin()))
         runCurrent()
 
         state.inviteFriend("Friends")
@@ -411,7 +411,7 @@ class RoomsStateTest : MainClockTest() {
                 source.leave(room)
             }
         }
-        val state = closing(RoomsState(flaky, clock))
+        val state = closing(RoomsState(flaky, clock, awaitedJoin = AwaitedJoin()))
         runCurrent()
 
         state.leave(Sample.friends)
@@ -453,7 +453,7 @@ class RoomsStateTest : MainClockTest() {
     fun joiningByALinkSelectsTheNewRoomWhenTheSheetCloses() = runTestOnMain {
         val newcomer = OnboardingAgent(clock)
         newcomer.createAccount("Nika")
-        val state = closing(RoomsState(newcomer, clock)).also { runCurrent() }
+        val state = closing(RoomsState(newcomer, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
 
         state.openLink(demoInviteLink(Sample.SERVER, Sample.weekend.bytes, 1, "Lisbon trip", "Maya"))
         state.join!!.join()
@@ -482,7 +482,7 @@ class RoomsStateTest : MainClockTest() {
     @Test
     fun theFirstFriendIsHandedOverOnceAndOutlivesTheEndOfTheSamples() = runTestOnMain {
         val agent = Arriving(clock, sampleModel(clock.now(), sampleConfig().copy(samples_gone = false)), setOf(Sample.me))
-        val state = closing(RoomsState(agent, clock)).also { runCurrent() }
+        val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         assertTrue(state.ui.samples)
         assertNull(state.ui.handoff)
 
@@ -501,7 +501,7 @@ class RoomsStateTest : MainClockTest() {
     @Test
     fun aFriendWhoJoinedWhileTheAppWasClosedIsHandedOverOnTheNextStart() = runTestOnMain {
         val agent = Arriving(clock, sampleModel(clock.now(), sampleConfig().copy(samples_gone = false)), setOf(Sample.me, Sample.nora))
-        val state = closing(RoomsState(agent, clock)).also { runCurrent() }
+        val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         assertTrue(agent.model.value.config.samples_gone)
         assertEquals(Sample.nora, state.ui.handoff)
     }
@@ -511,7 +511,7 @@ class RoomsStateTest : MainClockTest() {
         val home = sampleModel(clock.now(), sampleConfig().copy(samples_gone = false))
         val invited = home.copy(rooms = home.rooms.map { it.copy(inviter = InviterView(Sample.nora, AccountName("Nora"))) })
         val agent = Arriving(clock, invited, setOf(Sample.me))
-        val state = closing(RoomsState(agent, clock)).also { runCurrent() }
+        val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
 
         agent.arrive(listOf(Sample.nora))
         runCurrent()
@@ -524,7 +524,7 @@ class RoomsStateTest : MainClockTest() {
     @Test
     fun samplesShowUntilTheFirstFriendCardAndDoNotComeBack() = runTestOnMain {
         val newcomer = OnboardingAgent(clock)
-        val state = closing(RoomsState(newcomer, clock)).also { runCurrent() }
+        val state = closing(RoomsState(newcomer, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         assertTrue(state.ui.samples)
         assertNull(state.ui.own)
         val friends = state.sampleHome.cards.filterIsInstance<PersonUi>()
@@ -558,7 +558,7 @@ class RoomsStateTest : MainClockTest() {
 
     @Test
     fun sampleFriendsKeepLivingWhileTheSamplesShow() = runTestOnMain {
-        val state = closing(RoomsState(OnboardingAgent(clock), clock)).also { runCurrent() }
+        val state = closing(RoomsState(OnboardingAgent(clock), clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         val opening = state.sampleHome.cards
         var away = false
         var back = false
@@ -623,7 +623,7 @@ class RoomsStateTest : MainClockTest() {
         val newcomer = OnboardingAgent(clock)
         newcomer.createAccount("Quiet Otter")
         newcomer.editConfig { it.copy(generated_name = "Quiet Otter") }
-        val state = closing(RoomsState(newcomer, clock)).also { runCurrent() }
+        val state = closing(RoomsState(newcomer, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         assertTrue(state.ui.renamable)
 
         state.rename("  ")
@@ -655,7 +655,7 @@ class RoomsStateTest : MainClockTest() {
         val newcomer = OnboardingAgent(clock)
         newcomer.createAccount("Quiet Otter")
         newcomer.editAccount(null) { it.copy(main_card = null) }
-        val state = closing(RoomsState(newcomer, clock)).also { runCurrent() }
+        val state = closing(RoomsState(newcomer, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         assertNull(state.ui.own)
 
         newcomer.editAccount(null) { it.copy(main_card = Card(name = "Quiet Otter")) }
@@ -670,7 +670,7 @@ class RoomsStateTest : MainClockTest() {
         val device = assertNotNull(newcomer.model.value.me).device
         val battery = Widget(battery = BatteryTile(devices = listOf(device.bytes)))
         newcomer.editAccount(null) { it.copy(main_card = Card(name = "Quiet Otter", layout = Layout(row = listOf(battery)))) }
-        val state = closing(RoomsState(newcomer, clock)).also { runCurrent() }
+        val state = closing(RoomsState(newcomer, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
 
         val shown = assertNotNull(state.ui.own).card.row.single().state
         assertEquals(listOf("battery"), assertIs<WidgetState.Shown>(shown).elements.values.map { it.element.id })
@@ -679,13 +679,13 @@ class RoomsStateTest : MainClockTest() {
     @Test
     fun theLaunchEntryPlaysOncePerInstall() = runTestOnMain {
         val newcomer = OnboardingAgent(clock)
-        val first = closing(RoomsState(newcomer, clock)).also { runCurrent() }
+        val first = closing(RoomsState(newcomer, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         assertTrue(first.entry)
 
         first.entryShown()
         runCurrent()
         assertFalse(first.entry)
-        assertFalse(closing(RoomsState(newcomer, clock)).also { runCurrent() }.entry)
+        assertFalse(closing(RoomsState(newcomer, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }.entry)
     }
 
     @Test
@@ -802,7 +802,7 @@ class RoomsStateTest : MainClockTest() {
 
     private suspend fun TestScope.tryingOn(agent: TryOnAgent): RoomsState {
         agent.prepare()
-        val state = closing(RoomsState(agent, clock))
+        val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin()))
         state.uiState.first { it.tryOn != null }
         return state
     }
@@ -859,7 +859,7 @@ class RoomsStateTest : MainClockTest() {
         val agent = object : Agent by SampleAgent(clock, before) {
             override val model = model
         }
-        val state = closing(RoomsState(agent, clock))
+        val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin()))
         runCurrent()
         assertEquals(waiting.id, state.ui.current)
 

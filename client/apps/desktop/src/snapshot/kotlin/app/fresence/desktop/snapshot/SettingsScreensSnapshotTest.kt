@@ -46,6 +46,7 @@ import app.fresence.ui.report.FeedbackReport
 import app.fresence.ui.report.MemorySentReports
 import app.fresence.ui.report.SentReport
 import app.fresence.ui.report.SentReports
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.settings.AboutContent
 import app.fresence.ui.settings.AboutLinks
 import app.fresence.ui.settings.AdvancedContent
@@ -348,7 +349,7 @@ class SettingsScreensSnapshotTest {
         make = { scope ->
             val agent = SampleAgent(DemoClock())
             val settings = SettingsState(agent, SETTINGS_VERSION)
-            val graph = AppGraph(agent, DemoClock(), TimeZone.UTC, SETTINGS_VERSION, InPlace)
+            val graph = AppGraph(agent, DemoClock(), TimeZone.UTC, SETTINGS_VERSION, InPlace, AwaitedJoin())
             DesktopHost(pane, graph, scope, settings, FeedbackState(agent, reporting.sentReports, settings.version))
         },
         check = TextsLaidOut,
