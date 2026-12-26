@@ -206,6 +206,48 @@ class LinkRolesStateTest : MainClockTest() {
         assertEquals(NewScanUi.Scanning(code, LinkProblem.CodeFromNewDevice), joins.ui.value)
     }
 
+    private fun aloneDevice(onDelete: () -> Unit) = object : Agent by account {
+        override val model = MutableStateFlow(account.model.value.let { m -> m.copy(me = m.me?.let { it.copy(devices = it.devices.take(1)) }) })
+
+        override suspend fun deleteAccount() = onDelete()
+    }
+
+    @Test
+    fun theCameraTakesTheNextCodeAfterAProblem() = runTestOnMain {
+        val scans = scans()
+        scans.scanned(accountCode())
+        assertEquals(LinkProblem.CodeForNewDevice, assertIs<AccountScanUi.Scanning>(scans.ui.value).problem)
+        val code = newDeviceCode()
+        scans.scanned(code)
+        assertEquals(AccountScanUi.Confirm(code), scans.ui.value)
+
+        val joins = joins(fresh)
+        joins.scanned(newDeviceCode())
+        assertEquals(LinkProblem.CodeFromNewDevice, assertIs<NewScanUi.Scanning>(joins.ui.value).problem)
+        joins.scanned(accountCode())
+        advanceUntilIdle()
+        assertEquals(NewScanUi.Done, joins.ui.value)
+    }
+
+    @Test
+    fun cancellingTheLeaveKeepsTheRoomsAndDeletesNothing() = runTestOnMain {
+        var deleted = 0
+        val alone = aloneDevice { deleted++ }
+        val rooms = alone.model.value.rooms
+        val code = accountCode()
+        val joins = joins(alone)
+        joins.scanned(code)
+        assertEquals(rooms.map { it.name }, assertIs<NewScanUi.AskLeave>(joins.ui.value).rooms)
+
+        joins.cancelLeave()
+        joins.scanned(code)
+        advanceUntilIdle()
+
+        assertEquals(NewScanUi.Scanning(ignored = code), joins.ui.value)
+        assertEquals(rooms, alone.model.value.rooms)
+        assertEquals(0, deleted)
+    }
+
     @Test
     fun theScannedCodeSurvivesTheAgentReplacedByLeavingTheAccount() = runTestOnMain {
         val code = accountCode()
@@ -244,14 +286,7 @@ class LinkRolesStateTest : MainClockTest() {
     @Test
     fun aBadCodeDeletesNothingOfTheDeviceAlone() = runTestOnMain {
         var deleted = 0
-        val alone = object : Agent by account {
-            override val model = MutableStateFlow(account.model.value.let { m -> m.copy(me = m.me?.let { it.copy(devices = it.devices.take(1)) }) })
-
-            override suspend fun deleteAccount() {
-                deleted++
-            }
-        }
-        val joins = joins(alone)
+        val joins = joins(aloneDevice { deleted++ })
 
         joins.scanned("https://example.com/menu")
 
