@@ -29,6 +29,8 @@ import app.fresence.ui.model.SealedUi
 import app.fresence.ui.model.SealedWhy
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.member_unnamed
+import app.fresence.ui.resources.roomcards_joins
+import app.fresence.ui.resources.roomcards_joins_unnamed
 import app.fresence.ui.resources.roomcards_refused
 import app.fresence.ui.resources.roomcards_sealed_opening
 import app.fresence.ui.resources.roomcards_sealed_opens
@@ -67,6 +69,14 @@ private fun StateRow(badge: @Composable () -> Unit, title: String, line: String,
 private fun LockIcon() = Symbol("lock", Modifier.padding(end = 8.dp), size = 24.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
+private fun waitingLine(why: SealedWhy.KeyMissing, name: String?) = when {
+    why.online -> stringResource(Res.string.roomcards_sealed_opening)
+    !why.joining -> stringResource(Res.string.roomcards_sealed_opens)
+    name != null -> stringResource(Res.string.roomcards_joins, name)
+    else -> stringResource(Res.string.roomcards_joins_unnamed)
+}
+
+@Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun SealedRow(card: SealedUi, modifier: Modifier = Modifier) {
     val name = card.name ?: stringResource(Res.string.member_unnamed)
@@ -75,7 +85,7 @@ fun SealedRow(card: SealedUi, modifier: Modifier = Modifier) {
             is SealedWhy.KeyMissing -> StateRow(
                 { Avatar(name, if (why.online) Presence.Online else Presence.Unknown, 40.dp) },
                 name,
-                stringResource(if (why.online) Res.string.roomcards_sealed_opening else Res.string.roomcards_sealed_opens),
+                waitingLine(why, card.name),
             ) {
                 AnimatedVisibility(why.online, enter = fadeIn(Motion.swapIn), exit = fadeOut(Motion.swapOut)) {
                     LoadingIndicator(Modifier.padding(end = 4.dp).size(32.dp))

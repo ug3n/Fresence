@@ -20,7 +20,7 @@ sealed interface MemberPresence {
 data class Staleness(val since: Instant, val device: DeviceLabel?)
 
 sealed interface SealedWhy {
-    data class KeyMissing(val online: Boolean) : SealedWhy
+    data class KeyMissing(val online: Boolean, val joining: Boolean = false) : SealedWhy
 
     data class Hidden(val note: String) : SealedWhy
 }

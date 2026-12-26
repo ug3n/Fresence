@@ -145,7 +145,7 @@ class RoomStateTest : MainClockTest() {
 
         assertTrue(ui.joining)
         assertEquals(Sample.me, ui.cards.first().account)
-        assertEquals(listOf(SealedUi(Sample.sasha, "Sasha", SealedWhy.KeyMissing(online = true))), ui.cards.drop(1))
+        assertEquals(listOf(SealedUi(Sample.sasha, "Sasha", SealedWhy.KeyMissing(online = true, joining = true))), ui.cards.drop(1))
     }
 
     @Test
@@ -187,7 +187,7 @@ class RoomStateTest : MainClockTest() {
 
         val sasha = checkNotNull(room(Sample.bookClub, on = cut).ui).cards.single { it.account == Sample.sasha }
 
-        assertEquals(SealedUi(Sample.sasha, "Sasha", SealedWhy.KeyMissing(online = false)), sasha)
+        assertEquals(SealedUi(Sample.sasha, "Sasha", SealedWhy.KeyMissing(online = false, joining = true)), sasha)
     }
 
     @Test

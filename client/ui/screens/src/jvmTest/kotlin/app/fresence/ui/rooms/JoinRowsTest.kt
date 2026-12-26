@@ -1,6 +1,7 @@
 package app.fresence.ui.rooms
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -215,6 +216,26 @@ class JoinRowsTest : MainClockTest() {
         waitForIdle()
 
         assertWhole("Their card opens once they are online")
+    }
+
+    @Test
+    fun aJoinThatWaitsForItsInviterSaysSoInsteadOfPromisingACard() = runSkikoOnMainClock {
+        setContent {
+            WithRunner {
+                MaterialTheme {
+                    val base = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(base.density, DOUBLE_FONT)) {
+                        Column(Modifier.width(NARROW_PHONE)) {
+                            SealedRow(SealedUi(Sample.nora, "Nora", SealedWhy.KeyMissing(online = false, joining = true)))
+                            SealedRow(SealedUi(Sample.theo, null, SealedWhy.KeyMissing(online = false, joining = true)))
+                        }
+                    }
+                }
+            }
+        }
+        waitForIdle()
+
+        listOf("You'll join once Nora is online", "You'll join once your friend is online").forEach { assertWhole(it) }
     }
 
     private fun ComposeUiTest.assertWhole(text: String) {

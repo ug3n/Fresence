@@ -105,7 +105,7 @@ fun roomUi(model: AppModel, room: RoomId, now: Instant): RoomUiState? {
     val inviter = view.inviter?.account
     val others = when {
         view.refused -> emptyList()
-        view.joining -> listOfNotNull(inviter?.let { waitingRow(model, room, it, names, now) })
+        view.joining -> listOfNotNull(inviter?.let { waitingRow(model, room, it, names, now, joining = true) })
         else -> view.members.filter { it.account != me.account && !it.gone }.map { member ->
             val entry = cards[member.account]
             if (entry == null) waitingRow(model, room, member.account, names, now) else otherCardUi(model, room, member.account, entry, names, stacks, now)
@@ -123,9 +123,9 @@ fun roomUi(model: AppModel, room: RoomId, now: Instant): RoomUiState? {
     )
 }
 
-private fun waitingRow(model: AppModel, room: RoomId, account: AccountId, names: Names, now: Instant): SealedUi {
+private fun waitingRow(model: AppModel, room: RoomId, account: AccountId, names: Names, now: Instant, joining: Boolean = false): SealedUi {
     val online = model.connection == Connection.Connected && presenceOf(model, room, account, now) == MemberPresence.Online
-    return SealedUi(account, names[account], SealedWhy.KeyMissing(online))
+    return SealedUi(account, names[account], SealedWhy.KeyMissing(online, joining))
 }
 
 internal fun ownCardUi(
