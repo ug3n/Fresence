@@ -33,7 +33,10 @@ import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.LocalSystemTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.SystemTheme
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -1247,12 +1250,14 @@ class HoldMenuTest : MainClockTest() {
         assertTrue(rings.count <= 1, "the open recomposed ${rings.count} cards")
     }
 
-    @OptIn(InternalComposeTracingApi::class)
+    @OptIn(InternalComposeTracingApi::class, InternalComposeUiApi::class)
     private fun ComposeUiTest.shellWithCards() {
         setContent {
             val actions = rememberCoroutineScope()
             val state = remember { AppState(agent, "test", actions) {} }
-            TestShell(state, HoldPlatform, actions, computer = false, clock = clock)
+            CompositionLocalProvider(LocalSystemTheme provides SystemTheme.Light) {
+                TestShell(state, HoldPlatform, actions, computer = false, clock = clock)
+            }
         }
         mainClock.advanceTimeBy(20_000)
         waitForIdle()
@@ -1837,11 +1842,14 @@ class HoldMenuTest : MainClockTest() {
             mainClock.advanceTimeBy(FRAME_MS)
             ink() / rest
         }
-        onAllNodesWithText("Nika").onFirst().performTouchInput { down(center) }
+        onAllNodesWithText("Nika").onFirst().performMouseInput {
+            moveTo(center)
+            press()
+        }
         val opening = frames() + frames()
-        onRoot().performTouchInput { up() }
+        onRoot().performMouseInput { release() }
         onNodeWithContentDescription("Rename").assertExists()
-        onRoot().performTouchInput { click(Offset(width / 2f, height - 2f)) }
+        onRoot().performMouseInput { click(Offset(width / 2f, height - 2f)) }
         val closing = frames()
 
         assertTrue(closing.min() > WHOLE_INK, "the pencil dims on close: $closing")
