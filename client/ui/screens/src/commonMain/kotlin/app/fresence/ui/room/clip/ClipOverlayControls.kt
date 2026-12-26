@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,7 @@ internal fun BoxScope.ClipReviewControls(
             onSend = { if (motion.reviewGrowth.value >= SEND_ARMED_AT) flow.send(session, post, screen) },
             editing = phase.overlay.trimming,
             sendModifier = Modifier.onGloballyPositioned { screen.send = it }.graphicsLayer { alpha = if (flying) 0f else 1f }.testTag(CLIP_SEND_TAG),
+            roomsModifier = Modifier.onSizeChanged { screen.roomsHeight = it.height },
         )
     }
     if (gesture.recording) Box(Modifier.centeredAt { anchor }) { StopDiscTouch(control) }

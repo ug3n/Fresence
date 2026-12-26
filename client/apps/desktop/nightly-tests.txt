@@ -11,5 +11,3 @@ RoomsHomeZeroSnapshotTest
 StickerSnapshotTest
 # red on master since c1f585523bc0, the 2 h owner clock ran out with no single commit to revert
 RoomsHomeRoomSnapshotTest
-# red on master since c1f585523bc0, the 2 h owner clock ran out with no single commit to revert
-ClipRecordingSendSnapshotTest

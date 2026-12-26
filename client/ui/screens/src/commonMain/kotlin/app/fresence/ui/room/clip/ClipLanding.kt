@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +58,7 @@ internal class ClipOverlayScreen(private val scope: CoroutineScope, private val 
     var overlay by mutableStateOf<LayoutCoordinates?>(null)
     var preview by mutableStateOf<LayoutCoordinates?>(null)
     var send by mutableStateOf<LayoutCoordinates?>(null)
+    var roomsHeight by mutableIntStateOf(0)
     var contact = 0f
     var coverSide = 0
     lateinit var haptics: Haptics

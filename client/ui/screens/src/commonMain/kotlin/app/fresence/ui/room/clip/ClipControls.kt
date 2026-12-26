@@ -127,6 +127,7 @@ private val ClipLabelGap = 6.dp
 internal val ClipZoomStepSize = 48.dp
 private val ClipActionGap = 8.dp
 private val ClipSendGap = 12.dp
+internal val ClipSendLift = ClipControlHeight / 2 + ClipSendGap
 private val ClipSendInset = 24.dp
 private const val PILL_ARRIVES_AT = 0.7f
 private const val BELL_FROM = 0.5f
@@ -576,17 +577,22 @@ internal fun ClipSendControls(
     onSend: () -> Unit,
     editing: Boolean,
     sendModifier: Modifier = Modifier,
+    roomsModifier: Modifier = Modifier,
 ) {
     val ui by post.uiState.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val roomsShown by animateFloatAsState(if (editing) 0f else 1f, MaterialTheme.motionScheme.defaultEffectsSpec())
-    val lift = with(density) { (ClipControlHeight / 2 + ClipSendGap).toPx() }
+    val lift = with(density) { ClipSendLift.toPx() }
     val togglesLive by rememberUpdatedState(live)
     RoomToggles(
         ui.targets,
         ui.chosen,
         { if (togglesLive) post.toggle(it) },
-        Modifier.bottomAt { center() - Offset(0f, lift) }.padding(horizontal = ClipSendInset).graphicsLayer { alpha = growth() * roomsShown },
+        Modifier
+            .bottomAt { center() - Offset(0f, lift) }
+            .padding(horizontal = ClipSendInset)
+            .graphicsLayer { alpha = growth() * roomsShown }
+            .then(roomsModifier),
         enabled = !editing,
     )
     SendBar(

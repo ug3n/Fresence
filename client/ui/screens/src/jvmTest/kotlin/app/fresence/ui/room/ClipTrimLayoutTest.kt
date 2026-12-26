@@ -69,6 +69,7 @@ private const val PHONE_FAB_PAD = 50
 private val LandscapePhone = DpSize(914.dp, 411.dp)
 private val PortraitPhone = DpSize(411.dp, 760.dp)
 private val RoomNames = listOf("Friends", "Work colleagues", "Family", "Climbing club", "Neighbours")
+private val LongRoomNames = listOf("Friends", "Saturday football and beers", "Office", "Book club", "Old crew")
 
 @OptIn(ExperimentalTestApi::class)
 class ClipTrimLayoutTest : MainClockTest() {
@@ -93,19 +94,19 @@ class ClipTrimLayoutTest : MainClockTest() {
         override fun rememberSession(): ClipSession = session
     }
 
-    private fun postWithRooms(count: Int): PostState {
+    private fun postWithRooms(names: List<String>): PostState {
         val base = sampleModel(clock.now())
         val first = base.rooms.first()
-        val rooms = RoomNames.take(count).mapIndexed { i, name ->
+        val rooms = names.mapIndexed { i, name ->
             if (i == 0) first.copy(name = RoomName(name)) else first.copy(id = RoomId("room-$i".encodeUtf8()), name = RoomName(name))
         }
         return testPost(SampleAgent(clock, base.copy(rooms = rooms)))
     }
 
-    private fun ComposeUiTest.overlay(rooms: Int, width: Int, height: Int, fontScale: Float, fabPad: Int = 120) {
+    private fun ComposeUiTest.overlay(rooms: Int, width: Int, height: Int, fontScale: Float, fabPad: Int = 120, names: List<String> = RoomNames) {
         window = DpSize(width.dp, height.dp)
         mainClock.autoAdvance = false
-        val post = postWithRooms(rooms)
+        val post = postWithRooms(names.take(rooms))
         setContent {
             val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
             DisposableEffect(dispatcher) {
@@ -166,11 +167,17 @@ class ClipTrimLayoutTest : MainClockTest() {
         }
     }
 
-    private fun ComposeUiTest.assertTheRoomTogglesClearThePreviewAndActions(rooms: Int, width: Int, height: Int, fontScale: Float) {
-        overlay(rooms, width, height, fontScale)
+    private fun ComposeUiTest.assertTheRoomTogglesClearThePreviewAndActions(
+        rooms: Int,
+        width: Int,
+        height: Int,
+        fontScale: Float,
+        names: List<String> = RoomNames,
+    ) {
+        overlay(rooms, width, height, fontScale, names = names)
         openSendStep()
         val others = mapOf("preview" to (preview ?: fail("no preview")), RECORD_MORE to bounds(RECORD_MORE), EDIT to bounds(EDIT))
-        val clashes = RoomNames.take(rooms).flatMap { room ->
+        val clashes = names.take(rooms).flatMap { room ->
             val toggle = bounds(room)
             others.filter { (_, rect) -> toggle.overlaps(rect) }.map { "$room $toggle over ${it.key} ${it.value}" }
         }
@@ -216,6 +223,11 @@ class ClipTrimLayoutTest : MainClockTest() {
     @Test
     fun theRoomTogglesNeverReachThePreviewOrRecordMoreOnASmallWindowWithBigText() = runOnMainClock {
         assertTheRoomTogglesClearThePreviewAndActions(rooms = 5, width = 360, height = 760, fontScale = 1.3f)
+    }
+
+    @Test
+    fun longRoomNamesWithBigTextNeverPushTheTogglesOverRecordMore() = runOnMainClock {
+        assertTheRoomTogglesClearThePreviewAndActions(rooms = 5, width = 360, height = 760, fontScale = 1.3f, names = LongRoomNames)
     }
 
     @Test

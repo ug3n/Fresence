@@ -48,6 +48,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.fresence.ui.platform.ClipCamera
@@ -117,7 +119,8 @@ internal fun BoxScope.ClipPreviewColumn(
     val previewArea = if (reach == null) {
         Modifier.fillMaxSize()
     } else {
-        Modifier.fillMaxWidth().height((reach - if (short) ClipShortHeadroom else ClipGestureHeadroom).coerceAtLeast(0.dp))
+        val open = (reach - if (short) ClipShortHeadroom else ClipGestureHeadroom).coerceAtLeast(0.dp)
+        Modifier.fillMaxWidth().clearOfRooms(open, reach, { screen.roomsHeight }, { motion.reviewGrowth.value })
     }
     val notice = rememberNoticeSlot()
     NoticeSlot(Modifier.align(Alignment.TopCenter).zIndex(if (short) 1f else 0f).statusBarsPadding(), notice, top = ClipCornerTop)
@@ -327,6 +330,15 @@ private fun Modifier.square(): Modifier = layout { measurable, constraints ->
     val side = minOf(constraints.maxWidth, constraints.maxHeight)
     val placeable = measurable.measure(Constraints.fixed(side, side))
     layout(side, side) { placeable.place(0, 0) }
+}
+
+private fun Modifier.clearOfRooms(open: Dp, reach: Dp, rooms: () -> Int, review: () -> Float): Modifier = layout { measurable, constraints ->
+    val full = open.roundToPx()
+    val aboveRooms = (reach - ClipSendLift).roundToPx() - rooms()
+    val cleared = aboveRooms.coerceIn(minOf(full, ClipShortColumn.roundToPx()), full)
+    val height = constraints.constrainHeight(full - ((full - cleared) * review()).roundToInt())
+    val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+    layout(placeable.width, height) { placeable.place(0, 0) }
 }
 
 private fun Modifier?.orFill(): Modifier = this ?: Modifier.fillMaxWidth().widthIn(max = ClipFrameMaxSize)
