@@ -16,6 +16,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 internal const val OUTLINE_POINTS = 240
 private const val STEPS_PER_CUBIC = 10
@@ -228,6 +229,8 @@ private const val FLAT = 1e-4f
 internal fun smoothLine(points: FloatArray, count: Int): FloatArray {
     val n = points.size / 2
     if (n < 3) return resample(points, count, closed = false)
+    val steps = (0 until n - 1).map { points[it * 2 + 2] - points[it * 2] }
+    if (steps.any { it > 0f } && steps.any { it < 0f }) return resample(bentLine(points), count, closed = false)
     val secant = FloatArray(n - 1) { i ->
         val dx = points[i * 2 + 2] - points[i * 2]
         (points[i * 2 + 3] - points[i * 2 + 1]) / if (abs(dx) < FLAT) FLAT else dx
@@ -258,4 +261,28 @@ internal fun smoothLine(points: FloatArray, count: Int): FloatArray {
     dense[o++] = points[n * 2 - 2]
     dense[o] = points[n * 2 - 1]
     return resample(dense, count, closed = false)
+}
+
+/** A line that turns back, a tail or a spiral, which has no one height for an `x`: centripetal Catmull-Rom through its points. */
+private fun bentLine(points: FloatArray): FloatArray {
+    val kept = points.toList().chunked(2).let { all -> all.filterIndexed { i, p -> i == 0 || hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > FLAT } }
+    val gaps = kept.zipWithNext { a, b -> sqrt(hypot(b[0] - a[0], b[1] - a[1])) }
+    fun speed(i: Int, axis: Int): Float {
+        fun over(from: Int) = (kept[from + 1][axis] - kept[from][axis]) / gaps[from]
+        if (i == 0) return over(0)
+        if (i == kept.lastIndex) return over(i - 1)
+        return over(i - 1) - (kept[i + 1][axis] - kept[i - 1][axis]) / (gaps[i - 1] + gaps[i]) + over(i)
+    }
+    val bent = gaps.indices.flatMap { i ->
+        (0 until CURVE_STEPS).flatMap { step ->
+            val t = step / CURVE_STEPS.toFloat()
+            val t2 = t * t
+            val t3 = t2 * t
+            (0..1).map { axis ->
+                (2 * t3 - 3 * t2 + 1) * kept[i][axis] + (t3 - 2 * t2 + t) * gaps[i] * speed(i, axis) +
+                    (-2 * t3 + 3 * t2) * kept[i + 1][axis] + (t3 - t2) * gaps[i] * speed(i + 1, axis)
+            }
+        }
+    }
+    return (bent + kept.last()).toFloatArray()
 }

@@ -311,6 +311,12 @@ function resample(points, count) {
 function smoothLine(points, count) {
     var n = points.length / 2;
     if (n < 3) return resample(points, count);
+    var grows = false, falls = false;
+    for (var p = 0; p < n - 1; p++) {
+        if (points[p * 2 + 2] > points[p * 2]) grows = true;
+        if (points[p * 2 + 2] < points[p * 2]) falls = true;
+    }
+    if (grows && falls) return resample(bentLine(points), count);
     var secant = new Float32Array(n - 1);
     for (var j = 0; j < n - 1; j++) {
         var run = f(points[j * 2 + 2] - points[j * 2]);
@@ -341,6 +347,42 @@ function smoothLine(points, count) {
     dense[o++] = points[n * 2 - 2];
     dense[o] = points[n * 2 - 1];
     return resample(dense, count);
+}
+
+/** A line that turns back, a tail or a spiral, which has no one height for an x: centripetal Catmull-Rom through its points. */
+function bentLine(points) {
+    var kept = [], gaps = [];
+    for (var i = 0; i < points.length / 2; i++) {
+        var gap = i === 0 ? 1 : f(Math.hypot(f(points[i * 2] - points[i * 2 - 2]), f(points[i * 2 + 1] - points[i * 2 - 1])));
+        if (gap > FLAT) kept.push([points[i * 2], points[i * 2 + 1]]);
+    }
+    for (var j = 0; j + 1 < kept.length; j++) {
+        gaps.push(f(Math.sqrt(f(Math.hypot(f(kept[j + 1][0] - kept[j][0]), f(kept[j + 1][1] - kept[j][1]))))));
+    }
+    function over(from, axis) {
+        return f(f(kept[from + 1][axis] - kept[from][axis]) / gaps[from]);
+    }
+    function speed(at, axis) {
+        if (at === 0) return over(0, axis);
+        if (at === kept.length - 1) return over(at - 1, axis);
+        var across = f(f(kept[at + 1][axis] - kept[at - 1][axis]) / f(gaps[at - 1] + gaps[at]));
+        return f(f(over(at - 1, axis) - across) + over(at, axis));
+    }
+    var bent = [];
+    for (var k = 0; k < gaps.length; k++) {
+        for (var s = 0; s < CURVE_STEPS; s++) {
+            var t = f(s / CURVE_STEPS);
+            var t2 = f(t * t), t3 = f(t2 * t);
+            for (var axis = 0; axis < 2; axis++) {
+                var from = f(f(f(f(2 * t3) - f(3 * t2)) + 1) * kept[k][axis]);
+                var leaving = f(f(f(f(t3 - f(2 * t2)) + t) * gaps[k]) * speed(k, axis));
+                var to = f(f(f(-2 * t3) + f(3 * t2)) * kept[k + 1][axis]);
+                var arriving = f(f(f(t3 - t2) * gaps[k]) * speed(k + 1, axis));
+                bent.push(f(f(f(from + leaving) + to) + arriving));
+            }
+        }
+    }
+    return new Float32Array(bent.concat(kept[kept.length - 1]));
 }
 
 var ARGUMENTS = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
