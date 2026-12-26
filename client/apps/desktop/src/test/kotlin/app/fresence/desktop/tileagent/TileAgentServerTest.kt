@@ -232,8 +232,8 @@ class TileAgentServerTest {
         val waits = Json.parseToJsonElement("""{"wait":true}""").jsonObject
 
         assertEquals(50.seconds, wishWait(waits, 50.seconds))
-        assertEquals(10.minutes, wishWait(waits, 5000.seconds))
-        assertEquals(10.minutes, wishWait(waits, null))
+        assertEquals(4.minutes, wishWait(waits, 5000.seconds))
+        assertEquals(4.minutes, wishWait(waits, null))
         assertEquals(Duration.ZERO, wishWait(Json.parseToJsonElement("{}").jsonObject, 50.seconds))
     }
 

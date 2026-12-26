@@ -28,7 +28,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-private val WISH_WAIT = 10.minutes
+/** Claude Code drops a call that says nothing for 5 minutes, so one call ends before that and the agent asks again. */
+private val WISH_WAIT = 4.minutes
+private val PATIENCE = 12.minutes
 private val SHORTEST_WAIT = 5.seconds
 
 internal const val WISHES_TOOL = "tile_wishes"
@@ -67,7 +69,7 @@ internal val toolList: JsonArray = buildJsonArray {
     }
     tool(
         WISHES_TOOL,
-        "What the user asked for in the app: new tiles and changes to existing ones. With `wait` true it waits up to 10 minutes for a wish.",
+        "What the user asked for in the app: new tiles and changes to existing ones. With `wait` true it waits up to 4 minutes for a wish.",
     ) {
         field("wait", "boolean", "Wait for a wish when there is none")
     }
@@ -132,10 +134,8 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
     private fun noWishes(waited: Duration): String = when {
         waited == Duration.ZERO -> "No wishes are waiting.\nNext: call $WISHES_TOOL with wait true, or stop."
 
-        waited < WISH_WAIT ->
-            "No wish came yet.\nNext: call $WISHES_TOOL with wait true again. After ${(WISH_WAIT / waited).toInt()} empty answers in a row stop, $CALL_AGAIN"
-
-        else -> "No wish came in 10 minutes.\nNext: stop, $CALL_AGAIN"
+        else ->
+            "No wish came yet.\nNext: call $WISHES_TOOL with wait true again. After ${(PATIENCE / waited).toInt()} empty answers in a row stop, $CALL_AGAIN"
     }
 
     private fun guide(example: String?): ToolResult {
