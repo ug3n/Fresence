@@ -38,11 +38,30 @@ interface PendingWrites : ModelSource {
     suspend fun cancelPending(write: PendingWrite)
 }
 
+enum class LinkCodeSide { NewDevice, Account }
+
+sealed interface AccountCodeStep {
+    data class Code(val code: String) : AccountCodeStep
+
+    // Nothing is added until confirm; cancelling the collection refuses the request.
+    class Request(val check: String, val confirm: () -> Unit) : AccountCodeStep
+}
+
 interface DeviceLinking : ModelSource {
     // Collecting is the pairing of this device: it emits the code to show and then waits for the other device. A cancelled
     // collection withdraws the code unless the other device had already confirmed it.
     fun newDeviceCode(): Flow<String>
     suspend fun addDevice(code: String)
+
+    // Completes once a confirmed device is added with its leaves.
+    fun accountCode(): Flow<AccountCodeStep>
+
+    // Emits the check both screens compare and completes when joined. A cancelled collection withdraws the request unless
+    // the account had already confirmed it.
+    fun joinByCode(code: String): Flow<String>
+
+    // Never asks the server. Throws InvalidCode for a malformed code and for one of another server.
+    fun linkCodeSide(code: String): LinkCodeSide
     suspend fun revokeDevice(device: DeviceId)
 
     // For another own device that stopped getting account changes: gives it the account group anew. Throws Failed for this

@@ -1,6 +1,7 @@
 package app.fresence.demo
 
 import app.fresence.demo.tiles.EngineTiles
+import app.fresence.model.AccountCodeStep
 import app.fresence.model.AccountContent
 import app.fresence.model.AccountId
 import app.fresence.model.AccountName
@@ -24,6 +25,7 @@ import app.fresence.model.InviteSeq
 import app.fresence.model.InviteView
 import app.fresence.model.InviterView
 import app.fresence.model.JoinResult
+import app.fresence.model.LinkCodeSide
 import app.fresence.model.LocalFile
 import app.fresence.model.MAX_INVITE_USES
 import app.fresence.model.Me
@@ -39,6 +41,7 @@ import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
 import app.fresence.model.PendingWrite
 import app.fresence.model.PersonView
+import app.fresence.model.REASON_PROVISION_WRONG_SIDE
 import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import app.fresence.model.RoomName
@@ -103,12 +106,14 @@ import fresence.local.v1.CatVisit
 import fresence.local.v1.Config
 import fresence.local.v1.RoomCat
 import fresence.media.v1.Kind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -215,10 +220,38 @@ class SampleAgent(
     }
 
     override suspend fun addDevice(code: String) {
-        val me = signedIn()
+        signedIn()
+        val parsed = parseDeviceCode(code)
+        val device = DeviceId(parsed.device?.sign_key ?: throw ClientError.InvalidCode(REASON_PROVISION_WRONG_SIDE))
+        if (parsed.server != Sample.SERVER) throw ClientError.InvalidCode("other_server")
+        joinedBy(device)
+    }
+
+    override fun accountCode(): Flow<AccountCodeStep> = channelFlow {
+        signedIn()
+        send(AccountCodeStep.Code(fresence.identity.v1.DeviceCode(server = Sample.SERVER).toLink()))
+        val confirmed = CompletableDeferred<Unit>()
+        val device = DeviceId(sampleBytes(nextSeed()))
+        send(AccountCodeStep.Request(sampleBytes(nextSeed()).base64Url()) { confirmed.complete(Unit) })
+        confirmed.await()
+        joinedBy(device)
+    }
+
+    override fun joinByCode(code: String): Flow<String> = flow {
+        if (linkCodeSide(code) != LinkCodeSide.Account) throw ClientError.InvalidCode(REASON_PROVISION_WRONG_SIDE)
+        if (state.value.session != SessionState.NoAccount) throw ClientError.Failed("account_exists")
+        emit(sampleBytes(nextSeed()).base64Url())
+        createAccount(Sample.ME_NAME)
+    }
+
+    override fun linkCodeSide(code: String): LinkCodeSide {
         val parsed = parseDeviceCode(code)
         if (parsed.server != Sample.SERVER) throw ClientError.InvalidCode("other_server")
-        val device = DeviceId(parsed.device?.sign_key ?: throw ClientError.InvalidCode("device_code_malformed"))
+        return if (parsed.device == null) LinkCodeSide.Account else LinkCodeSide.NewDevice
+    }
+
+    private fun joinedBy(device: DeviceId) {
+        val me = signedIn()
         if (me.devices.any { it.id == device }) return
         val view = DeviceView(device, DeviceName(NEW_DEVICE), DeviceKind.DEVICE_KIND_PHONE)
         val joined = me.copy(devices = me.devices + view, presence = me.presence + (device to DevicePresenceView(online = true)))

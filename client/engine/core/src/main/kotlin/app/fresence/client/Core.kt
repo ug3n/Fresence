@@ -8,9 +8,14 @@ import app.fresence.client.delivery.PushTargets
 import app.fresence.client.flights.FlightTables
 import app.fresence.client.identity.AccountCreation
 import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.JoinRequest
 import app.fresence.client.identity.Offer
+import app.fresence.client.identity.ProvisionCode
 import app.fresence.client.identity.Shown
+import app.fresence.client.identity.Side
 import app.fresence.client.identity.goneReason
+import app.fresence.client.identity.linkCheck
+import app.fresence.client.identity.parseProvisionCode
 import app.fresence.client.identity.removal
 import app.fresence.client.integrations.IntegrationKeys
 import app.fresence.client.media.ClipThumbnails
@@ -30,6 +35,7 @@ import app.fresence.client.stickers.StickerArrival
 import app.fresence.client.store.Stores
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileShell
+import app.fresence.model.AccountCodeStep
 import app.fresence.model.AccountContent
 import app.fresence.model.AccountId
 import app.fresence.model.Agent
@@ -44,6 +50,7 @@ import app.fresence.model.IntegrationsState
 import app.fresence.model.InvitePreviewView
 import app.fresence.model.InviteSeq
 import app.fresence.model.JoinResult
+import app.fresence.model.LinkCodeSide
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaBytes
 import app.fresence.model.MediaId
@@ -52,6 +59,7 @@ import app.fresence.model.MediaRef
 import app.fresence.model.NoticeId
 import app.fresence.model.PendingTarget
 import app.fresence.model.PendingWrite
+import app.fresence.model.REASON_PROVISION_WRONG_SIDE
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
 import app.fresence.model.StickerId
@@ -67,15 +75,18 @@ import fresence.content.v1.Pack
 import fresence.content.v1.Sticker
 import fresence.delivery.v1.PushProvider
 import fresence.local.v1.Config
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -351,15 +362,15 @@ class Core(
             emit(shown.code.toText())
             identity.awaitOffer(shown)
         } catch (e: CancellationException) {
-            withdraw(shown)
+            withdraw(shown.code)
             throw e
         }
         env.scope.launch(env.dispatchers.default) { completeLink(shown, offer) }.join()
     }.flowOn(env.dispatchers.default)
 
-    private fun withdraw(shown: Shown) {
+    private fun withdraw(code: ProvisionCode) {
         env.scope.launch(env.dispatchers.default) {
-            catchNonCancel({ e -> env.log.info("device_code_not_withdrawn", cause = e) }) { identity.withdrawCode(shown) }
+            catchNonCancel({ e -> env.log.info("device_code_not_withdrawn", cause = e) }) { identity.withdrawCode(code) }
         }
     }
 
@@ -371,7 +382,66 @@ class Core(
         listOwnDevice()
     }
 
+    override fun accountCode(): Flow<AccountCodeStep> = channelFlow {
+        val shown = identity.showAccountCode()
+        val confirmed = CompletableDeferred<Boolean>()
+        var admission: Job? = null
+        try {
+            send(AccountCodeStep.Code(shown.code.toText()))
+            val join = identity.awaitJoin(shown)
+            val admit = env.scope.async(env.dispatchers.default, start = CoroutineStart.LAZY) { identity.admit(shown, join) { rooms.refresh() } }
+            admission = admit
+            send(AccountCodeStep.Request(linkCheck(shown.code, join.deviceKey)) { if (confirmed.complete(true)) admit.start() })
+            val watching = launch { identity.watchCode(shown) }
+            confirmed.await()
+            watching.cancel()
+            admit.await()
+        } finally {
+            if (confirmed.complete(false)) {
+                admission?.cancel()
+                withdraw(shown.code)
+            }
+        }
+    }.flowOn(env.dispatchers.default)
+
+    override fun joinByCode(code: String): Flow<String> = flow {
+        var posted: ProvisionCode? = null
+        val confirmed = CompletableDeferred<Boolean>()
+        var joining: Job? = null
+        try {
+            val request = identity.requestJoin(code) { posted = parseProvisionCode(code) }
+            val join = env.scope.async(env.dispatchers.default) { completeJoin(request, confirmed) }
+            joining = join
+            emit(linkCheck(request.code, request.key.publicKey))
+            join.await()
+        } catch (e: CancellationException) {
+            if (confirmed.complete(false)) {
+                joining?.cancel()
+                posted?.let(::withdraw)
+            }
+            throw e
+        }
+    }.flowOn(env.dispatchers.default)
+
+    private suspend fun completeJoin(request: JoinRequest, confirmed: CompletableDeferred<Boolean>) {
+        identity.completeJoin(request, { if (!confirmed.complete(true)) throw CancellationException() }) {
+            editConfig { it.copy(generated_name = "") }
+        }
+        catchNonCancel({ e -> env.log.info("device_code_not_completed", cause = e) }) {
+            identity.connect()
+            listOwnDevice()
+        }
+    }
+
+    override fun linkCodeSide(code: String): LinkCodeSide {
+        val parsed = parseProvisionCode(code)
+        if (parsed.server != base.origin) throw ClientError.InvalidCode("other_server")
+        return if (parsed.shownBy == Side.NEW) LinkCodeSide.NewDevice else LinkCodeSide.Account
+    }
+
     override suspend fun addDevice(code: String) {
+        // A code the account shows must not move this device to its server.
+        if (parseProvisionCode(code).shownBy != Side.NEW) throw ClientError.InvalidCode(REASON_PROVISION_WRONG_SIDE)
         if (!move.movesForDeviceCode(code)) identity.addByNewCode(code) { rooms.refresh() }
     }
 

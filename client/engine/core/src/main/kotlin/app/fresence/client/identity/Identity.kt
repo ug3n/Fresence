@@ -29,6 +29,8 @@ import app.fresence.model.AccountId
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.GoneReason
+import app.fresence.model.REASON_PROVISION_EXPIRED
+import app.fresence.model.REASON_PROVISION_WRONG_SIDE
 import app.fresence.model.wire
 import fresence.errors.v1.ErrorReason
 import fresence.identity.v1.AccountServiceClient
@@ -90,6 +92,8 @@ fun accountGroupExtension(account: AccountId): GroupExtension = GroupExtension(
     GROUP_EXTENSION_KIND,
     byteArrayOf(GROUP_KIND_ACCOUNT) + account.bytes.toByteArray(),
 )
+
+internal class JoinRequest(val code: ProvisionCode, val key: SigningKey)
 
 // The account lifecycle of this device: genesis, pairing in both directions, revocation, close, and the upkeep of its MLS
 // side (account group, KeyPackages, missing own leaves, revoked leaves). Account data rides on application messages of the
@@ -209,7 +213,7 @@ class Identity(
 
     internal suspend fun awaitOffer(shown: Shown): Offer = provisioning.awaitOffer(shown)
 
-    suspend fun withdrawCode(shown: Shown) = provisioning.withdraw(shown.code)
+    suspend fun withdrawCode(code: ProvisionCode) = provisioning.withdraw(code)
 
     // An Offer means the other device confirmed the code, so from here the pairing runs to its end. A device that made an
     // account of its own meanwhile keeps it and withdraws the code: false.
@@ -222,14 +226,68 @@ class Identity(
                 joined()
             }
         } else {
-            withdrawCode(shown)
+            withdrawCode(shown.code)
         }
         free
+    }
+
+    suspend fun showAccountCode(): Shown = provisioning.showLive(ready().account)
+
+    internal suspend fun awaitJoin(shown: Shown): Join = provisioning.awaitJoin(shown)
+
+    suspend fun watchCode(shown: Shown): Nothing = provisioning.watch(shown.code)
+
+    internal suspend fun admit(shown: Shown, join: Join, onReady: suspend () -> Unit) = provisioning.admit(shown.code, shown.key, join, onReady)
+
+    // The key is fresh each time: an account that refused one keeps its co-signature.
+    internal suspend fun requestJoin(text: String, posting: () -> Unit): JoinRequest {
+        val code = parseProvisionCode(text)
+        if (code.shownBy != Side.LIVE) throw ClientError.InvalidCode(REASON_PROVISION_WRONG_SIDE)
+        if (code.server != origin) throw ClientError.InvalidCode("other_server")
+        val key = forming.run("join_key") {
+            requireNoAccount()
+            SigningKey.generate(random).also { fresh -> keys.edit { Keys(server = origin, device_seed = fresh.seed.toByteString()) } }
+        }
+        provisioning.sendJoin(code, key, posting)
+        return JoinRequest(code, key)
+    }
+
+    internal suspend fun completeJoin(request: JoinRequest, admitted: () -> Unit, joined: suspend () -> Unit) {
+        val account = AccountId(request.code.subject)
+        val device = DeviceId(request.key.publicKey)
+        withTimeoutOrNull(PROVISION_WINDOW) {
+            while (true) {
+                chains.refresh(account)
+                if (chains.held(account)?.isActive(device) == true) break
+                try {
+                    provisioning.refuseWithdrawn(request.code)
+                } catch (e: ClientError) {
+                    if (e != ClientError.Offline) throw e
+                }
+                delay(env.linkPoll)
+            }
+        } ?: throw ClientError.InvalidCode(REASON_PROVISION_EXPIRED)
+        admitted()
+        forming.run("join_by_code") {
+            if (mutableState.value !is IdentityState.NoAccount || keys.signingKey().publicKey != request.key.publicKey) {
+                provisioning.withdraw(request.code)
+                throw ClientError.Failed(ErrorReason.ERROR_REASON_ACCOUNT_EXISTS.wire)
+            }
+            keys.edit { it.copy(account_id = account.bytes) }
+            val held = bind(account, request.key)
+            throughOffline(env.linkPoll) { held.keyPackages.publishInitial() }
+            enter(account, request.key)
+            joined()
+            catchNonCancel({ e -> env.log.info("join_ready_not_sent", cause = e) }) {
+                throughOffline(env.linkPoll) { provisioning.reportReady(request.code, request.key) }
+            }
+        }
     }
 
     // A live device scans the QR of a new device; returns after the new device reported Ready and onReady added its leaves.
     suspend fun addByNewCode(text: String, onReady: suspend () -> Unit) {
         val code = parseProvisionCode(text)
+        if (code.shownBy != Side.NEW) throw ClientError.InvalidCode(REASON_PROVISION_WRONG_SIDE)
         if (code.server != origin) throw ClientError.InvalidCode("other_server")
         provisioning.scanNew(code, ready().account, onReady)
     }
@@ -323,7 +381,7 @@ class Identity(
             }
             true
         }
-        if (active != true) throw ClientError.InvalidCode("provision_expired")
+        if (active != true) throw ClientError.InvalidCode(REASON_PROVISION_EXPIRED)
         keys.edit { it.copy(account_id = account.bytes) }
         bind(account, key)
         activate(account, key)

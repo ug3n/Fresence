@@ -2,9 +2,11 @@ package app.fresence.client.contract
 
 import app.fresence.client.awaitModel
 import app.fresence.client.showDeviceCode
+import app.fresence.model.AccountCodeStep
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.GoneReason
+import app.fresence.model.LinkCodeSide
 import app.fresence.model.MediaId
 import app.fresence.model.NoticeId
 import app.fresence.model.PendingKind
@@ -12,6 +14,12 @@ import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
 import app.fresence.model.PendingWrite
 import app.fresence.model.SessionState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import okio.ByteString.Companion.toByteString
 import kotlin.random.Random
 import kotlin.test.Test
@@ -187,6 +195,41 @@ abstract class DeviceLinkingContract : ContractBase() {
 
         assertTrue(code.isNotBlank())
         assertFailsWith<ClientError.InvalidCode> { fresh().also { it.signUp() }.addDevice("not a code") }
+    }
+
+    @Test
+    @Covers("accountCode", "joinByCode")
+    fun aDeviceThatScansTheAccountsCodeJoinsOnceConfirmed() = contract {
+        signUp()
+        val account = this
+        val scanner = fresh()
+        coroutineScope {
+            val code = CompletableDeferred<String>()
+            launch {
+                account.accountCode().collect { step ->
+                    when (step) {
+                        is AccountCodeStep.Code -> code.complete(step.code)
+                        is AccountCodeStep.Request -> step.confirm()
+                    }
+                }
+            }
+            scanner.joinByCode(code.await()).collect()
+        }
+
+        val devices = awaitModel(SLOW) { it.me?.devices?.size == 2 }.me?.devices.orEmpty()
+        assertEquals(2, devices.map { it.id }.distinct().size)
+    }
+
+    @Test
+    @Covers("linkCodeSide", "accountCode")
+    fun aCodeSaysWhichDeviceShowsIt() = contract {
+        signUp()
+        val shownHere = accountCode().filterIsInstance<AccountCodeStep.Code>().first().code
+
+        assertEquals(LinkCodeSide.Account, linkCodeSide(shownHere))
+        assertEquals(LinkCodeSide.NewDevice, linkCodeSide(fresh().showDeviceCode()))
+        assertFailsWith<ClientError.InvalidCode> { unwrapped { linkCodeSide("not a code") } }
+        assertFailsWith<ClientError.InvalidCode> { addDevice(shownHere) }
     }
 
     @Test

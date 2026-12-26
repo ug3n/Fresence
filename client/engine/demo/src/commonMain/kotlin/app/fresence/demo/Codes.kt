@@ -42,8 +42,7 @@ internal fun InviteLink.seq(): Long = Buffer().write(invite_id).also { it.readLo
 
 internal fun DeviceCode.toText(): String = DeviceCode.ADAPTER.encodeByteString(this).toCode()
 
-internal fun parseDeviceCode(text: String): DeviceCode =
-    decoded(text, "device_code_malformed", { it.server.isNotEmpty() && it.device != null }, DeviceCode.ADAPTER::decode)
+internal fun parseDeviceCode(text: String): DeviceCode = decoded(text, "device_code_malformed", { it.server.isNotEmpty() }, DeviceCode.ADAPTER::decode)
 
 fun demoPackCode(pack: Pack): String = Pack.ADAPTER.encodeByteString(pack).toCode()
 

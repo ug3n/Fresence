@@ -14,6 +14,9 @@ import app.fresence.mls.provisionInfo
 import app.fresence.mls.provisionSeal
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
+import app.fresence.model.REASON_PROVISION_EXPIRED
+import app.fresence.model.REASON_PROVISION_USED
+import app.fresence.model.REASON_PROVISION_WITHDRAWN
 import fresence.identity.v1.AccountServiceClient
 import fresence.identity.v1.ReceiveProvisionRequest
 import fresence.identity.v1.SendProvisionRequest
@@ -31,7 +34,7 @@ private const val CHANNEL_ID_SIZE = 16
 private const val PSK_SIZE = 32
 private const val ENC_SIZE = 32
 private const val CODE_VERSION = 1
-private val PROVISION_WINDOW = 10.minutes
+internal val PROVISION_WINDOW = 10.minutes
 
 // The relay has no delete, so a cancelled code says so in its own channel.
 private val WITHDRAWN = "withdrawn".encodeUtf8()
@@ -78,7 +81,7 @@ private inline fun <T : Any> unframed(bytes: ByteString, read: (Buffer) -> T?): 
     null
 }
 
-private class Join(val deviceKey: ByteString, val coSig: ByteString) {
+internal class Join(val deviceKey: ByteString, val coSig: ByteString) {
     fun toBytes(): ByteString = Buffer().frame(deviceKey).frame(coSig).readByteString()
 
     companion object {
@@ -92,6 +95,24 @@ private class Ready(val deviceKey: ByteString) {
     companion object {
         fun parse(bytes: ByteString): Ready? = unframed(bytes) { b -> Ready(b.unframe()).takeIf { b.exhausted() } }
     }
+}
+
+internal fun linkCheck(code: ProvisionCode, deviceKey: ByteString): String =
+    Buffer().write(code.toText().encodeUtf8()).write(deviceKey).readByteString().sha256().base64Url().trimEnd('=')
+
+internal suspend fun <T> throughOffline(pause: Duration, action: suspend () -> T): T {
+    var done: Result<T>? = null
+    withTimeoutOrNull(PROVISION_WINDOW) {
+        while (done == null) {
+            try {
+                done = Result.success(action())
+            } catch (e: ClientError) {
+                if (e != ClientError.Offline && e != ClientError.NotSent) throw e
+                delay(pause)
+            }
+        }
+    }
+    return (done ?: throw ClientError.InvalidCode(REASON_PROVISION_EXPIRED)).getOrThrow()
 }
 
 internal class Offer(val account: ByteString, val liveKey: ByteString) {
@@ -118,6 +139,8 @@ class Provisioning(
 ) {
     suspend fun showNew(deviceKey: ByteString): Shown = show(Side.NEW, deviceKey)
 
+    suspend fun showLive(account: AccountId): Shown = show(Side.LIVE, account.bytes)
+
     // The live device scans the new device's QR, offers its own key, waits for the Join, appends the link and stays on the
     // channel until the new device reports Ready (active, KeyPackages published); then onReady adds the leaves.
     suspend fun scanNew(code: ProvisionCode, account: AccountId, onReady: suspend () -> Unit) {
@@ -126,11 +149,41 @@ class Provisioning(
         val offer = Offer(account.bytes, mine.publicKey().toByteString())
         send(code, ProvisionDirection.TO_NEW_DEVICE, offer.toBytes())
         val join = receiveFor(code, mine, ProvisionDirection.TO_LIVE_DEVICE) { Join.parse(it)?.takeIf { j -> j.deviceKey == code.subject } }
-        confirmed {
-            appendAddDevice(join.deviceKey, join.coSig)
-            receiveFor(code, mine, ProvisionDirection.TO_LIVE_DEVICE) { Ready.parse(it)?.takeIf { r -> r.deviceKey == code.subject } }
-            onReady()
+        admit(code, mine, join, onReady)
+    }
+
+    internal suspend fun awaitJoin(shown: Shown): Join {
+        val account = AccountId(shown.code.subject)
+        return receiveFor(shown.code, shown.key, ProvisionDirection.TO_LIVE_DEVICE) {
+            Join.parse(it)?.takeIf { j -> j.deviceKey.size == KEY_SIZE && verifiesCoSig(account, j.deviceKey, j.coSig) }
         }
+    }
+
+    suspend fun watch(code: ProvisionCode): Nothing = receive<Nothing>(code.channelId) { null }
+
+    internal suspend fun admit(code: ProvisionCode, key: ProvisionKey, join: Join, onReady: suspend () -> Unit) = confirmed {
+        if (code.shownBy == Side.LIVE) throughOffline(poll) { refuseWithdrawn(code) }
+        appendAddDevice(join.deviceKey, join.coSig)
+        receive(code.channelId, throughOffline = true) { message ->
+            open(key, code, ProvisionDirection.TO_LIVE_DEVICE, message)?.let(Ready::parse)?.takeIf { it.deviceKey == join.deviceKey }
+        }
+        onReady()
+    }
+
+    suspend fun refuseWithdrawn(code: ProvisionCode) {
+        if (read(code.channelId, after = null).messages.any { it.message == WITHDRAWN }) throw ClientError.InvalidCode(REASON_PROVISION_WITHDRAWN)
+    }
+
+    internal suspend fun sendJoin(code: ProvisionCode, device: SigningKey, posting: () -> Unit) {
+        refuseWithdrawn(code)
+        if (read(code.channelId, after = null).messages.isNotEmpty()) throw ClientError.InvalidCode(REASON_PROVISION_USED)
+        posting()
+        val join = Join(device.publicKey, coSignAdd(AccountId(code.subject), device))
+        if (sealToLive(code, code.hpkePk, join.toBytes()) != 1) throw ClientError.InvalidCode(REASON_PROVISION_USED)
+    }
+
+    internal suspend fun reportReady(code: ProvisionCode, device: SigningKey) {
+        sealToLive(code, code.hpkePk, Ready(device.publicKey).toBytes())
     }
 
     // The new device shows its QR and waits for the live device's Offer.
@@ -149,10 +202,10 @@ class Provisioning(
         return account
     }
 
-    private suspend fun sealToLive(code: ProvisionCode, liveKey: ByteString, plaintext: ByteString) {
+    private suspend fun sealToLive(code: ProvisionCode, liveKey: ByteString, plaintext: ByteString): Int {
         val info = provisionInfo(code.channelId.toByteArray(), ProvisionDirection.TO_LIVE_DEVICE)
         val sealed = provisionSeal(liveKey.toByteArray(), info, code.psk.toByteArray(), plaintext.toByteArray())
-        post(code.channelId, (sealed.enc + sealed.ct).toByteString())
+        return post(code.channelId, (sealed.enc + sealed.ct).toByteString())
     }
 
     private suspend fun show(side: Side, subject: ByteString): Shown {
@@ -175,9 +228,11 @@ class Provisioning(
         post(code.channelId, (sealed.enc + sealed.ct).toByteString())
     }
 
-    private suspend fun post(channel: ByteString, message: ByteString) {
-        session.callPublic { accounts.SendProvision().execute(SendProvisionRequest(channel_id = channel, message = message)) }
-    }
+    private suspend fun post(channel: ByteString, message: ByteString): Int =
+        session.callPublic { accounts.SendProvision().execute(SendProvisionRequest(channel_id = channel, message = message)) }.seq
+
+    private suspend fun read(channel: ByteString, after: Int?) =
+        session.callPublic { accounts.ReceiveProvision().execute(ReceiveProvisionRequest(channel_id = channel, after_seq = after)) }
 
     private fun open(key: ProvisionKey, code: ProvisionCode, direction: ProvisionDirection, message: ByteString): ByteString? {
         if (message.size <= ENC_SIZE) return null
@@ -193,21 +248,26 @@ class Provisioning(
     private suspend fun <T : Any> receiveFor(code: ProvisionCode, key: ProvisionKey, direction: ProvisionDirection, parse: (ByteString) -> T?): T =
         receive(code.channelId) { message -> open(key, code, direction, message)?.let(parse) }
 
-    private suspend fun <T : Any> receive(channel: ByteString, parse: (ByteString) -> T?): T {
+    private suspend fun <T : Any> receive(channel: ByteString, throughOffline: Boolean = false, parse: (ByteString) -> T?): T {
         var after: Int? = null
         var found: T? = null
         withTimeoutOrNull(PROVISION_WINDOW) {
             while (found == null) {
-                val response = session.callPublic { accounts.ReceiveProvision().execute(ReceiveProvisionRequest(channel_id = channel, after_seq = after)) }
-                for (entry in response.messages) {
+                val messages = try {
+                    read(channel, after).messages
+                } catch (e: ClientError) {
+                    if (!throughOffline || e != ClientError.Offline) throw e
+                    emptyList()
+                }
+                for (entry in messages) {
                     after = maxOf(after ?: 0, entry.seq)
-                    if (entry.message == WITHDRAWN) throw ClientError.InvalidCode("provision_withdrawn")
+                    if (entry.message == WITHDRAWN) throw ClientError.InvalidCode(REASON_PROVISION_WITHDRAWN)
                     found = found ?: parse(entry.message)
                 }
                 if (found == null) delay(poll)
             }
         }
-        return found ?: throw ClientError.InvalidCode("provision_expired")
+        return found ?: throw ClientError.InvalidCode(REASON_PROVISION_EXPIRED)
     }
 }
 

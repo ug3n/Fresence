@@ -16,6 +16,10 @@ const val REASON_SERVER_ADDRESS = "server_address"
 const val REASON_SERVER_INSECURE = "server_insecure"
 const val REASON_ACCOUNT_IN_USE = "account_in_use"
 const val REASON_SERVER_MOVING = "server_moving"
+const val REASON_PROVISION_WRONG_SIDE = "provision_wrong_side"
+const val REASON_PROVISION_WITHDRAWN = "provision_withdrawn"
+const val REASON_PROVISION_EXPIRED = "provision_expired"
+const val REASON_PROVISION_USED = "provision_used"
 
 // The UI branches on these cases only. ABORTED never reaches it: owners retry, and what survives
 // five tries is Failed("conflict"). NotSent is an Offline write whose request never reached the server; the UI
