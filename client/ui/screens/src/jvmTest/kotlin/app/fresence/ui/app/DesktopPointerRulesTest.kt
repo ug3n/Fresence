@@ -125,6 +125,8 @@ class DesktopPointerRulesTest : MainClockTest() {
         "widgets_manual_open" to "Android home screen widgets",
         "shared_follow_hint" to "frozen shared page",
         "place_tap_to_name" to "frozen shared page, Places",
+        "link_show_step_scan" to "says what to press on the phone that scans the code",
+        "link_show_account_step_scan" to "says what to press on the phone that scans the code",
     )
 
     private fun frozenLab(key: String) = key.startsWith("lab_")
