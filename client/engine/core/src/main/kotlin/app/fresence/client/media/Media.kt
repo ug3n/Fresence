@@ -456,12 +456,14 @@ class Media internal constructor(
             throw ClientError.Failed("media_unreadable").also { env.log.warn("media_file_read_failed", cause = e) }
         }
         if (length + SEAL_OVERHEAD > limit) throw ClientError.Limit(ErrorReason.ERROR_REASON_MEDIA_TOO_LARGE.wire, null)
-        return try {
-            source.readBytes()
-        } catch (e: IOException) {
-            env.log.warn("media_file_read_failed", cause = e)
-            throw ClientError.Failed("media_unreadable")
-        }
+        return readingFile { source.readBytes() }
+    }
+
+    private inline fun <T> readingFile(read: () -> T): T = try {
+        read()
+    } catch (e: IOException) {
+        env.log.warn("media_file_read_failed", cause = e)
+        throw ClientError.Failed("media_unreadable")
     }
 
     private fun prepare(file: LocalFile, kind: MediaKind, source: ByteArray): Pair<ByteArray, Element> {
@@ -658,14 +660,15 @@ class Media internal constructor(
         val start = received.of(upload)
         if (start > 0) env.log.info("media_upload_resumed", "upload_id" to id.value, "offset" to start, "bytes" to upload.size)
         progress.update { it + (id to start) }
-        withContext(env.dispatchers.io) { RandomAccessFile(File(dir, upload.sealed_path), "r") }.use { source ->
+        readingFile { withContext(env.dispatchers.io) { RandomAccessFile(File(dir, upload.sealed_path), "r") } }.use { source ->
             while (received is Received.Part) {
                 val offset = received.bytes
                 if (offset >= upload.size) {
                     env.log.warn("media_upload_not_stored", "upload_id" to id.value, "media_id" to upload.media_id.hex())
                     throw ClientError.Offline
                 }
-                val chunk = withContext(env.dispatchers.io) { readChunk(source, offset, minOf(chunkBytes.toLong(), upload.size - offset).toInt()) }
+                val length = minOf(chunkBytes.toLong(), upload.size - offset).toInt()
+                val chunk = readingFile { withContext(env.dispatchers.io) { readChunk(source, offset, length) } }
                 if (offset + chunk.size == upload.size) stampFinishing(id)
                 received = session.call { tus.append(upload.location, upload.media_id, offset, chunk, reporter(upload, offset)) }
                 progress.update { it + (id to received.of(upload)) }

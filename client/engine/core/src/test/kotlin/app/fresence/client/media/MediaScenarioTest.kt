@@ -13,6 +13,7 @@ import app.fresence.client.runtime.CoreDispatchers
 import app.fresence.client.runtime.PhotoEncoding
 import app.fresence.client.runtime.SystemClock
 import app.fresence.client.scenario
+import app.fresence.client.store.UPLOAD_DIR
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
@@ -506,6 +507,37 @@ class MediaScenarioTest {
             assertEquals(UploadStatus.Queued, waiting.media.uploads.single().status)
             harness.setOffline(false)
             assertContentEquals(bytes, bob.read(bob.waitItems(room, 1).single()))
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aPostWhoseSealedFileCannotBeOpenedFailsAsUnreadableInsteadOfWaitingForever() = scenario {
+        aDamagedQueuedPostFailsAndTheNextGoesOut { it.delete() }
+    }
+
+    @Test
+    fun aPostWhoseSealedFileCannotBeReadToItsEndFailsAsUnreadableInsteadOfWaitingForever() = scenario {
+        aDamagedQueuedPostFailsAndTheNextGoesOut { it.writeBytes(it.readBytes().copyOf(100)) }
+    }
+
+    private suspend fun aDamagedQueuedPostFailsAndTheNextGoesOut(damage: (File) -> Unit) {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val next = jpeg(20_000, seed = 9)
+        try {
+            harness.setOffline(true)
+            val damaged = ann.post(file(jpeg(20_000, seed = 8)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+            damage(File(ann.home.dir, "$UPLOAD_DIR/${damaged.value}"))
+            ann.post(file(next), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+            harness.setOffline(false)
+
+            assertContentEquals(next, bob.read(bob.waitItems(room, 1).single()))
+            val left = ann.awaitModel { it.media.uploads.singleOrNull()?.status is UploadStatus.Failed }.media.uploads.single()
+            assertEquals(damaged, left.id)
+            assertEquals(ClientError.Failed("media_unreadable"), (left.status as UploadStatus.Failed).error)
         } finally {
             harness.setOffline(false)
         }
