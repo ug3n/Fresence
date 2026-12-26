@@ -11,6 +11,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -30,6 +31,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.sky.at
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.SeriesItem
@@ -61,8 +63,14 @@ class MediaViewerState internal constructor(
     internal val items: () -> List<SeriesItem>,
     private val restSlop: Float,
     private val host: MediaScreen?,
+    place: CardMediaPlace? = null,
 ) {
     internal val tile = TileSite()
+
+    // Changes only on opening from closed: a resize must not move a playing clip to another host.
+    internal var place by mutableStateOf(place)
+        private set
+    internal var offeredPlace = place
     internal var media by mutableStateOf<ScreenMedia?>(null)
     val zoom = MediaZoom(scope)
     internal val playbacks = mutableMapOf<String, SeriesPlayback>()
@@ -162,12 +170,9 @@ class MediaViewerState internal constructor(
         if (now == was) return
         if (now !is ViewerPhase.Opening && now !is ViewerPhase.Closing) return
         zoomingOut?.cancel()
-        if (was == ViewerPhase.Closed) pager = PagerState(pager.targetPage) { count }
+        if (was == ViewerPhase.Closed) startAfresh()
         when {
-            now is ViewerPhase.Opening -> {
-                host?.closeOthers(this)
-                flight.open()
-            }
+            now is ViewerPhase.Opening -> rise()
             zoomsOut -> zoomingOut = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 easeZoomOut()
                 flight.close()
@@ -175,6 +180,17 @@ class MediaViewerState internal constructor(
             released == null -> flight.close()
             else -> flight.close(pullSpeed = released)
         }
+    }
+
+    private fun startAfresh() {
+        pager = PagerState(pager.targetPage) { count }
+        place = offeredPlace
+    }
+
+    private fun rise() {
+        host?.closeOthers(this)
+        place?.viewer = this
+        flight.open()
     }
 
     internal val flownOnScreen: Boolean get() = flying && zoomCoordinates?.isAttached == true
@@ -221,11 +237,19 @@ internal fun CardAmbient.latestOf(item: SeriesItem): Duration? {
 }
 
 @Composable
-internal fun rememberSeriesViewer(key: Any?, page: Int, initial: () -> ViewerPhase, items: () -> List<SeriesItem>): MediaViewerState {
+internal fun rememberSeriesViewer(
+    key: Any?,
+    page: Int,
+    initial: () -> ViewerPhase,
+    place: CardMediaPlace? = null,
+    items: () -> List<SeriesItem>,
+): MediaViewerState {
     val host = LocalMediaScreen.current
     val scope = host?.scope ?: rememberCoroutineScope()
     val restSlop = with(LocalDensity.current) { PageRestSlop.toPx() }
-    return remember(key) { Snapshot.withoutReadObservation { MediaViewerState(page, initial(), scope, items, restSlop, host) } }
+    val viewer = remember(key) { Snapshot.withoutReadObservation { MediaViewerState(page, initial(), scope, items, restSlop, host, place) } }
+    SideEffect { viewer.offeredPlace = place }
+    return viewer
 }
 
 // The shown item stays out of the pager in the slot it has when closed and moves with its page: a clip player released

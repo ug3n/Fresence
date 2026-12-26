@@ -54,11 +54,19 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
     internal fun register(viewer: MediaViewerState) {
         val landed = tileless.filter { !it.phase.fullScreen }
         registered -= landed.toSet()
+        landed.forEach { it.place?.leave(it) }
         tileless -= (landed + viewer).toSet()
         if (viewer !in registered) registered += viewer
+        if (viewer.fullscreen) viewer.place?.viewer = viewer
     }
 
-    internal fun unregister(viewer: MediaViewerState) = viewer.depart(gone = { registered -= viewer }, fliesBack = { tileless += viewer })
+    internal fun unregister(viewer: MediaViewerState) = viewer.depart(
+        gone = {
+            registered -= viewer
+            viewer.place?.leave(viewer)
+        },
+        fliesBack = { tileless += viewer },
+    )
 
     internal var window by mutableStateOf(Size.Zero)
     internal val motion = object : MotionProgress {
@@ -75,7 +83,7 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
     internal val overlays: List<MediaViewerState>
         get() {
             val front = shown
-            return opened.filter { it !== front && (it.fullscreen || it.flyingBack) } + listOfNotNull(front)
+            return (opened.filter { it !== front && (it.fullscreen || it.flyingBack) } + listOfNotNull(front)).filter { it.place == null }
         }
 
     private val clipSlots = HashMap<Pair<MediaViewerState, Any>, @Composable (@Composable () -> Unit) -> Unit>()

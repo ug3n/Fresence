@@ -128,7 +128,7 @@ fun rememberMediaViewing(
     val latestItems by rememberUpdatedState(items)
     val latestSettle by rememberUpdatedState(series.onOpened)
     val first = items[start]
-    val viewer = rememberSeriesViewer(first.id, start, { ViewerPhase.Closed }) { latestItems }
+    val viewer = rememberSeriesViewer(first.id, start, { ViewerPhase.Closed }, series.place) { latestItems }
     val pagedId by remember(viewer) { derivedStateOf(structuralEqualityPolicy()) { viewer.shown?.id } }
     val landedId by remember(viewer) { derivedStateOf(structuralEqualityPolicy()) { viewer.landed?.id } }
     val current = currentItem(viewer, items, pagedId, first)

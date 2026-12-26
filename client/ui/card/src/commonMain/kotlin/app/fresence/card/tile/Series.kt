@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.fresence.card.media.MediaViewerState
+import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.sky.at
 import app.fresence.media.ClipEvent
 import app.fresence.media.ClipPhase
@@ -125,6 +126,7 @@ class TileSeries(
     val owner: PostRingEntry? = null,
     val drawnRims: DrawnRims? = null,
     private val cover: String? = null,
+    val place: CardMediaPlace? = null,
     val onOpened: (SeriesItem) -> Unit = {},
 ) {
     val items: List<SeriesItem> = items.distinctBy { it.id }
@@ -141,7 +143,7 @@ class TileSeries(
     override fun equals(other: Any?): Boolean =
         other is TileSeries && items == other.items && seen == other.seen && own == other.own && onOpened == other.onOpened && onShare == other.onShare &&
             ownActions == other.ownActions && owner == other.owner &&
-            drawnRims == other.drawnRims && cover == other.cover
+            drawnRims == other.drawnRims && cover == other.cover && place == other.place
 
     override fun hashCode(): Int = items.hashCode()
 }

@@ -60,6 +60,7 @@ import app.fresence.card.media.MediaFetch
 import app.fresence.card.media.followPages
 import app.fresence.card.media.rememberSeriesViewer
 import app.fresence.card.media.restartsOnReturn
+import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.motion.LocalTilesShown
 import app.fresence.card.tile.AccessState
@@ -123,9 +124,9 @@ import androidx.compose.runtime.State as ComposeState
 private val WarmUpDelay = 500.milliseconds
 
 @Composable
-fun rememberTileOpenState(kind: GridKind): TileOpenState {
+fun rememberTileOpenState(kind: GridKind, place: CardMediaPlace? = null): TileOpenState {
     val scope = rememberCoroutineScope()
-    return rememberSaveable(kind, saver = TileOpenState.saver(scope)) { TileOpenState(scope) }
+    return rememberSaveable(kind, saver = TileOpenState.saver(scope)) { TileOpenState(scope) }.also { it.place = place }
 }
 
 @Composable
@@ -195,7 +196,7 @@ fun CardGrid(
     val latestSeries by rememberUpdatedState(activeSeries)
     val viewer = if (activeSeries != null) {
         val page = activeSeries.items.indexOfFirst { it.id == openItem }.coerceAtLeast(0)
-        rememberSeriesViewer(opening.viewerKey, page, { opening.initial(page) }) { latestSeries?.items.orEmpty() }
+        rememberSeriesViewer(opening.viewerKey, page, { opening.initial(page) }, opening.place) { latestSeries?.items.orEmpty() }
     } else {
         null
     }

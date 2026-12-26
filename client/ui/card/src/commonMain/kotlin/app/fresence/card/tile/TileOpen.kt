@@ -7,6 +7,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import app.fresence.card.media.MediaViewerState
+import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.media.ViewerPhase
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +62,7 @@ class TileOpenState internal constructor(private val scope: CoroutineScope, init
             Stage.Rest(closedOn = emptyMap())
         },
     )
+    internal var place by mutableStateOf<CardMediaPlace?>(null)
     internal val landed = Animatable(if (initial is TilePhase.Viewing) 0f else 1f)
     private var landing: Job? = null
 
