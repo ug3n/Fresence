@@ -511,7 +511,7 @@ private fun HomeScreen(
     val status = viewModelOf<StatusState>(graph.status)
     val navigator = rememberHomeNavigator(rooms, computer)
     val pages = navigator.pages
-    LaunchedEffect(posting) { if (posting != null) navigator.home() }
+    LaunchedEffect(posting) { if (posting != null && posting.refused == null) navigator.home() }
     LaunchedEffect(navigator, reportsRequests) { reportsRequests.collect { navigator.showReports(layoutClass) } }
     LaunchedEffect(navigator, roomOpens) { roomOpens.collect(navigator::showRoom) }
     LaunchedEffect(navigator, editCards) { editCards.collect { navigator.showEditor(rooms.ui.current) } }

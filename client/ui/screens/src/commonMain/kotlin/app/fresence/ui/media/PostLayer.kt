@@ -319,10 +319,12 @@ private fun ClipEvents(post: PostState, clips: ClipRecorderState) {
 private fun rememberSay(post: PostState, button: Answer<ClipAnswer>): suspend (ClipAnswer) -> Unit {
     val runner = LocalRunner.current
     val swipe = LocalRoomSwipe.current
-    val layers = LocalPageBack.current.layers
-    return remember(post, button, runner, swipe, layers) {
+    val page = LocalPageBack.current
+    val layers = page.layers
+    val pageCovered = !page.enabled
+    return remember(post, button, runner, swipe, layers, pageCovered) {
         { answer ->
-            val covered = swipe?.fabHidden == true || layers?.any == true
+            val covered = pageCovered || swipe?.fabHidden == true || layers?.any == true
             if (covered || post.ui.flow.post.cutting != null || post.ui.send.pending != null) {
                 runner.tell(loadString(answer.text), NoticeKind.ERROR, answer.hold)
             } else {

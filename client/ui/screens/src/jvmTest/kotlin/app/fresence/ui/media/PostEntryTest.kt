@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -659,6 +660,26 @@ class PostEntryTest : MainClockTest() {
         val added = (posts() - before).single()
         val rooms = agent.model.value.media.items.filterValues { items -> items.any { it.ref.id == added } }.keys
         assertEquals(setOf(other), rooms)
+    }
+
+    @Test
+    fun aRefusedFileDroppedOverDevicesLeavesThePageAndIsSaidOverIt() = runBare {
+        val drops = Drops()
+        setContent { TestShell(state, Posting(Camera(), drops), actions, computer = true, clock = clock) }
+        waitForIdle()
+        onNodeWithContentDescription("Settings").performClick()
+        waitForIdle()
+        onNodeWithText("Devices").performClick()
+        waitForIdle()
+
+        mainClock.autoAdvance = false
+        drops.dropped.tryEmit(TakenMedia.Rejected(Res.string.media_pick_failed))
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        assertSaidOnceInANotice(runBlocking { getString(Res.string.media_pick_failed) })
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNodeWithTag("route_Settings").assertExists()
     }
 
     private fun ComposeUiTest.videoOverAReportBeingTyped(maker: ClipMaker, back: TestBack): Drops {

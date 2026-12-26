@@ -205,7 +205,7 @@ class AppState(
     suspend fun collectPosts(requests: Flow<PostRequest>, picker: MediaPicker?, runner: Runner) {
         val arrived = picker?.let { merge(it.taken, it.recovered).map(PostRequest::Share) } ?: emptyFlow()
         merge(requests, arrived).collect { request ->
-            val refused = (request as? PostRequest.Share)?.media as? TakenMedia.Rejected
+            val refused = request.refused
             if (refused == null || !cannotCarry()) return@collect preparePost(request)
             val answer = ClipAnswer.refused(refused.notice)
             runner.tell(loadString(answer.text), NoticeKind.ERROR, answer.hold)
@@ -322,3 +322,5 @@ private fun AppModel.keptTheLeftAccount() = config.linking && me?.cameByCode() =
 private fun AppModel.leavesAccount() = keptTheLeftAccount() || config.linking && session is SessionState.Gone
 
 private fun Connection.lost() = this == Connection.NoNetwork || this is Connection.ServerDown
+
+internal val PostRequest.refused: TakenMedia.Rejected? get() = (this as? PostRequest.Share)?.media as? TakenMedia.Rejected
