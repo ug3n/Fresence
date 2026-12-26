@@ -5,11 +5,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.fresence.model.DeviceId
 import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TileAgentProgram
+import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TilePasted
 import app.fresence.model.scene.TilePreview
+import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileWishView
@@ -18,7 +22,9 @@ import app.fresence.ui.viewmodel.UiViewModel
 import fresence.content.v1.Scene
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -42,10 +48,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private val UNSEEN_AFTER = 15.seconds
+private val SILENT_AFTER = 1.minutes
 private val HELD_WITHIN = 5.seconds
 private const val IDEA_CHARS = 2000
 private const val WISH_CHARS = 1000
@@ -104,7 +113,9 @@ class FactoryState(
         FactoryChoices(size, begun = request.isNotEmpty(), handed = kept?.handed == true, refusal = kept?.refusal),
     )
     private val examples = MutableStateFlow(emptyList<Scene>())
+    private val found = MutableStateFlow(emptyList<TileAgentProgram>())
     private val host = tiles.tileAgentHost
+    private var drawing: Job? = null
     val serves: Boolean = host != null
 
     val tour = tiles.tour
@@ -116,12 +127,19 @@ class FactoryState(
     }.stateIn(
         work,
         SharingStarted.Eagerly,
-        factoryPage(id, FactoryWorld(tiles.view.value, host?.state?.value, false), FactoryDrawing(), choices.value, emptyList()),
+        factoryPage(
+            id,
+            FactoryWorld(tiles.view.value, host?.state?.value, false, host?.let { OwnAgents(run = it.run.value) }),
+            FactoryDrawing(),
+            choices.value,
+            emptyList(),
+        ),
     )
 
     init {
         work.launch { examples.value = tiles.exampleTiles() }
-        work.launch { arrivals().collect { cancelConnecting() } }
+        work.launch { findAgents() }
+        work.launch { arrivals().collect { choose { it.copy(connecting = false, choosing = false) } } }
     }
 
     private fun arrivals(): Flow<DeviceId?> = tiles.view
@@ -130,18 +148,33 @@ class FactoryState(
         .filter { it != null }
 
     private fun world(): Flow<FactoryWorld> =
-        combine(tiles.view, host?.state ?: flowOf(null), overdue()) { view, host, overdue -> FactoryWorld(view, host, overdue) }
+        combine(tiles.view, host?.state ?: flowOf(null), overdue(), own()) { view, host, overdue, own -> FactoryWorld(view, host, overdue, own) }
+
+    private fun own(): Flow<OwnAgents?> {
+        val run = host?.run ?: return flowOf(null)
+        return combine(found, run, silence(run), ::OwnAgents)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun silence(run: Flow<TileRun?>): Flow<Boolean> = run
+        .map { (it as? TileRun.Drawing)?.let { drawing -> drawing.calledAt ?: drawing.startedAt } }
+        .distinctUntilChanged()
+        .transformLatest { since -> passed(since, SILENT_AFTER) }
+
+    private suspend fun findAgents() {
+        found.value = host?.agents().orEmpty()
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun overdue(): Flow<Boolean> = tiles.view
         .map { view -> (view.tiles.firstOrNull { it.id == id }?.wish as? TileWishView.Waiting)?.since }
         .distinctUntilChanged()
-        .transformLatest { since -> waitedOut(since) }
+        .transformLatest { since -> passed(since, UNSEEN_AFTER) }
 
-    private suspend fun FlowCollector<Boolean>.waitedOut(since: Instant?) {
+    private suspend fun FlowCollector<Boolean>.passed(since: Instant?, time: Duration) {
         emit(false)
         if (since == null) return
-        delay(since + UNSEEN_AFTER - clock.now())
+        delay(since + time - clock.now())
         emit(true)
     }
 
@@ -217,7 +250,7 @@ class FactoryState(
         val keeps = when (page) {
             is FactoryPage.Handoff -> page.handed || text.isNotBlank()
             is FactoryPage.Connecting, is FactoryPage.FirstRequest -> !serves && text.isNotBlank()
-            is FactoryPage.Intro, is FactoryPage.Chat, is FactoryPage.Stage -> false
+            is FactoryPage.Chat, is FactoryPage.Stage -> false
         }
         if (removed || !keeps) return null
         val unmade = tiles.view.value.tiles.none { it.id == id && it.versions.isNotEmpty() }
@@ -235,7 +268,7 @@ class FactoryState(
         is FactoryPage.Chat -> ::closeChat
         is FactoryPage.Connecting -> ::cancelConnecting
         is FactoryPage.Handoff -> (::closeChat).takeIf { page.handed }
-        is FactoryPage.Intro, is FactoryPage.FirstRequest, is FactoryPage.Stage -> null
+        is FactoryPage.FirstRequest, is FactoryPage.Stage -> null
     }
 
     fun turnTo(version: Int) = choose { held ->
@@ -256,8 +289,70 @@ class FactoryState(
 
     fun move(living: Boolean) = choose { it.copy(living = living) }
 
-    /** Fails when the account refuses the request, with the words back in the field. */
+    /** Fails when the account refuses the request, with the words back in the field. Starts no agent: with none chosen yet it asks who draws. */
     fun ask(): Deferred<Unit>? {
+        val drawers = page.value.drawers
+        val sending = sendTyped() ?: return null
+        if (drawers != null && drawers.picked == null) openChoice()
+        return sending
+    }
+
+    fun openChoice() {
+        choose { it.copy(choosing = true) }
+        work.launch { findAgents() }
+    }
+
+    fun closeChoice() = choose { it.copy(choosing = false) }
+
+    /** Only for a tap on a control that names `agent`; a request still in the field is sent first. */
+    fun drawWith(agent: TileAgentProgram): Deferred<Unit>? {
+        if (choices.value.starting != null) return null
+        choose { it.copy(choosing = false, starting = agent.name) }
+        return work.async {
+            try {
+                if (!held(tiles.view.value)) {
+                    sendTyped()?.await()
+                    awaitHeld()
+                }
+                val started = host?.start(id, agent.id) == true
+                if (!started && host?.state?.value is TileAgentState.PortTaken) choose { it.copy(connecting = true) }
+            } finally {
+                choose { it.copy(starting = null) }
+            }
+            findAgents()
+        }.also { drawing = it }
+    }
+
+    /** The request stays and waits for another tap. */
+    fun halt() {
+        work.launch {
+            drawing?.cancelAndJoin()
+            host?.stop()
+        }
+    }
+
+    private fun held(view: CustomTilesView): Boolean = view.tiles.any { it.id == id && it.wish != null }
+
+    private suspend fun awaitHeld() = withTimeoutOrNull(HELD_WITHIN) { tiles.view.first(::held) }
+
+    /** A null `agent` is one the app does not know. */
+    fun startByHand(agent: TileAgentProgram?) {
+        choose { it.copy(choosing = false, program = AGENTS.firstOrNull { known -> known.name == agent?.name } ?: AGENTS.last()) }
+        connect()
+    }
+
+    /** The request comes back to the field, since a chat answers there and not through the account. */
+    fun drawByChat() {
+        closeChoice()
+        stop()
+        openChat()
+    }
+
+    fun openSaid() = choose { it.copy(said = host?.said()) }
+
+    fun closeSaid() = choose { it.copy(said = null) }
+
+    private fun sendTyped(): Deferred<Unit>? {
         val wish = text.trim()
         val first = page.value is FactoryPage.FirstRequest
         if (wish.isEmpty() || first && choices.value.sent != null) return null
@@ -287,7 +382,7 @@ class FactoryState(
         return work.async {
             try {
                 tiles.askForTile(id, request)
-                withTimeoutOrNull(HELD_WITHIN) { tiles.view.first { view -> view.tiles.any { it.id == id && it.wish != null } } }
+                awaitHeld()
             } finally {
                 choose { it.copy(sent = null) }
             }
@@ -299,6 +394,7 @@ class FactoryState(
         val asked = tiles.view.value.tiles.firstOrNull { it.id == id }?.wish?.text ?: choices.value.sent
         if (asked != null && text.isBlank()) text = asked
         choose { it.copy(sent = null) }
+        drawing?.cancel()
         work.launch { tiles.stopAsking(id) }
     }
 

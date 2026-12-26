@@ -1,6 +1,7 @@
 package app.fresence.ui.factory
 
 import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
 
@@ -28,6 +29,15 @@ data class FactoryEvents(
     val onRemove: (() -> Unit)? = null,
     val onDisconnect: () -> Unit = {},
     val onProgram: (AgentProgram) -> Unit = {},
+    val onDraw: (TileAgentProgram) -> Unit = {},
+    val onHalt: () -> Unit = {},
+    val onChoice: () -> Unit = {},
+    val onCloseChoice: () -> Unit = {},
+    /** Null is an agent the app does not know. */
+    val onByHand: (TileAgentProgram?) -> Unit = {},
+    val onDrawByChat: () -> Unit = {},
+    val onSaid: () -> Unit = {},
+    val onCloseSaid: () -> Unit = {},
     val onChat: () -> Unit = {},
     val onCloseChat: () -> Unit = {},
     val onCopyTask: () -> Unit = {},
@@ -57,6 +67,13 @@ fun FactoryState.events(onBack: () -> Unit, onPlace: FactoryState.() -> Unit): F
     onCancel = ::cancelConnecting,
     onDisconnect = ::disconnect,
     onProgram = ::choose,
+    onHalt = ::halt,
+    onChoice = ::openChoice,
+    onCloseChoice = ::closeChoice,
+    onByHand = ::startByHand,
+    onDrawByChat = ::drawByChat,
+    onSaid = ::openSaid,
+    onCloseSaid = ::closeSaid,
     onChat = ::openChat,
     onCloseChat = ::closeChat,
     onPaste = ::paste,

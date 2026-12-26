@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.factory_place
 import app.fresence.ui.resources.factory_stop
+import app.fresence.ui.resources.factory_take_back
 import app.fresence.ui.resources.factory_tool_details
 import app.fresence.ui.resources.factory_tool_size
 import app.fresence.ui.resources.factory_tool_states
@@ -117,7 +118,7 @@ private fun Tool(label: String, icon: String?, on: Boolean, enabled: Boolean, on
 @Composable
 internal fun SquareButton(button: FactoryButton, events: FactoryEvents) {
     val colors = MaterialTheme.colorScheme
-    val stops = button == FactoryButton.STOP
+    val stops = button != FactoryButton.PLACE
     val corner by animateDpAsState(if (stops) 32.dp else 20.dp, Motion.panel(Dp.VisibilityThreshold), label = "squareCorner")
     val fill by animateColorAsState(if (stops) colors.secondaryContainer else colors.primary, label = "squareFill")
     Surface(
@@ -127,12 +128,22 @@ internal fun SquareButton(button: FactoryButton, events: FactoryEvents) {
         color = fill,
         contentColor = if (stops) colors.onSecondaryContainer else colors.onPrimary,
     ) {
-        AnimatedContent(stops, transitionSpec = { fadeIn() togetherWith fadeOut() }, contentAlignment = Alignment.Center, label = "square") {
+        AnimatedContent(button, transitionSpec = { fadeIn() togetherWith fadeOut() }, contentAlignment = Alignment.Center, label = "square") {
             Box(Modifier.size(64.dp), Alignment.Center) {
                 Symbol(
-                    if (it) "stop" else "check",
+                    when (it) {
+                        FactoryButton.PLACE -> "check"
+                        FactoryButton.STOP -> "stop"
+                        FactoryButton.TAKE_BACK -> "close"
+                    },
                     size = 28.dp,
-                    contentDescription = stringResource(if (it) Res.string.factory_stop else Res.string.factory_place),
+                    contentDescription = stringResource(
+                        when (it) {
+                            FactoryButton.PLACE -> Res.string.factory_place
+                            FactoryButton.STOP -> Res.string.factory_stop
+                            FactoryButton.TAKE_BACK -> Res.string.factory_take_back
+                        },
+                    ),
                 )
             }
         }

@@ -25,6 +25,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -60,11 +61,14 @@ import androidx.compose.ui.util.lerp
 import androidx.graphics.shapes.Morph
 import app.fresence.model.scene.TileIdea
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.factory_agent_draws
+import app.fresence.ui.resources.factory_agent_failed
+import app.fresence.ui.resources.factory_agent_failed_note
 import app.fresence.ui.resources.factory_agent_here
-import app.fresence.ui.resources.factory_agent_request
 import app.fresence.ui.resources.factory_away
-import app.fresence.ui.resources.factory_connection
-import app.fresence.ui.resources.factory_copy_command
+import app.fresence.ui.resources.factory_busy
+import app.fresence.ui.resources.factory_busy_with
+import app.fresence.ui.resources.factory_draw_by_chat
 import app.fresence.ui.resources.factory_drawing
 import app.fresence.ui.resources.factory_first_hint
 import app.fresence.ui.resources.factory_first_refused_why
@@ -77,17 +81,17 @@ import app.fresence.ui.resources.factory_idea_rocket
 import app.fresence.ui.resources.factory_idea_rocket_ask
 import app.fresence.ui.resources.factory_idea_tank
 import app.fresence.ui.resources.factory_idea_tank_ask
-import app.fresence.ui.resources.factory_not_running
-import app.fresence.ui.resources.factory_not_running_note
+import app.fresence.ui.resources.factory_intro_note
+import app.fresence.ui.resources.factory_on_your_computer
+import app.fresence.ui.resources.factory_on_your_computer_note
+import app.fresence.ui.resources.factory_out_of_time
 import app.fresence.ui.resources.factory_refused
+import app.fresence.ui.resources.factory_stop
 import app.fresence.ui.resources.factory_take_back
 import app.fresence.ui.resources.factory_try_again
 import app.fresence.ui.resources.factory_waiting
-import app.fresence.uikit.CopiedHold
-import app.fresence.uikit.CopySymbol
+import app.fresence.ui.resources.factory_wish_waits
 import app.fresence.uikit.Symbol
-import app.fresence.uikit.rememberAnswer
-import app.fresence.uikit.rememberCopy
 import app.fresence.uikit.scroll.horizontalScrollWithWheel
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
@@ -133,6 +137,7 @@ private class RequestRoom(val viewport: Int, val hero: Dp, val wide: Boolean)
 @Composable
 private fun RequestParts(page: FactoryPage.FirstRequest, text: String, landing: Landing, events: FactoryEvents, room: RequestRoom) {
     val wish = page.wish
+    val drawers = page.drawers
     var last by remember { mutableStateOf(wish) }
     SideEffect {
         if (wish == null) landing.center = null else last = wish
@@ -144,13 +149,15 @@ private fun RequestParts(page: FactoryPage.FirstRequest, text: String, landing: 
     val flown by remember(wish == null) { derivedStateOf { wish != null || moved.value > AT_REST } }
     val shown = (wish ?: last)?.takeIf { flown }
     val rest = remember { RequestRest() }
+    val quiet = FactoryEvents()
+    val (onTyped, onAsked) = if (wish == null) events to quiet else quiet to events
     Layout(
         contents = listOf(
-            { if (typed) TypedParts(page, risen, if (wish == null) events else FactoryEvents()) },
+            { if (typed) TypedParts(page, risen, onTyped) },
             {
                 if (wish == null) {
                     val unseen = Modifier.graphicsLayer { alpha = if (flown) 0f else 1f }
-                    AskField(text, stringResource(Res.string.factory_first_hint), events, unseen)
+                    AskField(text, stringResource(Res.string.factory_first_hint), events, unseen, sends = drawers == null)
                 }
             },
             {
@@ -159,21 +166,30 @@ private fun RequestParts(page: FactoryPage.FirstRequest, text: String, landing: 
                     Figure(shown.line, risen, room.hero, Modifier.takesOffFrom(landing, wish != null))
                 }
             },
-            { if (shown != null) WishWords(shown, events, Modifier.graphicsLayer { alpha = late(risen()) }) },
-            { if (shown != null) TakeBack(if (wish == null) ({}) else events.onStop, Modifier.graphicsLayer { alpha = late(risen()) }) },
+            { if (shown != null) WishWords(shown, drawers, onAsked, Modifier.graphicsLayer { alpha = late(risen()) }) },
+            { if (shown != null) TakeBack(shown.line, onAsked, Modifier.graphicsLayer { alpha = late(risen()) }) },
+            { if (typed) drawers?.let { DrawSteps(it, onTyped, Modifier.leavesWith(risen), enabled = text.isNotBlank(), onUnpick = onTyped.onAsk) } },
         ),
         modifier = Modifier.verticalScroll(rememberScrollState()),
     ) { parts, constraints -> requestLayout(parts, constraints.maxWidth, room, rest, risen) }
 }
 
+private fun Modifier.leavesWith(risen: () -> Float) = graphicsLayer { alpha = (1f - risen() / SHUT_BY).coerceIn(0f, 1f) }
+
 private fun late(risen: Float) = ((risen - WORDS_FROM) / (1f - WORDS_FROM)).coerceIn(0f, 1f)
 
 @Composable
 private fun TypedParts(page: FactoryPage.FirstRequest, risen: () -> Float, events: FactoryEvents) {
-    val leaving = Modifier.graphicsLayer { alpha = (1f - risen() / SHUT_BY).coerceIn(0f, 1f) }
+    val leaving = Modifier.leavesWith(risen)
     StepWords(
         stringResource(Res.string.factory_first_title),
-        stringResource(if (page.away) Res.string.factory_away else Res.string.factory_agent_here),
+        stringResource(
+            when {
+                page.drawers != null -> Res.string.factory_intro_note
+                page.away -> Res.string.factory_away
+                else -> Res.string.factory_agent_here
+            },
+        ),
         leaving,
     )
     if (!page.begun) {
@@ -190,8 +206,10 @@ private class RequestRest {
     var words = 0
     var ideas = 0
     var field: Int? = null
+    var action = 0
 
-    fun keep(top: Int, words: Int, ideas: Int, field: Int) {
+    fun keep(top: Int, words: Int, ideas: Int, field: Int, gap: Int) {
+        action = top + field + gap
         this.words = words
         this.ideas = top - ideas
         this.field = top + field / 2
@@ -209,19 +227,22 @@ private fun MeasureScope.requestLayout(parts: List<List<Measurable>>, width: Int
     val flown = parts[2].map { it.measure(line) }
     val said = parts[3].firstOrNull()?.measure(line)
     val stop = parts[4].firstOrNull()?.measure(line)
+    val draw = parts[5].firstOrNull()?.measure(line)
     val hero = room.hero.roundToPx()
 
     val title = typed.getOrNull(0).tall
     val ideas = typed.getOrNull(1).tall
-    val before = title + gap + ideas + field.tall + edge * 2
+    val action = if (draw == null) 0 else draw.height + edge
+    val before = title + gap + ideas + field.tall + action + edge * 2
     val saidRoom = maxOf(said.tall, WORDS_ROOM.roundToPx())
     val after = hero + gap + saidRoom + gap + stop.tall + edge
     val height = maxOf(room.viewport, if (field != null) before else after)
 
     if (field != null) {
-        val atFoot = height - edge - field.height
+        val atFoot = height - edge - action - field.height
         val words = if (room.wide) edge + (height - before) / 2 else (atFoot - ideas - title) / 2
-        rest.keep(if (room.wide) words + title + gap + ideas else atFoot, words, ideas, field.height)
+        val top = if (room.wide) words + title + gap + ideas else atFoot
+        rest.keep(top, words, ideas, field.height, edge)
     }
     val heroTop = ((height - after) / 2).coerceAtLeast(0)
     val start = rest.field ?: (height - edge - DOT.roundToPx() / 2)
@@ -229,9 +250,9 @@ private fun MeasureScope.requestLayout(parts: List<List<Measurable>>, width: Int
     val stopTop = if (room.wide) words + saidRoom + gap else height - edge - stop.tall
     return layout(width, height) {
         val center = lerp(start.toFloat(), heroTop + hero / 2f, risen()).roundToInt()
-        typed.getOrNull(0)?.let { it.placeRelative((width - it.width) / 2, rest.words) }
-        typed.getOrNull(1)?.let { it.placeRelative((width - it.width) / 2, rest.ideas) }
+        for ((index, part) in typed.withIndex()) part.placeRelative((width - part.width) / 2, if (index == 0) rest.words else rest.ideas)
         field?.let { it.placeRelative((width - it.width) / 2, start - it.height / 2) }
+        draw?.placeRelative((width - draw.width) / 2, rest.action)
         for (part in flown) part.placeRelative((width - part.width) / 2, center - part.height / 2)
         said?.placeRelative((width - said.width) / 2, words)
         stop?.placeRelative((width - stop.width) / 2, stopTop)
@@ -272,7 +293,7 @@ private fun SentField(text: String, risen: () -> Float) {
 @Composable
 private fun Figure(line: FactoryLine, risen: () -> Float, hero: Dp, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val working = line == FactoryLine.Working
+    val working = line == FactoryLine.Working || line is FactoryLine.Drawing
     val taken by animateFloatAsState(if (working) 1f else 0f, Motion.settle, label = "taken")
     val morph = remember { Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided) }
     val side = hero * FIGURE_SHARE
@@ -289,9 +310,10 @@ private fun Figure(line: FactoryLine, risen: () -> Float, hero: Dp, modifier: Mo
     ) {
         WorkShape(working, side * 1.15f)
         val icon = when (line) {
-            FactoryLine.Working, is FactoryLine.Improving -> "draw"
-            FactoryLine.Failed -> "error"
-            FactoryLine.Waiting, FactoryLine.Away, is FactoryLine.Note -> "hourglass_top"
+            FactoryLine.Working, is FactoryLine.Improving, is FactoryLine.Drawing -> "draw"
+            FactoryLine.Failed, is FactoryLine.GaveUp -> "error"
+            FactoryLine.Away -> "computer"
+            FactoryLine.Waiting, FactoryLine.Unclaimed, is FactoryLine.Busy, is FactoryLine.Note -> "hourglass_top"
         }
         AnimatedContent(
             icon,
@@ -307,12 +329,8 @@ private fun Figure(line: FactoryLine, risen: () -> Float, hero: Dp, modifier: Mo
 
 /** Never more than two texts: how the request goes, and the request itself until there is something to say about it. */
 @Composable
-private fun WishWords(wish: FirstWish, events: FactoryEvents, modifier: Modifier = Modifier) {
-    val under = when (val line = wish.line) {
-        FactoryLine.Away -> stringResource(Res.string.factory_not_running_note)
-        FactoryLine.Failed -> stringResource(Res.string.factory_first_refused_why)
-        FactoryLine.Working, FactoryLine.Waiting, is FactoryLine.Improving, is FactoryLine.Note -> wish.text
-    }
+private fun WishWords(wish: FirstWish, drawers: Drawers?, events: FactoryEvents, modifier: Modifier = Modifier) {
+    val under = if (wish.line == FactoryLine.Failed) stringResource(Res.string.factory_first_refused_why) else wish.line.why() ?: wish.text
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Swapped(wish.line.said(), "wish") { Text(it, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center) }
         Swapped(under, "wishNote") {
@@ -322,16 +340,11 @@ private fun WishWords(wish: FirstWish, events: FactoryEvents, modifier: Modifier
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = if (it == wish.text) 2 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Swapped(wish.line, "wishStep") { line ->
-            if (line == FactoryLine.Failed) {
-                StepButton(stringResource(Res.string.factory_try_again), events.onRetry) { Symbol("refresh", it, size = 20.dp) }
-            }
-            if (line == FactoryLine.Away) StartAgent(wish, events)
-        }
+        Swapped(wish.line, "wishStep") { line -> WishSteps(line, drawers, events) }
     }
 }
 
@@ -344,45 +357,58 @@ private fun <T> Swapped(value: T, label: String, content: @Composable (T) -> Uni
 ) { content(it) }
 
 @Composable
-private fun FactoryLine.said(): String = stringResource(
-    when (this) {
-        FactoryLine.Working, is FactoryLine.Improving -> Res.string.factory_drawing
-        FactoryLine.Away -> Res.string.factory_not_running
-        FactoryLine.Failed -> Res.string.factory_refused
-        FactoryLine.Waiting, is FactoryLine.Note -> Res.string.factory_waiting
-    },
-)
+private fun FactoryLine.said(): String = when (this) {
+    FactoryLine.Working, is FactoryLine.Improving -> stringResource(Res.string.factory_drawing)
+    is FactoryLine.Drawing -> stringResource(Res.string.factory_agent_draws, agent)
+    FactoryLine.Away -> stringResource(Res.string.factory_on_your_computer)
+    FactoryLine.Failed -> stringResource(Res.string.factory_refused)
+    is FactoryLine.GaveUp -> stringResource(Res.string.factory_agent_failed, agent)
+    FactoryLine.Unclaimed, is FactoryLine.Busy -> stringResource(Res.string.factory_wish_waits)
+    FactoryLine.Waiting, is FactoryLine.Note -> stringResource(Res.string.factory_waiting)
+}
 
-/** An agent of another device, or one that Fresence does not know, has no command to copy, only the page that explains the connection. */
+/** What stands under the state of a request in place of its own words; null leaves them there. */
 @Composable
-private fun StartAgent(wish: FirstWish, events: FactoryEvents) {
-    val host = wish.host
-    if (host == null || wish.program.name == null) {
-        events.onConnection?.let { open -> StepButton(stringResource(Res.string.factory_connection), open) { Symbol("terminal", it, size = 20.dp) } }
-        return
-    }
-    val copy = rememberCopy()
-    val copied = rememberAnswer<Unit> { CopiedHold }
-    val request = stringResource(Res.string.factory_agent_request)
-    val take = {
-        copy(wish.program.setup(AgentTask(host.url, host.token, request)), true)
-        copied.show(Unit)
-    }
-    StepButton(stringResource(Res.string.factory_copy_command), take) { CopySymbol(copied.value != null, it, size = 20.dp) }
+internal fun FactoryLine.why(): String? = when (this) {
+    FactoryLine.Away -> stringResource(Res.string.factory_on_your_computer_note)
+
+    is FactoryLine.GaveUp -> stringResource(if (outOfTime) Res.string.factory_out_of_time else Res.string.factory_agent_failed_note)
+
+    is FactoryLine.Busy ->
+        if (tile.isEmpty()) stringResource(Res.string.factory_busy, agent) else stringResource(Res.string.factory_busy_with, agent, tile)
+
+    FactoryLine.Failed, FactoryLine.Unclaimed, FactoryLine.Waiting, FactoryLine.Working,
+    is FactoryLine.Drawing, is FactoryLine.Improving, is FactoryLine.Note,
+    -> null
 }
 
 @Composable
-private fun StepButton(text: String, onClick: () -> Unit, icon: @Composable (Modifier) -> Unit) {
+private fun WishSteps(line: FactoryLine, drawers: Drawers?, events: FactoryEvents) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        when (line) {
+            FactoryLine.Failed -> StepButton(stringResource(Res.string.factory_try_again), events.onRetry)
+            FactoryLine.Away -> TextButton(events.onDrawByChat) { Text(stringResource(Res.string.factory_draw_by_chat)) }
+            FactoryLine.Unclaimed, is FactoryLine.GaveUp -> drawers?.let { DrawSteps(it, events, Modifier.padding(top = 10.dp)) }
+            is FactoryLine.Busy, is FactoryLine.Drawing, is FactoryLine.Improving, is FactoryLine.Note, FactoryLine.Waiting, FactoryLine.Working -> Unit
+        }
+        if (line is FactoryLine.GaveUp || line is FactoryLine.Drawing && line.silent) SaidButton(events)
+    }
+}
+
+@Composable
+private fun StepButton(text: String, onClick: () -> Unit) {
     Button(onClick, Modifier.padding(top = 10.dp).heightIn(min = 56.dp)) {
-        icon(Modifier.padding(end = 8.dp))
+        Symbol("refresh", Modifier.padding(end = 8.dp), size = 20.dp)
         Text(text, style = MaterialTheme.typography.titleMedium)
     }
 }
 
+/** An agent the app runs is stopped first, and the request stays to be drawn by another one. */
 @Composable
-private fun TakeBack(onStop: () -> Unit, modifier: Modifier = Modifier) {
-    FilledTonalButton(onStop, modifier.heightIn(min = 56.dp)) {
-        Symbol("close", Modifier.padding(end = 8.dp), size = 20.dp)
-        Text(stringResource(Res.string.factory_take_back), style = MaterialTheme.typography.titleMedium)
+private fun TakeBack(line: FactoryLine, events: FactoryEvents, modifier: Modifier = Modifier) {
+    val runs = line is FactoryLine.Drawing
+    FilledTonalButton(if (runs) events.onHalt else events.onStop, modifier.heightIn(min = 56.dp)) {
+        Symbol(if (runs) "stop" else "close", Modifier.padding(end = 8.dp), size = 20.dp)
+        Text(stringResource(if (runs) Res.string.factory_stop else Res.string.factory_take_back), style = MaterialTheme.typography.titleMedium)
     }
 }

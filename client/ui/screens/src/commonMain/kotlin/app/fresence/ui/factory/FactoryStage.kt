@@ -36,7 +36,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,10 +60,10 @@ import app.fresence.card.scene.sceneColor
 import app.fresence.card.scene.sceneOf
 import app.fresence.model.scene.TileSize
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.factory_away
-import app.fresence.ui.resources.factory_away_why
-import app.fresence.ui.resources.factory_connection
+import app.fresence.ui.resources.factory_agent_draws
+import app.fresence.ui.resources.factory_agent_failed
 import app.fresence.ui.resources.factory_improving
+import app.fresence.ui.resources.factory_on_your_computer
 import app.fresence.ui.resources.factory_refused
 import app.fresence.ui.resources.factory_refused_why
 import app.fresence.ui.resources.factory_try_again
@@ -72,6 +71,7 @@ import app.fresence.ui.resources.factory_version
 import app.fresence.ui.resources.factory_version_after
 import app.fresence.ui.resources.factory_version_before
 import app.fresence.ui.resources.factory_waiting
+import app.fresence.ui.resources.factory_wish_waits
 import app.fresence.ui.resources.factory_working
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
@@ -121,7 +121,7 @@ internal fun TileStage(
     val gap by animateDpAsState(if (page.atWork) working else STATUS_GAP, Motion.panel(Dp.VisibilityThreshold), label = "statusGap")
     Column(if (wide) modifier.fillMaxSize() else modifier.fillMaxSize().clipToBounds(), Arrangement.Center, Alignment.CenterHorizontally) {
         TileBox(pager, page, wide, Modifier.weight(1f, fill = false).landsFrom(landing))
-        StatusLine(page.line, events, Modifier.padding(top = gap, start = 24.dp, end = 24.dp))
+        StatusLine(page.line, page.drawers, events, Modifier.padding(top = gap, start = 24.dp, end = 24.dp))
         VersionStep(page, shown, pager.currentPage, events)
         below()
     }
@@ -241,7 +241,7 @@ internal fun WorkShape(working: Boolean, size: Dp, color: Color = MaterialTheme.
 }
 
 @Composable
-private fun StatusLine(line: FactoryLine, events: FactoryEvents, modifier: Modifier = Modifier) {
+private fun StatusLine(line: FactoryLine, drawers: Drawers?, events: FactoryEvents, modifier: Modifier = Modifier) {
     AnimatedContent(
         line,
         modifier.heightIn(min = 48.dp),
@@ -250,20 +250,12 @@ private fun StatusLine(line: FactoryLine, events: FactoryEvents, modifier: Modif
         label = "status",
     ) { shown ->
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-            Words(
-                when (shown) {
-                    is FactoryLine.Note -> shown.text
-                    FactoryLine.Working -> stringResource(Res.string.factory_working)
-                    FactoryLine.Waiting -> stringResource(Res.string.factory_waiting)
-                    FactoryLine.Away -> stringResource(Res.string.factory_away)
-                    is FactoryLine.Improving -> stringResource(Res.string.factory_improving)
-                    FactoryLine.Failed -> stringResource(Res.string.factory_refused)
-                },
-            )
-            if (shown == FactoryLine.Away) {
-                Why(stringResource(Res.string.factory_away_why))
-                events.onConnection?.let { open -> TextButton(open) { Text(stringResource(Res.string.factory_connection)) } }
+            Words(shown.status())
+            shown.why()?.let { Why(it) }
+            if (shown == FactoryLine.Unclaimed || shown is FactoryLine.GaveUp) {
+                drawers?.let { DrawSteps(it, events, Modifier.padding(top = 8.dp)) }
             }
+            if (shown is FactoryLine.GaveUp || shown is FactoryLine.Drawing && shown.silent) SaidButton(events)
             if (shown is FactoryLine.Improving && shown.note.isNotEmpty()) Why(shown.note)
             if (shown == FactoryLine.Failed) {
                 Why(stringResource(Res.string.factory_refused_why))
@@ -271,6 +263,19 @@ private fun StatusLine(line: FactoryLine, events: FactoryEvents, modifier: Modif
             }
         }
     }
+}
+
+@Composable
+private fun FactoryLine.status(): String = when (this) {
+    is FactoryLine.Note -> text
+    FactoryLine.Working -> stringResource(Res.string.factory_working)
+    FactoryLine.Waiting -> stringResource(Res.string.factory_waiting)
+    FactoryLine.Away -> stringResource(Res.string.factory_on_your_computer)
+    is FactoryLine.Improving -> stringResource(Res.string.factory_improving)
+    FactoryLine.Failed -> stringResource(Res.string.factory_refused)
+    FactoryLine.Unclaimed, is FactoryLine.Busy -> stringResource(Res.string.factory_wish_waits)
+    is FactoryLine.Drawing -> stringResource(Res.string.factory_agent_draws, agent)
+    is FactoryLine.GaveUp -> stringResource(Res.string.factory_agent_failed, agent)
 }
 
 @Composable

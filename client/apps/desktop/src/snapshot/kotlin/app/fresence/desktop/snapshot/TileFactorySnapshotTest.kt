@@ -40,6 +40,7 @@ import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileKnob
 import app.fresence.model.scene.TileLook
@@ -58,6 +59,7 @@ import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.GRID_TILE_TAG
 import app.fresence.ui.editor.fittedInto
+import app.fresence.ui.factory.Drawers
 import app.fresence.ui.factory.FactoryButton
 import app.fresence.ui.factory.FactoryEvents
 import app.fresence.ui.factory.FactoryLine
@@ -234,15 +236,6 @@ class TileFactorySnapshotTest {
         }
 
     @Test
-    fun intro() = start(FactoryPage.Intro(scenes))
-
-    @Test
-    fun introLight() = start(FactoryPage.Intro(scenes), dark = false)
-
-    @Test
-    fun introNarrow() = start(FactoryPage.Intro(scenes), width = 320, height = 640, fontScale = 1.3f)
-
-    @Test
     fun connectingOnAPhone() = start(FactoryPage.Connecting(null))
 
     @Test
@@ -339,9 +332,6 @@ class TileFactorySnapshotTest {
     fun largeWindowWithoutKnobs() = start(page(knobs = emptyList()).copy(tools = listOf(FactoryTool.SIZE)), width = 2550, height = 1394)
 
     @Test
-    fun wideIntro() = wide(FactoryPage.Intro(scenes))
-
-    @Test
     fun wideConnecting() = wide(FactoryPage.Connecting(serving, scenes))
 
     @Test
@@ -362,8 +352,66 @@ class TileFactorySnapshotTest {
     @Test
     fun wideFirstRequest() = wide(FactoryPage.FirstRequest(away = false))
 
-    private fun wished(line: FactoryLine, text: String = "How much coffee I had today", host: TileAgentState.Serving? = null) =
-        FactoryPage.FirstRequest(line == FactoryLine.Away, wish = FirstWish(text, line, host))
+    private fun wished(line: FactoryLine, text: String = "How much coffee I had today", drawers: Drawers? = null) =
+        FactoryPage.FirstRequest(line == FactoryLine.Away, wish = FirstWish(text, line), drawers = drawers)
+
+    private val unpicked = Drawers(
+        listOf(
+            TileAgentProgram("opencode", "OpenCode", starts = true, picked = false),
+            TileAgentProgram("codex", "Codex", starts = true, picked = false),
+            TileAgentProgram("claude", "Claude Code", starts = false, picked = false),
+        ),
+    )
+    private val picked = unpicked.copy(found = unpicked.found.map { it.copy(picked = it.id == "opencode") })
+
+    private fun typing(drawers: Drawers) = FactoryPage.FirstRequest(away = false, drawers = drawers)
+
+    @Test
+    fun drawWithNobodyPicked() = start(typing(unpicked), "Coffee: cups a day")
+
+    @Test
+    fun drawWithThePickedAgent() = start(typing(picked), "Coffee: cups a day")
+
+    @Test
+    fun drawWithThePickedAgentSmall() = start(typing(picked), LONG, dark = false, width = 320, height = 640, fontScale = 1.3f)
+
+    @Test
+    fun wideDrawWithThePickedAgent() = wide(typing(picked))
+
+    @Test
+    fun whoDraws() = start(typing(unpicked.copy(choosing = true)), "Coffee: cups a day")
+
+    @Test
+    fun whoDrawsWithNothingFound() = start(typing(Drawers(choosing = true)), dark = false, width = 320, height = 640, fontScale = 1.3f)
+
+    @Test
+    fun whatTheAgentSaid() = start(typing(picked.copy(said = "Not logged in. Run: opencode auth login")))
+
+    @Test
+    fun firstWishUnclaimed() = start(wished(FactoryLine.Unclaimed, drawers = picked))
+
+    @Test
+    fun firstWishUnclaimedSmall() = start(wished(FactoryLine.Unclaimed, LONG, picked), width = 320, height = 640, fontScale = 1.3f)
+
+    @Test
+    fun firstWishDrawnBySilentAgent() = start(wished(FactoryLine.Drawing("OpenCode", silent = true), drawers = picked), dark = false)
+
+    @Test
+    fun firstWishGivenUp() = start(wished(FactoryLine.GaveUp("OpenCode", outOfTime = false), drawers = picked))
+
+    @Test
+    fun firstWishGivenUpSmall() = start(wished(FactoryLine.GaveUp("OpenCode", outOfTime = true), LONG, picked), width = 320, height = 640, fontScale = 1.3f)
+
+    @Test
+    fun wideFirstWishWhileTheAgentIsBusy() = wide(wished(FactoryLine.Busy("OpenCode", "Coffee"), drawers = picked))
+
+    @Test
+    fun givenUpOnTheStage() = shoot(
+        { page(line = FactoryLine.GaveUp("OpenCode", outOfTime = false)).copy(drawers = picked, button = FactoryButton.TAKE_BACK) },
+    )
+
+    @Test
+    fun wideUnclaimedOnTheStage() = wide(page(line = FactoryLine.Unclaimed).copy(drawers = picked, button = FactoryButton.TAKE_BACK))
 
     @Test
     fun firstWishSent() = start(wished(FactoryLine.Waiting))
@@ -378,7 +426,7 @@ class TileFactorySnapshotTest {
     fun firstWishTakenLight() = start(wished(FactoryLine.Working), dark = false)
 
     @Test
-    fun firstWishAway() = start(wished(FactoryLine.Away, host = serving))
+    fun firstWishAway() = start(wished(FactoryLine.Away))
 
     @Test
     fun firstWishAwayOnASmallPhone() = start(wished(FactoryLine.Away, LONG), width = 320, height = 640, fontScale = 1.3f)

@@ -43,7 +43,6 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.factory_agent_here
 import app.fresence.ui.resources.factory_agent_other
 import app.fresence.ui.resources.factory_agent_request
-import app.fresence.ui.resources.factory_by_chat
 import app.fresence.ui.resources.factory_cancel
 import app.fresence.ui.resources.factory_chat_hint
 import app.fresence.ui.resources.factory_chat_note
@@ -92,21 +91,6 @@ private enum class Copied { SETUP, REQUEST, TASK }
 
 /** What a wide window keeps in the middle of a step whose own words go into the column with its actions. */
 internal class Lead(val title: String, val note: String, val hero: @Composable (Modifier) -> Unit)
-
-@Composable
-internal fun IntroPage(page: FactoryPage.Intro, wide: Boolean, events: FactoryEvents) {
-    StartFrame(
-        events.onBack,
-        events.onTour,
-        stringResource(Res.string.factory_intro_title),
-        stringResource(Res.string.factory_intro_note),
-        hero = { Examples(page.examples, it) },
-        gathered = wide,
-    ) {
-        BigButton(stringResource(Res.string.factory_connect), events.onConnect)
-        QuietButton(stringResource(Res.string.factory_by_chat), events.onChat)
-    }
-}
 
 @Composable
 internal fun ConnectingPage(page: FactoryPage.Connecting, wide: Boolean, events: FactoryEvents) {

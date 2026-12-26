@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.factory_place
 import app.fresence.ui.resources.factory_stop
+import app.fresence.ui.resources.factory_take_back
 import app.fresence.ui.resources.factory_tool_details
 import app.fresence.ui.resources.factory_tool_size
 import app.fresence.ui.resources.factory_tool_states
@@ -141,12 +142,20 @@ private fun Section(title: StringResource, content: @Composable () -> Unit) {
 @Composable
 private fun WideButton(button: FactoryButton, events: FactoryEvents) {
     val words = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 64.dp)
-    if (button == FactoryButton.STOP) {
-        FilledTonalButton(events.onStop, words) {
-            Symbol("stop", Modifier.padding(end = 8.dp), size = 20.dp)
-            Text(stringResource(Res.string.factory_stop), style = MaterialTheme.typography.titleMedium)
-        }
-    } else {
-        Button(events.onPlace, words) { Text(stringResource(Res.string.factory_place), style = MaterialTheme.typography.titleMedium) }
+    when (button) {
+        FactoryButton.PLACE ->
+            Button(events.onPlace, words) { Text(stringResource(Res.string.factory_place), style = MaterialTheme.typography.titleMedium) }
+
+        FactoryButton.STOP -> StopButton("stop", stringResource(Res.string.factory_stop), events, words)
+
+        FactoryButton.TAKE_BACK -> StopButton("close", stringResource(Res.string.factory_take_back), events, words)
+    }
+}
+
+@Composable
+private fun StopButton(icon: String, text: String, events: FactoryEvents, modifier: Modifier = Modifier) {
+    FilledTonalButton(events.onStop, modifier) {
+        Symbol(icon, Modifier.padding(end = 8.dp), size = 20.dp)
+        Text(text, style = MaterialTheme.typography.titleMedium)
     }
 }

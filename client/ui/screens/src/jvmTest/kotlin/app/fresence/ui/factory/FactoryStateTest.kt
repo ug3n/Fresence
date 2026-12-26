@@ -32,6 +32,7 @@ import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Scene
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -74,14 +75,32 @@ private class Host : TileAgentHost {
 
     override val run = MutableStateFlow<TileRun?>(null)
 
-    override suspend fun agents() = emptyList<TileAgentProgram>()
+    var found = emptyList<TileAgentProgram>()
+    val started = mutableListOf<Pair<String, String>>()
+    var ready = CompletableDeferred(Unit)
+    var stops = 0
 
-    override suspend fun start(tile: String, agent: String) = false
+    override suspend fun agents() = found
 
-    override suspend fun stop() = Unit
+    override suspend fun start(tile: String, agent: String): Boolean {
+        ready.await()
+        if (state.value is TileAgentState.PortTaken) return false
+        started += tile to agent
+        found = found.map { it.copy(picked = it.id == agent) }
+        run.value = TileRun.Drawing(tile, found.first { it.id == agent }.name, NOW)
+        return true
+    }
 
-    override fun said() = ""
+    override suspend fun stop() {
+        stops++
+        run.value = null
+    }
+
+    override fun said() = "Not logged in"
 }
+
+private val OPENCODE = TileAgentProgram("opencode", "OpenCode", starts = true, picked = false)
+private val CLAUDE = TileAgentProgram("claude", "Claude Code", starts = false, picked = false)
 
 private class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : CustomTiles {
     override val view = MutableStateFlow(CustomTilesView())
@@ -496,12 +515,16 @@ class FactoryStateTest : MainClockTest() {
     }
 
     @Test
-    fun aPageWithNoAgentGoesFromTheIntroThroughConnectingToTheFirstRequest() = runTestOnMain {
+    fun aPageWithNoAgentStartsWithTheRequestAndConnectsAnAgentByHand() = runTestOnMain {
         val tiles = Tiles()
         val state = factory(tiles)
-        assertEquals(FactoryPage.Intro(listOf(Scene())), state.page.value)
+        assertEquals(FactoryPage.FirstRequest(away = false, drawers = Drawers()), state.page.value)
 
-        state.connect()
+        state.openChoice()
+        state.startByHand(null)
+        runCurrent()
+        assertNull(assertIs<FactoryPage.Connecting>(state.page.value).program.name)
+        state.startByHand(CLAUDE)
         runCurrent()
         assertEquals(FactoryPage.Connecting(TileAgentState.Serving("url", "token"), listOf(Scene())), state.page.value)
 
@@ -774,7 +797,7 @@ class FactoryStateTest : MainClockTest() {
 
     @Test
     fun theStatusLineAndTheButtonFollowTheWish() = runTestOnMain {
-        val tiles = Tiles()
+        val tiles = Tiles(tileAgentHost = null)
         tiles.link(TileAgentStatus.WORKING)
         tiles.hold("one", wish = TileWishView.Working("a cup"))
         val state = factory(tiles)
@@ -820,7 +843,7 @@ class FactoryStateTest : MainClockTest() {
 
     @Test
     fun aWishAnUnseenAgentDoesNotTakeInFifteenSecondsSaysItIsAway() = runTestOnMain {
-        val tiles = Tiles()
+        val tiles = Tiles(tileAgentHost = null)
         tiles.link(here = null)
         tiles.hold("one", wish = TileWishView.Waiting("a cup", NOW))
         val state = factory(tiles)
@@ -847,6 +870,163 @@ class FactoryStateTest : MainClockTest() {
 
         tiles.hold("one")
         assertEquals(1, stage(state).shown)
+    }
+
+    private fun computer(vararg found: TileAgentProgram) = Host().also { it.found = found.toList() }
+
+    @Test
+    fun theStageOffersToStopOnlyAnAgentThatDraws() = runTestOnMain {
+        val host = computer(OPENCODE)
+        val tiles = Tiles(host)
+        tiles.hold("one", wish = TileWishView.Waiting("smaller fish", NOW))
+        val state = factory(tiles)
+        assertEquals(FactoryLine.Unclaimed, stage(state).line)
+        assertEquals(FactoryButton.TAKE_BACK, stage(state).button)
+
+        state.drawWith(OPENCODE)
+        assertEquals(FactoryButton.STOP, stage(state).button)
+    }
+
+    private fun TestScope.drawers(state: FactoryState): Drawers {
+        runCurrent()
+        return assertNotNull(state.page.value.drawers)
+    }
+
+    @Test
+    fun noAgentStartsUntilATapNamesIt() = runTestOnMain {
+        val host = computer(OPENCODE, CLAUDE)
+        val tiles = Tiles(host)
+        val state = factory(tiles)
+        state.text = "a cup"
+        state.ask()
+        assertTrue(drawers(state).choosing)
+        tiles.hold(wish = TileWishView.Waiting("a cup", NOW))
+        advanceTimeBy(60_000)
+        assertEquals(FirstWish("a cup", FactoryLine.Unclaimed), firstWish(state))
+        assertEquals(emptyList(), host.started)
+
+        state.drawWith(OPENCODE)
+        assertFalse(drawers(state).choosing)
+        assertEquals(listOf(TILE to "opencode"), host.started)
+        assertEquals(FirstWish("a cup", FactoryLine.Drawing("OpenCode")), firstWish(state))
+        assertEquals("opencode", drawers(state).picked?.id)
+    }
+
+    @Test
+    fun sendingWithAnAgentPickedBeforeOnlyKeepsTheRequest() = runTestOnMain {
+        val host = computer(OPENCODE.copy(picked = true))
+        val tiles = Tiles(host)
+        val state = factory(tiles)
+        state.text = "a cup"
+        state.ask()
+        tiles.hold(wish = TileWishView.Waiting("a cup", NOW))
+        assertEquals(FirstWish("a cup", FactoryLine.Unclaimed), firstWish(state))
+        assertFalse(drawers(state).choosing)
+        assertEquals(emptyList(), host.started)
+    }
+
+    @Test
+    fun oneTapSendsTheRequestAndStartsThePickedAgentOnce() = runTestOnMain {
+        val host = computer(OPENCODE.copy(picked = true)).also { it.ready = CompletableDeferred() }
+        val tiles = Tiles(host)
+        val state = factory(tiles)
+        state.text = "a cup"
+        state.drawWith(OPENCODE)
+        assertNull(state.drawWith(OPENCODE))
+        assertEquals(FirstWish("a cup", FactoryLine.Drawing("OpenCode")), firstWish(state))
+        assertEquals(emptyList(), host.started)
+
+        tiles.hold(wish = TileWishView.Waiting("a cup", NOW))
+        host.ready.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("a cup"), tiles.asked)
+        assertEquals(listOf(TILE to "opencode"), host.started)
+    }
+
+    @Test
+    fun anAgentStoppedWhileItStartsDoesNotDraw() = runTestOnMain {
+        val host = computer(OPENCODE).also { it.ready = CompletableDeferred() }
+        val tiles = Tiles(host)
+        tiles.hold(wish = TileWishView.Waiting("a cup", NOW))
+        val state = factory(tiles)
+        state.drawWith(OPENCODE)
+        runCurrent()
+        state.halt()
+        host.ready.complete(Unit)
+        runCurrent()
+        assertEquals(emptyList(), host.started)
+        assertEquals(1, host.stops)
+        assertEquals(FirstWish("a cup", FactoryLine.Unclaimed), firstWish(state))
+        assertEquals(0, tiles.stops)
+    }
+
+    @Test
+    fun anAgentWithNoCallForAMinuteOffersWhatItSaid() = runTestOnMain {
+        val host = computer(OPENCODE)
+        val tiles = Tiles(host)
+        tiles.hold(wish = TileWishView.Working("a cup"))
+        host.run.value = TileRun.Drawing(TILE, "OpenCode", NOW)
+        val state = factory(tiles)
+        advanceTimeBy(59_000)
+        assertEquals(FactoryLine.Drawing("OpenCode"), firstWish(state)?.line)
+        advanceTimeBy(1_001)
+        assertEquals(FactoryLine.Drawing("OpenCode", silent = true), firstWish(state)?.line)
+
+        state.openSaid()
+        assertEquals("Not logged in", drawers(state).said)
+        state.closeSaid()
+        assertNull(drawers(state).said)
+    }
+
+    @Test
+    fun aRunThatGaveUpKeepsTheRequestAndSaysWhoseItWas() = runTestOnMain {
+        val host = computer(OPENCODE.copy(picked = true))
+        val tiles = Tiles(host)
+        tiles.hold(wish = TileWishView.Waiting("a cup", NOW))
+        host.run.value = TileRun.Failed(TILE, "OpenCode", outOfTime = true)
+        val state = factory(tiles)
+        assertEquals(FirstWish("a cup", FactoryLine.GaveUp("OpenCode", outOfTime = true)), firstWish(state))
+
+        host.run.value = TileRun.Failed("other", "OpenCode", outOfTime = true)
+        assertEquals(FactoryLine.Unclaimed, firstWish(state)?.line)
+        host.run.value = TileRun.Drawing("other", "OpenCode", NOW)
+        assertEquals(FactoryLine.Busy("OpenCode", ""), firstWish(state)?.line)
+    }
+
+    @Test
+    fun drawingByAChatReturnsTheRequestToTheField() = runTestOnMain {
+        val tiles = Tiles(computer(OPENCODE))
+        tiles.hold(wish = TileWishView.Waiting("a cup", NOW))
+        val state = factory(tiles)
+        state.openChoice()
+        state.drawByChat()
+        runCurrent()
+        assertIs<FactoryPage.Chat>(state.page.value)
+        assertEquals("a cup", state.text)
+        assertEquals(1, tiles.stops)
+    }
+
+    @Test
+    fun aTakenPortIsShownWhenAnAgentCannotStart() = runTestOnMain {
+        val host = computer(OPENCODE)
+        host.state.value = TileAgentState.PortTaken(3845)
+        val tiles = Tiles(host)
+        tiles.hold(wish = TileWishView.Waiting("a cup", NOW))
+        val state = factory(tiles)
+        state.drawWith(OPENCODE)
+        runCurrent()
+        assertEquals(TileAgentState.PortTaken(3845), assertIs<FactoryPage.Connecting>(state.page.value).host)
+    }
+
+    @Test
+    fun aListeningAgentOfTheUserTakesTheRequestWithNoChoice() = runTestOnMain {
+        val tiles = Tiles(computer(OPENCODE))
+        tiles.link(TileAgentStatus.LISTENING)
+        val state = factory(tiles)
+        assertNull(state.page.value.drawers)
+        state.text = "a cup"
+        state.ask()
+        assertEquals(FirstWish("a cup", FactoryLine.Waiting), firstWish(state))
     }
 
     @Test

@@ -51,6 +51,7 @@ fun FactoryScreen(
                 runner.run("factory-ask", { state.ask()?.await() })
             }
         },
+        onDraw = { agent -> runner.run("factory-draw", { state.drawWith(agent)?.await() }) },
         onRetry = { runner.run("factory-ask", { state.retry()?.await() }) },
         onSendProblem = { runner.run("factory-task", { state.sendProblem(sendOut) }) },
         onTour = state.tour?.let { { touring = true } },
@@ -80,8 +81,6 @@ fun FactoryPages(page: FactoryPage, text: String, events: FactoryEvents, modifie
             label = "page",
         ) { shown ->
             when (shown) {
-                is FactoryPage.Intro -> IntroPage(shown, wide, events)
-
                 is FactoryPage.Connecting -> ConnectingPage(shown, wide, events)
 
                 is FactoryPage.FirstRequest -> FirstRequestPage(shown, text, wide, landing, events)
@@ -95,6 +94,10 @@ fun FactoryPages(page: FactoryPage, text: String, events: FactoryEvents, modifie
                     shown.approving?.let { ApprovalSheet(it, events) }
                 }
             }
+        }
+        page.drawers?.let { drawers ->
+            if (drawers.choosing) WhoDrawsSheet(drawers.found, events)
+            drawers.said?.let { SaidSheet(it, events.onCloseSaid) }
         }
     }
 }
