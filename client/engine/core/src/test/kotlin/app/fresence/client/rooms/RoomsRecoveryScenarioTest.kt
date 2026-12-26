@@ -7,6 +7,7 @@ import app.fresence.client.TestPace
 import app.fresence.client.awaitModel
 import app.fresence.client.awaitPasses
 import app.fresence.client.awaitWelcomeCommits
+import app.fresence.client.awaitWhere
 import app.fresence.client.collect.CollectRequest
 import app.fresence.client.collect.Collector
 import app.fresence.client.collect.Readings
@@ -31,6 +32,7 @@ import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
 import fresence.content.v1.Card
 import fresence.content.v1.ClockTile
+import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Ink
@@ -42,6 +44,7 @@ import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerText
 import fresence.content.v1.TimeZone
 import fresence.content.v1.Widget
+import fresence.local.v1.Outbox
 import fresence.rooms.v1.GetLogRequest
 import fresence.rooms.v1.GetLogResponse
 import fresence.rooms.v1.RequestJoinRequest
@@ -112,6 +115,27 @@ private suspend fun NextHarness.leftBehind(host: TestDevice, name: String, room:
     repeat(3) { host.setRoomName(room, "Name $it") }
     expireLog(room.bytes.toByteArray(), keepLast = 1)
     return guest.home
+}
+
+private fun Outbox.queued(room: RoomId): List<Content> = writes.filter { it.group == room.bytes }.map { Content.ADAPTER.decode(it.content) }
+
+private fun TestDevice.queued(room: RoomId): List<Content> = core.stores.outbox.state.value.queued(room)
+
+private suspend fun TestDevice.queueStickerAndCard(room: RoomId, owner: AccountId): Sticker {
+    val item = StickerItem(ink = Ink.INK_BLACK, text = StickerText("hi", 100, 400, 150))
+    val sticker = stick(room, owner, Sticker(paper = Paper.PAPER_YELLOW, items = listOf(item)))
+    editAccount(null) { it.copy(main_card = (it.main_card ?: Card()).copy(name = "Robert")) }
+    core.stores.outbox.state.awaitWhere(30.seconds, "a queued sticker and card", { "${it.queued(room)}" }) { box ->
+        box.queued(room).let { rows -> rows.any { it.note != null } && rows.any { it.card != null } }
+    }
+    return sticker
+}
+
+private suspend fun TestDevice.stickersQueuedOnceTheCardIsDropped(room: RoomId): List<Sticker?> {
+    val box = core.stores.outbox.state.awaitWhere(30.seconds, "no queued card", { "${it.queued(room)}" }) { box ->
+        box.queued(room).none { it.card != null }
+    }
+    return box.queued(room).map { it.note?.sticker }
 }
 
 private class Rejoin {
@@ -435,15 +459,13 @@ class RoomsRecoveryScenarioTest {
     }
 
     @Test
-    fun aRoomBrokenBehindTheLogDropsItsQueuedWritesAndKeepsTheBrokenMarker() = recoveryScenario {
+    fun aRoomBrokenBehindTheLogDropsItsQueuedCardKeepsTheWaitingStickerAndTheBrokenMarker() = recoveryScenario {
         val ann = harness.person("Ann")
         val room = ann.createRoom("Dinner")
         val bob = harness.joined(ann, "Bob", room)
-        val note = Sticker(paper = Paper.PAPER_YELLOW, items = listOf(StickerItem(ink = Ink.INK_BLACK, text = StickerText("hi", 100, 400, 150))))
 
         harness.setOffline(true)
-        bob.stick(room, ann.account(), note)
-        assertTrue(bob.core.stores.outbox.state.value.writes.isNotEmpty())
+        val sticker = bob.queueStickerAndCard(room, ann.account())
         bob.kill()
         harness.setOffline(false)
         repeat(3) { ann.setRoomName(room, "Name $it") }
@@ -451,18 +473,17 @@ class RoomsRecoveryScenarioTest {
         val back = harness.device("Bob again", home = bob.home)
 
         assertNotNull(back.settled(room) { it.broken != null }.broken)
-        assertNotNull(withTimeoutOrNull(30.seconds) { back.core.stores.outbox.state.first { it.writes.isEmpty() } }, "a broken room keeps no queued write")
+        assertEquals(listOf<Sticker?>(sticker), back.stickersQueuedOnceTheCardIsDropped(room))
     }
 
     @Test
-    fun aKillWhileARoomBreaksLeavesNoQueuedWriteOfItAfterARestart() = recoveryScenario {
+    fun aKillWhileARoomBreaksLeavesOnlyTheWaitingStickerQueuedAfterARestart() = recoveryScenario {
         val ann = harness.person("Ann")
         val room = ann.createRoom("Dinner")
         val bob = harness.joined(ann, "Bob", room)
-        val note = Sticker(paper = Paper.PAPER_YELLOW, items = listOf(StickerItem(ink = Ink.INK_BLACK, text = StickerText("hi", 100, 400, 150))))
 
         harness.setOffline(true)
-        bob.stick(room, ann.account(), note)
+        val sticker = bob.queueStickerAndCard(room, ann.account())
         bob.kill()
         harness.setOffline(false)
         repeat(3) { ann.setRoomName(room, "Name $it") }
@@ -479,7 +500,7 @@ class RoomsRecoveryScenarioTest {
                     pass = { runCatching { dying.core.rooms.refresh() } },
                     probe = {
                         point.crashed ||
-                            (dying.model.value.rooms.any { it.id == room && it.broken != null } && dying.core.stores.outbox.state.value.writes.isEmpty())
+                            (dying.model.value.rooms.any { it.id == room && it.broken != null } && dying.queued(room).none { it.card != null })
                     },
                     done = { it },
                 )
@@ -488,7 +509,7 @@ class RoomsRecoveryScenarioTest {
 
             val back = harness.device("Bob back $index", home = home)
             val shown = back.settled(room) { it.broken != null }
-            assertEquals(emptyList(), back.core.stores.outbox.state.value.writes, "$point: a broken room keeps no queued write")
+            assertEquals(listOf<Sticker?>(sticker), back.stickersQueuedOnceTheCardIsDropped(room), "$point: a broken room keeps only the sticker")
             assertEquals("Dinner", shown.name.value, "$point: a broken room keeps its name")
             back.kill()
         }
