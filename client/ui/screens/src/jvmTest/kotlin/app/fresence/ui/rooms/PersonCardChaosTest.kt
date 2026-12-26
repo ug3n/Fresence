@@ -41,6 +41,7 @@ import app.fresence.card.scene.LocalTileActs
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.ui.app.TileTime
+import app.fresence.ui.app.deleteOwnPosts
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.room.HoldMenu
 import app.fresence.uikit.LocalMinute
@@ -53,6 +54,7 @@ import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.runComposeUiTest
 import app.fresence.uikit.twitchyTimeout
 import app.fresence.uikit.twitchyTouches
+import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -358,6 +360,7 @@ class PersonCardChaosTest {
     private fun ComposeUiTest.host(modifier: Modifier = Modifier.fillMaxSize(), scroll: ScrollState = ScrollState(0), cards: Int = Int.MAX_VALUE) {
         mainClock.autoAdvance = false
         val agent = SampleAgent(DemoClock())
+        runBlocking { agent.deleteOwnPosts() }
         val room = checkNotNull(roomUi(agent.model.value, Sample.friends, ChaosStart)).let { it.copy(cards = it.cards.take(cards)) }
         val ticker = mutableStateOf(ChaosStart)
         setContent {

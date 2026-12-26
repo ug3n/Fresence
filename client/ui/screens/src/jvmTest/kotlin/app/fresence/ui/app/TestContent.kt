@@ -66,6 +66,9 @@ suspend fun SampleAgent.dropOwnWeatherTiles() = editAccount(null) { content ->
     content.copy(main_card = card.copy(layout = skyless))
 }
 
+suspend fun SampleAgent.deleteOwnPosts() =
+    model.value.media.items.values.flatten().filter { it.owner == Sample.me }.map { it.ref.id }.toSet().forEach { deleteMedia(it) }
+
 fun testPost(agent: Agent? = null): PostState {
     val clock = DemoClock()
     return closing(PostState(agent ?: SampleAgent(clock), Sample.friends, clock, null))

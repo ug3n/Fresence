@@ -285,9 +285,9 @@ fun PersonCard(
         }
     }
     val allPosts = cardMedia.items(view.posts)
-    val offRow = if (card.me || !shown) emptyList() else allPosts.filter { view.mediaSpot(it.id)?.grid != GridKind.ROW }
-    val pillItems = if (expanded) offRow.filter { view.mediaSpot(it.id) == null } else offRow
-    val stack = pillStack(pillItems, seen?.keys)
+    val pillItems = allPosts.filter { shown && view.mediaSpot(it.id).let { spot -> spot == null || !expanded && spot.grid == GridKind.DETAIL } }
+    val pillSeen = seen?.keys.takeUnless { card.me }
+    val stack = pillStack(pillItems, pillSeen)
     val mediaViewing = (tileless as? TilelessPhase.Viewing)?.let { viewing ->
         val paged = viewer.pages(viewing, stack.items)
         val pagedSeries = TileSeries(
@@ -434,7 +434,7 @@ fun PersonCard(
                                                     expands = hasDetail,
                                                     modifier = Modifier.centredUnlessNotes { notesFootprint },
                                                     viewing = mediaViewing,
-                                                    onOpen = { viewer.pick(live, seen?.keys) },
+                                                    onOpen = { viewer.pick(live, pillSeen) },
                                                 )
                                             } else {
                                                 Box(Modifier.clearOfNotes { notesFootprint }.fillMaxWidth(), contentAlignment = Alignment.Center) {

@@ -100,6 +100,7 @@ import app.fresence.model.AccountName
 import app.fresence.model.AppModel
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
+import app.fresence.model.LocalFile
 import app.fresence.model.MediaPosting
 import app.fresence.model.RoomId
 import app.fresence.model.STICKER_ID_BYTES
@@ -162,6 +163,7 @@ import fresence.content.v1.Tap
 import fresence.content.v1.Widget
 import fresence.local.v1.OwnQuickAction
 import fresence.local.v1.QuickActions
+import fresence.media.v1.Kind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -186,6 +188,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
@@ -304,8 +307,10 @@ class PersonCardToggleTest {
         inRoom: RoomId = Sample.friends,
         wide: Boolean = false,
         picture: File? = null,
+        prepare: suspend SampleAgent.() -> Unit = {},
     ) = with(test) {
         val agent = SampleAgent(DemoClock())
+        runBlocking { agent.prepare() }
         if (!sky) runBlocking { agent.dropOwnWeatherTiles() }
         val room = checkNotNull(roomUi(agent.model.value, inRoom, Start)).let { shown ->
             when {
@@ -903,7 +908,7 @@ class PersonCardToggleTest {
 
     @Test
     fun chevronTogglesTheDetail() = runBare {
-        cards(this)
+        cards(this, inRoom = Sample.office)
         onAllNodesWithContentDescription("Details").onFirst().performClick()
         waitForIdle()
         onNodeWithText(DETAIL_TEXT).assertIsDisplayed()
@@ -1155,6 +1160,24 @@ class PersonCardToggleTest {
         repeat(OPEN_FRAMES * 2) { mainClock.advanceTimeBy(TOGGLE_FRAME_MS) }
         assertEquals(before, thumbs.fetchSemanticsNodes().size, "seeing the photos changed the thumbs of the pill")
         onNodeWithText(PILL_TEXT, useUnmergedTree = true).assertExists()
+    }
+
+    private suspend fun SampleAgent.postOwn(kind: Kind, path: String) {
+        post(LocalFile(path), kind, setOf(Sample.friends), 1.hours, notify = false)
+    }
+
+    @Test
+    fun theOwnCardShowsItsLiveClipThatHasNoTileInTheRow() = runBare {
+        cards(this, MemorySeenMedia()) { postOwn(Kind.KIND_CLIP, "clip.mp4") }
+        onNodeWithText("Photo and clip", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun aTapOnTheOwnCardPillOpensTheViewerOnTheNewestOwnPost() = runBare {
+        cards(this, MemorySeenMedia(), fetched = true, only = Sample.me, inRoom = Sample.weekend)
+        onNodeWithText("2 photos").performClick()
+        awaitViewerOpen()
+        assertEquals(1, mediaScreen?.opened?.single()?.screenPager?.settledPage)
     }
 
     @Test

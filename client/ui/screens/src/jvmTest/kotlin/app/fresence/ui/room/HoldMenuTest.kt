@@ -105,6 +105,7 @@ import app.fresence.ui.app.TestShell
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.closing
+import app.fresence.ui.app.deleteOwnPosts
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.layer.NameField
@@ -1275,6 +1276,7 @@ class HoldMenuTest : MainClockTest() {
 
     @Test
     fun aHeldCardKeepsItsSizeThroughTheHoldAndWhileTheMenuIsOpen() = runOnMainClock {
+        runBlocking { agent.deleteOwnPosts() }
         shellWithCards()
         val rest = nameLeft("Nika")
         onAllNodesWithContentDescription("Details").onFirst().performTouchInput { down(Offset(center.x - PRESS_OFFSET_PX, center.y)) }
@@ -1865,6 +1867,7 @@ class HoldMenuTest : MainClockTest() {
 
     @Test
     fun theFloatingFooterOfATallOwnCardStartsBelowItsHeader() = runSkikoOnMainClock(size = TALL_ROOM) {
+        runBlocking { agent.deleteOwnPosts() }
         assertFooterStartsBelowTheHeaderOfATallCard("Nika", "Edit card")
     }
 
