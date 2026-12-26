@@ -12,8 +12,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,7 +82,15 @@ fun LinkConfirmSheet(
 
 @Suppress("ktlint:compose:modifier-missing-check")
 @Composable
-fun ColumnScope.LinkConfirm(check: String, other: LinkPeer, busy: Boolean, onLink: () -> Unit, onCancel: () -> Unit, problem: LinkProblem? = null) {
+fun ColumnScope.LinkConfirm(
+    check: String,
+    other: LinkPeer,
+    busy: Boolean,
+    onLink: () -> Unit,
+    onCancel: () -> Unit,
+    problem: LinkProblem? = null,
+    focus: FocusRequester = remember { FocusRequester() },
+) {
     StepTitle(stringResource(Res.string.link_confirm_title))
     LinkPictureRow(check)
     Quiet(
@@ -93,7 +104,12 @@ fun ColumnScope.LinkConfirm(check: String, other: LinkPeer, busy: Boolean, onLin
     )
     problem?.let { Quiet(stringResource(problemText(it)), color = MaterialTheme.colorScheme.error) }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onLink, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = ActionHeight)) {
+        Button(
+            onClick = onLink,
+            enabled = !busy,
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.focusRequester(focus).fillMaxWidth().heightIn(min = ActionHeight),
+        ) {
             BusyLabel(busy, stringResource(Res.string.link_confirm_link), MaterialTheme.typography.titleMedium)
         }
         QuietButton(stringResource(Res.string.link_confirm_cancel), onCancel, Modifier.fillMaxWidth(), enabled = !busy)
@@ -120,17 +136,25 @@ fun LinkWaiting(check: String, other: LinkPeer, onBack: () -> Unit, modifier: Mo
 
 @Composable
 fun LinkDone(peer: LinkPeer, thisDevice: Boolean, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    BackHandler(onBack = onDone)
+    LinkPage(onBack = onDone, modifier) {
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+            LinkDoneStep(peer, thisDevice, onDone)
+        }
+    }
+}
+
+@Suppress("ktlint:compose:modifier-missing-check")
+@Composable
+fun ColumnScope.LinkDoneStep(peer: LinkPeer, thisDevice: Boolean, onDone: () -> Unit, focus: FocusRequester = remember { FocusRequester() }) {
     val text = when (peer) {
         LinkPeer.Computer -> if (thisDevice) Res.string.link_done_this_computer else Res.string.link_done_computer
         LinkPeer.Phone -> if (thisDevice) Res.string.link_done_this_phone else Res.string.link_done_phone
         LinkPeer.Other -> Res.string.link_done_other
     }
-    BackHandler(onBack = onDone)
-    LinkPage(onBack = onDone, modifier) {
-        Symbol("check_circle", size = 96.dp, tint = MaterialTheme.colorScheme.primary)
-        StepTitle(stringResource(text))
-        QuietButton(stringResource(Res.string.action_done), onDone)
-    }
+    Symbol("check_circle", size = 96.dp, tint = MaterialTheme.colorScheme.primary)
+    StepTitle(stringResource(text))
+    QuietButton(stringResource(Res.string.action_done), onDone, Modifier.focusRequester(focus))
 }
 
 @Composable

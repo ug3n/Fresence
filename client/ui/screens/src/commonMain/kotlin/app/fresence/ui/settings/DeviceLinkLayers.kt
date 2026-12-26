@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +22,7 @@ import app.fresence.ui.onboarding.AccountScanUi
 import app.fresence.ui.onboarding.AccountShowDialog
 import app.fresence.ui.onboarding.AccountShowState
 import app.fresence.ui.onboarding.LinkConfirm
-import app.fresence.ui.onboarding.LinkDone
+import app.fresence.ui.onboarding.LinkDoneStep
 import app.fresence.ui.onboarding.LinkPeer
 import app.fresence.ui.onboarding.PasteCode
 import app.fresence.ui.resources.Res
@@ -31,10 +30,8 @@ import app.fresence.ui.resources.link_scan_new_title_account
 import app.fresence.uikit.FresenceDialog
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.HapticOnChange
+import app.fresence.uikit.rememberFocusOnShow
 import org.jetbrains.compose.resources.stringResource
-
-// LinkDone fills its parent and scrolls, a dialog's scrolling body gives it no height to fill.
-private val DoneHeight = 380.dp
 
 @Composable
 internal fun ShownAccountCode(state: AccountShowState, computer: Boolean, events: DevicesEvents) {
@@ -43,9 +40,14 @@ internal fun ShownAccountCode(state: AccountShowState, computer: Boolean, events
         computer = computer,
         onDismiss = if (computer) events.stopLinking else events.leaveShownCode,
         confirm = { step ->
-            LinkStep { LinkConfirm(step.check, LinkPeer.Phone, step.linking, state::link, events.stopLinking.takeIf { computer } ?: events.linkTheOtherWay) }
+            val cancel = events.stopLinking.takeIf { computer } ?: events.linkTheOtherWay
+            val focus = rememberFocusOnShow()
+            LinkStep { LinkConfirm(step.check, LinkPeer.Phone, step.linking, state::link, cancel, focus = focus) }
         },
-        done = { LinkDone(LinkPeer.Phone, thisDevice = false, events.stopLinking, Modifier.height(DoneHeight)) },
+        done = {
+            val focus = rememberFocusOnShow()
+            LinkStep { LinkDoneStep(LinkPeer.Phone, thisDevice = false, events.stopLinking, focus) }
+        },
         onLinkComputer = events.linkTheOtherWay.takeIf { computer },
     )
 }
@@ -72,9 +74,9 @@ internal fun PasteComputerCode(state: AccountScanState, events: DevicesEvents) {
                         is AccountScanUi.Scanning ->
                             PasteCode(stringResource(Res.string.link_scan_new_title_account), shown.problem, state::paste)
                         is AccountScanUi.Confirm ->
-                            LinkConfirm(shown.code, LinkPeer.Computer, shown.adding, state::link, events.stopLinking, shown.problem)
+                            LinkConfirm(shown.code, LinkPeer.Computer, shown.adding, state::link, events.stopLinking, shown.problem, rememberFocusOnShow())
                         AccountScanUi.Done ->
-                            LinkDone(LinkPeer.Computer, thisDevice = false, events.stopLinking, Modifier.height(DoneHeight))
+                            LinkDoneStep(LinkPeer.Computer, thisDevice = false, events.stopLinking, rememberFocusOnShow())
                     }
                 }
             }
