@@ -1,4 +1,4 @@
-package app.fresence.card.media.unfold
+package app.fresence.uikit.scroll
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -22,6 +22,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import app.fresence.uikit.rememberFocusOnShow
@@ -76,6 +77,14 @@ fun Modifier.stepPerWheelGesture(key: Any, step: (Int) -> Unit): Modifier {
     }
 }
 
+fun Modifier.stepPerWheelNotch(key: Any, step: (Int) -> Unit): Modifier {
+    val wheel = WheelNotches()
+    return wheelDeltas(key, plainVerticalToo = true, leavesCtrl = true) { delta, _ ->
+        val notches = wheel.add(delta)
+        repeat(abs(notches)) { step(notches.sign) }
+    }
+}
+
 /** Arrows, Page Up/Down, Home and End scroll the column like a browser page instead of moving focus between buttons. */
 @Composable
 fun Modifier.keyScroll(state: ScrollState, shown: Boolean = true): Modifier {
@@ -97,30 +106,34 @@ fun Modifier.keyScroll(state: ScrollState, shown: Boolean = true): Modifier {
     }.focusable()
 }
 
-private fun Modifier.wheelDeltas(key: Any, plainVerticalToo: Boolean = false, onDelta: suspend (delta: Float, uptimeMillis: Long) -> Unit): Modifier =
-    pointerInput(key) {
-        coroutineScope {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Main)
-                    if (event.type != PointerEventType.Scroll) continue
-                    val change = event.changes.firstOrNull() ?: continue
-                    if (change.isConsumed) continue
-                    val delta = change.wheelNotches
-                    val amount = if (delta.x != 0f) {
-                        delta.x
-                    } else if (plainVerticalToo || event.keyboardModifiers.isShiftPressed) {
-                        delta.y
-                    } else {
-                        continue
-                    }
-                    change.consume()
-                    val at = change.uptimeMillis
-                    launch { onDelta(amount, at) }
+private fun Modifier.wheelDeltas(
+    key: Any,
+    plainVerticalToo: Boolean = false,
+    leavesCtrl: Boolean = false,
+    onDelta: suspend (delta: Float, uptimeMillis: Long) -> Unit,
+): Modifier = pointerInput(key) {
+    coroutineScope {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                if (event.type != PointerEventType.Scroll) continue
+                val change = event.changes.firstOrNull() ?: continue
+                if (change.isConsumed || (leavesCtrl && event.keyboardModifiers.isCtrlPressed)) continue
+                val delta = change.wheelNotches
+                val amount = if (delta.x != 0f) {
+                    delta.x
+                } else if (plainVerticalToo || event.keyboardModifiers.isShiftPressed) {
+                    delta.y
+                } else {
+                    continue
                 }
+                change.consume()
+                val at = change.uptimeMillis
+                launch { onDelta(amount, at) }
             }
         }
     }
+}
 
 private const val WHEEL_PIXELS = 64f
 private const val PAGE_NOTCHES = 1f

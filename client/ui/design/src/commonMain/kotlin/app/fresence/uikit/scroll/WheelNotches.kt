@@ -1,4 +1,4 @@
-package app.fresence.card.media.unfold
+package app.fresence.uikit.scroll
 
 internal class WheelNotches {
     private var rest = 0f
