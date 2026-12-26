@@ -101,7 +101,7 @@ class FirstRunJourneyTest {
                     }
                 }
                 step("home") {
-                    await("home", HOME_TIMEOUT_MS) {
+                    await("home", if (AskedRun == null) STEP_TIMEOUT_MS else HOME_TIMEOUT_MS) {
                         core.client.value?.state?.ui is AppStage.Home && onAllNodes(Samples).fetchSemanticsNodes().isNotEmpty()
                     }
                 }
