@@ -80,6 +80,7 @@ import okio.ByteString.Companion.toByteString
 import org.junit.runner.RunWith
 import java.io.File
 import java.lang.reflect.Proxy
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -91,6 +92,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
+private const val RETRY_SEED = 1
 private val key = aesKey()
 private val groupId = ByteArray(32) { 7 }
 private val other = ByteArray(32) { 8 }.toByteString()
@@ -245,7 +247,7 @@ internal class Rig(scope: TestScope) {
 
     fun writer() = ContentWriter(
         env, GatedRoomService(rooms, mls), session, ::cryptoOrFail, outbox, { catchUps(it) }, Reconnect(), content,
-        { "slot key".encodeUtf8() }, ::knownAccountGroup, ServerClock(env.clock),
+        { "slot key".encodeUtf8() }, ::knownAccountGroup, ServerClock(env.clock), random = Random(RETRY_SEED),
     )
 
     suspend fun wantPost(element: Element, room: ByteString) {

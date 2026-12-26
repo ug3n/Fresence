@@ -74,6 +74,7 @@ import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import okio.IOException
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -452,6 +453,7 @@ internal class ContentWriter(
     private val accountGroup: () -> ByteString?,
     private val serverClock: ServerClock,
     private val roomCards: RoomCardCheck? = null,
+    random: Random = Random.Default,
 ) {
     private class Progress(val row: ContentWrite, val posted: Boolean = false, val strikes: Int = 0, val refusal: ClientError? = null)
 
@@ -470,6 +472,7 @@ internal class ContentWriter(
         reconnect = reconnect,
         first = RETRY_FIRST,
         cap = OFFLINE_WAIT,
+        random = random,
         key = ContentWrite::group,
         next = {
             dropLeftRooms()
