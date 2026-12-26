@@ -33,6 +33,7 @@ import app.fresence.model.PendingTarget
 import app.fresence.model.PendingWrite
 import app.fresence.model.StickerId
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.platform.Platform
 import app.fresence.ui.room.sticker.MarkerWidths
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.StickerEditorOverlay
@@ -69,6 +70,9 @@ class StickerSnapshotTest {
     val rule = SnapshotRule()
 
     private val platform = SnapshotPlatform()
+    private val phonePlatform = object : Platform by platform {
+        override val hasHover = false
+    }
 
     @Test
     @Snapshot("stickers#notes-in-a-row-on-the-card/one-sticker")
@@ -213,7 +217,7 @@ class StickerSnapshotTest {
                 }
                 mainClock.advanceTimeBy(1000)
             }
-        }, pointerHeld = pull != null, check = TextsLaidOut) { home -> RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {}) }
+        }, pointerHeld = pull != null, check = TextsLaidOut) { home -> RoomsScreen(home.rooms, phonePlatform, {}, {}, home.status, {}, {}) }
 
     @Test
     @Snapshot(NEW_YEAR_PAD)
@@ -240,7 +244,7 @@ class StickerSnapshotTest {
         mainClock.advanceTimeBy(1500)
     }, check = TextsLaidOut) { home ->
         CompositionLocalProvider(LocalSeason provides Season.NEW_YEAR) {
-            RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {})
+            RoomsScreen(home.rooms, phonePlatform, {}, {}, home.status, {}, {})
         }
     }
 
