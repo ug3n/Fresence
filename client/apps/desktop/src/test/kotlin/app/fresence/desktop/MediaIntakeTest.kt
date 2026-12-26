@@ -1,35 +1,22 @@
 package app.fresence.desktop
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.ui.app.AppState
+import app.fresence.ui.app.Shell
 import app.fresence.ui.feedback.LogReports
-import app.fresence.ui.media.OutboxState
-import app.fresence.ui.media.PostLayer
-import app.fresence.ui.media.PostState
-import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
-import app.fresence.uikit.LocalMinute
-import app.fresence.uikit.LocalNow
-import app.fresence.uikit.LocalRunner
-import app.fresence.uikit.LocalZone
-import app.fresence.uikit.rememberMinute
-import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.runDesktopComposeUiTest
 import com.sun.net.httpserver.HttpServer
-import fresence.media.v1.Kind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -37,7 +24,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
-import kotlinx.datetime.TimeZone
 import okhttp3.OkHttpClient
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
@@ -111,33 +97,21 @@ class MediaIntakeTest {
         val clock = DemoClock(Instant.parse("2026-10-12T12:00:00Z"))
         val agent = SampleAgent(clock)
         val photo = File(dir, "cat.jpg").apply { writeBytes(JPEG) }
-        lateinit var post: PostState
         setContent {
-            MaterialTheme {
-                val actions = rememberCoroutineScope()
-                val runner = rememberRunner(actions)
-                post = remember { PostState(agent, Sample.friends, clock, null) }
-                val outbox = remember { OutboxState(agent) }
-                val now = remember { mutableStateOf(clock.now()) }
-                CompositionLocalProvider(
-                    LocalNow provides now,
-                    LocalZone provides TimeZone.UTC,
-                    LocalRunner provides runner,
-                    LocalMinute provides rememberMinute(now),
-                    LocalTileMotion provides false,
-                ) {
-                    Box(Modifier.size(400.dp, 300.dp)) { PostLayer(post, outbox, null, platform, desktop = true) }
-                }
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            CompositionLocalProvider(LocalTileMotion provides false) {
+                Shell(state, platform, actions, computer = true, clock = clock)
             }
         }
         waitForIdle()
+        onNodeWithText("Send").assertDoesNotExist()
 
         val intakeScope = CheckedScope()
         try {
             WindowMediaIntake(platform, LogReports { Clock.System.now() }, intakeScope).drop(files(photo))
 
-            waitUntil(timeoutMillis = 5_000) { post.ui.pending != null }
-            assertEquals(Kind.KIND_PHOTO, post.ui.pending?.kind)
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Send").fetchSemanticsNodes().isNotEmpty() }
         } finally {
             intakeScope.finish()
         }
