@@ -896,6 +896,7 @@ internal class ContentWriter(
         WriteFate.Retry -> when (e) {
             is ClientError.Limit if hold(row, e) -> SendOutcome.Done
             is ClientError.Limit -> SendOutcome.Retry(e.retryAfter ?: RETRY_FIRST, reconnectCuts = false)
+            is ClientError.Failed if e.reason == REASON_EPOCH_MOVED -> SendOutcome.Retry()
             else -> SendOutcome.Retry(OFFLINE_WAIT)
         }
     }

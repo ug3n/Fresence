@@ -792,6 +792,41 @@ class ContentWriterTest {
     }
 
     @Test
+    fun aRepeatForALinkedDeviceMeetingMovedEpochsInARowGoesOutWithoutTheOfflinePause() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.read(1, card("A"))
+        rig.sendFailure[0] = epochMoved()
+        rig.catchUps = {
+            if (rig.sends >= 5) rig.sendFailure[0] = null
+            rig.echoLastSent()
+        }
+        val writer = rig.writer()
+        val running = launch { writer.run() }
+
+        writer.repeat(rig.content.all(groupId.toByteString()).single())
+        advanceTimeBy(3.seconds)
+
+        assertEquals(listOf<String?>("A"), rig.sentNames)
+        running.cancel()
+    }
+
+    @Test
+    fun aRepeatToAGroupWhoseEpochNeverSettlesBacksOffInsteadOfSpinning() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.read(1, card("A"))
+        rig.sendFailure[0] = epochMoved()
+        val writer = rig.writer()
+        val running = launch { writer.run() }
+
+        writer.repeat(rig.content.all(groupId.toByteString()).single())
+        advanceTimeBy(1.minutes)
+
+        assertTrue(rig.sends in 8..48, "sends: ${rig.sends}")
+        assertEquals(listOf<String?>("A"), rig.rows())
+        running.cancel()
+    }
+
+    @Test
     fun aWriteMeetingAMovedEpochIsBuiltAgainAfterTheCatchUpAndSentOnce() = runTest {
         val rig = Rig(this).also { it.start() }
         var catchUps = 0
