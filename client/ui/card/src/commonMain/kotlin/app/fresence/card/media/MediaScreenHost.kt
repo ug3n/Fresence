@@ -4,13 +4,11 @@ package app.fresence.card.media
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,25 +22,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.draw
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
@@ -51,13 +35,11 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
@@ -66,10 +48,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
-import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toSize
-import androidx.compose.ui.util.lerp
 import androidx.graphics.shapes.RoundedPolygon
 import app.fresence.card.tile.RoundedTileRadius
 import app.fresence.card.tile.SeriesPlayback
@@ -83,7 +63,6 @@ import app.fresence.media.MediaPlayers
 import app.fresence.media.SlotShape
 import app.fresence.media.mediaSlot
 import app.fresence.uikit.BackHandler
-import app.fresence.uikit.theme.coverScale
 import fresence.content.v1.TileShape
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -261,145 +240,6 @@ private fun ViewerShownMedia(
     }
 }
 
-// The page, its still under it and its tile's chrome draw in the flight rect and at the tile, outside the laid box, so the group
-// that fades them as one, like the card fades the tile, is a layer over the whole window rather than a graphicsLayer bounded by the box.
-@Composable
-private fun Modifier.fadesWithItsTile(screen: MediaScreen, viewer: MediaViewerState, laid: () -> LayoutCoordinates?): Modifier {
-    val group = rememberGraphicsLayer()
-    val space = remember { LaidAt() }
-    return onPlaced { space.at = it }.drawWithContent {
-        val at = space.at?.takeIf { it.isAttached } ?: return@drawWithContent drawContent()
-        drawFaded(screen, at.positionInRoot(), viewer.shownAlpha(screen, laid()), group) { this@drawWithContent.drawContent() }
-    }
-}
-
-private fun DrawScope.drawFaded(screen: MediaScreen, at: Offset, alpha: Float, group: GraphicsLayer, drawn: DrawScope.() -> Unit) {
-    if (alpha >= 1f) return drawn()
-    val window = Rect(Offset.Zero, screen.window).translate(-at).roundToIntRect()
-    group.alpha = alpha
-    val owner = this
-    val plain = Density(density, fontScale)
-    group.record(plain, layoutDirection, window.size) {
-        owner.draw(plain, layoutDirection, drawContext.canvas, size, drawContext.graphicsLayer) {
-            translate(-window.left.toFloat(), -window.top.toFloat()) { drawn() }
-        }
-    }
-    translate(window.left.toFloat(), window.top.toFloat()) { drawLayer(group) }
-}
-
-private class LaidAt {
-    var at by mutableStateOf<LayoutCoordinates?>(null)
-}
-
-private class PageStills {
-    private val laid = HashMap<String, LayoutCoordinates>()
-
-    fun place(itemId: String, at: LayoutCoordinates) {
-        laid[itemId] = at
-    }
-
-    fun of(itemId: String): LayoutCoordinates? = laid[itemId]?.takeIf { it.isAttached }
-}
-
-private fun Modifier.pageStill(
-    screen: MediaScreen,
-    viewer: MediaViewerState,
-    stills: PageStills,
-    itemId: String,
-    clip: FlightClip?,
-    pull: () -> Float,
-): Modifier = onPlaced { stills.place(itemId, it) }
-    .graphicsLayer {
-        // A zoomed or shrunk media no longer covers its own still.
-        val uncovered = viewer.zoom.zoomed && itemId == viewer.media?.itemId
-        alpha = when {
-            viewer.flying -> 1f
-            uncovered -> 0f
-            else -> 1f - dismissFraction(viewer.flight.pulledAway)
-        }
-    }
-    .drawWithContent {
-        val at = stills.of(itemId)
-        if (!viewer.flying || at == null) return@drawWithContent drawContent()
-        val row = viewer.flightRow(screen, stills, clip, pull()) ?: return@drawWithContent
-        if (itemId == row.shownId && screen.shown === viewer) screen.drawnFlight = row.frame
-        val offset = viewer.pager.rowOffset(viewer.pageOf(itemId)) ?: return@drawWithContent
-        val drawn = viewer.placeInRow(screen, row, itemId, at.box().translate(-offset, 0f), pull()) ?: return@drawWithContent
-        drawInFlightRow(row, drawn, at.positionInRoot()) { this@drawWithContent.drawContent() }
-    }
-
-// The shown page flies in its flight rect; every other page keeps its place in the pager row beside it, a pitch that shrinks
-// with the flight per page, and shows only inside the shown page's rect.
-private class FlightRow(val shownId: String, val frame: Rect, val shift: Float)
-
-private fun MediaViewerState.flightRow(screen: MediaScreen, stills: PageStills, clip: FlightClip?, pull: Float): FlightRow? {
-    val shownId = shown?.id ?: return null
-    val laid = stills.of(shownId) ?: return null
-    val offset = pager.rowOffset(pageOf(shownId)) ?: return null
-    val rest = laid.box().translate(-offset, 0f)
-    val flown = flownRect(screen, rest, pull)
-    val shift = (pager.restPitch - rest.width + (clip?.visibleIn(flown) ?: flown).width) / pager.restPitch
-    return FlightRow(shownId, flown.translate(offset * shift, 0f), shift)
-}
-
-private fun MediaViewerState.placeInRow(screen: MediaScreen, row: FlightRow, itemId: String, rest: Rect, pull: Float): Rect? {
-    val offset = pager.rowOffset(pageOf(itemId)) ?: return null
-    return flownRect(screen, rest, pull).translate(offset * row.shift, 0f)
-}
-
-// The still and the media of the shown page share the flight rect, so the rounded outline is clipped once over both and
-// antialiases once; each of them draws unclipped inside it.
-@Composable
-private fun BoxScope.FlightOutline(
-    screen: MediaScreen,
-    viewer: MediaViewerState,
-    stills: PageStills,
-    clip: FlightClip?,
-    pull: () -> Float,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    val space = remember { LaidAt() }
-    Box(
-        Modifier.matchParentSize()
-            .onPlaced { space.at = it }
-            .drawWithContent {
-                val at = space.at?.takeIf { it.isAttached }
-                val row = if (clip != null && viewer.flying && at != null) viewer.flightRow(screen, stills, clip, pull()) else null
-                if (row == null) {
-                    drawContent()
-                } else {
-                    val local = row.frame.translate(-at!!.positionInRoot())
-                    val outline = Path.combine(
-                        PathOperation.Intersect,
-                        clip!!.overlayPath(Rect(Offset.Zero, local.size), this),
-                        clip.shapeIn(local.size, layoutDirection, this),
-                    ).apply { translate(local.topLeft) }
-                    drawWithin(outline) { this@drawWithContent.drawContent() }
-                }
-                if (at != null) drawLifted(viewer, at)
-            },
-        contentAlignment = Alignment.Center,
-        content = content,
-    )
-}
-
-// The clip is applied once, when the layer is composited: without the layer every draw under it would antialias the same edge
-// again. The bounds of saveLayer are a size hint, not a clip.
-private fun DrawScope.drawWithin(outline: Path, draw: DrawScope.() -> Unit) = clipPath(outline) {
-    drawIntoCanvas { canvas ->
-        canvas.saveLayer(outline.getBounds(), Paint())
-        draw()
-        canvas.restore()
-    }
-}
-
-private fun DrawScope.drawInFlightRow(row: FlightRow, drawn: Rect, at: Offset, draw: DrawScope.() -> Unit) {
-    val local = row.frame.translate(-at)
-    clipRect(local.left, local.top, local.right, local.bottom) { drawFlown(drawn.translate(-at), Rect(Offset.Zero, size), draw) }
-}
-
-private fun LayoutCoordinates.box() = Rect(positionInRoot(), size.toSize())
-
 // A hit anywhere in a subtree ends the hit test of the siblings under it, a pager with user scroll off included.
 private fun Modifier.touchesPassUnless(holds: () -> Boolean) = this then TouchesPassElement(holds)
 
@@ -419,65 +259,6 @@ private class TouchesPassNode(var holds: () -> Boolean) :
     override fun onCancelPointerInput() = Unit
 
     override fun sharePointerInputWithSiblings() = !holds()
-}
-
-private fun MediaViewerState.flownRect(screen: MediaScreen, box: Rect, pull: Float) =
-    flight.place(origin, box.translate(0f, -pull), Rect(Offset.Zero, screen.window))
-
-private fun MediaViewerState.shownAlpha(screen: MediaScreen, placed: LayoutCoordinates?): Float {
-    val p = flight.p.coerceIn(0f, 1f)
-    val end = placed?.takeIf { it.isAttached }?.let { flight.end(origin, it.box(), Rect(Offset.Zero, screen.window)) }
-    return if (end != null && end.seen < 1f) vanishWindow(p) else lerp(tileAlpha(), 1f, p)
-}
-
-// Measured from a laid page, so a page the pager composes beyond the viewport or heads to before it is laid has its offset too.
-private fun PagerState.rowOffset(page: Int): Float? {
-    val laid = layoutInfo.visiblePagesInfo.firstOrNull()?.takeIf { page >= 0 } ?: return null
-    return laid.offset + (page - laid.index) * restPitch
-}
-
-private val PagerState.restPitch get() = (layoutInfo.pageSize + layoutInfo.pageSpacing).toFloat()
-
-// Draws the laid media in the flight's rect: a cover crop of the origin at p 0, the laid fit at p 1, clipped to the morphing outline.
-private fun Modifier.flown(
-    screen: MediaScreen,
-    viewer: MediaViewerState,
-    stills: PageStills,
-    itemId: String,
-    clip: FlightClip?,
-    pull: () -> Float,
-    laid: () -> LayoutCoordinates?,
-): Modifier = drawWithContent {
-    if (!viewer.flying) {
-        if (screen.shown === viewer) screen.drawnFlight = null
-        return@drawWithContent drawContent()
-    }
-    val placed = laid()?.takeIf { it.isAttached } ?: return@drawWithContent drawContent()
-    val row = viewer.flightRow(screen, stills, clip, pull()) ?: return@drawWithContent
-    val drawn = viewer.placeInRow(screen, row, itemId, placed.box(), pull()) ?: return@drawWithContent
-    drawInFlightRow(row, drawn, placed.positionInRoot()) { this@drawWithContent.drawContent() }
-}
-
-private fun DrawScope.drawFlown(local: Rect, content: Rect, draw: DrawScope.() -> Unit) {
-    val scale = coverScale(content.size, local.size)
-    translate(local.left, local.top) {
-        val fitted = {
-            withTransform({
-                translate((local.width - content.width * scale) / 2, (local.height - content.height * scale) / 2)
-                scale(scale, scale, Offset.Zero)
-                translate(-content.left, -content.top)
-            }) { draw() }
-        }
-        clipRect(0f, 0f, local.width, local.height) { fitted() }
-    }
-}
-
-@Composable
-private fun rememberFlightClip(opening: TileOpening): FlightClip? {
-    val viewer = opening.viewer ?: return null
-    return remember(opening.landsWithDots, viewer) {
-        FlightClip(viewer.tileSlot, viewer.screenSlot, { viewer.screenFrame }, { viewer.tileFrame }, !opening.landsWithDots) { viewer.tileInset }
-    }
 }
 
 internal suspend fun MediaViewerState.followPages() = coroutineScope {
@@ -528,7 +309,5 @@ internal fun Modifier.placedAt(rect: IntRect) = layout { measurable, constraints
     val placeable = measurable.measure(Constraints.fixed(rect.width, rect.height))
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(rect.left, rect.top) }
 }
-
-private fun dismissFraction(dy: Float) = (dy / DISMISS_FULL).coerceIn(0f, 1f)
 
 internal expect val ModulatedAlphaReachesNestedLayers: Boolean

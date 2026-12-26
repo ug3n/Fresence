@@ -15,6 +15,7 @@ class MediaSlotClipRuleTest {
     private val hosts = listOf(
         "$media/MediaStage.kt",
         "$media/MediaScreenHost.kt",
+        "$media/MediaFlight.kt",
         "$media/OpenMediaViewer.kt",
         "$card/PhotoTile.kt",
         "$card/StageRim.kt",
