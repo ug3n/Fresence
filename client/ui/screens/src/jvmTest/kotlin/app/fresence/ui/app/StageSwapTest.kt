@@ -18,7 +18,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-private const val SHOW_CODE = "Link to phone"
 private const val LINK_TITLE = "Link this computer"
 private const val UPDATE_TITLE = "Update Fresence"
 private const val SIGNED_OUT_START_OVER = "Start over"

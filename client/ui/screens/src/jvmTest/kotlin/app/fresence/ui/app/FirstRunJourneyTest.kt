@@ -221,9 +221,9 @@ class FirstRunJourneyTest : MainClockTest() {
             }
             TestShell(state, BarePlatform(), actions, computer = true)
         }
-        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null && showsText("Link to phone") }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null && showsText("I already use Fresence") }
 
-        onNodeWithText("Link to phone").performClick()
+        onNodeWithText("I already use Fresence").performClick()
         waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.config.linking && agent.model.value.session == SessionState.NoAccount }
         waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Link this computer") }
         assertEquals(null, agent.model.value.me)
@@ -319,7 +319,7 @@ class FirstRunJourneyTest : MainClockTest() {
         if (!invited) {
             waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Invite a friend") }
             onNodeWithText("Paste invite").assertExists()
-            onNodeWithText("Link to phone").assertExists()
+            onNodeWithText("I already use Fresence").assertExists()
         }
         assertTrue(agent.model.value.me?.content?.main_card?.name.orEmpty().isNotBlank())
 

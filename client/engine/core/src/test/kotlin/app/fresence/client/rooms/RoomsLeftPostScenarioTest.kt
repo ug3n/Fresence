@@ -40,6 +40,7 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
+private const val UPLOAD_OFFLINE = "info:media_upload_offline"
 private val WAIT = 30.seconds
 
 private fun photo(seed: Int): LocalFile {
@@ -152,8 +153,10 @@ private suspend fun TestDevice.kicks(guest: TestDevice, room: RoomId) {
 }
 
 private suspend fun TestDevice.postWaiting(rooms: Set<RoomId>): UploadId {
+    val attempts = log.events.count { it == UPLOAD_OFFLINE }
     val id = post(photo(1), MediaKind.KIND_PHOTO, rooms, 1.hours, false)
-    awaitModel("$name's photo waits for the network", WAIT) { it.failures() == listOf(ClientError.Offline) }
+    log.awaitCount(attempts + 1, UPLOAD_OFFLINE)
+    awaitModel("$name's photo waits for the network", WAIT) { m -> m.media.uploads.map { it.status } == listOf(UploadStatus.Queued) }
     return id
 }
 
