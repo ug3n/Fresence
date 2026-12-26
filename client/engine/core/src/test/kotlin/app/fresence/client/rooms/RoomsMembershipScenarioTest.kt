@@ -771,6 +771,39 @@ class RoomsMembershipScenarioTest {
         assertEquals(emptyMap(), phone.core.rooms.state.value.removed)
     }
 
+    @Test
+    fun leavingARoomAloneRightAfterLinkingADeviceRemovesItThereToo() = membershipScenario {
+        val phone = harness.person("Ann")
+        val room = phone.createRoom("Friends")
+        val tablet = harness.device("tablet")
+        tablet.joinAccountOf(phone)
+        tablet.settled(room) { !it.joining }
+
+        phone.leave(room)
+
+        phone.noRoom(room)
+        tablet.noRoom(room)
+        assertNull(tablet.identity.crypto.cursor(room.bytes.toByteArray()))
+        assertEquals(emptyMap(), tablet.core.rooms.state.value.removed)
+    }
+
+    @Test
+    fun leavingARoomAloneBeforeTheLinkedDeviceTookItsWelcomeLeavesItWithoutTheRoom() = membershipScenario {
+        val phone = harness.person("Ann")
+        val tablet = harness.device("tablet")
+        tablet.joinAccountOf(phone)
+        tablet.stop()
+        val room = phone.createRoom("Friends")
+        phone.core.rooms.refresh()
+        assertEquals(2, phone.identity.crypto.members(room.bytes.toByteArray()).size)
+
+        phone.leave(room)
+
+        val back = harness.device("tablet again", home = tablet.home)
+        back.noRoom(room)
+        assertNull(back.identity.crypto.cursor(room.bytes.toByteArray()))
+    }
+
     companion object {
         @get:ClassRule
         @JvmStatic

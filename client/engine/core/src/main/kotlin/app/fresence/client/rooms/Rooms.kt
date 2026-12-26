@@ -510,12 +510,11 @@ class Rooms(
         syncGroup(id)
         if (groupRow(id) == null) return
         if (crypto.broken(group) != null) return forget(id)
-        val members = crypto.members(group)
-        if (members.map { it.account.toByteString() }.distinct().size <= 1) return forget(id)
         val own = crypto.ownLeaf(group)
-        val siblings = members.filter { it.account.toByteString() == me.bytes && it.index != own }.map { it.index }
+        fun siblingsIn(members: List<Leaf>) = members.filter { it.account.toByteString() == me.bytes && it.index != own }.map { it.index }
         unlessKicked({ readLog(id).let { groupRow(id) == null } }) {
-            if (siblings.isNotEmpty()) commit(id) { _, _ -> Plan(remove = siblings) }
+            if (siblingsIn(crypto.members(group)).isNotEmpty()) commit(id) { _, members -> Plan(remove = siblingsIn(members)) }
+            if (crypto.members(group).all { it.account.toByteString() == me.bytes }) return@unlessKicked forget(id)
             sink.left(group)
             updateGroup(id) { it.copy(leaving = true) }
             publish()
