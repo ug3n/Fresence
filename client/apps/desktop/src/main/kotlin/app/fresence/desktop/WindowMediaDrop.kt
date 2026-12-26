@@ -1,6 +1,7 @@
 package app.fresence.desktop
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -35,7 +36,10 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import app.fresence.ui.feedback.LogReports
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
@@ -128,9 +132,25 @@ internal fun WindowMediaDrop(window: Component, intake: WindowMediaIntake, enabl
     }
     Box(Modifier.fillMaxSize()) {
         content()
-        val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-        AnimatedVisibility(hovering, Modifier.matchParentSize(), enter = fadeIn(fade), exit = fadeOut(fade)) { DropOverlay() }
+        DropOverlayLayer(hovering)
     }
+}
+
+@Composable
+internal fun DropOverlayLayer(hovering: Boolean) {
+    val shown = remember { MutableTransitionState(false) }
+    shown.targetState = hovering
+    if (!shown.currentState && !shown.targetState) return
+    val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    Popup(properties = PopupProperties(focusable = false)) {
+        AnimatedVisibility(shown, Modifier.passingPointer().fillMaxSize(), enter = fadeIn(fade), exit = fadeOut(fade)) { DropOverlay() }
+    }
+}
+
+// Compose hit-tests a layer by the size its content reports, not by what it draws.
+private fun Modifier.passingPointer() = layout { measurable, constraints ->
+    val drawn = measurable.measure(constraints)
+    layout(0, 0) { drawn.place(0, 0) }
 }
 
 @Composable

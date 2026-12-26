@@ -1,11 +1,42 @@
 package app.fresence.desktop
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
@@ -15,6 +46,7 @@ import app.fresence.ui.feedback.LogReports
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
+import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runDesktopComposeUiTest
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.Dispatchers
@@ -115,6 +147,47 @@ class MediaIntakeTest {
         } finally {
             intakeScope.finish()
         }
+    }
+
+    @Test
+    fun theDropOverlayIsNotHiddenUnderAnOpenDialog() = runDesktopComposeUiTest {
+        var hovering by mutableStateOf(false)
+        var pressed = 0
+        var dismissed = 0
+        val escape = DirectNavigationEventInput()
+        setContent {
+            val back = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher
+            remember(back) { back.addInput(escape) }
+            Box(Modifier.fillMaxSize()) {
+                Dialog(onDismissRequest = { dismissed++ }) {
+                    Column {
+                        BasicTextField(rememberTextFieldState("typed"), Modifier.testTag("field"))
+                        Text("Press", Modifier.clickable { pressed++ })
+                        Box(Modifier.size(40.dp).background(Color.Black).testTag("ink"))
+                    }
+                }
+                DropOverlayLayer(hovering)
+            }
+        }
+        onNodeWithTag("field").requestFocus()
+        hovering = true
+        waitForIdle()
+
+        val ink = onNodeWithTag("ink").fetchSemanticsNode().boundsInRoot.center
+        val drawn = onAllNodes(isRoot()).onFirst().captureToImage().toPixelMap()
+        assertTrue(drawn[ink.x.toInt(), ink.y.toInt()].red > 0.3f, "the dialog is drawn over the drop overlay")
+        onAllNodes(isRoot()).onLast().assert(hasAnyDescendant(hasText("Release to add")))
+        onNodeWithTag("field").assertIsFocused().assertTextEquals("typed")
+        onNodeWithText("Press").performClick()
+        runOnIdle { escape.backCompleted() }
+        waitForIdle()
+        assertEquals(1, pressed)
+        assertEquals(1, dismissed)
+
+        hovering = false
+        waitForIdle()
+
+        onNodeWithText("Release to add").assertDoesNotExist()
     }
 
     @Test
