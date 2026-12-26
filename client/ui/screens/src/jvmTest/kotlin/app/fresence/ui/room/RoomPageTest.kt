@@ -22,6 +22,7 @@ import androidx.compose.ui.use
 import androidx.navigation3.runtime.NavBackStack
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.model.Agent
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.HomeRoute
 import app.fresence.ui.app.MainClockTest
@@ -42,6 +43,7 @@ import app.fresence.ui.rooms.RoomPageState
 import app.fresence.ui.rooms.RoomPageView
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.setMain
@@ -131,6 +133,27 @@ class RoomPageTest : MainClockTest() {
     fun theMembersListDoesNotCrashOnAndroidWithItsItemKeys() = runOnMainClock {
         roomPage { page -> WithAndroidSaving(page) }
         onNodeWithText("Theo").assertExists()
+    }
+
+    @Test
+    fun everyoneWhoJoinsWhileThePageIsOpenGetsARow() = runSkikoOnMainClock(size = TALL_WINDOW) {
+        val clock = DemoClock()
+        val sample = sampleModel(clock.now())
+        val room = sample.rooms.first { it.id == Sample.friends }
+        val live = MutableStateFlow(sample.copy(rooms = listOf(room.copy(members = room.members.take(1)))))
+        val agent = object : Agent by SampleAgent(clock, live.value) {
+            override val model = live
+        }
+        val state = closing(RoomPageState(agent, room.id, clock))
+        setContent { WithRunner { TileTime(clock.now()) { RoomPageScreen(state, BarePlatform(), onBack = {}) } } }
+        waitForIdle()
+
+        live.value = sample.copy(rooms = listOf(room))
+        waitUntil("more than one person joined") { checkNotNull(state.ui.page).members.size > 2 }
+        waitForIdle()
+
+        val names = checkNotNull(state.ui.page).members.mapNotNull { it.name }
+        names.forEach { onNodeWithText(it).assertExists() }
     }
 
     @OptIn(InternalComposeTracingApi::class)

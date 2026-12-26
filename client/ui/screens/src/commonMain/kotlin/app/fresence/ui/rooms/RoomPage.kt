@@ -227,7 +227,7 @@ fun RoomPageContent(
     val parts = remember(owner) { INVITE_PART + page.members.size + SECTIONS_PART }
     val spread = rememberSpread(parts, perFrame = PARTS_PER_FRAME)
     val sections = spread >= parts
-    val shown = (spread - INVITE_PART).coerceIn(0, page.members.size)
+    val shown = if (sections) page.members.size else (spread - INVITE_PART).coerceIn(0, page.members.size)
     var incognitoAnchor by remember { mutableStateOf<IntRect?>(null) }
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val leave = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
