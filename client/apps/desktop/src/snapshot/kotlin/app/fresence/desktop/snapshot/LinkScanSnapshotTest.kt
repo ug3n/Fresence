@@ -31,6 +31,7 @@ private const val PHONE_WIDTH = 390
 private const val PHONE_HEIGHT = 844
 private const val NARROW_WIDTH = 360
 private const val NARROW_HEIGHT = 640
+private const val SHORT_HEIGHT = 560
 private const val CHECK = "q1w2e3r4t5y6u7i8o9p0aBcDeFgHiJkLmNoPqRsTuVw"
 private const val WAITING_SPEC = "client-rooms-home#home-without-rooms-leads-to-an-invite/link-waiting"
 private const val DESKTOP_SPEC = "client-settings#link-computer-shows-its-code-at-the-centre/link-a-computer-at-1920x1080dp"
@@ -138,7 +139,7 @@ class LinkScanSnapshotTest {
     @Snapshot(WAITING_SPEC)
     fun leaveTenRoomsOnANarrowPhone() = leave(
         NARROW_WIDTH,
-        NARROW_HEIGHT,
+        SHORT_HEIGHT,
         listOf(
             "Saturday football and beers with everyone from the old office",
             "Family",
