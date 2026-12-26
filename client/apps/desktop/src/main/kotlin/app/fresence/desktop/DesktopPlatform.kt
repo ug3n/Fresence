@@ -22,6 +22,7 @@ import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.os.osCapabilities
 import app.fresence.media.Leases
 import app.fresence.media.useValue
+import app.fresence.model.ClientError
 import app.fresence.model.photoFormat
 import app.fresence.protocol.Base64Url
 import app.fresence.protocol.HelperApp
@@ -100,6 +101,7 @@ import org.jetbrains.skia.Rect
 import org.jetbrains.skia.SamplingMode
 import java.awt.FileDialog
 import java.awt.Frame
+import java.awt.KeyboardFocusManager
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -325,7 +327,9 @@ class DesktopPlatform(
     }
 
     override val screenshots: ScreenshotSource = object : ScreenshotSource {
-        override suspend fun pick(): ImageBitmap? = withContext(Dispatchers.IO) { chooseFile("Choose a screenshot", PHOTO_EXTENSIONS)?.let(::decodedImage) }
+        override suspend fun pick(): ImageBitmap? = withContext(Dispatchers.IO) {
+            chooseFile("Choose a screenshot", PHOTO_EXTENSIONS)?.let { decodedImage(it) ?: throw ClientError.Failed("photo_unreadable") }
+        }
 
         override fun pasted(): ImageBitmap? = runCatching { clipboardContents()?.let(::photoOf) }.getOrNull()?.let { decodedImage(File(it)) }
     }
@@ -423,16 +427,27 @@ private fun InternetProbe.passes(http: OkHttpClient): Boolean = try {
     false
 }
 
+// Windows ignores a FilenameFilter; a pattern in the name box is what narrows its list.
+internal fun typePattern(host: HostOs, extensions: Set<String>): String? = extensions.joinToString(";") { "*.$it" }.takeIf { host == HostOs.WINDOWS }
+
+internal fun firstFolder(host: HostOs, home: File): String? = (File(home, "Pictures").takeIf { it.isDirectory } ?: home).path.takeIf { host == HostOs.WINDOWS }
+
+private fun fileDialog(title: String, mode: Int): FileDialog {
+    val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow.takeIf { HostOs.current == HostOs.WINDOWS }
+    return FileDialog(owner as? Frame, title, mode).apply { directory = firstFolder(HostOs.current, File(System.getProperty("user.home"))) }
+}
+
 private fun chooseFile(title: String, extensions: Set<String>): File? {
-    val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD)
+    val dialog = fileDialog(title, FileDialog.LOAD)
     dialog.setFilenameFilter { _, name -> name.substringAfterLast('.', "").lowercase() in extensions }
+    dialog.file = typePattern(HostOs.current, extensions)
     dialog.isVisible = true
     val file = dialog.file ?: return null
     return File(dialog.directory, file)
 }
 
 private fun saveCopy(source: File): Boolean {
-    val dialog = FileDialog(null as Frame?, "Save the clip", FileDialog.SAVE)
+    val dialog = fileDialog("Save the clip", FileDialog.SAVE)
     dialog.file = source.name
     dialog.isVisible = true
     val name = dialog.file ?: return false
