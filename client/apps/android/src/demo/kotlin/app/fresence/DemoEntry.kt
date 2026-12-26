@@ -20,7 +20,6 @@ import app.fresence.demo.studio.tileStudioApp
 import app.fresence.demo.underFaults
 import app.fresence.devreport.ReportState
 import app.fresence.lab.HapticLabScreen
-import app.fresence.lab.PixelLabScreen
 import app.fresence.platform.newOutgoingFile
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.DemoPicker
@@ -78,11 +77,8 @@ private fun startStudio(scope: CoroutineScope, start: StudioPick?, enter: (AppSt
 
 internal fun demoEntry(scope: CoroutineScope, enter: (AppState) -> Unit): DemoPicker? = { onClose ->
     var haptics by remember { mutableStateOf(false) }
-    var pixelHaptics by remember { mutableStateOf(false) }
     if (haptics) {
         HapticLabScreen(onBack = { haptics = false })
-    } else if (pixelHaptics) {
-        PixelLabScreen(onBack = { pixelHaptics = false })
     } else {
         DemoPickerScreen(
             onBack = onClose,
@@ -95,7 +91,6 @@ internal fun demoEntry(scope: CoroutineScope, enter: (AppState) -> Unit): DemoPi
                 onClose()
             },
             onHaptics = { haptics = true },
-            onPixelHaptics = { pixelHaptics = true },
         )
     }
 }

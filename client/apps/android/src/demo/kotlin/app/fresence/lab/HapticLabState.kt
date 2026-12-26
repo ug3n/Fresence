@@ -2,85 +2,72 @@ package app.fresence.lab
 
 import android.content.Context
 import android.os.Build
-import android.os.VibrationAttributes
-import android.os.VibratorManager
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.fresence.BuildConfig
-import app.fresence.platform.haptic.VendorHaptics
-import app.fresence.platform.haptic.effect
-import app.fresence.uikit.Haptics
-import java.util.concurrent.Executors
+import app.fresence.platform.haptic.HapticProfile
 
-internal class LabPlayer(context: Context, private val app: Haptics) {
-    private val executor = Executors.newSingleThreadExecutor()
-    private val vendor = VendorHaptics(context)
-    private val vibrator = context.getSystemService(VibratorManager::class.java).defaultVibrator
+private const val PREFS = "haptic_lab_3"
+private const val PAGE = "page"
 
-    fun play(sound: LabSound, strength: Strength) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        when (sound) {
-            is LabSound.App -> app.play(sound.haptic)
-            is LabSound.Oplus -> executor.execute { vendor.play(sound.id, strength.level) }
-            is LabSound.Android -> executor.execute {
-                sound.rendering.effect()?.let { vibrator.vibrate(it, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)) }
-            }
+internal class LabAnswers(context: Context, private val profile: HapticProfile, private val motor: LabMotor) {
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val picked = mutableStateMapOf<LabEvent, LabSound>()
+    private val notes = mutableStateMapOf<LabPage, String>()
+    private var savedPage by mutableIntStateOf(prefs.getInt(PAGE, 0))
+
+    /** 0 is the glossary, then [LabPage] in order, then the summary. */
+    var page: Int
+        get() = savedPage.coerceIn(0, LabPage.entries.size + 1)
+        set(value) {
+            savedPage = value
+            prefs.edit().putInt(PAGE, value).apply()
         }
-    }
-
-    fun stop() = app.stop()
-
-    fun close() = executor.shutdown()
-}
-
-internal class LabAnswers(context: Context) {
-    private val prefs = context.getSharedPreferences("haptic_lab_2", Context.MODE_PRIVATE)
-    private val picked = mutableStateMapOf<LabEvent, LabPick>()
-    private val tried = mutableStateMapOf<LabEvent, Set<String>>()
-
-    var note by mutableStateOf(prefs.getString(NOTE, null).orEmpty())
-        private set
 
     init {
         LabEvent.entries.forEach { event ->
-            val strength = prefs.getString(event.strengthKey, null)?.let(Strength::valueOf) ?: Strength.MEDIUM
-            prefs.getString(event.name, null)?.let { picked[event] = LabPick(it, strength) }
-            tried[event] = prefs.getStringSet(event.triedKey, null).orEmpty().toSet()
+            prefs.getString(event.name, null)?.let(LabSound::parse)?.let { picked[event] = it }
         }
+        LabPage.entries.forEach { page -> prefs.getString(page.noteKey, null)?.let { notes[page] = it } }
     }
 
-    private val LabEvent.triedKey get() = "${name}_tried"
-    private val LabEvent.strengthKey get() = "${name}_strength"
+    private val LabPage.noteKey get() = "note_$name"
 
-    fun picked(event: LabEvent): LabPick? = picked[event]
+    fun picked(event: LabEvent): LabSound? = picked[event]
 
-    fun pick(event: LabEvent, pick: LabPick) {
-        picked[event] = pick
-        val all = tried[event].orEmpty() + pick.label
-        tried[event] = all
-        prefs.edit()
-            .putString(event.name, pick.variant)
-            .putString(event.strengthKey, pick.strength.name)
-            .putStringSet(event.triedKey, all)
-            .apply()
+    fun pick(event: LabEvent, sound: LabSound) {
+        picked[event] = sound
+        prefs.edit().putString(event.name, sound.code).apply()
     }
 
-    fun write(text: String) {
-        note = text
-        prefs.edit().putString(NOTE, text).apply()
+    fun note(page: LabPage): String = notes[page].orEmpty()
+
+    fun write(page: LabPage, text: String) {
+        notes[page] = text
+        prefs.edit().putString(page.noteKey, text).apply()
+    }
+
+    fun describe(event: LabEvent): String {
+        val sound = picked[event]
+        val preset = event.variants(motor).firstOrNull { it.sound == sound }
+        return when {
+            preset != null -> preset.title
+            sound == null -> "не выбрано"
+            sound == LabSound.App -> "как сейчас"
+            sound == LabSound.None -> "без вибрации"
+            sound is LabSound.Vendor -> "${catalogTitle(sound.id)}, ${sound.strength.title}"
+            else -> "своя"
+        }
     }
 
     fun report(): String = buildString {
-        appendLine("haptic lab 2: ${Build.MANUFACTURER} ${Build.MODEL}, API ${Build.VERSION.SDK_INT}, ${BuildConfig.VERSION_NAME}")
-        LabEvent.entries.forEach { event ->
-            appendLine("${event.name.lowercase()}: ${picked[event]?.label ?: "-"} (tried ${tried[event].orEmpty().sorted().joinToString().ifEmpty { "-" }})")
+        appendLine("haptic lab 3 ${motor.name.lowercase()}: ${Build.MANUFACTURER} ${Build.MODEL}, API ${Build.VERSION.SDK_INT}, ${BuildConfig.VERSION_NAME}")
+        appendLine(profile.logFields().joinToString { (name, value) -> "$name=$value" })
+        LabPage.entries.forEach { page ->
+            page.events.forEach { appendLine("${it.name.lowercase()}: ${picked[it]?.code ?: "-"} (${describe(it)})") }
+            if (note(page).isNotBlank()) appendLine("  заметка: ${note(page)}")
         }
-        if (note.isNotBlank()) appendLine("note: $note")
-    }
-
-    private companion object {
-        const val NOTE = "note"
     }
 }

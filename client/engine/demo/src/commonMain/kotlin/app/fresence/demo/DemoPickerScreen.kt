@@ -30,14 +30,12 @@ fun DemoPickerScreen(
     onPick: (DemoScenario) -> Unit,
     modifier: Modifier = Modifier,
     onHaptics: (() -> Unit)? = null,
-    onPixelHaptics: (() -> Unit)? = null,
 ) {
     val rows = listOfNotNull(
         DemoRow("groups", stringResource(Res.string.demo_pick_regular), stringResource(Res.string.demo_pick_regular_hint)) { onPick(DemoScenario.REGULAR) },
         DemoRow("bug_report", stringResource(Res.string.demo_pick_edge), stringResource(Res.string.demo_pick_edge_hint)) { onPick(DemoScenario.EDGE) },
         DemoRow("widgets", "Tile studio", "Every tile state and move", onStudio),
-        onHaptics?.let { DemoRow("vibration", "Vibration", "Compare variants, copy a report", it) },
-        onPixelHaptics?.let { DemoRow("vibration", "Vibration, Pixel", "Tune Android primitives, copy a report", it) },
+        onHaptics?.let { DemoRow("vibration", "Вибрация", "Настроить по шагам и отправить отчет", it) },
     )
     BackHandler(onBack = onBack)
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.demo_pick_title)) } }) { padding ->
