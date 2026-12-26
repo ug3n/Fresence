@@ -452,6 +452,28 @@ func TestExpiredInviteTakesNoRequests(t *testing.T) {
 	platformtest.Expect(t, err, connect.CodeNotFound, "invite_not_found")
 }
 
+func TestRepeatedRegisterInviteAnswersTheStoredExpiry(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	alice := w.register("alice")
+	group := w.newGroup(alice, "g13")
+	invite := make([]byte, 16)
+	invite[0] = 9
+	register := &roomsv1.RegisterInviteRequest{GroupId: group, InviteId: invite, Lifetime: durationpb.New(time.Hour)}
+	first, err := w.rooms.RegisterInvite(w.as(alice), register)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.clock.Advance(time.Minute)
+	repeated, err := w.rooms.RegisterInvite(w.as(alice), register)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := repeated.GetExpiresAt().AsTime(), first.GetExpiresAt().AsTime().Truncate(time.Microsecond); !got.Equal(want) {
+		t.Fatalf("a repeated registration answers %s, the invite expires at %s", got, want)
+	}
+}
+
 func TestInviteQuotaPerDevice(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

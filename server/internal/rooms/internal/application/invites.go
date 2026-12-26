@@ -36,6 +36,14 @@ func (r *Rooms) RegisterInvite(ctx context.Context, caller domain.Device, group,
 			return fmt.Errorf("register invite: %w", err)
 		}
 		if !inserted {
+			stored, found, err := r.store.LockInvite(ctx, group, invite)
+			if err != nil {
+				return fmt.Errorf("find invite: %w", err)
+			}
+			if !found {
+				return domain.ErrInviteNotFound
+			}
+			expires = stored.Expires
 			return nil
 		}
 		if err := r.outbox.Add(ctx, events.SubjectInviteCreated, &events.InviteCreated{RoomId: group, AccountId: caller.Account}); err != nil {
