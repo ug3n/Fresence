@@ -78,7 +78,7 @@ class LinkScanSnapshotTest {
     }
 
     private fun leave(width: Int, height: Int, rooms: List<String>, leaving: Boolean = false) = still(width, height) {
-        LeaveRoomsSheet(rooms, computer = false, leaving = leaving, dialog = false, onLeave = {}, onCancel = {})
+        LeaveRoomsSheet(rooms, leaving = leaving, dialog = false, onLeave = {}, onCancel = {})
     }
 
     @Test
@@ -168,7 +168,7 @@ class LinkScanSnapshotTest {
     @Test
     @Snapshot(DESKTOP_SPEC)
     fun leaveTwoRoomsOnAComputer() = still(DESKTOP_WIDTH, DESKTOP_HEIGHT) {
-        LeaveRoomsSheet(listOf("Saturday football", "Family"), computer = true, leaving = false, dialog = true, onLeave = {}, onCancel = {})
+        LeaveRoomsSheet(listOf("Saturday football", "Family"), leaving = false, dialog = true, onLeave = {}, onCancel = {})
     }
 
     @Test

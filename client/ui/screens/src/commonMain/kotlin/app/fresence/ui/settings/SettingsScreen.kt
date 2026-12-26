@@ -184,6 +184,7 @@ fun SettingsDesktop(
     onEditCard: () -> Unit,
     onServer: (() -> Unit)? = null,
     onConnectShell: (() -> Unit)? = null,
+    onHaveAccount: (() -> Unit)? = null,
 ) {
     BackHandler(enabled = pane.stack.isNotEmpty(), onBack = pane::back)
     val news = newsSections(
@@ -201,7 +202,7 @@ fun SettingsDesktop(
                     label = "settings_detail",
                 ) { (section, open) ->
                     if (open == null) {
-                        SectionPage(section, pane, graph, platform, settings, feedback, onOpenRoom, onServer, onConnectShell)
+                        SectionPage(section, pane, graph, platform, settings, feedback, onOpenRoom, onServer, onConnectShell, onHaveAccount)
                     } else {
                         SubPage(open, pane, graph, platform, scope, feedback, onEditCard)
                     }
@@ -259,11 +260,13 @@ private fun SectionPage(
     onOpenRoom: (RoomId) -> Unit,
     onServer: (() -> Unit)?,
     onConnectShell: (() -> Unit)?,
+    onHaveAccount: (() -> Unit)?,
 ) {
     when (section) {
         SettingsSection.Profile -> ProfilePage(settings, platform, onBack = null)
         SettingsSection.Rooms -> RoomsPage(viewModelOf<RoomsListState>(graph.roomsList), onBack = null, onOpen = onOpenRoom)
-        SettingsSection.Devices -> DevicesPage(viewModelOf<DevicesState>(graph.devices), platform, asDialog = true, onBack = null)
+        SettingsSection.Devices ->
+            DevicesPage(viewModelOf<DevicesState>(graph.devices), platform, asDialog = true, onBack = null, onHaveAccount = onHaveAccount)
         SettingsSection.Media -> LifetimesPage(settings, onBack = null)
         SettingsSection.Advanced -> AdvancedPage(
             settings,

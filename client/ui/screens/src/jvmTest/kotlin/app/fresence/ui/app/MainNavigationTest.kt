@@ -31,6 +31,8 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -47,6 +49,7 @@ import app.fresence.demo.SampleAgent
 import app.fresence.model.RoomId
 import app.fresence.ui.PageLoading
 import app.fresence.ui.feedback.marked
+import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.rememberSpread
 import app.fresence.ui.report.MemorySentReports
 import app.fresence.ui.room.NoMotion
@@ -71,6 +74,51 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class MainNavigationTest : MainClockTest() {
     private fun runBare(effectContext: CoroutineContext = EmptyCoroutineContext, block: ComposeUiTest.() -> Unit) = runOnMainClock(effectContext) { block() }
+
+    private class DevicesShell(deviceCount: Int, val computer: Boolean) {
+        private val clock = DemoClock()
+        private val sample = sampleModel(clock.now())
+        private val me = checkNotNull(sample.me)
+        private val agent = SampleAgent(clock, sample.copy(me = me.copy(devices = me.devices.take(deviceCount))))
+        lateinit var state: AppState
+
+        fun openDevices(test: ComposeUiTest) = with(test) {
+            setContent {
+                val actions = rememberCoroutineScope()
+                state = androidx.compose.runtime.remember { AppState(agent, "test", actions) {} }
+                TestShell(state, BarePlatform(), actions, computer = computer, clock = clock)
+            }
+            onNodeWithContentDescription("Settings").performClick()
+            waitForIdle()
+            onAllNodesWithText("Devices").onFirst().performClick()
+            waitForIdle()
+            assertTrue(showsText("Link a device"), "the devices page is open")
+        }
+    }
+
+    private fun ComposeUiTest.joinAnotherFromDevices(computer: Boolean) {
+        val shell = DevicesShell(deviceCount = 1, computer)
+        shell.openDevices(this)
+
+        onNodeWithText("I already use Fresence").performScrollTo().performClick()
+        waitForIdle()
+
+        assertTrue(shell.state.linkShown || shell.state.leaveAsked.isNotEmpty(), "linking did not start")
+        onNodeWithText("Link a device").assertDoesNotExist()
+    }
+
+    @Test
+    fun theOnlyDeviceOfAnAccountCanJoinAnotherFromItsDevicesPage() = runBare { joinAnotherFromDevices(computer = false) }
+
+    @Test
+    fun theOnlyComputerOfAnAccountCanJoinAnotherFromItsDevicesSection() = runBare { joinAnotherFromDevices(computer = true) }
+
+    @Test
+    fun anAccountWithTwoDevicesOffersNoOtherAccountToJoin() = runBare {
+        DevicesShell(deviceCount = 2, computer = false).openDevices(this)
+
+        onNodeWithText("I already use Fresence").assertDoesNotExist()
+    }
 
     @Test
     fun reportsOpenedFromAboutReturnToAbout() = runBare {

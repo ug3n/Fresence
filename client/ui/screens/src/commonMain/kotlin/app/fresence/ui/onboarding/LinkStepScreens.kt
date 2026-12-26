@@ -163,15 +163,7 @@ fun ColumnScope.LinkDoneStep(peer: LinkPeer, thisDevice: Boolean, onDone: () -> 
 }
 
 @Composable
-fun LeaveRoomsSheet(
-    rooms: List<String>,
-    computer: Boolean,
-    leaving: Boolean,
-    dialog: Boolean,
-    onLeave: () -> Unit,
-    onCancel: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun LeaveRoomsSheet(rooms: List<String>, leaving: Boolean, dialog: Boolean, onLeave: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     FresenceSheet(
         onCancel,
         dismissible = !leaving,

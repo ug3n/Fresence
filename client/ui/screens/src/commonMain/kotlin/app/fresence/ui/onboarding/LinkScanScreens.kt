@@ -117,7 +117,6 @@ fun NewScanScreen(state: NewScanState<*>, platform: Platform, onBack: () -> Unit
     if (rooms.isNotEmpty()) {
         LeaveRoomsSheet(
             rooms.map { it.value },
-            computer = platform.hasHover,
             leaving = ui is NewScanUi.Leaving,
             dialog = dialog,
             onLeave = state::leave,

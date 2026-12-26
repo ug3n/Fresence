@@ -118,7 +118,14 @@ private val ReadyWait = 1.seconds
 private const val LANDED_RISE = 0.9f
 
 // What home needs while the first launch makes the account.
-class HomeStart(val account: FirstAccount, val onDemo: (() -> Unit)?, val onShowCode: (() -> Unit)?)
+class HomeStart(val account: FirstAccount, val onDemo: (() -> Unit)?, val onShowCode: (() -> Unit)?) {
+    fun showCodeFrom(home: () -> Unit): (() -> Unit)? = onShowCode?.let { show ->
+        {
+            home()
+            show()
+        }
+    }
+}
 
 @Composable
 internal fun previewCard(ui: FirstAccountUi, set: StarterSet?, readings: Map<DeviceId, Map<ElementId, Element>>, platform: Platform): PersonUi? {

@@ -436,7 +436,6 @@ private fun LeaveToLink(state: AppState, platform: Platform) {
     val runner = LocalRunner.current
     LeaveRoomsSheet(
         rooms.map { it.value },
-        computer = platform.hasHover,
         leaving = false,
         dialog = rememberLayoutClass(platform.hasHover) == LayoutClass.DESKTOP,
         onLeave = { runner.run("link_device", { state.leaveAndLink() }) },
@@ -518,6 +517,7 @@ private fun HomeScreen(
     val status = viewModelOf<StatusState>(graph.status)
     val navigator = rememberHomeNavigator(rooms, computer)
     val pages = navigator.pages
+    val onHaveAccount = start?.showCodeFrom(navigator::home)
     LaunchedEffect(posting) { if (posting != null && posting.refused == null) navigator.home() }
     LaunchedEffect(navigator, reportsRequests) { reportsRequests.collect { navigator.showReports(layoutClass) } }
     LaunchedEffect(navigator, roomOpens) { roomOpens.collect(navigator::showRoom) }
@@ -624,7 +624,7 @@ private fun HomeScreen(
         }
         page<HomeRoute.Devices> {
             val devices = viewModelOf<DevicesState>(graph.devices)
-            DevicesPage(devices, platform, asDialog = computer, onBack = pages::pop)
+            DevicesPage(devices, platform, asDialog = computer, onBack = pages::pop, onHaveAccount = onHaveAccount)
         }
         page<HomeRoute.Hide> {
             val hide = viewModelOf<HideState>(graph.hide)
@@ -680,9 +680,7 @@ private fun HomeScreen(
                 ReportScreen(report, onBack = pages::pop, device = feedbackUi.devices[report.code])
             }
         }
-        page<HomeRoute.Energy> {
-            EnergyScreen(platform, onBack = pages::pop)
-        }
+        page<HomeRoute.Energy> { EnergyScreen(platform, onBack = pages::pop) }
         page<HomeRoute.Licenses> {
             LicensesScreen(platform, onBack = pages::pop)
         }
@@ -713,6 +711,7 @@ private fun HomeScreen(
                     onEditCard = { navigator.openEditor(null) },
                     onServer = onPickServer,
                     onConnectShell = { pages.open(HomeRoute.ConnectShell) },
+                    onHaveAccount = onHaveAccount,
                 )
             } else {
                 SettingsPage(
