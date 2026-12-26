@@ -143,8 +143,12 @@ private fun installProcessWide(log: TracedLogger) {
 
 fun main(args: Array<String>) {
     val launch = Launch.of(args)
-    val socket = instanceSocketPath(APP_DIR)
-    if (SingleInstance.forward(socket, launch) || launch.request == LaunchRequest.QUIT) return
+    val launches = Channel<Launch>(Channel.UNLIMITED)
+    launches.trySend(launch)
+    val instance = SingleInstance.claim(instanceLockPath(APP_DIR), instanceSocketPath(APP_DIR), launch) {
+        ProcessLog.info("desktop_launch_request", "action" to it.request.action)
+        launches.trySend(it)
+    } ?: return
     captureOutput(osCapabilities.outputFile?.invoke())
     val reports = LogReports { Clock.System.now() }
     val logFile = LogFile(stateDir(APP_DIR).resolve(LOG_DIR).toFile(), desktopLogSession()) { Clock.System.now() }
@@ -153,12 +157,6 @@ fun main(args: Array<String>) {
     logUncaughtExceptions(coreLog)
     logLifecycle()
     val reportConsent = reportCrashes()
-    val launches = Channel<Launch>(Channel.UNLIMITED)
-    launches.trySend(launch)
-    val instance = SingleInstance.listen(socket) {
-        coreLog.info("desktop_launch_request", "action" to it.request.action)
-        launches.trySend(it)
-    }
     sweepPhotoScratch().takeIf { it > 0 }?.let { coreLog.info("desktop_photo_scratch_swept", "files" to it) }
     prepareFirstWindow(osCapabilities.windowStartup, logFile, instance::close)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

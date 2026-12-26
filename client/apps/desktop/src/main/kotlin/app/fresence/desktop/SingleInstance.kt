@@ -15,13 +15,21 @@ import java.io.IOException
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
 import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 enum class LaunchRequest(val flag: String?, val opensWindow: Boolean = true) {
     OPEN(null),
@@ -79,6 +87,14 @@ internal suspend fun AccountEditing.performIncognitoRequest(request: LaunchReque
 
 internal fun instanceSocketPath(app: String): Path = runtimeDir(app).resolve("desktop.sock")
 
+internal fun instanceLockPath(app: String): Path = stateDir(app).resolve("desktop.lock")
+
+private val HANDOVER_PATIENCE = 10.seconds
+private val HANDOVER_POLL = 50.milliseconds
+
+// Never released by the app: the data folder stays in use after close(), and the OS frees the lock of a process that ended.
+private val heldLocks = CopyOnWriteArrayList<FileLock>()
+
 internal class SingleInstance private constructor(private val server: ServerSocketChannel, private val path: Path) : Closeable {
     @Synchronized
     override fun close() {
@@ -100,7 +116,48 @@ internal class SingleInstance private constructor(private val server: ServerSock
             false
         }
 
-        fun listen(path: Path, onLaunch: (Launch) -> Unit): SingleInstance {
+        // Null when this process has to exit: the running app took the launch, never answered, or there is none to quit.
+        fun claim(
+            lock: Path,
+            socket: Path,
+            launch: Launch,
+            time: TimeSource = TimeSource.Monotonic,
+            pause: () -> Unit = { Thread.sleep(HANDOVER_POLL.inWholeMilliseconds) },
+            onLaunch: (Launch) -> Unit,
+        ): SingleInstance? {
+            val started = time.markNow()
+            while (!forward(socket, launch)) {
+                val held = tryLock(lock)
+                if (held != null) {
+                    if (launch.request == LaunchRequest.QUIT) {
+                        held.channel().close()
+                        return null
+                    }
+                    heldLocks.add(held)
+                    return listen(socket, onLaunch)
+                }
+                if (started.elapsedNow() >= HANDOVER_PATIENCE) {
+                    ProcessLog.warn("desktop_launch_unanswered", "action" to launch.request.action)
+                    break
+                }
+                pause()
+            }
+            return null
+        }
+
+        private fun tryLock(path: Path): FileLock? {
+            Files.createDirectories(path.parent)
+            val channel = FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+            val lock = try {
+                channel.tryLock()
+            } catch (_: OverlappingFileLockException) {
+                null
+            }
+            if (lock == null) channel.close()
+            return lock
+        }
+
+        private fun listen(path: Path, onLaunch: (Launch) -> Unit): SingleInstance {
             Files.createDirectories(path.parent)
             Files.deleteIfExists(path)
             val server = ServerSocketChannel.open(StandardProtocolFamily.UNIX).bind(UnixDomainSocketAddress.of(path))

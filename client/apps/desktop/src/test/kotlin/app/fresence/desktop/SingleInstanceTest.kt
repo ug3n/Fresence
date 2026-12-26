@@ -4,21 +4,27 @@ import app.fresence.desktop.os.HostOs
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
 import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 object AppWithAnApiConnection {
     @JvmStatic
     fun main(args: Array<String>) {
-        SingleInstance.listen(Path.of(args[0])) {}
+        instanceAt(Path.of(args[0]))
         val api = ServerSocketChannel.open(StandardProtocolFamily.UNIX).bind(UnixDomainSocketAddress.of(args[1]))
         println("listening")
         // Holds the connection until the signal; the end of stdin ends the process if the test dies first.
@@ -26,13 +32,57 @@ object AppWithAnApiConnection {
     }
 }
 
+private fun instanceAt(socket: Path, onLaunch: (Launch) -> Unit = {}): SingleInstance {
+    val lock = Files.createTempFile(socket.parent, "lock", null)
+    return checkNotNull(SingleInstance.claim(lock, socket, Launch(LaunchRequest.OPEN), onLaunch = onLaunch))
+}
+
+object RacingLaunch {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        generateSequence(::readLine).forEach { line ->
+            val round = Path.of(line)
+            while (!Files.exists(round.resolve("go"))) Thread.onSpinWait()
+            val instance = SingleInstance.claim(round.resolve("l"), round.resolve("s"), Launch(LaunchRequest.OPEN)) { println("got") }
+            println(if (instance == null) "handed" else "won")
+        }
+    }
+}
+
 class SingleInstanceTest {
     private val socket = tempDir("fresence-instance").resolve("desktop.sock")
 
     @Test
+    fun twoLaunchesAtOneInstantStartOneApp() {
+        val racers = List(2) {
+            ProcessBuilder(
+                ProcessHandle.current().info().command().get(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                RacingLaunch::class.java.name,
+            ).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        }
+        try {
+            val replies = racers.map { it.inputStream.bufferedReader() }
+            repeat(RACE_ROUNDS) { number ->
+                val round = tempDir("fresence-race")
+                racers.forEach { it.outputStream.apply { write("$round\n".toByteArray()) }.flush() }
+                Files.createFile(round.resolve("go"))
+                val said = replies.map { it.readLine() }.toMutableList()
+                val winner = said.indexOfFirst { it != "handed" }
+                if (winner >= 0 && "handed" in said) said += replies[winner].readLine()
+
+                assertEquals(listOf("got", "handed", "won"), said.sorted(), "round $number")
+            }
+        } finally {
+            racers.forEach { it.destroyForcibly() }
+        }
+    }
+
+    @Test
     fun secondLaunchHandsItsRequestToTheFirst() {
         val received = LinkedBlockingQueue<Launch>()
-        SingleInstance.listen(socket) { received.put(it) }.use {
+        instanceAt(socket) { received.put(it) }.use {
             assertTrue(SingleInstance.forward(socket, Launch(LaunchRequest.EDIT_CARD)))
             assertTrue(SingleInstance.forward(socket, Launch(LaunchRequest.OPEN)))
             assertEquals(Launch(LaunchRequest.EDIT_CARD), received.poll(5, TimeUnit.SECONDS))
@@ -55,7 +105,7 @@ class SingleInstanceTest {
     fun socketLeftByACrashDoesNotBlockTheNextLaunch() {
         Files.createFile(socket)
         assertFalse(SingleInstance.forward(socket, Launch(LaunchRequest.OPEN)))
-        SingleInstance.listen(socket) {}.use {
+        instanceAt(socket).use {
             assertTrue(SingleInstance.forward(socket, Launch(LaunchRequest.OPEN)))
         }
     }
@@ -87,13 +137,65 @@ class SingleInstanceTest {
 
     @Test
     fun closingAgainLeavesTheSocketOfTheNextInstance() {
-        val first = SingleInstance.listen(socket) {}
+        val first = instanceAt(socket)
         first.close()
-        SingleInstance.listen(socket) {}.use {
+        instanceAt(socket).use {
             first.close()
 
             assertTrue(SingleInstance.forward(socket, Launch(LaunchRequest.OPEN)))
         }
+    }
+
+    @Test
+    fun aLaunchBeforeTheFirstListensIsHandedOverOnceItDoes() {
+        val lock = socket.resolveSibling("desktop.lock")
+        val received = LinkedBlockingQueue<Launch>()
+        holding(lock) {
+            var first: SingleInstance? = null
+            var waits = 0
+
+            val second = SingleInstance.claim(lock, socket, Launch(LaunchRequest.EDIT_CARD), pause = {
+                if (++waits == 3) first = instanceAt(socket) { received.put(it) }
+            }) {}
+
+            assertNull(second)
+            assertEquals(Launch(LaunchRequest.EDIT_CARD), received.poll(5, TimeUnit.SECONDS))
+            first?.close()
+        }
+    }
+
+    @Test
+    fun aLaunchGivesUpOnAFirstThatNeverListens() {
+        val lock = socket.resolveSibling("desktop.lock")
+        val time = TestTimeSource()
+        holding(lock) {
+            assertNull(SingleInstance.claim(lock, socket, Launch(LaunchRequest.OPEN), time, pause = { time += 1.seconds }) {})
+        }
+        assertFalse(Files.exists(socket))
+    }
+
+    @Test
+    fun aLockLeftByACrashDoesNotBlockTheNextLaunch() {
+        val lock = Files.createFile(socket.resolveSibling("desktop.lock"))
+
+        val instance = SingleInstance.claim(lock, socket, Launch(LaunchRequest.OPEN)) {}
+
+        assertNotNull(instance).close()
+    }
+
+    @Test
+    fun quitWithNothingRunningTakesNothing() {
+        val lock = socket.resolveSibling("desktop.lock")
+
+        assertNull(SingleInstance.claim(lock, socket, Launch(LaunchRequest.QUIT)) {})
+
+        assertFalse(Files.exists(socket))
+        holding(lock) {}
+    }
+
+    private fun holding(lock: Path, block: () -> Unit) = FileChannel.open(lock, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+        checkNotNull(channel.tryLock())
+        block()
     }
 
     @Test
@@ -155,7 +257,7 @@ class SingleInstanceTest {
     @Test
     fun jumpListTaskReachesTheRunningApp() {
         val received = LinkedBlockingQueue<Launch>()
-        SingleInstance.listen(socket) { received.put(it) }.use {
+        instanceAt(socket) { received.put(it) }.use {
             assertTrue(SingleInstance.forward(socket, Launch.of(arrayOf("--incognito-hour"))))
             assertTrue(SingleInstance.forward(socket, Launch.of(arrayOf("--incognito-off"))))
             assertEquals(Launch(LaunchRequest.INCOGNITO_HOUR), received.poll(5, TimeUnit.SECONDS))
@@ -166,7 +268,7 @@ class SingleInstanceTest {
     @Test
     fun offerTravelsWithTheForwardedLaunch() {
         val received = LinkedBlockingQueue<Launch>()
-        SingleInstance.listen(socket) { received.put(it) }.use {
+        instanceAt(socket) { received.put(it) }.use {
             assertTrue(SingleInstance.forward(socket, Launch(LaunchRequest.OPEN, OFFER)))
             assertEquals(Launch(LaunchRequest.OPEN, OFFER), received.poll(5, TimeUnit.SECONDS))
         }
@@ -184,6 +286,7 @@ class SingleInstanceTest {
     }
 
     private companion object {
+        const val RACE_ROUNDS = 200
         val OFFER = "https://fresence.example/join#" + "A".repeat(43)
     }
 }
