@@ -218,6 +218,7 @@
   "core:IntegrationKeysScenarioTest": 6.0,
   "core:JoinUnansweredScenarioTest": 16.3,
   "core:JoinerSyncScenarioTest": 180.0,
+  "core:LeftMemberPhotoScenarioTest": 29.4,
   "core:LeftMemberStickerScenarioTest": 14.5,
   "core:MediaScenarioTest": 43.1,
   "core:MlsCryptoTest": 13.8,
