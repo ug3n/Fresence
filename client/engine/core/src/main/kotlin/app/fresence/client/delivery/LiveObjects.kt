@@ -86,7 +86,7 @@ internal class LiveObjects(
         fun owed() = writtenBeforeTheAdd(store.all(room.bytes), me.account, me.device, addSeq)
             .filter { kindOf(it) != null && (only == null || it.key in only) }
         val leftToOutbox = HashSet<String>()
-        for (stale in owed()) {
+        for (stale in owed().sortedBy { repeatRank(it.content) }) {
             // Read again for each: the user may have written or deleted the object while the earlier ones went out.
             val written = owed().firstOrNull { it.key == stale.key && it.device == stale.device } ?: continue
             if (written.key in feed.queuedKeys(room)) {

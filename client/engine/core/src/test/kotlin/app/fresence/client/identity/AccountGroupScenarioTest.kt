@@ -25,6 +25,7 @@ import fresence.content.v1.ClockTile
 import fresence.content.v1.Color
 import fresence.content.v1.Content
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Incognito
 import fresence.content.v1.Layout
 import fresence.content.v1.PhotosTile
 import fresence.content.v1.Place
@@ -44,6 +45,7 @@ import fresence.rooms.v1.SendMessageResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
@@ -51,6 +53,7 @@ import org.junit.ClassRule
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -112,6 +115,18 @@ private fun AccountServiceClient.mutedChains(muted: AtomicBoolean): AccountServi
 
 private val squareAvatar =
     byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xC0.toByte(), 0, 17, 8, 1, 0, 1, 0, 3, 1, 0x22, 0, 2, 0x11, 1).toByteString()
+
+private fun RoomServiceClient.sendingOnly(allowed: AtomicInteger): RoomServiceClient = object : RoomServiceClient by this {
+    override fun SendMessage(): GrpcCall<SendMessageRequest, SendMessageResponse> {
+        val call = this@sendingOnly.SendMessage()
+        return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
+            override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
+                if (allowed.getAndDecrement() <= 0) awaitCancellation()
+                return call.execute(request)
+            }
+        }
+    }
+}
 
 class AccountGroupScenarioTest {
     @Test
@@ -540,6 +555,63 @@ class AccountGroupScenarioTest {
             assertEquals(AccountSync.Broken("proposal_not_allowed", pairNewAccount = true), sync)
             assertNull(device.identity.crypto.cursor(group))
         }
+    }
+
+    @Test
+    fun aNewDeviceShowsTheCardAfterAFewWritesThoughSixtyDeletedRecordsWereWrittenBeforeIt() = scenario {
+        aFewWritesShowTheCard { emptyMap() }
+    }
+
+    @Test
+    fun aNewDeviceShowsTheCardAfterAFewWritesThoughSixtyKeptRecordsWereWrittenBeforeIt() = scenario {
+        aFewWritesShowTheCard { it }
+    }
+
+    @Test
+    fun aDeviceAddedDuringIncognitoHearsOfItWithinAFewWrites() = scenario {
+        aFewWritesShowTheCard(Incognito(note = "away")) { it }
+    }
+
+    private suspend fun aFewWritesShowTheCard(incognito: Incognito? = null, kept: (Map<String, String>) -> Map<String, String>) {
+        val allowed = AtomicInteger(Int.MAX_VALUE)
+        val phone = harness.device("phone", wrapRoomService = { it.sendingOnly(allowed) }).also { it.createAccount("Ann") }
+        val account = phone.account()
+        val home = phone.createRoom("Home")
+        val records = (1..60).associate { "code$it" to "phone" }
+        phone.editAccount(null) { it.copy(feedback_devices = records) }
+        phone.editAccount(null) { it.copy(feedback_devices = kept(records)) }
+        phone.rename("Anna")
+        if (incognito != null) phone.editAccount(null) { it.copy(incognito = incognito) }
+        phone.awaitModel("the writes of the account are sent") { it.pending.isEmpty() }
+        val laptop = harness.device("laptop")
+
+        allowed.set(15)
+        laptop.joinAccountOf(phone)
+
+        if (incognito != null) laptop.awaitModel("the incognito", 30.seconds) { it.me?.content?.incognito == incognito }
+
+        laptop.awaitName("Anna")
+        laptop.awaitModel("the card of the room", 30.seconds) { m -> m.cards[home]?.get(account)?.card?.name == "Anna" }
+    }
+
+    @Test
+    fun aDeletedRecordStaysDeletedOnANewDeviceThoughAThirdOneWasOfflineWhileItWasDeleted() = scenario {
+        val phone = harness.device("phone").also { it.createAccount("Ann") }
+        val tablet = harness.device("tablet")
+        tablet.joinAccountOf(phone)
+        phone.editAccount(null) { it.copy(feedback_devices = mapOf("gone" to "phone", "kept" to "phone")) }
+        tablet.awaitModel("the records") { it.me?.content?.feedback_devices?.size == 2 }
+        tablet.stop()
+        phone.editAccount(null) { it.copy(feedback_devices = it.feedback_devices - "gone") }
+        val laptop = harness.device("laptop")
+        laptop.joinAccountOf(phone)
+
+        val back = harness.device("tablet again", home = tablet.home)
+
+        back.awaitModel("the deletion on the third device") { it.me?.content?.feedback_devices?.keys == setOf("kept") }
+        back.rename("Anna")
+        laptop.awaitName("Anna")
+        laptop.awaitModel("only the kept record") { it.me?.content?.feedback_devices?.keys == setOf("kept") }
     }
 
     @Test

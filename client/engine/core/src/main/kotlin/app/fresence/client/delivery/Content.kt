@@ -128,6 +128,29 @@ internal fun perDevice(key: String): Boolean = drawnKey(key) || key.startsWith(T
 
 internal fun tileKey(key: String): Boolean = key.startsWith(TILE_VIEW_KEY) || key.startsWith(TILE_STATE_KEY) || key.startsWith(TOUCHES_KEY)
 
+// The order in which a device added later needs the logged objects: what keeps it from publishing what the person
+// hid, then what the person looks at first. Removals come after all of these.
+private val REPEAT_ORDER: List<(String) -> Boolean> = listOf(
+    { it == "account/hide" || it == "account/incognito" || it.startsWith("account/room_incognito/") },
+    { it == "account/main_card" || it.startsWith("account/room_cards/") },
+    { it == "card" || drawnKey(it) || tileKey(it) },
+    { it == "account/name_secret" || it == "avatar" || it.startsWith("avatar/") },
+    { it == "hidden" || it.startsWith(NOTE_KEY) },
+    { true },
+)
+
+internal fun repeatRank(content: Content): Int {
+    val account = content.account
+    val removal = content.tombstone != null || account != null && account.content == null && account.private_content == null
+    val key = objectKey(content).orEmpty()
+    return if (removal) REPEAT_ORDER.size else REPEAT_ORDER.indexOfFirst { it(key) }
+}
+
+private fun sendRank(row: ContentWrite): Int {
+    val content = Content.ADAPTER.decode(row.content)
+    return if (content.repeats_seq == 0L) -1 else repeatRank(content)
+}
+
 internal fun tileViewKey(tile: String): String = "$TILE_VIEW_KEY$tile"
 
 internal fun tileStateKey(tile: String): String = "$TILE_STATE_KEY$tile"
@@ -452,7 +475,7 @@ internal class ContentWriter(
             dropLeftRooms()
             outbox.state.value.writes.filter { row ->
                 row.refused == null && !progressOf(row).posted && !calledNow(row) && !serverFullFor.holds(row.group, Unit) && known(row.group)
-            }
+            }.map { it to sendRank(it) }.sortedBy { it.second }.map { it.first }
         },
         send = ::resendOnce,
         classify = ::classify,
