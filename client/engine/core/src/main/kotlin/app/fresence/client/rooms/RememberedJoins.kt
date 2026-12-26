@@ -97,8 +97,17 @@ class RememberedJoins(
         if (!sent.isCompleted || sent.isCancelled) return leftQueued(link)
         return sent.await().fold({ JoinResult.Joined(it) }) { e ->
             if (e is ClientError && unanswered(e)) return@fold leftQueued(link)
-            drop(link)
+            refusedInTheSheet(link, e)
             throw e
+        }
+    }
+
+    private suspend fun refusedInTheSheet(link: String, e: Throwable) {
+        val queued = outbox.state.value.joins.firstOrNull { it.link == link } ?: return
+        when {
+            !rooms.mayBeHeld(RoomId(queued.room_id), JoinRequestId(queued.request_id)) -> drop(link)
+            e is ClientError && refuses(e) -> markRefused(queued, e)
+            else -> queue.retryNow()
         }
     }
 
@@ -191,10 +200,14 @@ class RememberedJoins(
             env.log.info("rooms_remembered_join_waits", "room_id" to join.room_id.hex(), cause = e)
             return SendOutcome.Retry((e as? ClientError.Limit)?.retryAfter)
         }
+        markRefused(join, e)
+        return SendOutcome.Done
+    }
+
+    private suspend fun markRefused(join: RememberedJoin, e: ClientError) {
         val refusal = refusalOf(e)
         outbox.edit { box -> box.copy(joins = box.joins.map { if (it.link == join.link) it.copy(refused = refusal) else it }) }
         env.log.info("rooms_remembered_join_refused", "room_id" to join.room_id.hex(), "kind" to refusal.kind, "reason" to refusal.reason)
-        return SendOutcome.Done
     }
 }
 

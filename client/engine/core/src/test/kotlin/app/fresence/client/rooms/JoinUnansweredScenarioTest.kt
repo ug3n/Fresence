@@ -126,6 +126,24 @@ private class LostAnswer(private val failure: () -> IOException) {
     }
 }
 
+// The server gets the first request and only its answer is lost; every later one is refused.
+private class RefusedAfterALostAnswer(private val refusal: ClientError) {
+    private val sent = AtomicBoolean()
+
+    fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
+        override fun RequestJoin(): GrpcCall<RequestJoinRequest, RequestJoinResponse> {
+            val call = client.RequestJoin()
+            return object : GrpcCall<RequestJoinRequest, RequestJoinResponse> by call {
+                override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse {
+                    if (!sent.compareAndSet(false, true)) throw refusal
+                    call.execute(request)
+                    throw IOException("link lost")
+                }
+            }
+        }
+    }
+}
+
 private class Answering(private val error: ClientError) {
     fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
         override fun RequestJoin(): GrpcCall<RequestJoinRequest, RequestJoinResponse> {
@@ -282,6 +300,25 @@ class JoinUnansweredScenarioTest {
         bob.awaitModel("the refusal") { m ->
             m.pending.any { it.kind == PendingKind.Join && it.state is PendingState.Failed } && m.rooms.none { it.id == room }
         }
+        Unit
+    }
+
+    @Test
+    fun aSecondTapRefusedWhileTheFirstRequestIsInDoubtLeavesNoStuckJoiningRoom() = unanswered {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Flat")
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        ann.kill()
+        val refusal = ClientError.NotFound("invite_not_found")
+        val lost = RefusedAfterALostAnswer(refusal)
+        val bob = harness.device("Bob", wrapRoomService = lost::wrap).also { it.createAccount("Bob") }
+        assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { bob.join(link) })
+        bob.awaitModel("the resend refused") { m -> m.pending.any { it.kind == PendingKind.Join && it.state is PendingState.Failed } }
+
+        assertEquals(refusal, assertFailsWith<ClientError> { withTimeout(ANSWERED_WITHIN) { bob.join(link) } })
+        bob.cancelJoin(link)
+
+        bob.awaitModel("no trace") { m -> m.queuedJoins() == 0 && m.rooms.none { it.id == room } }
         Unit
     }
 

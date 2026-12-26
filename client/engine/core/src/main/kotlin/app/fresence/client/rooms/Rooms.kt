@@ -301,6 +301,8 @@ class Rooms(
         }
     }
 
+    fun mayBeHeld(room: RoomId, requestId: JoinRequestId): Boolean = openJoin(room.bytes)?.takeIf { !it.refused }?.request_id == requestId.bytes
+
     // The request may have reached the server: the row stays, so that the Welcome is taken and the own leaf leaves.
     suspend fun withdrawJoin(room: RoomId, requestId: JoinRequestId) = section(room.bytes.hex()) {
         openJoin(room.bytes)?.takeIf { it.request_id == requestId.bytes }?.let { store.markWithdrawn(room.bytes, it) }
