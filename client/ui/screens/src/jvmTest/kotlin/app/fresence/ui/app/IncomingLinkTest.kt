@@ -55,6 +55,15 @@ class IncomingLinkTest : MainClockTest() {
     }
 
     @Test
+    fun aLinkWindowsAddedASlashToIsStillOpened() = runTestOnMain {
+        val invite = inviter.invite(Sample.friends, 1, 7.days).substringAfter('#')
+        val device = newcomer.newDeviceCode().first().substringAfter('#')
+
+        assertEquals(IncomingLink.Invite("fresence://join#$invite"), incomingLinkOf("fresence://join/#$invite"))
+        assertEquals(IncomingLink.Device("fresence://link#$device"), incomingLinkOf("fresence://link/#$device"))
+    }
+
+    @Test
     fun otherTextIsNoLink() {
         for (text in listOf("", "https://fresence.ug3n.com/", "https://example.com/join", "fresence://settings", "see you at 8")) {
             assertNull(incomingLinkOf(text), text)

@@ -78,8 +78,11 @@ sealed interface IncomingLink {
 
 private val BareInvites = setOf("fresence://join", "https://fresence.ug3n.com/join")
 
+// Windows hands fresence://join#... over as fresence://join/#...
+private fun String.withoutSlashBeforeFragment() = replace("/#", "#")
+
 fun incomingLinkOf(text: String): IncomingLink? {
-    val link = text.trim()
+    val link = text.trim().withoutSlashBeforeFragment()
     return when {
         isPackLink(link) -> IncomingLink.Pack(link)
         "/join#" in link || link.trimEnd('/') in BareInvites -> IncomingLink.Invite(link)
