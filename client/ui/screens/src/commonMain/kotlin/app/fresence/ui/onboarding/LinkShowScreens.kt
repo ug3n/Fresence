@@ -38,11 +38,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.resources.action_close
 import app.fresence.ui.offer.rememberOfferQr
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.device_link_new_title
@@ -77,20 +80,21 @@ import app.fresence.uikit.rememberAnswer
 import app.fresence.uikit.resources.action_back
 import app.fresence.uikit.resources.action_copied
 import app.fresence.uikit.safeDrawingAboveKeyboard
-import app.fresence.uikit.theme.QrInk
 import app.fresence.uikit.theme.QrPlate
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import app.fresence.card.resources.Res as CardRes
 import app.fresence.uikit.resources.Res as KitRes
 
-private val WideFrom = 840.dp
+private val WideFrom = 720.dp
 private val NarrowWidth = 480.dp
 private val StepsWidth = 460.dp
 private val ColumnsGap = 72.dp
 private val NarrowPlate = 280.dp
-private val DialogPlate = 320.dp
+private val DialogPlate = 392.dp
+private val DialogAround = 300.dp
 private val WidePlateMin = 240.dp
-private val WidePlateMax = 400.dp
+private val WidePlateMax = 452.dp
 private val UnderPlate = 120.dp
 private val PageInset = 24.dp
 private val QuietZone = 24.dp
@@ -167,8 +171,8 @@ fun NewShowContent(ui: NewShowUi, computer: Boolean, onBack: () -> Unit, onRetry
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                    Steps(steps, large = false)
                     CodeFace(code, NarrowPlate, Modifier.widthIn(max = NarrowPlate), below)
+                    Steps(steps, large = false)
                 }
             }
         }
@@ -194,18 +198,51 @@ fun AccountShowDialog(
             onDismiss()
         }
     }
-    val content: @Composable (Modifier) -> Unit = { place ->
-        AccountShowContent(ui, computer, state::retry, confirm, done, place, onLinkComputer)
-    }
+    AccountShowFrame(ui, computer, close, state::retry, confirm, done, modifier, onLinkComputer)
+}
+
+@Composable
+fun AccountShowFrame(
+    ui: AccountShowUi,
+    computer: Boolean,
+    onClose: () -> Unit,
+    onRetry: () -> Unit,
+    confirm: @Composable (AccountShowUi.Confirm) -> Unit,
+    done: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    onLinkComputer: (() -> Unit)? = null,
+) {
     if (computer) {
         FresenceDialog(
-            onDismissRequest = close,
-            confirmButton = {},
-            text = { content(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) },
+            onDismissRequest = onClose,
+            confirmButton = {
+                if (ui.showsCode) {
+                    TextButton(onClick = onClose, shapes = ButtonDefaults.shapes()) { Text(stringResource(CardRes.string.action_close)) }
+                }
+            },
+            dismissButton = onLinkComputer?.takeIf { ui.showsCode }?.let { link -> { LinkComputerButton(link) } },
+            text = {
+                AccountShowContent(ui, computer, onRetry, confirm, done, modifier.fillMaxWidth().verticalScroll(rememberScrollState()))
+            },
         )
     } else {
-        ShowPage(close, modifier) { _, _ -> content(Modifier.widthIn(max = NarrowWidth).fillMaxWidth()) }
+        ShowPage(onClose, modifier) { _, _ ->
+            AccountShowContent(ui, computer, onRetry, confirm, done, Modifier.widthIn(max = NarrowWidth).fillMaxWidth(), onLinkComputer)
+        }
     }
+}
+
+@Composable
+private fun LinkComputerButton(onClick: () -> Unit) {
+    TextButton(onClick = onClick, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.link_show_link_computer)) }
+}
+
+private val AccountShowUi.showsCode get() = this is AccountShowUi.Making || this is AccountShowUi.Showing || this is AccountShowUi.Stopped
+
+@Composable
+private fun dialogPlate(): Dp {
+    val window = LocalWindowInfo.current.containerSize.height
+    return (with(LocalDensity.current) { window.toDp() } - DialogAround).coerceIn(WidePlateMin, DialogPlate)
 }
 
 @Composable
@@ -254,8 +291,7 @@ fun AccountShowContent(
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(20.dp))
-            val plate = if (computer) DialogPlate else NarrowPlate
-            CodeFace(code, plate, Modifier.widthIn(max = plate)) { face ->
+            CodeFace(code, if (computer) dialogPlate() else NarrowPlate, Modifier.fillMaxWidth()) { face ->
                 if (face is ShownCode.Stopped) {
                     Stopped(face.problem, computer, onRetry)
                 } else {
@@ -270,7 +306,7 @@ fun AccountShowContent(
             }
             onLinkComputer?.let {
                 Spacer(Modifier.height(12.dp))
-                TextButton(onClick = it, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.link_show_link_computer)) }
+                LinkComputerButton(it)
             }
         }
     }
@@ -323,11 +359,16 @@ private fun Steps(texts: List<StringResource>, large: Boolean, modifier: Modifie
 private fun CodeFace(shown: ShownCode, plate: Dp, modifier: Modifier = Modifier, below: @Composable ColumnScope.(ShownCode) -> Unit) {
     Crossfade(shown, modifier, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()) { face ->
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Surface(Modifier.widthIn(max = plate).fillMaxWidth().aspectRatio(1f), color = QrPlate, shape = MaterialTheme.shapes.large) {
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                Modifier.widthIn(max = plate).fillMaxWidth().aspectRatio(1f),
+                color = if (face is ShownCode.Code) QrPlate else colors.surfaceContainerHighest,
+                shape = MaterialTheme.shapes.large,
+            ) {
                 Box(Modifier.padding(QuietZone), contentAlignment = Alignment.Center) {
                     when (face) {
                         is ShownCode.Code -> Image(rememberOfferQr(face.code), contentDescription = null, Modifier.fillMaxSize())
-                        is ShownCode.Stopped -> Symbol(face.problem.icon(), size = 56.dp, tint = QrInk)
+                        is ShownCode.Stopped -> Symbol(face.problem.icon(), size = 56.dp, tint = colors.onSurfaceVariant)
                         ShownCode.Making -> LoadingIndicator()
                     }
                 }

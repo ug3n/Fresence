@@ -1072,14 +1072,14 @@
     <string name="link_show_this_phone">Link this phone</string>
     <string name="link_show_step_open_phone">On your phone, open Settings, then Devices</string>
     <string name="link_show_step_open_other">On your other device, open Settings, then Devices</string>
-    <string name="link_show_step_scan">Tap \"Link a device\" and scan this code</string>
+    <string name="link_show_step_scan">Tap "Link a device" and scan this code</string>
     <string name="link_show_step_compare">Check that the pictures match and press Link</string>
     <string name="link_show_copy">No camera? Copy the code</string>
     <string name="link_show_account_title">Link your phone</string>
     <string name="link_show_account_title_new">Link your new phone</string>
     <string name="link_show_account_step_open">Open Fresence on your phone</string>
     <string name="link_show_account_step_open_new">Open Fresence on the new phone</string>
-    <string name="link_show_account_step_scan">Tap \"I already use Fresence\" and scan this code</string>
+    <string name="link_show_account_step_scan">Tap "I already use Fresence" and scan this code</string>
     <string name="link_show_link_computer">Link a computer</string>
     <string name="link_show_refused_phone">Refused on your phone</string>
     <string name="link_show_try_again">Try again</string>
