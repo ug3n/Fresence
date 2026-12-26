@@ -1,5 +1,6 @@
 package app.fresence.ui
 
+import app.fresence.model.AccountEditing
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
@@ -17,7 +18,7 @@ internal fun AppModel.linkedAccountLoaded() = me?.let { it.cameByCode() && it.co
 
 internal fun AppModel.canLeaveForLinking(): Boolean = (me?.devices?.size ?: 0) <= 1
 
-internal suspend fun Agent.leaveForLinking() {
+internal suspend fun AccountEditing.leaveForLinking() {
     if (!model.value.canLeaveForLinking()) throw ClientError.NotAllowed(REASON_ACCOUNT_SHARED)
     linkingAfter { if (model.value.me != null) deleteAccount() }
 }
@@ -27,7 +28,7 @@ internal suspend fun Agent.leaveBrokenAccount() = linkingAfter {
     if (me.devices.size > 1) revokeDevice(me.device) else deleteAccount()
 }
 
-private suspend fun Agent.linkingAfter(leave: suspend () -> Unit) {
+private suspend fun AccountEditing.linkingAfter(leave: suspend () -> Unit) {
     editConfig { it.copy(linking = true) }
     try {
         leave()

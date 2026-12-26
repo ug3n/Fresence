@@ -1064,6 +1064,10 @@
     <string name="device_link_problem_other_server">This code is for another server</string>
     <string name="device_link_problem_code_used">This code was already used. The device may be linked already</string>
     <string name="device_link_problem_failed">Device not linked</string>
+    <string name="device_link_problem_expired">Code expired</string>
+    <string name="device_link_problem_refused">Refused on your other device</string>
+    <string name="device_link_problem_for_new_device">This code is for a new device</string>
+    <string name="device_link_problem_from_new_device">This code is from another new device</string>
     <string name="device_link_code_not_made">Code not made</string>
 
     <string name="roompage_online">Online</string>

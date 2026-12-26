@@ -1,0 +1,270 @@
+package app.fresence.ui.onboarding
+
+import app.fresence.demo.DemoClock
+import app.fresence.demo.OnboardingAgent
+import app.fresence.demo.SampleAgent
+import app.fresence.model.AccountCodeStep
+import app.fresence.model.Agent
+import app.fresence.model.ClientError
+import app.fresence.model.REASON_PROVISION_EXPIRED
+import app.fresence.model.REASON_PROVISION_USED
+import app.fresence.model.REASON_PROVISION_WITHDRAWN
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.closing
+import app.fresence.ui.app.runTestOnMain
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+class LinkRolesStateTest : MainClockTest() {
+    private val clock = DemoClock()
+    private val account = SampleAgent(clock)
+    private val fresh = OnboardingAgent(clock)
+
+    private fun devices() = account.model.value.me?.devices.orEmpty().size
+
+    private suspend fun newDeviceCode() = fresh.newDeviceCode().first()
+
+    private suspend fun accountCode() = assertIs<AccountCodeStep.Code>(account.accountCode().first()).code
+
+    private fun TestScope.shows(agent: Agent = account) = closing(AccountShowState(agent)).also { runCurrent() }
+
+    private fun TestScope.scans(agent: Agent = account) = closing(AccountScanState(agent)).also { runCurrent() }
+
+    private fun TestScope.joins(agent: Agent) = closing(NewScanState(agent)).also { runCurrent() }
+
+    private fun failing(reason: String) = object : Agent by fresh {
+        override fun joinByCode(code: String): Flow<String> = flow { throw ClientError.InvalidCode(reason) }
+    }
+
+    @Test
+    fun theAccountShowingACodeAddsNothingUntilLinkIsPressed() = runTestOnMain {
+        val before = devices()
+        val shows = shows()
+        assertIs<AccountShowUi.Confirm>(shows.ui.value)
+        assertEquals(before, devices())
+
+        shows.link()
+        runCurrent()
+
+        assertEquals(AccountShowUi.Done, shows.ui.value)
+        assertEquals(before + 1, devices())
+    }
+
+    @Test
+    fun leavingTheAccountsCodeBeforeLinkWithdrawsIt() = runTestOnMain {
+        var waiting = 0
+        val scanned = object : Agent by account {
+            override fun accountCode(): Flow<AccountCodeStep> = flow {
+                waiting++
+                try {
+                    emit(AccountCodeStep.Request("check") {})
+                    awaitCancellation()
+                } finally {
+                    waiting--
+                }
+            }
+        }
+        val shows = shows(scanned)
+        assertEquals(1, waiting)
+
+        shows.dismiss()
+        runCurrent()
+
+        assertEquals(0, waiting)
+    }
+
+    @Test
+    fun anExpiredOrOfflineAccountCodeIsSaidAndCanBeMadeAgain() = runTestOnMain {
+        var failure: ClientError? = ClientError.InvalidCode(REASON_PROVISION_EXPIRED)
+        val flaky = object : Agent by account {
+            override fun accountCode(): Flow<AccountCodeStep> = flow {
+                failure?.let { throw it }
+                emit(AccountCodeStep.Code("code"))
+                awaitCancellation()
+            }
+        }
+        val shows = shows(flaky)
+        assertEquals(AccountShowUi.Stopped(LinkProblem.Expired), shows.ui.value)
+
+        failure = ClientError.Offline
+        shows.retry()
+        runCurrent()
+        assertEquals(AccountShowUi.Stopped(LinkProblem.Offline), shows.ui.value)
+
+        failure = null
+        shows.retry()
+        runCurrent()
+        assertEquals(AccountShowUi.Showing("code"), shows.ui.value)
+    }
+
+    @Test
+    fun aScannedNewDeviceIsAskedAboutBeforeItIsAdded() = runTestOnMain {
+        val code = newDeviceCode()
+        val before = devices()
+        val scans = scans()
+
+        scans.scanned(code)
+        assertEquals(AccountScanUi.Confirm(code), scans.ui.value)
+        assertEquals(before, devices())
+
+        scans.link()
+        runCurrent()
+
+        assertEquals(AccountScanUi.Done, scans.ui.value)
+        assertEquals(before + 1, devices())
+    }
+
+    @Test
+    fun aRefusedCodeIsNotAskedAboutAgainByTheCamera() = runTestOnMain {
+        val code = newDeviceCode()
+        val scans = scans()
+        scans.scanned(code)
+
+        scans.cancel()
+        scans.scanned(code)
+        assertEquals(AccountScanUi.Scanning(ignored = code), scans.ui.value)
+
+        scans.paste(code)
+        assertEquals(AccountScanUi.Confirm(code), scans.ui.value)
+    }
+
+    @Test
+    fun anAccountsCodeScannedByTheAccountIsSaidAndTheCameraGoesOn() = runTestOnMain {
+        val code = accountCode()
+        val scans = scans()
+
+        scans.scanned(code)
+
+        assertEquals(AccountScanUi.Scanning(code, LinkProblem.CodeForNewDevice), scans.ui.value)
+    }
+
+    @Test
+    fun aUsedOrOfflineAddStaysOnTheConfirmation() = runTestOnMain {
+        var failure: ClientError = ClientError.InvalidCode(REASON_PROVISION_USED)
+        val refusing = object : Agent by account {
+            override suspend fun addDevice(code: String) = throw failure
+        }
+        val code = newDeviceCode()
+        val scans = scans(refusing)
+        scans.scanned(code)
+
+        scans.link()
+        runCurrent()
+        assertEquals(AccountScanUi.Confirm(code, problem = LinkProblem.CodeUsed), scans.ui.value)
+
+        failure = ClientError.Offline
+        scans.link()
+        runCurrent()
+        assertEquals(AccountScanUi.Confirm(code, problem = LinkProblem.Offline), scans.ui.value)
+    }
+
+    @Test
+    fun aNewDeviceShowsACodeAndSaysWhenItExpired() = runTestOnMain {
+        val expiring = object : Agent by fresh {
+            override fun newDeviceCode(): Flow<String> = flow {
+                emit("code")
+                kotlinx.coroutines.delay(1)
+                throw ClientError.InvalidCode(REASON_PROVISION_EXPIRED)
+            }
+        }
+        val shows = closing(NewShowState(expiring)).also { runCurrent() }
+        assertEquals(NewShowUi.Showing("code"), shows.ui.value)
+
+        advanceUntilIdle()
+
+        assertEquals(NewShowUi.Stopped(LinkProblem.Expired), shows.ui.value)
+    }
+
+    @Test
+    fun aNewDeviceJoinsTheAccountWhoseCodeItScans() = runTestOnMain {
+        val joins = joins(fresh)
+
+        joins.scanned(accountCode())
+        advanceUntilIdle()
+
+        assertEquals(NewScanUi.Done, joins.ui.value)
+    }
+
+    @Test
+    fun aNewDevicesCodeScannedByANewDeviceIsSaid() = runTestOnMain {
+        val code = newDeviceCode()
+        val joins = joins(fresh)
+
+        joins.scanned(code)
+
+        assertEquals(NewScanUi.Scanning(code, LinkProblem.CodeFromNewDevice), joins.ui.value)
+    }
+
+    @Test
+    fun aBadCodeDeletesNothingOfTheDeviceAlone() = runTestOnMain {
+        var deleted = 0
+        val alone = object : Agent by account {
+            override val model = MutableStateFlow(account.model.value.let { m -> m.copy(me = m.me?.let { it.copy(devices = it.devices.take(1)) }) })
+
+            override suspend fun deleteAccount() {
+                deleted++
+            }
+        }
+        val joins = joins(alone)
+
+        joins.scanned("https://example.com/menu")
+
+        assertEquals(LinkProblem.InvalidCode, assertIs<NewScanUi.Scanning>(joins.ui.value).problem)
+        assertEquals(0, deleted)
+
+        joins.scanned(accountCode())
+        assertIs<NewScanUi.AskLeave>(joins.ui.value)
+        joins.cancelLeave()
+        runCurrent()
+        assertIs<NewScanUi.Scanning>(joins.ui.value)
+        assertEquals(0, deleted)
+    }
+
+    @Test
+    fun aRefusalOrAnExpiryOfTheJoinIsSaidAndTheCameraGoesOn() = runTestOnMain {
+        val code = accountCode()
+        listOf(REASON_PROVISION_WITHDRAWN to LinkProblem.Refused, REASON_PROVISION_EXPIRED to LinkProblem.Expired).forEach { (reason, problem) ->
+            val joins = joins(failing(reason))
+
+            joins.scanned(code)
+            runCurrent()
+
+            assertEquals(NewScanUi.Scanning(code, problem), joins.ui.value)
+        }
+    }
+
+    @Test
+    fun leavingBeforeLinkWithdrawsTheJoinRequest() = runTestOnMain {
+        var asking = 0
+        val waiting = object : Agent by fresh {
+            override fun joinByCode(code: String): Flow<String> = flow {
+                asking++
+                try {
+                    emit("check")
+                    awaitCancellation()
+                } finally {
+                    asking--
+                }
+            }
+        }
+        val joins = joins(waiting)
+        joins.scanned(accountCode())
+        runCurrent()
+        assertEquals(NewScanUi.Waiting("check"), joins.ui.value)
+
+        joins.dismiss()
+        runCurrent()
+
+        assertEquals(0, asking)
+        assertEquals(NewScanUi.Scanning(), joins.ui.value)
+    }
+}

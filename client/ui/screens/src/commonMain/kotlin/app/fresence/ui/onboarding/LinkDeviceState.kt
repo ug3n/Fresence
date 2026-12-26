@@ -2,6 +2,9 @@ package app.fresence.ui.onboarding
 
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceLinking
+import app.fresence.model.REASON_PROVISION_EXPIRED
+import app.fresence.model.REASON_PROVISION_USED
+import app.fresence.model.REASON_PROVISION_WITHDRAWN
 import app.fresence.model.SessionState
 import app.fresence.model.wire
 import app.fresence.ui.linkedAccountLoaded
@@ -26,6 +29,10 @@ sealed interface LinkProblem {
     data object InvalidCode : LinkProblem
     data object OtherServer : LinkProblem
     data object CodeUsed : LinkProblem
+    data object Expired : LinkProblem
+    data object Refused : LinkProblem
+    data object CodeForNewDevice : LinkProblem
+    data object CodeFromNewDevice : LinkProblem
     data class Limited(val limit: ClientError.Limit) : LinkProblem
     data object Failed : LinkProblem
 }
@@ -46,7 +53,7 @@ data class LinkDeviceUi(
     val dismissible: Boolean get() = !serverLeaving
 }
 
-private const val OTHER_SERVER = "other_server"
+internal const val REASON_OTHER_SERVER = "other_server"
 
 class LinkDeviceState(private val agent: DeviceLinking, role: LinkRole, input: String = "") : UiViewModel() {
     private val state = MutableStateFlow(LinkDeviceUi(role, input = input))
@@ -94,7 +101,7 @@ class LinkDeviceState(private val agent: DeviceLinking, role: LinkRole, input: S
         work.launch {
             attempt { agent.addDevice(code) }
                 .onSuccess { state.update { it.copy(busy = false, added = true, input = "") } }
-                .onFailure { error -> state.update { it.copy(busy = false, problem = error.toProblem()) } }
+                .onFailure { error -> state.update { it.copy(busy = false, problem = error.toLinkProblem()) } }
         }
     }
 
@@ -109,14 +116,17 @@ class LinkDeviceState(private val agent: DeviceLinking, role: LinkRole, input: S
         pairing = work.launch {
             agent.model.first { it.me == null && it.session !is SessionState.Gone }
             attempt { agent.newDeviceCode().collect { code -> state.update { it.copy(code = code) } } }
-                .onFailure { error -> state.update { it.copy(code = null, problem = error.toProblem()) } }
+                .onFailure { error -> state.update { it.copy(code = null, problem = error.toLinkProblem()) } }
         }
     }
 }
 
-private fun Throwable.toProblem(): LinkProblem = when {
+internal fun Throwable.toLinkProblem(): LinkProblem = when {
     this is ClientError.Offline -> LinkProblem.Offline
-    this is ClientError.InvalidCode && reason == OTHER_SERVER -> LinkProblem.OtherServer
+    this is ClientError.InvalidCode && reason == REASON_OTHER_SERVER -> LinkProblem.OtherServer
+    this is ClientError.InvalidCode && reason == REASON_PROVISION_EXPIRED -> LinkProblem.Expired
+    this is ClientError.InvalidCode && reason == REASON_PROVISION_WITHDRAWN -> LinkProblem.Refused
+    this is ClientError.InvalidCode && reason == REASON_PROVISION_USED -> LinkProblem.CodeUsed
     this is ClientError.InvalidCode -> LinkProblem.InvalidCode
     this is ClientError.Limit -> if (reason == ErrorReason.ERROR_REASON_PROVISION_QUOTA.wire) LinkProblem.CodeUsed else LinkProblem.Limited(this)
     else -> LinkProblem.Failed

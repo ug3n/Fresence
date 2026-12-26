@@ -1,0 +1,163 @@
+package app.fresence.ui.onboarding
+
+import app.fresence.model.AccountEditing
+import app.fresence.model.ClientError
+import app.fresence.model.DeviceLinking
+import app.fresence.model.LinkCodeSide
+import app.fresence.model.RoomName
+import app.fresence.model.SessionState
+import app.fresence.ui.LinkedCardCeiling
+import app.fresence.ui.canLeaveForLinking
+import app.fresence.ui.leaveForLinking
+import app.fresence.ui.linkedAccountLoaded
+import app.fresence.ui.viewmodel.UiViewModel
+import app.fresence.uikit.attempt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+sealed interface NewShowUi {
+    data object Making : NewShowUi
+
+    data class Showing(val code: String) : NewShowUi
+
+    data object Done : NewShowUi
+
+    data class Stopped(val problem: LinkProblem) : NewShowUi
+}
+
+class NewShowState(private val agent: DeviceLinking) : UiViewModel() {
+    private val state = MutableStateFlow<NewShowUi>(NewShowUi.Making)
+    val ui: StateFlow<NewShowUi> = state.asStateFlow()
+    private var pairing: Job? = null
+
+    init {
+        show()
+        work.launch {
+            agent.model.map { it.me != null }.distinctUntilChanged().collect { joined ->
+                if (joined && state.value != NewShowUi.Done) state.value = NewShowUi.Making
+            }
+        }
+        work.launch {
+            agent.model.first { it.me == null }
+            agent.model.first { it.linkedAccountLoaded() }
+            state.value = NewShowUi.Done
+        }
+    }
+
+    fun show() {
+        if (pairing == null && state.value != NewShowUi.Done) retry()
+    }
+
+    fun retry() {
+        pairing?.cancel()
+        state.value = NewShowUi.Making
+        pairing = work.launch {
+            agent.model.first { it.me == null && it.session !is SessionState.Gone }
+            attempt { agent.newDeviceCode().collect { state.value = NewShowUi.Showing(it) } }
+                .onFailure { state.value = NewShowUi.Stopped(it.toLinkProblem()) }
+        }
+    }
+
+    fun dismiss() {
+        pairing?.cancel()
+        pairing = null
+    }
+}
+
+sealed interface NewScanUi {
+    // ignored: the code already answered, the camera keeps reading it.
+    data class Scanning(val ignored: String? = null, val problem: LinkProblem? = null) : NewScanUi
+
+    data class AskLeave(val code: String, val rooms: List<RoomName>) : NewScanUi
+
+    data object Leaving : NewScanUi
+
+    data object Requesting : NewScanUi
+
+    data class Waiting(val check: String) : NewScanUi
+
+    data object Done : NewScanUi
+}
+
+val NewScanUi.dismissible: Boolean get() = this != NewScanUi.Leaving
+
+class NewScanState<A>(private val agent: A, link: String = "") : UiViewModel() where A : DeviceLinking, A : AccountEditing {
+    private val state = MutableStateFlow<NewScanUi>(NewScanUi.Scanning())
+    val ui: StateFlow<NewScanUi> = state.asStateFlow()
+    private var joining: Job? = null
+
+    init {
+        paste(link)
+    }
+
+    fun scanned(text: String) {
+        val current = state.value as? NewScanUi.Scanning ?: return
+        if (text.trim() != current.ignored) paste(text)
+    }
+
+    fun paste(text: String) {
+        val code = text.trim()
+        if (code.isEmpty() || state.value !is NewScanUi.Scanning) return
+        val side = try {
+            agent.linkCodeSide(code)
+        } catch (e: ClientError.InvalidCode) {
+            state.value = NewScanUi.Scanning(code, e.toLinkProblem())
+            return
+        }
+        val model = agent.model.value
+        val refusal = LinkProblem.CodeFromNewDevice.takeIf { side == LinkCodeSide.NewDevice }
+            ?: LinkProblem.CodeForNewDevice.takeUnless { model.canLeaveForLinking() }
+        if (refusal != null) {
+            state.value = NewScanUi.Scanning(code, refusal)
+        } else if (model.me != null && model.rooms.isNotEmpty()) {
+            state.value = NewScanUi.AskLeave(code, model.rooms.map { it.name })
+        } else {
+            join(code)
+        }
+    }
+
+    fun leave() {
+        val current = state.value as? NewScanUi.AskLeave ?: return
+        join(current.code)
+    }
+
+    fun cancelLeave() {
+        val current = state.value as? NewScanUi.AskLeave ?: return
+        state.value = NewScanUi.Scanning(ignored = current.code)
+    }
+
+    fun dismiss() {
+        if (!state.value.dismissible) return
+        joining?.cancel()
+        joining = null
+        if (state.value != NewScanUi.Done) state.value = NewScanUi.Scanning()
+    }
+
+    private fun join(code: String) {
+        state.value = if (agent.model.value.me != null) NewScanUi.Leaving else NewScanUi.Requesting
+        joining = work.launch {
+            attempt {
+                if (agent.model.value.me != null) {
+                    withContext(NonCancellable) { agent.leaveForLinking() }
+                    ensureActive()
+                    agent.model.first { it.me == null }
+                    state.value = NewScanUi.Requesting
+                }
+                agent.joinByCode(code).collect { state.value = NewScanUi.Waiting(it) }
+                withTimeoutOrNull(LinkedCardCeiling) { agent.model.first { it.linkedAccountLoaded() } }
+            }
+                .onSuccess { state.value = NewScanUi.Done }
+                .onFailure { state.value = NewScanUi.Scanning(code, it.toLinkProblem()) }
+        }
+    }
+}

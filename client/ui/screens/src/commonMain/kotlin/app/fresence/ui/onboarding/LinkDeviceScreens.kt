@@ -63,10 +63,14 @@ import app.fresence.ui.resources.device_link_existing_title
 import app.fresence.ui.resources.device_link_new_title
 import app.fresence.ui.resources.device_link_new_waiting
 import app.fresence.ui.resources.device_link_problem_code_used
+import app.fresence.ui.resources.device_link_problem_expired
 import app.fresence.ui.resources.device_link_problem_failed
+import app.fresence.ui.resources.device_link_problem_for_new_device
+import app.fresence.ui.resources.device_link_problem_from_new_device
 import app.fresence.ui.resources.device_link_problem_invalid
 import app.fresence.ui.resources.device_link_problem_offline
 import app.fresence.ui.resources.device_link_problem_other_server
+import app.fresence.ui.resources.device_link_problem_refused
 import app.fresence.ui.resources.invite_offline
 import app.fresence.ui.resources.invite_offline_hint
 import app.fresence.ui.resources.scan_failed
@@ -203,6 +207,10 @@ internal fun problemText(problem: LinkProblem) = when (problem) {
     LinkProblem.InvalidCode -> Res.string.device_link_problem_invalid
     LinkProblem.OtherServer -> Res.string.device_link_problem_other_server
     LinkProblem.CodeUsed -> Res.string.device_link_problem_code_used
+    LinkProblem.Expired -> Res.string.device_link_problem_expired
+    LinkProblem.Refused -> Res.string.device_link_problem_refused
+    LinkProblem.CodeForNewDevice -> Res.string.device_link_problem_for_new_device
+    LinkProblem.CodeFromNewDevice -> Res.string.device_link_problem_from_new_device
     is LinkProblem.Limited -> limitText(problem.limit)
     LinkProblem.Failed -> Res.string.device_link_problem_failed
 }
