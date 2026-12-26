@@ -14,7 +14,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -34,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -154,6 +154,8 @@ private class Placing(private val scope: CoroutineScope) {
     private var turning: Job? = null
 
     val lift: Float get() = if (phase == PlacePhase.STICKING) press.value else grow.value
+    val sticking: Boolean get() = phase == PlacePhase.STICKING
+    val toolsGone: Boolean by derivedStateOf { sticking && grow.value <= TOOLS_FROM }
 
     fun pick(draft: StickerDraft, sheet: PadSheetSpec) {
         if (phase != PlacePhase.OPEN || (draft.paper == sheet.paper && draft.shape == sheet.shape && picked == null)) return
@@ -262,7 +264,7 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
         Modifier.matchParentSize().onGloballyPositioned {
             origin = it.positionInRoot()
             area = it.size.toSize()
-        }.returnsFocus(draft.field) { placing.phase == PlacePhase.OPEN }.onPreviewKeyEvent { event ->
+        }.then(if (placing.sticking) Modifier else Modifier.returnsFocus(draft.field) { placing.phase == PlacePhase.OPEN }).onPreviewKeyEvent { event ->
             val down = event.type == KeyEventType.KeyDown && event.isCtrlPressed
             when {
                 down && event.key == Key.Enter -> true.also { send() }
@@ -274,7 +276,7 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
         Box(
             Modifier.matchParentSize().testTag(PLACE_DIM_TAG).graphicsLayer { alpha = placing.grow.value.coerceIn(0f, 1f) }
                 .background(Color.Black.copy(alpha = DIM_ALPHA))
-                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = { cancel() }),
+                .dismisses(!placing.sticking) { cancel() },
         )
         Box(
             Modifier.offset { (centre() - Offset(paperPx / 2, paperPx / 2)).round() }.size(PlacePaper)
@@ -301,9 +303,7 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
                     val dip = 1f - TURN_DIP * sin(PI.toFloat() * t)
                     scaleX = dip
                     scaleY = dip
-                }.pointerInput(draft, open) {
-                    if (open) awaitEachGesture { draw(draft, size.width.toFloat()) }
-                },
+                }.drawsOn(draft, open, placing.sticking),
             ) {
                 DraftPaper(draft, Modifier.matchParentSize())
                 if (open && draft.tool == StickerTool.TEXT && draft.typing?.text.isNullOrEmpty()) Caret(draft)
@@ -324,29 +324,43 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
         LaunchedEffect(draft.typing == null, open) {
             if (open && draft.typing == null && draft.tool == StickerTool.TEXT) draft.typing = TextDraft(nextLine(draft), "")
         }
-        Column(
-            Modifier.offset {
-                val c = centre()
-                IntOffset((c.x - tools.width / 2).roundToInt(), (c.y + paperPx / 2 + ToolsGap.toPx()).roundToInt())
-            }.onSizeChanged { tools = it.toSize() }.risingIn(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            KindStrip(sheets, placing.picked ?: sheets.firstOrNull { it.paper == draft.paper && it.shape == draft.shape }, { placing.pick(draft, it) }) {
-                InkStrip(draft)
-            }
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                fun toggle(tool: StickerTool) = draft.pickTool(if (draft.tool == tool) StickerTool.TEXT else tool)
-                ToolButton("draw", Res.string.sticker_pen, draft.tool == StickerTool.PEN) { toggle(StickerTool.PEN) }
-                Spacer(Modifier.width(8.dp))
-                ToolButton("ink_eraser", Res.string.sticker_eraser, draft.tool == StickerTool.ERASER) { toggle(StickerTool.ERASER) }
-                Spacer(Modifier.width(12.dp))
-                StickSlot(draft, { send() }) {
-                    draft.restoreKept()
-                    draft.typing = TextDraft(nextLine(draft), "")
+        if (!placing.toolsGone) {
+            Column(
+                Modifier.offset {
+                    val c = centre()
+                    IntOffset((c.x - tools.width / 2).roundToInt(), (c.y + paperPx / 2 + ToolsGap.toPx()).roundToInt())
+                }.onSizeChanged { tools = it.toSize() }.risingIn(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                KindStrip(sheets, placing.picked ?: sheets.firstOrNull { it.paper == draft.paper && it.shape == draft.shape }, { placing.pick(draft, it) }) {
+                    InkStrip(draft)
+                }
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    fun toggle(tool: StickerTool) = draft.pickTool(if (draft.tool == tool) StickerTool.TEXT else tool)
+                    ToolButton("draw", Res.string.sticker_pen, draft.tool == StickerTool.PEN) { toggle(StickerTool.PEN) }
+                    Spacer(Modifier.width(8.dp))
+                    ToolButton("ink_eraser", Res.string.sticker_eraser, draft.tool == StickerTool.ERASER) { toggle(StickerTool.ERASER) }
+                    Spacer(Modifier.width(12.dp))
+                    StickSlot(draft, { send() }) {
+                        draft.restoreKept()
+                        draft.typing = TextDraft(nextLine(draft), "")
+                    }
                 }
             }
         }
     }
+}
+
+private fun Modifier.dismisses(live: Boolean, onDismiss: () -> Unit): Modifier = if (live) {
+    clickable(interactionSource = null, indication = null, onClick = onDismiss)
+} else {
+    this
+}
+
+private fun Modifier.drawsOn(draft: StickerDraft, open: Boolean, sticking: Boolean): Modifier = if (sticking) {
+    this
+} else {
+    pointerInput(draft, open) { if (open) awaitEachGesture { draw(draft, size.width.toFloat()) } }
 }
 
 @Composable

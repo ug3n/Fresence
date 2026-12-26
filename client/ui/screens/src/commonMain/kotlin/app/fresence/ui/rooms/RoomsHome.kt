@@ -460,11 +460,7 @@ fun RoomsContent(
         )
         StickerLayer(overlay, sampleCards, actions, pages)
         draft?.let { open ->
-            StickerDraftLayers(open, onStick = { stuck, sticker ->
-                actions.stick(stuck.room, stuck.owner, sticker).also { sent ->
-                    if (sent) actions.closeSticker(stuck)
-                }
-            }, onClose = { actions.closeSticker(open) }, desktop = platform.hasHover)
+            StickerDraftLayers(open, onStick = actions::stickDraft, onClose = { actions.closeSticker(open) }, desktop = platform.hasHover)
         }
     }
     status.ui.collectAsStateWithLifecycle().value.events.firstOrNull()?.let { event ->

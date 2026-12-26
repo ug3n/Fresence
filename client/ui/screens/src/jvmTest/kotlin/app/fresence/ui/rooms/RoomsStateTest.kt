@@ -16,6 +16,7 @@ import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.CardKey
 import app.fresence.model.ClientError
+import app.fresence.model.GridPoint
 import app.fresence.model.InviterView
 import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
@@ -41,6 +42,7 @@ import app.fresence.ui.onboarding.sample.sampleConfig
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.onboarding.tryOnLayouts
+import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.settings.roomListRows
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
@@ -233,6 +235,23 @@ class RoomsStateTest : MainClockTest() {
         runCurrent()
 
         assertEquals(ClientError.Limit("too_large", null), assertIs<RoomsEvent.Failed>(state.ui.events.single()).error)
+    }
+
+    @Test
+    fun aRefusedStickerWhoseDraftWasReplacedWhileItWaitedKeepsItsDrawing() = runTestOnMain {
+        val source = SampleAgent(clock)
+        val refusing = object : Agent by source {
+            override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker = throw ClientError.Limit("too_large", null)
+        }
+        val state = closing(RoomsState(refusing, clock, awaitedJoin = AwaitedJoin()))
+        runCurrent()
+        val waiting = StickerDraft(Sample.friends, Sample.theo, "Theo", inPlace = true)
+        waiting.addStroke(listOf(GridPoint(100, 500), GridPoint(900, 500)))
+        state.openDraft(StickerDraft(Sample.office, Sample.anton, "Anton", inPlace = true))
+
+        assertFalse(state.stickDraft(waiting, waiting.sticker()))
+
+        assertEquals(1, state.keptSticker(Sample.friends, Sample.theo).size)
     }
 
     @Test

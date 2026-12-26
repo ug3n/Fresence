@@ -156,6 +156,7 @@ interface StickerActions {
     fun stickerOrder(room: RoomId, owner: AccountId): List<ByteString>
     fun orderStickers(room: RoomId, owner: AccountId, order: List<ByteString>)
     suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Boolean
+    suspend fun stickDraft(stuck: StickerDraft, sticker: Sticker): Boolean
     suspend fun tear(room: RoomId, card: PersonUi, id: StickerId): Boolean
     fun resendSticker(write: PendingWrite)
     fun discardSticker(write: PendingWrite)
@@ -226,6 +227,15 @@ class RoomsState(
     override fun closeSticker(closed: StickerDraft) {
         if (closed.inPlace) keptStickers[closed.room to closed.owner] = closed.kept
         if (draft === closed) overlay { copy(draft = null) }
+    }
+
+    // The person can open another draft while this one still waits, and a refusal must keep its drawing.
+    override suspend fun stickDraft(stuck: StickerDraft, sticker: Sticker): Boolean {
+        val sent = stick(stuck.room, stuck.owner, sticker)
+        val replaced = draft !== stuck
+        if (replaced && !sent) stuck.keep()
+        if (replaced || sent) closeSticker(stuck)
+        return sent
     }
 
     override fun stickerOrder(room: RoomId, owner: AccountId): List<ByteString> = stickerOrders[room to owner].orEmpty()

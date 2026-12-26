@@ -17,6 +17,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -83,6 +85,7 @@ import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerShape
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -283,6 +286,53 @@ class StickerPlaceTest : MainClockTest() {
         onNodeWithText("Stick").performClick()
         settle()
         assertEquals(listOf(Haptic.STICKER_LANDED, Haptic.SEND_FAILED), felt.played.takeLast(2))
+        onNodeWithText("Stick").assertIsEnabled()
+    }
+
+    @Test
+    fun aStickerStillWaitingForTheServerLetsHoverAndClicksThrough() = runOnMainClock {
+        mainClock.autoAdvance = false
+        var hovered: Offset? = null
+        var pressed: Offset? = null
+        val waiting = StickerDraft(Sample.friends, Sample.theo, "Theo", stage = StickerStage.EDITOR, inPlace = true)
+        setContent {
+            MaterialTheme(motionScheme = MotionScheme.expressive()) {
+                val scope = rememberCoroutineScope()
+                TileTime(now, LocalRunner provides rememberRunner(scope), *LocalCardAmbient providesWithMedia CardAmbient()) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier.fillMaxSize().pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val at = event.changes.first().position
+                                        if (event.type == PointerEventType.Press) pressed = at else hovered = at
+                                    }
+                                }
+                            },
+                        )
+                        StickerDraftLayers(waiting, onStick = { _, _ -> awaitCancellation() }, onClose = {}, warmup = {}, desktop = true)
+                    }
+                }
+            }
+        }
+        settle()
+        onNodeWithTag("sticker-place-field").performTextInput("lunch?")
+        settle(100)
+        val controls = onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.width > 1f }.map { it.center }
+        onNodeWithText("Stick").performClick()
+        settle()
+        for (at in controls + paper().center + Offset(10f, 10f)) {
+            onRoot().performMouseInput { moveTo(at) }
+            settle(100)
+            assertEquals(at, hovered, "the waiting sticker eats the hover at $at")
+            onRoot().performMouseInput {
+                press()
+                release()
+            }
+            settle(100)
+            assertEquals(at, pressed, "the waiting sticker eats the click at $at")
+        }
     }
 
     @Test
