@@ -110,7 +110,8 @@ data class TilePreview(
 )
 
 sealed interface TilePasted {
-    data class Added(val version: Int) : TilePasted
+    /** `problem` is what the check found in the added version, in words for the chat. */
+    data class Added(val version: Int, val problem: String? = null) : TilePasted
 
     /** Words that can be sent back to the chat; a paste that `quotesTask` carries our own words, not only the chat's. */
     data class Problem(val text: String, val quotesTask: Boolean = false) : TilePasted

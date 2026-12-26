@@ -68,6 +68,8 @@ private const val ANSWER_FORM = "Answer with one sentence about the idea, in the
     "No other code, no HTML, no preview, no part of the program. When asked for a change, answer with the whole program again."
 private val EXAMPLES = listOf("coffee", "water", "review")
 
+private fun forTheChat(lines: List<String>): String = lines.distinct().joinToString("\n")
+
 private fun String.anyhowSpaced() = trim().split(Regex("\\s+")).joinToString("\\s+") { Regex.escape(it) }
 
 /** The task as `tileTask` words it, wherever a paste carries it: the programs in it are not an answer. */
@@ -415,10 +417,10 @@ internal class CustomTileFacade(
         val program = TileAnswer.of(reply)
             ?: return TilePasted.Problem("There is no tile({ ... }) program in the answer. Send the whole program in one code block.", quotes)
         return when (val put = bench.paste(tile, program.code, request = asked.value[tile], source = program.source)) {
-            is TilePut.Added -> TilePasted.Added(put.version)
+            is TilePut.Added -> TilePasted.Added(put.version, forTheChat(put.findings.filter { it.fault }.map { it.problem.describe() }).ifEmpty { null })
 
             is TilePut.Refused -> TilePasted.Problem(
-                (listOf(put.reason) + put.findings.map { it.problem.describe() }).distinct().joinToString("\n"),
+                forTheChat(listOf(put.reason) + put.findings.map { it.problem.describe() }),
                 quotes,
             )
         }

@@ -151,6 +151,9 @@ class TileFactorySnapshotTest {
     @Test
     fun atRestDynamic() = dynamic { page() }
 
+    @Test
+    fun pastedWithFindings() = shoot({ page().copy(problem = "a text is cut off by the edge of the tile") })
+
     private fun dynamic(page: () -> FactoryPage.Stage) =
         rule.screen(412, 892, true, make = { page() }, scheme = dynamicColorScheme(seedColor = DynamicSeed, isDark = true)) {
             FactoryPages(it, "", FactoryEvents(), Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))

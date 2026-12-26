@@ -96,7 +96,10 @@ internal fun WideStagePage(page: FactoryPage.Stage, text: String, landing: Landi
             }
         },
     ) { room ->
-        TileStage(page, landing, events, room, wide = true) { ChangeField(page, text, events, Modifier.padding(top = 12.dp)) }
+        TileStage(page, landing, events, room, wide = true) {
+            ChangeField(page, text, events, Modifier.padding(top = 12.dp))
+            PastedFindings(page, events, Modifier.widthIn(max = ASK_WIDTH).padding(top = 12.dp))
+        }
     }
 }
 

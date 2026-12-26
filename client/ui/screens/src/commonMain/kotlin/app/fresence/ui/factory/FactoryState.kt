@@ -311,7 +311,7 @@ class FactoryState(
                 when (val result = tiles.pasteTile(id, answer)) {
                     is TilePasted.Added -> {
                         text = ""
-                        choose { it.copy(chat = false, handed = false, refusal = null, turned = null) }
+                        choose { it.copy(chat = false, handed = false, refusal = null, turned = null, added = result) }
                     }
 
                     is TilePasted.Problem -> choose {
@@ -320,7 +320,7 @@ class FactoryState(
                             it.handed -> Refusal.Task(it.refusal?.standing)
                             else -> Refusal.Answer.of(result.text, "")
                         }
-                        it.copy(refusal = refusal)
+                        it.copy(refusal = refusal, chat = it.chat || !it.handed)
                     }
                 }
             } finally {

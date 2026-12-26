@@ -308,6 +308,46 @@ class FactoryStateTest : MainClockTest() {
     }
 
     @Test
+    fun whatTheCheckFoundInAPastedTileIsOfferedWithTheVersionItWasFoundIn() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.LISTENING)
+        tiles.hold("Before")
+        val state = factory(tiles)
+        state.openChat()
+        tiles.pasted = TilePasted.Added(2, "a text past the edge")
+        tiles.hold("Before", "Pasted")
+
+        state.paste("tile({})")
+        assertEquals("a text past the edge", stage(state).problem)
+
+        state.turnTo(1)
+        runCurrent()
+        assertNull(stage(state).problem)
+        state.turnTo(2)
+        runCurrent()
+        assertEquals("a text past the edge", stage(state).problem)
+
+        tiles.pasted = TilePasted.Added(3)
+        tiles.hold("Before", "Pasted", "Again")
+        state.paste("tile({})")
+        assertNull(stage(state).problem)
+    }
+
+    @Test
+    fun anAnswerThatFailsWhenPastedFromTheStageOpensTheRefusedAnswerStep() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.LISTENING)
+        tiles.hold("Pasted")
+        val state = factory(tiles)
+        tiles.pasted = TilePasted.Problem("no program")
+
+        state.paste("tile({})")
+        runCurrent()
+
+        assertEquals(FactoryPage.Chat("no program"), state.page.value)
+    }
+
+    @Test
     fun unrelatedClipboardTextPastedByMistakeIsNeitherSavedNorSentBack() = runTestOnMain {
         val state = factory(Tiles(tileAgentHost = null))
         state.text = "steps"

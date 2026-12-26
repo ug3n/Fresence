@@ -48,12 +48,14 @@ import app.fresence.ui.resources.factory_cancel
 import app.fresence.ui.resources.factory_command_meaning
 import app.fresence.ui.resources.factory_command_title
 import app.fresence.ui.resources.factory_connection
+import app.fresence.ui.resources.factory_paste_answer
 import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.factory_title
 import app.fresence.ui.resources.factory_what_to_change
 import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.rememberPaste
 import app.fresence.uikit.sendOnEnter
 import app.fresence.uikit.theme.MonoFamily
 import app.fresence.uikit.theme.Motion
@@ -68,6 +70,7 @@ internal fun FactoryStagePage(page: FactoryPage.Stage, text: String, landing: La
             FactoryBar(events.onBack, onConnection = events.onConnection, onRemove = events.onRemove)
             TileStage(page, landing, events, Modifier.weight(1f))
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                PastedFindings(page, events, Modifier.padding(bottom = 12.dp))
                 ToolPanel(page, events, panel)
                 ToolRow(page, events)
                 Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
@@ -82,6 +85,21 @@ internal fun FactoryStagePage(page: FactoryPage.Stage, text: String, landing: La
 @Composable
 internal fun ChangeField(page: FactoryPage.Stage, text: String, events: FactoryEvents, modifier: Modifier = Modifier) =
     AskField(text, stringResource(Res.string.factory_what_to_change), events, modifier.dimmed(page.working), enabled = !page.working)
+
+@Composable
+internal fun PastedFindings(page: FactoryPage.Stage, events: FactoryEvents, modifier: Modifier = Modifier) {
+    val paste = rememberPaste(events.onPaste)
+    AnimatedContent(page.problem, transitionSpec = { panelSwap() }, contentAlignment = Alignment.BottomCenter, label = "findings") { problem ->
+        if (problem == null) {
+            Spacer(Modifier.fillMaxWidth())
+        } else {
+            Column(modifier, Arrangement.spacedBy(8.dp)) {
+                CopyProblemButton(problem)
+                TonalButton(stringResource(Res.string.factory_paste_answer), paste, "content_paste", working = page.checking)
+            }
+        }
+    }
+}
 
 private const val PANEL_SHARE = 0.32f
 private val PANEL_HEIGHT = 208.dp

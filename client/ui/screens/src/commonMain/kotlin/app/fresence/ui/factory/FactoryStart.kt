@@ -88,7 +88,7 @@ private val CENTER_TILE = 284.dp
 private val WAITING_SHAPE = 270.dp
 private const val HIDDEN_TOKEN = "••••••"
 
-private enum class Copied { SETUP, REQUEST, TASK, PROBLEM }
+private enum class Copied { SETUP, REQUEST, TASK }
 
 /** What a wide window keeps in the middle of a step whose own words go into the column with its actions. */
 internal class Lead(val title: String, val note: String, val hero: @Composable (Modifier) -> Unit)
@@ -211,7 +211,6 @@ private fun Programs(chosen: AgentProgram, onProgram: (AgentProgram) -> Unit) {
 
 @Composable
 internal fun ChatPage(page: FactoryPage.Chat, text: String, wide: Boolean, events: FactoryEvents) {
-    val copy = rememberCopy()
     val paste = rememberPaste(events.onPaste)
     val copied = rememberAnswer<Copied> { CopiedHold }
     val problem = page.problem
@@ -245,17 +244,24 @@ internal fun ChatPage(page: FactoryPage.Chat, text: String, wide: Boolean, event
                 copied = copied.value == Copied.TASK,
             )
         } else {
-            BigButton(
-                stringResource(Res.string.factory_copy_problem),
-                {
-                    copy(problem, false)
-                    copied.show(Copied.PROBLEM)
-                },
-                copied = copied.value == Copied.PROBLEM,
-            )
+            CopyProblemButton(problem)
         }
         TonalButton(stringResource(Res.string.factory_paste_answer), paste, "content_paste", working = page.checking)
     }
+}
+
+@Composable
+internal fun CopyProblemButton(problem: String) {
+    val copy = rememberCopy()
+    val copied = rememberAnswer<Unit> { CopiedHold }
+    BigButton(
+        stringResource(Res.string.factory_copy_problem),
+        {
+            copy(problem, false)
+            copied.show(Unit)
+        },
+        copied = copied.value != null,
+    )
 }
 
 /**

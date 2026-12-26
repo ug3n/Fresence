@@ -46,6 +46,7 @@ import kotlin.test.assertTrue
 private const val PLAIN = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
 private const val TONED = "tile({ name: \"Tone\", sample: {}, render: () => ({ plate: tones(\"primary\").plate, nodes: [] }) });"
 private const val LINE_VIEW = "tile({ name: \"Gpu\", sample: { load: 1 }, render: () => ({ plate: \"#000000\", nodes: [] }) });"
+private const val BROKEN_WHEN_WIDE = "tile({ sample: {}, render: ({ cols }) => cols === 4 ? missing() : ({ plate: \"#000000\", nodes: [] }) });"
 private const val LINE_SOURCE = "source({ shell: \"nvidia-smi\" });"
 private const val LINE = "```js\n$LINE_VIEW\n```\n```js\n$LINE_SOURCE\n```"
 private const val LOAD = "```js\ntile({ name: \"Cpu\", sample: { load: 1 }, " +
@@ -161,6 +162,18 @@ class CustomTileFacadeTest {
         assertIs<TilePasted.Problem>(held.tiles.pasteTile("cups", "I cannot do that"))
         val broken = assertIs<TilePasted.Problem>(held.tiles.pasteTile("cups", "tile({ render: () => missing() });"))
         assertTrue("missing" in broken.text)
+    }
+
+    @Test
+    fun findingsOfAPastedTileReachThePersonWhoPastedAndTheVersionStays() = runTest {
+        val held = Factory(this)
+        assertEquals<TilePasted>(TilePasted.Added(1), held.tiles.pasteTile("cups", PLAIN))
+
+        val added = assertIs<TilePasted.Added>(held.tiles.pasteTile("cups", BROKEN_WHEN_WIDE))
+
+        assertEquals(2, added.version)
+        assertTrue("missing" in added.problem.orEmpty(), added.problem)
+        assertEquals(BROKEN_WHEN_WIDE, held.account.value!!.tileVersions("cups").last().second.program?.code)
     }
 
     @Test

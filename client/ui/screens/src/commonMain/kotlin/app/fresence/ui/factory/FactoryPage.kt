@@ -9,6 +9,7 @@ import app.fresence.model.scene.TileAgentView
 import app.fresence.model.scene.TileIdea
 import app.fresence.model.scene.TileKnob
 import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TilePasted
 import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
@@ -95,6 +96,9 @@ sealed interface FactoryPage {
         /** The shell line the sheet asks about. */
         val approving: String?,
         override val handsOut: Boolean = false,
+        /** What the check found in the pasted version shown, in words for the chat. */
+        val problem: String? = null,
+        val checking: Boolean = false,
     ) : FactoryPage {
         /** `working` locks the page until a version comes; an agent that improves the one shown leaves it open. */
         val atWork: Boolean get() = working || line is FactoryLine.Improving
@@ -121,6 +125,8 @@ internal data class FactoryChoices(
     val handed: Boolean = false,
     val refusal: Refusal? = null,
     val checking: Boolean = false,
+    /** The last pasted version, kept for what the check found in it. */
+    val added: TilePasted.Added? = null,
     val approving: String? = null,
 )
 
@@ -212,6 +218,8 @@ private fun stage(id: String, tile: CustomTile?, world: FactoryWorld, drawing: F
         linked = agent != null,
         approving = choices.approving,
         handsOut = world.handsOut,
+        problem = choices.added?.takeIf { it.version == look?.version }?.problem,
+        checking = choices.checking,
     )
 }
 
