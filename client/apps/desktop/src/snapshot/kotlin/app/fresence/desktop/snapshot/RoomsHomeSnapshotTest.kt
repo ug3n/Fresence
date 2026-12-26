@@ -96,6 +96,10 @@ private const val OPEN_HEIGHT = 1900
 private const val TAPPED_HEIGHT = 900
 private const val OPEN_SETTLE_MS = 1500L
 private const val DESKTOP_WIDTH = 1100
+private const val WIDE_WIDTH = 2560
+private const val WIDE_HEIGHT = 1440
+private const val NARROW_WIDTH = 1280
+private const val NARROW_HEIGHT = 800
 private const val DESKTOP_HEIGHT = 700
 private const val FULL_HD_WIDTH = 1920
 private const val FULL_HD_HEIGHT = 1080
@@ -637,6 +641,72 @@ class RoomsHomeRoomSnapshotTest : RoomsHomeSnapshotBase() {
     @Test
     @Snapshot("client-rooms-home#desktop-room-without-friends/alone-without-samples")
     fun aloneRoomDesktopWithoutSamples() = aloneRoom(FULL_HD_WIDTH, FULL_HD_HEIGHT, samples = false)
+
+    @Test
+    @Snapshot("client-rooms-home#desktop-room-grid-follows-the-window/ultrawide-room")
+    fun columnTwoPeople() = column(WIDE_WIDTH, WIDE_HEIGHT, friends = listOf(Sample.maya))
+
+    @Test
+    @Snapshot("client-rooms-home#desktop-room-grid-follows-the-window/ultrawide-room")
+    fun columnEightPeople() = column(WIDE_WIDTH, WIDE_HEIGHT) { it.withOfficeFriends() }
+
+    @Test
+    @Snapshot("client-rooms-home#desktop-room-grid-follows-the-window/ultrawide-room")
+    fun columnBesidePanel() = column(WIDE_WIDTH, WIDE_HEIGHT, friends = listOf(Sample.maya), panel = true)
+
+    @Test
+    @Snapshot("client-rooms-home#home-without-rooms-leads-to-an-invite/desktop-zero-rooms")
+    fun columnWithoutRooms() = rule.screen(
+        WIDE_WIDTH,
+        WIDE_HEIGHT,
+        dark = true,
+        make = roomsHome(null, edit = ::withFirstHome),
+        act = { home ->
+            samplePostsLent(home.rooms)
+            mainClock.advanceTimeBy(SAMPLES_SETTLE_MS)
+        },
+        check = TextsLaidOut,
+    ) { home ->
+        CompositionLocalProvider(LocalSeenMedia provides MemorySeenMedia()) {
+            RoomsScreen(home.rooms, ScannerPlatform(), {}, {}, home.status, {}, {}, layout = LayoutClass.DESKTOP)
+        }
+    }
+
+    @Test
+    @Snapshot("client-rooms-home#desktop-room-without-friends/first-room-on-a-desktop")
+    fun columnAlone() = aloneRoom(WIDE_WIDTH, WIDE_HEIGHT, samples = true)
+
+    @Test
+    @Snapshot("client-rooms-home#desktop-room-grid-follows-the-window/full-hd-room")
+    fun columnOnANarrowWindow() = column(NARROW_WIDTH, NARROW_HEIGHT, friends = listOf(Sample.maya))
+
+    @Test
+    @Snapshot("client-rooms-home#desktop-room-grid-follows-the-window/full-hd-room")
+    fun columnBesidePanelOnANarrowWindow() = column(NARROW_WIDTH, NARROW_HEIGHT, friends = listOf(Sample.maya), panel = true)
+
+    private fun AppModel.withOfficeFriends(): AppModel {
+        val extra = listOf(Sample.anton, Sample.lena)
+        val arriving = rooms.first { it.id == Sample.office }.members.filter { it.account in extra }
+        return copy(
+            rooms = rooms.map { if (it.id == Sample.friends) it.copy(members = it.members + arriving) else it },
+            cards = cards + (Sample.friends to (cards.getValue(Sample.friends) + cards.getValue(Sample.office).filterKeys { it in extra })),
+        )
+    }
+
+    private fun column(width: Int, height: Int, friends: List<AccountId>? = null, panel: Boolean = false, edit: (AppModel) -> AppModel = { it }) = rule.screen(
+        width,
+        height,
+        dark = true,
+        make = roomsHome(Sample.friends, edit = { model -> edit(friends?.let { only(model, it) } ?: model) }),
+        check = TextsLaidOut,
+    ) { home ->
+        if (panel) {
+            val page = remember { RoomPageState(SampleAgent(DemoClock()), Sample.friends, DemoClock()) }
+            RoomsWithPanel(home.rooms, page, platform, {}, {}, home.status, {}, {}, {}, layout = LayoutClass.DESKTOP)
+        } else {
+            RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {}, layout = LayoutClass.DESKTOP)
+        }
+    }
 
     @Test
     @Snapshot("client-rooms-home#invite-link-opens-a-join-preview/valid-invite")
