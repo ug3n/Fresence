@@ -131,7 +131,8 @@ fun BoxScope.PostLayer(
     }
 
     val handled by rememberUpdatedState(onRequestHandle)
-    LaunchedEffect(request, post, ui.canCapture, ui.committed) { if (request != null && post.accept(request, maker) { clips?.start() }) handled() }
+    val cutting = phase.cutting
+    LaunchedEffect(request, post, ui.canCapture, ui.committed, cutting) { if (request != null && post.accept(request, maker) { clips?.start() }) handled() }
     PostEvents(post, clips, fabAnswer)
 
     val dip = LocalRoomSwipe.current?.fabDip
@@ -209,7 +210,6 @@ fun BoxScope.PostLayer(
     viewing?.media?.Registers()
     clips?.let { state -> ClipOverlay(state.recorder, state.control, post) }
     SendLayer(post, ui, desktop, fabBounds, controlsBottom = bottom + FabMargin + lift)
-    val cutting = phase.cutting
     if (cutting != null && maker != null) {
         ClipFromVideoScreen(
             post = { post.sendCut(cutting, it) },

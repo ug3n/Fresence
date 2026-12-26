@@ -276,7 +276,6 @@ class PostState(
             on(PostEvent.MenuOpened)
             // Closing the menu gives up on the video, as it does on a photo waiting there.
             if (!uiState.first { !it.flow.post.menuOpen || !it.full && !it.committed }.flow.post.menuOpen) return
-            on(PostEvent.MenuClosed)
         }
         keepSendFailure()
         on(PostEvent.VideoPicked(video))

@@ -20,7 +20,9 @@ sealed interface PostPhase {
 
     data class Closed(override val arrival: ArrivalPhase = ArrivalPhase.None, override val cutting: VideoFile? = null) : PostPhase
 
-    data class MenuOpen(override val arrival: ArrivalPhase = ArrivalPhase.None, override val cutting: VideoFile? = null) : PostPhase
+    data class MenuOpen(override val arrival: ArrivalPhase = ArrivalPhase.None) : PostPhase {
+        override val cutting: VideoFile? get() = null
+    }
 }
 
 sealed interface FlowEvent
@@ -46,7 +48,7 @@ sealed interface PostEvent : FlowEvent {
 }
 
 private fun PostPhase.with(menuOpen: Boolean = this.menuOpen, arrival: ArrivalPhase = this.arrival, cutting: VideoFile? = this.cutting): PostPhase =
-    if (menuOpen) PostPhase.MenuOpen(arrival, cutting) else PostPhase.Closed(arrival, cutting)
+    if (menuOpen && cutting == null) PostPhase.MenuOpen(arrival) else PostPhase.Closed(arrival, cutting)
 
 fun PostPhase.on(event: PostEvent): PostPhase = when (event) {
     PostEvent.MenuToggled -> with(menuOpen = !menuOpen)

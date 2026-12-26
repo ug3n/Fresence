@@ -122,7 +122,7 @@ class PostFlowPhasePropertyTest {
         return when {
             event is SendEvent && after.send != expectedSend(before.send, event) -> "$event gives ${after.send} from ${before.send}"
             event is PostEvent && after.send != (if (cutCovers) SendPhase.Idle else before.send) -> "$event moves send: ${before.send} to ${after.send}"
-            now.menuOpen != menu -> "$event leaves the menu at ${now.menuOpen}, expected $menu, from $before"
+            now.menuOpen != (menu && cutting == null) -> "$event leaves the menu at ${now.menuOpen} over cutting $cutting, from $before"
             now.cutting != cutting -> "$event leaves cutting at ${now.cutting}"
             now.arrival != expectedArrival(was.arrival, event, after.send is SendPhase.Closing) ->
                 "$event gives the arrival ${now.arrival} from ${was.arrival} beside ${after.send}"
@@ -221,7 +221,7 @@ class PostFlowPhasePropertyTest {
 
     private companion object {
         const val SEED = 31
-        const val RUNS = 2000
+        const val RUNS = 6000
         const val RUN_LENGTH = 50
     }
 }

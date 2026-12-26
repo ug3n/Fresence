@@ -197,6 +197,23 @@ class PostEntryTest : MainClockTest() {
         onNodeWithContentDescription("Delete").assertExists()
     }
 
+    @Test
+    fun aPhotoWaitingUnderTheCutScreenShowsTheCameraPopupOnlyOnceTheCutCloses() = runBare {
+        val drops = Drops()
+        home(Posting(Camera(), drops, clipMaker = SlowCut()))
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/trip.mp4"))
+        waitForIdle()
+        fillPosts(MAX_POSTS)
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/waiting.jpg"))
+        waitForIdle()
+        assertFalse(menuShown(), "the camera popup opened under the cut screen")
+
+        onNodeWithContentDescription("Delete").performClick()
+        waitForIdle()
+
+        assertTrue(menuShown(), "nothing says that the dropped photo is waiting for a free post")
+    }
+
     private fun posts(): Set<MediaId> {
         val model = agent.model.value
         val me = model.me?.account

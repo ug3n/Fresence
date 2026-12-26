@@ -568,6 +568,25 @@ class MediaStatesTest : MainClockTest() {
     }
 
     @Test
+    fun theCameraPopupIsGoneWhenAVideoHeldAtThePostLimitOpensAfterADelete() = runTestOnMain {
+        val state = post()
+        repeat(10) { agent.post(LocalFile("/tmp/$it.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.days, notify = false) }
+        runCurrent()
+        val videos = Videos()
+        val request = PostRequest.Share(TakenMedia.Video(videos.video.file))
+        assertFalse(state.accept(request, videos) {})
+        assertTrue(state.ui.flow.post.menuOpen)
+
+        state.ui.posts.forEach { state.delete(it.media) }
+        runCurrent()
+        assertTrue(state.accept(request, videos) {})
+        runCurrent()
+
+        assertEquals(videos.video, state.ui.flow.post.cutting)
+        assertFalse(state.ui.flow.post.menuOpen, "the popup stayed open under the cut screen")
+    }
+
+    @Test
     fun aFailedSendIsSaidBeforeAWaitingPhotoReplacesItsSendStep() = runTestOnMain {
         val state = post()
         state.prepare(LocalFile(""), Kind.KIND_PHOTO)

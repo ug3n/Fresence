@@ -24,7 +24,8 @@ class PostPhaseTest {
         PostPhase.Closed(),
         PostPhase.MenuOpen(),
         PostPhase.Closed(arrival = ArrivalPhase.Flying(first, ArrivalStage.LANDED)),
-        PostPhase.MenuOpen(arrival = ArrivalPhase.Flying(first), cutting = video),
+        PostPhase.MenuOpen(arrival = ArrivalPhase.Flying(first)),
+        PostPhase.Closed(cutting = video),
     )
 
     private val events: List<PostEvent> = listOf(
@@ -40,7 +41,7 @@ class PostPhaseTest {
     )
 
     private fun PostPhase.rebuilt(menuOpen: Boolean = this.menuOpen, arrival: ArrivalPhase = this.arrival, cutting: VideoFile? = this.cutting): PostPhase =
-        if (menuOpen) PostPhase.MenuOpen(arrival, cutting) else PostPhase.Closed(arrival, cutting)
+        if (menuOpen && cutting == null) PostPhase.MenuOpen(arrival) else PostPhase.Closed(arrival, cutting)
 
     private fun expected(phase: PostPhase, event: PostEvent): PostPhase = when (event) {
         PostEvent.MenuToggled -> phase.rebuilt(menuOpen = !phase.menuOpen)
@@ -65,6 +66,14 @@ class PostPhaseTest {
                 assertEquals(expected(phase, event), phase.on(event), "$phase on $event")
             }
         }
+    }
+
+    @Test
+    fun theCameraPopupDoesNotStayUnderTheScreenOfAVideoBeingCut() {
+        val cutting = PostPhase.MenuOpen().after(PostEvent.VideoPicked(video))
+        assertFalse(cutting.menuOpen, "the popup stayed open under the cut screen")
+        assertFalse(cutting.after(PostEvent.MenuOpened).menuOpen, "a popup opened under the cut screen")
+        assertFalse(cutting.after(PostEvent.VideoClosed).menuOpen, "the popup is back once the video is deleted")
     }
 
     @Test
