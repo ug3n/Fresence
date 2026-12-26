@@ -80,6 +80,7 @@
   "JoiningTest": 4.3,
   "KeyboardRulesTest": 1.8,
   "LandingContractTest": 9.6,
+  "LateJoinTest": 12.5,
   "LayerBackTest": 2.7,
   "MainNavigationTest": 9.5,
   "MediaFlickerFlightTest": 19.1,
