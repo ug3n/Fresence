@@ -264,13 +264,13 @@ private fun ApplicationScope.AppWindow(
     LaunchedEffect(Unit) {
         if (launch.opensWindow) return@LaunchedEffect
         ProcessLog.info("desktop_started_hidden")
-        val shown = withTimeoutOrNull(TRAY_WAIT) { snapshotFlow { app.trayShown }.first { it } }
-        if (shown == null) {
+        withTimeoutOrNull(TRAY_WAIT) { snapshotFlow { app.tray }.first { it == TrayPresence.SHOWN } }
+        if (app.tray == TrayPresence.MISSING) {
             ProcessLog.warn("desktop_tray_missing")
             app.open()
         }
     }
-    val closeWindow = { if (app.trayShown) app.hide() else quit() }
+    val closeWindow = { if (app.tray == TrayPresence.MISSING) quit() else app.hide() }
     var restarting by remember { mutableStateOf(false) }
     val restart: (Boolean) -> Unit = restart@{ tray ->
         if (updates == null || restarting) return@restart
@@ -298,7 +298,7 @@ private fun ApplicationScope.AppWindow(
             client, core.notifier, platform, actions, reports,
             image,
             appIcon,
-            onShown = { app.trayShown = it },
+            onTray = { app.tray = it },
             onOpen = app::open,
             onQuit = quit,
             onRestart = { restart(!app.visible) }.takeIf { updateReady != null },

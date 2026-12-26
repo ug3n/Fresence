@@ -1,9 +1,11 @@
 package app.fresence.desktop.linux
 
 import app.fresence.desktop.MenuLabels
+import app.fresence.desktop.TrayPresence
 import app.fresence.desktop.tempDir
 import app.fresence.ui.platform.AppIcon
 import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder
+import org.freedesktop.dbus.exceptions.DBusExecutionException
 import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.Variant
@@ -15,7 +17,6 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class StatusNotifierTrayTest {
@@ -42,7 +43,7 @@ class StatusNotifierTrayTest {
         tray().use { tray ->
             val service = registrations.poll(5, TimeUnit.SECONDS)
             assertEquals("org.kde.StatusNotifierItem-${ProcessHandle.current().pid()}-1", service)
-            assertTrue(tray.registered.value)
+            awaitTrue { tray.presence.value == TrayPresence.SHOWN }
         }
     }
 
@@ -51,17 +52,43 @@ class StatusNotifierTrayTest {
         startWatcher()
         tray().use { tray ->
             registrations.poll(5, TimeUnit.SECONDS)
+            awaitTrue { tray.presence.value == TrayPresence.SHOWN }
             host.releaseBusName("org.kde.StatusNotifierWatcher")
-            awaitTrue { !tray.registered.value }
+            awaitTrue { tray.presence.value == TrayPresence.MISSING }
             host.requestBusName("org.kde.StatusNotifierWatcher")
             assertEquals(tray.busName, registrations.poll(5, TimeUnit.SECONDS))
-            awaitTrue { tray.registered.value }
+            awaitTrue { tray.presence.value == TrayPresence.SHOWN }
         }
     }
 
     @Test
+    fun theIconCountsAsShownAfterABarTooBusyToAnswerTheFirstCall() {
+        val busy = object : StatusNotifierWatcher {
+            override fun getObjectPath() = "/StatusNotifierWatcher"
+            override fun RegisterStatusNotifierItem(service: String) {
+                registrations.put(service)
+                if (registrations.size == 1) throw DBusExecutionException("still loading")
+            }
+        }
+        host.requestBusName("org.kde.StatusNotifierWatcher")
+        host.exportObject(busy)
+        tray().use { tray -> awaitTrue { tray.presence.value == TrayPresence.SHOWN } }
+    }
+
+    @Test
+    fun aBarThatHasNotAnsweredYetIsNotAMissingTray() {
+        val loading = object : StatusNotifierWatcher {
+            override fun getObjectPath() = "/StatusNotifierWatcher"
+            override fun RegisterStatusNotifierItem(service: String): Unit = throw DBusExecutionException("still loading")
+        }
+        host.requestBusName("org.kde.StatusNotifierWatcher")
+        host.exportObject(loading)
+        tray().use { tray -> awaitTrue { tray.presence.value == TrayPresence.LOADING } }
+    }
+
+    @Test
     fun staysUnregisteredWithoutAWatcher() {
-        tray().use { tray -> assertFalse(tray.registered.value) }
+        tray().use { tray -> assertEquals(TrayPresence.MISSING, tray.presence.value) }
     }
 
     @Test
@@ -80,10 +107,10 @@ class StatusNotifierTrayTest {
         host.exportObject(hostless)
         tray().use { tray ->
             assertEquals(tray.busName, registrations.poll(5, TimeUnit.SECONDS))
-            assertFalse(tray.registered.value)
+            awaitTrue { tray.presence.value == TrayPresence.MISSING }
             hostless.host = true
             host.sendMessage(StatusNotifierWatcher.StatusNotifierHostRegistered("/StatusNotifierWatcher"))
-            awaitTrue { tray.registered.value }
+            awaitTrue { tray.presence.value == TrayPresence.SHOWN }
         }
     }
 

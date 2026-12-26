@@ -11,6 +11,7 @@ import androidx.compose.ui.window.isTraySupported
 import app.fresence.desktop.MenuLabels
 import app.fresence.desktop.Notifier
 import app.fresence.desktop.TrayHost
+import app.fresence.desktop.TrayPresence
 import app.fresence.ui.platform.AppIcon
 import java.awt.MenuItem
 import java.awt.Point
@@ -34,12 +35,12 @@ internal object AwtTrayHost : TrayHost {
         onOpen: () -> Unit,
         onQuit: () -> Unit,
         onRestart: () -> Unit,
-        onShown: (Boolean) -> Unit,
+        onTray: (TrayPresence) -> Unit,
     ) {
         if (!isTraySupported) return
         AwtTrayIcon(image, tooltip, labels, notifier, onClick = { onClick(null) }, onOpen = onOpen, onQuit = onQuit, onRestart = onRestart)
-        val shown by rememberUpdatedState(onShown)
-        LaunchedEffect(Unit) { shown(true) }
+        val report by rememberUpdatedState(onTray)
+        LaunchedEffect(Unit) { report(TrayPresence.SHOWN) }
     }
 }
 

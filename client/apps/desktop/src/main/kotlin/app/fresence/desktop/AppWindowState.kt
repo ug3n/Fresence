@@ -14,7 +14,7 @@ internal class AppWindowState(opensWindow: Boolean, val frame: WindowState, zoom
         private set
     var opened by mutableIntStateOf(0)
         private set
-    var trayShown by mutableStateOf(false)
+    var tray by mutableStateOf(TrayPresence.MISSING)
     var zoom by mutableFloatStateOf(zoom)
         private set
     var zoomPresses by mutableIntStateOf(0)

@@ -40,6 +40,8 @@ private const val FLYOUT_KEY = "flyout"
 
 internal data class MenuLabels(val open: String, val quit: String, val restart: String? = null)
 
+internal enum class TrayPresence { MISSING, LOADING, SHOWN }
+
 internal interface TrayHost {
     @Composable
     @Suppress("ktlint:compose:parameter-naming")
@@ -53,7 +55,7 @@ internal interface TrayHost {
         onOpen: () -> Unit,
         onQuit: () -> Unit,
         onRestart: () -> Unit,
-        onShown: (Boolean) -> Unit,
+        onTray: (TrayPresence) -> Unit,
     )
 }
 
@@ -67,7 +69,7 @@ internal fun FresenceTray(
     reports: LogReports,
     icon: BufferedImage,
     appIcon: AppIcon,
-    onShown: (Boolean) -> Unit,
+    onTray: (TrayPresence) -> Unit,
     onOpen: () -> Unit,
     onQuit: () -> Unit,
     onRestart: (() -> Unit)? = null,
@@ -114,7 +116,7 @@ internal fun FresenceTray(
         onOpen = open,
         onQuit = onQuit,
         onRestart = onRestart ?: {},
-        onShown = onShown,
+        onTray = onTray,
     )
     if (flyoutState != null) {
         Flyout(flyoutState, platform, actions, reports, flyout, anchor, onOpen = open, onDismiss = {

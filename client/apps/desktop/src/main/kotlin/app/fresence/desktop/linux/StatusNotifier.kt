@@ -5,14 +5,23 @@ package app.fresence.desktop.linux
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.graphics.shapes.RoundedPolygon
+import app.fresence.client.runtime.catchNonCancel
 import app.fresence.desktop.MenuLabels
 import app.fresence.desktop.ProcessLog
+import app.fresence.desktop.TrayPresence
 import app.fresence.desktop.ffmpeg.image
 import app.fresence.desktop.next
 import app.fresence.desktop.sessionBus
 import app.fresence.ui.platform.AppIcon
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import org.freedesktop.dbus.DBusPath
 import org.freedesktop.dbus.Struct
 import org.freedesktop.dbus.Tuple
@@ -32,6 +41,7 @@ import java.awt.RenderingHints
 import java.awt.geom.Ellipse2D
 import java.awt.geom.Path2D
 import java.awt.image.BufferedImage
+import kotlin.time.Duration.Companion.seconds
 
 private const val WATCHER_NAME = "org.kde.StatusNotifierWatcher"
 private const val WATCHER_PATH = "/StatusNotifierWatcher"
@@ -40,6 +50,7 @@ private const val MENU_PATH = "/MenuBar"
 private const val ITEM_INTERFACE = "org.kde.StatusNotifierItem"
 private const val MENU_INTERFACE = "com.canonical.dbusmenu"
 private const val MENU_ROOT = 0
+private val REGISTER_RETRY = 1.seconds
 private val ICON_SIZES = listOf(16, 22, 24, 32, 48, 64)
 private val WREATH_GREEN = Color(0x4E9A63)
 private val WREATH_AMBER = Color(0xFFB020)
@@ -61,8 +72,10 @@ class StatusNotifierTray internal constructor(
     private val pixmapsByIcon = mutableMapOf<AppIcon, List<Pixmap>>()
 
     @Volatile private var pixmaps = pixmapsOf(AppIcon.RINGS)
-    private val _registered = MutableStateFlow(false)
-    val registered: StateFlow<Boolean> = _registered
+    private val mutablePresence = MutableStateFlow(TrayPresence.MISSING)
+    internal val presence: StateFlow<TrayPresence> = mutablePresence
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val barChanges = Channel<Unit>(Channel.CONFLATED)
 
     @Volatile private var tooltip = ""
 
@@ -118,17 +131,17 @@ class StatusNotifierTray internal constructor(
     }
 
     private val watcherChanges = bus.addSigHandler(DBus.NameOwnerChanged::class.java) { signal ->
-        if (signal.name != WATCHER_NAME) return@addSigHandler
-        if (signal.newOwner.isEmpty()) _registered.value = false else register()
+        if (signal.name == WATCHER_NAME) barChanges.trySend(Unit)
     }
 
-    private val hostChanges = bus.addSigHandler(StatusNotifierWatcher.StatusNotifierHostRegistered::class.java) { register() }
+    private val hostChanges = bus.addSigHandler(StatusNotifierWatcher.StatusNotifierHostRegistered::class.java) { barChanges.trySend(Unit) }
 
     init {
         bus.requestBusName(busName)
         bus.exportObject(ITEM_PATH, item)
         bus.exportObject(MENU_PATH, menuObject)
-        register()
+        barChanges.trySend(Unit)
+        scope.launch { for (change in barChanges) registerUntilAnswered() }
     }
 
     fun setTooltip(text: String) {
@@ -156,25 +169,42 @@ class StatusNotifierTray internal constructor(
     }
 
     override fun close() {
-        _registered.value = false
+        scope.cancel()
+        mutablePresence.value = TrayPresence.MISSING
         watcherChanges.close()
         hostChanges.close()
         bus.close()
     }
 
-    private fun register() {
-        _registered.value = runCatching {
-            bus.getRemoteObject(WATCHER_NAME, WATCHER_PATH, StatusNotifierWatcher::class.java)
-                .RegisterStatusNotifierItem(busName)
-        }.isSuccess && hostRegistered()
+    // A bar owns the watcher name before it finishes loading, and a call to it can time out until then.
+    private suspend fun registerUntilAnswered() {
+        while (watcherRunning()) {
+            mutablePresence.compareAndSet(TrayPresence.MISSING, TrayPresence.LOADING)
+            if (register()) {
+                mutablePresence.value = if (hostRegistered()) TrayPresence.SHOWN else TrayPresence.MISSING
+                return
+            }
+            delay(REGISTER_RETRY)
+        }
+        mutablePresence.value = TrayPresence.MISSING
+    }
+
+    private suspend fun watcherRunning(): Boolean = catchNonCancel({ false }) {
+        bus.getRemoteObject("org.freedesktop.DBus", "/org/freedesktop/DBus", DBus::class.java).NameHasOwner(WATCHER_NAME)
+    }
+
+    private suspend fun register(): Boolean = catchNonCancel({ false }) {
+        bus.getRemoteObject(WATCHER_NAME, WATCHER_PATH, StatusNotifierWatcher::class.java)
+            .RegisterStatusNotifierItem(busName)
+        true
     }
 
     // A watcher without a host (a bar without its tray module) takes the item and shows nothing.
     // Watchers that do not expose the property are trusted to have one.
-    private fun hostRegistered(): Boolean = runCatching {
+    private suspend fun hostRegistered(): Boolean = catchNonCancel({ true }) {
         bus.getRemoteObject(WATCHER_NAME, WATCHER_PATH, Properties::class.java)
             .Get<Boolean>(WATCHER_NAME, "IsStatusNotifierHostRegistered")
-    }.getOrDefault(true)
+    }
 
     private fun itemProperties(): Map<String, Variant<*>> = mapOf(
         "Category" to Variant("Communications"),

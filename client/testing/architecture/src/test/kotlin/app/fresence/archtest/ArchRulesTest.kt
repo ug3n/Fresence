@@ -231,7 +231,7 @@ class ArchRulesTest {
         const val PLAIN_FUNCTION_LINES = 40
         const val PLAIN_FUNCTION_PARAMETERS = 8
         val RUN_CATCHING = Regex("""(?<![\w.])runCatching\b""")
-        const val RUN_CATCHING_CEILING = 67
+        const val RUN_CATCHING_CEILING = 65
         const val LAYER_IMPORTS_CEILING = 3
         const val FEATURE_LAYER_CEILING = 1
         const val UI_ROOT = "app.fresence.ui"

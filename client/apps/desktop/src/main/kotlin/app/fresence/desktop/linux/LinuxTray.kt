@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import app.fresence.desktop.MenuLabels
 import app.fresence.desktop.Notifier
 import app.fresence.desktop.TrayHost
+import app.fresence.desktop.TrayPresence
 import app.fresence.desktop.notifyOverDbus
 import app.fresence.ui.platform.AppIcon
 import kotlinx.coroutines.Dispatchers
@@ -32,9 +33,9 @@ internal object StatusNotifierHost : TrayHost {
         onOpen: () -> Unit,
         onQuit: () -> Unit,
         onRestart: () -> Unit,
-        onShown: (Boolean) -> Unit,
+        onTray: (TrayPresence) -> Unit,
     ) {
-        StatusNotifierIcon(tooltip, labels, appIcon, onClick, onOpen, onQuit, onRestart, onShown)
+        StatusNotifierIcon(tooltip, labels, appIcon, onClick, onOpen, onQuit, onRestart, onTray)
         DisposableEffect(notifier) {
             notifier.showThrough(::notifyOverDbus)
             onDispose { notifier.showThrough(null) }
@@ -52,7 +53,7 @@ private fun StatusNotifierIcon(
     onOpen: () -> Unit,
     onQuit: () -> Unit,
     onRestart: () -> Unit,
-    onShown: (Boolean) -> Unit,
+    onTray: (TrayPresence) -> Unit,
 ) {
     val click by rememberUpdatedState(onClick)
     val open by rememberUpdatedState(onOpen)
@@ -76,7 +77,7 @@ private fun StatusNotifierIcon(
         current.setMenu(labels)
         current.setIcon(appIcon)
     }
-    val registered by current.registered.collectAsState()
-    val shown by rememberUpdatedState(onShown)
-    LaunchedEffect(registered) { shown(registered) }
+    val presence by current.presence.collectAsState()
+    val report by rememberUpdatedState(onTray)
+    LaunchedEffect(presence) { report(presence) }
 }
