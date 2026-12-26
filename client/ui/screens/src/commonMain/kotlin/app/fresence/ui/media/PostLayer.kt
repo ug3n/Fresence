@@ -321,7 +321,7 @@ private fun rememberSay(post: PostState, button: Answer<ClipAnswer>): suspend (C
     val swipe = LocalRoomSwipe.current
     return remember(post, button, runner, swipe) {
         { answer ->
-            if (swipe?.fabHidden == true || post.ui.flow.post.cutting != null) {
+            if (swipe?.fabHidden == true || post.ui.flow.post.cutting != null || post.ui.send.pending != null) {
                 runner.tell(loadString(answer.text), NoticeKind.ERROR, answer.hold)
             } else {
                 button.show(answer)

@@ -160,6 +160,29 @@ class PostEntryTest : MainClockTest() {
         onAllNodes(hasText("Could not open this video") and hasAnyAncestor(hasTestTag(NOTICE_TAG)), useUnmergedTree = true).assertCountEquals(1)
     }
 
+    @Test
+    fun anUnreadableVideoIsNamedOverTheSendStepOfAPhone() = anUnreadableVideoIsNamedOverAWaitingPhoto(computer = false)
+
+    @Test
+    fun anUnreadableVideoIsNamedOverTheSendDialogOfAComputer() = anUnreadableVideoIsNamedOverAWaitingPhoto(computer = true)
+
+    private fun anUnreadableVideoIsNamedOverAWaitingPhoto(computer: Boolean) = runBare {
+        val drops = Drops()
+        setContent { TestShell(state, Posting(Camera(), drops, clipMaker = Unreadable()), actions, computer = computer, clock = clock) }
+        waitForIdle()
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/waiting.jpg"))
+        waitForIdle()
+        onNodeWithText("Send").assertExists()
+
+        mainClock.autoAdvance = false
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/broken.mp4"))
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        val named = hasText("Could not open this video")
+        onAllNodes(named, useUnmergedTree = true).assertCountEquals(1)
+        onAllNodes(named and hasAnyAncestor(hasTestTag(NOTICE_TAG)), useUnmergedTree = true).assertCountEquals(1)
+    }
+
     private class SlowCut : ClipMaker {
         val made = CompletableDeferred<Unit>()
 
