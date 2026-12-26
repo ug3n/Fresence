@@ -38,6 +38,7 @@ import app.fresence.model.DeviceName
 import app.fresence.protocol.HelperApp
 import app.fresence.ui.app.AppState
 import app.fresence.ui.builtinSources
+import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.firstStarterLayout
 import app.fresence.ui.platform.DeviceToggle
 import app.fresence.ui.platform.KeyringNotice
@@ -157,6 +158,7 @@ internal class DesktopCore(
     private val keyringLock = MutableStateFlow(NEVER_LOCKED)
     private val keyringFailure = MutableStateFlow<KeyringNotice?>(null)
     private val startOverRequests = Channel<StartOver>(Channel.CONFLATED)
+    private val linkCarry = LinkCarry()
     private val keyLost = KeyringNotice.KeyLost { link -> startOverRequests.trySend(StartOver(link)) }
     private val unlockKeyring: () -> Unit = { keyring?.promptUnlock() }
 
@@ -237,7 +239,7 @@ internal class DesktopCore(
             starterLayout = { firstStarterLayout(device.kind.builtinSources(), it) },
         )
         env.scope.startCollectProbeIfEnabled(collector, { core.model.value.config }, log)
-        val state = AppState(core, version, actions) { startOver(id) }
+        val state = AppState(core, version, actions, linkCarry = linkCarry) { startOver(id) }
         core.start()
         osCapabilities.localApi?.let { serve -> env.scope.launch { serve(core, version, env.scope, log) } }
         val tileAgent = TileAgentServer(env.scope, log, core.tileBench, { core.model.value.config }, core::editConfig, version)

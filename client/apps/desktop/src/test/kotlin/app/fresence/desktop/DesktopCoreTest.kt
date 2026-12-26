@@ -135,6 +135,7 @@ class DesktopCoreTest {
 
         val second = desktop.awaitClient()
         assertNotSame(first, second)
+        assertSame(first.state.linkCarry, second.state.linkCarry, "a code scanned before the account was left is lost")
         assertEquals(SessionState.NoAccount, second.core.model.value.session)
         assertEquals(0, log.count("state_decrypt_failed"), "the next account opened the files of the dropped one")
         assertFalse(keys.holds(STALE))

@@ -67,9 +67,14 @@ import app.fresence.ui.media.PostState
 import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.onboarding.FirstAccount
-import app.fresence.ui.onboarding.LinkDeviceScreen
 import app.fresence.ui.onboarding.LinkDeviceSheet
 import app.fresence.ui.onboarding.LinkDeviceState
+import app.fresence.ui.onboarding.LinkDone
+import app.fresence.ui.onboarding.LinkPeer
+import app.fresence.ui.onboarding.NewScanScreen
+import app.fresence.ui.onboarding.NewScanState
+import app.fresence.ui.onboarding.NewShowScreen
+import app.fresence.ui.onboarding.NewShowState
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.LayoutClass
@@ -256,7 +261,7 @@ fun Shell(
                             when (val stage = state.ui) {
                                 is AppStage.Home, AppStage.Linking -> Crossfade(state.linking, animationSpec = swap) { linking ->
                                     if (linking) {
-                                        LinkThisDevice(state, platform, graph)
+                                        LinkThisDevice(state, platform, graph, computer)
                                     } else {
                                         HomeStage(
                                             state, platform, graph, computer, clock, roomOpens, editCards, feedback, reportsRequests, onDemo, warmEditor,
@@ -428,27 +433,20 @@ private fun rememberHomeStart(state: AppState, platform: Platform, graph: AppGra
     return remember(account, onDemo, onShowCode != null) { HomeStart(account, onDemo, onShowCode) }
 }
 
-// The device shows a code until another device of the account adds it; Back makes an account of its own instead.
 @Composable
-private fun LinkThisDevice(state: AppState, platform: Platform, graph: AppGraph) {
+private fun LinkThisDevice(state: AppState, platform: Platform, graph: AppGraph, computer: Boolean) {
+    val carry = state.linkCarry
     val runner = LocalRunner.current
-    val link = viewModelOf<LinkDeviceState>(graph.linkThisDevice)
-    LaunchedEffect(link, state.linking) { if (state.linking) link.show() }
-    val stop = {
-        link.dismiss()
-        runner.run("stop_linking", { state.stopLinking() })
-    }
+    val stop: () -> Unit = { runner.run("stop_linking", { state.stopLinking() }) }
+    val back = { if (!state.leavingAccount) stop() }
     MarkScreen("link_device")
-    LinkDeviceScreen(
-        link,
-        platform,
-        onBack = stop.takeUnless {
-            state.leavingAccount
-        },
-        onDone = stop,
-        layout = rememberLayoutClass(computer = true),
-        onServer = state::pickServer,
-    )
+    val scans = remember(graph) { platform.qrScanner != null || carry.code.isNotEmpty() }
+    if (scans) {
+        NewScanScreen(viewModelOf<NewScanState<*>>(graph.scanNewDevice(carry)), platform, back, stop)
+    } else {
+        val peer = if (computer) LinkPeer.Computer else LinkPeer.Phone
+        NewShowScreen(viewModelOf<NewShowState>(graph.showNewDevice), computer, back, done = { LinkDone(peer, thisDevice = true, stop) })
+    }
 }
 
 @Composable

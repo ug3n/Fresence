@@ -60,6 +60,7 @@ import app.fresence.ui.feedback.LogSession
 import app.fresence.ui.feedback.ReportConsent
 import app.fresence.ui.feedback.SentReportsFile
 import app.fresence.ui.feedback.reportCrashesOnly
+import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.firstStarterLayout
 import app.fresence.ui.platform.DeviceToggle
 import app.fresence.ui.platform.SeenMedia
@@ -190,6 +191,7 @@ class FresenceApplication :
     private val mediaDir by lazy { File(noBackupFilesDir, MEDIA_DIR) }
     private val stateKey by lazy(::androidStateKey)
     private val link = MutableStateFlow(LinkNetwork(available = true, metered = false))
+    private val linkCarry = LinkCarry()
     private val appVisible = MutableStateFlow(false)
     val deviceOnline: Flow<Boolean> = link.map { it.available }.distinctUntilChanged()
     val backgroundSharing: BackgroundSharingSetting by lazy { BackgroundSharingSetting(this) }
@@ -345,7 +347,7 @@ class FresenceApplication :
         core.setNetwork(link.value)
         core.setPresent(getSystemService(PowerManager::class.java).isInteractive && !getSystemService(KeyguardManager::class.java).isKeyguardLocked)
         core.start()
-        return Running(core, AppState(core, BuildConfig.VERSION_NAME, actions) { startOver(generation) }, generation)
+        return Running(core, AppState(core, BuildConfig.VERSION_NAME, actions, linkCarry = linkCarry) { startOver(generation) }, generation)
     }
 
     private fun updater(stores: Stores): Updater? {

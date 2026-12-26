@@ -6,9 +6,11 @@ import app.fresence.demo.SampleAgent
 import app.fresence.model.AccountCodeStep
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
+import app.fresence.model.GoneReason
 import app.fresence.model.REASON_PROVISION_EXPIRED
 import app.fresence.model.REASON_PROVISION_USED
 import app.fresence.model.REASON_PROVISION_WITHDRAWN
+import app.fresence.model.SessionState
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -202,6 +204,41 @@ class LinkRolesStateTest : MainClockTest() {
         joins.scanned(code)
 
         assertEquals(NewScanUi.Scanning(code, LinkProblem.CodeFromNewDevice), joins.ui.value)
+    }
+
+    @Test
+    fun theScannedCodeSurvivesTheAgentReplacedByLeavingTheAccount() = runTestOnMain {
+        val code = accountCode()
+        val joinedByTheLeft = mutableListOf<String>()
+        val joinedByTheNext = mutableListOf<String>()
+        val left = object : Agent by account {
+            override val model = MutableStateFlow(account.model.value.let { m -> m.copy(me = m.me?.let { it.copy(devices = it.devices.take(1)) }) })
+
+            override suspend fun deleteAccount() {
+                model.value = model.value.copy(me = null, session = SessionState.Gone(GoneReason.AccountDeletedHere))
+            }
+
+            override fun joinByCode(code: String): Flow<String> = flow { joinedByTheLeft += code }
+        }
+        val next = object : Agent by fresh {
+            override fun joinByCode(code: String): Flow<String> = flow {
+                joinedByTheNext += code
+                emit("check")
+                awaitCancellation()
+            }
+        }
+        val carry = LinkCarry()
+        val leaving = closing(NewScanState(left, carry = carry))
+        leaving.scanned(code)
+        leaving.leave()
+        runCurrent()
+
+        val arrived = closing(NewScanState(next, carry = carry))
+        runCurrent()
+
+        assertEquals(emptyList(), joinedByTheLeft)
+        assertEquals(listOf(code), joinedByTheNext)
+        assertEquals(NewScanUi.Waiting("check"), arrived.ui.value)
     }
 
     @Test

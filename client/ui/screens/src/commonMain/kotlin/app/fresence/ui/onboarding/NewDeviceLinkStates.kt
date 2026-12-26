@@ -7,6 +7,7 @@ import app.fresence.model.LinkCodeSide
 import app.fresence.model.RoomName
 import app.fresence.model.SessionState
 import app.fresence.ui.LinkedCardCeiling
+import app.fresence.ui.cameByCode
 import app.fresence.ui.canLeaveForLinking
 import app.fresence.ui.leaveForLinking
 import app.fresence.ui.linkedAccountLoaded
@@ -91,13 +92,19 @@ sealed interface NewScanUi {
 
 val NewScanUi.dismissible: Boolean get() = this !is NewScanUi.Leaving
 
-class NewScanState<A>(private val agent: A, link: String = "") : UiViewModel() where A : DeviceLinking, A : AccountEditing {
+class LinkCarry {
+    var code: String = ""
+}
+
+class NewScanState<A>(private val agent: A, link: String = "", private val carry: LinkCarry = LinkCarry()) :
+    UiViewModel() where A : DeviceLinking, A : AccountEditing {
     private val state = MutableStateFlow<NewScanUi>(NewScanUi.Scanning())
     val ui: StateFlow<NewScanUi> = state.asStateFlow()
     private var joining: Job? = null
 
     init {
-        paste(link)
+        val model = agent.model.value
+        if (model.config.linking && model.me?.cameByCode() == true) arrive() else paste(carry.code.ifEmpty { link })
     }
 
     fun scanned(text: String) {
@@ -140,25 +147,37 @@ class NewScanState<A>(private val agent: A, link: String = "") : UiViewModel() w
         if (!state.value.dismissible) return
         joining?.cancel()
         joining = null
+        carry.code = ""
         if (state.value != NewScanUi.Done) state.value = NewScanUi.Scanning()
+    }
+
+    private fun arrive() {
+        state.value = NewScanUi.Requesting
+        joining = work.launch {
+            withTimeoutOrNull(LinkedCardCeiling) { agent.model.first { it.linkedAccountLoaded() } }
+            state.value = NewScanUi.Done
+        }
     }
 
     private fun join(code: String) {
         val model = agent.model.value
+        carry.code = code
         state.value = if (model.me != null) NewScanUi.Leaving(model.rooms.map { it.name }) else NewScanUi.Requesting
         joining = work.launch {
             attempt {
                 if (agent.model.value.me != null) {
                     withContext(NonCancellable) { agent.leaveForLinking() }
                     ensureActive()
-                    agent.model.first { it.me == null }
-                    state.value = NewScanUi.Requesting
                 }
+                // An agent that left its account stays Gone: the next one joins with the carried code.
+                agent.model.first { it.me == null && it.session !is SessionState.Gone }
+                state.value = NewScanUi.Requesting
                 agent.joinByCode(code).collect { state.value = NewScanUi.Waiting(it) }
                 withTimeoutOrNull(LinkedCardCeiling) { agent.model.first { it.linkedAccountLoaded() } }
             }
                 .onSuccess { state.value = NewScanUi.Done }
                 .onFailure { state.value = NewScanUi.Scanning(code, it.toLinkProblem()) }
+            carry.code = ""
         }
     }
 }

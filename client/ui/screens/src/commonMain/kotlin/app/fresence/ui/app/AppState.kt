@@ -22,6 +22,7 @@ import app.fresence.ui.leaveForLinking
 import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.model.MediaTarget
+import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.rooms.AwaitedJoin
@@ -107,6 +108,8 @@ class AppState(
     val version: String,
     private val actions: CoroutineScope,
     val devPage: (@Composable () -> Unit)? = null,
+    // The host hands every AppState of the process the same one: a code outlives the account left for it.
+    val linkCarry: LinkCarry = LinkCarry(),
     private val onStartOver: suspend () -> Unit,
 ) {
     private val run = MutableStateFlow(UpdateRun.Idle)

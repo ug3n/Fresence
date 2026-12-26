@@ -18,8 +18,13 @@ import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.media.ClipRecorderState
 import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostState
+import app.fresence.ui.onboarding.AccountScanState
+import app.fresence.ui.onboarding.AccountShowState
+import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.LinkDeviceState
 import app.fresence.ui.onboarding.LinkRole
+import app.fresence.ui.onboarding.NewScanState
+import app.fresence.ui.onboarding.NewShowState
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.report.SentReports
@@ -61,7 +66,12 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
     val server = factory { ServerState(agent) }
     val status = factory { StatusState(agent, clock, zone) }
     override val security = factory { SecurityState(agent) }
-    val linkThisDevice = factory { LinkDeviceState(agent, LinkRole.NewDevice) }
+    val showNewDevice = factory { NewShowState(agent) }
+    val showAccount = factory { AccountShowState(agent) }
+
+    fun scanNewDevice(carry: LinkCarry, link: String = "") = factory { NewScanState(agent, link, carry) }
+
+    fun scanAccount(link: String = "") = factory { AccountScanState(agent, link) }
 
     fun linkDevice(link: String) = factory { LinkDeviceState(agent, LinkRole.ExistingDevice, link) }
 
