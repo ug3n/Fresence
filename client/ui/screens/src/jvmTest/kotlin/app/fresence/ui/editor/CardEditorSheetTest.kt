@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalTestApi::class)
+@file:OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
 
 package app.fresence.ui.editor
 
@@ -10,18 +10,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalPlatformWindowInsets
+import androidx.compose.ui.platform.PlatformInsets
+import androidx.compose.ui.platform.PlatformWindowInsets
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -30,6 +36,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.dp
+import app.fresence.card.geometry.GridKind
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.ui.app.MainClockTest
@@ -92,6 +99,41 @@ class CardEditorSheetTest : MainClockTest() {
             val jumps = tops.zipWithNext { a, b -> abs(b!! - a!!) }
             assertTrue(jumps.max() <= MAX_FRAME_STEP, "the sheet moves $jumps px per frame after the tab switch")
         }
+    }
+
+    @Test
+    fun theTilePickerNeverPutsTheHeaderUnderTheStatusBar() = runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
+        showUnderStatusBar()
+        val rest = back().positionInRoot.y
+        val grid = onNodeWithTag("$GRID_TAG:${GridKind.DETAIL}").fetchSemanticsNode().boundsInRoot
+        mainClock.autoAdvance = false
+        onRoot().performTouchInput { click(Offset(grid.left + CELL_INSET, grid.bottom - CELL_INSET)) }
+        val frames = (0 until FRAMES).map {
+            mainClock.advanceTimeByFrame()
+            back().boundsInRoot
+        }
+        assertTrue(back().positionInRoot.y < rest, "the picker did not move the page: the header rests at $rest")
+        val under = frames.firstOrNull { !it.isEmpty && it.top < STATUS_BAR }
+        assertTrue(under == null, "the back button is drawn under the status bar at $under")
+    }
+
+    private fun ComposeUiTest.back() = onNodeWithContentDescription("Back").fetchSemanticsNode()
+
+    private fun ComposeUiTest.showUnderStatusBar() {
+        val phone = object : PlatformWindowInsets {
+            override val statusBars = PlatformInsets(top = STATUS_BAR)
+            override val systemBars = statusBars
+        }
+        val agent = SampleAgent(DemoClock())
+        setContent {
+            val scope = rememberCoroutineScope()
+            val runner = rememberRunner(scope)
+            val state = remember { closing(EditorState(agent, TestPlatform.builtinSources, null)) }
+            TileTime(Instant.parse("2026-09-30T09:00:00Z"), LocalRunner provides runner, LocalPlatformWindowInsets provides phone) {
+                MaterialTheme { CardEditor(state, TestPlatform, onBack = {}) }
+            }
+        }
+        mainClock.advanceTimeBy(HOVER_MS)
     }
 
     @Test
@@ -212,3 +254,6 @@ class CardEditorSheetTest : MainClockTest() {
         const val TWITCHY_REACH = 0.6f
     }
 }
+private const val STATUS_BAR = 64
+private const val CELL_INSET = 20f
+private const val FRAMES = 60

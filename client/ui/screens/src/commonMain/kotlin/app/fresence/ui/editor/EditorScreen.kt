@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -462,17 +465,16 @@ internal fun Editor(
     }
     fun cancelReorder() = drag.cancelReorder(latestShown, haptics)
 
-    val closeGallery = selection::closeGallery
     val sheetOpen = wide == null && settled.shown
     BackHandler(!sheetOpen && (index != null || selection.cell != null || selection.pending != null)) { selection.select(null) }
-    BackHandler(!sheetOpen && galleryOpen, onBack = closeGallery)
+    BackHandler(!sheetOpen && galleryOpen, onBack = selection::closeGallery)
     SideEffect { if (sheetOpen) carry.keep() }
     LayerBackHandler(
         carry.back,
         open = sheetOpen,
         travel = { carry.travel },
         action = FrameAction.EDITOR_SHEET,
-        onCommit = { _, _ -> if (galleryOpen) closeGallery() else selection.select(null) },
+        onCommit = { _, _ -> if (galleryOpen) selection.closeGallery() else selection.select(null) },
     )
     BackHandler(drag.lifting, onBack = drag::cancelLift)
     BackHandler(drag.reordering, onBack = { cancelReorder() })
@@ -564,6 +566,7 @@ internal fun Editor(
                     Modifier
                         .widthIn(max = editorWidth(layoutClass))
                         .fillMaxSize()
+                        .windowInsetsPadding(TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Top))
                         .onPlaced { stage.coords = it },
                 ) {
                     Box(
