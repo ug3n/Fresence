@@ -452,7 +452,7 @@ fun PersonCard(
                     }
                     if (menu != null) {
                         // The own footer takes the whole width; a floating one does so over the notes.
-                        val beside = { if (card.me && held.floats) 0.dp else (notesFootprint - CardPadding).coerceAtLeast(0.dp) }
+                        val beside = { if (held.floats) 0.dp else (notesFootprint - CardPadding).coerceAtLeast(0.dp) }
                         Box(Modifier.fillMaxWidth().endInset(beside).holdSlot(held, SectionGap))
                     }
                 }

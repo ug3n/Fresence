@@ -59,9 +59,14 @@ sealed interface HoldHandle : HoldItem
 enum class HoldStep { MAIN, HIDE, NOTE }
 
 sealed interface HoldTarget {
-    data object Own : HoldTarget
+    val growsCard: Boolean
+
+    data object Own : HoldTarget {
+        override val growsCard get() = true
+    }
 
     data class Friend(val account: AccountId, val name: String, val stickers: Int = 0) : HoldTarget {
+        override val growsCard get() = false
         val full: Boolean get() = stickers >= STICKERS_PER_ROOM
     }
 }
@@ -132,7 +137,7 @@ class HoldMenu {
     fun show(step: HoldStep = HoldStep.MAIN, at: Offset? = null) {
         reopening = null
         opens++
-        session = session.copy(step = step, open = true, pressAt = at, floats = at != null && session.floats)
+        session = session.copy(step = step, open = true, pressAt = at, floats = !target.growsCard || at != null && session.floats)
     }
 
     internal inner class HoldPress(private val held: HeldCard) {
@@ -158,7 +163,7 @@ class HoldMenu {
 
     // The footer is composed unseen, so the card knows its height in the first frame of the menu.
     private fun prepare(held: HeldCard, step: HoldStep) {
-        session = session.copy(step = step, floats = false, preparing = held.target)
+        session = session.copy(step = step, floats = !held.target.growsCard, preparing = held.target)
         hold(held)
     }
 
@@ -168,7 +173,7 @@ class HoldMenu {
 
     internal fun showAt(held: HeldCard, at: Offset?) {
         // A card still turned keeps the answer it opened with, or its slot would jump.
-        val floats = if (held === holder && reveal > 0f) session.floats else at != null && held.slotIsFarBelow(at)
+        val floats = if (held === holder && reveal > 0f) session.floats else !held.target.growsCard || at != null && held.slotIsFarBelow(at)
         hold(held)
         session = session.copy(target = held.target, floats = floats)
         show(at = at)
@@ -193,7 +198,7 @@ class HoldMenu {
     }
 
     internal suspend fun keepHeldInView() {
-        val held = holder?.takeIf { open } ?: return
+        val held = holder?.takeIf { open && target.growsCard } ?: return
         snapshotFlow { reveal >= REVEALED && footerHeight > 0 }.first { it }
         awaitDrawn()
         held.bringClearIntoView()
@@ -208,7 +213,7 @@ class HoldMenu {
             prepare(held, waiting.step)
             prepared = held.target
             awaitDrawn()
-            held.bringClearIntoView(grown = footerHeight + held.slotGap)
+            held.bringClearIntoView(grown = if (held.target.growsCard) footerHeight + held.slotGap else 0f)
             awaitDrawn()
             val inView = held.coordinates?.takeIf { it.isAttached }?.boundsInRoot()?.isEmpty == false
             if (inView && reopening == waiting) openAtRest(held, waiting)

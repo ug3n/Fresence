@@ -60,6 +60,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
@@ -1413,9 +1414,25 @@ class HoldMenuTest : MainClockTest() {
     }
 
     @Test
-    fun theDockedFooterNeverLeavesAFriendsCardWhileTheMenuOpensAndCloses() = runSkikoOnMainClock(size = TWO_CARDS) {
-        val friend = roomCards(accent = Color.Magenta) {}.first { !it.me }
-        assertEquals(emptyList(), footerFramesPastTheCard(friend))
+    fun aHeldFriendsCardStaysWhereAndAsItWasBeforeTheStickerButton() = runSkikoOnMainClock(size = TWO_CARDS) {
+        val friend = roomCards {}.first { !it.me }
+        fun cardAndChevrons() = cardOf(friend.card.name.value) to
+            onAllNodesWithContentDescription("Details").fetchSemanticsNodes().map { it.boundsInRoot }
+        val rest = cardAndChevrons()
+        val seen = mutableListOf(rest)
+        fun frames() = repeat(REVEAL_FRAMES) {
+            mainClock.advanceTimeBy(FRAME_MS)
+            seen += cardAndChevrons()
+        }
+        mainClock.autoAdvance = false
+        onRoot().performTouchInput { down(rest.first.centerLeft) }
+        frames()
+        onNodeWithText("Sticker").assertIsDisplayed()
+        assertEquals(1f, menu.reveal, 0.01f)
+        onRoot().performTouchInput { up() }
+        runOnIdle { menu.dismiss() }
+        frames()
+        assertEquals(listOf(rest), seen.distinct(), "the card moved, grew or folded its chevron for the sticker button")
     }
 
     private fun ComposeUiTest.rightClickInTheHeaderOfAnExpandedCard(name: String) {
