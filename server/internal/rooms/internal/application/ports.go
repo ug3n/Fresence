@@ -194,7 +194,8 @@ type InviteStore interface {
 	Refusals(ctx context.Context, joiner domain.Device) ([]JoinRefusal, error)
 	ExpireRefusals(ctx context.Context, before time.Time, chunk int32) (int64, error)
 	ExpireRequests(ctx context.Context, before time.Time, chunk int32) (int64, error)
-	ExpireInvites(ctx context.Context, now time.Time, chunk int32) (int64, error)
+	// LockExpiredInvites passes over the invites another transaction holds.
+	LockExpiredInvites(ctx context.Context, now time.Time, chunk int32) ([]InviteID, error)
 }
 
 // Devices tells whether a device is in the chain of an open account.

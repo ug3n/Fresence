@@ -22,7 +22,7 @@ func (r *Rooms) Sweep(ctx context.Context) error {
 		{cutoff, r.store.ExpireWelcomes},
 		{cutoff, r.store.ExpireRequests},
 		{cutoff, r.store.ExpireRefusals},
-		{now, r.store.ExpireInvites},
+		{now, r.expireInvites},
 	} {
 		if err := expireInChunks(ctx, e.before, e.expire); err != nil {
 			return fmt.Errorf("sweep: %w", err)
@@ -32,6 +32,25 @@ func (r *Rooms) Sweep(ctx context.Context) error {
 }
 
 type expiry func(ctx context.Context, before time.Time, chunk int32) (int64, error)
+
+// expireInvites refuses the requests still waiting on the invites, as a revoke does.
+func (r *Rooms) expireInvites(ctx context.Context, now time.Time, chunk int32) (int64, error) {
+	var expired int
+	err := r.tx.InTx(ctx, func(ctx context.Context) error {
+		ids, err := r.store.LockExpiredInvites(ctx, now, chunk)
+		if err != nil {
+			return fmt.Errorf("find expired invites: %w", err)
+		}
+		for _, id := range ids {
+			if err := dropInvite(ctx, r.store, r.outbox, id, now); err != nil {
+				return err
+			}
+		}
+		expired = len(ids)
+		return nil
+	})
+	return int64(expired), err
+}
 
 // expireInChunks runs outside a transaction, so every chunk commits alone and drops its locks.
 func expireInChunks(ctx context.Context, before time.Time, expire expiry) error {

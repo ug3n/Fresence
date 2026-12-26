@@ -605,26 +605,6 @@ func (q *Queries) DropSlot(ctx context.Context, arg DropSlotParams) (int64, erro
 	return size, err
 }
 
-const expireInvites = `-- name: ExpireInvites :execrows
-DELETE FROM rooms.invites i USING (
-    SELECT e.group_id, e.invite_id FROM rooms.invites e WHERE e.expires_at < $1 LIMIT $2
-) old
-WHERE i.group_id = old.group_id AND i.invite_id = old.invite_id
-`
-
-type ExpireInvitesParams struct {
-	Before pgtype.Timestamptz
-	Chunk  int32
-}
-
-func (q *Queries) ExpireInvites(ctx context.Context, arg ExpireInvitesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, expireInvites, arg.Before, arg.Chunk)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const expireLog = `-- name: ExpireLog :one
 WITH old AS (
     SELECT e.group_id, e.seq FROM rooms.log e WHERE e.created_at < $1 ORDER BY e.created_at, e.seq LIMIT $2
@@ -1065,6 +1045,40 @@ func (q *Queries) ListWelcomes(ctx context.Context, arg ListWelcomesParams) ([]L
 			&i.KeyPackageRef,
 			&i.Welcome,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockExpiredInvites = `-- name: LockExpiredInvites :many
+SELECT group_id, invite_id FROM rooms.invites WHERE expires_at < $1 LIMIT $2 FOR UPDATE SKIP LOCKED
+`
+
+type LockExpiredInvitesParams struct {
+	Before pgtype.Timestamptz
+	Chunk  int32
+}
+
+type LockExpiredInvitesRow struct {
+	GroupID  []byte
+	InviteID []byte
+}
+
+func (q *Queries) LockExpiredInvites(ctx context.Context, arg LockExpiredInvitesParams) ([]LockExpiredInvitesRow, error) {
+	rows, err := q.db.Query(ctx, lockExpiredInvites, arg.Before, arg.Chunk)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockExpiredInvitesRow
+	for rows.Next() {
+		var i LockExpiredInvitesRow
+		if err := rows.Scan(&i.GroupID, &i.InviteID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -144,6 +144,24 @@ func TestRevokingAnInviteRefusesTheWaitingRequests(t *testing.T) {
 	w.expectWaiting(alice, 0)
 }
 
+func TestAnExpiredInviteRefusesTheWaitingRequests(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	alice, carol, dave := w.register("alice"), w.register("carol"), w.register("dave")
+	group := w.newGroup(alice, "no8")
+	w.invite(alice, group)
+	w.ask(carol, group, 1)
+	w.ask(dave, group, 2)
+
+	w.clock.Advance(time.Hour + time.Second)
+	if err := w.janitor.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	w.expectRefusals(carol, group, 1)
+	w.expectRefusals(dave, group, 2)
+}
+
 func TestAWelcomedDeviceIsNotRefused(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

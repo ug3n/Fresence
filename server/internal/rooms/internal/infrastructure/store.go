@@ -552,7 +552,14 @@ func (s *Store) ExpireRequests(ctx context.Context, before time.Time, chunk int3
 	return n, wrap("expire requests", err)
 }
 
-func (s *Store) ExpireInvites(ctx context.Context, now time.Time, chunk int32) (int64, error) {
-	n, err := s.q(ctx).ExpireInvites(ctx, db.ExpireInvitesParams{Before: ts(now), Chunk: chunk})
-	return n, wrap("expire invites", err)
+func (s *Store) LockExpiredInvites(ctx context.Context, now time.Time, chunk int32) ([]application.InviteID, error) {
+	rows, err := s.q(ctx).LockExpiredInvites(ctx, db.LockExpiredInvitesParams{Before: ts(now), Chunk: chunk})
+	if err != nil {
+		return nil, wrap("lock expired invites", err)
+	}
+	out := make([]application.InviteID, len(rows))
+	for i, r := range rows {
+		out[i] = application.InviteID{Group: r.GroupID, Invite: r.InviteID}
+	}
+	return out, nil
 }

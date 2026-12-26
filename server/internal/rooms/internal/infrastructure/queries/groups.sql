@@ -289,11 +289,8 @@ DELETE FROM rooms.join_requests r USING (
 ) old
 WHERE r.group_id = old.group_id AND r.invite_id = old.invite_id AND r.request_id = old.request_id;
 
--- name: ExpireInvites :execrows
-DELETE FROM rooms.invites i USING (
-    SELECT e.group_id, e.invite_id FROM rooms.invites e WHERE e.expires_at < sqlc.arg(before) LIMIT sqlc.arg(chunk)
-) old
-WHERE i.group_id = old.group_id AND i.invite_id = old.invite_id;
+-- name: LockExpiredInvites :many
+SELECT group_id, invite_id FROM rooms.invites WHERE expires_at < sqlc.arg(before) LIMIT sqlc.arg(chunk) FOR UPDATE SKIP LOCKED;
 
 -- name: RefuseRequest :many
 WITH refused AS (
