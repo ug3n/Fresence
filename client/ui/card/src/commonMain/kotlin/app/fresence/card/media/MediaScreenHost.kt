@@ -263,7 +263,7 @@ private class TouchesPassNode(var holds: () -> Boolean) :
 
 internal suspend fun MediaViewerState.followPages() = coroutineScope {
     launch { snapshotFlow { shown?.id }.collect { zoom.reset() } }
-    snapshotFlow { pager.isScrollInProgress to (if (pager.isScrollInProgress) pager.targetPage else pager.settledPage) }
+    snapshotFlow { paging to (if (paging) heading else at) }
         .distinctUntilChanged()
         .collect { pageMoved() }
 }

@@ -55,7 +55,6 @@ import app.fresence.card.media.EdgeHeldStroke
 import app.fresence.card.media.EdgeHeldThumb
 import app.fresence.card.media.EdgeStroke
 import app.fresence.card.media.EdgeThumb
-import app.fresence.card.media.LandingSpring
 import app.fresence.card.media.LengthBadge
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.PLAYBACK_EDGE_TAG
@@ -98,25 +97,6 @@ internal class StageActions(
     val close: () -> Unit,
     val onToggle: (paused: Boolean) -> Unit,
 ) {
-    fun pick(index: Int) {
-        if (pager != null && index != pager.targetPage) show(index)
-    }
-
-    fun show(index: Int) {
-        if (!pages()) return
-        if (fullscreen) viewer?.zoom?.reset()
-        playback().interact()
-        val pager = pager ?: return
-        if (abs(index - pager.targetPage) == 1) scope.launch { pager.animateScrollToPage(index, animationSpec = LandingSpring) } else jump(index)
-    }
-
-    fun jump(index: Int) {
-        if (fullscreen) viewer?.zoom?.reset()
-        playback().interact()
-        val pager = pager ?: return
-        scope.launch { pager.scrollToPage(index) }
-    }
-
     fun tap() {
         val playback = playback()
         playback.interact()
@@ -145,11 +125,11 @@ internal class StageActions(
 
     fun pages(): Boolean = pager != null && viewer?.phase?.takesPaging != false
 
-    fun canStep(by: Int): Boolean = pager != null && pages() && !flyingBack() && pager.targetPage + by in 0 until pager.pageCount
+    fun canStep(by: Int): Boolean = viewer != null && pages() && !flyingBack() && viewer.heading + by in 0 until viewer.count
 
     fun step(by: Int) {
         playback().interact()
-        if (pager != null && canStep(by)) show(pager.targetPage + by)
+        if (viewer != null && canStep(by)) viewer.flipTo(viewer.heading + by)
     }
 
     private var swipe: Channel<Float>? = null

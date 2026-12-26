@@ -94,19 +94,22 @@ class MediaViewerState internal constructor(
     internal val fullscreen: Boolean get() = phase.fullScreen
     internal val showing: Boolean get() = phase.showing
     val screenPager: PagerState? get() = pager.takeIf { fullscreen }
-    internal val at: Int get() = pager.settledPage
+    private var slide by mutableStateOf<PageSlide?>(null)
+    internal val heading: Int get() = slide?.to ?: pager.targetPage
+    internal val paging: Boolean get() = slide != null || pager.isScrollInProgress
+    internal val at: Int get() = slide?.from ?: pager.settledPage
 
     // The shown page is the page the pager heads to: a grab keeps that target, a fling or a step moves it, so a flight
     // and the screen never fall back to the page a continuous scroll started from.
-    private val shownKey by derivedStateOf { keyOf(pager.targetPage) }
+    private val shownKey by derivedStateOf { keyOf(heading) }
 
     // The shown page plays and counts as seen once it lands. The landing spring creeps through its last dp for a long
     // tail before the pager settles, so a full-screen page lands once it is that close to rest; a flight takes the
     // shown page wherever it is.
     private val landedPage by derivedStateOf {
         val pitch = pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing
-        val left = abs(pager.currentPage + pager.currentPageOffsetFraction - pager.targetPage) * pitch
-        if (!fullscreen || left <= restSlop) pager.targetPage else pager.settledPage
+        val left = abs(pager.currentPage + pager.currentPageOffsetFraction - heading) * pitch
+        if (!fullscreen || left <= restSlop) heading else at
     }
 
     private val landedKey by derivedStateOf { keyOf(landedPage) }
@@ -117,15 +120,15 @@ class MediaViewerState internal constructor(
     // number still points one item further; the measured key does not.
     private fun itemAt(key: Any?, page: Int): SeriesItem? = items().let { all -> all.firstOrNull { it.id == key } ?: all.getOrNull(page) }
 
-    internal val shown: SeriesItem? get() = itemAt(shownKey, pager.targetPage)
+    internal val shown: SeriesItem? get() = itemAt(shownKey, heading)
 
     internal val landed: SeriesItem? get() = itemAt(landedKey, landedPage)
 
     internal fun pageOf(id: String): Int = items().indexOfFirst { it.id == id }
 
-    internal val coming: SeriesItem? get() = pager.takeIf { it.isScrollInProgress }?.let { items().getOrNull(it.targetPage) }
+    internal val coming: SeriesItem? get() = if (paging) items().getOrNull(heading) else null
 
-    internal fun leaves(page: Int): Boolean = pager.isScrollInProgress && pager.targetPage != page || landed?.id != items().getOrNull(page)?.id
+    internal fun leaves(page: Int): Boolean = paging && heading != page || landed?.id != items().getOrNull(page)?.id
 
     private var asked by mutableStateOf(initial)
 
@@ -165,7 +168,7 @@ class MediaViewerState internal constructor(
     private fun switchFullScreen(on: Boolean, dragged: Boolean, released: Float? = null, zoomsOut: Boolean = false) {
         if (!on && !zoomsOut) zoom.reset()
         val was = phase
-        if (on) move(ViewerEvent.OpenAsked(pager.targetPage)) else move(ViewerEvent.CloseAsked(dragged))
+        if (on) move(ViewerEvent.OpenAsked(heading)) else move(ViewerEvent.CloseAsked(dragged))
         val now = asked
         if (now == was) return
         if (now !is ViewerPhase.Opening && now !is ViewerPhase.Closing) return
@@ -183,7 +186,8 @@ class MediaViewerState internal constructor(
     }
 
     private fun startAfresh() {
-        pager = PagerState(pager.targetPage) { count }
+        pager = PagerState(heading) { count }
+        slide = null
         place = offeredPlace
     }
 
@@ -212,17 +216,39 @@ class MediaViewerState internal constructor(
     }
 
     internal fun pageMoved() {
-        val event = if (pager.isScrollInProgress) ViewerEvent.PageMoving(pager.targetPage) else ViewerEvent.PageSettled(pager.settledPage)
+        val event = if (paging) ViewerEvent.PageMoving(heading) else ViewerEvent.PageSettled(at)
         if (event is ViewerEvent.PageMoving) zoom.reset()
         move(event)
     }
 
     internal fun pick(page: Int) {
         val to = page.coerceIn(0, (count - 1).coerceAtLeast(0))
-        if (to == pager.targetPage || !phase.takesPaging) return
-        zoom.reset()
-        if (abs(to - pager.targetPage) == 1) scope.launch { pager.animateScrollToPage(to, animationSpec = LandingSpring) } else goTo(to)
+        if (to != heading && phase.takesPaging) flipTo(to)
     }
+
+    internal fun flipTo(page: Int) {
+        zoom.reset()
+        when {
+            place != null -> slideTo(page)
+            abs(page - pager.targetPage) == 1 -> scope.launch { pager.animateScrollToPage(page, animationSpec = LandingSpring) }
+            else -> goTo(page)
+        }
+    }
+
+    private fun slideTo(page: Int) {
+        val pager = pager
+        val next = PageSlide(page, from = landedPage, drawnNow = slide?.drawn.orEmpty())
+        slide = next
+        scope.launch {
+            try {
+                next.run(pager, items)
+            } finally {
+                if (slide === next) slide = null
+            }
+        }
+    }
+
+    internal fun drawnOn(item: SeriesItem): SeriesItem = slide?.drawn?.get(item.id) ?: item
 
     internal fun goTo(page: Int) {
         zoom.reset()
@@ -278,7 +304,7 @@ fun SeriesPager(
                 userScrollEnabled = false,
                 key = { opening.items.getOrNull(it)?.id ?: it },
             ) { page ->
-                val item = opening.items.getOrNull(page) ?: return@HorizontalPager
+                val item = opening.items.getOrNull(page)?.let { opening.viewer?.drawnOn(it) ?: it } ?: return@HorizontalPager
                 // The shown item's still stays composed under its media, so it is decoded by the time a step hands its page back to the pager.
                 Box(
                     Modifier.fillMaxSize().graphicsLayer { alpha = if (item.id == shownId() || !neighbours) 0f else 1f },
