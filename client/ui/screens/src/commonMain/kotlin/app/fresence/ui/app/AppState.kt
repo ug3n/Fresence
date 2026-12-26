@@ -15,6 +15,7 @@ import app.fresence.model.isDeviceLink
 import app.fresence.ui.LinkedCardCeiling
 import app.fresence.ui.cameByCode
 import app.fresence.ui.canLeaveForLinking
+import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.connection.TroubleGrace
 import app.fresence.ui.editor.isPackLink
 import app.fresence.ui.leaveForLinking
@@ -22,8 +23,12 @@ import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.platform.MediaPicker
+import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.rooms.AwaitedJoin
+import app.fresence.uikit.NoticeKind
+import app.fresence.uikit.Runner
 import app.fresence.uikit.attempt
+import app.fresence.uikit.resources.loadString
 import fresence.local.v1.RemovalReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -197,9 +202,20 @@ class AppState(
     var posting: PostRequest? by mutableStateOf(null)
         private set
 
-    suspend fun collectPosts(requests: Flow<PostRequest>, picker: MediaPicker?) {
+    suspend fun collectPosts(requests: Flow<PostRequest>, picker: MediaPicker?, runner: Runner) {
         val arrived = picker?.let { merge(it.taken, it.recovered).map(PostRequest::Share) } ?: emptyFlow()
-        merge(requests, arrived).collect(::preparePost)
+        merge(requests, arrived).collect { request ->
+            val refused = (request as? PostRequest.Share)?.media as? TakenMedia.Rejected
+            if (refused == null || !cannotCarry()) return@collect preparePost(request)
+            val answer = ClipAnswer.refused(refused.notice)
+            runner.tell(loadString(answer.text), NoticeKind.ERROR, answer.hold)
+        }
+    }
+
+    // A refusal is only a message: waiting media keeps its slot, and with no room there is nothing to say it from.
+    private fun cannotCarry(): Boolean {
+        val waiting = (posting as? PostRequest.Share)?.media
+        return waiting is TakenMedia.Photo || waiting is TakenMedia.Video || agent.model.value.rooms.isEmpty()
     }
 
     fun preparePost(request: PostRequest) {

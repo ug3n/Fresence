@@ -24,8 +24,11 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
+import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
+import app.fresence.model.MediaKind
 import app.fresence.model.RoomId
+import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.BarePlatform
@@ -44,9 +47,12 @@ import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.platform.VideoFile
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.media_pick_failed
 import app.fresence.ui.room.IdleClipRecorder
 import app.fresence.ui.room.MEDIA_MENU_TAG
 import app.fresence.uikit.NOTICE_TAG
+import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +69,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 
 private const val NOTICE_FRAMES = 30
@@ -166,6 +173,94 @@ class PostEntryTest : MainClockTest() {
     private fun ComposeUiTest.home(platform: BarePlatform, requests: Flow<PostRequest> = emptyFlow()) {
         setContent { TestShell(state, platform, actions, computer = false, clock = clock, postRequests = requests) }
         waitForIdle()
+    }
+
+    private class SlowPost(private val sample: SampleAgent) : Agent by sample {
+        val released = CompletableDeferred<Unit>()
+
+        override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
+            released.await()
+            return sample.post(file, kind, rooms, ttl, notify)
+        }
+    }
+
+    private fun fillPosts(upTo: Int) = runBlocking {
+        val uploading = agent.model.value.media.uploads.count { it.status !is UploadStatus.Failed }
+        val room = agent.model.value.rooms.first().id
+        repeat(upTo - posts().size - uploading) { agent.post(LocalFile("/tmp/$it.jpg"), Kind.KIND_PHOTO, setOf(room), 1.days, notify = false) }
+    }
+
+    @Test
+    fun aPhotoDroppedDuringTheSendThatTakesTheLastPostIsNotForgotten() = runBare {
+        fillPosts(MAX_POSTS - 1)
+        val slow = SlowPost(agent)
+        val drops = Drops()
+        setContent { TestShell(AppState(slow, "0.30.1", actions) {}, Posting(Camera(), drops), actions, computer = false, clock = clock) }
+        waitForIdle()
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        onNodeWithText("Gallery").performClick()
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithText("Send").performClick()
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/second.jpg"))
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+        assertFalse(menuShown(), "the media menu opened under the send step")
+
+        slow.released.complete(Unit)
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        assertTrue(menuShown(), "nothing says that the dropped photo is waiting for a free post")
+    }
+
+    private val joined = agent.model.value.run { copy(config = config.copy(samples_gone = true, launch_shown = true)) }
+    private val rooms = MutableStateFlow(joined.copy(rooms = emptyList(), cards = emptyMap()))
+
+    private fun roomless(): AppState {
+        val later = object : Agent by agent {
+            override val model = rooms
+        }
+        return AppState(later, "0.30.1", actions) {}
+    }
+
+    @Test
+    fun theSamePhotoSharedAgainWhileItWaitsBringsThePersonHomeAgain() = runBare {
+        val drops = Drops()
+        setContent { TestShell(roomless(), Posting(Camera(), drops), actions, computer = false, clock = clock) }
+        waitForIdle()
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/shared.jpg"))
+        waitForIdle()
+        onNodeWithContentDescription("Settings").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Settings").assertDoesNotExist()
+
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/shared.jpg"))
+        waitForIdle()
+
+        onNodeWithContentDescription("Settings").assertExists()
+    }
+
+    @Test
+    fun aRefusedDropIsSaidAndLeavesTheWaitingPhoto() = runBare {
+        val drops = Drops()
+        setContent { TestShell(roomless(), Posting(Camera(), drops), actions, computer = false, clock = clock) }
+        waitForIdle()
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/shared.jpg"))
+        waitForIdle()
+
+        mainClock.autoAdvance = false
+        drops.dropped.tryEmit(TakenMedia.Rejected(Res.string.media_pick_failed))
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+        onAllNodes(hasText("Could not open photos") and hasAnyAncestor(hasTestTag(NOTICE_TAG)), useUnmergedTree = true).assertCountEquals(1)
+
+        rooms.value = joined
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        onNodeWithText("Send").assertExists()
     }
 
     @Test

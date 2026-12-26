@@ -24,6 +24,7 @@ import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.room.clip.ClipStage
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
@@ -276,6 +277,35 @@ class MediaStatesTest : MainClockTest() {
         runCurrent()
         assertEquals(ArrivalPhase.None, state.ui.flow.post.arrival)
         assertTrue(events.none { it is PostEvent.Landed }, "the cancelled upload landed: $events")
+    }
+
+    private class SlowPost(private val sample: SampleAgent) : Agent by sample {
+        val released = CompletableDeferred<Unit>()
+
+        override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
+            released.await()
+            return sample.post(file, kind, rooms, ttl, notify)
+        }
+    }
+
+    @Test
+    fun aPhotoArrivingDuringASendOpensNoMenuUnderTheSendStepAndIsTakenAfterIt() = runTestOnMain {
+        val slow = SlowPost(agent)
+        val state = closing(PostState(slow, Sample.friends, clock, Gallery(null)))
+        runCurrent()
+        state.prepare(LocalFile("/tmp/first.jpg"), Kind.KIND_PHOTO)
+        state.send()
+        runCurrent()
+        val arrived = PostRequest.Share(TakenMedia.Photo("/tmp/second.jpg"))
+
+        assertFalse(state.accept(arrived, null) {}, "the send under way took the photo")
+        assertFalse(state.ui.flow.post.menuOpen, "a menu opened under the send step")
+
+        slow.released.complete(Unit)
+        runCurrent()
+
+        assertTrue(state.accept(arrived, null) {})
+        assertEquals("/tmp/second.jpg", state.ui.pending?.file?.path)
     }
 
     @Test

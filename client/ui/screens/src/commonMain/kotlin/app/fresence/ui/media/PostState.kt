@@ -66,7 +66,9 @@ private val CATCH_UP: Duration = 2.seconds
 sealed interface PostRequest {
     data object TakePhoto : PostRequest
     data object RecordClip : PostRequest
-    data class Share(val media: TakenMedia) : PostRequest
+
+    // Not a data class: the effects that take a request are keyed by it, the same file shared again would be ignored.
+    class Share(val media: TakenMedia) : PostRequest
 }
 
 sealed interface MediaEvent {
@@ -278,7 +280,7 @@ class PostState(
             PostRequest.TakePhoto, PostRequest.RecordClip -> !ui.canCapture
         }
         if (waits) {
-            on(PostEvent.MenuOpened)
+            if (!ui.submitting) on(PostEvent.MenuOpened)
             return false
         }
         when (request) {

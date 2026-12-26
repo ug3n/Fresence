@@ -129,7 +129,7 @@ fun BoxScope.PostLayer(
     }
 
     val handled by rememberUpdatedState(onRequestHandle)
-    LaunchedEffect(request, post, ui.canCapture) { if (request != null && post.accept(request, maker) { clips?.start() }) handled() }
+    LaunchedEffect(request, post, ui.canCapture, ui.submitting) { if (request != null && post.accept(request, maker) { clips?.start() }) handled() }
     PostEvents(post, clips, fabAnswer)
 
     val dip = LocalRoomSwipe.current?.fabDip
