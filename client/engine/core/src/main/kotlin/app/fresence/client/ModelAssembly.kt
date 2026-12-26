@@ -128,7 +128,7 @@ internal class ModelAssembly(
             feed = feedView.entries,
             feedSyncedAt = feedView.syncedAt,
             roomlessReadings = roomlessOf(id, read(roomless)),
-            connection = connectionOf(read(network), state),
+            connection = connectionOf(read(network), state, link.link is StreamLink.Online),
             syncedAt = read(syncedAt),
             pending = pendingNow(feedView.queued),
             pushed = read(pushed).mapValues { it.value.value },

@@ -44,7 +44,15 @@ class ModelAssemblyTest {
         val ann = harness.device("Ann")
         ann.createAccount("Ann")
         ann.awaitModel { it.connection == Connection.Connected }
-        ann.settles({ it.connection == Connection.Connected }, false) { ann.core.setNetwork(Network(available = false, metered = false)) }
+        (harness.pace as TestPace).held {
+            harness.setOffline(true)
+            try {
+                ann.awaitModel { it.connection is Connection.ServerDown }
+                ann.settles({ it.connection }, Connection.NoNetwork) { ann.core.setNetwork(Network(available = false, metered = false)) }
+            } finally {
+                harness.setOffline(false)
+            }
+        }
     }
 
     @Test

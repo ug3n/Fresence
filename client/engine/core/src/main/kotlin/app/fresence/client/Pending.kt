@@ -23,7 +23,8 @@ import fresence.local.v1.ContentWrite
 import fresence.local.v1.MediaOp
 import fresence.local.v1.Outbox
 
-internal fun connectionOf(network: Network?, session: SessionState): Connection = when {
+internal fun connectionOf(network: Network?, session: SessionState, streamUp: Boolean): Connection = when {
+    streamUp -> Connection.Connected
     network?.available == false -> Connection.NoNetwork
     session == SessionState.Starting -> Connection.Connecting
     session is SessionState.Offline -> Connection.ServerDown(session.since)

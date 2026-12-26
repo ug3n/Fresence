@@ -1,9 +1,12 @@
 package app.fresence.client
 
+import app.fresence.client.delivery.Network
 import app.fresence.model.ClientError
+import app.fresence.model.Connection
 import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
 import app.fresence.model.RoomId
+import app.fresence.model.SessionState
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.Note
@@ -25,6 +28,13 @@ class PendingTest {
 
     private fun stickerStates(halted: ClientError?) =
         pendingOf(box, emptyList(), emptyList(), emptyList(), emptyList(), halted = halted).filter { it.kind == PendingKind.Sticker }.map { it.state }
+
+    @Test
+    fun aServerThatAnswersIsNotCalledNoInternetWhateverTheSystemSays() {
+        val noNetwork = Network(available = false, metered = false)
+        assertEquals(Connection.Connected, connectionOf(noNetwork, SessionState.Online, streamUp = true))
+        assertEquals(Connection.NoNetwork, connectionOf(noNetwork, SessionState.Online, streamUp = false))
+    }
 
     @Test
     fun aStickerWriteWaitsWhileTheSessionRuns() {
