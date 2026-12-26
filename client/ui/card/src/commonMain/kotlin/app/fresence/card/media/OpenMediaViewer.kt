@@ -53,6 +53,7 @@ import app.fresence.media.ClipVideoCovers
 import app.fresence.media.ClipVideoSeeks
 import app.fresence.media.FileFrameBox
 import app.fresence.media.Leases
+import app.fresence.media.LocalLogWarn
 import app.fresence.media.MediaSlot
 import app.fresence.media.NeighbourClip
 import app.fresence.media.PreparedClip
@@ -130,7 +131,7 @@ fun rememberMediaViewing(
     val viewer = rememberSeriesViewer(first.id, start, { ViewerPhase.Closed }) { latestItems }
     val pagedId by remember(viewer) { derivedStateOf(structuralEqualityPolicy()) { viewer.shown?.id } }
     val landedId by remember(viewer) { derivedStateOf(structuralEqualityPolicy()) { viewer.landed?.id } }
-    val current = items.firstOrNull { it.id == pagedId } ?: first
+    val current = currentItem(viewer, items, pagedId, first)
     val neighbour = remember(viewer) { NeighbourClip() }
     DisposableEffect(neighbour) { onDispose { neighbour.release() } }
     neighbour.player?.let { key(it) { PreparedClip(it) } }
@@ -238,6 +239,42 @@ fun rememberMediaViewing(
     LaunchedEffect(landedId) { latestItems.firstOrNull { it.id == landedId }?.let { latestSettle(it) } }
     LaunchedEffect(viewer) { snapshotFlow { viewer.showing }.collect { latestOnFullscreen(it) } }
     return MediaViewing(viewer, opening, current, content)
+}
+
+// Also a diagnostic for feedback reports: the shown item may move only while the viewer is at rest open, where a swipe moves it.
+@Composable
+private fun currentItem(viewer: MediaViewerState, items: List<SeriesItem>, pagedId: String?, first: SeriesItem): SeriesItem {
+    val item = items.firstOrNull { it.id == pagedId } ?: first
+    val current = item.id
+    val logWarn = LocalLogWarn.current
+    val watch = remember(viewer) { FlightSwapWatch(first.id) }
+    SideEffect {
+        val phase = viewer.phase
+        if (phase.settledOnScreen) watch.expected = current
+        if (phase !is ViewerPhase.Opening && phase !is ViewerPhase.Closing) return@SideEffect
+        val shown = listOfNotNull(current, viewer.media?.itemId).firstOrNull { it != watch.expected } ?: return@SideEffect
+        val flight = if (phase is ViewerPhase.Closing) "closing" else "opening"
+        if (!watch.reported.add(flight to shown)) return@SideEffect
+        logWarn(
+            "viewer_flight_other_item",
+            arrayOf(
+                "tapped" to watch.tapped,
+                "expected" to watch.expected,
+                "shown" to shown,
+                "items" to items.joinToString(" ") { it.id },
+                "files" to items.joinToString(" ") { (it.file != null).toString() },
+                "page" to viewer.pager.targetPage,
+                "phase" to flight,
+            ),
+            null,
+        )
+    }
+    return item
+}
+
+private class FlightSwapWatch(val tapped: String) {
+    var expected = tapped
+    val reported = mutableSetOf<Pair<String, String>>()
 }
 
 // One composed copy of a shot: its draw counts only with the file it has loaded in it.

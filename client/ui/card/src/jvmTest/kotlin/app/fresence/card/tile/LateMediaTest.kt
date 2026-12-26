@@ -9,16 +9,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.Registers
 import app.fresence.card.media.ThumbPicture
 import app.fresence.card.media.rememberMediaViewing
+import app.fresence.media.LocalLogWarn
+import app.fresence.media.LogError
 import app.fresence.media.SlotShape
+import app.fresence.media.ViewerPhase
 import app.fresence.media.mediaSlot
 import app.fresence.model.toWire
 import app.fresence.uikit.LocalNow
@@ -27,23 +32,20 @@ import fresence.content.v1.Photo
 import fresence.content.v1.PhotoMime
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
 class LateMediaTest {
     private val now = Instant.parse("2026-10-01T12:00:00Z")
-    private val photo = Photo(
-        media_id = "late".encodeUtf8(),
-        key = "key".encodeUtf8(),
-        mime = PhotoMime.PHOTO_MIME_JPEG,
-        width = 4,
-        height = 3,
-        expires_at = (now + 1.hours).toWire(),
-        posted_at = now.toWire(),
-    )
+    private val photo = photo("late")
+    private val pair = listOf("older", "tapped").map { SeriesItem.Shot(it, photo(it), null) }
+    private val warnings = mutableListOf<Pair<String, Map<String, Any?>>>()
+    private var viewing: MediaViewing? = null
 
     @Test
     fun aViewerOpenedBeforeItsPhotoArrivedRebuildsTheScreenMediaWhenTheFileArrives() = runComposeUiTest {
@@ -67,14 +69,71 @@ class LateMediaTest {
         assertNotSame(before, after, "the media built without a file is still the one the screen hosts, so the host keeps drawing no photo")
     }
 
+    @Test
+    fun anotherItemShownWhileTheViewerOpensIsReportedOnce() = runPairViewer {
+        mainClock.advanceTimeBy(FLIGHT_START_MS)
+        goTo(0)
+        mainClock.advanceTimeBy(SETTLE_MS)
+        val (event, fields) = warnings.single()
+        assertEquals("viewer_flight_other_item", event)
+        assertEquals(
+            mapOf<String, Any?>(
+                "tapped" to "tapped",
+                "expected" to "tapped",
+                "shown" to "older",
+                "items" to "older tapped",
+                "files" to "false false",
+                "page" to 0,
+                "phase" to "opening",
+            ),
+            fields,
+        )
+    }
+
+    @Test
+    fun anItemSwipedToOnTheOpenViewerClosesWithoutAReport() = runPairViewer {
+        mainClock.advanceTimeBy(SETTLE_MS)
+        assertTrue(viewing?.viewer?.phase is ViewerPhase.Open)
+        goTo(0)
+        mainClock.advanceTimeBy(SETTLE_MS)
+        runOnIdle { viewing?.viewer?.showFullScreen(false) }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        assertEquals(emptyList(), warnings.map { it.second })
+    }
+
+    private fun photo(id: String) = Photo(
+        media_id = id.encodeUtf8(),
+        key = "key".encodeUtf8(),
+        mime = PhotoMime.PHOTO_MIME_JPEG,
+        width = 4,
+        height = 3,
+        expires_at = (now + 1.hours).toWire(),
+        posted_at = now.toWire(),
+    )
+
+    private fun ComposeUiTest.goTo(page: Int) = runOnIdle { viewing?.viewer?.goTo(page) }
+
+    private fun runPairViewer(block: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val log: LogError = { event, fields, _ -> warnings += event to fields.toMap() }
+        setContent {
+            CompositionLocalProvider(LocalNow provides mutableStateOf(now), LocalLogWarn provides log) {
+                MediaScreenLayout { ThumbHostedViewer(TileSeries(pair, emptySet()), start = 1) }
+            }
+        }
+        block()
+    }
+
     @Composable
-    private fun ThumbHostedViewer(series: TileSeries) {
-        val viewing = rememberMediaViewing(series, 0, DpSize(40.dp, 40.dp), {}) ?: return
-        viewing.Registers()
-        Box(Modifier.offset(40.dp, 40.dp).size(40.dp).mediaSlot(viewing.slot, SlotShape.Circle)) { viewing.ThumbPicture() }
+    private fun ThumbHostedViewer(series: TileSeries, start: Int = 0) {
+        val shown = rememberMediaViewing(series, start, DpSize(40.dp, 40.dp), {}) ?: return
+        viewing = shown
+        shown.Registers()
+        Box(Modifier.offset(40.dp, 40.dp).size(40.dp).mediaSlot(shown.slot, SlotShape.Circle)) { shown.ThumbPicture() }
     }
 
     private companion object {
+        const val FLIGHT_START_MS = 64L
         const val SETTLE_MS = 1_500L
     }
 }
