@@ -97,12 +97,16 @@ internal class StageActions(
     val close: () -> Unit,
     val onToggle: (paused: Boolean) -> Unit,
 ) {
-    fun tap() {
+    private val card: Boolean get() = fullscreen && viewer?.place != null
+
+    fun tap() = press(click = true)
+
+    fun press(click: Boolean) {
         val playback = playback()
         playback.interact()
         when {
             flyingBack() -> viewer?.showFullScreen(true)
-            fullscreen && viewer?.shown is SeriesItem.Shot -> Unit
+            fullscreen && viewer?.shown is SeriesItem.Shot -> if (click && card && !viewer.zoomOutFirst()) leave()
             playback.pausable -> {
                 playback.togglePause()
                 onToggle(playback.paused)
@@ -111,6 +115,8 @@ internal class StageActions(
             else -> close()
         }
     }
+
+    fun takesDoubleTap(): Boolean = fullscreen && !card && viewer?.shown is SeriesItem.Shot
 
     fun setFullscreen(on: Boolean) {
         playback().interact()
@@ -177,9 +183,9 @@ internal class StageActions(
 
     fun key(key: Key, shift: Boolean): Boolean {
         when (key) {
-            Key.Spacebar -> tap()
-            Key.DirectionRight -> if (playback().scrubbable && !shift) playback().seekBy(5.seconds) else step(1)
-            Key.DirectionLeft -> if (playback().scrubbable && !shift) playback().seekBy((-5).seconds) else step(-1)
+            Key.Spacebar -> press(click = false)
+            Key.DirectionRight -> arrow(1, shift)
+            Key.DirectionLeft -> arrow(-1, shift)
             Key.PageDown -> step(1)
             Key.PageUp -> step(-1)
             Key.F -> setFullscreen(!fullscreen)
@@ -187,10 +193,16 @@ internal class StageActions(
                 playback().interact()
                 host.muted = !host.muted
             }
-            Key.Escape -> leave()
+            Key.Escape -> if (!(card && viewer?.zoomOutFirst() == true)) leave()
             else -> return false
         }
         return true
+    }
+
+    private fun arrow(by: Int, shift: Boolean) {
+        val playback = playback()
+        val seeks = if (card) shift || playback.count == 1 else !shift && playback.scrubbable
+        if (seeks) playback.seekBy(5.seconds * by) else step(by)
     }
 }
 
@@ -314,7 +326,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
             StageInput.End(
                 StageEnd(
                     outsideRim = { rim?.encloses(down.position) == false },
-                    photo = { actions.fullscreen && actions.viewer?.shown is SeriesItem.Shot },
+                    photo = actions::takesDoubleTap,
                     scale = { zoom?.pose?.scale ?: 1f },
                     pastReach = { speed -> dismiss != null && dismiss.project(speed) > reach },
                     velocity = { velocity.calculateVelocity() },

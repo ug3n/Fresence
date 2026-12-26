@@ -221,6 +221,17 @@ class MediaViewerState internal constructor(
         move(event)
     }
 
+    internal fun zoomOutFirst(): Boolean {
+        if (!zoom.zoomed) return false
+        if (zoomingOut?.isActive != true) {
+            zoomingOut = scope.launch {
+                zoom.zoomOut()
+                if (!zoom.zoomed) zoom.reset()
+            }
+        }
+        return true
+    }
+
     internal fun pick(page: Int) {
         val to = page.coerceIn(0, (count - 1).coerceAtLeast(0))
         if (to != heading && phase.takesPaging) flipTo(to)
