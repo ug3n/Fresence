@@ -2,6 +2,7 @@ package app.fresence.desktop
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MainWindowWiringTest {
@@ -11,6 +12,13 @@ class MainWindowWiringTest {
     fun aFileDroppedOnTheMainWindowIsIgnoredWithoutTheDropTargetAroundTheShell() {
         val shell = Regex("""WindowMediaDrop\(\s*\w+,[^)]*\)\s*\{\s*client\?\.let \{ MainContent\(""")
         assertTrue(shell.containsMatchIn(main), "Main.kt must wrap MainContent in WindowMediaDrop")
+    }
+
+    @Test
+    fun aFileDroppedWhileTheSendStepIsOpenIsIgnoredByADropTargetInTheComposition() {
+        val drop = File("src/main/kotlin/app/fresence/desktop/WindowMediaDrop.kt").readText()
+        assertTrue("host?.dropTarget = DropTarget(" in drop, "drops must be taken from the window's own drop target")
+        assertFalse(".dragAndDropTarget(" in drop, "a dialog or sheet takes the drag away from a composition drop target")
     }
 
     @Test

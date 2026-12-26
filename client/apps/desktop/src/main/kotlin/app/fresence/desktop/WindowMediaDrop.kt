@@ -3,9 +3,7 @@ package app.fresence.desktop
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,16 +15,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draganddrop.DragAndDropEvent
-import androidx.compose.ui.draganddrop.DragAndDropTarget
-import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -48,7 +44,16 @@ import app.fresence.uikit.Symbol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import java.awt.Component
+import java.awt.Container
 import java.awt.datatransfer.Transferable
+import java.awt.dnd.DnDConstants
+import java.awt.dnd.DropTarget
+import java.awt.dnd.DropTargetDragEvent
+import java.awt.dnd.DropTargetDropEvent
+import java.awt.dnd.DropTargetEvent
+import java.awt.dnd.DropTargetListener
+import javax.swing.JComponent
 
 private const val OVERLAY_ALPHA = 0.96f
 private const val ZONE_ALPHA = 0.35f
@@ -83,24 +88,45 @@ internal class WindowMediaIntake(private val platform: DesktopPlatform, reports:
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
-private fun mediaDropTarget(intake: WindowMediaIntake, hovering: (Boolean) -> Unit) = object : DragAndDropTarget {
-    override fun onEntered(event: DragAndDropEvent) = hovering(true)
-    override fun onExited(event: DragAndDropEvent) = hovering(false)
-    override fun onEnded(event: DragAndDropEvent) = hovering(false)
-    override fun onDrop(event: DragAndDropEvent): Boolean {
+private class WindowDrops(private val intake: WindowMediaIntake, private val enabled: () -> Boolean, private val hovering: (Boolean) -> Unit) :
+    DropTargetListener {
+    override fun dragEnter(dtde: DropTargetDragEvent) {
+        hovering(enabled())
+        dragOver(dtde)
+    }
+
+    override fun dragOver(dtde: DropTargetDragEvent) = if (enabled()) dtde.acceptDrag(dtde.dropAction) else dtde.rejectDrag()
+
+    override fun dropActionChanged(dtde: DropTargetDragEvent) = dragOver(dtde)
+
+    override fun dragExit(dte: DropTargetEvent) = hovering(false)
+
+    override fun drop(dtde: DropTargetDropEvent) {
         hovering(false)
-        intake.drop(event.awtTransferable)
-        return true
+        if (!enabled()) return dtde.rejectDrop()
+        dtde.acceptDrop(dtde.dropAction)
+        intake.drop(dtde.transferable)
+        dtde.dropComplete(true)
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
+private fun Component.composeDropHost(): JComponent? =
+    (this as? JComponent)?.takeIf { it.dropTarget != null } ?: (this as? Container)?.components?.firstNotNullOfOrNull { it.composeDropHost() }
+
+// Not Modifier.dragAndDropTarget: Compose hands a drag to the focused layer only, so an open dialog or sheet swallows it.
 @Composable
-internal fun WindowMediaDrop(intake: WindowMediaIntake, enabled: Boolean, content: @Composable () -> Unit) {
+internal fun WindowMediaDrop(window: Component, intake: WindowMediaIntake, enabled: Boolean, content: @Composable () -> Unit) {
     var hovering by remember { mutableStateOf(false) }
-    val windowTarget = remember(intake) { mediaDropTarget(intake) { hovering = it } }
-    Box(Modifier.fillMaxSize().dragAndDropTarget(shouldStartDragAndDrop = { enabled }, target = windowTarget)) {
+    val takes by rememberUpdatedState(enabled)
+    DisposableEffect(window, intake) {
+        val host = window.composeDropHost()
+        if (host == null) ProcessLog.info("window_drop_no_host")
+        val composeTarget = host?.dropTarget
+        val actions = DnDConstants.ACTION_COPY_OR_MOVE or DnDConstants.ACTION_LINK
+        host?.dropTarget = DropTarget(host, actions, WindowDrops(intake, { takes }) { hovering = it }, true)
+        onDispose { host?.dropTarget = composeTarget }
+    }
+    Box(Modifier.fillMaxSize()) {
         content()
         val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
         AnimatedVisibility(hovering, Modifier.matchParentSize(), enter = fadeIn(fade), exit = fadeOut(fade)) { DropOverlay() }

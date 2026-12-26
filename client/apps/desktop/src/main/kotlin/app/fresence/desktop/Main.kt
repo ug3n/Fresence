@@ -338,7 +338,7 @@ private fun ApplicationScope.AppWindow(
                 DarkWhenForced {
                     Box(Modifier.backOnSideButton()) {
                         StartReveal(core, platform, actions, window::isShowing, fallbackColorScheme(dark).surface, app.zoom * displayScale) {
-                            WindowMediaDrop(mediaIntake, enabled = platform.mediaPicker.takesDrops) {
+                            WindowMediaDrop(window, mediaIntake, enabled = platform.mediaPicker.takesDrops) {
                                 client?.let { MainContent(it.state, platform, actions, shown, linkFlow, editCardFlow) }
                             }
                         }
