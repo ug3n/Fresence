@@ -11,6 +11,7 @@ import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileAgentView
@@ -18,6 +19,7 @@ import app.fresence.model.scene.TileKnob
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TilePasted
 import app.fresence.model.scene.TilePreview
+import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTouched
@@ -67,6 +69,9 @@ internal const val AGENT_CLIENT = "Demo agent"
 private const val AGENT_URL = "http://127.0.0.1:8790/mcp"
 private const val AGENT_TOKEN = "demo-token-not-a-secret"
 internal const val READY_TILE_NOTE = "This is the demo: a ready tile, not the one you asked for"
+private const val AGENT_WORDS = "Reading the guide of the tiles."
+private const val TERMINAL_AGENT = "claude"
+private val AGENT_PROGRAMS = mapOf("opencode" to "OpenCode", "codex" to "Codex", TERMINAL_AGENT to "Claude Code")
 private val TAKEN_AFTER = 2.seconds
 private val WRITTEN_AFTER = 3.seconds
 
@@ -85,6 +90,7 @@ abstract class SampleTiles internal constructor(
     private val shownView = MutableStateFlow(CustomTilesView(tilesOf(held.value), connected))
     private val approved = MutableStateFlow(emptyMap<String, String>())
     private val wishes = mutableMapOf<String, Job>()
+    private val agentRun = MutableStateFlow<TileRun?>(null)
     private var made = 0
 
     override val view: StateFlow<CustomTilesView> = shownView
@@ -109,9 +115,45 @@ abstract class SampleTiles internal constructor(
         }
 
         override suspend fun disconnect() {
+            stop()
             state.value = TileAgentState.Off
             shownView.update { it.copy(agent = null) }
         }
+
+        override val run: StateFlow<TileRun?> = agentRun
+        private val picked = MutableStateFlow<String?>(null)
+
+        override suspend fun agents() = AGENT_PROGRAMS.map { (id, name) ->
+            TileAgentProgram(id, name, starts = id != TERMINAL_AGENT, picked = id == picked.value)
+        }
+
+        override suspend fun start(tile: String, agent: String): Boolean {
+            val asked = held.value[tile] ?: return false
+            val wish = asked.tile.wish as? TileWishView.Waiting ?: return false
+            if (agentRun.value is TileRun.Drawing || agent == TERMINAL_AGENT) return false
+            val name = AGENT_PROGRAMS[agent] ?: return false
+            picked.value = agent
+            connect()
+            wishes.remove(tile)?.cancel()
+            agentRun.value = TileRun.Drawing(tile, name, tileClock.now())
+            change(tile, asked.program) { it.copy(wish = TileWishView.Working(wish.text)) }
+            wishes[tile] = agentScope.launch {
+                delay(WRITTEN_AFTER)
+                addVersion(tile, asked.program, READY_TILE_NOTE)
+                agentRun.value = null
+            }
+            return true
+        }
+
+        override suspend fun stop() {
+            val tile = agentRun.value?.tile ?: return
+            wishes.remove(tile)?.cancel()
+            agentRun.value = null
+            val asked = held.value[tile] ?: return
+            change(tile, asked.program) { drawn -> drawn.copy(wish = drawn.wish?.let { TileWishView.Waiting(it.text, tileClock.now()) }) }
+        }
+
+        override fun said() = AGENT_WORDS
     }
 
     internal abstract fun agentView(status: TileAgentStatus): TileAgentView
@@ -152,6 +194,7 @@ abstract class SampleTiles internal constructor(
 
     override suspend fun stopAsking(tile: String) {
         wishes.remove(tile)?.cancel()
+        agentRun.update { run -> run.takeUnless { it?.tile == tile } }
         listening(TileAgentStatus.LISTENING)
         val program = held.value[tile]?.program ?: return
         change(tile, program) { it.copy(wish = null) }

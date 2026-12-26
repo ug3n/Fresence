@@ -148,14 +148,40 @@ sealed interface TileAgentState {
     data class PortTaken(val port: Int) : TileAgentState
 }
 
-/** The endpoint on this computer through which the user's own agent connects. */
+/** An agent program found on this computer. One that does not start from the app is started by the user in a terminal. */
+data class TileAgentProgram(val id: String, val name: String, val starts: Boolean, val picked: Boolean)
+
+/** The agent this computer runs for one wish, or the last one that ended with no tile. `agent` is the name of the program. */
+sealed interface TileRun {
+    val tile: String
+    val agent: String
+
+    /** `calledAt` is when the agent last used a tool, null while it has not. */
+    data class Drawing(override val tile: String, override val agent: String, val startedAt: Instant, val calledAt: Instant? = null) : TileRun
+
+    data class Failed(override val tile: String, override val agent: String, val outOfTime: Boolean) : TileRun
+}
+
+/** The endpoint on this computer through which the user's own agent connects, and the one agent the app runs itself. */
 interface TileAgentHost {
     val state: StateFlow<TileAgentState>
+    val run: StateFlow<TileRun?>
 
     /** The token and the port are made once and kept, so a line already given to an agent keeps working. */
     suspend fun connect()
 
     suspend fun disconnect()
+
+    /** Looks on the disk each time and runs nothing. */
+    suspend fun agents(): List<TileAgentProgram>
+
+    /** Only for a tap that names the agent. False when nothing started: a run is on, or the wish, the program or the endpoint is not there. */
+    suspend fun start(tile: String, agent: String): Boolean
+
+    suspend fun stop()
+
+    /** The last words the agent of the current or the failed run printed. */
+    fun said(): String
 }
 
 interface CustomTiles {

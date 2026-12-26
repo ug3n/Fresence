@@ -4,7 +4,9 @@ import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileWishHeld
 import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
+import app.fresence.model.scene.TileRun
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import fresence.local.v1.Config
@@ -58,9 +60,9 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val MAX_BODY_BYTES = 256 * 1024
-private const val TOKEN_BYTES = 32
+internal const val TOKEN_BYTES = 32
 private const val MAX_CLIENT_NAME_CHARS = 60
-private const val SESSION_BYTES = 16
+internal const val SESSION_BYTES = 16
 private const val PATH = "/mcp"
 private const val SESSION_HEADER = "Mcp-Session-Id"
 
@@ -98,6 +100,7 @@ internal class TileAgentServer(
     private val config: () -> Config,
     private val editConfig: suspend ((Config) -> Config) -> Unit,
     private val version: String,
+    private val runs: TileRuns,
     private val heartbeat: Duration = HEARTBEAT,
     painter: TilePainter = offscreenPainter,
 ) : TileAgentHost,
@@ -130,12 +133,19 @@ internal class TileAgentServer(
 
     override val state: StateFlow<TileAgentState> = mutableState.asStateFlow()
 
-    suspend fun start() = mutex.withLock {
-        val held = config()
-        if (held.tile_agent_token.isNotEmpty()) serve(held.tile_agent_port, held.tile_agent_token)
+    override val run: StateFlow<TileRun?> = runs.state
+
+    suspend fun start() {
+        mutex.withLock {
+            val held = config()
+            if (held.tile_agent_token.isNotEmpty()) serve(held.tile_agent_port, held.tile_agent_token)
+        }
+        runs.recover()
     }
 
-    override suspend fun connect() = mutex.withLock {
+    override suspend fun connect() = mutex.withLock { link() }
+
+    private suspend fun link() {
         val token = newSecret(TOKEN_BYTES)
         val port = freePort()
         var held = Config()
@@ -146,7 +156,20 @@ internal class TileAgentServer(
         serve(held.tile_agent_port, held.tile_agent_token)
     }
 
+    override suspend fun agents(): List<TileAgentProgram> = runs.agents()
+
+    override suspend fun start(tile: String, agent: String): Boolean = mutex.withLock {
+        if (state.value !is TileAgentState.Serving) link()
+        val serving = state.value as? TileAgentState.Serving ?: return false
+        runs.start(tile, agent, serving.url)
+    }
+
+    override suspend fun stop() = runs.stop()
+
+    override fun said(): String = runs.said()
+
     override suspend fun disconnect() = mutex.withLock {
+        runs.stop()
         editConfig { it.copy(tile_agent_token = "", tile_agent_port = 0) }
         end()?.let { server ->
             withTimeoutOrNull(1.seconds) { server.requests.coroutineContext.job.children.toList().joinAll() }
@@ -157,6 +180,7 @@ internal class TileAgentServer(
 
     override fun close() {
         closed = true
+        runs.close()
         end()?.let(::shut)
     }
 
@@ -199,16 +223,18 @@ internal class TileAgentServer(
 
     private suspend fun handle(server: Running, exchange: HttpExchange) {
         try {
-            val refusal = refusal(server, exchange)
+            val run = runs.pass?.takeIf { authorized(it.secret, exchange.requestHeaders.getFirst("Authorization")) }
+            val refusal = refusal(server, exchange, run)
             if (refusal != null) return exchange.answer(refusal)
-            val session = exchange.session()
+            // The process of a run is ours to watch, so it needs no stream to show that it is there.
+            val session = exchange.session().takeIf { run == null }
             when (exchange.requestMethod) {
                 "GET" -> return if (session == null) exchange.answer(NOT_ALLOWED) else stayWith(server, exchange, session)
                 "DELETE" -> return exchange.answer(OK).also { session?.let { bench.left(it) } }
             }
             val body = exchange.requestBody.readNBytes(MAX_BODY_BYTES + 1)
             if (body.size > MAX_BODY_BYTES) return exchange.answer(TOO_LARGE)
-            dispatch(server, exchange, body.decodeToString())
+            dispatch(server, exchange, body.decodeToString(), run)
         } catch (e: IOException) {
             log.info("tile_agent_client_gone", cause = e)
         } catch (e: CancellationException) {
@@ -229,7 +255,7 @@ internal class TileAgentServer(
         }
     }
 
-    private fun refusal(server: Running, exchange: HttpExchange): Int? {
+    private fun refusal(server: Running, exchange: HttpExchange, run: RunPass?): Int? {
         val headers = exchange.requestHeaders
         val host = headers.getFirst("Host")?.lowercase()
         val origin = headers.getFirst("Origin")?.lowercase()
@@ -237,7 +263,7 @@ internal class TileAgentServer(
         return when {
             host != "127.0.0.1:${server.port}" && host != "localhost:${server.port}" -> FORBIDDEN
             origin != null && !LOOPBACK_ORIGIN.matches(origin) -> FORBIDDEN
-            !authorized(server.token, headers.getFirst("Authorization")) -> UNAUTHORIZED
+            run == null && !authorized(server.token, headers.getFirst("Authorization")) -> UNAUTHORIZED
             exchange.requestURI.path != PATH -> NOT_FOUND
             exchange.requestMethod !in METHODS -> NOT_ALLOWED
             protocol != null && protocol !in VERSIONS -> BAD_REQUEST
@@ -248,7 +274,7 @@ internal class TileAgentServer(
     private fun authorized(token: String, header: String?): Boolean =
         header != null && MessageDigest.isEqual(header.encodeToByteArray(), "Bearer $token".encodeToByteArray())
 
-    private suspend fun dispatch(server: Running, exchange: HttpExchange, body: String) {
+    private suspend fun dispatch(server: Running, exchange: HttpExchange, body: String, run: RunPass?) {
         val message = try {
             Json.parseToJsonElement(body)
         } catch (e: SerializationException) {
@@ -259,7 +285,7 @@ internal class TileAgentServer(
         val id = message["id"]
         val params = message["params"] as? JsonObject ?: JsonObject(emptyMap())
         if (method == null || id == null) {
-            if (method == "notifications/cancelled") params["requestId"]?.let { server.cancellable[exchange.session() to it]?.cancel() }
+            if (method == "notifications/cancelled") params["requestId"]?.let { server.cancellable[exchange.session(run) to it]?.cancel() }
             return exchange.answer(ACCEPTED)
         }
         when (method) {
@@ -267,11 +293,11 @@ internal class TileAgentServer(
                 val session = newSecret(SESSION_BYTES)
                 clientName(params)?.let { server.clients[session] = it }
                 exchange.responseHeaders[SESSION_HEADER] = session
-                exchange.answer(OK, result(id, initialize(params)))
+                exchange.answer(OK, result(id, initialize(params, ofRun = run != null)))
             }
             "ping" -> exchange.answer(OK, result(id, JsonObject(emptyMap())))
-            "tools/list" -> exchange.answer(OK, result(id, buildJsonObject { put("tools", toolList) }))
-            "tools/call" -> call(server, exchange, id, params)
+            "tools/list" -> exchange.answer(OK, result(id, buildJsonObject { put("tools", if (run == null) toolList else runToolList) }))
+            "tools/call" -> call(server, exchange, id, params, run)
             else -> exchange.answer(OK, failure(id, METHOD_NOT_FOUND, "unknown method"))
         }
     }
@@ -279,7 +305,7 @@ internal class TileAgentServer(
     private fun clientName(params: JsonObject): String? =
         ((params["clientInfo"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content?.take(MAX_CLIENT_NAME_CHARS)
 
-    private fun initialize(params: JsonObject): JsonObject {
+    private fun initialize(params: JsonObject, ofRun: Boolean): JsonObject {
         val asked = (params["protocolVersion"] as? JsonPrimitive)?.content
         return buildJsonObject {
             put("protocolVersion", asked?.takeIf { it in VERSIONS } ?: VERSIONS.first())
@@ -288,23 +314,26 @@ internal class TileAgentServer(
                 put("name", "fresence")
                 put("version", version)
             }
-            put("instructions", "Makes the live tiles on the user's card. Start with tile_wishes, and tile_guide before writing a tile.")
+            val first = if (ofRun) "tile_list" else WISHES_TOOL
+            put("instructions", "Makes the live tiles on the user's card. Start with $first, and tile_guide before writing a tile.")
         }
     }
 
-    private suspend fun call(server: Running, exchange: HttpExchange, id: JsonElement, params: JsonObject) {
+    private suspend fun call(server: Running, exchange: HttpExchange, id: JsonElement, params: JsonObject, run: RunPass?) {
         val name = (params["name"] as? JsonPrimitive)?.content.orEmpty()
         val arguments = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
-        val session = exchange.session()
-        val client = session?.let(server.clients::get)
+        val client = exchange.session()?.let(server.clients::get)
+        val session = exchange.session(run)
+        run?.let(runs::called)
         bench.called(client, session)
-        if (name == WISHES_TOOL) return wishes(server, exchange, id, arguments)
-        val answer = server.cancellable(session to id) { tools.call(name, arguments, session) }.await()
+        if (name == WISHES_TOOL && run == null) return wishes(server, exchange, id, arguments)
+        val answer = server.cancellable(session to id, run?.work ?: server.work) { tools.call(name, arguments, session, run) }.await()
+        run?.let(runs::called)
         bench.called(client, session)
         exchange.answer(OK, answer?.let { result(id, content(it)) } ?: failure(id, INVALID_PARAMS, "unknown tool"))
     }
 
-    private fun <T> Running.cancellable(call: Pair<String?, JsonElement>, block: suspend () -> T): Deferred<T> {
+    private fun <T> Running.cancellable(call: Pair<String?, JsonElement>, work: CoroutineScope = this.work, block: suspend () -> T): Deferred<T> {
         val started = work.async { block() }
         cancellable[call] = started
         started.invokeOnCompletion { cancellable.remove(call, started) }
@@ -417,6 +446,8 @@ internal class TileAgentServer(
     /** Keeps the request ids of two agents apart; nothing else hangs on it, so one from an earlier run is fine. */
     private fun HttpExchange.session(): String? = requestHeaders.getFirst(SESSION_HEADER)
 
+    private fun HttpExchange.session(run: RunPass?): String? = if (run == null) session() else run.taken.session
+
     private fun HttpExchange.longestWait(): Duration? = WAIT_IN_QUERY.find(requestURI.query.orEmpty())?.groupValues?.get(1)?.toInt()?.seconds
 
     private fun HttpExchange.answer(status: Int, message: JsonObject? = null) {
@@ -428,7 +459,7 @@ internal class TileAgentServer(
         responseBody.use { it.write(bytes) }
     }
 
-    private fun newSecret(bytes: Int): String = ByteArray(bytes).also(SecureRandom()::nextBytes).toHexString()
-
     private fun freePort(): Int = generateSequence { ServerSocket(0, 1, LOOPBACK).use { it.localPort } }.first { it !in TAKEN_PORTS }
 }
+
+internal fun newSecret(bytes: Int): String = ByteArray(bytes).also(SecureRandom()::nextBytes).toHexString()

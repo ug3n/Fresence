@@ -32,6 +32,7 @@ import app.fresence.desktop.keyring.systemKeyring
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.os.osCapabilities
 import app.fresence.desktop.tileagent.TileAgentServer
+import app.fresence.desktop.tileagent.TileRuns
 import app.fresence.model.CropRect
 import app.fresence.model.DeviceInfo
 import app.fresence.model.DeviceName
@@ -104,7 +105,9 @@ private const val MEDIA_DIR = "media"
 private const val COVER_LOOKUP_OFF_FILE = "cover-lookup-off"
 internal const val DEFAULT_ORIGIN = "https://fresence.ug3n.com"
 private val RETRY_FIRST = 1.seconds
+private const val TILE_RUN_DIR = "tile-run"
 private val STOP_WAIT = 5.seconds
+private val RUN_STOP_WAIT = 2.seconds
 private val RETRY_CAP = 1.minutes
 
 internal class DesktopClient(val id: Int, val core: Core, val state: AppState, val tileAgent: TileAgentServer)
@@ -142,6 +145,7 @@ internal class DesktopCore(
     private val published = MutableStateFlow<DesktopClient?>(null)
     private val slot = CoreSlot<DesktopClient>(
         close = {
+            withTimeoutOrNull(RUN_STOP_WAIT) { it.tileAgent.stop() }
             it.tileAgent.close()
             it.state.close()
             it.core.close()
@@ -242,7 +246,9 @@ internal class DesktopCore(
         val state = AppState(core, version, actions, linkCarry = linkCarry) { startOver(id) }
         core.start()
         osCapabilities.localApi?.let { serve -> env.scope.launch { serve(core, version, env.scope, log) } }
-        val tileAgent = TileAgentServer(env.scope, log, core.tileBench, { core.model.value.config }, core::editConfig, version)
+        val config = { core.model.value.config }
+        val runs = TileRuns(env, core.tileBench, config, core::editConfig, cacheDir.resolve(TILE_RUN_DIR))
+        val tileAgent = TileAgentServer(env.scope, log, core.tileBench, config, core::editConfig, version, runs)
         core.setTileAgentHost(tileAgent)
         env.scope.launch { tileAgent.start() }
         return DesktopClient(id, core, state, tileAgent)

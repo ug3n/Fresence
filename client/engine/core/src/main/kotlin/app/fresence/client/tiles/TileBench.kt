@@ -59,6 +59,9 @@ enum class TileAgentStatus { AWAY, LISTENING, WORKING }
 /** `problem` is why the last program for this wish was refused, empty when there was none. */
 data class TileWishHeld(val tile: String, val text: String, val problem: String = "")
 
+/** One wish taken for one run of an agent; it stands for nothing once the wish is stopped, asked anew or given back. */
+class TileTaken internal constructor(val tile: String, val session: String, internal val madeAt: Instant?)
+
 /** One drawing of the check; a null `state` is the sample. */
 data class TilePlace(val size: TileSize, val living: Boolean, val state: String?)
 
@@ -174,6 +177,31 @@ class TileBench(
         val took = calls.value.takenBy.filterValues { it == session }.keys
         calls.update { it.copy(takenBy = it.takenBy - took) }
         return took
+    }
+
+    /** Takes the wish for `tile` alone, also one the agents gave up on; null when there is none to take. */
+    suspend fun take(tile: String, session: String): TileTaken? {
+        if (content.value == null) return null
+        var taken: TileTaken? = null
+        edit { held ->
+            val wish = held.tile_wishes[tile]?.takeIf { it.stage(env.clock.now()) in listOf(WishStage.WAITING, WishStage.FAILED) }
+            taken = wish?.let { TileTaken(tile, session, it.made_at?.toKotlinInstant()) }
+            if (wish == null) held else held.withWish(tile, wish.copy(taken_at = now(), given_up = 0))
+        }
+        if (taken != null) hold(listOf(tile), session)
+        return taken
+    }
+
+    /** What is still asked of the run that took it, null once nothing is. */
+    fun asked(taken: TileTaken): TileWishHeld? = content.value?.wishOf(taken)?.let { TileWishHeld(taken.tile, it.text, it.problem) }
+
+    private fun AccountContent.wishOf(taken: TileTaken): TileWish? =
+        tile_wishes[taken.tile]?.takeIf { it.made_at?.toKotlinInstant() == taken.madeAt && calls.value.takenBy[taken.tile] == taken.session }
+
+    /** Gives back a wish that a run of an earlier start of the app left taken. */
+    suspend fun putBackOnceLoaded(tile: String) {
+        content.first { it != null }
+        putBack(listOf(tile))
     }
 
     /** Forgets the agent of this computer; one linked to another computer stays. */
@@ -292,13 +320,34 @@ class TileBench(
         val asked = calls.value.asked[session to tile] ?: wish?.let { Asked(it.made_at?.toKotlinInstant(), answered = it.version > 0) }
         val offer = Offer(tile, code, source, name, note, printed, schemes, wish?.text, wish?.version?.takeIf { it > 0 })
         if (content.value?.let { asked?.stands(it.tile_wishes[tile]) } == false) return takenBack(tile)
-        val put = store(offer, stands = { asked?.stands(tile_wishes[tile]) != false }) { version ->
-            if (wish != null && tile_wishes[tile] == wish) withWish(tile, wish.madeAs(version, env.clock.now())) else this
-        }
+        val put = answer(wish, offer) { asked?.stands(tile_wishes[tile]) != false }
         if (wish == null || put is TilePut.Refused && put.takenBack) return put
         hold(listOf(tile), session)
         remember(session, mapOf(tile to Asked(wish.made_at?.toKotlinInstant(), answered = put is TilePut.Added || wish.version > 0)))
-        if (put is TilePut.Refused) {
+        return put
+    }
+
+    /** A program from the run that took the wish; nothing is stored once that wish is no longer its own. */
+    suspend fun put(
+        taken: TileTaken,
+        code: String,
+        name: String? = null,
+        note: String = "",
+        printed: String? = null,
+        schemes: Map<String, TilePalette> = emptyMap(),
+        source: String? = null,
+    ): TilePut {
+        val wish = content.value?.wishOf(taken) ?: return takenBack(taken.tile)
+        val offer = Offer(taken.tile, code, source, name, note, printed, schemes, wish.text, wish.version.takeIf { it > 0 })
+        return answer(wish, offer) { wishOf(taken) != null }
+    }
+
+    private suspend fun answer(wish: TileWish?, offer: Offer, stands: AccountContent.() -> Boolean): TilePut {
+        val tile = offer.tile
+        val put = store(offer, stands) { version ->
+            if (wish != null && tile_wishes[tile] == wish) withWish(tile, wish.madeAs(version, env.clock.now())) else this
+        }
+        if (wish != null && put is TilePut.Refused && !put.takenBack) {
             val broken = wish.brokenBy(put.problem(), env.clock.now())
             change { if (it.tile_wishes[tile] == wish) it.withWish(tile, broken) else it }
         }

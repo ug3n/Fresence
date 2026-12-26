@@ -5,6 +5,7 @@ import app.fresence.client.runtime.CoreDispatchers
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.TileBench
+import app.fresence.desktop.tempDir
 import app.fresence.model.AccountContent
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileAgentStatus
@@ -46,7 +47,7 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val DRAWS = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
 
-private class Lines : Logger {
+internal class Lines : Logger {
     val all = CopyOnWriteArrayList<String>()
 
     override fun debug(event: String, vararg fields: Pair<String, Any?>, cause: Throwable?) = record(event, fields, cause)
@@ -80,14 +81,10 @@ class TileAgentServerTest {
     private val account = MutableStateFlow<AccountContent?>(AccountContent())
     private val config = MutableStateFlow(Config())
     private val time = TestCoroutineScheduler()
-    private val bench = TileBench(
-        CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(time), log),
-        account,
-        { emptyMap() },
-        { "device".encodeUtf8() },
-        { block -> account.update { block(it!!) } },
-    )
-    private val server = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", heartbeat = 50.milliseconds)
+    private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(time), log)
+    private val bench = TileBench(env, account, { emptyMap() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
+    private val runs = TileRuns(env, bench, { config.value }, { config.update(it) }, tempDir("fresence-tile-run"), AgentSearch(programs = emptyList()))
+    private val server = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs, heartbeat = 50.milliseconds)
 
     private val serving get() = assertIs<TileAgentState.Serving>(server.state.value)
     private val wishes get() = account.value!!.tile_wishes
@@ -305,7 +302,7 @@ class TileAgentServerTest {
 
     @Test
     fun aDrawingThatThrowsStillReturnsTheText() {
-        val broken = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", painter = { error("no skia") })
+        val broken = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs, painter = { error("no skia") })
         runBlocking { broken.connect() }
         val state = assertIs<TileAgentState.Serving>(broken.state.value)
         val request = request("tools/call", """{"name":"tile_put","arguments":{"id":"cups","code":"tile({ sample: {}, render: () => ({ nodes: [] }) });"}}""")
@@ -344,7 +341,7 @@ class TileAgentServerTest {
 
     @Test
     fun aWishTakenForAClientThatJustHungUpGoesBack() {
-        val slow = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", heartbeat = 1.seconds * 600)
+        val slow = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs, heartbeat = 1.seconds * 600)
         runBlocking { slow.connect() }
         val state = assertIs<TileAgentState.Serving>(slow.state.value)
         val body = request("tools/call", """{"name":"tile_wishes","arguments":{"wait":true}}""")
@@ -421,7 +418,7 @@ class TileAgentServerTest {
     fun theLineOfAnEarlierRunKeepsWorkingAndATakenPortIsAState() {
         connect()
         val (port, token) = serving.port to serving.token
-        val second = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0")
+        val second = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs)
         runBlocking { second.start() }
         assertEquals(TileAgentState.PortTaken(port), second.state.value)
         server.close()

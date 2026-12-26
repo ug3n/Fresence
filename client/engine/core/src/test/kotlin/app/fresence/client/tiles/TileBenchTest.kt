@@ -418,6 +418,100 @@ class TileBenchTest {
     }
 
     @Test
+    fun aRunTakesOneWishAndNoOtherSessionGetsIt() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wish("sleep", "show my sleep")
+
+        val taken = held.bench.take("cups", "run")!!
+
+        assertEquals("count my cups", held.bench.asked(taken)?.text)
+        assertNull(held.bench.take("cups", "another run"))
+        assertNull(held.bench.take("nothing", "run"))
+        assertEquals(listOf("sleep"), held.bench.wishes(ZERO, "terminal").map { it.tile })
+        assertEquals("count my cups", held.bench.asked(taken)?.text)
+    }
+
+    @Test
+    fun aRunThatEndsWithAVersionIsDoneAndOneWithoutGivesTheWishBack() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        held.bench.wish("sleep", "show my sleep")
+        assertIs<TilePut.Added>(held.bench.put(held.bench.take("cups", "first")!!, DRAWS))
+        assertIs<TilePut.Refused>(held.bench.put(held.bench.take("sleep", "second")!!, BROKEN))
+
+        held.bench.left("first")
+        held.bench.left("second")
+
+        assertEquals(setOf("sleep"), held.wishes.keys)
+        assertEquals(WishStage.WAITING, held.stage("sleep"))
+        assertTrue(held.wishes.getValue("sleep").problem.isNotEmpty())
+        assertEquals("count my cups", held.account.value!!.tileVersions("cups").single().second.program?.request)
+    }
+
+    @Test
+    fun aProgramThatComesAfterTheRunEndedIsNotStored() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        val taken = held.bench.take("cups", "run")!!
+        held.bench.left("run")
+
+        assertIs<TilePut.Refused>(held.bench.put(taken, DRAWS))
+        val again = held.bench.take("cups", "next run")!!
+        assertIs<TilePut.Refused>(held.bench.put(taken, DRAWS))
+        assertEquals(emptyList(), held.account.value!!.tileVersions("cups"))
+        assertIs<TilePut.Added>(held.bench.put(again, DRAWS))
+    }
+
+    @Test
+    fun aWishStoppedOrAskedAnewWhileTheProgramIsCheckedStoresNothing() = runTest {
+        val held = Workbench(this)
+        for (change in listOf<suspend () -> Unit>({ held.bench.stop("cups") }, { held.bench.wish("cups", "count my teas") })) {
+            held.bench.wish("cups", "count my cups")
+            advanceTimeBy(1.seconds)
+            val taken = held.bench.take("cups", "run")!!
+            val put = async(start = CoroutineStart.UNDISPATCHED) { held.bench.put(taken, DRAWS) }
+            change()
+
+            assertIs<TilePut.Refused>(put.await())
+            assertNull(held.bench.asked(taken))
+            assertEquals(emptyList(), held.account.value!!.tileVersions("cups"))
+            held.bench.left("run")
+            held.bench.stop("cups")
+        }
+    }
+
+    @Test
+    fun aRunKeepsOneVersionHoweverLongItImprovesIt() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        val taken = held.bench.take("cups", "run")!!
+        held.bench.put(taken, DRAWS)
+        advanceTimeBy(6.minutes)
+
+        assertIs<TilePut.Added>(held.bench.put(taken, DRAWS.replace("Cups", "Teas")))
+
+        assertEquals(listOf(1), held.account.value!!.tileVersions("cups").map { it.first })
+    }
+
+    @Test
+    fun aWishTheAgentsGaveUpOnIsTakenByATap() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        repeat(3) {
+            held.bench.wishes(ZERO, "terminal")
+            held.bench.put("cups", BROKEN, session = "terminal")
+        }
+        held.bench.wishes(ZERO, "terminal")
+        assertEquals(WishStage.FAILED, held.stage("cups"))
+
+        held.bench.take("cups", "run")!!
+        held.bench.left("run")
+
+        assertEquals(WishStage.WAITING, held.stage("cups"))
+    }
+
+    @Test
     fun unlinkForgetsTheAgentOfThisComputerOnly() = runTest {
         val held = Workbench(this)
         held.bench.called("agent")

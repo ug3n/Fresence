@@ -75,6 +75,9 @@ internal val toolList: JsonArray = buildJsonArray {
     }
 }
 
+/** What a run of the app sees: its one wish is taken already. */
+internal val runToolList = JsonArray(toolList.filter { (it as JsonObject).string("name") != WISHES_TOOL })
+
 private fun kotlinx.serialization.json.JsonArrayBuilder.tool(
     name: String,
     description: String,
@@ -118,11 +121,31 @@ private fun replacedNotice(tiles: List<String>): String = tiles.joinToString("\n
 
 internal class TileAgentTools(private val bench: TileBench, private val log: Logger, private val painter: TilePainter) {
     /** Every tool but [WISHES_TOOL], whose answer has to be taken back when it is not delivered; null for an unknown name. */
-    suspend fun call(name: String, arguments: JsonObject, session: String?): ToolResult? = when (name) {
-        "tile_guide" -> guide(arguments.string("example"))
-        "tile_list" -> list(arguments.string("id"), (arguments["version"] as? JsonPrimitive)?.intOrNull)
-        "tile_put" -> put(arguments, session)
-        else -> null
+    suspend fun call(name: String, arguments: JsonObject, session: String?, run: RunPass? = null): ToolResult? {
+        val id = arguments.string("id")
+        val version = (arguments["version"] as? JsonPrimitive)?.intOrNull
+        return when {
+            name == "tile_guide" -> guide(arguments.string("example"))
+            name !in listOf("tile_list", "tile_put") -> null
+            run != null && id != null && id != run.taken.tile -> ToolResult("Only tile ${run.taken.tile} can be read and changed here.", failed = true)
+            name == "tile_put" -> put(arguments, session, run)
+            run != null -> asked(run, version)
+            else -> list(id, version)
+        }
+    }
+
+    private suspend fun asked(run: RunPass, version: Int?): ToolResult {
+        val wish = bench.asked(run.taken) ?: return ToolResult("The user no longer asks for this tile. Stop.", failed = true)
+        val known = bench.list().firstOrNull { it.tile == wish.tile }
+        val words = "The user asks for ${wish.line(known)}\nNext: tile_guide if you have not read it, then tile_put."
+        if (known == null) return ToolResult(words)
+        val held = list(wish.tile, version)
+        return ToolResult("$words\n\n${held.text}", held.failed, held.image)
+    }
+
+    private fun TileWishHeld.line(known: TileSummary?): String {
+        val kind = if (known == null) "a new tile, put it under id $tile" else "a change to tile $tile (${known.name})"
+        return "$kind: $text" + if (problem.isEmpty()) "" else "\n  Your last program for it was not stored: $problem"
     }
 
     fun wishes(taken: List<TileWishHeld>, waited: Duration, dropped: List<String>): ToolResult {
@@ -130,11 +153,7 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         val notice = listOf(takenBackNotice(gone), replacedNotice(replaced)).filter { it.isNotEmpty() }.joinToString("") { it + "\n" }
         if (taken.isEmpty()) return ToolResult(notice + noWishes(waited))
         val known = bench.list().associateBy { it.tile }
-        val lines = taken.joinToString("\n") { wish ->
-            val tile = known[wish.tile]
-            val kind = if (tile == null) "a new tile, put it under id ${wish.tile}" else "a change to tile ${wish.tile} (${tile.name})"
-            "- $kind: ${wish.text}" + if (wish.problem.isEmpty()) "" else "\n  Your last program for it was not stored: ${wish.problem}"
-        }
+        val lines = taken.joinToString("\n") { "- ${it.line(known[it.tile])}" }
         return ToolResult(
             "$notice${taken.size} waiting:\n$lines\n" +
                 "Next: tile_guide if you have not read it, tile_list with the id for the code of a change, then tile_put.",
@@ -177,18 +196,24 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         return "$tile: $name, ${if (placed) "on the card" else "not on the card"}, versions: ${held.ifEmpty { "none" }}"
     }
 
-    private suspend fun put(arguments: JsonObject, session: String?): ToolResult {
+    private suspend fun put(arguments: JsonObject, session: String?, run: RunPass?): ToolResult {
         val id = arguments.string("id")
         val code = arguments.string("code")
         if (id == null || code == null) return ToolResult("tile_put needs the strings `id` and `code`.", failed = true)
         val name = arguments.string("name")
         val note = arguments.string("note").orEmpty()
         val printed = arguments.string("printed")
-        val put = bench.put(id, code, name, note, printed, tilePalettes, session, source = arguments.string("source"))
+        val source = arguments.string("source")
+        val put = if (run == null) {
+            bench.put(id, code, name, note, printed, tilePalettes, session, source)
+        } else {
+            bench.put(run.taken, code, name, note, printed, tilePalettes, source).also { if (it is TilePut.Added) run.made = true }
+        }
         return when (put) {
-            is TilePut.Added -> pictured(added(put), put.drawings)
+            is TilePut.Added -> pictured(added(put, last = run != null), put.drawings)
             is TilePut.Refused -> if (put.takenBack) {
-                ToolResult("Not stored.\n${takenBackNotice(listOf(put.tile))}\nNext: call $WISHES_TOOL.", failed = true)
+                val next = if (run == null) "call $WISHES_TOOL" else "stop"
+                ToolResult("Not stored.\n${takenBackNotice(listOf(put.tile))}\nNext: $next.", failed = true)
             } else {
                 pictured(
                     ToolResult(
@@ -217,7 +242,8 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         return ToolResult(answer.text + leftOut, answer.failed, picture.png)
     }
 
-    private fun added(put: TilePut.Added): ToolResult {
+    /** `last` is a wish after which there is no other to ask for. */
+    private fun added(put: TilePut.Added, last: Boolean): ToolResult {
         val read = when (val result = put.read) {
             null -> ""
             is TileResult.Ok -> "\nThe printed output reads as ${result.value}"
@@ -227,9 +253,10 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
             "\nThis shell line runs only after the user approves it in the app: $it"
         }.orEmpty()
         val next = if (put.findings.none { it.fault }) {
-            "if you can make it better, call tile_put again, the user keeps one version for one wish. When you are done, call $WISHES_TOOL with wait true."
+            val done = if (last) "stop" else "call $WISHES_TOOL with wait true"
+            "if you can make it better, call tile_put again, the user keeps one version for one wish. When you are done, $done."
         } else {
-            "fix the problems and call tile_put again, at most three times, then call $WISHES_TOOL."
+            "fix the problems and call tile_put again, at most three times, then ${if (last) "stop" else "call $WISHES_TOOL"}."
         }
         return ToolResult("Added version ${put.version} of tile ${put.tile}.${problems(put.findings)}$read$approval\nNext: $next")
     }

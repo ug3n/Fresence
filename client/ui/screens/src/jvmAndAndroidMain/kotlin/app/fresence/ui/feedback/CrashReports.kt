@@ -58,7 +58,7 @@ internal val REPORTED_FIELDS = setOf(
     "cleared", "until", "deleted", "evicted", "finished", "replaced", "waiting", "offset", "layout_at", "owner", "service", "server", "device_ids", "tray", "via", "written", "recorded_nanos", "exit", "pid", "server_message", "trace_id", "at",
     "ops", "write_ms", "read_ms", "fold_ms", "open_ms", "entries_ms", "priority", "original_priority", "media", "alarms_synced",
     "key", "group", "group_id", "diverged", "suppressed", "suppressed_event", "wanted", "live", "sync_once", "ready", "halted",
-    "stage", "hostOf", "holds", "hosts", "at_ms", "waited_ms", "width", "height", "frame_rate", "display_hz", "class", "rate_hz", "plays", "felt", "peak_mg", "tail_ms",
+    "stage", "hostOf", "holds", "hosts", "at_ms", "waited_ms", "width", "height", "frame_rate", "display_hz", "class", "rate_hz", "plays", "felt", "peak_mg", "tail_ms", "agent",
 )
 
 private val URL = Regex(

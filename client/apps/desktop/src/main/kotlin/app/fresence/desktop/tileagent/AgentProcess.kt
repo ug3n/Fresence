@@ -1,0 +1,139 @@
+package app.fresence.desktop.tileagent
+
+import app.fresence.desktop.JPACKAGE_LAUNCHER_ENV
+import app.fresence.desktop.killTree
+import java.io.File
+import java.io.IOException
+import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteRecursively
+import kotlin.io.path.exists
+import kotlin.io.path.readLines
+import kotlin.io.path.writeLines
+import kotlin.math.absoluteValue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
+
+private const val MAX_SAID_CHARS = 4000
+private const val CUT = "..."
+private val LAST_WORDS = 1.seconds
+private const val SAME_START_MS = 2000L
+private val TERMINAL_CODES = Regex("\u001B\\[[0-?]*[ -/]*[@-~]")
+
+/** The end of what a program printed, without the secret it was given. */
+internal class LastWords(private val secret: String) {
+    private val held = StringBuilder()
+    private var cut = false
+
+    @Synchronized
+    fun add(text: String) {
+        held.append(text)
+        val over = held.length - MAX_SAID_CHARS - secret.length
+        if (over > 0) {
+            held.delete(0, over)
+            cut = true
+        }
+    }
+
+    /** What the cut left at the front may be the rest of a secret, so as much as one secret goes too. */
+    @Synchronized
+    fun text(): String = held.toString().replace(secret, CUT).drop(if (cut) secret.length else 0).replace(TERMINAL_CODES, "").trim()
+}
+
+/** One agent program at work, with everything it starts. */
+internal class AgentProcess private constructor(private val process: Process, private val words: LastWords) {
+    private val reader = thread(isDaemon = true, name = "tile-agent-output") { read() }
+
+    /** A child whose parent has exited is no longer a descendant, so all that were ever seen are kept. */
+    private val seen = ConcurrentHashMap.newKeySet<ProcessHandle>()
+
+    val handle: ProcessHandle get() = process.toHandle()
+
+    fun isAlive(): Boolean {
+        process.descendants().forEach(seen::add)
+        return process.isAlive
+    }
+
+    fun kill() {
+        isAlive()
+        killTree(process)
+        seen.forEach(::killTree)
+        reader.join(LAST_WORDS.toJavaDuration())
+    }
+
+    private fun read() {
+        val text = CharArray(DEFAULT_BUFFER_SIZE)
+        try {
+            process.inputStream.reader().use { output ->
+                while (true) {
+                    val length = output.read(text)
+                    if (length < 0) return
+                    words.add(String(text, 0, length))
+                }
+            }
+        } catch (_: IOException) {
+            return
+        }
+    }
+
+    companion object {
+        /** The secret goes only into the environment and `prompt` only into stdin, which is then closed: nobody is there to answer a question. */
+        fun start(command: List<String>, environment: Map<String, String>, directory: Path, prompt: String, words: LastWords): AgentProcess {
+            val builder = ProcessBuilder(command).directory(directory.toFile()).redirectErrorStream(true)
+            builder.environment().apply {
+                remove(JPACKAGE_LAUNCHER_ENV)
+                val path = keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
+                // An npm install is a script that looks for the node beside it.
+                this[path] = listOfNotNull(Path.of(command.first()).parent?.toString(), this[path]).joinToString(File.pathSeparator)
+                put("NO_COLOR", "1")
+                putAll(environment)
+            }
+            val process = builder.start()
+            val agent = AgentProcess(process, words)
+            try {
+                process.outputStream.use { it.write(prompt.encodeToByteArray()) }
+            } catch (_: IOException) {
+                return agent
+            }
+            return agent
+        }
+    }
+}
+
+/** What an app that was killed leaves of its run: which process to stop and which wish to give back. */
+internal class RunFiles(private val directory: Path) {
+    class Left(val tile: String, private val pid: Long, private val startedAt: Long) {
+        fun kill() {
+            val process = ProcessHandle.of(pid).orElse(null) ?: return
+            val started = process.info().startInstant().orElse(null)?.toEpochMilli() ?: return
+            if ((started - startedAt).absoluteValue < SAME_START_MS) killTree(process)
+        }
+    }
+
+    private val note = directory.resolve("process")
+    val work: Path = directory.resolve("work")
+    val settings: Path = directory.resolve("settings")
+
+    fun prepare() {
+        clear()
+        work.createDirectories()
+        settings.createDirectories()
+    }
+
+    fun keep(tile: String, process: ProcessHandle) {
+        val started = process.info().startInstant().orElse(null)?.toEpochMilli() ?: 0
+        note.writeLines(listOf(tile, process.pid().toString(), started.toString()))
+    }
+
+    fun left(): Left? {
+        if (!note.exists()) return null
+        val (tile, pid, started) = note.readLines().takeIf { it.size == 3 } ?: return null
+        return Left(tile, pid.toLongOrNull() ?: return null, started.toLongOrNull() ?: return null)
+    }
+
+    @OptIn(ExperimentalPathApi::class)
+    fun clear() = directory.deleteRecursively()
+}

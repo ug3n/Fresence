@@ -1,0 +1,416 @@
+package app.fresence.desktop.tileagent
+
+import app.fresence.client.TestClock
+import app.fresence.client.runtime.CoreDispatchers
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.tiles.TileBench
+import app.fresence.desktop.os.HostOs
+import app.fresence.desktop.tempDir
+import app.fresence.model.AccountContent
+import app.fresence.model.scene.TileAgentProgram
+import app.fresence.model.scene.TileAgentState
+import app.fresence.model.scene.TileRun
+import app.fresence.model.tileVersions
+import fresence.local.v1.Config
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.withTimeout
+import okio.ByteString.Companion.encodeUtf8
+import org.junit.Assume.assumeTrue
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.createDirectories
+import kotlin.io.path.createFile
+import kotlin.io.path.exists
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+private const val WISH = "count my cups of tea"
+private const val PUT = """{"id":"cups","code":"tile({ name: 'Cups', sample: {}, render: () => ({ plate: '#000000', nodes: [] }) });"}"""
+
+class TileRunsTest {
+    private val dir = tempDir("fresence-tile-runs")
+    private val bin = dir.resolve("bin").createDirectories()
+    private val runDir = dir.resolve("run")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val log = Lines()
+    private val scheduler = TestCoroutineScheduler()
+    private val account = MutableStateFlow<AccountContent?>(AccountContent())
+    private val config = MutableStateFlow(Config())
+    private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(scheduler), log)
+    private val bench = TileBench(env, account, { emptyMap() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
+    private val programs = listOf(
+        AgentProgram("helper", "Helper", AgentLaunch(setOf(HostOs.current), arguments = { listOf("--url", it) })),
+        AgentProgram("talker", "Talker"),
+    )
+    private val search = AgentSearch(programs, HostOs.current, dir.resolve("home"), mapOf("PATH" to bin.toString()))
+    private val runs = TileRuns(env, bench, { config.value }, { config.update(it) }, runDir, search)
+    private val server = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs)
+
+    private val serving get() = assertIs<TileAgentState.Serving>(server.state.value)
+    private val secret get() = dir.resolve("secret").readText().trim()
+    private val versions get() = account.value!!.tileVersions("cups").size
+
+    @BeforeTest
+    fun needsAShell() = assumeTrue(HostOs.current != HostOs.WINDOWS)
+
+    @AfterTest
+    fun close() {
+        server.close()
+        scope.cancel()
+    }
+
+    private fun program(id: String, script: String) {
+        val file = bin.resolve(id)
+        file.writeText(script)
+        file.toFile().setExecutable(true)
+    }
+
+    private fun pipe(name: String): Path = dir.resolve(name).also { check(ProcessBuilder("mkfifo", it.toString()).start().waitFor() == 0) }
+
+    /** Writes down what it was given, says so in the `ready` pipe, then does `then`. */
+    private fun helper(then: String) {
+        pipe("ready")
+        pipe("go")
+        val script = """
+            #!/bin/sh
+            printf '%s\n' "${'$'}@" > '$dir/arguments'
+            printf '%s' "${'$'}$SECRET_ENV" > '$dir/secret'
+            cat > '$dir/prompt'
+            echo ${'$'}${'$'} > '$dir/ready'
+            $then
+        """
+        program("helper", script.trimIndent() + "\n")
+    }
+
+    private fun helperThatWaits(exit: Int = 0) = helper("read line < '$dir/go'; exit $exit")
+
+    private fun go() = dir.resolve("go").writeText("go\n")
+
+    private fun start(tile: String = "cups", agent: String = "helper"): Boolean = runBlocking { server.start(tile, agent) }
+
+    /** The process of the program, once it is up; null when it has ended already. */
+    private fun up(): ProcessHandle? {
+        val pid = CompletableFuture.supplyAsync { dir.resolve("ready").readText().trim().toLong() }.get(10, TimeUnit.SECONDS)
+        return ProcessHandle.of(pid).orElse(null)
+    }
+
+    private fun wishAndStart(): ProcessHandle? {
+        runBlocking { bench.wish("cups", WISH) }
+        assertTrue(start())
+        return up()
+    }
+
+    private fun ended(): TileRun? = runBlocking { withTimeout(10.seconds) { server.run.first { it !is TileRun.Drawing } } }
+
+    private fun assertGone(process: ProcessHandle?) {
+        process?.onExit()?.get(10, TimeUnit.SECONDS)
+    }
+
+    private fun assertGivenBack() = assertNull(account.value!!.tile_wishes.getValue("cups").taken_at)
+
+    private fun ask(method: String, params: String = "{}", token: String = secret): HttpResponse<String> {
+        val request = HttpRequest.newBuilder(URI(serving.url)).header("Authorization", "Bearer $token")
+            .POST(HttpRequest.BodyPublishers.ofString("""{"jsonrpc":"2.0","id":7,"method":"$method","params":$params}""")).build()
+        return HttpClient.newHttpClient().use { it.send(request, HttpResponse.BodyHandlers.ofString()) }
+    }
+
+    private fun call(tool: String, arguments: String = "{}", token: String = secret): String =
+        ask("tools/call", """{"name":"$tool","arguments":$arguments}""", token).body()
+
+    @Test
+    fun aRunReadsItsWishPutsItsTileAndEnds() {
+        helperThatWaits()
+        wishAndStart()
+
+        assertTrue("tile_list" in ask("initialize").body())
+        assertFalse("tile_wishes" in ask("tools/list").body())
+        assertTrue(WISH in call("tile_list"))
+        val put = call("tile_put", PUT)
+        assertTrue("Added version 1" in put, put)
+        assertFalse("tile_wishes" in put, put)
+        go()
+
+        assertNull(ended())
+        assertEquals(1, versions)
+        assertFalse("cups" in account.value!!.tile_wishes)
+        assertEquals("helper", config.value.tile_agent_program)
+    }
+
+    @Test
+    fun theSecretOfARunOpensOneTileAndTheTokenOfTheUserStaysWhole() {
+        runBlocking { server.connect() }
+        val token = serving.token
+        helperThatWaits()
+        wishAndStart()
+
+        assertNotEquals(token, secret)
+        assertTrue("Only tile cups" in call("tile_list", """{"id":"steps"}"""))
+        assertTrue("Only tile cups" in call("tile_put", PUT.replace("cups", "steps")))
+        assertTrue("unknown tool" in call("tile_wishes"))
+        assertEquals(token, serving.token)
+        assertTrue("tile_wishes" in ask("tools/list", token = token).body())
+        assertFalse(WISH in call("tile_wishes", token = token))
+    }
+
+    @Test
+    fun aStoppedRunLosesItsSecretItsProcessAndItsWish() {
+        helperThatWaits()
+        val process = wishAndStart()
+        val old = secret
+
+        runBlocking { server.stop() }
+
+        assertNull(server.run.value)
+        assertEquals(401, ask("ping", token = old).statusCode())
+        assertGone(process)
+        assertGivenBack()
+        assertFalse(runDir.exists())
+    }
+
+    @Test
+    fun aProgramThatEndsWithoutATileFailedWhateverItsExitCode() {
+        helper("echo out of credit; echo key ${'$'}$SECRET_ENV; exit 0")
+        wishAndStart()
+
+        assertEquals(TileRun.Failed("cups", "Helper", outOfTime = false), ended())
+        assertGivenBack()
+        assertTrue("out of credit" in server.said())
+        assertFalse(secret in server.said())
+    }
+
+    @Test
+    fun aProgramThatFailsAfterItsTileIsStoredDidItsWork() {
+        helperThatWaits(exit = 1)
+        wishAndStart()
+        call("tile_put", PUT)
+        go()
+
+        assertNull(ended())
+        assertEquals(1, versions)
+    }
+
+    @Test
+    fun aProgramThatCannotStartGivesTheWishBack() {
+        program("helper", "#!/no/such/shell\n")
+        runBlocking { bench.wish("cups", WISH) }
+
+        assertTrue(start())
+
+        assertIs<TileRun.Failed>(ended())
+        assertGivenBack()
+    }
+
+    @Test
+    fun oneRunAtATimeAndOnlyOfAnAgentTheAppMayStart() {
+        helperThatWaits()
+        program("talker", "#!/bin/sh\n")
+        runBlocking { bench.wish("steps", "count my steps") }
+        assertFalse(start("steps", "talker"))
+        assertFalse(start("steps", "nobody"))
+        assertFalse(start("cups"))
+        wishAndStart()
+
+        assertFalse(start("steps"))
+        assertNull(account.value!!.tile_wishes.getValue("steps").taken_at)
+    }
+
+    @Test
+    fun nothingStartsWithoutATap() {
+        helperThatWaits()
+        config.update { it.copy(tile_agent_program = "helper") }
+        runBlocking {
+            server.connect()
+            server.start()
+            bench.wish("cups", WISH)
+            assertEquals(listOf(TileAgentProgram("helper", "Helper", starts = true, picked = true)), server.agents())
+        }
+
+        assertNull(server.run.value)
+        assertFalse(dir.resolve("arguments").exists())
+    }
+
+    @Test
+    fun aRunThatTakesTooLongIsEnded() {
+        helperThatWaits()
+        val process = wishAndStart()
+
+        scheduler.advanceTimeBy(11.minutes)
+
+        assertEquals(TileRun.Failed("cups", "Helper", outOfTime = true), ended())
+        assertGone(process)
+        assertGivenBack()
+    }
+
+    @Test
+    fun aWishTheUserTookBackEndsItsRunWithNoFailure() {
+        helperThatWaits()
+        val process = wishAndStart()
+
+        runBlocking { bench.stop("cups") }
+
+        assertNull(ended())
+        assertGone(process)
+    }
+
+    @Test
+    fun disconnectAndQuitEndTheRun() {
+        helperThatWaits()
+        val first = wishAndStart()
+        runBlocking { server.disconnect() }
+        assertGone(first)
+        assertGivenBack()
+
+        assertTrue(start())
+        val second = up()
+        server.close()
+        assertGone(second)
+    }
+
+    @Test
+    fun whatTheProgramLeavesBehindIsEndedWithIt() {
+        helper("sh -c 'sleep 60 & echo ${'$'}! > \"$dir/child\"; sleep 1'; exit 0")
+        wishAndStart()
+
+        assertIs<TileRun.Failed>(ended())
+
+        assertGone(ProcessHandle.of(dir.resolve("child").readText().trim().toLong()).orElse(null))
+    }
+
+    @Test
+    fun aLotOfOutputNeitherBlocksTheProgramNorIsKept() {
+        helper("head -c 1000000 /dev/zero | tr '\\0' a; echo the end")
+        wishAndStart()
+
+        assertIs<TileRun.Failed>(ended())
+        assertTrue(server.said().endsWith("the end"))
+        assertTrue(server.said().length <= 4100)
+    }
+
+    @Test
+    fun theSecretTheWishAndTheOutputStayOutOfTheCommandLineAndTheLog() {
+        helper("echo something private")
+        wishAndStart()
+        ended()
+
+        val arguments = dir.resolve("arguments").readText()
+        assertEquals(listOf("--url", serving.url), arguments.trim().lines())
+        assertFalse(WISH in dir.resolve("prompt").readText())
+        val lines = log.all.joinToString()
+        listOf(secret, WISH, "something private").forEach { assertFalse(it in lines, "the log holds $it") }
+    }
+
+    @Test
+    fun aRunCutShortByACrashIsCleanedUpAtTheNextStart() {
+        val orphan = ProcessBuilder("sleep", "60").start()
+        RunFiles(runDir).apply {
+            prepare()
+            keep("cups", orphan.toHandle())
+        }
+        runBlocking {
+            bench.wish("cups", WISH)
+            bench.take("cups", "a session of the app that crashed")
+            server.start()
+        }
+
+        assertTrue(orphan.waitFor(5, TimeUnit.SECONDS))
+        assertGivenBack()
+        assertFalse(runDir.exists())
+    }
+}
+
+class AgentSearchTest {
+    private val home: Path = tempDir("fresence-agent-home")
+    private val path = home.resolve("path").createDirectories()
+
+    @BeforeTest
+    fun needsExecutableFiles() = assumeTrue(HostOs.current != HostOs.WINDOWS)
+
+    private fun search(os: HostOs = HostOs.LINUX) = AgentSearch(os = os, home = home, environment = mapOf("PATH" to "$path:relative:"))
+
+    private fun install(directory: Path, name: String, runs: Boolean = true) =
+        directory.createDirectories().resolve(name).createFile().also { it.toFile().setExecutable(runs) }
+
+    private fun foundHere(search: AgentSearch = search()) = search.find().filter { it.file.startsWith(home) }
+
+    @Test
+    fun anAgentIsFoundInPathAndWhereItsInstallerPutsIt() {
+        val codex = install(path, "codex")
+        install(home.resolve(".local/bin"), "codex")
+        val opencode = install(home.resolve(".opencode/bin"), "opencode")
+        val claude = install(home.resolve(".nvm/versions/node/v24.1.0/bin"), "claude")
+
+        assertEquals(listOf(opencode, codex, claude), foundHere().map { it.file })
+    }
+
+    @Test
+    fun aFileThatDoesNotRunIsNoAgent() {
+        install(path, "codex", runs = false)
+        path.resolve("opencode").createDirectories()
+
+        assertEquals(emptyList(), foundHere())
+    }
+
+    @Test
+    fun onlyAnAgentWithAProvenLaunchIsStarted() {
+        listOf("opencode", "codex", "claude").forEach { install(path, it) }
+
+        assertEquals(listOf("opencode", "codex"), foundHere().filter(search()::starts).map { it.program.id })
+        assertEquals(emptyList(), foundHere().filter(search(HostOs.WINDOWS)::starts))
+    }
+
+    @Test
+    fun noLaunchCarriesTheSecretItself() {
+        agentPrograms.mapNotNull { it.launch }.forEach { launch ->
+            val given = launch.arguments("http://127.0.0.1:1/mcp") + launch.environment("http://127.0.0.1:1/mcp", home).values
+            assertTrue(given.any { SECRET_ENV in it })
+            assertTrue(given.any { "http://127.0.0.1:1/mcp" in it })
+        }
+    }
+}
+
+class LastWordsTest {
+    private val secret = "7".repeat(16)
+
+    @Test
+    fun aSecretCutInHalfByTheLimitShowsNoPartOfIt() {
+        (0..secret.length).forEach { shift ->
+            val words = LastWords(secret)
+            words.add("x".repeat(100) + secret + "y".repeat(4000 + shift))
+
+            assertFalse(words.text().any { it.isDigit() }, "shift $shift")
+        }
+    }
+
+    @Test
+    fun aSecretThatCameInTwoPartsIsCutOut() {
+        val words = LastWords(secret)
+        words.add("key " + secret.take(5))
+        words.add(secret.drop(5) + "\u001B[31m red")
+
+        assertEquals("key ... red", words.text())
+    }
+}

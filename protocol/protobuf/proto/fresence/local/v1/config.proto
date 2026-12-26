@@ -35,6 +35,7 @@ message Config {
   ViewfinderShape viewfinder_shape = 30; // the clip recorder's preview only; the recorded file stays the whole square
   string first_room = 31; // the untouched room the first launch made, id hex; left once a room with a friend is there, empty after its first use
   RemovalReason removed = 32; // why this device is out of its account; while set, the account files are erased before the stores open
+  string tile_agent_program = 33; // the agent the user picked to draw tiles; it names the button and starts nothing
 }
 
 enum RemovalReason {

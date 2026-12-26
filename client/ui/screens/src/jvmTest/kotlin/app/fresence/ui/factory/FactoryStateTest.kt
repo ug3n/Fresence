@@ -10,6 +10,7 @@ import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileAgentView
@@ -18,6 +19,7 @@ import app.fresence.model.scene.TileKnob
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TilePasted
 import app.fresence.model.scene.TilePreview
+import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileTouched
@@ -69,6 +71,16 @@ private class Host : TileAgentHost {
     override suspend fun disconnect() {
         state.value = TileAgentState.Off
     }
+
+    override val run = MutableStateFlow<TileRun?>(null)
+
+    override suspend fun agents() = emptyList<TileAgentProgram>()
+
+    override suspend fun start(tile: String, agent: String) = false
+
+    override suspend fun stop() = Unit
+
+    override fun said() = ""
 }
 
 private class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : CustomTiles {

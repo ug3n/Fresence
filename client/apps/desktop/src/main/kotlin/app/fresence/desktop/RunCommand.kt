@@ -36,6 +36,11 @@ internal fun runCommand(vararg args: String, timeout: Duration = DEFAULT_COMMAND
     return CommandResult(process.exitValue(), output)
 }
 
+internal fun killTree(process: ProcessHandle) {
+    process.descendants().forEach { it.destroyForcibly() }
+    process.destroyForcibly()
+}
+
 internal fun killTree(process: Process) {
     process.descendants().forEach { it.destroyForcibly() }
     if (process.isAlive) {

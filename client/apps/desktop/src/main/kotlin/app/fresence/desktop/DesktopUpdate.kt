@@ -53,7 +53,7 @@ private const val SETUP_SUFFIX = "-setup.exe"
 
 // The jpackage launcher sets it for itself, and a launcher that inherits it acts as plain `java`
 // and takes the app arguments for JVM options.
-private const val JPACKAGE_LAUNCHER_ENV = "_JPACKAGE_LAUNCHER"
+internal const val JPACKAGE_LAUNCHER_ENV = "_JPACKAGE_LAUNCHER"
 
 internal enum class UpdateOwner { APP, SYSTEM }
 
