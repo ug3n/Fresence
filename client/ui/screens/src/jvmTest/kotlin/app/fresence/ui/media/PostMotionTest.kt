@@ -47,8 +47,11 @@ import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
+import app.fresence.model.ModelSource
 import app.fresence.model.RoomId
 import app.fresence.model.UploadId
+import app.fresence.model.UploadStatus
+import app.fresence.model.UploadView
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.ColdCache
 import app.fresence.ui.app.MainClockTest
@@ -62,6 +65,8 @@ import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.room.FabRingSize
+import app.fresence.ui.room.FabRingStroke
 import app.fresence.ui.room.MEDIA_MENU_TAG
 import app.fresence.ui.room.NoMotion
 import app.fresence.ui.room.RoomToggles
@@ -84,6 +89,7 @@ import coil3.annotation.DelicateCoilApi
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okio.ByteString.Companion.encodeUtf8
@@ -513,14 +519,6 @@ class PostMotionTest : MainClockTest() {
     @Test
     fun aLandedClipKeepsItsPictureOnTheButtonInEveryFrameUntilTheArrivalTakesOver() = runEagerOnMainClock {
         val cover = ImageBitmap(8, 8).also { Canvas(it).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { color = Color.Red }) }
-        val recorder = object : ClipRecorder {
-            override val permitted = true
-
-            override suspend fun requestPermissions() = true
-
-            @Composable
-            override fun rememberSession(): ClipSession = error("no recording in this test")
-        }
         mainClock.autoAdvance = false
         setContent {
             MaterialTheme {
@@ -549,6 +547,55 @@ class PostMotionTest : MainClockTest() {
     }
 
     private var clipControl: ClipControl? = null
+
+    private val recorder = object : ClipRecorder {
+        override val permitted = true
+
+        override suspend fun requestPermissions() = true
+
+        @Composable
+        override fun rememberSession(): ClipSession = error("no recording in this test")
+    }
+
+    private val uploading = MutableStateFlow(sample.model.value.let { it.copy(media = it.media.copy(uploads = emptyList())) })
+    private val uploads = object : ModelSource {
+        override val model = uploading
+    }
+
+    private fun upload(status: UploadStatus) {
+        val view = UploadView(UploadId("mark"), Kind.KIND_CLIP, emptySet(), status)
+        uploading.value = uploading.value.copy(media = uploading.value.media.copy(uploads = listOf(view)))
+    }
+
+    private fun ComposeUiTest.postButton() {
+        mainClock.autoAdvance = false
+        setContent {
+            MaterialTheme {
+                val scope = rememberCoroutineScope()
+                val runner = rememberRunner(scope)
+                layerPost = remember { closing(PostState(agent, Sample.friends, clock, null)) }
+                val outbox = remember { closing(OutboxState(uploads)) }
+                val clips = remember { closing(ClipRecorderState(recorder)) }
+                val now = remember { mutableStateOf(clock.now()) }
+                TileTime(now, LocalRunner provides runner, LocalMinute provides rememberMinute(now), LocalTileMotion provides false) {
+                    Box(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) { PostLayer(layerPost, outbox, clips, BarePlatform(), desktop = false) }
+                }
+            }
+        }
+        frames((SETTLED_MS / FRAME_MS).toInt())
+    }
+
+    @Test
+    fun theUploadRingAroundThePostButtonIsNeverCutWhileItFadesIn() = runEagerOnMainClock {
+        postButton()
+        val button = onNodeWithContentDescription(FAB_LABEL).fetchSemanticsNode().boundsInRoot
+        val trace = traceFrames((SETTLED_MS / FRAME_MS).toInt(), FRAME_MS, pixels = true) { frame ->
+            if (frame == 0) upload(UploadStatus.Uploading(0, 100))
+        }
+
+        val radius = (FabRingSize - FabRingStroke).value * trace.density / 2
+        trace.assertWholeRing("the upload ring", button.center, radius, degrees = listOf(0, 45, 90, 135, 180))
+    }
 
     @Test
     fun aClipSentFromTheRecordOverlayShowsItsPictureOnTheButtonInsteadOfThePlainCamera() = runEagerOnMainClock {

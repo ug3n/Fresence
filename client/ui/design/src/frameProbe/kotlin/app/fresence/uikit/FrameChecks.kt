@@ -2,6 +2,7 @@
 
 package app.fresence.uikit
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
@@ -12,8 +13,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.test.fail
 
 private const val POP_SHARE = 0.6f
@@ -75,6 +79,21 @@ internal class FrameTrace(val density: Float, val size: Pair<Int, Int>) {
         tolerance: Float = SAME_PICTURE_OKLAB,
     ) {
         blankProblem(name, window.map { patchOf(region, it) }, behind, maxFrames, tolerance, window.first)?.let { fail(it) }
+    }
+
+    // Degrees run clockwise from 3 o'clock. A layer smaller than the ring cuts its sides and leaves its diagonals.
+    fun assertWholeRing(name: String, center: Offset, radius: Float, degrees: List<Int>, window: IntRange = images.indices) {
+        val points = degrees.map {
+            val angle = it * PI / 180
+            val x = (center.x + radius * cos(angle)).toInt()
+            val y = (center.y + radius * sin(angle)).toInt()
+            inkOf(Rect(x.toFloat(), y.toFloat(), x + 1f, y + 1f), window)
+        }
+        val frames = window.mapIndexed { index, _ -> points.map { it[index] } }
+        val drawn = frames.filter { it.max() > BLINK_INK }
+        if (drawn.isEmpty()) fail("$name: the ring was never drawn, the check would pass on its own")
+        val cut = frames.indexOfFirst { it.max() > BLINK_INK && it.min() < it.max() / 2 }
+        if (cut >= 0) fail("$name is cut at frame ${window.first + cut}: ink at $degrees degrees ${frames[cut]}")
     }
 
     fun framesWhere(at: Pair<Int, Int>, matches: (androidx.compose.ui.graphics.Color) -> Boolean): List<Int> =
