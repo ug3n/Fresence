@@ -72,6 +72,7 @@ sealed interface RoomPageSource {
     data object Mute : RoomPageSource
     data object Incognito : RoomPageSource
     data class Member(val account: AccountId) : RoomPageSource
+    data class Invite(val seq: InviteSeq) : RoomPageSource
     data object Page : RoomPageSource
 }
 
@@ -205,7 +206,9 @@ class RoomPageState(
         revoke(seq)
     }
 
-    fun revoke(seq: InviteSeq) = act { confirmed.finish(ConfirmedAct.RevokeInvite, "$room-$seq") { agent.revokeInvite(room, seq) } }
+    fun revoke(seq: InviteSeq) = act(RoomPageSource.Invite(seq), RoomPageAction.Remove) {
+        confirmed.finish(ConfirmedAct.RevokeInvite, "$room-$seq") { agent.revokeInvite(room, seq) }
+    }
 
     override fun startRename() {
         ui = ui.copy(renaming = true)
@@ -220,7 +223,7 @@ class RoomPageState(
         if (trimmed.isEmpty() || trimmed == ui.page?.name) {
             ui = ui.copy(renaming = false, renameRetry = null)
         } else {
-            act(what = RoomPageAction.Rename) { agent.setRoomName(room, trimmed) }
+            act(RoomPageSource.Page, RoomPageAction.Rename) { agent.setRoomName(room, trimmed) }
         }
     }
 
@@ -235,7 +238,8 @@ class RoomPageState(
     override fun leave() {
         ui = ui.copy(leaving = false)
         if (ui.working) return
-        act { confirmed.finish(ConfirmedAct.LeaveRoom, "$room") { agent.leave(room) } }
+        val me = ui.page?.members?.firstOrNull { it.me }?.account ?: return
+        act(RoomPageSource.Member(me), RoomPageAction.Remove) { confirmed.finish(ConfirmedAct.LeaveRoom, "$room") { agent.leave(room) } }
     }
 
     override fun setMuted(muted: Boolean) {
@@ -278,7 +282,7 @@ class RoomPageState(
 
     private fun project(model: AppModel): RoomPageView? = roomPageView(model, room, clock.now())
 
-    private fun act(source: RoomPageSource = RoomPageSource.Page, what: RoomPageAction = RoomPageAction.Other, action: suspend () -> Unit) {
+    private fun act(source: RoomPageSource, what: RoomPageAction, action: suspend () -> Unit) {
         val renames = what == RoomPageAction.Rename
         ui = ui.copy(sheet = null, working = true, renameRetry = ui.renameRetry.takeUnless { renames }, events = ui.events.filterNot { it.source == source })
         work.launch {
@@ -298,8 +302,12 @@ class RoomPageState(
 }
 
 private fun RoomPageSource.shownOn(page: RoomPageView?): RoomPageSource {
-    if (this !is RoomPageSource.Member) return this
-    return if (page?.members?.any { it.account == account } == true) this else RoomPageSource.Page
+    val onScreen = when (this) {
+        is RoomPageSource.Member -> page?.members?.any { it.account == account } == true
+        is RoomPageSource.Invite -> page?.invites?.any { it.seq == seq } == true
+        RoomPageSource.Mute, RoomPageSource.Incognito, RoomPageSource.Page -> true
+    }
+    return if (onScreen) this else RoomPageSource.Page
 }
 
 internal fun RoomView.canInvite() = mayInvite && !joining && !updateNeeded

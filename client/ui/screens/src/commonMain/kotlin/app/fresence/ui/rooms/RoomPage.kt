@@ -278,7 +278,7 @@ fun RoomPageContent(
                             gap = SectionGap,
                         ) { SectionTitle(stringResource(Res.string.roompage_invites)) }
                     }
-                    inviteItems(page.invites, rows, ui.working, onRevoke = actions::askRevoke)
+                    inviteItems(page.invites, rows, ui.working, { ui.failure(RoomPageSource.Invite(it)) }, onRevoke = actions::askRevoke)
                 }
             }
             if (spread >= INVITE_PART) {
@@ -500,7 +500,13 @@ private fun LazyListScope.memberItems(
 }
 
 @Suppress("ktlint:standard:max-line-length")
-private fun LazyListScope.inviteItems(invites: List<InviteRow>, rows: Color, working: Boolean, onRevoke: (InviteSeq) -> Unit) {
+private fun LazyListScope.inviteItems(
+    invites: List<InviteRow>,
+    rows: Color,
+    working: Boolean,
+    failureOf: (InviteSeq) -> RoomPageEvent.Failed?,
+    onRevoke: (InviteSeq) -> Unit,
+) {
     itemsIndexed(invites, key = { _, invite -> "invite-${invite.seq.value}" }) { i, invite ->
         val place = Modifier.animateItem(
             fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
@@ -513,18 +519,24 @@ private fun LazyListScope.inviteItems(invites: List<InviteRow>, rows: Color, wor
             pluralStringResource(Res.plurals.invite_people, invite.maxUses, invite.maxUses)
         }
         val left = leftUntilText(invite.expiresAt)
+        val failure = failureOf(invite.seq)
+        val container by animateColorAsState(
+            rows.takeOrElse { MaterialTheme.colorScheme.surfaceContainer }.let { if (failure != null) MaterialTheme.colorScheme.failedTint(it) else it },
+            MaterialTheme.motionScheme.defaultEffectsSpec(),
+        )
         Box(place.padding(top = SettingsRowGap)) {
             SettingsItem(
                 groupPosition(i, invites.size),
                 "link",
                 IconTone.NEUTRAL,
                 if (invite.uses > 0) pluralStringResource(Res.plurals.roompage_link_used, invite.uses, people, invite.uses) else people,
-                when {
+                failure?.line() ?: when {
                     invite.mine -> stringResource(Res.string.roompage_link_by_you, left)
                     invite.createdBy != null -> stringResource(Res.string.roompage_link_by, invite.createdBy, left)
                     else -> left
                 },
-                container = rows,
+                container = container,
+                summaryColor = if (failure != null) MaterialTheme.colorScheme.onSurface else Color.Unspecified,
             ) {
                 val revoke = stringResource(Res.string.roompage_revoke)
                 Tooltip(revoke) {

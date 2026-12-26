@@ -3,6 +3,7 @@ package app.fresence.ui.rooms
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.demo.withFriendAvatar
+import app.fresence.model.AccountContent
 import app.fresence.model.AccountId
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
@@ -21,6 +22,7 @@ import app.fresence.ui.onboarding.sample.SampleAvatar
 import app.fresence.ui.onboarding.sample.sampleModel
 import fresence.content.v1.Avatar
 import fresence.content.v1.Content
+import fresence.local.v1.Config
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import okio.ByteString.Companion.encodeUtf8
@@ -89,6 +91,45 @@ class RoomPageStateTest : MainClockTest() {
     @Test
     fun leaveOfflineOffersNoRetry() = runTestOnMain {
         offlineThenOnline({ leave() }) { ui.closed }
+    }
+
+    private class Offline(on: Agent) : Agent by on {
+        override suspend fun kick(room: RoomId, account: AccountId) = throw ClientError.Offline
+        override suspend fun leave(room: RoomId) = throw ClientError.Offline
+        override suspend fun revokeInvite(room: RoomId, invite: InviteSeq) = throw ClientError.Offline
+        override suspend fun editConfig(edit: (Config) -> Config) = throw ClientError.Offline
+        override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) = throw ClientError.Offline
+        override suspend fun setRoomName(room: RoomId, name: String) = throw ClientError.Offline
+    }
+
+    @Test
+    fun aPressThatFailsOfflineIsSaidAtTheControlThatWasPressed() = runTestOnMain {
+        val invite = page().ui.page!!.invites.first().seq
+        val presses = listOf<Pair<RoomPageSource, RoomPageState.() -> Unit>>(
+            RoomPageSource.Member(Sample.me) to { leave() },
+            RoomPageSource.Member(Sample.nora) to {
+                askRemove(Sample.nora)
+                confirmRemove()
+            },
+            RoomPageSource.Invite(invite) to { revoke(invite) },
+            RoomPageSource.Mute to { setMuted(true) },
+            RoomPageSource.Incognito to { hide(IncognitoChoice.HOUR) },
+            RoomPageSource.Incognito to { show() },
+        )
+        for ((control, press) in presses) {
+            val page = page(on = Offline(agent))
+            page.press()
+            runCurrent()
+            assertEquals(control, assertIs<RoomPageEvent.Failed>(page.ui.events.single()).source)
+        }
+
+        val renaming = page(on = Offline(agent))
+        renaming.startRename()
+        renaming.rename("Lisbon trip")
+        runCurrent()
+        assertTrue(renaming.ui.renaming)
+        assertNotNull(renaming.ui.renameRetry)
+        assertEquals(emptyList(), renaming.ui.events)
     }
 
     @Test

@@ -17,6 +17,7 @@ import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.app.showsText
+import app.fresence.ui.connection.ConnectionState
 import app.fresence.ui.model.IncognitoChoice
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
@@ -43,9 +44,32 @@ class RoomPageFailureTest : MainClockTest() {
         override suspend fun editConfig(edit: (Config) -> Config) = gate().also { on.editConfig(edit) }
         override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) = gate().also { on.editAccount(basedOn, edit) }
         override suspend fun kick(room: RoomId, account: app.fresence.model.AccountId) = gate().also { on.kick(room, account) }
+        override suspend fun leave(room: RoomId) = gate().also { on.leave(room) }
     }
 
     private fun state(agent: Agent) = closing(RoomPageState(agent, Sample.friends, clock))
+
+    @Test
+    fun aLeaveThatFailsOfflineSaysSoOnTheOwnRowAndCanBePressedAgain() = runSkikoOnMainClock {
+        val agent = Flaky(sample, failures = 1)
+        val state = state(agent)
+        val connection = closing(ConnectionState(sample, clock))
+        setContent { WithRunner { TileTime(clock.now()) { RoomPageScreen(state, BarePlatform(), onBack = {}, connection = connection) } } }
+
+        onNodeWithText("You").performClick()
+        onNodeWithText("Leave room").performClick()
+        onNodeWithText("Leave").performClick()
+        waitForIdle()
+        assertEquals(0, agent.failures)
+        assertTrue(showsText("Not removed: no connection"))
+        assertFalse(state.ui.closed)
+
+        onNodeWithText("Not removed: no connection").performClick()
+        onNodeWithText("Leave room").performClick()
+        onNodeWithText("Leave").performClick()
+        waitForIdle()
+        assertTrue(state.ui.closed)
+    }
 
     @Test
     fun aMuteThatFailsOfflineKeepsItsLabelAndIconShowsTheReasonAndRetryPutsItBack() = runSkikoOnMainClock {
