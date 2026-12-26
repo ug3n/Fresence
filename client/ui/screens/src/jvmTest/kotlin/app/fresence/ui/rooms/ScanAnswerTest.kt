@@ -34,6 +34,8 @@ import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.onboarding.LinkDeviceScreen
 import app.fresence.ui.onboarding.LinkDeviceState
 import app.fresence.ui.onboarding.LinkRole
+import app.fresence.ui.onboarding.NewShowContent
+import app.fresence.ui.onboarding.NewShowUi
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.QrScanner
 import app.fresence.uikit.LocalRunner
@@ -155,8 +157,21 @@ class ScanAnswerTest : MainClockTest() {
             }
         }
         val paste = onNodeWithText("Paste invite", useUnmergedTree = true).fetchSemanticsNode().size.height
-        val code = onNodeWithText("Link to phone", useUnmergedTree = true).fetchSemanticsNode().size.height
-        assertEquals(paste, code, "the label of Link to phone is taller than one line")
+        val code = onNodeWithText("I already use Fresence", useUnmergedTree = true).fetchSemanticsNode().size.height
+        assertEquals(paste, code, "the label of I already use Fresence is taller than one line")
+    }
+
+    @Test
+    fun theServerPickerIsOfferedOnTheCodeScreen() = runOnMainClock {
+        var picked = 0
+        mainClock.autoAdvance = false
+        setContent {
+            MaterialTheme { WithRunner { NewShowContent(NewShowUi.Making, computer = true, {}, {}, {}, onServer = { picked++ }) } }
+        }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("Server").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        assertEquals(1, picked)
     }
 
     @Test

@@ -90,7 +90,7 @@
     <string name="offer_link_new">Link with a device on %1$s</string>
     <string name="offer_join">Join</string>
     <string name="offer_link_button">Link</string>
-    <string name="onboarding_show_code">Link to phone</string>
+    <string name="onboarding_show_code">I already use Fresence</string>
     <string name="linking_scan_hint">Open Fresence on a device where you are already signed in, go to Settings, "Link a device" and scan this code</string>
     <string name="linking_waiting">Waiting for the other device</string>
     <string name="ticket_new_device">New device</string>

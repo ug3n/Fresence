@@ -65,6 +65,7 @@ import app.fresence.ui.resources.link_show_step_open_phone
 import app.fresence.ui.resources.link_show_step_scan
 import app.fresence.ui.resources.link_show_this_phone
 import app.fresence.ui.resources.link_show_try_again
+import app.fresence.ui.resources.server_open
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Button
 import app.fresence.uikit.CopiedHold
@@ -113,7 +114,14 @@ private sealed interface ShownCode {
 }
 
 @Composable
-fun NewShowScreen(state: NewShowState, computer: Boolean, onBack: () -> Unit, done: @Composable () -> Unit, modifier: Modifier = Modifier) {
+fun NewShowScreen(
+    state: NewShowState,
+    computer: Boolean,
+    onBack: () -> Unit,
+    done: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    onServer: (() -> Unit)? = null,
+) {
     val ui by state.ui.collectAsStateWithLifecycle()
     LaunchedEffect(state) { state.show() }
     HapticOnChange(Haptic.JOINED.takeIf { ui == NewShowUi.Done })
@@ -121,11 +129,19 @@ fun NewShowScreen(state: NewShowState, computer: Boolean, onBack: () -> Unit, do
         state.dismiss()
         onBack()
     }
-    NewShowContent(ui, computer, back, state::retry, done, modifier)
+    NewShowContent(ui, computer, back, state::retry, done, modifier, onServer)
 }
 
 @Composable
-fun NewShowContent(ui: NewShowUi, computer: Boolean, onBack: () -> Unit, onRetry: () -> Unit, done: @Composable () -> Unit, modifier: Modifier = Modifier) {
+fun NewShowContent(
+    ui: NewShowUi,
+    computer: Boolean,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    done: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    onServer: (() -> Unit)? = null,
+) {
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     AnimatedContent(
         ui,
@@ -143,7 +159,7 @@ fun NewShowContent(ui: NewShowUi, computer: Boolean, onBack: () -> Unit, onRetry
             is NewShowUi.Showing -> ShownCode.Code(shown.code)
             is NewShowUi.Stopped -> ShownCode.Stopped(shown.problem)
         }
-        ShowPage(onBack) { wide, height ->
+        ShowPage(onBack, onServer = onServer) { wide, height ->
             val title = stringResource(if (computer) Res.string.device_link_new_title else Res.string.link_show_this_phone)
             val steps = listOf(
                 if (computer) Res.string.link_show_step_open_phone else Res.string.link_show_step_open_other,
@@ -317,7 +333,12 @@ fun AccountShowContent(
 }
 
 @Composable
-private fun ShowPage(onBack: () -> Unit, modifier: Modifier = Modifier, content: @Composable (wide: Boolean, height: Dp) -> Unit) {
+private fun ShowPage(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onServer: (() -> Unit)? = null,
+    content: @Composable (wide: Boolean, height: Dp) -> Unit,
+) {
     BackHandler { onBack() }
     Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard)) {
         Box(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
@@ -334,6 +355,11 @@ private fun ShowPage(onBack: () -> Unit, modifier: Modifier = Modifier, content:
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) { content(wide, height) }
+        }
+        onServer?.let {
+            TextButton(onClick = it, modifier = Modifier.align(Alignment.CenterHorizontally), shapes = ButtonDefaults.shapes()) {
+                Text(stringResource(Res.string.server_open))
+            }
         }
     }
 }

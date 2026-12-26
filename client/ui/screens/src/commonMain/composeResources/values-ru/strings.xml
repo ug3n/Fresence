@@ -87,7 +87,7 @@
     <string name="offer_link_new">Связать с устройством на %1$s</string>
     <string name="offer_join">Вступить</string>
     <string name="offer_link_button">Привязать</string>
-    <string name="onboarding_show_code">Связать с телефоном</string>
+    <string name="onboarding_show_code">Я уже пользуюсь Fresence</string>
     <string name="linking_scan_hint">Откройте Fresence на устройстве, где вы уже вошли, в Настройках выберите "Привязать устройство" и отсканируйте этот код</string>
     <string name="linking_waiting">Ждем другое устройство</string>
     <string name="ticket_new_device">Новое устройство</string>

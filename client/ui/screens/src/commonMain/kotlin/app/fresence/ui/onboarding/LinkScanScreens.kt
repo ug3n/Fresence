@@ -97,7 +97,7 @@ fun NewScanScreen(state: NewScanState<*>, platform: Platform, onBack: () -> Unit
                 (shown as? NewScanUi.Scanning)?.problem,
                 state::scanned,
                 state::paste,
-                onBack,
+                leave,
             )
 
             is NewScanUi.Leaving -> if (shown.rooms.isEmpty()) {

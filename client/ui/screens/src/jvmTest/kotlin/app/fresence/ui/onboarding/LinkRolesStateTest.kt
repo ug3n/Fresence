@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class LinkRolesStateTest : MainClockTest() {
     private val clock = DemoClock()
@@ -281,6 +282,16 @@ class LinkRolesStateTest : MainClockTest() {
         assertEquals(emptyList(), joinedByTheLeft)
         assertEquals(listOf(code), joinedByTheNext)
         assertEquals(NewScanUi.Waiting("check"), arrived.ui.value)
+    }
+
+    @Test
+    fun aCodeScannedBeforeTheAccountExistsStopsTheFirstLaunchFromMakingOne() = runTestOnMain {
+        val joins = joins(fresh)
+
+        joins.scanned(accountCode())
+        runCurrent()
+
+        assertTrue(fresh.model.value.config.linking)
     }
 
     @Test

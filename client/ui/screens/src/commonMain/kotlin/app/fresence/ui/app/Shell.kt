@@ -67,6 +67,7 @@ import app.fresence.ui.media.PostState
 import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.onboarding.FirstAccount
+import app.fresence.ui.onboarding.LeaveRoomsSheet
 import app.fresence.ui.onboarding.LinkDeviceSheet
 import app.fresence.ui.onboarding.LinkDeviceState
 import app.fresence.ui.onboarding.LinkDone
@@ -259,7 +260,7 @@ fun Shell(
                             }
                             val swap = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                             when (val stage = state.ui) {
-                                is AppStage.Home, AppStage.Linking -> Crossfade(state.linking, animationSpec = swap) { linking ->
+                                is AppStage.Home, AppStage.Linking -> Crossfade(state.linkShown, animationSpec = swap) { linking ->
                                     if (linking) {
                                         LinkThisDevice(state, platform, graph, computer)
                                     } else {
@@ -357,8 +358,9 @@ private fun HomeStage(
     onDemo: (() -> Unit)?,
     warmEditor: suspend () -> Unit,
 ) {
-    val start = rememberHomeStart(state, platform, graph, computer, onDemo)
+    val start = rememberHomeStart(state, platform, graph, onDemo)
     val account = state.hasAccount
+    LeaveToLink(state, platform)
     EarlyInviteNotice(state)
     RemovalNotices(state.agent, platform)
     HomeScreen(
@@ -417,7 +419,7 @@ private fun IncomingSheets(state: AppState, graph: AppGraph, platform: Platform,
 }
 
 @Composable
-private fun rememberHomeStart(state: AppState, platform: Platform, graph: AppGraph, computer: Boolean, onDemo: (() -> Unit)?): HomeStart? {
+private fun rememberHomeStart(state: AppState, platform: Platform, graph: AppGraph, onDemo: (() -> Unit)?): HomeStart? {
     val names = stringArrayResource(Res.array.onboarding_random_names)
     if (names.isEmpty()) return null
     val runner = LocalRunner.current
@@ -429,8 +431,24 @@ private fun rememberHomeStart(state: AppState, platform: Platform, graph: AppGra
             FirstAccount(state.agent, set, generated, roomName, platform.deviceOnline)
         },
     )
-    val onShowCode = { runner.run("link_device", { state.linkThisDevice() }) }.takeIf { computer && state.canLinkThisDevice }
-    return remember(account, onDemo, onShowCode != null) { HomeStart(account, onDemo, onShowCode) }
+    val scans = platform.qrScanner != null
+    val onLinkDevice = { runner.run("link_device", { state.startLinking(scans) }) }.takeIf { state.canLinkThisDevice }
+    return remember(account, onDemo, onLinkDevice != null) { HomeStart(account, onDemo, onLinkDevice) }
+}
+
+@Composable
+private fun LeaveToLink(state: AppState, platform: Platform) {
+    val rooms = state.leaveAsked
+    if (rooms.isEmpty()) return
+    val runner = LocalRunner.current
+    LeaveRoomsSheet(
+        rooms.map { it.value },
+        computer = platform.hasHover,
+        leaving = false,
+        dialog = rememberLayoutClass(platform.hasHover) == LayoutClass.DESKTOP,
+        onLeave = { runner.run("link_device", { state.leaveAndLink() }) },
+        onCancel = state::keepRooms,
+    )
 }
 
 @Composable
@@ -445,7 +463,8 @@ private fun LinkThisDevice(state: AppState, platform: Platform, graph: AppGraph,
         NewScanScreen(viewModelOf<NewScanState<*>>(graph.scanNewDevice(carry)), platform, back, stop)
     } else {
         val peer = if (computer) LinkPeer.Computer else LinkPeer.Phone
-        NewShowScreen(viewModelOf<NewShowState>(graph.showNewDevice), computer, back, done = { LinkDone(peer, thisDevice = true, stop) })
+        val show = viewModelOf<NewShowState>(graph.showNewDevice)
+        NewShowScreen(show, computer, back, done = { LinkDone(peer, thisDevice = true, stop) }, onServer = state::pickServer)
     }
 }
 

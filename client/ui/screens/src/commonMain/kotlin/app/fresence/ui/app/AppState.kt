@@ -9,6 +9,7 @@ import app.fresence.model.AppModel
 import app.fresence.model.Connection
 import app.fresence.model.GoneReason
 import app.fresence.model.RoomId
+import app.fresence.model.RoomName
 import app.fresence.model.SessionState
 import app.fresence.model.UpdateDownload
 import app.fresence.model.isDeviceLink
@@ -263,9 +264,42 @@ class AppState(
     // A device that made its account at launch closes it before it shows a code to join another account.
     suspend fun linkThisDevice() = agent.leaveForLinking()
 
+    val linkShown: Boolean get() = linking || linkCarry.open
+
+    var leaveAsked: List<RoomName> by mutableStateOf(emptyList())
+        private set
+
+    suspend fun startLinking(scans: Boolean) {
+        val rooms = agent.model.value.rooms
+        if (!scans && rooms.isNotEmpty()) {
+            leaveAsked = rooms.map { it.name }
+        } else {
+            openLink(leaves = !scans)
+        }
+    }
+
+    suspend fun leaveAndLink() {
+        leaveAsked = emptyList()
+        openLink(leaves = true)
+    }
+
+    fun keepRooms() {
+        leaveAsked = emptyList()
+    }
+
+    private suspend fun openLink(leaves: Boolean) {
+        linkCarry.open = true
+        if (!leaves) return
+        val left = attempt { linkThisDevice() }
+        if (left.isFailure) linkCarry.open = false
+        left.getOrThrow()
+    }
+
     // An account half deleted cannot come back, so Back waits until it is gone.
     suspend fun stopLinking() {
-        if (!agent.model.value.leavesAccount()) endLinking()
+        if (agent.model.value.leavesAccount()) return
+        linkCarry.open = false
+        endLinking()
     }
 
     private suspend fun endLinking() {

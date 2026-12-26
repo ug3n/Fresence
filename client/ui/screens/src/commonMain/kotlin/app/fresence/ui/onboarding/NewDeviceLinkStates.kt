@@ -1,5 +1,8 @@
 package app.fresence.ui.onboarding
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import app.fresence.model.AccountEditing
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceLinking
@@ -94,6 +97,7 @@ val NewScanUi.dismissible: Boolean get() = this !is NewScanUi.Leaving
 
 class LinkCarry {
     var code: String = ""
+    var open: Boolean by mutableStateOf(false)
 }
 
 class NewScanState<A>(private val agent: A, link: String = "", private val carry: LinkCarry = LinkCarry()) :
@@ -165,10 +169,8 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
         state.value = if (model.me != null) NewScanUi.Leaving(model.rooms.map { it.name }) else NewScanUi.Requesting
         joining = work.launch {
             attempt {
-                if (agent.model.value.me != null) {
-                    withContext(NonCancellable) { agent.leaveForLinking() }
-                    ensureActive()
-                }
+                withContext(NonCancellable) { agent.leaveForLinking() }
+                ensureActive()
                 // An agent that left its account stays Gone: the next one joins with the carried code.
                 agent.model.first { it.me == null && it.session !is SessionState.Gone }
                 state.value = NewScanUi.Requesting

@@ -1,5 +1,7 @@
 package app.fresence.ui.app
 
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
 import app.fresence.model.AccountContent
 import app.fresence.model.AccountId
 import app.fresence.model.Agent
@@ -20,6 +22,7 @@ import app.fresence.ui.LinkedCardCeiling
 import app.fresence.ui.avatar.initial
 import app.fresence.ui.connection.TroubleGrace
 import app.fresence.ui.model.MediaTarget
+import app.fresence.ui.onboarding.LinkCarry
 import fresence.content.v1.Card
 import fresence.content.v1.DeviceKind
 import fresence.local.v1.Config
@@ -99,6 +102,11 @@ private fun paired(card: Card?) = ready("Ann").let { m ->
 private fun TestScope.appState(agent: Agent, onStartOver: suspend () -> Unit = {}) =
     AppState(agent, "0.30.1", backgroundScope, onStartOver = onStartOver).also { runCurrent() }
 
+private fun TestScope.appState(agent: Agent, carry: LinkCarry) =
+    AppState(agent, "0.30.1", backgroundScope, linkCarry = carry, onStartOver = {}).also { runCurrent() }
+
+private fun inTwoRooms() = ready("Quiet Otter").copy(rooms = SampleAgent(DemoClock()).model.value.rooms.take(2))
+
 class AppStateTest {
     @Test
     fun aClipTapWaitsForTheHomeToOpenItOnce() = runTest {
@@ -177,6 +185,68 @@ class AppStateTest {
         state.stopLinking()
         runCurrent()
         assertEquals(AppStage.Home(""), state.ui)
+    }
+
+    @Test
+    fun theScannerStaysOpenThroughTheAccountSwap() = runTest {
+        val carry = LinkCarry()
+        val left = LinkingAgent(ready("Quiet Otter"))
+        val state = appState(left, carry)
+
+        state.startLinking(scans = true)
+        runCurrent()
+        assertTrue(state.linkShown)
+        assertEquals(0, left.deletes, "the account was closed before a code was read")
+
+        val next = LinkingAgent(awaitingLink())
+        val arrived = appState(next, carry)
+        assertTrue(arrived.linkShown, "the first home shows between the agents")
+
+        next.model.value = paired(Card(name = "Ann")).copy(session = SessionState.Online)
+        runCurrent()
+        assertEquals(AppStage.Home("Ann"), arrived.ui)
+        assertTrue(arrived.linkShown, "the linked screen left before it was closed")
+
+        arrived.stopLinking()
+        assertEquals(false, arrived.linkShown)
+    }
+
+    @Test
+    fun aComputerWithTwoRoomsAsksBeforeItLeavesAndCancelDeletesNothing() = runTest {
+        val agent = LinkingAgent(inTwoRooms())
+        val state = appState(agent)
+
+        state.startLinking(scans = false)
+        runCurrent()
+        assertEquals(2, state.leaveAsked.size)
+        assertEquals(false, state.linkShown)
+
+        state.keepRooms()
+        runCurrent()
+        assertEquals(emptyList(), state.leaveAsked)
+        assertEquals(0, agent.deletes)
+        assertEquals(false, agent.model.value.config.linking)
+    }
+
+    @Test
+    fun aComputerWithoutRoomsLeavesWithoutAsking() = runTest {
+        val agent = LinkingAgent(ready("Quiet Otter"))
+        val state = appState(agent)
+
+        state.startLinking(scans = false)
+        runCurrent()
+        assertEquals(emptyList(), state.leaveAsked)
+        assertEquals(1, agent.deletes)
+        assertTrue(state.linkShown)
+    }
+
+    @Test
+    fun aComputerThatCannotLeaveStaysOnTheFirstHome() = runTest {
+        val state = appState(LinkingAgent(ready("Quiet Otter"), offline = true))
+
+        assertFailsWith<ClientError.Offline> { state.startLinking(scans = false) }
+        runCurrent()
+        assertEquals(false, state.linkShown)
     }
 
     @Test

@@ -117,7 +117,7 @@ private val SteadyWait = 1200.milliseconds
 private val ReadyWait = 1.seconds
 private const val LANDED_RISE = 0.9f
 
-// What home needs while the first launch makes the account. onShowCode is set on a desktop.
+// What home needs while the first launch makes the account.
 class HomeStart(val account: FirstAccount, val onDemo: (() -> Unit)?, val onShowCode: (() -> Unit)?)
 
 @Composable
