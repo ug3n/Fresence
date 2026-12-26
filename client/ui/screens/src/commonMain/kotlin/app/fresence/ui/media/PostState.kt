@@ -57,6 +57,7 @@ import kotlin.reflect.KProperty
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 const val MAX_POSTS = 10
 private const val THUMBNAILS_KEPT = 4
@@ -482,14 +483,15 @@ class PostState(
 
     override fun onClose() = closeViewer()
 
-    fun viewerItem(row: PostRow): SeriesItem? {
-        val model = agent.model.value
+    fun viewerItem(row: PostRow): SeriesItem? = ownItem(agent.model.value, row.media, row.postedAt, files.file(row.media.bytes.hex()))
+
+    private fun ownItem(model: AppModel, media: MediaId, postedAt: Instant?, file: String?): SeriesItem? {
         val account = model.me?.account ?: return null
         val entry = model.cards.values.flatMap { it[account]?.elements.orEmpty().entries }
             .firstNotNullOfOrNull { (device, elements) ->
-                elements.values.firstOrNull { (it.photo?.media_id ?: it.clip?.media_id) == row.media.bytes }?.let { device to it }
+                elements.values.firstOrNull { (it.photo?.media_id ?: it.clip?.media_id) == media.bytes }?.let { device to it }
             } ?: return null
-        return ResolvedElement(entry.first, entry.second, row.postedAt ?: clock.now(), false).seriesItem(files.file(row.media.bytes.hex()))
+        return ResolvedElement(entry.first, entry.second, postedAt ?: clock.now(), false).seriesItem(file)
     }
 
     fun notify(media: MediaId) {
@@ -568,7 +570,8 @@ class PostState(
                 if (item.expiresAt <= now) return@mapNotNull null
                 val rooms = model.rooms.mapNotNull { view -> choices[view.id]?.takeIf { entries.any { (room, _) -> room == view.id } } }
                 val notified = entries.any { it.second.notifyAt != null }
-                PostRow(id, item.ref, rooms, item.postedAt, item.expiresAt, notified, awaitsSpace = id in awaitingSpace)
+                val clip = (ownItem(model, id, item.postedAt, file = null) as? SeriesItem.Reel)?.post
+                PostRow(id, item.ref, rooms, item.postedAt, item.expiresAt, notified, awaitsSpace = id in awaitingSpace, clip = clip)
             }
             .sortedWith(compareBy<PostRow> { it.expiresAt }.thenBy { it.media.bytes })
         val sending = model.media.uploads.count { it.status !is UploadStatus.Failed }

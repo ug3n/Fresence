@@ -1,5 +1,6 @@
 package app.fresence.ui.media
 
+import app.fresence.card.tile.ClipPost
 import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
@@ -39,6 +40,7 @@ data class PostRow(
     val expiresAt: Instant,
     val notified: Boolean,
     val awaitsSpace: Boolean,
+    val clip: ClipPost? = null,
 ) {
     val kind: MediaKind get() = ref.kind
 }

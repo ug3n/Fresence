@@ -131,6 +131,7 @@ private const val WINDOW_CLIP = "/tmp/own-window.mp4"
 private const val FACE_CLIP = "/tmp/own-face.mp4"
 private const val STRAY_BLEND_PX = 100
 private const val LATE_CLIP_FRAMES = 62
+private const val THUMB_PIXELS = 50
 private const val SCRIM_TAP_PX = 10f
 private const val POSTS_LABEL = "Your posts"
 private const val OPEN_FULL_LABEL = "Open full size"
@@ -572,6 +573,7 @@ class PostMotionTest : MainClockTest() {
     }
 
     private fun ComposeUiTest.assertViewerShowsOnly(tapped: String, other: String, open: () -> Unit) {
+        val (tappedAtRest, otherAtRest) = pixelsOf(tapped) to pixelsOf(other)
         open()
         val opening = List((SETTLED_MS * 2 / FRAME_MS).toInt()) {
             var seen = 0 to 0
@@ -580,8 +582,8 @@ class PostMotionTest : MainClockTest() {
         }
         runOnIdle { layerPost.closeViewer() }
         val report = "(tapped, other) pixels per frame: $opening, players: ${engine.starts.map { it.file }}, rows: ${layerPost.ui.posts.size}"
-        assertTrue(opening.any { it.first > STRAY_BLEND_PX }, "the tapped clip never showed. $report")
-        assertTrue(opening.all { it.second < STRAY_BLEND_PX }, "the viewer showed the other clip. $report")
+        assertTrue(opening.any { it.first > tappedAtRest + STRAY_BLEND_PX }, "the tapped clip never showed. $report")
+        assertTrue(opening.all { it.second < otherAtRest + STRAY_BLEND_PX }, "the viewer showed the other clip. $report")
     }
 
     private fun postOwnClip(file: String): MediaId {
@@ -638,6 +640,26 @@ class PostMotionTest : MainClockTest() {
     fun anOwnClipWhoseFileArrivesMidFlightOpensOnItself() = assertOpensAndClosesOnTheTappedClip(LateOwnClip(fileAt = 10))
 
     private fun assertDistinctPictures() = assertTrue(engine.colorAt(WINDOW_CLIP, Duration.ZERO) != engine.colorAt(FACE_CLIP, Duration.ZERO))
+
+    @Test
+    fun aClipInYourPostsShowsItsPictureNotTheCameraSymbol() = runEagerOnMainClock {
+        assertDistinctPictures()
+        val posted = ownClipsInThePostsList()
+        fun assertShown(file: String, place: String) {
+            val pixels = pixelsOf(file)
+            assertTrue(pixels > THUMB_PIXELS, "$place drew no picture of $file: $pixels pixels")
+        }
+        assertShown(WINDOW_CLIP, "the list row")
+        assertShown(FACE_CLIP, "the list row")
+
+        runOnIdle { layerPost.open(posted[0]) }
+        playing((SETTLED_MS * 2 / FRAME_MS).toInt())
+        assertShown(WINDOW_CLIP, "the post detail")
+
+        runOnIdle { layerPost.closePosts() }
+        playing((SETTLED_MS * 2 / FRAME_MS).toInt())
+        assertShown(FACE_CLIP, "the menu tile")
+    }
 
     @Test
     fun theOwnClipTappedInItsPostDetailNeverTurnsIntoTheOtherOne() = runEagerOnMainClock {

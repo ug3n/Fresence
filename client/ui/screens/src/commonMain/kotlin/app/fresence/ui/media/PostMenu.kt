@@ -96,6 +96,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -106,7 +107,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.media.ThumbPicture
 import app.fresence.card.resources.lifetime_kind_clip
 import app.fresence.card.resources.lifetime_kind_photo
+import app.fresence.card.tile.ClipPost
 import app.fresence.card.tile.Lifetime
+import app.fresence.card.tile.clipPreview
+import app.fresence.card.tile.rememberClipStill
 import app.fresence.media.SlotShape
 import app.fresence.media.mediaSlot
 import app.fresence.model.MediaId
@@ -190,6 +194,7 @@ internal val PostedHeroHeight = 220.dp
 private val PostedHeroRadius = 22.dp
 private val PostHeroSlot = SlotShape.rounded(PostedHeroRadius)
 private val PostThumbSide = 64.dp
+private val PostedHeroStillSide = 400.dp
 
 private object PostPhotoShape : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
@@ -507,6 +512,7 @@ internal fun PostThumb(
     drawn: (SlotShape) -> Shape = { it },
     onClick: (() -> Unit)? = null,
     viewing: PostViewing? = null,
+    stillSide: Dp = if (shape == PostHeroSlot) PostedHeroStillSide else PostThumbSide,
     onPhoto: @Composable BoxScope.() -> Unit = {},
 ) {
     var failed by remember(row.ref) { mutableStateOf(false) }
@@ -522,6 +528,8 @@ internal fun PostThumb(
         Modifier
     }
     val viewing = viewing?.takeIf { onClick != null }
+    val clip = row.clip
+    val still = clip?.let { rememberPostedStill(post, row.media, it, stillSide) }
     val itemId = remember(row) { post.viewerItem(row)?.id }
     val thumbs = viewing?.thumbs
     if (thumbs != null && itemId != null) {
@@ -540,7 +548,7 @@ internal fun PostThumb(
             .then(opens),
         contentAlignment = Alignment.Center,
     ) {
-        val shown = bitmap
+        val shown = if (clip != null) still else bitmap
         if (shown != null && picture) {
             Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else if (shown == null && picture && (failed || row.kind == Kind.KIND_CLIP)) {
@@ -549,6 +557,19 @@ internal fun PostThumb(
         hosting?.ThumbPicture(Modifier.matchParentSize())
         onPhoto()
     }
+}
+
+@Composable
+private fun rememberPostedStill(post: PostState, media: MediaId, clip: ClipPost, side: Dp): ImageBitmap? {
+    val asker = remember { Any() }
+    DisposableEffect(post, media) {
+        // Not the viewer's key for this post: whichever left first would drop the other's request.
+        val key = "post-thumb-${asker.hashCode()}"
+        post.files.show(key, setOf(media))
+        onDispose { post.files.hide(key) }
+    }
+    val px = with(LocalDensity.current) { side.roundToPx() }
+    return rememberClipStill(clip, post.files.file(media.bytes.hex()), px) ?: clipPreview(clip.thumbhash)
 }
 
 private val fresence.media.v1.Kind.label: StringResource
