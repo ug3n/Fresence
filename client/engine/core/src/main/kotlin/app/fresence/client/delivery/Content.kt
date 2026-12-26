@@ -238,6 +238,12 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
 
     fun touchesKeys(group: ByteString): Set<String> = tiles(group).mapNotNullTo(HashSet()) { written -> written.key.takeIf { it.startsWith(TOUCHES_KEY) } }
 
+    // Removed rather than filtered by the current members: a rejoin makes the author a member again.
+    fun stageNotesOfLeft(group: ByteString, holders: Set<ByteString>): List<RowWrite> = store.rows(OBJECT, group) { id ->
+        val parts = id.substring(group.size).utf8().split('/', limit = 4)
+        parts.size == 4 && parts[3].startsWith(NOTE_KEY) && parts[1].decodeHex() !in holders
+    }.keys.map { RowWrite(OBJECT, it, null) }
+
     private fun dropWritten(rows: List<RowWrite>) {
         val ids = rows.filter { it.kind == OBJECT }.map { it.id }
         if (ids.isEmpty()) return
@@ -317,7 +323,7 @@ class ContentIntake(
         is Processed.Application -> listOfNotNull(accept(group, event, processed.sender, processed.plaintext))
         is Processed.OwnMessage ->
             processed.plaintext?.let { listOfNotNull(accept(group, event, processed.sender, it), echo(group, it)) }.orEmpty()
-        else -> emptyList()
+        else -> event.holders?.let { store.stageNotesOfLeft(group.toByteString(), it) }.orEmpty()
     }
 
     private fun echo(group: ByteArray, plaintext: ByteArray): RowWrite? {

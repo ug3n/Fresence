@@ -129,11 +129,16 @@ class MlsCrypto private constructor(
     }
 
     // The rows computed from the outcome are written in the same file write as the cursor move the outcome made.
-    suspend fun process(groupId: ByteArray, seq: Long, wire: ByteArray, rules: GroupRules, rows: (Processed) -> List<RowWrite> = { emptyList() }): Processed =
-        durable(rows) {
-            val outcome = device.process(groupId, seq.toULong(), wire, rules)
-            device.takeChanges() to outcome
-        }
+    suspend fun process(
+        groupId: ByteArray,
+        seq: Long,
+        wire: ByteArray,
+        rules: GroupRules,
+        rows: (Processed, leaves: () -> List<Leaf>) -> List<RowWrite> = { _, _ -> emptyList() },
+    ): Processed = durable({ outcome: Processed -> rows(outcome) { device.members(groupId) } }) {
+        val outcome = device.process(groupId, seq.toULong(), wire, rules)
+        device.takeChanges() to outcome
+    }
 
     suspend fun join(welcome: ByteArray, cursor: Long, rules: GroupRules, rows: List<RowWrite> = emptyList()): ByteArray = durable({ _: ByteArray -> rows }) {
         val groupId = device.join(welcome, cursor.toULong(), rules)

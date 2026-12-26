@@ -116,7 +116,7 @@ class MlsCryptoTest {
     @Test
     fun aCrashAtAnyWriteOfMergingTheOwnCommitKeepsItsRequestAndThePendingCommitTogether() = runTest {
         val merge: suspend (MlsCrypto, Committed) -> Unit = { alice, committed ->
-            assertIs<Processed.OwnCommitMerged>(alice.process(groupId, 1, committed.commit, AcceptAll) { stagedRow(null) })
+            assertIs<Processed.OwnCommitMerged>(alice.process(groupId, 1, committed.commit, AcceptAll) { _, _ -> stagedRow(null) })
         }
         val total = stagedCommitCrashedAt(Int.MAX_VALUE, merge).first
         assertTrue(total > 1, "a merge is written in several steps, saw $total")

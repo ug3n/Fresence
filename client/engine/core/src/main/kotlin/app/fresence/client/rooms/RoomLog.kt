@@ -9,6 +9,7 @@ import app.fresence.client.runtime.SystemClock
 import app.fresence.client.store.RowWrite
 import app.fresence.mls.CommitView
 import app.fresence.mls.GroupExtension
+import app.fresence.mls.Leaf
 import app.fresence.mls.MlsException
 import app.fresence.mls.Processed
 import app.fresence.mls.ProposalKind
@@ -24,7 +25,15 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 // at is the server time the delivery server stamped on the log entry: one value for every reader of the group.
-class LogEvent(val seq: Long, val at: Instant, val processed: Processed, val addsLeaf: Boolean = false, val kickedFrom: String? = null)
+// holders is set by a commit that keeps this device in the group: the accounts that have a leaf after it.
+class LogEvent(
+    val seq: Long,
+    val at: Instant,
+    val processed: Processed,
+    val addsLeaf: Boolean = false,
+    val kickedFrom: String? = null,
+    val holders: Set<ByteString>? = null,
+)
 
 sealed interface LogEnding {
     data object Done : LogEnding
@@ -210,7 +219,10 @@ class RoomLog(
                 onApplication = { sender -> applicationVerdict(leafFacts, sender) },
             )
             try {
-                val rows = { processed: Processed -> sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, addsLeaf, kickedFrom)) }
+                val rows = { processed: Processed, leaves: () -> List<Leaf> ->
+                    val holders = if (processed.keepsGroupAfterCommit()) leaves().mapTo(HashSet()) { it.account.toByteString() } else null
+                    sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, addsLeaf, kickedFrom, holders))
+                }
                 return Step.Done(crypto.process(groupId, entry.seq, entry.message.toByteArray(), rules, rows))
             } catch (e: MlsException.Retry) {
                 if (!fresh && !refreshChains(leafFacts.missed())) return null
@@ -232,5 +244,8 @@ class RoomLog(
     private fun policyOf(extensions: List<GroupExtension>): RoomPolicy? =
         extensions.firstOrNull { it.kind == ROOM_POLICY_KIND }?.let { RoomPolicy.decode(it.data, emptyList()) }
 }
+
+private fun Processed.keepsGroupAfterCommit(): Boolean = this is Processed.OwnCommitMerged ||
+    (this is Processed.Commit && outcome == Settled.MERGED)
 
 private fun LogEntry.stamp(): Instant = instantOf(checkNotNull(at) { "log entry $seq has no server time" })
