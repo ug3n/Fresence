@@ -63,7 +63,7 @@ class MediaViewerState internal constructor(
     page: Int,
     initial: ViewerPhase,
     private val scope: CoroutineScope,
-    private val items: () -> List<SeriesItem>,
+    internal val items: () -> List<SeriesItem>,
     private val restSlop: Float,
     private val host: MediaScreen?,
 ) {
@@ -260,7 +260,6 @@ fun SeriesPager(
     eachStill: @Composable (item: SeriesItem) -> Modifier = { Modifier },
 ) {
     val side = opening.openedSize?.let { with(LocalDensity.current) { maxOf(it.width, it.height).roundToPx() } } ?: 0
-    val items = opening.items
     // A pager measured at zero size moves to its last page, and a tile growing from a point starts at zero size.
     BoxWithConstraints(modifier.fillMaxSize()) {
         if (constraints.maxWidth == 0 || constraints.maxHeight == 0) return@BoxWithConstraints
@@ -271,9 +270,9 @@ fun SeriesPager(
                 pageSpacing = if (cropped) 0.dp else ViewerPageGap,
                 beyondViewportPageCount = 1,
                 userScrollEnabled = false,
-                key = { items.getOrNull(it)?.id ?: it },
+                key = { opening.items.getOrNull(it)?.id ?: it },
             ) { page ->
-                val item = items.getOrNull(page) ?: return@HorizontalPager
+                val item = opening.items.getOrNull(page) ?: return@HorizontalPager
                 // The shown item's still stays composed under its media, so it is decoded by the time a step hands its page back to the pager.
                 Box(
                     Modifier.fillMaxSize().graphicsLayer { alpha = if (item.id == shownId() || !neighbours) 0f else 1f },
@@ -292,16 +291,18 @@ internal fun PagerState.offsetOf(items: List<SeriesItem>, id: String): Float {
     return (page - currentPage - currentPageOffsetFraction) * (layoutInfo.pageSize + layoutInfo.pageSpacing)
 }
 
-internal fun Modifier.onPage(pager: PagerState?, items: List<SeriesItem>, id: String, drawnInFlight: () -> Boolean = { false }): Modifier =
-    if (pager == null || items.none { it.id == id }) this else graphicsLayer { translationX = if (drawnInFlight()) 0f else pager.offsetOf(items, id) }
-
-internal fun Modifier.fadesOffPage(pager: PagerState?, items: List<SeriesItem>, id: String): Modifier {
-    val page = items.indexOfFirst { it.id == id }
-    return if (pager == null || page < 0) {
+internal fun Modifier.onPage(pager: PagerState?, opening: TileOpening?, id: String, drawnInFlight: () -> Boolean = { false }): Modifier =
+    if (pager == null || opening == null || opening.items.none { it.id == id }) {
         this
     } else {
-        graphicsLayer {
-            alpha = 1f - abs(page - pager.currentPage - pager.currentPageOffsetFraction).coerceAtMost(1f)
-        }
+        graphicsLayer { translationX = if (drawnInFlight()) 0f else pager.offsetOf(opening.items, id) }
+    }
+
+internal fun Modifier.fadesOffPage(pager: PagerState?, opening: TileOpening, id: String): Modifier = if (pager == null || opening.items.none { it.id == id }) {
+    this
+} else {
+    graphicsLayer {
+        val page = opening.items.indexOfFirst { it.id == id }
+        alpha = 1f - abs(page - pager.currentPage - pager.currentPageOffsetFraction).coerceAtMost(1f)
     }
 }

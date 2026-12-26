@@ -236,7 +236,7 @@ internal fun ViewerChrome(
                     post.postedAt?.let {
                         Text(
                             agoText(it),
-                            tag.fadesThroughHalf(screen, opening.items, post.id),
+                            tag.fadesThroughHalf(screen, opening, post.id),
                             color = Color.White,
                             style = MaterialTheme.typography.labelLarge,
                         )
@@ -250,7 +250,7 @@ internal fun ViewerChrome(
                 val arrived = remember(playback) { Animatable(0f) }
                 val effects = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
                 LaunchedEffect(arrived) { arrived.animateTo(1f, effects) }
-                val onPage = Modifier.fadesOffPage(opening.viewer?.screenPager, opening.items, playback.id)
+                val onPage = Modifier.fadesOffPage(opening.viewer?.screenPager, opening, playback.id)
                 Row(
                     Modifier.align(Alignment.Center).widthIn(max = mediaWidth.coerceAtLeast(MeterMinWidth)).fillMaxSize().then(onPage).graphicsLayer {
                         alpha =
@@ -416,16 +416,15 @@ private fun OwnDelete(own: OwnPostActions, item: SeriesItem, asking: Boolean, on
     }
 }
 
-private fun Modifier.fadesThroughHalf(pager: PagerState?, items: List<SeriesItem>, id: String): Modifier {
-    val page = items.indexOfFirst { it.id == id }
-    return if (pager == null || page < 0) {
+private fun Modifier.fadesThroughHalf(pager: PagerState?, opening: TileOpening, id: String): Modifier =
+    if (pager == null || opening.items.none { it.id == id }) {
         this
     } else {
         graphicsLayer {
+            val page = opening.items.indexOfFirst { it.id == id }
             alpha = (1f - 2f * abs(page - pager.currentPage - pager.currentPageOffsetFraction)).coerceAtLeast(0f)
         }
     }
-}
 
 @Composable
 private fun NotDownloadedSlot(missing: Boolean, unavailable: Boolean, modifier: Modifier = Modifier) {

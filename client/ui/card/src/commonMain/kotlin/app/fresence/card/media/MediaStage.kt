@@ -248,7 +248,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
                 RimSeek(
                     rims,
                     playback,
-                    Modifier.matchParentSize().fadesOffPage(pager, opening.items, playback.id).graphicsLayer { alpha = seekIn.value },
+                    Modifier.matchParentSize().fadesOffPage(pager, opening, playback.id).graphicsLayer { alpha = seekIn.value },
                 )
             }
         } else {
@@ -256,18 +256,18 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
                 EdgeSeek(
                     playback,
                     Modifier.edgeOf(edge).then(pulled)
-                        .onPage(pager, opening.items, playback.id).graphicsLayer { alpha = overClipAlpha() * seekIn.value },
+                        .onPage(pager, opening, playback.id).graphicsLayer { alpha = overClipAlpha() * seekIn.value },
                 )
             }
         }
         if (fullscreen) {
             ViewerMediaSpace(pulled) {
-                val onPage = Modifier.onPage(pager, opening.items, playback.id).then(shown)
+                val onPage = Modifier.onPage(pager, opening, playback.id).then(shown)
                 key(playback) { ToggleGlyph(playback, onPage) }
                 PlaybackFailedPill(playback.failed, onPage)
             }
         } else {
-            val onMedia = Modifier.centredOn { latestFrame }.onPage(pager, opening.items, playback.id)
+            val onMedia = Modifier.centredOn { latestFrame }.onPage(pager, opening, playback.id)
             key(playback) { ToggleGlyph(playback, onMedia.then(pulled).then(shown)) }
             PlaybackFailedPill(playback.failed, onMedia.then(pulled).then(shown))
         }

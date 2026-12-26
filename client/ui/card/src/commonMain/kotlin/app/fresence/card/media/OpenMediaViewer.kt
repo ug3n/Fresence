@@ -86,7 +86,7 @@ class MediaViewing internal constructor(
     @Composable
     internal fun Paged(neighbours: Boolean = true) {
         if (viewer.phase == ViewerPhase.Closed) SeriesPager(opening, viewer.pager, cropped = true, shownId = { current.id }, neighbours = neighbours)
-        Box(Modifier.fillMaxSize().onPage(viewer.pager, opening.items, current.id) { viewer.fullscreen }) {
+        Box(Modifier.fillMaxSize().onPage(viewer.pager, opening, current.id) { viewer.fullscreen }) {
             OriginMedia(current.id, current.aspect(), current.file, (current as? SeriesItem.Shot)?.file, content)
         }
     }

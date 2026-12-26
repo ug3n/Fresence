@@ -169,6 +169,7 @@ private data class LateOwnClip(
     val otherIsNewer: Boolean = false,
     val joinsAt: Int = 0,
     val fileAt: Int? = null,
+    val leavesAt: Int? = null,
 )
 
 @OptIn(ExperimentalTestApi::class, DelicateCoilApi::class)
@@ -607,6 +608,7 @@ class PostMotionTest : MainClockTest() {
         fun step(frame: Int) {
             if (frame == late.joinsAt) missing.value = null
             if (frame == late.fileAt) layerPost.files.lend(tapped.bytes.hex(), WINDOW_CLIP)
+            if (frame == late.leavesAt) missing.value = Missing(posted.getValue(FACE_CLIP), PostSource.MEDIA_ITEMS)
         }
         fun record(from: Int) = List(LATE_CLIP_FRAMES) { frame ->
             var seen = 0 to 0
@@ -639,6 +641,13 @@ class PostMotionTest : MainClockTest() {
 
     @Test
     fun anOwnClipWhoseFileArrivesMidFlightOpensOnItself() = assertOpensAndClosesOnTheTappedClip(LateOwnClip(fileAt = 10))
+
+    @Test
+    fun anOlderOwnClipListedBeforeThePagerIsMeasuredDoesNotBlankTheTappedOne() =
+        assertOpensAndClosesOnTheTappedClip(LateOwnClip(PostSource.MEDIA_ITEMS, joinsAt = 2))
+
+    @Test
+    fun anOlderOwnClipLeavingMidFlightDoesNotBlankTheTappedOne() = assertOpensAndClosesOnTheTappedClip(LateOwnClip(leavesAt = 2))
 
     private fun assertDistinctPictures() = assertTrue(engine.colorAt(WINDOW_CLIP, Duration.ZERO) != engine.colorAt(FACE_CLIP, Duration.ZERO))
 

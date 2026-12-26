@@ -321,7 +321,7 @@ private fun OpenedClip(clip: ClipPost, file: String, series: SeriesPlayback) {
         }
     }
     Box(
-        Modifier.fillMaxSize().onPage(viewer?.pager, opening?.items.orEmpty(), clip.id) { viewer?.fullscreen == true },
+        Modifier.fillMaxSize().onPage(viewer?.pager, opening, clip.id) { viewer?.fullscreen == true },
         contentAlignment = Alignment.Center,
     ) {
         OriginMedia(clip.id, aspect, view = view)

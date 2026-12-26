@@ -77,7 +77,7 @@ fun BoxWithConstraintsScope.PhotoTile(view: WidgetView, photoFile: String?) {
     }
     val aspect = photo.width.toFloat() / photo.height
     val viewer = opened.viewer
-    Box(Modifier.fillMaxSize().onPage(viewer?.pager, opened.items, post.postId) { viewer?.fullscreen == true }) {
+    Box(Modifier.fillMaxSize().onPage(viewer?.pager, opened, post.postId) { viewer?.fullscreen == true }) {
         OriginMedia(post.postId, aspect, picture = photoFile) { Art(photoFile, "photo_camera", Modifier.fillMaxSize()) }
     }
 }
@@ -86,7 +86,7 @@ class TileOpening(
     val openedSize: DpSize?,
     val series: SeriesPlayback? = null,
     val segments: List<Segment> = emptyList(),
-    val items: List<SeriesItem> = emptyList(),
+    items: List<SeriesItem> = emptyList(),
     val viewer: MediaViewerState? = null,
     val closedShape: TileShape = TileShape.TILE_SHAPE_ROUNDED,
     val farewell: SeriesPlayback? = null,
@@ -98,6 +98,10 @@ class TileOpening(
     val ownActions: OwnPostActions? = null,
     val toggle: () -> Unit,
 ) {
+    private val fixedItems = items
+
+    // The viewer's pager counts pages from its live list: keys and positions have to read that one, at measure and draw time.
+    val items: List<SeriesItem> get() = viewer?.items?.invoke() ?: fixedItems
     val opened: Boolean get() = openedSize != null
     val press = MutableInteractionSource()
 }

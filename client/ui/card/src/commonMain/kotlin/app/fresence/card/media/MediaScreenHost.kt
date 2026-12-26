@@ -251,7 +251,7 @@ private fun ViewerShownMedia(
                     if (stage == null) coordinates.zoomRoom(density, below) else Rect(Offset.Zero, coordinates.size.toSize()),
                 )
             }
-            .onPage(viewer.pager, opening.items, media.itemId) { viewer.flying && laid()?.isAttached == true }
+            .onPage(viewer.pager, opening, media.itemId) { viewer.flying && laid()?.isAttached == true }
             .flown(screen, viewer, stills, media.itemId, clip, pull, laid)
             .mediaZoom(viewer)
             .mediaSlot(viewer.screenSlot, SlotShape.rounded(LocalViewerCorner.current), { it.atZoom(viewer.zoom.pose.scale) }) { !viewer.flownOnScreen }
