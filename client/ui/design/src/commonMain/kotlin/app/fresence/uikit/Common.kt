@@ -32,6 +32,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -301,10 +302,15 @@ fun FresenceDialog(
         text = {
             Box {
                 text()
-                NoticeHost(LocalRunner.current.notices, Modifier.matchParentSize(), NoticeLayer.SHEET, edge)
+                SurfaceNotices(edge)
             }
         },
     )
+}
+
+@Composable
+private fun BoxScope.SurfaceNotices(edge: () -> Float?) {
+    NoticeHost(LocalRunner.current.notices, Modifier.matchParentSize(), NoticeLayer.SHEET, edge)
 }
 
 private val ButtonHaloReach = 6.dp
@@ -560,7 +566,7 @@ private fun SheetDialog(
     val body: @Composable () -> Unit = {
         Box {
             Column(Modifier.padding(padding), Arrangement.spacedBy(spacing), horizontalAlignment, content = content)
-            NoticeHost(LocalRunner.current.notices, Modifier.matchParentSize(), NoticeLayer.SHEET, edge)
+            SurfaceNotices(edge)
         }
     }
     if (anchor == null) {
