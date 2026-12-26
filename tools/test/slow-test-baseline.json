@@ -214,6 +214,7 @@
   "core:IdentityScenarioTest": 4.2,
   "core:IdentityUpgradeScenarioTest": 1.0,
   "core:IntegrationKeysScenarioTest": 6.0,
+  "core:JoinUnansweredScenarioTest": 16.3,
   "core:JoinerSyncScenarioTest": 180.0,
   "core:MediaScenarioTest": 43.1,
   "core:ModelAssemblyTest": 13.8,
