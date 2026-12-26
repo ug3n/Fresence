@@ -1519,6 +1519,7 @@
     <string name="link_confirm_press_computer">Press Link on your computer</string>
     <string name="link_confirm_press_phone">Press Link on your phone</string>
     <string name="link_confirm_match">These pictures must match</string>
+    <string name="link_arriving">Getting your card and rooms</string>
     <string name="link_done_this_computer">This computer is linked</string>
     <string name="link_done_this_phone">This phone is linked</string>
     <string name="link_done_computer">Your computer is linked</string>

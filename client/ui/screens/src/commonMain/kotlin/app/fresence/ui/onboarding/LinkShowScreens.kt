@@ -149,10 +149,14 @@ fun NewShowContent(
         ui,
         modifier.fillMaxSize(),
         transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
-        contentKey = { it == NewShowUi.Done },
+        contentKey = { shown -> shown.takeIf { it.joined } },
         label = "link_show_new",
     ) { shown ->
         val code = when (shown) {
+            NewShowUi.Arriving -> {
+                LinkArriving(onBack)
+                return@AnimatedContent
+            }
             NewShowUi.Done -> {
                 done()
                 return@AnimatedContent

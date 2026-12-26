@@ -42,6 +42,7 @@ import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.rememberLayoutClass
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.link_arriving
 import app.fresence.ui.resources.link_confirm_link
 import app.fresence.ui.resources.link_scan_new_camera
 import app.fresence.ui.resources.link_scan_new_field
@@ -290,6 +291,15 @@ internal fun LinkPage(onBack: (() -> Unit)?, modifier: Modifier = Modifier, cont
 private fun LinkBusy(onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
     BackHandler { onBack?.invoke() }
     LinkPage(onBack, modifier) { LoadingIndicator() }
+}
+
+@Composable
+internal fun LinkArriving(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    BackHandler { onBack() }
+    LinkPage(onBack, modifier) {
+        LoadingIndicator()
+        Text(stringResource(Res.string.link_arriving), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+    }
 }
 
 @Composable

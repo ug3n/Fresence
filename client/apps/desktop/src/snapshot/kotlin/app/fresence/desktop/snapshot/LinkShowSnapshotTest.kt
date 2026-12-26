@@ -49,6 +49,10 @@ class LinkShowSnapshotTest {
 
     @Test
     @Snapshot(NEW_SPEC)
+    fun newComputerArriving() = newShow(Desktop, NewShowUi.Arriving)
+
+    @Test
+    @Snapshot(NEW_SPEC)
     fun newComputerRefused() = newShow(Desktop, NewShowUi.Stopped(LinkProblem.Refused))
 
     @Test

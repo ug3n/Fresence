@@ -1564,6 +1564,7 @@
     <string name="link_confirm_press_computer">Нажмите "Привязать" на компьютере</string>
     <string name="link_confirm_press_phone">Нажмите "Привязать" на телефоне</string>
     <string name="link_confirm_match">Картинки должны совпадать</string>
+    <string name="link_arriving">Загружаем карточку и комнаты</string>
     <string name="link_done_this_computer">Этот компьютер привязан</string>
     <string name="link_done_this_phone">Этот телефон привязан</string>
     <string name="link_done_computer">Ваш компьютер привязан</string>

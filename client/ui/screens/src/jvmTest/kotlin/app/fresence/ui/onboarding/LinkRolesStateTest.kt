@@ -188,6 +188,47 @@ class LinkRolesStateTest : MainClockTest() {
     }
 
     @Test
+    fun aLinkedDeviceTakesItsCodeAwayAndSaysItLoadsUntilTheCardIsThere() = runTestOnMain {
+        val linked = account.model.value
+        val unread = linked.copy(me = linked.me?.let { it.copy(content = it.content.copy(main_card = null)) })
+        val joining = object : Agent by fresh {
+            override val model = MutableStateFlow(fresh.model.value)
+
+            override fun newDeviceCode(): Flow<String> = flow {
+                emit("code")
+                awaitCancellation()
+            }
+        }
+        val shows = closing(NewShowState(joining)).also { runCurrent() }
+        assertEquals(NewShowUi.Showing("code"), shows.ui.value)
+
+        joining.model.value = unread
+        runCurrent()
+        assertEquals(NewShowUi.Arriving, shows.ui.value)
+        shows.retry()
+        runCurrent()
+        assertEquals(NewShowUi.Arriving, shows.ui.value)
+
+        joining.model.value = linked
+        runCurrent()
+        assertEquals(NewShowUi.Done, shows.ui.value)
+    }
+
+    @Test
+    fun aLinkedDeviceWhoseCardNeverComesStillEnds() = runTestOnMain {
+        val linked = account.model.value
+        val joining = object : Agent by fresh {
+            override val model = MutableStateFlow(fresh.model.value)
+        }
+        val shows = closing(NewShowState(joining)).also { runCurrent() }
+
+        joining.model.value = linked.copy(me = linked.me?.let { it.copy(content = it.content.copy(main_card = null)) })
+        advanceUntilIdle()
+
+        assertEquals(NewShowUi.Done, shows.ui.value)
+    }
+
+    @Test
     fun aNewDeviceJoinsTheAccountWhoseCodeItScans() = runTestOnMain {
         val joins = joins(fresh)
 

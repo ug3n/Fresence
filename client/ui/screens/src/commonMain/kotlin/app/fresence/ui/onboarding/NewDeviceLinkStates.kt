@@ -22,9 +22,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -34,10 +32,14 @@ sealed interface NewShowUi {
 
     data class Showing(val code: String) : NewShowUi
 
+    data object Arriving : NewShowUi
+
     data object Done : NewShowUi
 
     data class Stopped(val problem: LinkProblem) : NewShowUi
 }
+
+internal val NewShowUi.joined get() = this == NewShowUi.Arriving || this == NewShowUi.Done
 
 class NewShowState(private val agent: DeviceLinking) : UiViewModel() {
     private val state = MutableStateFlow<NewShowUi>(NewShowUi.Making)
@@ -47,29 +49,31 @@ class NewShowState(private val agent: DeviceLinking) : UiViewModel() {
     init {
         show()
         work.launch {
-            agent.model.map { it.me != null }.distinctUntilChanged().collect { joined ->
-                if (joined && state.value != NewShowUi.Done) state.value = NewShowUi.Making
-            }
-        }
-        work.launch {
             agent.model.first { it.me == null }
-            agent.model.first { it.linkedAccountLoaded() }
+            agent.model.first { it.me != null }
+            state.value = NewShowUi.Arriving
+            withTimeoutOrNull(LinkedCardCeiling) { agent.model.first { it.linkedAccountLoaded() } }
             state.value = NewShowUi.Done
         }
     }
 
     fun show() {
-        if (pairing == null && state.value != NewShowUi.Done) retry()
+        if (pairing == null) retry()
     }
 
     fun retry() {
+        if (state.value.joined) return
         pairing?.cancel()
         state.value = NewShowUi.Making
         pairing = work.launch {
             agent.model.first { it.me == null && it.session !is SessionState.Gone }
-            attempt { agent.newDeviceCode().collect { state.value = NewShowUi.Showing(it) } }
-                .onFailure { state.value = NewShowUi.Stopped(it.toLinkProblem()) }
+            attempt { agent.newDeviceCode().collect { pair(NewShowUi.Showing(it)) } }
+                .onFailure { pair(NewShowUi.Stopped(it.toLinkProblem())) }
         }
+    }
+
+    private fun pair(next: NewShowUi) {
+        if (!state.value.joined) state.value = next
     }
 
     fun dismiss() {
