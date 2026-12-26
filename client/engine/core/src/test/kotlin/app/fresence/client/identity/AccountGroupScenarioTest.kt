@@ -324,6 +324,9 @@ class AccountGroupScenarioTest {
         listOf(desktop, friend).forEach { it.core.setNetwork(Network(available = true, metered = false)) }
         desktop.editCard { it.copy(name = "Anna", layout = Layout(detail = listOf(note("draft"), clock(Color.COLOR_TERTIARY), addedTile))) }
         friend.awaitModel("the desktop's card at the friend", 60.seconds) { it.cards[room]?.get(account)?.card?.name == "Anna" }
+        desktop.core.stores.outbox.state.awaitWhere(60.seconds, "the desktop's account edit is sent", { "${it.writes.size} rows" }) { box ->
+            box.writes.none { Content.ADAPTER.decode(it.content).account != null }
+        }
         val back = harness.device("phone", home = phone.home)
 
         back.awaitModel("the queued edit is sent", 60.seconds) { m -> m.pending.none { it.kind == PendingKind.Account } }
