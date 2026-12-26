@@ -102,7 +102,7 @@ fun NewScanScreen(state: NewScanState<*>, platform: Platform, onBack: () -> Unit
             }
 
             NewScanUi.Requesting -> LinkBusy(leave)
-            is NewScanUi.Waiting -> LinkWaiting(shown.check, LinkPeer.Computer, leave)
+            is NewScanUi.Waiting -> LinkWaiting(shown.check, LinkPeer.Other, leave)
             NewScanUi.Done -> LinkDone(if (platform.hasHover) LinkPeer.Computer else LinkPeer.Phone, thisDevice = true, onDone)
         }
     }
@@ -152,7 +152,7 @@ fun AccountScanScreen(
         label = "account_scan_step",
     ) { shown ->
         if (shown == AccountScanUi.Done) {
-            LinkDone(LinkPeer.Computer, thisDevice = false, onDone)
+            LinkDone(LinkPeer.Other, thisDevice = false, onDone)
         } else {
             ScanStep(
                 platform,
@@ -168,7 +168,7 @@ fun AccountScanScreen(
     (ui as? AccountScanUi.Confirm)?.let {
         LinkConfirmSheet(
             it.code,
-            LinkPeer.Computer,
+            LinkPeer.Other,
             busy = it.adding,
             dialog = dialog,
             onLink = state::link,

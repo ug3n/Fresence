@@ -25,11 +25,14 @@ import app.fresence.ui.resources.link_confirm_cancel
 import app.fresence.ui.resources.link_confirm_computer
 import app.fresence.ui.resources.link_confirm_link
 import app.fresence.ui.resources.link_confirm_match
+import app.fresence.ui.resources.link_confirm_other
 import app.fresence.ui.resources.link_confirm_phone
 import app.fresence.ui.resources.link_confirm_press_computer
+import app.fresence.ui.resources.link_confirm_press_other
 import app.fresence.ui.resources.link_confirm_press_phone
 import app.fresence.ui.resources.link_confirm_title
 import app.fresence.ui.resources.link_done_computer
+import app.fresence.ui.resources.link_done_other
 import app.fresence.ui.resources.link_done_phone
 import app.fresence.ui.resources.link_done_this_computer
 import app.fresence.ui.resources.link_done_this_phone
@@ -47,7 +50,7 @@ import org.jetbrains.compose.resources.stringResource
 private val ActionHeight = 56.dp
 private val SheetPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp)
 
-enum class LinkPeer { Computer, Phone }
+enum class LinkPeer { Computer, Phone, Other }
 
 @Composable
 fun LinkConfirmSheet(
@@ -79,7 +82,15 @@ fun LinkConfirmSheet(
 fun ColumnScope.LinkConfirm(check: String, other: LinkPeer, busy: Boolean, onLink: () -> Unit, onCancel: () -> Unit, problem: LinkProblem? = null) {
     StepTitle(stringResource(Res.string.link_confirm_title))
     LinkPictureRow(check)
-    Quiet(stringResource(if (other == LinkPeer.Computer) Res.string.link_confirm_computer else Res.string.link_confirm_phone))
+    Quiet(
+        stringResource(
+            when (other) {
+                LinkPeer.Computer -> Res.string.link_confirm_computer
+                LinkPeer.Phone -> Res.string.link_confirm_phone
+                LinkPeer.Other -> Res.string.link_confirm_other
+            },
+        ),
+    )
     problem?.let { Quiet(stringResource(problemText(it)), color = MaterialTheme.colorScheme.error) }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = onLink, enabled = !busy, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = ActionHeight)) {
@@ -93,7 +104,15 @@ fun ColumnScope.LinkConfirm(check: String, other: LinkPeer, busy: Boolean, onLin
 fun LinkWaiting(check: String, other: LinkPeer, onBack: () -> Unit, modifier: Modifier = Modifier) {
     BackHandler(onBack = onBack)
     LinkPage(onBack, modifier) {
-        StepTitle(stringResource(if (other == LinkPeer.Computer) Res.string.link_confirm_press_computer else Res.string.link_confirm_press_phone))
+        StepTitle(
+            stringResource(
+                when (other) {
+                    LinkPeer.Computer -> Res.string.link_confirm_press_computer
+                    LinkPeer.Phone -> Res.string.link_confirm_press_phone
+                    LinkPeer.Other -> Res.string.link_confirm_press_other
+                },
+            ),
+        )
         LinkPictureRow(check)
         Quiet(stringResource(Res.string.link_confirm_match))
     }
@@ -101,12 +120,10 @@ fun LinkWaiting(check: String, other: LinkPeer, onBack: () -> Unit, modifier: Mo
 
 @Composable
 fun LinkDone(peer: LinkPeer, thisDevice: Boolean, onDone: () -> Unit, modifier: Modifier = Modifier) {
-    val computer = peer == LinkPeer.Computer
-    val text = when {
-        thisDevice && computer -> Res.string.link_done_this_computer
-        thisDevice -> Res.string.link_done_this_phone
-        computer -> Res.string.link_done_computer
-        else -> Res.string.link_done_phone
+    val text = when (peer) {
+        LinkPeer.Computer -> if (thisDevice) Res.string.link_done_this_computer else Res.string.link_done_computer
+        LinkPeer.Phone -> if (thisDevice) Res.string.link_done_this_phone else Res.string.link_done_phone
+        LinkPeer.Other -> Res.string.link_done_other
     }
     BackHandler(onBack = onDone)
     LinkPage(onBack = onDone, modifier) {
