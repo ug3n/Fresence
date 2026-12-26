@@ -497,14 +497,16 @@ class Media internal constructor(
             failures.update { it - id }
             return SendOutcome.Retry(failed.retryAfter?.coerceIn(UPLOAD_FIRST_WAIT, UPLOAD_MAX_WAIT), reconnectCuts = false)
         }
-        failures.update { it + (id to failed) }
-        if (failed !is ClientError.Offline) {
-            env.log.warn("media_upload_failed", "upload_id" to id.value, cause = failed)
-            if (failed.passesWhenFreed()) refused.refuse(id, id, failed)
-            return SendOutcome.Done
+        if (failed is ClientError.Offline) {
+            failures.update { it - id }
+            progress.update { it - id }
+            env.log.info("media_upload_offline", "upload_id" to id.value)
+            return SendOutcome.Retry()
         }
-        env.log.info("media_upload_offline", "upload_id" to id.value)
-        return SendOutcome.Retry()
+        failures.update { it + (id to failed) }
+        env.log.warn("media_upload_failed", "upload_id" to id.value, cause = failed)
+        if (failed.passesWhenFreed()) refused.refuse(id, id, failed)
+        return SendOutcome.Done
     }
 
     private suspend fun nextUpload(): List<UploadId> {
@@ -515,7 +517,7 @@ class Media internal constructor(
 
     private fun sendable(id: UploadId): Boolean {
         val failed = failures.value[id] ?: return true
-        return failed == ClientError.Offline || (failed.passesWhenFreed() && !refused.holds(id, id))
+        return failed.passesWhenFreed() && !refused.holds(id, id)
     }
 
     private fun release(reason: String) {

@@ -378,8 +378,7 @@ class MediaScenarioTest {
 
         harness.cutAfterSending(3L * MIB)
         ann.post(file(bytes), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
-        val stuck = ann.awaitModel { m -> m.media.uploads.any { (it.status as? UploadStatus.Failed)?.error == ClientError.Offline } }
-        assertEquals(1, stuck.media.uploads.size)
+        ann.log.awaitCount(1, "info:media_upload_offline")
         ann.stop()
 
         val restarted = harness.device("Ann", home = ann.home)
@@ -387,6 +386,48 @@ class MediaScenarioTest {
         val item = bob.waitItems(room, 1).single()
         assertContentEquals(bytes, bob.read(item))
         assertTrue("info:media_upload_resumed" in restarted.log.events, restarted.log.events.toString())
+    }
+
+    @Test
+    fun aPostSentOfflineStaysQueuedAndGoesOutOnceOnline() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val bytes = jpeg(20_000)
+        harness.setOffline(true)
+        try {
+            ann.post(file(bytes), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+            ann.log.awaitCount(2, "info:media_upload_offline")
+            val waiting = ann.awaitModel { it.media.uploads.isNotEmpty() }
+            assertEquals(UploadStatus.Queued, waiting.media.uploads.single().status)
+            harness.setOffline(false)
+            assertContentEquals(bytes, bob.read(bob.waitItems(room, 1).single()))
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aPostCutOffMidwayWaitsQueuedRatherThanSendingWhileOffline() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Clips")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val bytes = jpeg(8 * MIB, seed = 4)
+        try {
+            pace.held {
+                harness.cutAfterSending(3L * MIB)
+                ann.post(file(bytes), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+                ann.log.awaitCount(1, "info:media_upload_offline")
+                harness.setOffline(true)
+            }
+            ann.log.awaitCount(3, "info:media_upload_offline")
+            val waiting = ann.awaitModel { it.media.uploads.isNotEmpty() }
+            assertEquals(UploadStatus.Queued, waiting.media.uploads.single().status)
+            harness.setOffline(false)
+            assertContentEquals(bytes, bob.read(bob.waitItems(room, 1).single()))
+        } finally {
+            harness.setOffline(false)
+        }
     }
 
     @Test
@@ -398,7 +439,7 @@ class MediaScenarioTest {
 
         harness.dropCreatedReplies(MAX_OPEN_UPLOADS)
         ann.post(file(bytes), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
-        ann.awaitModel { m -> m.media.uploads.any { (it.status as? UploadStatus.Failed)?.error == ClientError.Offline } }
+        ann.log.awaitCount(1, "info:media_upload_offline")
         ann.stop()
 
         val restarted = harness.device("Ann", home = ann.home)
