@@ -45,20 +45,20 @@ private fun drawings(code: String): List<TileDrawing> = runBlocking {
 
 class TilePictureTest {
     @Test
-    fun everyCellIsDrawnInItsSchemeAtThePromisedWidth() = runBlocking {
+    fun everyCellIsDrawnInItsSchemeAndTheSmallestIsBigEnoughToJudge() = runBlocking {
         val picture = offscreenPainter.paint(drawings(TileGuide.example("water")!!))
 
         val image = ImageIO.read(picture.png.inputStream())
-        assertEquals(1400, image.width)
+        assertTrue(maxOf(image.width, image.height) <= 1536, "${image.width}x${image.height}")
         assertTrue(picture.png.size <= 1024 * 1024)
-        val (light, dark) = picture.cells.partition { it.left < image.width / 2 }
-        assertEquals(light.size, dark.size)
-        assertEquals(0, light.size % 5)
+        assertTrue(picture.cells.minOf { it.width } >= 80, "a 1x1 is ${picture.cells.minOf { it.width }} wide")
         for (cell in picture.cells) {
             val around = image.getRGB(cell.left - 2, cell.top + cell.height / 2)
             assertNotEquals(around, image.getRGB(cell.left + cell.width / 2, cell.top + cell.height / 2), "$cell is blank")
         }
-        for ((one, other) in light.zip(dark)) {
+        val (light, dark) = picture.cells.chunked(5).withIndex().partition { it.index % 2 == 0 }
+        assertEquals(light.size, dark.size)
+        for ((one, other) in light.flatMap { it.value }.zip(dark.flatMap { it.value })) {
             assertNotEquals(image.getRGB(one.left + 4, one.top + one.height / 2), image.getRGB(other.left + 4, other.top + other.height / 2))
         }
     }

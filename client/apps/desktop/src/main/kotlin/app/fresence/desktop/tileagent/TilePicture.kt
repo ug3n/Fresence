@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,7 +13,9 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.fresence.card.scene.SceneStill
@@ -28,16 +29,16 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.EncodedImageFormat
 import java.util.concurrent.Executors
+import kotlin.math.min
 
-private const val WIDTH = 1400
+/** What a model is shown without its picture being shrunk first. */
+private const val SIDE = 1536
 private const val SMALLER = 0.7f
 private const val MAX_BYTES = 1024 * 1024
-private const val PAD = 8
-private const val HALVES_GAP = 12
-private const val CELL_GAP = 6
+private const val PAD = 10
 private const val LABEL = 20
-private const val ROW_GAP = 6
-private const val CORNER = 16f
+private const val CORNER = 22f
+private const val CELL_STEP = 80f
 private const val ALL_STATES = 4
 private const val KEPT_STATES = 2
 private const val MAX_ROWS = 10
@@ -54,8 +55,8 @@ private val paintingThread = Executors.newSingleThreadExecutor { task -> Thread(
 
 internal val offscreenPainter = TilePainter { drawings ->
     withContext(paintingThread) {
-        val picture = paint(drawings, WIDTH)
-        if (picture.png.size <= MAX_BYTES) picture else paint(drawings, (WIDTH * SMALLER).toInt())
+        val picture = paint(drawings, SIDE)
+        if (picture.png.size <= MAX_BYTES) picture else paint(drawings, (SIDE * SMALLER).toInt())
     }
 }
 
@@ -103,71 +104,80 @@ private fun differs(sample: List<TileDrawing>, state: List<TileDrawing>): Int {
 
 private fun List<SceneNode>.leaves(): List<SceneNode> = flatMap { it.group?.children?.leaves() ?: listOf(it) }
 
-private class Cell(val rect: IntRect, val scheme: String, val scene: Scene?)
+private class Cell(val rect: IntRect, val scene: Scene?)
 
-private class Label(val x: Int, val y: Int, val scheme: String, val text: String)
+/** One state in one scheme: its five sizes packed as they lie on a card. */
+private class Block(val rect: IntRect, val scheme: String, val name: String, val cells: List<Cell>)
 
-private class Sheet(val width: Int, val height: Int, val half: Int, val scale: Float, val cells: List<Cell>, val labels: List<Label>)
+private class Sheet(val width: Int, val height: Int, val scale: Float, val blocks: List<Block>)
 
-private fun sheet(rows: Rows, width: Int): Sheet {
-    val half = (width - 2 * PAD - HALVES_GAP) / 2
-    val spans = rows.sizes.map { sceneSpan(it.cols) }
-    val scale = (half - CELL_GAP * (spans.size + 1)) / spans.sum()
-    val widths = spans.map { (it * scale).toInt() }
-    val heights = rows.sizes.map { (sceneSpan(it.rows) * scale).toInt() }
-    val tall = heights.max()
-    val cells = mutableListOf<Cell>()
-    val labels = mutableListOf<Label>()
-    tileSchemes.keys.forEachIndexed { side, scheme ->
-        val start = PAD + side * (half + HALVES_GAP) + CELL_GAP
-        val lefts = widths.runningFold(start) { left, wide -> left + wide + CELL_GAP }
-        rows.sizes.forEachIndexed { i, size -> labels += Label(lefts[i], PAD, scheme, "${size.cols}x${size.rows}") }
-        rows.shown.forEachIndexed { index, row ->
-            val top = PAD + LABEL + index * (LABEL + tall + ROW_GAP)
-            labels += Label(start, top, scheme, row.name)
-            row.scenes.forEachIndexed { i, scene ->
-                cells += Cell(IntRect(lefts[i], top + LABEL, lefts[i] + widths[i], top + LABEL + heights[i]), scheme, scene)
+private val packed = mapOf(
+    TileSize(4, 2) to (0 to 0),
+    TileSize(4, 1) to (0 to 2),
+    TileSize(2, 2) to (0 to 3),
+    TileSize(2, 1) to (2 to 3),
+    TileSize(1, 1) to (2 to 4),
+)
+private val blockWide = sceneSpan(4)
+private val blockTall = sceneSpan(5)
+
+/** As many states side by side as make the drawings largest inside a square of `side`; a state keeps its schemes together. */
+private fun sheet(rows: Rows, side: Int): Sheet {
+    val schemes = tileSchemes.keys.toList()
+    fun lines(across: Int) = (rows.shown.size + across - 1) / across
+    fun scale(across: Int) = min(
+        (side.toFloat() / (across * schemes.size) - 2 * PAD) / blockWide,
+        (side.toFloat() / lines(across) - 2 * PAD - LABEL) / blockTall,
+    )
+    val across = (1..rows.shown.size.coerceAtLeast(1)).maxBy(::scale)
+    val scale = scale(across)
+    val wide = (blockWide * scale).toInt() + 2 * PAD
+    val tall = (blockTall * scale).toInt() + 2 * PAD + LABEL
+    val blocks = rows.shown.flatMapIndexed { index, row ->
+        schemes.mapIndexed { turn, scheme ->
+            val at = IntOffset((index % across * schemes.size + turn) * wide, index / across * tall)
+            val cells = rows.sizes.zip(row.scenes) { size, scene ->
+                val (column, line) = packed.getValue(size)
+                val corner = at + IntOffset(PAD + (column * CELL_STEP * scale).toInt(), PAD + LABEL + (line * CELL_STEP * scale).toInt())
+                Cell(IntRect(corner, IntSize((sceneSpan(size.cols) * scale).toInt(), (sceneSpan(size.rows) * scale).toInt())), scene)
             }
+            Block(IntRect(at, IntSize(wide, tall)), scheme, "${row.name}, $scheme", cells)
         }
     }
-    val height = 2 * PAD + LABEL + rows.shown.size * (LABEL + tall + ROW_GAP)
-    return Sheet(width, height, half, scale, cells, labels)
+    return Sheet(across * schemes.size * wide, lines(across) * tall, scale, blocks)
 }
 
-private fun paint(drawings: List<TileDrawing>, width: Int): TilePicture {
+private fun paint(drawings: List<TileDrawing>, side: Int): TilePicture {
     val rows = rows(drawings)
-    val sheet = sheet(rows, width)
+    val sheet = sheet(rows, side)
     val scene = ImageComposeScene(sheet.width, sheet.height, Density(1f)) { Drawn(sheet) }
     val png = try {
         checkNotNull(scene.render().encodeToData(EncodedImageFormat.PNG)).bytes
     } finally {
         scene.close()
     }
-    return TilePicture(png, sheet.cells.filter { it.scene != null }.map { it.rect }, rows.leftOut)
+    return TilePicture(png, sheet.blocks.flatMap { it.cells }.filter { it.scene != null }.map { it.rect }, rows.leftOut)
 }
 
 @Composable
 private fun Drawn(sheet: Sheet) {
     Box(Modifier.fillMaxSize()) {
-        tileSchemes.entries.forEachIndexed { side, (name, colors) ->
-            Half(sheet, name, colors, IntRect(side * (sheet.half + HALVES_GAP + PAD), 0, sheet.width, sheet.height))
-        }
+        for (block in sheet.blocks) Drawn(block, sheet.scale)
     }
 }
 
 @Composable
-private fun Half(sheet: Sheet, scheme: String, colors: ColorScheme, back: IntRect) {
-    MaterialTheme(colorScheme = colors) {
-        Box(Modifier.at(back).background(colors.surfaceContainerLow))
-        sheet.labels.filter { it.scheme == scheme }.forEach { label ->
-            Text(label.text, Modifier.offset(label.x.dp, label.y.dp), colors.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
-        }
-        sheet.cells.filter { it.scheme == scheme }.forEach { cell ->
+private fun Drawn(block: Block, scale: Float) {
+    MaterialTheme(colorScheme = tileSchemes.getValue(block.scheme)) {
+        val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+        Box(Modifier.at(block.rect).background(MaterialTheme.colorScheme.surfaceContainerLow))
+        Text(block.name, Modifier.offset((block.rect.left + PAD).dp, (block.rect.top + PAD / 2).dp), quiet, fontSize = 13.sp, maxLines = 1)
+        for (cell in block.cells) {
             val scene = cell.scene?.let(::sceneOf)
             if (scene != null) {
-                SceneStill(scene, Modifier.at(cell.rect).clip(RoundedCornerShape((CORNER * sheet.scale).dp)))
+                SceneStill(scene, Modifier.at(cell.rect).clip(RoundedCornerShape((CORNER * scale).dp)))
             } else {
-                Text("no drawing", Modifier.at(cell.rect), colors.onSurfaceVariant, fontSize = 11.sp)
+                Text("no drawing", Modifier.at(cell.rect), quiet, fontSize = 11.sp)
             }
         }
     }
