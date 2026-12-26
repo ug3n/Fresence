@@ -6,14 +6,20 @@ import app.fresence.client.RELEASE_TAG
 import app.fresence.client.crypto.sha256
 import app.fresence.model.UpdateDownload
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.file.Files
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -29,6 +35,15 @@ private const val DESKTOP = "fresence-desktop-linux-amd64.tar.gz"
 private const val LATEST = "$RELEASES/latest"
 private const val DOWNLOAD = "$RELEASES/download/$RELEASE_TAG"
 private const val OLDER = "1.1.0"
+
+private class InlineExecutor : AbstractExecutorService() {
+    override fun execute(command: Runnable) = command.run()
+    override fun shutdown() = Unit
+    override fun shutdownNow(): List<Runnable> = emptyList()
+    override fun isShutdown() = false
+    override fun isTerminated() = false
+    override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
+}
 
 class ReleaseUpdaterTest {
     private val host = FakeReleaseHost()
@@ -98,6 +113,28 @@ class ReleaseUpdaterTest {
 
         assertEquals(1, host.requests["$DOWNLOAD/$APK"], "the apk is downloaded once")
         assertEquals(listOf("1.2.0", "1.2.0"), installed.map { it.second })
+        assertContentEquals(apk, installed.last().first.readBytes())
+    }
+
+    @Test
+    fun aSecondCheckDuringADownloadDoesNotDownloadTheSameReleaseAgain() = runTest {
+        publish()
+        val inline = OkHttpClient.Builder().dispatcher(Dispatcher(InlineExecutor())).build()
+        val subject = ReleaseUpdater(
+            inline,
+            dir,
+            { file, version -> installed += file to version },
+            OLDER,
+            StandardTestDispatcher(testScheduler),
+            listOf(base),
+            ANDROID_APK,
+            host.keys.publicKey,
+        )
+
+        val checks = List(2) { async { subject.update() } }
+
+        assertEquals(listOf("1.2.0", "1.2.0"), checks.awaitAll())
+        assertEquals(1, host.requests["$DOWNLOAD/$APK"])
         assertContentEquals(apk, installed.last().first.readBytes())
     }
 

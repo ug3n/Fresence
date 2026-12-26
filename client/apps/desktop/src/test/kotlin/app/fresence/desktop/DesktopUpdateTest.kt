@@ -32,6 +32,7 @@ import java.security.MessageDigest
 import java.security.Signature
 import java.time.Instant
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPOutputStream
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteExisting
@@ -413,6 +414,53 @@ class DesktopUpdateTest {
     }
 
     @Test
+    fun aStagedReleaseIsNotDownloadedAgain() = runTest {
+        installedImage(RUNNING)
+        val archive = Files.readAllBytes(release(NEXT))
+        ReleaseServer(served = archive, listed = archive).use { server ->
+            val updater = updaterFor(server)
+
+            assertEquals(NEXT, updater.update())
+            assertEquals(NEXT, updater.update())
+
+            assertEquals(1, server.downloads.get())
+        }
+        assertEquals(NEXT, ready.value)
+        assertTrue(Files.isExecutable(image.staged.resolve("Fresence/bin/Fresence")))
+    }
+
+    @Test
+    fun aStagedImageThatIsGoneIsDownloadedAgain() = runTest {
+        installedImage(RUNNING)
+        val archive = Files.readAllBytes(release(NEXT))
+        ReleaseServer(served = archive, listed = archive).use { server ->
+            val updater = updaterFor(server)
+            updater.update()
+            image.staged.deleteRecursively()
+
+            updater.update()
+
+            assertEquals(2, server.downloads.get())
+        }
+        assertTrue(Files.isExecutable(image.staged.resolve("Fresence/bin/Fresence")))
+    }
+
+    @Test
+    fun aReleaseThatDidNotUnpackIsDownloadedAgain() = runTest {
+        installedImage(RUNNING)
+        val empty = root.resolve("empty.tar.gz").also { tarGz(it, listOf(TarEntry("Fresence/lib/app/Fresence.cfg", body = cfg(NEXT)))) }
+        val archive = Files.readAllBytes(empty)
+        ReleaseServer(served = archive, listed = archive).use { server ->
+            val updater = updaterFor(server)
+
+            assertFailsWith<IOException> { updater.update() }
+            assertFailsWith<IOException> { updater.update() }
+
+            assertEquals(2, server.downloads.get())
+        }
+    }
+
+    @Test
     fun relaunchKeepsTheWindowState() {
         val setup = root.resolve("fresence-1.0.0-setup.exe")
         assertEquals(
@@ -562,9 +610,11 @@ private class ReleaseServer(served: ByteArray, listed: ByteArray) : AutoCloseabl
     private val asset = ArchiveInstall.releaseAsset(System.getProperty("os.arch")).name
     private val checksums = "${sha256(listed)}  $asset\nrelease  v$NEXT\nfloor  $NEXT\n".toByteArray()
     private val files = mutableMapOf<String, ByteArray>()
+    val downloads = AtomicInteger()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { exchange ->
             val body = files[exchange.requestURI.path]
+            if (exchange.requestURI.path == "$DOWNLOAD/$asset") downloads.incrementAndGet()
             if (exchange.requestURI.path == LATEST) {
                 exchange.responseHeaders.add("Location", "/ug3n/Fresence/releases/tag/v$NEXT")
                 exchange.sendResponseHeaders(302, -1)

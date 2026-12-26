@@ -2,6 +2,7 @@ package app.fresence.client.selfupdate
 
 import app.fresence.client.crypto.ed25519Verify
 import app.fresence.client.rpc.await
+import app.fresence.client.runtime.Serial
 import app.fresence.model.UpdateDownload
 import app.fresence.model.Updater
 import kotlinx.coroutines.CoroutineDispatcher
@@ -57,6 +58,9 @@ val ANDROID_APK = ReleaseAsset("fresence-android.apk", minBytes = 1L shl 20, max
 
 fun interface ReleaseInstaller {
     fun install(file: File, version: String)
+
+    // An installer that consumes the file answers for it here, or the release is downloaded again.
+    fun holds(version: String): Boolean = false
 }
 
 class UpdateException(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -76,12 +80,14 @@ class ReleaseUpdater(
 ) : Updater {
     private val noRedirects = http.newBuilder().followRedirects(false).build()
     private val mutableDownload = MutableStateFlow<UpdateDownload?>(null)
+    private val updating = Serial()
 
     override val download: StateFlow<UpdateDownload?> = mutableDownload.asStateFlow()
 
-    override suspend fun update(): String {
+    override suspend fun update(): String = updating.run("update") {
         val release = latest()
-        if (!isNewer(release.version, currentVersion)) return currentVersion
+        if (!isNewer(release.version, currentVersion)) return@run currentVersion
+        if (withContext(io) { installer.holds(release.version) }) return@run release.version
         mutableDownload.update { UpdateDownload(0, null) }
         try {
             val file = firstReachable { fetchAsset(release.at(it)) { progress -> mutableDownload.update { progress } } }
@@ -89,7 +95,7 @@ class ReleaseUpdater(
         } finally {
             mutableDownload.update { null }
         }
-        return release.version
+        release.version
     }
 
     suspend fun latest(): Release = firstReachable { latestAt(it) }

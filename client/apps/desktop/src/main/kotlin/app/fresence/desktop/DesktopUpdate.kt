@@ -326,6 +326,7 @@ internal class StagedAppImage(private val image: AppImage, private val log: Logg
     private val lock = Any()
     private var version: String? = null
     private var exiting = false
+    private val stagedLauncher get() = image.staged.resolve(APP_IMAGE_ROOT).resolve("bin").resolve(image.launcher.fileName)
 
     fun removeLeftovers() {
         for (leftover in listOf(image.staged, image.retired)) {
@@ -348,8 +349,7 @@ internal class StagedAppImage(private val image: AppImage, private val log: Logg
         }
         try {
             untarGz(file.toPath(), image.staged)
-            val launcher = image.staged.resolve(APP_IMAGE_ROOT).resolve("bin").resolve(image.launcher.fileName)
-            if (!Files.isExecutable(launcher)) throw IOException("archive has no $APP_IMAGE_ROOT/bin/${image.launcher.fileName}")
+            if (!Files.isExecutable(stagedLauncher)) throw IOException("archive has no $APP_IMAGE_ROOT/bin/${image.launcher.fileName}")
         } catch (e: IOException) {
             runCatching { deleteTree(image.staged) }
             throw e
@@ -363,6 +363,8 @@ internal class StagedAppImage(private val image: AppImage, private val log: Logg
         }
         log.info("desktop_update_staged", "version" to version)
     }
+
+    override fun holds(version: String): Boolean = synchronized(lock) { this.version == version && Files.isExecutable(stagedLauncher) }
 
     fun swap(): Boolean = synchronized(lock) {
         exiting = true
