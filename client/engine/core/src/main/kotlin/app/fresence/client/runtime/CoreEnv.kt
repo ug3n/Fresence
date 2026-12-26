@@ -1,8 +1,10 @@
 package app.fresence.client.runtime
 
+import app.fresence.model.ClientError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,6 +72,16 @@ class Busy {
 internal fun CoreEnv.launchOwned(jobs: Job, block: suspend () -> Unit) {
     scope.launch(jobs + dispatchers.default, start = CoroutineStart.UNDISPATCHED) { block() }
 }
+
+// What the user confirmed outlives the caller: a page closed by Back cancels its own call, not the action.
+internal suspend fun CoreEnv.confirmed(action: suspend () -> Unit) = scope.async(dispatchers.default) {
+    try {
+        action()
+    } catch (e: ClientError) {
+        log.info("confirmed_action_failed", cause = e)
+        throw e
+    }
+}.await()
 
 // A value computed from the current values of its sources, again on every change of any of them. The initial value
 // comes from the same compute, so it can never disagree with the first emission.

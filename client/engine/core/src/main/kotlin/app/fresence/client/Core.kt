@@ -22,6 +22,7 @@ import app.fresence.client.rpc.shutDown
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.runtime.confirmed
 import app.fresence.client.runtime.derived
 import app.fresence.client.server.MovePhase
 import app.fresence.client.server.ServerMove
@@ -69,7 +70,6 @@ import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -377,24 +377,14 @@ class Core(
 
     override suspend fun useServer(address: String) = move.use(address)
 
-    override suspend fun revokeDevice(device: DeviceId) = confirmed { identity.revoke(device) }
+    override suspend fun revokeDevice(device: DeviceId) = env.confirmed { identity.revoke(device) }
 
     override suspend fun reconnectDevice(device: DeviceId) = rooms.readdToAccountGroup(device)
 
-    override suspend fun deleteAccount() = confirmed {
+    override suspend fun deleteAccount() = env.confirmed {
         rooms.leaveAll()
         identity.closeAccount()
     }
-
-    // What the user confirmed outlives the caller: a page closed by Back cancels its own call, not the action.
-    private suspend fun confirmed(action: suspend () -> Unit) = env.scope.async(env.dispatchers.default) {
-        try {
-            action()
-        } catch (e: ClientError) {
-            env.log.info("confirmed_action_failed", cause = e)
-            throw e
-        }
-    }.await()
 
     override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) {
         accountData.edit(basedOn, edit)
@@ -421,12 +411,12 @@ class Core(
 
     override suspend fun createRoom(name: String): RoomId = move.staying { rooms.create(name).also { cards.publish(it) } }
     override suspend fun invite(room: RoomId, maxUses: Int, ttl: Duration): String = rooms.invite(room, maxUses, ttl)
-    override suspend fun revokeInvite(room: RoomId, invite: InviteSeq) = confirmed { rooms.revokeInvite(room, invite) }
+    override suspend fun revokeInvite(room: RoomId, invite: InviteSeq) = env.confirmed { rooms.revokeInvite(room, invite) }
     override fun previewInvite(link: String): InvitePreviewView = rooms.preview(link)
     override suspend fun join(link: String): JoinResult = if (move.movesForInvite(link)) JoinResult.Remembered else data.rememberedJoins.join(link)
     override suspend fun cancelJoin(link: String) = data.rememberedJoins.cancel(link)
-    override suspend fun leave(room: RoomId) = confirmed { rooms.leave(room) }
-    override suspend fun kick(room: RoomId, account: AccountId) = confirmed { rooms.kick(room, account) }
+    override suspend fun leave(room: RoomId) = env.confirmed { rooms.leave(room) }
+    override suspend fun kick(room: RoomId, account: AccountId) = env.confirmed { rooms.kick(room, account) }
     override suspend fun setRoomName(room: RoomId, name: String) = rooms.setName(room, name)
     override suspend fun dismissRemoval(room: RoomId) = rooms.dismissRemoval(room)
     override suspend fun dismissRefusal(room: RoomId) = rooms.dismissRefusal(room)
@@ -437,7 +427,7 @@ class Core(
     override suspend fun tear(room: RoomId, owner: AccountId, id: StickerId) = stickers.tear(room, owner, id)
 
     override suspend fun addIntegrationKey(provider: String, key: String) = data.integrationStore.add(provider, key)
-    override suspend fun removeIntegrationKey(provider: String) = confirmed { data.integrationStore.remove(provider) }
+    override suspend fun removeIntegrationKey(provider: String) = env.confirmed { data.integrationStore.remove(provider) }
 
     override suspend fun setAvatar(room: RoomId?, image: ByteString) {
         if (image.size > 0 && avatarOf(image) == null) throw ClientError.Failed("avatar_invalid")

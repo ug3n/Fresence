@@ -3,8 +3,13 @@ package app.fresence.client.identity
 import app.fresence.client.NextHarness
 import app.fresence.client.awaitModel
 import app.fresence.client.scenario
+import app.fresence.client.showDeviceCode
 import app.fresence.model.ClientError
 import com.squareup.wire.GrpcCall
+import com.squareup.wire.GrpcStreamingCall
+import fresence.delivery.v1.DeliveryServiceClient
+import fresence.delivery.v1.SubscribeRequest
+import fresence.delivery.v1.SubscribeResponse
 import fresence.identity.v1.AccountServiceClient
 import fresence.identity.v1.PublishKeyPackagesRequest
 import fresence.identity.v1.PublishKeyPackagesResponse
@@ -17,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.ClassRule
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -49,6 +55,10 @@ private fun holdingPublish(real: AccountServiceClient, reached: CompletableDefer
             }
         }
     }
+
+private fun deaf(real: DeliveryServiceClient): DeliveryServiceClient = object : DeliveryServiceClient by real {
+    override fun Subscribe(): GrpcStreamingCall<SubscribeRequest, SubscribeResponse> = throw IOException("down")
+}
 
 class CancelledDeviceCodeScenarioTest {
     @Test
@@ -106,6 +116,23 @@ class CancelledDeviceCodeScenarioTest {
         adding.await()
 
         assertEquals("account_exists", (again.await().exceptionOrNull() as? ClientError.Failed)?.reason)
+    }
+
+    @Test
+    fun closingTheSheetAfterTheDeviceIsAddedStillGivesItItsRooms() = scenario {
+        val phone = harness.device("phone", wrapStream = ::deaf).also { it.createAccount("Ann") }
+        val home = phone.createRoom("Home")
+        val publishing = CompletableDeferred<Unit>()
+        val publish = CompletableDeferred<Unit>()
+        val computer = harness.device("computer", wrapAccountService = { holdingPublish(it, publishing, publish) })
+        val code = computer.showDeviceCode()
+        val adding = launch { phone.addDevice(code) }
+        publishing.await()
+
+        adding.cancelAndJoin()
+        publish.complete(Unit)
+
+        computer.awaitModel(30.seconds) { model -> model.rooms.any { it.id == home && !it.joining } }
     }
 
     companion object {

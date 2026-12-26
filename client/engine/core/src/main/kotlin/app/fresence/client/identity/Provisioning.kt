@@ -114,6 +114,7 @@ class Provisioning(
     private val origin: String,
     private val poll: Duration,
     private val appendAddDevice: suspend (deviceKey: ByteString, coSig: ByteString) -> Unit,
+    private val confirmed: suspend (action: suspend () -> Unit) -> Unit,
 ) {
     suspend fun showNew(deviceKey: ByteString): Shown = show(Side.NEW, deviceKey)
 
@@ -125,9 +126,11 @@ class Provisioning(
         val offer = Offer(account.bytes, mine.publicKey().toByteString())
         send(code, ProvisionDirection.TO_NEW_DEVICE, offer.toBytes())
         val join = receiveFor(code, mine, ProvisionDirection.TO_LIVE_DEVICE) { Join.parse(it)?.takeIf { j -> j.deviceKey == code.subject } }
-        appendAddDevice(join.deviceKey, join.coSig)
-        receiveFor(code, mine, ProvisionDirection.TO_LIVE_DEVICE) { Ready.parse(it)?.takeIf { r -> r.deviceKey == code.subject } }
-        onReady()
+        confirmed {
+            appendAddDevice(join.deviceKey, join.coSig)
+            receiveFor(code, mine, ProvisionDirection.TO_LIVE_DEVICE) { Ready.parse(it)?.takeIf { r -> r.deviceKey == code.subject } }
+            onReady()
+        }
     }
 
     // The new device shows its QR and waits for the live device's Offer.

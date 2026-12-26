@@ -37,6 +37,7 @@ import app.fresence.model.Agent
 import app.fresence.ui.connection.MovingAgent
 import app.fresence.ui.connection.ServerDialog
 import app.fresence.ui.connection.ServerState
+import app.fresence.ui.onboarding.LinkDeviceScreen
 import app.fresence.ui.onboarding.LinkDeviceSheet
 import app.fresence.ui.onboarding.LinkDeviceState
 import app.fresence.ui.onboarding.LinkRole
@@ -184,6 +185,30 @@ class FresenceSheetDialogTest {
     fun aServerMoveThatStartedKeepsTheDeviceCodeSheet() = keepsThroughAServerMove { agent, platform, onDismiss ->
         val state = remember { closing(LinkDeviceState(agent, LinkRole.ExistingDevice, "code")) }
         LinkDeviceSheet(state, platform, onDismiss)
+    }
+
+    @Test
+    fun aServerMoveThatStartedKeepsTheLinkDevicePage() = runSkikoOnMainClock(Size(1000f, 700f)) {
+        val agent = MovingAgent(SampleAgent(DemoClock()))
+        var backs = 0
+        setContent {
+            MaterialTheme {
+                val state = remember { closing(LinkDeviceState(agent, LinkRole.ExistingDevice, "code")) }
+                WithRunner { LinkDeviceScreen(state, BarePlatform(), onBack = { backs++ }, onDone = {}) }
+            }
+        }
+        waitForIdle()
+        agent.startLeaving()
+        waitForIdle()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        assertEquals(0, backs)
+
+        agent.model.value = agent.model.value.copy(serverLeaving = false)
+        waitForIdle()
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        assertEquals(1, backs)
     }
 
     private fun keepsThroughAServerMove(sheet: @Composable (Agent, Platform, () -> Unit) -> Unit) = runSkikoOnMainClock(Size(1000f, 700f)) {

@@ -21,6 +21,7 @@ import app.fresence.client.runtime.RandomSource
 import app.fresence.client.runtime.Reconnect
 import app.fresence.client.runtime.Serial
 import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.runtime.confirmed
 import app.fresence.client.store.KeyStore
 import app.fresence.client.store.SyncStore
 import app.fresence.mls.GroupExtension
@@ -112,7 +113,7 @@ class Identity(
     private val mutableState = MutableStateFlow(initial())
     val state: StateFlow<IdentityState> = mutableState.asStateFlow()
 
-    private val provisioning = Provisioning(accounts, session, random, origin, env.linkPoll, ::appendAddDevice)
+    private val provisioning = Provisioning(accounts, session, random, origin, env.linkPoll, ::appendAddDevice, env::confirmed)
     private val bound = MutableStateFlow<Bound?>(null)
     private var watch: Job? = null
     private val forming = Serial()

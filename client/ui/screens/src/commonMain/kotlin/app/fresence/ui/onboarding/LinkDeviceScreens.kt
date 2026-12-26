@@ -120,7 +120,7 @@ fun LinkDeviceScreen(
     val ui by state.ui.collectAsStateWithLifecycle()
     HapticOnChange(ui.outcome())
     LinkDeviceContent(
-        ui, platform, onBack, onDone, state::retry, state::type, state::add, state::scanned, modifier, layout, onServer,
+        ui, platform, onBack.takeIf { ui.dismissible }, onDone, state::retry, state::type, state::add, state::scanned, modifier, layout, onServer,
     )
 }
 
