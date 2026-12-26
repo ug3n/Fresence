@@ -16,6 +16,7 @@ import app.fresence.ui.app.IncomingLink
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.leaveForLinking
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
@@ -257,6 +259,19 @@ class LinkRolesStateTest : MainClockTest() {
         override val model = MutableStateFlow(account.model.value.let { m -> m.copy(me = m.me?.let { it.copy(devices = it.devices.take(1)) }) })
 
         override suspend fun deleteAccount() = onDelete()
+    }
+
+    @Test
+    fun aLeaveThatFailedIsNotLinkingAndTheNextOneIs() = runTestOnMain {
+        var offline = true
+        val alone = aloneDevice { if (offline) throw ClientError.Offline }
+
+        assertFailsWith<ClientError.Offline> { alone.leaveForLinking() }
+        assertFalse(account.model.value.config.linking)
+        offline = false
+        alone.leaveForLinking()
+
+        assertTrue(account.model.value.config.linking)
     }
 
     @Test

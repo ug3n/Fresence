@@ -64,7 +64,7 @@ private class SendTracker : EventListener() {
     }
 }
 
-private class RequestNotSent : Exception("request_not_sent", null, false, false)
+internal class RequestNotSent : Exception("request_not_sent", null, false, false)
 
 // Coroutines may resume with a copy of the exception that carries the original as its cause.
 internal fun Throwable.requestNotSent(): Boolean = generateSequence(this) { it.cause }.any { cause -> cause.suppressed.any { it is RequestNotSent } }

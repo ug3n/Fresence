@@ -7,6 +7,7 @@ import app.fresence.client.TestPace
 import app.fresence.client.awaitModel
 import app.fresence.client.joinAndWait
 import app.fresence.client.rpc.KeyStoreSigner
+import app.fresence.client.rpc.RequestNotSent
 import app.fresence.client.scenario
 import app.fresence.client.showDeviceCode
 import app.fresence.model.ClientError
@@ -33,12 +34,14 @@ import okio.Buffer
 import okio.buffer
 import org.junit.ClassRule
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 
@@ -67,7 +70,146 @@ private suspend fun NextHarness.signIn(device: TestDevice) {
     sessions.SignIn().execute(SignInRequest(device_id = signer.deviceId, proof = proof, sig = sig))
 }
 
+private fun <Q : Any, R : Any> GrpcCall<Q, R>.answering(answer: suspend (Q, GrpcCall<Q, R>) -> R): GrpcCall<Q, R> {
+    val real = this
+    return object : GrpcCall<Q, R> by real {
+        override suspend fun execute(request: Q): R = answer(request, real)
+    }
+}
+
+private enum class Fault { None, AnswerLost, NeverSent, Refused, RefreshFails, SentTwice }
+
+private class FaultyAccounts {
+    var fault = Fault.None
+    var sent = false
+    var chainReadsLost = 0
+    var chainReads = 0
+
+    fun wrap(real: AccountServiceClient) = object : AccountServiceClient by real {
+        override fun AppendLink() = real.AppendLink().answering { request, call ->
+            when (fault) {
+                Fault.NeverSent -> throw IOException("unreachable").apply { addSuppressed(RequestNotSent()) }
+                Fault.Refused -> throw GrpcException(GrpcStatus.INVALID_ARGUMENT, "refused")
+                Fault.AnswerLost -> {
+                    call.execute(request)
+                    sent = true
+                    throw IOException("answer lost")
+                }
+                Fault.SentTwice -> {
+                    call.execute(request)
+                    call.clone().execute(request)
+                }
+                Fault.None, Fault.RefreshFails -> call.execute(request).also { sent = true }
+            }
+        }
+
+        override fun GetChain() = real.GetChain().answering { request, call ->
+            chainReads++
+            if (sent && fault == Fault.RefreshFails) throw GrpcException(GrpcStatus.INTERNAL, "failed")
+            if (sent && chainReadsLost > 0) {
+                chainReadsLost--
+                throw IOException("still unreachable")
+            }
+            call.execute(request)
+        }
+    }
+}
+
+private suspend fun NextHarness.leavingDevice(accounts: FaultyAccounts): TestDevice {
+    val ann = device("ann", wrapAccountService = accounts::wrap).also { it.createAccount("Ann") }
+    ann.awaitModel { it.me != null }
+    ann.editConfig { it.copy(linking = true) }
+    return ann
+}
+
+private suspend fun TestDevice.assertLeftForLinking() {
+    val left = awaitModel { it.session is SessionState.Gone }
+    assertEquals(SessionState.Gone(GoneReason.AccountDeletedHere), left.session)
+    assertTrue(left.config.linking)
+    assertFalse(left.erasing)
+    assertEquals(RemovalReason.REMOVAL_REASON_UNSPECIFIED, left.config.removed)
+}
+
 class AccountDeletionScenarioTest {
+    @Test
+    fun aLeaveWhoseChainReadFailsAfterTheServerAcceptedItGoesOnToLinking() = scenario {
+        val accounts = FaultyAccounts()
+        val ann = harness.leavingDevice(accounts)
+        accounts.fault = Fault.RefreshFails
+
+        ann.deleteAccount()
+
+        ann.assertLeftForLinking()
+    }
+
+    @Test
+    fun aLeaveWhoseAnswerIsLostGoesOnToLinking() = scenario {
+        val accounts = FaultyAccounts()
+        val ann = harness.leavingDevice(accounts)
+        accounts.fault = Fault.AnswerLost
+
+        ann.deleteAccount()
+
+        ann.assertLeftForLinking()
+    }
+
+    @Test
+    fun aLeaveWhoseAnswerIsLostWaitsForTheServerToSayWhatHappened() = scenario {
+        val accounts = FaultyAccounts()
+        val ann = harness.leavingDevice(accounts)
+        accounts.fault = Fault.AnswerLost
+        accounts.chainReadsLost = 3
+
+        ann.deleteAccount()
+
+        ann.assertLeftForLinking()
+    }
+
+    @Test
+    fun aLeaveTheHttpClientSentTwiceGoesOnToLinking() = scenario {
+        val accounts = FaultyAccounts()
+        val ann = harness.leavingDevice(accounts)
+        accounts.fault = Fault.SentTwice
+
+        ann.deleteAccount()
+
+        ann.assertLeftForLinking()
+    }
+
+    @Test
+    fun aDeviceRemovalTheHttpClientSentTwiceIsNotAFailure() = scenario {
+        val accounts = FaultyAccounts()
+        val phone = harness.device("phone", wrapAccountService = accounts::wrap).also { it.createAccount("Ann") }
+        val desktop = harness.device("desktop")
+        desktop.joinAccountOf(phone)
+        accounts.fault = Fault.SentTwice
+
+        phone.revokeDevice(checkNotNull(desktop.awaitModel { it.me != null }.me).device)
+
+        desktop.awaitModel { it.session is SessionState.Gone }
+    }
+
+    @Test
+    fun aLeaveThatNeverReachedTheServerKeepsTheAccountAndCanBeRetried() = scenario {
+        val accounts = FaultyAccounts()
+        val ann = harness.leavingDevice(accounts)
+        for (fault in listOf(Fault.NeverSent, Fault.Refused)) {
+            accounts.fault = fault
+
+            val reads = accounts.chainReads
+            assertFailsWith<ClientError> { ann.deleteAccount() }
+            if (fault == Fault.NeverSent) assertEquals(reads, accounts.chainReads)
+
+            val kept = ann.awaitModel { true }
+            assertTrue(kept.me != null && kept.session !is SessionState.Gone)
+        }
+        accounts.fault = Fault.None
+
+        ann.deleteAccount()
+
+        ann.assertLeftForLinking()
+    }
+
     @Test
     fun aDeletedAccountLeavesItsRoomsTakesItsCardAndPhotosAndCannotSignInAgain() = scenario {
         val (ann, bob) = harness.people("Ann", "Bob")

@@ -3,6 +3,7 @@ package app.fresence.client.identity
 import app.fresence.client.crypto.ChainState
 import app.fresence.client.crypto.ChainViolation
 import app.fresence.client.crypto.accountIdOf
+import app.fresence.client.crypto.openLink
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.store.SyncStore
 import app.fresence.model.AccountId
@@ -111,6 +112,12 @@ class HeldChains(private val env: CoreEnv, private val sync: SyncStore, private 
             ChainOutcome.KEPT, ChainOutcome.NO_ANSWER, ChainOutcome.UNKNOWN -> Unit
         }
         result.outcome
+    }
+
+    // The server accepted this link of this device, so it is held without asking for the chain back.
+    suspend fun accept(account: AccountId, link: SignedLink) = refreshing.withLock {
+        val chain = held(account)?.takeIf { it.head().second == openLink(link).prev } ?: return@withLock
+        adopt(account, chain.append(link))
     }
 
     private suspend fun adopt(account: AccountId, chain: ChainState) {

@@ -7,6 +7,7 @@ import app.fresence.client.crypto.RefusalNames
 import app.fresence.client.crypto.SigningKey
 import app.fresence.client.crypto.accountIdOf
 import app.fresence.client.crypto.deviceId
+import app.fresence.client.crypto.linkHash
 import app.fresence.client.crypto.sha256
 import app.fresence.client.crypto.signLink
 import app.fresence.client.crypto.signingKey
@@ -42,6 +43,7 @@ import fresence.identity.v1.Genesis
 import fresence.identity.v1.GetChainRequest
 import fresence.identity.v1.Link
 import fresence.identity.v1.RevokeDevice
+import fresence.identity.v1.SignedLink
 import fresence.local.v1.AccountSetup
 import fresence.local.v1.Keys
 import fresence.rooms.v1.CreateGroupRequest
@@ -70,6 +72,7 @@ import kotlin.time.Duration.Companion.seconds
 private const val MAX_ACTIVE_DEVICES = 10
 private val REASON_GROUP_EXISTS = ErrorReason.ERROR_REASON_GROUP_EXISTS.wire
 private val ACTIVATION_WINDOW = 5.minutes
+private val SETTLE_WINDOW = 30.seconds
 private val UPKEEP_FIRST = 1.seconds
 private val UPKEEP_CAP = 1.minutes
 private val REFUSED_CAP = 5.minutes
@@ -365,11 +368,33 @@ class Identity(
         retryConflicts { attempt ->
             if (attempt > 0) chains.refresh(account)
             val (seq, head) = checkNotNull(chains.held(account)).head()
-            session.callPublic {
-                accounts.AppendLink().execute(AppendLinkRequest(account_id = account.bytes, signed_link = signLink(build(seq + 1, head), keys.signingKey())))
+            val signed = signLink(build(seq + 1, head), keys.signingKey())
+            try {
+                session.writePublic { accounts.AppendLink().execute(AppendLinkRequest(account_id = account.bytes, signed_link = signed)) }
+            } catch (e: ClientError) {
+                if (e == ClientError.NotSent) throw ClientError.Offline
+                if (e is ClientError.UpgradeRequired || !stored(account, seq + 1, signed)) throw e
+            }
+            chains.accept(account, signed)
+        }
+    }
+
+    // Neither a lost answer nor a refusal proves the link was not stored: OkHttp may send a request again and get the
+    // refusal of the copy. The chain does.
+    private suspend fun stored(account: AccountId, seq: Long, link: SignedLink): Boolean {
+        val backoff = Backoff(UPKEEP_FIRST, UPKEEP_CAP)
+        env.pace.race(SETTLE_WINDOW) {
+            var answered = false
+            while (!answered) {
+                val since = reconnect.count.value
+                answered = catchNonCancel({ e ->
+                    env.log.warn("identity_link_unsettled", cause = e)
+                    false
+                }) { chains.refresh(account) != ChainOutcome.NO_ANSWER }
+                if (!answered) reconnect.backOff(backoff, since)
             }
         }
-        chains.refresh(account)
+        return chains.held(account)?.hashAt(seq) == linkHash(link.link)
     }
 
     // The device reads the chain until its key is active, then publishes its KeyPackages; nothing of an interrupted pairing

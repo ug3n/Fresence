@@ -103,6 +103,10 @@ class Session(
     // A call that needs no token: only an upgrade stops it, a revoked device may still read chains.
     suspend fun <T> callPublic(block: suspend () -> T): T = halting({ it is ClientError.UpgradeRequired }) { mapErrors(env.log) { block() } }
 
+    suspend fun <T> writePublic(block: suspend () -> T): T = halting({ it is ClientError.UpgradeRequired }) {
+        catchNonCancel({ throw it.toWriteError(env.log) }) { block() }
+    }
+
     // A failure that reached a stream instead of a call: an upgrade halts, an unauthenticated one signs in again and a
     // device that is really revoked fails here with Gone and halts.
     suspend fun streamFailed(error: ClientError) {
