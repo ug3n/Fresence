@@ -6,8 +6,10 @@ import app.fresence.client.rpc.fromHttp
 import app.fresence.model.ClientError
 import app.fresence.model.REASON_ACCOUNT_UNLINKED
 import app.fresence.model.RoomId
+import app.fresence.model.wire
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
+import fresence.errors.v1.ErrorReason
 import fresence.media.v1.Kind
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -30,7 +32,7 @@ private const val HTTP_CONFLICT = 409
 private const val HTTP_BAD_REQUEST = 400
 private const val STATUS_NO_CONTENT = 204
 private val reasonPattern = Regex("media_[a-z_]+")
-private val unlinkedPattern = Regex("""^account_unlinked\b.*\blimit[ =:]+([a-z_]+)""")
+private val unlinkedPattern = Regex("""^$REASON_ACCOUNT_UNLINKED\b.*\blimit[ =:]+([a-z_]+)""")
 private val offsetStream = "application/offset+octet-stream".toMediaType()
 
 // The server answers a chunk only once its storage has it, and writes it for up to 2 min after the caller left.
@@ -124,9 +126,9 @@ internal class Tus(http: OkHttpClient, private val origin: String) {
         val reason = reasonPattern.find(body)?.value
         val retryAfter = response.header("Retry-After")?.toLongOrNull()?.seconds
         return when (response.code) {
-            HTTP_TOO_LARGE -> ClientError.Limit(reason ?: "media_too_large", null)
-            HTTP_RATE_LIMITED -> ClientError.Limit(reason ?: "rate_limited", retryAfter)
-            HTTP_NOT_FOUND -> ClientError.NotFound(reason ?: "media_not_found")
+            HTTP_TOO_LARGE -> ClientError.Limit(reason ?: ErrorReason.ERROR_REASON_MEDIA_TOO_LARGE.wire, null)
+            HTTP_RATE_LIMITED -> ClientError.Limit(reason ?: ErrorReason.ERROR_REASON_RATE_LIMITED.wire, retryAfter)
+            HTTP_NOT_FOUND -> ClientError.NotFound(reason ?: ErrorReason.ERROR_REASON_MEDIA_NOT_FOUND.wire)
             HTTP_LOCKED -> ClientError.Offline
             HTTP_FORBIDDEN -> unlinkedRefusal(body) ?: fromHttp(response.code, retryAfter)
             HTTP_BAD_REQUEST -> ClientError.Failed(reason ?: "bad_request")

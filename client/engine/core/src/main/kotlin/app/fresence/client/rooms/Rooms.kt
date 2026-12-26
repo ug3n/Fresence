@@ -52,6 +52,8 @@ import app.fresence.model.RoomId
 import app.fresence.model.RoomName
 import app.fresence.model.parseInviteLink
 import app.fresence.model.toText
+import app.fresence.model.wire
+import fresence.errors.v1.ErrorReason
 import fresence.local.v1.CommitTag
 import fresence.local.v1.GroupRow
 import fresence.local.v1.InviteRow
@@ -108,7 +110,7 @@ internal object RoomReason {
     const val INVITE_NOT_ALLOWED = "invite_not_allowed"
     const val INVITE_OPTIONS = "invite_options"
     const val INVITE_MISSING = "invite_missing"
-    const val INVITE_GONE = "invite_not_found"
+    val INVITE_GONE = ErrorReason.ERROR_REASON_INVITE_NOT_FOUND.wire
 }
 
 // The server deletes a revoked invite and only the registering device holds its row: a retry after a lost reply lands here.

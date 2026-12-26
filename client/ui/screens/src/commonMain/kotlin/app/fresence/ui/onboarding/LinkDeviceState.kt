@@ -3,9 +3,11 @@ package app.fresence.ui.onboarding
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceLinking
 import app.fresence.model.SessionState
+import app.fresence.model.wire
 import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
+import fresence.errors.v1.ErrorReason
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -116,6 +118,6 @@ private fun Throwable.toProblem(): LinkProblem = when {
     this is ClientError.Offline -> LinkProblem.Offline
     this is ClientError.InvalidCode && reason == OTHER_SERVER -> LinkProblem.OtherServer
     this is ClientError.InvalidCode -> LinkProblem.InvalidCode
-    this is ClientError.Limit -> if (reason == "provision_quota") LinkProblem.CodeUsed else LinkProblem.Limited(this)
+    this is ClientError.Limit -> if (reason == ErrorReason.ERROR_REASON_PROVISION_QUOTA.wire) LinkProblem.CodeUsed else LinkProblem.Limited(this)
     else -> LinkProblem.Failed
 }

@@ -19,6 +19,8 @@ import app.fresence.mls.Leaf
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
+import app.fresence.model.wire
+import fresence.errors.v1.ErrorReason
 import fresence.identity.v1.AccountServiceClient
 import fresence.identity.v1.ClaimKeyPackagesRequest
 import fresence.identity.v1.DeleteStaleKeyPackagesRequest
@@ -34,8 +36,8 @@ import kotlin.time.Duration.Companion.days
 
 private const val INITIAL_KEY_PACKAGES = 64
 private const val MIN_KEY_PACKAGES = 32
-private const val REASON_KEY_PACKAGE_QUOTA = "key_package_quota"
-private const val REASON_MALFORMED = "malformed"
+private val REASON_KEY_PACKAGE_QUOTA = ErrorReason.ERROR_REASON_KEY_PACKAGE_QUOTA.wire
+private val REASON_MALFORMED = ErrorReason.ERROR_REASON_MALFORMED.wire
 private val KEY_PACKAGE_REPLACE_AFTER = 30.days
 
 class Addressed(val device: DeviceId, val account: ByteArray, val keyPackageRef: ByteArray)

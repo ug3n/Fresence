@@ -1,9 +1,7 @@
 package app.fresence.uikit
 
 import app.fresence.model.ClientError
-import app.fresence.model.REASON_ACCOUNT_UNLINKED
-import app.fresence.model.REASON_INTEGRITY_UNAVAILABLE
-import app.fresence.model.REASON_REGISTRATION_RATE_LIMITED
+import app.fresence.model.wire
 import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.error_failed
 import app.fresence.uikit.resources.error_packs_full
@@ -34,45 +32,46 @@ import app.fresence.uikit.resources.unlinked_media_upload
 import app.fresence.uikit.resources.unlinked_packs
 import app.fresence.uikit.resources.unlinked_room_log
 import app.fresence.uikit.resources.unlinked_rooms
+import fresence.errors.v1.ErrorReason
 import org.jetbrains.compose.resources.StringResource
 
 // Every key of SERVER_LIMITS has an entry, the silent background ones too.
 internal val LIMIT_TEXTS: Map<String, StringResource> = mapOf(
-    "rate_limited" to Res.string.limit_wait,
-    "stream_rate_limited" to Res.string.limit_wait,
-    REASON_REGISTRATION_RATE_LIMITED to Res.string.limit_wait,
-    REASON_INTEGRITY_UNAVAILABLE to Res.string.limit_wait,
-    "sign_in_rate_limited" to Res.string.limit_wait,
-    "chain_read_rate_limited" to Res.string.limit_wait,
-    "chain_append_rate_limited" to Res.string.limit_wait,
-    "provision_rate_limited" to Res.string.limit_wait,
-    "key_package_claim_rate_limited" to Res.string.limit_wait,
-    "media_upload_quota" to Res.string.limit_uploads,
-    "welcome_quota" to Res.string.limit_welcomes,
-    "proposal_quota" to Res.string.limit_proposals,
-    "invite_quota" to Res.string.limit_invites,
-    "join_request_quota" to Res.string.limit_invite_full,
-    "key_package_quota" to Res.string.error_failed,
-    "media_upload_rate_limited" to Res.string.limit_wait,
-    "media_quota" to Res.string.limit_storage,
-    REASON_ACCOUNT_UNLINKED to Res.string.unlinked_generic,
-    "room_log_quota" to Res.string.limit_room_log,
-    "account_log_quota" to Res.string.limit_account_log,
-    "media_server_quota" to Res.string.limit_server_full,
-    "room_log_server_quota" to Res.string.limit_server_full,
-    "room_quota" to Res.string.limit_rooms,
-    "device_quota" to Res.string.limit_devices,
-    "chain_quota" to Res.string.limit_chain,
-    "pack_quota" to Res.string.error_packs_full,
-    "provision_quota" to Res.string.limit_code_used_up,
-    "request_too_large" to Res.string.limit_too_large,
-    "message_too_large" to Res.string.limit_too_large,
-    "link_too_large" to Res.string.limit_too_large,
-    "provision_message_too_large" to Res.string.limit_too_large,
-    "pack_too_large" to Res.string.limit_too_large,
-    "media_too_large" to Res.string.error_photo_too_big,
-    "media_metadata_too_large" to Res.string.limit_too_large,
-)
+    ErrorReason.ERROR_REASON_RATE_LIMITED to Res.string.limit_wait,
+    ErrorReason.ERROR_REASON_STREAM_RATE_LIMITED to Res.string.limit_wait,
+    ErrorReason.ERROR_REASON_REGISTRATION_RATE_LIMITED to Res.string.limit_wait,
+    ErrorReason.ERROR_REASON_REGISTRATION_INTEGRITY_UNAVAILABLE to Res.string.limit_wait,
+    ErrorReason.ERROR_REASON_SIGN_IN_RATE_LIMITED to Res.string.limit_wait,
+    ErrorReason.ERROR_REASON_CHAIN_READ_RATE_LIMITED to Res.string.limit_wait,
+    ErrorReason.ERROR_REASON_CHAIN_APPEND_RATE_LIMITED to Res.string.limit_wait,
+    ErrorReason.ERROR_REASON_PROVISION_RATE_LIMITED to Res.string.limit_wait,
+    ErrorReason.ERROR_REASON_KEY_PACKAGE_CLAIM_RATE_LIMITED to Res.string.limit_wait,
+    ErrorReason.ERROR_REASON_MEDIA_UPLOAD_QUOTA to Res.string.limit_uploads,
+    ErrorReason.ERROR_REASON_WELCOME_QUOTA to Res.string.limit_welcomes,
+    ErrorReason.ERROR_REASON_PROPOSAL_QUOTA to Res.string.limit_proposals,
+    ErrorReason.ERROR_REASON_INVITE_QUOTA to Res.string.limit_invites,
+    ErrorReason.ERROR_REASON_JOIN_REQUEST_QUOTA to Res.string.limit_invite_full,
+    ErrorReason.ERROR_REASON_KEY_PACKAGE_QUOTA to Res.string.error_failed,
+    ErrorReason.ERROR_REASON_MEDIA_UPLOAD_RATE_LIMITED to Res.string.limit_wait,
+    ErrorReason.ERROR_REASON_MEDIA_QUOTA to Res.string.limit_storage,
+    ErrorReason.ERROR_REASON_ACCOUNT_UNLINKED to Res.string.unlinked_generic,
+    ErrorReason.ERROR_REASON_ROOM_LOG_QUOTA to Res.string.limit_room_log,
+    ErrorReason.ERROR_REASON_ACCOUNT_LOG_QUOTA to Res.string.limit_account_log,
+    ErrorReason.ERROR_REASON_MEDIA_SERVER_QUOTA to Res.string.limit_server_full,
+    ErrorReason.ERROR_REASON_ROOM_LOG_SERVER_QUOTA to Res.string.limit_server_full,
+    ErrorReason.ERROR_REASON_ROOM_QUOTA to Res.string.limit_rooms,
+    ErrorReason.ERROR_REASON_DEVICE_QUOTA to Res.string.limit_devices,
+    ErrorReason.ERROR_REASON_CHAIN_QUOTA to Res.string.limit_chain,
+    ErrorReason.ERROR_REASON_PACK_QUOTA to Res.string.error_packs_full,
+    ErrorReason.ERROR_REASON_PROVISION_QUOTA to Res.string.limit_code_used_up,
+    ErrorReason.ERROR_REASON_REQUEST_TOO_LARGE to Res.string.limit_too_large,
+    ErrorReason.ERROR_REASON_MESSAGE_TOO_LARGE to Res.string.limit_too_large,
+    ErrorReason.ERROR_REASON_LINK_TOO_LARGE to Res.string.limit_too_large,
+    ErrorReason.ERROR_REASON_PROVISION_MESSAGE_TOO_LARGE to Res.string.limit_too_large,
+    ErrorReason.ERROR_REASON_PACK_TOO_LARGE to Res.string.limit_too_large,
+    ErrorReason.ERROR_REASON_MEDIA_TOO_LARGE to Res.string.error_photo_too_big,
+    ErrorReason.ERROR_REASON_MEDIA_METADATA_TOO_LARGE to Res.string.limit_too_large,
+).mapKeys { it.key.wire }
 
 // The reasons of `tileRefusal`: the account refuses these itself, no server limit stands behind them.
 internal val TILE_LIMIT_TEXTS: Map<String, StringResource> = mapOf(

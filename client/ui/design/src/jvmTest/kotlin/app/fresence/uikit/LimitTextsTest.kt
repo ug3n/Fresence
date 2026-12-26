@@ -2,6 +2,7 @@ package app.fresence.uikit
 
 import app.fresence.model.ClientError
 import app.fresence.model.SERVER_LIMITS
+import app.fresence.model.wire
 import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.error_photo_too_big
 import app.fresence.uikit.resources.limit_account_log
@@ -11,11 +12,19 @@ import app.fresence.uikit.resources.limit_tile_wishes
 import app.fresence.uikit.resources.limit_tiles
 import app.fresence.uikit.resources.limit_too_large
 import app.fresence.uikit.resources.limit_wait
+import fresence.errors.v1.ErrorReason
+import fresence.errors.v1.LimitOption
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
 class LimitTextsTest {
+    @Test
+    fun theServerLimitsAreTheLimitsOfTheContract() {
+        val limits = ErrorReason.entries.filter { ErrorReason::class.java.getField(it.name).getAnnotation(LimitOption::class.java)?.value == true }
+        assertEquals(limits.map { it.wire }.toSet(), SERVER_LIMITS.keys)
+    }
+
     @Test
     fun everyServerLimitHasATextDecision() {
         assertEquals(SERVER_LIMITS.keys, LIMIT_TEXTS.keys)

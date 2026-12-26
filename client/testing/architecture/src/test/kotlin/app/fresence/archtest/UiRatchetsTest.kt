@@ -736,7 +736,7 @@ class UiRatchetsTest {
             """,
             "design" to """
                 Common.kt FresenceSheet 117/2/14
-                Failure.kt describe 37/0/1
+                Failure.kt describe 36/0/1
                 LayerBack.kt LayerBackHandler 78/3/10
                 Notice.kt DismissibleNotice 55/1/3
                 PageScrubber.kt PageScrubber 81/0/7

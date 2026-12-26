@@ -6,11 +6,13 @@ import app.fresence.model.ClientError
 import app.fresence.model.GoneReason
 import app.fresence.model.REASON_ACCOUNT_UNLINKED
 import app.fresence.model.REASON_INTEGRITY_UNAVAILABLE
+import app.fresence.model.wire
 import app.fresence.protocol.decodeUntrusted
 import com.google.rpc.ErrorInfo
 import com.google.rpc.Status
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
+import fresence.errors.v1.ErrorReason
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,11 +25,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-const val REASON_UPGRADE_REQUIRED = "upgrade_required"
+val REASON_UPGRADE_REQUIRED = ErrorReason.ERROR_REASON_UPGRADE_REQUIRED.wire
 const val REASON_CONFLICT = "conflict"
-const val REASON_EPOCH_MOVED = "epoch_moved"
-const val REASON_DEVICE_REMOVED = "device_removed"
-const val REASON_GROUP_NOT_FOUND = "group_not_found"
+val REASON_EPOCH_MOVED = ErrorReason.ERROR_REASON_EPOCH_MOVED.wire
+val REASON_DEVICE_REMOVED = ErrorReason.ERROR_REASON_DEVICE_REMOVED.wire
+val REASON_GROUP_NOT_FOUND = ErrorReason.ERROR_REASON_GROUP_NOT_FOUND.wire
 
 private const val RETRY_AFTER_MS = "retry_after_ms"
 private const val LIMIT_NAME = "limit"
@@ -44,7 +46,7 @@ internal const val HTTP_SERVER_ERROR = 500
 // Refusals a client meets in normal use and answers itself: another device won a feed slot, the account chain moved.
 private val routineRefusals = setOf("feed_stale_rev", "feed_stale_chain")
 
-private const val REASON_PACK_ID_INVALID = "pack_id_invalid"
+private val REASON_PACK_ID_INVALID = ErrorReason.ERROR_REASON_PACK_ID_INVALID.wire
 
 suspend inline fun <T> mapErrors(log: Logger, block: () -> T): T = catchNonCancel({
     noteServerAnswer(it)
@@ -159,7 +161,7 @@ fun fromHttp(status: Int, retryAfter: Duration? = null): ClientError = when {
     status == HTTP_NOT_FOUND -> ClientError.NotFound("not_found")
     status == HTTP_TOO_LARGE -> ClientError.Limit("too_large", null)
     status == HTTP_UPGRADE_REQUIRED -> ClientError.UpgradeRequired("")
-    status == HTTP_RATE_LIMITED -> ClientError.Limit("rate_limited", retryAfter)
+    status == HTTP_RATE_LIMITED -> ClientError.Limit(ErrorReason.ERROR_REASON_RATE_LIMITED.wire, retryAfter)
     status >= HTTP_SERVER_ERROR -> ClientError.Offline
     else -> ClientError.Failed("http_$status")
 }
@@ -201,8 +203,8 @@ private fun permissionDenied(reason: String, info: ErrorInfo?): ClientError = wh
 
 private fun failedPrecondition(reason: String, info: ErrorInfo?): ClientError = when (reason) {
     REASON_UPGRADE_REQUIRED -> ClientError.UpgradeRequired(info?.metadata?.get(MINIMUM_VERSION).orEmpty())
-    "account_closed" -> ClientError.Gone(GoneReason.AccountClosed)
-    "account_erased" -> ClientError.Gone(GoneReason.AccountErased)
+    ErrorReason.ERROR_REASON_ACCOUNT_CLOSED.wire -> ClientError.Gone(GoneReason.AccountClosed)
+    ErrorReason.ERROR_REASON_ACCOUNT_ERASED.wire -> ClientError.Gone(GoneReason.AccountErased)
     else -> ClientError.Failed(reason.ifEmpty { "failed_precondition" })
 }
 

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import app.fresence.model.ClientError
 import app.fresence.model.REASON_ACCOUNT_UNLINKED
 import app.fresence.model.REASON_ROOM_NOT_FOUND
+import app.fresence.model.wire
 import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.action_copied
 import app.fresence.uikit.resources.action_copy
@@ -37,7 +38,6 @@ import app.fresence.uikit.resources.error_last_admin
 import app.fresence.uikit.resources.error_not_admin
 import app.fresence.uikit.resources.error_not_found
 import app.fresence.uikit.resources.error_not_linked
-import app.fresence.uikit.resources.error_offer_gone
 import app.fresence.uikit.resources.error_offer_mismatch
 import app.fresence.uikit.resources.error_photo_format
 import app.fresence.uikit.resources.error_photo_too_big
@@ -45,6 +45,7 @@ import app.fresence.uikit.resources.error_room_gone
 import app.fresence.uikit.resources.error_room_rule
 import app.fresence.uikit.resources.error_unreachable
 import app.fresence.uikit.resources.loadString
+import fresence.errors.v1.ErrorReason
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -68,12 +69,11 @@ suspend fun describe(e: Throwable): String = loadString(
         }
         is ClientError.InvalidCode -> when (e.reason) {
             "other_server" -> Res.string.error_offer_mismatch
-            "offer_missing", "offer_used", "offer_expired", "offer_issuer_revoked" -> Res.string.error_offer_gone
             else -> Res.string.error_invalid
         }
         is ClientError.Failed -> when (e.reason) {
             "no_account" -> Res.string.error_not_linked
-            "account_exists" -> Res.string.error_already_linked
+            ErrorReason.ERROR_REASON_ACCOUNT_EXISTS.wire -> Res.string.error_already_linked
             "photo_unreadable" -> Res.string.error_photo_format
             "clip_unreadable" -> Res.string.error_clip_unreadable
             "no_admin" -> Res.string.error_last_admin

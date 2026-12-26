@@ -62,8 +62,10 @@ import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.model.UploadView
 import app.fresence.model.photoFormat
+import app.fresence.model.wire
 import fresence.content.v1.Clip
 import fresence.content.v1.Element
+import fresence.errors.v1.ErrorReason
 import fresence.local.v1.MediaOp
 import fresence.local.v1.PendingUpload
 import fresence.local.v1.WantedMedia
@@ -127,8 +129,10 @@ private const val PARALLEL_DOWNLOADS = 2
 private const val DOWNLOAD_BUFFER = 64 * 1024
 private const val MAX_RESTARTS = 3
 private const val HTTP_NOT_FOUND = 404
-private const val OPEN_UPLOADS_REASON = "media_upload_quota"
-private const val STORAGE_REASON = "media_quota"
+private val OPEN_UPLOADS_REASON = ErrorReason.ERROR_REASON_MEDIA_UPLOAD_QUOTA.wire
+private val STORAGE_REASON = ErrorReason.ERROR_REASON_MEDIA_QUOTA.wire
+private val REASON_MEDIA_NOT_FOUND = ErrorReason.ERROR_REASON_MEDIA_NOT_FOUND.wire
+private val REASON_MEDIA_NOT_OWNER = ErrorReason.ERROR_REASON_MEDIA_NOT_OWNER.wire
 
 internal fun ClientError.passesWhenFreed(): Boolean = this is ClientError.Limit && limitKind()?.passes == LimitPasses.WhenFreed
 
@@ -237,9 +241,9 @@ class Media internal constructor(
     // Seals the file under a fresh key, queues the upload and returns at once; the transfer runs in the background.
     // A refusal that does not depend on the network (size, lifetime, rooms, the 16 section limit) comes from here.
     suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
-        if (kind != MediaKind.KIND_PHOTO && kind != MediaKind.KIND_CLIP) throw ClientError.Failed("media_kind_invalid")
-        if (ttl <= Duration.ZERO || ttl > MAX_TTL) throw ClientError.Failed("media_ttl_invalid")
-        if (rooms.isEmpty()) throw ClientError.Failed("media_rooms_invalid")
+        if (kind != MediaKind.KIND_PHOTO && kind != MediaKind.KIND_CLIP) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_KIND_INVALID.wire)
+        if (ttl <= Duration.ZERO || ttl > MAX_TTL) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
+        if (rooms.isEmpty()) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_ROOMS_INVALID.wire)
         val departedBefore = outbox.departures
         val known = this.rooms.state.value.rooms.keys
         if (!known.containsAll(rooms)) throw ClientError.NotFound(RoomReason.NOT_FOUND)
@@ -346,7 +350,7 @@ class Media internal constructor(
     suspend fun setRooms(media: MediaId, rooms: Set<RoomId>) {
         if (rooms.isEmpty()) return delete(media)
         if (!this.rooms.state.value.rooms.keys.containsAll(rooms)) throw ClientError.NotFound(RoomReason.NOT_FOUND)
-        val (element, audience) = ownPost(media) ?: throw ClientError.NotFound("media_not_found")
+        val (element, audience) = ownPost(media) ?: throw ClientError.NotFound(REASON_MEDIA_NOT_FOUND)
         if (rooms == audience) return
         val now = serverClock.now()
         val expired = if (otherDevicePost(elementIds(media)) == null) {
@@ -376,7 +380,7 @@ class Media internal constructor(
 
     // Republishes the post with notify_at now; the viewers of its rooms treat a newer notify_at as a ping.
     suspend fun notify(media: MediaId) {
-        val (element, audience) = ownPost(media) ?: throw ClientError.NotFound("media_not_found")
+        val (element, audience) = ownPost(media) ?: throw ClientError.NotFound(REASON_MEDIA_NOT_FOUND)
         val now = serverClock.now()
         val ping = { current: Element ->
             restamp(current.withNotify(wireOf(now)), over = current, now)
@@ -389,7 +393,7 @@ class Media internal constructor(
     suspend fun open(item: MediaRef): Source {
         val ids = elementIds(item.id)
         val own = publisher.postedNow()
-        if (own.keys.none { it in ids } && own.values.any { (element, _) -> element.id in ids }) throw ClientError.NotFound("media_not_found")
+        if (own.keys.none { it in ids } && own.values.any { (element, _) -> element.id in ids }) throw ClientError.NotFound(REASON_MEDIA_NOT_FOUND)
 
         if (isLive(item.id)) {
             try {
@@ -417,8 +421,8 @@ class Media internal constructor(
     private fun requireOwnPost(media: MediaId): Pair<Element, Set<RoomId>> {
         ownPost(media)?.let { return it }
         val account = (identity.state.value as? IdentityState.Ready)?.account
-        if (state.value.items.values.flatten().any { it.ref.id == media && it.owner != account }) throw ClientError.NotAllowed("media_not_owner")
-        throw ClientError.NotFound("media_not_found")
+        if (state.value.items.values.flatten().any { it.ref.id == media && it.owner != account }) throw ClientError.NotAllowed(REASON_MEDIA_NOT_OWNER)
+        throw ClientError.NotFound(REASON_MEDIA_NOT_FOUND)
     }
 
     private fun ownPost(media: MediaId): Pair<Element, Set<RoomId>>? {
@@ -447,7 +451,7 @@ class Media internal constructor(
         } catch (e: SecurityException) {
             throw ClientError.Failed("media_unreadable").also { env.log.warn("media_file_read_failed", cause = e) }
         }
-        if (length + SEAL_OVERHEAD > limit) throw ClientError.Limit("media_too_large", null)
+        if (length + SEAL_OVERHEAD > limit) throw ClientError.Limit(ErrorReason.ERROR_REASON_MEDIA_TOO_LARGE.wire, null)
         return try {
             source.readBytes()
         } catch (e: IOException) {
@@ -464,7 +468,7 @@ class Media internal constructor(
         val plain = photos?.let {
             it.encode(source, MAX_PHOTO_SIDE, PHOTO_QUALITY, null, PhotoEncoding.AVIF) ?: throw ClientError.Failed("photo_unreadable")
         } ?: source
-        if (plain.size + SEAL_OVERHEAD > MEDIA_MAX_BYTES) throw ClientError.Limit("media_too_large", null)
+        if (plain.size + SEAL_OVERHEAD > MEDIA_MAX_BYTES) throw ClientError.Limit(ErrorReason.ERROR_REASON_MEDIA_TOO_LARGE.wire, null)
         val format = photoFormat(plain) ?: throw ClientError.Failed("photo_unreadable")
         return plain to Element(photo = fresence.content.v1.Photo(mime = format.mime, width = format.width, height = format.height))
     }
@@ -629,7 +633,7 @@ class Media internal constructor(
 
     private suspend fun create(upload: PendingUpload): PendingUpload {
         val audience = upload.rooms.map { RoomId(it) }
-        val ttl = upload.ttl?.let(::durationOf) ?: throw ClientError.Failed("media_ttl_invalid")
+        val ttl = upload.ttl?.let(::durationOf) ?: throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
         val token = upload.upload_token.takeIf { it.size > 0 } ?: random.bytes(UPLOAD_TOKEN_BYTES).toByteString()
         if (upload.upload_token.size > 0) {
             env.log.info("media_upload_token_discarded", "upload_id" to upload.id)
@@ -681,7 +685,7 @@ class Media internal constructor(
 
     private suspend fun publish(upload: PendingUpload) {
         val finished = upload.finishing_at?.let(::instantOf) ?: serverClock.now()
-        val ttl = upload.ttl?.let(::durationOf) ?: throw ClientError.Failed("media_ttl_invalid")
+        val ttl = upload.ttl?.let(::durationOf) ?: throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
         val audience = upload.rooms.map { RoomId(it) }.toSet()
         val element = announced(upload, finished, ttl)
         keepingSent(upload) { publisher.submitMedia(element, audience, upload.id, null) }
@@ -724,7 +728,7 @@ class Media internal constructor(
             throw ClientError.Offline.also { env.log.info("media_download_failed", "media_id" to item.id.bytes.hex(), cause = e) }
         }
         return response.use { r ->
-            if (r.code == HTTP_NOT_FOUND) throw ClientError.NotFound("media_not_found")
+            if (r.code == HTTP_NOT_FOUND) throw ClientError.NotFound(REASON_MEDIA_NOT_FOUND)
             if (!r.isSuccessful) throw app.fresence.client.rpc.fromHttp(r.code)
             withContext(env.dispatchers.io) { decrypt(item, r.body.source()) }
         }

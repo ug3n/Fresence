@@ -21,7 +21,6 @@
     <string name="error_room_rule">The room rules do not allow this</string>
     <string name="error_clip_unreadable">Could not read the video</string>
     <string name="error_offer_mismatch">This code does not fit: it is for another server or another action</string>
-    <string name="error_offer_gone">This code no longer works, show a new one</string>
     <string name="error_unreachable">No connection to the server</string>
     <string name="error_config_changed">The settings kept changing elsewhere, try again</string>
     <string name="error_failed">Something went wrong</string>

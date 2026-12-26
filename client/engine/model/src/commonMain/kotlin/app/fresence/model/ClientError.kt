@@ -1,12 +1,15 @@
 package app.fresence.model
 
+import fresence.errors.v1.ErrorReason
 import kotlin.time.Duration
 
 enum class GoneReason { DeviceRevoked, AccountClosed, AccountErased, AccountDeletedHere }
 
-const val REASON_REGISTRATION_RATE_LIMITED = "registration_rate_limited"
-const val REASON_INTEGRITY_UNAVAILABLE = "registration_integrity_unavailable"
-const val REASON_ACCOUNT_UNLINKED = "account_unlinked"
+val ErrorReason.wire: String get() = name.removePrefix("ERROR_REASON_").lowercase()
+
+val REASON_REGISTRATION_RATE_LIMITED = ErrorReason.ERROR_REASON_REGISTRATION_RATE_LIMITED.wire
+val REASON_INTEGRITY_UNAVAILABLE = ErrorReason.ERROR_REASON_REGISTRATION_INTEGRITY_UNAVAILABLE.wire
+val REASON_ACCOUNT_UNLINKED = ErrorReason.ERROR_REASON_ACCOUNT_UNLINKED.wire
 
 const val REASON_ROOM_NOT_FOUND = "room_not_found"
 const val REASON_SERVER_ADDRESS = "server_address"

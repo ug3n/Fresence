@@ -6,10 +6,12 @@ import app.fresence.model.JoinResult
 import app.fresence.model.RoomAdmin
 import app.fresence.model.RoomId
 import app.fresence.model.parseInviteLink
+import app.fresence.model.wire
 import app.fresence.ui.model.JoinProblem
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
 import app.fresence.uikit.attempt
+import fresence.errors.v1.ErrorReason
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,7 +96,7 @@ fun joinProblem(error: ClientError): JoinProblem = when (error) {
     }
     is ClientError.UpgradeRequired -> JoinProblem.UpdateNeeded
     ClientError.Offline, ClientError.NotSent -> JoinProblem.Offline
-    is ClientError.Limit -> if (error.reason == "join_request_quota") JoinProblem.InviteFull else JoinProblem.Failed
+    is ClientError.Limit -> if (error.reason == ErrorReason.ERROR_REASON_JOIN_REQUEST_QUOTA.wire) JoinProblem.InviteFull else JoinProblem.Failed
     is ClientError.Gone -> JoinProblem.Failed
 }
 

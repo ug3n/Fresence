@@ -11,10 +11,12 @@ import app.fresence.model.PendingWrite
 import app.fresence.model.PendingWrites
 import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
+import app.fresence.model.wire
 import app.fresence.ui.model.Names
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
 import app.fresence.uikit.attempt
+import fresence.errors.v1.ErrorReason
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,14 +55,14 @@ private val KeptWhenRefused = setOf(
     PendingKind.Account,
 )
 
-internal const val OWN_STORAGE_REASON = "media_quota"
+internal val OWN_STORAGE_REASON = ErrorReason.ERROR_REASON_MEDIA_QUOTA.wire
 
 internal val unreadable = setOf("media_unreadable", "photo_unreadable", "clip_unreadable")
 private val unfixable = unreadable + setOf(
-    "media_too_large",
-    "media_kind_invalid",
-    "media_ttl_invalid",
-    "media_rooms_invalid",
+    ErrorReason.ERROR_REASON_MEDIA_TOO_LARGE.wire,
+    ErrorReason.ERROR_REASON_MEDIA_KIND_INVALID.wire,
+    ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire,
+    ErrorReason.ERROR_REASON_MEDIA_ROOMS_INVALID.wire,
     "too_large",
 )
 

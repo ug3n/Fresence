@@ -9,6 +9,8 @@ import app.fresence.client.runtime.Reconnect
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
+import app.fresence.model.wire
+import fresence.errors.v1.ErrorReason
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -101,7 +103,7 @@ internal class NoticeRetries(
     private suspend fun send(item: Missed) {
         asleep.update { it - item }
         // The refusal that brought the item here may name a wait: the first redo is not early either.
-        if (item !in waits.value) namedBefore(item)?.let { throw ClientError.Limit("rate_limited", it) }
+        if (item !in waits.value) namedBefore(item)?.let { throw ClientError.Limit(ErrorReason.ERROR_REASON_RATE_LIMITED.wire, it) }
         missed.update { it - item }
         catchNonCancel({ e ->
             missed.update { it + (item to e.namedWait()) }

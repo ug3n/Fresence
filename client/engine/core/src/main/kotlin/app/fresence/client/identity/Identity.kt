@@ -29,6 +29,8 @@ import app.fresence.model.AccountId
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.GoneReason
+import app.fresence.model.wire
+import fresence.errors.v1.ErrorReason
 import fresence.identity.v1.AccountServiceClient
 import fresence.identity.v1.AddDevice
 import fresence.identity.v1.AppendLinkRequest
@@ -64,7 +66,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private const val MAX_ACTIVE_DEVICES = 10
-private const val REASON_GROUP_EXISTS = "group_exists"
+private val REASON_GROUP_EXISTS = ErrorReason.ERROR_REASON_GROUP_EXISTS.wire
 private val ACTIVATION_WINDOW = 5.minutes
 private val UPKEEP_FIRST = 1.seconds
 private val UPKEEP_CAP = 1.minutes
@@ -286,7 +288,7 @@ class Identity(
 
     private suspend fun appendAddDevice(deviceKey: ByteString, coSig: ByteString) {
         val account = ready().account
-        if (!verifiesCoSig(account, deviceKey, coSig)) throw ClientError.InvalidCode("co_sig")
+        if (!verifiesCoSig(account, deviceKey, coSig)) throw ClientError.InvalidCode(ErrorReason.ERROR_REASON_CO_SIG.wire)
         retryConflicts { attempt ->
             if (attempt > 0) chains.refresh(account)
             val chain = checkNotNull(chains.held(account)).also { if (it.activeCount >= MAX_ACTIVE_DEVICES) throw ClientError.Failed("device_limit") }
@@ -470,6 +472,6 @@ class Identity(
     private fun ready(): IdentityState.Ready = mutableState.value.requireReady()
 
     private fun requireNoAccount() {
-        if (mutableState.value !is IdentityState.NoAccount) throw ClientError.Failed("account_exists")
+        if (mutableState.value !is IdentityState.NoAccount) throw ClientError.Failed(ErrorReason.ERROR_REASON_ACCOUNT_EXISTS.wire)
     }
 }

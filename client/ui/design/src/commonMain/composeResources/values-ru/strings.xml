@@ -21,7 +21,6 @@
     <string name="error_room_rule">Правила комнаты этого не позволяют</string>
     <string name="error_clip_unreadable">Не получилось прочитать видео</string>
     <string name="error_offer_mismatch">Этот код не подходит: он для другого сервера или другого действия</string>
-    <string name="error_offer_gone">Код больше не работает, покажите новый</string>
     <string name="error_config_changed">Настройки все время меняются в другом месте, попробуйте еще раз</string>
     <string name="error_unreachable">Нет связи с сервером</string>
     <string name="error_failed">Что-то пошло не так</string>
