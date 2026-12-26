@@ -200,7 +200,7 @@ fun Shell(
 ) {
     LaunchedEffect(state, mediaWatches) { mediaWatches.collect(state::watch) }
     LaunchedEffect(state, links) { links.collect(state::open) }
-    LaunchedEffect(state, postRequests) { postRequests.collect(state::preparePost) }
+    LaunchedEffect(state, postRequests, platform) { state.collectPosts(postRequests, platform.mediaPicker) }
     FresenceTheme(platform.dynamicColors) {
         val runner = rememberRunner(actions)
         SideEffect { runner.notices.logError = platform::logError }

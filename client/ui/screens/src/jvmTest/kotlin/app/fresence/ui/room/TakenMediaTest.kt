@@ -3,6 +3,7 @@ package app.fresence.ui.room
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,7 @@ import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostLayer
+import app.fresence.ui.media.PostRequest
 import app.fresence.ui.media.PostState
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
@@ -54,6 +56,7 @@ import fresence.media.v1.Kind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
@@ -117,9 +120,11 @@ class TakenMediaTest : MainClockTest() {
                 post = remember { closing(PostState(agent, Sample.friends, clock, null)) }
                 val outbox = remember { closing(OutboxState(agent)) }
                 val now = remember { mutableStateOf(Now) }
+                var request by remember { mutableStateOf<PostRequest?>(null) }
+                LaunchedEffect(Unit) { merge(platform.taken, platform.recovered).collect { request = PostRequest.Share(it) } }
                 TileTime(now, LocalRunner provides runner, LocalMinute provides rememberMinute(now), LocalTileMotion provides false) {
                     Box(Modifier.size(400.dp, height).testTag(LAYER)) {
-                        if (shown) PostLayer(post, outbox, null, platform, desktop = false)
+                        if (shown) PostLayer(post, outbox, null, platform, desktop = false, request = request, onRequestHandle = { request = null })
                     }
                 }
             }

@@ -128,7 +128,6 @@ fun BoxScope.PostLayer(
         else -> toggleMenu()
     }
 
-    LaunchedEffect(post, platform) { platform.mediaPicker?.let { post.receive(it, maker) } }
     val handled by rememberUpdatedState(onRequestHandle)
     LaunchedEffect(request, post, ui.canCapture) { if (request != null && post.accept(request, maker) { clips?.start() }) handled() }
     PostEvents(post, clips, fabAnswer)

@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -271,11 +270,14 @@ class PostState(
         if (media == null) abandonExpected() else take(media, maker)
     }
 
-    suspend fun receive(picker: MediaPicker, maker: ClipMaker?) = merge(picker.taken, picker.recovered).collect { take(it, maker) }
-
     // False leaves the request with the caller: the menu opens to show why nothing can be posted now.
+    // Arrived media needs no ready room to be shown: its send step only has Send disabled.
     fun accept(request: PostRequest, maker: ClipMaker?, record: () -> Unit): Boolean {
-        if (!ui.canCapture) {
+        val waits = when (request) {
+            is PostRequest.Share -> request.media !is TakenMedia.Rejected && (ui.submitting || ui.full)
+            PostRequest.TakePhoto, PostRequest.RecordClip -> !ui.canCapture
+        }
+        if (waits) {
             on(PostEvent.MenuOpened)
             return false
         }

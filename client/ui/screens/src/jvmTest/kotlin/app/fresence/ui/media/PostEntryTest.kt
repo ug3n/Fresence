@@ -53,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
@@ -367,6 +368,43 @@ class PostEntryTest : MainClockTest() {
         onNodeWithText("Send").assertExists()
     }
 
+    private fun ComposeUiTest.opensTheSendStepAfter(leave: ComposeUiTest.() -> Unit, editCards: Flow<Unit> = emptyFlow()) {
+        val drops = Drops()
+        setContent { TestShell(state, Posting(Camera(), drops), actions, computer = false, clock = clock, editCards = editCards) }
+        waitForIdle()
+        leave()
+        waitForIdle()
+        onNodeWithContentDescription("Photos and clips").assertDoesNotExist()
+        val before = posts()
+
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/dropped.jpg"))
+        waitForIdle()
+
+        onNodeWithText("Send").performClick()
+        waitForIdle()
+        assertEquals(1, (posts() - before).size)
+    }
+
+    @Test
+    fun aPhotoDroppedOverSettingsIsNotLeftUnseen() = runBare {
+        opensTheSendStepAfter({ onNodeWithContentDescription("Settings").performClick() })
+    }
+
+    @Test
+    fun aPhotoDroppedOverTheCardEditorIsNotLeftUnseen() = runBare {
+        val edits = Channel<Unit>(Channel.UNLIMITED)
+        opensTheSendStepAfter({ edits.trySend(Unit) }, edits.receiveAsFlow())
+    }
+
+    @Test
+    fun aPhotoDroppedOverARoomPageIsNotLeftUnseen() = runBare {
+        opensTheSendStepAfter({
+            onNodeWithTag("room_title").performClick()
+            waitForIdle()
+            onNodeWithText("Members").performClick()
+        })
+    }
+
     @Test
     fun aPhotoDroppedAfterSwitchingRoomsGoesToTheRoomOnScreen() = runBare {
         val drops = Drops()
@@ -456,6 +494,27 @@ class PostEntryTest : MainClockTest() {
         onNodeWithContentDescription("Photos and clips").performClick()
         waitForIdle()
         assertEquals(setOf(added), posts() - before)
+    }
+
+    @Test
+    fun aPhotoSharedBeforeThereIsARoomOpensOnceOneExists() = runBare {
+        val joined = agent.model.value.run { copy(config = config.copy(samples_gone = true, launch_shown = true)) }
+        val rooms = MutableStateFlow(joined.copy(rooms = emptyList(), cards = emptyMap()))
+        val later = object : Agent by agent {
+            override val model = rooms
+        }
+        val requests = Channel<PostRequest>(Channel.UNLIMITED)
+        val shared = AppState(later, "0.30.1", actions) {}
+        setContent { TestShell(shared, Posting(Camera()), actions, computer = false, clock = clock, postRequests = requests.receiveAsFlow()) }
+        waitForIdle()
+        requests.trySend(PostRequest.Share(TakenMedia.Photo("/tmp/shared.jpg")))
+        waitForIdle()
+        onNodeWithText("Send").assertDoesNotExist()
+
+        rooms.value = joined
+        waitForIdle()
+
+        onNodeWithText("Send").assertExists()
     }
 
     @Test

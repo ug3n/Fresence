@@ -21,6 +21,7 @@ import app.fresence.ui.leaveForLinking
 import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.model.MediaTarget
+import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.uikit.attempt
 import fresence.local.v1.RemovalReason
@@ -32,9 +33,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -193,6 +196,11 @@ class AppState(
 
     var posting: PostRequest? by mutableStateOf(null)
         private set
+
+    suspend fun collectPosts(requests: Flow<PostRequest>, picker: MediaPicker?) {
+        val arrived = picker?.let { merge(it.taken, it.recovered).map(PostRequest::Share) } ?: emptyFlow()
+        merge(requests, arrived).collect(::preparePost)
+    }
 
     fun preparePost(request: PostRequest) {
         awaitedJoin.end()
