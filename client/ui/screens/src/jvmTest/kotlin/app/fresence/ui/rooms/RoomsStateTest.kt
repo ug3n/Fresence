@@ -70,7 +70,7 @@ import kotlin.time.Duration.Companion.seconds
 class RoomsStateTest : MainClockTest() {
     private val clock = DemoClock()
 
-    private fun TestScope.home(agent: SampleAgent = SampleAgent(clock)) = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
+    private fun TestScope.home(agent: Agent = SampleAgent(clock)) = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
 
     private fun withoutRooms(): SampleAgent {
         val model = sampleModel(clock.now())
@@ -748,6 +748,82 @@ class RoomsStateTest : MainClockTest() {
         runCurrent()
 
         assertEquals(Sample.friends, state.ui.current)
+    }
+
+    private class Listing(clock: DemoClock, private val full: AppModel = sampleModel(clock.now())) : Agent by SampleAgent(clock, full) {
+        override val model = MutableStateFlow(full)
+
+        override suspend fun leave(room: RoomId) = drop(room)
+
+        fun drop(room: RoomId) = model.update { it.copy(rooms = it.rooms.filterNot { listed -> listed.id == room }) }
+
+        fun removedBySomeoneElse(room: RoomId) {
+            drop(room)
+            model.update { it.copy(removedFrom = mapOf(room to RoomName("Gone"))) }
+        }
+
+        fun listAgain() = model.update { full }
+
+        fun sessionLost() = model.update { it.copy(me = null, rooms = emptyList()) }
+    }
+
+    @Test
+    fun aRoomLeftAndListedAgainDoesNotTakeTheScreenBack() = runTestOnMain {
+        val agent = Listing(clock)
+        val state = home(agent)
+        state.select(Sample.office)
+        runCurrent()
+        state.leave(Sample.office)
+        runCurrent()
+
+        agent.listAgain()
+        runCurrent()
+
+        assertEquals(Sample.friends, state.ui.current)
+    }
+
+    @Test
+    fun aRoomSomeoneRemovedMeFromAndListedAgainDoesNotTakeTheScreenBack() = runTestOnMain {
+        val agent = Listing(clock)
+        val state = home(agent)
+        state.select(Sample.office)
+        runCurrent()
+        agent.removedBySomeoneElse(Sample.office)
+        runCurrent()
+
+        agent.listAgain()
+        runCurrent()
+
+        assertEquals(Sample.friends, state.ui.current)
+    }
+
+    @Test
+    fun theRoomShownAfterALeaveStaysWhenTheLeftOneIsListedAboveIt() = runTestOnMain {
+        val agent = Listing(clock)
+        val state = home(agent)
+        state.leave(Sample.friends)
+        runCurrent()
+        val shown = state.ui.current
+
+        agent.listAgain()
+        runCurrent()
+
+        assertEquals(shown, state.ui.current)
+    }
+
+    @Test
+    fun theCurrentRoomStaysWhenTheSessionDropsTheListForAWhile() = runTestOnMain {
+        val agent = Listing(clock)
+        val state = home(agent)
+        state.select(Sample.office)
+        runCurrent()
+        agent.sessionLost()
+        runCurrent()
+
+        agent.listAgain()
+        runCurrent()
+
+        assertEquals(Sample.office, state.ui.current)
     }
 
     @Test

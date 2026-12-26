@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
@@ -244,6 +245,7 @@ class RoomsState(
         work.launch {
             combine(agent.model, selected, shown, ::friendsOnScreen).distinctUntilChanged().collect(agent::cardsOnScreen)
         }
+        work.launch { selectTheReplacementOfAGoneRoom() }
         work.launch {
             val arrived = agent.model.first { !it.config.samples_gone && it.hasFriendCard() }
             val friend = arrived.firstFriend(selected.value)
@@ -254,6 +256,19 @@ class RoomsState(
         work.launch { tryOnChoice.load() }
         work.launch { tileActs.follow() }
         work.launch { tryOnChoice.save { fail(it) } }
+    }
+
+    // A model with no account lists no rooms without anybody having left them.
+    private suspend fun selectTheReplacementOfAGoneRoom() {
+        var before = agent.model.value
+        agent.model.filter { it.me != null }.collect { now ->
+            val pick = selected.value
+            val current = before.currentRoom(pick)?.id
+            before = now
+            if (current != null && (pick == null || pick == current) && now.rooms.none { it.id == current }) {
+                selected.value = now.currentRoom(null)?.id
+            }
+        }
     }
 
     override fun tryOn(page: Int) = tryOnChoice.pick(page)
