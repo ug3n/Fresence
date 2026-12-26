@@ -54,6 +54,7 @@ private const val SHORT_REACH = 0.3f
 private const val FULL_SCROLL = 3
 private const val FULL_REACH = 0.6f
 private const val LARGE_FONT = 1.3f
+private const val OTHER_NAME = "Porto trip"
 private const val SETTLE_MS = 1_000L
 
 private class SharingPhone : Platform by SnapshotPlatform() {
@@ -66,6 +67,8 @@ private class Unreachable(private val on: Agent) : Agent by on {
     override suspend fun setRoomName(room: RoomId, name: String) = throw ClientError.Offline
 
     override suspend fun kick(room: RoomId, account: AccountId) = throw ClientError.Offline
+
+    override suspend fun leave(room: RoomId) = throw ClientError.Offline
 
     override suspend fun revokeInvite(room: RoomId, invite: InviteSeq) = throw ClientError.Offline
 
@@ -270,23 +273,28 @@ class RoomPageSnapshotTest {
 
     @Test
     @Snapshot("client-room-page#room-page-lists-members/admin-opens-the-page")
-    fun pageErrorOnTheConnectionIcon() = failed({ it.revoke(InviteSeq(1)) })
+    fun leaveRowFailedOfflineRussianLargeFont() = failed({ it.leave() }, swipes = FULL_SCROLL, fontScale = LARGE_FONT, locale = "ru")
 
     @Test
     @Snapshot("client-room-page#room-page-lists-members/admin-opens-the-page")
-    fun pageErrorPanelOpen() = failed({ it.revoke(InviteSeq(1)) }, open = true)
+    fun pageErrorOnTheConnectionIcon() = failed({ it.rename(OTHER_NAME) })
 
     @Test
     @Snapshot("client-room-page#room-page-lists-members/admin-opens-the-page")
-    fun pageErrorPanelOpenLargeFont() = failed({ it.revoke(InviteSeq(1)) }, open = true, fontScale = LARGE_FONT)
+    fun pageErrorPanelOpen() = failed({ it.rename(OTHER_NAME) }, open = true)
 
     @Test
     @Snapshot("client-room-page#room-page-lists-members/admin-opens-the-page")
-    fun pageErrorPanelOpenRussianLargeFont() = failed({ it.revoke(InviteSeq(1)) }, open = true, fontScale = LARGE_FONT, locale = "ru")
+    fun pageErrorPanelOpenLargeFont() = failed({ it.rename(OTHER_NAME) }, open = true, fontScale = LARGE_FONT)
+
+    @Test
+    @Snapshot("client-room-page#room-page-lists-members/admin-opens-the-page")
+    fun pageErrorPanelOpenRussianLargeFont() = failed({ it.rename(OTHER_NAME) }, open = true, fontScale = LARGE_FONT, locale = "ru")
 
     private fun failed(
         fail: (RoomPageState) -> Unit,
         open: Boolean = false,
+        swipes: Int = 0,
         fontScale: Float = 1f,
         locale: String = "en-US",
         check: DesktopComposeUiTest.() -> Unit = if (open) DialogTextsLaidOut else TextsLaidOut,
@@ -302,6 +310,7 @@ class RoomPageSnapshotTest {
                 make = failedPage(fail),
                 act = {
                     mainClock.advanceTimeBy(SETTLE_MS)
+                    repeat(swipes) { with(rule) { swipeScroll(FULL_REACH) } }
                     if (open) {
                         onNodeWithContentDescription(if (locale == "ru") "Связь и отправка" else "Connection and sending").performClick()
                         mainClock.advanceTimeBy(SETTLE_MS)
