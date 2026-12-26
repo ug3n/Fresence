@@ -92,10 +92,12 @@ actual fun ClipVideo(
 actual fun HeldClipVideo(player: ClipPlayer, playback: ClipPlayback, modifier: Modifier) =
     FileClipVideo(player.file, null, playback, modifier, steers = true, sound = true, muted = mediaHost().muted) { player.frames++ }
 
-private class LoopRun {
+private class LoopRun : FileEngine {
     val decoding = Mutex()
     var passes by mutableIntStateOf(0)
     var stopped by mutableStateOf(false)
+
+    override fun stop() = Unit
 }
 
 private val FilePlayer.loop: LoopRun get() = engine as LoopRun

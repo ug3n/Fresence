@@ -149,6 +149,19 @@ class MediaPlayersTest {
     }
 
     @Test
+    fun theStillOfAClosedPlayerIsNotABufferItsEngineTookBack() {
+        val players = MediaPlayers()
+        val lent = ImageBitmap(2, 1)
+        val own = ImageBitmap(2, 1)
+        val shared = players.of(file)
+        shared.engine = FileEngine { shared.shows(own, shared.at) }
+        shared.shows(lent, 2.seconds)
+        players.drop(file)
+        assertSame(own, players.frame(file))
+        assertEquals(2.seconds, players.of(file).at)
+    }
+
+    @Test
     fun aReplayedClipDoesNotShowItsOldKeptFrameAfterRewind() {
         val players = MediaPlayers()
         players.of(file).shows(ImageBitmap(2, 1), 2.seconds)

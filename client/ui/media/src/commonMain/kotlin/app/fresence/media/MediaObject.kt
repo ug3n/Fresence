@@ -31,6 +31,11 @@ class MediaObject(val id: String) {
     fun nextSeek(): Int = ++seeks
 }
 
+// What decodes a file. After stop the player's frame is its own, never a buffer the engine takes back.
+fun interface FileEngine {
+    fun stop()
+}
+
 // One player per file. Sharers draw what it shows; the taker, the first of the takers, gets its sound and controls.
 @Stable
 class FilePlayer(val file: String) {
@@ -41,7 +46,7 @@ class FilePlayer(val file: String) {
     var frame by mutableStateOf<ImageBitmap?>(null)
     var at: Duration = Duration.ZERO
     var rotation = 0
-    var engine: Any? = null
+    var engine: FileEngine? = null
     var onIdle: (() -> Unit)? = null
     var ended by mutableStateOf(false)
     var onRewind: (() -> Unit)? = null
@@ -82,7 +87,11 @@ class MediaPlayers {
     fun rotation(file: String): Int = players[file]?.takeIf { it.frame != null }?.rotation ?: closedFrames[file]?.rotation ?: 0
 
     private fun close(file: String) {
-        players[file]?.let { player -> player.frame?.let { closedFrames[file] = ClosedFrame(it, player.at, player.rotation, player.ended) } }
+        players[file]?.let { player ->
+            val ended = player.ended
+            player.engine?.stop()
+            player.frame?.let { closedFrames[file] = ClosedFrame(it, player.at, player.rotation, ended) }
+        }
         players -= file
     }
 

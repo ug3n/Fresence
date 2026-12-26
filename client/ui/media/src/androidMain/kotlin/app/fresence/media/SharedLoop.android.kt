@@ -79,7 +79,7 @@ private tailrec fun Context.activityWindow(): Window? = when (this) {
 }
 
 @OptIn(UnstableApi::class)
-private class SharedLoop(private val owner: FilePlayer) {
+private class SharedLoop(private val owner: FilePlayer) : FileEngine {
     var player by mutableStateOf<ExoPlayer?>(null)
     private var lease: Lease<ExoPlayer>? = null
     var passes by mutableIntStateOf(0)
@@ -209,10 +209,16 @@ private class SharedLoop(private val owner: FilePlayer) {
             null
         }
         val copy = hardware ?: bitmap.copy(Bitmap.Config.ARGB_8888, false)
-        copy?.let { owner.shows(it.asImageBitmap(), owner.at) }
+        owner.frame = copy?.asImageBitmap()
     }
 
-    fun stop() {
+    fun cancelClosing() {
+        closing?.let(main::removeCallbacks)
+        closing = null
+    }
+
+    override fun stop() {
+        cancelClosing()
         if (player == null) return
         detachFrame()
         player = null
@@ -311,17 +317,8 @@ private object SharedLoops {
         close(players, idle.file)
     }
 
-    private fun SharedLoop.cancelClosing() {
-        closing?.let(main::removeCallbacks)
-        closing = null
-    }
-
     private fun close(players: MediaPlayers, file: String) {
-        val shared = players[file]?.takeUnless { it.held } ?: return
-        players.drop(file)
-        val loop = shared.loop ?: return
-        loop.cancelClosing()
-        loop.stop()
+        if (players[file]?.held == false) players.drop(file)
     }
 }
 
