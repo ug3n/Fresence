@@ -271,7 +271,7 @@ private fun nearMisses(scene: Scene, items: List<Item>): List<TileLook> = items.
         val whole = first.box.width >= scene.width || second.box.width >= scene.width
         val (line, off) = when {
             first.isText && second.isText -> "left edges" to abs(first.box.left - second.box.left)
-            whole -> return@mapNotNull null
+            whole || (!first.isText && !second.isText) -> return@mapNotNull null
             else -> "vertical centres" to abs(first.box.centreY - second.box.centreY)
         }
         if (off > NEAR_FROM && off < NEAR_TO) TileLook.NearMiss(first.name, second.name, line, off) else null

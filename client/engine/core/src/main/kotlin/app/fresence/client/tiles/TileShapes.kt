@@ -185,7 +185,7 @@ private fun Scene.leaf(node: SceneNode, name: String, at: Affine, alpha: Float, 
     return Item(name, node, kind, alpha, at, own, inside, clips, grouped)
 }
 
-private typealias Outline = Pair<Box, (Float, Float) -> Boolean>
+internal typealias Outline = Pair<Box, (Float, Float) -> Boolean>
 
 private fun rectangle(box: Box): Outline = box to box::contains
 
@@ -194,7 +194,7 @@ private fun Scene.outline(node: SceneNode): Outline? {
     node.text?.let { return outline(it) }
     node.icon?.let { return iconOutline(it) }
     node.shape?.let { return outline(it, hollow = node.fill.invisible()) }
-    node.path?.let { return pathBox(it.d)?.let(::rectangle) }
+    node.path?.let { return pathOutline(it.d) }
     node.line?.let { return outline(it) }
     node.goo?.let { return outline(it) }
     return node.liquid?.let { rectangle(Box(0f, it.level.rest(height / 2), width, height)) }
@@ -272,67 +272,4 @@ private fun distance(x: Float, y: Float, a: List<Float>, b: List<Float>): Float 
     val long = dx * dx + dy * dy
     val share = if (long == 0f) 0f else (((x - a[0]) * dx + (y - a[1]) * dy) / long).coerceIn(0f, 1f)
     return hypot(x - a[0] - dx * share, y - a[1] - dy * share)
-}
-
-private val pathToken = Regex("""[A-Za-z]|-?(\d+\.?\d*|\.\d+)([eE]-?\d+)?""")
-
-private fun arity(command: Char): Int = when (command.uppercaseChar()) {
-    'H', 'V' -> 1
-    'M', 'L', 'T' -> 2
-    'S', 'Q' -> 4
-    'C' -> 6
-    'A' -> 7
-    else -> 0
-}
-
-/** The bounds of SVG path data, control points included. */
-private fun pathBox(data: String): Box? {
-    val tokens = pathToken.findAll(data).map { it.value }.toList()
-    val pen = Pen()
-    var command = 'M'
-    var index = 0
-    while (index < tokens.size) {
-        if (tokens[index][0].isLetter()) command = tokens[index++][0]
-        val count = arity(command)
-        if (count == 0) continue
-        if (index + count > tokens.size) break
-        pen.draw(command, tokens.subList(index, index + count).map { it.toFloatOrNull() ?: return null })
-        index += count
-    }
-    return pen.box()
-}
-
-private class Pen {
-    private val xs = mutableListOf<Float>()
-    private val ys = mutableListOf<Float>()
-    private var x = 0f
-    private var y = 0f
-
-    fun draw(command: Char, values: List<Float>) {
-        val baseX = if (command.isLowerCase()) x else 0f
-        val baseY = if (command.isLowerCase()) y else 0f
-        when (command.uppercaseChar()) {
-            'H' -> x = baseX + values[0]
-
-            'V' -> y = baseY + values[0]
-
-            'A' -> {
-                x = baseX + values[5]
-                y = baseY + values[6]
-            }
-
-            else -> {
-                for (i in values.indices step 2) {
-                    xs += baseX + values[i]
-                    ys += baseY + values[i + 1]
-                }
-                x = baseX + values[values.size - 2]
-                y = baseY + values[values.size - 1]
-            }
-        }
-        xs += x
-        ys += y
-    }
-
-    fun box(): Box? = if (xs.isEmpty()) null else Box(xs.min(), ys.min(), xs.max(), ys.max())
 }

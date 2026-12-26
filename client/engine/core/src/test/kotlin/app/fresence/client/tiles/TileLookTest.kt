@@ -55,6 +55,15 @@ class TileLookTest {
     }
 
     @Test
+    fun aPathCoversOnlyWhatItPaints() {
+        fun path(d: String) = """{"k":"path","id":"form","d":"$d","x":0,"y":0,"fill":"#202020"}"""
+
+        assertFault<Covered>(text("load", 16) + "," + path("M4 20 H70 V60 H4 Z"), "load")
+        assertEquals(emptyList(), faults(text("load", 16) + "," + path("M4 4 H70 V16 H4 Z M4 60 H70 V70 H4 Z")))
+        assertEquals(emptyList(), faults(text("load", 16) + "," + path("M4 4 C60 4 110 10 110 36 C110 62 60 70 4 70 C70 66 90 60 90 36 C90 12 70 8 4 4 Z")))
+    }
+
+    @Test
     fun aMissingValueInATextIsAFault() {
         assertFault<BrokenText>(text("load", 16, "undefined %"), "load")
     }
@@ -139,6 +148,13 @@ class TileLookTest {
         assertEquals("a" to "b", assertIs<TileLook.NearMiss>(near(19).single()).let { it.node to it.other })
         assertEquals(emptyList(), near(16))
         assertEquals(emptyList(), near(40))
+    }
+
+    @Test
+    fun formsOfOnePictureThatAlmostLineUpAreNotNoted() {
+        val lower = square("ear", 60, 20).replace("\"y\":36", "\"y\":39")
+
+        assertEquals(emptyList(), lookAtScene(scene(square("head", 30, 20) + "," + lower), one = false).filterIsInstance<TileLook.NearMiss>())
     }
 
     @Test
