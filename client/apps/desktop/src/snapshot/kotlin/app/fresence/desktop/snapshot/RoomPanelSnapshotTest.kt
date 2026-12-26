@@ -3,8 +3,13 @@ package app.fresence.desktop.snapshot
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
 import app.fresence.desktop.RenderNow
+import app.fresence.desktop.RoomsHomeHolders
 import app.fresence.desktop.roomsHome
+import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
@@ -13,7 +18,14 @@ import app.fresence.model.PendingWrite
 import app.fresence.model.RoomId
 import app.fresence.model.RoomName
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
+import app.fresence.ui.rooms.RoomsState
+import app.fresence.ui.status.StatusState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.datetime.TimeZone
 import org.junit.Rule
 import java.util.Locale
 import kotlin.test.Test
@@ -122,6 +134,97 @@ class RoomPanelSnapshotTest {
             Locale.setDefault(previous)
         }
     }
+
+    @Test
+    @Snapshot(SPEC)
+    fun roomPanelNewRoomRu() = newRoom(locale = "ru-RU", only = false)
+
+    @Test
+    @Snapshot(SPEC)
+    fun roomPanelNewRoomInTheOnlyRoomRuLight() = newRoom(locale = "ru-RU", dark = false)
+
+    @Test
+    @Snapshot(SPEC)
+    fun roomPanelNewRoomComputer() = newRoom(wide = true, only = false)
+
+    @Test
+    @Snapshot(SPEC)
+    fun roomPanelNewRoomComputerLight() = newRoom(wide = true, dark = false, only = false)
+
+    @Test
+    @Snapshot(SPEC)
+    fun newRoomDialog() = newRoom(tap = "room_panel_new")
+
+    @Test
+    @Snapshot(SPEC)
+    fun newRoomDialogLight() = newRoom(tap = "room_panel_new", dark = false)
+
+    @Test
+    @Snapshot(SPEC)
+    fun newRoomDialogRu() = newRoom(tap = "room_panel_new", locale = "ru-RU")
+
+    @Test
+    @Snapshot(SPEC)
+    fun newRoomDialogComputer() = newRoom(tap = "room_panel_new", wide = true)
+
+    @Test
+    @Snapshot(SPEC)
+    fun newRoomDialogOfflineRu() = newRoom(tap = "room_panel_new", typed = "Поездка в Лиссабон", locale = "ru-RU")
+
+    @Test
+    @Snapshot(SPEC)
+    fun newRoomDialogOfflineComputerLight() = newRoom(tap = "room_panel_new", typed = "Lisbon trip", wide = true, dark = false)
+
+    private fun newRoom(
+        dark: Boolean = true,
+        only: Boolean = true,
+        locale: String = "en-US",
+        wide: Boolean = false,
+        tap: String? = null,
+        typed: String? = null,
+    ) {
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.forLanguageTag(locale))
+        try {
+            rule.screen(
+                if (wide) 1200 else 360,
+                760,
+                dark = dark,
+                make = { _: CoroutineScope -> offlineHome(only) },
+                act = {
+                    onNodeWithTag("room_title").performClick()
+                    mainClock.advanceTimeBy(1_000)
+                    tap?.let {
+                        onNodeWithTag(it).performClick()
+                        mainClock.advanceTimeBy(1_000)
+                    }
+                    typed?.let {
+                        onNodeWithTag("new_room_name").performTextInput(it)
+                        onNodeWithTag("new_room_create").performClick()
+                        mainClock.advanceTimeBy(1_000)
+                    }
+                },
+                check = DialogTextsLaidOut,
+            ) { home ->
+                RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {}, layout = if (wide) LayoutClass.DESKTOP else LayoutClass.PHONE)
+            }
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    private fun offlineHome(only: Boolean): RoomsHomeHolders {
+        val clock = DemoClock()
+        val model = sampleModel(clock.now())
+        val sample = SampleAgent(clock, if (only) model.copy(rooms = model.rooms.filter { it.id == Sample.weekend }) else model)
+        val offline = object : Agent by sample {
+            override suspend fun createRoom(name: String): RoomId = throw ClientError.Offline
+        }
+        val rooms = RoomsState(offline, clock, awaitedJoin = AwaitedJoin()).also { it.select(Sample.weekend) }
+        return RoomsHomeHolders(rooms, StatusState(offline, clock, TimeZone.UTC))
+    }
 }
+
+private const val SPEC = "client-rooms-home#home-shows-the-current-room/room-menu"
 
 private const val LONG_ROOM = "The quarterly planning and offsite logistics working group of the whole Lisbon office"

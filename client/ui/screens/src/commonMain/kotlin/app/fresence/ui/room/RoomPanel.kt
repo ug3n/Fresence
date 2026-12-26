@@ -61,6 +61,7 @@ import app.fresence.ui.resources.room_invite
 import app.fresence.ui.resources.room_members
 import app.fresence.ui.resources.room_menu
 import app.fresence.ui.resources.room_mute
+import app.fresence.ui.resources.room_new
 import app.fresence.ui.resources.room_unmute
 import app.fresence.ui.room.clip.fill
 import app.fresence.uikit.Button
@@ -91,6 +92,7 @@ internal class RoomMenu(
     val joins: List<JoinRowItem> = emptyList(),
     val onCancelJoin: (JoinRowItem) -> Unit = {},
     val onMute: (RoomId, Boolean) -> Unit = { _, _ -> },
+    val onNewRoom: () -> Unit = {},
 ) {
     val title: String get() = rooms.firstOrNull { it.id == current }?.name.orEmpty()
     val titleBroken: Boolean get() = rooms.firstOrNull { it.id == current }?.broken == true
@@ -135,41 +137,29 @@ internal fun RoomPanel(menu: RoomMenu, onClose: () -> Unit, modifier: Modifier =
     Surface(modifier.padding(horizontal = 8.dp), shape = MaterialTheme.shapes.extraLarge, color = colors.cardSurface, shadowElevation = 6.dp) {
         Column(Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold)).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Spacer(Modifier.height(HeaderSlot))
+            val listed = others.size + 1
             Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(RowGap)) {
                 others.forEachIndexed { i, room ->
-                    PanelRow(
-                        roomLabel(room.name),
-                        closing { menu.onSelect(room.id) },
-                        rowShape(i, others.size),
-                        muted = room.muted,
-                        onMute = { menu.onMute(room.id, !room.muted) },
-                    ) {
+                    PanelRow(closing { menu.onSelect(room.id) }, rowShape(i, listed), "room_panel_row") {
+                        RowLabel(roomLabel(room.name))
                         if (room.joining) Symbol("hourglass_top", size = 20.dp, tint = colors.onSurfaceVariant)
+                        MuteButton(room.muted) { menu.onMute(room.id, !room.muted) }
                     }
+                }
+                PanelRow(closing(menu.onNewRoom), rowShape(listed - 1, listed), "room_panel_new") {
+                    Symbol("add", size = 22.dp, tint = colors.primary)
+                    RowLabel(stringResource(Res.string.room_new), colors.primary)
                 }
             }
             if (menu.joins.isNotEmpty()) {
                 JoinRows(
                     menu.joins,
                     menu.onCancelJoin,
-                    Modifier.padding(start = 8.dp, end = 8.dp, top = if (others.isEmpty()) 0.dp else 12.dp),
+                    Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp),
                     fill = colors.surfaceContainerHighest,
                 )
             }
-            Row(
-                Modifier.padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = if (others.isEmpty() &&
-                        menu.joins.isEmpty()
-                    ) {
-                        0.dp
-                    } else {
-                        12.dp
-                    },
-                ),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 menu.onInvite?.let { invite ->
                     PanelButton("person_add", stringResource(Res.string.room_invite), closing(invite), Modifier.weight(1f), primary = true)
                 }
@@ -260,15 +250,7 @@ private fun PanelButton(symbol: String, label: String, onClick: () -> Unit, modi
 }
 
 @Composable
-private fun PanelRow(
-    label: String,
-    onClick: () -> Unit,
-    shape: Shape,
-    muted: Boolean,
-    onMute: () -> Unit,
-    modifier: Modifier = Modifier,
-    trailing: @Composable () -> Unit = {},
-) {
+private fun PanelRow(onClick: () -> Unit, shape: Shape, tag: String, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
         modifier
             .fillMaxWidth()
@@ -277,14 +259,16 @@ private fun PanelRow(
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .pressable(interactionSource = remember { WithoutPress() }, onClick = onClick)
             .padding(start = 16.dp, end = 8.dp)
-            .testTag("room_panel_row"),
+            .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        trailing()
-        MuteButton(muted, onMute)
-    }
+        content = content,
+    )
+}
+
+@Composable
+private fun RowScope.RowLabel(label: String, color: Color = Color.Unspecified) {
+    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

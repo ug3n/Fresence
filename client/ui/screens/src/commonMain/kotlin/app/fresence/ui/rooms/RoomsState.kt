@@ -114,8 +114,11 @@ data class RoomsOverlayState(
     val stickers: StickersOpen? = null,
     val stickersDrawn: Boolean = false,
     val draft: StickerDraft? = null,
+    val newRoom: NewRoom? = null,
 ) {
-    val anyOpen: Boolean get() = invite != null || join != null || reveal != null || stickers != null || draft != null
+    val asking: Boolean get() = invite != null || join != null || newRoom != null
+
+    val anyOpen: Boolean get() = asking || reveal != null || stickers != null || draft != null
 
     fun viewingStickers(room: RoomId): AccountId? = stickers?.takeIf { it.room == room && stickersDrawn }?.owner
 
@@ -144,7 +147,12 @@ interface InviteActions {
     fun cancelJoin(row: JoinRowItem)
     fun closeInvite()
     fun closeJoin()
+    fun openNewRoom()
+    fun createRoom(name: String)
+    fun closeNewRoom()
 }
+
+data class NewRoom(val failure: ClientError? = null)
 
 interface StickerActions {
     fun openStickers(room: RoomId, owner: AccountId, index: Int, cardBounds: Rect, rowBounds: Rect)
@@ -395,17 +403,34 @@ class RoomsState(
     }
 
     override fun inviteFriend(roomName: String) {
+        makeRoom(roomName) { fail(it) { inviteFriend(roomName) } }
+    }
+
+    override fun openNewRoom() = overlay { copy(newRoom = NewRoom()) }
+
+    override fun createRoom(name: String) {
+        val typed = name.trim().take(ROOM_NAME_LIMIT)
+        if (typed.isEmpty() || ui.working) return
+        overlay { copy(newRoom = newRoom?.copy(failure = null)) }
+        makeRoom(typed) { overlay { copy(newRoom = newRoom?.copy(failure = it.asClientError())) } }
+    }
+
+    override fun closeNewRoom() {
+        if (!ui.working) overlay { copy(newRoom = null) }
+    }
+
+    private fun makeRoom(name: String, failed: (Throwable) -> Unit) {
         if (ui.working) return
         keep { copy(working = true) }
         work.launch {
-            val made = attempt { agent.createRoom(roomName) }
+            val made = attempt { agent.createRoom(name) }
             keep { copy(working = false) }
             made
                 .onSuccess { room ->
                     selected.value = room
-                    overlay { copy(invite = own(InviteState(agent, room, inviteShelf))) }
+                    overlay { copy(newRoom = null, invite = own(InviteState(agent, room, inviteShelf))) }
                 }
-                .onFailure { fail(it) { inviteFriend(roomName) } }
+                .onFailure(failed)
         }
     }
 

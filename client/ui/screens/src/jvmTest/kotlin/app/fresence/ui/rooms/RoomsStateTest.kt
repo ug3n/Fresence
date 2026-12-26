@@ -421,6 +421,40 @@ class RoomsStateTest : MainClockTest() {
     }
 
     @Test
+    fun aNewRoomTappedTwiceIsMadeOnceAndOpensItsInvite() = runTestOnMain {
+        val source = SampleAgent(clock)
+        val answer = CompletableDeferred<Unit>()
+        val names = mutableListOf<String>()
+        val slow = object : Agent by source {
+            override suspend fun createRoom(name: String): RoomId {
+                names += name
+                answer.await()
+                return source.createRoom(name)
+            }
+        }
+        val state = closing(RoomsState(slow, clock, awaitedJoin = AwaitedJoin()))
+        runCurrent()
+        state.openNewRoom()
+
+        state.createRoom("   ")
+        runCurrent()
+        assertEquals(emptyList(), names)
+
+        state.createRoom("  " + "a".repeat(ROOM_NAME_LIMIT + 1))
+        state.createRoom("Trip")
+        state.closeNewRoom()
+        runCurrent()
+        assertEquals(listOf("a".repeat(ROOM_NAME_LIMIT)), names)
+        assertNotNull(state.overlayState.value.newRoom)
+
+        answer.complete(Unit)
+        runCurrent()
+        assertNull(state.overlayState.value.newRoom)
+        assertNotNull(state.invite)
+        assertEquals(names.single(), state.ui.rooms.single { it.id == state.ui.current }.name)
+    }
+
+    @Test
     fun leaveFromTheListOfflineOffersNoRetry() = runTestOnMain {
         val source = SampleAgent(clock)
         var leaves = 0

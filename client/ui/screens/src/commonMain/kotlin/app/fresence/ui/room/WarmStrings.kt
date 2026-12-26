@@ -35,6 +35,7 @@ import app.fresence.ui.resources.pack_friends
 import app.fresence.ui.resources.packs_current
 import app.fresence.ui.resources.packs_open
 import app.fresence.ui.resources.room_invite
+import app.fresence.ui.resources.room_new
 import app.fresence.ui.resources.room_rename
 import app.fresence.ui.resources.roompage_deleted
 import app.fresence.ui.resources.roompage_hidden
@@ -82,7 +83,7 @@ private val HoldMenuStrings: List<StringResource> = listOf(
 )
 
 private val RoomPageStrings: List<StringResource> = listOf(
-    KitRes.string.action_back, Res.string.room_invite, Res.string.room_rename, Res.string.member_me, Res.string.member_unnamed,
+    KitRes.string.action_back, Res.string.room_invite, Res.string.room_new, Res.string.room_rename, Res.string.member_me, Res.string.member_unnamed,
     Res.string.status_seen, Res.string.roompage_online, Res.string.roompage_hidden,
     Res.string.roompage_deleted, Res.string.roompage_left_fresence,
     Res.string.roompage_invites,

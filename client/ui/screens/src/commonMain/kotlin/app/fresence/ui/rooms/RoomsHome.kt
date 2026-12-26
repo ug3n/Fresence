@@ -317,8 +317,6 @@ fun RoomsContent(
 ) {
     val current = ui.rooms.firstOrNull { it.id == ui.current }
     val draft by remember(overlay) { derivedStateOf { overlay().draft } }
-    val invite by remember(overlay) { derivedStateOf { overlay().invite } }
-    val join by remember(overlay) { derivedStateOf { overlay().join } }
     val accountReady = accountReady(start)
     val liveUi = rememberUpdatedState(ui)
     val working by rememberUpdatedState(ui.working)
@@ -494,8 +492,7 @@ fun RoomsContent(
     status.ui.collectAsStateWithLifecycle().value.events.firstOrNull()?.let { event ->
         RoomFailure(event, (event as StatusEvent.Failed).error, null, connection?.state) { status.consumed(event) }
     }
-    invite?.let { InviteLinkSheet(it, platform, onDismiss = actions::closeInvite) }
-    join?.let { JoinSheet(it, platform, onLeave = { actions.closeJoin() }) }
+    EntryLayers(overlay, working, platform, actions)
     ui.events.firstOrNull()?.let { event ->
         val failed = event as RoomsEvent.Failed
         RoomFailure(event, failed.error, failed.retry, connection?.state) { actions.consumed(event) }
@@ -680,7 +677,7 @@ private fun SwitchableRooms(
         hintFab = ClipFabSize.takeIf { morphFab },
         swipe = swipe,
     ) {
-        CatRoom(actions.cat, selected, { swipe.movesPage || hold.holding || roomPanel.open || overlay().run { invite != null || join != null } }) {
+        CatRoom(actions.cat, selected, { swipe.movesPage || hold.holding || roomPanel.open || overlay().asking }) {
             Column(Modifier.fillMaxSize()) {
                 if (bar) {
                     VisibleRoomHeader(
@@ -730,6 +727,7 @@ private fun VisibleRoomHeader(
             joins = joins,
             onCancelJoin = invites::cancelJoin,
             onMute = actions::setMuted,
+            onNewRoom = invites::openNewRoom,
         )
     }
     RoomHeader(menu, roomPanel, onSettings, modifier, connection)
