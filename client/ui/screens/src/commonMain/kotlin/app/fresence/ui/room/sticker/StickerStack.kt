@@ -65,6 +65,7 @@ import app.fresence.card.tile.StickerPaper
 import app.fresence.card.tile.StickerTilts
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.claimsHold
+import app.fresence.card.tile.paperInk
 import app.fresence.card.tile.paperShadow
 import app.fresence.card.tile.paperShadowAlpha
 import app.fresence.card.tile.stickerArt
@@ -82,8 +83,10 @@ import app.fresence.ui.room.HoldTarget
 import app.fresence.ui.room.clip.ink
 import app.fresence.ui.room.label
 import app.fresence.uikit.handCursor
+import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.agoText
+import fresence.content.v1.Ink
 import fresence.content.v1.Paper
 import okio.ByteString
 import org.jetbrains.compose.resources.stringResource
@@ -239,7 +242,7 @@ private fun NewStickerOutline(count: Int, shown: () -> Float, onClick: () -> Uni
         }.drawBehind {
             val dash = PathEffect.dashPathEffect(floatArrayOf(OutlineDash.toPx(), OutlineGap.toPx()))
             drawOutline(shape.createOutline(size, layoutDirection, this), ink, style = Stroke(OutlineWidth.toPx(), pathEffect = dash))
-        }.handCursor().clickable(pointer, indication = null, role = Role.Button, onClickLabel = label, onClick = onClick)
+        }.handCursor().clickable(pointer, indication = FocusLayer(shape), role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
     )
 }
@@ -316,7 +319,7 @@ internal fun StickerNote(
                     rotationZ = tilt()
                     this.shape = shape
                     clip = true
-                }.handCursor().clickable(null, indication = null, role = Role.Button, onClickLabel = open, onClick = onTap),
+                }.handCursor().clickable(null, FocusLayer(shape, paperInk(Ink.INK_BLACK, paper)), role = Role.Button, onClickLabel = open, onClick = onTap),
             )
         }
     }

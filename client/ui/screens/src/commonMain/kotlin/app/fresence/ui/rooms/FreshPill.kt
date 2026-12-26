@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +64,7 @@ import app.fresence.ui.resources.posts_photo
 import app.fresence.ui.resources.posts_photo_and_clip
 import app.fresence.ui.resources.posts_photos
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.fresh
 import app.fresence.uikit.theme.pressSpring
@@ -94,14 +96,14 @@ internal fun FreshPill(
     val ring by animateColorAsState(if (fresh) colors.fresh else colors.surfaceContainerHighest, Motion.crossfade())
     val press = remember { MutableInteractionSource() }
     Box(
-        modifier
-            .clickable(interactionSource = press, indication = null, onClickLabel = stringResource(Res.string.fresh_open), onClick = onOpen),
+        modifier.clickable(interactionSource = press, indication = null, onClickLabel = stringResource(Res.string.fresh_open), onClick = onOpen),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier
                 .pressSpring(press)
                 .testTag(FRESH_PILL_TAG)
+                .indication(press, FocusLayer(CircleShape))
                 .heightIn(min = PillHeight)
                 .clip(CircleShape)
                 .background(surface)

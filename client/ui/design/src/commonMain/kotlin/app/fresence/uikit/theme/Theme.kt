@@ -30,10 +30,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -42,6 +48,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.uikit.DynamicColors
 import app.fresence.uikit.LocalSymbolFamily
@@ -208,7 +215,13 @@ object StateLayerIndication : IndicationNodeFactory {
     override fun hashCode(): Int = StateLayerIndication::class.hashCode()
 }
 
-private suspend fun Animatable<Float, *>.followStateLayer(source: InteractionSource) = coroutineScope {
+val TextFocusBleed = 6.dp
+
+data class FocusLayer(private val shape: Shape, private val color: Color = Color.Unspecified, private val bleed: Dp = 0.dp) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = StateLayerNode(interactionSource, shape, true, bleed, color)
+}
+
+private suspend fun Animatable<Float, *>.followStateLayer(source: InteractionSource, focusOnly: Boolean = false) = coroutineScope {
     val pressed = mutableSetOf<PressInteraction.Press>()
     val hovered = mutableSetOf<HoverInteraction.Enter>()
     val focused = mutableSetOf<FocusInteraction.Focus>()
@@ -223,6 +236,7 @@ private suspend fun Animatable<Float, *>.followStateLayer(source: InteractionSou
             is FocusInteraction.Unfocus -> focused -= interaction.focus
         }
         val target = when {
+            focusOnly -> if (focused.isNotEmpty()) FOCUSED_LAYER_ALPHA else 0f
             pressed.isNotEmpty() -> PRESSED_LAYER_ALPHA
             focused.isNotEmpty() -> FOCUSED_LAYER_ALPHA
             hovered.isNotEmpty() -> HOVERED_LAYER_ALPHA
@@ -239,19 +253,26 @@ internal fun stateLayerAlpha(source: InteractionSource): Float {
     return layer.value
 }
 
-private class StateLayerNode(private val source: InteractionSource) :
-    Modifier.Node(),
+private class StateLayerNode(
+    private val source: InteractionSource,
+    private val shape: Shape = RectangleShape,
+    private val focusOnly: Boolean = false,
+    private val bleed: Dp = 0.dp,
+    private val color: Color = Color.Unspecified,
+) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
     private val layer = Animatable(0f)
 
     override fun onAttach() {
-        coroutineScope.launch { layer.followStateLayer(source) }
+        coroutineScope.launch { layer.followStateLayer(source, focusOnly) }
     }
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (layer.value > 0f) drawRect(currentValueOf(LocalContentColor).copy(alpha = layer.value))
+        if (layer.value <= 0f) return
+        val outline = shape.createOutline(Size(size.width + 2 * bleed.toPx(), size.height), layoutDirection, this)
+        translate(left = -bleed.toPx()) { drawOutline(outline, color.takeOrElse { currentValueOf(LocalContentColor) }.copy(alpha = layer.value)) }
     }
 }
 

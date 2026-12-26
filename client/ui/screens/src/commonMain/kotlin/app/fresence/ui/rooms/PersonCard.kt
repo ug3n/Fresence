@@ -126,6 +126,7 @@ import app.fresence.uikit.fixedHeight
 import app.fresence.uikit.rememberFedState
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.rememberSettle
+import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.cardSurface
 import app.fresence.uikit.theme.pressSpring
@@ -361,7 +362,7 @@ fun PersonCard(
                     }
                     .then(if (tappable) Modifier.onTouch { touched = it } else Modifier)
                     .clickMovedAway(enabled = tappable) { toggle(!expanded) }
-                    .clickable(press, indication = null, enabled = tappable, onClickLabel = detailLabel) { toggle(!expanded) }
+                    .clickable(press, indication = FocusLayer(CardShape), enabled = tappable, onClickLabel = detailLabel) { toggle(!expanded) }
                     .clickOnlyOnTap()
                     .then(if (menu?.opensOn(target) == true) Modifier.holdMenu(menu, haptics, target, held) else Modifier),
                 shape = CardShape,

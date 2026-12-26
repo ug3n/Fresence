@@ -32,6 +32,8 @@ import app.fresence.ui.room.holdAnchor
 import app.fresence.ui.room.holdAnchorWhile
 import app.fresence.uikit.InspectedTile
 import app.fresence.uikit.LocalTileInspector
+import app.fresence.uikit.theme.FocusLayer
+import app.fresence.uikit.theme.TextFocusBleed
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -63,7 +65,8 @@ private fun RowScope.HeaderText(card: PersonUi, held: HeldCard, computer: Widget
     val pencils = card.me && heldStep != null
     val heldHidden = view.sealed.takeIf { pencils && heldStep != HoldStep.HIDE }
     val line = statusLine(card, heldStep, heldHidden, computer)
-    val exampleTap = onExampleTap?.let { Modifier.clickable(interactionSource = null, indication = null, onClick = it) } ?: Modifier
+    val tapLayer = FocusLayer(MaterialTheme.shapes.extraSmall, bleed = TextFocusBleed)
+    val exampleTap = onExampleTap?.let { Modifier.clickable(interactionSource = null, indication = tapLayer, onClick = it) } ?: Modifier
     val lineSource = listOf(computer?.device, view.sealed?.note, card.presence::class, heldStep == HoldStep.HIDE, heldHidden != null)
     val renamable = pencils && heldStep == HoldStep.MAIN && view.sealed == null
     val nameAnchor = Modifier.padding(end = if (renamable) PencilRoom else 0.dp).holdAnchorWhile(held, HoldAnchor.NAME, pencils)
