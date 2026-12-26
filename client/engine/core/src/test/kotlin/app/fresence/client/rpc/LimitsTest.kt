@@ -3,6 +3,8 @@ package app.fresence.client.rpc
 import app.fresence.model.ClientError
 import app.fresence.model.REASON_ACCOUNT_UNLINKED
 import app.fresence.model.SERVER_LIMITS
+import app.fresence.model.wire
+import fresence.errors.v1.ErrorReason
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,50 +17,39 @@ private const val SERVER = "../../../server"
 // The shapes the server writes a limit refusal in; the first group names the reason.
 private val refusalForms = listOf(
     """connect\.CodeResourceExhausted,\s*(?:"[^"]*"|message),\s*([\w.]+)""",
-    """connect\.Code\w+,\s*"[^"]*",\s*([\w.]+),\s*meta\)""",
-    """\bretryAfter\("[^"]*",\s*(\w+)""",
+    """\bretryAfter\("[^"]*",\s*([\w.]+)""",
     """RateLimitedError\{Reason:\s*([\w.]+)""",
-    """tus\.NewError\(([^,]+),.*http\.Status(?:TooManyRequests|RequestEntityTooLarge)\)""",
-    """http\.Error\(\w+,\s*("\w+"),\s*http\.Status(?:TooManyRequests|RequestEntityTooLarge)\)""",
-    """\b(ReasonAccountUnlinked)\b""",
+    """\btusRefusal\(([\w.]+),.*http\.Status(?:TooManyRequests|RequestEntityTooLarge)\)""",
+    """http\.Error\(\w+,\s*platform\.WireReason\(([\w.]+)\),\s*http\.Status(?:TooManyRequests|RequestEntityTooLarge)\)""",
+    """\b(errorsv1\.ErrorReason_ERROR_REASON_(?:ACCOUNT_UNLINKED|REGISTRATION_INTEGRITY_UNAVAILABLE))\b""",
 ).map(::Regex)
 
 private val refusalMarker = Regex("""CodeResourceExhausted|http\.Status(?:TooManyRequests|RequestEntityTooLarge)""")
-private val reasonConstant = Regex("""\b([Rr]eason\w+)\s*=\s*"(\w+)"""")
+
+private const val GO_REASON = "errorsv1.ErrorReason_"
 
 // Variables of a helper that passes a reason on; its callers match a form of their own.
 private val passedOn = setOf("reason", "limited.Reason")
 
 // Downloads are read by their status alone.
-private val readByStatus = setOf("release_download_rate_limited", "media_download_rate_limited")
-
-private class GoSource(val file: File) {
-    val text = file.readText()
-}
+private val readByStatus = setOf(ErrorReason.ERROR_REASON_RELEASE_DOWNLOAD_RATE_LIMITED, ErrorReason.ERROR_REASON_MEDIA_DOWNLOAD_RATE_LIMITED)
 
 private fun serverReasons(): Set<String> {
-    val sources = File(SERVER).walkTopDown().filter { it.extension == "go" && !it.name.endsWith("_test.go") }.map(::GoSource).toList()
+    val sources = File(SERVER).walkTopDown().filter { it.extension == "go" && !it.name.endsWith("_test.go") }.toList()
     assertTrue(sources.isNotEmpty(), "no Go sources under $SERVER")
-    val constants = sources
-        .flatMap { source -> reasonConstant.findAll(source.text).map { Triple(it.groupValues[1], source.file.parentFile, it.groupValues[2]) } }
-        .groupBy { it.first }
-    val reasons = mutableSetOf<String>()
+    val reasons = mutableSetOf<ErrorReason>()
     for (source in sources) {
-        val matches = refusalForms.flatMap { it.findAll(source.text).toList() }
-        for (marker in refusalMarker.findAll(source.text)) {
-            assertTrue(matches.any { marker.range.first in it.range }, "${source.file}: a limit refusal in a shape this test cannot read")
+        val text = source.readText()
+        val matches = refusalForms.flatMap { it.findAll(text).toList() }
+        for (marker in refusalMarker.findAll(text)) {
+            assertTrue(matches.any { marker.range.first in it.range }, "$source: a limit refusal in a shape this test cannot read")
         }
-        for (token in matches.map { it.groupValues[1].trim() }.filterNot { it in passedOn }) {
-            if (token.startsWith('"')) {
-                reasons += token.trim('"')
-                continue
-            }
-            val declared = constants[token.substringAfterLast('.')].orEmpty()
-            val value = declared.firstOrNull { it.second == source.file.parentFile }?.third ?: declared.map { it.third }.distinct().singleOrNull()
-            reasons += requireNotNull(value) { "${source.file}: no single value of $token" }
+        for (token in matches.map { it.groupValues[1] }.filterNot { it in passedOn }) {
+            assertTrue(token.startsWith(GO_REASON), "$source: $token is no reason of the contract")
+            reasons += ErrorReason.valueOf(token.removePrefix(GO_REASON))
         }
     }
-    return reasons - readByStatus
+    return (reasons - readByStatus).map { it.wire }.toSet()
 }
 
 class LimitsTest {
