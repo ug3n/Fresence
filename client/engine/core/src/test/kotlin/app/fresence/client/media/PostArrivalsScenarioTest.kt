@@ -4,19 +4,29 @@ import app.fresence.client.AWAIT_CEILING
 import app.fresence.client.NextHarness
 import app.fresence.client.TestDevice
 import app.fresence.client.TestPace
+import app.fresence.client.WallJumpClock
 import app.fresence.client.awaitModel
 import app.fresence.client.awaitPasses
 import app.fresence.client.awaitWhere
 import app.fresence.client.delivery.StreamLink
+import app.fresence.client.joinAndWait
 import app.fresence.client.scenario
 import app.fresence.client.showDeviceCode
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.MediaKind
 import app.fresence.model.RoomId
+import com.squareup.wire.GrpcStreamingCall
+import fresence.delivery.v1.DeliveryServiceClient
+import fresence.delivery.v1.SubscribeRequest
+import fresence.delivery.v1.SubscribeResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -28,6 +38,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 private val TTL = 1.days
 private const val STREAM_ONLINE = "info:delivery_stream_online"
@@ -76,6 +87,40 @@ private suspend fun TestDevice.post(room: RoomId, seed: Int, notify: Boolean): M
     post(photo(seed), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify)
     val model = awaitModel { m -> m.media.uploads.isEmpty() && m.media.items[room].orEmpty().any { it.ref.id !in before } }
     return model.media.items.getValue(room).first { it.ref.id !in before }.ref.id
+}
+
+private class HeldHeartbeats {
+    private val released = CompletableDeferred<Unit>()
+
+    fun release() {
+        released.complete(Unit)
+    }
+
+    fun wrap(real: DeliveryServiceClient): DeliveryServiceClient = object : DeliveryServiceClient by real {
+        override fun Subscribe(): GrpcStreamingCall<SubscribeRequest, SubscribeResponse> {
+            val call = real.Subscribe()
+            return object : GrpcStreamingCall<SubscribeRequest, SubscribeResponse> by call {
+                override fun executeIn(scope: CoroutineScope): Pair<SendChannel<SubscribeRequest>, ReceiveChannel<SubscribeResponse>> {
+                    val (requests, responses) = call.executeIn(scope)
+                    val passed = Channel<SubscribeResponse>(Channel.UNLIMITED)
+                    scope.launch {
+                        for (message in responses) {
+                            if (message.heartbeat == null) {
+                                passed.send(message)
+                            } else {
+                                launch {
+                                    released.await()
+                                    passed.send(message)
+                                }
+                            }
+                        }
+                        passed.close()
+                    }
+                    return requests to passed
+                }
+            }
+        }
+    }
 }
 
 class PostArrivalsScenarioTest {
@@ -136,6 +181,23 @@ class PostArrivalsScenarioTest {
         val fresh = ann.post(room, seed = 6, notify = true)
         val arrived = atPhone.await(1)
         assertEquals(listOf(fresh), arrived, "old=${old.short()} fresh=${fresh.short()} arrived=${arrived.map(MediaId::short)} ${phone.arrivalsState(room)}")
+        coroutineContext.cancelChildren()
+    }
+
+    @Test
+    fun aPostSentRightAfterAJoinIsNotifiedOnADeviceWithAFastClockThatHasNoHeartbeatYet() = scenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Home")
+        val heartbeats = HeldHeartbeats()
+        val bob = harness.device("Bob", clock = WallJumpClock().apply { by = 20.seconds }, wrapStream = heartbeats::wrap)
+        bob.createAccount("Bob")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val atBob = arrivalsOf(bob)
+        val fresh = ann.post(room, seed = 8, notify = true)
+        bob.awaitModel(what = "the post on Bob") { m -> m.media.items[room].orEmpty().any { it.ref.id == fresh } }
+        heartbeats.release()
+
+        assertEquals(listOf(fresh), atBob.await(1), bob.arrivalsState(room))
         coroutineContext.cancelChildren()
     }
 

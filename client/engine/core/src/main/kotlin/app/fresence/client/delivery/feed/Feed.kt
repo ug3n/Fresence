@@ -40,6 +40,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.update
 import okio.ByteString
 import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 internal class FeedView(val entries: Map<RoomId, List<FeedEntry>>, val queued: List<PendingWrite>, val syncedAt: Map<RoomId, Instant>)
@@ -104,16 +106,20 @@ internal class RoomFeed(
     fun start() {
         env.launchOwned(jobs) {
             rooms.loaded.first { it }
-            rooms.state.collect(::recordFirstSynced)
+            var seenAt = emptyMap<RoomId, Duration>()
+            combine(rooms.state, serverClock.sampled, ::Pair).collect { (state, sampled) ->
+                val now = env.clock.monotonic()
+                seenAt = state.rooms.filterValues { it.policy != null }.mapValues { (room, _) -> seenAt[room] ?: now }
+                recordFirstSynced(state, if (sampled) seenAt else emptyMap())
+            }
         }
     }
 
-    private suspend fun recordFirstSynced(state: RoomsState) {
-        val now = serverClock.now()
+    private suspend fun recordFirstSynced(state: RoomsState, seenAt: Map<RoomId, Duration>) {
         sync.update { cache ->
             val held = firstSynced(cache)
             val kept = held.filterKeys { state.rooms[it]?.joining == false }
-            val next = kept + state.rooms.filter { (room, entry) -> entry.policy != null && room !in kept }.mapValues { now }
+            val next = kept + seenAt.filterKeys { it !in kept }.mapValues { (_, at) -> serverClock.at(at) }
             if (next == held) cache else cache.copy(room_first_synced_at = next.entries.associate { (room, at) -> room.bytes.hex() to wireOf(at) })
         }
     }

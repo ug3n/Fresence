@@ -42,7 +42,13 @@ class ServerClock(private val clock: CoreClock, initialOffset: Duration? = null)
 
     val offset: StateFlow<Duration> = mutableOffset.asStateFlow()
 
+    private val mutableSampled = MutableStateFlow(initialOffset != null)
+
+    val sampled: StateFlow<Boolean> = mutableSampled.asStateFlow()
+
     fun now(): Instant = local() + mutableOffset.value
+
+    fun at(monotonic: Duration): Instant = now() - (clock.monotonic() - monotonic)
 
     fun learn(serverTime: Instant) {
         val at = clock.monotonic()
@@ -53,6 +59,8 @@ class ServerClock(private val clock: CoreClock, initialOffset: Duration? = null)
             if (best != null && sample.offset < best - CLOCK_STEP) listOf(sample) else recent + sample
         }
         mutableOffset.value = kept.maxOf { it.offset }
+        // After the offset: whoever sees it reads server time.
+        mutableSampled.value = true
     }
 
     private fun local(): Instant = wallAtStart + (clock.monotonic() - monotonicAtStart)
