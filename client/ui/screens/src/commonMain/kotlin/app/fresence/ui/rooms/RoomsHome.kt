@@ -1005,7 +1005,12 @@ internal fun InviteLinkEntry(
 ) {
     val paste = rememberPasteInvite(onLink)
     val scan = rememberQrScan(platform) { onLink(it) }
-    Row(modifier, horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(
+        modifier,
+        horizontalArrangement = arrangement,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         TextButton(
             onClick = onInvite ?: paste,
             enabled = onInvite == null || canInvite,

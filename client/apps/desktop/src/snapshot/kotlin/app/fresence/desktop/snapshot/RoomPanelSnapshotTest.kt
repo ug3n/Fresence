@@ -1,6 +1,11 @@
 package app.fresence.desktop.snapshot
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -20,6 +25,8 @@ import app.fresence.model.RoomName
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.platform.Platform
+import app.fresence.ui.platform.QrScanner
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
@@ -175,6 +182,40 @@ class RoomPanelSnapshotTest {
     @Snapshot(SPEC)
     fun newRoomDialogOfflineComputerLight() = newRoom(tap = "room_panel_new", typed = "Lisbon trip", wide = true, dark = false)
 
+    @Test
+    @Snapshot(SPEC)
+    fun joinRoomDialog() = joinRoom()
+
+    @Test
+    @Snapshot(SPEC)
+    fun joinRoomDialogRu() = joinRoom(locale = "ru-RU")
+
+    @Test
+    @Snapshot(SPEC)
+    fun joinRoomDialogComputer() = joinRoom(wide = true)
+
+    @Test
+    @Snapshot(SPEC)
+    fun joinRoomDialogWrongTextRu() = joinRoom(locale = "ru-RU", scan = "Сканировать")
+
+    @Test
+    @Snapshot(SPEC)
+    fun joinRoomDialogWrongTextLight() = joinRoom(dark = false, scan = "Scan")
+
+    private fun joinRoom(dark: Boolean = true, locale: String = "en-US", wide: Boolean = false, scan: String? = null) = newRoom(
+        dark = dark,
+        only = false,
+        locale = locale,
+        wide = wide,
+        tap = "room_panel_join",
+        scan = scan,
+        on = when {
+            wide -> platform
+            scan != null -> ProseScannerPlatform()
+            else -> RoomsHomeSnapshotBase.ScannerPlatform()
+        },
+    )
+
     private fun newRoom(
         dark: Boolean = true,
         only: Boolean = true,
@@ -182,6 +223,8 @@ class RoomPanelSnapshotTest {
         wide: Boolean = false,
         tap: String? = null,
         typed: String? = null,
+        scan: String? = null,
+        on: Platform = platform,
     ) {
         val previous = Locale.getDefault()
         Locale.setDefault(Locale.forLanguageTag(locale))
@@ -203,10 +246,14 @@ class RoomPanelSnapshotTest {
                         onNodeWithTag("new_room_create").performClick()
                         mainClock.advanceTimeBy(1_000)
                     }
+                    scan?.let {
+                        onNode(hasText(it) and hasAnyAncestor(isDialog())).performClick()
+                        mainClock.advanceTimeBy(1_000)
+                    }
                 },
                 check = DialogTextsLaidOut,
             ) { home ->
-                RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {}, layout = if (wide) LayoutClass.DESKTOP else LayoutClass.PHONE)
+                RoomsScreen(home.rooms, on, {}, {}, home.status, {}, {}, layout = if (wide) LayoutClass.DESKTOP else LayoutClass.PHONE)
             }
         } finally {
             Locale.setDefault(previous)
@@ -226,5 +273,14 @@ class RoomPanelSnapshotTest {
 }
 
 private const val SPEC = "client-rooms-home#home-shows-the-current-room/room-menu"
+
+private class ProseScannerPlatform : Platform by SnapshotPlatform() {
+    override val qrScanner: QrScanner = object : QrScanner {
+        override suspend fun scan(): String = "see you at 8"
+
+        @Composable
+        override fun Viewfinder(onText: (String) -> Unit, onUnavailable: () -> Unit, modifier: Modifier) = Unit
+    }
+}
 
 private const val LONG_ROOM = "The quarterly planning and offsite logistics working group of the whole Lisbon office"
