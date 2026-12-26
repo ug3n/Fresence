@@ -178,12 +178,12 @@ private fun DrawScope.drawInFlightRow(row: FlightRow, drawn: Rect, at: Offset, d
 private fun LayoutCoordinates.box() = Rect(positionInRoot(), size.toSize())
 
 private fun MediaViewerState.flownRect(screen: MediaScreen, box: Rect, pull: Float) =
-    flight.place(origin, box.translate(0f, -pull), Rect(Offset.Zero, screen.window))
+    flight.place(tile.origin, box.translate(0f, -pull), Rect(Offset.Zero, screen.window))
 
 private fun MediaViewerState.shownAlpha(screen: MediaScreen, placed: LayoutCoordinates?): Float {
     val p = flight.p.coerceIn(0f, 1f)
-    val end = placed?.takeIf { it.isAttached }?.let { flight.end(origin, it.box(), Rect(Offset.Zero, screen.window)) }
-    return if (end != null && end.seen < 1f) vanishWindow(p) else lerp(tileAlpha(), 1f, p)
+    val end = placed?.takeIf { it.isAttached }?.let { flight.end(tile.origin, it.box(), Rect(Offset.Zero, screen.window)) }
+    return if (end != null && end.seen < 1f) vanishWindow(p) else lerp(tile.alpha(), 1f, p)
 }
 
 // Measured from a laid page, so a page the pager composes beyond the viewport or heads to before it is laid has its offset too.
@@ -232,7 +232,7 @@ private fun DrawScope.drawFlown(local: Rect, content: Rect, draw: DrawScope.() -
 internal fun rememberFlightClip(opening: TileOpening): FlightClip? {
     val viewer = opening.viewer ?: return null
     return remember(opening.landsWithDots, viewer) {
-        FlightClip(viewer.tileSlot, viewer.screenSlot, { viewer.screenFrame }, { viewer.tileFrame }, !opening.landsWithDots) { viewer.tileInset }
+        FlightClip(viewer.tileSlot, viewer.screenSlot, { viewer.screenFrame }, { viewer.tile.frame }, !opening.landsWithDots) { viewer.tile.inset }
     }
 }
 

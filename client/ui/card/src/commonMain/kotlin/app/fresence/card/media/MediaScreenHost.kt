@@ -98,7 +98,7 @@ private fun MediaScreenHost(screen: MediaScreen, viewer: MediaViewerState) {
 // The current page flies between its origin and the screen on the viewer's one flight; neighbours and the backdrop fade with it.
 @Composable
 private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
-    val opening = viewer.opening ?: return
+    val opening = viewer.tile.opening ?: return
     val playback = opening.series ?: return
     val flight = viewer.flight
     val showing = viewer.showing
@@ -171,7 +171,7 @@ private fun ViewerStageLayer(viewer: MediaViewerState, opening: TileOpening, fra
             MediaStage(opening, fullscreen = true, dismiss, frame)
             ViewerChrome(
                 opening,
-                viewer.owner,
+                viewer.tile.owner,
                 Modifier.graphicsLayer { alpha = chromeWindow(flight.p) },
                 mediaWidth = frame?.let { with(density) { it.width.toDp() } } ?: Dp.Infinity,
             )
@@ -215,7 +215,7 @@ private fun ViewerShownMedia(
     modifier: Modifier = Modifier,
     laid: () -> LayoutCoordinates?,
 ) {
-    val opening = viewer.opening ?: return
+    val opening = viewer.tile.opening ?: return
     val media = viewer.media ?: return
     val density = LocalDensity.current
     val below = opening.spillBelow

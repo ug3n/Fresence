@@ -24,18 +24,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
 import app.fresence.card.sky.at
 import app.fresence.card.tile.CardAmbient
-import app.fresence.card.tile.PostRingEntry
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.TileOpening
@@ -48,7 +44,6 @@ import app.fresence.media.ViewerPhase
 import app.fresence.media.on
 import app.fresence.media.playingLoop
 import app.fresence.uikit.theme.Flight
-import app.fresence.uikit.theme.FlightOrigin
 import app.fresence.uikit.theme.FlightStage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -67,27 +62,15 @@ class MediaViewerState internal constructor(
     private val restSlop: Float,
     private val host: MediaScreen?,
 ) {
-    internal var opening by mutableStateOf<TileOpening?>(null)
+    internal val tile = TileSite()
     internal var media by mutableStateOf<ScreenMedia?>(null)
     val zoom = MediaZoom(scope)
     internal val playbacks = mutableMapOf<String, SeriesPlayback>()
     internal var screenFrame by mutableStateOf(Size.Zero)
-    internal var tileFrame = Size.Zero
     internal val tileSlot = MediaSlot()
     internal val screenSlot = MediaSlot()
-    internal var tilePlaced: LayoutCoordinates? = null
-    internal var tileInset = 0.dp
-    internal var tileAlpha: () -> Float = { 1f }
-    internal var pictureDrawnOf by mutableStateOf<String?>(null)
     internal val lifted = mutableStateListOf<LiftedChrome>()
-    internal var owner: PostRingEntry? = null
     val flight = Flight(scope, ScreenSpring, ScreenCloseSpring, if (initial.fullScreen) 1f else 0f, pulls = SlideSpring)
-    private var tileRect: Rect? = null
-    internal val origin = FlightOrigin {
-        val tile = tilePlaced ?: return@FlightOrigin null
-        if (tile.isAttached) tileRect = Rect(tile.positionInRoot(), tile.size.toSize())
-        tileRect
-    }
 
     // Coordinates before the zoom layer keep input and the transform in the same local space.
     internal var zoomCoordinates by mutableStateOf<LayoutCoordinates?>(null)
@@ -197,8 +180,7 @@ class MediaViewerState internal constructor(
     internal val flownOnScreen: Boolean get() = flying && zoomCoordinates?.isAttached == true
 
     internal fun depart(gone: () -> Unit, fliesBack: () -> Unit) {
-        tilePlaced = null
-        tileRect = null
+        tile.left()
         if (phase.fullScreen) leaveForAnother()
         when {
             !phase.fullScreen -> gone()

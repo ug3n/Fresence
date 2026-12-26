@@ -263,7 +263,7 @@ fun WidgetTile(
     val ringed = rim?.takeIf { looksFilled }
     val rimShown = ending != null || ringed?.fresh.orEmpty().isNotEmpty()
     val closedInset by animateDpAsState(if (rimShown) RimBand else 0.dp, Motion.panel(Dp.VisibilityThreshold))
-    if (viewer != null) SideEffect { viewer.tileInset = closedInset }
+    if (viewer != null) SideEffect { viewer.tile.inset = closedInset }
     TileBox(
         knownSize,
         modifier.then(

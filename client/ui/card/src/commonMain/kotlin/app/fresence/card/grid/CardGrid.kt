@@ -237,7 +237,7 @@ fun CardGrid(
         LaunchedEffect(it) { it.followPages() }
         LaunchedEffect(it) { opening.watch(it) }
     }
-    SideEffect { viewer?.owner = activeSeries?.owner }
+    SideEffect { viewer?.tile?.owner = activeSeries?.owner }
     val media = cardAmbient().media
     val playback = if (viewer != null && shownItem != null) {
         val id = shownItem.id

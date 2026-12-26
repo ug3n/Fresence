@@ -151,7 +151,7 @@ internal fun OpensFullScreen(opening: TileOpening) {
     val screen = LocalMediaScreen.current ?: return
     val viewer = opening.viewer ?: return
     if (opening.series == null) return
-    SideEffect { viewer.opening = opening }
+    SideEffect { viewer.tile.opening = opening }
     DisposableEffect(screen, viewer) {
         screen.register(viewer)
         onDispose { screen.unregister(viewer) }
@@ -176,7 +176,7 @@ internal fun OriginMedia(itemId: String, aspect: Float?, file: String? = null, p
     val viewer = opening?.viewer
     if (opening?.series == null || screen == null || viewer == null) return view(true)
     val drawn = LocalDrawnAlpha.current
-    SideEffect { viewer.tileAlpha = drawn }
+    SideEffect { viewer.tile.alpha = drawn }
     val media = remember(viewer, itemId, aspect, file, picture) { ScreenMedia(itemId, aspect, picture, view) }
     media.view = view
     // Set while composing: the screen hosts the view under the media's item, and a media set after the frame would have it
@@ -186,10 +186,7 @@ internal fun OriginMedia(itemId: String, aspect: Float?, file: String? = null, p
     val closed = viewer.phase == ViewerPhase.Closed
     Box(
         Modifier.fillMaxSize()
-            .onPlaced {
-                viewer.tilePlaced = it
-                viewer.tileFrame = it.size.toSize()
-            }
+            .onPlaced { viewer.tile.placedAt(it) }
             .graphicsLayer { alpha = if (closed) 1f else 0f },
     ) {
         view(closed)

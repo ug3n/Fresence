@@ -78,7 +78,7 @@ class MediaViewing internal constructor(
 
     val showing: Boolean get() = viewer.showing
 
-    val drawn: Boolean get() = viewer.pictureDrawnOf != null
+    val drawn: Boolean get() = viewer.tile.pictureDrawnOf != null
 
     @Composable
     internal fun Registered() = OpensFullScreen(opening)
@@ -170,7 +170,7 @@ fun rememberMediaViewing(
         )
     }
     SideEffect {
-        viewer.owner = series.owner
+        viewer.tile.owner = series.owner
     }
     if (current is SeriesItem.Reel) playback.ClaimClipAudio(ambient.audio, ambient.media.muted)
     LaunchedEffect(playback) { viewer.restartsOnReturn(playback, current.file, ambient.media.store.players) }
@@ -292,7 +292,7 @@ private class ShotCopy(private val viewer: MediaViewerState, private val itemId:
 // The tile's own copy is a target only while the viewer is closed, so a target drawn by an open viewer is the overlay's.
 private fun Modifier.reportsOverlayDraw(viewer: MediaViewerState, itemId: String, ready: () -> Boolean = { true }) = drawWithContent {
     drawContent()
-    if (viewer.phase != ViewerPhase.Closed && ready()) viewer.pictureDrawnOf = itemId
+    if (viewer.phase != ViewerPhase.Closed && ready()) viewer.tile.pictureDrawnOf = itemId
 }
 
 // The zoomed media spans the window's width between the header and the bottom block, both of which stay on black.
