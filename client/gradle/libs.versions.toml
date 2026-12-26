@@ -102,6 +102,10 @@ ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+android-all-sdk33 = { module = "org.robolectric:android-all-instrumented", version = "13-robolectric-9030017-i7" }
+android-all-sdk34 = { module = "org.robolectric:android-all-instrumented", version = "14-robolectric-10818077-i7" }
+android-all-sdk35 = { module = "org.robolectric:android-all-instrumented", version = "15-robolectric-13954326-i7" }
+android-all-sdk36 = { module = "org.robolectric:android-all-instrumented", version = "16-robolectric-13921718-i7" }
 ktor-client-websockets = { module = "io.ktor:ktor-client-websockets", version.ref = "ktor" }
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 bouncycastle-prov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }

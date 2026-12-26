@@ -160,8 +160,8 @@ composeCompiler {
 }
 
 // The jars DefaultSdkProvider of libs.robolectric names for sdk 33-36: change them together with its version.
-val robolectricSdkJars = listOf("13-robolectric-9030017-i7", "14-robolectric-10818077-i7", "15-robolectric-13954326-i7", "16-robolectric-13921718-i7")
-    .map { configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:$it")) }
+val robolectricSdkJars = listOf(libs.android.all.sdk33, libs.android.all.sdk34, libs.android.all.sdk35, libs.android.all.sdk36)
+    .map { configurations.detachedConfiguration(it.get()) }
 
 @DisableCachingByDefault(because = "links files of the local Gradle cache")
 abstract class LinkRobolectricSdks : DefaultTask() {
@@ -174,9 +174,9 @@ abstract class LinkRobolectricSdks : DefaultTask() {
 
     @TaskAction
     fun link() {
+        directory.get().asFile.listFiles().orEmpty().forEach { Files.delete(it.toPath()) }
         jars.forEach { jar ->
             val link = directory.get().asFile.toPath().resolve(jar.name)
-            Files.deleteIfExists(link)
             runCatching { Files.createSymbolicLink(link, jar.toPath()) }.onFailure { Files.copy(jar.toPath(), link) }
         }
     }
