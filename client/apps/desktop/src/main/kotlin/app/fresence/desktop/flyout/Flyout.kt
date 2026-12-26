@@ -156,7 +156,7 @@ internal fun Flyout(
     LaunchedEffect(visible, shown.isIdle) {
         if (!visible && shown.isIdle) panels.show(FlyoutPanel.Buttons)
     }
-    val canPaste = signedIn
+    val takesMedia = signedIn && view.canPost
     // The window takes its key handler once, when it is created.
     val onKey by rememberUpdatedState { event: KeyEvent ->
         when {
@@ -165,7 +165,7 @@ internal fun Flyout(
                 if (panels.panel == FlyoutPanel.Buttons) onDismiss() else panels.show(FlyoutPanel.Buttons)
                 true
             }
-            event.key == Key.V && event.isCtrlPressed && canPaste -> {
+            event.key == Key.V && event.isCtrlPressed && takesMedia -> {
                 panels.paste()
                 true
             }
@@ -225,7 +225,7 @@ internal fun Flyout(
                             FlyoutCard(
                                 shown,
                                 placement,
-                                takesDrops = signedIn && platform.mediaPicker.takesDrops,
+                                takesDrops = takesMedia && platform.mediaPicker.takesDrops,
                                 onDrop = panels::drop,
                                 onHeight = { cardHeight = it },
                             ) {

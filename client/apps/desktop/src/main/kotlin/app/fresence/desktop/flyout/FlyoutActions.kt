@@ -253,13 +253,13 @@ internal fun FlyoutActions(
                 }
                 is FlyoutPanel.Preview -> {
                     PanelTitle(stringResource(Res.string.room_post_photo), state.failure?.text) { state.show(FlyoutPanel.Buttons) }
-                    PhotoPreview(panel.path, lifetime, busy = runner.busy(PHOTO_ACTION), Modifier.weight(1f)) {
+                    PhotoPreview(panel.path, lifetime, enabled = canPost && !runner.busy(PHOTO_ACTION), Modifier.weight(1f)) {
                         runner.run(PHOTO_ACTION, { flyout.postPhoto(panel.path) }, onFailure = fail) { state.show(FlyoutPanel.Sent) }
                     }
                 }
                 is FlyoutPanel.Video -> {
                     PanelTitle(stringResource(Res.string.media_send_title), state.failure?.text) { state.show(FlyoutPanel.Buttons) }
-                    VideoHandoff(panel.path, Modifier.weight(1f)) { onOpenVideo(panel.path) }
+                    VideoHandoff(panel.path, enabled = canPost, Modifier.weight(1f)) { onOpenVideo(panel.path) }
                 }
                 FlyoutPanel.Sent -> {
                     Text(stringResource(Res.string.photo_sent), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(4.dp))
@@ -276,7 +276,7 @@ internal fun FlyoutActions(
 
 @Composable
 @Suppress("ktlint:compose:lambda-param-event-trailing", "ktlint:compose:modifier-without-default-check")
-private fun VideoHandoff(path: String, modifier: Modifier, onOpen: () -> Unit) {
+private fun VideoHandoff(path: String, enabled: Boolean, modifier: Modifier, onOpen: () -> Unit) {
     val decoder = cardAmbient().decoder
     val still by produceState<ImageBitmap?>(null, path, decoder) { value = clipFirstFrame(path, side = VIDEO_STILL_PX, decoder = decoder) }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -285,7 +285,7 @@ private fun VideoHandoff(path: String, modifier: Modifier, onOpen: () -> Unit) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(Res.string.flyout_clip_in_window), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onOpen, Modifier.fillMaxWidth()) {
+            Button(onClick = onOpen, Modifier.fillMaxWidth(), enabled = enabled) {
                 Text(stringResource(Res.string.flyout_open_window), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -384,10 +384,10 @@ private fun HiddenTile(incognito: HiddenLine, busy: Boolean, modifier: Modifier,
 
 @Composable
 @Suppress("ktlint:compose:lambda-param-event-trailing", "ktlint:compose:modifier-without-default-check")
-private fun PhotoPreview(path: String, lifetime: Lifetime, busy: Boolean, modifier: Modifier, onSend: () -> Unit) {
+private fun PhotoPreview(path: String, lifetime: Lifetime, enabled: Boolean, modifier: Modifier, onSend: () -> Unit) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Art(path, "photo_camera", Modifier.weight(1f).fillMaxHeight(), shape = TileShape)
-        Button(onClick = onSend, Modifier.weight(1f).fillMaxHeight(), enabled = !busy, shape = TileShape, contentPadding = ButtonPadding) {
+        Button(onClick = onSend, Modifier.weight(1f).fillMaxHeight(), enabled = enabled, shape = TileShape, contentPadding = ButtonPadding) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Symbol("send", size = 24.dp)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

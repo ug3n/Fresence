@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.fresence.demo.DemoClock
@@ -36,7 +37,21 @@ class FlyoutHideTest {
 
     private fun hiddenUntil(): Long? = agent.model.value.me?.content?.incognito?.until?.getEpochSecond()
 
-    private fun ComposeUiTest.open() {
+    @Test
+    fun sendIsOffWhenNoRoomCanTakeThePhoto() = runDesktopComposeUiTest {
+        panels.show(FlyoutPanel.Preview("photo.jpg"))
+        open(canPost = false)
+        onNodeWithText("Send").assertIsNotEnabled()
+    }
+
+    @Test
+    fun aVideoIsNotHandedToTheWindowWhenNoRoomCanTakeIt() = runDesktopComposeUiTest {
+        panels.show(FlyoutPanel.Video("trip.mp4"))
+        open(canPost = false)
+        onNodeWithText("Open the window").assertIsNotEnabled()
+    }
+
+    private fun ComposeUiTest.open(canPost: Boolean = true) {
         setContent {
             CompositionLocalProvider(
                 LocalNow provides mutableStateOf(now),
@@ -44,7 +59,7 @@ class FlyoutHideTest {
                 LocalRunner provides rememberRunner(rememberCoroutineScope()),
             ) {
                 MaterialTheme {
-                    FlyoutActions(panels, flyout, DesktopPlatform(), lifetime = Lifetime.DAY, canPost = true, takesDrops = false, onPicking = {})
+                    FlyoutActions(panels, flyout, DesktopPlatform(), lifetime = Lifetime.DAY, canPost = canPost, takesDrops = false, onPicking = {})
                 }
             }
         }
