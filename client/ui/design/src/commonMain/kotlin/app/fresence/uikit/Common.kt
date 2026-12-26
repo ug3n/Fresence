@@ -110,7 +110,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -828,7 +827,7 @@ fun ExpandChevron(
 ) {
     val turn = { CHEVRON_TURN * open().coerceIn(0f, 1f) }
     val click = if (press != null) {
-        Modifier.focusProperties { canFocus = false }.clickable(press, indication = null, onClickLabel = label) { onToggle(!expanded) }
+        Modifier.clickable(press, indication = null, onClickLabel = label) { onToggle(!expanded) }
     } else {
         Modifier.clip(CircleShape).clickable(onClickLabel = label) { onToggle(!expanded) }
     }

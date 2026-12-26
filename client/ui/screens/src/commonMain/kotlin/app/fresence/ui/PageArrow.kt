@@ -1,8 +1,8 @@
 package app.fresence.ui
 
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
-import app.fresence.uikit.FilledTonalIconButton
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 

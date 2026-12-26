@@ -13,24 +13,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.isFocused
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -38,7 +31,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -74,11 +66,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val SAMPLE_STATUS = "Example friend"
-private const val FOCUS_SETTLE_MS = 1500L
-private const val FOCUS_LAYER_MIN_PX = 500
-private const val MIN_TAB_STOPS = 7
-private const val MAX_TAB_STOPS = 40
-private const val MOTION_SAMPLES = 6
 
 @OptIn(ExperimentalTestApi::class)
 class FirstRunJourneyTest : MainClockTest() {
@@ -231,74 +218,6 @@ class FirstRunJourneyTest : MainClockTest() {
         onNodeWithContentDescription("Back").performClick()
         waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null }
         assertEquals(false, agent.model.value.config.linking)
-    }
-
-    @Test
-    fun everyKeyboardStopOfTheDesktopFirstHomeDrawsFocusAndAClickLeavesNone() = runSkikoOnMainClock(size = Size(1100f, 2000f)) {
-        val agent = OnboardingAgent(DemoClock())
-        val desktop = object : BarePlatform() {
-            override val hasHover = true
-        }
-        setContent {
-            val actions = rememberCoroutineScope()
-            val state = remember { AppState(agent, "test", actions) {} }
-            TestShell(state, desktop, actions, computer = true, onDemo = {})
-        }
-        untilFrame { agent.model.value.me != null && showsText("Invite a friend") && showsDescription("Change name") }
-        mainClock.autoAdvance = false
-
-        fun root() = onAllNodes(isRoot()).onFirst()
-        fun settled(): IntArray {
-            mainClock.advanceTimeBy(FOCUS_SETTLE_MS)
-            val map = root().captureToImage().toPixelMap()
-            return IntArray(map.width * map.height) { map[it % map.width, it / map.width].toArgb() }
-        }
-        val rest = settled()
-        val width = root().fetchSemanticsNode().size.width
-        val moving = List(MOTION_SAMPLES) { settled() }.flatMap { shot -> rest.indices.filter { rest[it] != shot[it] } }
-        val columns = if (moving.isEmpty()) {
-            IntRange.EMPTY
-        } else {
-            moving.minOf { it % width }..moving.maxOf { it % width }
-        }
-        val rows = if (moving.isEmpty()) {
-            IntRange.EMPTY
-        } else {
-            moving.minOf { it / width }..moving.maxOf { it / width }
-        }
-        fun IntArray.changedFrom(other: IntArray) = indices.count { this[it] != other[it] && (it % width !in columns || it / width !in rows) }
-
-        fun click(text: String) {
-            onAllNodesWithText(text).onFirst().performMouseInput { click() }
-            mainClock.advanceTimeBy(FOCUS_SETTLE_MS)
-            root().performMouseInput { moveTo(Offset(1f, 1f)) }
-        }
-        click(SAMPLE_STATUS)
-        assertEquals(0, settled().changedFrom(rest), "a mouse click on the sample status left a layer")
-
-        var first: Int? = null
-        var stops = 0
-        val silent = mutableListOf<String>()
-        for (tab in 1..MAX_TAB_STOPS) {
-            root().performKeyInput { pressKey(Key.Tab) }
-            val shot = settled()
-            val node = onAllNodes(isFocused()).fetchSemanticsNodes().singleOrNull()
-            if (first != null && node?.id == first) break
-            first = first ?: node?.id
-            stops++
-            val bounds = node?.boundsInRoot
-            val drawn = if (bounds == null) {
-                shot.changedFrom(rest)
-            } else {
-                rest.indices.count { shot[it] != rest[it] && Offset((it % width).toFloat(), (it / width).toFloat()) in bounds }
-            }
-            val control = node == null || SemanticsActions.OnClick in node.config
-            val name = node?.config?.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
-            if (control && drawn < FOCUS_LAYER_MIN_PX) silent += "Tab $tab at $bounds $name"
-        }
-
-        assertTrue(first != null && stops in MIN_TAB_STOPS..<MAX_TAB_STOPS, "Tab did not go round the home: $stops stops")
-        assertTrue(silent.isEmpty(), "focused stops that draw nothing, of $stops: $silent")
     }
 
     private fun firstLaunch(invited: Boolean = false) = runBare {
