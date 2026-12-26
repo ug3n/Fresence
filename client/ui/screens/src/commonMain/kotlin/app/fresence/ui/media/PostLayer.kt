@@ -219,14 +219,13 @@ fun BoxScope.PostLayer(
             onPickAgain = { pickMedia(platform.mediaPicker) },
             onDismiss = { send(PostEvent.VideoClosed) },
             canSend = ui.canCapture,
+            ownLayer = desktop,
         )
     }
     (phase.arrival as? ArrivalPhase.Flying)?.let { flying ->
         key(flying.sent) {
             DisposableEffect(Unit) { onDispose { if (!post.ui.flow.post.arriving) clips?.control?.landedCover = null } }
-            PostArrival(flying.sent, fabBounds, flying.stage, phase.menuOpen, onStage = { send(PostEvent.Staged(it)) }) {
-                send(PostEvent.ArrivalFinished)
-            }
+            PostArrival(flying.sent, fabBounds, flying.stage, phase.menuOpen, { send(PostEvent.Staged(it)) }) { send(PostEvent.ArrivalFinished) }
         }
     }
 }

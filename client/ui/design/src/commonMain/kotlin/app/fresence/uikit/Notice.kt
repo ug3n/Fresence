@@ -174,7 +174,9 @@ class Notices {
         }
     }
 
-    internal fun topHost(): NoticeHostToken? = hosts.lastOrNull { it.layer == NoticeLayer.SHEET } ?: hosts.lastOrNull { it.inline } ?: hosts.lastOrNull()
+    internal fun topHost(): NoticeHostToken? = hosts.lastOrNull { it.layer == NoticeLayer.SHEET || it.ownWindow }
+        ?: hosts.lastOrNull { it.inline }
+        ?: hosts.lastOrNull()
 
     // A slot on top takes a notice from the screen host and the newest slot from an older one; a sheet keeps its own
     // and does not take one. A binding to a host that is gone falls back to the top host.
@@ -209,7 +211,7 @@ private val FadeDistance = 112.dp
 // A sheet is its own window above the app and hides the screen host under its scrim.
 enum class NoticeLayer { SCREEN, SHEET }
 
-internal class NoticeHostToken(val layer: NoticeLayer, val inline: Boolean = false) {
+internal class NoticeHostToken(val layer: NoticeLayer, val inline: Boolean = false, val ownWindow: Boolean = false) {
     val label: String get() = layer.name.lowercase() + if (inline) "_inline" else ""
 }
 
@@ -350,9 +352,9 @@ fun rememberNoticeSlot(): NoticeSlotState {
 // left.
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check", "ktlint:standard:max-line-length")
-fun NoticeSlot(modifier: Modifier = Modifier, state: NoticeSlotState = rememberNoticeSlot(), top: Dp = SlotTop, bottom: Dp = 0.dp) {
+fun NoticeSlot(modifier: Modifier = Modifier, state: NoticeSlotState = rememberNoticeSlot(), top: Dp = SlotTop, bottom: Dp = 0.dp, ownWindow: Boolean = false) {
     val notices = LocalRunner.current.notices
-    val token = remember { NoticeHostToken(NoticeLayer.SCREEN, inline = true) }
+    val token = remember(ownWindow) { NoticeHostToken(NoticeLayer.SCREEN, inline = true, ownWindow = ownWindow) }
     val item = rememberShownNotice(notices, token)
     val gap = with(LocalDensity.current) { NoticeMargin.roundToPx() }
     val clearance = if (item == null) 0 else state.height + gap

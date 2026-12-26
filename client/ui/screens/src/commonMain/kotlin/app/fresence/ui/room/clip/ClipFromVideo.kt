@@ -98,6 +98,7 @@ fun ClipFromVideoScreen(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     canSend: Boolean = true,
+    ownLayer: Boolean = false,
 ) {
     val runner = LocalRunner.current
     val haptics = rememberHaptics()
@@ -107,32 +108,34 @@ fun ClipFromVideoScreen(
     BackHandler(!busy, onBack = onDismiss)
     fun send() = sending.send(editor.edits.cut, onFailed = { haptics.play(Haptic.SEND_FAILED) })
     val notice = rememberNoticeSlot()
-    Box(
-        modifier.fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = OVERLAY_ALPHA))
-            .blockTouches(),
-    ) {
-        NoticeSlot(Modifier.align(Alignment.TopCenter).statusBarsPadding(), notice)
-        Column(
-            Modifier.fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(vertical = 24.dp)
-                .clearOf(notice, 0.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+    CutLayer(ownLayer, onDismiss = { if (!busy) onDismiss() }) {
+        Box(
+            modifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = OVERLAY_ALPHA))
+                .blockTouches(),
         ) {
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.aspectRatio(video.width.toFloat() / video.height).clip(VideoShape)) {
-                    ClipTrimPlayer(editor, Modifier.fillMaxSize())
-                    ClipTrimBadges(editor)
+            NoticeSlot(Modifier.align(Alignment.TopCenter).statusBarsPadding(), notice, ownWindow = ownLayer)
+            Column(
+                Modifier.fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(vertical = 24.dp)
+                    .clearOf(notice, 0.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.aspectRatio(video.width.toFloat() / video.height).clip(VideoShape)) {
+                        ClipTrimPlayer(editor, Modifier.fillMaxSize())
+                        ClipTrimBadges(editor)
+                    }
                 }
+                Spacer(Modifier.height(16.dp))
+                ClipTrimPanel(editor, maker)
+                sending.error?.let { Box(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) { FailureText(it) } }
+                Spacer(Modifier.height(24.dp))
+                PickedVideoControls(sending.progress, busy, canSend, onDelete = onDismiss, onPickAgain = onPickAgain, onSend = { send() })
+                Spacer(Modifier.height(ClipControlHeight / 2))
             }
-            Spacer(Modifier.height(16.dp))
-            ClipTrimPanel(editor, maker)
-            sending.error?.let { Box(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) { FailureText(it) } }
-            Spacer(Modifier.height(24.dp))
-            PickedVideoControls(sending.progress, busy, canSend, onDelete = onDismiss, onPickAgain = onPickAgain, onSend = { send() })
-            Spacer(Modifier.height(ClipControlHeight / 2))
         }
     }
 }

@@ -9,8 +9,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,6 +22,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.demo.DemoClock
@@ -42,11 +47,13 @@ import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipSession
+import app.fresence.ui.platform.FeedbackChannel
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.platform.VideoFile
+import app.fresence.ui.report.FeedbackReport
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.media_pick_failed
 import app.fresence.ui.room.IdleClipRecorder
@@ -107,6 +114,7 @@ class PostEntryTest : MainClockTest() {
         override val mediaPicker: MediaPicker? = null,
         override val clipRecorder: ClipRecorder? = null,
         override val clipMaker: ClipMaker? = null,
+        override val feedback: FeedbackChannel? = null,
     ) : BarePlatform() {
         val warned = mutableListOf<Throwable?>()
 
@@ -653,16 +661,95 @@ class PostEntryTest : MainClockTest() {
         assertEquals(setOf(other), rooms)
     }
 
+    private fun ComposeUiTest.videoOverAReportBeingTyped(maker: ClipMaker, back: TestBack): Drops {
+        val drops = Drops()
+        val reports = object : FeedbackChannel {
+            override suspend fun send(report: FeedbackReport): String = error("not sent")
+        }
+        setContent {
+            Heard(back)
+            TestShell(state, Posting(Camera(), drops, clipMaker = maker, feedback = reports), actions, computer = true, clock = clock)
+        }
+        waitForIdle()
+        onNodeWithContentDescription("Settings").performClick()
+        waitForIdle()
+        onNodeWithText("About Fresence").performClick()
+        waitForIdle()
+        onNodeWithText("Report a problem").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("What happened? What were you doing?").performTextInput("Card stuck")
+        waitForIdle()
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/trip.mp4"))
+        waitForIdle()
+        return drops
+    }
+
+    @Test
+    fun aVideoRefusedOverACutWithADialogUnderItIsSaidOnTheCut() = runBare {
+        val drops = videoOverAReportBeingTyped(Unreadable(), TestBack())
+
+        mainClock.autoAdvance = false
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/broken.mp4"))
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        val text = "Could not open this video"
+        assertSaidOnceInANotice(text)
+        val cutSayingIt = isDialog() and hasAnyDescendant(hasContentDescription("Send")) and hasAnyDescendant(hasText(text))
+        onAllNodes(cutSayingIt, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    private fun ComposeUiTest.assertInADialog(description: String) {
+        onNode(hasContentDescription(description) and hasAnyAncestor(isDialog())).assertExists()
+    }
+
+    @Test
+    fun aVideoDroppedOverADialogOpensTheCutOnTopOfIt() = runBare {
+        videoOverAReportBeingTyped(Unreadable(), TestBack())
+
+        assertInADialog("Send")
+    }
+
+    @Test
+    fun escapeOnACutOverADialogClosesTheCutAndKeepsWhatWasTyped() = runBare {
+        val back = TestBack()
+        videoOverAReportBeingTyped(Unreadable(), back)
+        assertInADialog("Send")
+
+        runOnIdle { back.back() }
+        waitForIdle()
+
+        onNodeWithContentDescription("Send").assertDoesNotExist()
+        onNodeWithText("Card stuck").assertExists()
+    }
+
+    @Test
+    fun escapeWhileACutOverADialogIsBeingSentClosesNothing() = runBare {
+        val back = TestBack()
+        videoOverAReportBeingTyped(SlowCut(), back)
+        mainClock.autoAdvance = false
+        onNodeWithContentDescription("Send").performClick()
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        runOnIdle { back.back() }
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        assertInADialog("Delete")
+        onNodeWithText("Card stuck").assertExists()
+    }
+
+    @Composable
+    private fun Heard(back: TestBack) {
+        val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
+        DisposableEffect(dispatcher) {
+            dispatcher.addInput(back)
+            onDispose { dispatcher.removeInput(back) }
+        }
+    }
+
     private fun ComposeUiTest.homeAfterARoomSwitch(platform: BarePlatform, back: TestBack? = null) {
         val opens = MutableSharedFlow<RoomId>(extraBufferCapacity = 1)
         setContent {
-            if (back != null) {
-                val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
-                DisposableEffect(dispatcher) {
-                    dispatcher.addInput(back)
-                    onDispose { dispatcher.removeInput(back) }
-                }
-            }
+            if (back != null) Heard(back)
             TestShell(state, platform, actions, computer = false, clock = clock, roomOpens = opens)
         }
         waitForIdle()
