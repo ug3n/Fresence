@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 	"github.com/ug3n/Fresence/server/internal/catalog/internal/application"
 	"github.com/ug3n/Fresence/server/internal/platform"
 )
@@ -117,7 +118,7 @@ func (rt releaseRoutes) asset(w http.ResponseWriter, r *http.Request) {
 
 func limited(w http.ResponseWriter) {
 	w.Header().Set("Retry-After", "10")
-	http.Error(w, "release_download_rate_limited", http.StatusTooManyRequests)
+	http.Error(w, platform.WireReason(errorsv1.ErrorReason_ERROR_REASON_RELEASE_DOWNLOAD_RATE_LIMITED), http.StatusTooManyRequests)
 }
 
 func (rt releaseRoutes) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -130,5 +131,5 @@ func (rt releaseRoutes) fail(w http.ResponseWriter, r *http.Request, err error) 
 		return
 	}
 	rt.log.WarnContext(r.Context(), "catalog_release_upstream_failed", "path", r.URL.Path, "error", err.Error())
-	http.Error(w, "release_unavailable", http.StatusBadGateway)
+	http.Error(w, platform.WireReason(errorsv1.ErrorReason_ERROR_REASON_RELEASE_UNAVAILABLE), http.StatusBadGateway)
 }

@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"connectrpc.com/connect/v2"
+
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 )
 
 const statusClientClosedRequest = 499
@@ -66,7 +68,7 @@ func (g *RawGuard) gate(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	if connect.CodeOf(err) == connect.CodeFailedPrecondition {
-		http.Error(w, reasonUpgradeRequired, http.StatusUpgradeRequired)
+		http.Error(w, WireReason(errorsv1.ErrorReason_ERROR_REASON_UPGRADE_REQUIRED), http.StatusUpgradeRequired)
 	} else {
 		http.Error(w, "malformed "+ClientHeader+" header", http.StatusBadRequest)
 	}

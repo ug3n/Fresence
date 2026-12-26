@@ -10,12 +10,13 @@ import (
 	"strings"
 
 	"connectrpc.com/connect/v2"
+
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 )
 
 const (
-	ClientHeader          = "Fresence-Client"
-	reasonUpgradeRequired = "upgrade_required"
-	maxClientHeader       = 64
+	ClientHeader    = "Fresence-Client"
+	maxClientHeader = 64
 )
 
 var (
@@ -177,7 +178,7 @@ func checkClientHeader(header string, minimums map[string]Version) error {
 	if !ok || version.Compare(minimum) >= 0 {
 		return nil
 	}
-	return ErrorWithReason(connect.CodeFailedPrecondition, "client version is too old", reasonUpgradeRequired,
+	return ErrorWithReason(connect.CodeFailedPrecondition, "client version is too old", errorsv1.ErrorReason_ERROR_REASON_UPGRADE_REQUIRED,
 		map[string]string{"platform": platform, "minimum_version": minimum.String()})
 }
 

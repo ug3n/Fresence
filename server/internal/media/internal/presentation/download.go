@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 	"github.com/ug3n/Fresence/server/internal/media/internal/application"
 	"github.com/ug3n/Fresence/server/internal/media/internal/domain"
 	"github.com/ug3n/Fresence/server/internal/platform"
@@ -50,7 +51,7 @@ func (d downloadRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	release, ok := d.slots.Acquire(d.slots.Networks(r))
 	if !ok {
 		w.Header().Set("Retry-After", "10")
-		http.Error(w, "media_download_rate_limited", http.StatusTooManyRequests)
+		http.Error(w, platform.WireReason(errorsv1.ErrorReason_ERROR_REASON_MEDIA_DOWNLOAD_RATE_LIMITED), http.StatusTooManyRequests)
 		return
 	}
 	defer release()

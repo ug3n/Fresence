@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/felixge/httpsnoop"
 
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 	optionsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/options/v1"
 )
 
@@ -279,22 +280,17 @@ func (b *guardedBody) refuse(err error) (int, error) {
 	return 0, err
 }
 
-const (
-	reasonRateLimited     = "rate_limited"
-	reasonRequestTooLarge = "request_too_large"
-)
-
 // noRoom is a refusal the client waits out: without the reason and the wait it drops the call for good. The
 // wait is spread so that refused clients do not return in one instant.
 func noRoom(message string) error {
 	wait := noRoomRetry + rand.N(noRoomSpread) //nolint:gosec // jitter, not a secret
-	return ErrorWithReason(connect.CodeResourceExhausted, message, reasonRateLimited,
+	return ErrorWithReason(connect.CodeResourceExhausted, message, errorsv1.ErrorReason_ERROR_REASON_RATE_LIMITED,
 		map[string]string{"retry_after_ms": strconv.FormatInt(wait.Milliseconds(), 10)})
 }
 
 func bodyTooLarge(limit int64) error {
 	message := fmt.Sprintf("request body is larger than %d bytes", limit)
-	return ErrorWithReason(connect.CodeResourceExhausted, message, reasonRequestTooLarge, nil)
+	return ErrorWithReason(connect.CodeResourceExhausted, message, errorsv1.ErrorReason_ERROR_REASON_REQUEST_TOO_LARGE, nil)
 }
 
 func noRoomForBody() error { return noRoom("too many request bodies in flight") }

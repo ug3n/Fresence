@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/known/emptypb"
 
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 	optionsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/options/v1"
 )
 
@@ -246,7 +247,7 @@ func TestLogLineOfARefusedCallNamesTheReasonOnly(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil,
 		fixtureMethod{name: "Full", access: optionsv1.Access_ACCESS_PUBLIC, handler: func(context.Context) error {
-			return ErrorWithReason(connect.CodeResourceExhausted, "the room log is full", "room_log_quota", map[string]string{"room": "c0ffee"})
+			return ErrorWithReason(connect.CodeResourceExhausted, "the room log is full", errorsv1.ErrorReason_ERROR_REASON_ROOM_LOG_QUOTA, map[string]string{"room": "c0ffee"})
 		}},
 		fixtureMethod{name: "Missing", access: optionsv1.Access_ACCESS_PUBLIC, handler: func(context.Context) error {
 			return connect.NewError(connect.CodeNotFound, "no such thing")

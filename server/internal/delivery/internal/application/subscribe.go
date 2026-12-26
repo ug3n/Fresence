@@ -19,6 +19,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	deliveryv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/delivery/v1"
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 	"github.com/ug3n/Fresence/server/internal/platform"
 )
 
@@ -117,7 +118,7 @@ type session struct {
 // Run serves one Subscribe call until the client goes away or the stream is closed.
 func (h *Hub) Run(ctx context.Context, from Principal, req *deliveryv1.SubscribeRequest, send func(*deliveryv1.SubscribeResponse) error) error {
 	if wait := h.opens.Take(string(from.Device)); wait > 0 {
-		return RateLimitedError{Reason: ReasonStreamRateLimited, RetryAfter: wait}
+		return RateLimitedError{Reason: errorsv1.ErrorReason_ERROR_REASON_STREAM_RATE_LIMITED, RetryAfter: wait}
 	}
 	s, err := h.register(from.Account, from.Device)
 	if err != nil {

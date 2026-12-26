@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
+	"github.com/ug3n/Fresence/server/internal/platform"
 )
 
 // Principal is the authenticated device of a call.
@@ -94,19 +97,14 @@ var (
 	ErrSilent            = errors.New("the client stopped calling")
 )
 
-const (
-	ReasonStreamRateLimited = "stream_rate_limited"
-	ReasonRateLimited       = "rate_limited"
-)
-
 // RateLimitedError carries the reason of a rate limit and how long the caller waits before trying again.
 type RateLimitedError struct {
-	Reason     string
+	Reason     errorsv1.ErrorReason
 	RetryAfter time.Duration
 }
 
 func (e RateLimitedError) Error() string {
-	return e.Reason + ", retry in " + e.RetryAfter.String()
+	return platform.WireReason(e.Reason) + ", retry in " + e.RetryAfter.String()
 }
 
 type ChainHeads interface {

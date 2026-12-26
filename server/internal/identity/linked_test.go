@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	protocol "github.com/ug3n/Fresence/protocol/go"
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 	identityv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/identity/v1"
 	roomsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/rooms/v1"
 	"github.com/ug3n/Fresence/protocol/go/gen/fresence/rooms/v1/roomsv1connect"
@@ -345,8 +346,8 @@ func TestAnAccountThatJustJoinedItsFirstRoomUploadsAtOnce(t *testing.T) {
 	adder, joiner := w.register("adder"), w.register("joiner")
 	alone := map[*roomMember]*group{adder: w.newAccountGroup(adder), joiner: w.newAccountGroup(joiner)}
 	for m, g := range alone {
-		if status, body := w.startUpload(m, g); status != http.StatusForbidden || !strings.Contains(body, platform.ReasonAccountUnlinked) {
-			t.Fatalf("upload before the join: %d %s, want 403 %s", status, body, platform.ReasonAccountUnlinked)
+		if status, body := w.startUpload(m, g); status != http.StatusForbidden || !strings.Contains(body, platform.WireReason(errorsv1.ErrorReason_ERROR_REASON_ACCOUNT_UNLINKED)) {
+			t.Fatalf("upload before the join: %d %s, want 403 %s", status, body, platform.WireReason(errorsv1.ErrorReason_ERROR_REASON_ACCOUNT_UNLINKED))
 		}
 	}
 	shared := w.newRoom(adder)

@@ -60,7 +60,7 @@ Uploads and downloads are plain HTTP routes registered with `platform.ProvideRou
 | not a member, or not visible | `NotFound` | 404 |
 | a member without the role | `PermissionDenied` | 403 |
 
-Reasons are part of the API: clients decide by them whether to retry. The message sent to a client is written on purpose; the cause goes to the log only.
+Reasons are the values of `fresence.errors.v1.ErrorReason` and part of the API: clients decide by them whether to retry. The message sent to a client is written on purpose; the cause goes to the log only.
 
 ## Storage
 

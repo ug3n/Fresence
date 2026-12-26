@@ -18,6 +18,7 @@ import (
 	tus "github.com/tus/tusd/v2/pkg/handler"
 	xslog "golang.org/x/exp/slog"
 
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 	"github.com/ug3n/Fresence/server/internal/media/internal/application"
 	"github.com/ug3n/Fresence/server/internal/media/internal/domain"
 	"github.com/ug3n/Fresence/server/internal/platform"
@@ -42,25 +43,29 @@ const (
 // A request that holds a slot brings its body at this pace at least.
 var defaultUploadPace = platform.Pace{Rate: 8 << 10, Window: 30 * time.Second}
 
+func tusRefusal(reason errorsv1.ErrorReason, message string, status int) tus.Error {
+	return tus.NewError(platform.WireReason(reason), message, status)
+}
+
 // tus error codes, which clients read from the plain-text response body.
 var (
-	errTusTooSlow      = tus.NewError("media_upload_too_slow", "the body arrives too slowly", http.StatusServiceUnavailable)
-	errTusUnauthorized = tus.NewError("unauthorized", "invalid credentials", http.StatusUnauthorized)
-	errTusDeferred     = tus.NewError("media_length_required", "Upload-Length must be set at creation", http.StatusBadRequest)
-	errTusKind         = tus.NewError("media_kind_invalid", "metadata kind is photo or clip", http.StatusBadRequest)
-	errTusRooms        = tus.NewError("media_rooms_invalid", "metadata rooms lists one to 50 base64url room ids", http.StatusBadRequest)
-	errTusTTL          = tus.NewError("media_ttl_invalid", "metadata ttl is seconds, at most 7 days", http.StatusBadRequest)
-	errTusEmpty        = tus.NewError("media_empty", "an upload has at least one byte", http.StatusBadRequest)
-	errTusTooLarge     = tus.NewError("media_too_large", "an object is at most "+strconv.Itoa(domain.MaxObjectBytes>>20)+" MiB", http.StatusRequestEntityTooLarge)
-	errTusQuota        = tus.NewError("media_quota", "the account quota of 100 MiB is used", http.StatusTooManyRequests)
-	errTusServerQuota  = tus.NewError("media_server_quota", "the server has no room for more media", http.StatusTooManyRequests)
-	errTusNotMember    = tus.NewError("media_not_member", "the account is not a member of every named room", http.StatusNotFound)
-	errTusUploadQuota  = tus.NewError("media_upload_quota", "the account has 4 unfinished uploads", http.StatusTooManyRequests)
-	errTusUploadRate   = tus.NewError("media_upload_quota", "the account creates uploads too fast", http.StatusTooManyRequests)
-	errTusToken        = tus.NewError("media_token_invalid", "metadata token is 1 to 64 bytes in hex", http.StatusBadRequest)
-	errTusTokenInUse   = tus.NewError("media_token_in_use", "an upload with this token exists", http.StatusConflict)
-	errTusInternal     = tus.NewError("media_internal", "internal error", http.StatusInternalServerError)
-	errTusMetadata     = tus.NewError("media_metadata_too_large", "Upload-Metadata is at most "+strconv.Itoa(maxMetadataHeader>>10)+" KiB", http.StatusRequestEntityTooLarge)
+	errTusTooSlow      = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_UPLOAD_TOO_SLOW, "the body arrives too slowly", http.StatusServiceUnavailable)
+	errTusUnauthorized = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_UNAUTHORIZED, "invalid credentials", http.StatusUnauthorized)
+	errTusDeferred     = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_LENGTH_REQUIRED, "Upload-Length must be set at creation", http.StatusBadRequest)
+	errTusKind         = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_KIND_INVALID, "metadata kind is photo or clip", http.StatusBadRequest)
+	errTusRooms        = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_ROOMS_INVALID, "metadata rooms lists one to 50 base64url room ids", http.StatusBadRequest)
+	errTusTTL          = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_TTL_INVALID, "metadata ttl is seconds, at most 7 days", http.StatusBadRequest)
+	errTusEmpty        = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_EMPTY, "an upload has at least one byte", http.StatusBadRequest)
+	errTusTooLarge     = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_TOO_LARGE, "an object is at most "+strconv.Itoa(domain.MaxObjectBytes>>20)+" MiB", http.StatusRequestEntityTooLarge)
+	errTusQuota        = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_QUOTA, "the account quota of 100 MiB is used", http.StatusTooManyRequests)
+	errTusServerQuota  = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_SERVER_QUOTA, "the server has no room for more media", http.StatusTooManyRequests)
+	errTusNotMember    = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_NOT_MEMBER, "the account is not a member of every named room", http.StatusNotFound)
+	errTusUploadQuota  = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_UPLOAD_QUOTA, "the account has 4 unfinished uploads", http.StatusTooManyRequests)
+	errTusUploadRate   = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_UPLOAD_QUOTA, "the account creates uploads too fast", http.StatusTooManyRequests)
+	errTusToken        = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_TOKEN_INVALID, "metadata token is 1 to 64 bytes in hex", http.StatusBadRequest)
+	errTusTokenInUse   = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_TOKEN_IN_USE, "an upload with this token exists", http.StatusConflict)
+	errTusInternal     = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_INTERNAL, "internal error", http.StatusInternalServerError)
+	errTusMetadata     = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_METADATA_TOO_LARGE, "Upload-Metadata is at most "+strconv.Itoa(maxMetadataHeader>>10)+" KiB", http.StatusRequestEntityTooLarge)
 )
 
 var errTokenInvalid = errors.New("invalid upload token")
@@ -178,7 +183,7 @@ func (u uploadRoute) slotted(next http.Handler) http.Handler {
 
 func refuseForNow(w http.ResponseWriter, wait time.Duration) {
 	w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
-	http.Error(w, "media_upload_rate_limited", http.StatusTooManyRequests)
+	http.Error(w, platform.WireReason(errorsv1.ErrorReason_ERROR_REASON_MEDIA_UPLOAD_RATE_LIMITED), http.StatusTooManyRequests)
 }
 
 // ownerOnly answers 404 for an upload of someone else, as for one that does not exist.
@@ -307,20 +312,20 @@ func (u uploadRoute) finishStranded(w http.ResponseWriter, r *http.Request, id [
 	}
 	caller, err := callerOf(r.Context())
 	if err != nil {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		http.Error(w, platform.WireReason(errorsv1.ErrorReason_ERROR_REASON_UNAUTHORIZED), http.StatusUnauthorized)
 		return
 	}
 	upload, err := u.uploads.FinishStranded(r.Context(), caller, id)
 	switch {
 	case errors.Is(err, application.ErrUploadNotFound):
-		http.Error(w, "media_upload_lost", http.StatusNotFound)
+		http.Error(w, platform.WireReason(errorsv1.ErrorReason_ERROR_REASON_MEDIA_UPLOAD_LOST), http.StatusNotFound)
 	case errors.Is(err, application.ErrUploadBusy):
-		http.Error(w, "media_upload_locked", http.StatusLocked)
+		http.Error(w, platform.WireReason(errorsv1.ErrorReason_ERROR_REASON_MEDIA_UPLOAD_LOCKED), http.StatusLocked)
 	case errors.Is(err, platform.ErrSessionEnded):
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		http.Error(w, platform.WireReason(errorsv1.ErrorReason_ERROR_REASON_UNAUTHORIZED), http.StatusUnauthorized)
 	case err != nil:
 		u.log.WarnContext(r.Context(), "media_upload_finish_failed", "media_id", hex.EncodeToString(id), "error", err.Error())
-		http.Error(w, "media_internal", http.StatusServiceUnavailable)
+		http.Error(w, platform.WireReason(errorsv1.ErrorReason_ERROR_REASON_MEDIA_INTERNAL), http.StatusServiceUnavailable)
 	case status == http.StatusOK:
 		answerFinished(w, upload)
 	default:
@@ -494,7 +499,7 @@ func (u uploadRoute) createError(ctx context.Context, err error) error {
 	case errors.Is(err, platform.ErrSessionEnded):
 		return errTusUnauthorized
 	case errors.As(err, &unlinked):
-		return tus.NewError(platform.ReasonAccountUnlinked, "join a room with another account to unlock this, limit "+unlinked.Limit, http.StatusForbidden)
+		return tusRefusal(errorsv1.ErrorReason_ERROR_REASON_ACCOUNT_UNLINKED, "join a room with another account to unlock this, limit "+unlinked.Limit, http.StatusForbidden)
 	case errors.Is(err, domain.ErrKind):
 		return errTusKind
 	case errors.Is(err, domain.ErrRooms):

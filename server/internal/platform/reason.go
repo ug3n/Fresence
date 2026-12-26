@@ -2,10 +2,13 @@ package platform
 
 import (
 	"errors"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectproto"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
+
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 )
 
 const errorDomain = "fresence"
@@ -24,11 +27,24 @@ func errorReason(err error) string {
 	return ""
 }
 
+// WireReason is the string clients compare a refusal by; empty for a value outside the contract.
+func WireReason(reason errorsv1.ErrorReason) string {
+	name, known := errorsv1.ErrorReason_name[int32(reason)]
+	if !known || reason == errorsv1.ErrorReason_ERROR_REASON_UNSPECIFIED {
+		return ""
+	}
+	return strings.ToLower(strings.TrimPrefix(name, "ERROR_REASON_"))
+}
+
 // ErrorWithReason is a client-facing error whose ErrorInfo detail carries a stable reason
-// for the client to branch on.
-func ErrorWithReason(code connect.Code, message, reason string, metadata map[string]string) *connect.Error {
+// for the client to branch on. A value outside the contract adds no detail.
+func ErrorWithReason(code connect.Code, message string, reason errorsv1.ErrorReason, metadata map[string]string) *connect.Error {
 	err := connect.NewError(code, message)
-	detail, derr := connectproto.NewErrorDetail(&errdetails.ErrorInfo{Reason: reason, Domain: errorDomain, Metadata: metadata})
+	wire := WireReason(reason)
+	if wire == "" {
+		return err
+	}
+	detail, derr := connectproto.NewErrorDetail(&errdetails.ErrorInfo{Reason: wire, Domain: errorDomain, Metadata: metadata})
 	if derr != nil {
 		return err.WithCause(derr)
 	}

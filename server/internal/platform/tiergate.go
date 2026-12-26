@@ -6,6 +6,8 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/prometheus/client_golang/prometheus"
+
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 )
 
 // Names of the limits an unlinked account can be refused, as clients read them from the error metadata.
@@ -17,8 +19,7 @@ const (
 )
 
 const (
-	ReasonAccountUnlinked = "account_unlinked"
-	metadataLimit         = "limit"
+	metadataLimit = "limit"
 )
 
 var errNoTierSource = errors.New("FRESENCE_ENFORCE_TIERS: no context provides platform.AccountTier")
@@ -35,7 +36,7 @@ func (e UnlinkedError) Error() string {
 
 // Connect is PermissionDenied with reason account_unlinked and the limit's name under metadata "limit".
 func (e UnlinkedError) Connect() *connect.Error {
-	return ErrorWithReason(connect.CodePermissionDenied, "join a room with another account to unlock this", ReasonAccountUnlinked,
+	return ErrorWithReason(connect.CodePermissionDenied, "join a room with another account to unlock this", errorsv1.ErrorReason_ERROR_REASON_ACCOUNT_UNLINKED,
 		map[string]string{metadataLimit: e.Limit}).WithCause(e)
 }
 

@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/time/rate"
 
+	errorsv1 "github.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1"
 	"github.com/ug3n/Fresence/server/internal/platform"
 )
 
@@ -54,7 +55,7 @@ func NewPushTargets(store PushStore, tx platform.TxManager, clock platform.Clock
 
 func (t *PushTargets) limit(from Principal) error {
 	if wait := t.changes.Take(string(from.Device)); wait > 0 {
-		return RateLimitedError{Reason: ReasonRateLimited, RetryAfter: wait}
+		return RateLimitedError{Reason: errorsv1.ErrorReason_ERROR_REASON_RATE_LIMITED, RetryAfter: wait}
 	}
 	return nil
 }
