@@ -80,6 +80,7 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
 internal val HeaderSlot = 48.dp
+private val PanelTitleInset = 16.dp
 private val TitleRise = 28.dp
 private const val PANEL_FROM_SCALE = 0.8f
 private const val PANEL_FADE = 0.5f
@@ -120,7 +121,7 @@ internal fun RoomHeader(menu: RoomMenu, panel: RoomPanelHost, onSettings: () -> 
             connection?.anchor = it
         },
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = PanelTitleInset, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.weight(1f).onGloballyPositioned { panel.title = it }.graphicsLayer { alpha = if (panel.overlaid) 0f else 1f }
                     .then(if (panel.covering) Modifier.clearAndSetSemantics {} else Modifier),
@@ -245,7 +246,7 @@ internal fun RoomPanelLayer(panel: RoomPanelHost) {
             Box(
                 Modifier.layout { measurable, constraints ->
                     val title = panel.title?.takeIf { it.isAttached }
-                    val width = title?.size?.width ?: constraints.maxWidth
+                    val width = minOf(title?.size?.width ?: constraints.maxWidth, (RoomPanelWidth - PanelTitleInset * 2).roundToPx())
                     val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = width, minHeight = 0))
                     layout(placeable.width, placeable.height) {
                         val at = title?.let { coordinates?.localPositionOf(it, Offset.Zero) } ?: Offset.Zero

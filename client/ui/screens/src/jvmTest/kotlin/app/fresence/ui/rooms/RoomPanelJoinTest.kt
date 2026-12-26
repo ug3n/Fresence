@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -38,6 +39,7 @@ import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
+import app.fresence.ui.room.ROOM_PANEL_TAG
 import app.fresence.ui.status.StatusState
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalRunner
@@ -47,6 +49,7 @@ import app.fresence.uikit.NoticeHost
 import app.fresence.uikit.clipEntryOf
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -128,6 +131,18 @@ class RoomPanelJoinTest : MainClockTest() {
     }
 
     private fun ComposeUiTest.dialogs() = onAllNodes(isDialog()).fetchSemanticsNodes().size
+
+    @Test
+    fun aLongRoomNameStaysInsideTheOpenPanel() = runSkikoOnMainClock {
+        runBlocking { model.rooms.forEach { agent.setRoomName(it.id, "A room with a very long name ".repeat(3).trim()) } }
+        desktop()
+
+        openPanel()
+
+        val panel = onNodeWithTag(ROOM_PANEL_TAG).fetchSemanticsNode().boundsInRoot
+        val title = onAllNodesWithTag("room_title").fetchSemanticsNodes().minOf { it.boundsInRoot.right }
+        assertTrue(title < panel.right, "$title past ${panel.right}")
+    }
 
     private fun ComposeUiTest.panelRows() = onAllNodes(hasText("Join a room")).fetchSemanticsNodes().size
 
