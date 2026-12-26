@@ -353,13 +353,17 @@ class Identity(
     private fun watchChain(account: AccountId) {
         watch?.cancel()
         val upkeep = upkeep
+        var upkept = chains.held(account)
         watch = env.scope.launch {
             launch { for (due in upkeepDue) upkeepUntilDone(account) }
             launch { upkeep.wakeWhenDue { upkeepDue.trySend(Unit) } }
             launch { askAgainWhileRefused(account) }
-            chains.changed.collect { changed ->
+            chains.heads.collect { heads ->
                 publishChains()
-                if (changed == account && !goneByChain(account)) upkeepDue.trySend(Unit)
+                if (!goneByChain(account) && heads[account] != upkept) {
+                    upkept = heads[account]
+                    upkeepDue.trySend(Unit)
+                }
             }
         }
     }

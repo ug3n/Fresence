@@ -7,16 +7,16 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.store.SyncStore
 import app.fresence.model.AccountId
 import fresence.identity.v1.SignedLink
-import kotlinx.coroutines.flow.MutableSharedFlow
+import fresence.local.v1.SyncCache
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 sealed interface ChainAnswer {
     data object NoAnswer : ChainAnswer
@@ -87,10 +87,9 @@ class HeldChains(private val env: CoreEnv, private val sync: SyncStore, private 
     private val refreshing = Mutex()
     private val held = MutableStateFlow(sync.state.value.chains.associate { AccountId(it.account_id) to ChainState.fromCache(it) })
     private val mutableForks = MutableStateFlow(sync.state.value.forked_accounts.mapTo(mutableSetOf()) { AccountId(it) }.toSet())
-    private val mutableChanged = MutableSharedFlow<AccountId>(extraBufferCapacity = Int.MAX_VALUE)
 
-    // An account whose held chain gained a link; revocations and closes are read from it.
-    val changed: SharedFlow<AccountId> = mutableChanged.asSharedFlow()
+    // Revocations and closes are read from it: a state, so a watcher that was not there misses none.
+    val heads: StateFlow<Map<AccountId, ChainState>> = held.asStateFlow()
 
     val forks: StateFlow<Set<AccountId>> = mutableForks.asStateFlow()
 
@@ -116,14 +115,18 @@ class HeldChains(private val env: CoreEnv, private val sync: SyncStore, private 
 
     private suspend fun adopt(account: AccountId, chain: ChainState) {
         held.update { it + (account to chain) }
-        sync.update { cache -> cache.copy(chains = cache.chains.filter { AccountId(it.account_id) != account } + chain.toCache()) }
-        sync.flush()
-        mutableChanged.tryEmit(account)
+        persist { cache -> cache.copy(chains = cache.chains.filter { AccountId(it.account_id) != account } + chain.toCache()) }
     }
 
     private suspend fun markForked(account: AccountId) {
         val marked = mutableForks.updateAndGet { it + account }
-        sync.update { cache -> cache.copy(forked_accounts = marked.map { it.bytes }) }
+        persist { cache -> cache.copy(forked_accounts = marked.map { it.bytes }) }
+    }
+
+    // A cancelled caller must not leave the cache behind what is already published; the write itself stays cancellable,
+    // the store's own writer repeats it.
+    private suspend fun persist(edit: (SyncCache) -> SyncCache) {
+        withContext(NonCancellable) { sync.update(edit) }
         sync.flush()
     }
 }

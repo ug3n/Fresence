@@ -1,5 +1,7 @@
 package app.fresence.client.identity
 
+import app.fresence.client.RecordingLogger
+import app.fresence.client.TestClock
 import app.fresence.client.aesKey
 import app.fresence.client.crypto.ChainState
 import app.fresence.client.crypto.SecureRandomSource
@@ -8,10 +10,13 @@ import app.fresence.client.crypto.accountIdOf
 import app.fresence.client.crypto.coSignAdd
 import app.fresence.client.crypto.linkHash
 import app.fresence.client.crypto.signLink
+import app.fresence.client.runtime.CoreDispatchers
+import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.store.AesGcmCipher
 import app.fresence.client.store.FileStateStore
 import app.fresence.client.store.SyncStore
 import app.fresence.client.tempDir
+import app.fresence.client.testDispatcher
 import app.fresence.client.testEnv
 import app.fresence.mls.Leaf
 import app.fresence.model.AccountId
@@ -23,12 +28,19 @@ import fresence.identity.v1.Genesis
 import fresence.identity.v1.Link
 import fresence.identity.v1.RevokeDevice
 import fresence.identity.v1.SignedLink
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -84,8 +96,77 @@ private class FakeChains(var held: ChainState? = null, var fork: Boolean = false
     }
 }
 
+private class ParkingDispatcher(private val real: CoroutineDispatcher) : CoroutineDispatcher() {
+    var parking = false
+    val parked = mutableListOf<Runnable>()
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        if (parking) parked += block else real.dispatch(context, block)
+    }
+
+    fun release() {
+        parking = false
+        parked.forEach { real.dispatch(EmptyCoroutineContext, it) }
+        parked.clear()
+    }
+}
+
 class HeldChainsTest {
     private val b = SigningKey.generate(random)
+
+    @Test
+    fun aCallerCancelledWhileAnAdoptedChainIsWrittenStillLeavesTheChangeAnnounced() = runTest {
+        val dispatcher = testDispatcher()
+        val disk = ParkingDispatcher(dispatcher)
+        val env = CoreEnv(backgroundScope + dispatcher, CoreDispatchers(dispatcher, disk), TestClock(testScheduler), RecordingLogger())
+        val key = aesKey()
+        val sync = SyncStore(env, FileStateStore(File(tempDir(), "sync.pb"), AesGcmCipher { key }, env.log))
+        val a = Account().add(b)
+        val chains = HeldChains(env, sync) { ChainAnswer.Links(a.links) }
+        val announced = mutableListOf<Long?>()
+        backgroundScope.launch(dispatcher) { chains.heads.collect { announced += it[a.id]?.seq } }
+        runCurrent()
+        disk.parking = true
+        val caller = launch(dispatcher) { chains.refresh(a.id) }
+        runCurrent()
+        assertEquals(1, disk.parked.size)
+
+        caller.cancel()
+        disk.release()
+        runCurrent()
+
+        assertEquals(ChainOutcome.KEPT, chains.refresh(a.id))
+        runCurrent()
+        assertEquals(listOf(null, a.chain().seq), announced)
+    }
+
+    @Test
+    fun aCallerCancelledWhileAnotherWriteHoldsTheCacheStillLeavesTheAdoptedChainInIt() = runTest {
+        val env = testEnv()
+        val key = aesKey()
+        val sync = SyncStore(env, FileStateStore(File(tempDir(), "sync.pb"), AesGcmCipher { key }, env.log))
+        val a = Account().add(b)
+        val chains = HeldChains(env, sync) { ChainAnswer.Links(a.links) }
+        val entered = CountDownLatch(1)
+        val leave = CountDownLatch(1)
+        val other = launch(Dispatchers.Default) {
+            sync.update {
+                entered.countDown()
+                leave.await()
+                it
+            }
+        }
+        entered.await()
+        val caller = launch { chains.refresh(a.id) }
+        runCurrent()
+
+        caller.cancel()
+        leave.countDown()
+        other.join()
+        runCurrent()
+
+        assertEquals(listOf(a.chain().toCache()), sync.state.value.chains)
+    }
 
     @Test
     fun manyAdoptionsInsideASectionTheChangeCollectorWaitsForDoNotHang() = runTest {
@@ -95,7 +176,7 @@ class HeldChainsTest {
         val accounts = List(20) { Account() }.associateBy { it.id }
         val chains = HeldChains(env, sync) { id -> ChainAnswer.Links(accounts.getValue(id).links) }
         val section = Mutex()
-        backgroundScope.launch { chains.changed.collect { section.withLock { } } }
+        backgroundScope.launch { chains.heads.collect { section.withLock { } } }
         yield()
 
         section.withLock {
