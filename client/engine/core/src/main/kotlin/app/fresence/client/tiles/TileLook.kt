@@ -49,7 +49,7 @@ sealed interface TileLook : TileProblem {
 
     data class Covered(override val node: String, val by: String, override val amount: Float) : TileLook
 
-    data class LowContrast(override val node: String, val ratio: Float, val scheme: String) : OfContrast {
+    data class LowContrast(override val node: String, val ratio: Float, val scheme: String, val halfOn: String? = null) : OfContrast {
         override val amount get() = -ratio
     }
 
@@ -145,7 +145,12 @@ private fun TileLook.OffPlate.placeLine(): String = when {
 
 private fun TileLook.OfContrast.contrastLine(): String = when (this) {
     is TileLook.LowContrast ->
-        "`$node` has contrast ${ratio.tenth()}:1 in the $scheme scheme, at least 3:1: use `on` or apart(ink, back, 0.42)"
+        "`$node` has contrast ${ratio.tenth()}:1 in the $scheme scheme, at least 3:1: " + if (halfOn == null) {
+            "use `on` or apart(ink, back, 0.42)"
+        } else {
+            "it lies half on `$halfOn` and half off it, and no one colour reads on both. " +
+                "Keep `$halfOn` clear of the text, or fill it close to the plate with `soft` as its lightest tone"
+        }
 
     is TileLook.Merged ->
         "`$node` melts into `$other`, ${ratio.tenth()}:1 in the $scheme scheme: set its fill apart from that form, apart(fill, fill of `$other`, 0.25)"
@@ -300,12 +305,14 @@ fun lookAtColours(scene: Scene, name: String, palette: TilePalette): List<TileLo
     items.mapIndexedNotNull { index, item ->
         if (item.isForm) return@mapIndexedNotNull merged(item, items.take(index), name, palette)
         val under = items.take(index).filter { it.isForm }
-        val ratios = item.samples().map { (x, y) ->
+        val samples = item.samples()
+        val ratios = samples.map { (x, y) ->
             val back = under.filter { it.covers(x, y) }.fold(plate) { back, form -> Rgb.of(palette.argb(form.fill), back, form.alpha) }
             contrast(Rgb.of(palette.argb(item.fill.ifEmpty { "#000000" }), back, item.alpha), back)
         }.sorted()
         val bad = ratios[(ratios.size * UNREADABLE).toInt()]
-        if (bad < READABLE) TileLook.LowContrast(item.name, bad, name) else null
+        val edge = under.lastOrNull { form -> samples.count { (x, y) -> form.covers(x, y) } in 1 until samples.size }
+        if (bad < READABLE) TileLook.LowContrast(item.name, bad, name, edge?.name) else null
     }
 }
 

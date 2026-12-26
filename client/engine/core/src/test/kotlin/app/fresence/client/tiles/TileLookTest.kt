@@ -93,6 +93,17 @@ class TileLookTest {
     }
 
     @Test
+    fun aTextOnTheEdgeOfARisenLiquidIsToldToMoveTheLiquidAndNotToChangeItsInk() {
+        val palette = TilePalette { java.lang.Long.parseLong(it.drop(1), 16).toInt() or (0xFF shl 24) }
+        val lava = square("lava", 40, 28).replace("#202020", "#eeeeee")
+
+        val edge = assertIs<LowContrast>(lookAtColours(scene(lava + "," + text("load", 16)), "dark", palette).single())
+
+        assertEquals("lava", edge.halfOn)
+        assertEquals(false, "apart(" in edge.describe(), edge.describe())
+    }
+
+    @Test
     fun aTextTooCloseToItsFormIsOneFaultOfThePutThatNamesTheScheme() = runTest {
         val code = """tile({ sample: {}, render: () => ({ plate: "#000000", nodes: [
             shape("square", 36, 36, 60, { id: "sun", fill: "ink" }), text("42", 36, 44, 24, { id: "load", fill: "#777777" })] }) });"""

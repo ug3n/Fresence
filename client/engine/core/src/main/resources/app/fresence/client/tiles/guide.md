@@ -59,6 +59,8 @@ A ghost:
 
 A matter, a place or an effect, and not an object: lava, water, a galaxy, a black hole, fire, a sky. Then the tile is the inside of it. No vessel, no window, no frame and no ground: a lava lamp is only its liquid, from edge to edge. One effect fills the tile or is cut by its edges, made of a few smooth big forms in two or three tones, and the text stands where it is calm. Read the example `gpu`.
 
+A level that rises with the data passes behind the words, and at 100% it covers them. Keep it in the lower half, as `gpu` does, or give it tones close to the plate: `fill: mix(c.plate, c.strong, 0.18), fill2: c.soft`. Then `c.ink` reads on the plate and on the liquid. Put the fullest value, 100%, into `states`.
+
 This, a grid of days, a game board or a style the user named (pixels, terminal, neon, realistic) is what you place yourself: `render` returns `{ plate, nodes }`, and:
 
 - One form, big. A Material shape, a liquid or a fat ribbon, at least 70% of the tile's height, or cut by the tile's edge on purpose. At most four more shapes, and only inside it or behind it as its shadow (a face, a paler ring, copies queued behind). The exception is a grid of equal marks where each mark is a datum.
