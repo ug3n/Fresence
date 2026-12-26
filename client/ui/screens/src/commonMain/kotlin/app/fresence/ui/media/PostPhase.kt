@@ -76,7 +76,7 @@ fun PostFlow.on(event: FlowEvent): PostFlow = when (event) {
         val stepRaised = next != send && (event is SendEvent.Expected || event is SendEvent.Picked)
         val raised = if (stepRaised) post.on(PostEvent.MenuClosed) else post
         // The clip editor sends clips only: a photo taken while it is up replaces the video being cut.
-        val replacesCut = stepRaised && event is SendEvent.Picked && event.media.kind == Kind.KIND_PHOTO
+        val replacesCut = stepRaised && event is SendEvent.Picked && (event.media.kind == Kind.KIND_PHOTO || event.hold != null)
         PostFlow(if (replacesCut) raised.on(PostEvent.VideoClosed) else raised, next)
     }
 }.landingBehindTheStep()

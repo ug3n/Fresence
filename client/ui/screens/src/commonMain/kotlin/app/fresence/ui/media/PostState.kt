@@ -37,12 +37,15 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -87,6 +90,11 @@ class PostState(
     override val sendFailure = Answer<ClientError> { SEND_FAILURE_HOLD }
     private var projected by published(project(agent.model.value))
     private var flow = PostFlow()
+    private var sentCut by published<VideoFile?>(null)
+    private var opening: Job? = null
+    private var arrivals = 0
+    private var share: PostRequest.Share? = null
+    private var shareArrival = 0
     var moved: ((event: FlowEvent, old: PostFlow, new: PostFlow) -> Unit)? = null
     private var arrival: Job? = null
     private var session = 0
@@ -135,6 +143,7 @@ class PostState(
         changingRooms = roomChanges.mapValues { it.value.rooms },
         failures = failures.filterKeys { id -> projected.posts.any { it.media == id } },
         flow = flow,
+        sentCut = sentCut,
     )
 
     private fun chosenTargets() = projected.targets.filter { it.id in chosen && it.ready }
@@ -190,7 +199,7 @@ class PostState(
                 events += MediaEvent.PickFailed
                 null
             })
-            if (path == null) abandonExpected() else prepare(LocalFile(path), Kind.KIND_PHOTO)
+            if (path == null) abandonExpected() else openNewest { { prepare(LocalFile(path), Kind.KIND_PHOTO) } }
         }
     }
 
@@ -206,12 +215,22 @@ class PostState(
     // False leaves the request with the caller: the menu opens to show why nothing can be posted now.
     // Arrived media needs no ready room to be shown: its send step only has Send disabled.
     fun accept(request: PostRequest, maker: ClipMaker?, record: () -> Unit): Boolean {
+        if (request is PostRequest.Share && request.media !is TakenMedia.Rejected) {
+            if (request !== share) {
+                share = request
+                opening?.cancel()
+                abandonExpected()
+                shareArrival = ++arrivals
+            } else if (shareArrival != arrivals) {
+                return true
+            }
+        }
         val waits = when (request) {
-            is PostRequest.Share -> request.media !is TakenMedia.Rejected && (ui.submitting || ui.full)
-            PostRequest.TakePhoto, PostRequest.RecordClip -> !ui.canCapture
+            is PostRequest.Share -> request.media !is TakenMedia.Rejected && (ui.committed || ui.full)
+            PostRequest.TakePhoto, PostRequest.RecordClip -> !ui.canCapture || ui.committed
         }
         if (waits) {
-            if (!ui.submitting) on(PostEvent.MenuOpened)
+            if (!ui.committed) on(PostEvent.MenuOpened)
             return false
         }
         when (request) {
@@ -224,23 +243,41 @@ class PostState(
 
     private fun take(media: TakenMedia, maker: ClipMaker?) {
         when (media) {
-            is TakenMedia.Photo -> prepare(LocalFile(media.path), Kind.KIND_PHOTO)
-            is TakenMedia.Video -> if (maker != null) {
-                val held = flow.send.pending
-                work.launch { openVideo(media.path, maker, held) }
-            }
+            is TakenMedia.Photo -> openNewest { { prepare(LocalFile(media.path), Kind.KIND_PHOTO) } }
+            is TakenMedia.Video -> if (maker != null) openNewest { openVideo(media.path, maker) }
             is TakenMedia.Rejected -> refuse(ClipAnswer.refused(media.notice))
         }
     }
 
-    private suspend fun openVideo(file: String, maker: ClipMaker, held: PendingMedia?) {
+    private fun openNewest(read: suspend () -> suspend () -> Unit) {
+        arrivals++
+        opening?.cancel()
+        opening = work.launch(start = CoroutineStart.UNDISPATCHED) {
+            val show = read()
+            uiState.first { !it.committed }
+            show()
+        }
+    }
+
+    private suspend fun openVideo(file: String, maker: ClipMaker): suspend () -> Unit {
         val opened = attempt { maker.open(file) }
+        currentCoroutineContext().ensureActive()
         val video = opened.getOrNull()
         if (video == null) {
             logWarn("video_unreadable", emptyArray(), opened.exceptionOrNull())
-            return refuse(ClipAnswer.VIDEO_UNREADABLE)
+            return { refuse(ClipAnswer.VIDEO_UNREADABLE) }
         }
-        if (flow.send.pending.let { it != null && it !== held }) return
+        return { showCut(video) }
+    }
+
+    private suspend fun showCut(video: VideoFile) {
+        if (ui.full && flow.post.cutting == null) {
+            abandonExpected()
+            on(PostEvent.MenuOpened)
+            // Closing the menu gives up on the video, as it does on a photo waiting there.
+            if (!uiState.first { !it.flow.post.menuOpen || !it.full && !it.committed }.flow.post.menuOpen) return
+            on(PostEvent.MenuClosed)
+        }
         keepSendFailure()
         on(PostEvent.VideoPicked(video))
         abandonExpected()
@@ -276,7 +313,7 @@ class PostState(
 
     private fun keepSendFailure() {
         val error = sendFailure.value ?: return
-        if (flow.send !is SendPhase.Open) return
+        if (flow.send !is SendPhase.Open && flow.post.cutting == null) return
         events += MediaEvent.SendFailed(error)
         sendFailure.clear()
     }
@@ -297,18 +334,28 @@ class PostState(
         val hold = CompletableDeferred<Unit>()
         prepare(PendingMedia(file, kind), hold)
         if (flow.send.hold !== hold) return
+        val closed = work.coroutineContext.job.invokeOnCompletion { hold.complete(Unit) }
         try {
             hold.await()
         } finally {
+            closed.dispose()
             move(SendEvent.Released(hold))
         }
     }
 
-    suspend fun sendCut(video: VideoFile, clip: String) {
-        uiState.first { !it.submitting }
-        if (ui.flow.post.cutting != video) return
-        on(PostEvent.VideoClosed)
-        awaitSend(LocalFile(clip), Kind.KIND_CLIP)
+    suspend fun sendCut(video: VideoFile, make: suspend (use: suspend (clip: String) -> Unit) -> Unit) {
+        sentCut = video
+        sendFailure.clear()
+        try {
+            attempt {
+                make { clip ->
+                    uiState.first { !it.submitting }
+                    if (ui.flow.post.cutting == video) awaitSend(LocalFile(clip), Kind.KIND_CLIP)
+                }
+            }.onFailure { sendFailure.show(it.asClientError()) }.getOrThrow()
+        } finally {
+            if (sentCut === video) sentCut = null
+        }
     }
 
     override fun toggleNotify() {

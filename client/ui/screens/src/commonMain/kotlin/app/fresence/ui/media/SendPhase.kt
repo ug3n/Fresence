@@ -13,7 +13,7 @@ sealed interface SendPhase {
 
     data class Preparing(val kind: MediaKind) : SendPhase
 
-    data class Open(val media: PendingMedia, override val hold: CompletableDeferred<Unit>? = null) : SendPhase
+    data class Open(val media: PendingMedia, override val hold: CompletableDeferred<Unit>? = null, val committed: Boolean = false) : SendPhase
 
     data class Submitting(val media: PendingMedia?, override val hold: CompletableDeferred<Unit>? = null) : SendPhase
 
@@ -58,7 +58,7 @@ fun SendPhase.on(event: SendEvent): SendPhase = when (this) {
 
 private fun raisedBy(event: SendEvent): SendPhase? = when (event) {
     is SendEvent.Expected -> SendPhase.Preparing(event.kind)
-    is SendEvent.Picked -> SendPhase.Open(event.media, event.hold)
+    is SendEvent.Picked -> SendPhase.Open(event.media, event.hold, committed = event.hold != null)
     SendEvent.Abandoned, SendEvent.Cleared, is SendEvent.Dismissed, SendEvent.Submitted, is SendEvent.Sent, SendEvent.Failed, SendEvent.Closed,
     is SendEvent.Released,
     -> null

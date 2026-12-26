@@ -58,23 +58,26 @@ private val VideoShape = RoundedCornerShape(16.dp)
 
 private class ClipFromVideoSend(
     private val runner: Runner,
-    private val post: suspend (clip: String) -> Unit,
+    private val post: suspend (make: suspend (use: suspend (clip: String) -> Unit) -> Unit) -> Unit,
     private val maker: ClipMaker,
     private val video: VideoFile,
 ) {
+    private val action = "$CLIP_FROM_VIDEO_ACTION:${video.hashCode()}"
     var progress by mutableStateOf<Float?>(null)
     var error by mutableStateOf<Failure?>(null)
-    val busy get() = runner.busy(CLIP_FROM_VIDEO_ACTION)
+    val busy get() = runner.busy(action)
 
-    fun send(cut: ClipCut, onFailed: () -> Unit, onSent: suspend () -> Unit) {
+    fun send(cut: ClipCut, onFailed: () -> Unit) {
         error = null
         runner.run(
-            CLIP_FROM_VIDEO_ACTION,
+            action,
             {
                 progress = 0f
-                maker.make(video, cut, { progress = it }) { clip ->
-                    progress = null
-                    post(clip)
+                post { use ->
+                    maker.make(video, cut, { progress = it }) { clip ->
+                        progress = null
+                        use(clip)
+                    }
                 }
             },
             onFailure = {
@@ -82,16 +85,15 @@ private class ClipFromVideoSend(
                 error = it
                 onFailed()
             },
-        ) { onSent() }
+        )
     }
 }
 
 @Composable
 fun ClipFromVideoScreen(
-    post: suspend (clip: String) -> Unit,
+    post: suspend (make: suspend (use: suspend (clip: String) -> Unit) -> Unit) -> Unit,
     maker: ClipMaker,
     video: VideoFile,
-    onDone: suspend () -> Unit,
     onPickAgain: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -103,7 +105,7 @@ fun ClipFromVideoScreen(
     val sending = remember(video) { ClipFromVideoSend(runner, post, maker, video) }
     val busy = sending.busy
     BackHandler(!busy, onBack = onDismiss)
-    fun send() = sending.send(editor.edits.cut, onFailed = { haptics.play(Haptic.SEND_FAILED) }) { onDone() }
+    fun send() = sending.send(editor.edits.cut, onFailed = { haptics.play(Haptic.SEND_FAILED) })
     val notice = rememberNoticeSlot()
     Box(
         modifier.fillMaxSize()

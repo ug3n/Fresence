@@ -136,7 +136,7 @@ internal object SendTable {
 
     val edges: Map<Pair<SendPhase, SendEvent>, SendPhase> = buildMap {
         raised.forEach { put(it to expected, SendPhase.Preparing(Kind.KIND_CLIP)) }
-        raised.forEach { put(it to picked, SendPhase.Open(clip, other)) }
+        raised.forEach { put(it to picked, SendPhase.Open(clip, other, committed = true)) }
         put(preparing to SendEvent.Abandoned, idle)
         put(preparing to SendEvent.Cleared, idle)
         put(open to SendEvent.Cleared, idle)

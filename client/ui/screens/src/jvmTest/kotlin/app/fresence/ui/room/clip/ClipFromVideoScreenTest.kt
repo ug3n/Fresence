@@ -1,9 +1,13 @@
 package app.fresence.ui.room.clip
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,6 +21,7 @@ import app.fresence.ui.platform.VideoFile
 import app.fresence.ui.room.DefaultLifetime
 import app.fresence.ui.room.sticker.EditorMaxWidth
 import app.fresence.uikit.runComposeUiTest
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlin.test.Test
@@ -63,10 +68,12 @@ class ClipFromVideoScreenTest {
             MaterialTheme {
                 WithRunner {
                     ClipFromVideoScreen(
-                        { clips.post(it, DefaultLifetime.duration) },
+                        { make ->
+                            make { clips.post(it, DefaultLifetime.duration) }
+                            outcome.sent = true
+                        },
                         maker,
                         LongVideo,
-                        onDone = { outcome.sent = true },
                         onPickAgain = { outcome.pickedAgain = true },
                         onDismiss = { outcome.dismissed = true },
                     )
@@ -89,6 +96,28 @@ class ClipFromVideoScreenTest {
         assertEquals(listOf(ClipCut(Duration.ZERO, ClipMaxLength)), maker.cuts)
         assertEquals(listOf(MADE to DefaultLifetime.duration), clips.posted)
         assertTrue(outcome.sent)
+    }
+
+    @Test
+    fun aNewerVideosButtonsStayLiveWhileAnOlderCutEncodes() = runComposeUiTest {
+        val encoding = CompletableDeferred<Unit>()
+        val maker = object : ClipMaker by RecordingMaker() {
+            override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T {
+                encoding.await()
+                return use(MADE)
+            }
+        }
+        var video by mutableStateOf(LongVideo)
+        setContent {
+            MaterialTheme { WithRunner { ClipFromVideoScreen({ make -> make { } }, maker, video, onPickAgain = {}, onDismiss = {}) } }
+        }
+        onNodeWithContentDescription("Send").performClick()
+        waitForIdle()
+
+        video = VideoFile("content://media/picker/other", 2.minutes, 1920, 1080)
+        waitForIdle()
+
+        onNodeWithContentDescription("Delete").assertIsEnabled()
     }
 
     @Test

@@ -698,7 +698,7 @@ class NoticeTest {
             override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> = emptyFlow()
             override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T = use("made.mp4")
         }
-        ClipFromVideoScreen({}, maker, VideoFile("content://media/picker/trip", 17.seconds, 1920, 1080), onDone = {}, onPickAgain = {}, onDismiss = {})
+        ClipFromVideoScreen({}, maker, VideoFile("content://media/picker/trip", 17.seconds, 1920, 1080), onPickAgain = {}, onDismiss = {})
     }
 
     @Test

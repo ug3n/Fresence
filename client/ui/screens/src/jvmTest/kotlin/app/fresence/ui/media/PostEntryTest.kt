@@ -174,7 +174,7 @@ class PostEntryTest : MainClockTest() {
     }
 
     @Test
-    fun aVideoThatReplacedOneStillBeingCutStaysAfterTheOlderCutEnds() = runBare {
+    fun aVideoDroppedWhileAnotherIsCutOpensAfterThatClipIsSent() = runBare {
         val drops = Drops()
         val maker = SlowCut()
         home(Posting(Camera(), drops, clipMaker = maker))
@@ -189,7 +189,11 @@ class PostEntryTest : MainClockTest() {
         maker.made.complete(Unit)
         mainClock.autoAdvance = true
         waitForIdle()
+        val before = posts()
+        onNodeWithText("Send").performClick()
+        waitForIdle()
 
+        assertEquals(1, (posts() - before).size, "the sent cut did not reach the room")
         onNodeWithContentDescription("Delete").assertExists()
     }
 

@@ -75,7 +75,7 @@ class PostFlowPhasePropertyTest {
 
     private fun expectedSend(before: SendPhase, event: SendEvent): SendPhase = when {
         event is SendEvent.Expected && before !is SendPhase.Submitting -> SendPhase.Preparing(event.kind)
-        event is SendEvent.Picked && before !is SendPhase.Submitting -> SendPhase.Open(event.media, event.hold)
+        event is SendEvent.Picked && before !is SendPhase.Submitting -> SendPhase.Open(event.media, event.hold, committed = event.hold != null)
         event is SendEvent.Abandoned && before is SendPhase.Preparing -> SendPhase.Idle
         event is SendEvent.Cleared && (before is SendPhase.Preparing || before is SendPhase.Open) -> SendPhase.Idle
         event is SendEvent.Dismissed && before is SendPhase.Open -> SendPhase.Dismissed(event.shown, before.media, before.hold)
@@ -115,7 +115,7 @@ class PostFlowPhasePropertyTest {
         val cutting = when {
             event is PostEvent.VideoPicked -> event.video
             event == PostEvent.VideoClosed -> null
-            stepRaised && event is SendEvent.Picked && event.media.kind == Kind.KIND_PHOTO -> null
+            stepRaised && event is SendEvent.Picked && (event.media.kind == Kind.KIND_PHOTO || event.hold != null) -> null
             else -> was.cutting
         }
         val cutCovers = event is PostEvent.VideoPicked && before.send is SendPhase.Open

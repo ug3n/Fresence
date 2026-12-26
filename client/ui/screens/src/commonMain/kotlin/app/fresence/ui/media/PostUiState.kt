@@ -9,6 +9,7 @@ import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.model.RoomChoice
+import app.fresence.ui.platform.VideoFile
 import app.fresence.ui.room.SendChoice
 import kotlin.time.Instant
 
@@ -63,7 +64,9 @@ data class PostUiState(
     val changingRooms: Map<MediaId, Set<RoomId>> = emptyMap(),
     val failures: Map<MediaId, PostFailure> = emptyMap(),
     val flow: PostFlow = PostFlow(),
+    val sentCut: VideoFile? = null,
 ) : SendChoice {
+    val committed: Boolean get() = submitting || (sentCut != null && flow.post.cutting === sentCut) || (send as? SendPhase.Open)?.committed == true
     val postsOpen: Boolean get() = screen.page.inPosts
     val askingDelete: MediaId? get() = screen.detail?.takeIf { it.asking }?.media
     val lastRoom: LastRoom? get() = (screen.cover as? PostCover.LastRoomAsked)?.request
