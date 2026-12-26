@@ -1,0 +1,218 @@
+syntax = "proto3";
+
+package fresence.errors.v1;
+
+import "google/protobuf/descriptor.proto";
+
+extend google.protobuf.EnumValueOptions {
+  // The client reads the refusal as a limit: it has a kind of limit and a text for it.
+  bool limit = 50001;
+}
+
+// Every reason the server refuses with. The wire string is the value name without the ERROR_REASON_ prefix in lower
+// case; published clients compare it, so a value is never renamed.
+//
+// An RPC carries it in google.rpc.ErrorInfo.reason with the domain "fresence", an upload and a raw HTTP route as the
+// plain text of the response body. ErrorInfo.metadata "retry_after_ms" names the wait when there is one.
+enum ErrorReason {
+  ERROR_REASON_UNSPECIFIED = 0;
+
+  // Join a room with another account. Metadata "limit" names what is locked.
+  ERROR_REASON_ACCOUNT_UNLINKED = 1 [(limit) = true];
+  // Update the client. Metadata "minimum_version" names the oldest version served.
+  ERROR_REASON_UPGRADE_REQUIRED = 2;
+  // Wait and resend the same request.
+  ERROR_REASON_RATE_LIMITED = 3 [(limit) = true];
+  // Do not resend: the same request is refused again.
+  ERROR_REASON_REQUEST_TOO_LARGE = 4 [(limit) = true];
+  // The credentials are not accepted by an upload route: sign in again.
+  ERROR_REASON_UNAUTHORIZED = 5;
+
+  // Register the push target again with a well formed one.
+  ERROR_REASON_INVALID_PUSH_TARGET = 10;
+  // Open the stream, then repeat the call.
+  ERROR_REASON_NO_STREAM = 11;
+  // Reconnect.
+  ERROR_REASON_BUS_LOST = 12;
+  // Reconnect.
+  ERROR_REASON_SERVER_STOPPING = 13;
+  // Reconnect and read faster.
+  ERROR_REASON_STREAM_OVERFLOW = 14;
+  // The device may no longer connect.
+  ERROR_REASON_ACCESS_REVOKED = 15;
+  // Sign in again, then reconnect.
+  ERROR_REASON_SESSION_EXPIRED = 16;
+  // Leave it closed: a newer stream of this device is open.
+  ERROR_REASON_STREAM_REPLACED = 17;
+  // Reconnect.
+  ERROR_REASON_STREAM_SILENT = 18;
+  // Wait before opening the stream again.
+  ERROR_REASON_STREAM_RATE_LIMITED = 19 [(limit) = true];
+
+  // Process the room log, then build the commit again.
+  ERROR_REASON_EPOCH_MOVED = 30;
+  // Drop the room.
+  ERROR_REASON_GROUP_NOT_FOUND = 31;
+  // The room is already created: carry on with it.
+  ERROR_REASON_GROUP_EXISTS = 32;
+  // Drop the room: a new invite is needed.
+  ERROR_REASON_DEVICE_REMOVED = 33;
+  // Do not resend the message.
+  ERROR_REASON_MESSAGE_TOO_LARGE = 34 [(limit) = true];
+  // Do not resend: the account is in too many rooms or created too many today.
+  ERROR_REASON_ROOM_QUOTA = 35 [(limit) = true];
+  // Resend after the room log is pruned.
+  ERROR_REASON_ROOM_LOG_QUOTA = 36 [(limit) = true];
+  // Resend after the account's log entries are pruned.
+  ERROR_REASON_ACCOUNT_LOG_QUOTA = 37 [(limit) = true];
+  // Resend after the server has room.
+  ERROR_REASON_ROOM_LOG_SERVER_QUOTA = 38 [(limit) = true];
+  // Resend after the recipient takes its welcomes.
+  ERROR_REASON_WELCOME_QUOTA = 39 [(limit) = true];
+  // Resend in a later epoch.
+  ERROR_REASON_PROPOSAL_QUOTA = 40 [(limit) = true];
+  // Resend after an invite expires or is revoked.
+  ERROR_REASON_INVITE_QUOTA = 41 [(limit) = true];
+  // The invite takes no more join requests for now.
+  ERROR_REASON_JOIN_REQUEST_QUOTA = 42 [(limit) = true];
+  // The invite is gone: ask for a new one.
+  ERROR_REASON_INVITE_NOT_FOUND = 43;
+  // A bug of the client: do not resend. Also a chain link that does not decode.
+  ERROR_REASON_MALFORMED = 44;
+
+  // Fetch the chain and sign again on the new head.
+  ERROR_REASON_CHAIN_HEAD_MOVED = 60;
+  // The account takes no links any more.
+  ERROR_REASON_ACCOUNT_CLOSED = 61;
+  // The account is gone with its data.
+  ERROR_REASON_ACCOUNT_ERASED = 62;
+  // There is no such account on this server.
+  ERROR_REASON_ACCOUNT_NOT_FOUND = 63;
+  // Sign in instead of registering.
+  ERROR_REASON_ACCOUNT_EXISTS = 64;
+  // Revoke a device before adding one.
+  ERROR_REASON_DEVICE_QUOTA = 65 [(limit) = true];
+  // The device key is in another account: make a new key.
+  ERROR_REASON_DEVICE_TAKEN = 66;
+  // Wait, then register again.
+  ERROR_REASON_REGISTRATION_RATE_LIMITED = 67 [(limit) = true];
+  // Send a registration proof.
+  ERROR_REASON_REGISTRATION_PROOF_REQUIRED = 68;
+  // Make a new registration proof.
+  ERROR_REASON_REGISTRATION_PROOF_INVALID = 69;
+  // Send a proof of work instead of attestation, or wait.
+  ERROR_REASON_REGISTRATION_INTEGRITY_UNAVAILABLE = 70 [(limit) = true];
+  // Wait, then sign in again.
+  ERROR_REASON_SIGN_IN_RATE_LIMITED = 71 [(limit) = true];
+  // Wait before appending another link.
+  ERROR_REASON_CHAIN_APPEND_RATE_LIMITED = 72 [(limit) = true];
+  // Wait before reading chains again.
+  ERROR_REASON_CHAIN_READ_RATE_LIMITED = 73 [(limit) = true];
+  // Do not resend: the chain is at its length limit.
+  ERROR_REASON_CHAIN_QUOTA = 74 [(limit) = true];
+  // Do not resend the link.
+  ERROR_REASON_LINK_TOO_LARGE = 75 [(limit) = true];
+  // Close the account instead of revoking its last device.
+  ERROR_REASON_LAST_DEVICE = 76;
+  // Upload a batch within the bounds of the request.
+  ERROR_REASON_KEY_PACKAGE_INVALID = 77;
+  // Stop uploading until KeyPackages are claimed.
+  ERROR_REASON_KEY_PACKAGE_QUOTA = 78 [(limit) = true];
+  // Claim for fewer devices at once.
+  ERROR_REASON_CLAIM_TOO_WIDE = 79;
+  // Leave the device out.
+  ERROR_REASON_DEVICE_INACTIVE = 80;
+  // Wait, then claim again.
+  ERROR_REASON_KEY_PACKAGE_CLAIM_RATE_LIMITED = 81 [(limit) = true];
+  // Send a channel id of 16 bytes.
+  ERROR_REASON_PROVISION_CHANNEL_INVALID = 82;
+  // Do not resend the message.
+  ERROR_REASON_PROVISION_MESSAGE_TOO_LARGE = 83 [(limit) = true];
+  // The channel is full: start with a new code.
+  ERROR_REASON_PROVISION_QUOTA = 84 [(limit) = true];
+  // Wait, then use the relay again.
+  ERROR_REASON_PROVISION_RATE_LIMITED = 85 [(limit) = true];
+
+  // The rules of the account chain: a link that breaks one is not resent.
+
+  // The signature does not verify.
+  ERROR_REASON_SIGNATURE = 100;
+  // The signer is not an active device of the account.
+  ERROR_REASON_SIGNER_INACTIVE = 101;
+  // Update the server or leave the feature out. Metadata "feature" names it.
+  ERROR_REASON_UNKNOWN_FEATURE = 102;
+  // The server does not know the link's body.
+  ERROR_REASON_UNKNOWN_BODY = 103;
+  // The first link must create the account.
+  ERROR_REASON_GENESIS_FIRST = 104;
+  // The first link must be signed by the device it adds.
+  ERROR_REASON_GENESIS_SIGNER = 105;
+  // The device is already in the account.
+  ERROR_REASON_DEVICE_KNOWN = 106;
+  // There is no such device to revoke.
+  ERROR_REASON_REVOKE_TARGET = 107;
+  // The added device did not co-sign.
+  ERROR_REASON_CO_SIG = 108;
+
+  // Send an id of 32 bytes.
+  ERROR_REASON_PACK_ID_INVALID = 120;
+  // Do not send an empty pack.
+  ERROR_REASON_PACK_EMPTY = 121;
+  // Do not resend the pack.
+  ERROR_REASON_PACK_TOO_LARGE = 122 [(limit) = true];
+  // Delete a pack before adding one.
+  ERROR_REASON_PACK_QUOTA = 123 [(limit) = true];
+  // The id holds other bytes: do not overwrite it.
+  ERROR_REASON_PACK_ID_TAKEN = 124;
+  // There is no such pack.
+  ERROR_REASON_PACK_NOT_FOUND = 125;
+  // Wait before downloading a release again.
+  ERROR_REASON_RELEASE_DOWNLOAD_RATE_LIMITED = 126;
+  // Try the release again later.
+  ERROR_REASON_RELEASE_UNAVAILABLE = 127;
+
+  // The media is gone or was never there.
+  ERROR_REASON_MEDIA_NOT_FOUND = 140;
+  // Only the owner changes the media.
+  ERROR_REASON_MEDIA_NOT_OWNER = 141;
+  // Send a lifetime above zero and at most 7 days.
+  ERROR_REASON_MEDIA_TTL_INVALID = 142;
+  // The lifetime ends at most 7 days after creation.
+  ERROR_REASON_MEDIA_TTL_TOO_LONG = 143;
+  // Resume the upload from its offset over a better link.
+  ERROR_REASON_MEDIA_UPLOAD_TOO_SLOW = 144;
+  // Send Upload-Length at creation.
+  ERROR_REASON_MEDIA_LENGTH_REQUIRED = 145;
+  // Send the kind photo or clip.
+  ERROR_REASON_MEDIA_KIND_INVALID = 146;
+  // Name one to 50 rooms.
+  ERROR_REASON_MEDIA_ROOMS_INVALID = 147;
+  // Do not send an empty upload.
+  ERROR_REASON_MEDIA_EMPTY = 148;
+  // Do not resend: the object is over the size limit.
+  ERROR_REASON_MEDIA_TOO_LARGE = 149 [(limit) = true];
+  // Upload after the account's media expire or are deleted.
+  ERROR_REASON_MEDIA_QUOTA = 150 [(limit) = true];
+  // Upload after the server has room.
+  ERROR_REASON_MEDIA_SERVER_QUOTA = 151 [(limit) = true];
+  // Name only rooms the account is a member of.
+  ERROR_REASON_MEDIA_NOT_MEMBER = 152;
+  // Finish or drop an upload, or wait, then create again.
+  ERROR_REASON_MEDIA_UPLOAD_QUOTA = 153 [(limit) = true];
+  // Send a token of 1 to 64 bytes in hex.
+  ERROR_REASON_MEDIA_TOKEN_INVALID = 154;
+  // Resume the upload that holds this token.
+  ERROR_REASON_MEDIA_TOKEN_IN_USE = 155;
+  // Retry later.
+  ERROR_REASON_MEDIA_INTERNAL = 156;
+  // Do not resend: Upload-Metadata is too large.
+  ERROR_REASON_MEDIA_METADATA_TOO_LARGE = 157 [(limit) = true];
+  // Wait, then create the upload again.
+  ERROR_REASON_MEDIA_UPLOAD_RATE_LIMITED = 158 [(limit) = true];
+  // Wait, then download again.
+  ERROR_REASON_MEDIA_DOWNLOAD_RATE_LIMITED = 159;
+  // The upload is gone: create a new one.
+  ERROR_REASON_MEDIA_UPLOAD_LOST = 160;
+  // Another request writes the upload: retry.
+  ERROR_REASON_MEDIA_UPLOAD_LOCKED = 161;
+}
