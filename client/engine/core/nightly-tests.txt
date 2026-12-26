@@ -21,5 +21,3 @@ RoomsEdgeScenarioTest
 PairingIntoFiftyRoomsScenarioTest
 # failed with no input moved at 05d62e3e582a and passed again: master set red at 05d62e3e5, the rerun at 05d62e3e5 passed with no input moved
 TileEngineTest
-# failed with no input moved at c9242276d1c9 and passed again: master set red at c9242276d, the rerun at c9242276d passed with no input moved
-JoinUnansweredScenarioTest

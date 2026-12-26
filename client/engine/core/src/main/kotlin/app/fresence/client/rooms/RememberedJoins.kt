@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -57,6 +58,7 @@ class RememberedJoins(
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
     private val online = MutableStateFlow(false)
     private val sending = MutableStateFlow<Map<String, Deferred<Result<RoomId>>>>(emptyMap())
+    private val asking = MutableStateFlow<List<String>>(emptyList())
     private val queue = OutboxLoop(
         name = "remembered_joins",
         log = env.log,
@@ -92,11 +94,22 @@ class RememberedJoins(
     // A link that has not answered within joinAnswerWait lets its caller go; the send goes on without it.
     suspend fun join(link: String): JoinResult {
         keep(link)
-        val sent = send(link) ?: return leftQueued(link)
+        asking.update { it + link }
+        try {
+            return answerTo(link) ?: leftQueued(link)
+        } finally {
+            asking.update { it - link }
+            queue.retryNow()
+        }
+    }
+
+    // Null when the join stays queued without an answer.
+    private suspend fun answerTo(link: String): JoinResult? {
+        val sent = send(link, ownAsks = 1) ?: return null
         withTimeoutOrNull(env.joinAnswerWait) { sent.join() }
-        if (!sent.isCompleted || sent.isCancelled) return leftQueued(link)
+        if (!sent.isCompleted || sent.isCancelled) return null
         return sent.await().fold({ JoinResult.Joined(it) }) { e ->
-            if (e is ClientError && unanswered(e)) return@fold leftQueued(link)
+            if (e is ClientError && unanswered(e)) return@fold null
             refusedInTheSheet(link, e)
             throw e
         }
@@ -107,7 +120,6 @@ class RememberedJoins(
         when {
             !rooms.mayBeHeld(RoomId(queued.room_id), JoinRequestId(queued.request_id)) -> drop(link)
             e is ClientError && refuses(e) -> markRefused(queued, e)
-            else -> queue.retryNow()
         }
     }
 
@@ -169,9 +181,10 @@ class RememberedJoins(
         return JoinResult.Remembered
     }
 
-    // One send per link at a time, shared by the caller and the queue. Null when the join is no longer queued. The row is
-    // read after the send is listed, so a drop either finds the send or the send finds no row.
-    private fun send(link: String): Deferred<Result<RoomId>>? {
+    // One send per link at a time, shared by the caller and the queue, and not replaced while a caller has yet to read its
+    // answer: the caller drops the join by that answer. Null when the join is no longer queued. The row is read after the
+    // send is listed, so a drop either finds the send or the send finds no row.
+    private fun send(link: String, ownAsks: Int = 0): Deferred<Result<RoomId>>? {
         if (outbox.state.value.joins.none { it.link == link }) return null
         val new = env.scope.async(jobs + env.dispatchers.default, CoroutineStart.LAZY) {
             val queued = outbox.state.value.joins.firstOrNull { it.link == link } ?: throw CancellationException("join dropped")
@@ -181,7 +194,10 @@ class RememberedJoins(
                 Result.success(room)
             }
         }
-        val listed = sending.updateAndGet { if (it[link]?.isCompleted == false) it else it + (link to new) }.getValue(link)
+        val listed = sending.updateAndGet { sends ->
+            val stands = sends[link]?.let { !it.isCompleted || !it.isCancelled && asking.value.count(link::equals) > ownAsks } == true
+            if (stands) sends else sends + (link to new)
+        }.getValue(link)
         if (listed !== new) new.cancel()
         listed.start()
         return listed

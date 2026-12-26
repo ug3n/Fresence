@@ -13,6 +13,7 @@ import app.fresence.model.JoinResult
 import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
 import app.fresence.model.RoomId
+import app.fresence.model.SessionState
 import com.squareup.wire.GrpcCall
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
@@ -25,13 +26,18 @@ import fresence.rooms.v1.RevokeInviteResponse
 import fresence.rooms.v1.RoomServiceClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
 import okio.ByteString
 import org.junit.ClassRule
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -158,6 +164,44 @@ private class Answering(private val error: ClientError) {
                 override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse = throw error
             }
         }
+    }
+}
+
+private class RefusalBeforeTheCallerReads(private val refusal: ClientError) : AutoCloseable {
+    private val thread = Executors.newSingleThreadExecutor()
+    private val sent = AtomicBoolean()
+    private val resume = CountDownLatch(1)
+    val caller = thread.asCoroutineDispatcher()
+    val refused = CompletableDeferred<Unit>()
+    val again = CompletableDeferred<Unit>()
+
+    fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
+        override fun RequestJoin(): GrpcCall<RequestJoinRequest, RequestJoinResponse> {
+            val call = client.RequestJoin()
+            return object : GrpcCall<RequestJoinRequest, RequestJoinResponse> by call {
+                override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse {
+                    if (!sent.compareAndSet(false, true)) {
+                        again.complete(Unit)
+                        awaitCancellation()
+                    }
+                    val taken = CompletableDeferred<Unit>()
+                    thread.execute {
+                        taken.complete(Unit)
+                        resume.await()
+                    }
+                    taken.await()
+                    refused.complete(Unit)
+                    throw refusal
+                }
+            }
+        }
+    }
+
+    fun letTheCallerRead() = resume.countDown()
+
+    override fun close() {
+        letTheCallerRead()
+        caller.close()
     }
 }
 
@@ -291,6 +335,36 @@ class JoinUnansweredScenarioTest {
     @Test
     fun aGoneAnswerStaysInTheSheetAndQueuesNothing() = unanswered {
         answeredInTheSheet(ClientError.Gone(GoneReason.entries.first()))
+    }
+
+    @Test
+    fun aRefusalTheCallerHasNotReadYetIsNotSentAgainAndLeavesNoJoiningRoom() = unanswered {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Flat")
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        val refusal = ClientError.Gone(GoneReason.entries.first())
+        RefusalBeforeTheCallerReads(refusal).use { held ->
+            val bob = harness.device("Bob", wrapRoomService = held::wrap).also { it.createAccount("Bob") }
+            bob.awaitModel { it.session == SessionState.Online }
+            val tap = async(held.caller) { runCatching { bob.join(link) } }
+            held.refused.await()
+            val asked = bob.awaitModel { it.queuedJoins() == 1 }.pending.single { it.kind == PendingKind.Join }
+
+            runCatching { bob.core.rooms.refresh() }
+            bob.core.retryPending(asked)
+            val replayed = async { bob.log.awaitCount(1, "info:rooms_remembered_join_waits") }
+            select {
+                held.again.onAwait {}
+                replayed.onAwait {}
+            }
+            replayed.cancel()
+            held.letTheCallerRead()
+
+            assertEquals(refusal, tap.await().exceptionOrNull())
+            assertFalse(held.again.isCompleted, "sent again before the caller read the refusal")
+            bob.awaitModel("nothing queued") { m -> m.queuedJoins() == 0 && m.rooms.none { it.id == room } }
+        }
+        Unit
     }
 
     @Test
