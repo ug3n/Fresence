@@ -74,10 +74,12 @@ import app.fresence.uikit.HapticOnChange
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeAnchor
 import app.fresence.uikit.NoticeKind
+import app.fresence.uikit.describe
 import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import fresence.media.v1.Kind
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
 private object SamePending : SnapshotMutationPolicy<PostUiState> {
     override fun equivalent(a: PostUiState, b: PostUiState) = a.pending === b.pending && a == b
@@ -210,10 +212,10 @@ fun BoxScope.PostLayer(
     val cutting = phase.cutting
     if (cutting != null && maker != null) {
         ClipFromVideoScreen(
-            post = post::sendCut,
+            post = { post.sendCut(cutting, it) },
             maker = maker,
             video = cutting,
-            onDone = { send(PostEvent.VideoClosed) },
+            onDone = {},
             onPickAgain = { pickMedia(platform.mediaPicker) },
             onDismiss = { send(PostEvent.VideoClosed) },
             canSend = ui.canCapture,
@@ -287,11 +289,13 @@ private fun BoxScope.SendLayer(post: PostState, ui: PostUiState, desktop: Boolea
 private fun PostEvents(post: PostState, clips: ClipRecorderState?, fabAnswer: Answer<ClipAnswer>) {
     val posted by post.uiState.collectAsStateWithLifecycle()
     val say = rememberSay(post, fabAnswer)
+    val runner = LocalRunner.current
     posted.events.firstOrNull()?.let { event ->
         LaunchedEffect(posted.events) {
             when (event) {
                 MediaEvent.PickFailed -> say(ClipAnswer.PICK_FAILED)
                 is MediaEvent.Refused -> say(event.answer)
+                is MediaEvent.SendFailed -> runner.tell(describe(event.error), NoticeKind.ERROR, 6.seconds)
                 is MediaEvent.Sent -> Unit
             }
             post.consumed(event)

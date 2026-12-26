@@ -70,7 +70,7 @@ private fun PostPhase.flying(move: (ArrivalPhase.Flying) -> ArrivalPhase.Flying)
 data class PostFlow(val post: PostPhase = PostPhase.Closed(), val send: SendPhase = SendPhase.Idle)
 
 fun PostFlow.on(event: FlowEvent): PostFlow = when (event) {
-    is PostEvent -> copy(post = post.on(event))
+    is PostEvent -> PostFlow(post.on(event), if (event is PostEvent.VideoPicked && send is SendPhase.Open) SendPhase.Idle else send)
     is SendEvent -> {
         val next = send.on(event)
         val stepRaised = next != send && (event is SendEvent.Expected || event is SendEvent.Picked)

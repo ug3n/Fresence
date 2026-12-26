@@ -1,6 +1,7 @@
 package app.fresence.ui.media
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
@@ -19,19 +20,24 @@ import app.fresence.model.UploadView
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.TakenMedia
+import app.fresence.ui.platform.VideoFile
 import app.fresence.ui.room.clip.ClipStage
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -306,6 +312,114 @@ class MediaStatesTest : MainClockTest() {
 
         assertTrue(state.accept(arrived, null) {})
         assertEquals("/tmp/second.jpg", state.ui.pending?.file?.path)
+    }
+
+    private class Videos : ClipMaker {
+        var gate = CompletableDeferred(Unit)
+        val video = VideoFile("/tmp/trip.mp4", 38.seconds, 1080, 1920)
+
+        override suspend fun open(file: String): VideoFile {
+            gate.await()
+            return video
+        }
+
+        override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> = emptyFlow()
+
+        override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T = use(video.file)
+    }
+
+    private fun PostState.arrive(media: TakenMedia, maker: ClipMaker? = null) = assertTrue(accept(PostRequest.Share(media), maker) {})
+
+    @Test
+    fun aVideoArrivingOverAWaitingPhotoTakesItsPlace() = runTestOnMain {
+        val state = post()
+        val videos = Videos()
+        state.arrive(TakenMedia.Photo("/tmp/first.jpg"))
+
+        state.arrive(TakenMedia.Video(videos.video.file), videos)
+        runCurrent()
+
+        assertNull(state.ui.pending, "the photo's send step stayed under the cut screen")
+        assertEquals(videos.video, state.ui.flow.post.cutting)
+    }
+
+    @Test
+    fun aVideoThatOpensAfterANewerPhotoDoesNotEraseIt() = runTestOnMain {
+        val state = post()
+        val videos = Videos().apply { gate = CompletableDeferred() }
+        state.arrive(TakenMedia.Video(videos.video.file), videos)
+        runCurrent()
+        state.arrive(TakenMedia.Photo("/tmp/newer.jpg"))
+
+        videos.gate.complete(Unit)
+        runCurrent()
+
+        assertEquals("/tmp/newer.jpg", state.ui.pending?.file?.path)
+        assertNull(state.ui.flow.post.cutting, "the older video landed over the newer photo")
+    }
+
+    @Test
+    fun aCutThatEndsDuringASendWaitsForItInsteadOfBeingDropped() = runTestOnMain {
+        val slow = SlowPost(agent)
+        val state = closing(PostState(slow, Sample.friends, clock, Gallery(null)))
+        runCurrent()
+        val video = Videos().video
+        state.prepare(LocalFile("/tmp/first.jpg"), Kind.KIND_PHOTO)
+        state.send()
+        runCurrent()
+        state.on(PostEvent.VideoPicked(video))
+        val handed = backgroundScope.launch { state.sendCut(video, "/tmp/cut.mp4") }
+        runCurrent()
+        assertTrue(handed.isActive, "the cut was let go during the send, its file is deleted")
+
+        slow.released.complete(Unit)
+        runCurrent()
+
+        assertEquals("/tmp/cut.mp4", state.ui.pending?.file?.path)
+        assertNull(state.ui.flow.post.cutting)
+    }
+
+    @Test
+    fun aCutThatEndsAfterANewerPhotoReplacedItsVideoDoesNotLandOverThePhoto() = runTestOnMain {
+        val state = post()
+        val video = Videos().video
+        state.on(PostEvent.VideoPicked(video))
+        state.arrive(TakenMedia.Photo("/tmp/newer.jpg"))
+
+        val handed = backgroundScope.launch { state.sendCut(video, "/tmp/cut.mp4") }
+        runCurrent()
+
+        assertEquals("/tmp/newer.jpg", state.ui.pending?.file?.path)
+        assertTrue(handed.isCompleted)
+    }
+
+    @Test
+    fun aFailedSendIsSaidBeforeAWaitingPhotoReplacesItsSendStep() = runTestOnMain {
+        val state = post()
+        state.prepare(LocalFile(""), Kind.KIND_PHOTO)
+        state.send()
+        runCurrent()
+        assertNotNull(state.sendFailure.value)
+
+        state.arrive(TakenMedia.Photo("/tmp/second.jpg"))
+
+        assertEquals(1, state.ui.events.size, "the failed photo and its error vanished at once")
+        assertNull(state.sendFailure.value)
+    }
+
+    @Test
+    fun aFailedSendIsSaidBeforeAWaitingVideoReplacesItsSendStep() = runTestOnMain {
+        val state = post()
+        val videos = Videos()
+        state.prepare(LocalFile(""), Kind.KIND_PHOTO)
+        state.send()
+        runCurrent()
+
+        state.arrive(TakenMedia.Video(videos.video.file), videos)
+        runCurrent()
+
+        assertEquals(1, state.ui.events.size, "the failed photo and its error vanished at once")
+        assertNull(state.sendFailure.value)
     }
 
     @Test

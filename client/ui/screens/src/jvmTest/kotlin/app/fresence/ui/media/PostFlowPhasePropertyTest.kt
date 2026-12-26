@@ -118,9 +118,10 @@ class PostFlowPhasePropertyTest {
             stepRaised && event is SendEvent.Picked && event.media.kind == Kind.KIND_PHOTO -> null
             else -> was.cutting
         }
+        val cutCovers = event is PostEvent.VideoPicked && before.send is SendPhase.Open
         return when {
             event is SendEvent && after.send != expectedSend(before.send, event) -> "$event gives ${after.send} from ${before.send}"
-            event is PostEvent && after.send != before.send -> "$event touches the send phase: ${before.send} to ${after.send}"
+            event is PostEvent && after.send != (if (cutCovers) SendPhase.Idle else before.send) -> "$event moves send: ${before.send} to ${after.send}"
             now.menuOpen != menu -> "$event leaves the menu at ${now.menuOpen}, expected $menu, from $before"
             now.cutting != cutting -> "$event leaves cutting at ${now.cutting}"
             now.arrival != expectedArrival(was.arrival, event, after.send is SendPhase.Closing) ->

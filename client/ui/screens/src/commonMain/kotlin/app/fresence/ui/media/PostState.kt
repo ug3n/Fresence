@@ -16,7 +16,6 @@ import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
 import app.fresence.model.ResolvedElement
 import app.fresence.model.RoomId
-import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.model.RoomChoice
@@ -25,8 +24,8 @@ import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.TakenMedia
+import app.fresence.ui.platform.VideoFile
 import app.fresence.ui.room.ClipSender
-import app.fresence.ui.room.SendChoice
 import app.fresence.ui.room.lifetimeOf
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.viewmodel.UiViewModel
@@ -55,7 +54,6 @@ import kotlin.reflect.KProperty
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
 
 const val MAX_POSTS = 10
 private const val THUMBNAILS_KEPT = 4
@@ -69,73 +67,6 @@ sealed interface PostRequest {
 
     // Not a data class: the effects that take a request are keyed by it, the same file shared again would be ignored.
     class Share(val media: TakenMedia) : PostRequest
-}
-
-sealed interface MediaEvent {
-    data object PickFailed : MediaEvent
-
-    // Not a data class: the effect that shows an event is keyed by it, an equal second refusal would stay unconsumed.
-    class Refused(val answer: ClipAnswer) : MediaEvent
-
-    data class Sent(
-        val media: PendingMedia,
-        val rooms: List<RoomChoice>,
-        val notify: Boolean,
-        val upload: UploadId,
-        val postsBefore: Set<MediaId> = emptySet(),
-    ) : MediaEvent
-}
-
-// A post by this account, one row for the media however many rooms show it.
-data class PostRow(
-    val media: MediaId,
-    val ref: MediaRef,
-    val rooms: List<RoomChoice>,
-    val postedAt: Instant?,
-    val expiresAt: Instant,
-    val notified: Boolean,
-    val awaitsSpace: Boolean,
-) {
-    val kind: MediaKind get() = ref.kind
-}
-
-enum class PostAct { NOTIFY, DELETE, ROOMS }
-
-data class PostFailure(val act: PostAct, val error: ClientError, val rooms: Set<RoomId> = emptySet())
-
-data class PendingMedia(val file: LocalFile, val kind: MediaKind)
-
-data class LastRoom(val media: MediaId, val room: RoomChoice)
-
-// targets: the rooms a new post may go to, chosen: the ones it goes to. count includes uploads still on their way.
-data class PostUiState(
-    val posts: List<PostRow> = emptyList(),
-    override val targets: List<RoomChoice> = emptyList(),
-    override val chosen: Set<RoomId> = emptySet(),
-    val count: Int = 0,
-    val screen: PostScreen = PostScreen(),
-    val events: List<MediaEvent> = emptyList(),
-    val session: Int = 0,
-    override val notify: Boolean = false,
-    val changingRooms: Map<MediaId, Set<RoomId>> = emptyMap(),
-    val failures: Map<MediaId, PostFailure> = emptyMap(),
-    val flow: PostFlow = PostFlow(),
-) : SendChoice {
-    val postsOpen: Boolean get() = screen.page.inPosts
-    val askingDelete: MediaId? get() = screen.detail?.takeIf { it.asking }?.media
-    val lastRoom: LastRoom? get() = (screen.cover as? PostCover.LastRoomAsked)?.request
-    val viewing: MediaId? get() = screen.viewer?.media
-    val deleteAfterViewer: MediaId? get() = screen.pendingDelete
-    val send: SendPhase get() = flow.send
-    val pending: PendingMedia? get() = send.pending
-    val preparing: MediaKind? get() = (send as? SendPhase.Preparing)?.kind
-    val submitting: Boolean get() = send is SendPhase.Submitting
-    val full: Boolean get() = count >= MAX_POSTS
-    val canCapture: Boolean get() = !full && targets.any { it.ready } && !submitting
-    override val canPost: Boolean get() = canCapture && chosen.isNotEmpty() && preparing == null
-    val sheet: PostRow? get() = screen.detail?.let { shown -> posts.firstOrNull { it.media == shown.media } }
-
-    fun friendsNotified(row: PostRow): Boolean = row.notified && !row.awaitsSpace && failures[row.media]?.act != PostAct.NOTIFY
 }
 
 // The media menu of a room: own posts, the rooms a new post goes to and the sources of a new one. The room the menu was
@@ -294,18 +225,23 @@ class PostState(
     private fun take(media: TakenMedia, maker: ClipMaker?) {
         when (media) {
             is TakenMedia.Photo -> prepare(LocalFile(media.path), Kind.KIND_PHOTO)
-            is TakenMedia.Video -> if (maker != null) work.launch { openVideo(media.path, maker) }
+            is TakenMedia.Video -> if (maker != null) {
+                val held = flow.send.pending
+                work.launch { openVideo(media.path, maker, held) }
+            }
             is TakenMedia.Rejected -> refuse(ClipAnswer.refused(media.notice))
         }
     }
 
-    private suspend fun openVideo(file: String, maker: ClipMaker) {
+    private suspend fun openVideo(file: String, maker: ClipMaker, held: PendingMedia?) {
         val opened = attempt { maker.open(file) }
         val video = opened.getOrNull()
         if (video == null) {
             logWarn("video_unreadable", emptyArray(), opened.exceptionOrNull())
             return refuse(ClipAnswer.VIDEO_UNREADABLE)
         }
+        if (flow.send.pending.let { it != null && it !== held }) return
+        keepSendFailure()
         on(PostEvent.VideoPicked(video))
         abandonExpected()
     }
@@ -333,8 +269,16 @@ class PostState(
 
     private fun startSend() {
         session++
+        keepSendFailure()
         resetChoice()
         move(ScreenEvent.PostsClosed)
+    }
+
+    private fun keepSendFailure() {
+        val error = sendFailure.value ?: return
+        if (flow.send !is SendPhase.Open) return
+        events += MediaEvent.SendFailed(error)
+        sendFailure.clear()
     }
 
     fun dismissPending() {
@@ -360,7 +304,9 @@ class PostState(
         }
     }
 
-    suspend fun sendCut(clip: String) {
+    suspend fun sendCut(video: VideoFile, clip: String) {
+        uiState.first { !it.submitting }
+        if (ui.flow.post.cutting != video) return
         on(PostEvent.VideoClosed)
         awaitSend(LocalFile(clip), Kind.KIND_CLIP)
     }

@@ -160,6 +160,39 @@ class PostEntryTest : MainClockTest() {
         onAllNodes(hasText("Could not open this video") and hasAnyAncestor(hasTestTag(NOTICE_TAG)), useUnmergedTree = true).assertCountEquals(1)
     }
 
+    private class SlowCut : ClipMaker {
+        val made = CompletableDeferred<Unit>()
+
+        override suspend fun open(file: String): VideoFile = VideoFile(file, 38.seconds, 1080, 1920)
+
+        override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> = emptyFlow()
+
+        override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T {
+            made.await()
+            return use(video.file)
+        }
+    }
+
+    @Test
+    fun aVideoThatReplacedOneStillBeingCutStaysAfterTheOlderCutEnds() = runBare {
+        val drops = Drops()
+        val maker = SlowCut()
+        home(Posting(Camera(), drops, clipMaker = maker))
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/older.mp4"))
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithContentDescription("Send").performClick()
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/newer.mp4"))
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        maker.made.complete(Unit)
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        onNodeWithContentDescription("Delete").assertExists()
+    }
+
     private fun posts(): Set<MediaId> {
         val model = agent.model.value
         val me = model.me?.account
