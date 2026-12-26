@@ -22,6 +22,8 @@ die() { echo "error: $*" >&2; exit 1; }
 
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
 
+exists() { docker container inspect "$1" >/dev/null 2>&1; }
+
 host_port() { docker port "$1" "$2/tcp" | head -n1 | sed 's/.*://'; }
 
 if [ -f "$SERVERS_FILE" ]; then
@@ -46,20 +48,26 @@ wait_ready() {
   die "Postgres or Garage did not become ready"
 }
 
+# platformtest does not take ENV_LOCK, so it can create a container between our start and our create: the docker name decides who
+# made it, and wait_ready waits for the maker to start it.
 ensure_containers() {
   if ! running "$PG_CONTAINER"; then
     docker start "$PG_CONTAINER" >/dev/null 2>&1 || docker run -d --name "$PG_CONTAINER" \
       -e POSTGRES_PASSWORD="$PG_PASSWORD" -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql:rw "$PG_IMAGE" \
-      postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=1000 >/dev/null
+      postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=1000 >/dev/null ||
+      exists "$PG_CONTAINER"
   fi
   if ! running "$GARAGE_CONTAINER"; then
     if ! docker start "$GARAGE_CONTAINER" >/dev/null 2>&1; then
-      docker create --name "$GARAGE_CONTAINER" \
+      if docker create --name "$GARAGE_CONTAINER" \
         -e GARAGE_DEFAULT_ACCESS_KEY="$GARAGE_ACCESS_KEY" -e GARAGE_DEFAULT_SECRET_KEY="$GARAGE_SECRET_KEY" \
         -e GARAGE_DEFAULT_BUCKET=default -p 127.0.0.1::3900 -p 127.0.0.1::3903 \
-        --tmpfs /tmp:rw "$GARAGE_IMAGE" /garage server --single-node --default-bucket >/dev/null
-      docker cp "$DIR/garage.toml" "$GARAGE_CONTAINER:/etc/garage.toml" >/dev/null
-      docker start "$GARAGE_CONTAINER" >/dev/null
+        --tmpfs /tmp:rw "$GARAGE_IMAGE" /garage server --single-node --default-bucket >/dev/null; then
+        docker cp "$DIR/garage.toml" "$GARAGE_CONTAINER:/etc/garage.toml" >/dev/null
+        docker start "$GARAGE_CONTAINER" >/dev/null
+      else
+        exists "$GARAGE_CONTAINER"
+      fi
     fi
   fi
 }
