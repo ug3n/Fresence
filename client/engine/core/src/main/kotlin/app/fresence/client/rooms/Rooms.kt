@@ -118,6 +118,15 @@ private inline fun unlessGone(revoke: () -> Unit) = try {
     if (e.reason != RoomReason.INVITE_GONE) throw e else Unit
 }
 
+// A kick can land after the log was read: the server refuses the write of a leave and the account is already out.
+private inline fun unlessKicked(out: () -> Boolean, leave: () -> Unit) = try {
+    leave()
+} catch (e: ClientError) {
+    if (e is ClientError.Offline || e is ClientError.NotSent || !out()) throw e else Unit
+}
+
+private fun removeProposals(proposals: List<ProposalView>): List<UInt> = proposals.mapNotNull { (it.kind as? ProposalKind.Remove)?.leaf }
+
 @JvmInline
 value class JoinRequestId(val bytes: ByteString)
 
@@ -477,9 +486,11 @@ class Rooms(
         if (members.map { it.account.toByteString() }.distinct().size <= 1) return forget(id)
         val own = crypto.ownLeaf(group)
         val siblings = members.filter { it.account.toByteString() == me.bytes && it.index != own }.map { it.index }
-        if (siblings.isNotEmpty()) commit(id) { _, _ -> Plan(remove = siblings) }
-        updateGroup(id) { it.copy(leaving = true) }
-        if (held(id)) propose(id)
+        unlessKicked({ readLog(id).let { groupRow(id) == null } }) {
+            if (siblings.isNotEmpty()) commit(id) { _, _ -> Plan(remove = siblings) }
+            updateGroup(id) { it.copy(leaving = true) }
+            if (held(id)) propose(id)
+        }
     }
 
     private suspend fun propose(id: ByteString) {
@@ -544,8 +555,6 @@ class Rooms(
 
     // The leaves with a pending by-reference Remove in the current epoch; a leave proposal is the Remove of its own leaf.
     private suspend fun proposedLeaves(group: ByteArray): List<UInt> = removeProposals(crypto.pendingProposals(group))
-
-    private fun removeProposals(proposals: List<ProposalView>): List<UInt> = proposals.mapNotNull { (it.kind as? ProposalKind.Remove)?.leaf }
 
     // The intent is derived from the group at the head of its log; a commit the DS refused as stale is built again.
     private suspend fun commit(id: ByteString, build: suspend (RoomPolicy, List<Leaf>) -> Plan?) {

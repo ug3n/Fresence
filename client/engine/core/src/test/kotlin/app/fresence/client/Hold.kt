@@ -23,6 +23,17 @@ class Hold {
         }
     }
 
+    // What happens elsewhere between the caller's last read and its write: the server gets the request after `other`.
+    suspend fun overtake(action: suspend () -> Unit, other: suspend () -> Unit) = coroutineScope {
+        val request = CompletableDeferred<Unit>()
+        gate.set(request)
+        val caller = launch(start = CoroutineStart.UNDISPATCHED) { action() }
+        reached.await()
+        gate.set(null)
+        other()
+        request.complete(Unit)
+    }
+
     // What Back does to a page: its call is cancelled while the server has not answered.
     suspend fun cancelCaller(action: suspend () -> Unit) = coroutineScope {
         val answer = CompletableDeferred<Unit>()

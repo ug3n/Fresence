@@ -15,8 +15,6 @@ RoomsModelChaosTest
 CardDeliveryScenarioTest.aRemovedMemberCannotOpenContentWrittenAfterTheRemoval
 # failed with no input moved at 965b1f7f09f0 and passed again: master set red at 965b1f7f0, the rerun at 965b1f7f0 passed with no input moved
 IdentityUpkeepScenarioTest
-# failed with no input moved at 4f2f3e25d6e3 and passed again: master set red at 4f2f3e25d, the rerun at 4f2f3e25d passed with no input moved
-RoomsEdgeScenarioTest
 # failed with no input moved at 2d727f1c595b and passed again: master set red at 2d727f1c5, the rerun at 2d727f1c5 passed with no input moved
 PairingIntoFiftyRoomsScenarioTest
 # failed with no input moved at 05d62e3e582a and passed again: master set red at 05d62e3e5, the rerun at 05d62e3e5 passed with no input moved

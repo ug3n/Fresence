@@ -147,6 +147,47 @@ class RoomsEdgeScenarioTest {
     }
 
     @Test
+    fun aLeaveTheKickOvertookStillLeavesTheRoom() = edgeScenario {
+        val hold = Hold()
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val bob = harness.joined(ann, "Bob", room) { real ->
+            object : RoomServiceClient by real {
+                override fun SendMessage() = hold.on(real.SendMessage())
+            }
+        }
+        val member = bob.account()
+        ann.awaitModel { it.cards[room]?.get(member) != null }
+
+        hold.overtake({ bob.leave(room) }) { ann.kick(room, member) }
+
+        bob.noRoom(room)
+        ann.settled(room) { it.members.size == 1 }
+    }
+
+    @Test
+    fun aLeaveOfAnAccountWithTwoDevicesTheKickOvertookStillLeavesTheRoom() = edgeScenario {
+        val hold = Hold()
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val bob = harness.joined(ann, "Bob", room) { real ->
+            object : RoomServiceClient by real {
+                override fun SendCommit() = hold.on(real.SendCommit())
+            }
+        }
+        val phone = harness.device("Bob phone")
+        phone.joinAccountOf(bob)
+        phone.settled(room) { !it.joining && it.broken == null }
+        val member = bob.account()
+
+        hold.overtake({ bob.leave(room) }) { ann.kick(room, member) }
+
+        bob.noRoom(room)
+        phone.noRoom(room)
+        ann.settled(room) { it.members.size == 1 }
+    }
+
+    @Test
     fun backRightAfterRemovingAMemberStillRemovesThem() = edgeScenario {
         val hold = Hold()
         val ann = harness.person("Ann") { real ->
