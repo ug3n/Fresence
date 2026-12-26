@@ -43,6 +43,8 @@ import app.fresence.ui.settings.WidgetRoom
 import app.fresence.ui.settings.WidgetTargets
 import app.fresence.ui.settings.roomListRows
 import fresence.content.v1.DeviceKind
+import fresence.local.v1.OwnQuickAction
+import fresence.local.v1.QuickActions
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 
@@ -134,6 +136,10 @@ fun hideUiLongNames(apps: List<String>) = HideUiState(
 fun HideUiState.failed(row: HideRow, pack: String? = null) = copy(failed = mapOf(HideTarget(row, pack) to HideFailure(ClientError.Offline, Retry)))
 
 val ViewUi = ViewUiState(ViewView(season = true, cat = true))
+
+val ViewUiQuick = ViewUi.copy(view = ViewUi.view.copy(quick = QuickActions(OwnQuickAction.OWN_QUICK_ACTION_EDIT, sticker = true)))
+
+val ViewUiQuickFailed = ViewUiQuick.copy(failure = ClientError.Offline, failedRow = ViewRow.QUICK_OWN, retry = Retry)
 
 val ViewUiSeasonFailed = ViewUi.copy(failure = ClientError.Offline, failedRow = ViewRow.SEASON, retry = Retry)
 

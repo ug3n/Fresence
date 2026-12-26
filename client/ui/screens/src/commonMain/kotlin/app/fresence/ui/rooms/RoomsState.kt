@@ -37,6 +37,7 @@ import app.fresence.uikit.confirm.InPlace
 import fresence.content.v1.Element
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
+import fresence.local.v1.QuickActions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,6 +96,7 @@ data class RoomsUiState(
     val joins: List<JoinRowItem> = emptyList(),
     val entry: Boolean = false,
     val tryOn: TryOnUi? = null,
+    val quick: QuickActions = QuickActions(),
 )
 
 // The part of RoomsUiState the home decides itself; the model projects the rest.
@@ -524,6 +526,7 @@ class RoomsState(
             roomlessReadings = model.roomlessReadings,
             joins = joinRows(model),
             tryOn = tryOnRoom?.takeIf { samples }?.let { tryOnUi(model, it, tried, now) },
+            quick = model.config.quick_actions ?: QuickActions(),
         )
     }
 }

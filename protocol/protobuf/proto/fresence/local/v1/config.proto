@@ -36,6 +36,19 @@ message Config {
   string first_room = 31; // the untouched room the first launch made, id hex; left once a room with a friend is there, empty after its first use
   RemovalReason removed = 32; // why this device is out of its account; while set, the account files are erased before the stores open
   string tile_agent_program = 33; // the agent the user picked to draw tiles; it names the button and starts nothing
+  QuickActions quick_actions = 34;
+}
+
+// The one-tap buttons in the headers of the cards, off by default. They are chosen per device.
+message QuickActions {
+  OwnQuickAction own = 1;
+  bool sticker = 2; // on the cards of friends
+}
+
+enum OwnQuickAction {
+  OWN_QUICK_ACTION_UNSPECIFIED = 0; // no button
+  OWN_QUICK_ACTION_EDIT = 1;
+  OWN_QUICK_ACTION_HIDE = 2; // opens the choice of how long
 }
 
 enum RemovalReason {

@@ -76,6 +76,8 @@ import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.Widget
 import fresence.local.v1.Config
+import fresence.local.v1.OwnQuickAction
+import fresence.local.v1.QuickActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -766,6 +768,24 @@ class RoomsHomeRoomSnapshotTest : RoomsHomeSnapshotBase() {
     @Test
     @Snapshot("client-rooms-home#home-shows-the-current-room/room-with-members")
     fun homeAfterACrash() = phone(roomsHome(Sample.friends), crashed = true)
+
+    private fun withQuick(own: OwnQuickAction) =
+        roomsHome(Sample.friends) { it.copy(config = it.config.copy(quick_actions = QuickActions(own, sticker = true))) }
+
+    @Test
+    @Snapshot("client-rooms-home#home-shows-the-current-room/room-with-members")
+    fun quickEditAndSticker() = phone(withQuick(OwnQuickAction.OWN_QUICK_ACTION_EDIT))
+
+    @Test
+    @Snapshot("client-rooms-home#home-shows-the-current-room/room-with-members")
+    fun quickHide() = phone(withQuick(OwnQuickAction.OWN_QUICK_ACTION_HIDE))
+
+    @Test
+    @Snapshot("client-rooms-home#home-shows-the-current-room/room-with-members")
+    fun quickHideAsksForHowLong() = phone(withQuick(OwnQuickAction.OWN_QUICK_ACTION_HIDE), act = {
+        onNodeWithContentDescription("Hide").performClick()
+        mainClock.advanceTimeBy(OPEN_SETTLE_MS)
+    })
 
     @Test
     @Snapshot("client-rooms-home#home-shows-the-current-room/room-with-members")

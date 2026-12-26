@@ -255,6 +255,16 @@ class SettingsScreensSnapshotTest {
 
     @Test
     @Snapshot(REQUIREMENT)
+    fun viewPageQuickActionsOnLight() = rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark = false, make = { ViewUiQuick }, check = TextsLaidOut) {
+        ViewContent(it, platform, ViewEdits({}, {}), onBack = {})
+    }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun viewPageQuickActionFailed() = phone(ViewUiQuickFailed) { ViewContent(it, platform, ViewEdits({}, {}), onBack = {}) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
     fun lifetimesPage() = phone(SettingsUi) { LifetimesContent(it, SettingsEvents(), onBack = {}) }
 
     @Test

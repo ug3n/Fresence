@@ -40,6 +40,7 @@ import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.rememberSettle
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.SettleValue
+import fresence.local.v1.QuickActions
 import kotlinx.coroutines.flow.first
 
 sealed interface HoldItem {
@@ -93,7 +94,8 @@ private data class Holding(
 )
 
 @Stable
-class HoldMenu {
+class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
+    internal val quick: QuickActions by derivedStateOf(quickActions)
     private var reopening: Reopening? by mutableStateOf(null)
     internal val reopened: Boolean get() = reopening == Reopening.Done
     private val presses = mutableStateListOf<HoldPress>()
@@ -171,12 +173,12 @@ class HoldMenu {
         if (session.preparing == target) session = session.copy(preparing = null)
     }
 
-    internal fun showAt(held: HeldCard, at: Offset?) {
+    internal fun showAt(held: HeldCard, at: Offset?, step: HoldStep = HoldStep.MAIN) {
         // A card still turned keeps the answer it opened with, or its slot would jump.
         val floats = if (held === holder && reveal > 0f) session.floats else !held.target.growsCard || at != null && held.slotIsFarBelow(at)
         hold(held)
         session = session.copy(target = held.target, floats = floats)
-        show(at = at)
+        show(step, at)
     }
 
     internal fun placed(held: HeldCard, coordinates: LayoutCoordinates) {
@@ -282,15 +284,21 @@ class HoldMenu {
     }
 
     internal companion object {
-        val Saver = listSaver<HoldMenu, String>(
+        fun saver(quickActions: () -> QuickActions = { QuickActions() }) = listSaver<HoldMenu, String>(
             save = { menu ->
                 val saved = menu.reopening as? Reopening.Waiting
                     ?: Reopening.Waiting(menu.target.savedId, menu.step).takeIf { menu.open }
                 saved?.let { listOf(it.target, it.step.name) }.orEmpty()
             },
-            restore = { (target, step) -> HoldMenu().apply { reopening = Reopening.Waiting(target, HoldStep.valueOf(step)) } },
+            restore = { (target, step) -> HoldMenu(quickActions).apply { reopening = Reopening.Waiting(target, HoldStep.valueOf(step)) } },
         )
     }
+}
+
+@Composable
+internal fun rememberHoldMenu(quickActions: QuickActions): HoldMenu {
+    val quick = rememberUpdatedState(quickActions)
+    return rememberSaveable(saver = HoldMenu.saver(quick::value)) { HoldMenu(quick::value) }
 }
 
 @Composable

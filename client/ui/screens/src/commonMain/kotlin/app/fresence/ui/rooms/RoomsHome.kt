@@ -60,7 +60,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -137,6 +136,7 @@ import app.fresence.ui.room.SettingsAction
 import app.fresence.ui.room.clip.ClipFabSize
 import app.fresence.ui.room.clip.FabDip
 import app.fresence.ui.room.clip.FabMargin
+import app.fresence.ui.room.rememberHoldMenu
 import app.fresence.ui.room.rememberRoomSwipe
 import app.fresence.ui.room.sticker.RefusedActions
 import app.fresence.ui.room.sticker.StickerDraft
@@ -328,7 +328,7 @@ fun RoomsContent(
         actions.screen(true)
         onDispose { actions.screen(false) }
     }
-    val hold = rememberSaveable(saver = HoldMenu.Saver) { HoldMenu() }
+    val hold = rememberHoldMenu(ui.quick)
     val touch = remember(actions, hold, media, overlay) { SampleTouch(actions, hold, media, overlay) }
     val swipe = rememberRoomSwipe()
     val roomPanel = remember { RoomPanelHost() }

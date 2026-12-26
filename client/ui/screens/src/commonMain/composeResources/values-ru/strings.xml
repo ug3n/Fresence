@@ -544,6 +544,13 @@
     <string name="settings_season_hint">Снег, праздничные стикеры и иконка-венок под Новый год</string>
     <string name="settings_cat">Кот в комнате</string>
     <string name="settings_cat_hint">Иногда по карточкам гуляет кот. Видишь его только ты</string>
+    <string name="settings_quick">Быстрые действия на этом устройстве</string>
+    <string name="settings_quick_own">На своей карточке</string>
+    <string name="settings_quick_own_hint">Кнопка рядом с именем</string>
+    <string name="settings_quick_off">Нет</string>
+    <string name="settings_quick_edit">Изменить</string>
+    <string name="settings_quick_sticker">Стикер на карточках друзей</string>
+    <string name="settings_quick_sticker_hint">Кнопка рядом с именем друга</string>
     <string name="settings_widgets">Виджеты</string>
     <string name="settings_widgets_hint">Друзья на главном экране</string>
     <string name="settings_shortcuts">Горячие клавиши</string>

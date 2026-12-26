@@ -117,7 +117,11 @@ import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.platform.SeenMedia
+import app.fresence.ui.room.HoldItem
 import app.fresence.ui.room.HoldMenu
+import app.fresence.ui.room.HoldStep
+import app.fresence.ui.room.HoldTarget
+import app.fresence.ui.room.LATE_TAP_MS
 import app.fresence.ui.room.NoMotion
 import app.fresence.ui.room.composedFrames
 import app.fresence.ui.room.sticker.NoteOverhang
@@ -156,6 +160,8 @@ import fresence.content.v1.SceneTile
 import fresence.content.v1.Sticker
 import fresence.content.v1.Tap
 import fresence.content.v1.Widget
+import fresence.local.v1.OwnQuickAction
+import fresence.local.v1.QuickActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -191,6 +197,7 @@ private const val NAME = "Nika"
 private const val DETAIL_TEXT = "Back at six"
 private const val LOWEST_DETAIL_TEXT = "ZZ1234"
 private const val PILL_TEXT = "New photo and clip"
+private const val PILL_LEAVES_MS = 200L
 private const val FRESH_PHOTO_TEXT = "New photo"
 private const val TALL_CARD = "Ilya"
 private const val WAITING = "Getting the weather"
@@ -567,6 +574,73 @@ class PersonCardToggleTest {
         assertEquals(1, tiles.undone.size)
         pill.assertDoesNotExist()
         assertEquals(before, tile().fetchSemanticsNode().boundsInRoot)
+        onNodeWithContentDescription("More", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    private fun quickMenu(own: OwnQuickAction = OwnQuickAction.OWN_QUICK_ACTION_UNSPECIFIED, sticker: Boolean = false) = HoldMenu { QuickActions(own, sticker) }
+
+    @Test
+    fun withoutAChoiceNoCardHasAQuickButton() = runBare {
+        ownCardWithUndo(FakeTiles(placedTile("cup")), HoldMenu())
+        onNodeWithContentDescription("Edit card").assertDoesNotExist()
+        onNodeWithContentDescription("Hide").assertDoesNotExist()
+    }
+
+    @Test
+    fun theUndoTakesThePlaceOfTheEditButtonAndALateTapForItDoesNotEdit() = runBare {
+        val tiles = FakeTiles(placedTile("cup"))
+        val menu = quickMenu(OwnQuickAction.OWN_QUICK_ACTION_EDIT)
+        val picked = mutableListOf<HoldItem>()
+        menu.onPick = { picked += it }
+        ownCardWithUndo(tiles, menu)
+        fun edit() = onNodeWithContentDescription("Edit card")
+        val place = edit().fetchSemanticsNode().boundsInRoot.center
+        fun tapPlace() {
+            onRoot().performTouchInput { click(place) }
+            mainClock.advanceTimeBy(PILL_LEAVES_MS)
+        }
+
+        onNode(hasContentDescription("Cup") and hasClickAction(), useUnmergedTree = true).performTouchInput { click() }
+        waitForIdle()
+        edit().assertDoesNotExist()
+        mainClock.autoAdvance = false
+        tapPlace()
+        assertEquals(1, tiles.undone.size, "the undo pill does not take a tap on the button's place")
+
+        tapPlace()
+        assertEquals(emptyList(), picked, "a late tap for the undo opened the editor")
+
+        mainClock.advanceTimeBy(LATE_TAP_MS + 100L)
+        tapPlace()
+        assertEquals(listOf<HoldItem>(HoldItem.EditCard), picked)
+        assertFalse(menu.open)
+        onNodeWithContentDescription("More", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theHideButtonOpensTheMenuAtTheDurationsAndHidesNothingYet() = runBare {
+        val menu = quickMenu(OwnQuickAction.OWN_QUICK_ACTION_HIDE)
+        val picked = mutableListOf<HoldItem>()
+        menu.onPick = { picked += it }
+        ownCardWithUndo(FakeTiles(placedTile("cup")), menu)
+        onNodeWithContentDescription("Hide").performTouchInput { click() }
+        waitForIdle()
+        assertTrue(menu.open)
+        assertEquals(HoldStep.HIDE, menu.step)
+        assertEquals(emptyList(), picked)
+        onNodeWithContentDescription("Hide").assertDoesNotExist()
+    }
+
+    @Test
+    fun theStickerButtonIsOnlyOnAFriendsCardAndStartsAStickerForThem() = runBare {
+        val menu = quickMenu(sticker = true)
+        val asked = mutableListOf<HoldTarget.Friend>()
+        menu.stickerEntry { asked += it }
+        ownCardWithUndo(FakeTiles(placedTile("cup")), menu, me = false)
+        onNodeWithContentDescription("Sticker").performTouchInput { click() }
+        waitForIdle()
+        assertEquals(1, asked.size)
+        assertFalse(menu.open)
         onNodeWithContentDescription("More", useUnmergedTree = true).assertDoesNotExist()
     }
 

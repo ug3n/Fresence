@@ -50,6 +50,7 @@ import app.fresence.ui.platform.AppIcon
 import app.fresence.ui.platform.AppIcons
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.hold_hide
 import app.fresence.ui.resources.settings_app_icon
 import app.fresence.ui.resources.settings_app_icon_hint
 import app.fresence.ui.resources.settings_cat
@@ -59,6 +60,13 @@ import app.fresence.ui.resources.settings_failed_saved_again
 import app.fresence.ui.resources.settings_media
 import app.fresence.ui.resources.settings_media_hint
 import app.fresence.ui.resources.settings_photo_lifetime
+import app.fresence.ui.resources.settings_quick
+import app.fresence.ui.resources.settings_quick_edit
+import app.fresence.ui.resources.settings_quick_off
+import app.fresence.ui.resources.settings_quick_own
+import app.fresence.ui.resources.settings_quick_own_hint
+import app.fresence.ui.resources.settings_quick_sticker
+import app.fresence.ui.resources.settings_quick_sticker_hint
 import app.fresence.ui.resources.settings_season
 import app.fresence.ui.resources.settings_season_hint
 import app.fresence.ui.resources.settings_view
@@ -79,6 +87,7 @@ import app.fresence.uikit.SegmentedChoice
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.fadedAlpha
 import app.fresence.uikit.failedTint
+import fresence.local.v1.OwnQuickAction
 import fresence.local.v1.ViewfinderShape
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -131,26 +140,37 @@ private fun LifetimeRow(title: StringResource, selected: Lifetime, onSelect: (Li
 }
 
 @Stable
-class ViewEdits(val season: (Boolean) -> Unit, val cat: (Boolean) -> Unit)
+class ViewEdits(
+    val season: (Boolean) -> Unit,
+    val cat: (Boolean) -> Unit,
+    val quickOwn: (OwnQuickAction) -> Unit = {},
+    val quickSticker: (Boolean) -> Unit = {},
+)
+
+private fun ViewState.edits() = ViewEdits(::setSeason, ::setCat, ::setQuickOwn, ::setQuickSticker)
 
 @Composable
 fun ViewPage(state: ViewState, platform: Platform, onBack: () -> Unit) {
     val ui by state.uiState.collectAsStateWithLifecycle()
-    ViewContent(ui, platform, remember(state) { ViewEdits(state::setSeason, state::setCat) }, onBack)
+    ViewContent(ui, platform, remember(state) { state.edits() }, onBack)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ViewContent(ui: ViewUiState, platform: Platform, edits: ViewEdits, onBack: () -> Unit, modifier: Modifier = Modifier) {
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.settings_view)) } }) { padding ->
-        SettingsColumn(Modifier.padding(padding)) { ViewGroup(ui, platform, edits, null) }
+        SettingsColumn(Modifier.padding(padding)) {
+            ViewGroup(ui, platform, edits, null)
+            QuickGroup(ui, edits)
+        }
     }
 }
 
 @Composable
 fun ViewFolded(state: ViewState, platform: Platform) {
     val ui by state.uiState.collectAsStateWithLifecycle()
-    ViewGroup(ui, platform, remember(state) { ViewEdits(state::setSeason, state::setCat) }, stringResource(Res.string.settings_view))
+    ViewGroup(ui, platform, remember(state) { state.edits() }, stringResource(Res.string.settings_view))
+    QuickGroup(ui, remember(state) { state.edits() })
 }
 
 @Composable
@@ -166,16 +186,47 @@ private fun ViewGroup(ui: ViewUiState, platform: Platform, edits: ViewEdits, tit
 private val ViewRow.icon: String get() = when (this) {
     ViewRow.SEASON -> "ac_unit"
     ViewRow.CAT -> "pets"
+    ViewRow.QUICK_OWN -> "edit"
+    ViewRow.QUICK_STICKER -> "sticky_note_2"
 }
 
 private val ViewRow.title: StringResource get() = when (this) {
     ViewRow.SEASON -> Res.string.settings_season
     ViewRow.CAT -> Res.string.settings_cat
+    ViewRow.QUICK_OWN -> Res.string.settings_quick_own
+    ViewRow.QUICK_STICKER -> Res.string.settings_quick_sticker
 }
 
 private val ViewRow.hint: StringResource get() = when (this) {
     ViewRow.SEASON -> Res.string.settings_season_hint
     ViewRow.CAT -> Res.string.settings_cat_hint
+    ViewRow.QUICK_OWN -> Res.string.settings_quick_own_hint
+    ViewRow.QUICK_STICKER -> Res.string.settings_quick_sticker_hint
+}
+
+private val OwnQuickAction.label: StringResource get() = when (this) {
+    OwnQuickAction.OWN_QUICK_ACTION_UNSPECIFIED -> Res.string.settings_quick_off
+    OwnQuickAction.OWN_QUICK_ACTION_EDIT -> Res.string.settings_quick_edit
+    OwnQuickAction.OWN_QUICK_ACTION_HIDE -> Res.string.hold_hide
+}
+
+@Composable
+private fun QuickGroup(ui: ViewUiState, edits: ViewEdits) {
+    SettingsGroup(stringResource(Res.string.settings_quick)) {
+        val row = ViewRow.QUICK_OWN
+        val failure = ui.failure?.takeIf { ui.failedRow == row }?.let { roomErrorText(it) }
+        SettingsItem(
+            GroupPosition.FIRST,
+            row.icon,
+            IconTone.SECONDARY,
+            stringResource(row.title),
+            failure ?: stringResource(row.hint),
+            below = { SegmentedChoice(OwnQuickAction.entries, ui.view.quick.own, { stringResource(it.label) }, onSelect = edits.quickOwn) },
+            failed = failure != null,
+            retry = ui.retry.takeIf { failure != null },
+        )
+        ViewSwitch(ui, ViewRow.QUICK_STICKER, GroupPosition.LAST, ui.view.quick.sticker, edits.quickSticker)
+    }
 }
 
 @Composable

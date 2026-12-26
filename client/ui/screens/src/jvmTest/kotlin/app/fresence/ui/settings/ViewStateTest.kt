@@ -5,6 +5,8 @@ import app.fresence.demo.SampleAgent
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
+import fresence.local.v1.OwnQuickAction
+import fresence.local.v1.QuickActions
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
@@ -49,11 +51,24 @@ class ViewStateTest : MainClockTest() {
     }
 
     @Test
+    fun quickActionsAreOffUntilChosenAndEachChoiceKeepsTheOther() = runTestOnMain {
+        val state = state()
+        assertEquals(QuickActions(), state.ui.view.quick)
+
+        view(state) { setQuickOwn(OwnQuickAction.OWN_QUICK_ACTION_EDIT) }
+        val both = view(state) { setQuickSticker(true) }
+
+        assertEquals(QuickActions(OwnQuickAction.OWN_QUICK_ACTION_EDIT, sticker = true), both.quick)
+        assertEquals(both.quick, agent.model.value.config.quick_actions)
+    }
+
+    @Test
     fun deviceSettingsStayOffTheAccount() = runTestOnMain {
         val state = state()
         val content = agent.model.value.me!!.content
 
         view(state) { setSeason(false) }
+        view(state) { setQuickOwn(OwnQuickAction.OWN_QUICK_ACTION_HIDE) }
 
         assertEquals(content, agent.model.value.me!!.content)
     }

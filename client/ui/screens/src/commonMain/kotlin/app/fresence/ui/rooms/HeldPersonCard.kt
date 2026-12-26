@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.fresence.card.cat.keepsClearOfCat
+import app.fresence.card.scene.LocalTileActs
 import app.fresence.model.SealedView
 import app.fresence.model.WidgetView
 import app.fresence.ui.model.PersonUi
@@ -27,7 +28,9 @@ import app.fresence.ui.resources.home_sample_status
 import app.fresence.ui.room.HeldCard
 import app.fresence.ui.room.HoldAnchor
 import app.fresence.ui.room.HoldStep
+import app.fresence.ui.room.HoldTarget
 import app.fresence.ui.room.PencilRoom
+import app.fresence.ui.room.QuickButton
 import app.fresence.ui.room.holdAnchor
 import app.fresence.ui.room.holdAnchorWhile
 import app.fresence.uikit.InspectedTile
@@ -40,6 +43,7 @@ import org.jetbrains.compose.resources.stringResource
 @Suppress("ktlint:compose:modifier-missing-check")
 internal fun CardHeader(
     card: PersonUi,
+    target: HoldTarget,
     held: HeldCard,
     computer: WidgetView?,
     ownName: OwnNameSlot?,
@@ -53,7 +57,13 @@ internal fun CardHeader(
     ) {
         avatar()
         HeaderText(card, held, computer, ownName, onExampleTap)
-        TileUndoPill(Modifier.keepsClearOfCat())
+        val acts = LocalTileActs.current as? OwnTileActs
+        Box(contentAlignment = Alignment.CenterEnd) {
+            if (!card.example) {
+                QuickButton(target, hidden = card.card.sealed != null, held, covered = { acts?.last != null }, Modifier.keepsClearOfCat())
+            }
+            TileUndoPill(Modifier.keepsClearOfCat())
+        }
     }
 }
 

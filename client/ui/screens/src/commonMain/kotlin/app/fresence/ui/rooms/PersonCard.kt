@@ -371,7 +371,7 @@ fun PersonCard(
                 val dimmed = if (card.example) Modifier.alpha(SAMPLE_CONTENT_ALPHA) else Modifier
                 CatColumn(shown && tryOn == null && !card.example && heldStep == null, card.friendOnline, CardPadding, dimmed) {
                     val chargeRing = (if (menu != null) Modifier.holdRing(menu, target) else Modifier).keepsClearOfCat()
-                    CardHeader(card, held, namedComputer, own?.name, onExampleTap) {
+                    CardHeader(card, target, held, namedComputer, own?.name, onExampleTap) {
                         LandingAvatar(card, card.presence.toPresence(), avatarImage, chargeRing.holdAnchor(held, HoldAnchor.AVATAR))
                     }
                     val enter = sectionEnter()

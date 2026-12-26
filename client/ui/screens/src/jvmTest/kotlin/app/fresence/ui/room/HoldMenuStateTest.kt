@@ -63,8 +63,8 @@ class HoldMenuStateTest {
 
     @Test
     fun aReopenThatFindsNoCardLeavesTheFooterAHoldPrepared() {
-        val saved = checkNotNull(with(HoldMenu.Saver) { SaverScope { true }.save(open()) })
-        val restored = checkNotNull(HoldMenu.Saver.restore(saved))
+        val saved = checkNotNull(with(HoldMenu.saver()) { SaverScope { true }.save(open()) })
+        val restored = checkNotNull(HoldMenu.saver().restore(saved))
         restored.pressDown(HeldCard(restored, HoldClaims())).charge(prepare = true)
 
         runBlocking(EndlessFrames) { restored.reopen() }
