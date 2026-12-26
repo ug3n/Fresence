@@ -80,13 +80,21 @@ class LateJoinTest : MainClockTest() {
 
     private class Unanswered(private val server: Agent) : Agent by server {
         var sent = CompletableDeferred(Unit)
+        var returned = 0
+            private set
         private val refused = mutableSetOf<RoomId>()
         private val shown = MutableStateFlow(server.model.value)
         override val model: StateFlow<AppModel> = shown
 
         override suspend fun join(link: String): JoinResult {
             sent.await()
+            returned++
             return JoinResult.Remembered
+        }
+
+        override suspend fun addDevice(code: String) {
+            sent.await()
+            returned++
         }
 
         suspend fun answer(link: String) {
@@ -249,6 +257,27 @@ class LateJoinTest : MainClockTest() {
         sent.complete(Unit)
         sheetGone()
         assertCurrent(home, home.invited)
+    }
+
+    @Test
+    fun aDismissedInviteSheetStopsItsJoin() = stopsWhatItAsked("Join") { IncomingLink.Invite(it.link) }
+
+    @Test
+    fun aDismissedDeviceCodeSheetStopsItsLink() = stopsWhatItAsked("It's mine") { IncomingLink.Device("fresence://link#code") }
+
+    private fun stopsWhatItAsked(confirm: String, link: (Home) -> IncomingLink) = inWindow {
+        val home = newcomer()
+        home.agent.sent = CompletableDeferred()
+        show(home)
+        home.links.tryEmit(link(home))
+        press(confirm)
+        settle()
+        press("Not now")
+        sheetGone()
+        home.agent.sent.complete(Unit)
+        settle()
+
+        assertEquals(0, home.agent.returned)
     }
 
     @Test

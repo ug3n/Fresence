@@ -13,6 +13,9 @@ import app.fresence.uikit.attempt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 // joined: the room the link led into; the host opens it. remembered: the server has not answered, the join is queued.
@@ -23,8 +26,10 @@ data class JoinUiState(
     val joined: RoomId? = null,
     val remembered: Boolean = false,
     val refused: Boolean = false,
+    val serverLeaving: Boolean = false,
 ) {
     val leaving: Boolean get() = joined != null || remembered || refused
+    val dismissible: Boolean get() = !serverLeaving
 }
 
 class JoinState(private val agent: RoomAdmin, val link: String) : UiViewModel() {
@@ -38,6 +43,12 @@ class JoinState(private val agent: RoomAdmin, val link: String) : UiViewModel() 
         }
 
     val awaited: RoomId? get() = if (ui.remembered && !ui.refused) RoomId(parseInviteLink(link).group_id) else null
+
+    init {
+        work.launch {
+            agent.model.map { it.serverLeaving }.distinctUntilChanged().collect { leaving -> flow.update { it.copy(serverLeaving = leaving) } }
+        }
+    }
 
     fun join() {
         if (ui.preview == null || ui.joining || ui.leaving) return
@@ -55,12 +66,12 @@ class JoinState(private val agent: RoomAdmin, val link: String) : UiViewModel() 
     }
 
     fun refuse() {
-        ui = ui.copy(refused = true)
+        if (ui.dismissible) ui = ui.copy(refused = true)
     }
 
     fun retry() {
         if (ui.leaving) return
-        if (ui.preview == null) ui = preview() else join()
+        if (ui.preview == null) ui = preview().copy(serverLeaving = ui.serverLeaving) else join()
     }
 
     private fun preview(): JoinUiState = try {

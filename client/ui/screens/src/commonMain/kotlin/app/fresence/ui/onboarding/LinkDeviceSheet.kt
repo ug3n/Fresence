@@ -43,7 +43,7 @@ fun LinkDeviceSheet(state: LinkDeviceState, platform: Platform, onDismiss: () ->
     val ui by state.ui.collectAsStateWithLifecycle()
     HapticOnChange(ui.outcome())
     val padding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp)
-    FresenceSheet(onDismiss, padding = padding, spacing = 0.dp, modifier = modifier, dialog = dialog) {
+    FresenceSheet(onDismiss, dismissible = ui.dismissible, padding = padding, spacing = 0.dp, modifier = modifier, dialog = dialog) {
         LinkDeviceSheetContent(ui, onConfirm = state::add, onDismiss = onDismiss)
     }
 }
@@ -67,7 +67,12 @@ fun ColumnScope.LinkDeviceSheetContent(ui: LinkDeviceUi, onConfirm: () -> Unit, 
     }
     Spacer(Modifier.height(24.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(onClick = onDismiss, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f).heightIn(min = SheetButtonHeight)) {
+        OutlinedButton(
+            onClick = onDismiss,
+            enabled = ui.dismissible,
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.weight(1f).heightIn(min = SheetButtonHeight),
+        ) {
             Text(stringResource(Res.string.join_not_now))
         }
         Button(onClick = onConfirm, enabled = ui.canAdd, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f).heightIn(min = SheetButtonHeight)) {

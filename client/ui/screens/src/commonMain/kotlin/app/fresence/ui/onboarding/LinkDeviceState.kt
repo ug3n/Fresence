@@ -38,8 +38,10 @@ data class LinkDeviceUi(
     val added: Boolean = false,
     val linked: Boolean = false,
     val problem: LinkProblem? = null,
+    val serverLeaving: Boolean = false,
 ) {
     val canAdd: Boolean get() = input.isNotBlank() && !busy && !added
+    val dismissible: Boolean get() = !serverLeaving
 }
 
 private const val OTHER_SERVER = "other_server"
@@ -50,6 +52,9 @@ class LinkDeviceState(private val agent: DeviceLinking, role: LinkRole, input: S
     private var pairing: Job? = null
 
     init {
+        work.launch {
+            agent.model.map { it.serverLeaving }.distinctUntilChanged().collect { leaving -> state.update { it.copy(serverLeaving = leaving) } }
+        }
         if (role == LinkRole.NewDevice) {
             makeCode()
             work.launch {

@@ -10,6 +10,7 @@ import app.fresence.model.JoinResult
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.connection.MovingAgent
 import app.fresence.ui.model.JoinProblem
 import app.fresence.ui.onboarding.sample.Sample
 import kotlinx.coroutines.test.runCurrent
@@ -59,6 +60,24 @@ class JoinStateTest : MainClockTest() {
         assertTrue(join.ui.leaving)
         assertFalse(join.ui.joining)
         assertTrue(newcomer.model.value.rooms.none { it.id == Sample.friends })
+    }
+
+    @Test
+    fun aServerMoveThatStartedCannotBeRefused() = runTestOnMain {
+        val moving = MovingAgent(newcomer)
+        val join = closing(JoinState(moving, inviter.invite(Sample.friends, 1, 7.days)))
+        moving.startLeaving()
+        runCurrent()
+
+        join.refuse()
+
+        assertFalse(join.ui.refused)
+
+        moving.model.value = moving.model.value.copy(serverLeaving = false)
+        runCurrent()
+        join.refuse()
+
+        assertTrue(join.ui.refused)
     }
 
     @Test

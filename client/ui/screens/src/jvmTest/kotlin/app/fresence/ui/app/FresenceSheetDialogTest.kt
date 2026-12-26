@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -31,10 +32,18 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.demo.demoInviteLink
+import app.fresence.model.Agent
 import app.fresence.ui.connection.MovingAgent
 import app.fresence.ui.connection.ServerDialog
 import app.fresence.ui.connection.ServerState
+import app.fresence.ui.onboarding.LinkDeviceSheet
+import app.fresence.ui.onboarding.LinkDeviceState
+import app.fresence.ui.onboarding.LinkRole
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.platform.Platform
+import app.fresence.ui.rooms.JoinSheet
+import app.fresence.ui.rooms.JoinState
 import app.fresence.ui.settings.DevicesPage
 import app.fresence.ui.settings.DevicesState
 import app.fresence.uikit.FresenceSheet
@@ -157,6 +166,44 @@ class FresenceSheetDialogTest {
         waitForIdle()
         clickOutside()
         onNodeWithText("Cancel").assertIsNotEnabled()
+        assertEquals(0, dismisses)
+
+        agent.model.value = agent.model.value.copy(serverLeaving = false)
+        waitForIdle()
+        clickOutside()
+        assertEquals(1, dismisses)
+    }
+
+    @Test
+    fun aServerMoveThatStartedKeepsTheInviteSheet() = keepsThroughAServerMove { agent, platform, onDismiss ->
+        val state = remember { closing(JoinState(agent, demoInviteLink("https://other.example", Sample.friends.bytes, 1, "Friends", "Nika"))) }
+        JoinSheet(state, platform, onLeave = { onDismiss() })
+    }
+
+    @Test
+    fun aServerMoveThatStartedKeepsTheDeviceCodeSheet() = keepsThroughAServerMove { agent, platform, onDismiss ->
+        val state = remember { closing(LinkDeviceState(agent, LinkRole.ExistingDevice, "code")) }
+        LinkDeviceSheet(state, platform, onDismiss)
+    }
+
+    private fun keepsThroughAServerMove(sheet: @Composable (Agent, Platform, () -> Unit) -> Unit) = runSkikoOnMainClock(Size(1000f, 700f)) {
+        val agent = MovingAgent(SampleAgent(DemoClock()))
+        val desktop = object : BarePlatform() {
+            override val hasHover = true
+        }
+        var dismisses = 0
+        setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxSize())
+                WithRunner { sheet(agent, desktop) { dismisses++ } }
+            }
+        }
+        waitForIdle()
+        agent.startLeaving()
+        waitForIdle()
+        clickOutside()
+        onNodeWithText("Not now").performClick()
+        waitForIdle()
         assertEquals(0, dismisses)
 
         agent.model.value = agent.model.value.copy(serverLeaving = false)

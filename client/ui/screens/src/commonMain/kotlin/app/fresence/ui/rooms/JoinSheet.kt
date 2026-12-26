@@ -96,6 +96,7 @@ import app.fresence.uikit.resources.Res as KitRes
 
 private val JoinGap = 8.dp
 private val JoinHeight = 56.dp
+private val DismissModifier = Modifier.fillMaxWidth().heightIn(min = JoinHeight)
 private val StubHeight = 72.dp
 private val InviterSize = 64.dp
 private val SpinnerSize = 40.dp
@@ -117,7 +118,7 @@ fun JoinSheet(state: JoinState, platform: Platform, onLeave: (joined: RoomId?) -
             },
         )
         val leave = { onLeave(state.uiState.value.joined) }
-        FresenceSheet(leave, padding = padding, spacing = 0.dp, modifier = modifier, closing = ui.leaving, dialog = dialog) {
+        FresenceSheet(leave, dismissible = ui.dismissible, padding = padding, spacing = 0.dp, modifier = modifier, closing = ui.leaving, dialog = dialog) {
             JoinSheetContent(ui, ticketTint(platform), state::join, state::refuse, state::retry)
         }
     }
@@ -205,7 +206,7 @@ fun ColumnScope.JoinSheetContent(ui: JoinUiState, tint: TicketTint, onJoin: () -
         }
     }
     Disclosed(Unit.takeIf { canJoin }, gap = JoinGap) {
-        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = JoinHeight), shapes = ButtonDefaults.shapes()) {
+        TextButton(onClick = onDismiss, enabled = ui.dismissible, modifier = DismissModifier, shapes = ButtonDefaults.shapes()) {
             Text(stringResource(Res.string.join_not_now))
         }
     }

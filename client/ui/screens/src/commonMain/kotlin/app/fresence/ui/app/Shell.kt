@@ -454,9 +454,9 @@ private fun LinkThisDevice(state: AppState, platform: Platform, graph: AppGraph)
 
 @Composable
 private fun IncomingInvite(state: AppState, graph: AppGraph, platform: Platform) {
-    val link = state.incoming as? IncomingLink.Invite ?: return
-    val opening = rememberSaveable(link.text) { Random.nextLong().toString() }
-    val join = viewModelOf<JoinState>(graph.join(link.text), opening)
+    val link = state.incoming as? IncomingLink.Invite
+    val opening = rememberSaveable(link?.text) { Random.nextLong().toString() }
+    val join = viewModelOfOrNull<JoinState>(graph.join(link?.text.orEmpty()), link?.let { opening }) ?: return
     JoinSheet(join, platform, onLeave = { joined ->
         joined?.let(state::show)
         join.awaited?.let(graph.awaitedJoin::hold)
@@ -466,8 +466,8 @@ private fun IncomingInvite(state: AppState, graph: AppGraph, platform: Platform)
 
 @Composable
 private fun IncomingDevice(state: AppState, graph: AppGraph, platform: Platform) {
-    val link = state.incoming as? IncomingLink.Device ?: return
-    val linking = viewModelOf<LinkDeviceState>(graph.linkDevice(link.text), link.text)
+    val link = state.incoming as? IncomingLink.Device
+    val linking = viewModelOfOrNull<LinkDeviceState>(graph.linkDevice(link?.text.orEmpty()), link?.text) ?: return
     LinkDeviceSheet(linking, platform, onDismiss = state::opened)
     val linkingUi by linking.ui.collectAsStateWithLifecycle()
     LaunchedEffect(linkingUi.added) { if (linkingUi.added) state.opened() }
