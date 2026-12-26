@@ -1217,6 +1217,7 @@
     <string name="devices_reconnect_running">Переподключаем</string>
     <string name="devices_reconnect_done">Готово, изменения уже в пути</string>
     <string name="devices_remove">Убрать устройство</string>
+    <string name="devices_remove_confirm">Убрать</string>
     <string name="devices_remove_hint">Оно выйдет из аккаунта и потеряет ключи</string>
     <string name="devices_remove_title">Убрать %1$s?</string>
     <string name="home_invite_friend">Пригласить друга</string>

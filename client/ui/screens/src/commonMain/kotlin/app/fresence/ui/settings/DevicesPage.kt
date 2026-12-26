@@ -58,7 +58,6 @@ import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.rememberLayoutClass
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.account_rename
-import app.fresence.ui.resources.action_remove
 import app.fresence.ui.resources.device_unnamed
 import app.fresence.ui.resources.devices_feeds_none
 import app.fresence.ui.resources.devices_feeds_title
@@ -70,6 +69,7 @@ import app.fresence.ui.resources.devices_reconnect_done
 import app.fresence.ui.resources.devices_reconnect_hint
 import app.fresence.ui.resources.devices_reconnect_running
 import app.fresence.ui.resources.devices_remove
+import app.fresence.ui.resources.devices_remove_confirm
 import app.fresence.ui.resources.devices_remove_hint
 import app.fresence.ui.resources.devices_remove_title
 import app.fresence.ui.resources.devices_scope_all
@@ -180,7 +180,7 @@ private fun DeviceList(ui: DevicesUiState, events: DevicesEvents, linkLocked: Bo
         ConfirmDialog(
             title = stringResource(Res.string.devices_remove_title, deviceName(it.row)),
             body = stringResource(Res.string.devices_remove_hint),
-            confirm = stringResource(Res.string.action_remove),
+            confirm = stringResource(Res.string.devices_remove_confirm),
             onConfirm = events.remove,
             onDismiss = events.cancelRemove,
         )

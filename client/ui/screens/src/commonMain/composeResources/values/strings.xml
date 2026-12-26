@@ -1180,6 +1180,7 @@
     <string name="devices_reconnect_running">Reconnecting</string>
     <string name="devices_reconnect_done">Reconnected, changes on the way</string>
     <string name="devices_remove">Remove device</string>
+    <string name="devices_remove_confirm">Remove</string>
     <string name="devices_remove_hint">It signs out and loses the keys</string>
     <string name="devices_remove_title">Remove %1$s?</string>
     <string name="home_invite_friend">Invite a friend</string>

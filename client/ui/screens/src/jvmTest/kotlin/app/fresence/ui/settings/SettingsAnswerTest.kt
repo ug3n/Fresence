@@ -28,6 +28,7 @@ import app.fresence.ui.app.closing
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.app.runTestOnMain
 import app.fresence.ui.offer.OfferTicket
+import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
@@ -35,10 +36,12 @@ import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Runner
 import app.fresence.uikit.assertInsideWindow
 import app.fresence.uikit.assertTextsLaidOut
+import fresence.content.v1.DeviceKind
 import fresence.local.v1.Config
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import okio.ByteString
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -165,6 +168,25 @@ class SettingsAnswerTest : MainClockTest() {
         onNodeWithText(UNREACHABLE, substring = true).assertExists()
         onAllNodesWithText(DND_HINT, substring = true).assertCountEquals(0)
         assertNull(runner.notices.shown)
+    }
+
+    @Test
+    fun theRussianRemoveDeviceSheetSaysOneWordInItsTitleAndOnItsButton() {
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.forLanguageTag("ru"))
+        try {
+            runOnMainClock {
+                val phone = DeviceRow(Sample.phone, "Pixel", DeviceKind.DEVICE_KIND_PHONE, DevicePresence.Unknown)
+                val removing = DevicesUiState(DevicesView(emptyList(), emptyMap()), sheet = DeviceSheet.Removing(phone))
+                page { DevicesContent(removing, DevicesEvents(), BarePlatform(), asDialog = false, onBack = {}) }
+                waitForIdle()
+
+                onNodeWithText("Убрать Pixel?").assertExists()
+                onNodeWithText("Убрать").assertExists()
+            }
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     @Test
