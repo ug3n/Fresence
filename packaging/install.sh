@@ -504,6 +504,7 @@ fi
 LIBS="$(missing_libs)"
 # A second start only opens the window of the running app, which stays on the old version.
 RUNNING=false
+STARTS=false
 STARTED=false
 FAILED=false
 NO_X=false
@@ -515,11 +516,14 @@ survives_start() {
         sleep 0.1
     done
 }
+start_app() {
+    setsid "$LAUNCHER" </dev/null >/dev/null 2>&1 &
+    if survives_start $!; then STARTED=true; else FAILED=true; fi
+}
 if app_running "*"; then
     RUNNING=true
 elif [ -z "$LIBS" ] && [ -n "${DISPLAY:-}" ]; then
-    setsid "$LAUNCHER" </dev/null >/dev/null 2>&1 &
-    if survives_start $!; then STARTED=true; else FAILED=true; fi
+    STARTS=true
 elif [ -z "$LIBS" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
     NO_X=true
 fi
@@ -532,13 +536,16 @@ if $UI; then
     fi
     NEXT="Start it from the menu."
     if [ -n "$LIBS" ]; then NEXT="Libraries are missing, see below."; fi
-    if $STARTED; then NEXT="The window is opening."; fi
-    if $FAILED; then NEXT="It could not start, run it in a terminal."; fi
+    if $STARTS; then NEXT="The window is opening."; fi
     if $NO_X; then NEXT="Turn on XWayland, then start it."; fi
     if $RUNNING; then NEXT="Quit the running Fresence and open it again."; fi
     show_result "$STATE" "$NEXT" "$COMMAND"
+    # A tiling window manager resizes the terminal when the window opens, so the app starts after the last frame.
+    if $STARTS; then start_app; fi
+    if $FAILED; then WARNINGS+=$'\n'"Fresence could not start, run $(home "$LAUNCHER") in a terminal to see why"; fi
     printf '%s\n' "$WARNINGS" | sed '/^$/d' >&2
 else
+    if $STARTS; then start_app; fi
     if $RUNNING; then
         ok "installed, quit the running Fresence and open it again to get $VERSION"
     elif $STARTED; then

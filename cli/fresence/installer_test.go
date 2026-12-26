@@ -356,3 +356,27 @@ func TestUpgradeUnderARunningAppDoesNotClaimItIsStarting(t *testing.T) {
 		}
 	}
 }
+
+func TestTheAppStartsAfterTheClosingAnimation(t *testing.T) {
+	recorder, err := exec.LookPath("script")
+	if err != nil {
+		t.Skip("no script command to give the installer a terminal")
+	}
+	b := newInstallBench(t)
+	probe := filepath.Join(t.TempDir(), "probe")
+	const started, frame = "APP-STARTED", "\x1b[?2026h"
+	b.must(os.WriteFile(probe, []byte("case $BASH in\n*/fresence-desktop) echo "+started+" >\"$TERMINAL\"; exit 1 ;;\n*) export TERMINAL=\"${TERMINAL:-$(tty)}\" ;;\nesac\n"), 0o644))
+	cmd := exec.CommandContext(t.Context(), recorder, "-qec", "stty rows 40 cols 120; exec bash "+b.script, "/dev/null")
+	cmd.Env = []string{"HOME=" + b.home, "TMPDIR=" + b.tmp, "PATH=/usr/bin:/bin", "TERM=xterm-256color", "DISPLAY=:99", "SHELL=/bin/bash", "BASH_ENV=" + probe}
+	raw, err := cmd.CombinedOutput()
+	before, after, found := strings.Cut(string(raw), started)
+	if err != nil || !found || !strings.Contains(before, frame) {
+		t.Fatalf("no animation or no start: %v\n%q", err, raw)
+	}
+	if n := strings.Count(after, frame); n > 0 {
+		t.Errorf("%d frames were drawn after the app had started", n)
+	}
+	if !strings.Contains(after, "Fresence could not start") {
+		t.Errorf("a failed start was not said: %q", after)
+	}
+}
