@@ -22,6 +22,7 @@ import app.fresence.ui.platform.LogSharing
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.MediaShare
 import app.fresence.ui.platform.MediaShared
+import app.fresence.ui.platform.NotificationPrompt
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.Platform
@@ -104,6 +105,7 @@ class WebPlatform : Platform {
     override val crashReports: DeviceToggle? = null
     override val coverLookup: DeviceToggle? = null
     override val automaticUpdates: DeviceToggle? = null
+    override val notificationPrompt: NotificationPrompt? = null
 
     override fun logError(event: String, vararg fields: Pair<String, Any?>, cause: Throwable?) = Unit
 

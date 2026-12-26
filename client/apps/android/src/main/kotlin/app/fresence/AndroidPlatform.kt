@@ -10,6 +10,7 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -35,9 +36,11 @@ import app.fresence.platform.photo.ResultLauncher
 import app.fresence.platform.photo.decodeUpright
 import app.fresence.platform.qr.InlineQrScanner
 import app.fresence.platform.qr.ScanQr
+import app.fresence.platform.settings.AndroidNotificationPrompt
 import app.fresence.platform.settings.hasCameraHardware
 import app.fresence.platform.settings.openAppDetails
 import app.fresence.platform.settings.openBatteryExemptionRequest
+import app.fresence.platform.settings.rationaleShown
 import app.fresence.platform.settings.readEnergyUsage
 import app.fresence.ui.builtinSources
 import app.fresence.ui.feedback.FEEDBACK_SCREENSHOT_QUALITY
@@ -62,6 +65,7 @@ import app.fresence.ui.platform.LogSharing
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.MediaShare
 import app.fresence.ui.platform.MediaShared
+import app.fresence.ui.platform.NotificationPrompt
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.Platform
@@ -136,6 +140,10 @@ class AndroidPlatform(
         null
     }
     override val homeWidgets = AndroidHomeWidgets(context, activity?.lifecycle)
+    override val notificationPrompt: NotificationPrompt? = activity?.let { host ->
+        val launcher = ResultLauncher(host, RequestPermission())
+        AndroidNotificationPrompt(host, host::rationaleShown) { launcher.launch(it) }
+    }
     override val appIcons: AppIcons? = activity?.let { AndroidAppIcons(it, app.log) }
     override val backgroundSharing: BackgroundSharing = app.backgroundSharing
     override val crashReports: DeviceToggle get() = app.reportConsent

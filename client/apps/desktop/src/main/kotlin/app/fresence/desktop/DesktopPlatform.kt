@@ -52,6 +52,7 @@ import app.fresence.ui.platform.LogSharing
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.MediaShare
 import app.fresence.ui.platform.MediaShared
+import app.fresence.ui.platform.NotificationPrompt
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.Platform
@@ -167,6 +168,7 @@ class DesktopPlatform(
     }
 
     override val automaticUpdates: DeviceToggle? = updates?.automatic.takeIf { canSelfUpdate }
+    override val notificationPrompt: NotificationPrompt? = null
 
     override val selfUpdate: SelfUpdate? = if (canSelfUpdate) {
         object : SelfUpdate {

@@ -351,6 +351,7 @@ interface Platform {
     val crashReports: DeviceToggle?
     val coverLookup: DeviceToggle?
     val automaticUpdates: DeviceToggle?
+    val notificationPrompt: NotificationPrompt?
     val seasonDate: LocalDate?
     val appOnly: Set<AppOnly>
     val cityLocator: CityLocator?

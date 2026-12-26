@@ -386,6 +386,12 @@ private fun HomeStage(
 }
 
 @Composable
+private fun HomeAtRest(agent: Agent, platform: Platform, awaited: AwaitedJoin, navigator: HomeNavigator, rooms: RoomsState, requested: Boolean) {
+    LateRoomOpen(agent, awaited, navigator, rooms)
+    platform.notificationPrompt?.let { NotificationAsk(it, agent, navigator, rooms, requested) }
+}
+
+@Composable
 private fun LateRoomOpen(agent: Agent, awaited: AwaitedJoin, navigator: HomeNavigator, rooms: RoomsState) {
     val layers = LocalPageBack.current.layers
     val listed by remember(agent, awaited) { awaited.listed(agent.model) }.collectAsStateWithLifecycle(null)
@@ -555,7 +561,7 @@ private fun HomeScreen(
     }
     val entries = entryProvider<HomeRoute> {
         page<HomeRoute.Home> {
-            LateRoomOpen(agent, graph.awaitedJoin, navigator, rooms)
+            HomeAtRest(agent, platform, graph.awaitedJoin, navigator, rooms, requested = watching != null || posting != null)
             val panelOpening = rememberSaveable(navigator.panel == null) { Random.nextLong().toString() }
             val panel = navigator.panel?.let { hex ->
                 viewModelOf<RoomPageState>(graph.roomPage(RoomId(hex.decodeHex()), rooms.inviteShelf), "$panelOpening:$hex")

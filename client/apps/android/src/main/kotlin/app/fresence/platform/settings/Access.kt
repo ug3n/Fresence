@@ -161,6 +161,9 @@ fun rememberPermissions(onResume: (Permissions) -> Unit = {}): PermissionsState 
 
 internal fun Activity?.rationaleShown(permission: String) = this?.shouldShowRequestPermissionRationale(permission) ?: true
 
+internal fun Context.refusedBefore(permission: String) =
+    permission in getSharedPreferences(ACCESS_PREFS, Context.MODE_PRIVATE).getStringSet(DENIED_KEY, emptySet()).orEmpty()
+
 // No rationale on either side of a request means a dismissed first dialog or a system that no longer shows one, and only an
 // earlier denial of the same permission tells them apart.
 private fun Context.blockedAfterRequest(activity: Activity?, permission: String, rationaleBefore: Boolean): Boolean {
