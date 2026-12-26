@@ -29,6 +29,7 @@ kotlin {
             api(libs.kotlinx.coroutines.core)
             api(project(":design"))
             implementation(libs.androidx.collection)
+            implementation(libs.coil.compose)
         }
         androidMain.dependencies {
             implementation(libs.media3.exoplayer)
