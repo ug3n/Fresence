@@ -49,6 +49,7 @@ import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.media.FakeClipEngine
 import app.fresence.model.Agent
+import app.fresence.model.AppModel
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.ModelSource
@@ -95,6 +96,9 @@ import fresence.media.v1.Kind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okio.ByteString.Companion.encodeUtf8
@@ -126,6 +130,7 @@ private const val FAB_LABEL = "Photos and clips"
 private const val WINDOW_CLIP = "/tmp/own-window.mp4"
 private const val FACE_CLIP = "/tmp/own-face.mp4"
 private const val STRAY_BLEND_PX = 100
+private const val LATE_CLIP_FRAMES = 62
 private const val SCRIM_TAP_PX = 10f
 private const val POSTS_LABEL = "Your posts"
 private const val OPEN_FULL_LABEL = "Open full size"
@@ -141,13 +146,41 @@ private const val ROW_HOVER_OFFSET_PX = 40f
 private const val OPENING_FRAMES = 6
 private const val BADGE_LAG_FRAMES = 6
 
+private enum class PostSource { CARDS, MEDIA_ITEMS }
+
+private data class Missing(val post: MediaId, val from: PostSource) {
+    fun outOf(model: AppModel): AppModel = when (from) {
+        PostSource.MEDIA_ITEMS -> model.copy(media = model.media.copy(items = model.media.items.mapValues { (_, items) -> items.filter { it.ref.id != post } }))
+        PostSource.CARDS -> model.copy(
+            cards = model.cards.mapValues { (_, members) ->
+                members.mapValues { (_, card) ->
+                    card.copy(elements = card.elements.mapValues { (_, elements) -> elements.filterValues { it.clip?.media_id != post.bytes } })
+                }
+            },
+        )
+    }
+}
+
+private data class LateOwnClip(
+    val source: PostSource? = null,
+    val tappedIsLate: Boolean = false,
+    val otherIsNewer: Boolean = false,
+    val joinsAt: Int = 0,
+    val fileAt: Int? = null,
+)
+
 @OptIn(ExperimentalTestApi::class, DelicateCoilApi::class)
 class PostMotionTest : MainClockTest() {
     private val actions = CoroutineScope(Dispatchers.Unconfined)
     private val clock = DemoClock()
     private val sample = SampleAgent(clock)
     private var holdsFiles = false
+    private val missing = MutableStateFlow<Missing?>(null)
+    private val partial = combine(sample.model, missing) { model, gap -> gap?.outOf(model) ?: model }
+        .stateIn(actions, SharingStarted.Eagerly, sample.model.value)
     private val agent = object : Agent by sample {
+        override val model = partial
+
         override fun mediaOnScreen(ids: Set<MediaId>) {
             if (!holdsFiles) sample.mediaOnScreen(ids)
         }
@@ -550,6 +583,59 @@ class PostMotionTest : MainClockTest() {
         assertTrue(opening.any { it.first > STRAY_BLEND_PX }, "the tapped clip never showed. $report")
         assertTrue(opening.all { it.second < STRAY_BLEND_PX }, "the viewer showed the other clip. $report")
     }
+
+    private fun postOwnClip(file: String): MediaId {
+        val before = sample.model.value.media.items.values.flatten().mapTo(HashSet()) { it.ref.id }
+        runBlocking { sample.post(LocalFile(file), Kind.KIND_CLIP, setOf(Sample.friends), 1.hours, false) }
+        clock.advance(1.minutes)
+        return sample.model.value.media.items.values.flatten().map { it.ref.id }.single { it !in before }
+    }
+
+    private fun assertOpensAndClosesOnTheTappedClip(late: LateOwnClip) = runEagerOnMainClock {
+        holdsFiles = late.fileAt != null
+        menuOpen(screen = true)
+        val posted = (if (late.otherIsNewer) listOf(WINDOW_CLIP, FACE_CLIP) else listOf(FACE_CLIP, WINDOW_CLIP)).associateWith(::postOwnClip)
+        val tapped = posted.getValue(WINDOW_CLIP)
+        if (holdsFiles) layerPost.files.lend(posted.getValue(FACE_CLIP).bytes.hex(), FACE_CLIP)
+        runOnIdle { layerPost.openPosts() }
+        playing(LATE_CLIP_FRAMES)
+        runOnIdle { layerPost.open(tapped) }
+        playing(LATE_CLIP_FRAMES)
+        fun step(frame: Int) {
+            if (frame == late.joinsAt) missing.value = null
+            if (frame == late.fileAt) layerPost.files.lend(tapped.bytes.hex(), WINDOW_CLIP)
+        }
+        fun record(from: Int) = List(LATE_CLIP_FRAMES) { frame ->
+            var seen = 0 to 0
+            if (frame > 0) runOnIdle { step(from + frame) }
+            playing(1) { seen = pixelsOf(WINDOW_CLIP) to pixelsOf(FACE_CLIP) }
+            seen
+        }
+        runOnIdle { missing.value = late.source?.let { Missing(if (late.tappedIsLate) tapped else posted.getValue(FACE_CLIP), it) } }
+        playing(2)
+        runOnIdle {
+            layerPost.view(tapped)
+            step(0)
+        }
+        val opening = record(0)
+        runOnIdle { layerPost.closeViewer() }
+        val closing = record(LATE_CLIP_FRAMES)
+        val report = "$late, (tapped, other) pixels, opening: $opening, closing: $closing"
+        assertTrue(opening.last().first > STRAY_BLEND_PX, "the viewer did not end on the tapped clip. $report")
+        assertTrue((opening + closing).all { it.second < STRAY_BLEND_PX }, "the viewer showed the other clip. $report")
+        val shownFrom = opening.indexOfFirst { it.first > STRAY_BLEND_PX }
+        assertTrue(opening.drop(shownFrom).all { it.first > 0 }, "the tapped clip went blank while opening. $report")
+    }
+
+    @Test
+    fun anEarlierOwnClipJoiningMidFlightDoesNotReplaceTheTappedOne() = assertOpensAndClosesOnTheTappedClip(LateOwnClip(PostSource.CARDS, joinsAt = 6))
+
+    @Test
+    fun anEarlierOwnClipJoiningWhileTheViewerClosesDoesNotReplaceTheTappedOne() =
+        assertOpensAndClosesOnTheTappedClip(LateOwnClip(PostSource.MEDIA_ITEMS, joinsAt = LATE_CLIP_FRAMES + 4))
+
+    @Test
+    fun anOwnClipWhoseFileArrivesMidFlightOpensOnItself() = assertOpensAndClosesOnTheTappedClip(LateOwnClip(fileAt = 10))
 
     private fun assertDistinctPictures() = assertTrue(engine.colorAt(WINDOW_CLIP, Duration.ZERO) != engine.colorAt(FACE_CLIP, Duration.ZERO))
 
