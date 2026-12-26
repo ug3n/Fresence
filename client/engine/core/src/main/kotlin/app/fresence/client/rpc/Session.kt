@@ -55,7 +55,7 @@ class TokenCache(private val clock: CoreClock) {
 
 // Signs in with Challenge and SignIn, shares one sign-in between concurrent callers and signs in once more
 // when a call comes back unauthenticated. UpgradeRequired and Gone halt it: later calls fail at once with the
-// same error.
+// same error. UpgradeRequired is final; Gone is lifted once signInAgain succeeds.
 class Session(
     private val env: CoreEnv,
     private val sessions: SessionServiceClient,
@@ -118,12 +118,24 @@ class Session(
         }
     }
 
+    suspend fun signInAgain() {
+        tokens.clear()
+        try {
+            halting({ it is ClientError.UpgradeRequired }) { ensure() }
+            mutableHalted.update { held -> held.takeUnless { it is ClientError.Gone } }
+        } catch (e: ClientError) {
+            env.log.info("session_sign_in_refused", cause = e)
+        }
+    }
+
     private suspend fun <T> halting(stops: (ClientError) -> Boolean, block: suspend () -> T): T {
         mutableHalted.value?.takeIf(stops)?.let { throw it }
         return try {
             traced(block)
         } catch (e: ClientError) {
-            if (e is ClientError.UpgradeRequired || e is ClientError.Gone) mutableHalted.update { it ?: e }
+            if (e is ClientError.UpgradeRequired || e is ClientError.Gone) {
+                mutableHalted.update { held -> held as? ClientError.UpgradeRequired ?: e }
+            }
             throw e
         }
     }

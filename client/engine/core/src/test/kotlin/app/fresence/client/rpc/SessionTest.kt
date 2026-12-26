@@ -298,6 +298,38 @@ class SessionTest {
     }
 
     @Test
+    fun `a refused device stays halted until signing in again succeeds`() = runTest {
+        val f = Fixture(this)
+        testScheduler.runCurrent()
+        f.sessions.signInFailure = unauthenticated()
+        assertFailsWith<ClientError.Gone> { f.session.call { } }
+
+        f.session.signInAgain()
+        assertEquals(ClientError.Gone(GoneReason.DeviceRevoked), f.session.halted.value)
+
+        f.sessions.signInFailure = null
+        f.session.signInAgain()
+
+        assertNull(f.session.halted.value)
+        f.session.call { }
+    }
+
+    @Test
+    fun `an upgrade learnt while refused is not lifted`() = runTest {
+        val f = Fixture(this)
+        testScheduler.runCurrent()
+        f.sessions.signInFailure = unauthenticated()
+        assertFailsWith<ClientError.Gone> { f.session.call { } }
+        val upgrade = ClientError.UpgradeRequired("1.2.0")
+        assertFailsWith<ClientError.UpgradeRequired> { f.session.callPublic<Unit> { throw upgrade } }
+        f.sessions.signInFailure = null
+
+        f.session.signInAgain()
+
+        assertEquals(upgrade, f.session.halted.value)
+    }
+
+    @Test
     fun `a failed sign-in does not poison the next call`() = runTest {
         val f = Fixture(this)
         testScheduler.runCurrent()

@@ -16,6 +16,7 @@ import app.fresence.model.DeviceId
 import fresence.content.v1.Layout
 import fresence.delivery.v1.DeliveryServiceClient
 import fresence.identity.v1.AccountServiceClient
+import fresence.identity.v1.SessionServiceClient
 import fresence.media.v1.MediaServiceClient
 import fresence.rooms.v1.RoomServiceClient
 import okhttp3.OkHttpClient
@@ -26,7 +27,7 @@ import kotlin.random.Random
 
 // Builds the core for the Android and desktop roots; the constructor holds what differs from production:
 // the desktop passes keyProviders and refresh from the fresence.iqair-api property, tests the rest.
-// wrapAccountService and wrapRoomService wrap the account and room clients, wrapFeedService the client that puts
+// wrapAccountService, wrapRoomService and wrapSessionService wrap the account, room and sign-in clients, wrapFeedService the client that puts
 // feed ops and sends mail, wrapStream the delivery stream client, wrapMediaService the client of media operations,
 // wrapMediaHttp the client of media bytes, argon2 the Argon2id of the registration proof (Android passes the JNI one), weatherUrls points the weather fetch at a test host, publicSourceRandom fixes the slot offset.
 class CoreGraph(
@@ -36,6 +37,7 @@ class CoreGraph(
     val refresh: RefreshSetup = RefreshSetup(),
     val wrapAccountService: (AccountServiceClient) -> AccountServiceClient = { it },
     val wrapRoomService: (RoomServiceClient) -> RoomServiceClient = { it },
+    val wrapSessionService: (SessionServiceClient) -> SessionServiceClient = { it },
     val wrapFeedService: (DeliveryServiceClient) -> DeliveryServiceClient = { it },
     val wrapStream: (DeliveryServiceClient) -> DeliveryServiceClient = { it },
     val wrapMediaService: (MediaServiceClient) -> MediaServiceClient = { it },

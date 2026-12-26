@@ -26,7 +26,7 @@ import fresence.local.v1.Outbox
 internal fun connectionOf(network: Network?, session: SessionState, streamUp: Boolean): Connection = when {
     streamUp -> Connection.Connected
     network?.available == false -> Connection.NoNetwork
-    session == SessionState.Starting -> Connection.Connecting
+    session == SessionState.Starting || session == SessionState.Refused -> Connection.Connecting
     session is SessionState.Offline -> Connection.ServerDown(session.since)
     else -> Connection.Connected
 }

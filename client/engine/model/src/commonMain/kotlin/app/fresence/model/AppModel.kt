@@ -97,6 +97,8 @@ sealed interface SessionState {
     data class Offline(val since: Instant) : SessionState
     data class UpgradeRequired(val minVersion: String) : SessionState
     data class Gone(val why: GoneReason) : SessionState
+
+    data object Refused : SessionState
 }
 
 // devices: active devices from the chain, names and kinds from the account content.

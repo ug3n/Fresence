@@ -22,6 +22,9 @@ import fresence.identity.v1.GetChainRequest
 import fresence.identity.v1.GetChainResponse
 import fresence.identity.v1.PublishKeyPackagesRequest
 import fresence.identity.v1.PublishKeyPackagesResponse
+import fresence.identity.v1.SessionServiceClient
+import fresence.identity.v1.SignInRequest
+import fresence.identity.v1.SignInResponse
 import fresence.local.v1.RemovalReason
 import fresence.rooms.v1.CreateGroupRequest
 import fresence.rooms.v1.CreateGroupResponse
@@ -32,6 +35,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.ClassRule
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -103,6 +107,38 @@ private class RefusingRooms {
     }
 }
 
+private class RefusingDevice {
+    val on = AtomicBoolean()
+    val askedAgain = CompletableDeferred<Unit>()
+    private val signIns = AtomicInteger()
+    private val rooms = RefusingRooms()
+
+    fun rooms(real: RoomServiceClient): RoomServiceClient = rooms.apply { on.set(false) }.wrap(real)
+
+    fun refuseEverything() {
+        rooms.on.set(true)
+        on.set(true)
+    }
+
+    fun acceptAgain() {
+        on.set(false)
+        rooms.on.set(false)
+    }
+
+    fun sessions(real: SessionServiceClient): SessionServiceClient = object : SessionServiceClient by real {
+        override fun SignIn(): GrpcCall<SignInRequest, SignInResponse> {
+            val call = real.SignIn()
+            return object : GrpcCall<SignInRequest, SignInResponse> by call {
+                override suspend fun execute(request: SignInRequest): SignInResponse {
+                    if (!on.get()) return call.execute(request)
+                    if (signIns.incrementAndGet() == 3) askedAgain.complete(Unit)
+                    throw GrpcException(GrpcStatus.UNAUTHENTICATED, "invalid credentials", null, null)
+                }
+            }
+        }
+    }
+}
+
 private suspend fun TestDevice.linkTo(phone: TestDevice) {
     phone.addDevice(showDeviceCode())
     awaitModel { it.me != null }
@@ -151,6 +187,25 @@ class IdentityUpkeepScenarioTest {
         computer.log.awaitCount(1, "warn:identity_refused_chain_open")
         assertEquals(RemovalReason.REMOVAL_REASON_UNSPECIFIED, computer.model.value.config.removed)
         assertEquals(account, computer.me().account)
+    }
+
+    @Test
+    fun aRefusedComputerWorksAgainWithoutARestartOnceTheServerAcceptsIt() = scenario {
+        val server = RefusingDevice()
+        val computer = harness.device("computer", wrapRoomService = server::rooms, wrapSessionService = server::sessions)
+            .also { it.createAccount("Ann") }
+        val account = computer.me().account
+        server.refuseEverything()
+        assertFailsWith<ClientError.Gone> { computer.createRoom("Home") }
+        computer.awaitModel { it.session == SessionState.Refused }
+        withTimeout(30.seconds) { server.askedAgain.await() }
+
+        server.acceptAgain()
+
+        computer.awaitModel { it.session == SessionState.Online }
+        computer.createRoom("Home")
+        assertEquals(account, computer.me().account)
+        assertEquals(RemovalReason.REMOVAL_REASON_UNSPECIFIED, computer.model.value.config.removed)
     }
 
     @Test

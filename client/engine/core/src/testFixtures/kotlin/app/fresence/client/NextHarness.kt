@@ -147,6 +147,7 @@ class NextHarness(
         wrapStream: (DeliveryServiceClient) -> DeliveryServiceClient = { it },
         argon2: Argon2id = BouncyCastleArgon2id(),
         wrapRoomService: (RoomServiceClient) -> RoomServiceClient = { it },
+        wrapSessionService: (SessionServiceClient) -> SessionServiceClient = { it },
         afterMlsWrite: () -> Unit = {},
         origin: String? = null,
         sendsPerLeaf: Long = DEFAULT_SENDS_PER_LEAF,
@@ -175,7 +176,8 @@ class NextHarness(
             starterLayout = starterLayout,
             graph = CoreGraph(
                 weatherUrls = weatherUrls, publicSourceRandom = publicSourceRandom, refresh = refresh, keyProviders = keyProviders,
-                wrapAccountService = wrapAccountService, wrapRoomService = wrapRoomService, wrapFeedService = wrapFeedService, wrapStream = wrapStream,
+                wrapAccountService = wrapAccountService, wrapRoomService = wrapRoomService, wrapSessionService = wrapSessionService,
+                wrapFeedService = wrapFeedService, wrapStream = wrapStream,
                 wrapMediaHttp = wrapMediaHttp, wrapMediaService = wrapMediaService, readTimeout = readTimeout, argon2 = argon2,
             ),
         )

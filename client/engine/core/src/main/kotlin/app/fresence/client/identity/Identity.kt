@@ -67,6 +67,7 @@ private const val REASON_GROUP_EXISTS = "group_exists"
 private val ACTIVATION_WINDOW = 5.minutes
 private val UPKEEP_FIRST = 1.seconds
 private val UPKEEP_CAP = 1.minutes
+private val REFUSED_CAP = 5.minutes
 
 // The extension kind of fresence_group, shared with client/rooms.
 const val GROUP_EXTENSION_KIND: UShort = 0xF2E0u
@@ -354,7 +355,7 @@ class Identity(
         watch = env.scope.launch {
             launch { for (due in upkeepDue) upkeepUntilDone(account) }
             launch { upkeep.wakeWhenDue { upkeepDue.trySend(Unit) } }
-            launch { readChainWhenRefused(account) }
+            launch { askAgainWhileRefused(account) }
             chains.changed.collect { changed ->
                 publishChains()
                 if (changed == account && !goneByChain(account)) upkeepDue.trySend(Unit)
@@ -373,22 +374,32 @@ class Identity(
         return true
     }
 
-    // The server's refusal proves nothing, the signed chain does; a halted session brings no notice that would read it.
-    private suspend fun readChainWhenRefused(account: AccountId) {
-        val refusal = session.halted.filterIsInstance<ClientError.Gone>().first()
-        env.log.warn("identity_server_refused", "reason" to refusal.why)
-        val backoff = Backoff(UPKEEP_FIRST, UPKEEP_CAP)
+    // The server's refusal proves nothing, the signed chain does; a halted session brings no notice that would read it,
+    // so until the chain proves it the device reads the chain and signs in again. A new signal of the network cuts the
+    // pause but does not restart its growth: a server that signs in and then refuses would be asked without end.
+    private suspend fun askAgainWhileRefused(account: AccountId) {
+        val backoff = Backoff(UPKEEP_FIRST, REFUSED_CAP)
+        var acceptedAt = env.pace.now()
         while (true) {
-            val since = reconnect.count.value
-            val outcome = catchNonCancel({ e ->
-                env.log.warn("identity_refused_chain_unread", cause = e)
-                ChainOutcome.NO_ANSWER
-            }) { chains.refresh(account) }
-            if (outcome != ChainOutcome.NO_ANSWER) {
-                if (!goneByChain(account)) env.log.warn("identity_refused_chain_open", "reason" to refusal.why, "status" to outcome)
-                return
+            val refusal = session.halted.filterIsInstance<ClientError.Gone>().first()
+            env.log.warn("identity_server_refused", "reason" to refusal.why)
+            if (env.pace.now() - acceptedAt > REFUSED_CAP) backoff.reset()
+            var chainOpenLogged = false
+            while (session.halted.value is ClientError.Gone) {
+                val since = reconnect.count.value
+                val outcome = catchNonCancel({ e ->
+                    env.log.warn("identity_refused_chain_unread", cause = e)
+                    ChainOutcome.NO_ANSWER
+                }) { chains.refresh(account) }
+                if (outcome != ChainOutcome.NO_ANSWER) {
+                    if (goneByChain(account)) return
+                    if (!chainOpenLogged) env.log.warn("identity_refused_chain_open", "reason" to refusal.why, "status" to outcome)
+                    chainOpenLogged = true
+                }
+                reconnect.wait(backoff.next(), since)
+                session.signInAgain()
             }
-            reconnect.backOff(backoff, since)
+            acceptedAt = env.pace.now()
         }
     }
 

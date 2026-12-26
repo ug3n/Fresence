@@ -39,7 +39,7 @@ internal class BaseGraph(val env: CoreEnv, val stores: Stores, val platform: Cor
     private val streamGrpc = buildStreamGrpc(http, origin)
     val mediaHttp = mediaHttp(http)
     val streamPolicy = if (platform.name == "android") StreamPolicy.WhilePresent else StreamPolicy.Always
-    val session = Session(env, grpc.create(SessionServiceClient::class), stores.keys, origin, KeyStoreSigner(stores.keys), tokens)
+    val session = Session(env, test.wrapSessionService(grpc.create(SessionServiceClient::class)), stores.keys, origin, KeyStoreSigner(stores.keys), tokens)
     val random = SecureRandomSource()
     val reconnect = Reconnect(env.pace)
     val contentStore = ContentStore(stores.mls, env.log)

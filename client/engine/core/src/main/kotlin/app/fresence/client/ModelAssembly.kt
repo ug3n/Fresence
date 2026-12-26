@@ -102,11 +102,13 @@ internal class ModelAssembly(
     private fun current(): AppModel {
         val id = read(shown)
         val link = read(delivery)
-        val upgrade = read(halted) as? ClientError.UpgradeRequired
+        val halt = read(halted)
+        val upgrade = halt as? ClientError.UpgradeRequired
         val ready = (id as? IdentityState.Ready)?.takeIf { upgrade == null }
         val state = when {
             upgrade != null -> SessionState.UpgradeRequired(upgrade.minVersion)
             id is IdentityState.Gone -> SessionState.Gone(id.why)
+            ready != null && halt is ClientError.Gone -> SessionState.Refused
             ready != null -> sessionOf(link.link)
             else -> SessionState.NoAccount
         }
