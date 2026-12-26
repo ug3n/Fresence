@@ -144,14 +144,14 @@ begin
   WaitForDesktopExit({#DesktopQuitWaitMs});
 end;
 
-function InitializeSetup(): Boolean;
+function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   if LaunchRequest() <> '' then
     WaitForDesktopExit({#DesktopExitWaitMs});
   DesktopWasRunning := DesktopRunning();
   QuitDesktop();
   StopDesktop();
-  Result := True;
+  Result := '';
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
