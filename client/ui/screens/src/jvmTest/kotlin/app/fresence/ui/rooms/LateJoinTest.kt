@@ -17,14 +17,17 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -33,6 +36,7 @@ import app.fresence.demo.OnboardingAgent
 import app.fresence.demo.demoInviteLink
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
+import app.fresence.model.ClientError
 import app.fresence.model.JoinResult
 import app.fresence.model.MediaId
 import app.fresence.model.RoomId
@@ -63,7 +67,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
@@ -85,6 +91,12 @@ class LateJoinTest : MainClockTest() {
         private val refused = mutableSetOf<RoomId>()
         private val shown = MutableStateFlow(server.model.value)
         override val model: StateFlow<AppModel> = shown
+        var roomMade = CompletableDeferred(Unit)
+
+        override suspend fun createRoom(name: String): RoomId {
+            roomMade.await()
+            return server.createRoom(name).also { publish() }
+        }
 
         override suspend fun join(link: String): JoinResult {
             sent.await()
@@ -257,6 +269,84 @@ class LateJoinTest : MainClockTest() {
         sent.complete(Unit)
         sheetGone()
         assertCurrent(home, home.invited)
+    }
+
+    private fun ComposeUiTest.dialogs() = onAllNodes(isDialog()).fetchSemanticsNodes().size
+
+    private fun ComposeUiTest.fromTheRoomPanel(row: String) {
+        onNodeWithTag("room_title").performClick()
+        settle()
+        onNodeWithTag(row).performClick()
+        settle()
+    }
+
+    private fun ComposeUiTest.follow(home: Home, link: IncomingLink) {
+        home.links.tryEmit(link)
+        settle()
+    }
+
+    @Test
+    fun aLinkClosesTheNewRoomDialog() = aLinkLeavesOnlyItsSheet("room_panel_new", "Join") { IncomingLink.Invite(it.link) }
+
+    @Test
+    fun aLinkClosesTheJoinARoomDialog() = aLinkLeavesOnlyItsSheet("room_panel_join", "Join") { IncomingLink.Invite(it.link) }
+
+    @Test
+    fun aDeviceCodeClosesTheNewRoomDialog() = aLinkLeavesOnlyItsSheet("room_panel_new", "Link") {
+        IncomingLink.Device(runBlocking { OnboardingAgent(clock).newDeviceCode().first() })
+    }
+
+    private fun aLinkLeavesOnlyItsSheet(row: String, confirm: String, link: (Home) -> IncomingLink) = inWindow {
+        val home = newcomer()
+        show(home)
+        fromTheRoomPanel(row)
+        assertEquals(1, dialogs())
+
+        follow(home, link(home))
+
+        assertTrue(has(confirm))
+        assertEquals(1, dialogs())
+    }
+
+    private fun ComposeUiTest.askForARoomThenFollowALink(home: Home) {
+        home.agent.roomMade = CompletableDeferred()
+        show(home)
+        fromTheRoomPanel("room_panel_new")
+        onNodeWithTag("new_room_name").performTextInput("Trip")
+        settle()
+        onNodeWithTag("new_room_create").performClick()
+        settle()
+        follow(home, IncomingLink.Invite(home.link))
+    }
+
+    @Test
+    fun aRoomMadeAfterALinkPutsNoSheetOverTheLinks() = inWindow {
+        val home = newcomer()
+        askForARoomThenFollowALink(home)
+
+        home.agent.roomMade.complete(Unit)
+        settle()
+
+        assertTrue(has("Join"))
+        assertEquals(1, dialogs())
+    }
+
+    @Test
+    fun aRoomRefusedAfterALinkClosedTheDialogIsStillReported() = runTestOnMain {
+        val home = newcomer()
+        val awaited = AwaitedJoin()
+        val state = closing(RoomsState(home.agent, clock, awaitedJoin = awaited))
+        home.agent.roomMade = CompletableDeferred()
+        state.openNewRoom()
+        state.createRoom("Trip")
+        runCurrent()
+        awaited.linkSheetOpened()
+        runCurrent()
+
+        home.agent.roomMade.completeExceptionally(ClientError.Failed("no"))
+        runCurrent()
+
+        assertEquals(1, state.ui.events.size)
     }
 
     @Test

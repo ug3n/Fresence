@@ -67,7 +67,7 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
 
     fun scanNewDevice(carry: LinkCarry, link: String = "") = factory { NewScanState(agent, link, carry) }
 
-    fun scanAccount(link: String = "") = factory { AccountScanState(agent, link) }
+    fun confirmOutsideDevice(link: String) = linkSheet { AccountScanState(agent, link) }
 
     val outbox = factory { OutboxState(agent) }
 
@@ -79,7 +79,7 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
         RoomsState(agent, clock, confirmed = confirmed, awaitedJoin = awaitedJoin, logWarn = logWarn)
     }
 
-    fun join(link: String) = factory { JoinState(agent, link) }
+    fun join(link: String) = linkSheet { JoinState(agent, link) }
 
     fun roomPage(room: RoomId, inviteShelf: InviteShelf) = factory { RoomPageState(agent, room, clock, zone, inviteShelf, confirmed) }
 
@@ -95,7 +95,10 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
     fun factory(tile: String, size: TileSize, request: String, draft: FactoryDraft?) =
         factory { FactoryState(agent.customTiles, tile, size, clock, request, draft) }
 
-    fun packPreview(link: String) = factory { PackPreviewState(agent, link, clock) }
+    fun packPreview(link: String) = linkSheet { PackPreviewState(agent, link, clock) }
+
+    private inline fun <reified T : UiViewModel> linkSheet(crossinline create: () -> T): GraphFactory =
+        factory { create().also { awaitedJoin.linkSheetOpened() } }
 
     inline fun <reified T : UiViewModel> factory(noinline create: () -> T): GraphFactory =
         GraphFactory(id, viewModelFactory { initializer { create() } }, create)

@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
@@ -267,6 +268,7 @@ class RoomsState(
             combine(agent.model, selected, shown, ::friendsOnScreen).distinctUntilChanged().collect(agent::cardsOnScreen)
         }
         work.launch { selectTheReplacementOfAGoneRoom() }
+        work.launch { awaitedJoin.linkSheets.drop(1).collect { overlay { copy(newRoom = null, joinByLink = false) } } }
         work.launch {
             val arrived = agent.model.first { !it.config.samples_gone && it.hasFriendCard() }
             val friend = arrived.firstFriend(selected.value)
@@ -419,7 +421,9 @@ class RoomsState(
         val typed = name.trim().take(ROOM_NAME_LIMIT)
         if (typed.isEmpty() || ui.working) return
         overlay { copy(newRoom = newRoom?.copy(failure = null)) }
-        makeRoom(typed) { overlay { copy(newRoom = newRoom?.copy(failure = it.asClientError())) } }
+        makeRoom(typed) {
+            if (overlayFlow.value.newRoom == null) fail(it) else overlay { copy(newRoom = newRoom?.copy(failure = it.asClientError())) }
+        }
     }
 
     override fun closeNewRoom() {
@@ -429,13 +433,16 @@ class RoomsState(
     private fun makeRoom(name: String, failed: (Throwable) -> Unit) {
         if (ui.working) return
         keep { copy(working = true) }
+        val linkSheetsWhenAsked = awaitedJoin.linkSheets.value
         work.launch {
             val made = attempt { agent.createRoom(name) }
             keep { copy(working = false) }
             made
                 .onSuccess { room ->
                     selected.value = room
-                    overlay { copy(newRoom = null, invite = own(InviteState(agent, room, inviteShelf))) }
+                    if (awaitedJoin.linkSheets.value == linkSheetsWhenAsked) {
+                        overlay { copy(newRoom = null, invite = own(InviteState(agent, room, inviteShelf))) }
+                    }
                 }
                 .onFailure(failed)
         }

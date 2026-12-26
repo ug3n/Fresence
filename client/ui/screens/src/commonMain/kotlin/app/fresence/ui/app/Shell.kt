@@ -476,7 +476,7 @@ private fun IncomingInvite(state: AppState, graph: AppGraph, platform: Platform)
 @Composable
 private fun IncomingDevice(state: AppState, graph: AppGraph, platform: Platform) {
     val link = state.incoming as? IncomingLink.Device
-    val scan = viewModelOfOrNull<AccountScanState>(graph.scanAccount(link?.text.orEmpty()), link?.text) ?: return
+    val scan = viewModelOfOrNull<AccountScanState>(graph.confirmOutsideDevice(link?.text.orEmpty()), link?.text) ?: return
     OutsideLinkConfirm(scan, platform, onClose = state::opened)
 }
 
