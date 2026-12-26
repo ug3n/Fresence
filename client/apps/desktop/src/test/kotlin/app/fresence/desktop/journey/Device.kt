@@ -1,0 +1,178 @@
+package app.fresence.desktop.journey
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.IntSize
+import app.fresence.card.tile.CardAmbient
+import app.fresence.card.tile.LocalCardAmbient
+import app.fresence.card.tile.providesWithMedia
+import app.fresence.client.RecordingLog
+import app.fresence.desktop.CheckedScope
+import app.fresence.desktop.DesktopPlatform
+import app.fresence.desktop.MainContent
+import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
+import app.fresence.desktop.tempDir
+import app.fresence.desktop.testDesktopCore
+import app.fresence.model.Agent
+import app.fresence.model.AppModel
+import app.fresence.ui.app.AppState
+import app.fresence.ui.app.Shell
+import app.fresence.ui.platform.Platform
+import app.fresence.ui.platform.QrScanner
+import app.fresence.uikit.captureWindow
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.ReaderException
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
+import fresence.content.v1.DeviceKind
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.awt.image.BufferedImage
+import kotlin.time.Duration.Companion.seconds
+
+internal val ComputerWindow = IntSize(1280, 800)
+internal val PhoneWindow = IntSize(411, 891)
+private val ENGINE_TIMEOUT = 30.seconds
+
+@OptIn(ExperimentalTestApi::class)
+internal class Device(private val spec: DeviceSpec, private val journey: Journey, private val window: SkikoComposeUiTest, origin: String) {
+    val log = RecordingLog(spec.name)
+    private val scope = CheckedScope()
+    private val core = testDesktopCore(tempDir("fresence-journey"), scope, log, origin = origin)
+    private val camera = Camera()
+    private val platform = DesktopPlatform().let { if (spec.phone) PhonePlatform(it, camera) else it }
+    var isOpen = false
+        private set
+
+    private val agent: Agent get() = checkNotNull(core.client.value) { "$this is not started" }.core
+    val model: AppModel get() = agent.model.value
+
+    fun opensTheApp() = step("opens the app") {
+        core.start()
+        window.setContent {
+            val client by core.client.collectAsState()
+            client?.let { if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true) }
+        }
+        isOpen = true
+        await("engine") { core.client.value != null }
+        await("account") { model.me?.content?.main_card != null }
+        await("first room") { model.rooms.isNotEmpty() }
+    }
+
+    fun sees(text: String) = step("sees \"$text\"") { await("\"$text\"") { count(showing(text)) > 0 } }
+
+    fun stopsSeeing(text: String) = step("stops seeing \"$text\"") { await("screen without \"$text\"") { count(showing(text)) == 0 } }
+
+    fun <T> step(name: String, action: () -> T): T = journey.step("$this $name", action)
+
+    fun await(what: String, check: () -> Boolean) = journey.await("$what on $this", window, check)
+
+    fun press(button: SemanticsMatcher) {
+        await(button.description) { count(button and isEnabled()) == 1 }
+        window.onNode(button and isEnabled()).performClick()
+    }
+
+    fun type(text: String) {
+        await("text field") { count(hasSetTextAction()) == 1 }
+        window.onNode(hasSetTextAction()).performTextReplacement(text)
+        window.onNode(hasSetTextAction()).performImeAction()
+    }
+
+    fun tags(prefix: String): List<String> = window.onAllNodes(SemanticsMatcher("tag $prefix*") { it.tag().startsWith(prefix) }, useUnmergedTree = true)
+        .fetchSemanticsNodes().map { it.tag().removePrefix(prefix) }
+
+    fun pointsTheCameraAt(other: Device) {
+        await("camera") { camera.reader != null }
+        var code: String? = null
+        await("code to read from $other") {
+            code = other.picture().readCode()
+            code != null
+        }
+        window.runOnUiThread { camera.reader?.invoke(checkNotNull(code)) }
+    }
+
+    fun <T> engine(action: suspend Agent.() -> T): T = runBlocking { withTimeout(ENGINE_TIMEOUT) { agent.action() } }
+
+    fun drawsNextTo(waiting: ComposeUiTest) {
+        if (window !== waiting) window.mainClock.advanceTimeByFrame()
+    }
+
+    fun picture(): BufferedImage = window.captureWindow().toAwtImage()
+
+    fun texts(): List<String> = window.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes().flatMap { node ->
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+    }.filter(String::isNotBlank)
+
+    fun close() {
+        core.close()
+        scope.finish()
+    }
+
+    override fun toString() = spec.name
+
+    private fun count(matcher: SemanticsMatcher) = window.onAllNodes(matcher).fetchSemanticsNodes().size
+
+    @Composable
+    private fun PhoneContent(state: AppState) {
+        val cards = remember { CardAmbient(FfmpegClipDecoder) }
+        CompositionLocalProvider(*LocalCardAmbient providesWithMedia cards) { Shell(state, platform, scope, computer = false) }
+    }
+}
+
+private fun showing(text: String) = hasText(text, substring = true) or hasContentDescription(text, substring = true)
+
+private fun SemanticsNode.tag() = config.getOrNull(SemanticsProperties.TestTag).orEmpty()
+
+private class PhonePlatform(desktop: Platform, override val qrScanner: QrScanner) : Platform by desktop {
+    override val deviceKind = DeviceKind.DEVICE_KIND_PHONE
+    override val hasHover = false
+    override val hasShortcuts = false
+}
+
+private class Camera : QrScanner {
+    var reader: ((String) -> Unit)? = null
+        private set
+
+    override suspend fun scan(): String? = null
+
+    @Composable
+    override fun Viewfinder(onText: (String) -> Unit, onUnavailable: () -> Unit, modifier: Modifier) {
+        val read by rememberUpdatedState(onText)
+        DisposableEffect(Unit) {
+            val mine = { text: String -> read(text) }
+            reader = mine
+            onDispose { if (reader === mine) reader = null }
+        }
+        Box(modifier)
+    }
+}
+
+private fun BufferedImage.readCode(): String? = try {
+    val pixels = RGBLuminanceSource(width, height, getRGB(0, 0, width, height, null, 0, width))
+    QRCodeReader().decode(BinaryBitmap(HybridBinarizer(pixels))).text
+} catch (_: ReaderException) {
+    null
+}

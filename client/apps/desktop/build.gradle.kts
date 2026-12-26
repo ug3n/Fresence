@@ -120,6 +120,7 @@ dependencies {
     testImplementation(project(":demo"))
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.quickjs.kt)
+    testImplementation(libs.zxing.core)
 }
 
 // SceneScriptTwinTest compares shell/scene.mjs with the scene player, which is internal to :card.
@@ -479,6 +480,11 @@ tasks.test {
             systemProperty("fresence.next-dir", project(":core").layout.buildDirectory.dir("server").get().asFile.absolutePath)
             systemProperty("fresence.test-env", rootDir.parentFile.resolve("server/testenv/test-env").absolutePath)
         }
+        val mlsLibrary = rootDir.parentFile.resolve("unsynced/native/target/debug/libfresence_mls.so")
+        dependsOn(":core:buildMlsHost")
+        inputs.files(mlsLibrary).withPropertyName("mlsLibrary").withPathSensitivity(PathSensitivity.NONE)
+        systemProperty("jna.library.path", mlsLibrary.parentFile.absolutePath)
+        systemProperty("fresence.journeyReports", layout.buildDirectory.dir("reports/journeys").get().asFile.absolutePath)
         systemProperty("fresence.keyringTest", providers.gradleProperty("keyringTest").isPresent)
         systemProperty("fresence.journey", providers.gradleProperty("journey").getOrElse(""))
         systemProperty("fresence.season-date", "2026-06-15")

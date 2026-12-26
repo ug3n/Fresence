@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.uikit.Symbol
@@ -44,7 +45,10 @@ internal fun LinkPictureRow(
     val colors = MaterialTheme.colorScheme
     Row(modifier, horizontalArrangement = arrangement) {
         pictures.forEach { name ->
-            Box(Modifier.size(size).background(colors.secondaryContainer, MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.testTag("link_picture:$name").size(size).background(colors.secondaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+                contentAlignment = Alignment.Center,
+            ) {
                 Symbol(name, size = size / 2, tint = colors.onSecondaryContainer)
             }
         }

@@ -39,7 +39,7 @@ private val pixelSurface = runCatching {
 private val skipPixels = System.getProperty("twitchy.pixels") != "all"
 
 @OptIn(ExperimentalTestApi::class)
-private class BareScene(val test: SkikoComposeUiTest, val real: Any)
+private class BareScene(val test: SkikoComposeUiTest, val real: Any, val outer: BareScene?)
 
 private var bare: BareScene? = null
 
@@ -65,7 +65,7 @@ private fun ComposeUiTest.blankPixels(): () -> Unit {
     val outer = bare
     val real = field.get(this)
     field.set(this, blankSurface)
-    bare = BareScene(this, real)
+    bare = BareScene(this, real, outer)
     return {
         field.set(this, real)
         bare = outer
@@ -125,7 +125,7 @@ private val redrawScene by lazy { SkikoComposeUiTest::class.java.getDeclaredMeth
 /** The whole window, the member `captureToImage` of a test made while [withoutPixels] holds the blank surface. */
 @OptIn(ExperimentalTestApi::class)
 fun SkikoComposeUiTest.captureWindow(): ImageBitmap {
-    val scene = bare ?: return captureToImage()
+    val scene = generateSequence(bare) { it.outer }.firstOrNull { it.test === this } ?: return captureToImage()
     val field = checkNotNull(pixelSurface)
     waitForIdle()
     field.set(scene.test, scene.real)

@@ -105,7 +105,15 @@ DIRECT_DEPS = {
 ORDER = ["model", "demo", "core", "design", "media", "card", "screens", "androidApp", "desktopApp", "desktopRender", "webDemo", "architecture"]
 ARCH_TEST = ":architecture:test"
 PINNED_UI_TESTS = {"media": ["*.MediaFlickerTest", "*.SeriesPlayerTest"]}
-SHIPPED_LIBRARY_TEST = ":core:mlsShippedLibraryTest"
+LINK_JOURNEYS = ["*.PhoneJoinsComputerJourneyTest", "*.ComputerJoinsPhoneJourneyTest"]
+JOURNEYS = {
+    "client/ui/screens/src/commonMain/*/ui/onboarding/*Link*.kt": LINK_JOURNEYS,
+    "client/ui/screens/src/commonMain/*/ui/LeaveForLinking.kt": LINK_JOURNEYS,
+    "client/ui/screens/src/commonMain/*/ui/settings/DeviceLinkLayers.kt": LINK_JOURNEYS,
+    "client/ui/screens/src/commonMain/*/ui/onboarding/First*.kt": ["*.FirstRunJourneyTest"],
+    "client/engine/core/src/main/*/client/identity/*.kt": LINK_JOURNEYS,
+}
+SHIPPED_LIBRARY_TEST =":core:mlsShippedLibraryTest"
 SHIPPED_LIBRARY_INPUTS = (f"{MODULE_DIRS['core']}/native/", f"{MODULE_DIRS['core']}/build.gradle.kts")
 # Not a gradle task: tools/test/verify runs cargo_deny.py for it.
 CARGO_DENY = ":core:cargoDeny"
@@ -312,6 +320,9 @@ def scope(paths, removed=None):
     pinned = list(dict.fromkeys(t for m in ORDER if m in touched for t in PINNED_UI_TESTS.get(m, [])))
     if pinned and "screens" not in touched:
         tasks += OWN["screens"] + [a for t in pinned for a in ("--tests", t)]
+    journeys = list(dict.fromkeys(t for glob, tests in JOURNEYS.items() if any(fnmatch.fnmatch(p, glob) for p in paths) for t in tests))
+    if journeys and "desktopApp" not in touched:
+        tasks += OWN["desktopApp"] + [a for t in journeys for a in ("--tests", t)]
     tasks += [f":{m}:ktlintCheck" for m in ORDER if m in touched | lint_only]
     notes = []
     if touched & ANDROID_LINTED:

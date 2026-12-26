@@ -20,7 +20,6 @@ import app.fresence.client.RecordingLog
 import app.fresence.ui.app.AppStage
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runDesktopComposeUiTest
-import org.junit.Assume.assumeTrue
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.imageio.ImageIO
@@ -28,7 +27,7 @@ import kotlin.io.path.createDirectories
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-private val RUN_DIR: String? = System.getProperty("fresence.journey")?.takeIf { it.isNotBlank() }
+private val AskedRun: String? = System.getProperty("fresence.journey")?.takeIf { it.isNotBlank() }
 private const val FAILURES_FILE = "failures.txt"
 private const val STEP_TIMEOUT_MS = 30_000L
 private const val HOME_TIMEOUT_MS = 2_000L
@@ -50,22 +49,18 @@ private val Rename = hasContentDescription("Change name")
 class FirstRunJourneyTest {
     @Test
     fun aFreshInstallReachesTheHomeScreenInEveryCell() {
-        val run = assumeNotNull(RUN_DIR)
+        val run = Path.of(AskedRun ?: "build/reports/journeys/first-run")
+        val cells = if (AskedRun == null) Cells.take(1) else Cells
         val failures = mutableListOf<String>()
         val harness = NextHarness().also { it.start() }
         try {
-            Cells.forEach { cell -> failures += walk(harness, cell, Path.of(run).resolve("own-room").resolve(cell.toString())) }
+            cells.forEach { cell -> failures += walk(harness, cell, run.resolve("own-room").resolve(cell.toString())) }
         } finally {
             harness.close()
         }
-        Path.of(run).createDirectories()
-        Files.writeString(Path.of(run).resolve(FAILURES_FILE), failures.joinToString("\n"))
+        run.createDirectories()
+        Files.writeString(run.resolve(FAILURES_FILE), failures.joinToString("\n"))
         assertTrue(failures.isEmpty(), "journey cells failed:\n${failures.joinToString("\n")}")
-    }
-
-    private fun assumeNotNull(run: String?): String {
-        assumeTrue("set -Pjourney=<dir> to run the journey", run != null)
-        return checkNotNull(run)
     }
 
     private fun walk(harness: NextHarness, cell: Cell, steps: Path): List<String> {
@@ -78,6 +73,8 @@ class FirstRunJourneyTest {
         try {
             core.start()
             runDesktopComposeUiTest(width = cell.width, height = cell.height) {
+                fun await(what: String, limitMs: Long = STEP_TIMEOUT_MS, check: () -> Boolean) = waitUntil(what, limitMs, check)
+
                 fun shot(name: String) {
                     val file = steps.resolve("%02d-%s.png".format(++number, name)).toFile()
                     ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
@@ -104,16 +101,16 @@ class FirstRunJourneyTest {
                     }
                 }
                 step("home") {
-                    waitUntil("home", HOME_TIMEOUT_MS) {
+                    await("home", HOME_TIMEOUT_MS) {
                         core.client.value?.state?.ui is AppStage.Home && onAllNodes(Samples).fetchSemanticsNodes().isNotEmpty()
                     }
                 }
-                step("account") { waitUntil("account", STEP_TIMEOUT_MS) { core.client.value?.core?.model?.value?.me != null } }
+                step("account") { await("account") { core.client.value?.core?.model?.value?.me != null } }
                 step("rename") {
                     onNode(Rename).performClick()
                     onNode(hasSetTextAction()).performTextReplacement(NAME)
                     onNode(hasSetTextAction()).performImeAction()
-                    waitUntil("renamed", STEP_TIMEOUT_MS) { core.client.value?.core?.model?.value?.me?.content?.main_card?.name == NAME }
+                    await("renamed") { core.client.value?.core?.model?.value?.me?.content?.main_card?.name == NAME }
                 }
             }
             failures += log.errors.map { "$cell error log: $it" }

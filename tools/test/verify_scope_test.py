@@ -373,6 +373,14 @@ class ClassTableTest(unittest.TestCase):
         self.assertNotIn(":screens:compileKotlinJvm", tasks)
         self.assertNotIn(":card:compileKotlinJvm", tasks)
 
+    def test_an_edit_of_a_linking_screen_or_the_identity_runs_the_link_journeys(self):
+        for path in ("client/ui/screens/src/commonMain/kotlin/app/fresence/ui/onboarding/LinkPictures.kt",
+                     "client/engine/core/src/main/kotlin/app/fresence/client/identity/Identity.kt"):
+            tasks, _ = verify_scope.scope([path], {path: BODY_EDIT})
+            at = tasks.index(":desktopApp:test")
+            self.assertEqual(tasks[at + 1:at + 5], ["--tests", "*.PhoneJoinsComputerJourneyTest", "--tests", "*.ComputerJoinsPhoneJourneyTest"])
+        self.assertNotIn(":desktopApp:test", verify_scope.scope([UI_FILE], {UI_FILE: BODY_EDIT})[0])
+
     def test_a_private_edit_beside_a_public_one_in_the_module_compiles_the_consumers(self):
         other = "client/ui/screens/src/commonMain/kotlin/app/fresence/ui/Other.kt"
         tasks, _ = verify_scope.scope([UI_FILE, other], {UI_FILE: BODY_EDIT, other: SIGNATURE_EDIT})

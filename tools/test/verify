@@ -685,7 +685,7 @@ record_run() {
       "${args[*]//$'\t'/ }" "$peak" "$slept_seconds" >>"$main/unsynced/board/build-runs.tsv" || true
 }
 gradle_started=false go_result="" reused_at="" compare_mode=plain compare_since="" compare_against="" compare_also=0 compare_at_base=0 skipped_tasks=() skipped_groups=() shard_pids=() shard_logs=() shard_n=1 shard_one_here=false side_pid="" side_log="" side_done=false
-roborazzi_report_dirs=(reports/roborazzi outputs/roborazzi test-results/roborazzi)
+desktop_report_dirs=(reports/journeys reports/roborazzi outputs/roborazzi test-results/roborazzi)
 
 # The first argument is the stamp of a reused verdict, whose entries it was sorted against, or -; the others, the log of the run at the base and its sha.
 sort_against_master() {
@@ -931,7 +931,7 @@ if ((${#tasks[@]})); then
   }
   drop_snapshot_report() {
     local d
-    for d in "${roborazzi_report_dirs[@]}"; do rm -rf "$wt/unsynced/app/build/desktopApp/$d"; done
+    for d in "${desktop_report_dirs[@]}"; do rm -rf "$wt/unsynced/app/build/desktopApp/$d"; done
   }
   start_side_snapshots() {
     local free here
@@ -1164,7 +1164,7 @@ if [[ -n "$at" && "$images" != "$ROOT/unsynced/app" ]]; then
   python3 -I "$(wt_tool verify_stamps.py)" host-load "$images/build/box.load" 2>/dev/null || true
   # The sender's snapshot report copy reads them from unsynced/offload-out, where tools/build/gradle pulls $images/build.
   if ((status != 0)); then
-    for d in "${roborazzi_report_dirs[@]}"; do
+    for d in "${desktop_report_dirs[@]}"; do
       [[ ! -d "$wt/unsynced/app/build/desktopApp/$d" ]] ||
         (cd "$wt/unsynced/app" && find "build/desktopApp/$d" -type f -newer "$wt/unsynced/gradle.start" -exec cp --parents {} "$images/" \;) 2>/dev/null || true
     done

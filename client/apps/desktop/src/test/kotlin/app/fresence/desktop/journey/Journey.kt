@@ -1,0 +1,80 @@
+package app.fresence.desktop.journey
+
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SkikoComposeUiTest
+import app.fresence.client.NextHarness
+import app.fresence.uikit.runDesktopComposeUiTest
+import java.nio.file.Files
+import java.nio.file.Path
+import javax.imageio.ImageIO
+import kotlin.io.path.createDirectories
+import kotlin.time.Duration.Companion.minutes
+
+private val REPORTS = Path.of(System.getProperty("fresence.journeyReports") ?: "build/reports/journeys")
+private val JOURNEY_TIMEOUT = 3.minutes
+private const val STEP_TIMEOUT_MS = 30_000L
+private const val LOG_TAIL = 60
+
+internal class DeviceSpec(val name: String, val phone: Boolean)
+
+internal fun computer(name: String) = DeviceSpec(name, phone = false)
+
+internal fun phone(name: String) = DeviceSpec(name, phone = true)
+
+internal class JourneyFailure(message: String, cause: Throwable) : AssertionError(message, cause)
+
+internal fun journey(title: String, vararg devices: DeviceSpec, scenario: (List<Device>) -> Unit) {
+    NextHarness().use { server ->
+        server.start()
+        Journey(title).use { journey ->
+            journey.open(server.url, devices.toList()) {
+                scenario(journey.devices)
+                journey.step("no device logged an error") {
+                    val errors = journey.devices.flatMap { device -> device.log.errors.map { "$device $it" } }
+                    if (errors.isNotEmpty()) throw AssertionError(errors.joinToString())
+                }
+            }
+        }
+    }
+}
+
+internal class Journey(private val title: String) : AutoCloseable {
+    private val opened = mutableListOf<Device>()
+    private val done = mutableListOf<String>()
+    val devices: List<Device> get() = opened
+
+    @OptIn(ExperimentalTestApi::class)
+    fun open(origin: String, left: List<DeviceSpec>, scenario: () -> Unit) {
+        val spec = left.firstOrNull() ?: return scenario()
+        val size = if (spec.phone) PhoneWindow else ComputerWindow
+        runDesktopComposeUiTest(size.width, size.height, testTimeout = JOURNEY_TIMEOUT) {
+            opened += Device(spec, this@Journey, this as SkikoComposeUiTest, origin)
+            open(origin, left.drop(1), scenario)
+        }
+    }
+
+    fun <T> step(name: String, action: () -> T): T = runCatching(action).onSuccess { done += name }.getOrElse { error ->
+        throw error as? JourneyFailure ?: failure(name, error)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    fun await(what: String, window: ComposeUiTest, check: () -> Boolean) = window.waitUntil(what, STEP_TIMEOUT_MS) {
+        opened.forEach { it.drawsNextTo(window) }
+        check()
+    }
+
+    override fun close() = opened.forEach(Device::close)
+
+    private fun failure(step: String, error: Throwable): JourneyFailure {
+        val dir = REPORTS.resolve(title.replace(' ', '-')).toAbsolutePath().createDirectories()
+        val shown = opened.filter(Device::isOpen).joinToString("\n") { device ->
+            runCatching { ImageIO.write(device.picture(), "png", dir.resolve("$device.png").toFile()) }
+            "$device shows: ${runCatching { device.texts() }.getOrElse { it.toString() }}"
+        }
+        val message = "$title: step \"$step\" failed: ${error.message}\n$shown\npictures and logs: $dir"
+        val logs = opened.joinToString("\n") { "== $it\n${it.log.events.takeLast(LOG_TAIL).joinToString("\n")}" }
+        Files.writeString(dir.resolve("failure.txt"), "$message\n\ndone before it:\n${done.joinToString("\n")}\n\n$logs\n")
+        return JourneyFailure(message, error)
+    }
+}
