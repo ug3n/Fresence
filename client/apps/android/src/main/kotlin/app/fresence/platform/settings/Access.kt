@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,6 +44,7 @@ import kotlin.coroutines.cancellation.CancellationException
 private const val HEALTH_PROVIDER = "com.google.android.apps.healthdata"
 internal const val ACCESS_PREFS = "access"
 private const val GRANTED_KEY = "granted"
+private const val DENIED_KEY = "denied"
 
 private class HealthState(val available: Boolean, val granted: Boolean, val request: Set<String>)
 
@@ -85,8 +87,13 @@ fun rememberAccess(): AccessState {
     var restrictedHint by remember { mutableStateOf(false) }
     var health by remember { mutableStateOf<HealthState?>(null) }
     var healthChecks by remember { mutableIntStateOf(0) }
+    var sleepRationaleBefore by rememberSaveable { mutableStateOf(false) }
+    val activity = LocalActivity.current
     LaunchedEffect(healthChecks) { health = healthState(context) }
-    val askHealth = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { healthChecks++ }
+    val askHealth = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+        context.openHealthConnectIfBlocked(activity, sleepRationaleBefore)
+        healthChecks++
+    }
     val permissionsState = rememberPermissions { permissions ->
         if (notificationsTried && !permissions.notificationAccess && permissions.installedFromFile) restrictedHint = true
         notificationsTried = false
@@ -105,7 +112,7 @@ fun rememberAccess(): AccessState {
             healthConnect = healthAvailable,
             openAppInfo = { openAppDetails(context) },
             dismissHint = { restrictedHint = false },
-            openHealthConnect = { context.startFirst(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) },
+            openHealthConnect = { openHealthConnectSettings(context) },
         ) { access ->
             when (access) {
                 Access.NOTIFICATIONS -> {
@@ -115,7 +122,14 @@ fun rememberAccess(): AccessState {
                 Access.USAGE -> openUsageAccess(context)
                 Access.ACTIVITY -> if (BuildConfig.HEALTH_ACCESS) askRuntime(Manifest.permission.ACTIVITY_RECOGNITION)
                 Access.HEALTH -> if (BuildConfig.HEALTH_ACCESS) {
-                    health?.let { if (it.available) askHealth.launch(it.request) else openHealthConnectInstall(context) }
+                    health?.let {
+                        if (it.available) {
+                            sleepRationaleBefore = activity.rationaleShown(SleepPermission)
+                            askHealth.launch(it.request)
+                        } else {
+                            openHealthConnectInstall(context)
+                        }
+                    }
                 }
             }
         }
@@ -147,9 +161,35 @@ fun rememberPermissions(onResume: (Permissions) -> Unit = {}): PermissionsState 
 
 internal fun Activity?.rationaleShown(permission: String) = this?.shouldShowRequestPermissionRationale(permission) ?: true
 
-// After the second denial the system answers the request at once, without a dialog: the only way left is App info.
+// No rationale on either side of a request means a dismissed first dialog or a system that no longer shows one, and only an
+// earlier denial of the same permission tells them apart.
+private fun Context.blockedAfterRequest(activity: Activity?, permission: String, rationaleBefore: Boolean): Boolean {
+    if (granted(this, permission)) return false
+    val prefs = getSharedPreferences(ACCESS_PREFS, Context.MODE_PRIVATE)
+    val deniedBefore = prefs.getStringSet(DENIED_KEY, emptySet()).orEmpty()
+    if (permission !in deniedBefore) prefs.edit { putStringSet(DENIED_KEY, deniedBefore + permission) }
+    return permission in deniedBefore && !rationaleBefore && !activity.rationaleShown(permission)
+}
+
 internal fun Context.openAppDetailsIfBlocked(activity: Activity?, permission: String, rationaleBefore: Boolean) {
-    if (!granted(this, permission) && !rationaleBefore && !activity.rationaleShown(permission)) openAppDetails(this)
+    if (blockedAfterRequest(activity, permission, rationaleBefore)) openAppDetails(this)
+}
+
+internal suspend fun Context.requestOrOpenAppDetails(activity: Activity, vararg permissions: String, request: suspend () -> Unit) {
+    val asked = permissions.filterNot { granted(this, it) }.associateWith { activity.rationaleShown(it) }
+    request()
+    val blocked = asked.map { (permission, rationaleBefore) -> blockedAfterRequest(activity, permission, rationaleBefore) }
+    if (true in blocked) openAppDetails(this)
+}
+
+// Before Android 14 Health Connect is a separate app whose refusals leave no trace in the platform's permission state.
+internal fun Context.openHealthConnectIfBlocked(activity: Activity?, rationaleBefore: Boolean) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+    if (blockedAfterRequest(activity, SleepPermission, rationaleBefore)) openHealthConnectSettings(this)
+}
+
+private fun openHealthConnectSettings(context: Context) {
+    context.startFirst(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
 }
 
 @Composable

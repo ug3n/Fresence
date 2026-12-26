@@ -19,6 +19,7 @@ import app.fresence.model.ClientError
 import app.fresence.platform.fileProviderAuthority
 import app.fresence.platform.newOutgoingFile
 import app.fresence.platform.settings.hasCameraPermission
+import app.fresence.platform.settings.requestOrOpenAppDetails
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
@@ -117,8 +118,9 @@ class PhotoPicker(private val activity: ComponentActivity, private val log: Logg
     }
 
     suspend fun takePhoto(): File? {
-        if (!hasCameraPermission(activity) && !cameraPermission.launch(Manifest.permission.CAMERA)) {
-            throw ClientError.NotAllowed("camera_denied")
+        if (!hasCameraPermission(activity)) {
+            activity.requestOrOpenAppDetails(activity, Manifest.permission.CAMERA) { cameraPermission.launch(Manifest.permission.CAMERA) }
+            if (!hasCameraPermission(activity)) throw ClientError.NotAllowed("camera_denied")
         }
         val target = outgoingPhoto(activity)
         shot = target

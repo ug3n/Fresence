@@ -10,8 +10,7 @@ import app.fresence.platform.photo.ResultLauncher
 import app.fresence.platform.photo.Waiting
 import app.fresence.platform.settings.granted
 import app.fresence.platform.settings.hasCameraPermission
-import app.fresence.platform.settings.openAppDetailsIfBlocked
-import app.fresence.platform.settings.rationaleShown
+import app.fresence.platform.settings.requestOrOpenAppDetails
 
 private val CLIP_PERMISSIONS = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
 
@@ -36,15 +35,17 @@ class ClipPermissions(private val context: Context) {
     val cameraGranted: Boolean get() = hasCameraPermission(context)
 
     suspend fun request(): Boolean {
-        asker?.launcher?.launch(CLIP_PERMISSIONS)
+        ask(*CLIP_PERMISSIONS)
         return allGranted
     }
 
     suspend fun requestCamera(): Boolean {
-        val camera = Manifest.permission.CAMERA
-        val rationaleBefore = asker?.activity.rationaleShown(camera)
-        asker?.launcher?.launch(arrayOf(camera))
-        context.openAppDetailsIfBlocked(asker?.activity, camera, rationaleBefore)
+        ask(Manifest.permission.CAMERA)
         return cameraGranted
+    }
+
+    private suspend fun ask(vararg permissions: String) {
+        val asked = asker ?: return
+        context.requestOrOpenAppDetails(asked.activity, *permissions) { asked.launcher.launch(arrayOf(*permissions)) }
     }
 }
