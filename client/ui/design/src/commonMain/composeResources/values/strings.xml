@@ -19,6 +19,7 @@
     <string name="error_already_member">You are already in this room</string>
     <string name="error_last_admin">The room needs at least one admin</string>
     <string name="error_room_rule">The room rules do not allow this</string>
+    <string name="error_account_shared">This account has other devices. First remove this one in Settings on any of them</string>
     <string name="error_clip_unreadable">Could not read the video</string>
     <string name="error_offer_mismatch">This code does not fit: it is for another server or another action</string>
     <string name="error_unreachable">No connection to the server</string>

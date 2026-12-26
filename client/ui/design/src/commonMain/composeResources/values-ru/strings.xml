@@ -19,6 +19,7 @@
     <string name="error_already_member">Вы уже в этой комнате</string>
     <string name="error_last_admin">В комнате должен остаться хотя бы один админ</string>
     <string name="error_room_rule">Правила комнаты этого не позволяют</string>
+    <string name="error_account_shared">У аккаунта есть другие устройства. Сначала удалите это в Настройках на любом из них</string>
     <string name="error_clip_unreadable">Не получилось прочитать видео</string>
     <string name="error_offer_mismatch">Этот код не подходит: он для другого сервера или другого действия</string>
     <string name="error_config_changed">Настройки все время меняются в другом месте, попробуйте еще раз</string>

@@ -5,9 +5,8 @@ import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.Me
+import app.fresence.model.REASON_ACCOUNT_SHARED
 import kotlin.time.Duration.Companion.seconds
-
-internal const val REASON_ACCOUNT_SHARED = "account_shared"
 
 internal val LinkedCardCeiling = 30.seconds
 

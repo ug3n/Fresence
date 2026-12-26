@@ -19,12 +19,14 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
 import app.fresence.model.ClientError
+import app.fresence.model.REASON_ACCOUNT_SHARED
 import app.fresence.model.REASON_ACCOUNT_UNLINKED
 import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.wire
 import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.action_copied
 import app.fresence.uikit.resources.action_copy
+import app.fresence.uikit.resources.error_account_shared
 import app.fresence.uikit.resources.error_already_linked
 import app.fresence.uikit.resources.error_already_member
 import app.fresence.uikit.resources.error_avatar_too_big
@@ -53,15 +55,7 @@ suspend fun describe(e: Throwable): String = loadString(
     when (e) {
         ClientError.Offline, ClientError.NotSent -> Res.string.error_unreachable
         is ClientError.NotFound -> if (e.reason == REASON_ROOM_NOT_FOUND) Res.string.error_room_gone else Res.string.error_not_found
-        is ClientError.NotAllowed -> when (e.reason) {
-            "camera_denied" -> Res.string.error_camera_denied
-            "not_admin" -> Res.string.error_not_admin
-            "no_admin" -> Res.string.error_last_admin
-            "already_member" -> Res.string.error_already_member
-            "invite_revoked", "invite_used", "invite_expired", "invite_missing", "invite_proof_rejected" -> Res.string.error_invite_expired
-            REASON_ACCOUNT_UNLINKED -> unlinkedText(e.limit)
-            else -> Res.string.error_room_rule
-        }
+        is ClientError.NotAllowed -> notAllowedText(e)
         is ClientError.Limit -> when (e.reason) {
             "avatar_too_large" -> Res.string.error_avatar_too_big
             "too_large" -> Res.string.error_photo_too_big
@@ -85,6 +79,17 @@ suspend fun describe(e: Throwable): String = loadString(
         else -> Res.string.error_failed
     },
 )
+
+private fun notAllowedText(e: ClientError.NotAllowed) = when (e.reason) {
+    "camera_denied" -> Res.string.error_camera_denied
+    "not_admin" -> Res.string.error_not_admin
+    "no_admin" -> Res.string.error_last_admin
+    "already_member" -> Res.string.error_already_member
+    "invite_revoked", "invite_used", "invite_expired", "invite_missing", "invite_proof_rejected" -> Res.string.error_invite_expired
+    REASON_ACCOUNT_UNLINKED -> unlinkedText(e.limit)
+    REASON_ACCOUNT_SHARED -> Res.string.error_account_shared
+    else -> Res.string.error_room_rule
+}
 
 fun errorDetails(e: Throwable): String = generateSequence(e) { it.cause }.take(MAX_CAUSES)
     .flatMap { sequenceOf(it) + it.suppressedExceptions }
