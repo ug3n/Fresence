@@ -10,7 +10,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlin.time.TimeSource
 
-private val TornClick = listOf(HapticStep(HapticPrimitive.CLICK), HapticStep(HapticPrimitive.QUICK_FALL, scale = 0.2f, delayMs = 20))
+private val TornCrackle = listOf(
+    HapticStep(HapticPrimitive.TICK, scale = 0.5f),
+    HapticStep(HapticPrimitive.TICK, scale = 0.7f, delayMs = 30),
+    HapticStep(HapticPrimitive.CLICK, delayMs = 30),
+)
 private val PeelTick = listOf(HapticStep(HapticPrimitive.LOW_TICK))
 
 enum class Haptic(val token: HapticToken, val vendor: Int? = null, val rich: List<HapticStep>? = null) {
@@ -55,7 +59,7 @@ enum class Haptic(val token: HapticToken, val vendor: Int? = null, val rich: Lis
     SWITCH_OFF(HapticToken.TOGGLE_OFF),
     STICKER_LANDED(HapticToken.LAND),
     STICKER_PEEL_TICK(HapticToken.FREQUENT_TICK, rich = PeelTick),
-    STICKER_TORN(HapticToken.THRESHOLD_ON, rich = TornClick),
+    STICKER_TORN(HapticToken.THRESHOLD_ON, OplusEffect.JERK, rich = TornCrackle),
     TILE_TAPPED(HapticToken.CLICK),
     TILE_REFUSED(HapticToken.REJECT),
     SHAKE_STEP(HapticToken.TICK, OplusEffect.WEAK_GRANULAR),

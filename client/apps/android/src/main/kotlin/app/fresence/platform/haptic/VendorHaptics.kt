@@ -14,15 +14,15 @@ private const val OPLUS_MAX_STRENGTH = 2400
 
 val HapticToken.oplus: Int?
     get() = when (this) {
-        HapticToken.TICK -> OplusEffect.WEAK
-        HapticToken.FREQUENT_TICK, HapticToken.TOGGLE_OFF -> OplusEffect.WEAKEST
-        HapticToken.CLICK, HapticToken.TOGGLE_ON -> OplusEffect.TOUCH
+        HapticToken.TICK, HapticToken.FREQUENT_TICK, HapticToken.TOGGLE_ON, HapticToken.TOGGLE_OFF -> OplusEffect.WEAKEST
+        HapticToken.CLICK -> OplusEffect.WEAK
         HapticToken.CONFIRM -> OplusEffect.ATTACH
         HapticToken.LAND -> OplusEffect.SNIPER
         HapticToken.RISE -> OplusEffect.CIRCLE_TO_SEARCH
         HapticToken.HEAVY -> OplusEffect.STRONG_GRANULAR
         HapticToken.REJECT -> OplusEffect.TRIPLE
-        HapticToken.THRESHOLD_ON, HapticToken.THRESHOLD_OFF -> null
+        HapticToken.THRESHOLD_ON -> OplusEffect.LEVEL_END
+        HapticToken.THRESHOLD_OFF -> null
     }
 
 val HapticToken.oplusStrength: Int?

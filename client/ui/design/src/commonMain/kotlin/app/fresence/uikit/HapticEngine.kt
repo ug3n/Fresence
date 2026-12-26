@@ -59,6 +59,8 @@ object OplusEffect {
     const val SNIPER = 13
     const val TOUCH = 49
     const val SPREAD_OUT = 50
+    const val JERK = 53
+    const val LEVEL_END = 154
     const val WEAK_GRANULAR = 68
     const val STRONG_GRANULAR = 69
     const val ATTACH = 73

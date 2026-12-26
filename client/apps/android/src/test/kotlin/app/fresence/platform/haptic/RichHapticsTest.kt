@@ -133,7 +133,7 @@ class RichHapticsTest {
     fun aTokenWithASystemConstantOnARichPhoneIsDeclinedAtOnce() {
         richMotor()
         val haptics = started()
-        assertFalse(haptics.play(HapticToken.CONFIRM))
+        assertFalse(haptics.play(HapticToken.THRESHOLD_OFF))
         assertTrue(queue.isEmpty())
     }
 

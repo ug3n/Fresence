@@ -37,7 +37,8 @@ class RiseEnvelopeTest {
 
     @Test
     fun holdingACardOnARichPhoneRisesInsteadOfClicking() {
-        assertEquals(HapticRendering.Composed(listOf(HapticStep(HapticPrimitive.SLOW_RISE))), holdCharging(rich))
+        val rises = listOf(HapticStep(HapticPrimitive.QUICK_RISE, 0.5f), HapticStep(HapticPrimitive.QUICK_RISE))
+        assertEquals(HapticRendering.Composed(rises), holdCharging(rich))
     }
 
     @Test

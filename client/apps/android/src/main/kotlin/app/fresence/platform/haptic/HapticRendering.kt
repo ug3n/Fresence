@@ -58,17 +58,21 @@ private val HapticToken.steps: List<HapticStep>
         HapticToken.RISE -> listOf(step(HapticPrimitive.SLOW_RISE, 1f))
     }
 
-private val HapticToken.pickedByHand: List<HapticStep>?
+private fun composed(vararg steps: HapticStep) = HapticRendering.Composed(steps.toList())
+
+private val HapticToken.pickedByHand: HapticRendering?
     get() = when (this) {
-        HapticToken.TICK -> listOf(step(HapticPrimitive.SLOW_RISE, 0.3f))
-        HapticToken.CONFIRM ->
-            listOf(step(HapticPrimitive.LOW_TICK, 1f), step(HapticPrimitive.TICK, 0.8f, 50), step(HapticPrimitive.CLICK, 1f, 50))
+        HapticToken.TICK -> HapticRendering.Predefined(VibrationEffect.EFFECT_TICK)
+        HapticToken.FREQUENT_TICK -> composed(step(HapticPrimitive.LOW_TICK, 0.5f))
+        HapticToken.CONFIRM -> composed(step(HapticPrimitive.TICK, 0.5f), step(HapticPrimitive.CLICK, 1f, 50))
         HapticToken.REJECT ->
-            listOf(step(HapticPrimitive.CLICK, 1f), step(HapticPrimitive.CLICK, 0.8f, 60), step(HapticPrimitive.CLICK, 0.6f, 60))
-        HapticToken.THRESHOLD_ON -> listOf(step(HapticPrimitive.TICK, 1f))
-        HapticToken.TOGGLE_ON -> listOf(step(HapticPrimitive.CLICK, 0.6f))
-        HapticToken.TOGGLE_OFF -> listOf(step(HapticPrimitive.CLICK, 0.4f), step(HapticPrimitive.TICK, 0.4f, 40))
-        HapticToken.FREQUENT_TICK, HapticToken.THRESHOLD_OFF, HapticToken.CLICK, HapticToken.HEAVY, HapticToken.LAND, HapticToken.RISE -> null
+            composed(step(HapticPrimitive.CLICK, 1f), step(HapticPrimitive.CLICK, 0.8f, 60), step(HapticPrimitive.CLICK, 0.6f, 60))
+        HapticToken.THRESHOLD_ON -> HapticRendering.Predefined(VibrationEffect.EFFECT_CLICK)
+        HapticToken.TOGGLE_ON -> composed(step(HapticPrimitive.CLICK, 0.7f))
+        HapticToken.TOGGLE_OFF -> composed(step(HapticPrimitive.CLICK, 0.4f), step(HapticPrimitive.TICK, 0.4f, 40))
+        HapticToken.LAND -> HapticRendering.Predefined(VibrationEffect.EFFECT_HEAVY_CLICK)
+        HapticToken.RISE -> composed(step(HapticPrimitive.QUICK_RISE, 0.5f), step(HapticPrimitive.QUICK_RISE, 1f))
+        HapticToken.THRESHOLD_OFF, HapticToken.CLICK, HapticToken.HEAVY -> null
     }
 
 private val HapticToken.predefined: Int?
@@ -95,13 +99,22 @@ fun render(profile: HapticProfile, token: HapticToken, vendorId: Int?, rich: Lis
     when (profile.deviceClass) {
         HapticClass.NONE -> HapticRendering.Silent
         HapticClass.VENDOR -> vendor(profile, token, vendorId, rich, systemConstants)
-        HapticClass.RICH -> picked(profile, token, rich) ?: rich(profile, token, rich, systemConstants)
+        HapticClass.RICH -> envelope(profile, token) ?: picked(profile, token, rich) ?: rich(profile, token, rich, systemConstants)
         HapticClass.AMPLITUDE -> amplitude(profile, token)
         HapticClass.ON_OFF -> HapticRendering.Pulses(token.onOff)
     }
 
+private fun envelope(profile: HapticProfile, token: HapticToken): HapticRendering? =
+    profile.envelopes?.takeIf { token == HapticToken.RISE }?.let(::riseEnvelope)
+
 private fun picked(profile: HapticProfile, token: HapticToken, override: List<HapticStep>?): HapticRendering? =
-    token.pickedByHand?.takeIf { override == null && profile.supports(it) }?.let(HapticRendering::Composed)
+    token.pickedByHand?.takeIf { override == null && profile.plays(it) }
+
+private fun HapticProfile.plays(rendering: HapticRendering): Boolean = when (rendering) {
+    is HapticRendering.Composed -> supports(rendering.steps)
+    is HapticRendering.Predefined -> systemEffects
+    else -> false
+}
 
 private fun vendor(profile: HapticProfile, token: HapticToken, override: Int?, rich: List<HapticStep>?, systemConstants: Boolean): HapticRendering {
     if (override == null && profile.systemEffects) token.oplusSystem?.let { return HapticRendering.Predefined(it) }
@@ -111,7 +124,7 @@ private fun vendor(profile: HapticProfile, token: HapticToken, override: Int?, r
 
 private fun rich(profile: HapticProfile, token: HapticToken, override: List<HapticStep>?, systemConstants: Boolean): HapticRendering {
     if (override != null) return if (profile.supports(override)) HapticRendering.Composed(override) else lower(profile, token)
-    if (token == HapticToken.RISE) profile.envelopes?.let(::riseEnvelope)?.let { return it }
+    envelope(profile, token)?.let { return it }
     if (systemConstants && token.hasSystemConstant) return HapticRendering.Declined
     token.predefined?.takeIf { profile.systemEffects }?.let { return HapticRendering.Predefined(it) }
     return if (profile.supports(token.steps)) HapticRendering.Composed(token.steps) else lower(profile, token)
@@ -121,7 +134,7 @@ private fun lower(profile: HapticProfile, token: HapticToken): HapticRendering =
     if (profile.amplitudeControl) amplitude(profile, token) else HapticRendering.Pulses(token.onOff)
 
 private fun amplitude(profile: HapticProfile, token: HapticToken): HapticRendering {
-    if (token == HapticToken.RISE) profile.envelopes?.let(::riseEnvelope)?.let { return it }
+    envelope(profile, token)?.let { return it }
     return HapticRendering.Waveform(waveform(token.steps))
 }
 

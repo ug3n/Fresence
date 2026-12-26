@@ -143,7 +143,7 @@ internal enum class LabEvent(
             steps("Разгон", "мягко нарастает", p(QUICK_RISE, SOFT)),
         ),
         listOf(
-            oplus("Край уровня", "так ползунок говорит: уперся в конец", 154),
+            oplus("Край уровня", "так ползунок говорит: уперся в конец", OplusEffect.LEVEL_END),
             oplus("Сильное зерно", "короткая защелка", OplusEffect.STRONG_GRANULAR),
             oplus("Слабый щелчок", "легче", OplusEffect.WEAK),
             oplus("Расхождение", "длиннее и мягче", OplusEffect.SPREAD_OUT),
@@ -208,7 +208,7 @@ internal enum class LabEvent(
         listOf(
             oplus("Подтверждение", "так OxygenOS говорит: принято", OplusEffect.WEAK, Strength.STRONG),
             oplus("Прикрепить", "мягкий подъем", OplusEffect.ATTACH),
-            oplus("Рывок", "будто улетело", 53),
+            oplus("Рывок", "будто улетело", OplusEffect.JERK),
             oplus("Отпечаток принят", "длинный и торжественный", 156),
         ),
     ),
@@ -255,7 +255,7 @@ internal enum class LabEvent(
             steps("Волчок", "одно вращение", p(SPIN, SOFT)),
         ),
         listOf(
-            oplus("Рывок", "резкое движение", 53),
+            oplus("Рывок", "резкое движение", OplusEffect.JERK),
             oplus("Сильное зерно", "короткий отрыв", OplusEffect.STRONG_GRANULAR),
             oplus("Скольжение по клавишам", "легкий шорох", 12),
             oplus("Умеренный", "мягче", 2),

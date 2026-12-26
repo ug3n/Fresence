@@ -115,7 +115,8 @@ class HapticParityTest {
         val onePlus = HapticProfile(hasVibrator = true, amplitudeControl = true, click = EffectSupport.YES, vendor = true)
         val events = listOf(
             Haptic.CHOICE_PICKED, Haptic.SCRUB_STEP, Haptic.SWITCH_ON, Haptic.SWITCH_OFF, Haptic.SENT, Haptic.CLIP_SENT,
-            Haptic.HOLD_CHARGING, Haptic.HOLD_DONE, Haptic.DROPPED, Haptic.STICKER_LANDED,
+            Haptic.HOLD_CHARGING, Haptic.HOLD_DONE, Haptic.DROPPED, Haptic.STICKER_LANDED, Haptic.MENU_PICKED, Haptic.SWIPE_ARMED,
+            Haptic.STICKER_TORN,
         )
         val played = events.map {
             when (val rendering = render(onePlus, it.token, it.vendor, it.rich, systemConstants = true)) {
@@ -126,7 +127,12 @@ class HapticParityTest {
         }
         val tick = "system ${VibrationEffect.EFFECT_TICK}"
         val heavy = "system ${VibrationEffect.EFFECT_HEAVY_CLICK}"
-        assertEquals(listOf("oplus 1", tick, "oplus 49", "oplus 0", "oplus 73", "oplus 73", "oplus 527 at 2400", heavy, "oplus 13", "oplus 13"), played)
+        val sends = listOf("oplus 73", "oplus 73")
+        val drops = listOf("oplus 13", "oplus 13")
+        assertEquals(
+            listOf("oplus 0", tick, "oplus 0", "oplus 0") + sends + "oplus 527 at 2400" + heavy + drops + "oplus 1" + "oplus 154" + "oplus 53",
+            played,
+        )
     }
 
     @Test
@@ -134,7 +140,7 @@ class HapticParityTest {
         val pixel = profiles.getValue("rich")
         val events = listOf(
             Haptic.CHOICE_PICKED, Haptic.SENT, Haptic.SEND_FAILED, Haptic.SWIPE_ARMED, Haptic.SWITCH_ON, Haptic.SWITCH_OFF,
-            Haptic.STICKER_TORN, Haptic.HOLD_CHARGING, Haptic.MENU_PICKED,
+            Haptic.STICKER_TORN, Haptic.HOLD_CHARGING, Haptic.MENU_PICKED, Haptic.SCRUB_STEP, Haptic.DROPPED,
         )
         val played = events.map {
             when (val rendering = render(pixel, it.token, it.vendor, it.rich, systemConstants = true)) {
@@ -145,15 +151,17 @@ class HapticParityTest {
         }
         assertEquals(
             listOf(
-                "slow_rise@0.3/0",
-                "low_tick@1.0/0+tick@0.8/50+click@1.0/50",
+                "system ${VibrationEffect.EFFECT_TICK}",
+                "tick@0.5/0+click@1.0/50",
                 "click@1.0/0+click@0.8/60+click@0.6/60",
-                "tick@1.0/0",
-                "click@0.6/0",
-                "click@0.4/0+tick@0.4/40",
-                "click@1.0/0+quick_fall@0.2/20",
-                "slow_rise@1.0/0",
                 "system ${VibrationEffect.EFFECT_CLICK}",
+                "click@0.7/0",
+                "click@0.4/0+tick@0.4/40",
+                "tick@0.5/0+tick@0.7/30+click@1.0/30",
+                "quick_rise@0.5/0+quick_rise@1.0/0",
+                "system ${VibrationEffect.EFFECT_CLICK}",
+                "low_tick@0.5/0",
+                "system ${VibrationEffect.EFFECT_HEAVY_CLICK}",
             ),
             played,
         )
