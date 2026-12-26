@@ -47,6 +47,8 @@ interface LogSink {
 
     suspend fun gone(group: ByteArray, delete: suspend () -> Unit = {})
 
+    suspend fun left(group: ByteArray) = Unit
+
     // The rows of the write that marks the group broken.
     suspend fun broken(group: ByteArray): List<RowWrite> = emptyList()
 

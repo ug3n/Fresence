@@ -49,6 +49,7 @@ internal class GroupGraph(private val base: BaseGraph, inviterName: () -> String
         { group -> writerRef.value.forgotten(group) },
         { group -> writerRef.value.dropEchoed(group) },
         { depart -> writerRef.value.departing(depart) },
+        { group -> writerRef.value.unaddress(group) },
     )
 
     val rooms: Rooms = Rooms(

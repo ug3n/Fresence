@@ -3,6 +3,7 @@ package app.fresence.client.delivery
 import app.fresence.client.crypto.MlsCrypto
 import app.fresence.client.crypto.MlsStateLost
 import app.fresence.client.crypto.Outgoing
+import app.fresence.client.delivery.publish.without
 import app.fresence.client.identity.AccountObjects
 import app.fresence.client.identity.AccountWrite
 import app.fresence.client.identity.LoggedObject
@@ -306,7 +307,13 @@ class ContentIntake(
     private val forgotten: suspend (ByteArray) -> Unit = {},
     private val dropEchoed: suspend (ByteArray) -> Unit = {},
     private val departing: suspend (suspend () -> Unit) -> Unit = { it() },
+    private val unaddressed: suspend (ByteArray) -> Unit = {},
 ) : LogSink {
+    override suspend fun left(group: ByteArray) = departing {
+        forgotten(group)
+        unaddressed(group)
+    }
+
     override fun rows(group: ByteArray, event: LogEvent): List<RowWrite> = when (val processed = event.processed) {
         is Processed.Application -> listOfNotNull(accept(group, event, processed.sender, processed.plaintext))
         is Processed.OwnMessage ->
@@ -708,6 +715,10 @@ internal class ContentWriter(
     suspend fun forgotten(group: ByteArray) {
         val groupId = group.toByteString()
         removeRows { it.group == groupId }
+    }
+
+    suspend fun unaddress(group: ByteArray) {
+        outbox.edit { it.without(group.toByteString()) }
     }
 
     suspend fun dropEchoed(group: ByteArray) {

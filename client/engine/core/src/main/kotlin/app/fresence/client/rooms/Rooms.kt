@@ -137,6 +137,24 @@ private class Plan(
     val tag: CommitTag = CommitTag(kind = EDIT),
 )
 
+// The server refuses a removed device only past its removal, and a broken group's cursor never gets there.
+private suspend fun Session.removedFromLog(rooms: RoomServiceClient, group: ByteString): Boolean = try {
+    call { rooms.GetLog().execute(GetLogRequest(group_id = group, after_seq = Long.MAX_VALUE)) }
+    false
+} catch (e: ClientError.NotAllowed) {
+    if (e.reason != REASON_DEVICE_REMOVED) throw e
+    true
+}
+
+private suspend fun Session.proposeLeave(rooms: RoomServiceClient, crypto: MlsCrypto, id: ByteString) {
+    val out = crypto.proposeLeave(id.toByteArray())
+    try {
+        call { rooms.SendMessage().execute(SendMessageRequest(group_id = id, epoch = out.epoch, message = out.wire.toByteString())) }
+    } catch (e: ClientError.Failed) {
+        if (e.reason != REASON_EPOCH_MOVED) throw e
+    }
+}
+
 private fun openJoinOf(link: InviteLink, requestId: JoinRequestId, askedAt: com.squareup.wire.Instant) = OpenJoin(
     link.group_id,
     link.invite_id,
@@ -289,6 +307,8 @@ class Rooms(
             if (groupRow(parsed.group_id) != null && crypto.broken(parsed.group_id.toByteArray()) == null && stillHeld(parsed.group_id)) {
                 return@section RoomId(parsed.group_id).also { sent(it) }
             }
+            val broken = crypto.broken(parsed.group_id.toByteArray()) != null
+            if (broken && session.removedFromLog(rooms, parsed.group_id)) sink.left(parsed.group_id.toByteArray())
             val mac = joinRequestMac(
                 parsed.secret.toByteArray(),
                 parsed.group_id.toByteArray(),
@@ -310,7 +330,7 @@ class Rooms(
                 if (!admittedByEarlierRequest(parsed.group_id)) throw e
                 return@section RoomId(parsed.group_id).also { sent(it) }
             }
-            if (groupRow(parsed.group_id) != null) forget(parsed.group_id)
+            if (groupRow(parsed.group_id) != null) forget(parsed.group_id, left = false)
             RoomId(parsed.group_id).also { sent(it) }
         }
     }
@@ -473,6 +493,7 @@ class Rooms(
     private suspend fun leaveLocked(id: ByteString) {
         val me = identity.state.value.requireReady().account
         val open = openJoin(id)?.takeIf { !it.withdrawn }
+        if (open != null && groupRow(id) == null) sink.left(id.toByteArray())
         if (open != null) store.markWithdrawn(id, open)
         if (groupRow(id) == null) {
             if (open == null) throw ClientError.NotFound(RoomReason.NOT_FOUND)
@@ -488,18 +509,9 @@ class Rooms(
         val siblings = members.filter { it.account.toByteString() == me.bytes && it.index != own }.map { it.index }
         unlessKicked({ readLog(id).let { groupRow(id) == null } }) {
             if (siblings.isNotEmpty()) commit(id) { _, _ -> Plan(remove = siblings) }
+            sink.left(group)
             updateGroup(id) { it.copy(leaving = true) }
-            if (held(id)) propose(id)
-        }
-    }
-
-    private suspend fun propose(id: ByteString) {
-        val group = id.toByteArray()
-        val out = crypto.proposeLeave(group)
-        try {
-            session.call { rooms.SendMessage().execute(SendMessageRequest(group_id = id, epoch = out.epoch, message = out.wire.toByteString())) }
-        } catch (e: ClientError.Failed) {
-            if (e.reason != REASON_EPOCH_MOVED) throw e
+            if (held(id)) session.proposeLeave(rooms, crypto, id)
         }
     }
 
@@ -514,7 +526,7 @@ class Rooms(
                 forget(id)
                 return
             }
-            row.leaving -> if (own !in proposed) propose(id)
+            row.leaving -> if (own !in proposed) session.proposeLeave(rooms, crypto, id)
             proposed.isNotEmpty() -> commit(id) { _, _ -> Plan() }
         }
         removeGone(id)
@@ -658,8 +670,9 @@ class Rooms(
 
     // A group leaves the device here: queued writes and content first, then the MLS state and the rows in one write. A
     // broken group keeps its row; dropQueue clears what was queued for it.
-    private suspend fun forget(id: ByteString) {
+    private suspend fun forget(id: ByteString, left: Boolean = true) {
         val group = id.toByteArray()
+        if (left) sink.left(group)
         sink.gone(group) {
             logs.drop(id)
             crypto.deleteGroup(group, rows = listOf(RowWrite(GROUP, id, null)) + transport.unstage(group))

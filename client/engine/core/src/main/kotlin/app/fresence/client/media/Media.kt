@@ -268,7 +268,10 @@ class Media internal constructor(
             size = sealed.blob.size.toLong(),
         )
         try {
-            outbox.edit { it.copy(uploads = it.uploads + upload) }
+            outbox.edit { box ->
+                val open = this.rooms.state.value.rooms.filterValues { !it.leaving }.keys
+                box.copy(uploads = box.uploads + upload.copy(rooms = upload.rooms.filter { RoomId(it) in open }))
+            }
         } catch (e: ClientError) {
             finish(upload)
             throw e
@@ -500,7 +503,7 @@ class Media internal constructor(
 
     private suspend fun nextUpload(): List<UploadId> {
         synced.first { it }
-        val head = outbox.state.value.uploads.firstOrNull { sendable(UploadId(it.id)) }
+        val head = outbox.state.value.uploads.firstOrNull { it.rooms.isNotEmpty() && sendable(UploadId(it.id)) }
         return listOfNotNull(head?.let { UploadId(it.id) })
     }
 
@@ -601,6 +604,7 @@ class Media internal constructor(
         var restarts = 0
         while (true) {
             var upload = pending(id) ?: return
+            if (upload.rooms.isEmpty()) throw ClientError.NotFound(RoomReason.NOT_FOUND)
             if (upload.location.isEmpty()) upload = create(upload)
             val received = session.call { tus.received(upload.location, upload.media_id) }
             if (received == null) {
@@ -679,9 +683,11 @@ class Media internal constructor(
         val audience = upload.rooms.map { RoomId(it) }.toSet()
         val element = announced(upload, finished, ttl)
         keepingSent(upload) { publisher.submitMedia(element, audience, upload.id, null) }
-        finish(upload)
+        if (pending(UploadId(upload.id)) == null) {
+            finish(upload)
+            env.log.info("media_upload_done", "upload_id" to upload.id, "media_id" to upload.media_id.hex())
+        }
         release(OPEN_UPLOADS_REASON)
-        env.log.info("media_upload_done", "upload_id" to upload.id, "media_id" to upload.media_id.hex())
     }
 
     private fun announced(upload: PendingUpload, finished: Instant, ttl: Duration): Element {
@@ -869,7 +875,8 @@ class Media internal constructor(
 
     private fun uploadViews(uploads: List<PendingUpload>, failed: Map<UploadId, ClientError>, sent: Map<UploadId, Long>): List<UploadView> = uploads.map { u ->
         val id = UploadId(u.id)
-        val status = failed[id]?.let { UploadStatus.Failed(it) }
+        val status = ClientError.NotFound(RoomReason.NOT_FOUND).takeIf { u.rooms.isEmpty() }?.let { UploadStatus.Failed(it) }
+            ?: failed[id]?.let { UploadStatus.Failed(it) }
             ?: sent[id]?.let { UploadStatus.Uploading(it, u.size) }
             ?: UploadStatus.Queued
         UploadView(id, u.kind, u.rooms.map { RoomId(it) }.toSet(), status)

@@ -239,6 +239,7 @@
   "core:RoomsEdgeScenarioTest": 93.9,
   "core:RoomsFaultScenarioTest": 14.1,
   "core:RoomsKeyPackageExpiryScenarioTest": 11.3,
+  "core:RoomsLeftPostScenarioTest": 101.1,
   "core:RoomsMembershipScenarioTest": 18.0,
   "core:RoomsRecoveryScenarioTest": 100.0,
   "core:RoomsRefusedAddScenarioTest": 20.3,

@@ -297,7 +297,10 @@ class Publisher internal constructor(
 
     private suspend fun putMedia(key: String, element: Element, rooms: Set<RoomId>, upload: String? = null, update: ((WantedMedia) -> WantedMedia)? = null) {
         require(isMedia(element.id) && element.observed_at != null && element.valid_for != null) { "media element not stamped" }
-        outbox.edit { box -> if (upload != null && box.uploads.none { it.id == upload }) box else box.withMedia(key, element, rooms, upload, update) }
+        outbox.edit { box ->
+            val addressed = if (upload == null) rooms else box.uploads.firstOrNull { it.id == upload }?.rooms.orEmpty().map(::RoomId).toSet()
+            if (upload != null && addressed.isEmpty()) box else box.withMedia(key, element, addressed, upload, update)
+        }
         queue.wake()
     }
 
@@ -796,6 +799,14 @@ private class Collected(val elements: Map<String, Element>, val shareable: Boole
 }
 
 internal fun withdrawnKey(id: String) = "$id#withdrawn"
+
+internal fun Outbox.without(room: ByteString): Outbox = copy(
+    uploads = uploads.map { it.copy(rooms = it.rooms - room) },
+    media = media.mapNotNull { wanted ->
+        if (room !in wanted.rooms) return@mapNotNull wanted
+        wanted.copy(rooms = wanted.rooms - room, refusals = wanted.refusals.filter { it.room != room }).takeIf { it.rooms.isNotEmpty() }
+    },
+)
 
 // A tile as drawn: once for all rooms, or for one room.
 private data class SceneOf(val tile: String, val room: RoomId?)
