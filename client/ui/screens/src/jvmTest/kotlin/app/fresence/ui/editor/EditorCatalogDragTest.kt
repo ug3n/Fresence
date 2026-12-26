@@ -59,6 +59,7 @@ private const val CARRY_FRAMES = 4
 private const val REORDER_SHEET_SHARE = 0.45f
 private const val CUT_WIDTH = 412
 private const val CUT_HEIGHT = 892
+private const val CUT_WIDE_HEIGHT = 740
 private const val CUT_SEEN_MIN = 30f
 private const val PRESS_FRAMES = 50
 private const val FLICK = 60f
@@ -613,7 +614,8 @@ class EditorCatalogDragTest : EditorCatalogScenes() {
     private fun ComposeUiTest.cutOffer(): String {
         val offers = SemanticsMatcher("a gallery offer") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(OFFER_TILE_TAG) == true }
         val tags = onAllNodes(offers, useUnmergedTree = true).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
-        return tags.first { cell(it).let { cell -> cell.boundsInRoot.height in CUT_SEEN_MIN..cell.size.height - 1f } }
+        return tags.firstOrNull { cell(it).let { cell -> cell.boundsInRoot.height in CUT_SEEN_MIN..cell.size.height - 1f } }
+            ?: error("no gallery tile is cut: ${tags.map { cell(it).let { cell -> "$it ${cell.boundsInRoot} of ${cell.size.height}" } }}")
     }
 
     private fun cellOf(tag: String) = hasRequestFocusAction() and hasAnyDescendant(hasTestTag(tag))
@@ -640,7 +642,7 @@ class EditorCatalogDragTest : EditorCatalogScenes() {
     }
 
     @Test
-    fun aMousePressOnATileCutByTheSidePanelLeavesItInPlace() = runOverACutTile(WIDE_WIDTH, WIDE_HEIGHT, LayoutClass.DESKTOP) { tag ->
+    fun aMousePressOnATileCutByTheSidePanelLeavesItInPlace() = runOverACutTile(WIDE_WIDTH, CUT_WIDE_HEIGHT, LayoutClass.DESKTOP) { tag ->
         val start = offer(tag).positionInRoot.y
         val pointer = offer(tag).boundsInRoot.center
         onRoot().performMouseInput {
