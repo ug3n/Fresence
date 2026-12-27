@@ -219,9 +219,9 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
     }
 
     fun cancelLeaving() {
-        agent.cancelAccountDeletion()
+        val ended = agent.cancelAccountDeletion()
         val firstLaunchLeaves = state.value == NewScanUi.Requesting
-        if (firstLaunchLeaves && agent.model.value.leavingToLink() != AccountLeaving.SENT) dismiss()
+        if (ended && firstLaunchLeaves) dismiss()
     }
 
     fun dismiss() {

@@ -293,6 +293,23 @@ class LinkRolesStateTest : MainClockTest() {
     }
 
     @Test
+    fun aCancelAfterTheRequestLeftKeepsTheCodeScannedOnTheFirstLaunch() = runTestOnMain {
+        val launching = LeavingAgent(fresh)
+        val carry = LinkCarry()
+        val scans = scanner(launching, carry)
+        val code = accountCode()
+        scans.scanned(code)
+        assertEquals(NewScanUi.Requesting, scans.ui.value)
+        launching.moves(AccountLeaving.WAITING)
+        launching.sendsBeforeTheModelSaysSo()
+
+        scans.cancelLeaving()
+
+        assertEquals(code, carry.code, "the account goes and its new code is forgotten")
+        assertEquals(NewScanUi.Requesting, scans.ui.value)
+    }
+
+    @Test
     fun aScannerOpenedAgainShowsTheSameLeaveAndAsksForNoOther() = runTestOnMain {
         val leaving = leavingDevice()
         val carry = LinkCarry()

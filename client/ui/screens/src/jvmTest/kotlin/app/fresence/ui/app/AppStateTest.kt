@@ -261,6 +261,25 @@ class AppStateTest {
     }
 
     @Test
+    fun aCancelThatCameAfterTheRequestLeftKeepsTheLeaveOnTheScreen() = runTest {
+        val agent = LeavingAgent(StageAgent(ready("Quiet Otter")))
+        val state = appState(agent)
+        val click = launch { state.startLinking(scans = false, noLog) }
+        runCurrent()
+        agent.moves(AccountLeaving.WAITING)
+        agent.sendsBeforeTheModelSaysSo()
+
+        state.cancelLeaving()
+        assertTrue(state.linkShown, "the surface closed as if the account stays")
+
+        agent.moves(AccountLeaving.SENT)
+        runCurrent()
+        assertEquals(AccountLeaving.SENT, state.leaveStep)
+        agent.deletes()
+        click.join()
+    }
+
+    @Test
     fun theAskedRoomsStayOnHomeThroughTheWaitAndAClosedSheetComesBack() = runTest {
         val agent = LeavingAgent(StageAgent(inTwoRooms()))
         val state = appState(agent)

@@ -338,8 +338,7 @@ class AppState(
     }
 
     fun cancelLeaving() {
-        agent.cancelAccountDeletion()
-        if (agent.model.value.leavesForGood()) return
+        if (!agent.cancelAccountDeletion()) return
         leaveAsked = emptyList()
         linkCarry.open = false
     }
