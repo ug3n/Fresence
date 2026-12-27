@@ -122,6 +122,7 @@ class CardMediaPanelTest {
     private var viewing: MediaViewing? = null
     private var screen: MediaScreen? = null
     private var panelComposed by mutableStateOf(true)
+    private var gone by mutableStateOf<String?>(null)
     private var neighbourClicks = 0
     private var otherTile: TileOpening? = null
     private var listScrolled = 0f
@@ -251,6 +252,34 @@ class CardMediaPanelTest {
     }
 
     @Test
+    fun theCardDoesNotJumpWhenAPostIsDeletedAndWhenItComesBack() = runComposeUiTest {
+        open(tall, wide)
+        val two = photo().bottom
+        mainClock.autoAdvance = false
+        fun bottomsAfter(change: () -> Unit): List<Float> {
+            runOnIdle(change)
+            return List(SLIDE_FRAMES) {
+                mainClock.advanceTimeBy(FRAME)
+                photo().bottom
+            }
+        }
+
+        val deleted = bottomsAfter { gone = "tall" }
+        val one = PILL + WIDTH / 2f
+        assertEquals(one, deleted.last(), 1f)
+        assertNoJump(listOf(two) + deleted, two - one)
+
+        val back = bottomsAfter { gone = null }
+        assertEquals(two, back.last(), 1f)
+        assertNoJump(listOf(one) + back, two - one)
+    }
+
+    private fun assertNoJump(bottoms: List<Float>, way: Float) {
+        val steps = bottoms.zipWithNext { before, after -> abs(after - before) }
+        assertTrue(steps.max() < way / 4, "the card jumped by ${steps.max()} of $way: $bottoms")
+    }
+
+    @Test
     fun aPictureKeepsItsSizeWhileAPhotoFlipsToAClip() = runComposeUiTest {
         open(tall, squareHashedClip(), decoder = TallStill(), stills = decodedTallStill())
         fun picture() = onNodeWithTag(MEDIA_ZOOM_TAG).fetchSemanticsNode().size
@@ -331,8 +360,8 @@ class CardMediaPanelTest {
         decoder: ClipDecoder? = null,
         stills: ClipStills = ClipStills(),
     ) {
-        val series = TileSeries(posts.toList(), emptySet(), onShare = share, ownActions = own, place = place)
         setContent {
+            val series = remember(gone) { TileSeries(posts.filter { it.id != gone }, emptySet(), onShare = share, ownActions = own, place = place) }
             val ambient = remember { CardAmbient(decoder, stills) }
             CompositionLocalProvider(LocalNow provides mutableStateOf(Instant.fromEpochSeconds(0)), *LocalCardAmbient providesWithMedia ambient) {
                 MaterialTheme {

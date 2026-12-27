@@ -32,9 +32,25 @@ internal fun UnfoldSizes.postRoom(room: Float, posts: Int): Float = if (posts > 
 
 internal fun UnfoldSizes.actionsHeight(own: Boolean): Float = if (own) controls else 0f
 
+internal fun UnfoldSizes.rowRoom(posts: Int): Float = if (posts > 1) cellHeight + gap else 0f
+
+/** The heights the thumbnail [row] with its gap and the [post] take. */
+internal data class UnfoldRoom(val row: Float, val post: Float) {
+    operator fun plus(other: UnfoldRoom) = UnfoldRoom(row + other.row, post + other.post)
+
+    operator fun minus(other: UnfoldRoom) = UnfoldRoom(row - other.row, post - other.post)
+
+    operator fun times(part: Float) = UnfoldRoom(row * part, post * part)
+
+    companion object {
+        val None = UnfoldRoom(0f, 0f)
+    }
+}
+
 /**
  * The opened part of a card, in the card's coordinates. [foot] is under the first tile row, [room] is the closed card's height
- * below it, [actionsHeight] is what the row of actions takes under an own post out of [room] and [postLimit].
+ * below it, [actionsHeight] is what the row of actions takes under an own post out of [room] and [postLimit], [settling] is what
+ * is left of the difference to the posts shown before one came or went.
  */
 internal class Unfold(
     private val width: Float,
@@ -44,23 +60,24 @@ internal class Unfold(
     private val sizes: UnfoldSizes,
     room: Float = 0f,
     actionsHeight: Float = 0f,
+    settling: UnfoldRoom = UnfoldRoom.None,
 ) {
-    private val height = tallestPost(width, posts).coerceAtLeast(sizes.postRoom(room, posts.size) - actionsHeight)
-        .coerceAtMost(postLimit - actionsHeight).coerceAtLeast(0f)
+    private val settledHeight = tallestPost(width, posts).coerceAtLeast(sizes.postRoom(room, posts.size) - actionsHeight)
+        .coerceAtMost(postLimit - actionsHeight)
+    private val height = (settledHeight + settling.post).coerceAtLeast(0f)
 
     val row: Rect? = if (posts.size > 1) Rect(0f, foot, width, foot + sizes.cellHeight) else null
 
-    fun photo(position: Float): Rect {
-        val top = row?.let { it.bottom + sizes.gap } ?: foot
-        return Rect(0f, top, width, top + (height - controlsShown(position)).coerceAtLeast(0f))
-    }
+    private val postTop: Float = foot + sizes.rowRoom(posts.size) + settling.row
+
+    fun photo(position: Float): Rect = Rect(0f, postTop, width, postTop + (height - controlsShown(position)).coerceAtLeast(0f))
 
     /** Where the picture of [post] stands while its page rests, in the coordinates of [photo]. */
     fun picture(post: Int): Rect = photo(post.toFloat()).let { it.translate(-it.left, -it.top) }
 
     val clipPicture: Rect = Rect(0f, 0f, width, (height - sizes.controls).coerceAtLeast(0f))
 
-    private val postBottom: Float = (row?.let { it.bottom + sizes.gap } ?: foot) + height
+    private val postBottom: Float = postTop + height
 
     val controls: Rect = Rect(0f, postBottom - sizes.controls, width, postBottom)
 
