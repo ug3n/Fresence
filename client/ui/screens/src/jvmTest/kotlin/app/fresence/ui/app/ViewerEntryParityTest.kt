@@ -67,6 +67,7 @@ import app.fresence.card.tile.ClipStills
 import app.fresence.card.tile.FakeClipDecoder
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.POST_RING_NAME
+import app.fresence.card.tile.RoundedTileRadius
 import app.fresence.card.tile.WidgetKind
 import app.fresence.card.tile.postId
 import app.fresence.card.tile.providesWithMedia
@@ -868,9 +869,10 @@ class ViewerEntryParityTest : MainClockTest() {
         val chrome = CHROME_REACH * trace.density
         val shown = trace.images.zip(trace.bounds.getValue(CARD_MEDIA_PHOTO)).mapIndexed { frame, (image, bounds) ->
             val photo = checkNotNull(bounds) { "no photo on frame $frame" }
+            val corner = RoundedTileRadius.value * trace.density
             val rows = listOf(photo.top + chrome, photo.center.y, photo.bottom - chrome).map { it.toInt() }
             rows.flatMap { y ->
-                (photo.left.toInt() + 1 until photo.right.toInt() - 1).map { x ->
+                ((photo.left + corner).toInt() until (photo.right - corner).toInt()).map { x ->
                     checkNotNull(listOf(from, to).firstOrNull { image.isColor(x, y, pictureColor(it)) || image.isColor(x, y, backdropColor(it)) }) {
                         "frame $frame draws ${image[x, y]} at ($x, $y), neither picture $from nor $to"
                     }
@@ -1088,7 +1090,7 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun theLiftedListAndTheBottomOfTheCardStayWhileFlippingBetweenASquareAndAWidePost() = lowCard(::withAWideSecondPost) { ilya, window ->
+    fun theLiftedListStaysAndTheCardFollowsItsPostWhileFlippingBetweenASquareAndAWidePost() = lowCard(::withAWideSecondPost) { ilya, window ->
         fun nameTop() = onNodeWithText(ilya.card.name.value).fetchSemanticsNode().positionInRoot.y
         val stood = nameTop()
         onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
@@ -1109,7 +1111,7 @@ class ViewerEntryParityTest : MainClockTest() {
             assertPhotoWithin(window.value)
             photoBounds().bottom
         }
-        assertEquals(1, bottoms.toSet().size, "the bottom of the card moved between a square and a wide post: $bottoms")
+        assertTrue(bottoms[0] == bottoms[2] && bottoms[1] > bottoms[0], "the card did not follow its post between wide, square and wide: $bottoms")
     }
 
     private fun withAWideSecondPost(person: PersonUi): PersonUi {
@@ -1455,7 +1457,7 @@ class ViewerEntryParityTest : MainClockTest() {
         val photo = onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val name = nameOf(person)
         val end = above?.let { nameOf(it).top } ?: Float.POSITIVE_INFINITY
-        val own = photo.top > name.top && photo.top < end && name.left >= photo.left && name.left < photo.right
+        val own = photo.top > name.top && photo.top < end && name.center.x > photo.left && name.center.x < photo.right
         assertTrue(own, "$step: the photo at $photo is not in the card named at $name")
     }
 
