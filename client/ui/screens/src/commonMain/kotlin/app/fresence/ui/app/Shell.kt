@@ -455,10 +455,11 @@ private fun LeaveToLink(state: AppState, platform: Platform) {
     val runner = LocalRunner.current
     LeaveRoomsSheet(
         rooms.map { it.value },
-        leaving = state.leaveStep != null,
+        leaving = state.leaveStep,
         dialog = rememberLayoutClass(platform.hasHover) == LayoutClass.DESKTOP,
         onLeave = { runner.run("link_device", { state.leaveAndLink(platform::logWarn) }) },
-        onCancel = state::keepRooms,
+        onCancelLeaving = state::cancelLeaving,
+        onDismiss = state::keepRooms,
     )
 }
 
@@ -475,7 +476,15 @@ private fun LinkThisDevice(state: AppState, platform: Platform, graph: AppGraph,
     } else {
         val peer = if (computer) LinkPeer.Computer else LinkPeer.Phone
         val show = viewModelOf<NewShowState>(graph.showNewDevice)
-        NewShowScreen(show, computer, back, done = { LinkDone(peer, thisDevice = true, stop) }, onServer = state::pickServer)
+        NewShowScreen(
+            show,
+            computer,
+            back,
+            done = { LinkDone(peer, thisDevice = true, stop) },
+            onServer = state::pickServer,
+            leaving = state.leaveStep,
+            onCancelLeaving = state::cancelLeaving,
+        )
     }
 }
 

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.model.AccountLeaving
 import app.fresence.ui.onboarding.AccountScanScreen
 import app.fresence.ui.onboarding.AccountScanState
 import app.fresence.ui.onboarding.LeaveRoomsSheet
@@ -77,8 +78,8 @@ class LinkScanSnapshotTest {
         LinkConfirmSheet(CHECK, LinkPeer.Other, busy = busy, dialog = dialog, onLink = {}, onCancel = {})
     }
 
-    private fun leave(width: Int, height: Int, rooms: List<String>, leaving: Boolean = false) = still(width, height) {
-        LeaveRoomsSheet(rooms, leaving = leaving, dialog = false, onLeave = {}, onCancel = {})
+    private fun leave(width: Int, height: Int, rooms: List<String>, leaving: AccountLeaving? = null) = still(width, height) {
+        LeaveRoomsSheet(rooms, leaving, dialog = false, onLeave = {}, onCancelLeaving = {}, onDismiss = {})
     }
 
     @Test
@@ -168,10 +169,10 @@ class LinkScanSnapshotTest {
     @Test
     @Snapshot(DESKTOP_SPEC)
     fun leaveTwoRoomsOnAComputer() = still(DESKTOP_WIDTH, DESKTOP_HEIGHT) {
-        LeaveRoomsSheet(listOf("Saturday football", "Family"), leaving = false, dialog = true, onLeave = {}, onCancel = {})
+        LeaveRoomsSheet(listOf("Saturday football", "Family"), leaving = null, dialog = true, onLeave = {}, onCancelLeaving = {}, onDismiss = {})
     }
 
     @Test
     @Snapshot(WAITING_SPEC)
-    fun leavingInProgress() = leave(PHONE_WIDTH, PHONE_HEIGHT, listOf("Saturday football", "Family"), leaving = true)
+    fun leavingInProgress() = leave(PHONE_WIDTH, PHONE_HEIGHT, listOf("Saturday football", "Family"), AccountLeaving.WAITING)
 }

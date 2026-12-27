@@ -1,0 +1,228 @@
+@file:OptIn(ExperimentalTestApi::class)
+
+package app.fresence.ui.onboarding
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.height
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.model.AccountCodeStep
+import app.fresence.model.AccountLeaving
+import app.fresence.model.Agent
+import app.fresence.model.ClientError
+import app.fresence.model.REASON_DELETION_EXPIRED
+import app.fresence.model.wire
+import app.fresence.ui.LeavingAgent
+import app.fresence.ui.app.BarePlatform
+import app.fresence.ui.app.WithRunner
+import app.fresence.ui.app.closing
+import app.fresence.ui.app.runOnMainClock
+import app.fresence.ui.app.runSkikoOnMainClock
+import app.fresence.uikit.assertTextsLaidOut
+import fresence.errors.v1.ErrorReason
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import java.util.Locale
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+private const val SETTLE = 40
+private const val SHEET = "leave_sheet"
+private const val WAITING = "Waiting for connection"
+private const val SENT = "Request sent, waiting for the server"
+private val NarrowPhone = Size(320f, 640f)
+private val LongRooms = listOf("Футбол по субботам", "Семья", "Ночная смена", "Настолки")
+
+class LeaveToLinkScreensTest {
+    private val account = SampleAgent(DemoClock())
+    private val alone = object : Agent by account {
+        override val model = MutableStateFlow(account.model.value.let { m -> m.copy(me = m.me?.let { it.copy(devices = it.devices.take(1)) }) })
+    }
+    private val leaving = LeavingAgent(alone)
+    private var left = 0
+
+    private fun ComposeUiTest.page(fontScale: Float = 1f, content: @Composable () -> Unit) = setContent {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            MaterialTheme { WithRunner { Box(Modifier.fillMaxSize()) { content() } } }
+        }
+    }
+
+    private fun ComposeUiTest.settle() {
+        repeat(SETTLE) { mainClock.advanceTimeByFrame() }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.moves(step: AccountLeaving) {
+        runOnIdle { leaving.moves(step) }
+        settle()
+    }
+
+    private suspend fun ComposeUiTest.scanned(): NewScanState<Agent> {
+        val code = assertIs<AccountCodeStep.Code>(account.accountCode().first()).code
+        val state = closing(NewScanState<Agent>(leaving, logWarn = { _, _, _ -> }))
+        page { NewScanScreen(state, BarePlatform(), onBack = { left++ }, onDone = {}) }
+        settle()
+        runOnIdle { state.scanned(code) }
+        settle()
+        return state
+    }
+
+    private suspend fun ComposeUiTest.scannedWithoutRooms(): NewScanState<Agent> {
+        leaving.model.update { it.copy(rooms = emptyList()) }
+        return scanned()
+    }
+
+    @Test
+    fun theLeaveSheetKeepsItsHeightAndOffersCancelOnlyWhileItWaits() = runOnMainClock {
+        var step by mutableStateOf<AccountLeaving?>(null)
+        page { LeaveRoomsSheet(listOf("Family"), step, dialog = false, {}, {}, {}, Modifier.testTag(SHEET)) }
+        settle()
+        val asked = onNodeWithTag(SHEET).getUnclippedBoundsInRoot().height
+
+        AccountLeaving.entries.forEach { next ->
+            step = next
+            repeat(SETTLE) {
+                mainClock.advanceTimeByFrame()
+                assertEquals(asked, onNodeWithTag(SHEET).getUnclippedBoundsInRoot().height, "$next")
+            }
+            onAllNodesWithText("Cancel").assertCountEquals(if (next == AccountLeaving.WAITING) 1 else 0)
+            onAllNodesWithText("Leave and join").assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun theRussianLeaveSheetFitsANarrowPhoneInEveryState() {
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.forLanguageTag("ru"))
+        try {
+            runSkikoOnMainClock(NarrowPhone) {
+                var step by mutableStateOf<AccountLeaving?>(null)
+                page(fontScale = 1.3f) { LeaveRoomsSheet(LongRooms, step, dialog = false, {}, {}, {}) }
+                (listOf(null) + AccountLeaving.entries).forEach {
+                    step = it
+                    settle()
+                    assertTextsLaidOut()
+                }
+            }
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun aScannedCodeWithNoRoomsTellsHowFarTheLeaveIsAndBlocksBackOnlyOnceSent() = runOnMainClock {
+        scannedWithoutRooms()
+        moves(AccountLeaving.WAITING)
+        onNodeWithText(WAITING).assertExists()
+        onNodeWithContentDescription("Back").assertIsEnabled()
+
+        moves(AccountLeaving.SENT)
+        onNodeWithText(SENT).assertExists()
+        onAllNodesWithText("Cancel").assertCountEquals(0)
+        onNodeWithContentDescription("Back").assertIsNotEnabled()
+
+        moves(AccountLeaving.WAITING)
+        onNodeWithContentDescription("Back").performClick()
+        settle()
+        assertEquals(1, left)
+        assertEquals(AccountLeaving.WAITING, leaving.model.value.accountLeaving, "Back cancelled the leave")
+        runOnIdle { leaving.deletes() }
+    }
+
+    @Test
+    fun cancelWhileTheScannedCodeWaitsReturnsToTheScanner() = runOnMainClock {
+        val state = scannedWithoutRooms()
+        moves(AccountLeaving.WAITING)
+
+        onNodeWithText("Cancel").performClick()
+        settle()
+
+        assertEquals(null, assertIs<NewScanUi.Scanning>(state.ui.value).problem)
+        assertEquals(null, leaving.model.value.accountLeaving)
+        onAllNodesWithText(WAITING).assertCountEquals(0)
+        assertEquals(0, left)
+    }
+
+    @Test
+    fun aCodeThatExpiresWhileWaitingIsSaidOnTheScanner() = runOnMainClock {
+        scannedWithoutRooms()
+        moves(AccountLeaving.WAITING)
+
+        runOnIdle { leaving.ends(ClientError.NotAllowed(REASON_DELETION_EXPIRED)) }
+        settle()
+
+        onNodeWithText("Code expired", substring = true).assertExists()
+    }
+
+    @Test
+    fun aCodeOfTheSameAccountIsSaidOnTheScanner() = runOnMainClock {
+        scannedWithoutRooms()
+
+        runOnIdle { leaving.ends(ClientError.Failed(ErrorReason.ERROR_REASON_ACCOUNT_EXISTS.wire)) }
+        settle()
+
+        onNodeWithText("This is a code of this same account").assertExists()
+    }
+
+    @Test
+    fun theRoomsSheetOfAScannedCodeStaysThroughTheLeaveAndCancelClosesIt() = runOnMainClock {
+        val state = scanned()
+        onNodeWithText("Leave and join").performClick()
+        settle()
+        moves(AccountLeaving.WAITING)
+        onNodeWithText(WAITING).assertExists()
+
+        onNodeWithText("Cancel").performClick()
+        settle()
+
+        assertIs<NewScanUi.Scanning>(state.ui.value)
+        assertEquals(null, leaving.model.value.accountLeaving)
+        onAllNodesWithText(WAITING).assertCountEquals(0)
+    }
+
+    @Test
+    fun aDeviceThatShowsItsCodeTellsHowFarTheLeaveIsBeforeTheCode() = runOnMainClock {
+        var step by mutableStateOf<AccountLeaving?>(AccountLeaving.WAITING)
+        var cancelled = 0
+        val state = closing(NewShowState(leaving))
+        page { NewShowScreen(state, computer = true, {}, {}, leaving = step, onCancelLeaving = { cancelled++ }) }
+        settle()
+        onNodeWithText(WAITING).assertExists()
+        onNodeWithText("Cancel").performClick()
+        assertEquals(1, cancelled)
+
+        step = AccountLeaving.SENT
+        settle()
+        onNodeWithText(SENT).assertExists()
+        onNodeWithContentDescription("Back").assertIsNotEnabled()
+
+        step = null
+        settle()
+        onAllNodesWithText(SENT).assertCountEquals(0)
+    }
+}

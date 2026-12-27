@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.resources.action_close
+import app.fresence.model.AccountLeaving
 import app.fresence.ui.offer.rememberOfferQr
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.device_link_new_title
@@ -83,6 +84,7 @@ import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.resources.action_back
 import app.fresence.uikit.resources.action_copied
 import app.fresence.uikit.safeDrawingWithoutKeyboard
+import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.QrPlate
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -123,6 +125,8 @@ fun NewShowScreen(
     done: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     onServer: (() -> Unit)? = null,
+    leaving: AccountLeaving? = null,
+    onCancelLeaving: () -> Unit = {},
 ) {
     val ui by state.ui.collectAsStateWithLifecycle()
     LaunchedEffect(state) { state.show() }
@@ -131,7 +135,19 @@ fun NewShowScreen(
         state.dismiss()
         onBack()
     }
-    NewShowContent(ui, computer, back, state::retry, done, modifier, onServer)
+    AnimatedContent(
+        leaving.takeIf { ui == NewShowUi.Making },
+        modifier.fillMaxSize(),
+        transitionSpec = { swapInPlace() },
+        contentKey = { it != null },
+        label = "link_show_leaving",
+    ) { step ->
+        if (step != null) {
+            LinkBusy(step, onCancelLeaving, back)
+        } else {
+            NewShowContent(ui, computer, back, state::retry, done, onServer = onServer)
+        }
+    }
 }
 
 @Composable

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.fresence.media.LogError
 import app.fresence.model.AccountEditing
+import app.fresence.model.AccountLeaving
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceLinking
 import app.fresence.model.LinkCodeSide
@@ -17,6 +18,7 @@ import app.fresence.ui.canLeaveForLinking
 import app.fresence.ui.isDeletionCancelled
 import app.fresence.ui.leaveForLinking
 import app.fresence.ui.leaveRefused
+import app.fresence.ui.leavingToLink
 import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
@@ -26,10 +28,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -152,6 +157,8 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
     UiViewModel() where A : DeviceLinking, A : AccountEditing {
     private val state = MutableStateFlow<NewScanUi>(NewScanUi.Scanning(problem = carry.takeUnsaid()))
     val ui: StateFlow<NewScanUi> = state.asStateFlow()
+    val leaving: StateFlow<AccountLeaving?> =
+        agent.model.map { it.leavingToLink() }.stateIn(work, SharingStarted.Eagerly, agent.model.value.leavingToLink())
     private var asking: Job? = null
     private var joining: Job? = null
 
@@ -211,7 +218,11 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
         state.value = NewScanUi.Scanning(ignored = current.code)
     }
 
-    fun cancelLeaving() = agent.cancelAccountDeletion()
+    fun cancelLeaving() {
+        agent.cancelAccountDeletion()
+        val firstLaunchLeaves = state.value == NewScanUi.Requesting
+        if (firstLaunchLeaves && agent.model.value.leavingToLink() != AccountLeaving.SENT) dismiss()
+    }
 
     fun dismiss() {
         if (!state.value.dismissible) return

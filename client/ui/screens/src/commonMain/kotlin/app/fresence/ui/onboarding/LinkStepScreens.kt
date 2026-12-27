@@ -1,5 +1,6 @@
 package app.fresence.ui.onboarding
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,11 +8,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LoadingIndicatorDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,12 +30,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.fresence.model.AccountLeaving
 import app.fresence.ui.BusyLabel
 import app.fresence.ui.avatar.Avatar
 import app.fresence.ui.model.Presence
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.account_leave_sent
+import app.fresence.ui.resources.account_leave_sent_hint
+import app.fresence.ui.resources.account_leave_waiting
+import app.fresence.ui.resources.account_leave_waiting_hint
 import app.fresence.ui.resources.action_done
 import app.fresence.ui.resources.link_confirm_cancel
 import app.fresence.ui.resources.link_confirm_computer
@@ -48,8 +64,10 @@ import app.fresence.ui.resources.link_leave_title
 import app.fresence.ui.resources.roompage_leave_title
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Button
+import app.fresence.uikit.CancelButton
 import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.swapInPlace
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -164,29 +182,104 @@ fun ColumnScope.LinkDoneStep(peer: LinkPeer, thisDevice: Boolean, onDone: () -> 
 }
 
 @Composable
-fun LeaveRoomsSheet(rooms: List<String>, leaving: Boolean, dialog: Boolean, onLeave: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+fun LeaveRoomsSheet(
+    rooms: List<String>,
+    leaving: AccountLeaving?,
+    dialog: Boolean,
+    onLeave: () -> Unit,
+    onCancelLeaving: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     FresenceSheet(
-        onCancel,
-        dismissible = !leaving,
+        onDismiss,
+        dismissible = leaving != AccountLeaving.SENT,
         padding = SheetPadding,
         spacing = 20.dp,
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier,
         dialog = dialog,
     ) {
-        RoomFaces(rooms)
-        StepTitle(leaveTitle(rooms))
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = onLeave,
-                enabled = !leaving,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.fillMaxWidth().heightIn(min = ActionHeight),
-            ) {
-                BusyLabel(leaving, stringResource(Res.string.link_leave_join), MaterialTheme.typography.titleMedium)
-            }
-            QuietButton(stringResource(Res.string.link_confirm_cancel), onCancel, Modifier.fillMaxWidth(), enabled = !leaving)
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            RoomFaces(rooms)
+            LeaveSteps(leaving, onCancelLeaving, roomFor = { AskLeave(rooms, onLeave, onDismiss) }) { AskLeave(rooms, onLeave, onDismiss) }
         }
+    }
+}
+
+@Composable
+private fun AskLeave(rooms: List<String>, onLeave: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxHeight(), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
+        StepTitle(leaveTitle(rooms))
+        Column(
+            Modifier.padding(top = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(onClick = onLeave, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = ActionHeight)) {
+                Text(stringResource(Res.string.link_leave_join), style = MaterialTheme.typography.titleMedium)
+            }
+            QuietButton(stringResource(Res.string.link_confirm_cancel), onDismiss, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+internal fun LinkBusy(leaving: AccountLeaving?, onCancelLeaving: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val back = onBack.takeUnless { leaving == AccountLeaving.SENT }
+    BackHandler { back?.invoke() }
+    LinkPage(back, modifier) {
+        LeaveSteps(leaving, onCancelLeaving) { Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator() } }
+    }
+}
+
+@Composable
+private fun LeaveSteps(
+    leaving: AccountLeaving?,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    roomFor: @Composable () -> Unit = {},
+    before: @Composable () -> Unit,
+) {
+    Box(modifier.fillMaxWidth()) {
+        Box(Modifier.onlyTakesRoom()) { roomFor() }
+        Box(Modifier.onlyTakesRoom()) { LeaveStep(AccountLeaving.WAITING, onCancel) { Spacer(Modifier.size(LoadingIndicatorDefaults.ContainerHeight)) } }
+        AnimatedContent(
+            leaving,
+            Modifier.matchParentSize(),
+            transitionSpec = { swapInPlace() },
+            label = "leave_step",
+            contentKey = { step -> step?.let { it == AccountLeaving.WAITING } },
+        ) { step ->
+            if (step == null) before() else LeaveStep(step, onCancel)
+        }
+    }
+}
+
+private fun Modifier.onlyTakesRoom() = clearAndSetSemantics {}.layout { measurable, constraints ->
+    val size = measurable.measure(constraints)
+    layout(size.width, size.height) {}
+}
+
+@Composable
+private fun LeaveStep(
+    leaving: AccountLeaving,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    indicator: @Composable () -> Unit = { LoadingIndicator() },
+) {
+    val waiting = leaving == AccountLeaving.WAITING
+    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StepTitle(stringResource(if (waiting) Res.string.account_leave_waiting else Res.string.account_leave_sent))
+            Quiet(stringResource(if (waiting) Res.string.account_leave_waiting_hint else Res.string.account_leave_sent_hint))
+        }
+        indicator()
+        if (waiting) CancelButton(onCancel)
     }
 }
 

@@ -81,6 +81,7 @@ private val BottomFade = Brush.verticalGradient(listOf(Color.Transparent, Camera
 @Composable
 fun NewScanScreen(state: NewScanState<*>, platform: Platform, onBack: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val ui by state.ui.collectAsStateWithLifecycle()
+    val leaving by state.leaving.collectAsStateWithLifecycle()
     val dialog = rememberLayoutClass(platform.hasHover) == LayoutClass.DESKTOP
     HapticOnChange(ui.outcome())
     val rooms = when (val shown = ui) {
@@ -104,12 +105,12 @@ fun NewScanScreen(state: NewScanState<*>, platform: Platform, onBack: () -> Unit
             )
 
             is NewScanUi.Leaving -> if (shown.rooms.isEmpty()) {
-                LinkBusy(onBack = null)
+                LinkBusy(leaving, state::cancelLeaving, leave)
             } else {
                 ScanStep(platform, Res.string.link_scan_new_title_new, null, state::scanned, state::paste, onBack = {})
             }
 
-            NewScanUi.Requesting -> LinkBusy(leave)
+            NewScanUi.Requesting -> LinkBusy(leaving, state::cancelLeaving, leave)
             is NewScanUi.Waiting -> LinkWaiting(shown.check, LinkPeer.Other, leave)
             NewScanUi.Done -> LinkDone(if (platform.hasHover) LinkPeer.Computer else LinkPeer.Phone, thisDevice = true, onDone)
         }
@@ -117,10 +118,11 @@ fun NewScanScreen(state: NewScanState<*>, platform: Platform, onBack: () -> Unit
     if (rooms.isNotEmpty()) {
         LeaveRoomsSheet(
             rooms.map { it.value },
-            leaving = ui is NewScanUi.Leaving,
+            leaving = leaving,
             dialog = dialog,
             onLeave = state::leave,
-            onCancel = state::cancelLeave,
+            onCancelLeaving = state::cancelLeaving,
+            onDismiss = if (ui is NewScanUi.Leaving) leave else state::cancelLeave,
         )
     }
 }
@@ -320,12 +322,6 @@ internal fun LinkPage(onBack: (() -> Unit)?, modifier: Modifier = Modifier, cont
         }
         Box(Modifier.align(Alignment.TopStart).padding(horizontal = 12.dp, vertical = 8.dp)) { LinkBack(onBack) }
     }
-}
-
-@Composable
-private fun LinkBusy(onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
-    BackHandler { onBack?.invoke() }
-    LinkPage(onBack, modifier) { LoadingIndicator() }
 }
 
 @Composable
