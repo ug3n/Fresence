@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.offset
 import app.fresence.card.geometry.TileGap
+import app.fresence.card.grid.LocalTileMountPage
 import app.fresence.card.tile.LocalTilesClosing
 import app.fresence.uikit.awaitUntil
 import app.fresence.uikit.theme.Motion
@@ -144,7 +145,9 @@ internal fun WarmSection(open: Boolean, state: Section, warm: Boolean, content: 
             },
     ) {
         val closing = remember(state) { { state.moving && !state.opening } }
-        CompositionLocalProvider(LocalTilesClosing provides closing, content = content)
+        val page = LocalTileMountPage.current
+        val mountsWithTheRoom = remember { state.shown }
+        CompositionLocalProvider(LocalTilesClosing provides closing, LocalTileMountPage provides page.takeIf { mountsWithTheRoom }, content = content)
     }
 }
 

@@ -25,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.structuralEqualityPolicy
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -49,6 +48,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.card.grid.HeldClock
+import app.fresence.card.grid.LocalTileMountPage
+import app.fresence.card.grid.TileMountPage
+import app.fresence.card.grid.TileMounts
 import app.fresence.card.motion.LocalTilesShown
 import app.fresence.card.tile.cardList
 import app.fresence.protocol.Key
@@ -89,14 +91,15 @@ internal class PagerSlot(private val shownState: State<Boolean>, mounted: Int) {
 
     private suspend fun knownCards() = snapshotFlow { cards }.first { it != UNKNOWN_CARDS }
 
-    suspend fun show(building: Mutex, arrived: () -> Boolean) {
+    private val fillsScreen: Boolean get() = (scroll?.maxValue ?: 0) > 0
+
+    suspend fun show(building: Mutex, tiles: TileMounts, arrived: () -> Boolean) {
         if (mounted == ALL_CARDS) return
         building.withLock {
             knownCards()
             while (mounted < cards) {
-                withFrameNanos {}
-                if ((scroll?.maxValue ?: 0) > 0) snapshotFlow(arrived).first { it }
-                mounted++
+                tiles.card { if (!fillsScreen || arrived()) mounted++ }
+                if (fillsScreen) snapshotFlow(arrived).first { it }
             }
             mounted = ALL_CARDS
         }
@@ -104,9 +107,9 @@ internal class PagerSlot(private val shownState: State<Boolean>, mounted: Int) {
 
     val filled: Boolean get() = mounted == ALL_CARDS
 
-    val covers: Boolean get() = filled || cards != UNKNOWN_CARDS && mounted >= cards || (scroll?.maxValue ?: 0) > 0
+    val covers: Boolean get() = filled || cards != UNKNOWN_CARDS && mounted >= cards || fillsScreen
 
-    suspend fun hide(building: Mutex, warm: () -> Boolean, fill: () -> Boolean) {
+    suspend fun hide(building: Mutex, tiles: TileMounts, warm: () -> Boolean, fill: () -> Boolean) {
         coroutineScope {
             launch {
                 snapshotFlow(warm).first { it }
@@ -116,9 +119,7 @@ internal class PagerSlot(private val shownState: State<Boolean>, mounted: Int) {
             while (mounted < cards) {
                 snapshotFlow(fill).first { it }
                 building.withLock {
-                    if (!fill()) return@withLock
-                    withFrameNanos {}
-                    mounted++
+                    if (fill()) tiles.card { mounted++ }
                 }
             }
             mounted = ALL_CARDS
@@ -292,6 +293,7 @@ internal class RoomPages(private val swipe: RoomSwipe?) {
     private val built = HashSet<Key>()
     private val slots = mutableStateMapOf<Key, PagerSlot>()
     private val building = Mutex()
+    val tiles = TileMounts()
     var warm by mutableStateOf(false)
 
     private fun fills(room: Key): Boolean {
@@ -342,9 +344,10 @@ internal class RoomPages(private val swipe: RoomSwipe?) {
         }
         LaunchedEffect(page) {
             snapshotFlow { shownState.value }.collectLatest { shown ->
-                if (shown) page.show(building) { swipe?.settled != false } else page.hide(building, { warm }) { fills(room) }
+                if (shown) page.show(building, tiles) { swipe?.settled != false } else page.hide(building, tiles, { warm }) { fills(room) }
             }
         }
+        val tileMounts = remember(tiles) { TileMountPage(tiles, { shownState.value }) { fills(room) } }
         val ticker = LocalNow.current
         val clock = remember(ticker) { HeldClock(ticker, shownState) }
         val screenShown = LocalTilesShown.current
@@ -359,6 +362,7 @@ internal class RoomPages(private val swipe: RoomSwipe?) {
                 LocalTilesShown provides tilesShown,
                 LocalFrameMarks provides pageMarks,
                 LocalOverscrollFactory provides overscroll,
+                LocalTileMountPage provides tileMounts,
             ) {
                 content(room, page)
             }
@@ -373,6 +377,7 @@ private fun rememberRoomPages(swipe: RoomSwipe?, selected: () -> Key): RoomPages
         swipe?.arrives = rooms::covers
         onDispose { swipe?.arrives = { true } }
     }
+    LaunchedEffect(rooms) { rooms.tiles.run() }
     LaunchedEffect(swipe, if (swipe == null) selected() else null) {
         snapshotFlow { (swipe?.settled != false) to swipe?.visible }.collectLatest { (settled, _) ->
             rooms.warm = false

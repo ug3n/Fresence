@@ -119,11 +119,12 @@ internal fun GridTile(
     arrival: TileArrival?,
     computers: ComputerGroups?,
     liveValues: LiveValues?,
+    timing: TileTiming?,
 ) {
     val widget = tile.widget
     val place = widget.gridPlace
     val closedFrame = DpSize(span(place.cols, cell), span(place.rows, cell))
-    val placed = tilePlacement(tile, move, cell, open, reveal, tileEnter, arrival)
+    val placed = (timing?.modifier ?: Modifier).then(tilePlacement(tile, move, cell, open, reveal, tileEnter, arrival))
     TileSlotEffects(tile, move, cast, moves, leaves)
     val tileOpening = rememberTileOpening(tile, openable = !tile.dimmed && !leaves, open, kind, stageRims, opening, isLive, openId, tap)
     val target = rememberCellFace(tile, closedFrame, access)

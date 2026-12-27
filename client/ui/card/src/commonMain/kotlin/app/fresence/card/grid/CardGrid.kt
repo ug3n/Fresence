@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -183,6 +184,9 @@ fun CardGrid(
         }
     }
     val composed = if (live || !warmUp) visible.size else warmed
+    val mount = rememberGridMount(visible)
+    val neverWaits = tileEnter != null || arrival != null
+    fun waits(tile: VisibleTile) = mount != null && !neverWaits && tile.id != stagedId && tile.widget.kind != reveal?.type && !mount.has(tile.id)
     val openedTile = visible.firstOrNull { it.id == stagedId && !it.dimmed }
     val openingKind = openedTile?.widget?.kind
     val single = remember(openedTile?.view, photoFile, clipFile) { openedTile?.view?.singleSeries(photoFile, clipFile) }
@@ -293,10 +297,14 @@ fun CardGrid(
             )
         }
         val textMeasurer = rememberSharedTextMeasurer()
+        val (waiting, ready) = visible.take(composed).partition(::waits)
+        val scheme = MaterialTheme.colorScheme
+        val plates = remember(waiting, cell, scheme) { waiting.map { it.waitingPlate(cell, scheme) } }
         Box(
             Modifier.fillMaxWidth()
                 .keepsStagedTapFromCard { stagedId != null }
-                .heightOf { (if (gliding) glided.value else gridHeight).also { drawn[0] = it } },
+                .heightOf { (if (gliding) glided.value else gridHeight).also { drawn[0] = it } }
+                .waitingPlates(plates),
         ) {
             CompositionLocalProvider(
                 LocalTileMotion provides (LocalTileMotion.current && live),
@@ -308,10 +316,12 @@ fun CardGrid(
                 if (openId != null) {
                     Box(Modifier.fillMaxSize().zIndex(OpenedBackdropZ).clickable(interactionSource = null, indication = null) { opening.on(TileEvent.Close) })
                 }
-                (visible.take(composed) + departing).forEach { tile ->
+                (ready + departing).forEach { tile ->
                     val id = tile.id
                     key(id) {
+                        val timing = remember(mount) { mount?.let { TileTiming(it.page.mounts) } }
                         GridTile(
+                            timing = timing,
                             tile = tile,
                             leaves = id !in shownIds,
                             move = cast.move(tile, fresh = moves && arrival == null),
@@ -336,6 +346,7 @@ fun CardGrid(
                             computers = computers,
                             liveValues = liveValues,
                         )
+                        remember(timing) { timing?.composed() }
                     }
                 }
             }

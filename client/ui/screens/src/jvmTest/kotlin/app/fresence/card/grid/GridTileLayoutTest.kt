@@ -5,18 +5,22 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.GridKind
@@ -97,6 +101,30 @@ class GridTileLayoutTest {
         }
         assertTrue(inGrid.size >= widgets.size, inGrid.toString())
         assertEquals(onTheirOwn.sorted(), inGrid.sorted())
+    }
+
+    @Test
+    fun aGridKeepsItsBoundsWhileItsTilesComeOneByOne() = runComposeUiTest {
+        var filling by mutableStateOf(false)
+        setContent {
+            val mounts = remember { TileMounts() }
+            val page = remember { TileMountPage(mounts, { true }) { false } }
+            LaunchedEffect(filling) { if (filling) mounts.run() }
+            TileTime(now, LocalDensity provides Density(PHONE_DENSITY), LocalTileMotion provides false, LocalTileMountPage provides page) {
+                MaterialTheme(typography = fresenceTypography()) {
+                    CardGrid(widgets.views(state), GridKind.DETAIL, null, null, Modifier.width(gridWidth).testTag("grid"), live = false)
+                }
+            }
+        }
+        fun bounds() = onNodeWithTag("grid").fetchSemanticsNode().boundsInRoot
+        waitForIdle()
+        val waiting = bounds()
+        assertEquals(emptyList(), textLayout())
+        assertTrue(waiting.height > 0f)
+        filling = true
+        waitForIdle()
+        assertTrue(textLayout().size >= widgets.size)
+        assertEquals(waiting, bounds())
     }
 
     private fun ComposeUiTest.textLayout(): List<String> =
