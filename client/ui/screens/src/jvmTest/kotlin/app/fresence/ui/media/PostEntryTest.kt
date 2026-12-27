@@ -348,8 +348,7 @@ class PostEntryTest : MainClockTest() {
         assertFalse(menuShown(), "the media menu opened under the send step")
 
         slow.released.complete(Unit)
-        mainClock.autoAdvance = true
-        waitForIdle()
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
 
         assertTrue(menuShown(), "nothing says that the dropped photo is waiting for a free post")
     }
