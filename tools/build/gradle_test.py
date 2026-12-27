@@ -24,7 +24,7 @@ functions = "\n".join(
      for name in ("offloadable", "heavy_here", "heavy_starts_here", "heavy_places", "acquire", "kind_peak_gb", "min_available_gb",
                   "kind_busy_here", "write_holder", "note_lock_holder", "heavy_ramped", "take_heavy", "acquire_with_memory", "waiting_for_memory",
                   "heavy_kind", "filtered_record_run", "filtered_outside_verify", "own_slots", "first_in_line", "ticket_blocked", "heavy_slots", "host_memory_gb", "host_has_go", "needs_go", "test_env_ready_command", "host_has_test_env", "host_has_rust", "needs_cargo", "host_slot_fits", "host_refusal", "acquire_offload_slot",
-                  "snapshot_run", "snapshot_only_run", "probe_tree_clean", "snapshot_hosts", "record_host", "golden_record_run", "long_excludes", "pull_goldens", "host_goldens_export", "host_verify_log", "offload_hosts", "offload_first", "local_slot_free", "local_start_ready",
+                  "snapshot_run", "snapshot_only_run", "probe_tree_clean", "snapshot_hosts", "record_host", "golden_record_run", "long_excludes", "tilefit_goldens", "pull_goldens", "host_goldens_export", "host_verify_log", "offload_hosts", "offload_first", "local_slot_free", "local_start_ready",
                   "take_ticket", "wait_reason", "wait_detail", "dominant_wait_reason", "dominant_wait_detail", "queue", "peak_stop", "record_run", "result_xml", "slow_advisory", "arm_run_limit", "disarm_run_limit", "on_exit",
                   "run_clock", "idle_start", "idle_stop", "kill_tree", "host_run_alive_script",
                   "size_mb", "tests_as_property", "runs_headless", "memory_cap", "cap_scope", "daemon_homes", "scope_oom_killed", "check_memory_cap", "keep_task_times", "run", "finish",
@@ -3171,7 +3171,7 @@ class ImpactRecordingOffloadTest(unittest.TestCase):
 class GoldenPullTest(unittest.TestCase):
     """A golden recording on a host brings back the images it wrote, or the run goes on here."""
 
-    def run_record(self, host_output, *tasks):
+    def run_record(self, host_output, *tasks, **env):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "run.log").write_text("")
             code = ('timeout() { sleep 0.2; }; offload_log() { :; }; offload_flat() { echo "$1"; }; push_tree() { echo c0ffee; }\n'
@@ -3183,7 +3183,7 @@ class GoldenPullTest(unittest.TestCase):
                     'python3() { shift 2; echo "capture $*" >>"$TMP/journal"; }\n'
                     'status=0; run_offloaded "$@" || status=$?\n'
                     'echo "status=$status failure=$offload_failure"\n')
-            result = run_bash(code, dict(os.environ, TMP=tmp, ROOT=tmp), *tasks)
+            result = run_bash(code, dict(environ_without_fresence(), TMP=tmp, ROOT=tmp, **env), *tasks)
             journal = Path(tmp, "journal")
             host_args = Path(tmp, "host-args")
             return (result.stdout.strip().splitlines()[-1], journal.read_text() if journal.exists() else "",
@@ -3249,6 +3249,43 @@ class GoldenPullTest(unittest.TestCase):
             script = run_bash('host_goldens_export "$1"', dict(os.environ), "7-3").stdout
             done = subprocess.run(["bash", "-euc", f'state="{host}/state"\n{script}'], cwd=host, text=True, capture_output=True, timeout=30)
             self.assertIn("tools/build/gradle: goldens_exported count=0", done.stdout, done.stderr)
+
+    def test_a_tilefit_recording_on_a_host_brings_back_its_golden_rows(self):
+        out, journal, host_args = self.run_record('echo "tools/build/gradle: goldens_exported count=2"',
+                                                  ":screens:jvmTest", "--tests", "*TileTextFit*", FRESENCE_RECORD_TILEFIT="1")
+        self.assertEqual(out.split()[0], "status=0")
+        self.assertRegex(journal, r"joinedpc:/h/unsynced/out/\d+-\d+/tilefit/ \S+/client/ui/screens/src/jvmTest/golden/tilefit/")
+        self.assertNotIn("capture", journal)
+        self.assertNotIn("captureSnapshots", host_args)
+
+    def test_the_host_records_the_tilefit_rows_and_exports_them(self):
+        code = ('ROOT=/nonexistent record_export=false tilefit_export=true RUN_ID=r MEMORY_MAX=1G OFFLOAD_DIR=x OFFLOAD_UNREACHED=255\n'
+                'OFFLOAD_GO_PATH=g OFFLOAD_RUST_PATH=r\n'
+                'host_stop_orphans() { :; }; host_cache_env() { :; }; peak_table() { :; }; background_run() { return 1; }\n'
+                'host_script HEAD id1 :screens:jvmTest')
+        script = run_bash(code, environ_without_fresence()).stdout
+        verify = next(line for line in script.splitlines() if 'bash "$copy"' in line)
+        self.assertTrue(verify.startswith("FRESENCE_RECORD_TILEFIT=1 "), verify)
+        self.assertIn('tee "$state/verify-id1.log"', verify)
+        self.assertIn('cd "$wt/client/ui/screens/src/jvmTest/golden/tilefit"', script)
+
+    def test_the_host_exports_only_the_tilefit_rows_a_run_wrote(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            host = Path(tmp)
+            pool = host / "pool" / "verify-pool-0"
+            goldens = pool / "client/ui/screens/src/jvmTest/golden/tilefit"
+            goldens.mkdir(parents=True)
+            (pool / "unsynced").mkdir()
+            old, new, start = goldens / "old.tsv.gz", goldens / "new.tsv.gz", pool / "unsynced/gradle.start"
+            for path, stamp in ((old, 1), (start, 100), (new, 200)):
+                path.write_bytes(b"x")
+                os.utime(path, (stamp, stamp))
+            (host / "state").mkdir()
+            (host / "state/verify-7-4.log").write_text(f"tools/test/verify: worktree {pool}\n")
+            script = run_bash('host_goldens_export "$1" "$(tilefit_goldens)" "*.tsv.gz" tilefit', dict(os.environ), "7-4").stdout
+            done = subprocess.run(["bash", "-euc", f'state="{host}/state"\n{script}'], cwd=host, text=True, capture_output=True, timeout=30)
+            self.assertIn("tools/build/gradle: goldens_exported count=1", done.stdout, done.stderr)
+            self.assertEqual([p.name for p in (host / "unsynced/out/7-4/tilefit").iterdir()], ["new.tsv.gz"])
 
     def test_the_host_reports_a_failed_export_when_the_pool_is_unknown(self):
         with tempfile.TemporaryDirectory() as tmp:

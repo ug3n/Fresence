@@ -31,7 +31,7 @@
 # take turns before occupying a slot because Gradle workers replace each other's test results. Other trees and remote runs can start
 # under the same memory floor; FRESENCE_GRADLE_LOOP=1 (builds of the master loop, train.py master) takes one slot less, never
 # the top one, and its waiting tickets hold up no other run, so a landing tier run always finds a slot the loop leaves; its snapshot runs
-# and every recordRoborazzi run go to the first host of offload-snapshot-hosts (FRESENCE_OFFLOAD_RECORD_HOST=<host> pins one record run to that host instead), which renders the goldens and sends the images back; FRESENCE_GRADLE_MAX_WAIT, default 3600 s, fails a run still without a slot;
+# and every recordRoborazzi run go to the first host of offload-snapshot-hosts (FRESENCE_OFFLOAD_RECORD_HOST=<host> pins one record run to that host instead), which renders the goldens and sends the images back, and a FRESENCE_RECORD_TILEFIT=1 run on any host sends back the golden rows it wrote; FRESENCE_GRADLE_MAX_WAIT, default 3600 s, fails a run still without a slot;
 # FRESENCE_GRADLE_RUN_SECONDS, counted from the slot, stops the build past it with exit 124 (tools/test/verify sets it, default 10800 so a wrapper that outlived a suspend frees its slot and host; 2700 in total for an impact recording, across its yields (queue waits not counted), which runs at nice 19 and a tenth of the CPU weight and took 10801 s under load where a quiet box needs 770 s: one cut at its limit stamps $LOCKS/record-cut and the next recording exits 3 for 2 hours);
 # FRESENCE_GRADLE_MEMORY_MAX, default 10G; FRESENCE_BUILD_CACHE_DEBUG=1 adds -Dorg.gradle.caching.debug=true to the build (cache key lines in the log, offloaded runs too);
 # FRESENCE_OFFLOAD_HOST, default `git config fresence.offloadHost`, empty keeps renders here; FRESENCE_OFFLOAD_OFF=1 keeps every run here, joined
@@ -1677,17 +1677,18 @@ host_cache_env() {
   echo "FRESENCE_BUILD_CACHE=http://$src:5071/cache/ "
 }
 
-record_export=false
+record_export=false tilefit_export=false
 
 # The goldens a record run wrote, copied out of the verify pool while its lock is held, so the next run there cannot touch them.
 host_goldens_export() {
+  local dir="${2:-unsynced/app/snapshots}" glob="${3:-*.png}" out="unsynced/out/$1/${4:-snapshots}"
   cat <<EOF
 wt=\$(sed -nE 's#^(tools/test|dev)/verify: worktree ##p' "\$state/verify-$1.log" | head -1)
 exported=failed
 if [[ -n "\$wt" && -d "\$wt" ]] && exec {pool_lock}>"\$wt.lock" && flock -w 30 \$pool_lock; then
-  mkdir -p unsynced/out/$1/snapshots
-  { [[ ! -d "\$wt/unsynced/app/snapshots" ]] || (cd "\$wt/unsynced/app/snapshots" && find . -name '*.png' -newer "\$wt/unsynced/gradle.start" -print0 |
-    rsync -a --from0 --files-from=- ./ "\$OLDPWD/unsynced/out/$1/snapshots/"); } && exported=\$(find unsynced/out/$1/snapshots -name '*.png' | wc -l)
+  mkdir -p $out
+  { [[ ! -d "\$wt/$dir" ]] || (cd "\$wt/$dir" && find . -name '$glob' -newer "\$wt/unsynced/gradle.start" -print0 |
+    rsync -a --from0 --files-from=- ./ "\$OLDPWD/$out/"); } && exported=\$(find $out -name '$glob' | wc -l)
   exec {pool_lock}>&-
 fi
 rm -f "\$state/verify-$1.log"
@@ -1762,13 +1763,14 @@ started=\$(date +%s)
 printf '%s\t%s\n' "\$\$" "\$started" >"\$state/running-$id"
 $list_lines
 prep_s=\$SECONDS
-$(host_cache_env)${FRESENCE_BUILD_CACHE_DEBUG:+FRESENCE_BUILD_CACHE_DEBUG=1 }FRESENCE_BUILD_PARENT=$RUN_ID FRESENCE_GRADLE_BACKGROUND=$(background_run && echo 1 || echo 0) FRESENCE_GRADLE_BACKGROUND_WAITED=${slot_waited:-0} FRESENCE_GRADLE_MEMORY_MAX=$MEMORY_MAX FRESENCE_KIND_PEAKS=$(peak_table) FRESENCE_OFFLOAD_HOST= FRESENCE_OFFLOAD_OFF=1 FRESENCE_RENDER_ALL=1 VERIFY_COPY="\$copy" VERIFY_ROOT="\$PWD" bash "\$copy" --at $commit --out unsynced/out/$id -- $impact_arg $quoted $($record_export && host_verify_log "$id") &
+$(! ${tilefit_export:-false} || echo "FRESENCE_RECORD_TILEFIT=1 ")$(host_cache_env)${FRESENCE_BUILD_CACHE_DEBUG:+FRESENCE_BUILD_CACHE_DEBUG=1 }FRESENCE_BUILD_PARENT=$RUN_ID FRESENCE_GRADLE_BACKGROUND=$(background_run && echo 1 || echo 0) FRESENCE_GRADLE_BACKGROUND_WAITED=${slot_waited:-0} FRESENCE_GRADLE_MEMORY_MAX=$MEMORY_MAX FRESENCE_KIND_PEAKS=$(peak_table) FRESENCE_OFFLOAD_HOST= FRESENCE_OFFLOAD_OFF=1 FRESENCE_RENDER_ALL=1 VERIFY_COPY="\$copy" VERIFY_ROOT="\$PWD" bash "\$copy" --at $commit --out unsynced/out/$id -- $impact_arg $quoted $({ $record_export || ${tilefit_export:-false}; } && host_verify_log "$id") &
 run=\$!
 bash "\$watch" \$run \$PPID &
 watcher=\$!
 wait \$run
 status=\$?
 $($record_export && host_goldens_export "$id")
+$(${tilefit_export:-false} && host_goldens_export "$id" "$(tilefit_goldens)" '*.tsv.gz' tilefit)
 $([[ -z "$impact" ]] || host_impact_digest "$commit" "$id")
 echo "tools/build/gradle: host_timing prep_s=\$prep_s results=\$([[ -d unsynced/out/$id/build ]] && echo 1 || echo 0)"
 kill \$watcher 2>/dev/null
@@ -1796,16 +1798,20 @@ kill_tree() {
   kill -TERM "$1" 2>/dev/null
 }
 
+tilefit_goldens() {
+  echo "$APP/ui/screens/src/jvmTest/golden/tilefit"
+}
+
 pull_goldens() {
-  local id=$1 from=$2 capture_here=$3 count
+  local id=$1 from=$2 capture_here=$3 out="${4:-snapshots}" into="${5:-unsynced/app/snapshots}" count
   count="$(tail -n +"$from" "$run_log" | sed -nE 's#^(tools/build|dev)/gradle: goldens_exported count=##p' | tail -n 1)"
   [[ "$count" =~ ^[0-9]+$ ]] || { offload_failure="the host could not export the goldens it rendered"; return 1; }
-  mkdir -p "$ROOT/unsynced/app/snapshots"
-  rsync -r --mkpath -e "$(host_ssh)" "$OFFLOAD_HOST:$OFFLOAD_DIR/unsynced/out/$id/snapshots/" "$ROOT/unsynced/app/snapshots/" ||
+  mkdir -p "$ROOT/$into"
+  rsync -r --mkpath -e "$(host_ssh)" "$OFFLOAD_HOST:$OFFLOAD_DIR/unsynced/out/$id/$out/" "$ROOT/$into/" ||
     { offload_failure="the goldens did not come back"; return 1; }
   ! $capture_here || [[ "$HARNESS_APP" != "$APP" ]] || (cd "$ROOT" && python3 -I "$HARNESS/tools/test/snapshot_store.py" capture >/dev/null) ||
     { offload_failure="the goldens could not be stored here"; return 1; }
-  echo "tools/build/gradle: $count goldens of the host run are in unsynced/app/snapshots" >&2
+  echo "tools/build/gradle: $count goldens of the host run are in $into" >&2
 }
 
 pull_results() {
@@ -1929,7 +1935,8 @@ run_offloaded() {
   local id commit dir out delete started=$SECONDS push_s host_s pull_started timing lead_s=$((SECONDS - ${slot_waited:-0} - ${memory_waited:-0}))
   ((lead_s >= 0)) || lead_s=0
   local capture_here=false
-  record_export=false
+  record_export=false tilefit_export=false
+  [[ "${FRESENCE_RECORD_TILEFIT:-}" != 1 ]] || golden_record_run "$@" || tilefit_export=true
   if golden_record_run "$@"; then
     record_export=true
     local spelled
@@ -2019,6 +2026,9 @@ run_offloaded() {
   fi
   if $record_export && ((status != OFFLOAD_UNREACHED)); then
     pull_goldens "$id" "$from" "$capture_here" || return $OFFLOAD_UNREACHED
+  fi
+  if $tilefit_export && ((status != OFFLOAD_UNREACHED)); then
+    pull_goldens "$id" "$from" false tilefit "$(tilefit_goldens)" || return $OFFLOAD_UNREACHED
   fi
   if [[ " $* " == *:desktopRender:render* ]]; then
     for out in render explore; do
