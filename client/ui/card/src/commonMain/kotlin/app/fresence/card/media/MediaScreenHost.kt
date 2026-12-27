@@ -94,7 +94,7 @@ internal fun MediaScreenHost(screen: MediaScreen) {
                 val lightbox = windowHoldsLightbox()
                 CompositionLocalProvider(
                     LocalViewerSide provides if (lightbox) LightboxMediaSide else 0.dp,
-                    LocalViewerCorner provides if (lightbox) RoundedTileRadius else 0.dp,
+                    LocalViewerCorner provides RoundedTileRadius,
                 ) { MediaScreenHost(screen, viewer) }
             }
         }
