@@ -48,6 +48,29 @@ class SlowFrameLogTest {
     }
 
     @Test
+    fun `a slow frame names the phase that took the most of it`() {
+        val phases = FramePhases()
+        phases.add(startNanos = 1_000_000_000, totalNanos = 90_000_000, mapOf("layout" to 12_000_000, "draw" to 61_000_000, "gpu" to 9_000_000))
+        frames.onFrame(90, emptyMap(), phases.longestAt(1_000_000_000))
+        assertEquals(mapOf("duration_ms" to 90L, "accessibility" to false, "phase" to "draw", "phase_ms" to 61L), log.fields(SLOW_FRAME_EVENT).single())
+    }
+
+    @Test
+    fun `a frame held up by the one before it finds its own phases`() {
+        val phases = FramePhases()
+        phases.add(startNanos = 0, totalNanos = 100_000_000, mapOf("animation" to 80_000_000))
+        phases.add(startNanos = 16_000_000, totalNanos = 170_000_000, mapOf("sync" to 70_000_000))
+        assertEquals("sync", phases.longestAt(100_000_000)?.name)
+    }
+
+    @Test
+    fun `a frame whose phases were dropped does not get those of another`() {
+        val phases = FramePhases()
+        phases.add(startNanos = 0, totalNanos = 100_000_000, mapOf("draw" to 80_000_000))
+        assertEquals(null, phases.longestAt(500_000_000))
+    }
+
+    @Test
     fun `an enabled accessibility service is marked on events and the summary`() {
         accessibility = true
         slowFrames(1)

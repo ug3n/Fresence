@@ -53,7 +53,7 @@ internal val REPORTED_FIELDS = setOf(
     "sent", "failed", "prev_key_no", "reason", "saved", "key_age_s", "sent_to", "rooms", "peers", "call", "types", "extensions",
     "camera", "camera_id", "hardware_level", "video_sizes", "size", "crop", "mime", "encoder", "preview_stabilization", "video_stabilization", "cause", "collector", "running", "rollback_error", "wait_ms", "file", "wm_class", "queue", "step", "cuttable",
     "duration_s", "files", "length", "attempts", "failures", "host", "server_protocol", "count", "median_session_s", "format", "bytes", "bitrate", "limit",
-    "duration_ms", "max_ms", "frames", "over_16", "over_33", "p95_ms", "screen", "expanded_cards", "tiles", "animated_tiles", "action", "accessibility", "upload_id", "fields", "away",
+    "duration_ms", "phase", "phase_ms", "max_ms", "frames", "over_16", "over_33", "p95_ms", "screen", "expanded_cards", "tiles", "animated_tiles", "action", "accessibility", "upload_id", "fields", "away",
     "rule", "generation", "members", "hour", "changed_bytes", "sender_active", "key_size", "dropped", "section_id", "armed", "cancelled", "exact",
     "cleared", "until", "deleted", "evicted", "finished", "replaced", "waiting", "offset", "layout_at", "owner", "service", "server", "device_ids", "tray", "via", "written", "recorded_nanos", "exit", "pid", "server_message", "trace_id", "at",
     "ops", "write_ms", "read_ms", "fold_ms", "open_ms", "entries_ms", "priority", "original_priority", "media", "alarms_synced",

@@ -33,7 +33,7 @@ class SlowFrameLog(private val log: Logger, private val nowMs: () -> Long, priva
 
     private val window = MutableStateFlow(Window())
 
-    fun onFrame(durationMs: Long, markers: Map<String, String>) {
+    fun onFrame(durationMs: Long, markers: Map<String, String>, longest: FramePhase? = null) {
         val now = nowMs()
         val settled = window.updateAndGet { previous ->
             val expired = previous.startMs?.let { now - it >= WINDOW_MS } == true
@@ -59,6 +59,7 @@ class SlowFrameLog(private val log: Logger, private val nowMs: () -> Long, priva
                 "ui_frame_slow",
                 "duration_ms" to durationMs,
                 "accessibility" to accessibilityOn(),
+                *longest?.let { arrayOf("phase" to it.name, "phase_ms" to it.ms) }.orEmpty(),
                 *markerKeys.mapNotNull { key -> markers[key]?.let { key to it } }.toTypedArray(),
             )
         }
