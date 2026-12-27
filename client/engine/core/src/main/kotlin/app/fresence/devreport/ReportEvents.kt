@@ -1,5 +1,6 @@
 package app.fresence.devreport
 
+import fresence.content.v1.Element
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -32,7 +33,22 @@ sealed interface ReportEvent {
 
     data class Log(override val tNs: Long, val line: String) : ReportEvent
 
-    data class Keyframe(override val tNs: Long, val state: Map<String, String>) : ReportEvent
+    // Each one replaces the one before it with the same key: a report also carries the last from before its window.
+    sealed interface Standing : ReportEvent {
+        val key: String
+    }
+
+    data class Keyframe(override val tNs: Long, val state: Map<String, String>) : Standing {
+        override val key get() = "keyframe"
+    }
+
+    data class Shown(override val tNs: Long, val shown: Boolean) : Standing {
+        override val key get() = "shown"
+    }
+
+    data class Reading(override val tNs: Long, val wallMs: Long, val card: String, val element: String, val told: Map<String, Element>) : Standing {
+        override val key get() = "reading $card $element"
+    }
 }
 
 class EventRing(private val windowNs: Long = REPORT_WINDOW_NS, private val moveGapNs: Long = REPORT_MOVE_GAP_NS) {
@@ -47,8 +63,8 @@ class EventRing(private val windowNs: Long = REPORT_WINDOW_NS, private val moveG
         newest = maxOf(newest, event.tNs)
         val last = trimmedAt
         if (last == null || newest - last >= TRIM_EVERY_NS) {
-            val carried = keyframeBefore(newest - windowNs)
-            events.removeAll { it.tNs < newest - windowNs && it !== carried }
+            val carried = standingAt(newest - windowNs)
+            events.removeAll { event -> event.tNs < newest - windowNs && carried.none { it === event } }
             trimmedAt = newest
         }
     }
@@ -56,10 +72,11 @@ class EventRing(private val windowNs: Long = REPORT_WINDOW_NS, private val moveG
     fun snapshot(nowNs: Long): List<ReportEvent> = synchronized(this) {
         val from = nowNs - windowNs
         val inWindow = events.filter { it.tNs >= from && it.tNs <= nowNs }
-        (listOfNotNull(keyframeBefore(from)) + inWindow).sortedBy { it.tNs }
+        (standingAt(from) + inWindow).sortedBy { it.tNs }
     }
 
-    private fun keyframeBefore(ns: Long): ReportEvent.Keyframe? = events.filterIsInstance<ReportEvent.Keyframe>().filter { it.tNs < ns }.maxByOrNull { it.tNs }
+    private fun standingAt(ns: Long): List<ReportEvent.Standing> =
+        events.filterIsInstance<ReportEvent.Standing>().filter { it.tNs < ns }.groupBy { it.key }.values.map { same -> same.maxBy { it.tNs } }
 
     private fun keepTouch(touch: ReportEvent.Touch): Boolean {
         if (touch.phase != TouchPhase.MOVE) {
@@ -125,6 +142,17 @@ fun ReportEvent.toJson(): JsonObject = buildJsonObject {
         is ReportEvent.Keyframe -> {
             put("type", "keyframe")
             put("state", JsonObject(event.state.mapValues { JsonPrimitive(it.value) }))
+        }
+        is ReportEvent.Shown -> {
+            put("type", "shown")
+            put("shown", event.shown)
+        }
+        is ReportEvent.Reading -> {
+            put("type", "reading")
+            put("wall_ms", event.wallMs)
+            put("card", event.card)
+            put("element", event.element)
+            put("told", JsonObject(event.told.mapValues { JsonPrimitive(Element.ADAPTER.encodeByteString(it.value).base64()) }))
         }
     }
 }

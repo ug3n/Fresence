@@ -14,6 +14,7 @@ SHEETS_DIR = "sheets"
 SHEET = pathlib.Path(__file__).resolve().parents[1] / "test" / "sheet"
 TRACK_FILE = "track.jsonl"
 SPEC_FILE = "pick-spec.json"
+STANDING = ("keyframe", "shown", "reading")
 SLOW_FRAME_MS = 16
 FRAMES_SHOWN = 40
 LOG_LINES_SHOWN = 60
@@ -114,12 +115,18 @@ def seconds(t_ns, origin):
 
 def origin_ns(report, events):
     video = report.get("video") or {}
-    return video.get("start_ns") or (events[0]["t_ns"] if events else 0)
+    return video.get("start_ns") or next((e["t_ns"] for e in events if e["type"] not in STANDING), 0)
 
 
 def timeline_lines(events, origin):
     return [f"  {seconds(e['t_ns'], origin)} route {e['route']}" if e["type"] == "route"
             else f"  {seconds(e['t_ns'], origin)} focus app={str(e['app']).lower()}" for e in events if e["type"] in ("route", "focus")]
+
+
+def reading_lines(events, origin, folder):
+    lines = [f"  {seconds(e['t_ns'], origin)} {e['card']} {e['element']} told by {', '.join(e['told']) or 'nobody'}" for e in events if e["type"] == "reading"]
+    play = f"  play them in the tiles: FRESENCE_READINGS={folder / PART_FILES['events']} tools/build/gradle --no-reuse :screens:jvmTest --tests '*DirtyWorldTest.aReportedStream*'"
+    return lines and [*lines, play]
 
 
 def touch_lines(events, origin):
@@ -209,7 +216,7 @@ def describe(report_id):
     origin = origin_ns(report, events)
     sections = [(f"report {report['id']}  {report.get('kind')}  {report.get('created_at')}", [f"  {report.get('text', '')}"]),
                 (None, build_lines(report)), ("state:", ["  " + line for line in state_lines(report)]),
-                ("tile studio:", studio_lines(events)), ("route and focus:", timeline_lines(events, origin)), ("touches:", touch_lines(events, origin)),
+                ("tile studio:", studio_lines(events)), ("route and focus:", timeline_lines(events, origin)), ("readings:", reading_lines(events, origin, folder)), ("touches:", touch_lines(events, origin)),
                 ("frames:", slow_frame_lines(events, origin)), ("log:", log_lines(report, folder)), ("marks:", mark_lines(folder)),
                 ("contact sheets:", sheet_lines(folder))]
     return "\n".join(line for title, body in sections if body for line in ([title] if title else []) + body)

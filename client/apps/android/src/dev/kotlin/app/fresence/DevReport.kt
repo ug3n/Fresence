@@ -19,6 +19,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import app.fresence.devcapture.Added
 import app.fresence.devcapture.Capture
 import app.fresence.devcapture.DevCapture
@@ -38,6 +43,7 @@ import app.fresence.devreport.DeviceInfo
 import app.fresence.devreport.EventRing
 import app.fresence.devreport.HttpReportPost
 import app.fresence.devreport.NavMode
+import app.fresence.devreport.ReadingTape
 import app.fresence.devreport.ReportBundle
 import app.fresence.devreport.ReportEvent
 import app.fresence.devreport.ReportInfo
@@ -67,8 +73,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
@@ -99,6 +108,8 @@ private const val CAPTURE_KIND = "capture"
 @OptIn(ExperimentalCoroutinesApi::class)
 internal object DevReport {
     private val ring = EventRing()
+    private val tape = ReadingTape()
+    private val tapeDispatcher = Dispatchers.Default.limitedParallelism(1)
 
     @Volatile
     private var route: String? = null
@@ -135,6 +146,23 @@ internal object DevReport {
         activity.window.apply { callback = RecordingCallback(callback, ring) }
         DevReplay.install(activity)
         DevCapture.attach(activity) { channel?.sendBatch() }
+        tapeReadings(activity)
+    }
+
+    private fun tapeReadings(activity: ComponentActivity) {
+        activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = ring.record(ReportEvent.Shown(System.nanoTime(), true))
+
+            override fun onStop(owner: LifecycleOwner) = ring.record(ReportEvent.Shown(System.nanoTime(), false))
+        })
+        val cards = (activity.application as FresenceApplication).runs.flatMapLatest { it.core.model }.map { it.cards }.distinctUntilChanged()
+        activity.lifecycleScope.launch {
+            activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                withContext(tapeDispatcher) {
+                    cards.collect { tape.changes(it, System.nanoTime(), System.currentTimeMillis()).forEach(ring::record) }
+                }
+            }
+        }
     }
 
     @Composable

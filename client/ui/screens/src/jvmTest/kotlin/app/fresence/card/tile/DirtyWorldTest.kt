@@ -10,6 +10,7 @@ import app.fresence.card.geometry.cellSize
 import app.fresence.card.geometry.span
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
+import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.resolveCard
 import app.fresence.model.toWire
@@ -34,6 +35,7 @@ import okio.ByteString.Companion.encodeUtf8
 import java.io.File
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -57,6 +59,7 @@ private const val OFF_SHARE = 200
 private const val OFF_CHANNEL = 24
 private const val FULL_CHANNEL = 255f
 private const val EVENTS = 5
+private const val QUIET_MS = 2400L
 private const val MEDIA_REF = "media"
 private const val WEATHER_REF = "weather"
 
@@ -88,7 +91,7 @@ private sealed interface Dirt {
     data class Away(override val wait: Long, val to: Int, val after: Int, val motionOff: Boolean) : Dirt
 }
 
-private typealias Readings = Map<DeviceId, Map<ElementId, Element>>
+internal typealias Readings = Map<DeviceId, Map<ElementId, Element>>
 
 private class Script(
     val steps: List<StressStep<Readings>>,
@@ -122,9 +125,9 @@ private class ScriptBuilder(first: Readings) {
         changes += t
     }
 
-    fun noise(label: String, readings: Readings) {
+    fun noise(label: String, readings: Readings, clean: Readings = control.last()) {
         steps += StressStep(t, label, readings, still = true)
-        control += control.last()
+        control += clean
     }
 
     fun stall(ms: Long) {
@@ -323,14 +326,81 @@ class DirtyWorldTest {
     }
 
     private fun World.view(readings: Readings): WidgetView {
-        val devices = listOf(pc, phone)
+        val devices = (listOf(pc, phone) + readings.keys).distinct()
         val placed = widget.copy(place = WirePlace(cols = size.first, rows = size.second))
         val card = Card(devices = devices.map { Device(device_id = it.bytes, name = it.bytes.utf8()) }, layout = Layout(detail = listOf(placed)))
         return resolveCard(card, devices.toSet(), readings, now).detail.single()
     }
 
-    private fun World.problem(events: List<Dirt>, decodeFrames: Long, frames: File? = null): String? {
-        val script = script(events)
+    private fun World.seen(readings: Readings): Element? = (view(readings).state as? WidgetState.Shown)?.elements?.values?.firstOrNull()?.element
+
+    private fun World.script(reported: List<Reported>): Script {
+        val first = reported.first() as Reported.Told
+        var media = seen(first.readings)?.media
+        var known = seen(first.readings)?.forTheUser()
+        var until = first.tMs
+        return ScriptBuilder(first.readings).apply {
+            reported.drop(1).forEach { event ->
+                pass((event.tMs - until).coerceIn(0L, QUIET_MS))
+                until = maxOf(until, event.tMs)
+                when (event) {
+                    is Reported.Late -> {
+                        stall(event.ms)
+                        until = maxOf(until, event.tMs + event.ms)
+                    }
+
+                    is Reported.Told -> {
+                        val now = seen(event.readings)
+                        media = now?.media?.let { it.withCoverOf(media?.takeIf { before -> before.title == it.title }) }
+                        val told = now?.copy(media = media)?.forTheUser()
+                        val clean = media?.let { event.readings.withCoverOf(it) } ?: event.readings
+                        if (told == known) noise("the same told again", event.readings, clean) else change("$told", event.readings, clean)
+                        known = told
+                    }
+                }
+            }
+        }.build()
+    }
+
+    private fun Element.forTheUser(): List<Any?> = listOf(media?.title, media?.playing, media?.art_url?.isEmpty(), weather?.hours?.map { it.copy(at = null) })
+
+    private fun Media.withCoverOf(other: Media?) =
+        if (other == null) this else copy(artist = artist.ifEmpty { other.artist }, art_url = art_url.ifEmpty { other.art_url })
+
+    private fun Readings.withCoverOf(song: Media): Readings = mapValues { (_, told) ->
+        told.mapValues { (_, element) -> element.copy(media = element.media?.let { if (it.title == song.title) it.withCoverOf(song) else it }) }
+    }
+
+    private fun play(events: String) {
+        val songs = mutableListOf<String>()
+        fun coverOf(title: String, address: String): String {
+            if (title !in songs) songs += title
+            val song = songs.indexOf(title)
+            val (dark, light) = covers[song % covers.size]
+            return checker(File(art, "told-${song % covers.size}-${address.substringAfterLast('/')}.png"), dark, light)
+        }
+        val problems = worlds.flatMap { world ->
+            val element = if (world.widget.media != null) MEDIA_REF else WEATHER_REF
+            reported(events, element, now, ::coverOf).filter { it.isNotEmpty() }.mapIndexedNotNull { i, stream ->
+                world.problem(world.script(stream), 6L, stressOut()?.let { File(it, "told-${world.name}-$i") })
+            }
+        }
+        if (problems.isNotEmpty()) fail(problems.joinToString("\n\n"))
+    }
+
+    private fun report(vararg events: Pair<Long, String>) = events.joinToString("\n") { (ms, event) -> """{"t_ns":${ms * 1_000_000L},$event}""" }
+
+    private fun told(vararg readings: Pair<DeviceId, Map<ElementId, Element>>): String {
+        val told = readings.joinToString { (device, told) ->
+            "\"${device.bytes.utf8()}\":\"${Element.ADAPTER.encodeByteString(told.values.single()).base64()}\""
+        }
+        val element = readings.first().second.keys.single().value
+        return """"type":"reading","wall_ms":${now.toEpochMilliseconds()},"card":"card1","element":"$element","told":{$told}"""
+    }
+
+    private fun World.problem(events: List<Dirt>, decodeFrames: Long, frames: File? = null) = problem(script(events), decodeFrames, frames)
+
+    private fun World.problem(script: Script, decodeFrames: Long, frames: File? = null): String? {
         val settleMs = SETTLE_MS + decodeFrames * STRESS_FRAME_MS
         val cell = cellSize(PHONE_WIDTH_DP.dp)
         val tile = DpSize(span(size.first, cell), span(size.second, cell))
@@ -423,6 +493,39 @@ class DirtyWorldTest {
         val away = Dirt.Away(112L, to = 3, after = 1, motionOff = true)
         listOf("player", "backdrop", "vinyl", "sky").forEach { holds(it, 6L, away) }
     }
+
+    private val sample = report(
+        0L to told(phone to song(0, "https://told.invalid/1")),
+        0L to told(phone to forecast(1, 12)),
+        400L to told(phone to song(1, "")),
+        620L to """"type":"frame","dur_ms":920.5,"marks":{}""",
+        1560L to told(phone to song(1, "https://told.invalid/2")),
+        1600L to """"type":"frame","dur_ms":17.0,"marks":{}""",
+        3600L to told(phone to song(1, "https://told.invalid/3"), pc to song(1, "", artist = "")),
+        3700L to told(phone to song(1, "", artist = "")),
+        3800L to told(phone to song(1, "https://told.invalid/3")),
+        5000L to told(phone to song(2, "https://told.invalid/4")),
+        5180L to """"type":"shown","shown":false""",
+        1_805_180L to """"type":"shown","shown":true""",
+        1_805_200L to told(phone to song(3, "https://told.invalid/5")),
+        1_805_210L to told(phone to forecast(3, 30)),
+    )
+
+    @Test
+    fun aReportIsReadAsTheReadingsAndLateFramesItHolds() {
+        val songs = reported(sample, MEDIA_REF, now) { _, address -> address }.single()
+        assertEquals(listOf(920L, 1_800_000L), songs.filterIsInstance<Reported.Late>().map { it.ms })
+        assertEquals(
+            listOf("1", "", "2", "3", "", "3", "4", "5"),
+            songs.filterIsInstance<Reported.Told>().map {
+                it.readings.getValue(phone).values.single().media!!.art_url.substringAfterLast('/')
+            },
+        )
+        assertEquals(4, worlds.first().script(songs).changes.drop(1).size)
+    }
+
+    @Test
+    fun aReportedStreamOfReadingsDoesNotJerk() = play(reportedReadings()?.readText() ?: sample)
 
     @Test
     fun aPlayerInADirtyWorldDoesNotJerk() = hunt("player")

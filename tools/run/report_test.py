@@ -36,6 +36,7 @@ EVENTS = [{"t_ns": at(-0.5), "type": "touch", "phase": "down", "pointer": 0, "x"
           {"t_ns": at(4.4), "type": "frame", "dur_ms": 31.2, "marks": {"screen": "room", "action": "scroll"}},
           {"t_ns": at(5.0), "type": "route", "route": "detail"},
           {"t_ns": at(6.0), "type": "focus", "app": False},
+          {"t_ns": at(6.2), "type": "reading", "wall_ms": 1, "card": "card1", "element": "media", "told": {"device1": "", "device2": ""}},
           {"t_ns": at(6.5), "type": "log", "line": "I Fresence: opened"}]
 
 
@@ -115,6 +116,12 @@ class ReportTest(unittest.TestCase):
         self.store_with_video()
         text = report.describe(REPORT_ID)
         for expected in ("route and focus:", "1.00s route room", "5.00s route detail", "6.00s focus app=false"):
+            self.assertIn(expected, text)
+
+    def test_show_prints_who_told_which_reading_and_how_to_play_them(self):
+        self.store_with_video()
+        text = report.describe(REPORT_ID)
+        for expected in ("6.20s card1 media told by device1, device2", f"FRESENCE_READINGS={self.folder / 'events.jsonl'}"):
             self.assertIn(expected, text)
 
     def test_show_prints_touches_as_gestures(self):
