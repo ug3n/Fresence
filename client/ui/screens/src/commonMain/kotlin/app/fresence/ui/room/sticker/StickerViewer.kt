@@ -23,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +67,7 @@ import app.fresence.uikit.gestureOwner
 import app.fresence.uikit.ignoreSecondFinger
 import app.fresence.uikit.motionProgress
 import app.fresence.uikit.rememberHaptics
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Settle
 import app.fresence.uikit.theme.SettleEnd
 import kotlinx.coroutines.flow.first

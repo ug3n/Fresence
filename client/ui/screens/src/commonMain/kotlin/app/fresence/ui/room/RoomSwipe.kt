@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -62,6 +61,7 @@ import app.fresence.uikit.MotionProgress
 import app.fresence.uikit.rememberFed
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.scroll.wheelNotches
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Armed
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.Settle

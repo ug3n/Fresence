@@ -4,7 +4,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
 import app.fresence.card.geometry.GridKind
 import app.fresence.media.LogError
@@ -40,6 +39,7 @@ import app.fresence.ui.settings.AvatarEditState
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
 import app.fresence.uikit.resources.loadString
+import app.fresence.uikit.snapshot.snapshotFlow
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.Device

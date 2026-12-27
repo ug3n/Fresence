@@ -29,7 +29,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +53,7 @@ import app.fresence.ui.room.clip.ClipFabSize
 import app.fresence.ui.room.clip.PictureInset
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.rememberSettle
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import coil3.compose.AsyncImage
 import fresence.media.v1.Kind

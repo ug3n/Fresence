@@ -31,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -87,6 +86,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.fadedAlpha
 import app.fresence.uikit.gestureOwner
 import app.fresence.uikit.now
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.FlightOrigin
 import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Element

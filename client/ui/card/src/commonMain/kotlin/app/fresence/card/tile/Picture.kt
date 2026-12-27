@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -32,6 +31,7 @@ import app.fresence.media.rememberPictureWait
 import app.fresence.uikit.FrameCount
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.awaitDrawn
+import app.fresence.uikit.snapshot.snapshotFlow
 import coil3.Image
 import coil3.ImageLoader
 import coil3.PlatformContext

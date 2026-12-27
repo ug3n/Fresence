@@ -6,7 +6,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
@@ -14,6 +13,7 @@ import androidx.compose.ui.unit.IntSize
 import app.fresence.ui.room.clip.FabDipGap
 import app.fresence.ui.room.sticker.NoteOverhang
 import app.fresence.uikit.frameStepSeconds
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

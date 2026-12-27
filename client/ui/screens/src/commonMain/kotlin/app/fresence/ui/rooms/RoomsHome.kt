@@ -63,7 +63,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -171,6 +170,7 @@ import app.fresence.uikit.rememberFed
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.safeDrawingWithoutKeyboard
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.floatingSurface
 import app.fresence.uikit.theme.lightEdge

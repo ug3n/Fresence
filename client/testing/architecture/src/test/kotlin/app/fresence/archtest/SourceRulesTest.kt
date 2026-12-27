@@ -606,7 +606,7 @@ private fun codeLines(file: File): List<String> = file.readLines().map { line ->
     if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) "" else line
 }
 
-private fun lineMatches(files: List<File>, rule: Regex, allowed: (File) -> Boolean = { false }): List<String> = files.filterNot(allowed).flatMap { file ->
+internal fun lineMatches(files: List<File>, rule: Regex, allowed: (File) -> Boolean = { false }): List<String> = files.filterNot(allowed).flatMap { file ->
     codeLines(file).mapIndexedNotNull { i, line -> "${file.path}:${i + 1}: ${line.trim()}".takeIf { rule.containsMatchIn(line) } }
 }
 

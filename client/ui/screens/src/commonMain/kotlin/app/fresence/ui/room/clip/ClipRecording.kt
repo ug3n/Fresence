@@ -17,7 +17,6 @@ import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -37,6 +36,7 @@ import app.fresence.ui.room.ScreenBrightness
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.blockTouches
 import app.fresence.uikit.rememberHaptics
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.fallbackColorScheme
 
 val ClipFabSize = 44.dp

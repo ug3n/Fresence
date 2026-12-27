@@ -1,11 +1,11 @@
 package app.fresence.desktop.restart
 
-import androidx.compose.runtime.snapshotFlow
 import app.fresence.desktop.AppWindowState
 import app.fresence.desktop.DesktopCore
 import app.fresence.desktop.DesktopUpdates
 import app.fresence.desktop.ProcessLog
 import app.fresence.model.PendingState
+import app.fresence.uikit.snapshot.snapshotFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope

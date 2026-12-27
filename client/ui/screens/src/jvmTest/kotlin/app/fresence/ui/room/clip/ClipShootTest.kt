@@ -1,7 +1,6 @@
 package app.fresence.ui.room.clip
 
 import androidx.compose.runtime.BroadcastFrameClock
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.model.ClientError
@@ -19,6 +18,7 @@ import app.fresence.ui.room.ClipSender
 import app.fresence.ui.room.SendChoice
 import app.fresence.uikit.Answer
 import app.fresence.uikit.Haptic
+import app.fresence.uikit.snapshot.snapshotFlow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi

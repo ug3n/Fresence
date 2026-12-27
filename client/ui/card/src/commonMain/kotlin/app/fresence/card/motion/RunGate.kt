@@ -8,7 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import app.fresence.uikit.snapshot.snapshotFlow
 
 internal class RunCounter(private val onRunning: (Boolean) -> Unit) {
     private var users = 0

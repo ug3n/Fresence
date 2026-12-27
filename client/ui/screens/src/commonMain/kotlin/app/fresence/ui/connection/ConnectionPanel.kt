@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,6 +103,7 @@ import app.fresence.uikit.Tooltip
 import app.fresence.uikit.limitText
 import app.fresence.uikit.resources.action_retry
 import app.fresence.uikit.resources.error_room_gone
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.coarseSpan
 import app.fresence.uikit.time.spanAgo

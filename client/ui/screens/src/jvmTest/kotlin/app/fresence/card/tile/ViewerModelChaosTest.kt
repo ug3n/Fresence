@@ -11,7 +11,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -55,6 +54,7 @@ import app.fresence.uikit.captureToImage
 import app.fresence.uikit.chaos
 import app.fresence.uikit.jumpProblem
 import app.fresence.uikit.runSkikoComposeUiTest
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.FlightStage
 import app.fresence.uikit.twitchyTimeout
 import app.fresence.uikit.twitchyTouches

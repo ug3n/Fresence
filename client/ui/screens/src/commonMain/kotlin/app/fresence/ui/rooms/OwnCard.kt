@@ -7,13 +7,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.tile.OwnPostActions
 import app.fresence.ui.layer.NameField
 import app.fresence.ui.onboarding.FirstAccount
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.room.NameEdit
+import app.fresence.uikit.snapshot.snapshotFlow
 import kotlinx.coroutines.flow.StateFlow
 
 // pencil: false while the hold menu's handle stands in for the name's own pencil.

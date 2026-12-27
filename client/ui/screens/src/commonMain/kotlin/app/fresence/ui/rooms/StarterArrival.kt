@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.tile.TileArrival
@@ -19,6 +18,7 @@ import app.fresence.card.tile.kind
 import app.fresence.card.tile.visibility
 import app.fresence.model.PersonCardView
 import app.fresence.model.WidgetView
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope

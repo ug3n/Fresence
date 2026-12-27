@@ -22,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
@@ -53,6 +52,7 @@ import androidx.compose.ui.unit.constrainWidth
 import app.fresence.card.motion.LocalEntering
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.motion.LocalTilesShown
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async

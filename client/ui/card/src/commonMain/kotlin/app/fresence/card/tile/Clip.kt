@@ -23,7 +23,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -84,6 +83,7 @@ import app.fresence.uikit.FrameCount
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.pressLayer
 import app.fresence.uikit.rememberFed
+import app.fresence.uikit.snapshot.snapshotFlow
 import fresence.content.v1.Clip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

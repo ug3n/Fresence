@@ -18,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
@@ -61,6 +60,7 @@ import app.fresence.media.NeighbourClip
 import app.fresence.media.PreparedClip
 import app.fresence.media.ViewerPhase
 import app.fresence.uikit.position
+import app.fresence.uikit.snapshot.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.time.Duration

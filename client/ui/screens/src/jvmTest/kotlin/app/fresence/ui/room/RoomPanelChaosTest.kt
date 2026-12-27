@@ -10,7 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
@@ -40,6 +39,7 @@ import app.fresence.uikit.RestCheck
 import app.fresence.uikit.cancelTouch
 import app.fresence.uikit.chaos
 import app.fresence.uikit.runComposeUiTest
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.twitchyTimeout
 import app.fresence.uikit.twitchyTouches
 import kotlinx.coroutines.flow.drop

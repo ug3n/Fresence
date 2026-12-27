@@ -23,7 +23,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +55,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.onMouseHover
 import app.fresence.uikit.scroll.WheelLatch
 import app.fresence.uikit.scroll.stepPerWheelNotch
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.LocalDarkColorScheme
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource

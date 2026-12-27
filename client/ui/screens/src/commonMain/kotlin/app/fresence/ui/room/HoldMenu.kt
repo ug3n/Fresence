@@ -21,7 +21,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -39,6 +38,7 @@ import app.fresence.uikit.Haptic
 import app.fresence.uikit.awaitDrawn
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.rememberSettle
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.SettleValue
 import fresence.local.v1.QuickActions

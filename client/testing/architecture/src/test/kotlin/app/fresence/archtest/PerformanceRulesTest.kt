@@ -110,6 +110,12 @@ class PerformanceRulesTest {
     }
 
     @Test
+    fun everyStateFlowSharesOneApplyObserver() = assertRules(
+        "each runtime snapshotFlow adds an observer that every frame runs, a room holds hundreds: import app.fresence.uikit.snapshot.snapshotFlow" to
+            lineMatches(mainSourceFiles(), ownApplyObserver, allowed = { it.name == "SnapshotFlow.kt" }),
+    )
+
+    @Test
     fun theAndroidCompileProfileCoversEveryOwnPackage() {
         val profile = File(moduleDir("androidApp"), "src/main/baselineProfiles/app.txt").readLines()
         val roots = mainSourceFiles().mapNotNull { file -> file.useLines { lines -> lines.firstOrNull { it.startsWith("package ") } } }
@@ -119,6 +125,8 @@ class PerformanceRulesTest {
         assertEquals(emptyList(), missing, "code outside the compile profile is interpreted after an install and drops frames on the first open")
     }
 }
+
+private val ownApplyObserver = Regex("""androidx\.compose\.runtime\.(snapshotFlow|SnapshotFlowManager)\b|\bregisterApplyObserver\b""")
 
 private val mainSources by lazy { moduleSources { it == "main" || it.endsWith("Main") } }
 

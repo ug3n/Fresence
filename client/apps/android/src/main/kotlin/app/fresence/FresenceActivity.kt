@@ -14,7 +14,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
@@ -41,6 +40,7 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.outbox_reason_unreadable
 import app.fresence.ui.splash.SplashFlightHost
 import app.fresence.ui.splash.SplashLanding
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import coil3.ImageLoader
 import coil3.SingletonImageLoader

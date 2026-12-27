@@ -2,9 +2,9 @@ package app.fresence.ui.room.clip
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
+import app.fresence.uikit.snapshot.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.ceil

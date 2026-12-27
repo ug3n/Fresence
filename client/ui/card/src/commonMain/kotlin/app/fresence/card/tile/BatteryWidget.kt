@@ -36,7 +36,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +70,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.WidgetView
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.derivedAtMinute
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.shortSpanText
 import fresence.content.v1.DeviceKind

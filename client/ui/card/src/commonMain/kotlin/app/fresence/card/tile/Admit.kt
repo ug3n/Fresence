@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +29,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Constraints
 import app.fresence.media.RecentCache
 import app.fresence.media.rememberPictureWait
+import app.fresence.uikit.snapshot.snapshotFlow
 import coil3.Image
 import coil3.ImageLoader
 import coil3.PlatformContext

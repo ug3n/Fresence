@@ -46,7 +46,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -99,6 +98,7 @@ import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.rememberTicker
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.FresenceTheme
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.agoText

@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -80,6 +79,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.buttonHalo
 import app.fresence.uikit.keepSheetOpenOnOverscroll
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterIsInstance

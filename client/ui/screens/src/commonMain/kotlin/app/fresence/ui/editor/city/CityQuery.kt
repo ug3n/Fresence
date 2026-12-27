@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import app.fresence.model.ClientError
 import app.fresence.model.PLACE_QUERY_MIN
 import app.fresence.model.PlaceSearch
@@ -12,6 +11,7 @@ import app.fresence.ui.platform.CityFix
 import app.fresence.ui.platform.CityLocator
 import app.fresence.ui.viewmodel.asClientError
 import app.fresence.uikit.attempt
+import app.fresence.uikit.snapshot.snapshotFlow
 import fresence.content.v1.WeatherPlace
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce

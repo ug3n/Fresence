@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -37,6 +36,7 @@ import app.fresence.card.tile.FitText
 import app.fresence.card.tile.idle
 import app.fresence.card.tile.muted
 import app.fresence.card.tile.slot
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Media
 import kotlinx.coroutines.CoroutineScope

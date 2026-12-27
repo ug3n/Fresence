@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +46,7 @@ import app.fresence.media.ViewerEvent
 import app.fresence.media.ViewerPhase
 import app.fresence.media.on
 import app.fresence.media.playingLoop
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Flight
 import app.fresence.uikit.theme.FlightStage
 import kotlinx.coroutines.CoroutineScope

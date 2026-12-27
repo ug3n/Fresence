@@ -22,7 +22,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -66,6 +65,7 @@ import app.fresence.uikit.MotionProgress
 import app.fresence.uikit.OpenLayers
 import app.fresence.uikit.PagePosition
 import app.fresence.uikit.position
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.Settle
 import kotlinx.coroutines.flow.drop

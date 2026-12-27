@@ -1,6 +1,5 @@
 package app.fresence.ui.cat
 
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import app.fresence.card.cat.CatCard
@@ -11,6 +10,7 @@ import app.fresence.card.cat.CatReason
 import app.fresence.model.Agent
 import app.fresence.model.Connection
 import app.fresence.uikit.attempt
+import app.fresence.uikit.snapshot.snapshotFlow
 import fresence.local.v1.RoomCat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview

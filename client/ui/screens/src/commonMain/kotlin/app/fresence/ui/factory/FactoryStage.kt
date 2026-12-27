@@ -43,7 +43,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +79,7 @@ import app.fresence.uikit.Tooltip
 import app.fresence.uikit.inset
 import app.fresence.uikit.position
 import app.fresence.uikit.scroll.horizontalWheel
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Scene
 import org.jetbrains.compose.resources.stringResource

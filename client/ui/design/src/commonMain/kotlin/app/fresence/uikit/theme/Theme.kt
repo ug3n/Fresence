@@ -26,7 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -56,6 +55,7 @@ import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.google_sans
 import app.fresence.uikit.resources.google_sans_code
 import app.fresence.uikit.resources.material_symbols_rounded
+import app.fresence.uikit.snapshot.snapshotFlow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch

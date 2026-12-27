@@ -43,6 +43,7 @@ private const val IDLE_MS = 3_000L
 private const val FRAME_MS = 16L
 private const val MOVES = 10
 private const val HOME_IDLE = 12
+private const val HOME_OBSERVERS = 51
 private const val SWITCH_WITH_TILES_WHEEL = 943
 private const val SWITCH_WITH_TILES_OPEN = 794
 private const val FINGER_WITH_TILES_SCROLL = 4
@@ -98,6 +99,19 @@ class RecompositionBudgetTest : MainClockTest() {
     fun roomsHomeIdle() = runBare {
         shell(SampleAgent(DemoClock()))
         measure("rooms home idle", HOME_IDLE, IDLE_MS) {}
+    }
+
+    private fun applyObservers(): Int {
+        val field = Class.forName("androidx.compose.runtime.snapshots.SnapshotKt").getDeclaredField("applyObservers")
+        field.isAccessible = true
+        return (field.get(null) as List<*>).size
+    }
+
+    @Test
+    fun aTileAddsNoObserverToEveryFrame() = runBare {
+        shell(SampleAgent(DemoClock()))
+        val observers = applyObservers()
+        assertTrue(observers <= HOME_OBSERVERS, "every frame runs $observers apply observers, $HOME_OBSERVERS allowed: 1 for our flows, 1 per AnimatedContent")
     }
 
     @Test

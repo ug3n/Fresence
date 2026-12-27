@@ -40,7 +40,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -93,6 +92,7 @@ import app.fresence.uikit.TextButton
 import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.scroll.horizontalWheel
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.shortSpanText
 import fresence.media.v1.Kind

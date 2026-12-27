@@ -15,7 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -87,6 +86,7 @@ import app.fresence.uikit.Twitch
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.chaos
 import app.fresence.uikit.position
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.FlightStage
 import app.fresence.uikit.twitch
 import app.fresence.uikit.twitchySeed

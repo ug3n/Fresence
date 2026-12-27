@@ -10,7 +10,6 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -30,6 +29,7 @@ import app.fresence.ui.settings.SettingsPane
 import app.fresence.ui.settings.SettingsSection
 import app.fresence.ui.settings.SettingsSubpage
 import app.fresence.ui.settings.rememberSettingsPane
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.pageSurface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine

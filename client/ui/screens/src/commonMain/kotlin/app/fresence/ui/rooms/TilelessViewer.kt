@@ -1,11 +1,11 @@
 package app.fresence.ui.rooms
 
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.tile.SeriesItem
+import app.fresence.uikit.snapshot.snapshotFlow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest

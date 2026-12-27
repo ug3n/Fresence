@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawBehind
@@ -31,6 +30,7 @@ import app.fresence.card.motion.rememberScreenPresence
 import app.fresence.card.motion.tileMotion
 import app.fresence.card.motion.withinAnimationLimit
 import app.fresence.uikit.frameAfter
+import app.fresence.uikit.snapshot.snapshotFlow
 import fresence.content.v1.Tap
 import kotlin.math.roundToInt
 import kotlin.time.Clock

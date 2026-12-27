@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -124,6 +123,7 @@ import app.fresence.uikit.captureToImage
 import app.fresence.uikit.oklabDistance
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.runSkikoComposeUiTest
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.FlightStage
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.traceFrames

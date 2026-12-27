@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -13,6 +12,7 @@ import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.tile.SeriesItem
 import app.fresence.media.ViewerPhase
 import app.fresence.uikit.runComposeUiTest
+import app.fresence.uikit.snapshot.snapshotFlow
 import fresence.content.v1.Photo
 import kotlin.math.abs
 import kotlin.test.Test

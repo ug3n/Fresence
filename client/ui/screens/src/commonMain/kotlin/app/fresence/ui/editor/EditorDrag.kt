@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -33,6 +32,7 @@ import app.fresence.ui.factory.TileDrop
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.now
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Flight
 import app.fresence.uikit.theme.FlightOrigin
 import app.fresence.uikit.theme.Motion

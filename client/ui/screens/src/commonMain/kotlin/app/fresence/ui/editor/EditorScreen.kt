@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -113,6 +112,7 @@ import app.fresence.uikit.frameStepSeconds
 import app.fresence.uikit.onTap
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.rememberSettle
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.steadyKeyboard
 import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Layout

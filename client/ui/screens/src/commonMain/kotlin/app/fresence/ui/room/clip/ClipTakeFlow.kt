@@ -4,7 +4,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.model.LocalFile
 import app.fresence.ui.clip.ClipAnswer
@@ -16,6 +15,7 @@ import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.room.ClipSender
 import app.fresence.uikit.Haptic
+import app.fresence.uikit.snapshot.snapshotFlow
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
