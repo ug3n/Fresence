@@ -16,13 +16,6 @@ internal val KnownRegistryBugs = listOf(
     ),
     KnownTileBug(
         "2026-12-14",
-        "sleep ring 1x1 on a cookie cuts its caption once the data is stale or maximal",
-        AllScales,
-        Regex("""^measure/sleep/ring 1x1 cookie """),
-        Regex("""^measure/sleep/ring 1x1 cookie .*"Sleep" is cut"""),
-    ),
-    KnownTileBug(
-        "2026-12-14",
         "battery 1x1 on a heart cuts the percent when squeezed by 8 dp",
         AllScales,
         Regex("""^battery/-/- 1x1 heart """),
