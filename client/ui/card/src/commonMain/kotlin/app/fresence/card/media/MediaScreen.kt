@@ -71,6 +71,7 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
 
     internal var keys: StageActions? = null
     internal var laid: LayoutCoordinates? = null
+    internal var focused by mutableStateOf(false)
     internal val carded: MediaViewerState? get() = shown?.takeIf { it.place != null && it.showing }
     val unfolded: Boolean get() = carded != null
 

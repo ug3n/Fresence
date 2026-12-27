@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -118,10 +119,13 @@ private fun CardViewerKeys(screen: MediaScreen, viewer: MediaViewerState) {
         onDispose { if (screen.keys === actions) screen.keys = null }
     }
     BackHandler { viewer.showFullScreen(false) }
-    Box(Modifier.focusRequester(rememberFocusOnShow()).focusable())
+    val onOpen = rememberFocusOnShow()
+    val onceAFocusedControlIsGone = rememberFocusOnShow(shown = !screen.focused)
+    Box(Modifier.focusRequester(onOpen).focusRequester(onceAFocusedControlIsGone).focusable())
 }
 
 internal fun Modifier.cardViewerInput(screen: MediaScreen): Modifier = onPlaced { screen.laid = it }
+    .onFocusChanged { screen.focused = it.hasFocus }
     .onKeyEvent { event -> screen.keys?.let { it.keyEvent(event) || event.key == Key.Escape } == true }
     .closesOnTapOutside(
         key = screen,

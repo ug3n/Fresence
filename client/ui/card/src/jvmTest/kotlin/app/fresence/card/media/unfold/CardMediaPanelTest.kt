@@ -453,6 +453,17 @@ class CardMediaPanelTest {
     }
 
     @Test
+    fun arrowKeysStillFlipOnceTheClickedArrowButtonIsGoneAtTheEndOfTheRow() = runComposeUiTest {
+        open(*many())
+        repeat(2) { clickByMouse(CARD_MEDIA_AHEAD) }
+        onNodeWithTag(CARD_MEDIA_AHEAD).assertDoesNotExist()
+
+        press(Key.DirectionRight)
+
+        assertEquals(1, shown)
+    }
+
+    @Test
     fun aFarFlipTurnsTheHeightStraightIntoThatOfThePostAskedFor() = runComposeUiTest {
         open(square, tall, tall.copy(id = "taller"), wide)
         assertEquals(PILL + ROW_AND_GAP.toFloat(), photo().top)
