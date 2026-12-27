@@ -20,14 +20,14 @@ val STALE_HIDE_AFTER: Duration = 24.hours
 private const val BATTERY = "battery"
 private const val WEATHER = "weather"
 private const val TIME_ZONE = "time_zone"
-private const val DND = "dnd"
+const val DND = "dnd"
 private val SAME_SONG_LENGTH = 2.seconds
 private val LONGEST_WEATHER_REFETCH_GAP = 6.hours
 private val CARRIED = listOf(DeviceKind.DEVICE_KIND_TABLET, DeviceKind.DEVICE_KIND_PHONE)
 const val PHOTO_PREFIX = "photo:"
 const val CLIP_PREFIX = "clip:"
 
-private fun Element.isPost(): Boolean = id.startsWith(PHOTO_PREFIX) || id.startsWith(CLIP_PREFIX)
+private fun Element.isPost(): Boolean = isPostId(id)
 
 data class PersonCardView(
     val name: AccountName,

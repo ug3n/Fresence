@@ -1,6 +1,5 @@
 package app.fresence.client.pushed
 
-import app.fresence.client.collect.Elements
 import app.fresence.client.collect.PUSHED_PREFIX
 import app.fresence.client.crypto.durationOf
 import app.fresence.client.crypto.instantOf
@@ -15,6 +14,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.cardFor
+import app.fresence.model.elementRefs
 import app.fresence.model.lookViolation
 import fresence.content.v1.Bytes
 import fresence.content.v1.Card
@@ -140,7 +140,7 @@ class PushedValues internal constructor(
     fun reach(name: String): PushReply {
         val account = signedIn()
         val id = PUSHED_PREFIX + name
-        fun has(card: Card) = Elements.references(card).any { it.element == id && (it.device.size == 0 || it.device == account.device.bytes) }
+        fun has(card: Card) = elementRefs(card).any { it.element == id && (it.device.size == 0 || it.device == account.device.bytes) }
         val onCard = (listOfNotNull(account.content.main_card) + account.content.room_cards.values).any(::has)
         val reached = account.rooms.filter { has(cardFor(account.content, it)) }
         val held = reached.isNotEmpty() && reached.all { it in account.privacy.hiddenRooms }

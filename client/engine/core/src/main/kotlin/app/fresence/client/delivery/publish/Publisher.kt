@@ -48,6 +48,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.MediaKind
 import app.fresence.model.RoomId
+import app.fresence.model.audience
 import app.fresence.model.cardFor
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
@@ -545,7 +546,7 @@ class Publisher internal constructor(
 
     private fun audience(view: AccountView, id: IdentityState?): Map<String, Set<RoomId>> {
         val ready = id as? IdentityState.Ready ?: return emptyMap()
-        return Elements.audience(ready.content, memberRooms(view.rooms, ready), ready.device, view.config)
+        return audience(ready.content, memberRooms(view.rooms, ready), ready.device, view.config)
     }
 
     private fun wantedNow(): Set<String> = wantedIn(identity.value) + wantedIn(shown.value) + tileReads.value
@@ -560,7 +561,7 @@ class Publisher internal constructor(
         } else {
             ready?.content ?: AccountContent()
         }
-        return Elements.audience(content, rooms.ifEmpty { setOf(RoomId(ByteString.EMPTY)) }, ready?.device ?: DeviceId(ByteString.EMPTY), config.value).keys
+        return audience(content, rooms.ifEmpty { setOf(RoomId(ByteString.EMPTY)) }, ready?.device ?: DeviceId(ByteString.EMPTY), config.value).keys
     }
 
     private fun roomlessNow(): Map<ElementId, Element> {
