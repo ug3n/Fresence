@@ -9,7 +9,7 @@ import fresence.content.v1.StickerItem
 import kotlin.math.roundToInt
 
 private const val TEXT_ASPECT = 0.5f
-private const val ERASER_REACH = 30
+internal const val ERASER_REACH = 30
 
 internal fun StickerItem.erasedAt(at: GridPoint): StickerItem? {
     val text = text

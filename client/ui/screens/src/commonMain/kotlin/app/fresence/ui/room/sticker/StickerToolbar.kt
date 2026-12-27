@@ -36,13 +36,15 @@ import app.fresence.uikit.FilledTonalButton
 import app.fresence.uikit.Symbol
 import fresence.content.v1.Ink
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
 
 internal const val INKS_DIMMED = 0.38f
 private const val STICK_OFF_ALPHA = 0.6f
 private val InkSide = 28.dp
 private val InkRing = 40.dp
 private const val WIDTH_DOT_ALPHA = 0.9f
-private val WidthDots = listOf(4.dp, 8.dp, 14.dp)
+private val WidthDotLeast = 4.dp
+private val WidthDotMost = 20.dp
 
 @Composable
 internal fun StickButton(draft: StickerDraft, onStick: () -> Unit) {
@@ -82,8 +84,7 @@ internal fun InkDot(draft: StickerDraft, ink: Ink) {
     val colors = MaterialTheme.colorScheme
     val picked = draft.ink == ink
     val label = stringResource(InkNames.getValue(ink))
-    val widthIndex = MarkerWidths.indexOf(draft.width).coerceAtLeast(0)
-    val width = stringResource(WidthNames[widthIndex])
+    val width = stringResource(WidthNames[MarkerWidths.indices.minBy { abs(MarkerWidths[it] - draft.width) }])
     Box(
         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.RadioButton) { draft.pickInk(ink) }.semantics {
             contentDescription = label
@@ -94,7 +95,8 @@ internal fun InkDot(draft: StickerDraft, ink: Ink) {
     ) {
         if (picked) Box(Modifier.size(InkRing).background(colors.primary, CircleShape).padding(2.dp).background(colors.surfaceContainerHigh, CircleShape))
         Box(Modifier.size(InkSide).background(colors.outline, CircleShape).padding(1.dp).background(inkColor(ink), CircleShape), Alignment.Center) {
-            if (picked) Box(Modifier.size(WidthDots[widthIndex]).background(Color.White.copy(alpha = WIDTH_DOT_ALPHA), CircleShape))
+            val dot = (draft.width / 2).dp.coerceIn(WidthDotLeast, WidthDotMost)
+            if (picked) Box(Modifier.size(dot).background(Color.White.copy(alpha = WIDTH_DOT_ALPHA), CircleShape))
         }
     }
 }

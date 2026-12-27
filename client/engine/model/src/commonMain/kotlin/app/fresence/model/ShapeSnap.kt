@@ -31,6 +31,7 @@ private const val MAX_MISFIT = 0.2
 
 private const val ANGLES = 90
 private const val AXIS_SNAP_DEGREES = 7
+private const val RULED_STEP = PI / 4
 private const val CIRCLE_RATIO = 0.85
 private const val ELLIPSE_STEP = 16.0
 private const val ELLIPSE_MIN_POINTS = 24
@@ -61,6 +62,17 @@ fun snapShape(points: List<GridPoint>): List<GridPoint>? {
     if (path.size < 2 || extent(path) < MIN_SHAPE) return null
     val samples = resample(withoutHold(path))
     return lineOf(samples) ?: closedShapeOf(samples)
+}
+
+fun ruledLine(from: GridPoint, to: GridPoint): List<GridPoint> {
+    val start = Vec(from.x.toDouble(), from.y.toDouble())
+    val chord = Vec(to.x.toDouble(), to.y.toDouble()) - start
+    if (chord.length == 0.0) return listOf(from)
+    val angle = atan2(chord.y, chord.x)
+    val nearest = (angle / RULED_STEP).roundToInt() * RULED_STEP
+    if (abs(angle - nearest) > AXIS_SNAP_DEGREES * PI / 180) return listOf(from, to)
+    val axis = Vec(cos(nearest), sin(nearest))
+    return gridOf(listOf(start, start + axis * (chord.x * axis.x + chord.y * axis.y)))
 }
 
 // A finger held still keeps adding points in one spot, which would take most of the samples.

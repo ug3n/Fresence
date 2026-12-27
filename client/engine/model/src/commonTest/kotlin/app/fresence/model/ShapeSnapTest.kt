@@ -249,6 +249,15 @@ class ShapeSnapTest {
     }
 
     @Test
+    fun `a ruled line locks to the level and the diagonal and is free between them`() {
+        val from = GridPoint(200, 500)
+        assertEquals(listOf(from, GridPoint(600, 500)), ruledLine(from, GridPoint(600, 530)))
+        assertEquals(listOf(from, GridPoint(405, 705)), ruledLine(from, GridPoint(400, 710)))
+        assertEquals(listOf(from, GridPoint(600, 660)), ruledLine(from, GridPoint(600, 660)))
+        assertEquals(listOf(from), ruledLine(from, from))
+    }
+
+    @Test
     fun `a snapped shape is cheap in a sticker`() {
         val circle = curve(0.0, 2 * PI, 200) { 500 + 450 * cos(it) to 500 + 450 * sin(it) }
         val rectangle = walk(listOf(50.0 to 50.0, 950.0 to 50.0, 950.0 to 950.0, 50.0 to 950.0, 50.0 to 50.0))

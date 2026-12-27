@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -17,6 +18,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -25,6 +28,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -61,6 +65,7 @@ import app.fresence.demo.FaultedAgent
 import app.fresence.demo.SampleAgent
 import app.fresence.model.AppModel
 import app.fresence.model.STICKER_GRID
+import app.fresence.model.unpackStrokes
 import app.fresence.ui.app.FeltHaptics
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TileTime
@@ -104,7 +109,7 @@ private val CARD_WIDE = 360.dp
 private val CORNER_INSET = 20.dp
 private val opensASticker = SemanticsMatcher("opens a sticker") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open the sticker" }
 
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
 class StickerPlaceTest : MainClockTest() {
     private val clock = DemoClock()
     private val now = clock.now()
@@ -501,6 +506,102 @@ class StickerPlaceTest : MainClockTest() {
         onNodeWithTag("sticker-place-field").performTextInput("!")
         settle(100)
         onNodeWithContentDescription("Redo").assertIsNotEnabled()
+    }
+
+    private fun ComposeUiTest.strokeOnPaper(by: Offset, button: MouseButton = MouseButton.Primary) {
+        onNodeWithTag(PLACE_PAPER_TAG).performMouseInput {
+            moveTo(center)
+            press(button)
+            repeat(4) { moveBy(by / 4f) }
+            release(button)
+        }
+        settle(100)
+    }
+
+    @Test
+    fun theRightButtonErasesAndLeavesTheMarkerPicked() = runOnMainClock {
+        room()
+        openFromOutline()
+        strokeOnPaper(Offset(40f, 20f))
+        assertEquals(1, draft!!.items.size)
+        strokeOnPaper(Offset(20f, 10f), MouseButton.Secondary)
+        assertTrue(draft!!.items.isEmpty(), "the right button left the stroke")
+        assertEquals(StickerTool.PEN, draft!!.tool)
+        strokeOnPaper(Offset(40f, 20f), MouseButton.Tertiary)
+        assertTrue(draft!!.items.isEmpty(), "the wheel button drew")
+        onNodeWithContentDescription("Undo").performClick()
+        settle(100)
+        assertEquals(1, draft!!.items.size)
+    }
+
+    @Test
+    fun theWheelOverThePaperAndTheBracketsChangeTheWidth() = runOnMainClock {
+        room()
+        openFromOutline()
+        val start = draft!!.width
+        fun wheel(notches: Float) {
+            onNodeWithTag(PLACE_PAPER_TAG).performMouseInput {
+                moveTo(center)
+                scroll(notches)
+            }
+            settle(100)
+        }
+        wheel(-1f)
+        val wider = draft!!.width
+        assertTrue(wider > start, "a notch up left $wider")
+        repeat(40) { wheel(-1f) }
+        assertEquals(widthAt(1f), draft!!.width)
+        repeat(60) { wheel(1f) }
+        assertEquals(widthAt(0f), draft!!.width)
+        fun type(sign: Char) = runOnIdle {
+            listOf(KeyEventType.KeyDown, KeyEventType.KeyUp).map { draft!!.takesKey(KeyEvent(Key.LeftBracket, it, sign.code)) {} }
+        }
+        assertEquals(listOf(true, true), type(']'))
+        assertTrue(draft!!.width > widthAt(0f))
+        type('[')
+        assertEquals(widthAt(0f), draft!!.width)
+        assertEquals(listOf(false, false), type('\u0445'), "a Russian letter on the bracket key is text")
+        onNodeWithTag("sticker-place-field").performTextInput("a")
+        settle(100)
+        assertEquals(listOf(false, false), type('['), "a bracket inside a text is text")
+    }
+
+    @Test
+    fun shiftDrawsAStraightLine() = runOnMainClock {
+        room()
+        openFromOutline()
+        onRoot().performKeyInput { keyDown(Key.ShiftLeft) }
+        onNodeWithTag(PLACE_PAPER_TAG).performMouseInput {
+            moveTo(center)
+            press()
+            moveBy(Offset(20f, -30f))
+            moveBy(Offset(20f, 32f))
+            release()
+        }
+        onRoot().performKeyInput { keyUp(Key.ShiftLeft) }
+        settle(100)
+        val line = assertNotNull(draft!!.items.single().strokes?.let(::unpackStrokes)).single().points
+        assertEquals(2, line.size, "not a line: $line")
+        assertEquals(line.first().y, line.last().y)
+    }
+
+    @Test
+    fun theCursorFollowsTheMouseOverThePaperAndLeavesWithIt() = runOnMainClock {
+        room()
+        openFromOutline()
+        onNodeWithTag(PLACE_PAPER_TAG).performMouseInput { moveTo(center) }
+        settle(100)
+        val over = assertNotNull(draft!!.mouse)
+        onNodeWithTag(PLACE_PAPER_TAG).performMouseInput {
+            press()
+            moveBy(Offset(30f, 0f))
+        }
+        settle(100)
+        assertTrue(assertNotNull(draft!!.mouse).x > over.x + 20f, "the cursor stayed while drawing")
+        onNodeWithTag(PLACE_PAPER_TAG).performMouseInput { release() }
+        onRoot().performMouseInput { moveTo(Offset(1f, 1f)) }
+        settle(100)
+        assertNull(draft!!.mouse)
     }
 
     @Test

@@ -416,14 +416,18 @@ fun Modifier.closesOnTapOutside(key: Any, inside: (Offset) -> Boolean, close: ()
     }
 }
 
-fun Modifier.onMouseHover(key: Any, moved: (position: Offset, inside: Boolean, uptimeMillis: Long) -> Unit): Modifier = pointerInput(key) {
+fun Modifier.onMouseHover(key: Any, moved: (position: Offset, inside: Boolean, uptimeMillis: Long) -> Unit): Modifier = onMouse(key) { change, inside ->
+    if (!change.pressed) moved(change.position, inside, change.uptimeMillis)
+}
+
+fun Modifier.onMouse(key: Any, moved: (change: PointerInputChange, inside: Boolean) -> Unit): Modifier = pointerInput(key) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val inside = event.type != PointerEventType.Exit
             if (inside && event.type != PointerEventType.Move && event.type != PointerEventType.Enter) continue
-            val change = event.changes.firstOrNull { it.type == PointerType.Mouse && !it.pressed } ?: continue
-            moved(change.position, inside, change.uptimeMillis)
+            val change = event.changes.firstOrNull { it.type == PointerType.Mouse } ?: continue
+            moved(change, inside)
         }
     }
 }

@@ -5,11 +5,16 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.HistoricalChange
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.unit.dp
 import app.fresence.model.GridPoint
 import app.fresence.model.MOUSE_LAG_MS
 import app.fresence.model.StrokeSmoother
 import app.fresence.model.TOUCH_LAG_MS
+import app.fresence.model.ruledLine
 import app.fresence.model.snapShape
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
@@ -24,10 +29,11 @@ internal class PenLine(down: Offset, private var now: Long, lagMs: Float, privat
     private var anchorAt = now
     private var moved = false
     private var tried = false
+    private var ruled = false
     var shape: List<GridPoint>? = null
         private set
 
-    val holding: Boolean get() = moved && !tried
+    val holding: Boolean get() = moved && !tried && !ruled
     val holdIn: Long get() = (anchorAt + HOLD_MS - now).coerceAtLeast(1)
     val heldLongEnough: Boolean get() = holding && now - anchorAt >= HOLD_MS
     val live: List<GridPoint> get() = shape ?: smoother.line
@@ -42,8 +48,13 @@ internal class PenLine(down: Offset, private var now: Long, lagMs: Float, privat
         raw += position.toGrid(side)
     }
 
-    fun follow(position: Offset, atMs: Long, between: List<HistoricalChange> = emptyList()) {
+    fun follow(position: Offset, atMs: Long, between: List<HistoricalChange> = emptyList(), straight: Boolean = false) {
         now = atMs
+        ruled = ruled || straight && shape == null
+        if (ruled) {
+            shape = ruledLine(raw.first(), position.toGrid(side))
+            return
+        }
         if (shape == null) {
             between.forEach { feed(it.position, it.uptimeMillis) }
             feed(position, now)
@@ -63,6 +74,18 @@ internal class PenLine(down: Offset, private var now: Long, lagMs: Float, privat
     }
 
     fun finish(): List<GridPoint> = shape ?: smoother.finish()
+}
+
+internal data class Press(val change: PointerInputChange, val secondary: Boolean)
+
+internal suspend fun AwaitPointerEventScope.awaitPress(): Press {
+    while (true) {
+        val event = awaitPointerEvent()
+        if (!event.changes.all { it.changedToDown() }) continue
+        val down = event.changes.first()
+        val secondary = down.type == PointerType.Mouse && !event.buttons.isPrimaryPressed
+        if (!secondary || event.buttons.isSecondaryPressed) return Press(down, secondary)
+    }
 }
 
 internal suspend fun AwaitPointerEventScope.penStroke(down: PointerInputChange, draft: StickerDraft, haptics: Haptics) {
@@ -85,9 +108,9 @@ internal suspend fun AwaitPointerEventScope.penStroke(down: PointerInputChange, 
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             if (change.isConsumed) return
             change.consume()
-            pen.follow(change.position, change.uptimeMillis, change.historical)
+            pen.follow(change.position, change.uptimeMillis, change.historical, event.keyboardModifiers.isShiftPressed)
             if (!change.pressed) break
-            if (pen.shape == null) draft.line = pen.live
+            draft.line = pen.live
             if (pen.heldLongEnough) hold()
         }
     } finally {
@@ -100,6 +123,7 @@ internal suspend fun AwaitPointerEventScope.eraserStroke(down: PointerInputChang
     val side = size.width.toFloat()
     var erased = draft.erase(down.position.toGrid(side))
     var cancelled = false
+    draft.rubbing = true
     try {
         while (true) {
             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
@@ -109,6 +133,7 @@ internal suspend fun AwaitPointerEventScope.eraserStroke(down: PointerInputChang
             erased = draft.erase(change.position.toGrid(side)) || erased
         }
     } finally {
+        draft.rubbing = false
         draft.endErase()
     }
     if (cancelled && erased) draft.takeBackErase()

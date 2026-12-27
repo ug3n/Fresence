@@ -55,13 +55,7 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -262,15 +256,8 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
         Modifier.matchParentSize().onGloballyPositioned {
             origin = it.positionInRoot()
             area = it.size.toSize()
-        }.then(if (placing.sticking) Modifier else Modifier.returnsFocus(draft.field) { placing.phase == PlacePhase.OPEN }).onPreviewKeyEvent { event ->
-            val down = event.type == KeyEventType.KeyDown && event.isCtrlPressed
-            when {
-                down && event.key == Key.Enter -> true.also { send() }
-                down && (event.key == Key.Y || event.key == Key.Z && event.isShiftPressed) -> true.also { draft.redo() }
-                down && event.key == Key.Z -> true.also { draft.undo() }
-                else -> false
-            }
-        },
+        }.then(if (placing.sticking) Modifier else Modifier.returnsFocus(draft.field) { placing.phase == PlacePhase.OPEN })
+            .onPreviewKeyEvent { draft.takesKey(it) { send() } },
     ) {
         Box(
             Modifier.matchParentSize().testTag(PLACE_DIM_TAG).graphicsLayer { alpha = placing.grow.value.coerceIn(0f, 1f) }
@@ -302,10 +289,11 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
                     val dip = 1f - TURN_DIP * sin(PI.toFloat() * t)
                     scaleX = dip
                     scaleY = dip
-                }.then(if (placing.sticking || writing) Modifier else Modifier.drawsOn(draft, haptics, open)),
+                }.then(if (placing.sticking || writing) Modifier else Modifier.mousePen(draft, haptics, open)),
             ) {
                 DraftPaper(draft, Modifier.matchParentSize())
                 if (open && writing && !words.picked) PaperCaret(draft, field.typed.selection.end)
+                if (open && !writing) InkCursor(draft, Modifier.matchParentSize())
             }
             if (open && writing) WordsArea(draft) { cancel() }
             FullNote(draft, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))

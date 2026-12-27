@@ -1,7 +1,6 @@
 package app.fresence.ui.room.sticker
 
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -192,12 +191,12 @@ internal fun Modifier.drawsOn(draft: StickerDraft, haptics: Haptics, open: Boole
 }
 
 internal suspend fun AwaitPointerEventScope.draw(draft: StickerDraft, haptics: Haptics) {
-    val down = awaitFirstDown()
+    val (down, secondary) = awaitPress()
     down.consume()
-    when (draft.tool) {
-        StickerTool.PEN -> if (!draft.full) penStroke(down, draft, haptics)
-        StickerTool.ERASER -> eraserStroke(down, draft)
-        StickerTool.TEXT -> Unit
+    when {
+        draft.tool == StickerTool.TEXT -> Unit
+        secondary || draft.tool == StickerTool.ERASER -> eraserStroke(down, draft)
+        !draft.full -> penStroke(down, draft, haptics)
     }
 }
 

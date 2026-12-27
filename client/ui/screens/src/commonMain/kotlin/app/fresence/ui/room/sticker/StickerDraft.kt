@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import app.fresence.card.sticker.StickerArt
 import app.fresence.card.sticker.stickerLook
@@ -39,6 +40,7 @@ enum class StickerTool { PEN, ERASER, TEXT }
 
 private const val UNDO_FINGERS = 2
 private const val REDO_FINGERS = 3
+private const val WIDTH_STEP = 1 / 16f
 
 class KeptSticker(val items: List<StickerItem>, val typed: String, val place: WordsPlace?, val paper: Paper, val shape: StickerShape)
 
@@ -72,6 +74,8 @@ class StickerDraft(
     private var erasing = false
     private var undoneBeforeErase = emptyList<UndoStep>()
     internal var sizing by mutableStateOf(false)
+    internal var rubbing by mutableStateOf(false)
+    internal var mouse by mutableStateOf<Offset?>(null)
     var ink by mutableStateOf(Ink.INK_BLACK)
     var paper by mutableStateOf(Paper.PAPER_YELLOW)
     var shape by mutableStateOf(StickerShape.STICKER_SHAPE_UNSPECIFIED)
@@ -143,10 +147,14 @@ class StickerDraft(
 
     fun pickInk(next: Ink) {
         if (next == ink && tool == StickerTool.PEN) {
-            width = MarkerWidths[(MarkerWidths.indexOf(width) + 1) % MarkerWidths.size]
+            width = MarkerWidths.firstOrNull { it > width } ?: MarkerWidths.first()
         } else {
             useInk(next)
         }
+    }
+
+    internal fun stepWidth(by: Int) {
+        width = widthAt(shareOf(width) + by * WIDTH_STEP)
     }
 
     internal fun useInk(next: Ink) {
