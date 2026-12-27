@@ -29,10 +29,12 @@ private fun donePage(card: CustomCard, world: FactoryWorld, drawing: FactoryDraw
         drawings = drawing.cards[card.id].orEmpty(),
         wish = line?.let { FirstWish(sent ?: card.wish?.text.orEmpty(), it) },
         working = card.wish is TileWishView.Working,
-        button = when {
-            line is FactoryLine.Drawing -> FactoryButton.STOP
-            sent != null -> buttonFor(held).takeUnless { it == FactoryButton.PLACE } ?: FactoryButton.TAKE_BACK
-            else -> buttonFor(card.wish)
+        button = if (line is FactoryLine.Drawing) {
+            FactoryButton.STOP
+        } else if (sent != null) {
+            buttonFor(held).takeUnless { it == FactoryButton.PLACE } ?: FactoryButton.TAKE_BACK
+        } else {
+            buttonFor(card.wish)
         },
         needsAgent = world.handsOut,
         throwing = card.title.takeIf { choices.throwing },
