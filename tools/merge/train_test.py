@@ -2711,8 +2711,10 @@ class MasterLoopTest(LoopCase):
     BASELINE = {"seconds": {"TileTextFitTest": 1.9, "SlotFitTest": 14.7}, "compose": {}}
 
     def rise_repo(self):
-        for name in ("TileTextFitTest", "SlotFitTest"):
-            path = self.main / f"client/ui/screens/src/jvmTest/kotlin/{name}.kt"
+        for source in ("ui/screens/src/jvmTest/kotlin/TileTextFitTest", "ui/screens/src/jvmTest/kotlin/SlotFitTest",
+                       "testing/architecture/src/test/kotlin/SourceRulesTest"):
+            path = self.main / f"client/{source}.kt"
+            name = path.stem
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f"class {name} {{\n @Test fun a() {{}}\n}}\n")
         baseline = self.main / "tools/test/slow-test-baseline.json"
@@ -2722,7 +2724,7 @@ class MasterLoopTest(LoopCase):
         sh(self.main, "git", "commit", "-q", "-m", "test(ui): timed classes")
         return self.head()
 
-    def timed(self, run, *seconds_per_run):
+    def timed(self, run, *seconds_per_run, task=":screens:jvmTest"):
         pending = list(seconds_per_run)
 
         def timed_run(command, cwd, env, out_path, on_start, stop=None):
@@ -2733,7 +2735,7 @@ class MasterLoopTest(LoopCase):
             with costs.open("a") as handle:
                 handle.write(f"{now}\t{stamp}\tload\t-\tcores=8 mem_available_mb=16000\t0.1\n")
                 for name, seconds in (pending.pop(0) if pending else {}).items():
-                    handle.write(f"{now}\t{stamp}\tclass\t:screens:jvmTest\t{name}[jvm]\t{seconds}\tpass\n")
+                    handle.write(f"{now}\t{stamp}\tclass\t{task}\t{name}[jvm]\t{seconds}\tpass\n")
             return status, stamp_log
         return timed_run
 
@@ -2775,6 +2777,30 @@ class MasterLoopTest(LoopCase):
         self.land("next")
         self.assertEqual(self.loop(run=self.timed(self.fake([0, 0]), {"TileTextFitTest": 1.9}, {}), clock=self.later()).run(), train.LANDED)
         self.assertEqual(self.runs[1]["command"], ["tools/test/verify", "--", ":screens:jvmTest", "--tests", "*.TileTextFitTest*"])
+        self.assertEqual(self.ratchet_entries(), {})
+
+    def test_a_held_rise_of_a_module_the_tree_does_not_have_is_dropped_without_a_run_of_the_screens_tests(self):
+        self.rise_repo()
+        self.loop(run=self.timed(self.fake(), {"TileTextFitTest": 15.5})).run()
+        path = self.main / "unsynced/check/master/red.json"
+        record = json.loads(path.read_text())
+        record["entries"][0]["subject"] = "no-such-module:SourceRulesTest"
+        path.write_text(json.dumps(record))
+        self.land("next")
+        self.loop(run=self.timed(self.fake([0])), clock=self.later()).run()
+        self.assertEqual([r["command"] for r in self.runs[1:]], [["unused"]])
+        self.assertEqual(self.ratchet_entries(), {})
+
+    def test_a_held_rise_recorded_under_an_old_module_name_is_rechecked_in_its_current_module_and_leaves_the_record(self):
+        self.rise_repo()
+        self.loop(run=self.timed(self.fake(), {"TileTextFitTest": 15.5})).run()
+        path = self.main / "unsynced/check/master/red.json"
+        record = json.loads(path.read_text())
+        record["entries"][0]["subject"] = "arch-test:SourceRulesTest"
+        path.write_text(json.dumps(record))
+        self.land("next")
+        self.loop(run=self.timed(self.fake([0, 0]), {"SourceRulesTest": 1.0}, {}, task=":architecture:test"), clock=self.later()).run()
+        self.assertEqual(self.runs[1]["command"], ["tools/test/verify", "--", ":architecture:test", "--tests", "*.SourceRulesTest*"])
         self.assertEqual(self.ratchet_entries(), {})
 
     def test_a_held_rise_checked_within_6_hours_is_not_rechecked(self):

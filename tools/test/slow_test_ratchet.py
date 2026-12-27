@@ -376,6 +376,11 @@ def renamed_key(key):
     return impact_map.build_digest.RENAMED_MODULES.get(prefix, prefix) + colon + name
 
 
+def renamed_entries(record):
+    return [{**entry, "subject": renamed_key(entry["subject"])} if entry.get("kind") == RECORD_KIND else entry
+            for entry in (record or {}).get("entries", [])]
+
+
 def read_baseline(text):
     """The baseline under the module names and directories of the client/ layout: the one of --base may hold the app/ ones."""
     data = json.loads(text) if text else {}
@@ -419,7 +424,7 @@ def default_impact_dir(root):
 def held_in_record(main):
     """{(subject, rule): seconds} of the ratchet entries of the red master record of the main checkout."""
     record = verify_stamps.read_json(Path(main) / verify_stamps.RED_RECORD) if main else None
-    return {(entry["subject"], entry["rule"]): entry["seconds"] for entry in (record or {}).get("entries", []) if entry.get("kind") == RECORD_KIND}
+    return {(entry["subject"], entry["rule"]): entry["seconds"] for entry in renamed_entries(record) if entry.get("kind") == RECORD_KIND}
 
 
 def split_held(found, held):
@@ -437,9 +442,10 @@ def split_held(found, held):
 
 
 def subject_task(subject):
-    """(gradle task, simple class name) of a state key: "core:MediaScenarioTest" is (":core:test", "MediaScenarioTest")."""
+    """(gradle task, simple class name) of a state key: "core:MediaScenarioTest" is (":core:test", "MediaScenarioTest"),
+    the task is None for a module the tree does not have."""
     prefix, _, name = subject.rpartition(":")
-    return dict(MODULE_TASKS.values()).get(prefix, UI_TASK), name
+    return dict(MODULE_TASKS.values()).get(prefix) if prefix else UI_TASK, name
 
 
 def stamp_rows(costs, stamp_id):

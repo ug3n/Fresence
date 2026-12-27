@@ -2353,7 +2353,7 @@ class MasterLoop:
         return last_pass
 
     def ratchet_entries(self):
-        return [entry for entry in (read_json(self.red_path) or {}).get("entries", []) if entry.get("kind") == slow_test_ratchet.RECORD_KIND]
+        return [entry for entry in slow_test_ratchet.renamed_entries(read_json(self.red_path)) if entry.get("kind") == slow_test_ratchet.RECORD_KIND]
 
     def record_ratchet(self, head, previous, stamp_log):
         """The classes the full set run of stamp_log measured, judged by the ratchet's time rules with nothing to narrow by: a violation is a
@@ -2368,12 +2368,13 @@ class MasterLoop:
         due = [entry for entry in self.ratchet_entries() if force or self.stale(entry, now)]
         if not due:
             return
-        gone = {entry["subject"] for entry in due if not declares_class(self.main, head, slow_test_ratchet.subject_task(entry["subject"])[1])}
-        tasks = {}
+        gone, tasks = set(), {}
         for entry in due:
             task, name = slow_test_ratchet.subject_task(entry["subject"])
-            if entry["subject"] not in gone:
+            if task and declares_class(self.main, head, name):
                 tasks.setdefault(task, set()).add(name)
+            else:
+                gone.add(entry["subject"])
         logs = []
         if tasks:
             self.place(head)
@@ -2410,7 +2411,7 @@ class MasterLoop:
                 return None
             record = record or {"opened": now, "first_red": head, "entries": []}
             kept = []
-            for entry in record["entries"]:
+            for entry in slow_test_ratchet.renamed_entries(record):
                 key = (entry.get("subject"), entry.get("rule"))
                 if entry.get("kind") != slow_test_ratchet.RECORD_KIND:
                     kept.append(entry)
