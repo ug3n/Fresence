@@ -12,6 +12,7 @@ import app.fresence.model.REASON_DELETION_EXPIRED
 import app.fresence.model.RoomId
 import app.fresence.model.SyncBroken
 import app.fresence.ui.LeavingAgent
+import app.fresence.ui.app.AppStage
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.IncomingLink
 import app.fresence.ui.app.MainClockTest
@@ -30,7 +31,6 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -185,7 +185,61 @@ class LeaveToLinkStateTest : MainClockTest() {
 
         assertEquals(listOf<String?>(CODE_A, CODE_B), leaving.asked)
         assertIs<NewScanUi.Leaving>(scans.ui.value)
-        assertNull(carry.takeUnsaid())
+        assertNull(carry.takeUntold())
+    }
+
+    @Test
+    fun aCodeThatExpiresAfterBackIsLeftForTheNoticeByTheScannerThatOutlivesBack() = endingLeaves {
+        val state = appState()
+        carry.open = true
+        val scans = waitsForCodeA()
+        state.stopLinking()
+
+        leaving.ends(ClientError.NotAllowed(REASON_DELETION_EXPIRED))
+        runCurrent()
+
+        assertEquals(NewScanUi.Scanning(CODE_A), scans.ui.value)
+        assertEquals(LinkProblem.Expired, carry.takeUntold())
+    }
+
+    @Test
+    fun aCodeThatExpiresOnTheOpenScannerIsSaidThereAndNotAgain() = endingLeaves {
+        carry.open = true
+        val scans = waitsForCodeA()
+
+        leaving.ends(ClientError.NotAllowed(REASON_DELETION_EXPIRED))
+        runCurrent()
+
+        assertEquals(NewScanUi.Scanning(CODE_A, LinkProblem.Expired), scans.ui.value)
+        assertNull(carry.takeUntold())
+    }
+
+    @Test
+    fun aLeaveWithoutACodeThatFailedOnTheFirstLaunchIsTold() = endingLeaves {
+        firstLaunch()
+        newcomer.editConfig { it.copy(linking = true) }
+        launching.creating.complete(Unit)
+        launching.attempt.complete(Unit)
+        runCurrent()
+        assertEquals(listOf<String?>(null), newcomer.asked)
+
+        newcomer.ends(ClientError.Failed("test"))
+        runCurrent()
+
+        assertEquals(LinkProblem.Failed, carry.takeUntold())
+    }
+
+    @Test
+    fun aCancelledLeaveLeavesNothingToTell() = endingLeaves {
+        val state = appState()
+        launch { state.startLinking(scans = false, noLog) }
+        runCurrent()
+
+        state.cancelLeaving()
+        runCurrent()
+
+        assertNull(carry.leave)
+        assertNull(carry.takeUntold())
     }
 
     @Test
@@ -217,8 +271,9 @@ class LeaveToLinkStateTest : MainClockTest() {
         leaving.moves(AccountLeaving.WAITING)
         val state = appState(agent)
 
-        assertFailsWith<ClientError.NotAllowed> { state.startLinking(scans = false, noLog) }
+        state.startLinking(scans = false, noLog)
 
+        assertEquals(LinkProblem.DeletionWaiting, carry.takeUntold())
         assertFalse(true in written)
         assertFalse(state.linkShown)
         assertEquals(AccountLeaving.WAITING, leaving.model.value.accountLeaving)
@@ -349,6 +404,7 @@ class LeaveToLinkStateTest : MainClockTest() {
         backFromTheFirstLaunchThatLeavesForCodeA()
         assertEquals(CODE_A, carry.code)
 
+        carry.open = true
         val again = scanner(launching)
         assertIs<NewScanUi.Leaving>(again.ui.value)
         newcomer.ends(ClientError.NotAllowed(REASON_DELETION_EXPIRED))
@@ -370,5 +426,41 @@ class LeaveToLinkStateTest : MainClockTest() {
         assertEquals(NewScanUi.Scanning(), scanner(launching).ui.value)
         assertEquals(1, newcomer.asked.size)
         assertEquals(1, launching.roomCalls, "the kept account did not go on to its room")
+    }
+
+    @Test
+    fun backBeforeTheLeaveIsWrittenDownDoesNotTurnItIntoAPlainDeletion() = endingLeaves {
+        val written = CompletableDeferred<Unit>()
+        val slowDisk = object : Agent by leaving {
+            override suspend fun editConfig(edit: (Config) -> Config) {
+                written.await()
+                leaving.editConfig(edit)
+            }
+        }
+        val state = appState(slowDisk)
+
+        launch { state.startLinking(scans = false, noLog) }
+        runCurrent()
+        launch { state.stopLinking() }
+        runCurrent()
+        written.complete(Unit)
+        runCurrent()
+        leaving.deletes()
+        runCurrent()
+
+        assertEquals(AppStage.Linking, state.ui)
+    }
+
+    @Test
+    fun aLeaveThatFailsForAnUnknownReasonLeavesItsCauseInTheLog() = endingLeaves {
+        val broken = IllegalStateException("disk")
+        val failing = object : Agent by leaving {
+            override suspend fun deleteAccountOnceOnline(code: String?) = throw broken
+        }
+        val logged = mutableListOf<Pair<String, Throwable?>>()
+
+        carry.leaving(failing, LinkLeave()) { event, _, cause -> logged += event to cause }
+
+        assertEquals(listOf<Pair<String, Throwable?>>("link_leave_failed" to broken), logged)
     }
 }

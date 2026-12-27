@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -31,6 +32,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.height
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.fresence.demo.DemoClock
 import app.fresence.demo.OnboardingAgent
 import app.fresence.demo.SampleAgent
@@ -42,21 +47,29 @@ import app.fresence.model.REASON_DELETION_EXPIRED
 import app.fresence.model.wire
 import app.fresence.ui.LeavingAgent
 import app.fresence.ui.app.BarePlatform
+import app.fresence.ui.app.EndedLeaveNotice
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.app.runSkikoOnMainClock
+import app.fresence.uikit.Runner
 import app.fresence.uikit.assertTextsLaidOut
+import app.fresence.uikit.rememberRunner
 import fresence.errors.v1.ErrorReason
 import fresence.local.v1.Config
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 private const val SETTLE = 40
 private const val SHEET = "leave_sheet"
@@ -92,7 +105,7 @@ class LeaveToLinkScreensTest {
 
     private suspend fun ComposeUiTest.scanned(agent: Agent = leaving): NewScanState<Agent> {
         val code = assertIs<AccountCodeStep.Code>(account.accountCode().first()).code
-        val state = closing(NewScanState(agent, logWarn = { _, _, _ -> }))
+        val state = closing(NewScanState(agent, carry = LinkCarry().apply { open = true }, logWarn = { _, _, _ -> }))
         page { NewScanScreen(state, BarePlatform(), onBack = { left++ }, onDone = {}) }
         settle()
         runOnIdle { state.scanned(code) }
@@ -185,6 +198,42 @@ class LeaveToLinkScreensTest {
         settle()
 
         onNodeWithText("Code expired", substring = true).assertExists()
+    }
+
+    @Test
+    fun aCodeThatExpiresInThePocketIsToldOnceWhenTheAppIsBack() = runOnMainClock {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.STARTED }
+        }
+        leaving.model.update { it.copy(rooms = emptyList()) }
+        val carry = LinkCarry()
+        lateinit var runner: Runner
+        lateinit var scope: CoroutineScope
+        setContent {
+            scope = rememberCoroutineScope()
+            runner = rememberRunner(scope)
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) { WithRunner(runner) { EndedLeaveNotice(carry) } }
+        }
+        settle()
+        val waits = scope.launch { carry.leaving(leaving, LinkLeave(code = "code"), logWarn = { _, _, _ -> }) }
+        settle()
+        runOnIdle { leaving.ends(ClientError.NotAllowed(REASON_DELETION_EXPIRED)) }
+        settle()
+        assertEquals(null, runner.notices.shown?.notice?.message, "told with nobody looking")
+
+        runOnIdle { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        settle()
+        val told = assertNotNull(runner.notices.shown)
+        assertEquals("Code expired", told.notice.message)
+        assertTrue(told.notice.mustBeRead)
+
+        listOf(Lifecycle.State.STARTED, Lifecycle.State.RESUMED).forEach { step ->
+            runOnIdle { owner.lifecycle.currentState = step }
+            settle()
+            assertSame(told, runner.notices.shown, "a pause took the notice away or told it again")
+        }
+        assertEquals(null, carry.takeUntold())
+        assertTrue(waits.isCompleted)
     }
 
     @Test

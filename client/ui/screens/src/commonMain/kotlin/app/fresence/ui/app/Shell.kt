@@ -22,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.entryProvider
@@ -69,6 +71,7 @@ import app.fresence.ui.model.PersonUi
 import app.fresence.ui.onboarding.AccountScanState
 import app.fresence.ui.onboarding.FirstAccount
 import app.fresence.ui.onboarding.LeaveRoomsSheet
+import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.LinkDone
 import app.fresence.ui.onboarding.LinkPeer
 import app.fresence.ui.onboarding.NewScanScreen
@@ -76,6 +79,7 @@ import app.fresence.ui.onboarding.NewScanState
 import app.fresence.ui.onboarding.NewShowScreen
 import app.fresence.ui.onboarding.NewShowState
 import app.fresence.ui.onboarding.OutsideLinkConfirm
+import app.fresence.ui.onboarding.problemText
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.LayoutClass
@@ -167,6 +171,7 @@ import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.rememberTicker
 import app.fresence.uikit.reportsUserActed
 import app.fresence.uikit.resources.loadString
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.FresenceTheme
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.CoroutineScope
@@ -176,6 +181,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -300,6 +306,23 @@ fun Shell(
 }
 
 @Composable
+internal fun EndedLeaveNotice(carry: LinkCarry) {
+    val runner = LocalRunner.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(carry, runner, lifecycle) {
+        lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.RESUMED) }.distinctUntilChanged().collectLatest { resumed ->
+            if (!resumed) return@collectLatest
+            snapshotFlow { carry.untoldWhileClosed }.filterNotNull().collectLatest { problem ->
+                val text = loadString(problemText(problem))
+                if (carry.untoldWhileClosed != problem) return@collectLatest
+                carry.takeUntold()
+                runner.tell(text, NoticeKind.ERROR, 6.seconds, mustBeRead = true)
+            }
+        }
+    }
+}
+
+@Composable
 internal fun RemovalNotices(agent: RoomAdmin, platform: Platform) {
     val notices = LocalRunner.current.notices
     LaunchedEffect(agent, notices) {
@@ -373,6 +396,7 @@ private fun HomeStage(
 ) {
     val start = rememberHomeStart(state, platform, graph, onDemo)
     LeaveToLink(state, platform)
+    EndedLeaveNotice(state.linkCarry)
     EarlyInviteNotice(state)
     RemovalNotices(state.agent, platform)
     HomeScreen(

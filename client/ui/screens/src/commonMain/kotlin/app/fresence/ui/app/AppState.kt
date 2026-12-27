@@ -24,7 +24,6 @@ import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.connection.TroubleGrace
 import app.fresence.ui.editor.isPackLink
 import app.fresence.ui.gone
-import app.fresence.ui.isDeletionCancelled
 import app.fresence.ui.keepsTheAccountItLeaves
 import app.fresence.ui.leavesForGood
 import app.fresence.ui.leavingToLink
@@ -327,7 +326,7 @@ class AppState(
     suspend fun leaveAndLink(logWarn: LogError) {
         if (linkCarry.leave != null) return
         try {
-            linkCarry.leaving(agent, LinkLeave(leaveAsked), logWarn).onFailure { if (!it.isDeletionCancelled()) throw it }
+            linkCarry.leaving(agent, LinkLeave(leaveAsked), logWarn)
         } finally {
             leaveAsked = emptyList()
         }
@@ -350,15 +349,14 @@ class AppState(
     }
 
     suspend fun stopLinking() {
-        val model = agent.model.value
-        if (model.leavesForGood()) return
+        if (agent.model.value.leavesForGood()) return
         linkCarry.open = false
         linkCarry.arrived.value = null
-        if (linkCarry.leave == null || !model.keepsTheAccountItLeaves()) endLinking()
+        if (linkCarry.leave == null) endLinking()
     }
 
     private suspend fun endLinking() {
-        agent.editConfig { it.copy(linking = false) }
+        agent.editConfig { if (linkCarry.leave == null) it.copy(linking = false) else it }
     }
 
     fun update() {

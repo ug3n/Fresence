@@ -131,21 +131,25 @@ class LinkCarry {
     val arrived = MutableStateFlow<String?>(null)
     internal val leaves = MutableStateFlow<LinkLeave?>(null)
     val leave: LinkLeave? get() = leaves.value
-    private var unsaid: LinkProblem? = null
+    private var untold: LinkProblem? by mutableStateOf(null)
+    internal val untoldWhileClosed: LinkProblem? get() = untold.takeIf { !open }
 
-    internal fun takeUnsaid() = unsaid.also { unsaid = null }
+    internal fun takeUntold() = untold.also { untold = null }
 
     internal suspend fun leaving(agent: AccountEditing, leave: LinkLeave, logWarn: LogError): Result<Unit> {
         if (this.leave != null) {
             val refused = ClientError.NotAllowed(REASON_DELETION_WAITING)
+            untold = refused.toLinkProblem()
             leave.end.completeExceptionally(refused)
             return Result.failure(refused)
         }
+        untold = null
         leaves.value = leave
         code = leave.code
         var end = Result.success(Unit)
         try {
             val tried = withContext(NonCancellable) { attempt { agent.leaveForLinking(leave.code, logWarn) } }
+            tried.onFailure { if (it !is ClientError) logWarn("link_leave_failed", emptyArray(), it) }
             if (!agent.model.value.gone) end = tried
         } finally {
             end.onSuccess { left(agent.model.value.gone) }.onFailure(::stayed)
@@ -165,7 +169,7 @@ class LinkCarry {
 
     private fun stayed(error: Throwable) {
         if (code.isEmpty() && arrived.value == null) open = false
-        unsaid = if (code.isEmpty() || error.isDeletionCancelled()) null else error.toLinkProblem()
+        untold = if (error.isDeletionCancelled()) null else error.toLinkProblem()
         code = ""
     }
 
@@ -197,7 +201,7 @@ class LinkCarry {
 
 class NewScanState<A>(private val agent: A, link: String = "", private val carry: LinkCarry = LinkCarry(), private val logWarn: LogError) :
     UiViewModel() where A : DeviceLinking, A : AccountEditing {
-    private val state = MutableStateFlow<NewScanUi>(NewScanUi.Scanning(problem = carry.takeUnsaid()))
+    private val state = MutableStateFlow<NewScanUi>(NewScanUi.Scanning(problem = carry.takeUntold()))
     val ui: StateFlow<NewScanUi> = state.asStateFlow()
     val leaving: StateFlow<AccountLeaving?> =
         agent.model.map { it.leavingToLink() }.stateIn(work, SharingStarted.Eagerly, agent.model.value.leavingToLink())
@@ -227,7 +231,7 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
         if (older != null) {
             if (code == older.code || refusalOf(code) != null || !carry.givesWay(agent, older)) return
             joining?.cancel()
-            carry.takeUnsaid()
+            carry.takeUntold()
             state.value = NewScanUi.Scanning()
         }
         val asked = state.value as? NewScanUi.AskLeave
@@ -313,32 +317,33 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
     private fun follow(code: String, leave: LinkLeave) {
         state.value = if (agent.model.value.me != null) NewScanUi.Leaving(leave.rooms) else NewScanUi.Requesting
         joining = work.launch {
-            attempt {
+            val left = attempt {
                 leave.end.await()
                 request(code)
-                withTimeoutOrNull(LinkedCardCeiling) { agent.model.first { it.linkedAccountLoaded() } }
             }
-                .onSuccess { state.value = NewScanUi.Done }
-                .onFailure {
-                    ensureActive()
-                    val unsaid = carry.takeUnsaid()
-                    state.value = NewScanUi.Scanning(code, if (it.isDeletionCancelled()) unsaid else it.toLinkProblem())
+            ensureActive()
+            val refusedJoin = left.getOrNull()
+            state.value = when {
+                left.isFailure -> NewScanUi.Scanning(code, if (carry.open) carry.takeUntold() else null)
+                refusedJoin != null -> NewScanUi.Scanning(code, refusedJoin)
+                else -> {
+                    withTimeoutOrNull(LinkedCardCeiling) { agent.model.first { it.linkedAccountLoaded() } }
+                    NewScanUi.Done
                 }
+            }
             if (carry.leave == null) carry.code = ""
         }
     }
 
-    private suspend fun request(code: String) {
+    private suspend fun request(code: String): LinkProblem? {
         while (true) {
             // An agent that left its account stays Gone: the next one joins with the carried code.
             agent.model.first { it.me == null && !it.gone }
             state.value = NewScanUi.Requesting
-            try {
-                return agent.joinByCode(code).collect { state.value = NewScanUi.Waiting(it) }
-            } catch (e: ClientError.Failed) {
-                val madeMeanwhile = e.toLinkProblem() == LinkProblem.OwnCode && agent.model.value.config.linking
-                if (!madeMeanwhile) throw e
-            }
+            val joined = attempt { agent.joinByCode(code).collect { state.value = NewScanUi.Waiting(it) } }
+            val refused = joined.exceptionOrNull()?.toLinkProblem() ?: return null
+            val madeMeanwhile = refused == LinkProblem.OwnCode && agent.model.value.config.linking
+            if (!madeMeanwhile) return refused
             leaveOfTheFirstLaunch().end.await()
         }
     }

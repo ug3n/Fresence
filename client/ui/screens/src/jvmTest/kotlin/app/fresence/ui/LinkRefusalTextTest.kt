@@ -4,7 +4,10 @@ import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.ClientError
 import app.fresence.model.REASON_ACCOUNT_SHARED
+import app.fresence.ui.onboarding.problemText
+import app.fresence.ui.onboarding.toLinkProblem
 import app.fresence.uikit.describe
+import app.fresence.uikit.resources.loadString
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,7 +18,9 @@ class LinkRefusalTextTest {
     fun aSharedAccountIsNotToldThatARoomRuleRefusedTheLink() = runBlocking {
         val refusal = assertFailsWith<ClientError.NotAllowed> { SampleAgent(DemoClock()).leaveForLinking { _, _, _ -> } }
 
-        assertEquals("This account has other devices. First remove this one in Settings on any of them", describe(refusal))
+        val text = "This account has other devices. First remove this one in Settings on any of them"
+        assertEquals(text, describe(refusal))
+        assertEquals(text, loadString(problemText(refusal.toLinkProblem())))
     }
 
     @Test

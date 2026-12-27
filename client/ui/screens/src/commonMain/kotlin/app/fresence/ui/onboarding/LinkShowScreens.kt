@@ -460,6 +460,7 @@ private fun LinkProblem.icon() = when (this) {
     LinkProblem.CodeFromNewDevice,
     LinkProblem.OwnCode,
     LinkProblem.DeletionWaiting,
+    LinkProblem.AccountShared,
     is LinkProblem.Limited,
     LinkProblem.Failed,
     -> "error"

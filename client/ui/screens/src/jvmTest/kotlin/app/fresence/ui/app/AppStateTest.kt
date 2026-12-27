@@ -28,6 +28,7 @@ import app.fresence.ui.avatar.initial
 import app.fresence.ui.connection.TroubleGrace
 import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.onboarding.LinkCarry
+import app.fresence.ui.onboarding.LinkProblem
 import fresence.content.v1.Card
 import fresence.content.v1.DeviceKind
 import fresence.local.v1.Config
@@ -44,7 +45,6 @@ import kotlinx.coroutines.yield
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -442,9 +442,7 @@ class AppStateTest {
         val state = appState(LinkingAgent(shared))
         val logged = mutableListOf<Pair<String, List<Pair<String, Any?>>>>()
 
-        assertFailsWith<ClientError.NotAllowed> {
-            state.startLinking(scans = false) { event, fields, _ -> logged += event to fields.toList() }
-        }
+        state.startLinking(scans = false) { event, fields, _ -> logged += event to fields.toList() }
 
         assertEquals(listOf("link_leave_refused" to listOf<Pair<String, Any?>>("reason" to REASON_ACCOUNT_SHARED)), logged)
     }
@@ -454,7 +452,8 @@ class AppStateTest {
         val agent = LinkingAgent(ready("Quiet Otter").copy(roomsLoaded = false))
         val state = appState(agent)
 
-        assertFailsWith<ClientError.NotAllowed> { state.leaveAndLink(noLog) }
+        state.leaveAndLink(noLog)
+        assertEquals(LinkProblem.Failed, state.linkCarry.takeUntold())
         assertEquals(0, agent.deletes)
         assertEquals(false, agent.model.value.config.linking)
     }
@@ -463,8 +462,9 @@ class AppStateTest {
     fun aComputerThatCannotLeaveStaysOnTheFirstHome() = runTest {
         val state = appState(LinkingAgent(ready("Quiet Otter"), offline = true))
 
-        assertFailsWith<ClientError.Offline> { state.startLinking(scans = false, noLog) }
+        state.startLinking(scans = false, noLog)
         runCurrent()
+        assertEquals(LinkProblem.Offline, state.linkCarry.takeUntold())
         assertEquals(false, state.linkShown)
     }
 
@@ -490,7 +490,7 @@ class AppStateTest {
         var startedOver = 0
         val state = appState(agent) { startedOver++ }
 
-        assertFailsWith<ClientError.Offline> { state.startLinking(scans = false, noLog) }
+        state.startLinking(scans = false, noLog)
         runCurrent()
         assertEquals(false, agent.model.value.config.linking)
         assertEquals(AppStage.Home("Quiet Otter"), state.ui)
@@ -507,8 +507,9 @@ class AppStateTest {
         val state = appState(agent) { startedOver++ }
         assertEquals(false, state.canLinkThisDevice)
 
-        assertFailsWith<ClientError.NotAllowed> { state.startLinking(scans = false, noLog) }
+        state.startLinking(scans = false, noLog)
         runCurrent()
+        assertEquals(LinkProblem.AccountShared, state.linkCarry.takeUntold())
         assertEquals(0, agent.deletes)
         assertEquals(false, agent.model.value.config.linking)
         assertEquals(0, startedOver)

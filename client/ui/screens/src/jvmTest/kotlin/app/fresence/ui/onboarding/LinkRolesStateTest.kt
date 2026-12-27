@@ -312,7 +312,7 @@ class LinkRolesStateTest : MainClockTest() {
     @Test
     fun aScannerOpenedAgainShowsTheSameLeaveAndAsksForNoOther() = runTestOnMain {
         val leaving = leavingDevice()
-        val carry = LinkCarry()
+        val carry = LinkCarry().apply { open = true }
         val first = scanner(leaving, carry)
         first.scanned(accountCode())
         runCurrent()
@@ -385,7 +385,7 @@ class LinkRolesStateTest : MainClockTest() {
     @Test
     fun theOwnCodeAndACodeDuringAnotherDeletionSayWhy() = runTestOnMain {
         val leaving = leavingDevice()
-        val scans = scanner(leaving, LinkCarry())
+        val scans = scanner(leaving, LinkCarry().apply { open = true })
         scans.scanned(accountCode())
         runCurrent()
         leaving.ends(ClientError.Failed("account_exists"))
