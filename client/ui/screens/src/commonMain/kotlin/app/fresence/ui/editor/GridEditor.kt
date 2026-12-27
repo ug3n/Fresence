@@ -256,13 +256,9 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
             val drawn by remember(spread, index) { derivedStateOf { index == null || spread.tiles(index) } }
             val arrives = remember { !drawn || !Snapshot.withoutReadObservation { spread.arrivesWhole } }
             if (drawn) {
-                val arrival = remember { Animatable(if (arrives) 0f else 1f) }
-                val arrive = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-                if (arrives) LaunchedEffect(arrival) { arrival.animateTo(1f, arrive) }
-                val fade = if (arrives) Modifier.graphicsLayer { alpha = arrival.value } else Modifier
                 val limit = LocalAnimationLimit.current.takeUnless { widget.id == held || widget === carriedWidget }
                 CompositionLocalProvider(LocalAnimationLimit provides limit) {
-                    OnCardTile(placed, samples, { minute.value }, selected, Modifier.fillMaxSize().then(fade))
+                    OnCardTile(placed, samples, { minute.value }, selected, Modifier.fillMaxSize().fadesIn(arrives))
                 }
             }
         }

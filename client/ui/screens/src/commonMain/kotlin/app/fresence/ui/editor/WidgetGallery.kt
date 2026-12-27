@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -131,7 +132,16 @@ fun rememberGallerySamples(gallery: Gallery): GallerySamples {
 class KeyAccess(val held: Set<String>, val onConnect: () -> Unit)
 
 /** What the gallery page shows: its offers with their samples, and the tiles the user made. */
-class ShownGallery(val gallery: Gallery, val samples: GallerySamples, val lift: TileLift? = null, val cardCell: Dp? = null, val yours: YourTiles? = null)
+class ShownGallery internal constructor(
+    val gallery: Gallery,
+    val samples: GallerySamples,
+    val lift: TileLift?,
+    val cardCell: Dp?,
+    val yours: YourTiles?,
+    internal val queue: ThumbnailQueue?,
+) {
+    constructor(gallery: Gallery, samples: GallerySamples) : this(gallery, samples, null, null, null, null)
+}
 
 private class Offer(
     val widget: WireWidget,
@@ -282,7 +292,7 @@ fun LazyListScope.widgetGallery(
 
     @Composable
     fun Group(title: String, icon: String, offers: List<Offer>, lead: List<@Composable (DpSize, Modifier) -> Unit> = emptyList()) =
-        OfferGrid(title, icon, offers, shown.samples, shown.lift, desktop, inPane, shown.cardCell, lead)
+        OfferGrid(title, icon, offers, shown.samples, shown.lift, desktop, inPane, shown.cardCell, lead, shown.queue)
 
     shown.yours?.let { yours ->
         item("yours") {
@@ -339,6 +349,7 @@ private fun OfferGrid(
     inPane: Boolean,
     cardCell: Dp?,
     lead: List<@Composable (DpSize, Modifier) -> Unit> = emptyList(),
+    queue: ThumbnailQueue? = null,
 ) {
     if (offers.isEmpty() && lead.isEmpty()) return
     val sizes = lead.map { GridSize(2, 2) } + offers.map { it.widget.gridPlace.size }
@@ -379,6 +390,7 @@ private fun OfferGrid(
                         Modifier.offset((cell + TileGap) * place.col, track * place.row),
                         lift,
                         desktop,
+                        queue,
                     )
                 }
             }
@@ -414,9 +426,21 @@ internal fun GroupTitle(title: String, icon: String) {
 
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
-private fun OfferCell(offer: Offer, samples: GallerySamples, tile: DpSize, cardCell: Dp, modifier: Modifier, lift: TileLift? = null, desktop: Boolean = false) {
+private fun OfferCell(
+    offer: Offer,
+    samples: GallerySamples,
+    tile: DpSize,
+    cardCell: Dp,
+    modifier: Modifier,
+    lift: TileLift?,
+    desktop: Boolean,
+    queue: ThumbnailQueue?,
+) {
     val now = now()
     val view = remember(offer.widget, samples, now) { samples.elements.thumbnail(offer.widget, now) }
+    val turn = remember(queue) { queue?.turn() }
+    val drawn by remember(queue) { derivedStateOf { queue == null || turn == null || queue.reached(turn) } }
+    val arrives = remember { !drawn }
     val touches = remember { MutableInteractionSource() }
     var slot by remember { mutableStateOf(newTileId()) }
     val lifted = lift?.held(slot) == true
@@ -431,7 +455,13 @@ private fun OfferCell(offer: Offer, samples: GallerySamples, tile: DpSize, cardC
         Box(Modifier.lifting(offer, slot, retake, lift, desktop), contentAlignment = Alignment.Center) {
             val offered = if (offer.connect == null) 1f else LOCKED_ALPHA
             Box(Modifier.testTag("$OFFER_TILE_TAG:${offer.name}").refilled(refill, lifted).fadedAlpha(offered)) {
-                TileThumbnail(view, tile, RoundedTile, touches = touches.takeUnless { desktop }, cell = cardCell)
+                if (drawn) {
+                    Box(Modifier.fadesIn(arrives)) {
+                        TileThumbnail(view, tile, RoundedTile, touches = touches.takeUnless { desktop }, cell = cardCell)
+                    }
+                } else {
+                    Spacer(Modifier.size(thumbnailSize(view, tile, cardCell)))
+                }
             }
             offer.connect?.let { ConnectPill(providerName(it), Modifier.padding(horizontal = 4.dp)) }
         }
@@ -449,6 +479,14 @@ internal fun SampleElements.thumbnail(widget: WireWidget, now: Instant): WidgetV
     return if (bare) previewTile(widget.withSamplePicture(), this, now) else view
 }
 
+private fun naturalSize(view: WidgetView, cell: Dp): DpSize {
+    val place = view.widget.place ?: WirePlace()
+    return DpSize(span(place.cols, cell), span(place.rows, cell))
+}
+
+private fun thumbnailSize(view: WidgetView, box: DpSize, cell: Dp): DpSize =
+    naturalSize(view, cell).let { it * minOf(box.width / it.width, box.height / it.height) }
+
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check")
 internal fun TileThumbnail(
@@ -459,16 +497,13 @@ internal fun TileThumbnail(
     touches: MutableInteractionSource? = null,
     cell: Dp = PhoneCell,
 ) {
-    val place = view.widget.place ?: WirePlace()
-    val full = DpSize(span(place.cols, cell), span(place.rows, cell))
-    val scale = minOf(box.width / full.width, box.height / full.height)
-    Box(Modifier.size(full.width * scale, full.height * scale)) {
+    Box(Modifier.size(thumbnailSize(view, box, cell))) {
         WidgetTile(
             view,
             photoFile = null,
             clipFile = null,
             dimmed = false,
-            Modifier.scaledToFill(full).clip(outline)
+            Modifier.scaledToFill(naturalSize(view, cell)).clip(outline)
                 .then(if (touches != null) Modifier.indication(touches, LocalIndication.current) else Modifier),
             sampleBackdrop = sampleBackdrop,
         )

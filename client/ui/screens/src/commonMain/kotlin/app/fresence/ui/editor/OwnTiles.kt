@@ -157,6 +157,7 @@ internal fun rememberShownGallery(
     openedAt: Instant,
     lift: TileLift,
     cardCell: Dp?,
+    queue: ThumbnailQueue?,
 ): ShownGallery {
     val plain = rememberGallerySamples(gallery)
     val runner = LocalRunner.current
@@ -167,7 +168,7 @@ internal fun rememberShownGallery(
     }
     val made = yours?.made.orEmpty()
     val samples = remember(plain, made) { GallerySamples(plain.note, plain.elements.withTiles(made, openedAt)) }
-    return ShownGallery(gallery, samples, lift, cardCell, yours)
+    return ShownGallery(gallery, samples, lift, cardCell, yours, queue)
 }
 
 /** Puts the tiles the Factory hands over on the card, lets go of the removed ones and asks before a removal. */

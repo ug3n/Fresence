@@ -501,7 +501,8 @@ internal fun Editor(
         else -> null
     }
     val cardCell = gridWidth?.let { with(density) { cellSize(it.toDp()) } }
-    val shownGallery = gallery?.let { rememberShownGallery(it, env.tiles, sheetEditing::placeOwn, openedAt, lift, cardCell) }
+    val paneQueue = rememberThumbnailQueue(packsShown).takeIf { wide != null }
+    val shownGallery = gallery?.let { rememberShownGallery(it, env.tiles, sheetEditing::placeOwn, openedAt, lift, cardCell, paneQueue) }
     val tilePreview: (Widget) -> WidgetView = { drawn.view(it, kept(), clock.value) }
     val panelRoom = with(density) { geometry.anchors.open.toDp() } -
         (strip?.header ?: SheetHeader) - SheetListEnd - (strip?.barBelow ?: 0.dp)

@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.State as ComposeState
 
-private const val TILES_PER_FRAME = 2
+internal const val TILES_PER_FRAME = 2
 
 class GridSpreadPlan(sizes: List<Int>, val lead: Int = 0) {
     private val lengths = sizes.map { maxOf(1, (it + TILES_PER_FRAME - 1) / TILES_PER_FRAME) }
