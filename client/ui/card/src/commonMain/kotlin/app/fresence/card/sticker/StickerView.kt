@@ -272,12 +272,13 @@ fun StickerPaper(
     byline: String? = null,
     shadowed: Boolean = true,
     described: Boolean = true,
+    drawn: () -> Float = { 1f },
     extra: DrawScope.(Rect) -> Unit = {},
 ) {
     val paper = tonedPaper(art.paper)
     val shape = stickerShape(art.paper, art.shape)
     val shadow = paperShadowAlpha()
-    val marks = artMarks(art)
+    val marks = artMarks(art, drawn)
     val cast = if (shadowed) modifier.paperShadow(shape) { shadow } else modifier
     Canvas(if (described) cast.semantics { contentDescription = stickerDescription(art, byline) } else cast) {
         val square = stickerSquare(size.width, size.height).inset()
@@ -328,21 +329,22 @@ fun stickerDescription(art: StickerArt, byline: String?): String {
 }
 
 @Composable
-fun artMarks(art: StickerArt): DrawScope.(Rect) -> Unit {
+fun artMarks(art: StickerArt, drawn: () -> Float = { 1f }): DrawScope.(Rect) -> Unit {
     val pen = rememberMarkPen()
+    val replay = remember(art) { InkReplay(art.marks) }
     val inks = art.marks.map { it.ink }.distinct().associateWith { paperInk(it, art.paper) }
-    val cut = art.marks.any { it is StickerMark.Lines || it is StickerMark.Words && it.text.laidByWriter }
-    val shape = stickerShape(art.paper, art.shape)
     return { square ->
-        val draw: DrawScope.() -> Unit = { drawMarks(art.marks, square, pen, stickerSafe(art.paper, art.shape)) { inks.getValue(it) } }
-        if (cut) {
-            val edge = Path()
-            edge.addOutline(shape.createOutline(size, layoutDirection, this))
-            clipPath(edge, block = draw)
-        } else {
-            draw()
-        }
+        val ink = drawn()
+        drawArt(art, square, pen, { replay.share(it, ink) }) { inks.getValue(it) }
     }
+}
+
+internal fun DrawScope.drawArt(art: StickerArt, square: Rect, pen: MarkPen, shareOf: (Int) -> Float = { 1f }, inkOf: (Ink) -> Color = ::inkColor) {
+    val draw: DrawScope.() -> Unit = { drawMarks(art.marks, square, pen, stickerSafe(art.paper, art.shape), shareOf, inkOf) }
+    if (art.marks.none { it is StickerMark.Lines || it is StickerMark.Words && it.text.laidByWriter }) return draw()
+    val edge = Path()
+    edge.addOutline(stickerShape(art.paper, art.shape).createOutline(size, layoutDirection, this))
+    clipPath(edge, block = draw)
 }
 
 fun Rect.inset(): Rect = deflate(width * STICKER_INSET)
@@ -370,20 +372,28 @@ fun DrawScope.drawSilhouette(outline: Outline, fill: Color) {
 
 private const val SILHOUETTE_EDGE_PX = 1.5f
 
-fun DrawScope.drawMarks(marks: List<StickerMark>, square: Rect, pen: MarkPen, safe: StickerSafe? = null, inkOf: (Ink) -> Color = ::inkColor) {
+fun DrawScope.drawMarks(
+    marks: List<StickerMark>,
+    square: Rect,
+    pen: MarkPen,
+    safe: StickerSafe? = null,
+    shareOf: (Int) -> Float = { 1f },
+    inkOf: (Ink) -> Color = ::inkColor,
+) {
     val unit = square.width / STICKER_GRID
-    marks.forEach { mark ->
+    marks.forEachIndexed { i, mark ->
         val color = inkOf(mark.ink)
+        val share = shareOf(i)
         when (mark) {
-            is StickerMark.Lines -> mark.strokes.forEach { drawStroke(it, color, square, unit) }
-            is StickerMark.Words -> drawWords(mark.text, color, square, pen, safe)
+            is StickerMark.Lines -> drawStrokes(mark.strokes, color, square, unit, share)
+            is StickerMark.Words -> drawWords(mark.text, color, square, pen, safe, share)
         }
     }
 }
 
 fun stickerCanvas(inset: Rect): Rect = inset.inflate(inset.width * STICKER_INSET / (1f - 2f * STICKER_INSET))
 
-fun DrawScope.drawStroke(stroke: Stroke, color: Color, square: Rect, unit: Float) {
+fun DrawScope.drawStroke(stroke: Stroke, color: Color, square: Rect, unit: Float, share: Float = 1f) {
     val first = stroke.points.first()
     val pen = PenStroke(stroke.width * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
     if (stroke.points.size == 1) {
@@ -399,5 +409,5 @@ fun DrawScope.drawStroke(stroke: Stroke, color: Color, square: Rect, unit: Float
         }
         lineTo(points.last().x, points.last().y)
     }
-    drawPath(path, color, style = pen)
+    drawPath(path.upTo(share), color, style = pen)
 }

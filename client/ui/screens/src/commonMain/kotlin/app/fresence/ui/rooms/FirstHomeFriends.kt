@@ -63,7 +63,7 @@ class SampleHome(private val clock: Clock, elapsed: Duration, gone: Boolean) : L
     fun stick(owner: AccountId, sticker: Sticker, by: String?): Boolean {
         val now = clock.now()
         val made = sticker.copy(id = Random.nextBytes(STICKER_ID_BYTES).toByteString(), made_at = now.toWire())
-        stickers[owner] = stickers[owner].orEmpty() + StickerUi(made, by, at = now)
+        stickers[owner] = stickers[owner].orEmpty() + StickerUi(made, by, at = now, mine = true)
         publish()
         return true
     }

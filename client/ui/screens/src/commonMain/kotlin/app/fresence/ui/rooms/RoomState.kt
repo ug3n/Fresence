@@ -203,7 +203,7 @@ private fun stickersOf(model: AppModel, account: AccountId, names: Names, stacks
     val me = model.me?.account
     val waiting = stack.waiting.filter { it.author == me }
     val stuck = notSentStickers(model)
-    return stack.shown.map { it.ui(names, it.pending, stuck) } + waiting.map { it.ui(names, pending = true, stuck) }
+    return stack.shown.map { it.ui(names, it.pending, stuck, me) } + waiting.map { it.ui(names, pending = true, stuck, me) }
 }
 
 internal fun notSentStickers(model: AppModel): Map<ByteString, PendingWrite> = model.pending.mapNotNull { row ->
@@ -211,8 +211,8 @@ internal fun notSentStickers(model: AppModel): Map<ByteString, PendingWrite> = m
     target?.id?.takeIf { row.kind == PendingKind.Sticker && row.state is PendingState.Failed }?.let { it.bytes to row }
 }.toMap()
 
-private fun StuckSticker.ui(names: Names, pending: Boolean, stuck: Map<ByteString, PendingWrite>) =
-    StickerUi(sticker, names[author], pending, at, stuck[sticker.id])
+private fun StuckSticker.ui(names: Names, pending: Boolean, stuck: Map<ByteString, PendingWrite>, me: AccountId?) =
+    StickerUi(sticker, names[author], pending, at, stuck[sticker.id], mine = author == me)
 
 private fun otherCardUi(
     model: AppModel,

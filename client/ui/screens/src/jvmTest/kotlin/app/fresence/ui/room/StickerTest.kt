@@ -22,6 +22,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,11 +105,14 @@ import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.platform.LocalSeenMedia
+import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.room.clip.after
 import app.fresence.ui.room.clip.fill
 import app.fresence.ui.room.clip.flying
 import app.fresence.ui.room.clip.ink
 import app.fresence.ui.room.clip.slot
+import app.fresence.ui.room.sticker.BigNote
 import app.fresence.ui.room.sticker.LAND_LIFT
 import app.fresence.ui.room.sticker.MarkerWidths
 import app.fresence.ui.room.sticker.NoteOverhang
@@ -264,6 +269,46 @@ class StickerTest {
         assertTrue(off <= 0.02f, "the shadows differ by $off")
     }
 
+    private fun ComposeUiTest.frontInk(): Int {
+        val pixels = onNodeWithTag("pile-top").captureToImage().toPixelMap()
+        val across = (pixels.width / 5..pixels.width * 4 / 5)
+        return across.sumOf { x -> (pixels.height / 4..pixels.height * 3 / 4).count { y -> pixels[x, y].luminance() < 0.3f } }
+    }
+
+    @Test
+    fun aFriendsStickerIsWrittenOnTheFirstOpeningOnlyAndATapFinishesIt() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val at = Instant.fromEpochSeconds(1_800_000_000)
+        val fresh = listOf(StickerUi(note(1, "first"), "Maya", at = at), StickerUi(note(2, "good luck"), "Jonas", at = at))
+        val seen = MemorySeenMedia()
+        var opening by mutableIntStateOf(0)
+        var closed = 0
+        setContent {
+            Scene {
+                CompositionLocalProvider(LocalSeenMedia provides seen) {
+                    key(opening) {
+                        Box(Modifier.size(360.dp, 700.dp)) {
+                            StickerViewer(fresh, 1, Rect(200f, 600f, 300f, 644f), { true }, { true }, onClose = { closed++ })
+                        }
+                    }
+                }
+            }
+        }
+        mainClock.advanceTimeBy(350)
+        val begun = frontInk()
+        onNodeWithTag("pile-top").performTouchInput { click() }
+        mainClock.advanceTimeBy(300)
+        val whole = frontInk()
+        assertTrue(begun < whole / 2, "$begun of $whole was there at once")
+        assertEquals(setOf(fresh.last().sticker.id.hex()), seen.expiries.value.keys)
+
+        opening++
+        mainClock.advanceTimeBy(350)
+        val again = frontInk()
+        assertTrue(again > whole * 0.9f, "$again of $whole on the second opening")
+        assertEquals(0, closed)
+    }
+
     @Test
     fun aNoteDrawnAtThePileSizeCastsTheShadowOfARowNote() = runComposeUiTest {
         val ground = Color(0xFF808080)
@@ -272,7 +317,7 @@ class StickerTest {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Column(Modifier.background(ground).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     StickerNote(note, { 0f }, { 0f }, Modifier.size(NoteSize).testTag("row"))
-                    StickerNote(note, { 0f }, { 0f }, Modifier.size(NoteSize).testTag("scaled"), artSide = 250.dp)
+                    StickerNote(note, { 0f }, { 0f }, Modifier.size(NoteSize).testTag("scaled"), big = BigNote(250.dp))
                 }
             }
         }

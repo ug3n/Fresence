@@ -244,6 +244,8 @@ private fun NewStickerOutline(count: Int, shown: () -> Float, onClick: () -> Uni
     )
 }
 
+internal class BigNote(val side: Dp, val rowShare: () -> Float = { 0f }, val drawn: () -> Float = { 1f })
+
 @Composable
 internal fun StickerNote(
     sticker: StickerUi,
@@ -251,11 +253,10 @@ internal fun StickerNote(
     growth: () -> Float,
     modifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
-    artSide: Dp? = null,
+    big: BigNote? = null,
     peel: (() -> Offset)? = null,
     folded: () -> Float = { 1f },
     lift: () -> Float = { 0f },
-    rowShare: () -> Float = { 0f },
 ) {
     val paper = sticker.sticker.paper
     val shape = stickerShape(paper, sticker.sticker.shape)
@@ -295,16 +296,16 @@ internal fun StickerNote(
                         drawFold(outline, stickerEdge(paper, sticker.sticker.shape), look, peel(), folded()) { drawContent() }
                     }
                 },
-            ).liftShadow(shape, colors.scrim, lift).outlined(shape, colors.error.takeIf { sticker.notSent }).noteShadow(shape, shadow, artSide == null),
+            ).liftShadow(shape, colors.scrim, lift).outlined(shape, colors.error.takeIf { sticker.notSent }).noteShadow(shape, shadow, big == null),
         ) {
             if (art != null) {
-                if (artSide == null) {
+                if (big == null) {
                     NotePaper(art, Modifier.matchParentSize(), byline)
                 } else {
-                    Box(Modifier.matchParentSize().drawnAt(artSide) { if (rowShare() >= 1f) 0f else 1f }) {
-                        NotePaper(art, Modifier.matchParentSize(), byline)
+                    Box(Modifier.matchParentSize().drawnAt(big.side) { if (big.rowShare() >= 1f) 0f else 1f }) {
+                        NotePaper(art, Modifier.matchParentSize(), byline, big.drawn)
                     }
-                    Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawnAt(NoteSize, rowShare)) {
+                    Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawnAt(NoteSize, big.rowShare)) {
                         NotePaper(art, Modifier.matchParentSize())
                     }
                 }
@@ -326,7 +327,7 @@ private fun Modifier.noteShadow(shape: Shape, alpha: Float, resting: Boolean) = 
 
 // No shadow of its own: the paper is drawn at one size and scaled to another, so the caller casts it at the shown size.
 @Composable
-internal fun NotePaper(art: StickerArt, modifier: Modifier = Modifier, byline: String? = null) {
+internal fun NotePaper(art: StickerArt, modifier: Modifier = Modifier, byline: String? = null, drawn: () -> Float = { 1f }) {
     Box(modifier.semantics { contentDescription = stickerDescription(art, byline) }) {
         StickerPaper(
             art,
@@ -334,6 +335,7 @@ internal fun NotePaper(art: StickerArt, modifier: Modifier = Modifier, byline: S
             byline,
             shadowed = false,
             described = false,
+            drawn = drawn,
         )
     }
 }

@@ -237,9 +237,10 @@ private fun inkBoxes(layout: TextLayoutResult, size: Float, side: Float): List<R
     }
 }
 
-internal fun DrawScope.drawWords(text: StickerText, color: Color, square: Rect, pen: MarkPen, safe: StickerSafe?) {
+internal fun DrawScope.drawWords(text: StickerText, color: Color, square: Rect, pen: MarkPen, safe: StickerSafe?, share: Float = 1f) {
+    if (share <= 0f) return
     val placed = placeWords(text, square, pen, safe) ?: return
-    rotate(placed.tilt, placed.topLeft) { drawText(placed.layout, color, placed.topLeft) }
+    rotate(placed.tilt, placed.topLeft) { if (share >= 1f) drawText(placed.layout, color, placed.topLeft) else drawWritten(placed, color, share) }
 }
 
 private fun Density.wrapped(

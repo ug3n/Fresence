@@ -82,15 +82,21 @@ private const val ROW_VISIBLE = 4
 internal const val VEIL_ALPHA = 0.88f
 private const val LABEL_FROM = 0.6f
 private const val ROW_HANDOVER = 0.12f
+private const val WRITING_FROM = 0.9f
 
-private fun StickerPile.scrimHandlers(): GestureHandlers {
+private fun StickerPile.scrimHandlers(replay: StickerReplay): GestureHandlers {
     var grabbed: PileTouch? = null
     fun GestureTouch.speed() = velocity().let { Offset(it.x, it.y) }
     return GestureHandlers(
         onPress = { grabbed = touch(it.down) },
         onDragStart = { touch -> grabbed?.let { drag(it, touch.travel) } },
         onDrag = { touch -> grabbed?.let { drag(it, touch.travel) } },
-        onEnd = { effect, touch -> grabbed?.let { release(it, touch.speed(), cancelled = effect == GestureEffect.Cancelled) } },
+        onEnd = { effect, touch ->
+            grabbed?.let {
+                val finishes = it.mode == PileMode.IDLE && it.deskAt == null && replay.finish()
+                release(it, touch.speed(), cancelled = effect == GestureEffect.Cancelled || finishes)
+            }
+        },
     )
 }
 
@@ -179,6 +185,7 @@ fun BoxScope.StickerViewer(
     val pose = { if (back.active) back.value else progress.value }
     MarkFrames(FrameAction.STICKER_PILE, remember(progress) { progress.motionProgress() }) { progress.running || pile.isBusy() }
     PileToys(pile, leaving = back.active)
+    val replay = rememberStickerReplay(stickers.getOrNull(start), arrived = { progress.value >= WRITING_FROM })
     val close by rememberUpdatedState(onClose)
     val closing = pile.state as? PileState.Closing
     LaunchedEffect(closing != null) { if (closing != null) pile.close() }
@@ -248,7 +255,7 @@ fun BoxScope.StickerViewer(
                     pile.send(PileEvent.Dismissed)
                     true
                 }
-            }.gestureOwner(pile, remember(pile) { pile.scrimHandlers() }, requireUnconsumed = false),
+            }.gestureOwner(pile, remember(pile, replay) { pile.scrimHandlers(replay) }, requireUnconsumed = false),
         )
         if (notesMounted) {
             val drawn = shown + pile.flying.filter { it !in shown }
@@ -285,21 +292,17 @@ fun BoxScope.StickerViewer(
                                 layout(side + 2 * room, side + 2 * room) { placeable.place(room, room) }
                             }
                             .testTag(if (top) "pile-top" else "pile-note-$original")
-                            .semantics {
-                                if (!top) {
-                                    onClick {
-                                        pile.toFront(note)
-                                        true
-                                    }
-                                }
-                            },
+                            .semantics { if (!top) onClick { true.also { pile.toFront(note) } } },
                     ) {
                         StickerNote(
-                            sticker, { pile.pose(note).rotation }, growth = { 1f }, modifier = Modifier.matchParentSize().then(note.rubber.stretched),
+                            sticker,
+                            { pile.pose(note).rotation },
+                            growth = { 1f },
+                            modifier = Modifier.matchParentSize().then(note.rubber.stretched),
                             peel = if (pile.tearable(id) || note.free) ({ note.rubber.flattened(note.peel.value) }) else null,
-                            artSide = FrontSide, folded = { pile.folded(note) },
+                            big = BigNote(FrontSide, { if (note.free) 0f else 1f - pile.progress(note) / ROW_HANDOVER }, { replay.drawn(id) }),
+                            folded = { pile.folded(note) },
                             lift = { note.lift.value },
-                            rowShare = { if (note.free) 0f else 1f - pile.progress(note) / ROW_HANDOVER },
                         )
                     }
                 }
