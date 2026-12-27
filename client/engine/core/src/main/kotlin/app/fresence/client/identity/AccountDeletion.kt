@@ -103,12 +103,13 @@ internal class AccountDeletion(
         }
     }
 
-    fun cancel() = end(ClientError.NotAllowed(REASON_DELETION_CANCELLED)) { true }
+    fun cancel(): Boolean = end(ClientError.NotAllowed(REASON_DELETION_CANCELLED)) { true }
 
-    private fun end(error: ClientError, which: (Attempt) -> Boolean) {
+    private fun end(error: ClientError, which: (Attempt) -> Boolean): Boolean {
         fun ends(attempt: Attempt) = attempt.step != AccountLeaving.SENT && which(attempt)
-        val taken = current.getAndUpdate { attempt -> attempt?.takeUnless(::ends) } ?: return
-        if (ends(taken)) taken.work.cancel(Ended(error))
+        val ended = current.getAndUpdate { attempt -> attempt?.takeUnless(::ends) }?.takeIf(::ends) ?: return false
+        ended.work.cancel(Ended(error))
+        return true
     }
 
     private suspend fun finish(work: Job, scanned: ScannedCode?) {

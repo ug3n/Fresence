@@ -290,7 +290,7 @@ class SampleAgent(
 
     override suspend fun deleteAccountOnceOnline(code: String?) = deleteAccount()
 
-    override fun cancelAccountDeletion() = Unit
+    override fun cancelAccountDeletion() = false
 
     override suspend fun useServer(address: String): Unit = throw ClientError.Offline
 

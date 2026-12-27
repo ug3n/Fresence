@@ -17,6 +17,7 @@ internal class LeavingAgent(inner: Agent) : Agent by inner {
     override val model = MutableStateFlow(inner.model.value)
     val asked = mutableListOf<String?>()
     private var answer = CompletableDeferred<Unit>()
+    private var sentAheadOfModel = false
 
     override suspend fun editConfig(edit: (Config) -> Config) = model.update { it.copy(config = edit(it.config)) }
 
@@ -31,12 +32,18 @@ internal class LeavingAgent(inner: Agent) : Agent by inner {
         answer.await()
     }
 
-    override fun cancelAccountDeletion() {
+    override fun cancelAccountDeletion(): Boolean {
         val step = model.value.accountLeaving
-        if (step != null && step != AccountLeaving.SENT) ends(ClientError.NotAllowed(REASON_DELETION_CANCELLED))
+        if (step == null || step == AccountLeaving.SENT || sentAheadOfModel) return false
+        ends(ClientError.NotAllowed(REASON_DELETION_CANCELLED))
+        return true
     }
 
     fun moves(to: AccountLeaving) = model.update { it.copy(accountLeaving = to) }
+
+    fun sendsBeforeTheModelSaysSo() {
+        sentAheadOfModel = true
+    }
 
     fun ends(error: ClientError) {
         model.update { it.copy(accountLeaving = null) }

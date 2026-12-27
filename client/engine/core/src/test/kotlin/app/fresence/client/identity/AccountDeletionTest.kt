@@ -528,7 +528,7 @@ class AccountDeletionTest {
             val outcome = test.outcomeOf { deletion.run() }
             deletion.step.first { it != null }
 
-            listOf(
+            val (_, cancelEndedIt) = listOf(
                 test.async(Dispatchers.Default) { answered.complete(true) },
                 test.async(Dispatchers.Default) {
                     spin(round * 20 % LONGEST_SPIN)
@@ -539,6 +539,7 @@ class AccountDeletionTest {
             val thrown = outcome.await()
             val sent = closes.get() == 1
             assertEquals(if (sent) null else CANCELLED, thrown)
+            assertEquals(!sent, cancelEndedIt, "the cancel told the wrong end in round $round")
             if (sent) deleted++ else cancelled++
         }
         assertTrue(deleted > 0 && cancelled > 0, "deleted $deleted, cancelled $cancelled")

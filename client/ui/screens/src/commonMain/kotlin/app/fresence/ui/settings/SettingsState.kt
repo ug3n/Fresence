@@ -164,7 +164,9 @@ class SettingsState(private val agent: Agent, val version: String, private val c
         act(SettingsRow.DELETE) { confirmed.finish(ConfirmedAct.DeleteAccount) { agent.deleteUnlessCancelled() } }
     }
 
-    fun cancelDeletion() = agent.cancelAccountDeletion()
+    fun cancelDeletion() {
+        agent.cancelAccountDeletion()
+    }
 
     fun askPairNewAccount() {
         if (ui.view?.pairNewAccount == true) ui = ui.copy(pairing = true)

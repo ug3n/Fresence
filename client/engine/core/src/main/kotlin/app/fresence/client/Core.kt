@@ -483,7 +483,7 @@ class Core(
 
     override suspend fun deleteAccountOnceOnline(code: String?) = deletion.run(code?.let(identity::scannedAccountCode))
 
-    override fun cancelAccountDeletion() = deletion.cancel()
+    override fun cancelAccountDeletion(): Boolean = deletion.cancel()
 
     override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) {
         accountData.edit(basedOn, edit)

@@ -26,8 +26,8 @@ interface AccountEditing : ModelSource {
     // code joins a deletion that waits, one with a code is refused with NotAllowed(deletion_waiting).
     suspend fun deleteAccountOnceOnline(code: String? = null)
 
-    // Does nothing from AccountLeaving.SENT on.
-    fun cancelAccountDeletion()
+    // True when it ended the deletion. False with none waiting and from AccountLeaving.SENT on, which `model` may show later.
+    fun cancelAccountDeletion(): Boolean
 
     // The only way to set the own name. A device with no account card yet keeps it, on disk, for the card to be made.
     suspend fun rename(name: String)
