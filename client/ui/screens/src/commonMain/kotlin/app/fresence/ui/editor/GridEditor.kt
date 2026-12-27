@@ -269,9 +269,7 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
         var hover by remember { mutableStateOf<Hover?>(null) }
         val pointerAt = remember { arrayOfNulls<Offset>(1) }
         val hoveredIndex = hover?.let { h ->
-            if (h.over ==
-                widgets
-            ) {
+            if (h.over == widgets) {
                 h.index
             } else {
                 pointerAt[0]?.let {
@@ -282,10 +280,7 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
                         reachPx,
                         kind,
                         grabPx,
-                        h.index.takeIf {
-                            h.over.size ==
-                                widgets.size
-                        },
+                        h.index.takeIf { h.over.size == widgets.size },
                     )
                 }
             }
