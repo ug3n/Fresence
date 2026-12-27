@@ -31,6 +31,9 @@ import app.fresence.desktop.keyring.stateKey
 import app.fresence.desktop.keyring.systemKeyring
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.os.osCapabilities
+import app.fresence.desktop.shell.DesktopShellHost
+import app.fresence.desktop.shell.shellModuleDir
+import app.fresence.desktop.tileagent.AgentTurn
 import app.fresence.desktop.tileagent.TileAgentServer
 import app.fresence.desktop.tileagent.TileRuns
 import app.fresence.model.CropRect
@@ -43,6 +46,7 @@ import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.firstStarterLayout
 import app.fresence.ui.platform.DeviceToggle
 import app.fresence.ui.platform.KeyringNotice
+import fresence.local.v1.Config
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
@@ -62,6 +66,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -106,6 +111,9 @@ private const val COVER_LOOKUP_OFF_FILE = "cover-lookup-off"
 internal const val DEFAULT_ORIGIN = "https://fresence.ug3n.com"
 private val RETRY_FIRST = 1.seconds
 private const val TILE_RUN_DIR = "tile-run"
+private const val SHELL_DIR = "shell"
+private const val SHELL_RUN_DIR = "shell-run"
+private const val PLACED_TILES_FILE = "shell.json"
 private val STOP_WAIT = 5.seconds
 private val RUN_STOP_WAIT = 2.seconds
 private val RETRY_CAP = 1.minutes
@@ -167,6 +175,16 @@ internal class DesktopCore(
     private val unlockKeyring: () -> Unit = { keyring?.promptUnlock() }
 
     val client: StateFlow<DesktopClient?> = published.asStateFlow()
+    private val agentTurn = AgentTurn()
+    val shellHost: DesktopShellHost? = shellModuleDir().takeIf { osCapabilities.localApi != null }?.let { module ->
+        DesktopShellHost(
+            CoreEnv(hostScope, dispatchers, SystemClock, log), module, userConfigDir(), dir.resolve(SHELL_DIR), cacheDir.resolve(SHELL_RUN_DIR),
+            placed = dir.resolve(PLACED_TILES_FILE),
+            config = { published.value?.core?.model?.value?.config ?: Config() },
+            editConfig = { change -> published.filterNotNull().first().core.editConfig(change) },
+            turn = agentTurn,
+        )
+    }
     val notifier = Notifier(slot.changes.map { NoticeSources(it.core.model, it.core.stickerArrivals, it.core.postArrivals) }, hostScope)
     private val refused = MutableStateFlow(false)
 
@@ -188,6 +206,7 @@ internal class DesktopCore(
     fun start(): Job {
         helper?.start(scope)
         notifier.start()
+        shellHost?.let { host -> hostScope.launch { host.start() } }
         hostScope.launch {
             published.filterNotNull().collectLatest { current -> away.followPresence(log, current.core::setPresent) }
         }
@@ -247,7 +266,7 @@ internal class DesktopCore(
         core.start()
         osCapabilities.localApi?.let { serve -> env.scope.launch { serve(core, version, env.scope, log) } }
         val config = { core.model.value.config }
-        val runs = TileRuns(env, core.tileBench, config, core::editConfig, cacheDir.resolve(TILE_RUN_DIR))
+        val runs = TileRuns(env, core.tileBench, config, core::editConfig, cacheDir.resolve(TILE_RUN_DIR), turn = agentTurn)
         val tileAgent = TileAgentServer(env.scope, log, core.tileBench, config, core::editConfig, version, runs)
         core.setTileAgentHost(tileAgent)
         env.scope.launch { tileAgent.start() }
@@ -298,6 +317,7 @@ internal class DesktopCore(
     }
 
     private suspend fun stop() {
+        withTimeoutOrNull(RUN_STOP_WAIT) { shellHost?.stop() }
         starting?.cancelAndJoin()
         slot.stop()
     }

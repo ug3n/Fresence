@@ -5,7 +5,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Instant
 
 /** A desktop shell the app has ready files for. */
-data class DesktopShell(val name: String, val author: String?)
+data class DesktopShell(val name: String, val author: String?, val find: List<ShellPlace> = emptyList())
+
+/** One step to the widgets of a connected shell: `text` by language, `picture` a file on this computer. */
+data class ShellPlace(val text: Map<String, String>, val picture: String?)
 
 /** `known` is null for a shell with no ready files. */
 sealed interface ShellLink {
@@ -24,8 +27,14 @@ sealed interface ShellLink {
 /** `NOT_RESTORED` is a run whose files could not all be put back. */
 enum class ShellFailure { AGENT_LEFT, OUT_OF_TIME, NOT_RESTORED }
 
-/** `CHANGED_SINCE` leaves the lines the user edited after the agent. */
-enum class ShellRemoval { DONE, CHANGED_SINCE, FAILED }
+sealed interface ShellRemoval {
+    data object Done : ShellRemoval
+
+    /** The user edited the same lines after the agent, in `files` of the shell. Nothing was removed, half of it would break the shell. */
+    data class ChangedSince(val files: List<String>) : ShellRemoval
+
+    data object Failed : ShellRemoval
+}
 
 /** Connects the tiles to the desktop shell of this computer through an agent that writes only the shell's folder. */
 interface ShellHost {

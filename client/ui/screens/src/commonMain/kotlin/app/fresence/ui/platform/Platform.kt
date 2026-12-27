@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.card.tile.AccessState
 import app.fresence.model.RoomId
+import app.fresence.model.shell.ShellHost
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.clip.ClipHints
@@ -326,6 +327,9 @@ interface Platform {
     val hasHover: Boolean
     val hasShortcuts: Boolean
     val shellModule: String?
+
+    /** Null where the tiles cannot be connected to a desktop shell. */
+    val shellHost: ShellHost?
     val deviceOnline: Flow<Boolean>
     val privacyRequests: Flow<Unit>?
 

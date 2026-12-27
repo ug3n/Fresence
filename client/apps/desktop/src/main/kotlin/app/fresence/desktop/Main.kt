@@ -181,7 +181,7 @@ fun main(args: Array<String>) {
             stateDir(
                 APP_DIR,
             ).resolve(CURSOR_SHAKE_OFF_FILE),
-            probing, slowFrames, core.restClient, reportConsent, core.coverLookup,
+            probing, slowFrames, core.restClient, reportConsent, core.coverLookup, core.shellHost,
         )
     val models = core.client.filterNotNull().flatMapLatest { it.core.model }
     autostart?.let { scope.launch { it.start(models) } }

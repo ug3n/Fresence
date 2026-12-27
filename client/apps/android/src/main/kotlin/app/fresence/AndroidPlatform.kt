@@ -23,6 +23,7 @@ import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import app.fresence.devreport.ReportState
 import app.fresence.model.RoomId
+import app.fresence.model.shell.ShellHost
 import app.fresence.platform.clip.GalleryClipMaker
 import app.fresence.platform.collect.isGame
 import app.fresence.platform.copiedLinks
@@ -134,6 +135,7 @@ class AndroidPlatform(
     override val hasHover = false
     override val hasShortcuts = false
     override val shellModule: String? = null
+    override val shellHost: ShellHost? = null
     override val selfUpdate: SelfUpdate? = if (app.canSelfUpdate) {
         object : SelfUpdate {
             override val staged: StagedUpdate? = null

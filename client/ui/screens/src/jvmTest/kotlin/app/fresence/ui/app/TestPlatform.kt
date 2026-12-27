@@ -3,6 +3,7 @@ package app.fresence.ui.app
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import app.fresence.model.shell.ShellHost
 import app.fresence.ui.platform.AppIcons
 import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.BackgroundSharing
@@ -52,6 +53,7 @@ open class BarePlatform(override val builtinSources: List<String> = emptyList())
     override val hasHover = false
     override val hasShortcuts = false
     override val shellModule: String? = null
+    override val shellHost: ShellHost? = null
     override val deviceOnline: Flow<Boolean> = flowOf(true)
     override val privacyRequests: Flow<Unit>? = null
     override val qrScanner: QrScanner? = null

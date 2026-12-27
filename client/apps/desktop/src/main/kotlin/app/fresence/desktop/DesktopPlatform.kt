@@ -20,10 +20,12 @@ import app.fresence.desktop.ffmpeg.photoScratchFile
 import app.fresence.desktop.ffmpeg.toSkiaBitmap
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.os.osCapabilities
+import app.fresence.desktop.shell.shellModuleDir
 import app.fresence.media.Leases
 import app.fresence.media.useValue
 import app.fresence.model.ClientError
 import app.fresence.model.photoFormat
+import app.fresence.model.shell.ShellHost
 import app.fresence.protocol.Base64Url
 import app.fresence.protocol.HelperApp
 import app.fresence.ui.SettingsGroup
@@ -156,6 +158,7 @@ class DesktopPlatform(
     internal val http: OkHttpClient = OkHttpClient(),
     override val crashReports: DeviceToggle? = null,
     override val coverLookup: DeviceToggle? = null,
+    override val shellHost: ShellHost? = null,
 ) : Platform {
     private val cursorShakeSetting = OffMarker(cursorShakeOff)
     override val appOnly = emptySet<AppOnly>()
@@ -206,9 +209,7 @@ class DesktopPlatform(
     override val privacyRequests: Flow<Unit>? = null
     override val hasHover = true
     override val hasShortcuts = true
-    override val shellModule: String? by lazy {
-        System.getProperty("compose.application.resources.dir")?.let { File(it, "shell") }?.takeIf { it.isDirectory }?.path
-    }
+    override val shellModule: String? by lazy { shellModuleDir()?.toString() }
     private val probeClient = http.newBuilder()
         .connectTimeout(INTERNET_PROBE_TIMEOUT.toJavaDuration())
         .readTimeout(INTERNET_PROBE_TIMEOUT.toJavaDuration())
