@@ -1435,6 +1435,7 @@
     <string name="factory_wish_waits">Просьба ждет</string>
     <string name="factory_busy">%1$s сейчас рисует другой тайл</string>
     <string name="factory_busy_with">%1$s сейчас рисует тайл "%2$s"</string>
+    <string name="factory_busy_card">%1$s сейчас рисует карточку "%2$s"</string>
     <string name="factory_agent_draws">%1$s рисует</string>
     <string name="factory_agent_failed">У %1$s не получилось</string>
     <string name="factory_agent_failed_note">Просьба сохранена, можно попробовать еще раз</string>

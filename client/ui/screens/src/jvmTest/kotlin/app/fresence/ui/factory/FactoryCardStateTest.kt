@@ -230,6 +230,6 @@ class FactoryCardStateTest : MainClockTest() {
 
         val state = factory(tiles, cards)
 
-        assertEquals(FactoryLine.Busy(AGENT.name, THEME), assertIs<FactoryPage.Stage>(state.page.value).line)
+        assertEquals(FactoryLine.Busy(AGENT.name, THEME, card = true), assertIs<FactoryPage.Stage>(state.page.value).line)
     }
 }

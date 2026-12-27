@@ -67,6 +67,7 @@ import app.fresence.ui.resources.factory_agent_failed_note
 import app.fresence.ui.resources.factory_agent_here
 import app.fresence.ui.resources.factory_away
 import app.fresence.ui.resources.factory_busy
+import app.fresence.ui.resources.factory_busy_card
 import app.fresence.ui.resources.factory_busy_with
 import app.fresence.ui.resources.factory_draw_by_chat
 import app.fresence.ui.resources.factory_drawing
@@ -377,8 +378,11 @@ internal fun FactoryLine.why(): String? = when (this) {
 
     is FactoryLine.GaveUp -> stringResource(if (outOfTime) Res.string.factory_out_of_time else Res.string.factory_agent_failed_note)
 
-    is FactoryLine.Busy ->
-        if (tile.isEmpty()) stringResource(Res.string.factory_busy, agent) else stringResource(Res.string.factory_busy_with, agent, tile)
+    is FactoryLine.Busy -> when {
+        tile.isEmpty() -> stringResource(Res.string.factory_busy, agent)
+        card -> stringResource(Res.string.factory_busy_card, agent, tile)
+        else -> stringResource(Res.string.factory_busy_with, agent, tile)
+    }
 
     FactoryLine.Failed, FactoryLine.Unclaimed, FactoryLine.Waiting, FactoryLine.Working,
     is FactoryLine.Drawing, is FactoryLine.Improving, is FactoryLine.Note,

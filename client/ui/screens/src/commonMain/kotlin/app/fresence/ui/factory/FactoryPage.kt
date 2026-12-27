@@ -43,7 +43,7 @@ sealed interface FactoryLine {
     data object Unclaimed : FactoryLine
 
     /** The app runs `agent` for another tile, whose name is empty before its first version. */
-    data class Busy(val agent: String, val tile: String) : FactoryLine
+    data class Busy(val agent: String, val tile: String, val card: Boolean = false) : FactoryLine
 
     /** The app runs `agent` for this tile; a `silent` one has not used a tool for a while. */
     data class Drawing(val agent: String, val silent: Boolean = false) : FactoryLine
@@ -344,7 +344,7 @@ private fun waitingLine(id: String, run: TileRun?, world: FactoryWorld): Factory
     world.listened -> null
     run !is TileRun.Drawing -> FactoryLine.Unclaimed
     run.tile == id -> FactoryLine.Drawing(run.agent)
-    else -> FactoryLine.Busy(run.agent, world.nameOf(run.tile))
+    else -> FactoryLine.Busy(run.agent, world.nameOf(run.tile), world.cards.any { it.id == run.tile })
 }
 
 private fun agentLine(wish: TileWishView?, agent: TileAgentView?, overdue: Boolean, note: String): FactoryLine? {

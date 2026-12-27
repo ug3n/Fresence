@@ -1390,6 +1390,7 @@
     <string name="factory_wish_waits">The request is waiting</string>
     <string name="factory_busy">%1$s is drawing another tile now</string>
     <string name="factory_busy_with">%1$s is drawing the tile "%2$s" now</string>
+    <string name="factory_busy_card">%1$s is drawing the card "%2$s" now</string>
     <string name="factory_agent_draws">%1$s is drawing</string>
     <string name="factory_agent_failed">%1$s could not make it</string>
     <string name="factory_agent_failed_note">The request is kept, you can try again</string>
