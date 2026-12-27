@@ -1473,7 +1473,7 @@ hush_host() {
   local action="$1" host="$2" kept
   case "$action" in
     on | off)
-      if [[ "$action" == on ]] && ! { echo "$DEFAULT_OFFLOAD_HOST"; joined_hosts; } | grep -qxF "$host"; then
+      if [[ "$action" == on ]] && ! grep -qxF "$host" < <(echo "$DEFAULT_OFFLOAD_HOST"; joined_hosts); then
         echo "tools/build/gradle: no offload host named $host" >&2
         return 2
       fi
@@ -1483,7 +1483,7 @@ hush_host() {
       mv "$OFF_HOSTS.new" "$OFF_HOSTS"
       offload_log "hush_$action" host="$host"
       echo "tools/build/gradle: hush of $host is $action" ;;
-    status) off_hosts | grep -qxF "$host" && echo on || echo off ;;
+    status) grep -qxF "$host" < <(off_hosts) && echo on || echo off ;;
     *) echo "usage: tools/build/gradle --hush on|off|status [host]" >&2; return 2 ;;
   esac
 }
