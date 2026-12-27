@@ -80,7 +80,7 @@ sealed interface RoomsEvent {
 data class StickersOpen(val room: RoomId, val owner: AccountId, val index: Int, val cardBounds: Rect, val rowBounds: Rect)
 
 // current: the selected room, else the first one; null with no rooms. own is the card of the account itself, null until
-// the account exists. samples: no friend's card has arrived yet. handoff: the first friend of the current room, whose
+// the account exists. samples: no friend's card has arrived and this device joined no account. handoff: the first friend of the current room, whose
 // card takes the place of the samples; it outlives samples_gone until the home has played it. renamable: the name is
 // still the generated one.
 data class RoomsUiState(
