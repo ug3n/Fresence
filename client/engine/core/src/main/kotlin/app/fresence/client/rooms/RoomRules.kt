@@ -290,6 +290,8 @@ object RoomRules {
         if (role != Role.ADMIN && before.invitePolicy != InvitePolicy.MEMBERS) refuse(Refusal.AUTHOR_NOT_ALLOWED)
     }
 
+    fun mayRemoveOther(role: Role?, target: ByteString, staying: List<Leaf>): Boolean = role == Role.ADMIN && staying.none { it.owner() == target }
+
     private fun authorizeRemove(
         before: RoomPolicy,
         byIndex: Map<UInt, Leaf>,
@@ -306,14 +308,8 @@ object RoomRules {
         if (proposal.inline && own && target != author.index) return
         val gone = facts.gone(leaf)
         if (gone == Check.HOLDS) return
-        val refusal = when {
-            role == Role.ADMIN && !own -> {
-                val rest = byIndex.values.filter { it.owner() == leaf.owner() && it.index !in removed }
-                if (rest.isEmpty()) return
-                Refusal.PROPOSAL_NOT_ALLOWED
-            }
-            else -> Refusal.AUTHOR_NOT_ALLOWED
-        }
+        if (!own && mayRemoveOther(role, leaf.owner(), byIndex.values.filter { it.index !in removed })) return
+        val refusal = if (role == Role.ADMIN && !own) Refusal.PROPOSAL_NOT_ALLOWED else Refusal.AUTHOR_NOT_ALLOWED
         if (gone == Check.NEEDS_FRESH || gone == Check.RETRY) throw Stop(Verdict.Retry)
         refuse(refusal)
     }
