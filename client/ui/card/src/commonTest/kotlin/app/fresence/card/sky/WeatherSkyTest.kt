@@ -11,6 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import fresence.content.v1.WeatherCondition.WEATHER_CONDITION_CLEAR as CLEAR
@@ -99,7 +100,7 @@ class WeatherSkyTest {
 
     @Test
     fun skyRedrawsAtMostFifteenTimesASecond() {
-        assertTrue(SKY_FRAME_MS >= 1000L / 15, "redraw period ${SKY_FRAME_MS}ms is faster than 15fps")
+        assertTrue(SkyFrame * 15 > 999.milliseconds, "redraw period $SkyFrame is faster than 15fps")
     }
 
     @Test

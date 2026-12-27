@@ -41,6 +41,7 @@ import app.fresence.card.motion.rememberScreenPresence
 import app.fresence.card.motion.withinAnimationLimit
 import app.fresence.uikit.FrameCount
 import app.fresence.uikit.MarkFrames
+import app.fresence.uikit.eachSlowFrame
 import app.fresence.uikit.rememberFed
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
@@ -77,6 +78,7 @@ private const val WAVE_STEPS_PER_WAVE = 16
 private const val WAVE_STEP_PX = 2f
 private const val WAVE_REST = 0.001f
 private const val MS_PER_SECOND = 1000
+private const val NANOS_PER_MS = 1_000_000L
 
 private val TickLeap = tween<Float>(TICK_FILL_ANIMATION_MS)
 
@@ -159,7 +161,7 @@ fun LinearMeter(
         if (!moving) return@LaunchedEffect
         val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
         val periodMs = (BarWavelength / BarWaveSpeed * MS_PER_SECOND * scale).roundToLong()
-        while (periodMs > 0L) withFrameMillis { waveCycle.floatValue = (it % periodMs) / periodMs.toFloat() }
+        eachSlowFrame(running = { periodMs > 0L }) { waveCycle.floatValue = (it / NANOS_PER_MS % periodMs) / periodMs.toFloat() }
     }
     Canvas(modifier.then(presence.tracker).size(WavyProgressIndicatorDefaults.LinearContainerWidth, WavyProgressIndicatorDefaults.LinearContainerHeight)) {
         val stroke = strokeWidth.toPx()

@@ -18,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -45,17 +44,20 @@ import app.fresence.card.motion.LocalLivePaused
 import app.fresence.card.motion.LocalLoopTimes
 import app.fresence.card.motion.LoopTime
 import app.fresence.card.motion.tileMotion
+import app.fresence.uikit.SlowFrame
 import app.fresence.uikit.derivedAtMinute
+import app.fresence.uikit.eachSlowFrame
 import app.fresence.uikit.rememberFed
 import app.fresence.uikit.theme.Motion
 import fresence.content.v1.WeatherCondition
-import kotlinx.coroutines.delay
 import kotlin.math.ceil
+import kotlin.time.Duration
 
 internal const val WEATHER_TEXT_FRACTION = 0.45f
 private const val FOG_BLUR_FRACTION = 0.12f
 private const val GROUND_FADE_FRACTION = 0.3f
-internal const val SKY_FRAME_MS = 1000L / 15
+internal val SkyFrame: Duration = SlowFrame * 2
+private const val NANOS_PER_MS = 1_000_000L
 internal const val LAYER_BLUR_LIMIT_PX = 24f
 private const val UPSCALE_EDGE_PX = 1
 
@@ -68,11 +70,10 @@ internal fun rememberSkyClock(onScreen: () -> Boolean): State<Long> {
     val paused = LocalLivePaused.current
     LaunchedEffect(time, runs, paused) {
         if (!runs) return@LaunchedEffect
-        var last = withFrameMillis { it }
-        while (true) {
-            delay(SKY_FRAME_MS)
-            val now = withFrameMillis { it }
-            if (!paused()) time.advance(last, now)
+        var last: Long? = null
+        eachSlowFrame(SkyFrame) { nanos ->
+            val now = nanos / NANOS_PER_MS
+            last?.let { if (!paused()) time.advance(it, now) }
             last = now
         }
     }

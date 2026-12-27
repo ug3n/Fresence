@@ -28,6 +28,7 @@ import androidx.graphics.shapes.star
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.fresence.card.motion.LocalTileMotion
+import app.fresence.uikit.eachSlowFrame
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
@@ -77,8 +78,8 @@ fun SeasonSnow(modifier: Modifier = Modifier) {
 internal suspend fun fall(seconds: MutableFloatState) {
     seconds.floatValue = 0f
     val start = withFrameNanos { it }
-    while (seconds.floatValue < SNOW_SETTLE_S) {
-        withFrameNanos { seconds.floatValue = ((it - start) / NANOS_PER_S).coerceAtMost(SNOW_SETTLE_S) }
+    eachSlowFrame(running = { seconds.floatValue < SNOW_SETTLE_S }) {
+        seconds.floatValue = ((it - start) / NANOS_PER_S).coerceAtMost(SNOW_SETTLE_S)
     }
 }
 

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
 
 enum class Awaited { Drawn, LaidOut, PlayerReady, Settled }
 
@@ -60,6 +61,8 @@ fun Modifier.raisesWhenLaidOut(signal: Signal): Modifier = onGloballyPositioned 
     if (it.size.width > 0 && it.size.height > 0) signal.raise()
 }
 
+val SlowFrame: Duration = 1.seconds / 30
+
 private const val MAX_FRAME_STEP_S = 0.1f
 private const val NANOS_PER_SECOND = 1_000_000_000f
 
@@ -85,6 +88,20 @@ suspend fun eachFrame(running: () -> Boolean, step: (nanos: Long) -> Unit) {
             step(at - last)
             last = at
         }
+    }
+}
+
+/**
+ * Frames of a slow decoration. Every one of them is due at the same multiple of [every] on the frame clock, so many
+ * decorations share a frame and the screen rests in between.
+ */
+suspend fun eachSlowFrame(every: Duration = SlowFrame, running: () -> Boolean = { true }, step: (nanos: Long) -> Unit) {
+    while (running()) {
+        val at = nextFrame { nanos ->
+            step(nanos)
+            nanos
+        }.nanoseconds
+        delay(every - (at.inWholeNanoseconds % every.inWholeNanoseconds).nanoseconds)
     }
 }
 
