@@ -142,6 +142,7 @@ import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.theme.StateLayerIndication
 import com.squareup.wire.ofEpochSecond
 import fresence.content.v1.Incognito
+import fresence.local.v1.QuickActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -277,9 +278,10 @@ class HoldMenuTest : MainClockTest() {
         dims: Boolean = true,
         hover: Boolean = false,
         onFreeTap: (() -> Unit)? = null,
+        activity: RecreatedActivity? = null,
     ) {
         runBlocking { agent.editAccount(null) { it.copy(incognito = hidden) } }
-        setContent {
+        val content: @Composable () -> Unit = {
             WithRunner {
                 runner = LocalRunner.current
                 TileTime(now, *LocalCardAmbient providesWithMedia cards) {
@@ -289,17 +291,19 @@ class HoldMenuTest : MainClockTest() {
                             val haptics = Haptics(null, LocalHapticFeedback.current)
                             val scope = rememberCoroutineScope()
                             status = remember { closing(StatusState(agent, clock, TimeZone.UTC)) }
-                            Column(Modifier.testTag("card").holdMenu(menu, haptics)) {
+                            val held = if (activity == null) menu else rememberHoldMenu(QuickActions())
+                            Column(Modifier.testTag("card").holdMenu(held, haptics)) {
                                 Box(Modifier.size(100.dp).testTag("free").then(if (onFreeTap != null) Modifier.clickable(onClick = onFreeTap) else Modifier))
                                 Box(Modifier.size(100.dp).testTag("claimed").claimsHold(cards.claims))
                             }
-                            HoldMenuOverlay(menu, status, dims = dims, hover = hover) {}
+                            HoldMenuOverlay(held, status, dims = dims, hover = hover) {}
                             if (withNotices) NoticeHost(runner.notices)
                         }
                     }
                 }
             }
         }
+        setContent { if (activity == null) content() else activity.Content(content) }
     }
 
     private fun ComposeUiTest.hold(tag: String) {
@@ -394,6 +398,63 @@ class HoldMenuTest : MainClockTest() {
         mainClock.advanceTimeBy(HEADER_HOLD_MS)
 
         assertEquals(1, taps)
+    }
+
+    @Test
+    fun theSecondTapOfADoubleTapOnTheScrimStaysOutOfTheRoom() = runOnMainClock {
+        var taps = 0
+        room(onFreeTap = { taps++ })
+        runOnIdle { menu.show() }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithTag("free").performTouchInput { click() }
+        mainClock.advanceTimeBy(FADE_UNDERWAY_MS)
+
+        onNodeWithTag("free").performTouchInput { click() }
+        mainClock.advanceTimeByFrame()
+        assertEquals(0, taps)
+
+        mainClock.advanceTimeBy(HEADER_HOLD_MS)
+        onNodeWithTag("free").performTouchInput { click() }
+        mainClock.advanceTimeBy(HEADER_HOLD_MS)
+        assertEquals(1, taps)
+    }
+
+    @Test
+    fun theSecondTapStaysOutOfTheRoomWithAnimationsOff() = runOnMainClock(effectContext = NoMotion) {
+        var taps = 0
+        room(onFreeTap = { taps++ })
+        runOnIdle { menu.show() }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithTag("free").performTouchInput { click() }
+        mainClock.advanceTimeBy(FADE_UNDERWAY_MS)
+
+        onNodeWithTag("free").performTouchInput { click() }
+        mainClock.advanceTimeByFrame()
+
+        assertEquals(0, taps)
+    }
+
+    @Test
+    fun aTapBeforeTheRecreatedHoldMenuIsBackDoesNotReachTheRoom() = runOnMainClock {
+        var taps = 0
+        val activity = RecreatedActivity()
+        room(onFreeTap = { taps++ }, activity = activity)
+        onNodeWithTag("free").performMouseInput { rightClick() }
+        waitForIdle()
+        onNodeWithText("Hide").assertExists()
+
+        activity.recreate(this) {
+            mainClock.autoAdvance = false
+            mainClock.advanceTimeByFrame()
+            onNodeWithTag("free").performTouchInput { click() }
+            mainClock.advanceTimeByFrame()
+            onNodeWithTag("free").performTouchInput { click() }
+            mainClock.autoAdvance = true
+        }
+
+        assertEquals(0, taps)
     }
 
     @Test
@@ -2098,17 +2159,39 @@ class HoldMenuTest : MainClockTest() {
     }
 
     @Test
+    fun theRoomStaysDimmedWhileARecreationBringsTheHoldMenuBack() = runRecreation {
+        val activity = recreatableHome()
+        holdFriend("Maya")
+        fun corner() = onRoot().captureToImage().toPixelMap()[SCRIM_PROBE, SCRIM_PROBE]
+        val dimmed = corner()
+        val frames = mutableListOf<Color>()
+
+        activity.recreate(this) {
+            mainClock.autoAdvance = false
+            repeat(SCRIM_FRAMES) {
+                mainClock.advanceTimeByFrame()
+                frames += corner()
+            }
+            mainClock.autoAdvance = true
+        }
+
+        onNodeWithText("Sticker").assertExists()
+        assertEquals(List(SCRIM_FRAMES) { dimmed }, frames)
+    }
+
+    @Test
     fun theRestoredHoldMenuIsAtRestInItsFirstFrame() = runRecreation {
         val activity = recreatableHome()
-        val bare = onRoot().captureToImage().toPixelMap()[SCRIM_PROBE, SCRIM_PROBE]
         holdFriend("Maya")
         val frames = mutableListOf<PixelMap>()
+        val shown = mutableListOf<Boolean>()
 
         activity.recreate(this, whileGone = { window = SHORT }) {
             mainClock.autoAdvance = false
             repeat(RESTORE_FRAMES) {
                 mainClock.advanceTimeByFrame()
                 frames += onRoot().captureToImage().toPixelMap()
+                shown += onAllNodesWithText("Sticker").fetchSemanticsNodes().any { !it.boundsInRoot.isEmpty }
             }
             mainClock.autoAdvance = true
         }
@@ -2124,7 +2207,7 @@ class HoldMenuTest : MainClockTest() {
             IntOffset(row.center.x.toInt(), cardOf("Maya").top.toInt() + SCRIM_PROBE),
         )
         fun PixelMap.menu() = probes.map { this[it.x, it.y] }
-        val drawn = frames.indexOfFirst { it[SCRIM_PROBE, SCRIM_PROBE] != bare || it[slab.x, slab.y] == rest[slab.x, slab.y] }
+        val drawn = shown.indexOf(true)
         assertTrue(drawn >= 0, "the menu did not come back within $RESTORE_FRAMES frames")
         assertEquals(List(frames.size - drawn) { rest.menu() }, frames.drop(drawn).map { it.menu() })
     }

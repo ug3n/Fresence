@@ -10,19 +10,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import app.fresence.uikit.DynamicColors
+import app.fresence.uikit.UnscaledTime
 import app.fresence.uikit.blockTouches
 import app.fresence.uikit.theme.FresenceTheme
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.withContext
 
 private const val BURST_QUIET_MS = 500
-
-// The quiet is a wait, not motion: it keeps its length when the system turns animations off.
-private object UnscaledTime : MotionDurationScale {
-    override val scaleFactor = 1f
-}
 
 typealias DemoPicker = @Composable (onClose: () -> Unit) -> Unit
 

@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
@@ -355,6 +356,15 @@ fun Modifier.reportsUserActed(): Modifier {
             }
         }
     }
+}
+
+// For a wait that is input timing, not motion: it keeps its length when the system turns animations off.
+object UnscaledTime : MotionDurationScale {
+    override val scaleFactor = 1f
+}
+
+fun Modifier.onPressAt(action: (Offset) -> Unit): Modifier = pointerInput(action) {
+    awaitEachGesture { action(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position) }
 }
 
 fun Modifier.onSecondaryPress(action: () -> Unit): Modifier = pointerInput(action) {

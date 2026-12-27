@@ -695,7 +695,7 @@ class UiRatchetsTest {
                 GridEditor.kt GridEditor 243/4/5
                 GridEdits.kt List.pushedAside 29/0/5
                 HoldGesture.kt Modifier.holdMenu 15/0/4
-                HoldMenuFrame.kt BoxScope.HoldMenuFrame 28/1/3
+                HoldMenuFrame.kt BoxScope.HoldMenuFrame 25/1/3
                 JoinSheet.kt ColumnScope.JoinSheetContent 85/0/5
                 OfferTicket.kt OfferTicket 102/1/10
                 PageStack.kt PageStack.go 32/0/1

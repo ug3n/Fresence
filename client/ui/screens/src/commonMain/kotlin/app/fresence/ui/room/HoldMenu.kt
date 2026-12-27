@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -98,6 +99,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
     internal val quick: QuickActions by derivedStateOf(quickActions)
     private var reopening: Reopening? by mutableStateOf(null)
     internal val reopened: Boolean get() = reopening == Reopening.Done
+    internal val restoring: Boolean get() = reopening is Reopening.Waiting
     private val presses = mutableStateListOf<HoldPress>()
     val holding: Boolean by derivedStateOf { presses.isNotEmpty() }
     internal val chargingTarget: HoldTarget? by derivedStateOf { presses.lastOrNull { it.charging != null }?.charging }
@@ -184,7 +186,8 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
     internal fun placed(held: HeldCard, coordinates: LayoutCoordinates) {
         held.coordinates = coordinates
         if (recreated == null && (reopening as? Reopening.Waiting)?.target == held.target.savedId) recreated = held
-        if (holder == null || holder === held) place(coordinates, held)
+        val shows = holder ?: if (restoring) recreated else held
+        if (shows === held) place(coordinates, held)
     }
 
     internal fun left(held: HeldCard) {
@@ -211,7 +214,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
         var prepared: HoldTarget? = null
         try {
             awaitDrawn(frames = 2)
-            val held = recreated ?: return
+            val held = recreated?.takeIf { reopening == waiting } ?: return
             prepare(held, waiting.step)
             prepared = held.target
             awaitDrawn()
@@ -331,7 +334,7 @@ fun BoxScope.HoldMenuOverlay(
     LaunchedEffect(warming) { if (warming) currentWarmup() }
     LaunchedEffect(menu) { menu.reopen() }
     LaunchedEffect(menu, menu.holder.takeIf { menu.open }) { menu.keepHeldInView() }
-    HoldMenuFrame(menu, dims) { steps ->
+    HoldMenuFrame(remember(menu, motion) { HeldFrame(menu, motion) }, dims) { steps ->
         Footer {
             val friend = menu.shownTarget as? HoldTarget.Friend
             steps.AnimatedContent(transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using FooterSizes }) { step ->

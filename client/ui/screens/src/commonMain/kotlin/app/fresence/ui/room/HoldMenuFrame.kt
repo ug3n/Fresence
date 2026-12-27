@@ -3,6 +3,7 @@ package app.fresence.ui.room
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.updateTransition
@@ -14,8 +15,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -60,6 +64,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -67,18 +72,23 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toRect
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.HoldNotices
 import app.fresence.uikit.MarkFrames
+import app.fresence.uikit.UnscaledTime
+import app.fresence.uikit.blockTouches
 import app.fresence.uikit.motionProgress
+import app.fresence.uikit.onPressAt
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.steadyKeyboard
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.SettleValue
 import app.fresence.uikit.theme.cardSurface
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 // The footer sits in the card's own slot. A floating one, given the press it floats by, comes to the finger instead,
@@ -100,6 +110,8 @@ private val FloatShape = RoundedCornerShape(24.dp)
 private val HandleHeight = 48.dp
 private val FieldLabelOverhang = 8.dp
 private const val SCRIM_ALPHA = 0.6f
+private val ScrimColor = Color.Black.copy(alpha = SCRIM_ALPHA)
+private val SecondTapRadius = 48.dp
 
 // A drawn node cannot be told to ignore pointers, and a Surface, a scroll or a row takes them on its own. So a closed
 // menu fades placed this far aside, and is drawn this far back.
@@ -108,43 +120,65 @@ private const val OUT_OF_REACH = 1 shl 16
 private const val FOOTER = "footer"
 
 @Composable
-internal fun BoxScope.HoldMenuFrame(menu: HoldMenu, dims: Boolean, content: @Composable HeldFrame.(Transition<HoldStep>) -> Unit) {
-    val shown = menu.motion ?: return
+internal fun BoxScope.HoldMenuFrame(frame: HeldFrame, dims: Boolean, content: @Composable HeldFrame.(Transition<HoldStep>) -> Unit) {
+    val menu = frame.menu
+    val shown = frame.shown
+    with(frame) { SecondTapGuard() }
     LaunchedEffect(shown, menu.open) { if (menu.reopened) shown.follow(1f) else shown.settle(if (menu.open) 1f else 0f) }
     MarkFrames(FrameAction.HOLD_MENU, remember(shown) { shown.motionProgress() }) { shown.running }
     val dim = animateFloatAsState(if (dims && menu.open) 1f else 0f, if (menu.reopened) snap() else MaterialTheme.motionScheme.defaultEffectsSpec())
     val mounted by remember(shown) { derivedStateOf { menu.open || menu.preparing || shown.running || shown.value > 0f || dim.value > 0f } }
     val dormant by remember(shown) { derivedStateOf { !menu.open && !shown.running && shown.value <= 0f && dim.value <= 0f } }
-    if (!mounted) return
+    // A restore dims the room before the card is found: the content waits for it, or it would compose the wrong step.
+    if (!mounted && !(dims && menu.restoring)) return
     HoldNotices()
-    val steps = updateTransition(menu.step)
-    MarkFrames(FrameAction.SWAP) { steps.isRunning }
-    val frame = remember(menu, shown) { HeldFrame(menu, shown) }
     val area = WindowInsets.safeDrawingWithoutKeyboard
     val keyboard = steadyKeyboard()
-    Box(
-        Modifier
-            .matchParentSize()
-            // A restored menu was mounted unseen: an animation, even a snapping one, would dim it a frame late.
-            .then(frame.scrim(Color.Black.copy(alpha = SCRIM_ALPHA), dims) { if (dims && menu.reopened) 1f else dim.value })
-            .then(if (dormant) Modifier.clearAndSetSemantics {} else Modifier)
-            .then(if (menu.open) Modifier.clickable(null, null, onClick = menu::dismiss) else Modifier),
-    ) {
-        Layout(
-            content = { frame.content(steps) },
-            modifier = Modifier.fillMaxSize().windowInsetsPadding(area).then(frame.drawnInPlace()),
-            measurePolicy = remember(frame, area, keyboard) { frame.placement(area, keyboard) },
-        )
+    Box(Modifier.matchParentSize().then(frame.scrim(dims, dormant) { dim.value })) {
+        if (mounted) {
+            val steps = updateTransition(menu.step)
+            MarkFrames(FrameAction.SWAP) { steps.isRunning }
+            Layout(
+                content = { frame.content(steps) },
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(area).then(frame.drawnInPlace()),
+                measurePolicy = remember(frame, area, keyboard) { frame.placement(area, keyboard) },
+            )
+        }
     }
 }
 
 // What is drawn over the screen for the held card: the scrim around it, the footer in its slot and the handles on its header.
-internal class HeldFrame(private val menu: HoldMenu, private val shown: SettleValue) {
+internal class HeldFrame(val menu: HoldMenu, val shown: SettleValue) {
     private var floating by mutableStateOf(false)
     private var crowded by mutableStateOf(false)
     private var placedTop = 0f
     private var origin = Offset.Zero
     private val hole = HoleMask()
+    private var pressedAt = Offset.Zero
+    private var tappedAway by mutableStateOf<Offset?>(null)
+    private val press: (Offset) -> Unit = { pressedAt = it }
+    private val tapAway: () -> Unit = {
+        tappedAway = pressedAt
+        menu.dismiss()
+    }
+
+    @Composable
+    @Suppress("ktlint:compose:modifier-missing-check")
+    fun BoxScope.SecondTapGuard() {
+        val at = tappedAway ?: return
+        val timeout = LocalViewConfiguration.current.doubleTapTimeoutMillis
+        LaunchedEffect(at) {
+            withContext(UnscaledTime) { animate(0f, 1f, animationSpec = snap(timeout.toInt())) { _, _ -> } }
+            tappedAway = null
+        }
+        Box(
+            Modifier
+                .align(AbsoluteAlignment.TopLeft)
+                .absoluteOffset { (at - Offset(SecondTapRadius.toPx(), SecondTapRadius.toPx())).round() }
+                .size(SecondTapRadius * 2)
+                .blockTouches(),
+        )
+    }
 
     @Composable
     @Suppress("ktlint:compose:modifier-missing-check")
@@ -178,13 +212,21 @@ internal class HeldFrame(private val menu: HoldMenu, private val shown: SettleVa
 
     fun drawnInPlace(): Modifier = Modifier.drawWithContent { translate(left = -aside.toFloat()) { this@drawWithContent.drawContent() } }
 
-    fun scrim(color: Color, dims: Boolean, dim: () -> Float): Modifier = Modifier
+    fun scrim(dims: Boolean, dormant: Boolean, dim: () -> Float): Modifier {
+        val restoring = dims && menu.restoring
+        // A restored menu was mounted unseen: an animation, even a snapping one, would dim it a frame late.
+        val drawn = veil(dims) { if (dims && (menu.reopened || menu.restoring)) 1f else dim() }
+        val read = if (dormant && !restoring) drawn.clearAndSetSemantics {} else drawn
+        return if (menu.open || restoring) read.onPressAt(press).clickable(null, null, onClick = tapAway) else read
+    }
+
+    private fun veil(dims: Boolean, dim: () -> Float): Modifier = Modifier
         .onGloballyPositioned { origin = it.positionInRoot() }
         .drawBehind {
             val dimmed = dim().coerceIn(0f, 1f)
             if (dimmed > 0f) {
                 val card = RoundRect(menu.cardBounds.translate(-origin), CornerRadius(CardCorner.toPx()))
-                drawScrimBehindNotes { hole.drawScrim(this, card, color, dimmed) }
+                drawScrimBehindNotes { hole.drawScrim(this, card, ScrimColor, dimmed) }
             }
             menu.holder?.let { drawHeld(it, if (dims) dimmed else menu.reveal) }
         }
