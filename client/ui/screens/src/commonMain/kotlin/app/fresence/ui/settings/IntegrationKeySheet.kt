@@ -44,6 +44,7 @@ import app.fresence.uikit.FieldShape
 import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.IconButton
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.Tooltip
 import app.fresence.uikit.rememberPaste
 import app.fresence.uikit.swapInPlace
 import org.jetbrains.compose.resources.stringResource
@@ -116,8 +117,11 @@ private fun KeyField(provider: IntegrationProvider, entry: KeyEntry, events: Int
                 if (checking) {
                     LoadingIndicator(Modifier.size(24.dp))
                 } else {
-                    IconButton(onClick = paste, shapes = IconButtonDefaults.shapes()) {
-                        Symbol("content_paste", contentDescription = stringResource(Res.string.integrations_key_paste))
+                    val label = stringResource(Res.string.integrations_key_paste)
+                    Tooltip(label) {
+                        IconButton(onClick = paste, shapes = IconButtonDefaults.shapes()) {
+                            Symbol("content_paste", contentDescription = label)
+                        }
                     }
                 }
             }
