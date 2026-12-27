@@ -185,7 +185,6 @@ fun BoxScope.PostLayer(
     MediaMenuShell(
         phase.menuOpen,
         fabTop = bottom + FabMargin + lift + ClipFabSize - dipped,
-        covered = viewing?.showing == true,
         onDismiss = { stepBack() },
     ) {
         DisposableEffect(post) { onDispose(post::closePosts) }

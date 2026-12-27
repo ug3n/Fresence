@@ -1,6 +1,7 @@
 package app.fresence.ui.media
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -135,6 +136,7 @@ private const val FACE_CLIP = "/tmp/own-face.mp4"
 private const val STRAY_BLEND_PX = 100
 private const val LATE_CLIP_FRAMES = 62
 private const val THUMB_PIXELS = 50
+private const val DARK_ROOM = 0.02f
 private const val SHORT_WINDOW_HEIGHT = 500
 private const val SETTLE_FRAMES = (SETTLED_MS * 2 / FRAME_MS).toInt()
 private const val SCRIM_TAP_PX = 10f
@@ -519,7 +521,7 @@ class PostMotionTest : MainClockTest() {
         override suspend fun pick(source: PhotoSource): String? = null
     }
 
-    private fun ComposeUiTest.menuOpen(screen: Boolean = false, sources: PhotoSources? = null, height: Int = WINDOW_HEIGHT) {
+    private fun ComposeUiTest.menuOpen(screen: Boolean = false, sources: PhotoSources? = null, height: Int = WINDOW_HEIGHT, room: Color = Color.Transparent) {
         setContent {
             MaterialTheme {
                 val scope = rememberCoroutineScope()
@@ -537,7 +539,7 @@ class PostMotionTest : MainClockTest() {
                 ) {
                     if (screen) {
                         MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, height.dp)) {
-                            Box(Modifier.size(WINDOW_WIDTH.dp, height.dp)) {
+                            Box(Modifier.size(WINDOW_WIDTH.dp, height.dp).background(room)) {
                                 if (layerShown) PostLayer(layerPost, outbox, null, BarePlatform(), desktop = false)
                             }
                         }
@@ -592,11 +594,14 @@ class PostMotionTest : MainClockTest() {
         assertTrue(opening.all { it.second < otherAtRest + STRAY_BLEND_PX }, "the viewer showed the other clip. $report")
     }
 
-    private fun ComposeUiTest.closeViewerByItsButton(): List<Pair<Int, Int>> {
+    private fun ComposeUiTest.closeViewerByItsButton(each: () -> Unit = {}): List<Pair<Int, Int>> {
         onNodeWithTag(VIEWER_CLOSE).performClick()
         val closing = List(SETTLE_FRAMES) {
             var seen = 0 to 0
-            playing(1) { seen = pixelsOf(WINDOW_CLIP) to pixelsOf(FACE_CLIP) }
+            playing(1) {
+                seen = pixelsOf(WINDOW_CLIP) to pixelsOf(FACE_CLIP)
+                each()
+            }
             seen
         }
         assertTrue(onAllNodesWithTag(VIEWER_CLOSE).fetchSemanticsNodes().isEmpty(), "the viewer did not close")
@@ -638,7 +643,7 @@ class PostMotionTest : MainClockTest() {
             step(0)
         }
         val opening = record(0)
-        runOnIdle { layerPost.closeViewer() }
+        onNodeWithTag(VIEWER_CLOSE).performClick()
         val closing = record(LATE_CLIP_FRAMES)
         val report = "$late, (tapped, other) pixels, opening: $opening, closing: $closing"
         assertTrue(opening.last().first > STRAY_BLEND_PX, "the viewer did not end on the tapped clip. $report")
@@ -681,10 +686,9 @@ class PostMotionTest : MainClockTest() {
         assertEquals(posted[1], layerPost.ui.sheet?.media)
     }
 
-    @Test
-    fun closingAViewerThatPagedToAnOffScreenRowLandsInThatRow() = runEagerOnMainClock {
+    private fun ComposeUiTest.viewerPagedToAnOffScreenRow(room: Color = Color.Transparent) {
         assertDistinctPictures()
-        menuOpen(screen = true, height = SHORT_WINDOW_HEIGHT)
+        menuOpen(screen = true, height = SHORT_WINDOW_HEIGHT, room = room)
         val first = postOwnClip(WINDOW_CLIP)
         postOwnClip(FACE_CLIP, ttl = 3.hours)
         repeat(MAX_POSTS - 2) { postOwnClip(WINDOW_CLIP, ttl = 2.hours) }
@@ -695,9 +699,33 @@ class PostMotionTest : MainClockTest() {
         playing(SETTLE_FRAMES)
         onRoot().performTouchInput { swipeLeft() }
         playing(SETTLE_FRAMES)
+    }
+
+    @Test
+    fun closingAViewerThatPagedToAnOffScreenRowLandsInThatRow() = runEagerOnMainClock {
+        viewerPagedToAnOffScreenRow()
         val closing = closeViewerByItsButton()
         assertTrue(closing.all { (_, paged) -> paged > 0 }, "(opened, paged) pixels per frame: $closing")
         assertTrue(closing.last().second > THUMB_PIXELS, "the paged clip's row is not shown: ${closing.last()}")
+    }
+
+    // How much lighter the panel's right edge is than the room beside it: 1 when only the room is drawn there.
+    private fun ComposeUiTest.panelOverRoom(): Float? {
+        val pixels = onRoot().captureToImage().toPixelMap()
+        val panel = onNodeWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val y = (panel.bottom - panel.height / 4).toInt()
+        val room = pixels[panel.left.toInt() / 2, y].red
+        return (pixels[panel.right.toInt() - 3, y].red / room).takeIf { room > DARK_ROOM }
+    }
+
+    @Test
+    fun theYourPostsPanelStaysDrawnWhileTheViewerClosesIntoAnOffScreenRow() = runEagerOnMainClock {
+        viewerPagedToAnOffScreenRow(room = Color.White)
+        val seen = mutableListOf<Float>()
+        closeViewerByItsButton { panelOverRoom()?.let(seen::add) }
+        val rest = seen.last()
+        assertTrue(rest > 1.5f, "the panel does not stand out from the room at rest: $seen")
+        assertTrue(seen.all { it > (1 + rest) / 2 }, "panel over room, per frame the room shows: $seen")
     }
 
     @Test

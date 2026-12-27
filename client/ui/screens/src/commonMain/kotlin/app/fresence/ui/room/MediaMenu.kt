@@ -7,7 +7,6 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -105,15 +104,7 @@ private fun Modifier.keepsTaps(): Modifier = pointerInput(Unit) {
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check")
-fun BoxScope.MediaMenuShell(
-    open: Boolean,
-    fabTop: Dp,
-    onDismiss: () -> Unit,
-    covered: Boolean = false,
-    backDepth: Float = MEDIA_MENU_BACK_DEPTH,
-    content: @Composable () -> Unit,
-) {
-    val alpha by animateFloatAsState(if (covered) 0f else 1f, MaterialTheme.motionScheme.defaultEffectsSpec())
+fun BoxScope.MediaMenuShell(open: Boolean, fabTop: Dp, onDismiss: () -> Unit, backDepth: Float = MEDIA_MENU_BACK_DEPTH, content: @Composable () -> Unit) {
     val grow = rememberSettle(0f, Motion.panel(Motion.RestFraction))
     LaunchedEffect(open) { grow.settle(if (open) 1f else 0f) }
     MarkFrames(FrameAction.MEDIA_MENU, remember(grow) { grow.motionProgress() }) { grow.running }
@@ -152,7 +143,7 @@ fun BoxScope.MediaMenuShell(
                             shadowElevation = MediaMenuElevation,
                             modifier = Modifier.testTag(MEDIA_MENU_TAG).fillMaxWidth().keepsTaps().graphicsLayer {
                                 val p = shown()
-                                this.alpha = alpha * ((p - GrowFadeStart) / GrowFadeSpan).coerceIn(0f, 1f)
+                                this.alpha = ((p - GrowFadeStart) / GrowFadeSpan).coerceIn(0f, 1f)
                                 scaleX = lerp(GrowFromX, 1f, p)
                                 scaleY = lerp(GrowFromY, 1f, p)
                                 translationY = (1f - p) * gap
