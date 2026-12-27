@@ -149,8 +149,7 @@ private fun installProcessWide(log: TracedLogger, instance: SingleInstance) {
 }
 
 fun main(args: Array<String>) {
-    awaitReplaced(args)
-    val launch = Launch.of(args)
+    val launch = Launch.afterReplaced(args)
     val requests = LaunchRequests(launch)
     val instance = requests.claim(instanceLockPath(APP_DIR), instanceSocketPath(APP_DIR)) ?: return
     captureOutput(osCapabilities.outputFile?.invoke())

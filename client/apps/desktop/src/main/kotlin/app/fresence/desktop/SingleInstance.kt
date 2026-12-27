@@ -67,6 +67,11 @@ data class Launch(val request: LaunchRequest, val offer: String? = null) {
             args.firstOrNull { arg -> incomingLinkOf(arg) != null }?.trim(),
         )
 
+        fun afterReplaced(args: Array<String>): Launch {
+            awaitReplaced(args)
+            return of(args)
+        }
+
         fun decode(line: String): Launch? {
             val name = line.substringBefore(' ')
             val request = LaunchRequest.entries.firstOrNull { it.name == name } ?: return null
