@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -69,6 +70,7 @@ import app.fresence.model.MediaId
 import app.fresence.model.MediaItem
 import app.fresence.model.MediaPosting
 import app.fresence.model.MediaRef
+import app.fresence.model.ResolvedElement
 import app.fresence.model.StickerId
 import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostAct
@@ -85,6 +87,7 @@ import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.FRESH_PILL_TAG
+import app.fresence.ui.rooms.FRESH_THUMB_TAG
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.rooms.OwnCard
 import app.fresence.ui.rooms.RoomCards
@@ -599,6 +602,58 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
+    fun aPostPastThePillFacesDrawsItsOwnPictureAndClosesWithItsFlightIntoTheLastFace() {
+        ownPill(posts = 8, layout = LayoutClass.DESKTOP, pictures = solidPictures(8)) { agent, _ ->
+            val oldest = cardMediaThumbTag(agent.ownPostsByAge().first().bytes.hex())
+            onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            repeat(2) {
+                onNodeWithTag(CARD_MEDIA_BACK, useUnmergedTree = true).performClick()
+                mainClock.advanceTimeBy(SETTLE_MS)
+            }
+            onNodeWithTag(oldest, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            assertEquals(0, shownPost(8))
+
+            fun lastFace() = onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+                .map { it.boundsInRoot }.maxByOrNull { it.left } ?: Rect.Zero
+            val closing = traceFrames(
+                FLIGHT_FRAMES,
+                pixels = true,
+                probes = mapOf("x" to { lastFace().center.x }, "y" to { lastFace().center.y }),
+                drive = { if (it == 0) onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick() },
+            )
+            val frames = closing.images.map { it.redTint() }
+            val ink = frames.map { it.amount }
+            popProblem("the red post", ink)?.let { fail(it) }
+            assertTrue(ink.zipWithNext().all { (from, to) -> to <= from + FADE_NOISE }, "the closing post came back: $ink")
+            assertTrue(ink.last() < FADE_NOISE, "the post past the faces stayed on screen: $ink")
+            val gone = frames.indexOfLast { it.amount >= FADE_NOISE }
+            val face = Offset(closing.series.getValue("x")[gone], closing.series.getValue("y")[gone])
+            val off = frames[gone].centre - face
+            val reach = lastFace().width
+            assertTrue(abs(off.x) <= reach && abs(off.y) <= reach, "the post faded at ${frames[gone].centre}, not into the face at $face")
+        }
+    }
+
+    private class Tint(val amount: Float, val centre: Offset)
+
+    private fun PixelMap.redTint(): Tint {
+        var sum = 0f
+        var weighted = Offset.Zero
+        for (x in 0 until width) {
+            for (y in 0 until height) {
+                val pixel = this[x, y]
+                val red = pixel.red - maxOf(pixel.green, pixel.blue)
+                if (abs(pixel.green - pixel.blue) >= SAME_CHANNEL || red <= FAINTEST_TINT) continue
+                sum += red
+                weighted += Offset(x * red, y * red)
+            }
+        }
+        return Tint(sum / (width * height), weighted / sum)
+    }
+
+    @Test
     fun aSampleFriendOpensAndClosesTheViewerLikeARealMember() {
         val real = walkFromPillAndTile(sample = false)
         val sample = walkFromPillAndTile(sample = true)
@@ -699,50 +754,17 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun aPhotoOpenedInACardLowInTheListIsWhollyInTheWindow() = runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
-        val clock = DemoClock()
-        val first = firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
-        val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
-        val people = room.cards.filterIsInstance<PersonUi>()
-        val ilya = people.single { it.account == Sample.ilya }
-        val above = people.filter { !it.me && it.account != Sample.ilya }.map { it.copy(card = it.card.copy(posts = emptyList())) }
-        val agent = SampleAgent(clock, first.copy(media = first.media.copy(items = mapOf(Sample.friends to postsOf(ilya, clock)))))
-        val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
-        val window = mutableStateOf(TALL_WINDOW_HEIGHT)
-        setContent {
-            MaterialTheme {
-                val now = remember { mutableStateOf(clock.now()) }
-                val runner = LocalRunner provides rememberRunner(rememberCoroutineScope())
-                TileTime(now, runner, LocalMinute provides rememberMinute(now), LocalSeenMedia provides MemorySeenMedia()) {
-                    MediaScreenLayout {
-                        RoomCards(
-                            room.copy(cards = above + ilya),
-                            onUpdate = {},
-                            onLeave = {},
-                            Modifier.size(LANE_WINDOW.dp, window.value.dp),
-                            contentPadding = PaddingValues(bottom = LANE_WINDOW.dp),
-                            media = files,
-                            layout = LayoutClass.DESKTOP,
-                            maxLanes = 1,
-                        )
-                    }
-                }
-            }
-        }
-        waitForIdle()
-        awaitFetched(files, ilya)
+    fun aPhotoOpenedInACardLowInTheListIsWhollyInTheWindow() = lowCard { ilya, window ->
         fun nameTop() = onNodeWithText(ilya.card.name.value).fetchSemanticsNode().positionInRoot.y
         fun assertPhotoInWindow() {
-            val photo = onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).fetchSemanticsNode()
-            val top = photo.positionInRoot.y
-            val bottom = top + photo.size.height
-            assertTrue(top >= 0f && bottom <= window.value, "the photo spans $top..$bottom in a window ${window.value} tall")
+            assertPhotoWithin(window.value)
+            val photo = photoBounds()
+            val posted = checkNotNull(ilya.card.posts.single().element.photo)
+            assertEquals(photo.width * posted.height / posted.width, photo.height, 1f, "the photo is cut at $photo")
         }
-        window.value = onNodeWithText("New photo").fetchSemanticsNode().boundsInRoot.bottom + BELOW_THE_PILL
-        waitForIdle()
         val stood = nameTop()
 
-        onNodeWithText("New photo").performClick()
+        onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
         waitForIdle()
         assertPhotoInWindow()
         val lifted = nameTop()
@@ -766,6 +788,88 @@ class ViewerEntryParityTest : MainClockTest() {
         onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
         assertEquals(stood + scrolled, nameTop())
     }
+
+    @Test
+    fun theLiftedListStaysStillWhileFlippingToATallerPostAndBack() = lowCard(::withAWideSecondPost) { ilya, window ->
+        fun nameTop() = onNodeWithText(ilya.card.name.value).fetchSemanticsNode().positionInRoot.y
+        val stood = nameTop()
+        onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+        waitForIdle()
+        val lifted = nameTop()
+        assertTrue(lifted < stood, "the list did not move up from $stood")
+
+        val (square, wide) = ilya.card.posts.map { cardMediaThumbTag(it.postId) }
+        val heights = listOf(wide, square, wide).map { thumb ->
+            mainClock.autoAdvance = false
+            val trace = traceFrames(FLIGHT_FRAMES, probes = mapOf("name" to ::nameTop), drive = {
+                if (it == 0) onNodeWithTag(thumb, useUnmergedTree = true).performClick()
+            })
+            mainClock.autoAdvance = true
+            waitForIdle()
+            val tops = trace.series.getValue("name")
+            assertTrue(tops.all { it == lifted }, "the list moved from $lifted during a flip: $tops")
+            assertPhotoWithin(window.value)
+            photoBounds().height
+        }
+        assertTrue(heights[1] > heights[0] && heights[2] == heights[0], "the square post did not stand taller than the wide one: $heights")
+    }
+
+    private fun withAWideSecondPost(person: PersonUi): PersonUi {
+        val square = person.card.posts.single()
+        val again = square.reposted()
+        val wide = again.copy(element = again.element.copy(photo = again.element.photo?.let { it.copy(height = it.width * 9 / 16) }))
+        return person.copy(card = person.card.copy(posts = listOf(square, wide)))
+    }
+
+    private fun ResolvedElement.reposted(): ResolvedElement {
+        val photo = element.photo?.let { it.copy(media_id = it.media_id.sha256()) }
+        val clip = element.clip?.let { it.copy(media_id = it.media_id.sha256()) }
+        val media = checkNotNull(photo?.media_id ?: clip?.media_id)
+        return copy(element = element.copy(id = "${element.id.substringBefore(':')}:${media.hex()}", photo = photo, clip = clip))
+    }
+
+    private fun ComposeUiTest.assertPhotoWithin(windowHeight: Float) {
+        val photo = photoBounds()
+        assertTrue(photo.top >= 0f && photo.bottom <= windowHeight, "the photo spans $photo in a window $windowHeight tall")
+    }
+
+    private fun lowCard(posted: (PersonUi) -> PersonUi = { it }, check: ComposeUiTest.(ilya: PersonUi, window: MutableState<Float>) -> Unit) =
+        runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
+            val clock = DemoClock()
+            val first = firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
+            val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
+            val people = room.cards.filterIsInstance<PersonUi>()
+            val ilya = posted(people.single { it.account == Sample.ilya })
+            val above = people.filter { !it.me && it.account != Sample.ilya }.map { it.copy(card = it.card.copy(posts = emptyList())) }
+            val agent = SampleAgent(clock, first.copy(media = first.media.copy(items = mapOf(Sample.friends to postsOf(ilya, clock)))))
+            val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+            val window = mutableStateOf(TALL_WINDOW_HEIGHT)
+            setContent {
+                MaterialTheme {
+                    val now = remember { mutableStateOf(clock.now()) }
+                    val runner = LocalRunner provides rememberRunner(rememberCoroutineScope())
+                    TileTime(now, runner, LocalMinute provides rememberMinute(now), LocalSeenMedia provides MemorySeenMedia()) {
+                        MediaScreenLayout {
+                            RoomCards(
+                                room.copy(cards = above + ilya),
+                                onUpdate = {},
+                                onLeave = {},
+                                Modifier.size(LANE_WINDOW.dp, window.value.dp),
+                                contentPadding = PaddingValues(bottom = LANE_WINDOW.dp),
+                                media = files,
+                                layout = LayoutClass.DESKTOP,
+                                maxLanes = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            awaitFetched(files, ilya)
+            window.value = onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.bottom + BELOW_THE_PILL
+            waitForIdle()
+            check(ilya, window)
+        }
 
     private fun ComposeUiTest.awaitFetched(files: MediaFiles, person: PersonUi) =
         waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { person.card.posts.all { files.file(it.postId) != null } }
@@ -855,7 +959,7 @@ class ViewerEntryParityTest : MainClockTest() {
                     clicks.forEachIndexed { step, person ->
                         pillOf(person).performClick()
                         waitForIdle()
-                        assertPhotoInCardOf(person, "lanes=$lanes shared=$shared, click $step")
+                        assertPhotoInCardOf(person, "lanes=$lanes shared=$shared, click $step", friend.takeIf { lanes == 1 && person == ilya })
                     }
                 }
             }
@@ -884,17 +988,59 @@ class ViewerEntryParityTest : MainClockTest() {
         }
         travel("open") { pillOf(friend).performClick() }
         travel("move") { pillOf(ilya).performClick() }
-        assertPhotoInCardOf(ilya, "moved")
+        assertPhotoInCardOf(ilya, "moved", above = friend)
         travel("close") { onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick() }
+    }
+
+    @Test
+    fun aSecondPillClickedMidFlightMovesTheListOnFromWhereItIs() = twoCards(
+        lanes = 1,
+        sharedIds = false,
+        width = LANE_WINDOW,
+        above = LANE_WINDOW,
+    ) { ilya, friend, window ->
+        window.value = pillOf(friend).fetchSemanticsNode().boundsInRoot.bottom + BELOW_THE_PILL
+        waitForIdle()
+        fun nameTop() = onNodeWithText(ilya.card.name.value).fetchSemanticsNode().positionInRoot.y
+        val stood = nameTop()
+        mainClock.autoAdvance = false
+        val trace = traceFrames(FLIGHT_FRAMES, probes = mapOf("name" to ::nameTop), drive = {
+            if (it == 0) pillOf(friend).performClick()
+            if (it == MID_FLIGHT_FRAME) {
+                pillOf(ilya).performMouseInput {
+                    moveTo(center, delayMillis = 0)
+                    press()
+                    release()
+                }
+            }
+        })
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertPhotoInCardOf(ilya, "moved mid-flight", above = friend)
+
+        val tops = trace.series.getValue("name")
+        val farthest = tops.minOf { it }
+        val atSecondClick = tops[MID_FLIGHT_FRAME]
+        assertTrue(atSecondClick < stood && tops.last() != atSecondClick, "the second click did not land on a moving list: $tops")
+        val largest = tops.zipWithNext { from, to -> abs(to - from) }.max()
+        assertTrue(largest <= (stood - farthest) * LARGEST_STEP, "the list jumped by $largest: $tops")
+        val turn = tops.indexOf(farthest)
+        val down = tops.take(turn + 1).zipWithNext().all { (from, to) -> to <= from + 1f }
+        val back = tops.drop(turn).zipWithNext().all { (from, to) -> to >= from - 1f }
+        assertTrue(down && back, "the list turned more than once on the way: $tops")
+        onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick()
+        waitForIdle()
+        assertEquals(stood, nameTop())
     }
 
     private fun ComposeUiTest.nameOf(person: PersonUi) = onNodeWithText(person.card.name.value).fetchSemanticsNode().boundsInRoot
 
-    private fun ComposeUiTest.assertPhotoInCardOf(person: PersonUi, step: String) {
+    private fun ComposeUiTest.assertPhotoInCardOf(person: PersonUi, step: String, above: PersonUi? = null) {
         onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(1)
         val photo = onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val name = nameOf(person)
-        val own = photo.top > name.top && name.left >= photo.left && name.left < photo.right
+        val end = above?.let { nameOf(it).top } ?: Float.POSITIVE_INFINITY
+        val own = photo.top > name.top && photo.top < end && name.left >= photo.left && name.left < photo.right
         assertTrue(own, "$step: the photo at $photo is not in the card named at $name")
     }
 
@@ -922,14 +1068,7 @@ class ViewerEntryParityTest : MainClockTest() {
         val posts = if (sharedIds) {
             ilya.card.posts
         } else {
-            ilya.card.posts.map { post ->
-                val element = post.element
-                val renamed = element.copy(
-                    photo = element.photo?.let { it.copy(media_id = it.media_id.sha256()) },
-                    clip = element.clip?.let { it.copy(media_id = it.media_id.sha256()) },
-                )
-                post.copy(element = renamed)
-            }
+            ilya.card.posts.map { it.reposted() }
         }
         val friend = other.copy(card = other.card.copy(posts = posts))
         val items = postsOf(ilya, clock) + postsOf(friend, clock)
@@ -972,6 +1111,7 @@ class ViewerEntryParityTest : MainClockTest() {
         const val WHEEL_NOTCHES = 1f
         const val FLIGHT_FRAMES = 60
         const val LARGEST_STEP = 0.25f
+        const val MID_FLIGHT_FRAME = 8
         const val FLIGHT_SLACK_FRAMES = 3
         const val WINDOW_WIDTH = 400
         const val WINDOW_HEIGHT = 800
@@ -987,6 +1127,8 @@ class ViewerEntryParityTest : MainClockTest() {
         const val SAME_CHANNEL = 0.1f
         val PICTURE_COLORS = listOf(0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0xFF8000, 0x008000)
         const val CHROME_REACH = 72
+        const val FAINTEST_TINT = 0.08f
+        const val FADE_NOISE = 0.00005f
         const val FAB_LABEL = "Photos and clips"
     }
 }
