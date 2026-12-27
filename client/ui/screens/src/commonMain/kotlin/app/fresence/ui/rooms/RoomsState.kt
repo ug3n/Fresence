@@ -141,6 +141,9 @@ interface RoomsActions {
     fun entryShown()
     fun handoffShown()
     fun screen(on: Boolean)
+
+    // A home with no room shows no room while the own name is open: the first room would move the card and drop the field.
+    fun naming(open: Boolean)
     fun revealed(shown: MediaReveal, miss: WatchMiss? = null)
 }
 
@@ -191,6 +194,7 @@ class RoomsState(
 ) : UiViewModel(),
     HomeActions {
     private val selected = MutableStateFlow<RoomId?>(null)
+    private val noRoomHeld = MutableStateFlow(false)
     private val roomStates = mutableMapOf<RoomId, RoomState>()
 
     val sampleHome = SampleHome(clock, samplesElapsed, gone = agent.model.value.config.samples_gone)
@@ -264,7 +268,7 @@ class RoomsState(
 
     init {
         work.launch {
-            combine(agent.model, selected, tryOnChoice.input, ::project).distinctUntilChanged().collect { flow.value = it.with(ownState) }
+            combine(agent.model, selected, tryOnChoice.input, noRoomHeld, ::project).distinctUntilChanged().collect { flow.value = it.with(ownState) }
         }
         work.launch {
             combine(agent.model, selected, shown, ::friendsOnScreen).distinctUntilChanged().collect(agent::cardsOnScreen)
@@ -338,6 +342,10 @@ class RoomsState(
     // Only while the rooms screen is composed do the cards of the current room count as seen.
     override fun screen(on: Boolean) {
         shown.value = on
+    }
+
+    override fun naming(open: Boolean) {
+        noRoomHeld.value = open && flow.value.current == null
     }
 
     override fun select(room: RoomId) {
@@ -504,14 +512,14 @@ class RoomsState(
             .mapTo(HashSet()) { CardKey(room.id, it.account) }
     }
 
-    private fun project(model: AppModel, pick: RoomId?, tried: TryOnInput = TryOnInput()): RoomsUiState {
+    private fun project(model: AppModel, pick: RoomId?, tried: TryOnInput = TryOnInput(), held: Boolean = false): RoomsUiState {
         val now: Instant = clock.now()
         val me = model.me?.account
         val rooms = model.rooms.map { room ->
             val alone = !room.joining && room.members.none { it.account != me && !it.gone }
             RoomItem(room.id, room.name.value, room.joining, room.updateNeeded, room.canInvite(), alone, model.config.mutes(room.id), room.broken != null)
         }
-        val current = model.currentRoom(pick)?.id
+        val current = model.currentRoom(pick)?.id?.takeUnless { held }
         val own = model.me?.takeIf { it.content.main_card != null }?.let { ownCardUi(model, current ?: RoomId(okio.ByteString.EMPTY), now) }
         val samples = !model.config.samples_gone && !model.hasFriendCard()
         val name = own?.card?.name?.value

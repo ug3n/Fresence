@@ -3,9 +3,11 @@ package app.fresence.ui.rooms
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.tile.OwnPostActions
 import app.fresence.ui.layer.NameField
@@ -50,18 +52,22 @@ internal fun rememberOwnCard(
     posts: OwnCardPosts?,
 ): OwnCard {
     val live by rememberUpdatedState(ui)
+    LaunchedEffect(actions, nameField) { snapshotFlow { nameField.focused }.collect { actions.naming(it) } }
     val name: OwnNameSlot = remember(actions, start, nameField) {
         { pencil ->
-            live.own?.let { OwnName(it.card.name.value, live.renamable, nameField, pencil, actions::rename) }
-                ?: start?.let { FirstName(it.account, nameField, pencil) }
+            val source = live.own?.let { NameSource(it.card.name.value, live.renamable, actions::rename) }
+                ?: start?.let { firstNameSource(it.account) }
+            source?.let { OwnName(it.name, it.renamable, nameField, pencil, it.rename) }
         }
     }
     val tryOn = rememberOwnTryOn(ui, actions, start, platform)
     return remember(name, tryOn, arrival, posts) { OwnCard(name, tryOn, arrival, posts) }
 }
 
+private class NameSource(val name: String, val renamable: Boolean, val rename: (String) -> Unit)
+
 @Composable
-private fun FirstName(account: FirstAccount, nameField: NameField, pencil: Boolean) {
+private fun firstNameSource(account: FirstAccount): NameSource? {
     val first by account.ui.collectAsStateWithLifecycle()
-    if (!first.done) OwnName(first.name, first.name == account.generated, nameField, pencil, account::rename)
+    return if (first.done) null else NameSource(first.name, first.name == account.generated, account::rename)
 }

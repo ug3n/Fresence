@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
@@ -48,6 +49,7 @@ import app.fresence.demo.OnboardingAgent
 import app.fresence.demo.demoInviteLink
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
+import app.fresence.model.RoomId
 import app.fresence.model.SessionState
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
@@ -69,6 +71,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -113,6 +116,45 @@ class FirstRunJourneyTest : MainClockTest() {
         waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me?.content?.main_card?.name == "Nika" }
         waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Nika") }
         onNodeWithContentDescription("Change name").assertDoesNotExist()
+    }
+
+    @Test
+    fun theOpenNameFieldKeepsTheTypedNameWhenTheAccountArrives() = runBare {
+        val demo = OnboardingAgent(DemoClock())
+        val made = CompletableDeferred<Unit>()
+        val roomed = CompletableDeferred<Unit>()
+        val agent = object : Agent by demo {
+            override suspend fun createAccount(name: String) {
+                made.await()
+                demo.createAccount(name)
+            }
+
+            override suspend fun createRoom(name: String): RoomId {
+                roomed.await()
+                return demo.createRoom(name)
+            }
+        }
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            TestShell(state, BarePlatform(), actions, computer = false)
+        }
+        mainClock.advanceTimeUntil(UI_WAIT_MS) { showsDescription("Change name") && showsText(SAMPLE_STATUS) }
+
+        onNodeWithTag("own_name").performClick()
+        onNodeWithTag("own_name_field").performTextReplacement("Nika")
+        assertNull(demo.model.value.me)
+        made.complete(Unit)
+        mainClock.advanceTimeUntil(UI_WAIT_MS) { demo.model.value.me != null }
+        waitForIdle()
+        onNodeWithTag("own_name_field").assertTextEquals("Nika")
+        roomed.complete(Unit)
+        mainClock.advanceTimeUntil(UI_WAIT_MS) { demo.model.value.rooms.isNotEmpty() }
+        waitForIdle()
+        onNodeWithTag("own_name_field").assertTextEquals("Nika")
+        assertFalse(showsText("Friends"))
+        onNodeWithTag("own_name_field").performImeAction()
+        mainClock.advanceTimeUntil(UI_WAIT_MS) { demo.model.value.me?.content?.main_card?.name == "Nika" && showsText("Friends") }
     }
 
     @Test
