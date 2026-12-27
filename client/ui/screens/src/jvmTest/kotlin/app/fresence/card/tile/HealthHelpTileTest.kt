@@ -1,15 +1,24 @@
 package app.fresence.card.tile
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.geometry.Place
 import app.fresence.card.grid.CardGrid
 import app.fresence.ui.app.TileTime
+import app.fresence.uikit.assertTextsLaidOut
 import app.fresence.uikit.runComposeUiTest
+import app.fresence.uikit.theme.fresenceTypography
 import fresence.content.v1.Form
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -43,6 +52,30 @@ class HealthHelpTileTest {
         val tiles = widgets.views(state).visibleTiles(GridKind.DETAIL, explainsHealth = true)
 
         assertEquals(listOf(false, true), tiles.map { it.explained })
+    }
+
+    @Test
+    fun theWideSleepCaptionIsNotCutAtItsDescenders() {
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            runComposeUiTest {
+                val wide = tile(WidgetKind.MEASURE, Place(col = 0, row = 0, cols = 2, rows = 1), form = Form.FORM_RING, source = SLEEP_SOURCE)
+                val views = listOf(wide).views(elements { fraction(SLEEP_SOURCE, "503", 1.0) })
+                setContent {
+                    TileTime(now, LocalDensity provides Density(3f)) {
+                        MaterialTheme(typography = fresenceTypography()) {
+                            Box(Modifier.width(336.dp)) { CardGrid(views, GridKind.DETAIL, null, null) }
+                        }
+                    }
+                }
+
+                onNodeWithText("Enough sleep").assertExists()
+                assertTextsLaidOut()
+            }
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     @Test

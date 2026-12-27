@@ -167,7 +167,7 @@ private fun digitStyle() = valueStyle(MaterialTheme.typography.displaySmall).cop
 
 @Composable
 private fun phraseStyle(strong: Boolean) =
-    MaterialTheme.typography.headlineSmall.copy(fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Medium, lineHeight = 1.05.em)
+    MaterialTheme.typography.headlineSmall.copy(fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Medium, lineHeight = FitLineHeight)
 
 private class SleepInk(val accent: Color, val track: Color, val past: Color)
 

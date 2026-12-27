@@ -61,15 +61,6 @@ import kotlin.time.Instant
 import fresence.content.v1.Color as ColorRole
 
 @OptIn(ExperimentalTestApi::class)
-private val SleepBugs = textsLaidOutExcept(
-    KnownTextBug(
-        "2026-12-15",
-        "wide sleep tile with a ring form: the \"Enough sleep\" caption is cut",
-        Regex(""""Enough sleep" is cut"""),
-    ),
-)
-
-@OptIn(ExperimentalTestApi::class)
 class TileSnapshotTest {
     @get:Rule
     val rule = SnapshotRule()
@@ -340,7 +331,7 @@ class TileSnapshotTest {
                 )
             resolveCard(card, setOf(Sample.desktop), mapOf(Sample.desktop to mapOf(ElementId("sleep") to sleep)), rule.now).detail
         }
-        grids(views, check = SleepBugs)
+        grids(views)
     }
 
     @Test
