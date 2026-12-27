@@ -55,6 +55,7 @@ import app.fresence.protocol.Key
 import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.room.clip.ClipFabSize
 import app.fresence.ui.room.clip.FabDip
+import app.fresence.uikit.FingerDrag
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.MotionProgress
@@ -123,6 +124,7 @@ class RoomSwipe internal constructor(private val scope: CoroutineScope, private 
     private var pressed by mutableStateOf(false)
     private var caught = false
     private var scrolledList = false
+    internal var fingerDragged = false
     private var heading = 0
     private var pressedAt = 0f
     private var releasing = false
@@ -286,7 +288,7 @@ class RoomSwipe internal constructor(private val scope: CoroutineScope, private 
         }
 
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            if (pressed && consumed.y != 0f && offset == 0f) scrolledList = true
+            if (pressed && fingerDragged && consumed.y != 0f && offset == 0f) scrolledList = true
             if (!pulling(source) || scrolledList || available.y == 0f || lane.around(anchor, 1) == null) return Offset.Zero
             pullTo(offset + available.y)
             return Offset(0f, available.y)
@@ -301,7 +303,7 @@ class RoomSwipe internal constructor(private val scope: CoroutineScope, private 
         }
     }
 
-    private fun pulling(source: NestedScrollSource) = source == NestedScrollSource.UserInput && pressed && height > 0
+    private fun pulling(source: NestedScrollSource) = source == NestedScrollSource.UserInput && pressed && fingerDragged && height > 0
 
     internal fun pullTo(next: Float) {
         if (height <= 0) return
@@ -631,11 +633,14 @@ internal fun List<Key>.around(selected: Key?, step: Int): Key? {
 }
 
 private fun Modifier.trackPointer(swipe: RoomSwipe): Modifier = pointerInput(swipe) {
+    val finger = FingerDrag()
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             if (event.type != PointerEventType.Scroll) {
                 if (swipe.dragging) event.changes.forEach { if (it.changedToDown()) it.consume() }
+                finger.track(event, viewConfiguration.touchSlop, moving = swipe.scroll?.isScrollInProgress == true)
+                swipe.fingerDragged = finger.dragged
                 swipe.pressed(event.changes.any { it.pressed })
                 continue
             }

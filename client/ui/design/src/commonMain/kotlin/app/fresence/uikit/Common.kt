@@ -513,7 +513,7 @@ fun FresenceSheet(
                 BackHandler(keyboardIsOpen()) { focus.clearFocus() }
                 val room = if (withKeyboard) keyboardFit.fit(steadyKeyboard(), WindowInsets.safeDrawingWithoutKeyboard) else Modifier
                 Box(modifier.then(room).sheetVeil(fade, MaterialTheme.colorScheme.sheetSurface, BottomSheetDefaults.ExpandedShape).reportsUserActed()) {
-                    Column {
+                    Column(remember { FingerOnlyLeftover() }.modifier) {
                         Box(Modifier.fillMaxWidth(), Alignment.Center) { SheetHandle() }
                         val body = Modifier.fillMaxWidth().padding(padding).navigationBarsPadding()
                         Column(body, Arrangement.spacedBy(spacing), horizontalAlignment, content = content)

@@ -25,6 +25,7 @@ import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private const val ROOM_HEIGHT = 640
@@ -115,6 +116,7 @@ internal class SwipeRig(rooms: List<Key> = listOf("a", "b", "c")) {
     }
 
     fun scrollBy(dy: Float) {
+        swipe.fingerDragged = true
         swipe.connection.onPostScroll(Offset.Zero, Offset(0f, dy), NestedScrollSource.UserInput)
     }
 
@@ -184,6 +186,18 @@ class RoomSwipeStateTest {
         repeat(PULL_STEPS) { rig.scrollBy(pull / PULL_STEPS) }
         repeat(PULL_STEPS) { rig.scrollBy(-pull / PULL_STEPS) }
         rig.release(-pull, slow)
+        assertEquals(listOf("a", "c"), rig.selections)
+    }
+
+    @Test
+    fun aPressThatBringsACutCardIntoViewStillPullsTheRoom() {
+        val rig = rig()
+        rig.swipe.pressed(true)
+        rig.swipe.connection.onPostScroll(Offset(0f, -80f), Offset.Zero, NestedScrollSource.UserInput)
+        rig.swipe.connection.onPostScroll(Offset.Zero, Offset(0f, 80f), NestedScrollSource.UserInput)
+        assertFalse(rig.swipe.dragging, "a scroll under a still finger counted as its drag")
+        assertEquals(0f, rig.swipe.offset, 0f, "a scroll under a still finger pulled the room")
+        rig.touch(500f, steps = PULL_STEPS, fingerSpeed = 625f)
         assertEquals(listOf("a", "c"), rig.selections)
     }
 

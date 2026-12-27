@@ -55,9 +55,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerId
-import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -83,6 +80,7 @@ import app.fresence.ui.resources.editor_sheet_collapse
 import app.fresence.ui.resources.editor_sheet_expand
 import app.fresence.ui.resources.push_out_removed
 import app.fresence.ui.resources.settings_widgets
+import app.fresence.uikit.FingerDrag
 import app.fresence.uikit.SheetHandle
 import app.fresence.uikit.TextButton
 import app.fresence.uikit.fixedHeight
@@ -96,7 +94,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.abs
 
 internal val SheetItemGap = 12.dp
 private val SheetCacheAhead = 480.dp
@@ -253,16 +250,18 @@ internal class SheetListTouch(
         .nestedScroll(SheetPull(), ancestors)
 
     private suspend fun AwaitPointerEventScope.follow() {
-        val first = awaitFirstDown(pass = PointerEventPass.Initial)
-        sheet.listDragged = first.type != PointerType.Mouse && list.isScrollInProgress
-        val downs = mutableMapOf<PointerId, Float>()
-        downs[first.id] = first.position.y
+        awaitFirstDown(pass = PointerEventPass.Initial)
+        sheet.listDragged = false
+        val finger = FingerDrag()
         var lifted = false
         try {
-            do {
-                val fingers = awaitPointerEvent(PointerEventPass.Initial).changes.filter { it.pressed }
-                if (fingers.any { it.type != PointerType.Mouse && it.movedFrom(downs) >= viewConfiguration.touchSlop }) sheet.listDragged = true
-            } while (fingers.isNotEmpty())
+            var event = currentEvent
+            while (true) {
+                finger.track(event, viewConfiguration.touchSlop, moving = list.isScrollInProgress)
+                if (finger.dragged) sheet.listDragged = true
+                if (event.changes.none { it.pressed }) break
+                event = awaitPointerEvent(PointerEventPass.Initial)
+            }
             lifted = true
         } finally {
             if (!lifted) sheet.endListDrag(speed)
@@ -297,8 +296,6 @@ internal class SheetListTouch(
         }
     }
 }
-
-private fun PointerInputChange.movedFrom(downs: MutableMap<PointerId, Float>) = abs(position.y - downs.getOrPut(id) { position.y })
 
 @Composable
 private fun sheetPane(title: String?, shown: Boolean): Modifier {

@@ -1,10 +1,13 @@
 package app.fresence.ui.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -16,16 +19,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -35,6 +44,7 @@ import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runComposeUiTest
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -48,6 +58,8 @@ private const val SETTLE_MS = 1500L
 private const val NEARLY_RISEN_PX = 2f
 private const val SLACK_PX = 3f
 private const val PROBE_PX = 2
+private const val SCROLL_PX = 200f
+private const val LIST = "sheet_list"
 private val TALL = 200.dp
 private val SHORT = 120.dp
 
@@ -91,6 +103,41 @@ class FresenceSheetMotionTest {
             ModalBottomSheet(onDismissRequest = {}, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), dragHandle = null) { content() }
         }
         assertTrue(rise.overshoot >= MAX_OVERSHOOT_DP, "the control no longer overshoots (${rise.overshoot} dp), the test cannot tell: ${rise.tops}")
+    }
+
+    private fun listInASheet(check: ComposeUiTest.(top: () -> Float) -> Unit) = runComposeUiTest {
+        setContent {
+            MaterialTheme(motionScheme = MotionScheme.expressive()) {
+                WithRunner {
+                    FresenceSheet(onDismiss = {}) {
+                        Column(Modifier.height(240.dp).verticalScroll(rememberScrollState()).testTag(LIST)) {
+                            repeat(12) { Box(Modifier.fillMaxWidth().height(48.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        check { onNodeWithTag(LIST).fetchSemanticsNode().positionInRoot.y }
+    }
+
+    @Test
+    fun aScrollNoFingerMadeLeavesTheSheetInPlace() = listInASheet { top ->
+        val rest = top()
+        onNodeWithTag(LIST).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -SCROLL_PX) }
+        waitForIdle()
+        assertEquals(rest, top(), "a scroll past the top of the list moved the sheet")
+    }
+
+    @Test
+    fun aFingerPullingPastTheTopOfTheListDragsTheSheet() = listInASheet { top ->
+        val rest = top()
+        onNodeWithTag(LIST).performTouchInput {
+            down(center)
+            repeat(8) { moveBy(Offset(0f, SCROLL_PX / 8), delayMillis = 16) }
+        }
+        waitForIdle()
+        assertTrue(top() > rest + SCROLL_PX / 4, "the sheet stayed at ${top()}, rest $rest")
     }
 
     private class Sheet(private val test: ComposeUiTest, private val keyboard: SlidingKeyboard, initial: Dp) {

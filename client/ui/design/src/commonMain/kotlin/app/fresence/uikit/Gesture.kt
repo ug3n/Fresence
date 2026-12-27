@@ -17,7 +17,11 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
@@ -85,6 +89,36 @@ private fun GesturePhase.settling(event: GestureEvent): GestureStep = when (even
     GestureEvent.Down -> GestureStep(GesturePhase.Charging, GestureEffect.Catch)
     GestureEvent.Settled -> GestureStep(GesturePhase.Idle)
     else -> GestureStep(this)
+}
+
+/** Compose sends bring-into-view, the wheel and semantics scrolls as `UserInput` too: only a finger that drags makes one a drag. */
+class FingerDrag {
+    private val downs = mutableMapOf<PointerId, Float>()
+
+    var dragged = false
+        private set
+
+    /** Takes every event of the Initial pass. A finger landing on content [moving] already drags it, with no slop to pass. */
+    fun track(event: PointerEvent, slop: Float, moving: Boolean = false) {
+        val fingers = event.changes.filter { it.pressed && it.type != PointerType.Mouse }
+        if (fingers.none { it.previousPressed }) {
+            downs.clear()
+            dragged = moving && fingers.isNotEmpty()
+        }
+        fingers.forEach { if (abs(it.position.y - downs.getOrPut(it.id) { it.position.y }) >= slop) dragged = true }
+    }
+}
+
+/** Stops what is left of a scroll no finger drags, before a Material sheet above takes it for a drag of its own. */
+class FingerOnlyLeftover : NestedScrollConnection {
+    private val finger = FingerDrag()
+
+    val modifier = Modifier.pointerInput(this) {
+        awaitPointerEventScope { while (true) finger.track(awaitPointerEvent(PointerEventPass.Initial), viewConfiguration.touchSlop) }
+    }.nestedScroll(this)
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
+        if (source == NestedScrollSource.UserInput && !finger.dragged) available else Offset.Zero
 }
 
 enum class GestureAxis { Both, Horizontal }
