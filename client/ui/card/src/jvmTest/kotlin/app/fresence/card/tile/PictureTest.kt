@@ -35,6 +35,7 @@ import app.fresence.uikit.LocalFrameMarks
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runComposeUiTest
+import app.fresence.uikit.theme.Motion
 import coil3.EventListener
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -72,6 +73,7 @@ import kotlin.time.Instant
 
 private const val PHOTO_WIDTH = 1280
 private const val PHOTO_HEIGHT = 522
+private const val HOLD_FRAMES = (Motion.ChangeHoldMs / 16).toInt()
 
 private fun Color.isAGifFrame() = alpha == 1f && (red > 0.5f || blue > 0.5f)
 
@@ -481,7 +483,7 @@ class PictureTest {
         rig.frames(5)
         assertEquals(old, rig.look(), "the old picture must stay while the new one loads")
         rig.load(second)
-        rig.frames(8)
+        rig.frames(HOLD_FRAMES + 8)
         assertTrue(rig.look() != old, "the new picture starts fading in over the old one")
         rig.settle()
         val new = rig.look()

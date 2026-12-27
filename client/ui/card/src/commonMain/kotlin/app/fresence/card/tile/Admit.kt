@@ -48,6 +48,7 @@ import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.size.Precision
+import fresence.content.v1.Background
 import fresence.content.v1.Media
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
@@ -384,7 +385,16 @@ internal class BackdropStack(first: BackdropOffer, initial: Boolean) {
 @Stable
 internal class BackdropStacks {
     private val stacks = LinkedHashMap<Any?, BackdropStack>()
+    private var opening = true
     private var strip: StripState<*>? = null
+
+    fun orPlate(background: Background?): BackdropStacks? {
+        if (background != null) return this
+        stacks.clear()
+        strip = null
+        opening = false
+        return null
+    }
 
     fun ready(offer: BackdropOffer): Boolean {
         val shown = strip?.target?.let { stacks[it.key] } ?: return true
@@ -420,7 +430,7 @@ internal class BackdropStacks {
         )
     }
 
-    private fun stackOf(offer: BackdropOffer) = stacks.getOrPut(offer.key) { BackdropStack(offer, initial = stacks.isEmpty()) }.take(offer)
+    private fun stackOf(offer: BackdropOffer) = stacks.getOrPut(offer.key) { BackdropStack(offer, initial = opening) }.also { opening = false }.take(offer)
 
     fun shareOf(key: Any?): Float {
         val strip = strip ?: return 1f

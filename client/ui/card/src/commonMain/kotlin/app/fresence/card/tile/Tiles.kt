@@ -221,7 +221,7 @@ fun WidgetTile(
     )
     val faded by remember { derivedStateOf { alpha < 1f } }
     val background = widget.usedBackground.takeUnless { drawsFallback }
-    val backdrops = remember(background) { background?.let { BackdropStacks() } }
+    val backdrops = remember { BackdropStacks() }.orPlate(background)
     val overCover = !sampleBackdrop && background?.element?.element == MEDIA_ELEMENT
     val mediaFace = if (kind == WidgetKind.MEDIA && !drawsFallback) rememberMediaFace(shownView, backdrops.takeIf { overCover }) else null
     val backdropFront = when {
