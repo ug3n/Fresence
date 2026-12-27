@@ -1,5 +1,6 @@
 package app.fresence.client.rooms
 
+import app.fresence.client.crypto.equalInConstantTime
 import app.fresence.client.identity.Claimed
 import app.fresence.client.identity.Identity
 import app.fresence.client.identity.requireReady
@@ -25,7 +26,6 @@ import fresence.rooms.v1.RevokeInviteRequest
 import fresence.rooms.v1.RoomServiceClient
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
-import java.security.MessageDigest
 import kotlin.time.Instant
 
 // Whom an invite of this device admits to its room, what an admission uses up, and the refusal of one that never will.
@@ -110,7 +110,7 @@ internal class Admission(
     private suspend fun answer(request: JoinRequest) {
         val invite = invites().firstOrNull { it.invite_id == request.invite_id && it.group_id == request.group_id } ?: return
         if (!invite.usable(env.clock.now())) return retire(invite)
-        if (!MessageDigest.isEqual(request.macBy(invite.secret), request.mac.toByteArray())) {
+        if (!equalInConstantTime(request.macBy(invite.secret), request.mac.toByteArray())) {
             env.log.warn("rooms_join_request_mac_refused", "group_id" to request.group_id.hex())
             return
         }

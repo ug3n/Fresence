@@ -14,6 +14,8 @@ import java.security.MessageDigest
 
 internal fun sha256(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(data)
 
+internal fun equalInConstantTime(a: ByteArray, b: ByteArray): Boolean = MessageDigest.isEqual(a, b)
+
 internal fun hkdfSha256(input: ByteArray, info: String, size: Int): ByteArray = Hkdf.computeHkdf("HMACSHA256", input, null, info.encodeToByteArray(), size)
 
 class SigningKey private constructor(private val rawSeed: ByteArray) {

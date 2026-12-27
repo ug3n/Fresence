@@ -425,7 +425,6 @@ private val jvmBoundToday = setOf(
     "client/media/Tus.kt",
     "client/refresh/FlightTimeline.kt",
     "client/rooms/RoomRules.kt",
-    "client/rooms/Rooms.kt",
     "client/selfupdate/ReleaseUpdater.kt",
     "client/server/ServerFile.kt",
     "devreport/ConnectTunnel.kt",
