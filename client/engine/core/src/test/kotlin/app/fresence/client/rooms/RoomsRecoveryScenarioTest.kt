@@ -19,6 +19,7 @@ import app.fresence.client.stickerTexts
 import app.fresence.client.store.MlsStore
 import app.fresence.client.store.RowWrite
 import app.fresence.client.sweepCrashPoints
+import app.fresence.client.sweepSampledCrashPoints
 import app.fresence.mls.CommitIntent
 import app.fresence.mls.GroupExtension
 import app.fresence.model.AccountId
@@ -923,7 +924,7 @@ class RoomsRecoveryScenarioTest {
 
     @Test
     fun aCrashAfterAnyStorageWriteOfProcessingACommitConvergesOnRestart() = recoveryScenario {
-        sweepCrashPoints { index, point ->
+        sweepSampledCrashPoints { index, point ->
             val ann = harness.person("Ann $index")
             val room = ann.createRoom("Dinner")
             val bob = harness.device("Bob $index", afterMlsWrite = point.hook).also { it.createAccount("Bob $index") }

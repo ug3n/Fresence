@@ -112,14 +112,16 @@ tasks.test {
     jvmArgumentProviders += MlsHostLibrary(files(buildMlsHost))
     filter.excludeTestsMatching(mlsShippedContract)
 
-    // The nightly set also runs every class of this runner: a rename of it takes them out of that set without a red.
-    val seededRunner = "app/fresence/client/SeededRunner"
+    // The nightly set also runs every class of this runner or of this sweep: a rename of either takes them out of that set without a red.
+    val nightlyMarkers = listOf("app/fresence/client/SeededRunner", "sweepSampledCrashPoints")
     val nightlyMode = providers.systemProperty("fresence.nightlyTests").orElse(providers.gradleProperty("nightlyTests")).orElse("")
     doFirst {
         if (nightlyMode.get() != "only") return@doFirst
         val test = this as Test
         test.testClassesDirs.asFileTree.visit {
-            if (!isDirectory && name.endsWith(".class") && seededRunner in file.readText(Charsets.ISO_8859_1)) {
+            if (isDirectory || !name.endsWith(".class")) return@visit
+            val bytes = file.readText(Charsets.ISO_8859_1)
+            if (nightlyMarkers.any { it in bytes }) {
                 test.filter.includeTestsMatching(relativePath.pathString.removeSuffix(".class").replace('/', '.').substringBefore('$'))
             }
         }

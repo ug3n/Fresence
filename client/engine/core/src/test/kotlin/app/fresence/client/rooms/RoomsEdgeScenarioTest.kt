@@ -10,7 +10,7 @@ import app.fresence.client.awaitPasses
 import app.fresence.client.awaitWelcomeCommits
 import app.fresence.client.crypto.MlsStateLost
 import app.fresence.client.scenario
-import app.fresence.client.sweepCrashPoints
+import app.fresence.client.sweepSampledCrashPoints
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
 import app.fresence.model.RoomId
@@ -321,7 +321,7 @@ class RoomsEdgeScenarioTest {
     fun aCrashAtAnOddWriteAroundTheDsAcceptanceOfAJoinAnswerCountsOneUseAddsOneLeafAndRedoesTheIntent() = crashAroundAJoinAnswer(share = 1)
 
     private fun crashAroundAJoinAnswer(share: Int) = edgeScenario {
-        sweepCrashPoints(atOnce = 3, share = share, shares = 2) { index, point ->
+        sweepSampledCrashPoints(atOnce = 3, share = share, shares = 2) { index, point ->
             val ann = harness.device("Ann $index", afterMlsWrite = point.hook).also { it.createAccount("Ann $index") }
             val room = ann.createRoom("Dinner")
             val link = ann.invite(room, maxUses = 2, ttl = TTL)
