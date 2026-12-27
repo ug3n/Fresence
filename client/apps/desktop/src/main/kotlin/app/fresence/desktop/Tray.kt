@@ -92,7 +92,11 @@ internal fun FresenceTray(
     var anchor by remember { mutableStateOf<Point?>(null) }
     var hiddenAt by remember { mutableLongStateOf(0L) }
     val reportFlyout by rememberUpdatedState(onFlyout)
-    LaunchedEffect(flyout) { reportFlyout(flyout) }
+    var flyoutEverShown by remember { mutableStateOf(false) }
+    LaunchedEffect(flyout) {
+        if (flyout) flyoutEverShown = true
+        reportFlyout(flyout)
+    }
     val open = {
         flyout = false
         onOpen()
@@ -123,7 +127,7 @@ internal fun FresenceTray(
         onRestart = onRestart ?: {},
         onTray = onTray,
     )
-    if (flyoutState != null) {
+    if (flyoutState != null && flyoutEverShown) {
         Flyout(flyoutState, platform, actions, reports, flyout, anchor, onOpen = open, onDismiss = {
             if (flyout) hiddenAt = System.currentTimeMillis()
             flyout = false

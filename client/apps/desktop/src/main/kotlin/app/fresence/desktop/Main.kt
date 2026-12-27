@@ -306,47 +306,49 @@ private fun ApplicationScope.AppWindow(
             onRestart = { restarts.restart(!app.visible) }.takeIf { updateReady != null },
             onFlyout = { app.flyoutOpen = it },
         )
-        Window(
-            onCloseRequest = closeWindow,
-            visible = app.visible,
-            state = windowState,
-            title = MAIN_WINDOW_TITLE,
-            icon = icon,
-            onPreviewKeyEvent = { event ->
-                if (closesWindow(event)) {
-                    closeWindow()
-                    true
-                } else {
-                    zoomAfter(event, app.zoom)?.also(app::zoomTo) != null
+        if (app.everShown) {
+            Window(
+                onCloseRequest = closeWindow,
+                visible = app.visible,
+                state = windowState,
+                title = MAIN_WINDOW_TITLE,
+                icon = icon,
+                onPreviewKeyEvent = { event ->
+                    if (closesWindow(event)) {
+                        closeWindow()
+                        true
+                    } else {
+                        zoomAfter(event, app.zoom)?.also(app::zoomTo) != null
+                    }
+                },
+                onKeyEvent = mediaIntake::paste,
+            ) {
+                val dark = FORCED_DARK || isSystemInDarkTheme()
+                val back = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
+                LaunchedEffect(Unit) {
+                    back?.addInput(restarts.layers)
+                    osCapabilities.windowDecoration?.useBackdrop(window)
+                    osCapabilities.wheel.forward(window)
+                    slowFrames.track(window)
                 }
-            },
-            onKeyEvent = mediaIntake::paste,
-        ) {
-            val dark = FORCED_DARK || isSystemInDarkTheme()
-            val back = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
-            LaunchedEffect(Unit) {
-                back?.addInput(restarts.layers)
-                osCapabilities.windowDecoration?.useBackdrop(window)
-                osCapabilities.wheel.forward(window)
-                slowFrames.track(window)
-            }
-            LaunchedEffect(dark) { osCapabilities.windowDecoration?.useDarkTitleBar(window, dark) }
-            client?.let { osCapabilities.windowBadge?.UnseenBadge(window, it.core, platform) }
-            LaunchedEffect(app.opened) {
-                window.bringToFront()
-                osCapabilities.ownWindows?.focusOwnWindow(window.title)
-            }
-            val shown by presence.seen.collectAsState()
-            LaunchedEffect(Unit) { presence.seen.collect { now -> if (!now) slowFrames.flushWindow() } }
-            WhileSeen(shown) {
-                DarkWhenForced {
-                    Box(Modifier.backOnSideButton()) {
-                        StartReveal(core, platform, actions, window::isShowing, fallbackColorScheme(dark).surface, app.zoom * displayScale) {
-                            WindowMediaDrop(window, mediaIntake, enabled = platform.mediaPicker.takesDrops) {
-                                client?.let { MainContent(it.state, platform, actions, shown, linkFlow, editCardFlow) }
+                LaunchedEffect(dark) { osCapabilities.windowDecoration?.useDarkTitleBar(window, dark) }
+                client?.let { osCapabilities.windowBadge?.UnseenBadge(window, it.core, platform) }
+                LaunchedEffect(app.opened) {
+                    window.bringToFront()
+                    osCapabilities.ownWindows?.focusOwnWindow(window.title)
+                }
+                val shown by presence.seen.collectAsState()
+                LaunchedEffect(Unit) { presence.seen.collect { now -> if (!now) slowFrames.flushWindow() } }
+                WhileSeen(shown) {
+                    DarkWhenForced {
+                        Box(Modifier.backOnSideButton()) {
+                            StartReveal(core, platform, actions, window::isShowing, fallbackColorScheme(dark).surface, app.zoom * displayScale) {
+                                WindowMediaDrop(window, mediaIntake, enabled = platform.mediaPicker.takesDrops) {
+                                    client?.let { MainContent(it.state, platform, actions, shown, linkFlow, editCardFlow) }
+                                }
                             }
+                            FresenceTheme(platform.dynamicColors) { ZoomIndicator(app.zoom, app.zoomPresses, Modifier.align(Alignment.TopCenter)) }
                         }
-                        FresenceTheme(platform.dynamicColors) { ZoomIndicator(app.zoom, app.zoomPresses, Modifier.align(Alignment.TopCenter)) }
                     }
                 }
             }
