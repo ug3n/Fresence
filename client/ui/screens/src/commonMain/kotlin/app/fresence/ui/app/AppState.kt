@@ -178,6 +178,8 @@ class AppState(
 
     private val linkWait: Job = actions.launch {
         agent.model.first { it.config.linking && it.me?.cameByCode() == true }
+        // The example friends are for a new account, and this one's rooms and cards are read after its home opens.
+        agent.editConfig { it.copy(samples_gone = true) }
         withTimeoutOrNull(LinkedCardCeiling) { awaitLinkedCardOrLastingTrouble() }
         endLinking()
     }

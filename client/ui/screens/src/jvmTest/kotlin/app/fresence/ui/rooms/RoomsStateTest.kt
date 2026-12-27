@@ -29,6 +29,7 @@ import app.fresence.model.StickerId
 import app.fresence.model.WidgetState
 import app.fresence.model.cardFor
 import app.fresence.ui.Packs
+import app.fresence.ui.app.AppState
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -549,6 +550,20 @@ class RoomsStateTest : MainClockTest() {
         agent.arrive(listOf(Sample.nora, Sample.jonas))
         runCurrent()
         assertNull(state.ui.handoff)
+    }
+
+    @Test
+    fun aDeviceThatJoinedByCodeShowsNoExampleFriendsBesideAFriendWhoseAppIsClosed() = runTestOnMain {
+        val linked = sampleModel(clock.now(), sampleConfig().copy(samples_gone = false, linking = true)).copy(cards = emptyMap())
+        val notYetListed = linked.copy(rooms = linked.rooms.map { it.copy(members = emptyList()) })
+        for (model in listOf(linked, notYetListed)) {
+            val agent = SampleAgent(clock, model)
+            AppState(agent, "0.30.1", backgroundScope) {}
+            val state = home(agent)
+
+            assertFalse(state.ui.samples)
+            assertNull(state.ui.handoff)
+        }
     }
 
     @Test
