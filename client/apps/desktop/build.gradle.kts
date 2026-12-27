@@ -123,9 +123,14 @@ dependencies {
     testImplementation(libs.zxing.core)
 }
 
-// SceneScriptTwinTest compares shell/scene.mjs with the scene player, which is internal to :card.
+// Internal in their modules: the scene player of :card (SceneScriptTwinTest against shell/scene.mjs) and
+// onSideButtons of :screens (SideButtonsTest against the AWT buttons of XToolkit).
 tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileTestKotlin") {
-    friendPaths.from(configurations.testCompileClasspath.map { classpath -> classpath.filter { it.name.startsWith("card") } })
+    friendPaths.from(
+        configurations.testCompileClasspath.map { classpath ->
+            classpath.filter { it.name.startsWith("card") || it.name.startsWith("screens") }
+        },
+    )
 }
 tasks.named<Test>("test") {
     val shellScripts = files("shell/scene.mjs", "shell/hues.mjs", "shell/outlines.mjs", "shell/shapes.mjs", "shell/fonts.mjs", "shell/link.mjs")
