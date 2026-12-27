@@ -27,15 +27,19 @@ import app.fresence.model.scene.TileTrouble
 import app.fresence.ui.Packs
 import app.fresence.ui.editor.sets.CardUse
 import app.fresence.ui.editor.sets.LineApproval
+import app.fresence.ui.editor.sets.SetToShow
 import app.fresence.ui.factory.CardTiles
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.TileDrop
 import app.fresence.ui.model.ownElements
 import app.fresence.ui.onboarding.starterSets
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.settings.AvatarEditState
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
+import app.fresence.uikit.resources.loadString
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.Device
@@ -195,6 +199,7 @@ class EditorState(
     private var used by mutableStateOf<CardUse?>(null)
     private var ownTiles by mutableStateOf(agent.customTiles.view.value.tiles)
     private var answered by mutableStateOf(emptySet<LineApproval>())
+    private var keptName = ""
 
     /** The next shell line of the set just used that the user of this computer has not been asked about. */
     val approval: LineApproval? by derivedStateOf {
@@ -215,6 +220,7 @@ class EditorState(
         work.launch {
             combine(snapshotFlow { ui.scope }, agent.model, ::ownReadings).distinctUntilChanged().collect { own = it }
         }
+        work.launch { keptName = loadString(Res.string.card_kept_name) }
         work.launch {
             val device = agent.model.first { it.me != null }.me!!.device
             fixed = withContext(Dispatchers.Default) { starterSets(Packs, sources).map { EditorSet(it.id, null, it.pack.name, it.layout(device)) } }
@@ -302,14 +308,7 @@ class EditorState(
 
     fun applySet(id: String) {
         val chosen = sets.firstOrNull { it.id == id } ?: return
-        val target = ui.scope
-        val content = agent.model.value.me?.content ?: return
-        val snapshot = saves.permittedSlot(target)
-        val next = content.withLayout(target, chosen.layout.withNewIds()).slot(target)
-        val roomName = ui.roomName
-        saves.replace(target, next)
-        used = null
-        undoable = SetUndo(target, snapshot, chosen, roomName)
+        show(SetToShow.Ready(chosen.layout.withNewIds()), keptName) { chosen }
     }
 
     /**
@@ -317,14 +316,18 @@ class EditorState(
      * first, named `keepAs`. False when nothing changed, with the reason in [EditorUi.refusal].
      */
     fun useCard(card: String, keepAs: String): Boolean {
+        val name = agent.model.value.me?.content?.saved_cards?.get(card)?.name.orEmpty()
+        return show(SetToShow.Saved(card), keepAs) { EditorSet(card, name, null, it) }
+    }
+
+    private fun show(set: SetToShow, keepAs: String, shownAs: (planned: Layout) -> EditorSet): Boolean {
         val target = ui.scope
         val snapshot = saves.permittedSlot(target)
         val roomName = ui.roomName
-        val name = agent.model.value.me?.content?.saved_cards?.get(card)?.name.orEmpty()
-        val use = saves.use(target, card, keepAs, clock.now()) ?: return false
+        val use = saves.use(target, set, sets.map { it.layout }, keepAs, clock.now()) ?: return false
         used = use
         answered = emptySet()
-        undoable = SetUndo(target, snapshot, EditorSet(card, name, null, use.planned), roomName)
+        undoable = SetUndo(target, snapshot, shownAs(use.planned), roomName)
         return true
     }
 
@@ -339,8 +342,7 @@ class EditorState(
 
     fun undo() {
         val undo = ui.undo ?: return
-        val use = used
-        if (use == null) saves.replace(undo.scope, undo.slot) else saves.undo(undo.scope, undo.slot, use)
+        used?.let { saves.undo(undo.scope, undo.slot, it) }
         used = null
         undoable = null
     }

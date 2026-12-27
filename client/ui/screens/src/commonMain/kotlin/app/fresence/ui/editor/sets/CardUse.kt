@@ -21,6 +21,9 @@ import kotlin.time.Instant
 
 /** What the edit that writes a card does to the rest of the account. */
 internal interface AccountChange {
+    /** Programs come or go with the card, so it is written whole, problems and all. */
+    val movesTiles: Boolean
+
     fun on(content: AccountContent, slot: Card?): Changed
 
     fun written(first: Changed) = Unit
@@ -45,9 +48,16 @@ internal class AccountChanges(private val changes: List<AccountChange>) {
 /** What the editor shows in a scope; `edited` is false while it is the card the account holds. */
 internal class ShownCard(val layout: Layout?, val edited: Boolean)
 
-/** Saved card `card` put on show in `scope`. */
+internal sealed interface SetToShow {
+    class Saved(val card: String) : SetToShow
+
+    class Ready(val layout: Layout) : SetToShow
+}
+
+/** `set` put on show in `scope`. */
 internal class CardUse(
-    val card: String,
+    private val set: SetToShow,
+    private val readySets: List<Layout>,
     private val scope: EditorScope,
     private val shown: ShownCard,
     private val kept: KeptCard,
@@ -60,17 +70,31 @@ internal class CardUse(
 
     val inAccount: Boolean get() = back != null
 
-    fun plan(content: AccountContent): BroughtCard = bring(content).also { planned = it.layout }
+    override var movesTiles = false
+        private set
+
+    fun plan(content: AccountContent): BroughtCard = bring(content).also {
+        planned = it.layout
+        movesTiles = it.content.tiles != content.tiles
+    }
 
     private fun bring(content: AccountContent): BroughtCard {
         val onShow = if (shown.edited) shown.layout else content.slot(scope)?.layout
-        return content.bringing(card, (scope as? EditorScope.Room)?.room, onShow, kept, now, bind)
+        val room = (scope as? EditorScope.Room)?.room
+        return when (set) {
+            is SetToShow.Saved -> content.bringing(set.card, room, onShow, kept, now, readySets, bind)
+            is SetToShow.Ready -> content.bringing(set.layout, room, onShow, kept, now, readySets, bind)
+        }
     }
 
     override fun on(content: AccountContent, slot: Card?): Changed {
-        val saved = content.saved_cards[card] ?: return Changed(content, slot)
+        val card = (set as? SetToShow.Saved)?.card
+        val saved = card?.let { content.saved_cards[it] ?: return Changed(content, slot) }
         val brought = bring(content)
-        return Changed(brought.content, slot?.renamedAs(brought.layout)) { it.takingBack(brought.replaced).withUsed(card, saved.used) }
+        return Changed(brought.content, slot?.renamedAs(brought.layout)) {
+            val back = it.takingBack(brought.replaced)
+            if (card == null) back else back.withUsed(card, saved?.used)
+        }
     }
 
     override fun written(first: Changed) {
@@ -85,6 +109,8 @@ internal class CardUse(
     }
 
     fun takenBack(withoutRemoved: (AccountContent) -> AccountContent) = object : AccountChange {
+        override val movesTiles = this@CardUse.movesTiles
+
         override fun on(content: AccountContent, slot: Card?) = Changed(back?.invoke(content)?.let(withoutRemoved) ?: content, slot)
     }
 }

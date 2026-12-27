@@ -23,6 +23,7 @@ import app.fresence.ui.onboarding.sample.Sample
 import fresence.content.v1.Card
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
+import fresence.content.v1.Pack
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneTile
 import fresence.content.v1.TextTile
@@ -200,12 +201,64 @@ class CardUseTest : MainClockTest() {
         assertEquals(mapOf("tower" to tower), rig.content.tiles)
     }
 
+    private fun words(text: String) = Layout(row = listOf(WireWidget(text = TextTile(text = text))))
+
+    private fun AccountContent.withReadySets() = copy(packs = listOf("first", "second").map { Pack(id = it, name = it, layout = words(it)) })
+
+    private fun AccountContent.full() =
+        copy(saved_cards = saved_cards + (2..SAVED_CARDS_MAX).associate { "c$it" to SavedCard(name = "Set $it", layout = words("$it")) })
+
+    private val Rig.kept get() = content.saved_cards.filterKeys { it != "tokyo" }.values.toList()
+
+    @Test
+    fun goingThroughReadySetsKeepsTheCardByHandOnce() = runTestOnMain {
+        val rig = rig({ byHand().withReadySets() })
+        rig.editor.applySet("first")
+        saved()
+        rig.editor.applySet("second")
+        saved()
+        assertTrue(rig.shown.looksLike(words("second")))
+        assertEquals(emptyMap(), rig.content.tiles)
+        assertEquals(listOf(MINE), rig.kept.map { it.name })
+        assertTrue(rig.kept.single().layout!!.looksLike(shows("cups")))
+        assertEquals(mapOf("cups" to cups), rig.kept.single().tiles)
+    }
+
+    @Test
+    fun aReadySetOnShowIsNotKeptWhenAnOwnSetReplacesIt() = runTestOnMain {
+        val rig = rig({ byHand().withReadySets().showing(words("first"), emptyMap(), mapOf("tokyo" to tokyo)) })
+        assertTrue(rig.use("tokyo"))
+        saved()
+        assertTrue(rig.shown.looksLike(shows("tower")))
+        assertEquals(emptyList(), rig.kept)
+    }
+
+    @Test
+    fun undoingAReadySetBringsTheCardByHandBack() = runTestOnMain {
+        val rig = rig({ byHand().withReadySets() })
+        rig.editor.applySet("first")
+        saved()
+        rig.editor.undo()
+        saved()
+        assertTrue(rig.shown.looksLike(shows("cups")))
+        assertEquals(mapOf("cups" to cups), rig.content.tiles)
+        assertEquals(listOf(MINE), rig.kept.map { it.name })
+    }
+
+    @Test
+    fun withTwentyFourSetsAReadySetChangesNothing() = runTestOnMain {
+        val rig = rig({ byHand().withReadySets().full() })
+        val before = rig.content
+        rig.editor.applySet("first")
+        saved()
+        assertEquals(before, rig.content)
+        assertEquals(ClientError.Limit("cards_full", null), rig.editor.ui.refusal)
+        assertNull(rig.editor.ui.undo)
+    }
+
     @Test
     fun withTwentyFourSetsNothingChangesUntilOneIsDeleted() = runTestOnMain {
-        val more = (2..SAVED_CARDS_MAX).associate {
-            "c$it" to SavedCard(name = "Set $it", layout = Layout(row = listOf(WireWidget(text = TextTile(text = "$it")))))
-        }
-        val rig = rig({ byHand().let { it.copy(saved_cards = it.saved_cards + more) } })
+        val rig = rig({ byHand().full() })
         val before = rig.content
         assertFalse(rig.use("tokyo"))
         saved()

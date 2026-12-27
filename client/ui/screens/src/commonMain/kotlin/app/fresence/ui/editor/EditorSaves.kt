@@ -25,6 +25,7 @@ import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.ui.editor.sets.AccountChange
 import app.fresence.ui.editor.sets.AccountChanges
 import app.fresence.ui.editor.sets.CardUse
+import app.fresence.ui.editor.sets.SetToShow
 import app.fresence.ui.editor.sets.ShownCard
 import app.fresence.ui.editor.sets.freeCardName
 import app.fresence.ui.editor.sets.readerFor
@@ -325,18 +326,18 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
 
     fun permittedSlot(scope: EditorScope): Card? = if (layouts.containsKey(scope)) layouts.getValue(scope).draft.permitted else content?.slot(scope)
 
-    /** Puts saved card `card` on show, the one it replaces kept as `keepAs` when it is in no set; null when nothing changed. */
-    internal fun use(scope: EditorScope, card: String, keepAs: String, now: Instant): CardUse? {
+    /** Puts `set` on show, the card it replaces kept as `keepAs` when it is in no set; null when nothing changed. */
+    internal fun use(scope: EditorScope, set: SetToShow, readySets: List<Layout>, keepAs: String, now: Instant): CardUse? {
         see()
         val me = seen.me ?: return null
         val account = me.content
-        if (account.saved_cards[card]?.layout == null) return null
+        if (set is SetToShow.Saved && account.saved_cards[set.card]?.layout == null) return null
         val held = layouts[scope]
         val permitted = permittedSlot(scope)
         val shown = ShownCard(permitted?.layout?.let(::surviving), edited = held != null && permitted != held.draft.base)
         val ahead = AccountChanges(held?.changes.orEmpty()).on(account, null).content
         val kept = KeptCard(newTileId(), ahead.freeCardName(keepAs))
-        val use = CardUse(card, scope, shown, kept, now) { account.readerFor(it, me.device.bytes) }
+        val use = CardUse(set, readySets, scope, shown, kept, now) { account.readerFor(it, me.device.bytes) }
         val brought = use.plan(ahead)
         tileRefusal(account, brought.content)?.let {
             placeFailures[scope] = ClientError.Limit(it, null)
@@ -367,7 +368,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         val baseLayout = identified(previous?.draft?.permitted?.layout ?: shown.layoutOf(scope))
         val nextLayout = identified(next?.layout ?: inherited.layout ?: Layout())
         val baseline = nextLayout.byId().filterValues { tile ->
-            next == null || change != null || tile in (baseLayout.row + baseLayout.detail)
+            next == null || change?.movesTiles == true || tile in (baseLayout.row + baseLayout.detail)
         }
         val held = LayoutSave(
             Draft(before, previous?.draft?.permitted ?: shown.slot(scope), previous?.draft?.latest),

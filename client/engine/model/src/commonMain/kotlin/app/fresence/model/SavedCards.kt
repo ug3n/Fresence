@@ -71,8 +71,8 @@ class BroughtCard(val content: AccountContent, val layout: Layout, val replaced:
 
 /**
  * Puts saved card `card` on show in the main card, or in `room`. `shown` is what the scope's own card shows now, null for a
- * room that inherits: it is saved as `kept` when no saved card looks like it, which [tileRefusal] refuses at the limit.
- * `bind` names the device of a ref, by its element, whose device left the account.
+ * room that inherits: it is saved as `kept` when it looks like no saved card and none of `readySets`, which [tileRefusal]
+ * refuses at the limit. `bind` names the device of a ref, by its element, whose device left the account.
  */
 fun AccountContent.bringing(
     card: String,
@@ -80,28 +80,50 @@ fun AccountContent.bringing(
     shown: Layout?,
     kept: KeptCard,
     now: Instant,
+    readySets: List<Layout> = emptyList(),
     bind: (element: String) -> ByteString = { ByteString.EMPTY },
 ): BroughtCard {
     if (card !in saved_cards) return BroughtCard(this, shown ?: main_card?.layout ?: Layout(), ReplacedTiles(emptySet(), emptyMap()))
-    val keeping = when {
-        shown == null || shown.row.isEmpty() && shown.detail.isEmpty() -> this
-        else -> savedAs(shown)?.let { withSettingsIn(it, shown) } ?: keeping(kept, shown, now)
-    }
+    val keeping = keepingShown(shown, kept, now, readySets)
     val saved = keeping.saved_cards.getValue(card)
-    val beside = keeping.shownBeside(room)
-    val arriving = keeping.arriving(saved, beside)
+    val brought = keeping.putOnShow(saved, room, bind)
+    val used = saved.copy(used = brought.layout)
+    val content = brought.content.copy(saved_cards = brought.content.saved_cards + (card to used))
+    return BroughtCard(content, brought.layout, brought.replaced)
+}
+
+/** [bringing] for a ready set, which is no saved card: a layout with no programs of its own. */
+fun AccountContent.bringing(
+    set: Layout,
+    room: RoomId?,
+    shown: Layout?,
+    kept: KeptCard,
+    now: Instant,
+    readySets: List<Layout> = emptyList(),
+    bind: (element: String) -> ByteString = { ByteString.EMPTY },
+): BroughtCard = keepingShown(shown, kept, now, readySets).putOnShow(SavedCard(layout = set), room, bind)
+
+private fun AccountContent.keepingShown(shown: Layout?, kept: KeptCard, now: Instant, readySets: List<Layout>): AccountContent {
+    if (shown == null || shown.row.isEmpty() && shown.detail.isEmpty()) return this
+    val saved = savedAs(shown)
+    return when {
+        saved != null -> withSettingsIn(saved, shown)
+        readySets.any(shown::looksLike) -> this
+        else -> keeping(kept, shown, now)
+    }
+}
+
+private fun AccountContent.putOnShow(set: SavedCard, room: RoomId?, bind: (element: String) -> ByteString): BroughtCard {
+    val beside = shownBeside(room)
+    val arriving = arriving(set, beside)
     val renamed = arriving.entries.associate { (tile, arrival) -> tile to arrival.first }
     val incoming = arriving.values.toMap()
-    val layout = (saved.layout ?: Layout()).withTiles { rebound(it.renaming(renamed), bind) }
-    val left = keeping.tiles.filterKeys { it in beside || !keeping.heldBySet(it) }
+    val layout = (set.layout ?: Layout()).withTiles { rebound(it.renaming(renamed), bind) }
+    val left = tiles.filterKeys { it in beside || !heldBySet(it) }
     val after = left + incoming
     val touched = (tiles.keys + after.keys).filter { tiles[it] != after[it] }.toSet()
-    val remembered = renamed.mapNotNull { (tile, id) -> keeping.tile_states[tile]?.takeIf { id !in keeping.tile_states }?.let { id to it } }
-    val content = keeping.copy(
-        tiles = after,
-        tile_states = keeping.tile_states + remembered,
-        saved_cards = keeping.saved_cards + (card to saved.copy(used = layout)),
-    )
+    val remembered = renamed.mapNotNull { (tile, id) -> tile_states[tile]?.takeIf { id !in tile_states }?.let { id to it } }
+    val content = copy(tiles = after, tile_states = tile_states + remembered)
     return BroughtCard(content, layout, ReplacedTiles(touched, tiles.filterKeys { it in touched }))
 }
 
