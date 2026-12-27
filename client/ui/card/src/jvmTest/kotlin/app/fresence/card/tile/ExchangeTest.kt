@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
@@ -35,6 +36,7 @@ import coil3.Uri
 import coil3.fetch.Fetcher
 import coil3.memory.MemoryCache
 import kotlinx.coroutines.awaitCancellation
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -48,6 +50,8 @@ private const val PAST_DEADLINE_MS = 700L
 private const val OUTER_ARRIVED = 0.3f
 private const val SETTLE_MS = 600L
 private const val SWATCH_DP = 20
+private const val GLIDING_WIDTH = 90
+private const val MAX_GLIDE_STEP = 30
 private const val HALF_ARRIVED = 0.8f
 private const val MIN_SHOWN = 0.5f
 private const val MAX_FADE_STEP = 0.25f
@@ -214,6 +218,35 @@ class ExchangeTest {
         val shades = frames(SETTLE_MS)
         assertTrue(shades.min() < MIN_SHOWN, "a held change never faded the old face out: lowest shade ${shades.min()}")
         assertEquals(Color.Gray.red, shades.last(), SHADE_SLACK, "a held change did not end on the new face")
+    }
+
+    @Test
+    fun aBoxThatChangesItsSizeAgainMidGlideDoesNotJump() = runComposeUiTest {
+        val sides = mapOf("a" to 40, "b" to 160)
+        var line by mutableStateOf(Line("a", "a"))
+        var turned by mutableStateOf(false)
+        var width = 0
+        mainClock.autoAdvance = false
+        setContent {
+            Box {
+                Exchange(line, { it.key }, Modifier.onSizeChanged { width = it.width }) { shown ->
+                    Box(Modifier.size((if (turned) SWATCH_DP else sides.getValue(shown.key)).dp))
+                }
+            }
+        }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        line = Line("b", "b")
+        val widths = mutableListOf(width)
+        fun step() {
+            mainClock.advanceTimeBy(FRAME_MS)
+            widths += width
+        }
+        while (width < GLIDING_WIDTH) step()
+        turned = true
+        repeat((SETTLE_MS / FRAME_MS).toInt()) { step() }
+        val jump = widths.zipWithNext { a, b -> abs(b - a) }.max()
+        assertTrue(jump < MAX_GLIDE_STEP, "the box jumped by $jump px: $widths")
+        assertEquals(SWATCH_DP, widths.last(), "the box did not end on the last size")
     }
 
     private fun ComposeUiTest.frames(ms: Long): List<Float> = (1..ms / FRAME_MS).map {

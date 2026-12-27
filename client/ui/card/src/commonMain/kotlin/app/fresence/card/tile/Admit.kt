@@ -30,9 +30,8 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Constraints
 import app.fresence.card.media.LocalMediaFetch
-import app.fresence.card.motion.ShownTime
 import app.fresence.card.motion.ShownTimeEffect
-import app.fresence.card.motion.shownTime
+import app.fresence.card.motion.ShownTimeKeeper
 import app.fresence.media.RecentCache
 import app.fresence.media.rememberPictureWait
 import app.fresence.model.WidgetView
@@ -56,7 +55,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.withContext
 import kotlin.math.max
 
 internal const val ADMIT_MS = 600L
@@ -75,7 +73,7 @@ internal fun <T> rememberAdmitted(offer: T, identity: (T) -> Any?, limitMs: Long
     SideEffect { gate.show(shown, identity(shown), admitted) }
     if (!admitted) {
         LaunchedEffect(id) {
-            withContext(gate.time ?: shownTime().also { gate.time = it }) {
+            gate.time.run {
                 val since = gate.since ?: withFrameMillis { it }.also { gate.since = it }
                 untilFrame(since + limitMs) { snapshotFlow { isReady(latest) }.first { it } }
             }
@@ -86,7 +84,7 @@ internal fun <T> rememberAdmitted(offer: T, identity: (T) -> Any?, limitMs: Long
 }
 
 private class Gate<T>(var shown: T, var shownId: Any?) {
-    var time: ShownTime? = null
+    val time = ShownTimeKeeper()
     var since: Long? = null
     var released by mutableStateOf<Any?>(null)
 

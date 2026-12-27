@@ -67,9 +67,11 @@ class LoopTime {
     }
 }
 
-internal class ShownTime(private val frames: MonotonicFrameClock) : MonotonicFrameClock {
+private class ShownTime(private val frames: MonotonicFrameClock) : MonotonicFrameClock {
     private var frame: Long? = null
     private var shown = 0L
+
+    fun runsOn(other: MonotonicFrameClock): Boolean = frames === other
 
     override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = frames.withFrameNanos { now ->
         shown += (now - (frame ?: now)).coerceIn(0L, MAX_STEP_MS * NANOS_PER_MS)
@@ -78,13 +80,24 @@ internal class ShownTime(private val frames: MonotonicFrameClock) : MonotonicFra
     }
 }
 
-@OptIn(ExperimentalComposeApi::class)
-internal suspend fun shownTime(): ShownTime = currentCoroutineContext().monotonicFrameClock.let { it as? ShownTime ?: ShownTime(it) }
+internal class ShownTimeKeeper {
+    private var time: ShownTime? = null
+
+    @OptIn(ExperimentalComposeApi::class)
+    suspend fun <R> run(block: suspend CoroutineScope.() -> R): R {
+        val frames = currentCoroutineContext().monotonicFrameClock
+        val kept = frames as? ShownTime ?: time?.takeIf { it.runsOn(frames) } ?: ShownTime(frames).also { time = it }
+        return withContext(kept, block)
+    }
+}
 
 @Composable
 @NonRestartableComposable
 @Suppress("LambdaParameterInRestartableEffect")
-internal fun ShownTimeEffect(vararg keys: Any?, block: suspend CoroutineScope.() -> Unit) = LaunchedEffect(*keys) { withContext(shownTime(), block) }
+internal fun ShownTimeEffect(vararg keys: Any?, block: suspend CoroutineScope.() -> Unit) {
+    val time = remember { ShownTimeKeeper() }
+    LaunchedEffect(*keys) { time.run(block) }
+}
 
 @Stable
 class LoopTimes {

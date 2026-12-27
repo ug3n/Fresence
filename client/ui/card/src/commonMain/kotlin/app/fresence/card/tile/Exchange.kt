@@ -59,7 +59,7 @@ import app.fresence.card.motion.LocalEntering
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.motion.LocalTilesShown
 import app.fresence.card.motion.ShownTimeEffect
-import app.fresence.card.motion.shownTime
+import app.fresence.card.motion.ShownTimeKeeper
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.CoroutineScope
@@ -71,7 +71,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -392,6 +391,7 @@ private class ExchangeState<T>(first: Held<T>) {
 
 private class Resize {
     private var size: Animatable<IntSize, AnimationVector2D>? = null
+    private val time = ShownTimeKeeper()
     private var target = IntSize.Zero
     private var seen = 0
     private var runs = 0
@@ -423,7 +423,7 @@ private class Resize {
             resizing = glide
             launcher.launch {
                 try {
-                    if (glide) withContext(shownTime()) { animatable.animateTo(own, Motion.tileResize) } else animatable.snapTo(own)
+                    if (glide) time.run { animatable.animateTo(own, Motion.tileResize) } else animatable.snapTo(own)
                 } finally {
                     if (run == runs) resizing = false
                 }
