@@ -16,6 +16,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.grid.LocalTileMountPage
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.claimsHold
 import app.fresence.model.AccountId
@@ -361,15 +363,18 @@ internal fun SampleCards(
 @Composable
 private fun SampleCard(card: RoomCardUi, follow: ExpandFollow?, modifier: Modifier = Modifier, touch: SampleTouch? = null, onExampleTap: (() -> Unit)? = null) {
     val stickers = touch?.stickers
-    CardItem(
-        card, follow, touch?.hold, null, { _, _ -> }, touch?.media,
-        incomingSticker = touch?.incoming,
-        onOpenSticker = stickers?.let { open -> { owner, index, bounds, row -> open.openStickers(SamplesRoom, owner.account, index, bounds, row) } },
-        viewingStickers = touch?.viewing,
-        stickerOrder = { owner -> stickers?.stickerOrder(SamplesRoom, owner).orEmpty() },
-        modifier = modifier,
-        onExampleTap = onExampleTap,
-    )
+    // The home of the first room composes the samples anew, and a queued tile mount would blank the tiles already on screen.
+    CompositionLocalProvider(LocalTileMountPage provides null) {
+        CardItem(
+            card, follow, touch?.hold, null, { _, _ -> }, touch?.media,
+            incomingSticker = touch?.incoming,
+            onOpenSticker = stickers?.let { open -> { owner, index, bounds, row -> open.openStickers(SamplesRoom, owner.account, index, bounds, row) } },
+            viewingStickers = touch?.viewing,
+            stickerOrder = { owner -> stickers?.stickerOrder(SamplesRoom, owner).orEmpty() },
+            modifier = modifier,
+            onExampleTap = onExampleTap,
+        )
+    }
 }
 
 // One surface step below a real card, so a sample sits back from the own card.
@@ -400,7 +405,7 @@ internal fun NoRoomBar(
     SideEffect { connection?.state?.account(first?.problem, first?.trying == true) { account?.retry() } }
     HomeBar(onSettings, connection, modifier) {
         HomeTitle(stringResource(Res.string.app_name), Modifier.weight(1f))
-        if (onSignIn != null && first?.dockReady != false) SignInButton(onSignIn)
+        if (onSignIn != null) SignInButton(onSignIn)
     }
 }
 

@@ -322,12 +322,11 @@ fun RoomsContent(
 ) {
     val current = ui.rooms.firstOrNull { it.id == ui.current }
     val draft by remember(overlay) { derivedStateOf { overlay().draft } }
-    val accountReady = accountReady(start)
     val liveUi = rememberUpdatedState(ui)
     val working by rememberUpdatedState(ui.working)
     val nameField = remember { NameField() }
     val samples = if (ui.samples) sampleCards else emptyList()
-    val arrival = rememberHomeArrival(ui, actions, start, samples.size, accountReady)
+    val arrival = rememberHomeArrival(ui, actions, start, samples.size)
     val aloneCards = remember { OwnCardHeights() }
     DisposableEffect(actions) {
         actions.screen(true)
@@ -374,7 +373,7 @@ fun RoomsContent(
                 when (mode) {
                     HomeMode.NoRoom -> {
                         NoRoomBar(onSettings, connection, start?.account, start?.onShowCode, Modifier.topInset().padding(horizontal = lane.inset))
-                        Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom))) {
+                        Box(Modifier.weight(1f)) {
                             ZeroRooms(ui, actions, media, platform, hold, start, samples, ownCard, onLink, arrival, touch, lane)
                         }
                     }
@@ -387,7 +386,7 @@ fun RoomsContent(
                             ZeroActions(platform, { actions.inviteTo(mode.room.id) }, !working, onLink, rememberJoinByLink(actions, platform.hasHover))
                         }
                         val undockedInvite: @Composable () -> Unit = {
-                            ArrivingInvite(mode is HomeMode.InviteFirst && !dockBottom && accountReady, arrival.invite, motion.enter, motion.exit) {
+                            Folding(mode is HomeMode.InviteFirst && !dockBottom, motion) {
                                 inviteActions()
                             }
                         }
@@ -422,7 +421,7 @@ fun RoomsContent(
                         } else {
                             SamplesPlace.Below(actions::handoffShown.takeIf { friend.hadRow }, samplesBlock)
                         }
-                        val docked = fadingDock || (dockBottom && accountReady)
+                        val docked = fadingDock || dockBottom
                         val bottomEdge = WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom)
                         Box(Modifier.weight(1f)) {
                             Box(if (docked) Modifier.consumeWindowInsets(bottomEdge) else Modifier.windowInsetsPadding(bottomEdge)) {
@@ -430,7 +429,7 @@ fun RoomsContent(
                                     ui, overlay, actions, invites = actions, stickers = actions, pages, media, connection, rooms, mode.room, !beside.open, hold,
                                     swipe, roomPanel, onSettings, onRoomPage, onUpdate, postLayer != null && inviteFirst == null,
                                     platform.clipRecorder != null, platform.hasHover, ownCard = ownCard,
-                                    samples = place, onSignIn = start?.onShowCode.takeIf { mode is HomeMode.InviteFirst && accountReady },
+                                    samples = place, onSignIn = start?.onShowCode.takeIf { mode is HomeMode.InviteFirst },
                                     lane = lane,
                                     under = if (docked) with(LocalDensity.current) { dockHeight.toDp() } else 0.dp,
                                     restoredScroll = platform.scrollRestore?.let { it::take } ?: { null },
@@ -446,7 +445,7 @@ fun RoomsContent(
                                         ZeroActions(platform, onInvite = {}, enabled = false, onLink, rememberJoinByLink(actions, platform.hasHover))
                                     }
                                 } else {
-                                    ArrivingDock(dockBottom && accountReady, arrival.invite, motion.enter, motion.exit) {
+                                    Folding(dockBottom, motion) {
                                         Box(dock.onSizeChanged { dockHeight = it.height }.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
                                             inviteActions()
                                         }
@@ -751,9 +750,6 @@ private fun VisibleRoomHeader(
 }
 
 @Composable
-private fun accountReady(start: HomeStart?): Boolean = start?.account?.ui?.collectAsStateWithLifecycle()?.value?.done != false
-
-@Composable
 private fun ZeroRooms(
     ui: RoomsUiState,
     actions: HomeActions,
@@ -770,19 +766,18 @@ private fun ZeroRooms(
 ) {
     val firstUi = start?.account?.ui?.collectAsStateWithLifecycle()?.value
     val real = ui.own?.takeIf { firstUi == null || firstUi.done }
-    val dockReady = firstUi?.dockReady != false
     val preview = start?.takeIf { firstUi?.done == false }?.let { previewCard(firstUi!!, it.account.set, ui.roomlessReadings, platform) }
     val own = real ?: preview
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val entry = arrival.entry
     val cards = remember(own) { RoomUiState("", listOfNotNull(own), updateNeeded = false, joining = false) }
-    val ownCards: @Composable (Modifier, SamplesPlace) -> Unit = { modifier, place ->
+    val ownCards: @Composable (Modifier, SamplesPlace, Dp) -> Unit = { modifier, place, under ->
         RoomCards(
             cards,
             onUpdate = {},
             onLeave = {},
             modifier,
-            contentPadding = PaddingValues(start = lane.inset, top = CardsPadding.calculateTopPadding(), end = lane.inset),
+            contentPadding = PaddingValues(start = lane.inset, top = CardsPadding.calculateTopPadding(), end = lane.inset, bottom = under),
             hold = hold.takeIf { real != null },
             media = media.takeIf { real != null },
             own = ownCard,
@@ -795,7 +790,7 @@ private fun ZeroRooms(
     val onInvite = { if (real != null) actions.inviteFriend(roomName) }
     val actionsRow: @Composable () -> Unit = {
         NoticeAnchor {
-            ZeroActions(platform, onInvite, enabled = !ui.working, onLink, rememberJoinByLink(actions, platform.hasHover), firstUi?.wait)
+            ZeroActions(platform, onInvite, enabled = !ui.working && real != null, onLink, rememberJoinByLink(actions, platform.hasHover), firstUi?.wait)
         }
     }
     val joins: @Composable () -> Unit = {
@@ -803,11 +798,14 @@ private fun ZeroRooms(
             if (ui.joins.isNotEmpty()) JoinRows(ui.joins, actions::cancelJoin, Modifier.padding(top = 8.dp))
         }
     }
+    val bottomEdge = WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom)
+    var dockHeight by remember { mutableIntStateOf(0) }
+    val underDock = with(LocalDensity.current) { dockHeight.toDp() }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        val adaptive = maxWidth >= CompactWidth
+        val adaptive = maxWidth + 32.dp >= CompactWidth
         if (lane.wide && samples.isNotEmpty()) {
-            var cardsHeight by remember { mutableIntStateOf(0) }
             val motion = remember(effects) { InviteMotion(effects) }
+            var cardsHeight by remember { mutableIntStateOf(0) }
             val actionsFit = with(LocalDensity.current) { cardsHeight.toDp() } + AloneActionsHeight <= maxHeight
             val beside = samplesBeside(
                 samples,
@@ -816,30 +814,40 @@ private fun ZeroRooms(
                 entry = entry,
                 under = {
                     joins()
-                    ArrivingInvite(actionsFit && dockReady, arrival.invite, motion.enter, motion.exit) { actionsRow() }
+                    Folding(actionsFit, motion) { actionsRow() }
                 },
                 onCardHeight = { _, height -> cardsHeight = height },
             )
-            Column(Modifier.fillMaxSize().findSplashLanding { entry.landing = it }) {
-                ownCards(Modifier.weight(1f), beside)
-                ArrivingDock(!actionsFit && dockReady, arrival.invite, motion.enter, motion.exit) {
-                    val dock = Modifier.padding(start = lane.inset).offset(x = -DockInset).then(lane.dockWidth).dockSurface()
-                    Box(dock.padding(start = 16.dp, top = 8.dp, end = 16.dp)) { actionsRow() }
+            Box(Modifier.fillMaxSize().findSplashLanding { entry.landing = it }) {
+                val insets = if (actionsFit) Modifier.windowInsetsPadding(bottomEdge) else Modifier.consumeWindowInsets(bottomEdge)
+                ownCards(Modifier.fillMaxSize().then(insets), beside, if (actionsFit) 0.dp else underDock)
+                Box(Modifier.align(Alignment.BottomStart)) {
+                    Folding(!actionsFit, motion) {
+                        val dock = Modifier.padding(start = lane.inset).offset(x = -DockInset).then(lane.dockWidth).dockSurface()
+                        Box(dock.onSizeChanged { dockHeight = it.height }.padding(start = 16.dp, top = 8.dp, end = 16.dp)) { actionsRow() }
+                    }
                 }
             }
-        } else {
-            Column(Modifier.fillMaxSize()) {
+        } else if (adaptive) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(bottomEdge)) {
                 ownCards(
-                    Modifier.weight(1f, fill = !adaptive),
-                    SamplesPlace.Below { follow ->
-                        if (samples.isNotEmpty()) SamplesBlock(samples, start?.onDemo, follow = follow, entry = entry, touch = touch)
-                        Spacer(Modifier.height(8.dp))
-                    },
+                    Modifier.weight(1f, fill = false),
+                    samplesBelow(samples, start?.onDemo, entry, touch, actionsRow),
+                    0.dp,
                 )
                 joins()
-                val dock = Modifier.bleed(16.dp).dockSurface()
-                ArrivingDock(dockReady, arrival.invite, fadeIn(effects), fadeOut(effects)) {
-                    Box(dock.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
+            }
+        } else {
+            Box(Modifier.fillMaxSize()) {
+                ownCards(
+                    Modifier.fillMaxSize().consumeWindowInsets(bottomEdge),
+                    samplesBelow(samples, start?.onDemo, entry, touch),
+                    underDock,
+                )
+                Box(Modifier.align(Alignment.BottomCenter)) {
+                    val dock = Modifier.bleed(16.dp).dockSurface().onSizeChanged { dockHeight = it.height }
+                    Column(dock.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
+                        joins()
                         actionsRow()
                     }
                 }
@@ -852,6 +860,17 @@ private class HomeLane(val layout: LayoutClass, width: Dp, val wide: Boolean, va
     val dockWidth: Modifier = if (wide) Modifier.width(width + DockInset * 2) else Modifier.fillMaxWidth()
     val dockPlace: Alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter
 }
+
+private fun samplesBelow(samples: List<RoomCardUi>, onDemo: (() -> Unit)?, entry: LaunchEntry, touch: SampleTouch, head: @Composable () -> Unit = {}) =
+    SamplesPlace.Below { follow ->
+        head()
+        if (samples.isNotEmpty()) SamplesBlock(samples, onDemo, follow = follow, entry = entry, touch = touch)
+        Spacer(Modifier.height(8.dp))
+    }
+
+@Composable
+private fun Folding(shown: Boolean, motion: InviteMotion, content: @Composable () -> Unit) =
+    AnimatedVisibility(shown, enter = motion.enter, exit = motion.exit) { content() }
 
 private class InviteMotion(effects: FiniteAnimationSpec<Float>) {
     val enter = fadeIn(effects) + expandVertically(Motion.page(IntSize.VisibilityThreshold), expandFrom = Alignment.Top)
@@ -944,7 +963,7 @@ internal fun ZeroActions(platform: Platform, onInvite: () -> Unit, enabled: Bool
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
             onClick = if (main == MainAction.OpenInvite) paste else onInvite,
-            enabled = enabled && main !is MainAction.Wait,
+            enabled = main == MainAction.OpenInvite || enabled && main !is MainAction.Wait,
             modifier = Modifier.fillMaxWidth().heightIn(min = MainButtonHeight),
             shapes = ButtonDefaults.shapes(),
         ) {

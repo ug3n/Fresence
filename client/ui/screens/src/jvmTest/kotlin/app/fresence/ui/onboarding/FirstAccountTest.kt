@@ -38,8 +38,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -519,35 +517,14 @@ class FirstAccountTest : MainClockTest() {
     }
 
     @Test
-    fun theInviteDockWaitsForTheFirstRoomInsteadOfCuttingTheCardsOfTheHomeWithoutRooms() = runTestOnMain {
-        val made = agent.model
-        val roomShown = MutableStateFlow(false)
-        val late = MutableStateFlow(made.value)
-        agent.model = late
-        backgroundScope.launch {
-            combine(made, roomShown) { model, shown -> if (shown) model else model.copy(rooms = emptyList()) }.collect { late.value = it }
-        }
-        val first = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online))
-        settle { agent.roomCalls == 1 }
-        quiet()
-        assertFalse(first.ui.value.dockReady)
-
-        roomShown.value = true
-        settle { first.ui.value.done }
-        assertTrue(first.ui.value.dockReady)
-    }
-
-    @Test
     fun aServerThatDoesNotAnswerIsNotCalledAMissingInternet() = runTestOnMain {
         agent.offline = true
         online.value = false
         val first = first()
         assertEquals(FirstWait.NoNetwork, first.ui.value.wait)
-        assertTrue(first.ui.value.dockReady)
 
         online.value = true
         settle { first.ui.value.wait == FirstWait.Unreached }
-        assertTrue(first.ui.value.dockReady)
 
         agent.offline = false
         first.retry()
@@ -562,7 +539,6 @@ class FirstAccountTest : MainClockTest() {
         val first = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", answer))
         settle { first.ui.value.problem == AccountProblem.Offline }
         assertNull(first.ui.value.wait)
-        assertFalse(first.ui.value.dockReady)
 
         settle { answer.subscriptionCount.value > 0 }
         answer.emit(true)

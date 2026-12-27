@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isFocused
@@ -57,7 +59,9 @@ import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.report.add
 import app.fresence.ui.rooms.OwnName
+import app.fresence.uikit.FrameTrace
 import app.fresence.uikit.captureToImage
+import app.fresence.uikit.captureWindowLayers
 import app.fresence.uikit.now
 import app.fresence.uikit.oklabDistance
 import fresence.content.v1.DeviceKind
@@ -308,6 +312,34 @@ class FirstRunJourneyTest : MainClockTest() {
     }
 
     @Test
+    fun aCodeAskedAndClosedBeforeTheFirstRoomExistsStillEndsInARoomOfOnesOwn() = runBare {
+        val clock = DemoClock()
+        val roomAnswer = CompletableDeferred<Unit>()
+        fun held(base: OnboardingAgent) = object : Agent by base {
+            override suspend fun createRoom(name: String): RoomId {
+                roomAnswer.await()
+                return base.createRoom(name)
+            }
+        }
+        var agent by mutableStateOf(held(OnboardingAgent(clock)))
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember(agent) {
+                AppState(agent, "test", actions) { agent = held(OnboardingAgent(clock, agent.model.value.config)) }
+            }
+            TestShell(state, BarePlatform(), actions, computer = true)
+        }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null && showsText("Sign in") }
+
+        onNodeWithText("Sign in").performClick()
+        waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Link this computer") }
+        onNodeWithContentDescription("Back").performClick()
+        roomAnswer.complete(Unit)
+
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null && agent.model.value.rooms.isNotEmpty() }
+    }
+
+    @Test
     fun everyKeyboardStopOfTheDesktopFirstHomeDrawsFocusAndAClickLeavesNone() = runSkikoOnMainClock(size = Size(1100f, 2000f)) {
         val agent = OnboardingAgent(DemoClock())
         val desktop = object : BarePlatform() {
@@ -412,16 +444,6 @@ class FirstRunJourneyTest : MainClockTest() {
     }
 
     @Test
-    fun theInviteDockStaysAwayUntilTheAccountIsMade() = waitingAccount { agent, release ->
-        waitUntil(timeoutMillis = UI_WAIT_MS) { showsDescription("Settings") && showsText(SAMPLE_STATUS) }
-        onNodeWithText("Invite a friend").assertDoesNotExist()
-        onNodeWithText("I have an invite").assertDoesNotExist()
-
-        release.complete(Unit)
-        untilFrame { agent.model.value.me != null && showsText("Invite a friend") && showsText("I have an invite") }
-    }
-
-    @Test
     fun anInviteOpenedBeforeTheAccountSaysItWaitsAndOpensWithTheAccount() {
         val invite = demoInviteLink(Sample.SERVER, Sample.weekend.bytes, 1, "Maya's room", "Maya")
         waitingAccount { _, release ->
@@ -502,28 +524,24 @@ class FirstRunJourneyTest : MainClockTest() {
     }
 
     @Test
-    fun theInviteDockSlidesUpFromTheBottomEdgeWhenTheFirstAccountIsReady() {
-        val tops = mutableListOf<Float>()
-        accountArrival { inviteTop()?.let(tops::add) }
-        val settled = tops.last()
-        assertTrue(tops.first() - settled > DOCK_SLIDE_MIN_PX, "the dock came in at ${tops.first()}, settled at $settled")
-        assertTrue(tops.zipWithNext().all { (a, b) -> b <= a + 1f || b <= settled + 1f }, "the dock went back down on its way up: $tops")
-    }
+    fun theInviteDockIsInPlaceFromTheFirstFrameOnAFirstLaunch() = inviteDockNeverMoves(account = false)
 
     @Test
-    fun theInviteDockIsInPlaceFromTheFirstFrameWhenTheAccountAlreadyExists() = runBare {
+    fun theInviteDockIsInPlaceFromTheFirstFrameWhenTheAccountAlreadyExists() = inviteDockNeverMoves(account = true)
+
+    private fun inviteDockNeverMoves(account: Boolean) = runBare {
         val agent = OnboardingAgent(DemoClock())
-        kotlinx.coroutines.runBlocking {
-            agent.createAccount("Quiet Otter")
-            agent.createRoom("Friends")
+        if (account) {
+            kotlinx.coroutines.runBlocking {
+                agent.createAccount("Quiet Otter")
+                agent.createRoom("Friends")
+            }
         }
         mainClock.autoAdvance = false
         setContent {
             val actions = rememberCoroutineScope()
             val state = remember { AppState(agent, "test", actions) {} }
-            Box(Modifier.size(PhoneWidth, PhoneHeight)) {
-                TestShell(state, BarePlatform(), actions, computer = false)
-            }
+            Box(Modifier.size(PhoneWidth, PhoneHeight)) { TestShell(state, BarePlatform(), actions, computer = false) }
         }
         val tops = mutableListOf<Float>()
         repeat(120) {
@@ -531,7 +549,7 @@ class FirstRunJourneyTest : MainClockTest() {
             inviteTop()?.let(tops::add)
         }
         assertTrue(tops.isNotEmpty(), "the invite dock never showed")
-        assertEquals(1, tops.distinct().size, "the invite dock moved on a launch with an account: $tops")
+        assertEquals(1, tops.distinct().size, "the invite dock moved: $tops")
     }
 
     @Test
@@ -563,6 +581,51 @@ class FirstRunJourneyTest : MainClockTest() {
     }
 
     @Test
+    fun signInAndTheInviteDockDoNotWaitForTheAccount() = waitingAccount { agent, _ ->
+        waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Sign in") && showsText("I have an invite") }
+        onNodeWithText("Invite a friend").assertIsNotEnabled()
+        assertNull(agent.model.value.me)
+    }
+
+    @Test
+    fun theSampleTilesDoNotBlinkWhenTheOwnRoomReplacesTheHomeWithoutRooms() {
+        val images = mutableListOf<PixelMap>()
+        val headers = mutableListOf<IntArray>()
+        var tiles: Rect? = null
+        accountArrival(pixels = true) {
+            images += captureWindowLayers()
+            headers += header()
+            if (tiles == null) {
+                val status = onAllNodesWithText(SAMPLE_STATUS).onFirst().fetchSemanticsNode().boundsInRoot
+                tiles = Rect(0f, status.bottom, PHONE_WIDTH_PX.toFloat(), status.bottom + SAMPLE_TILES_PX)
+            }
+        }
+        val swap = headers.indexOfFirst { !it.contentEquals(headers.first()) }
+        assertTrue(swap > 0, "the title never changed")
+        val trace = FrameTrace(1f, images.first().let { it.width to it.height }).also { it.images += images }
+        trace.assertNoBlink("sample tiles", assertNotNull(tiles), window = swap - 1..<images.size)
+    }
+
+    @Test
+    fun theInviteButtonStaysWhereItIsWhenTheOwnRoomReplacesTheHomeWithoutRooms() = inviteStaysPut(wide = false)
+
+    @Test
+    fun theInviteUnderTheOwnCardStaysWhereItIsWhenTheFirstRoomArrivesInAWideWindow() = inviteStaysPut(wide = true)
+
+    private fun inviteStaysPut(wide: Boolean) {
+        val places = mutableListOf<Rect>()
+        val headers = mutableListOf<IntArray>()
+        accountArrival(pixels = true, wide = wide) {
+            headers += header()
+            places += assertNotNull(invite(), "no invite button")
+        }
+        val swap = headers.indexOfFirst { !it.contentEquals(headers.first()) }
+        assertTrue(swap > 0, "the title never changed")
+        val after = places.drop(swap - 1).distinct()
+        assertEquals(1, after.size, "the invite button moved: $after")
+    }
+
+    @Test
     fun theInviteDockDoesNotDimWhenTheOwnRoomReplacesTheHomeWithoutRooms() {
         val docks = mutableListOf<Color>()
         accountArrival(pixels = true) { dockBesideInvite()?.let(docks::add) }
@@ -587,13 +650,6 @@ class FirstRunJourneyTest : MainClockTest() {
         headers.forEachIndexed { frame, now ->
             assertTrue(now.contentEquals(before) || now.contentEquals(after), "frame $frame draws a header that is neither title alone")
         }
-    }
-
-    @Test
-    fun theInviteUnderTheOwnCardDoesNotPopInWhenTheFirstRoomArrivesInAWideWindow() {
-        val heights = mutableListOf<Float>()
-        accountArrival(wide = true) { invite()?.height?.let(heights::add) }
-        assertTrue(heights.first() < heights.last() / 2, "the invite came in at ${heights.first()} px of ${heights.last()} px")
     }
 
     @Test
@@ -777,9 +833,9 @@ private const val POP_SHARE = 0.1f
 private const val FADE_STEP = 10
 private const val CARD_STEP_PX = 10f
 private const val SAMPLE_STEP_PX = 24f
+private const val SAMPLE_TILES_PX = 120f
 private const val ROW_REACH_PX = 60f
 private const val DOCK_BESIDE_INVITE_PX = 6
-private const val DOCK_SLIDE_MIN_PX = 40f
 private const val SHEET_LEAVES_WITHIN_FRAMES = 120
 private const val SHEET_SLIDE_MIN_FRAMES = 3
 private const val PHONE_WIDTH_PX = 400

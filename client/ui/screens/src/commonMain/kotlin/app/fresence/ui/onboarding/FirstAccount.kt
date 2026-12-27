@@ -108,7 +108,6 @@ data class FirstAccountUi(
         AccountProblem.Failed, AccountProblem.NoRoom, null -> null
     }.takeIf { !done }
     val offline: Boolean get() = !done && problem == AccountProblem.Offline
-    val dockReady: Boolean get() = done || wait != null
 }
 
 // Makes the account of a device that has none, with a generated name kept in the config across launches, the picked

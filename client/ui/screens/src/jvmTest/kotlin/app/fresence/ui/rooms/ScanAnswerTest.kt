@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -145,6 +146,26 @@ class ScanAnswerTest : MainClockTest() {
 
         assertEquals(1, invites)
         assertEquals(1, clipboard.reads)
+        assertEquals(listOf("https://fresence.example/join#x"), links)
+    }
+
+    @Test
+    fun aCopiedInviteOpensWhileThereIsNothingToInviteToYet() = runOnMainClock {
+        val platform = object : BarePlatform() {
+            override val copiedLink = MutableStateFlow(true)
+        }
+        val clipboard = CopiedText("https://fresence.example/join#x")
+        mainClock.autoAdvance = false
+        setContent {
+            CompositionLocalProvider(LocalClipboard provides clipboard) {
+                MaterialTheme { WithRunner { ZeroActions(platform, {}, enabled = false, onLink = { links += it }, onJoin = {}) } }
+            }
+        }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("Invite a friend").assertIsNotEnabled()
+        onNodeWithText("Open invite").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+
         assertEquals(listOf("https://fresence.example/join#x"), links)
     }
 }
