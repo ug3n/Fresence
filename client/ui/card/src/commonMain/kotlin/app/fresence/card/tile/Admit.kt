@@ -519,6 +519,6 @@ internal fun WidgetView.rememberBackdropOffer(photoFile: String?, clipFile: Stri
 
 @Composable
 internal fun rememberBackdropFront(stacks: BackdropStacks, offered: BackdropOffer): BackdropFront {
-    val admitted = rememberAdmitted(offered, { it.thing }, stacks::ready)
+    val admitted = rememberAdmitted(offered, { it.thing }, ready = stacks::ready)
     return stacks.front(offered, admitted, rememberStrip(admitted) { it.key })
 }
