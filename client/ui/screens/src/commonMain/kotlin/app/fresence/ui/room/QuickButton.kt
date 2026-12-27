@@ -3,10 +3,14 @@ package app.fresence.ui.room
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,11 +49,15 @@ internal fun QuickButton(target: HoldTarget, hidden: Boolean, held: HeldCard, co
     val presence = animateFloatAsState(if (offered) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
     val spot = remember { GlyphPlace() }
     val label = stringResource(action.label)
+    val pointer = remember { MutableInteractionSource() }
+    val hovered by pointer.collectIsHoveredAsState()
+    val ink = animateFloatAsState(if (hovered && offered) 1f else QUICK_ALPHA, MaterialTheme.motionScheme.fastEffectsSpec())
     val touch = if (offered) {
         Modifier
             .claimsHold(cardAmbient().claims)
+            .hoverable(pointer)
             .clip(CircleShape)
-            .pressable { if (settled.value == 1f) menu.runQuick(action, target, held, spot.center) }
+            .pressable(hover = false) { if (settled.value == 1f) menu.runQuick(action, target, held, spot.center) }
             .semantics { contentDescription = label }
     } else {
         Modifier
@@ -66,8 +74,8 @@ internal fun QuickButton(target: HoldTarget, hidden: Boolean, held: HeldCard, co
             .then(touch),
         contentAlignment = Alignment.Center,
     ) {
-        Crossfade(action.symbol, animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) { symbol ->
-            Symbol(symbol, size = QuickGlyph, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = QUICK_ALPHA))
+        Crossfade(action.symbol, Modifier.graphicsLayer { alpha = ink.value }, MaterialTheme.motionScheme.fastEffectsSpec()) { symbol ->
+            Symbol(symbol, size = QuickGlyph, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

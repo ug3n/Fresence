@@ -61,6 +61,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -599,6 +600,24 @@ class PersonCardToggleTest {
         ownCardWithUndo(FakeTiles(placedTile("cup")), HoldMenu())
         onNodeWithContentDescription("Edit card").assertDoesNotExist()
         onNodeWithContentDescription("Hide").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPointerOverTheQuickButtonOnlyBrightensItsIcon() = runBare {
+        ownCardWithUndo(FakeTiles(placedTile("cup")), quickMenu(OwnQuickAction.OWN_QUICK_ACTION_EDIT))
+        waitForIdle()
+        val button = onNodeWithContentDescription("Edit card")
+        val rest = button.captureToImage().toPixelMap()
+
+        button.performMouseInput { moveTo(center) }
+        waitForIdle()
+
+        val hovered = button.captureToImage().toPixelMap()
+        val changed = (0 until rest.height).flatMap { y -> (0 until rest.width).map { x -> x to y } }.filter { (x, y) -> rest[x, y] != hovered[x, y] }
+        assertTrue(changed.isNotEmpty(), "the icon answers the pointer")
+        val glyph = with(density) { 18.dp.toPx() } / 2 + 1
+        val away = changed.filter { (x, y) -> abs(x - rest.width / 2f) > glyph || abs(y - rest.height / 2f) > glyph }
+        assertEquals(emptyList(), away, "something is drawn around the icon")
     }
 
     @Test
