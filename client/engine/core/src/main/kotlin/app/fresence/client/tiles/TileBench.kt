@@ -358,6 +358,7 @@ class TileBench(
         schemes: Map<String, TilePalette> = emptyMap(),
         source: String? = null,
     ): TilePut {
+        if (isCard(taken.tile)) return cardRefused(taken.tile)
         val wish = content.value?.wishOf(taken) ?: return takenBack(taken.tile)
         val offer = Offer(taken.tile, code, source, name, note, printed, schemes, wish.text, wish.version.takeIf { it > 0 })
         return answer(wish, offer) { wishOf(taken) != null }

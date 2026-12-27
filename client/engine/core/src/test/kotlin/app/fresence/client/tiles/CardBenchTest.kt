@@ -130,6 +130,24 @@ class CardBenchTest {
     }
 
     @Test
+    fun aRunPutsNoTileUnderTheIdOfItsCardWithoutTheCard() = runTest {
+        val work = CardWork(this)
+        work.ask("c1")
+        val taken = checkNotNull(work.held.bench.take("c1", RUN))
+
+        val refused = assertIs<TilePut.Refused>(work.held.bench.put(taken, CUPS))
+
+        assertFalse(refused.takenBack)
+        assertTrue(work.account.tiles.isEmpty() && work.account.tile_drafts.isEmpty())
+    }
+
+    @Test
+    fun theGuideOfACardFollowsItsMakeup() {
+        assertTrue("{kinds}" in TileGuide.card(CardMakeup.MIX))
+        assertFalse("{kinds}" in TileGuide.card(CardMakeup.OWN))
+    }
+
+    @Test
     fun aStoppedRequestStoresNothing() = runTest {
         val work = CardWork(this)
         work.ask("c1")
