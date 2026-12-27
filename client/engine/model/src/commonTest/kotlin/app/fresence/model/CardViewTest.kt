@@ -33,6 +33,8 @@ import fresence.content.v1.PhotosTile
 import fresence.content.v1.Place
 import fresence.content.v1.RecentTrack
 import fresence.content.v1.TimeMode
+import fresence.content.v1.Weather
+import fresence.content.v1.WeatherTile
 import fresence.content.v1.Widget
 import okio.Buffer
 import okio.ByteString.Companion.encodeUtf8
@@ -140,6 +142,116 @@ class CardViewTest {
         )
 
         assertEquals(phone, shown(resolve(card(music), elements)).elements.getValue("media").device)
+    }
+
+    @Test
+    fun oneSongReportedByTwoDevicesKeepsTheReadingWithItsCoverWhicheverDeviceReportedLast() {
+        fun playing(art: String, artist: String, ago: Duration) =
+            track("Song").copy(artist = artist, art_url = art, position_at = wire(NOW - ago), length = com.squareup.wire.Duration.ofSeconds(225, 0))
+
+        fun shownWith(pcArt: String, pcAgo: Duration, phoneAgo: Duration): DeviceId {
+            val elements = mapOf(
+                pc to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = playing(pcArt, "Band, from a playlist", pcAgo)) }),
+                phone to mapOf(ElementId("media") to element("media", 1.minutes) { copy(media = playing("https://a/cover.jpg", "Band", phoneAgo)) }),
+            )
+            return shown(resolve(card(music), elements)).elements.getValue("media").device
+        }
+
+        for (pcArt in listOf("", "https://b/cover.jpg")) {
+            assertEquals(phone, shownWith(pcArt, pcAgo = 1.seconds, phoneAgo = 3.seconds), "the computer reported last, its cover is '$pcArt'")
+            assertEquals(phone, shownWith(pcArt, pcAgo = 3.seconds, phoneAgo = 1.seconds), "the phone reported last, the computer's cover is '$pcArt'")
+        }
+    }
+
+    @Test
+    fun aSongOfTheSameNameButAnotherLengthIsAnotherSong() {
+        fun playing(seconds: Long, ago: Duration) =
+            track("Intro").copy(position_at = wire(NOW - ago), length = com.squareup.wire.Duration.ofSeconds(seconds, 0))
+        val elements = mapOf(
+            pc to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = playing(90, 1.seconds)) }),
+            phone to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = playing(200, 1.minutes)) }),
+        )
+
+        assertEquals(pc, shown(resolve(card(music), elements)).elements.getValue("media").device)
+    }
+
+    private val weather = Widget(weather = WeatherTile(ref = ElementRef(element = "weather")))
+
+    private fun forecast(ago: Duration) = mapOf(ElementId("weather") to element("weather", ago) { copy(weather = Weather(place = "Kazan")) })
+
+    @Test
+    fun aPausedCopyOfASongDoesNotPushItAheadOfASongStartedLater() {
+        fun playing(title: String, ago: Duration, on: Boolean = true) = track(title).copy(playing = on, position_at = wire(NOW - ago))
+        val list = devices + entry(tablet, "Tab", DeviceKind.DEVICE_KIND_TABLET)
+        val elements = mapOf(
+            pc to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = playing("one", 3.minutes)) }),
+            phone to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = playing("one", 1.minutes, on = false)) }),
+            tablet to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = playing("two", 2.minutes)) }),
+        )
+
+        val picked = shown(resolve(card(music, devices = list), elements, active = setOf(pc, phone, tablet))).elements.getValue("media")
+
+        assertEquals("two", picked.element.media?.title)
+    }
+
+    @Test
+    fun aDeviceWhoseWeatherWentStaleHandsItOverToAFreshOne() {
+        val picked = shown(resolve(card(weather), mapOf(pc to forecast(1.minutes), phone to forecast(10.minutes)))).elements.getValue("weather")
+
+        assertEquals(pc, picked.device)
+        assertEquals(false, picked.stale)
+    }
+
+    @Test
+    fun whenEveryDevicesWeatherIsStaleTheNewestOneShows() {
+        val view = shown(resolve(card(weather), mapOf(pc to forecast(10.minutes), phone to forecast(20.minutes))))
+
+        assertEquals(pc, view.elements.getValue("weather").device)
+        assertEquals(true, view.offline)
+    }
+
+    @Test
+    fun aSongWhoseChosenDeviceWentStaleIsTakenFromAFreshOne() {
+        fun playing(art: String) = track("Song").copy(art_url = art)
+        val elements = mapOf(
+            pc to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = playing("")) }),
+            phone to mapOf(ElementId("media") to element("media", 10.minutes) { copy(media = playing("https://a/cover.jpg")) }),
+        )
+
+        assertEquals(pc, shown(resolve(card(music), elements)).elements.getValue("media").device)
+    }
+
+    @Test
+    fun aSongOnTwoDevicesCountsFromItsLatestStartAgainstAnotherSong() {
+        fun playing(title: String, art: String, ago: Duration) = track(title).copy(art_url = art, position_at = wire(NOW - ago))
+        val list = devices + entry(tablet, "Tab", DeviceKind.DEVICE_KIND_TABLET)
+
+        fun shownWith(pcAgo: Duration, phoneAgo: Duration): DeviceId {
+            val elements = mapOf(
+                pc to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = playing("one", "", pcAgo)) }),
+                phone to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = playing("one", "https://a/1.jpg", phoneAgo)) }),
+                tablet to mapOf(ElementId("media") to element("media", 0.minutes) { copy(media = playing("two", "https://a/2.jpg", 2.minutes)) }),
+            )
+            return shown(resolve(card(music, devices = list), elements, active = setOf(pc, phone, tablet))).elements.getValue("media").device
+        }
+
+        assertEquals(phone, shownWith(pcAgo = 1.minutes, phoneAgo = 3.minutes))
+        assertEquals(phone, shownWith(pcAgo = 3.minutes, phoneAgo = 1.minutes))
+    }
+
+    @Test
+    fun theGamesOfTwoDevicesDoNotSwapAndTheOneStartedLaterStays() {
+        val game = Widget(game = GameTile(ref = ElementRef(element = "game")))
+        fun running(name: String, started: Duration, ago: Duration) =
+            mapOf(ElementId("game") to element("game", ago) { copy(game = Game(name = name, started_at = wire(NOW - started))) })
+
+        fun shownWith(pcAgo: Duration, phoneAgo: Duration): DeviceId {
+            val elements = mapOf(pc to running("newer", 5.minutes, pcAgo), phone to running("older", 20.minutes, phoneAgo))
+            return shown(resolve(card(game), elements)).elements.getValue("game").device
+        }
+
+        assertEquals(pc, shownWith(pcAgo = 0.minutes, phoneAgo = 1.minutes))
+        assertEquals(pc, shownWith(pcAgo = 1.minutes, phoneAgo = 0.minutes))
     }
 
     @Test

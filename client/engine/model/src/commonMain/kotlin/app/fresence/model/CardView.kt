@@ -6,6 +6,7 @@ import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Form
+import fresence.content.v1.Media
 import fresence.content.v1.MediaKind
 import fresence.content.v1.Widget
 import kotlin.time.Duration
@@ -20,6 +21,8 @@ private const val BATTERY = "battery"
 private const val WEATHER = "weather"
 private const val TIME_ZONE = "time_zone"
 private const val DND = "dnd"
+private val SAME_SONG_LENGTH = 2.seconds
+private val CARRIED = listOf(DeviceKind.DEVICE_KIND_TABLET, DeviceKind.DEVICE_KIND_PHONE)
 const val PHOTO_PREFIX = "photo:"
 const val CLIP_PREFIX = "clip:"
 
@@ -184,9 +187,27 @@ private class Resolver(
                 else -> resolved(device, elements[device]?.get(id))?.let { Pick.Found(it) } ?: Pick.Missing
             }
         }
-        val newest = eligible.keys.mapNotNull { device -> resolved(device, elements[device]?.get(id)) }
-            .maxWithOrNull(compareBy<ResolvedElement> { it.isPlaying() }.thenBy { it.happenedAt() })
-        return newest?.let { Pick.Found(it) } ?: Pick.Missing
+        val chosen = chosen(eligible.keys.mapNotNull { device -> resolved(device, elements[device]?.get(id)) })
+        return chosen?.let { Pick.Found(it) } ?: Pick.Missing
+    }
+
+    // Copies of one playback may not be ordered by observed_at: devices that publish in turn would swap the tile.
+    private val preference: Comparator<ResolvedElement> =
+        compareBy<ResolvedElement>({ it.isPlaying() }, { !it.stale }, { !it.element.media?.art_url.isNullOrEmpty() })
+            .thenBy { CARRIED.indexOf(eligible[it.device]?.kind) }
+            .thenBy { it.element.media?.position_at?.toInstant() }
+            .thenByDescending { it.device.bytes }
+
+    private fun chosen(readings: List<ResolvedElement>): ResolvedElement? {
+        val playbacks = playbacksOf(readings).map { same ->
+            val shown = same.maxWith(preference)
+            val asCurrent = same.filter { it.isPlaying() == shown.isPlaying() && it.stale == shown.stale }
+            Playback(shown, happenedAt = asCurrent.maxOf { it.happenedAt() })
+        }
+        return playbacks.maxWithOrNull(
+            compareBy<Playback>({ it.shown.isPlaying() }, { it.shown.element.media != null || !it.shown.stale }, { it.happenedAt })
+                .thenBy(preference) { it.shown },
+        )?.shown
     }
 
     private fun resolved(device: DeviceId, element: Element?, keepOld: Boolean = false): ResolvedElement? {
@@ -212,9 +233,29 @@ private class Resolver(
 
 private fun ResolvedElement.isPlaying(): Boolean = !stale && element.media?.let { it.playing && it.title.isNotEmpty() } == true
 
-// A reading repeated unchanged gets a new observed_at, so devices are ordered by when the playback itself last changed.
+private class Playback(val shown: ResolvedElement, val happenedAt: Instant)
+
+private fun playbacksOf(readings: List<ResolvedElement>): List<List<ResolvedElement>> {
+    val playbacks = mutableListOf<MutableList<ResolvedElement>>()
+    for (reading in readings.sortedWith(compareBy<ResolvedElement> { it.element.media?.length == null }.thenBy { it.device.bytes })) {
+        val media = reading.element.media
+        val same = media?.let { playbacks.firstOrNull { other -> other.first().element.media?.sameSongAs(media) == true } }
+        if (same != null) same += reading else playbacks += mutableListOf(reading)
+    }
+    return playbacks
+}
+
+// Not the artist: players of one song spell it differently or leave it out.
+private fun Media.sameSongAs(other: Media): Boolean {
+    if (title.isEmpty() || title != other.title || kind != other.kind) return false
+    val mine = length?.toDuration() ?: return true
+    val theirs = other.length?.toDuration() ?: return true
+    return (mine - theirs).absoluteValue <= SAME_SONG_LENGTH
+}
+
+// A reading repeated unchanged gets a new observed_at, so devices are ordered by when the playback or game itself last changed.
 private fun ResolvedElement.happenedAt(): Instant {
-    val media = element.media ?: return observedAt
+    val media = element.media ?: return element.game?.started_at?.toInstant() ?: observedAt
     val changedAt = when {
         media.title.isEmpty() -> media.recent.firstOrNull()?.ended_at
         media.playing && stale -> null
