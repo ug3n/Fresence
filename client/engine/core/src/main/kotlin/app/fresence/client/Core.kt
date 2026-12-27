@@ -190,7 +190,7 @@ class Core(
     override val integrations: StateFlow<IntegrationsState> get() = data.integrationStore.state
 
     override val customTiles: CustomTiles get() = tiles.custom
-    override val customCards: CustomCards get() = CustomCards.None
+    override val customCards: CustomCards get() = tiles.cards
 
     private val catalog: Catalog = Catalog(
         env,

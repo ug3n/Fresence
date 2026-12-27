@@ -13,10 +13,13 @@ import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
 import app.fresence.model.tileVersions
+import fresence.content.v1.CardMakeup
 import fresence.content.v1.Element
 import fresence.content.v1.Load
+import fresence.content.v1.SavedCard
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
+import fresence.content.v1.TileWish
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -232,6 +235,45 @@ class CustomTileFacadeTest {
         )
 
         assertEquals("5 hot", watch(held.preview(look("cups"))).last().scene!!.nodes.single().text!!.text)
+    }
+
+    @Test
+    fun aTileChangedByHandIsChangedInTheSetThatHoldsItsProgram() = runTest {
+        val held = Factory(this)
+        held.pasted("cups", DRUNK)
+        held.tiles.placeTile(look("cups"), null)
+        val placed = held.account.value!!.tiles.getValue("cups")
+        val set = SavedCard(tiles = mapOf("cups" to placed))
+        held.account.update {
+            it!!.copy(saved_cards = mapOf("c1" to set, "c2" to SavedCard(tiles = mapOf("cups" to placed.copy(code = "older")))))
+        }
+
+        held.tiles.tuneTile(look("cups", tone = TileTone.Named.entries.first()))
+
+        val account = held.account.value!!
+        assertEquals(account.tiles.getValue("cups"), account.saved_cards.getValue("c1").tiles.getValue("cups"))
+        assertEquals("older", account.saved_cards.getValue("c2").tiles.getValue("cups").code)
+    }
+
+    @Test
+    fun aRemovedTileThatASetHoldsKeepsWhatItCountedAndACardRequestIsNoTile() = runTest {
+        val held = Factory(this)
+        held.pasted("cups", DRUNK)
+        held.tiles.placeTile(look("cups"), null)
+        val counted = TileState(keys = mapOf("cups" to 5.0))
+        held.account.update {
+            it!!.copy(
+                tile_states = mapOf("cups" to counted),
+                saved_cards = mapOf("c1" to SavedCard(tiles = mapOf("cups" to it.tiles.getValue("cups")))),
+                tile_wishes = mapOf("c2" to TileWish(text = "tea", card = CardMakeup.CARD_MAKEUP_MIX)),
+            )
+        }
+
+        held.tiles.removeCustomTile("cups")
+        runCurrent()
+
+        assertEquals(counted, held.account.value!!.tile_states["cups"])
+        assertEquals(emptyList(), held.tiles.view.value.tiles.map { it.id })
     }
 
     @Test

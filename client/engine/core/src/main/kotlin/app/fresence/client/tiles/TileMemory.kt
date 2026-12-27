@@ -5,6 +5,7 @@ import app.fresence.client.crypto.wireOf
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.AccountContent
+import app.fresence.model.heldBySet
 import fresence.content.v1.TileState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -108,7 +109,7 @@ internal class TileMemory(
     private suspend fun saveNow(tile: String) {
         val own = tapped.value[tile] ?: return
         val account = content.value ?: return
-        if (tile !in account.tiles || newer(account.tile_states[tile], own) == account.tile_states[tile]) return
+        if (tile !in account.tiles && !account.heldBySet(tile) || newer(account.tile_states[tile], own) == account.tile_states[tile]) return
         catchNonCancel({ e -> env.log.warn("tile_state_not_saved", "tile" to tile, cause = e) }) { save(tile, own) }
     }
 }

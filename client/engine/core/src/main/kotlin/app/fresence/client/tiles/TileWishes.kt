@@ -1,6 +1,7 @@
 package app.fresence.client.tiles
 
 import app.fresence.model.AccountContent
+import app.fresence.model.scene.TileWishView
 import app.fresence.model.tileVersions
 import fresence.content.v1.TileWish
 import kotlin.time.Duration.Companion.minutes
@@ -44,11 +45,19 @@ internal fun TileWish.brokenBy(problem: String, now: Instant) = copy(problem = i
 internal fun AccountContent.withWish(tile: String, wish: TileWish) = copy(tile_wishes = tile_wishes + (tile to wish))
 
 /** The wish a program from the agent is for; one typed over a made tile and not taken yet is still to be done. */
+internal fun TileWish.view(now: Instant): TileWishView? = when (stage(now)) {
+    WishStage.WAITING -> TileWishView.Waiting(text, checkNotNull(made_at).toKotlinInstant())
+    WishStage.MAKING -> TileWishView.Working(text)
+    WishStage.IMPROVING -> TileWishView.Improving(text)
+    WishStage.FAILED -> TileWishView.Failed(text)
+    WishStage.MADE -> null
+}
+
 internal fun AccountContent.wishInWork(tile: String, now: Instant): TileWish? {
     val wish = tile_wishes[tile] ?: return null
     return when (wish.stage(now)) {
         WishStage.MADE -> null
-        WishStage.WAITING -> wish.takeIf { tileVersions(tile).isEmpty() }
+        WishStage.WAITING -> wish.takeIf { if (it.card.model() == null) tileVersions(tile).isEmpty() else saved_cards[tile]?.made_at != it.made_at }
         WishStage.MAKING, WishStage.IMPROVING, WishStage.FAILED -> wish
     }
 }

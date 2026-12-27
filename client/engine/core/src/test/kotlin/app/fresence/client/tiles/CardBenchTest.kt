@@ -1,0 +1,201 @@
+package app.fresence.client.tiles
+
+import app.fresence.model.ClientError
+import app.fresence.model.KeptCard
+import app.fresence.model.bringing
+import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileWishView
+import app.fresence.protocol.SAVED_CARDS_MAX
+import fresence.content.v1.Card
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
+import fresence.content.v1.Place
+import fresence.content.v1.SavedCard
+import fresence.content.v1.SceneTile
+import fresence.content.v1.Widget
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.ZERO
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+private const val CUPS = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
+private const val MORE_CUPS = "tile({ name: \"More\", sample: {}, render: () => ({ plate: \"#111111\", nodes: [] }) });"
+private val small = TileSize(1, 1)
+private const val RUN = "run"
+
+private fun layoutOf(vararg tiles: String) = Layout(
+    detail = tiles.map { tile ->
+        Widget(id = "w$tile", place = Place(cols = 1, rows = 1), scene = SceneTile(ref = ElementRef(element = "tile_$tile")))
+    },
+)
+
+private class CardWork(val scope: TestScope) {
+    val held = Workbench(scope)
+    val cards = held.bench.cards
+    val screen = OwnCards(held.env, held.account, cards, { edit -> held.account.update { edit(it!!) } })
+
+    val account get() = held.account.value!!
+
+    suspend fun ask(card: String, text: String = "tea", makeup: CardMakeup = CardMakeup.OWN) {
+        scope.advanceTimeBy(1.seconds)
+        screen.askForCard(card, text, makeup)
+    }
+
+    suspend fun put(card: String, name: String, code: String = CUPS) = assertIs<TilePut.Added>(cards.putTile(card, name, small, code, session = RUN))
+
+    suspend fun store(card: String, vararg tiles: String, name: String = "Tea") = cards.store(card, name, "a plan", layoutOf(*tiles), session = RUN)
+
+    suspend fun made(card: String, vararg names: String): CardStored.Stored {
+        ask(card)
+        held.bench.wishes(ZERO, RUN)
+        for (name in names) put(card, name)
+        return assertIs<CardStored.Stored>(store(card, *names.map { "$card-$it" }.toTypedArray()))
+    }
+
+    fun use(card: String) = held.account.update {
+        val brought = it!!.bringing(card, null, it.main_card?.layout, KeptCard("kept", "Kept"), held.env.clock.now())
+        brought.content.copy(main_card = Card(layout = brought.layout))
+    }
+
+    fun view(card: String) = screen.cards.value.single { it.id == card }
+}
+
+class CardBenchTest {
+    @Test
+    fun aCardAskedForIsStoredWholeAndLeavesTheTilesOfTheAccountAlone() = runTest {
+        val work = CardWork(this)
+        work.ask("c1", "a tea corner")
+        runCurrent()
+        assertNull(work.view("c1").layout)
+        val given = work.held.bench.wishes(ZERO, RUN).single()
+        assertEquals(CardMakeup.OWN, given.card)
+
+        assertEquals("c1-cups", work.put("c1", "cups").tile)
+        assertTrue("c1-cups" !in work.account.tile_drafts.keys.map { it.substringBeforeLast('/') })
+        val stored = assertIs<CardStored.Stored>(work.store("c1", "c1-cups"))
+        runCurrent()
+
+        assertNull(stored.before)
+        assertEquals("a tea corner", stored.saved.theme)
+        assertFalse(stored.saved.corrected)
+        assertEquals(setOf("c1-cups"), stored.saved.tiles.keys)
+        assertTrue(work.account.tiles.isEmpty())
+        assertEquals(1, work.account.tile_wishes.getValue("c1").version)
+        assertEquals("Tea", work.view("c1").name)
+        assertFalse(work.view("c1").usedOrCorrected)
+    }
+
+    @Test
+    fun aCorrectionKeepsTheThemeTheSettingsAndTheCardAsItWasWhenAsked() = runTest {
+        val work = CardWork(this)
+        work.made("c1", "cups", "mugs")
+        work.held.account.update {
+            val saved = it!!.saved_cards.getValue("c1")
+            val tuned = saved.tiles.getValue("c1-mugs").copy(tone = "green")
+            it.copy(saved_cards = it.saved_cards + ("c1" to saved.copy(name = "Mine", tiles = saved.tiles + ("c1-mugs" to tuned))))
+        }
+        work.use("c1")
+        val asWas = work.account.saved_cards.getValue("c1")
+
+        work.ask("c1", "bigger cups", CardMakeup.MIX)
+        assertEquals(CardMakeup.OWN, work.held.bench.wishes(ZERO, RUN).single().card)
+        work.put("c1", "cups", MORE_CUPS)
+        val first = assertIs<CardStored.Stored>(work.store("c1", "c1-cups", "c1-mugs", name = "Renamed"))
+        val again = assertIs<CardStored.Stored>(work.store("c1", "c1-cups", "c1-mugs"))
+        runCurrent()
+
+        assertEquals(asWas, first.before)
+        assertEquals(asWas, again.before)
+        assertEquals("Mine", again.saved.name)
+        assertEquals("tea", again.saved.theme)
+        assertTrue(again.saved.corrected)
+        assertEquals(asWas.used, again.saved.used)
+        assertEquals(MORE_CUPS, again.saved.tiles.getValue("c1-cups").code)
+        assertEquals("green", again.saved.tiles.getValue("c1-mugs").tone)
+        assertEquals(CUPS, work.account.tiles.getValue("c1-cups").code)
+        assertTrue(work.view("c1").usedOrCorrected)
+    }
+
+    @Test
+    fun aStoppedRequestStoresNothing() = runTest {
+        val work = CardWork(this)
+        work.ask("c1")
+        work.held.bench.wishes(ZERO, RUN)
+        work.put("c1", "cups")
+        work.held.bench.stop("c1")
+
+        val refused = assertIs<CardStored.Refused>(work.store("c1", "c1-cups"))
+
+        assertTrue(refused.reason.isNotEmpty())
+        assertTrue(work.account.saved_cards.isEmpty())
+    }
+
+    @Test
+    fun aTileOfTheLayoutThatWasNeverPutIsNamed() = runTest {
+        val work = CardWork(this)
+        work.ask("c1")
+        work.held.bench.wishes(ZERO, RUN)
+
+        val refused = assertIs<CardStored.Refused>(work.store("c1", "c1-cups"))
+
+        assertTrue("c1-cups" in refused.reason)
+    }
+
+    @Test
+    fun everyPutHoldsTheRequestForAsLongAgain() = runTest {
+        val work = CardWork(this)
+        work.ask("c1")
+        work.held.bench.wishes(ZERO, RUN)
+        advanceTimeBy(9.minutes)
+        work.put("c1", "cups")
+        advanceTimeBy(9.minutes)
+        runCurrent()
+
+        assertEquals(TileWishView.Working("tea"), work.view("c1").wish)
+    }
+
+    @Test
+    fun aPlainPutOrAPasteOnACardIsRefusedAndStoresNoDraft() = runTest {
+        val work = CardWork(this)
+        work.ask("c1")
+
+        assertIs<TilePut.Refused>(work.held.bench.put("c1", CUPS))
+        assertIs<TilePut.Refused>(work.held.bench.paste("c1", CUPS, null))
+
+        assertTrue(work.account.tile_drafts.isEmpty())
+    }
+
+    @Test
+    fun aNewCardIsRefusedAtTheLimitAndASavedOneCanStillBeCorrected() = runTest {
+        val work = CardWork(this)
+        work.held.account.update { it!!.copy(saved_cards = (1..SAVED_CARDS_MAX).associate { n -> "c$n" to SavedCard(name = "$n") }) }
+
+        assertFailsWith<ClientError.Limit> { work.ask("cnew") }
+        work.ask("c1")
+
+        assertEquals(setOf("c1"), work.account.tile_wishes.keys)
+    }
+
+    @Test
+    fun theDrawingsOfASavedCardComeInTheSizesOfItsPlaces() = runTest {
+        val work = CardWork(this)
+        work.made("c1", "cups")
+
+        val drawings = work.screen.cardDrawings("c1").first()
+
+        assertEquals(1, drawings.getValue("c1-cups").cols)
+    }
+}

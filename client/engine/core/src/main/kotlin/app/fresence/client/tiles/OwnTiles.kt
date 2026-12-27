@@ -108,6 +108,8 @@ internal class OwnTiles(
         { accountData.edit(it) },
     )
 
+    val cards by lazy { OwnCards(env, content, bench.cards, { accountData.edit(it) }) }
+
     val custom: CustomTileFacade by lazy {
         CustomTileFacade(
             env,
@@ -124,6 +126,7 @@ internal class OwnTiles(
             friends,
             { accountData.edit(it) },
             editConfig,
+            cards = cards,
         )
     }
 

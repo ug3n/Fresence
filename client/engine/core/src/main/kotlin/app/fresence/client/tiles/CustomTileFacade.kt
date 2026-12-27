@@ -4,6 +4,8 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.AccountContent
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
+import app.fresence.model.heldBySet
+import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
@@ -26,14 +28,13 @@ import app.fresence.model.scene.TileTour
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.TileVersion
-import app.fresence.model.scene.TileWishView
 import app.fresence.model.tileVersions
+import app.fresence.model.writtenToSets
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Scene
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
-import fresence.content.v1.TileWish
 import fresence.local.v1.Config
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -142,6 +143,7 @@ internal class CustomTileFacade(
     private val editAccount: suspend ((AccountContent) -> AccountContent) -> Unit,
     private val editConfig: suspend ((Config) -> Config) -> Unit,
     private val engine: kotlinx.coroutines.CoroutineDispatcher = TileRunner.engineThread,
+    override val cards: CustomCards? = null,
 ) : CustomTiles {
     private val programs = MutableStateFlow<Map<Pair<String, String>, Program>>(emptyMap())
     private val drawn = MutableStateFlow<Map<Asked, TilePreview>>(emptyMap())
@@ -169,7 +171,7 @@ internal class CustomTileFacade(
     private fun view(content: AccountContent?, status: TileAgentStatus, statuses: Map<String, TileStatus>): CustomTilesView {
         if (content == null) return CustomTilesView()
         val drafted = content.tile_drafts.keys.map { it.substringBeforeLast('/') }
-        val tiles = (content.tiles.keys + drafted + content.tile_wishes.keys).distinct().sorted().map { id ->
+        val tiles = (content.tiles.keys + drafted + content.tile_wishes.filterValues { it.card.model() == null }.keys).distinct().sorted().map { id ->
             val versions = content.tileVersions(id)
             val placed = content.tiles[id]
             CustomTile(
@@ -179,7 +181,7 @@ internal class CustomTileFacade(
                 versions = versions.map { (number, draft) ->
                     TileVersion(number, draft.note, checkNotNull(draft.put_at).toKotlinInstant())
                 },
-                wish = content.tile_wishes[id]?.view(),
+                wish = content.tile_wishes[id]?.view(env.clock.now()),
                 trouble = statuses[id]?.takeIf { placed != null }?.trouble(),
             )
         }
@@ -187,14 +189,6 @@ internal class CustomTileFacade(
             TileAgentView(it.client, DeviceId(it.device), status.takeIf { _ -> it.device == device() })
         }
         return CustomTilesView(tiles, agent)
-    }
-
-    private fun TileWish.view(): TileWishView? = when (stage(env.clock.now())) {
-        WishStage.WAITING -> TileWishView.Waiting(text, checkNotNull(made_at).toKotlinInstant())
-        WishStage.MAKING -> TileWishView.Working(text)
-        WishStage.IMPROVING -> TileWishView.Improving(text)
-        WishStage.FAILED -> TileWishView.Failed(text)
-        WishStage.MADE -> null
     }
 
     private fun TileStatus.trouble(): TileTrouble? = when (this) {
@@ -349,7 +343,7 @@ internal class CustomTileFacade(
 
     override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
         val placement = placement(look)
-        editAccount { it.copy(tiles = it.tiles + (look.tile to placement.program)) }
+        editAccount { it.onCard(look.tile, placement.program) }
         val line = placement.line
         if (line != null && line == approvedLine && hasShell) approveTileLine(look.tile, line)
         return placement.ref
@@ -371,7 +365,7 @@ internal class CustomTileFacade(
 
     override suspend fun tuneTile(look: TileLook) = editAccount { held ->
         val placed = held.tiles[look.tile] ?: return@editAccount held
-        held.copy(tiles = held.tiles + (look.tile to placed.with(look.setup)))
+        held.onCard(look.tile, placed.with(look.setup))
     }
 
     override suspend fun approveTileLine(tile: String, line: String) = editConfig { it.copy(tile_shells = it.tile_shells + (tile to line)) }
@@ -380,7 +374,7 @@ internal class CustomTileFacade(
         editAccount { held ->
             held.copy(
                 tiles = held.tiles - tile,
-                tile_states = held.tile_states - tile,
+                tile_states = if (held.heldBySet(tile)) held.tile_states else held.tile_states - tile,
                 tile_drafts = held.tile_drafts.filterKeys { it.substringBeforeLast('/') != tile },
                 tile_wishes = held.tile_wishes - tile,
             )
@@ -454,6 +448,8 @@ private fun AccountContent?.program(tile: String, version: Int?): TileProgram? {
     if (version == null) return tiles[tile]
     return tileVersions(tile).firstOrNull { it.first == version }?.second?.program
 }
+
+private fun AccountContent.onCard(tile: String, program: TileProgram) = writtenToSets(tile, tiles[tile], program).copy(tiles = tiles + (tile to program))
 
 private fun TileProgram.with(setup: TileSetup) = copy(knobs = setup.knobs.toJson().toStruct(), living = setup.living, tone = setup.tone.wire())
 

@@ -2,6 +2,7 @@ package app.fresence.client.tiles
 
 import app.fresence.client.testEnv
 import app.fresence.model.AccountContent
+import fresence.content.v1.SavedCard
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +53,16 @@ private class Cups(private val scope: TestScope) {
 private fun TileState.cups() = keys?.get("cups") as Double
 
 class TileMemoryTest {
+    @Test
+    fun aTapJustBeforeTheCardIsChangedForAnotherIsSavedForTheSetThatHoldsTheTile() = runTest {
+        val cups = Cups(this)
+        cups.tap()
+        cups.account.value = AccountContent(saved_cards = mapOf("c1" to SavedCard(tiles = mapOf("coffee" to TileProgram(code = COUNTER)))))
+        cups.memory.flush()
+
+        assertEquals(1, cups.saved.size)
+    }
+
     @Test
     fun aSeriesOfTapsIsOneWriteOnceItPauses() = runTest {
         val cups = Cups(this)

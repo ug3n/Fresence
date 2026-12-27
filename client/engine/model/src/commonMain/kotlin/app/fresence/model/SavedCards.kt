@@ -179,7 +179,16 @@ private fun TileProgram.setLike(other: TileProgram) = knobs == other.knobs && li
 
 private fun TileProgram.setAs(other: TileProgram) = copy(knobs = other.knobs, living = other.living, tone = other.tone)
 
-private fun SavedCard.body() = listOf(layout, tiles.mapValues { it.value.setAs(TileProgram()) }, plan, makeup, made_at)
+private fun SavedCard.body() = listOf(layout, tiles.mapValues { it.value.setAs(TileProgram()) }, plan, makeup, made_at, theme, corrected)
+
+/** Puts `after` into every saved card that holds `before`, the program it takes the place of on the card. */
+fun AccountContent.writtenToSets(tile: String, before: TileProgram?, after: TileProgram): AccountContent {
+    if (before == null) return this
+    val written = saved_cards.mapValues { (_, card) ->
+        card.copy(tiles = card.tiles.mapValues { (id, held) -> if (id.tileOrigin == tile.tileOrigin && held.runsAs(before)) after else held })
+    }
+    return if (written == saved_cards) this else copy(saved_cards = written)
+}
 
 /**
  * How a saved card one device changed merges over what another wrote since `base`: the body of the card moves as one, what

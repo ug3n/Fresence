@@ -4,11 +4,13 @@ import app.fresence.client.crypto.SecureRandomSource
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
+import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileSize
 import app.fresence.model.tileVersions
 import app.fresence.model.withDraft
+import app.fresence.model.writtenToSets
 import app.fresence.protocol.TILE_CODE_MAX_BYTES
 import fresence.content.v1.Scene
 import fresence.content.v1.Tap
@@ -56,8 +58,8 @@ private val oldSource = Regex("""\bsource\s*:\s*\{""")
 
 enum class TileAgentStatus { AWAY, LISTENING, WORKING }
 
-/** `problem` is why the last program for this wish was refused, empty when there was none. */
-data class TileWishHeld(val tile: String, val text: String, val problem: String = "")
+/** `problem` is why the last program for this wish was refused, empty when there was none; `card` is set for a whole card. */
+data class TileWishHeld(val tile: String, val text: String, val problem: String = "", val card: CardMakeup? = null)
 
 /** One wish taken for one run of an agent; it stands for nothing once the wish is stopped, asked anew or given back. */
 class TileTaken internal constructor(val tile: String, val session: String, internal val madeAt: Instant?)
@@ -146,6 +148,8 @@ class TileBench(
 
     fun newTileId(): String = "t" + SecureRandomSource().bytes(5).joinToString("") { "%02x".format(it) }
 
+    val cards = CardBench(this, env, content, approvedLines, edit, engine)
+
     suspend fun wish(tile: String, text: String) = edit {
         it.withoutMade(env.clock.now()).withWish(tile, TileWish(text = text, made_at = now()))
     }
@@ -193,10 +197,25 @@ class TileBench(
     }
 
     /** What is still asked of the run that took it, null once nothing is. */
-    fun asked(taken: TileTaken): TileWishHeld? = content.value?.wishOf(taken)?.let { TileWishHeld(taken.tile, it.text, it.problem) }
+    fun asked(taken: TileTaken): TileWishHeld? = content.value?.wishOf(taken)?.let { TileWishHeld(taken.tile, it.text, it.problem, it.card.model()) }
 
     private fun AccountContent.wishOf(taken: TileTaken): TileWish? =
         tile_wishes[taken.tile]?.takeIf { it.made_at?.toKotlinInstant() == taken.madeAt && calls.value.takenBy[taken.tile] == taken.session }
+
+    /** False once the request that `session`, or the run that took `taken`, works on is not asked any more. */
+    internal fun stillAsked(tile: String, session: String?, taken: TileTaken?): Boolean {
+        val held = content.value ?: return true
+        if (taken != null) return held.wishOf(taken) != null
+        val asked = calls.value.asked[session to tile]
+            ?: held.wishInWork(tile, env.clock.now())?.let { Asked(it.made_at?.toKotlinInstant(), answered = it.version > 0) }
+        return asked?.stands(held.tile_wishes[tile]) != false
+    }
+
+    /** `session` works on `wish`, so the wish is its own until it asks for the next one. */
+    internal fun worked(tile: String, session: String?, wish: TileWish, answered: Boolean) {
+        hold(listOf(tile), session)
+        remember(session, mapOf(tile to Asked(wish.made_at?.toKotlinInstant(), answered)))
+    }
 
     /** Gives back a wish that a run of an earlier start of the app left taken. */
     suspend fun putBackOnceLoaded(tile: String) {
@@ -269,7 +288,8 @@ class TileBench(
         try {
             edit { held ->
                 val waiting = held.tile_wishes.filterValues(::waits)
-                taken = waiting.entries.sortedBy { it.value.made_at }.map { TileWishHeld(it.key, it.value.text, it.value.problem) }
+                taken = waiting.entries.sortedBy { it.value.made_at }
+                    .map { TileWishHeld(it.key, it.value.text, it.value.problem, it.value.card.model()) }
                 held.copy(tile_wishes = held.tile_wishes + waiting.mapValues { it.value.copy(taken_at = now()) })
             }
         } catch (e: CancellationException) {
@@ -316,6 +336,7 @@ class TileBench(
         session: String? = null,
         source: String? = null,
     ): TilePut {
+        if (isCard(tile)) return cardRefused(tile)
         val wish = content.value?.wishInWork(tile, env.clock.now())
         val asked = calls.value.asked[session to tile] ?: wish?.let { Asked(it.made_at?.toKotlinInstant(), answered = it.version > 0) }
         val offer = Offer(tile, code, source, name, note, printed, schemes, wish?.text, wish?.version?.takeIf { it > 0 })
@@ -356,10 +377,15 @@ class TileBench(
 
     /** A program the user brought from a chat; `request` is what they asked there. */
     suspend fun paste(tile: String, code: String, request: String?, source: String? = null): TilePut {
+        if (isCard(tile)) return cardRefused(tile)
         val wish = content.value?.tile_wishes?.get(tile)
         val offer = Offer(tile, code, source, request = request ?: wish?.text)
         return store(offer) { if (tile_wishes[tile] == wish) copy(tile_wishes = tile_wishes - tile) else this }
     }
+
+    private fun isCard(id: String): Boolean = content.value?.let { id in it.saved_cards || it.tile_wishes[id]?.card.model() != null } == true
+
+    private fun cardRefused(card: String) = TilePut.Refused(card, emptyList(), "$card is a card: put each of its tiles with the card and the size of its place")
 
     private class Offer(
         val tile: String,
@@ -423,7 +449,7 @@ class TileBench(
         return version
     }
 
-    private suspend fun TileRunner.describeNew(now: Long): TileResult<TileDeclaration> {
+    internal suspend fun TileRunner.describeNew(now: Long): TileResult<TileDeclaration> {
         val described = describe(now)
         if ((described as? TileResult.Ok)?.value?.holdsRequest != true) return described
         val why = "request: the user's words are not part of a program, the whole room can read tile.js; leave it out"
@@ -451,9 +477,9 @@ class TileBench(
         return before != null && before.shell == declared.shell && before.app == declared.app
     }
 
-    private class Check(val findings: List<TileFinding>, val drawings: List<TileDrawing>)
+    internal class Check(val findings: List<TileFinding>, val drawings: List<TileDrawing>)
 
-    private class Drawings(private val now: Long, val runner: TileRunner, private val schemes: Map<String, TilePalette>) {
+    private class Drawings(private val now: Long, val runner: TileRunner, private val schemes: Map<String, TilePalette>, val sizes: List<TileSize>) {
         val found = Findings()
         val drawn = mutableListOf<TileDrawing>()
         private var timeouts = 0
@@ -481,14 +507,20 @@ class TileBench(
         }
     }
 
-    private suspend fun check(runner: TileRunner, declared: TileDeclaration, now: Long, schemes: Map<String, TilePalette> = emptyMap()): Check {
-        val drawings = Drawings(now, runner, schemes)
+    internal suspend fun check(
+        runner: TileRunner,
+        declared: TileDeclaration,
+        now: Long,
+        schemes: Map<String, TilePalette> = emptyMap(),
+        sizes: List<TileSize> = TILE_SIZES,
+    ): Check {
+        val drawings = Drawings(now, runner, schemes, sizes)
         val states = when (val named = runner.states(now)) {
             is TileResult.Ok -> named.value
             is TileResult.Failed -> emptyMap<String, JsonObject>().also { drawings.found.add(named.problem) }
         }
         for (state in listOf(null) + states.keys) {
-            for (place in places(state)) {
+            for (place in places(state, drawings.sizes)) {
                 drawings.draw(place, data = state?.let(states::get))?.let { drawings.look(place, it, declared.own) }
             }
         }
@@ -503,7 +535,7 @@ class TileBench(
         return Check(drawings.found.list(), drawings.drawn)
     }
 
-    private fun places(state: String?) = TILE_SIZES.flatMap { size -> listOf(true, false).map { living -> TilePlace(size, living, state) } }
+    private fun places(state: String?, sizes: List<TileSize>) = sizes.flatMap { size -> listOf(true, false).map { living -> TilePlace(size, living, state) } }
 
     private suspend fun afterAct(drawings: Drawings, kept: TileEngine, own: Boolean, act: String, tap: Tap?, now: Long) {
         val value = tap?.number?.let(::JsonPrimitive) ?: tap?.text?.let(::JsonPrimitive)
@@ -514,7 +546,7 @@ class TileBench(
         }
         var changed = false
         var compared = false
-        for (place in places("after $act")) {
+        for (place in places("after $act", drawings.sizes)) {
             val after = drawings.draw(place, remembered = turn.after) ?: continue
             drawings.look(place, after, own)
             val before = drawings.draw(place, remembered = turn.before) ?: continue
@@ -557,7 +589,7 @@ class TileBench(
 
     private fun now() = env.clock.now().toJavaInstant()
 
-    private companion object {
+    internal companion object {
         val tileId = Regex("[a-z0-9_-]{1,40}")
     }
 }
@@ -587,7 +619,8 @@ private fun AccountContent.program(tile: String, version: Int): TileProgram? = t
 private fun AccountContent.replacedOnCard(tile: String, before: TileProgram?, program: TileProgram): AccountContent {
     val placed = tiles[tile]
     if (before == null || placed == null || placed.code != before.code || placed.source != before.source) return this
-    return copy(tiles = tiles + (tile to placed.copy(name = program.name, request = program.request, code = program.code, source = program.source)))
+    val replaced = placed.copy(name = program.name, request = program.request, code = program.code, source = program.source)
+    return copy(tiles = tiles + (tile to replaced)).writtenToSets(tile, placed, replaced)
 }
 
 /** One line for the screen and the agent. */

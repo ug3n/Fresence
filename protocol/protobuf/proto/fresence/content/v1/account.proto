@@ -67,6 +67,8 @@ message SavedCard {
   CardMakeup makeup = 5; // unspecified = the user laid it out
   string plan = 6; // the agent's words on the whole card, for its next change
   Layout used = 7; // what it was last put on show with; a card on show that looks like it or like layout is of this set
+  string theme = 8; // the words of the first request, empty for a card the user laid out
+  bool corrected = 9;
 }
 
 enum CardMakeup {
