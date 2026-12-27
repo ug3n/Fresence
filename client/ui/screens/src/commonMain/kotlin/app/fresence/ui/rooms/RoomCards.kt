@@ -33,7 +33,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import app.fresence.model.AccountId
 import app.fresence.model.RoomId
 import app.fresence.ui.model.PersonUi
@@ -123,14 +122,14 @@ fun RoomCards(
         Column(Modifier.fillMaxWidth().liftedBy(follow.lifting).padding(contentPadding), verticalArrangement = Arrangement.spacedBy(ListGap)) {
             if (ui.broken) BrokenHint()
             Disclosed(Unit.takeIf { ui.updateNeeded }) { UpdateBanner(onUpdate) }
-            Column(Modifier.fillMaxWidth().zIndex(1f)) {
+            Column(Modifier.fillMaxWidth().raisedBy(follow.lifting)) {
                 Disclosed(ui.takeIf { ui.refused }) { RefusedCard(it.inviterName, Modifier.padding(bottom = ListGap)) }
                 CardLanes(
                     ui.cards.take(mounted).filter { it.account.bytes.hex() != outside } + aside,
                     keyOf = RoomCardUi::laneKey,
                     minLaneWidth = minLaneWidthOf(layout),
                     maxLanes = maxLanes,
-                    gap = ListGap, animateMoves = false, modifier = Modifier.zIndex(1f),
+                    gap = ListGap, animateMoves = false, modifier = Modifier.raisedBy(follow.lifting),
                     enter = { key -> cardsEnter() && key !in handedOver && aside.none { it.account.bytes.hex() == key } },
                     leave = { key -> cardsEnter() && key !in handedOver },
                     aside = { it.example },
@@ -165,7 +164,7 @@ private val RoomCardUi.isMe get() = (this as? PersonUi)?.me == true
 private inline fun WithUnder(beside: SamplesPlace.Beside?, unfolding: Unfolding, card: @Composable (Unfolding) -> Unit) {
     // The lanes lay out this column, not the card in it, and a zIndex orders only siblings.
     Column(Modifier.raisedBy(unfolding)) {
-        Box(Modifier.zIndex(1f).onSizeChanged { beside?.run { onCardHeight(room, it.height) } }) { card(unfolding) }
+        Box(Modifier.raisedBy(unfolding).onSizeChanged { beside?.run { onCardHeight(room, it.height) } }) { card(unfolding) }
         beside?.under?.invoke()
     }
 }

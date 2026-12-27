@@ -1,6 +1,8 @@
 package app.fresence.ui.rooms.unfold
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -22,6 +24,7 @@ internal class ListLifting(val viewport: () -> Rect) {
     private var rest: LayoutCoordinates? = null
     private var moved: LayoutCoordinates? = null
     private val shift = RetargetedShift()
+    val raised: Boolean by derivedStateOf { places.any { it.viewer?.phase?.fullScreen == true } }
 
     fun add(place: CardMediaPlace) {
         places += place
@@ -94,3 +97,8 @@ private class RetargetedShift {
 }
 
 internal fun Modifier.liftedBy(lifting: ListLifting): Modifier = lifting.moves(this)
+
+internal fun Modifier.raisedBy(lifting: ListLifting): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) { placeable.place(0, 0, zIndex = if (lifting.raised) 1f else 0f) }
+}
