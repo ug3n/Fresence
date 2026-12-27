@@ -16,6 +16,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -47,6 +48,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlin.random.nextInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -69,6 +71,8 @@ private const val PHONE_TAP_MS = 100L
 private const val EXIT_FULL = "Exit full screen"
 private val REOPEN_FRAMES = listOf(1, 4, 16)
 private const val POSTS_PILL = "Photo and clip"
+private const val PAPER_AREA = "sticker-area"
+private const val PAPER_CORNER = 8f
 
 @OptIn(ExperimentalTestApi::class)
 class TileInOpenCardChaosTest : MainClockTest() {
@@ -120,7 +124,16 @@ class TileInOpenCardChaosTest : MainClockTest() {
         waitForIdle()
     }
 
+    private fun ComposeUiTest.paperOpen() = onAllNodesWithTag(PAPER_AREA).fetchSemanticsNodes().isNotEmpty()
+
+    private fun ComposeUiTest.closePaper() {
+        phoneTap(onNodeWithTag(PAPER_AREA).fetchSemanticsNode().boundsInRoot.topLeft + Offset(PAPER_CORNER, PAPER_CORNER))
+        rest()
+        assertFalse(paperOpen(), "a tap beside the sticker paper left it open")
+    }
+
     private fun ComposeUiTest.layerAt(point: Offset): String {
+        if (paperOpen()) return "sticker paper"
         val hit = onAllNodes(
             SemanticsMatcher("clickable at $point") { it.config.getOrNull(SemanticsActions.OnClick) != null && it.boundsInRoot.contains(point) },
         ).fetchSemanticsNodes().lastOrNull() ?: return "card"
@@ -148,16 +161,17 @@ class TileInOpenCardChaosTest : MainClockTest() {
         val centre = onNodeWithContentDescription(PHOTO).fetchSemanticsNode().boundsInRoot.center
         val layer = layerAt(centre)
         assertTrue(
-            layer == "photo tile" || layer == "viewer",
-            "after a hold of ${PEEK_HOLD_MS}ms ${if (secondFinger) "with a second finger tapping" else ""} the top layer over the tile is $layer, not the tile or its viewer",
+            layer == "photo tile" || layer == "viewer" || layer == "sticker paper",
+            "after a hold of ${PEEK_HOLD_MS}ms ${if (secondFinger) "with a second finger tapping" else ""} the top layer over the tile is $layer, not the tile, its viewer or the sticker paper",
         )
         assertEquals("open", cardOpen())
     }
 
     @Test
-    fun aHoldOnAPhotoTileLeavesTheTileOrItsViewerOnTopAtRestAlsoWithASecondFingerTapping() = runBare {
+    fun aHoldOnAPhotoTileLeavesTheTileItsViewerOrTheStickerPaperOnTopAtRestAlsoWithASecondFingerTapping() = runBare {
         showExpandedCard()
         holdOnThePhoto(secondFinger = false)
+        if (paperOpen()) closePaper()
         if (shown(CLOSE)) {
             closeViewer()
             rest()
@@ -209,6 +223,10 @@ class TileInOpenCardChaosTest : MainClockTest() {
             kinds,
             restore = {
                 var restored = false
+                if (paperOpen()) {
+                    closePaper()
+                    restored = true
+                }
                 if (shown(EXIT_FULL)) {
                     onNodeWithContentDescription(EXIT_FULL).performClick()
                     rest()
