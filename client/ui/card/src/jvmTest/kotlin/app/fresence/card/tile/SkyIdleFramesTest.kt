@@ -17,7 +17,6 @@ import app.fresence.card.motion.LocalLivePaused
 import app.fresence.card.sky.CloudSprites
 import app.fresence.card.sky.LocalCloudSprites
 import app.fresence.card.sky.WeatherNow
-import app.fresence.card.sky.WeatherSky
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.framesRequested

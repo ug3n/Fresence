@@ -53,7 +53,7 @@ private const val ART_STEP_PX = 128
 private const val ART_KEPT = 6
 
 @Composable
-internal fun <T> rememberAdmitted(offer: T, identity: (T) -> Any?, ready: (T) -> Boolean): T {
+internal fun <T> rememberAdmitted(offer: T, identity: (T) -> Any?, limitMs: Long = ADMIT_MS, ready: (T) -> Boolean): T {
     val gate = remember { Gate(offer, identity(offer)) }
     val latest by rememberUpdatedState(offer)
     val isReady by rememberUpdatedState(ready)
@@ -65,7 +65,7 @@ internal fun <T> rememberAdmitted(offer: T, identity: (T) -> Any?, ready: (T) ->
     if (!admitted) {
         LaunchedEffect(id) {
             val since = gate.since ?: withFrameMillis { it }.also { gate.since = it }
-            untilFrame(since + ADMIT_MS) { snapshotFlow { isReady(latest) }.first { it } }
+            untilFrame(since + limitMs) { snapshotFlow { isReady(latest) }.first { it } }
             gate.released = identityOf(latest)
         }
     }

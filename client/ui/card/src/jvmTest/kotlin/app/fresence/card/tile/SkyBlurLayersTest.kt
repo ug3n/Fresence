@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import app.fresence.card.sky.CloudSprites
 import app.fresence.card.sky.LocalCloudSprites
 import app.fresence.card.sky.WeatherNow
-import app.fresence.card.sky.WeatherSky
 import app.fresence.card.sky.blurBy
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage

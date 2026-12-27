@@ -1,5 +1,6 @@
 package app.fresence.card.tile
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -12,12 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -29,26 +34,42 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import app.fresence.card.geometry.GRID_COLUMNS
 import app.fresence.card.geometry.GridSize
 import app.fresence.card.geometry.SpanLayout
 import app.fresence.card.geometry.spanLayout
+import app.fresence.card.motion.LocalEntering
 import app.fresence.card.motion.LocalTileValue
+import app.fresence.card.motion.ON_SCREEN_FRACTION
+import app.fresence.card.motion.rememberScreenPresence
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.weather_from
 import app.fresence.card.resources.weather_until
 import app.fresence.card.sky.HourColumn
+import app.fresence.card.sky.LocalCloudSprites
+import app.fresence.card.sky.SkyColors
+import app.fresence.card.sky.SkyContent
+import app.fresence.card.sky.SkyLayers
+import app.fresence.card.sky.SkyPainter
 import app.fresence.card.sky.SkyReveal
+import app.fresence.card.sky.SkyScene
 import app.fresence.card.sky.SunnyConditions
+import app.fresence.card.sky.WEATHER_TEXT_FRACTION
 import app.fresence.card.sky.WeatherNow
-import app.fresence.card.sky.WeatherSky
 import app.fresence.card.sky.at
+import app.fresence.card.sky.cloudStepPct
+import app.fresence.card.sky.drawUnreadTone
 import app.fresence.card.sky.hourColumns
+import app.fresence.card.sky.rememberSkyClock
+import app.fresence.card.sky.rememberSkyColors
+import app.fresence.card.sky.skyArea
 import app.fresence.model.DeviceId
 import app.fresence.protocol.SlotFallback
 import app.fresence.protocol.TileCondition
 import app.fresence.uikit.LocalZone
 import app.fresence.uikit.derivedAtMinute
+import app.fresence.uikit.minute
 import app.fresence.uikit.time.timeOfDay
 import app.fresence.uikit.time.zoneAt
 import fresence.content.v1.Form
@@ -63,6 +84,7 @@ import kotlin.time.Instant
 data class SkyChange(val condition: WeatherCondition, val at: Instant, val ends: Boolean)
 
 private val ForecastHorizon = 12.hours
+private const val SKY_HOLD_MS = 10_000L
 
 @Suppress("ktlint:standard:max-line-length")
 private val Precipitation = setOf(
@@ -97,6 +119,59 @@ internal fun BoxWithConstraintsScope.SkyTile(widget: Widget, weather: WeatherNow
 }
 
 private val WeatherNow.skyKey get() = Triple(place, condition, hours.isNotEmpty())
+
+@Composable
+@Suppress("ktlint:standard:max-line-length")
+internal fun WeatherSky(
+    weather: WeatherNow?,
+    wide: Boolean,
+    modifier: Modifier = Modifier,
+    textShare: Float = WEATHER_TEXT_FRACTION,
+    groundHeight: Dp = 0.dp,
+    seed: Int = 0,
+    reveal: SkyReveal = remember { SkyReveal() },
+) {
+    val sprites = LocalCloudSprites.current
+    val minute = minute()
+    val painterOf = { of: WeatherNow?, now: Instant -> SkyPainter(SkyScene(of, now), wide, textShare, sprites.leaves, seed) }
+    val admitted = rememberAdmitted(weather, { it }, SKY_HOLD_MS) {
+        reveal.size.minDimension <= 0f || painterOf(it, minute.value).cloudsBaked(sprites, reveal.size)
+    }
+    val painter = remember(admitted, wide, textShare, minute, sprites, seed) { derivedStateOf { painterOf(admitted, minute.value) } }
+    val scene = derivedAtMinute(admitted) { at -> SkyLayers(SkyScene(admitted, at)) }
+    val colors = rememberSkyColors(scene.warmth)
+    val presence = rememberScreenPresence(ON_SCREEN_FRACTION)
+    val clock = rememberSkyClock { presence.visible }
+    val sky = skyArea(groundHeight)
+    val arrived = LocalTileValue.current
+    val entering = LocalEntering.current
+    val ready by remember(admitted, painter, sprites, scene.showsClouds) {
+        derivedStateOf { !scene.showsClouds || reveal.size.minDimension > 0f && painter.value.cloudsBaked(sprites, reveal.size) }
+    }
+    LaunchedEffect(ready) {
+        if (ready) reveal.fadeIn()
+    }
+    val unread = remember { mutableStateOf<Pair<SkyPainter, SkyColors>?>(null) }
+    SideEffect { if (unread.value == null) unread.value = painter.value to colors }
+    Box(modifier.fillMaxSize().clipToBounds().then(presence.tracker).graphicsLayer { alpha = arrived() }) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - reveal.value }) {
+            val (tone, toneColors) = unread.value ?: return@Canvas
+            if (reveal.value < 1f) drawUnreadTone(tone, toneColors)
+        }
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value }) {
+            Box(sky.onSizeChanged { reveal.measured(it.toSize(), entering) { ready } })
+            Dissolve(admitted, { SkyScene(it, minute.value).look() }, Modifier.fillMaxSize()) { shown ->
+                val face = remember(shown, wide, textShare, minute, sprites, seed) { derivedStateOf { painterOf(shown, minute.value) } }
+                SkyContent(shown, { face.value }, groundHeight, { clock.value })
+            }
+        }
+    }
+}
+
+private fun SkyScene.look(): List<Any?> = listOf(
+    condition, isDay, cloudStepPct(cloudPct), cloudLowPct, showsSun, showsClouds, intensity, haze, snowShare, windKmph, windTilt,
+    gusts?.ratio, showsRainbow, hazeLevel, frostLevel, showsDust, showsLeaves, warmth, twilight, dayProgress, nightProgress,
+)
 
 @Composable
 private fun BoxWithConstraintsScope.UnreadSky(widget: Widget, seed: Int, presence: () -> Float) {

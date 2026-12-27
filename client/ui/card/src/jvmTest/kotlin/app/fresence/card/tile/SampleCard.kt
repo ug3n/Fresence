@@ -42,7 +42,7 @@ import okio.ByteString
 import kotlin.time.Instant
 
 internal const val SAMPLE_TILES_PER_GRID = 4
-internal const val SAMPLE_MOUNT_SCOPE_RUNS = 680
+internal const val SAMPLE_MOUNT_SCOPE_RUNS = 684
 internal const val SAMPLE_READING_SCOPE_RUNS = 65
 
 internal val SampleUndrawnKinds = setOf(WidgetKind.CLIPS, WidgetKind.SCENE, WidgetKind.UNKNOWN)

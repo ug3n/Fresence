@@ -536,7 +536,7 @@ internal class SkyPainter(
 
     fun cloudsBaked(sprites: CloudSprites, size: Size): Boolean {
         val deck = banks ?: return true
-        return bankLayers(deck, wet).all { sprites.get(sprites.key(it, size, tear)) != null }
+        return bankLayers(deck, wet).map { sprites.get(sprites.key(it, size, tear)) != null }.all { it }
     }
 
     fun DrawScope.drawClouds(sprites: CloudSprites, colors: SkyColors, t: Long) {

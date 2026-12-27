@@ -31,7 +31,6 @@
     <ID>CyclomaticComplexMethod:ValueTile.kt:@Composable @Suppress("ktlint:standard:max-line-length") private fun BoxWithConstraintsScope.ValueForms</ID>
     <ID>CyclomaticComplexMethod:ValueTile.kt:internal fun Element.reading: MeasureReading?</ID>
     <ID>CyclomaticComplexMethod:ViewerChrome.kt:@Composable internal fun ViewerChrome</ID>
-    <ID>CyclomaticComplexMethod:WeatherSky.kt:@Composable @Suppress("ktlint:standard:max-line-length") internal fun WeatherSky</ID>
     <ID>CyclomaticComplexMethod:WeatherTile.kt:@Composable internal fun WeatherCondition.word: String?</ID>
     <ID>CyclomaticComplexMethod:WeatherTile.kt:@Composable private fun BoxWithConstraintsScope.WindowTemp</ID>
     <ID>CyclomaticComplexMethod:WeatherTile.kt:@Composable private fun WindowWeather</ID>
@@ -49,7 +48,6 @@
     <ID>LongMethod:TimerSheet.kt:@Composable @Suppress("ktlint:standard:max-line-length") private fun BoxWithConstraintsScope.TimerSheetPage</ID>
     <ID>LongMethod:UnitCells.kt:@Composable @Suppress("ktlint:compose:modifier-without-default-check", "ktlint:standard:max-line-length") fun BoxWithConstraintsScope.UnitCellsForm</ID>
     <ID>LongMethod:ViewerChrome.kt:@Composable internal fun ViewerChrome</ID>
-    <ID>LongMethod:WeatherSky.kt:@Composable @Suppress("ktlint:standard:max-line-length") internal fun WeatherSky</ID>
     <ID>LongMethod:WeatherTile.kt:@Composable private fun BoxWithConstraintsScope.WindowTemp</ID>
     <ID>MutableStateAutoboxing:Clip.kt:mutableStateOf(0)</ID>
     <ID>MutableStateAutoboxing:MediaTiles.kt:mutableStateOf(0)</ID>

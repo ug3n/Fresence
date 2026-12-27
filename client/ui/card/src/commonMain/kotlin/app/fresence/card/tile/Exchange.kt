@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationVector2D
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -29,13 +30,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.layout.Layout
@@ -223,6 +230,61 @@ fun <T> Layers(
                 }
             }
         }
+    }
+}
+
+private class DissolveFace<T>(var value: T)
+
+@Composable
+@NonRestartableComposable
+internal fun <T> Dissolve(value: T, look: (T) -> Any, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+    val motion = rememberTileMoves()
+    val latest by rememberUpdatedState(value)
+    val lookOf by rememberUpdatedState(look)
+    val faces = remember { mutableStateListOf(DissolveFace(value)) }
+    val mix = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { latest }.collect { next ->
+            if (next == faces.last().value || lookOf(next) == lookOf(faces.last().value)) return@collect
+            mix.snapTo(0f)
+            faces.add(DissolveFace(next))
+            if (motion.moves()) mix.animateTo(1f, Motion.tileFaceIn)
+            faces.removeRange(0, faces.lastIndex)
+        }
+    }
+    val together = Modifier.graphicsLayer { if (faces.size > 1) compositingStrategy = CompositingStrategy.Offscreen }
+    Box(modifier.then(together)) {
+        faces.forEach { face ->
+            val fresh = face.value == value || look(face.value) == look(value)
+            if (fresh) SideEffect { face.value = value }
+            key(face) {
+                val share = {
+                    when {
+                        faces.size == 1 -> 1f
+                        face === faces.last() -> mix.value
+                        else -> 1f - mix.value
+                    }
+                }
+                Box(Modifier.fillMaxSize().addedAt(share)) { content(if (fresh) value else face.value) }
+            }
+        }
+    }
+}
+
+private fun Modifier.addedAt(share: () -> Float): Modifier = drawWithContent {
+    val at = share()
+    if (at >= 1f) {
+        drawContent()
+        return@drawWithContent
+    }
+    drawIntoCanvas { canvas ->
+        val paint = Paint().apply {
+            alpha = at
+            blendMode = BlendMode.Plus
+        }
+        canvas.saveLayer(size.toRect(), paint)
+        drawContent()
+        canvas.restore()
     }
 }
 

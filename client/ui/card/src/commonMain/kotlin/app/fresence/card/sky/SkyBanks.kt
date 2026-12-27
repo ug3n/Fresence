@@ -60,6 +60,7 @@ internal class BankDeck(val far: BankLayer, val near: BankLayer, val heavy: Floa
 
 private class SkyAnchor(val pct: Int, val far: BankLayer, val near: BankLayer)
 
+private const val CLOUD_STEP_PCT = 5
 private const val CLOUDY_HEAVY = 0.1f
 private const val CLOUDY_HEAVY_FROM_PCT = 60
 private const val LOW_CLOUD_HEAVY = 0.9f
@@ -94,8 +95,13 @@ private fun blend(from: BankLayer, to: BankLayer, t: Float) = from.copy(
     alpha = lerp(from.alpha, to.alpha, t),
 )
 
+internal fun cloudStepPct(cloudPct: Int): Int {
+    if (cloudPct <= 0) return 0
+    return ((cloudPct + CLOUD_STEP_PCT / 2) / CLOUD_STEP_PCT * CLOUD_STEP_PCT).coerceIn(1, 100)
+}
+
 private fun skyDeck(cloudPct: Int, cloudLowPct: Int): BankDeck {
-    val pct = cloudPct.coerceIn(1, 100)
+    val pct = cloudStepPct(cloudPct)
     val low = cloudLowPct.coerceIn(0, pct) / 100f
     val heavy = (CLOUDY_HEAVY * ((pct - CLOUDY_HEAVY_FROM_PCT) / (100f - CLOUDY_HEAVY_FROM_PCT)).coerceIn(0f, 1f) + LOW_CLOUD_HEAVY * low).coerceAtMost(1f)
     val upper = SkyAnchors.indexOfFirst { pct <= it.pct }

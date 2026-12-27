@@ -16,10 +16,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
+import app.fresence.card.motion.LocalLivePaused
 import app.fresence.card.sky.CloudSprites
 import app.fresence.card.sky.LocalCloudSprites
 import app.fresence.card.sky.WeatherNow
-import app.fresence.card.sky.WeatherSky
 import app.fresence.card.sky.bakeSprite
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage
@@ -30,9 +30,16 @@ import fresence.content.v1.WeatherCondition
 import fresence.content.v1.WeatherTile
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
@@ -43,13 +50,17 @@ private val Cloudy = WeatherNow("London", WeatherCondition.WEATHER_CONDITION_CLO
 private const val SETTLE_MS = 2_000L
 private const val FLAT_CHANNEL_SPREAD = 3
 private const val BAKE_TIMEOUT_MS = 5_000L
+private const val SLOW_BAKE_MS = 1_500L
+private const val SECOND_READING_MS = 500L
+private const val FADE_FRAMES = 60
+private const val ROUNDING_STEP = 6
 
 @OptIn(ExperimentalTestApi::class)
 class SkyRevealTest {
-    private fun ComposeUiTest.showSky(weather: MutableState<WeatherNow?>, sprites: CloudSprites) {
+    private fun ComposeUiTest.showSky(weather: MutableState<WeatherNow?>, sprites: CloudSprites, still: Boolean = false) {
         mainClock.autoAdvance = false
         setContent {
-            CompositionLocalProvider(LocalCloudSprites provides sprites, LocalNow provides mutableStateOf(Now)) {
+            CompositionLocalProvider(LocalCloudSprites provides sprites, LocalNow provides mutableStateOf(Now), LocalLivePaused provides { still }) {
                 MaterialTheme {
                     Box(Modifier.size(176.dp)) { WeatherSky(weather.value, wide = false) }
                 }
@@ -65,6 +76,19 @@ class SkyRevealTest {
             val channel = pixels.map { (it shr shift) and 0xFF }
             abs(channel.max() - channel.min()) <= FLAT_CHANNEL_SPREAD
         }
+    }
+
+    private fun ComposeUiTest.pixels(): IntArray {
+        val map = onRoot().captureToImage().toPixelMap()
+        return IntArray(map.width * map.height) { map[it % map.width, it / map.width].toArgb() }
+    }
+
+    private fun distance(one: IntArray, other: IntArray): Long = one.indices.sumOf { i ->
+        listOf(16, 8, 0).sumOf { shift -> abs(((one[i] shr shift) and 0xFF) - ((other[i] shr shift) and 0xFF)).toLong() }
+    }
+
+    private fun largestStep(one: IntArray, other: IntArray): Int = one.indices.maxOf { i ->
+        listOf(16, 8, 0).maxOf { shift -> abs(((one[i] shr shift) and 0xFF) - ((other[i] shr shift) and 0xFF)) }
     }
 
     private fun ComposeUiTest.awaitBakes(done: () -> Boolean) {
@@ -137,6 +161,111 @@ class SkyRevealTest {
         assertTrue(isFlat(), "the clouds of another size pop in")
         mainClock.advanceTimeBy(SETTLE_MS)
         assertFalse(isFlat(), "the clouds of another size never show")
+    }
+
+    private class HeldBakes {
+        private val gate = CompletableDeferred<Unit>()
+        private val asked = AtomicInteger()
+        private val done = MutableStateFlow(0)
+        private val holding = AtomicBoolean()
+        val sprites = CloudSprites(inline = false) { key ->
+            asked.incrementAndGet()
+            if (holding.get()) gate.await()
+            bakeSprite(key).also { done.update { it + 1 } }
+        }
+        val count: Int get() = asked.get()
+        val idle: Boolean get() = asked.get() > 0 && done.value == asked.get()
+
+        fun hold() = holding.set(true)
+
+        fun releaseAndAwait() {
+            gate.complete(Unit)
+            runBlocking { withTimeout(BAKE_TIMEOUT_MS) { done.first { it >= asked.get() } } }
+        }
+    }
+
+    private fun ComposeUiTest.settledSky(weather: MutableState<WeatherNow?>, bakes: HeldBakes): IntArray {
+        showSky(weather, bakes.sprites, still = true)
+        awaitBakes { bakes.idle }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        return pixels()
+    }
+
+    private fun ComposeUiTest.assertFadesInFrom(before: IntArray) {
+        val frames = List(FADE_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            pixels()
+        }
+        val whole = distance(before, frames.last())
+        assertTrue(whole > 0, "the sky of the new reading never shows")
+        val steepest = (listOf(before) + frames).zipWithNext().maxOf { (one, next) -> distance(one, next) }
+        assertTrue(steepest < whole / 2, "the sky of the new reading jumps in: $steepest of $whole in one frame")
+    }
+
+    @Test
+    fun aNewReadingOfTheSameWeatherKeepsTheCloudsUntilItsOwnAreBakedThenFadesToThem() = runComposeUiTest {
+        val bakes = HeldBakes()
+        val weather = mutableStateOf<WeatherNow?>(Cloudy)
+        val before = settledSky(weather, bakes)
+        val first = bakes.count
+        bakes.hold()
+        weather.value = Cloudy.copy(windKmh = 45.0, windDirDeg = 270.0)
+        awaitBakes { bakes.count > first }
+        mainClock.advanceTimeBy(SLOW_BAKE_MS)
+        assertEquals(0L, distance(before, pixels()), "the sky changes before the clouds of the new reading are baked")
+        bakes.releaseAndAwait()
+        assertFadesInFrom(before)
+    }
+
+    @Test
+    fun aSecondReadingDuringTheWaitKeepsTheCloudsUntilItsOwnAreBaked() = runComposeUiTest {
+        val bakes = HeldBakes()
+        val weather = mutableStateOf<WeatherNow?>(Cloudy)
+        val before = settledSky(weather, bakes)
+        val first = bakes.count
+        bakes.hold()
+        weather.value = Cloudy.copy(windKmh = 45.0, windDirDeg = 270.0)
+        awaitBakes { bakes.count > first }
+        mainClock.advanceTimeBy(SECOND_READING_MS)
+        weather.value = Cloudy.copy(windKmh = 70.0, windDirDeg = 270.0)
+        mainClock.advanceTimeBy(SLOW_BAKE_MS)
+        assertEquals(0L, distance(before, pixels()), "the sky changes before the clouds of the second reading are baked")
+        bakes.releaseAndAwait()
+        assertFadesInFrom(before)
+    }
+
+    @Test
+    fun aTemperatureThatChangesTheToneFadesTheSkyToIt() = runComposeUiTest {
+        val weather = mutableStateOf<WeatherNow?>(Cloudy)
+        showSky(weather, CloudSprites(inline = true), still = true)
+        val before = pixels()
+        weather.value = Cloudy.copy(tempC = 30.0)
+        assertFadesInFrom(before)
+    }
+
+    @Test
+    fun aCloudShareThatBarelyMovesBakesNothingNew() = runComposeUiTest {
+        val bakes = HeldBakes()
+        val weather = mutableStateOf<WeatherNow?>(Cloudy.copy(cloudPct = 41))
+        settledSky(weather, bakes)
+        val first = bakes.count
+        weather.value = Cloudy.copy(cloudPct = 42)
+        mainClock.advanceTimeBy(SETTLE_MS)
+        assertEquals(first, bakes.count, "one more percent of cloud bakes new sprites")
+    }
+
+    @Test
+    fun aNewReadingThatDrawsTheSameDoesNotPulseTheSky() = runComposeUiTest {
+        val hot = Cloudy.copy(tempC = 35.0)
+        val weather = mutableStateOf<WeatherNow?>(hot)
+        showSky(weather, CloudSprites(inline = true), still = true)
+        val before = pixels()
+        weather.value = hot.copy(tempC = 38.0, visibilityHm = 500)
+        repeat(FADE_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            val step = largestStep(before, pixels())
+            assertTrue(step <= ROUNDING_STEP, "frame $it of the fade is off the unchanged sky by $step")
+        }
     }
 
     @Test
