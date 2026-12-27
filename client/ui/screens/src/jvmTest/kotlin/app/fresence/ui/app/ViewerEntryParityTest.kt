@@ -89,6 +89,7 @@ import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostAct
 import app.fresence.ui.media.PostLayer
 import app.fresence.ui.media.PostState
+import app.fresence.ui.media.VIEWER_ROOMS
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.onboarding.SampleTimeline
 import app.fresence.ui.onboarding.firstHomeModel
@@ -100,6 +101,8 @@ import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.platform.layoutClass
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_undo
+import app.fresence.ui.resources.media_deleted_photo
 import app.fresence.ui.resources.roompage_failed_other
 import app.fresence.ui.resources.settings_failed_deleted
 import app.fresence.ui.rooms.AwaitedJoin
@@ -118,6 +121,7 @@ import app.fresence.ui.rooms.roomUi
 import app.fresence.uikit.FrameTrace
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.NoticeHost
 import app.fresence.uikit.blinkProblem
 import app.fresence.uikit.captureToImage
@@ -537,6 +541,18 @@ class ViewerEntryParityTest : MainClockTest() {
             }
             assertEquals(1, notified)
         }
+    }
+
+    @Test
+    fun theUndoInTheCardIsCentredInItsRowClearOfThePhoto() = ownPill(posts = 3, layout = LayoutClass.DESKTOP, addButton = true) { _, _ ->
+        runBlocking { listOf(Res.string.action_undo, Res.string.media_deleted_photo).forEach { loadString(it) } }
+        onNodeWithContentDescription("Delete photo").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        val row = onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val notice = onNodeWithTag(NOTICE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val gap = notice.top - photoBounds().bottom
+        assertEquals(row.center.y, notice.center.y, 1f, "the notice $notice is off the centre of its row $row")
+        assertTrue(gap >= with(density) { 8.dp.toPx() } - 1f, "the notice $notice stands $gap px under the photo")
     }
 
     @Test

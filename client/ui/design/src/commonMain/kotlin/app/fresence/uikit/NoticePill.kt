@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,20 +39,22 @@ import kotlin.time.Duration.Companion.seconds
 
 private val NoticeShape = RoundedCornerShape(28.dp)
 private val NoticeMinHeight = 48.dp
+private val CompactHeight = 40.dp
+private val CompactButtonHeight = 32.dp
 private val CodeSize = 11.sp
 
 @Composable
 @Suppress("ktlint:compose:lambda-param-event-trailing", "ktlint:standard:max-line-length")
-fun NoticePill(notice: Notice, modifier: Modifier = Modifier, remaining: (() -> Duration)? = null, onAction: () -> Unit) {
+fun NoticePill(notice: Notice, modifier: Modifier = Modifier, remaining: (() -> Duration)? = null, compact: Boolean = false, onAction: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier.heightIn(min = NoticeMinHeight),
+        modifier.heightIn(min = if (compact) CompactHeight else NoticeMinHeight),
         shape = NoticeShape,
         color = scheme.inverseSurface,
         contentColor = scheme.inverseOnSurface,
         shadowElevation = 6.dp,
     ) {
-        Column {
+        Column(verticalArrangement = Arrangement.Center) {
             Row(
                 Modifier.padding(start = 16.dp, end = if (notice.actionLabel == null) 16.dp else 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -58,9 +62,18 @@ fun NoticePill(notice: Notice, modifier: Modifier = Modifier, remaining: (() -> 
             ) {
                 val window = notice.window
                 if (window != null && remaining != null) Countdown(window, remaining) else Symbol(notice.kind.symbol, size = 20.dp)
-                Text(notice.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false).padding(vertical = 12.dp))
+                Text(
+                    notice.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f, fill = false).padding(vertical = if (compact) 10.dp else 12.dp),
+                )
                 notice.actionLabel?.let {
-                    TextButton(onClick = onAction, shapes = ButtonDefaults.shapes()) {
+                    TextButton(
+                        onClick = onAction,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = if (compact) Modifier.height(CompactButtonHeight) else Modifier,
+                        contentPadding = if (compact) PaddingValues(horizontal = 12.dp) else ButtonDefaults.TextButtonContentPadding,
+                    ) {
                         Text(it, color = scheme.inversePrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }

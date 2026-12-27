@@ -121,7 +121,7 @@ internal fun ViewerRooms(post: PostState, id: String, buttons: (@Composable () -
                 drawn?.let { RoomsFaceContent(shown.face, it, post, ui, stay::open, stay::toggled, buttons) }
             }
         }
-        if (reached) NoticeSlot(top = 0.dp)
+        if (reached) NoticeSlot(top = 0.dp, bottom = if (buttons == null) 0.dp else 4.dp, compact = buttons != null)
     }
 }
 

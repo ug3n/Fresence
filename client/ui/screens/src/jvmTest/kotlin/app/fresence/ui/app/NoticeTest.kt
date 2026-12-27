@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,6 +47,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
@@ -70,6 +72,7 @@ import app.fresence.uikit.Notice
 import app.fresence.uikit.NoticeAnchor
 import app.fresence.uikit.NoticeHost
 import app.fresence.uikit.NoticeLayer
+import app.fresence.uikit.NoticePill
 import app.fresence.uikit.NoticeResult
 import app.fresence.uikit.NoticeSlot
 import app.fresence.uikit.Notices
@@ -217,6 +220,25 @@ class NoticeTest {
         mainClock.advanceTimeBy(30_000)
         assertEquals(NoticeResult.DISMISSED, acted.result)
         assertTrue(events.isEmpty(), "got $events")
+    }
+
+    @Test
+    fun theWordsAndTheActionOfANoticeStandInTheMiddleOfThePill() {
+        for (compact in listOf(false, true)) {
+            runComposeUiTest {
+                setContent {
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                        NoticePill(Notice("Deleted", "Undo", window = 6.seconds), Modifier.testTag(NOTICE_TAG), { 6.seconds }, compact) {}
+                    }
+                }
+                val pill = onNodeWithTag(NOTICE_TAG, useUnmergedTree = true).getBoundsInRoot()
+                for (text in listOf("Deleted", "Undo")) {
+                    val words = onNodeWithText(text, useUnmergedTree = true).getBoundsInRoot()
+                    val off = (words.top + words.bottom - pill.top - pill.bottom) / 2
+                    assertEquals(0f, off.value, 0.6f, "$text at $words in $pill, compact $compact")
+                }
+            }
+        }
     }
 
     @Test

@@ -120,7 +120,7 @@ class Notice(
 enum class NoticeResult { DISMISSED, ACTION, LAPSED }
 
 @Stable
-class ShownNotice internal constructor(val notice: Notice) {
+class ShownNotice internal constructor(val notice: Notice, private val notices: Notices) {
     internal val result = CompletableDeferred<NoticeResult>()
     internal var total: Duration? = null
     internal var elapsed by mutableStateOf(Duration.ZERO)
@@ -129,6 +129,8 @@ class ShownNotice internal constructor(val notice: Notice) {
     internal var hovered by mutableStateOf(false)
     internal var host by mutableStateOf<NoticeHostToken?>(null)
     internal val remaining: Duration get() = ((total ?: notice.duration) - elapsed).coerceAtLeast(Duration.ZERO)
+
+    internal fun close(result: NoticeResult) = notices.close(this, result)
 }
 
 @Stable
@@ -144,7 +146,7 @@ class Notices {
     suspend fun show(notice: Notice): NoticeResult {
         awaitTurn(notice)
         shown?.let { close(it, NoticeResult.LAPSED) }
-        val next = ShownNotice(notice).also { it.host = topHost() }
+        val next = ShownNotice(notice, this).also { it.host = topHost() }
         shown = next
         return coroutineScope {
             val watch = launch {
@@ -251,7 +253,6 @@ private fun ScreenNotice(notices: Notices, item: ShownNotice?, modifier: Modifie
             .onGloballyPositioned { origin = it.positionInRoot() },
     ) {
         AnimatedNotice(
-            notices,
             item,
             Modifier.placedAbove(glide) {
                 notices.anchors.values.minByOrNull { it.top }?.translate(-origin)
@@ -293,7 +294,7 @@ private fun SheetNotice(notices: Notices, item: ShownNotice?, modifier: Modifier
     val shown = animateFloatAsState(if (pulled) 0f else 1f, MaterialTheme.motionScheme.fastEffectsSpec())
     Box(modifier) {
         Popup(popupPositionProvider = placement, properties = PopupProperties(focusable = false)) {
-            AnimatedNotice(notices, item, Modifier.widthIn(max = NoticeMaxWidth).graphicsLayer { alpha = shown.value }.reportsUserActed())
+            AnimatedNotice(item, Modifier.widthIn(max = NoticeMaxWidth).graphicsLayer { alpha = shown.value }.reportsUserActed())
         }
     }
 }
@@ -309,7 +310,7 @@ private class AboveSheet(private val top: Int, private val gap: Int, private val
 
 @Composable
 @Suppress("ktlint:compose:modifier-naming", "ktlint:compose:modifier-without-default-check", "ktlint:standard:max-line-length")
-private fun AnimatedNotice(notices: Notices, item: ShownNotice?, modifier: Modifier, pill: Modifier = Modifier, fromTop: Boolean = false) {
+private fun AnimatedNotice(item: ShownNotice?, modifier: Modifier, pill: Modifier = Modifier, fromTop: Boolean = false, compact: Boolean = false) {
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val transition = updateTransition(item)
@@ -322,7 +323,7 @@ private fun AnimatedNotice(notices: Notices, item: ShownNotice?, modifier: Modif
             noticeEnterExit(fromTop, effects, fastEffects)
         },
     ) { shown ->
-        if (shown != null) DismissibleNotice(shown, pill) { notices.close(shown, it) }
+        if (shown != null) DismissibleNotice(shown, pill, compact)
     }
 }
 
@@ -353,7 +354,14 @@ fun rememberNoticeSlot(): NoticeSlotState {
 // left.
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check", "ktlint:standard:max-line-length")
-fun NoticeSlot(modifier: Modifier = Modifier, state: NoticeSlotState = rememberNoticeSlot(), top: Dp = SlotTop, bottom: Dp = 0.dp, ownWindow: Boolean = false) {
+fun NoticeSlot(
+    modifier: Modifier = Modifier,
+    state: NoticeSlotState = rememberNoticeSlot(),
+    top: Dp = SlotTop,
+    bottom: Dp = 0.dp,
+    ownWindow: Boolean = false,
+    compact: Boolean = false,
+) {
     val notices = LocalRunner.current.notices
     val token = remember(ownWindow) { NoticeHostToken(NoticeLayer.SCREEN, inline = true, ownWindow = ownWindow) }
     val item = rememberShownNotice(notices, token)
@@ -361,13 +369,13 @@ fun NoticeSlot(modifier: Modifier = Modifier, state: NoticeSlotState = rememberN
     val clearance = if (item == null) 0 else state.height + gap
     LaunchedEffect(clearance) { state.inset.settle(clearance.toFloat()) }
     AnimatedNotice(
-        notices,
         item,
         modifier.fillMaxWidth(),
         Modifier.onSizeChanged {
             state.height = it.height
         }.padding(top = top, bottom = bottom, start = NoticeMargin, end = NoticeMargin).wrapContentWidth().widthIn(max = NoticeMaxWidth),
         fromTop = true,
+        compact = compact,
     )
 }
 
@@ -455,7 +463,7 @@ private class DragAnchor {
 
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
-private fun DismissibleNotice(item: ShownNotice, modifier: Modifier, onClose: (NoticeResult) -> Unit) {
+private fun DismissibleNotice(item: ShownNotice, modifier: Modifier, compact: Boolean) {
     val scope = rememberCoroutineScope()
     val drag = remember { Settle(Offset.Zero, scope, Motion.panel(Offset.VisibilityThreshold)) }
     MarkFrames(FrameAction.NOTICE) { drag.running }
@@ -480,11 +488,10 @@ private fun DismissibleNotice(item: ShownNotice, modifier: Modifier, onClose: (N
             val toward = drag.value
             val released = effect == GestureEffect.Released
             val flung = toward.getDistance() > slop && thrown.getDistance() > fling && thrown.dot(toward) > 0f
+            val away = if (flung) thrown else toward.takeIf { abs(it.x) > distance || it.y > distance }
             when {
-                effect == GestureEffect.Tapped -> onClose(NoticeResult.DISMISSED)
-                released && flung -> scope.launch { if (drag.throwOut(thrown, thrown, fade).arrived) onClose(NoticeResult.DISMISSED) }
-                released && (abs(toward.x) > distance || toward.y > distance) ->
-                    scope.launch { if (drag.throwOut(toward, thrown, fade).arrived) onClose(NoticeResult.DISMISSED) }
+                effect == GestureEffect.Tapped -> item.close(NoticeResult.DISMISSED)
+                released && away != null -> scope.launch { if (drag.throwOut(away, thrown, fade).arrived) item.close(NoticeResult.DISMISSED) }
                 else -> drag.settle(Offset.Zero, thrown)
             }
         },
@@ -503,12 +510,13 @@ private fun DismissibleNotice(item: ShownNotice, modifier: Modifier, onClose: (N
             .semantics {
                 liveRegion = LiveRegionMode.Polite
                 dismiss {
-                    onClose(NoticeResult.DISMISSED)
+                    item.close(NoticeResult.DISMISSED)
                     true
                 }
             },
         remaining = { item.remaining },
-    ) { onClose(NoticeResult.ACTION) }
+        compact = compact,
+    ) { item.close(NoticeResult.ACTION) }
 }
 
 private fun Offset.dot(other: Offset) = x * other.x + y * other.y
