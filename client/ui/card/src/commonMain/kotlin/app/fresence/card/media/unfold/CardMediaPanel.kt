@@ -107,6 +107,10 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
             val photo = { unfold().photo(viewer.pager.position) }
             val tallest = tallestPhoto(width.toFloat(), shapes.values.toList()).coerceAtMost(limit)
             val strip = if (opening.items.size > 1) rememberThumbStrip(viewer, opening.items.size, width, sizes) else null
+            DisposableEffect(place, strip) {
+                place.wheel = strip?.wheel
+                onDispose { place.wheel = null }
+            }
             Box(Modifier.reaching { photo().bottom }.onPlaced { place.panel = it }.then(if (strip == null) Modifier else Modifier.flipsPosts(strip))) {
                 if (strip != null) {
                     ThumbStrip(strip, viewer, opening.items, place, Modifier.standingAt { unfold().row ?: Rect.Zero })

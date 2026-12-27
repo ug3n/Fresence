@@ -12,6 +12,7 @@ import androidx.compose.ui.layout.onPlaced
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.aspect
+import app.fresence.uikit.scroll.WheelLatch
 
 @Stable
 class CardMediaPlace {
@@ -27,6 +28,7 @@ class CardMediaPlace {
     }
 
     internal var openedShapes: Map<String, Float> = emptyMap()
+    internal var wheel: WheelLatch? = null
     internal var card: LayoutCoordinates? = null
     internal var panel: LayoutCoordinates? = null
     internal val faces = HashMap<String, LayoutCoordinates>()

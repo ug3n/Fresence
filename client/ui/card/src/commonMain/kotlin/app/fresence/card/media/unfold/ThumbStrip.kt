@@ -54,6 +54,7 @@ import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.claimsHold
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.onMouseHover
+import app.fresence.uikit.scroll.WheelLatch
 import app.fresence.uikit.scroll.stepPerWheelNotch
 import app.fresence.uikit.theme.LocalDarkColorScheme
 import app.fresence.uikit.theme.Motion
@@ -89,6 +90,7 @@ internal class ThumbStripState(private val viewer: MediaViewerState, val row: Th
         private set
     val ends: Ends get() = row.more(target)
     var coordinates: LayoutCoordinates? = null
+    val wheel = WheelLatch(::step)
 
     private fun hovered(page: Int) {
         viewer.pick(page)
@@ -155,7 +157,7 @@ internal fun rememberThumbStrip(viewer: MediaViewerState, count: Int, width: Int
     return strip
 }
 
-internal fun Modifier.flipsPosts(strip: ThumbStripState): Modifier = stepPerWheelNotch(strip, strip::step)
+internal fun Modifier.flipsPosts(strip: ThumbStripState): Modifier = stepPerWheelNotch(strip.wheel)
     .onPlaced { strip.coordinates = it }
     .onMouseHover(strip, strip::moved)
 

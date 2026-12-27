@@ -72,6 +72,7 @@ import app.fresence.media.mediaSlot
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.rememberHaptics
+import app.fresence.uikit.scroll.keepsWheelLatched
 import fresence.content.v1.TileShape
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -132,6 +133,7 @@ internal fun Modifier.cardViewerInput(screen: MediaScreen): Modifier = onPlaced 
         inside = { at -> screen.carded?.place?.let { place -> screen.laid?.let { place.holds(it, at) } } != false },
         close = { screen.carded?.showFullScreen(false) },
     )
+    .keepsWheelLatched(screen) { screen.carded?.takeIf { it.showing }?.place?.wheel }
 
 private fun Modifier.closesOnTapOutside(key: Any, inside: (Offset) -> Boolean, close: () -> Unit): Modifier =
     pointerInput(key) { closeOnTapOutside(inside, close) }

@@ -24,6 +24,7 @@ class WheelStepTest {
     fun aNotchStepsOnceAndCtrlWheelIsLeftToZoom() = runComposeUiTest {
         val steps = mutableListOf<Int>()
         var passed = 0
+        val latch = WheelLatch { steps += it }
         setContent {
             Box(
                 Modifier.pointerInput(Unit) {
@@ -35,7 +36,7 @@ class WheelStepTest {
                     }
                 },
             ) {
-                Box(Modifier.size(100.dp).testTag(TAG).stepPerWheelNotch(Unit) { steps += it })
+                Box(Modifier.size(100.dp).testTag(TAG).stepPerWheelNotch(latch))
             }
         }
         val wheel = onNodeWithTag(TAG)

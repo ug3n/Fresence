@@ -1,8 +1,12 @@
 package app.fresence.card.media.unfold
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -108,6 +112,7 @@ class CardMediaPanelTest {
     private var screen: MediaScreen? = null
     private var panelComposed by mutableStateOf(true)
     private var neighbourClicks = 0
+    private var listScrolled = 0f
     private val back = Back()
 
     private class Back : NavigationEventInput() {
@@ -241,11 +246,14 @@ class CardMediaPanelTest {
                             dispatcher.addInput(back)
                             onDispose { dispatcher.removeInput(back) }
                         }
-                        Column(Modifier.width(WIDTH.dp).holdsCardMedia(place)) {
-                            Box(Modifier.size(PILL.dp).cardMediaFace(viewing, posts.first().id)) { viewing?.ThumbPicture(posts.first().id) }
-                            if (panelComposed) CardMediaPanel(place)
+                        val list = rememberScrollableState { it.also { by -> listScrolled += by } }
+                        Box(Modifier.fillMaxSize().scrollable(list, Orientation.Vertical)) {
+                            Column(Modifier.width(WIDTH.dp).holdsCardMedia(place)) {
+                                Box(Modifier.size(PILL.dp).cardMediaFace(viewing, posts.first().id)) { viewing?.ThumbPicture(posts.first().id) }
+                                if (panelComposed) CardMediaPanel(place)
+                            }
+                            Box(Modifier.offset(x = NEIGHBOUR_LEFT.dp).size(PILL.dp).testTag(NEIGHBOUR).clickable { neighbourClicks++ })
                         }
-                        Box(Modifier.offset(x = NEIGHBOUR_LEFT.dp).size(PILL.dp).testTag(NEIGHBOUR).clickable { neighbourClicks++ })
                     }
                 }
             }
@@ -383,6 +391,31 @@ class CardMediaPanelTest {
         assertEquals(5, shown)
         assertTrue(centre("post0").x < rowStart)
         assertEquals(72f, thumb("post6").fetchSemanticsNode().boundsInRoot.width)
+    }
+
+    @Test
+    fun theNextNotchStillFlipsWhenAShorterPhotoLeftTheStillMouseBelowIt() = runComposeUiTest {
+        open(tall, wide, square)
+        val still = Offset(WIDTH / 2f, 600f)
+        onNodeWithTag(SCREEN).performMouseInput {
+            moveTo(still)
+            scroll(1f)
+        }
+        waitForIdle()
+        assertTrue(photo().bottom < still.y, "${photo()}")
+
+        onNodeWithTag(SCREEN).performMouseInput { scroll(1f) }
+        waitForIdle()
+        assertEquals(2, shown)
+        assertEquals(0f, listScrolled)
+
+        onNodeWithTag(SCREEN).performMouseInput {
+            moveTo(still + Offset(20f, 0f))
+            scroll(1f)
+        }
+        waitForIdle()
+        assertEquals(2, shown)
+        assertTrue(listScrolled != 0f)
     }
 
     @Test

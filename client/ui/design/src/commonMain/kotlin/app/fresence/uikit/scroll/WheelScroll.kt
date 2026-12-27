@@ -77,11 +77,48 @@ fun Modifier.stepPerWheelGesture(key: Any, step: (Int) -> Unit): Modifier {
     }
 }
 
-fun Modifier.stepPerWheelNotch(key: Any, step: (Int) -> Unit): Modifier {
-    val wheel = WheelNotches()
-    return wheelDeltas(key, plainVerticalToo = true, leavesCtrl = true) { delta, _ ->
+/** Once a scroll has stepped, later ones stay with this latch until the mouse moves, whatever ends up under it. */
+class WheelLatch(private val step: (Int) -> Unit) {
+    private val wheel = WheelNotches()
+    private var seenAt = Offset.Unspecified
+    private var latchedAt = Offset.Unspecified
+
+    internal fun takes(at: Offset): Boolean {
+        seenAt = at
+        return at == latchedAt
+    }
+
+    internal fun movedTo(at: Offset) {
+        if (at != latchedAt) latchedAt = Offset.Unspecified
+    }
+
+    internal fun scrolled(delta: Float) {
+        latchedAt = seenAt
         val notches = wheel.add(delta)
         repeat(abs(notches)) { step(notches.sign) }
+    }
+}
+
+fun Modifier.stepPerWheelNotch(latch: WheelLatch): Modifier =
+    wheelDeltas(latch, plainVerticalToo = true, leavesCtrl = true) { delta, _ -> latch.scrolled(delta) }
+
+/** Goes on an ancestor of both the latch's own node and of everything that may slide under the mouse. */
+fun Modifier.keepsWheelLatched(key: Any, latch: () -> WheelLatch?): Modifier = pointerInput(key) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val held = latch() ?: continue
+            val change = event.changes.firstOrNull() ?: continue
+            when (event.type) {
+                PointerEventType.Move, PointerEventType.Enter -> held.movedTo(change.position)
+                PointerEventType.Scroll -> {
+                    if (event.keyboardModifiers.isCtrlPressed || change.isConsumed || !held.takes(change.position)) continue
+                    val delta = change.wheelNotches
+                    held.scrolled(if (delta.x != 0f) delta.x else delta.y)
+                    change.consume()
+                }
+            }
+        }
     }
 }
 
