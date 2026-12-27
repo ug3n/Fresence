@@ -1012,8 +1012,11 @@ class Rooms(
     private suspend fun publish() {
         val byGroup = invites().groupBy { it.group_id }
         val ready = identity.state.value as? IdentityState.Ready
+        val accountGroup = ready?.let { accountGroupId(it.account).toByteString() }
+        val groups = groupRows()
+        val open = store.rows(JOIN).filterKeys { groups[it]?.withdrawn != false }.mapValues { OpenJoin.ADAPTER.decode(it.value) }
         val held = if (ready != null) {
-            groupRows().filter { (id, row) -> !row.withdrawn && !accountGroupId(ready.account).contentEquals(id.toByteArray()) }.map { (id, row) ->
+            groups.filter { (id, row) -> !row.withdrawn && id != accountGroup }.map { (id, row) ->
                 val group = id.toByteArray()
                 val broken = crypto.broken(group)
                 RoomId(id) to row.toEntry(policyOf(group), broken?.let(RefusalNames::of), byGroup[id].orEmpty())
@@ -1021,10 +1024,9 @@ class Rooms(
         } else {
             emptyList()
         }
-        val open = store.rows(JOIN).filterKeys { groupRow(it)?.withdrawn != false }.mapValues { OpenJoin.ADAPTER.decode(it.value) }
         val waiting = open.filterValues { !it.withdrawn }.map { (id, join) -> RoomId(id) to join.toEntry() }
-        val accountGroupAddSeq = ready?.let { groupRow(accountGroupId(it.account).toByteString())?.last_add_seq } ?: 0
-        val published = RoomsState((held + waiting).toMap(), accountGroupAddSeq, removals.shown(groupRows().filterValues { !it.withdrawn }.keys))
+        val accountGroupAddSeq = groups[accountGroup]?.last_add_seq ?: 0
+        val published = RoomsState((held + waiting).toMap(), accountGroupAddSeq, removals.shown(groups.filterValues { !it.withdrawn }.keys))
         mutableState.value = published
         if (ready != null) mutableLoaded.value = true
     }
