@@ -7,6 +7,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+// The wait is memoryless, so starting it over when the person comes back is the same as adding up the time they watch.
 private val MeanWatch = 75.seconds
 
 class CatPace private constructor(val watch: (Random) -> Duration, val rest: (CatReason) -> Duration) {

@@ -16,8 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -61,9 +61,16 @@ class CatDirector(private val agent: Agent, private val clock: Clock, private va
         launch { snapshotFlow { page.presses - cat.headPresses }.drop(1).collect { cat.notice(page.pressedAt) } }
         launch { snapshotFlow { page.busy }.filter { it }.collect { cat.disturb() } }
         launch {
-            combine(allowed, snapshotFlow { page.attended }) { on, attended -> on && attended }
+            val turns = MutableStateFlow(0)
+            combine(allowed, snapshotFlow { page.attended }, turns) { on, attended, turn -> turn.takeIf { on && attended } }
                 .distinctUntilChanged()
-                .collectLatest { if (it) visitNowAndThen(cat, page, pace) }
+                .debounce { turn -> if (turn != null) pace.watch(random) else Duration.ZERO }
+                .collectLatest { turn ->
+                    if (turn == null) return@collectLatest
+                    snapshotFlow { page.lets }.first { it }
+                    come(CatReason.QUIET, cat, page, pace)
+                    turns.value = turn + 1
+                }
         }
         launch {
             val connected = agent.model.map { it.connection == Connection.Connected }
@@ -71,15 +78,6 @@ class CatDirector(private val agent: Agent, private val clock: Clock, private va
                 .distinctUntilChanged()
                 .debounce { room -> if (room != null) FirstContent else Duration.ZERO }
                 .collectLatest { if (it != null) answerChanges(cat, page, pace) }
-        }
-    }
-
-    // The wait is memoryless, so starting it over when the person comes back is the same as adding up the time they watch.
-    private suspend fun visitNowAndThen(cat: CatHost, page: CatPage, pace: CatPace) {
-        while (true) {
-            delay(pace.watch(random))
-            snapshotFlow { page.lets }.first { it }
-            come(CatReason.QUIET, cat, page, pace)
         }
     }
 
