@@ -31,10 +31,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.toSize
 import app.fresence.card.sky.at
 import app.fresence.card.tile.ClaimClipAudio
 import app.fresence.card.tile.LocalTileOpening
@@ -304,19 +301,16 @@ private fun Modifier.reportsOverlayDraw(viewer: MediaViewerState, itemId: String
     if (viewer.phase != ViewerPhase.Closed && ready()) viewer.tile.pictureDrawnOf = itemId
 }
 
-// The zoomed media spans the window's width between the header and the bottom block, both of which stay on black.
-internal fun LayoutCoordinates.zoomRoom(density: Density, below: Dp): Rect {
+internal fun LayoutCoordinates.windowRoom(): Rect {
     val window = findRootCoordinates()
-    val space = parentLayoutCoordinates ?: return Rect(Offset.Zero, size.toSize())
-    val top = localPositionOf(space, Offset.Zero).y
-    val bottom = localPositionOf(space, Offset(0f, space.size.height.toFloat())).y + with(density) { below.toPx() }
-    return Rect(localPositionOf(window, Offset.Zero).x, top, localPositionOf(window, Offset(window.size.width.toFloat(), 0f)).x, bottom)
+    return Rect(localPositionOf(window, Offset.Zero), localPositionOf(window, Offset(window.size.width.toFloat(), window.size.height.toFloat())))
 }
 
 internal fun Modifier.mediaZoom(viewer: MediaViewerState): Modifier = graphicsLayer {
     val zoom = viewer.zoom.pose
-    scaleX = zoom.scale
-    scaleY = zoom.scale
+    val scale = if (viewer.flying) zoom.scale else zoom.scale * viewer.pulledScale
+    scaleX = scale
+    scaleY = scale
     translationX = zoom.offset.x
     translationY = zoom.offset.y
 }

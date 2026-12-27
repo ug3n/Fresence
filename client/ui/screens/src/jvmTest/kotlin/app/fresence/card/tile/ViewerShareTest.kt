@@ -20,6 +20,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -32,6 +34,8 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import app.fresence.card.media.HostedViewer
 import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_SHARE
 import app.fresence.card.media.VIEWER_SHARE_ANSWER
 import app.fresence.ui.app.TileTime
@@ -121,6 +125,18 @@ class ViewerShareTest {
     }
 
     @Test
+    fun closeStaysInItsPlaceWhileTheAnswerCoversTheStrip() = runSkikoComposeUiTest(PhoneWindow) {
+        result = MediaShared.SAVED
+        show(listOf(jpeg, webp), platform)
+        val close = onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().boundsInRoot
+        share()
+        assertEquals(close, onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().boundsInRoot)
+        onNodeWithTag(VIEWER_DOTS).assertIsNotDisplayed()
+        mainClock.advanceTimeBy(ANSWER_MS + SETTLE_MS)
+        onNodeWithTag(VIEWER_DOTS).assertIsDisplayed()
+    }
+
+    @Test
     fun aSharedFileLeavesTheButtonAsItWas() = runSkikoComposeUiTest(PhoneWindow) {
         show(listOf(jpeg), platform)
         share()
@@ -156,7 +172,7 @@ class ViewerShareTest {
         val bounds = node.fetchSemanticsNode().boundsInRoot
         val pixels = onRoot().captureToImage().toPixelMap()
         val y = bounds.top.toInt() + 1
-        assertEquals(pixels[bounds.left.toInt() - 4, y], pixels[bounds.left.toInt() + 1, y])
+        assertEquals(pixels[bounds.right.toInt() + 4, y], pixels[bounds.right.toInt() - 2, y])
     }
 
     private fun ComposeUiTest.onAllShareButtons() = onAllNodesWithContentDescription("Share").fetchSemanticsNodes().size

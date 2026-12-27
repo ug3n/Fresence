@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.down
@@ -225,7 +227,7 @@ class MediaZoomTest {
     @Test
     fun aZoomedPhotoPansInsteadOfPagingOrDismissing() = runSkikoComposeUiTest(PhoneWindow) {
         open()
-        pinch(2f)
+        pinch(3.4f)
         onRoot().performTouchInput { swipe(frame().center, frame().center + Offset(70f, 80f), 300) }
         settle()
         assertEquals(0, viewer.screenPager!!.settledPage)
@@ -246,7 +248,7 @@ class MediaZoomTest {
     }
 
     @Test
-    fun aZoomedPhotoFillsTheWindowBetweenTheHeaderAndTheButtonsInsteadOfItsFrame() = runSkikoComposeUiTest(PhoneWindow) {
+    fun aZoomedPhotoTakesTheWholeWindowAndTheControlsLeaveIt() = runSkikoComposeUiTest(PhoneWindow) {
         open()
         val rest = onRoot().captureToImage().toPixelMap()
         val under = Offset(frame().center.x, frame().bottom + 60f)
@@ -259,8 +261,11 @@ class MediaZoomTest {
         assertEquals(0f, frame().left, "the photo at rest leaves a margin at its left")
         assertEquals(PhoneWindow.width, frame().right, "the photo at rest leaves a margin at its right")
         assertTrue(changed(under), "the space under the frame stays empty")
-        assertFalse(changed(header), "the photo covers the header")
-        assertFalse(changed(buttons), "the photo runs under the buttons")
+        assertTrue(changed(header), "the space of the header stays empty")
+        assertTrue(changed(buttons), "the space of the buttons stays empty")
+        onNodeWithTag(VIEWER_CLOSE).assertIsNotDisplayed()
+        doubleTap()
+        onNodeWithTag(VIEWER_CLOSE).assertIsDisplayed()
     }
 
     @Test
@@ -365,6 +370,9 @@ class MediaZoomTest {
         doubleTap()
         val zoom = zoom
         val viewer = viewer
+        onRoot().performTouchInput { click(Offset(width / 2f, height - 100f)) }
+        settle()
+        assertEquals(2.5f, zoom.pose.scale, "a tap brings the controls back and leaves the zoom")
         onNodeWithTag(VIEWER_CLOSE).performClick()
         repeat(3) { mainClock.advanceTimeByFrame() }
         assertTrue(zoom.pose.scale in 1.01f..2.49f, "the zoom eases out instead of snapping to 1x: ${zoom.pose}")

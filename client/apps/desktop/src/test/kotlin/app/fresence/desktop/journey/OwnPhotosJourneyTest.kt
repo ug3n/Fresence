@@ -16,11 +16,14 @@ class OwnPhotosJourneyTest {
             ann.sendsAPhoto()
             bob.hasPhotosOf(ann, 2)
             ann.opensItsTwoPhotos()
+            ann.dragsTheStripToTheOtherPhoto()
+            ann.hidesTheControls()
+            ann.bringsTheControlsBack()
             ann.deletesTheShownPhoto()
             ann.takesTheDeleteBack()
             ann.deletesTheShownPhoto()
             bob.hasPhotosOf(ann, 1)
-            ann.closesThePicture()
+            ann.throwsThePictureUpAndAway()
         }
 
     @Test

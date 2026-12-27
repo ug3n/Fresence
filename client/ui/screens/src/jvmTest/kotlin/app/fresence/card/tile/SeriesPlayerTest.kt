@@ -39,9 +39,13 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.down
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -54,6 +58,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
@@ -69,8 +74,12 @@ import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.SeriesPager
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DOTS
+import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.media.VIEWER_METER
+import app.fresence.card.media.VIEWER_PANEL
 import app.fresence.card.media.VIEWER_SHARE
+import app.fresence.card.media.viewerThumbTag
+import app.fresence.media.MEDIA_ZOOM_TAG
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.UI_WAIT_MS
 import app.fresence.ui.editor.moved
@@ -79,6 +88,7 @@ import app.fresence.uikit.FrameCount
 import app.fresence.uikit.FrameMarks
 import app.fresence.uikit.LocalFrameMarks
 import app.fresence.uikit.captureToImage
+import app.fresence.uikit.position
 import app.fresence.uikit.runSkikoComposeUiTest
 import app.fresence.uikit.twitch
 import app.fresence.uikit.twitchySeed
@@ -1135,6 +1145,76 @@ class SeriesPlayerTest {
         onNodeWithContentDescription(CLOSE).assertExists()
     }
 
+    private fun ComposeUiTest.photoAt() = onNodeWithTag(MEDIA_ZOOM_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    private fun openPager() = checkNotNull(checkNotNull(mediaScreen).opened.first().screenPager)
+
+    @Test
+    fun aTapOnAPhotoHidesTheControlsAndTheNextTapBringsThemBack() = runPhoneUiTest {
+        openSeries(listOf(shot("a", 2, start), shot("b", 1, start)), mutableListOf())
+        val controls = listOf(VIEWER_HEADER, VIEWER_PANEL, VIEWER_CLOSE)
+        controls.forEach { onNodeWithTag(it).assertIsDisplayed() }
+        repeat(2) {
+            onRoot().performTouchInput { click(center) }
+            advance(1.seconds)
+            controls.forEach { onNodeWithTag(it).assertIsNotDisplayed() }
+            onRoot().performTouchInput { click(center) }
+            advance(1.seconds)
+            controls.forEach { onNodeWithTag(it).assertIsDisplayed() }
+        }
+    }
+
+    @Test
+    fun aDragOnTheStripTurnsThePagesAndATapOnAThumbOpensItsPost() = runPhoneUiTest {
+        openSeries(List(12) { shot("p$it", 20 - it, start) }, mutableListOf())
+        val pager = openPager()
+        val began = pager.currentPage
+        val back = if (began > 6) 1 else -1
+        onNodeWithTag(VIEWER_DOTS).performTouchInput { swipe(center, center + Offset(back * 90f, 0f), durationMillis = 600) }
+        advance(2.seconds)
+        val dragged = pager.currentPage
+        assertTrue(abs(dragged - began) >= 2, "the drag went from page $began to $dragged")
+        assertEquals(0f, pager.currentPageOffsetFraction, "the viewer rests between pages")
+        onNodeWithTag(viewerThumbTag("p${dragged - back}"), useUnmergedTree = true).performTouchInput { click(center) }
+        advance(2.seconds)
+        assertEquals(dragged - back, pager.currentPage)
+    }
+
+    @Test
+    fun aPulledPhotoFollowsTheFingerBothWaysAndAShortPullReturns() = runPhoneUiTest {
+        openSeries(listOf(shot("a", 2, start), shot("b", 1, start)), mutableListOf())
+        val rest = photoAt()
+        val from = Offset(180f, 300f)
+        onRoot().performTouchInput { down(from) }
+        for (step in 1..10) {
+            onRoot().performTouchInput { moveTo(from + Offset(3f * step, -6f * step), delayMillis = 32) }
+            advance(FRAME)
+        }
+        val pulled = photoAt()
+        assertTrue(pulled.center.x > rest.center.x + 10f && pulled.center.y < rest.center.y - 20f, "from $rest to $pulled")
+        assertTrue(pulled.width < rest.width, "the pulled photo keeps its size")
+        advance(1.seconds)
+        onRoot().performTouchInput { up() }
+        advance(1.seconds)
+        assertEquals(rest, photoAt())
+    }
+
+    @Test
+    fun anEndedClipSlidesToTheNextPostInsteadOfJumping() = runPhoneUiTest {
+        val end = CompletableDeferred<Unit>()
+        openSeries(listOf(reel("a", 2, start), shot("b", 1, start)), mutableListOf(), cards = CardAmbient(FakeClipDecoder(endsOn = end)))
+        val pager = openPager()
+        assertEquals(0, pager.currentPage)
+        val between = mutableListOf<Float>()
+        end.complete(Unit)
+        repeat(120) {
+            advance(FRAME)
+            pager.position.takeIf { it > 0.05f && it < 0.95f }?.let(between::add)
+        }
+        assertEquals(1, pager.currentPage)
+        assertTrue(between.size >= 5, "the next post came in ${between.size} frames: $between")
+    }
+
     @Test
     fun aTapOnTheMeterOfAClipThatEndedPlaysItInTheViewerInsteadOfFreezing() = runPhoneUiTest {
         val decoder = FakeClipDecoder(endingPlays = 1, playhead = 5.seconds, length = 10.seconds)
@@ -1273,6 +1353,7 @@ class SeriesPlayerTest {
         advance(1.seconds)
         move()
         var landed = false
+        val panelTop = screen().fetchSemanticsNode().boundsInRoot.bottom.toInt() - PANEL_ROOM
         val flight = mutableListOf<PixelMap>()
         var startsInFlight = 0
         repeat(LANDING_FRAMES) {
@@ -1284,7 +1365,7 @@ class SeriesPlayerTest {
             }
         }
         advance(1.seconds)
-        val stills = flight.indices.filter { flight[it].count(::isStill) > 0 }
+        val stills = flight.indices.filter { flight[it].count(::isStill, rows = panelTop) > 0 }
         assertTrue(stills.isEmpty(), "the clip's still showed through on frames $stills of the flight")
         val gone = flight.indices.filter { flight[it].count(::isLive) == 0 }
         assertTrue(gone.isEmpty(), "the clip showed no picture on frames $gone of the flight")
@@ -1298,9 +1379,9 @@ class SeriesPlayerTest {
 
     private fun ComposeUiTest.screen() = onAllNodes(isRoot())[0]
 
-    private fun PixelMap.count(matches: (Color) -> Boolean): Int {
+    private fun PixelMap.count(matches: (Color) -> Boolean, rows: Int = height): Int {
         var found = 0
-        for (x in 0 until width) for (y in 0 until height) if (matches(this[x, y])) found++
+        for (x in 0 until width) for (y in 0 until rows) if (matches(this[x, y])) found++
         return found
     }
 
@@ -1576,6 +1657,7 @@ class SeriesPlayerTest {
 
     private companion object {
         const val LANDING_FRAMES = 90
+        const val PANEL_ROOM = 124
         const val SLOW_SWIPE_MOVES = 30
         const val SEEK_HOLD_FRAMES = 10
         const val STEPS = 12

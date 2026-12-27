@@ -153,6 +153,7 @@
     <string name="media_share">Share</string>
     <string name="media_share_copied">Copied</string>
     <string name="media_share_saved">Saved</string>
+    <string name="viewer_controls">Show or hide controls</string>
     <string name="viewer_notify">Notify friends</string>
     <string name="viewer_notified">Friends notified</string>
     <string name="viewer_delete_photo">Delete photo</string>

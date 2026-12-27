@@ -3,10 +3,19 @@ package app.fresence.desktop.journey
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
+import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.desktop.tempDir
 import app.fresence.model.PHOTO_PREFIX
 import app.fresence.model.PendingKind
@@ -30,6 +39,8 @@ private val PhotoInTheMenu = hasContentDescription("Photo, ", substring = true) 
 private val DeletePhoto = hasContentDescription("Delete photo") and hasClickAction()
 private val SeenIn = SemanticsMatcher("seen in") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Seen in" }
 private val Undo = hasText("Undo") and hasClickAction()
+private val Strip = hasTestTag(VIEWER_DOTS)
+private val StripDrag = 60.dp
 private val PhotoColor = Color.ORANGE
 private const val COLOR_SLACK = 40
 private const val PHOTO_SHARE = 0.05
@@ -49,6 +60,31 @@ internal fun Device.seesThePicture() = step("sees the picture") { await("the pic
 internal fun Device.closesThePicture() = step("closes the picture") { press(CloseViewer) }
 
 internal fun Device.opensItsTwoPhotos() = step("opens its two photos") { press(TwoPhotos) }
+
+internal fun Device.dragsTheStripToTheOtherPhoto() = step("drags the strip to the other photo") {
+    val onTheFirst = shows(Strip and stands("1 / 2"))
+    touches(Strip) { swipe(center, center + Offset((if (onTheFirst) -StripDrag else StripDrag).toPx(), 0f)) }
+    await("the other photo") { shows(Strip and stands(if (onTheFirst) "2 / 2" else "1 / 2")) }
+}
+
+internal fun Device.hidesTheControls() = step("hides the controls") {
+    touches(isRoot()) { click(onThePicture) }
+    await("a bare picture") { hides(CloseViewer) }
+}
+
+internal fun Device.bringsTheControlsBack() = step("brings the controls back") {
+    touches(isRoot()) { click(onThePicture) }
+    await("the controls") { !hides(CloseViewer) }
+}
+
+internal fun Device.throwsThePictureUpAndAway() = step("throws the picture up and away") {
+    touches(isRoot()) { swipe(onThePicture, onThePicture - Offset(0f, height * 0.35f), durationMillis = 120) }
+    await("the closed viewer") { !shows(CloseViewer) }
+}
+
+private fun stands(at: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, at)
+
+private val TouchInjectionScope.onThePicture get() = Offset(width / 2f, height / 2f)
 
 internal fun Device.opensItsPhotoFromTheCameraMenu() = step("opens its photo from the camera menu") {
     press(PhotosAndClips)

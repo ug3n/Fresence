@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
@@ -147,6 +148,17 @@ class MediaViewerState internal constructor(
         if (landed) asked.on(ViewerEvent.Landed) else asked
     }
 
+    internal var controls by mutableStateOf(true)
+        private set
+
+    internal fun toggleControls() {
+        controls = !controls
+    }
+
+    internal fun showControls() {
+        controls = true
+    }
+
     private var closes by mutableIntStateOf(0)
 
     internal val departures: Int get() = closes - if (phase is ViewerPhase.Closing) 1 else 0
@@ -165,12 +177,12 @@ class MediaViewerState internal constructor(
 
     internal fun leaveForAnother() = switchFullScreen(false, dragged = false)
 
-    internal fun dragAway(speed: Float) {
+    internal fun dragAway(speed: Offset) {
         if (zoom.pose.scale > 1f) return showFullScreen(false, dragged = true)
         switchFullScreen(false, dragged = true, released = speed)
     }
 
-    private fun switchFullScreen(on: Boolean, dragged: Boolean, released: Float? = null, zoomsOut: Boolean = false) {
+    private fun switchFullScreen(on: Boolean, dragged: Boolean, released: Offset? = null, zoomsOut: Boolean = false) {
         if (!on && !zoomsOut) zoom.reset()
         val was = phase
         if (on) move(ViewerEvent.OpenAsked(heading)) else move(ViewerEvent.CloseAsked(dragged))
@@ -193,6 +205,7 @@ class MediaViewerState internal constructor(
     private fun startAfresh() {
         pager = PagerState(heading) { count }
         slide = null
+        showControls()
         place = offeredPlace
     }
 
@@ -272,7 +285,7 @@ class MediaViewerState internal constructor(
 
     private var endedStep by mutableStateOf<EndedStep?>(null)
 
-    private val movingAway: Boolean get() = phase is ViewerPhase.Opening || phase is ViewerPhase.Closing || flight.pull.value != 0f
+    private val movingAway: Boolean get() = phase is ViewerPhase.Opening || phase is ViewerPhase.Closing || flight.pull.value != Offset.Zero
 
     internal fun stepFromEnded(id: String, by: Int) {
         endedStep = EndedStep(id, by)
@@ -288,7 +301,7 @@ class MediaViewerState internal constructor(
         val stillOver = playbacks[step.id]?.let { it.ended || it.failed } == true
         if (!stillOver || shown?.id != step.id) return
         val next = pageOf(step.id) + step.by
-        if (place != null && showing) flipTo(next) else goTo(next)
+        if (showing) flipTo(next) else goTo(next)
     }
 
     private class EndedStep(val id: String, val by: Int)

@@ -201,7 +201,7 @@ private fun BoxScope.FlyingPhoto(screen: MediaScreen, viewer: MediaViewerState, 
     val clip = rememberFlightClip(opening)
     val stills = remember { PageStills() }
     var laid by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val neverPulled = { 0f }
+    val neverPulled = { Offset.Zero }
     val rest = remember(corner) { MediaRest(corner, fillsItsBox = false) { Rect(Offset.Zero, it.size.toSize()) } }
     Box(
         Modifier.matchParentSize().graphicsLayer {

@@ -142,24 +142,21 @@ internal const val METER_FRAME_STEP = 0.05f
 
 @Composable
 internal fun ViewerMediaSpace(
+    footer: Dp,
+    framed: Boolean,
     modifier: Modifier = Modifier,
-    spills: () -> Boolean = { false },
-    flying: () -> Boolean = { false },
-    spillBelow: () -> Dp = { 0.dp },
-    side: Dp = LocalViewerSide.current,
-    footer: Dp = MediaSpaceFooter,
+    cut: () -> Boolean = { true },
     content: @Composable BoxScope.() -> Unit,
 ) {
     val below by animateDpAsState(footer, Motion.panel(Dp.VisibilityThreshold))
-    Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard).padding(top = MediaSpaceTop, bottom = MediaSpaceBottom)) {
-        Spacer(Modifier.height(MediaSpaceHeader))
-        Box(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = side).clipToZoomRoom(spills, flying, spillBelow),
-            contentAlignment = Alignment.Center,
-            content = content,
-        )
-        Spacer(Modifier.height(below))
+    val frame = if (framed) {
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard)
+            .padding(top = MediaSpaceTop + MediaSpaceHeader, bottom = MediaSpaceBottom + below)
+            .padding(horizontal = LocalViewerSide.current)
+    } else {
+        Modifier
     }
+    Box(modifier.fillMaxSize().then(frame).cutWhile { framed && cut() }, contentAlignment = Alignment.Center, content = content)
 }
 
 private val MediaSpaceTop = 16.dp
@@ -172,11 +169,7 @@ private val RoomsRowHeight = 48.dp
 private val BarGap = 24.dp
 private val MediaGap = 16.dp
 
-// Space between ViewerMediaSpace and the clip row of ViewerChrome: 160dp under the space minus the 128dp bottom block.
-private val SpillToMeterRow = 32.dp
-private val SpillSides = 1000.dp
-
-private val TileOpening.meteredReel: SeriesItem.Reel?
+internal val TileOpening.meteredReel: SeriesItem.Reel?
     get() = (items.firstOrNull { it.id == series?.id } as? SeriesItem.Reel)?.takeIf { it.file != null }
 
 private val TileOpening.stacksOwnBar: Boolean get() = ownActions != null && items.size > PAGE_DOTS_MAX
@@ -191,24 +184,8 @@ private val TileOpening.roomsToBottom: Dp
 internal val TileOpening.mediaFooter: Dp
     get() = if (showsRooms) maxOf(MediaSpaceFooter, meterRow + roomsToBottom + MediaGap) else MediaSpaceFooter
 
-// An empty meter row is room for the zoomed media; a stacked own bar already reaches above the meter row.
-internal val TileOpening.spillBelow: Dp
-    get() = when {
-        showsRooms -> mediaFooter - roomsToBottom - if (meteredReel == null) 0.dp else MeterRowHeight
-        meteredReel == null && !stacksOwnBar -> SpillToMeterRow + MeterRowHeight
-        else -> SpillToMeterRow
-    }
-
-private fun Modifier.clipToZoomRoom(spills: () -> Boolean, flying: () -> Boolean, below: () -> Dp): Modifier = drawWithContent {
-    if (flying()) {
-        this@drawWithContent.drawContent()
-    } else if (spills()) {
-        clipRect(left = -SpillSides.toPx(), top = 0f, right = size.width + SpillSides.toPx(), bottom = size.height + below().toPx()) {
-            this@drawWithContent.drawContent()
-        }
-    } else {
-        clipRect { this@drawWithContent.drawContent() }
-    }
+private fun Modifier.cutWhile(cut: () -> Boolean): Modifier = drawWithContent {
+    if (cut()) clipRect { this@drawWithContent.drawContent() } else drawContent()
 }
 
 @Composable
@@ -256,25 +233,7 @@ internal fun ViewerChrome(
         NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.weight(1f))
         Box(Modifier.fillMaxWidth().height(meterRow)) {
             if (opening.meteredReel != null) {
-                val arrived = remember(playback) { Animatable(0f) }
-                val effects = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
-                LaunchedEffect(arrived) { arrived.animateTo(1f, effects) }
-                val onPage = Modifier.fadesOffPage(opening.viewer?.screenPager, opening, playback.id)
-                Row(
-                    Modifier.align(Alignment.Center).widthIn(max = mediaWidth.coerceAtLeast(MeterMinWidth)).fillMaxSize().then(onPage).graphicsLayer {
-                        alpha =
-                            arrived.value
-                    }.padding(start = if (playback.hasSound) 12.dp else 24.dp, end = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (playback.hasSound) SoundToggle(playback)
-                    SeekMeter(
-                        playback,
-                        colors.primary,
-                        Modifier.weight(1f).fillMaxHeight().padding(start = if (playback.hasSound) 4.dp else 0.dp, end = 12.dp),
-                    )
-                    PlayTime(playback.length, colors.onSurfaceVariant)
-                }
+                ClipMeterRow(opening, Modifier.align(Alignment.Center).widthIn(max = mediaWidth.coerceAtLeast(MeterMinWidth)).fillMaxSize())
             }
         }
         val own = opening.ownActions?.takeIf { item != null }
@@ -328,6 +287,28 @@ internal fun ViewerChrome(
 }
 
 @Composable
+internal fun ClipMeterRow(opening: TileOpening, modifier: Modifier = Modifier) {
+    val playback = opening.series ?: return
+    val colors = MaterialTheme.colorScheme
+    val arrived = remember(playback) { Animatable(0f) }
+    val effects = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
+    LaunchedEffect(arrived) { arrived.animateTo(1f, effects) }
+    Row(
+        modifier.fadesOffPage(opening.viewer?.screenPager, opening, playback.id).graphicsLayer { alpha = arrived.value }
+            .padding(start = if (playback.hasSound) 12.dp else 24.dp, end = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (playback.hasSound) SoundToggle(playback)
+        SeekMeter(
+            playback,
+            colors.primary,
+            Modifier.weight(1f).fillMaxHeight().padding(start = if (playback.hasSound) 4.dp else 0.dp, end = 12.dp),
+        )
+        PlayTime(playback.length, colors.onSurfaceVariant)
+    }
+}
+
+@Composable
 internal fun ViewerAge(
     opening: TileOpening,
     item: SeriesItem?,
@@ -336,6 +317,7 @@ internal fun ViewerAge(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.labelLarge,
     ground: ButtonGround = ButtonGround.PAGE,
+    color: Color = ground.ink(),
 ) {
     Box(modifier, contentAlignment = alignment) {
         (if (screen == null) listOfNotNull(item) else opening.items).forEach { post ->
@@ -344,7 +326,7 @@ internal fun ViewerAge(
                 Text(
                     agoText(it),
                     tag.fadesThroughHalf(screen, opening, post.id),
-                    color = ground.ink(),
+                    color = color,
                     style = style,
                 )
             }

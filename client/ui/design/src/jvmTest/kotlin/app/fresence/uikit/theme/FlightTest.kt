@@ -3,6 +3,7 @@ package app.fresence.uikit.theme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -122,7 +123,7 @@ class FlightTest {
         waitForIdle()
         flight!!.open()
         mainClock.advanceTimeBy(4000)
-        flight!!.pull.follow(500f)
+        flight!!.pull.follow(Offset(0f, 500f))
         flight!!.close()
         mainClock.advanceTimeByFrame()
         mainClock.advanceTimeBy(100)
@@ -131,7 +132,7 @@ class FlightTest {
         assertEquals(500f, flight!!.pulledAway)
         mainClock.advanceTimeBy(4000)
         assertEquals(0f, flight!!.pulledAway)
-        flight!!.pull.follow(500f)
+        flight!!.pull.follow(Offset(0f, 500f))
         flight!!.close()
         mainClock.advanceTimeBy(4000)
         flight!!.open()
@@ -172,21 +173,21 @@ class FlightTest {
         waitForIdle()
         flight!!.open()
         mainClock.advanceTimeBy(4000)
-        flight!!.pull.follow(100f)
+        flight!!.pull.follow(Offset(0f, 100f))
         mainClock.advanceTimeByFrame()
-        flight!!.close(pullSpeed = 900f)
-        val pulls = mutableListOf(flight!!.pull.value)
+        flight!!.close(pullSpeed = Offset(0f, 900f))
+        val pulls = mutableListOf(flight!!.pull.value.y)
         val landedEarly = mutableListOf<Float>()
         repeat(60) {
             mainClock.advanceTimeByFrame()
-            pulls += flight!!.pull.value
-            if (flight!!.pull.value != 0f && flight!!.stage != FlightStage.Closing) landedEarly += flight!!.pull.value
+            pulls += flight!!.pull.value.y
+            if (flight!!.pull.value.y != 0f && flight!!.stage != FlightStage.Closing) landedEarly += flight!!.pull.value.y
         }
         assertTrue(pulls[1] > pulls[0], "the pull stopped or reversed on release: $pulls")
         assertTrue(pulls.last() < 1f, "the pull did not come back: $pulls")
         assertEquals(emptyList(), landedEarly, "the flight left Closing while its pull still moved")
         mainClock.advanceTimeBy(4000)
-        assertEquals(0f, flight!!.pull.value)
+        assertEquals(0f, flight!!.pull.value.y)
         assertEquals(FlightStage.AtOrigin, flight!!.stage)
     }
 
@@ -201,9 +202,9 @@ class FlightTest {
         waitForIdle()
         flight!!.open()
         mainClock.advanceTimeBy(4000)
-        flight!!.pull.follow(300f)
+        flight!!.pull.follow(Offset(0f, 300f))
         mainClock.advanceTimeByFrame()
-        flight!!.close(pullSpeed = 900f)
+        flight!!.close(pullSpeed = Offset(0f, 900f))
         var landed = false
         scope!!.launch { flight!!.landed { landed = true } }
         val drawn = mutableListOf<Rect>()

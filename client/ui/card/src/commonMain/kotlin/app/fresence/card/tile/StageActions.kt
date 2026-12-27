@@ -74,7 +74,7 @@ import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.position
 import app.fresence.uikit.theme.Armed
-import app.fresence.uikit.theme.SettleValue
+import app.fresence.uikit.theme.SettleOffset
 import app.fresence.uikit.time.clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -109,9 +109,14 @@ internal class StageActions(
         playback.interact()
         when {
             flyingBack() -> viewer?.showFullScreen(true)
-            fullscreen && viewer?.shown is SeriesItem.Shot -> if (click && card && !viewer.zoomOutFirst()) leave()
+            fullscreen && viewer?.shown is SeriesItem.Shot -> when {
+                !click -> Unit
+                !card -> viewer.toggleControls()
+                !viewer.zoomOutFirst() -> leave()
+            }
             playback.pausable -> {
                 playback.togglePause()
+                if (playback.paused) viewer?.showControls()
                 onToggle(playback.paused)
             }
             fullscreen -> playback.fullscreen = false
@@ -126,7 +131,7 @@ internal class StageActions(
         if (canFullscreen) playback().fullscreen = on
     }
 
-    fun dragAway(speed: Float) {
+    fun dragAway(speed: Offset) {
         playback().interact()
         if (!canFullscreen) return
         viewer?.dragAway(speed) ?: setFullscreen(false)
@@ -215,9 +220,11 @@ private fun PagerState.pageAfter(remaining: Float): Int {
     return (currentPage + currentPageOffsetFraction + remaining / pitch).roundToInt().coerceIn(0, (pageCount - 1).coerceAtLeast(0))
 }
 
+internal fun Offset.along(way: Offset): Float = way.getDistance().let { if (it == 0f) 0f else (x * way.x + y * way.y) / it }
+
 internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGestures(
     actions: StageActions,
-    dismiss: SettleValue?,
+    dismiss: SettleOffset?,
     armed: Armed,
     haptics: Haptics,
     rimIn: (IntSize) -> StageRim?,
@@ -290,15 +297,15 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
                     is StageEffect.SwipeBy -> actions.drag(effect.dx)
                     is StageEffect.Follow -> {
                         dismiss?.follow(effect.pulled)
-                        armed.track(effect.pulled, reach)
+                        armed.track(effect.pulled.getDistance(), reach)
                     }
                     StageEffect.ReleaseZoom -> frameNow()?.let { zoom?.release(it) }
-                    StageEffect.SettleHome -> if (dismiss != null && dismiss.value != 0f) dismiss.settle(0f)
+                    StageEffect.SettleHome -> if (dismiss != null && dismiss.value != Offset.Zero) dismiss.settle(Offset.Zero)
                     StageEffect.Close -> actions.close()
                     StageEffect.Tap -> actions.tap()
                     is StageEffect.DoubleTap -> if (!actions.flyingOpen()) frameNow()?.let { zoom?.doubleTap(zoomToLocal(effect.at), it) }
                     is StageEffect.DragAway -> actions.dragAway(effect.speed)
-                    is StageEffect.SettleDismiss -> dismiss?.settle(0f, effect.speed)
+                    is StageEffect.SettleDismiss -> dismiss?.settle(Offset.Zero, effect.speed)
                 }
             }
         }
@@ -331,7 +338,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
                     outsideRim = { rim?.encloses(down.position) == false },
                     photo = actions::takesDoubleTap,
                     scale = { zoom?.pose?.scale ?: 1f },
-                    pastReach = { speed -> dismiss != null && dismiss.project(speed) > reach },
+                    pastReach = { speed -> dismiss != null && dismiss.project(speed).along(dismiss.value) > reach },
                     velocity = { velocity.calculateVelocity() },
                 ),
             ),

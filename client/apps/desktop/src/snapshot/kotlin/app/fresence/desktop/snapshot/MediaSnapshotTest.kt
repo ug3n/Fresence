@@ -296,8 +296,6 @@ class MediaSnapshotTest {
         fun bounds() = tags.map { onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
         val photo = bounds()
         mainClock.advanceTimeBy(6_000)
-        onRoot().performTouchInput { click(Offset(width * 0.85f, height / 2f)) }
-        mainClock.advanceTimeBy(1_000)
         onAllNodesWithText("10 min ago").onFirst().assertExists()
         onRoot().performTouchInput { swipe(Offset(width * 0.85f, height / 2f), Offset(width * 0.15f, height / 2f), 260) }
         mainClock.advanceTimeBy(1_000)

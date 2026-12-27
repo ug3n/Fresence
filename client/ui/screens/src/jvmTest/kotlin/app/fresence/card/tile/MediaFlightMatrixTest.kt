@@ -23,9 +23,10 @@ import androidx.compose.ui.unit.toRect
 import app.fresence.card.media.MediaStageRig
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DELETE
+import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.media.VIEWER_METER
 import app.fresence.card.media.VIEWER_NOTIFY
-import app.fresence.card.media.VIEWER_PRESENCE
+import app.fresence.card.media.VIEWER_PANEL
 import app.fresence.media.ViewerPhase
 import app.fresence.ui.app.inUiModules
 import app.fresence.ui.editor.height
@@ -404,11 +405,12 @@ abstract class MediaFlightRig : MediaStageRig() {
             abs(a.bottom - b.bottom) <= REST_SLACK_PX
     }
 
-    private fun PixelMap.photoBounds(): Rect? = boundsOf(PhotoMatch)?.toRect()
+    private fun PixelMap.photoBounds(): Rect? = boundsOf(PhotoMatch, runsOver = STRIP_THUMB_WIDTH)?.toRect()
 
     private companion object {
         val PhotoMatch = ColorMatch(PhotoColors, COLOR_SLACK)
         const val FLIGHT_FRAMES = 60
+        const val STRIP_THUMB_WIDTH = 60
         const val GRAB_AT = 0.4f
         const val DRAG_STEPS = 12
         const val DRAG_STEP = 16f
@@ -416,7 +418,7 @@ abstract class MediaFlightRig : MediaStageRig() {
         const val SWIPE_MS = 16L
         const val RETREAT_DP = 1f
         const val MESSAGE_CUT = 400
-        val ChromeTags = BottomTags + listOf(POST_RING_NAME, POST_RING_AGE, VIEWER_PRESENCE, VIEWER_METER, VIEWER_NOTIFY, VIEWER_DELETE)
+        val ChromeTags = BottomTags + listOf(POST_RING_NAME, POST_RING_AGE, VIEWER_HEADER, VIEWER_PANEL, VIEWER_METER, VIEWER_NOTIFY, VIEWER_DELETE)
         val SlotCell = SemanticsMatcher.expectValue(TileSlot, "cell")
         const val SWIPE_DURING_OPEN = 3
         const val SWIPE_STEPS = 4

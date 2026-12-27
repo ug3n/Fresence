@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -177,7 +178,7 @@ abstract class MediaStageRig {
         val restTop = checkNotNull(photoTop()) { "the viewer opens on a photo" }
         val restControls = bottomControls()
         var controlsChecked = 0
-        val dots = photoBottom().let { it..(it + SCRUBBER_BAND) }
+        val dots = restControls.getValue(VIEWER_DOTS).let { it.top.toInt()..it.bottom.toInt() }
         val seed = twitchySeed(seedOf)
         val random = Random(seed)
         val slack = density.density / PhoneWindow.width
@@ -197,7 +198,9 @@ abstract class MediaStageRig {
             })
             if (gesture.sideways && begun != null && bottom == restControls) {
                 controlsChecked++
-                samples.forEach { assertEquals(bottom, it, "touch $touch moves the bottom controls: ${gesture.text} (the touch before: $previous)") }
+                samples.filter { it.isNotEmpty() }.forEach {
+                    assertEquals(bottom, it, "touch $touch moves the bottom controls: ${gesture.text} (the touch before: $previous)")
+                }
             }
             val pager = viewer.screenPager
             val released = pager?.position
@@ -232,20 +235,12 @@ abstract class MediaStageRig {
                     viewer.phase.showing &&
                     top == later
             if (phase is ViewerPhase.Open && shown != null && !shown.isScrollInProgress && shown.currentPageOffsetFraction == 0f) {
-                assertEquals(
-                    "${shown.currentPage + 1} / ${shown.pageCount}",
-                    onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription],
-                    "touch $touch of seed $seed: dots name the previous post on landing",
-                )
+                assertDotsName(shown, "touch $touch of seed $seed: dots name the previous post on landing")
             }
             if (idle) {
                 checkNotNull(shown)
                 assertEquals(0f, shown.currentPageOffsetFraction, "$what rests between pages")
-                assertEquals(
-                    "${shown.currentPage + 1} / ${shown.pageCount}",
-                    onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription],
-                    "$what: dots disagree",
-                )
+                assertDotsName(shown, "$what: dots disagree")
                 assertEquals(shown.currentPage, phase.page, "$what: the model says page ${phase.page}, the pager rests on ${shown.currentPage}")
                 val pose = viewer.zoom.pose
                 if (!viewer.zoom.running) {
@@ -273,6 +268,9 @@ abstract class MediaStageRig {
             touchText = "the reopen after touch $touch of seed $seed"
             if (phases.last() is ViewerPhase.Closed) {
                 reopen()
+            } else if (viewer.zoom.zoomed && touch % ZOOM_OUT_EVERY == 0) {
+                onRoot().performTouchInput { doubleClick(Offset(PhoneWindow.width / 2, PhoneWindow.height * 0.4f)) }
+                repeat(SETTLE_FRAMES) { frame() }
             }
         }
         assertTicksSpaced(tickTimes, HapticClass.ON_OFF, "seed $seed")
@@ -319,7 +317,7 @@ abstract class MediaStageRig {
         openSeries()
         reopen()
         val restTop = checkNotNull(photoTop()) { "the viewer opens on a photo" }
-        onNodeWithTag(VIEWER_CLOSE).performTouchInput { click() }
+        pressClose()
         repeat(SETTLE_FRAMES) { frame() }
         val media = checkNotNull(screen)
         val run = chaos(FLIGHT_SEED, touches, listOf("closed", "stayed open"), minPlayed = 0) {
@@ -344,7 +342,7 @@ abstract class MediaStageRig {
                             "${what()}: the viewer rests half dismissed at $top, open at $restTop",
                         )
                     }
-                    onNodeWithTag(VIEWER_CLOSE).performTouchInput { click() }
+                    pressClose()
                     repeat(SETTLE_FRAMES) { frame() }
                     assertTrue(phases.last() is ViewerPhase.Closed, "${what()}: the close button leaves the viewer ${phases.last()}")
                 }
@@ -361,7 +359,8 @@ abstract class MediaStageRig {
         waitForIdle()
         val media = checkNotNull(screen)
         val viewer = media.opened.firstOrNull()
-        moves.check { phase ->
+        moves.check { moved ->
+            val phase = viewer?.phase ?: moved
             val hosted = onAllNodesWithTag(MEDIA_ZOOM_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
             val stage = viewer?.flight?.stage
             when {
@@ -484,13 +483,27 @@ abstract class MediaStageRig {
     }
 
     private fun ComposeUiTest.bottomControls(): Map<String, Rect> {
-        val nodes = onAllNodes(BOTTOM_CONTROLS).fetchSemanticsNodes()
+        val nodes = onAllNodes(BOTTOM_CONTROLS).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
+        if (nodes.isEmpty()) return emptyMap()
         check(nodes.size == BottomTags.size) { "the bottom controls are ${nodes.size} nodes, not ${BottomTags.size}" }
         val found = nodes.associate { it.config[SemanticsProperties.TestTag] to it.boundsInRoot }
         return BottomTags.associateWith { found.getValue(it) }
     }
 
+    private fun ComposeUiTest.assertDotsName(pager: PagerState, what: String) {
+        val dots = onAllNodesWithTag(VIEWER_DOTS).fetchSemanticsNodes().singleOrNull { it.layoutInfo.isPlaced } ?: return
+        assertEquals("${pager.currentPage + 1} / ${pager.pageCount}", dots.config[SemanticsProperties.StateDescription], what)
+    }
+
     protected fun ComposeUiTest.frame() = mainClock.advanceTimeByFrame()
+
+    private fun ComposeUiTest.pressClose() {
+        if (bottomControls().isEmpty()) {
+            onRoot().performTouchInput { click(center) }
+            repeat(SETTLE_FRAMES) { frame() }
+        }
+        onNodeWithTag(VIEWER_CLOSE).performTouchInput { click() }
+    }
 
     protected fun ComposeUiTest.reopen() {
         if (phases.lastOrNull() !is ViewerPhase.Open) {
@@ -499,12 +512,6 @@ abstract class MediaStageRig {
             repeat(SETTLE_FRAMES) { frame() }
         }
         assertTrue(phases.last() is ViewerPhase.Open, "the viewer opens: $phases")
-    }
-
-    private fun ComposeUiTest.photoBottom(): Int {
-        val map = onRoot().captureToImage().toPixelMap()
-        val x = map.width / 2
-        return (0 until map.height).last { y -> PhotoColors.any { map[x, y].near(it) } } + 1
     }
 
     private class PhotoShot(val top: Int?, val centre: Color)
@@ -647,9 +654,9 @@ abstract class MediaStageRig {
         const val REACH = 0.9f
         const val MAX_WAIT_FRAMES = 45
         const val MIN_LANDINGS = 1
+        const val ZOOM_OUT_EVERY = 5
         const val SETTLE_FRAMES = 60
         const val REST_SLACK_PX = 2
-        const val SCRUBBER_BAND = 72
         val FINGER_DOWN = Regex("""down at \((\d+), (\d+)\)""")
         const val PULL_STEPS = 12
         const val PAST_REACH = 160f

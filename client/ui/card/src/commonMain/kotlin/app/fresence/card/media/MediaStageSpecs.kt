@@ -59,6 +59,7 @@ internal const val PINCH_OPENS = 1.15f
 internal const val PINCH_CLOSES = 0.87f
 internal val DismissReach = 96.dp
 internal const val DISMISS_FULL = 600f
+internal const val PULL_SHRINKS = 0.4f
 internal const val LIGHTBOX_SCRIM_ALPHA = 0.6f
 internal val LightboxCorner = 28.dp
 internal const val LIGHTBOX_HEIGHT_SHARE = 0.8f

@@ -62,9 +62,10 @@ class ViewerPictureRequestsTest : MediaStageRig() {
         onRoot().performTouchInput { swipe(Offset(PhoneWindow.width * 0.8f, row), Offset(PhoneWindow.width * 0.2f, row), 200) }
         repeat(SETTLE_FRAMES) { frame() }
         mainClock.advanceTimeBy(SETTLE_MS)
-        val overlay = loads.filter { it.size != tileSize }
         val screen = Size(Dimension(PhoneWindow.width.toInt()), Dimension(PhoneWindow.height.toInt()))
+        val (thumbs, overlay) = loads.filter { it.size != tileSize }.partition { it.size == StripThumbSize }
 
+        assertTrue(thumbs.groupingBy { it.file }.eachCount().values.all { it <= LOAD_EVENTS }, "a thumb of the strip is asked for again: $thumbs")
         assertTrue(onOpen.any { it.decoded }, "the viewer decodes nothing on open: $onOpen")
         assertEquals(setOf(screen), overlay.map(Load::size).toSet(), "a viewer page asks for a size other than the screen: $overlay")
         val decodes = overlay.filter { it.decoded }.groupingBy { it.file.substringBefore('-') + ".jpg" }.eachCount()
@@ -74,6 +75,8 @@ class ViewerPictureRequestsTest : MediaStageRig() {
     }
 
     private companion object {
+        val StripThumbSize = Size(Dimension(60), Dimension(40))
+        const val LOAD_EVENTS = 2
         const val SETTLE_MS = 1_000L
     }
 }

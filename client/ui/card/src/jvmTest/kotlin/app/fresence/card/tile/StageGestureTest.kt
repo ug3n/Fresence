@@ -33,10 +33,11 @@ class StageGestureTest {
     }
 
     @Test
-    fun aDownwardTravelDismissesOnlyTheFullScreenViewer() {
-        assertEquals(StageGesture.DISMISS, after(Offset(3f, SLOP + 1f)))
-        assertEquals(StageGesture.PASS, after(Offset(3f, SLOP + 1f), dismissible = false))
-        assertEquals(StageGesture.PASS, after(Offset(3f, -SLOP - 1f)))
+    fun aTravelUpOrDownDismissesOnlyTheFullScreenViewer() {
+        for (travel in listOf(Offset(3f, SLOP + 1f), Offset(3f, -SLOP - 1f))) {
+            assertEquals(StageGesture.DISMISS, after(travel), "$travel")
+            assertEquals(StageGesture.PASS, after(travel, dismissible = false), "$travel")
+        }
     }
 
     @Test
@@ -330,7 +331,7 @@ class StageGestureTest {
             reduced.effects.forEach { effect ->
                 effects += effect
                 when (effect) {
-                    is StageEffect.Follow -> armed.track(effect.pulled, REACH)
+                    is StageEffect.Follow -> armed.track(effect.pulled.getDistance(), REACH)
                     StageEffect.ResetArmed -> armed.reset()
                     is StageEffect.Transform -> if (effect.withZoom) feed(StageInput.Scaled(scale))
                     is StageEffect.SwipeBy -> phase = phase.on(ViewerEvent.PageMoving(1))
@@ -369,7 +370,7 @@ class StageGestureTest {
                         outsideRim = { outsideRim },
                         photo = { photo },
                         scale = { scale },
-                        pastReach = { speed -> speed > FLY_SPEED },
+                        pastReach = { speed -> speed.y > FLY_SPEED },
                         velocity = { velocity },
                     ),
                 ),

@@ -38,6 +38,7 @@ import app.fresence.card.tile.TileOpening
 import app.fresence.media.FlightClip
 import app.fresence.media.FlightCut
 import app.fresence.uikit.theme.coverScale
+import app.fresence.uikit.theme.scaledAroundCentre
 
 // The page, its still under it and its tile's chrome draw in the flight rect and at the tile, outside the laid box, so the group
 // that fades them as one, like the card fades the tile, is a layer over the whole window rather than a graphicsLayer bounded by the box.
@@ -85,7 +86,7 @@ internal fun Modifier.pageStill(
     stills: PageStills,
     itemId: String,
     clip: FlightClip?,
-    pull: () -> Float,
+    pull: () -> Offset,
 ): Modifier = onPlaced { stills.place(itemId, it) }
     .graphicsLayer {
         // A zoomed or shrunk media no longer covers its own still.
@@ -110,7 +111,7 @@ internal fun Modifier.pageStill(
 // with the flight per page, and shows only inside the shown page's rect.
 private class FlightRow(val shownId: String, val frame: Rect, val shift: Float)
 
-private fun MediaViewerState.flightRow(screen: MediaScreen, stills: PageStills, clip: FlightClip?, pull: Float): FlightRow? {
+private fun MediaViewerState.flightRow(screen: MediaScreen, stills: PageStills, clip: FlightClip?, pull: Offset): FlightRow? {
     val shownId = shown?.id ?: return null
     val laid = stills.of(shownId) ?: return null
     val offset = pager.rowOffset(pageDrawing(shownId)) ?: return null
@@ -120,7 +121,7 @@ private fun MediaViewerState.flightRow(screen: MediaScreen, stills: PageStills, 
     return FlightRow(shownId, flown.translate(offset * shift, 0f), shift)
 }
 
-private fun MediaViewerState.placeInRow(screen: MediaScreen, row: FlightRow, itemId: String, rest: Rect, pull: Float): Rect? {
+private fun MediaViewerState.placeInRow(screen: MediaScreen, row: FlightRow, itemId: String, rest: Rect, pull: Offset): Rect? {
     val offset = pager.rowOffset(pageDrawing(itemId)) ?: return null
     return flownRect(screen, rest, pull).translate(offset * row.shift, 0f)
 }
@@ -133,7 +134,7 @@ internal fun BoxScope.FlightOutline(
     viewer: MediaViewerState,
     stills: PageStills,
     clip: FlightClip?,
-    pull: () -> Float,
+    pull: () -> Offset,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val space = remember { LaidAt() }
@@ -178,8 +179,8 @@ private fun DrawScope.drawInFlightRow(row: FlightRow, drawn: Rect, at: Offset, d
 
 private fun LayoutCoordinates.box() = Rect(positionInRoot(), size.toSize())
 
-private fun MediaViewerState.flownRect(screen: MediaScreen, box: Rect, pull: Float) =
-    flight.place(tile.origin, box.translate(0f, -pull), Rect(Offset.Zero, screen.window))
+private fun MediaViewerState.flownRect(screen: MediaScreen, box: Rect, pull: Offset) =
+    flight.place(tile.origin, box.translate(-pull).scaledAroundCentre(pulledScale), Rect(Offset.Zero, screen.window))
 
 private fun MediaViewerState.shownAlpha(screen: MediaScreen, placed: LayoutCoordinates?): Float {
     val p = flight.p.coerceIn(0f, 1f)
@@ -202,7 +203,7 @@ internal fun Modifier.flown(
     stills: PageStills,
     itemId: String,
     clip: FlightClip?,
-    pull: () -> Float,
+    pull: () -> Offset,
     laid: () -> LayoutCoordinates?,
 ): Modifier = drawWithContent {
     if (!viewer.flying) {
@@ -242,4 +243,6 @@ internal fun rememberFlightClip(opening: TileOpening): FlightClip? {
     }
 }
 
-internal fun dismissFraction(dy: Float) = (dy / DISMISS_FULL).coerceIn(0f, 1f)
+internal fun dismissFraction(pulled: Float) = (pulled / DISMISS_FULL).coerceIn(0f, 1f)
+
+internal val MediaViewerState.pulledScale: Float get() = 1f - PULL_SHRINKS * dismissFraction(flight.pull.value.getDistance())

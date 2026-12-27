@@ -1,6 +1,9 @@
 package app.fresence.ui.media
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +50,7 @@ import app.fresence.uikit.NoticeSlot
 import app.fresence.uikit.Pressable
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.swapInPlace
+import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.shortSpanText
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
@@ -109,7 +113,9 @@ internal fun ViewerRooms(post: PostState, id: String, buttons: (@Composable () -
     Box(Modifier.fillMaxWidth().heightIn(min = RowHeight).testTag(VIEWER_ROOMS), contentAlignment = Alignment.BottomCenter) {
         AnimatedContent(
             RoomsShown(id, face),
-            transitionSpec = { swapInPlace(clip = false) },
+            transitionSpec = {
+                if (initialState.face == RoomsFace.AWAY) fadeIn(Motion.swapInOverlap) togetherWith ExitTransition.None else swapInPlace(clip = false)
+            },
             contentAlignment = Alignment.BottomCenter,
             contentKey = { if (buttons == null) it else it.face },
             label = "viewer_rooms",

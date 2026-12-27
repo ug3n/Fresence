@@ -52,16 +52,18 @@ private fun channelNear(colors: List<Color>, slack: Float, channel: (Color) -> F
     colors.indices.fold(0L) { bits, i -> if (abs(value / 255f - channel(colors[i])) < slack) bits or (1L shl i) else bits }
 }
 
-fun PixelMap.boundsOf(match: ColorMatch, area: IntRect = IntRect(0, 0, width, height)): IntRect? {
+fun PixelMap.boundsOf(match: ColorMatch, area: IntRect = IntRect(0, 0, width, height), runsOver: Int = 0): IntRect? {
     var left = Int.MAX_VALUE
     var top = Int.MAX_VALUE
     var right = -1
     var bottom = -1
     for (y in area.top until area.bottom) {
         val row = bufferOffset + y * stride
+        var run = 0
         for (x in area.left until area.right) {
-            if (match.of(buffer[row + x]) == 0L) continue
-            if (x < left) left = x
+            run = if (match.of(buffer[row + x]) == 0L) 0 else run + 1
+            if (run <= runsOver) continue
+            if (x - run + 1 < left) left = x - run + 1
             if (x > right) right = x
             if (y < top) top = y
             if (y > bottom) bottom = y

@@ -211,6 +211,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     }
 
     fun goesBack() = step("goes back") { window.runOnUiThread { back.backCompleted() } }
+    fun hides(target: SemanticsMatcher) = window.onAllNodes(target).fetchSemanticsNodes().none { it.layoutInfo.isPlaced }
 
     fun clicksTwice(button: SemanticsMatcher) {
         val target = button and isEnabled()

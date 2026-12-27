@@ -631,7 +631,7 @@ abstract class MediaFlickerRig {
 
     internal fun PixelMap.clipBounds(): IntRect? = boundsOf(ClipMatch)
 
-    internal fun PixelMap.photoBounds(fromY: Int = 0): IntRect? = boundsOf(PhotoMatch, IntRect(0, fromY, width, height))
+    internal fun PixelMap.photoBounds(fromY: Int = 0, runsOver: Int = 0): IntRect? = boundsOf(PhotoMatch, IntRect(0, fromY, width, height), runsOver)
 
     internal fun PixelMap.photoPixelsInCorners(photo: IntRect, side: Int): Int {
         val xs = listOf(photo.left until photo.left + side, photo.right - side until photo.right)
@@ -1045,10 +1045,11 @@ abstract class MediaFlickerRig {
         val PULLED_FAR = 400.dp
         const val BEHIND_PX = 2
         const val DARKENED = 0.01f
+        const val STRIP_THUMB_WIDTH = 60
         val DISMISS_PAST = 150.dp
         val HELD_LOW = 400.dp
         val FAST_FIRST_MOVE = 120.dp
-        val DISMISS_BACK = (-100).dp
+        val DISMISS_BACK = (-60).dp
         const val MID_FLIGHT_FRAMES = 4
         const val LOOKS_LANDED_FRAMES = 20
         val SIDE_SWIPE_STEP = 3.dp
@@ -1733,7 +1734,7 @@ class MediaFlickerTest : MediaFlickerRig() {
         openSeries(photos(), WidgetKind.PHOTOS, opened = false, cardWidth = null)
         goFullScreen()
         val map = onRoot().captureToImage().toPixelMap()
-        val bounds = assertNotNull(map.boundsOf(PhotoColors), "no photo on screen")
+        val bounds = assertNotNull(map.photoBounds(runsOver = STRIP_THUMB_WIDTH), "no photo on screen")
         assertEquals(0, bounds.left, "a black band at the left of the photo")
         assertEquals(map.width, bounds.right, "a black band at the right of the photo")
         assertTrue(

@@ -46,7 +46,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -77,8 +76,8 @@ import app.fresence.uikit.snapshot.snapshotFlow
 import fresence.content.v1.TileShape
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 @Composable
 internal fun rememberMediaScreen(): MediaScreen {
@@ -149,7 +148,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
     val density = LocalDensity.current
     val clip = rememberFlightClip(opening)
     val stills = remember { PageStills() }
-    val pull = { dismiss.value.roundToInt().toFloat() }
+    val pull = { dismiss.value.round().toOffset() }
     BackHandler { playback.fullscreen = false }
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -165,16 +164,11 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
         ViewerBackdrop(viewer, stage) { playback.fullscreen = false }
         Box(if (box == null) Modifier.fillMaxSize() else Modifier.align(Alignment.Center).size(box)) {
             Box(
-                Modifier.fillMaxSize().offset { IntOffset(0, dismiss.value.roundToInt()) }.fadesWithItsTile(screen, viewer) { laid },
+                Modifier.fillMaxSize().offset { dismiss.value.round() }.fadesWithItsTile(screen, viewer) { laid },
                 contentAlignment = Alignment.Center,
             ) {
                 CompositionLocalProvider(LocalViewerDecodeSize provides decodeSize) {
-                    ViewerMediaSpace(
-                        spills = { stage == null && viewer.zoom.zoomed },
-                        flying = { viewer.flying },
-                        spillBelow = { opening.spillBelow },
-                        footer = opening.mediaFooter,
-                    ) {
+                    ViewerMediaSpace(opening.mediaFooter, framed = stage != null, cut = { !viewer.flying }) {
                         FlightOutline(screen, viewer, stills, clip, pull) {
                             SeriesPager(
                                 opening,
@@ -186,21 +180,21 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
                             )
                             val placement = Modifier.onPlaced { placed ->
                                 laid = placed
-                                frame = placed.boundsInRoot().translate(-(stage?.topLeft?.toOffset() ?: Offset.Zero)).translate(0f, -dismiss.value)
+                                frame = placed.boundsInRoot().translate(-(stage?.topLeft?.toOffset() ?: Offset.Zero)).translate(-dismiss.value)
                             }
-                            ViewerShownMedia(screen, viewer, restOverWindow(opening, stage), stills, clip, pull, placement) { laid }
+                            ViewerShownMedia(screen, viewer, restOverWindow(stage), stills, clip, pull, placement) { laid }
                         }
                     }
                 }
                 ViewerClouds(viewer.dust, Modifier.graphicsLayer { alpha = if (viewer.flyingBack) viewer.flight.p.coerceIn(0f, 1f) else 1f })
             }
-            ViewerStageLayer(viewer, opening, frame)
+            ViewerStageLayer(viewer, opening, frame, framed = stage != null)
         }
     }
 }
 
 @Composable
-private fun ViewerStageLayer(viewer: MediaViewerState, opening: TileOpening, frame: Rect?) {
+private fun ViewerStageLayer(viewer: MediaViewerState, opening: TileOpening, frame: Rect?, framed: Boolean) {
     val flight = viewer.flight
     val dismiss = flight.pull
     val density = LocalDensity.current
@@ -211,13 +205,13 @@ private fun ViewerStageLayer(viewer: MediaViewerState, opening: TileOpening, fra
         },
     ) {
         CompositionLocalProvider(LocalStageReach provides viewer.showing) {
-            MediaStage(opening, fullscreen = true, dismiss, frame)
-            ViewerChrome(
-                opening,
-                viewer.tile.owner,
-                Modifier.graphicsLayer { alpha = chromeWindow(flight.p) },
-                mediaWidth = frame?.let { with(density) { it.width.toDp() } } ?: Dp.Infinity,
-            )
+            MediaStage(opening, fullscreen = true, dismiss, frame, framed)
+            val arrives = Modifier.graphicsLayer { alpha = chromeWindow(flight.p) }
+            if (framed) {
+                ViewerChrome(opening, viewer.tile.owner, arrives, mediaWidth = frame?.let { with(density) { it.width.toDp() } } ?: Dp.Infinity)
+            } else {
+                ScreenChrome(opening, viewer.tile.owner, arrives)
+            }
         }
     }
 }
@@ -250,11 +244,8 @@ private fun ViewerBackdrop(viewer: MediaViewerState, stage: IntRect?, close: () 
 internal class MediaRest(val corner: Dp, val fillsItsBox: Boolean, val zoomRoom: (LayoutCoordinates) -> Rect)
 
 @Composable
-private fun restOverWindow(opening: TileOpening, stage: IntRect?): MediaRest {
-    val density = LocalDensity.current
-    return MediaRest(LocalViewerCorner.current, fillsItsBox = false) {
-        if (stage == null) it.zoomRoom(density, opening.spillBelow) else Rect(Offset.Zero, it.size.toSize())
-    }
+private fun restOverWindow(stage: IntRect?): MediaRest = MediaRest(LocalViewerCorner.current, fillsItsBox = false) {
+    if (stage == null) it.windowRoom() else Rect(Offset.Zero, it.size.toSize())
 }
 
 @Composable
@@ -264,7 +255,7 @@ internal fun ViewerShownMedia(
     rest: MediaRest,
     stills: PageStills,
     clip: FlightClip?,
-    pull: () -> Float,
+    pull: () -> Offset,
     modifier: Modifier = Modifier,
     laid: () -> LayoutCoordinates?,
 ) {
@@ -316,6 +307,7 @@ private class TouchesPassNode(var holds: () -> Boolean) :
 internal suspend fun MediaViewerState.followPages(playsOnClosed: Boolean = true) = coroutineScope {
     launch { takeEndedStepsAtRest(whenClosed = playsOnClosed) }
     launch { snapshotFlow { shown?.id }.collect { zoom.reset() } }
+    launch { snapshotFlow { zoom.zoomed }.drop(1).collect { if (it == controls) toggleControls() } }
     snapshotFlow { paging to (if (paging) heading else at) }
         .distinctUntilChanged()
         .collect { pageMoved() }

@@ -58,9 +58,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import app.fresence.card.resources.Res
@@ -69,6 +69,7 @@ import app.fresence.card.resources.clip_preview_pause
 import app.fresence.card.resources.clip_preview_play
 import app.fresence.card.resources.media_next
 import app.fresence.card.resources.media_previous
+import app.fresence.card.resources.viewer_controls
 import app.fresence.card.tile.EdgeSeek
 import app.fresence.card.tile.Picture
 import app.fresence.card.tile.RimSeek
@@ -102,13 +103,13 @@ import app.fresence.uikit.scroll.stepPerWheelGesture
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Armed
 import app.fresence.uikit.theme.Motion
-import app.fresence.uikit.theme.SettleValue
+import app.fresence.uikit.theme.SettleOffset
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 @Composable
-internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dismiss: SettleValue? = null, frame: Rect? = null) {
+internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dismiss: SettleOffset? = null, frame: Rect? = null, framed: Boolean = true) {
     val playback = opening.series ?: return
     val screen = LocalMediaScreen.current
     val ambient = cardAmbient()
@@ -126,7 +127,13 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
         focus.requestFocus()
     }
     val toggleLabel = stringResource(
-        if (playback.paused || playback.ended || playback.failed || !playback.pausable) Res.string.clip_preview_play else Res.string.clip_preview_pause,
+        if (viewer?.shown is SeriesItem.Shot) {
+            Res.string.viewer_controls
+        } else if (playback.paused || playback.ended || playback.failed || !playback.pausable) {
+            Res.string.clip_preview_play
+        } else {
+            Res.string.clip_preview_pause
+        },
     )
     Box(Modifier.matchParentSize()) {
         val edge = stageEdge(frame, opening.items)
@@ -203,7 +210,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
         val seekIn = remember(playback) { Animatable(if (playback === openedOn) 1f else 0f) }
         LaunchedEffect(seekIn) { seekIn.animateTo(1f, chromeEffects) }
         val shown = Modifier.graphicsLayer { alpha = overClipAlpha() }
-        val pulled = if (dismiss == null) Modifier else Modifier.offset { IntOffset(0, dismiss.value.roundToInt()) }
+        val pulled = if (dismiss == null) Modifier else Modifier.offset { dismiss.value.round() }
         if (rims != null) {
             if (playback.seekable) {
                 RimSeek(
@@ -222,7 +229,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
             }
         }
         if (fullscreen) {
-            ViewerMediaSpace(pulled, footer = opening.mediaFooter) {
+            ViewerMediaSpace(opening.mediaFooter, framed, pulled) {
                 val onPage = Modifier.onPage(pager, opening, playback.id).then(shown)
                 key(playback) { ToggleGlyph(playback, onPage) }
                 PlaybackFailedPill(playback.failed, onPage)
@@ -265,7 +272,7 @@ internal fun rememberStageActions(opening: TileOpening, playback: SeriesPlayback
     }
 }
 
-internal fun Modifier.stageTouches(actions: StageActions, dismiss: SettleValue?, armed: Armed, haptics: Haptics, rimIn: (IntSize) -> StageRim?): Modifier =
+internal fun Modifier.stageTouches(actions: StageActions, dismiss: SettleOffset?, armed: Armed, haptics: Haptics, rimIn: (IntSize) -> StageRim?): Modifier =
     pointerInput(actions) {
         val viewer = actions.viewer
         fun laid() = viewer?.zoomCoordinates?.takeIf { it.isAttached }

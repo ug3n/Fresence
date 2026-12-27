@@ -20,7 +20,7 @@ internal fun stageGestureAfter(travel: Offset, slop: Float, zoomed: Boolean, pag
     travel.getDistance() <= slop -> StageGesture.TAP
     zoomed -> StageGesture.PAN
     abs(travel.x) > abs(travel.y) && paged -> StageGesture.SWIPE
-    dismissible && travel.y > abs(travel.x) -> StageGesture.DISMISS
+    dismissible && abs(travel.y) > abs(travel.x) -> StageGesture.DISMISS
     else -> StageGesture.PASS
 }
 
@@ -48,7 +48,7 @@ internal class StageEnd(
     val outsideRim: () -> Boolean,
     val photo: () -> Boolean,
     val scale: () -> Float,
-    val pastReach: (speed: Float) -> Boolean,
+    val pastReach: (speed: Offset) -> Boolean,
     val velocity: () -> Velocity,
 )
 
@@ -72,14 +72,14 @@ internal sealed interface StageEffect {
     data object CloseFullscreen : StageEffect
     data object Grab : StageEffect
     class SwipeBy(val dx: Float) : StageEffect
-    class Follow(val pulled: Float) : StageEffect
+    class Follow(val pulled: Offset) : StageEffect
     data object ReleaseZoom : StageEffect
     data object SettleHome : StageEffect
     data object Close : StageEffect
     data object Tap : StageEffect
     class DoubleTap(val at: Offset) : StageEffect
-    class DragAway(val speed: Float) : StageEffect
-    class SettleDismiss(val speed: Float) : StageEffect
+    class DragAway(val speed: Offset) : StageEffect
+    class SettleDismiss(val speed: Offset) : StageEffect
 }
 
 internal class Reduced(val touch: StageTouch, val effects: List<StageEffect>)
@@ -96,7 +96,7 @@ internal data class StageTouch(
     val travel: Offset = Offset.Zero,
     val upAt: Long = downAt,
     val startSpan: Float = 0f,
-    val dismissFrom: Float = 0f,
+    val dismissFrom: Offset = Offset.Zero,
     val swipeFrom: Float = 0f,
     val over: Boolean = false,
 ) {
@@ -159,7 +159,7 @@ internal data class StageTouch(
                 effects += StageEffect.Grab
                 next.copy(swipeFrom = travel.slopShare(config.slop).x)
             }
-            StageGesture.DISMISS -> next.copy(dismissFrom = travel.slopShare(config.slop).y)
+            StageGesture.DISMISS -> next.copy(dismissFrom = travel.slopShare(config.slop))
             StageGesture.PAN -> {
                 if (config.hasZoom) {
                     effects += StageEffect.Transform(withZoom = false)
@@ -179,7 +179,7 @@ internal data class StageTouch(
             }
             StageGesture.DISMISS -> {
                 effects += StageEffect.ConsumeFinger
-                effects += StageEffect.Follow((travel.y - dismissFrom).coerceAtLeast(0f))
+                effects += StageEffect.Follow(travel - dismissFrom)
             }
             else -> Unit
         }
@@ -195,7 +195,7 @@ internal data class StageTouch(
                 this
             }
             StageGesture.DISMISS -> {
-                val speed = end.velocity().y
+                val speed = end.velocity().let { Offset(it.x, it.y) }
                 effects += StageEffect.ResetArmed
                 effects += if (config.hasDismiss && end.pastReach(speed)) StageEffect.DragAway(speed) else StageEffect.SettleDismiss(speed)
                 this

@@ -35,7 +35,7 @@ class StageTouchPropertyTest {
             is Move -> StageInput.Move(StageFacts(pressed, span, finger?.let { StageFinger(it, down, at) }, zoomed, paged))
             Held -> StageInput.Held
             is Scaled -> StageInput.Scaled(scale)
-            is End -> StageInput.End(StageEnd({ outside }, { photo }, { scale }, { it > FLY_SPEED }, { Velocity(vx, speed) }))
+            is End -> StageInput.End(StageEnd({ outside }, { photo }, { scale }, { it.y > FLY_SPEED }, { Velocity(vx, speed) }))
         }
     }
 
@@ -103,7 +103,6 @@ class StageTouchPropertyTest {
             transitionsFromTap && after.holding -> "$event crosses the slop and still waits for a hold"
             effects.any { it is StageEffect.SwipeBy } && now != G.SWIPE -> "$event swipes the pager in $now"
             effects.any { it is StageEffect.Follow } && now != G.DISMISS -> "$event pulls the stage in $now"
-            effects.any { it is StageEffect.Follow && it.pulled < 0f } -> "$event pulls the stage upward"
             count(StageEffect.Pause::class) > 0 && event is Ev.Held && !before.holding -> "$event pauses a touch that was not holding"
             event is Ev.Held && before.holding &&
                 (

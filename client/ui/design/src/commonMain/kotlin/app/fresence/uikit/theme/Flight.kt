@@ -1,6 +1,7 @@
 package app.fresence.uikit.theme
 
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -34,12 +35,12 @@ class Flight(
 ) {
     private val progress = Settle(initial, scope, opens)
 
-    val pull: SettleValue = Settle(0f, scope, pulls.restingWithin(PULL_REST_PX))
+    val pull: SettleOffset = Settle(Offset.Zero, scope, spring(pulls.dampingRatio, pulls.stiffness, Offset(PULL_REST_PX, PULL_REST_PX)))
 
     private val faded = Settle(0f, scope, pulls)
 
     /** The pull that fades what is around it: the finger's, but a close keeps the one it was let go at, or the screen behind darkens again. */
-    val pulledAway: Float get() = max(pull.value, faded.value)
+    val pulledAway: Float get() = max(pull.value.getDistance(), faded.value)
 
     val p: Float get() = progress.value
     private val closing: Boolean get() = progress.target < 0.5f
@@ -51,13 +52,13 @@ class Flight(
     fun open(composesFirst: Boolean = false) {
         if (stage == FlightStage.AtOrigin) faded.follow(0f) else faded.settle(0f)
         progress.settle(1f, spec = opens, composesFirst = composesFirst)
-        if (pull.running || pull.value != 0f) pull.settle(0f)
+        if (pull.running || pull.value != Offset.Zero) pull.settle(Offset.Zero)
     }
 
-    fun close(velocity: Float = progress.velocity, pullSpeed: Float = pull.velocity) {
+    fun close(velocity: Float = progress.velocity, pullSpeed: Offset = pull.velocity) {
         faded.follow(pulledAway)
         progress.settle(0f, velocity, spec = closes)
-        if (pull.running || pull.value != 0f) pull.settle(0f, pullSpeed)
+        if (pull.running || pull.value != Offset.Zero) pull.settle(Offset.Zero, pullSpeed)
     }
 
     fun follow(p: Float) {
@@ -83,7 +84,7 @@ class Flight(
 
     fun place(origin: FlightOrigin, screen: Rect, window: Rect = screen): Rect {
         val end = end(origin, screen, window).rect
-        return lerp(end, screen, p).translate(0f, pull.value).inWholePixelsOf(if (closing) end else screen)
+        return lerp(end, screen, p).translate(pull.value).inWholePixelsOf(if (closing) end else screen)
     }
 }
 
@@ -104,7 +105,7 @@ fun Rect.inSight(window: Rect): Boolean {
     return seen.width.coerceAtLeast(0f) * seen.height.coerceAtLeast(0f) >= width * height * IN_SIGHT_SHARE
 }
 
-private fun Rect.scaledAroundCentre(scale: Float) = Rect(center - Offset(width * scale / 2, height * scale / 2), size * scale)
+fun Rect.scaledAroundCentre(scale: Float) = Rect(center - Offset(width * scale / 2, height * scale / 2), size * scale)
 
 private const val IN_SIGHT_SHARE = 0.5f
 private const val IN_PLACE_SCALE = 0.85f
