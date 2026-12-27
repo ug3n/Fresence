@@ -32,6 +32,17 @@ internal fun Device.drawsAStroke() = step("draws a stroke") {
     touches(Canvas) { swipe(Offset(width * 0.25f, height * 0.75f), Offset(width * 0.75f, height * 0.8f)) }
 }
 
+internal fun Device.takesASecondStrokeBackWithTwoFingers() = step("takes a second stroke back with two fingers") {
+    touches(Canvas) { swipe(Offset(width * 0.25f, height * 0.2f), Offset(width * 0.75f, height * 0.25f)) }
+    touches(Canvas) {
+        down(0, Offset(width * 0.35f, height * 0.5f))
+        down(1, Offset(width * 0.6f, height * 0.5f))
+        advanceEventTime(FAST_TAP_GAP_MS)
+        up(0)
+        up(1)
+    }
+}
+
 internal fun Device.cannotStick() = step("cannot stick an empty sticker") {
     await("a disabled Stick") { shows(Stick and isNotEnabled()) }
     touches(Stick) { click() }

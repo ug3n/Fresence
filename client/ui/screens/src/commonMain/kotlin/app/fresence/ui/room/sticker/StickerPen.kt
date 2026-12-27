@@ -13,7 +13,6 @@ import app.fresence.model.TOUCH_LAG_MS
 import app.fresence.model.snapShape
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
-import app.fresence.uikit.cancelledUp
 
 private const val HOLD_MS = 500L
 private val HoldSlop = 6.dp
@@ -84,7 +83,7 @@ internal suspend fun AwaitPointerEventScope.penStroke(down: PointerInputChange, 
                 continue
             }
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (change.cancelledUp) return
+            if (change.isConsumed) return
             change.consume()
             pen.follow(change.position, change.uptimeMillis, change.historical)
             if (!change.pressed) break
@@ -95,4 +94,22 @@ internal suspend fun AwaitPointerEventScope.penStroke(down: PointerInputChange, 
         draft.line = null
     }
     draft.addStroke(pen.finish())
+}
+
+internal suspend fun AwaitPointerEventScope.eraserStroke(down: PointerInputChange, draft: StickerDraft) {
+    val side = size.width.toFloat()
+    var erased = draft.erase(down.position.toGrid(side))
+    var cancelled = false
+    try {
+        while (true) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            cancelled = change.isConsumed
+            change.consume()
+            if (cancelled || !change.pressed) break
+            erased = draft.erase(change.position.toGrid(side)) || erased
+        }
+    } finally {
+        draft.endErase()
+    }
+    if (cancelled && erased) draft.takeBackErase()
 }

@@ -16,6 +16,7 @@ class StickerJourneyTest {
         bob.cannotStick()
         bob.type("lunch at one")
         bob.drawsAStroke()
+        bob.takesASecondStrokeBackWithTwoFingers()
         bob.goesBack()
         bob.stopsSeeing("Stick")
 

@@ -299,6 +299,36 @@ private class Touching(
 // Compose answers ACTION_CANCEL, sent when a system back swipe takes the touch, with an already consumed release.
 val PointerInputChange.cancelledUp: Boolean get() = !pressed && isConsumed
 
+private const val FINGERS_LAND_MS = 250L
+private const val FINGERS_TAP_MS = 400L
+private const val FINGERS_DRIFT = 2f
+
+// Consuming on the initial pass is what cancels the stroke or drag the first finger has begun below.
+fun Modifier.fingerTaps(key: Any?, enabled: Boolean, onTap: (fingers: Int) -> Unit): Modifier = pointerInput(key, enabled) {
+    if (enabled) awaitEachGesture { awaitFingerTap()?.let(onTap) }
+}
+
+private suspend fun AwaitPointerEventScope.awaitFingerTap(): Int? {
+    val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    val landed = mutableMapOf(first.id to first.position)
+    var lifted = false
+    while (true) {
+        val changes = awaitPointerEvent(PointerEventPass.Initial).changes
+        val passed = changes.maxOf { it.uptimeMillis } - first.uptimeMillis
+        val landing = changes.filter { it.changedToDownIgnoreConsumed() }
+        val late = landing.isNotEmpty() && (lifted || passed > FINGERS_LAND_MS)
+        if (late || changes.any { it.cancelledUp }) return null
+        landing.forEach { landed[it.id] = it.position }
+        lifted = lifted || changes.any { !it.pressed }
+        if (landed.size > 1) {
+            changes.forEach { it.consume() }
+            val drifted = changes.any { (it.position - landed.getValue(it.id)).getDistance() > viewConfiguration.touchSlop * FINGERS_DRIFT }
+            if (drifted || passed > FINGERS_TAP_MS) return null
+        }
+        if (changes.none { it.pressed }) return landed.size.takeIf { it > 1 }
+    }
+}
+
 fun Modifier.blockTouches(enabled: Boolean = true, onPress: () -> Unit = {}): Modifier = pointerInput(enabled) {
     if (enabled) {
         awaitEachGesture {

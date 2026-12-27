@@ -109,6 +109,7 @@ import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.NoticeSlot
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.awaitDrawn
+import app.fresence.uikit.fingerTaps
 import app.fresence.uikit.leaveOnDone
 import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberHaptics
@@ -326,6 +327,7 @@ private fun PaperArea(draft: StickerDraft, live: Boolean, onPlaced: (LayoutCoord
     var room by remember { mutableStateOf(Size.Zero) }
     var side by remember { mutableFloatStateOf(0f) }
     val field = remember(draft) { PaperField(draft) }
+    val haptics = rememberHaptics()
     Box(modifier, contentAlignment = Alignment.Center) {
         BasicTextField(
             value = field.typed,
@@ -336,7 +338,9 @@ private fun PaperArea(draft: StickerDraft, live: Boolean, onPlaced: (LayoutCoord
             modifier = Modifier.size(1.dp).alpha(0f).focusRequester(draft.field).onFocusChanged { field.focused = it.isFocused }.testTag(PHONE_FIELD_TAG),
         )
         Box(
-            Modifier.matchParentSize().onSizeChanged { room = it.toSize() }.testTag("sticker-area").pointerInput(draft, live) {
+            Modifier.matchParentSize().onSizeChanged { room = it.toSize() }.testTag("sticker-area").fingerTaps(draft, live && !writing) { fingers ->
+                if (draft.stepBy(fingers)) haptics.play(Haptic.CHOICE_PICKED)
+            }.pointerInput(draft, live) {
                 if (live) awaitEachGesture { touchWords(draft, PaperTouch(size.toSize(), side, this@pointerInput)) { tap(it) } }
             },
             contentAlignment = Alignment.Center,
@@ -358,6 +362,7 @@ private fun PaperCanvas(draft: StickerDraft, live: Boolean, modifier: Modifier =
     val drawing = if (live && !writing) Modifier.drawsOn(draft, rememberHaptics()) else Modifier
     Box(Modifier.square(side).then(modifier).testTag("sticker-canvas").excludeSystemGestures(Density::strokeBand).then(drawing)) {
         if (!draft.flying) DraftPaper(draft, Modifier.matchParentSize().testTag("sticker-paper"))
+        WidthDot(draft, Modifier.matchParentSize())
         caret()
     }
 }

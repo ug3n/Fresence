@@ -66,7 +66,6 @@ import app.fresence.ui.resources.sticker_width_fine
 import app.fresence.ui.resources.sticker_width_medium
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
-import app.fresence.uikit.dragUntilUp
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.resources.loadString
 import fresence.content.v1.Ink
@@ -193,21 +192,11 @@ internal fun Modifier.drawsOn(draft: StickerDraft, haptics: Haptics, open: Boole
 }
 
 internal suspend fun AwaitPointerEventScope.draw(draft: StickerDraft, haptics: Haptics) {
-    val side = size.width.toFloat()
     val down = awaitFirstDown()
     down.consume()
     when (draft.tool) {
         StickerTool.PEN -> if (!draft.full) penStroke(down, draft, haptics)
-        StickerTool.ERASER -> {
-            var erased = draft.erase(down.position.toGrid(side))
-            var cancelled = false
-            try {
-                cancelled = dragUntilUp(down) { change -> erased = draft.erase(change.position.toGrid(side)) || erased }
-            } finally {
-                draft.endErase()
-            }
-            if (cancelled && erased) draft.takeBackErase()
-        }
+        StickerTool.ERASER -> eraserStroke(down, draft)
         StickerTool.TEXT -> Unit
     }
 }

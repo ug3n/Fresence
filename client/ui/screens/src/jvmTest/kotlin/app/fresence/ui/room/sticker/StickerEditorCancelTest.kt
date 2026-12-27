@@ -69,6 +69,7 @@ class StickerEditorCancelTest {
         var pilfered = false
         lateinit var runner: Runner
         var open by mutableStateOf(true)
+        var closed = 0
     }
 
     private fun ComposeUiTest.host(withNotices: Boolean = false, open: Boolean = true): Rig {
@@ -90,7 +91,7 @@ class StickerEditorCancelTest {
                                     }
                                 },
                             ) {
-                                if (rig.open) StickerDraftLayers(rig.draft, onStick = { _, _ -> true }, onClose = {})
+                                if (rig.open) StickerDraftLayers(rig.draft, onStick = { _, _ -> true }, onClose = { rig.closed++ })
                                 if (withNotices) NoticeHost(rig.runner.notices)
                             }
                         }
@@ -301,6 +302,156 @@ class StickerEditorCancelTest {
         assertTrue(!rig.draft.canUndo)
     }
 
+    private fun ComposeUiTest.tapWith(fingers: Int, from: Offset = Offset(0.3f, 0.5f), heldMs: Long = 60) {
+        onNodeWithTag(CANVAS).performTouchInput {
+            repeat(fingers) { down(it, Offset(width * (from.x + 0.18f * it), height * from.y)) }
+            advanceEventTime(heldMs)
+            repeat(fingers) { up(it) }
+        }
+        repeat(3) { frame() }
+    }
+
+    private fun Rig.withStrokes(count: Int) = also { repeat(count) { draft.addStroke(listOf(GridPoint(100, 200 + 100 * it), GridPoint(900, 200 + 100 * it))) } }
+
+    @Test
+    fun twoFingersUndoAndThreeFingersRedo() = runComposeUiTest {
+        val rig = host().withStrokes(2)
+        tapWith(2)
+        assertEquals(1, rig.draft.strokeCount())
+        tapWith(2)
+        assertEquals(0, rig.draft.strokeCount())
+        tapWith(2)
+        assertEquals(0, rig.draft.strokeCount())
+        tapWith(3)
+        assertEquals(1, rig.draft.strokeCount())
+        tapWith(4)
+        assertEquals(1, rig.draft.strokeCount())
+        tapWith(3)
+        assertEquals(2, rig.draft.strokeCount())
+        assertTrue(!rig.draft.canRedo)
+    }
+
+    @Test
+    fun aTwoFingerTapHalfOffThePaperUndoesAndKeepsTheEditorOpen() = runComposeUiTest {
+        val rig = host().withStrokes(2)
+        for ((step, fingers) in listOf(listOf(OnPaper, OffPaper), listOf(OffPaper, OnPaper)).withIndex()) {
+            onNodeWithTag("sticker-area").performTouchInput {
+                fingers.forEachIndexed { id, at -> down(id, Offset(width * at.x, height * at.y)) }
+                advanceEventTime(60)
+                fingers.indices.forEach { up(it) }
+            }
+            mainClock.advanceTimeBy(1000)
+            assertEquals(1 - step, rig.draft.strokeCount(), "fingers at $fingers")
+            assertEquals(0, rig.closed, "fingers at $fingers")
+        }
+    }
+
+    @Test
+    fun twoFingersWithTheEraserUndoAndKeepWhatCanBeRedone() = runComposeUiTest {
+        val rig = host().withStrokes(3)
+        rig.draft.undo()
+        rig.draft.pickTool(StickerTool.ERASER)
+        frame()
+        tapWith(2, Offset(0.5f, 0.35f))
+        assertEquals(1, rig.draft.strokeCount())
+        tapWith(3, Offset(0.3f, 0.35f))
+        tapWith(3, Offset(0.3f, 0.35f))
+        assertEquals(3, rig.draft.strokeCount())
+    }
+
+    @Test
+    fun aSecondFingerCancelsAStrokeThatHasJustBegun() = runComposeUiTest {
+        val rig = host().withStrokes(1)
+        onNodeWithTag(CANVAS).performTouchInput {
+            down(0, Offset(width * 0.3f, height * 0.5f))
+            moveTo(0, Offset(width * 0.5f, height * 0.5f))
+        }
+        frame()
+        assertTrue(rig.draft.line != null)
+        onNodeWithTag(CANVAS).performTouchInput { down(1, Offset(width * 0.6f, height * 0.6f)) }
+        frame()
+        assertNull(rig.draft.line)
+        onNodeWithTag(CANVAS).performTouchInput {
+            moveTo(0, Offset(width * 0.7f, height * 0.5f))
+            up(0)
+            up(1)
+        }
+        frame()
+        assertEquals(1, rig.draft.strokeCount())
+        assertNull(rig.draft.line)
+    }
+
+    @Test
+    fun aPalmThatLandsLateLeavesTheStroke() = runComposeUiTest {
+        val rig = host()
+        onNodeWithTag(CANVAS).performTouchInput {
+            down(0, Offset(width * 0.2f, height * 0.5f))
+            repeat(30) { moveTo(0, Offset(width * (0.2f + 0.01f * it), height * 0.5f)) }
+            down(1, Offset(width * 0.7f, height * 0.8f))
+            repeat(10) { moveTo(0, Offset(width * (0.5f + 0.01f * it), height * 0.5f)) }
+            up(1)
+            up(0)
+        }
+        repeat(3) { frame() }
+        assertEquals(1, rig.draft.strokeCount())
+    }
+
+    @Test
+    fun aDotOfTheLineWidthShowsOnThePaperWhileTheWedgeMoves() = runComposeUiTest {
+        val rig = host()
+        rig.draft.addStroke(listOf(GridPoint(100, 100), GridPoint(200, 100)))
+        mainClock.advanceTimeBy(1000)
+        val blank = canvasPixels()
+        fun dot(): Int = inked(canvasPixels(), blank).size
+        val wedge = onNodeWithTag("sticker-wedge")
+        wedge.performTouchInput { down(Offset(width * 0.5f, height / 2f)) }
+        mainClock.advanceTimeBy(500)
+        val middling = dot()
+        wedge.performTouchInput { moveTo(Offset(width * 0.95f, height / 2f)) }
+        mainClock.advanceTimeBy(500)
+        val widest = dot()
+        assertTrue(middling > 0 && widest > 2 * middling, "ink pixels of the dot: $middling, then $widest")
+        wedge.performTouchInput { up() }
+        mainClock.advanceTimeBy(500)
+        assertEquals(0, dot())
+    }
+
+    @Test
+    fun twitchyFingerTapsAndStrokesStepTheHistoryExactly() {
+        val touches = twitchyTouches(TAP_TOUCHES)
+        runComposeUiTest(testTimeout = twitchyTimeout(touches)) {
+            val rig = host()
+            val seed = twitchySeed(CHAOS_SEED)
+            val random = Random(seed)
+            var strokes = 0
+            var redoable = 0
+            repeat(touches) { touch ->
+                val fingers = random.nextInt(1, 5)
+                val held = random.nextLong(10, 200)
+                val at = Offset(0.1f + 0.3f * random.nextFloat(), 0.2f + 0.6f * random.nextFloat())
+                tapWith(fingers, at, held)
+                when {
+                    fingers == 1 -> {
+                        strokes++
+                        redoable = 0
+                    }
+                    fingers == 2 && strokes > 0 -> {
+                        strokes--
+                        redoable++
+                    }
+                    fingers == 3 && redoable > 0 -> {
+                        strokes++
+                        redoable--
+                    }
+                }
+                val what = "touch $touch of seed $seed: $fingers fingers for $held ms at $at"
+                assertEquals(strokes, rig.draft.strokeCount(), what)
+                assertEquals(redoable > 0, rig.draft.canRedo, what)
+                assertNull(rig.draft.line, what)
+            }
+        }
+    }
+
     @Test
     fun twitchyCancelledAndReleasedPenTouchesDrawExactlyTheReleasedOnes() {
         val touches = twitchyTouches(CHAOS_TOUCHES)
@@ -314,13 +465,15 @@ class StickerEditorCancelTest {
                 val before = rig.draft.strokeCount()
                 val cancelled = random.nextInt(2) == 0
                 rig.pilfered = cancelled
-                twitch(onNodeWithTag(CANVAS), random, CHAOS_REACH)
+                val twitched = twitch(onNodeWithTag(CANVAS), random, CHAOS_REACH)
                 rig.pilfered = false
                 repeat(random.nextInt(0, CHAOS_WAIT_FRAMES)) { frame() }
                 val after = rig.draft.strokeCount()
                 val what = "touch $touch of seed $seed, cancelled=$cancelled, strokes $before -> $after"
                 if (cancelled) {
                     assertEquals(before, after, what)
+                } else if (twitched.doubled) {
+                    assertTrue(after in before - 1..before + 1, what)
                 } else if (!rig.draft.full) {
                     assertEquals(before + 1, after, what)
                     released++
@@ -332,10 +485,13 @@ class StickerEditorCancelTest {
     }
 
     private companion object {
+        val OnPaper = Offset(0.5f, 0.5f)
+        val OffPaper = Offset(0.5f, 0.02f)
         const val CANVAS = "sticker-canvas"
         const val CHAOS_SEED = 20261121
         const val CHAOS_TOUCHES = 120
         const val CHAOS_REACH = 150f
+        const val TAP_TOUCHES = 80
         const val CHAOS_WAIT_FRAMES = 6
         const val LINE_MOVES = 40
         const val LINE_JITTER = 0.015f

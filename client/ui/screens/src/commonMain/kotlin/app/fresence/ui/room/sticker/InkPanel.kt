@@ -1,11 +1,7 @@
 package app.fresence.ui.room.sticker
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +19,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -48,10 +41,11 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.fresence.card.sticker.StickerInks
 import app.fresence.card.sticker.inkColor
+import app.fresence.card.sticker.paperColor
+import app.fresence.card.sticker.paperInk
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.sticker_eraser
@@ -62,7 +56,6 @@ import app.fresence.uikit.GestureHandlers
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.gestureOwner
 import app.fresence.uikit.pressable
-import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.cardSurface
 import fresence.content.v1.Ink
 import org.jetbrains.compose.resources.StringResource
@@ -82,6 +75,7 @@ private val WedgeThick = 9.dp
 private val ThumbRadius = 14.dp
 private val ThumbDot = 4.dp
 private val WedgeSide = 6.dp
+private val DotRim = 4.dp
 private val DotSide = 28.dp
 private val CircleSide = 40.dp
 internal val InkPanelHeight = WedgeHeight + CellHeight + 20.dp
@@ -94,16 +88,9 @@ private val ColorScheme.idleOnPanel: Color get() = if (surface.luminance() < 0.5
 
 @Composable
 internal fun InkPanel(draft: StickerDraft, modifier: Modifier = Modifier) {
-    var drawn by remember(draft) { mutableStateOf(false) }
-    if (draft.items.isNotEmpty()) drawn = true
-    val motion = MaterialTheme.motionScheme
     Surface(modifier.fillMaxWidth().testTag("sticker-panel"), shape = PanelShape, color = MaterialTheme.colorScheme.cardSurface) {
         Column(Modifier.padding(PanelAir)) {
-            AnimatedVisibility(
-                drawn,
-                enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(motion.fastEffectsSpec()),
-                exit = shrinkVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeOut(motion.fastEffectsSpec()),
-            ) { Wedge(draft) }
+            Wedge(draft)
             Row(Modifier.fillMaxWidth().height(CellHeight).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                 val inks = Modifier.graphicsLayer { alpha = if (draft.tool == StickerTool.ERASER) INKS_DIMMED else 1f }
                 StickerInks.forEach { ink -> Cell { InkCircle(draft, ink, inks) } }
@@ -174,14 +161,30 @@ private class WedgeSlide(private val draft: StickerDraft, private val edge: Floa
     val handlers = GestureHandlers(
         onPress = {
             before = draft.width
+            draft.sizing = true
             put(it.position.x)
         },
         onDrag = { put(it.position.x) },
-        onEnd = { effect, _ -> if (effect == GestureEffect.Cancelled) draft.width = before },
+        onEnd = { effect, _ ->
+            draft.sizing = false
+            if (effect == GestureEffect.Cancelled) draft.width = before
+        },
     )
 
     private fun put(x: Float) {
         draft.width = widthAt((x - edge) / (track - 2 * edge))
+    }
+}
+
+@Composable
+internal fun WidthDot(draft: StickerDraft, modifier: Modifier = Modifier) {
+    val shown = animateFloatAsState(if (draft.sizing) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
+    val ink = paperInk(draft.ink, draft.paper)
+    val paper = paperColor(draft.paper)
+    Canvas(modifier.graphicsLayer { alpha = shown.value }) {
+        val radius = draft.width * paperUnit(size.width) / 2
+        drawCircle(paper, radius + DotRim.toPx())
+        drawCircle(ink, radius)
     }
 }
 

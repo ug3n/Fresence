@@ -37,6 +37,9 @@ private val DraftMadeAt = Instant.fromEpochSeconds(-1, 999_999_999).toWire()
 
 enum class StickerTool { PEN, ERASER, TEXT }
 
+private const val UNDO_FINGERS = 2
+private const val REDO_FINGERS = 3
+
 class KeptSticker(val items: List<StickerItem>, val typed: String, val place: WordsPlace?, val paper: Paper, val shape: StickerShape)
 
 private sealed interface UndoStep {
@@ -67,6 +70,8 @@ class StickerDraft(
     private val undone = mutableStateListOf<UndoStep>()
     private var typingRun: UndoStep? = null
     private var erasing = false
+    private var undoneBeforeErase = emptyList<UndoStep>()
+    internal var sizing by mutableStateOf(false)
     var ink by mutableStateOf(Ink.INK_BLACK)
     var paper by mutableStateOf(Paper.PAPER_YELLOW)
     var shape by mutableStateOf(StickerShape.STICKER_SHAPE_UNSPECIFIED)
@@ -152,7 +157,10 @@ class StickerDraft(
     fun erase(at: GridPoint): Boolean {
         val next = items.mapNotNull { it.erasedAt(at) }
         if (next == items.toList()) return false
-        if (!erasing) record(UndoStep.Marks(items.toList()))
+        if (!erasing) {
+            undoneBeforeErase = undone.toList()
+            record(UndoStep.Marks(items.toList()))
+        }
         erasing = true
         replace(next)
         full = false
@@ -208,9 +216,16 @@ class StickerDraft(
         history += play(undone.removeLastOrNull() ?: return)
     }
 
+    internal fun stepBy(fingers: Int): Boolean = when {
+        fingers == UNDO_FINGERS && canUndo -> true.also { undo() }
+        fingers == REDO_FINGERS && canRedo -> true.also { redo() }
+        else -> false
+    }
+
     internal fun takeBackErase() {
         undo()
         undone.clear()
+        undone += undoneBeforeErase
     }
 
     private fun play(step: UndoStep): UndoStep {
