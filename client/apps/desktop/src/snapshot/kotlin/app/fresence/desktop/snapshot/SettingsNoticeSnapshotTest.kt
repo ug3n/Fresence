@@ -8,6 +8,7 @@ import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.settings.AdvancedContent
 import app.fresence.ui.settings.AvatarEditUiState
+import app.fresence.ui.settings.AvatarPhase
 import app.fresence.ui.settings.AvatarPickFailure
 import app.fresence.ui.settings.DeviceAct
 import app.fresence.ui.settings.DeviceSheet
@@ -51,7 +52,7 @@ class SettingsNoticeSnapshotTest {
     private fun failed(row: SettingsRow) = SettingsUiOffline.failed(row)
 
     private val photoUnreadable = SettingsUiOffline.copy(
-        avatar = AvatarEditUiState(open = true, pickFailure = AvatarPickFailure(PhotoSource.GALLERY, unreadable = true)),
+        avatar = AvatarEditUiState(AvatarPhase.Page(pickFailure = AvatarPickFailure(PhotoSource.GALLERY, unreadable = true))),
     )
 
     @Composable

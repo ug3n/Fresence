@@ -34,15 +34,36 @@ data class AvatarPickFailure(val source: PhotoSource, val unreadable: Boolean)
 
 data class AvatarPreview(val path: String, val image: ImageBitmap)
 
-data class AvatarEditUiState(
-    val open: Boolean = false,
-    val preview: AvatarPreview? = null,
-    val working: Boolean = false,
-    val failures: List<ClientError> = emptyList(),
-    val saveFailure: AvatarSaveFailure? = null,
-    val pickFailure: AvatarPickFailure? = null,
-    val removed: ByteString? = null,
-)
+sealed interface AvatarPhase {
+    data object Closed : AvatarPhase
+
+    data class Page(val room: RoomId? = null, val removed: ByteString? = null, val pickFailure: AvatarPickFailure? = null, val writing: Boolean = false) :
+        AvatarPhase
+
+    data class Choosing(val page: Page, val job: Job) : AvatarPhase
+
+    data class Crop(val page: Page, val preview: AvatarPreview, val saving: Boolean = false, val failure: AvatarSaveFailure? = null) : AvatarPhase
+}
+
+data class AvatarEditUiState(val phase: AvatarPhase = AvatarPhase.Closed, val failures: List<ClientError> = emptyList()) {
+    private val page: AvatarPhase.Page? get() = when (phase) {
+        AvatarPhase.Closed -> null
+        is AvatarPhase.Page -> phase
+        is AvatarPhase.Choosing -> phase.page
+        is AvatarPhase.Crop -> phase.page
+    }
+    val open: Boolean get() = phase != AvatarPhase.Closed
+    val preview: AvatarPreview? get() = (phase as? AvatarPhase.Crop)?.preview
+    val saveFailure: AvatarSaveFailure? get() = (phase as? AvatarPhase.Crop)?.failure
+    val pickFailure: AvatarPickFailure? get() = page?.pickFailure
+    val removed: ByteString? get() = page?.removed
+    val working: Boolean get() = when (phase) {
+        AvatarPhase.Closed -> false
+        is AvatarPhase.Page -> phase.writing
+        is AvatarPhase.Choosing -> true
+        is AvatarPhase.Crop -> phase.saving
+    }
+}
 
 class AvatarEditState(private val agent: AvatarEditing) : UiViewModel() {
     private val flow = MutableStateFlow(AvatarEditUiState())
@@ -52,37 +73,31 @@ class AvatarEditState(private val agent: AvatarEditing) : UiViewModel() {
         private set(value) {
             flow.value = value
         }
-    private var room: RoomId? = null
-    private var picking: Job? = null
 
     fun start(room: RoomId? = null) {
-        if (ui.working) return
-        this.room = room
-        ui = ui.copy(open = true)
+        if (!ui.open) enter(AvatarPhase.Page(room))
     }
 
     fun cancel() {
-        if (ui.working && picking == null) return
-        picking?.cancel()
-        picking = null
-        ui = ui.copy(open = false, preview = null, working = false, saveFailure = null, pickFailure = null, removed = null)
+        val choosing = ui.phase as? AvatarPhase.Choosing
+        if (ui.working && choosing == null) return
+        choosing?.job?.cancel()
+        enter(AvatarPhase.Closed)
     }
 
     fun back() {
-        when {
-            picking != null -> {
-                picking?.cancel()
-                picking = null
-                ui = ui.copy(working = false)
+        when (val phase = ui.phase) {
+            is AvatarPhase.Choosing -> {
+                phase.job.cancel()
+                enter(phase.page)
             }
-            ui.preview != null && !ui.working -> ui = ui.copy(preview = null, saveFailure = null)
-            else -> cancel()
+            is AvatarPhase.Crop -> if (!phase.saving) enter(phase.page)
+            is AvatarPhase.Page, AvatarPhase.Closed -> cancel()
         }
     }
 
     fun pick(sources: PhotoSources, source: PhotoSource) {
-        if (ui.working || !ui.open) return
-        ui = ui.copy(working = true, pickFailure = null)
+        val page = idlePage()?.copy(pickFailure = null) ?: return
         val job = work.launch(start = CoroutineStart.LAZY) {
             val result = attempt {
                 sources.pick(source)?.let { previewOf(sources, it) }
@@ -90,35 +105,36 @@ class AvatarEditState(private val agent: AvatarEditing) : UiViewModel() {
             val failure = result.exceptionOrNull()?.asClientError()?.let {
                 AvatarPickFailure(source, unreadable = (it as? ClientError.Failed)?.reason == PHOTO_UNREADABLE)
             }
-            ui = ui.copy(working = false, preview = result.getOrNull(), saveFailure = null, pickFailure = failure)
-            picking = null
+            val preview = result.getOrNull()
+            enter(if (preview != null) AvatarPhase.Crop(page, preview) else page.copy(pickFailure = failure))
         }
-        picking = job
+        enter(AvatarPhase.Choosing(page, job))
         job.start()
     }
 
     fun save(rect: CropRect) {
-        val preview = ui.preview ?: return
-        if (!ui.open) return
-        if (ui.working) return
-        write(saving = true, done = { copy(open = false, preview = null, removed = null) }) {
-            val crop = rect.copy(referenceSide = maxOf(preview.image.width, preview.image.height))
-            val bytes = agent.avatar(preview.path, crop).toByteString()
-            agent.setAvatar(room, bytes)
+        val crop = (ui.phase as? AvatarPhase.Crop)?.takeIf { !it.saving } ?: return
+        enter(crop.copy(saving = true, failure = null))
+        work.launch {
+            val failure = attempt {
+                val image = crop.preview.image
+                val bytes = agent.avatar(crop.preview.path, rect.copy(referenceSide = maxOf(image.width, image.height))).toByteString()
+                agent.setAvatar(crop.page.room, bytes)
+            }.exceptionOrNull()?.asClientError()
+            enter(if (failure == null) AvatarPhase.Closed else crop.copy(failure = avatarSaveFailure(failure)))
         }
     }
 
     fun remove() {
-        if (!ui.open || ui.working) return
-        val photo = agent.model.value.me?.content?.ownAvatar(room)?.takeIf { it.size > 0 }
-        ui = ui.copy(removed = photo)
-        write(failed = { copy(removed = null) }) { agent.setAvatar(room, ByteString.EMPTY) }
+        val page = idlePage() ?: return
+        val photo = agent.model.value.me?.content?.ownAvatar(page.room)?.takeIf { it.size > 0 }
+        write(ByteString.EMPTY, done = page.copy(removed = photo), failed = page.copy(removed = null), shown = page.copy(removed = photo))
     }
 
     fun undoRemove() {
-        val photo = ui.removed ?: return
-        if (ui.working) return
-        write(done = { copy(removed = null) }) { agent.setAvatar(room, photo) }
+        val page = idlePage() ?: return
+        val photo = page.removed ?: return
+        write(photo, done = page.copy(removed = null), failed = page, shown = page)
     }
 
     fun consumed(error: ClientError) {
@@ -131,21 +147,17 @@ class AvatarEditState(private val agent: AvatarEditing) : UiViewModel() {
         return AvatarPreview(path, image)
     }
 
-    private fun write(
-        saving: Boolean = false,
-        done: AvatarEditUiState.() -> AvatarEditUiState = { this },
-        failed: AvatarEditUiState.() -> AvatarEditUiState = { this },
-        action: suspend () -> Unit,
-    ) {
-        ui = ui.copy(working = true, saveFailure = null)
+    private fun enter(phase: AvatarPhase) {
+        ui = ui.copy(phase = phase)
+    }
+
+    private fun idlePage() = (ui.phase as? AvatarPhase.Page)?.takeIf { !it.writing }
+
+    private fun write(image: ByteString, done: AvatarPhase.Page, failed: AvatarPhase.Page, shown: AvatarPhase.Page) {
+        enter(shown.copy(writing = true))
         work.launch {
-            val failure = attempt(action).exceptionOrNull()?.asClientError()
-            val settled = ui.copy(
-                working = false,
-                failures = if (saving) ui.failures else ui.failures + listOfNotNull(failure),
-                saveFailure = if (saving) failure?.let(::avatarSaveFailure) else null,
-            )
-            ui = if (failure == null) settled.done() else settled.failed()
+            val failure = attempt { agent.setAvatar(shown.room, image) }.exceptionOrNull()?.asClientError()
+            ui = if (failure == null) ui.copy(phase = done) else ui.copy(phase = failed, failures = ui.failures + failure)
         }
     }
 }
