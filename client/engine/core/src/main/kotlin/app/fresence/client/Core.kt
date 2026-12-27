@@ -68,6 +68,7 @@ import app.fresence.model.StickerId
 import app.fresence.model.Updater
 import app.fresence.model.UploadId
 import app.fresence.model.avatarOf
+import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileAgentHost
 import app.fresence.model.withAvatar
@@ -189,6 +190,7 @@ class Core(
     override val integrations: StateFlow<IntegrationsState> get() = data.integrationStore.state
 
     override val customTiles: CustomTiles get() = tiles.custom
+    override val customCards: CustomCards get() = CustomCards.None
 
     private val catalog: Catalog = Catalog(
         env,

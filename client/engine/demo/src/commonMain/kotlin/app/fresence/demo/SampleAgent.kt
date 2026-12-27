@@ -59,6 +59,7 @@ import app.fresence.model.incognitoInEffect
 import app.fresence.model.isValid
 import app.fresence.model.named
 import app.fresence.model.parseInviteLink
+import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileAgentStatus
@@ -722,6 +723,8 @@ class SampleAgent(
             )
         }
     }
+
+    override val customCards: CustomCards = CustomCards.None
 
     override val customTiles: CustomTiles = if (tileEngine == null) {
         readyTiles
