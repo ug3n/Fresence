@@ -3,6 +3,7 @@ package app.fresence.ui.factory
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.ClientError
+import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TileLook
@@ -69,7 +70,7 @@ class CardTilesTest {
 
     private val taken = mutableListOf<String>()
 
-    private fun TestScope.card() = CardTiles(account, backgroundScope, { refusedTunes += it }, dropped::add, taken::add) { event, _, _ ->
+    private fun TestScope.card() = CardTiles(account, CustomCards.None, backgroundScope, { refusedTunes += it }, dropped::add, taken::add) { event, _, _ ->
         logged += event
     }
 

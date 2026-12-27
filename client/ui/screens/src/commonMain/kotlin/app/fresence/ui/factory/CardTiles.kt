@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.fresence.card.geometry.GridKind
 import app.fresence.media.LogError
+import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TileSize
@@ -41,6 +42,7 @@ data class LookAhead(val look: TileLook, val written: Boolean, val drawn: Map<Ti
 @OptIn(FlowPreview::class)
 class CardTiles(
     val tiles: CustomTiles,
+    val cards: CustomCards,
     private val scope: CoroutineScope,
     private val tuneRefused: (Throwable) -> Unit,
     private val dropFromCards: (tile: String) -> Boolean,
@@ -98,6 +100,11 @@ class CardTiles(
 
     fun keepTile() {
         removal = null
+    }
+
+    /** A card that was only asked for loses nothing but the words, so nothing is asked first. */
+    fun takeBack(card: String) {
+        scope.launch { attempt { tiles.stopAsking(card) }.onFailure { failed("card_take_back_failed", card, it) } }
     }
 
     /** Takes the tile off the cards once the account let it go; throws when the account kept it. */

@@ -141,8 +141,10 @@ class YourTiles(
 ) {
     internal fun lead(): List<@Composable (DpSize, Modifier) -> Unit> =
         listOf<@Composable (DpSize, Modifier) -> Unit>({ size, modifier -> MakeTile(size, { open(null) }, modifier) }) + asked.map { one ->
-            { size, modifier -> AskedCell(one, size, { open(one.tile) }, { own.card.askToRemove(one.tile, one.wish.text) }, modifier) }
+            { size, modifier -> AskedCell(one, size, { open(one.tile) }, { remove(one) }, modifier) }
         }
+
+    private fun remove(asked: AskedTile) = if (asked.card) own.card.takeBack(asked.tile) else own.card.askToRemove(asked.tile, asked.wish.text)
 
     internal fun open(tile: String?) = own.onFactory(FactoryVisit(tile, MadeTileSize))
 }
@@ -159,7 +161,7 @@ internal fun rememberShownGallery(
     val plain = rememberGallerySamples(gallery)
     val runner = LocalRunner.current
     val yours = tiles?.let {
-        YourTiles(it, rememberMadeTiles(it.card.tiles), rememberAskedTiles(it.card.tiles), onPlace) { one ->
+        YourTiles(it, rememberMadeTiles(it.card.tiles), rememberAskedTiles(it.card.tiles, it.card.cards), onPlace) { one ->
             runner.runOnce("tile-place-${one.look.tile}", { it.card.place(one, approvedLine = null) })
         }
     }

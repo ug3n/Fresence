@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TILE_PREFIX
@@ -91,13 +92,16 @@ fun rememberMadeTiles(tiles: CustomTiles): List<MadeTile> {
     }
 }
 
-/** A request that has no version yet. */
-class AskedTile(val tile: String, val wish: TileWishView)
+/** A request that has no version yet, for a tile or, with `card`, for a whole card. */
+class AskedTile(val tile: String, val wish: TileWishView, val card: Boolean = false)
 
+/** The requests for cards come first. */
 @Composable
-fun rememberAskedTiles(tiles: CustomTiles): List<AskedTile> {
+fun rememberAskedTiles(tiles: CustomTiles, cards: CustomCards): List<AskedTile> {
     val view by tiles.view.collectAsStateWithLifecycle()
-    return view.tiles.filter { it.versions.isEmpty() }.mapNotNull { tile -> tile.wish?.let { AskedTile(tile.id, it) } }
+    val wholes by cards.cards.collectAsStateWithLifecycle()
+    val asked = wholes.filter { it.layout == null }.mapNotNull { card -> card.wish?.let { AskedTile(card.id, it, card = true) } }
+    return asked + view.tiles.filter { it.versions.isEmpty() }.mapNotNull { tile -> tile.wish?.let { AskedTile(tile.id, it) } }
 }
 
 @Composable
