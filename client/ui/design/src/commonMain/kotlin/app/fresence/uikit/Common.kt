@@ -147,6 +147,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
@@ -662,15 +663,17 @@ fun <T> SegmentedChoice(
     isEnabled: (T) -> Boolean = { true },
     compact: Boolean = false,
     stacked: Boolean = false,
+    oneRow: Boolean = false,
     onSelect: (T) -> Unit,
 ) {
     val haptics = rememberHaptics()
     val names = options.map { label(it) }
-    val cell = if (item == null) segmentWidth(names, contentPadding) else 0.dp
+    val widths = if (item == null) labelWidths(names, contentPadding) else emptyList()
     val rowHeight = segmentRowHeight(stacked, compact)
     BoxWithConstraints(modifier) {
         val gap = ButtonGroupDefaults.ConnectedSpaceBetween
-        val perRow = if (stacked) 1 else ((maxWidth + gap) / (cell + gap)).toInt().coerceIn(1, options.size)
+        val perRow = segmentsPerRow(widths, options.size, maxWidth, gap, stacked, oneRow)
+        val shares = segmentShares(widths, options.size, maxWidth - gap * (options.size - 1), oneRow)
         val rows = options.indices.chunked(options.size.ceilDiv(options.size.ceilDiv(perRow)))
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(gap)) {
             rows.forEach { row ->
@@ -684,7 +687,7 @@ fun <T> SegmentedChoice(
                                 if (multi != null || !checked) haptics.play(Haptic.CHOICE_PICKED)
                                 onSelect(option)
                             },
-                            modifier = itemModifier(option).weight(1f).then(if (stacked) Modifier.fillMaxHeight() else Modifier).semantics {
+                            modifier = itemModifier(option).weight(shares[i]).then(if (stacked) Modifier.fillMaxHeight() else Modifier).semantics {
                                 role = if (multi != null) Role.Checkbox else Role.RadioButton
                                 this.selected = checked
                                 if (item != null) contentDescription = names[i]
@@ -693,7 +696,9 @@ fun <T> SegmentedChoice(
                             shapes = segmentShapes(i, row),
                             colors = ToggleButtonDefaults.tonalToggleButtonColors(),
                             contentPadding = contentPadding,
-                        ) { if (item != null) item(option) else Text(names[i], maxLines = 1) }
+                        ) {
+                            if (item != null) item(option) else SegmentLabel(names[i], oneRow)
+                        }
                     }
                 }
             }
@@ -722,14 +727,44 @@ private fun segmentRowHeight(stacked: Boolean, compact: Boolean): Dp = when {
 }
 
 @Composable
-fun segmentWidth(names: List<String>, contentPadding: PaddingValues = SegmentedButtonDefaults.ContentPadding): Dp {
+private fun SegmentLabel(name: String, endsInEllipsis: Boolean) {
+    Text(name, maxLines = 1, overflow = if (endsInEllipsis) TextOverflow.Ellipsis else TextOverflow.Clip)
+}
+
+private fun segmentsPerRow(widths: List<Dp>, count: Int, room: Dp, gap: Dp, stacked: Boolean, oneRow: Boolean): Int = when {
+    stacked -> 1
+    oneRow -> count
+    else -> ((room + gap) / ((widths.maxOrNull() ?: 0.dp) + gap)).toInt().coerceIn(1, count)
+}
+
+private fun segmentShares(widths: List<Dp>, count: Int, room: Dp, oneRow: Boolean): List<Float> =
+    if (oneRow && widths.isNotEmpty()) shareByLabel(widths, room).map { it.value } else List(count) { 1f }
+
+private val MinSegmentWidth = 48.dp
+
+// The later cells give way first, none below a touch target.
+private fun shareByLabel(wanted: List<Dp>, room: Dp): List<Dp> {
+    var left = room
+    return wanted.mapIndexed { i, want ->
+        val later = MinSegmentWidth * (wanted.lastIndex - i)
+        maxOf(minOf(want, left - later), MinSegmentWidth).also { left -= it }
+    }
+}
+
+@Composable
+private fun labelWidths(names: List<String>, contentPadding: PaddingValues): List<Dp> {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
-    val density = LocalDensity.current
-    val widest = names.maxOfOrNull { measurer.measure(it, style, maxLines = 1).size.width } ?: 0
-    val padding = contentPadding.calculateLeftPadding(LayoutDirection.Ltr) + contentPadding.calculateRightPadding(LayoutDirection.Ltr)
-    return with(density) { widest.toDp() } + padding
+    return with(LocalDensity.current) {
+        val padding = contentPadding.calculateLeftPadding(LayoutDirection.Ltr).roundToPx() +
+            contentPadding.calculateRightPadding(LayoutDirection.Ltr).roundToPx()
+        names.map { (measurer.measure(it, style, maxLines = 1).size.width + padding).toDp() }
+    }
 }
+
+@Composable
+fun segmentWidth(names: List<String>, contentPadding: PaddingValues = SegmentedButtonDefaults.ContentPadding): Dp =
+    labelWidths(names, contentPadding).maxOrNull() ?: 0.dp
 
 @Composable
 fun segmentedWidth(names: List<String>, contentPadding: PaddingValues = SegmentedButtonDefaults.ContentPadding): Dp =

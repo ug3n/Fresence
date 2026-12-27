@@ -209,8 +209,8 @@ private fun EditorPage(
                             label = { if (it is EditorScope.Room) roomLabel(known.name) else main },
                             modifier = Modifier.fillMaxWidth().padding(end = ScopeSwitchEnd * (1f - avatarShown).coerceIn(0f, 1f)),
                             itemModifier = { if (it is EditorScope.Room) Modifier.ownCardDot(ownCardDot, dotColor, ownCardLabel) else Modifier },
-                            onSelect = state::select,
-                        )
+                            oneRow = true,
+                        ) { state.select(it) }
                     }
                 }
             }
@@ -272,8 +272,8 @@ private fun AskForOwnPosts(state: EditorState) {
     LaunchedEffect(state, posts) { state.media.show(EDITOR_POSTS, posts) }
 }
 
-private val OwnCardDotRadius = 3.dp
-private val OwnCardDotInset = 10.dp
+internal val OwnCardDotRadius = 3.dp
+internal val OwnCardDotInset = 7.dp
 
 private fun Modifier.ownCardDot(alpha: State<Float>, color: Color, label: String): Modifier = semantics { if (alpha.value > 0f) stateDescription = label }
     .drawWithContent {
