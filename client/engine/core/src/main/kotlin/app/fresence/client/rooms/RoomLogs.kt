@@ -66,18 +66,18 @@ internal class RoomLogs(
                 env.log.warn("room_commit_refused", "group" to groupHex, "seq" to seq, "reason" to name, "diverged" to isDiverged)
                 if (isDiverged) diverged(group.toByteString(), name)
             },
-            account = (identity.state.value as? IdentityState.Ready)?.account?.bytes,
+            own = (identity.state.value as? IdentityState.Ready)?.let { Leaf(0u, it.account.bytes.toByteArray(), it.device.bytes.toByteArray()) },
         )
     }
 
     fun factsOf(fresh: Boolean): LeafFacts = IdentityLeafFacts(identity.expected, identity.chains, fresh)
 
-    fun welcomeVerdict(view: WelcomeView, own: Leaf, inviter: ByteString?, fresh: Boolean, facts: LeafFacts): Verdict {
+    fun welcomeVerdict(view: WelcomeView, own: Leaf, inviters: Set<ByteString>, fresh: Boolean, facts: LeafFacts): Verdict {
         val kind = view.extensions.firstOrNull { it.kind == GROUP_EXTENSION_KIND }?.data
         if (kind != null && kind.firstOrNull() == GROUP_KIND_ACCOUNT) return AccountRules.welcome(own.account, own, view, facts)
         return RoomRules.welcome(own, view, facts) { signer ->
             val account = signer.account.toByteString()
-            if (account == own.account.toByteString() || account == inviter) identity.expected.signer(signer, AccountId(account), fresh) else Check.REFUSED
+            if (account == own.account.toByteString() || account in inviters) identity.expected.signer(signer, AccountId(account), fresh) else Check.REFUSED
         }
     }
 

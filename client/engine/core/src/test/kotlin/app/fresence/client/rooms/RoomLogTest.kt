@@ -32,6 +32,9 @@ import app.fresence.mls.WelcomeView
 import app.fresence.model.AccountId
 import fresence.content.v1.Card
 import fresence.content.v1.Content
+import fresence.local.v1.AskedRow
+import fresence.local.v1.GroupRow
+import fresence.local.v1.OpenJoin
 import fresence.rooms.v1.LogEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -40,6 +43,8 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
@@ -263,6 +268,47 @@ class RoomLogTest {
 
         assertEquals(LogEnding.Done, run.ending)
         assertEquals(listOf(setOf(carolAccount)), refreshed)
+    }
+
+    private suspend fun removalOfBob(bobStore: MlsStore, addedBack: Boolean): LogEvent {
+        val alice = open("alice", store())
+        val bob = open("bob", bobStore)
+        alice.createGroup(groupId)
+        val added = alice.commit(groupId, CommitIntent(add = bob.keyPackages(1), remove = emptyList(), extensions = null, updatePath = false))
+        alice.process(groupId, 1, added.commit, AcceptAll)
+        bob.join(added.welcome!!, 1, AcceptAll)
+        val index = bob.ownLeaf(groupId)
+        val own = bob.members(groupId).single { it.index == index }
+        val back = if (addedBack) bob.keyPackages(1) else emptyList()
+        val removal = alice.commit(groupId, CommitIntent(add = back, remove = listOf(index), extensions = null, updatePath = false))
+        val log = RoomLog(bob, { NoFacts }, { true }, commitRule = { _, _, _ -> Verdict.Accept }, own = own)
+
+        val written = mutableListOf<LogEvent>()
+        val sink = object : LogSink by LogSink.None {
+            override fun rows(group: ByteArray, event: LogEvent) = emptyList<RowWrite>().also { written += event }
+        }
+        log.run(groupId, listOf(LogEntry(seq = 2, epoch = 1, at = STAMP, message = removal.commit.toByteString())), sink)
+        return written.single()
+    }
+
+    @Test
+    fun aRemovalOfTheOwnLeafEndsTheAsksUnlessTheDeviceIsAlreadyLeaving() = runTest {
+        val bobStore = store()
+
+        val event = removalOfBob(bobStore, addedBack = false)
+
+        assertTrue(event.leafGone)
+        val asked = AskedInviters(bobStore, StepClock())
+        val open = OpenJoin(group_id = groupId.toByteString(), asked_at = STAMP)
+        bobStore.writeRows(listOf(asked.asking(groupId.toByteString(), open, null)))
+        val written = asked.rows(groupId.toByteString(), GroupRow(leaving = false), event).single()
+        assertEquals(listOf(true), AskedRow.ADAPTER.decode(checkNotNull(written.value)).inviters.map { it.ended })
+        assertEquals(emptyList(), asked.rows(groupId.toByteString(), GroupRow(leaving = true), event))
+    }
+
+    @Test
+    fun aReplacedOwnLeafIsNotGone() = runTest {
+        assertFalse(removalOfBob(store(), addedBack = true).leafGone)
     }
 
     @Test

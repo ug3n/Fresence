@@ -259,6 +259,19 @@ message InviteRow {
   uint64 epoch = 11; // the room's epoch when the invite was made
 }
 
+message AskedInviter {
+  bytes account = 1;
+  string name = 2;
+  google.protobuf.Timestamp asked_at = 3;
+  bool ended = 4; // the person left, cancelled or was removed since: a Welcome is taken only to leave
+}
+
+// Whom this device asked into a room, kept past the open join and the group state. The server holds only the newest request
+// of a device and room, but an older inviter may have read its own before that, or a delayed one may arrive last.
+message AskedRow {
+  repeated AskedInviter inviters = 1;
+}
+
 message OpenJoin {
   bytes group_id = 1;
   bytes invite_id = 2;

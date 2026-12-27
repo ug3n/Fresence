@@ -140,9 +140,12 @@ class MlsCrypto private constructor(
         device.takeChanges() to outcome
     }
 
-    suspend fun join(welcome: ByteArray, cursor: Long, rules: GroupRules, rows: List<RowWrite> = emptyList()): ByteArray = durable({ _: ByteArray -> rows }) {
-        val groupId = device.join(welcome, cursor.toULong(), rules)
-        device.takeChanges() to groupId
+    suspend fun join(welcome: ByteArray, cursor: Long, rules: GroupRules, rows: () -> List<RowWrite> = { emptyList() }): ByteArray {
+        val written = { _: ByteArray -> rows() }
+        return durable(written) {
+            val groupId = device.join(welcome, cursor.toULong(), rules)
+            device.takeChanges() to groupId
+        }
     }
 
     suspend fun view(groupId: ByteArray): GroupView = read {

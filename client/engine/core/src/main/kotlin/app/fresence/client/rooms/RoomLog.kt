@@ -35,6 +35,7 @@ class LogEvent(
     val addsLeaf: Boolean = false,
     val kickedFrom: String? = null,
     val holders: Set<ByteString>? = null,
+    val leafGone: Boolean = false,
 )
 
 sealed interface LogEnding {
@@ -43,8 +44,8 @@ sealed interface LogEnding {
     // The chain fetch had no answer or the log has a gap: the cursor stays and the entry comes again.
     data object Stalled : LogEnding
 
-    // Self-removed: the crate deleted the group inside process.
-    data object Removed : LogEnding
+    // Self-removed: the crate deleted the group inside process. A replaced leaf is back by the Welcome of the same commit.
+    class Removed(val replaced: Boolean) : LogEnding
 
     // A refused commit or a log the device cannot continue: the crate holds the refusal as the broken marker.
     class Broken(val reason: Refusal) : LogEnding
@@ -78,7 +79,7 @@ internal const val ROWS_FAILED = "rows_failed"
 private val HELD_WINDOW = 10.minutes
 
 private sealed interface Step {
-    class Done(val processed: Processed) : Step
+    class Done(val processed: Processed, val leafGone: Boolean) : Step
 
     data object Held : Step
 }
@@ -127,7 +128,7 @@ class RoomLog(
     private val onHeld: (seq: Long) -> Unit = {},
     private val skipped: (seq: Long, reason: String?, cause: Exception?) -> Unit = { _, _, _ -> },
     private val refused: (seq: Long, code: Refusal, diverged: Boolean) -> Unit = { _, _, _ -> },
-    private val account: ByteString? = null,
+    private val own: Leaf? = null,
 ) {
     // A gap in seq is a replaced entry; only expiry, up to expiredSeq, takes what a reader still needs.
     suspend fun run(groupId: ByteArray, entries: List<LogEntry>, sink: LogSink = LogSink.None, expiredSeq: Long = 0): LogRun {
@@ -152,7 +153,7 @@ class RoomLog(
             }
             if (step !is Step.Done) return stalled(groupId, entry.seq, step, events)
             val processed = step.processed
-            val end = settle(groupId, entry, processed, events)
+            val end = settle(groupId, entry, step, events)
             if (end != null) return end
             if (processed is Processed.Commit || processed is Processed.OwnCommitMerged) held = crypto.extensions(groupId)
         }
@@ -171,8 +172,8 @@ class RoomLog(
     }
 
     // The run that ends at this entry; null when the next entry follows.
-    private suspend fun settle(groupId: ByteArray, entry: LogEntry, processed: Processed, events: MutableList<LogEvent>): LogRun? {
-        when (processed) {
+    private suspend fun settle(groupId: ByteArray, entry: LogEntry, step: Step.Done, events: MutableList<LogEvent>): LogRun? {
+        when (val processed = step.processed) {
             is Processed.Refused -> {
                 if (processed.code !in UNAUTHENTICATED) {
                     refused(entry.seq, processed.code, false)
@@ -191,7 +192,7 @@ class RoomLog(
             }
             is Processed.Commit -> {
                 events += LogEvent(entry.seq, entry.stamp(), processed)
-                if (processed.outcome == Settled.SELF_REMOVED) return LogRun(events, LogEnding.Removed)
+                if (processed.outcome == Settled.SELF_REMOVED) return LogRun(events, LogEnding.Removed(replaced = !step.leafGone))
             }
             else -> events += LogEvent(entry.seq, entry.stamp(), processed)
         }
@@ -213,10 +214,12 @@ class RoomLog(
             val leafFacts = facts(fresh)
             var addsLeaf = false
             var kickedFrom: String? = null
+            var leafGone = false
             val rules = groupRules(
                 onCommit = { view ->
                     addsLeaf = view.proposals.any { it.kind is ProposalKind.Add }
                     kickedFrom = if (view.selfRemoved) kickedBy(held, view.extensions) else null
+                    leafGone = view.selfRemoved && !view.addsOwnLeaf()
                     commitRule(held, view, leafFacts)
                 },
                 onWelcome = { Verdict.Refuse(Refusal.GROUP_KIND_MISMATCH) },
@@ -227,12 +230,12 @@ class RoomLog(
                 val rows = { processed: Processed, leaves: () -> List<Leaf> ->
                     rowsOrNone({ rowsFailure = it }) {
                         val holders = if (processed.keepsGroupAfterCommit()) leaves().mapTo(HashSet()) { it.account.toByteString() } else null
-                        sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, addsLeaf, kickedFrom, holders))
+                        sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, addsLeaf, kickedFrom, holders, leafGone))
                     }
                 }
                 val processed = crypto.process(groupId, entry.seq, entry.message.toByteArray(), rules, rows)
                 rowsFailure?.let { skipped(entry.seq, ROWS_FAILED, it) }
-                return Step.Done(processed)
+                return Step.Done(processed, leafGone)
             } catch (e: MlsException.Retry) {
                 if (!fresh && !refreshChains(leafFacts.missed())) return null
             } catch (e: MlsException.CommitUnprocessable) {
@@ -242,9 +245,11 @@ class RoomLog(
         return Step.Held
     }
 
+    private fun CommitView.addsOwnLeaf(): Boolean = proposals.any { proposal -> (proposal.kind as? ProposalKind.Add)?.key?.contentEquals(own?.key) == true }
+
     // The room's name when the commit is a kick of this account: only a kick moves its entry in the policy.
     private fun kickedBy(held: List<GroupExtension>, after: List<GroupExtension>): String? {
-        val me = account ?: return null
+        val me = own?.account?.toByteString() ?: return null
         val policy = policyOf(after) ?: return null
         val kick = policy.kicks[me] ?: return null
         return policy.name.takeIf { kick != policyOf(held)?.kicks?.get(me) }
