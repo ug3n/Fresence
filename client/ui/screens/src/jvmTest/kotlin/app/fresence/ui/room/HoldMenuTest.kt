@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.claimsHold
@@ -1694,6 +1695,7 @@ class HoldMenuTest : MainClockTest() {
                     LocalRunner provides runner,
                     LocalMinute provides rememberMinute(ticker),
                     LocalKeyboardInsets provides keyboard?.insets,
+                    LocalTileMotion provides false,
                     *LocalCardAmbient providesWithMedia cards,
                 ) {
                     Box(Modifier.fillMaxSize()) {
