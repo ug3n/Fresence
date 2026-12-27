@@ -84,7 +84,7 @@ class CardBench internal constructor(
             card = card,
             makeup = wish?.card.model() ?: saved?.makeup.model() ?: CardMakeup.MIX,
             theme = saved?.theme?.ifEmpty { null } ?: wish?.text.orEmpty(),
-            wish = wish?.let { TileWishHeld(card, it.text, it.problem, it.card.model()) },
+            wish = wish?.held(card),
             saved = saved,
         )
     }
@@ -151,11 +151,8 @@ class CardBench internal constructor(
         val tile = "$card-$name"
         fun refused(reason: String, findings: List<TileFinding> = emptyList()) = TilePut.Refused(tile, findings, reason)
         if (withdrawn(card, session, taken)) return takenBack(tile)
-        val request = request(card) ?: return refused("there is no card $card")
-        if (!tile.matches(TileBench.tileId)) return refused("a tile id is 1-40 of a-z, 0-9, _ and - together with the card id")
-        if (code.encodeUtf8().size + source.encodeUtf8().size > TILE_CODE_MAX_BYTES) {
-            return refused("tile.js and source.js together are over $TILE_CODE_MAX_BYTES bytes")
-        }
+        val request = request(card) ?: return refused(bench.unnamed(card) ?: "there is no card $card")
+        unfit(tile, code, source)?.let { return refused(it) }
         val runner = TileRunner(tile, code, source, engine)
         val now = env.clock.now().toEpochMilliseconds()
         val declared = when (val described = with(bench) { runner.describeNew(now) }) {
@@ -177,6 +174,12 @@ class CardBench internal constructor(
         if (wish != null) renew(card, wish, session)
         val approval = declared.shell?.takeIf { approvedLines()[tile] != it }
         return TilePut.Added(tile, 0, check.findings, approval, printed?.let { runner.read(it, declared.keys, now) }, check.drawings)
+    }
+
+    private fun unfit(tile: String, code: String, source: String): String? = when {
+        !tile.matches(TileBench.tileId) -> "a tile id is 1-40 of a-z, 0-9, _ and - together with the card id"
+        code.encodeUtf8().size + source.encodeUtf8().size > TILE_CODE_MAX_BYTES -> "tile.js and source.js together are over $TILE_CODE_MAX_BYTES bytes"
+        else -> null
     }
 
     /** The agent is at work on the card: its request is held for as long again. */
@@ -208,7 +211,7 @@ class CardBench internal constructor(
     suspend fun store(card: String, name: String, plan: String, layout: Layout, session: String? = null, taken: TileTaken? = null): CardStored {
         val held = content.value ?: return CardStored.Refused("no account is signed in on this device")
         if (withdrawn(card, session, taken)) return cardTakenBack()
-        if (request(card) == null) return CardStored.Refused("there is no card $card")
+        if (request(card) == null) return CardStored.Refused(bench.unnamed(card) ?: "there is no card $card")
         val wish = held.wishInWork(card, env.clock.now())
         val saved = held.saved_cards[card]
         val programs = programsOf(layout, saved, tiles(card, session))
@@ -263,8 +266,6 @@ class CardBench internal constructor(
         corrected = current?.corrected == true || correction,
     )
 
-    private fun cardsFull() = ClientError.Limit("cards_full", null)
-
     private fun requestNow(card: String) =
         content.value.let { held -> Request(card, (held?.tile_wishes?.get(card)?.made_at ?: held?.saved_cards?.get(card)?.made_at)?.toKotlinInstant()) }
 
@@ -272,6 +273,8 @@ class CardBench internal constructor(
 
     private fun cardTakenBack() = CardStored.Refused("the request was taken back", takenBack = true)
 }
+
+internal fun cardsFull() = ClientError.Limit("cards_full", null)
 
 internal fun WireMakeup?.model(): CardMakeup? = when (this) {
     WireMakeup.CARD_MAKEUP_MIX -> CardMakeup.MIX

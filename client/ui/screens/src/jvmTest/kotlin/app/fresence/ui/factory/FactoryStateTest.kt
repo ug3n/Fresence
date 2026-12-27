@@ -4,6 +4,7 @@ import androidx.compose.runtime.saveable.SaverScope
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
+import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
@@ -31,6 +32,7 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
 import fresence.content.v1.Scene
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -129,6 +131,8 @@ internal class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : Cust
         wishRefusal?.let { throw it }
         asked += text
     }
+
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) = askForTile(request, text)
 
     override suspend fun stopAsking(tile: String) {
         stops++

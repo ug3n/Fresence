@@ -42,6 +42,12 @@ internal fun TileWish.madeAs(version: Int, now: Instant) = copy(version = versio
 /** A version that is there stays good whatever the agent tries after it. */
 internal fun TileWish.brokenBy(problem: String, now: Instant) = copy(problem = if (version > 0) "" else problem, taken_at = now.toJavaInstant())
 
+internal fun TileWish.held(id: String) = TileWishHeld(id, text, problem, card.model(), open = open_ != null)
+
+/** The id the request typed under `asked` stands at now: a change moved it to its card. */
+internal fun AccountContent.wishId(asked: String): String =
+    if (asked in tile_wishes) asked else tile_wishes.entries.firstOrNull { it.value.asked_as == asked }?.key ?: asked
+
 internal fun AccountContent.withWish(tile: String, wish: TileWish) = copy(tile_wishes = tile_wishes + (tile to wish))
 
 /** The wish a program from the agent is for; one typed over a made tile and not taken yet is still to be done. */

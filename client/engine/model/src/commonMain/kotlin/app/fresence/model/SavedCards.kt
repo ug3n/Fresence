@@ -173,7 +173,8 @@ private fun AccountContent.rebound(tile: Widget, bind: (String) -> ByteString): 
     )
 }
 
-private fun AccountContent.keeping(kept: KeptCard, shown: Layout, now: Instant): AccountContent {
+/** `shown` as a saved card of its own, with the programs of its tiles; what is on show stays. */
+fun AccountContent.keeping(kept: KeptCard, shown: Layout, now: Instant): AccountContent {
     val card = SavedCard(
         name = kept.name.take(SAVED_CARD_NAME_MAX_CHARS),
         layout = shown,

@@ -3,6 +3,7 @@ package app.fresence.demo
 import app.fresence.demo.tiles.ReadyIdea
 import app.fresence.demo.tiles.ideaIn
 import app.fresence.model.RoomId
+import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
@@ -33,6 +34,7 @@ import app.fresence.ui.onboarding.sample.ref
 import app.fresence.ui.onboarding.sample.wire
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import kotlinx.coroutines.CoroutineScope
@@ -136,7 +138,7 @@ abstract class SampleTiles internal constructor(
             connect()
             wishes.remove(tile)?.cancel()
             agentRun.value = TileRun.Drawing(tile, name, tileClock.now())
-            change(tile, asked.program) { it.copy(wish = TileWishView.Working(wish.text)) }
+            change(tile, asked.program) { it.copy(wish = TileWishView.Working(wish.text), open = false) }
             wishes[tile] = agentScope.launch {
                 delay(WRITTEN_AFTER)
                 addVersion(tile, asked.program, READY_TILE_NOTE)
@@ -176,15 +178,20 @@ abstract class SampleTiles internal constructor(
 
     override fun newCustomTile(): String = "new${++made}"
 
-    override suspend fun askForTile(tile: String, text: String) {
+    override suspend fun askForTile(tile: String, text: String) = answer(tile, text, open = false)
+
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) = answer(request, text, open = true)
+
+    /** The sample agent has ready tiles only, so it names every open request a tile. */
+    private suspend fun answer(tile: String, text: String, open: Boolean) {
         wishes.remove(tile)?.cancel()
         val old = held.value[tile]?.program
         val idea = if (connected != null && old == null) ideaIn(text) else null
         val program = old ?: SAMPLE_PROGRAMS.firstOrNull { it.key == idea?.program } ?: unusedProgram()
-        change(tile, program) { it.copy(wish = TileWishView.Waiting(text, tileClock.now())) }
+        change(tile, program) { it.copy(wish = TileWishView.Waiting(text, tileClock.now()), open = open) }
         wishes[tile] = agentScope.launch {
             delay(TAKEN_AFTER)
-            change(tile, program) { it.copy(wish = TileWishView.Working(text)) }
+            change(tile, program) { it.copy(wish = TileWishView.Working(text), open = false) }
             listening(TileAgentStatus.WORKING)
             delay(WRITTEN_AFTER)
             addVersion(tile, program, idea?.note ?: READY_TILE_NOTE)
@@ -197,7 +204,7 @@ abstract class SampleTiles internal constructor(
         agentRun.update { run -> run.takeUnless { it?.tile == tile } }
         listening(TileAgentStatus.LISTENING)
         val program = held.value[tile]?.program ?: return
-        change(tile, program) { it.copy(wish = null) }
+        change(tile, program) { it.copy(wish = null, open = false) }
         if (held.value[tile]?.tile?.versions?.isEmpty() == true) forget(tile)
     }
 

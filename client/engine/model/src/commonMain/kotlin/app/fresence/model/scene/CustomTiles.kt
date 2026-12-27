@@ -4,6 +4,7 @@ import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
 import fresence.content.v1.Scene
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,6 +79,8 @@ data class CustomTile(
     val versions: List<TileVersion>,
     val wish: TileWishView?,
     val trouble: TileTrouble?,
+    /** A request of [CustomTiles.ask] whose kind the agent has not named: it may become a tile, a card or a change of one. */
+    val open: Boolean = false,
 )
 
 enum class TileAgentStatus { AWAY, LISTENING, WORKING }
@@ -215,6 +218,14 @@ interface CustomTiles {
 
     suspend fun askForTile(tile: String, text: String)
 
+    /**
+     * Asks under an id of [newCustomTile] for whatever the words are about, the agent names the kind: a tile or a card under
+     * the same id, or a change of `over`, the card on show, seen as [CustomCard.askedAs]. A change of a card that is no saved
+     * one keeps it under the name `keepAs` first. `makeup` is for a new card.
+     */
+    suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup)
+
+    /** Takes back what was asked under `tile`, also after the agent made it a change of a card. */
     suspend fun stopAsking(tile: String)
 
     /** Draws the newest of `looks` on this device while collected; the last good scene stays. */

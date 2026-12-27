@@ -11,6 +11,7 @@ import app.fresence.model.StickerId
 import app.fresence.model.WidgetState
 import app.fresence.model.isValid
 import app.fresence.model.resolveCard
+import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TileSetup
@@ -40,6 +41,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -57,6 +59,21 @@ class AgentTest {
     fun aPhoneDemoServesNoAgentSoItShowsNoAgentCommands() {
         assertNull(SampleAgent(clock, servesAgent = false).customTiles.tileAgentHost)
         assertNotNull(agent.customTiles.tileAgentHost)
+    }
+
+    @Test
+    fun aRequestWithNoKindIsOpenUntilTheSampleAgentMakesATileOfIt() = runTest {
+        val tiles = SampleAgent(clock, agentScope = backgroundScope).customTiles
+        val id = tiles.newCustomTile()
+        fun asked() = tiles.view.value.tiles.single { it.id == id }
+
+        tiles.ask(id, "something about tea", over = null, keepAs = "My card", makeup = CardMakeup.MIX)
+        assertTrue(asked().open)
+        testScheduler.advanceTimeBy(3.seconds)
+        assertFalse(asked().open)
+        testScheduler.advanceTimeBy(3.seconds)
+
+        assertEquals(listOf(1), asked().versions.map { it.number })
     }
 
     @Test

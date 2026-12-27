@@ -48,7 +48,10 @@ internal class OwnCards(
             val madeAt = wish.made_at?.toKotlinInstant()
             CustomCard(id, "", null, wish.card.model(), madeAt, wish.view(now), theme = wish.text)
         }
-        val saved = content.saved_cards.map { (id, card) -> card.view(id, content.tile_wishes[id]?.view(now)) }
+        val saved = content.saved_cards.map { (id, card) ->
+            val wish = content.tile_wishes[id]
+            card.view(id, wish?.view(now)).copy(askedAs = wish?.asked_as?.ifEmpty { null })
+        }
         return asked.sortedByDescending { it.madeAt } + saved.sortedByDescending { it.madeAt }
     }
 

@@ -5,6 +5,7 @@ import app.fresence.model.AccountContent
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.heldBySet
+import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
@@ -32,6 +33,7 @@ import app.fresence.model.tileVersions
 import app.fresence.model.writtenToSets
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
 import fresence.content.v1.Scene
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
@@ -182,6 +184,7 @@ internal class CustomTileFacade(
                     TileVersion(number, draft.note, checkNotNull(draft.put_at).toKotlinInstant())
                 },
                 wish = content.tile_wishes[id]?.view(env.clock.now()),
+                open = content.tile_wishes[id]?.open_ != null,
                 trouble = statuses[id]?.takeIf { placed != null }?.trouble(),
             )
         }
@@ -209,6 +212,9 @@ internal class CustomTileFacade(
     override fun newCustomTile(): String = bench.newTileId()
 
     override suspend fun askForTile(tile: String, text: String) = bench.wish(tile, text)
+
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) =
+        bench.open.ask(request, text, over, keepAs, makeup)
 
     override suspend fun stopAsking(tile: String) = bench.stop(tile)
 

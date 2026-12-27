@@ -61,8 +61,11 @@ private val oldSource = Regex("""\bsource\s*:\s*\{""")
 
 enum class TileAgentStatus { AWAY, LISTENING, WORKING }
 
-/** `problem` is why the last program for this wish was refused, empty when there was none; `card` is set for a whole card. */
-data class TileWishHeld(val tile: String, val text: String, val problem: String = "", val card: CardMakeup? = null)
+/**
+ * `problem` is why the last program for this wish was refused, empty when there was none; `card` is set for a whole card,
+ * `open` until the agent has named the kind of the request.
+ */
+data class TileWishHeld(val tile: String, val text: String, val problem: String = "", val card: CardMakeup? = null, val open: Boolean = false)
 
 /** One wish taken for one run of an agent; it stands for nothing once the wish is stopped, asked anew or given back. */
 class TileTaken internal constructor(val tile: String, val session: String, internal val madeAt: Instant?)
@@ -160,7 +163,9 @@ class TileBench(
         it.withoutMade(env.clock.now()).withWish(tile, TileWish(text = text, made_at = now()))
     }
 
-    suspend fun stop(tile: String) = edit { it.copy(tile_wishes = it.tile_wishes - tile) }
+    val open = OpenBench(this, env, content, edit)
+
+    suspend fun stop(tile: String) = edit { it.copy(tile_wishes = it.tile_wishes - it.wishId(tile)) }
 
     /** A call of the agent; `client` names the program when it is known, `session` tells one run of it from another. */
     suspend fun called(client: String? = null, session: String? = null) {
@@ -181,7 +186,16 @@ class TileBench(
         putBack(took)
     }
 
-    private fun hold(tiles: Collection<String>, session: String?) = calls.update { it.copy(takenBy = it.takenBy + tiles.associateWith { session }) }
+    internal fun hold(tiles: Collection<String>, session: String?) = calls.update { it.copy(takenBy = it.takenBy + tiles.associateWith { session }) }
+
+    internal fun letGo(tile: String) = calls.update { it.copy(takenBy = it.takenBy - tile) }
+
+    /** The request `session` works on as `asked` stands under `id` from now on. */
+    internal fun moved(asked: String, id: String, session: String?, wish: TileWish) {
+        worked(id, session, wish, answered = false)
+        if (id == asked) return
+        calls.update { it.copy(takenBy = it.takenBy - asked, asked = it.asked - (session to asked)) }
+    }
 
     private fun release(session: String?): Set<String> {
         val took = calls.value.takenBy.filterValues { it == session }.keys
@@ -203,10 +217,17 @@ class TileBench(
     }
 
     /** What is still asked of the run that took it, null once nothing is. */
-    fun asked(taken: TileTaken): TileWishHeld? = content.value?.wishOf(taken)?.let { TileWishHeld(taken.tile, it.text, it.problem, it.card.model()) }
+    fun asked(taken: TileTaken): TileWishHeld? = content.value?.let { held -> held.wishOf(taken)?.held(held.wishId(taken.tile)) }
 
-    private fun AccountContent.wishOf(taken: TileTaken): TileWish? =
-        tile_wishes[taken.tile]?.takeIf { it.made_at?.toKotlinInstant() == taken.madeAt && calls.value.takenBy[taken.tile] == taken.session }
+    private fun AccountContent.wishOf(taken: TileTaken): TileWish? {
+        val id = wishId(taken.tile)
+        return tile_wishes[id]?.takeIf { it.made_at?.toKotlinInstant() == taken.madeAt && calls.value.takenBy[id] == taken.session }
+    }
+
+    /** Why nothing is stored for `id` yet, null once its request has a kind. */
+    fun unnamed(id: String): String? = "the kind of $id is not named yet: call request_kind first".takeIf {
+        content.value?.tile_wishes?.get(id)?.open_ != null
+    }
 
     /** False once the request that `session`, or the run that took `taken`, works on is not asked any more. */
     internal fun stillAsked(tile: String, session: String?, taken: TileTaken?): Boolean {
@@ -225,8 +246,8 @@ class TileBench(
 
     /** Gives back a wish that a run of an earlier start of the app left taken. */
     suspend fun putBackOnceLoaded(tile: String) {
-        content.first { it != null }
-        putBack(listOf(tile))
+        val held = content.first { it != null }
+        putBack(listOf(checkNotNull(held).wishId(tile)))
     }
 
     /** Forgets the agent of this computer; one linked to another computer stays. */
@@ -295,7 +316,7 @@ class TileBench(
             edit { held ->
                 val waiting = held.tile_wishes.filterValues(::waits)
                 taken = waiting.entries.sortedBy { it.value.made_at }
-                    .map { TileWishHeld(it.key, it.value.text, it.value.problem, it.value.card.model()) }
+                    .map { it.value.held(it.key) }
                 held.copy(tile_wishes = held.tile_wishes + waiting.mapValues { it.value.copy(taken_at = now()) })
             }
         } catch (e: CancellationException) {
@@ -342,7 +363,7 @@ class TileBench(
         session: String? = null,
         source: String? = null,
     ): TilePut {
-        if (isCard(tile)) return cardRefused(tile)
+        refusedPlain(tile)?.let { return it }
         val wish = content.value?.wishInWork(tile, env.clock.now())
         val asked = calls.value.asked[session to tile] ?: wish?.let { Asked(it.made_at?.toKotlinInstant(), answered = it.version > 0) }
         val offer = Offer(tile, code, source, name, note, printed, schemes, wish?.text, wish?.version?.takeIf { it > 0 })
@@ -364,7 +385,7 @@ class TileBench(
         schemes: Map<String, TilePalette> = emptyMap(),
         source: String? = null,
     ): TilePut {
-        if (isCard(taken.tile)) return cardRefused(taken.tile)
+        refusedPlain(content.value?.wishId(taken.tile) ?: taken.tile)?.let { return it }
         val wish = content.value?.wishOf(taken) ?: return takenBack(taken.tile)
         val offer = Offer(taken.tile, code, source, name, note, printed, schemes, wish.text, wish.version.takeIf { it > 0 })
         return answer(wish, offer) { wishOf(taken) != null }
@@ -384,7 +405,7 @@ class TileBench(
 
     /** A program the user brought from a chat; `request` is what they asked there. */
     suspend fun paste(tile: String, code: String, request: String?, source: String? = null): TilePut {
-        if (isCard(tile)) return cardRefused(tile)
+        refusedPlain(tile)?.let { return it }
         val wish = content.value?.tile_wishes?.get(tile)
         val offer = Offer(tile, code, source, request = request ?: wish?.text)
         return store(offer) { if (tile_wishes[tile] == wish) copy(tile_wishes = tile_wishes - tile) else this }
@@ -392,7 +413,11 @@ class TileBench(
 
     private fun isCard(id: String): Boolean = content.value?.let { id in it.saved_cards || it.tile_wishes[id]?.card.model() != null } == true
 
-    private fun cardRefused(card: String) = TilePut.Refused(card, emptyList(), "$card is a card: put each of its tiles with the card and the size of its place")
+    /** A program with no card is for a tile only. */
+    private fun refusedPlain(id: String): TilePut.Refused? {
+        val why = unnamed(id) ?: "$id is a card: put each of its tiles with the card and the size of its place".takeIf { isCard(id) }
+        return why?.let { TilePut.Refused(id, emptyList(), it) }
+    }
 
     private class Offer(
         val tile: String,

@@ -25,6 +25,8 @@ data class CustomCard(
     val theme: String = "",
     /** Throwing it away loses more than the last drawing. */
     val usedOrCorrected: Boolean = false,
+    /** The id a request of [CustomTiles.ask] had before the agent named it a change of this card. */
+    val askedAs: String? = null,
 )
 
 /** A custom tile the agent has put for a card that is not stored yet. */
