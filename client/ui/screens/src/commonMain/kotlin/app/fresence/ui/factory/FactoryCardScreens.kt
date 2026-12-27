@@ -77,21 +77,27 @@ private const val EXAMPLES_NARROW = 2
 
 @Composable
 internal fun ModeSwitch(card: Boolean, onCard: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val labels = listOf(stringResource(Res.string.factory_switch_tile), stringResource(Res.string.factory_switch_card))
+    PillSwitch(labels, if (card) 1 else 0, { onCard(it == 1) }, modifier, enabled)
+}
+
+@Composable
+internal fun PillSwitch(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     val shown by animateFloatAsState(if (enabled) 1f else 0f, Motion.disclose(), label = "switch")
     Row(modifier.graphicsLayer { alpha = shown }.clip(CircleShape).background(colors.surfaceContainerHigh).padding(4.dp).selectableGroup()) {
-        for (one in listOf(false, true)) {
-            val on = one == card
+        labels.forEachIndexed { at, label ->
+            val on = at == selected
             Box(
                 Modifier.clip(CircleShape)
                     .background(if (on) colors.secondaryContainer else colors.surfaceContainerHigh)
-                    .selectable(on, enabled, Role.Tab) { onCard(one) }
+                    .selectable(on, enabled, Role.Tab) { onSelect(at) }
                     .heightIn(min = 40.dp)
                     .padding(horizontal = 20.dp),
                 Alignment.Center,
             ) {
                 Text(
-                    stringResource(if (one) Res.string.factory_switch_card else Res.string.factory_switch_tile),
+                    label,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant,
                 )
@@ -154,7 +160,7 @@ private fun MiniCard(name: String, modifier: Modifier = Modifier, card: @Composa
     }
 }
 
-private fun Modifier.shrunk(natural: Dp, scale: Float) = layout { measurable, _ ->
+internal fun Modifier.shrunk(natural: Dp, scale: Float) = layout { measurable, _ ->
     val placeable = measurable.measure(Constraints.fixedWidth(natural.roundToPx()))
     layout((placeable.width * scale).roundToInt(), (placeable.height * scale).roundToInt()) {
         placeable.placeWithLayer(0, 0) {

@@ -110,7 +110,6 @@ fun CardEditor(
     onPacks: () -> Unit = {},
     layoutClass: LayoutClass = LayoutClass.PHONE,
     onFactory: ((FactoryVisit) -> Unit)? = null,
-    onSets: (() -> Unit)? = null,
 ) {
     val ui = state.ui
     val mounted = rememberSpreadState(1)
@@ -123,7 +122,7 @@ fun CardEditor(
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalPageBack provides LocalPageBack.current.let { it.copy(enabled = it.enabled && !photo) }) {
             val covered = Modifier.inertUnless(shown).drawnWhile(shown)
-            EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, onFactory, onSets), layoutClass, covered)
+            EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, onFactory), layoutClass, covered)
         }
         if (photo) Spacer(Modifier.fillMaxSize().pointerInput(Unit) {})
         state.approval?.let { asked ->
@@ -135,7 +134,7 @@ fun CardEditor(
     }
 }
 
-private class EditorLinks(val onIntegrations: (() -> Unit)?, val onPacks: () -> Unit, val onFactory: ((FactoryVisit) -> Unit)?, val onSets: (() -> Unit)?)
+private class EditorLinks(val onIntegrations: (() -> Unit)?, val onPacks: () -> Unit, val onFactory: ((FactoryVisit) -> Unit)?)
 
 @Composable
 private fun EditorPage(
@@ -327,8 +326,7 @@ private fun EditorLineRow(line: EditorLine?, state: EditorState, links: EditorLi
             is EditorLine.Refused -> {
                 Symbol("error", size = 18.dp, tint = scheme.error)
                 Text(line.text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, color = scheme.error)
-                val onSets = links.onSets
-                if (line.cardsFull && onSets != null) TextButton(onClick = onSets) { Text(stringResource(Res.string.card_editor_open_sets)) }
+                if (line.cardsFull) TextButton(onClick = links.onPacks) { Text(stringResource(Res.string.card_editor_open_sets)) }
             }
             is EditorLine.Unpublished -> Text(line.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             null -> Unit

@@ -22,6 +22,7 @@ import androidx.savedstate.serialization.encodeToSavedState
 import app.fresence.model.RoomId
 import app.fresence.ui.factory.FactoryDraft
 import app.fresence.ui.factory.FactoryVisit
+import app.fresence.ui.factory.MadeTileSize
 import app.fresence.ui.factory.Refusal
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.rooms.RoomsState
@@ -249,6 +250,8 @@ internal class HomeNavigator(
     }
 
     fun openFactory(tile: String, visit: FactoryVisit) = pages.open(HomeRoute.Factory(tile, visit.size.cols, visit.size.rows, visit.from, visit.request))
+
+    fun openSetCard(card: String) = openFactory(card, FactoryVisit(null, MadeTileSize))
 
     // A request from outside the app: an editor already on top keeps its room.
     fun showEditor(room: RoomId?) {

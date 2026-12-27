@@ -100,7 +100,6 @@ app.fresence.ui.media.SendGestureTest	4.2
 app.fresence.ui.room.RoomTickTest	4.1
 app.fresence.ui.app.TextContrastScenesTest	4.0
 app.fresence.ui.app.DemoPlatformTest	3.8
-app.fresence.ui.editor.PackPagerChaosTest	3.7
 app.fresence.ui.room.ClipTrimLayoutTest	3.5
 app.fresence.ui.editor.CardEditorRoomLineTest	3.4
 app.fresence.ui.connection.ConnectionPanelTest	3.2

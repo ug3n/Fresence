@@ -893,12 +893,10 @@
     <string name="jumplist_hide_hour">Скрыться на час</string>
     <string name="jumplist_hide">Скрыться, пока не выключу</string>
     <string name="packs_open">Выбрать набор</string>
-    <string name="packs_title">Набор для карточки</string>
-    <string name="packs_preview">так тебя увидят друзья</string>
-    <string name="packs_take">Взять этот набор</string>
-    <string name="packs_own">Собрать самому</string>
+    <string name="packs_title">Наборы</string>
+    <string name="sets_tab_own">Твои</string>
+    <string name="sets_tab_ready">Готовые</string>
     <string name="packs_current">Твоя карточка сейчас</string>
-    <string name="packs_all">Все наборы</string>
     <string name="packs_previous">Предыдущий набор</string>
     <string name="packs_next">Следующий набор</string>
     <string name="packs_quick_cancel">Отпусти - отмена</string>

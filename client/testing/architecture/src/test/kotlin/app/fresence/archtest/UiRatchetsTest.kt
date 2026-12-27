@@ -745,7 +745,6 @@ class UiRatchetsTest {
             "HoldGesture.kt" to Specs(tweens = 1),
             "MediaStageSpecs.kt" to Specs(bare = 1),
             "MediaTiles.kt" to Specs(tweens = 1),
-            "PackPicker.kt" to Specs(bare = 1),
             "PagedByArrowKeys.kt" to Specs(bare = 1),
             "Progress.kt" to Specs(tweens = 2),
             "Reports.kt" to Specs(bare = 1),

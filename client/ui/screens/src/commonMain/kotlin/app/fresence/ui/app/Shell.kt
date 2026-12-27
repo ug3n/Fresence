@@ -51,7 +51,7 @@ import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.PackPreviewSheet
 import app.fresence.ui.editor.PackPreviewState
-import app.fresence.ui.editor.PacksPage
+import app.fresence.ui.editor.sets.SetsPage
 import app.fresence.ui.energy.EnergyScreen
 import app.fresence.ui.factory.FactoryScreen
 import app.fresence.ui.factory.FactoryState
@@ -623,7 +623,7 @@ private fun HomeScreen(
             }
         }
         page<HomeRoute.Factory> { route -> FactoryHost(route, graph, navigator, editor, platform) }
-        page<HomeRoute.Packs> { editor?.let { PacksPage(it, platform, onTop = pages.top == HomeRoute.Packs, onBack = pages::pop) } }
+        page<HomeRoute.Packs> { editor?.let { SetsPage(it, agent, platform, pages.top == HomeRoute.Packs, pages::pop, navigator::openSetCard) } }
         page<HomeRoute.Integrations> {
             val keys = viewModelOf<IntegrationKeysState>(graph.integrationKeys)
             IntegrationsPage(keys, onBack = pages::pop, locked = AppOnly.INTEGRATION_KEY in platform.appOnly)

@@ -7,32 +7,20 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -43,7 +31,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -60,22 +47,15 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import app.fresence.card.geometry.GridKind
-import app.fresence.card.grid.CardGrid
-import app.fresence.ui.BuiltinPack
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.packs_all
 import app.fresence.ui.resources.packs_current
 import app.fresence.ui.resources.packs_quick_cancel
-import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.GestureEffect
 import app.fresence.uikit.GestureHandlers
 import app.fresence.uikit.Haptic
@@ -88,70 +68,6 @@ import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-const val PACK_OVERVIEW_MIN = 5
-
-private val MiniCardWidth = 320.dp
-private val MiniCellMin = 150.dp
-private val OverviewPeek = 96.dp
-private const val OverviewHeight = 0.85f
-
-@Composable
-internal fun PackOverview(pages: List<BuiltinPack>, shown: Int, sources: List<String>, onPick: (Int) -> Unit, onDismiss: () -> Unit) =
-    FresenceSheet(onDismiss, padding = PaddingValues(0.dp), spacing = 0.dp) {
-        Text(stringResource(Res.string.packs_all), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)
-        val grid = rememberLazyGridState()
-        val peek = with(LocalDensity.current) { OverviewPeek.roundToPx() }
-        LaunchedEffect(Unit) { grid.scrollToItem(shown, -peek) }
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(MiniCellMin),
-            state = grid,
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(OverviewHeight),
-        ) {
-            itemsIndexed(pages) { i, page -> MiniPack(page, sources, i == shown) { onPick(i) } }
-        }
-    }
-
-@Composable
-private fun MiniPack(page: BuiltinPack, sources: List<String>, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val preview = page.preview(sources)
-    val frame = RoundedCornerShape(16.dp)
-    val pressArea = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
-    Column(Modifier.clip(pressArea).selectable(selected, role = Role.Button, onClick = onClick), Arrangement.spacedBy(6.dp)) {
-        Text(
-            stringResource(page.name),
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) colors.primary else colors.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().clearAndSetSemantics {}.clip(frame).background(colors.surfaceContainerHigh)
-                .then(if (selected) Modifier.border(2.dp, colors.primary, frame) else Modifier)
-                .padding(8.dp),
-        ) {
-            Column(Modifier.shrunk(MiniCardWidth, maxWidth / MiniCardWidth), Arrangement.spacedBy(12.dp)) {
-                CardGrid(preview.card.row, GridKind.ROW, null, null, live = false, warmUp = false)
-                CardGrid(preview.card.detail, GridKind.DETAIL, null, null, live = false, warmUp = false)
-            }
-        }
-    }
-}
-
-private fun Modifier.shrunk(natural: Dp, scale: Float) = layout { measurable, _ ->
-    val placeable = measurable.measure(Constraints.fixedWidth(natural.roundToPx()))
-    layout((placeable.width * scale).roundToInt(), (placeable.height * scale).roundToInt()) {
-        placeable.placeWithLayer(0, 0) {
-            scaleX = scale
-            scaleY = scale
-            transformOrigin = TransformOrigin(0f, 0f)
-        }
-    }
-}
 
 internal class QuickPacks(val titles: List<String>, val current: Int, val onHover: (Int) -> Unit, val onEnd: (Int) -> Unit)
 

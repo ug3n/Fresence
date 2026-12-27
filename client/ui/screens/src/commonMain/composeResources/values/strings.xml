@@ -868,12 +868,10 @@
     <string name="jumplist_hide_hour">Hide for an hour</string>
     <string name="jumplist_hide">Hide until I turn it off</string>
     <string name="packs_open">Choose a pack</string>
-    <string name="packs_title">Card pack</string>
-    <string name="packs_preview">how your friends will see you</string>
-    <string name="packs_take">Use this pack</string>
-    <string name="packs_own">Build my own</string>
+    <string name="packs_title">Sets</string>
+    <string name="sets_tab_own">Yours</string>
+    <string name="sets_tab_ready">Ready</string>
     <string name="packs_current">Your card now</string>
-    <string name="packs_all">All packs</string>
     <string name="packs_previous">Previous pack</string>
     <string name="packs_next">Next pack</string>
     <string name="packs_quick_cancel">Release to cancel</string>
