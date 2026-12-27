@@ -8,7 +8,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,12 +39,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.fresence.uikit.Pressable
 import app.fresence.uikit.Symbol
+import kotlin.math.roundToInt
+import kotlin.time.Duration
+import kotlin.time.DurationUnit
 
 private val PILL_RADIUS = 32.dp
 private val THUMB_WIDTH = 22.dp
@@ -49,7 +56,7 @@ private val THUMB_HEIGHT = 40.dp
 private val THUMB_STRIDE = 18.dp
 private val THUMB_FRAME = 3.dp
 
-internal class OverlayState(val thumbnails: List<ImageBitmap?>, val sending: Boolean, val failed: Boolean)
+internal class OverlayState(val thumbnails: List<Thumbnail>, val sending: Boolean, val failed: Boolean)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -117,10 +124,10 @@ private fun BatchPill(state: OverlayState, onSend: () -> Unit, onDrop: () -> Uni
 }
 
 @Composable
-private fun Thumbnails(thumbnails: List<ImageBitmap?>) {
+private fun Thumbnails(thumbnails: List<Thumbnail>) {
     val frame = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(Modifier.size(width = THUMB_WIDTH + THUMB_STRIDE * (thumbnails.size - 1) + THUMB_FRAME * 2, height = THUMB_HEIGHT)) {
-        thumbnails.forEachIndexed { index, bitmap ->
+        thumbnails.forEachIndexed { index, thumbnail ->
             Box(
                 Modifier.offset { IntOffset((THUMB_STRIDE * index).roundToPx(), 0) }
                     .background(frame, RoundedCornerShape(THUMB_FRAME + 4.dp))
@@ -128,12 +135,24 @@ private fun Thumbnails(thumbnails: List<ImageBitmap?>) {
             ) {
                 val shape = RoundedCornerShape(5.dp)
                 val modifier = Modifier.size(width = THUMB_WIDTH, height = THUMB_HEIGHT).clip(shape)
-                if (bitmap == null) {
-                    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainer))
-                } else {
-                    Image(bitmap, null, modifier, contentScale = ContentScale.Crop)
+                Box(modifier) {
+                    if (thumbnail.still == null) {
+                        Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.surfaceContainer))
+                    } else {
+                        Image(thumbnail.still, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                    }
+                    thumbnail.video?.let { VideoBadge(it) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BoxScope.VideoBadge(length: Duration) {
+    val scrim = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f)
+    Column(Modifier.matchParentSize().background(scrim), Arrangement.Center, Alignment.CenterHorizontally) {
+        Symbol("videocam", size = 14.dp, tint = Color.White, contentDescription = "Video")
+        Text("${length.toDouble(DurationUnit.SECONDS).roundToInt()}s", color = Color.White, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1)
     }
 }

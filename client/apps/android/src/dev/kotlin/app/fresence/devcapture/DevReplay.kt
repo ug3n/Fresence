@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.update
 import java.io.File
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
+import kotlin.time.Duration
 
 private const val KEYFRAME_INTERVAL_SECONDS = 1
 private const val STATIC_REPEAT_US = 1_000_000L
@@ -47,6 +48,8 @@ private const val CLIP_PREFIX = "replay"
 private const val CLIP_SUFFIX = ".mp4"
 
 internal class ReplaySnapshot(val info: VideoInfo, private val clip: VideoClip?, private val format: MediaFormat?) {
+    val duration: Duration? get() = clip?.duration
+
     fun mux(cacheDir: File): File? {
         val samples = clip?.samples
         val track = format

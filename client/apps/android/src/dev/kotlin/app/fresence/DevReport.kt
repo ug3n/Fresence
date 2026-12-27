@@ -33,6 +33,7 @@ import app.fresence.devcapture.ReplayPhase
 import app.fresence.devcapture.ReplaySnapshot
 import app.fresence.devcapture.Sent
 import app.fresence.devcapture.Staged
+import app.fresence.devcapture.Thumbnail
 import app.fresence.devcapture.captureReportJson
 import app.fresence.devcapture.thumbnail
 import app.fresence.devreport.ConnectTunnel
@@ -313,7 +314,7 @@ private class DevFeedbackChannel(
         val screen = shot?.takeIf { request.tiles.isNotEmpty() }?.let { InspectedScreen(it.width, it.height, request.tiles) }
         val bundle = bundleOf(CAPTURE_KIND, "", shot, screen)
         val file = replay?.mux(app.cacheDir)
-        return Staged(bundle.id, bundle.wallMs, bundle.parts, replay?.info, file, shot?.thumbnail())
+        return Staged(bundle.id, bundle.wallMs, bundle.parts, replay?.info, file, Thumbnail(shot?.thumbnail(), replay?.duration?.takeIf { file != null }))
     }
 
     private suspend fun post(batch: String, capture: Capture<Staged>, total: Int): Delivery {

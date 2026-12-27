@@ -28,8 +28,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.OffsetDateTime
+import kotlin.time.Duration
 
 private const val THUMBNAIL_HEIGHT_PX = 120
+
+internal class Thumbnail(val still: ImageBitmap?, val video: Duration?)
 
 internal class Staged(
     val id: String,
@@ -37,7 +40,7 @@ internal class Staged(
     val parts: Map<ReportPart, ByteArray>,
     val video: VideoInfo?,
     val videoFile: File?,
-    val thumbnail: ImageBitmap?,
+    val thumbnail: Thumbnail,
 ) {
     fun discard() {
         videoFile?.delete()

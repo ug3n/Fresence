@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.microseconds
 
 private const val FRAME_US = 33_333L
 private const val GOP_FRAMES = 30
@@ -50,6 +51,12 @@ class SampleRingTest {
         repeat(25 * GOP_FRAMES) { ring.add(sample(it)) }
         val clip = ring.clip()!!
         assertEquals(clip.samples.first().ptsUs * 1000, clip.startNs)
+    }
+
+    @Test
+    fun `a clip lasts from its first frame to its last`() {
+        repeat(3 * GOP_FRAMES + 1) { ring.add(sample(it)) }
+        assertEquals((3 * GOP_FRAMES * FRAME_US).microseconds, ring.clip()!!.duration)
     }
 
     @Test

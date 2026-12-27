@@ -1,5 +1,7 @@
 package app.fresence.devcapture
 
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.seconds
 
 private val REPLAY_WINDOW_US = 20.seconds.inWholeMicroseconds
@@ -9,6 +11,7 @@ internal class VideoSample(val ptsUs: Long, val keyframe: Boolean, val data: Byt
 
 internal class VideoClip(val samples: List<VideoSample>) {
     val startNs: Long = samples.first().ptsUs * NS_PER_US
+    val duration: Duration = (samples.last().ptsUs - samples.first().ptsUs).microseconds
 }
 
 internal class SampleRing(private val windowUs: Long = REPLAY_WINDOW_US) {
