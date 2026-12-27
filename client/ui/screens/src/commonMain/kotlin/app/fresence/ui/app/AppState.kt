@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.fresence.media.LogError
+import app.fresence.model.AccountLeaving
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
@@ -22,7 +23,11 @@ import app.fresence.ui.canLeaveForLinking
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.connection.TroubleGrace
 import app.fresence.ui.editor.isPackLink
+import app.fresence.ui.isDeletionCancelled
+import app.fresence.ui.keepsTheAccountItLeaves
 import app.fresence.ui.leaveForLinking
+import app.fresence.ui.leavesForGood
+import app.fresence.ui.leavingToLink
 import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.model.MediaTarget
@@ -146,7 +151,10 @@ class AppState(
 
     val linking: Boolean get() = ui == AppStage.Linking
 
-    var leavingAccount: Boolean by mutableStateOf(agent.model.value.leavesAccount())
+    var leavingAccount: Boolean by mutableStateOf(agent.model.value.leavesForGood())
+        private set
+
+    var leaveStep: AccountLeaving? by mutableStateOf(agent.model.value.leavingToLink())
         private set
 
     var canLinkThisDevice: Boolean by mutableStateOf(agent.model.value.canLeaveForLinking())
@@ -155,7 +163,8 @@ class AppState(
     private val account: Job = actions.launch {
         agent.model.collect {
             hasAccount = it.me != null
-            leavingAccount = it.leavesAccount()
+            leavingAccount = it.leavesForGood()
+            leaveStep = it.leavingToLink()
             canLinkThisDevice = it.canLeaveForLinking()
         }
     }
@@ -291,47 +300,61 @@ class AppState(
         serverPicking = null
     }
 
-    // A device that made its account at launch closes it before it shows a code to join another account.
-    suspend fun linkThisDevice(logWarn: LogError) = agent.leaveForLinking(logWarn)
-
     val linkShown: Boolean get() = linking || linkCarry.open
 
     var leaveAsked: List<RoomName> by mutableStateOf(emptyList())
         private set
 
     suspend fun startLinking(scans: Boolean, logWarn: LogError) {
-        val rooms = if (scans) emptyList() else agent.roomsLostByLeaving()
-        if (rooms.isNotEmpty()) {
-            leaveAsked = rooms.map { it.name }
-        } else {
-            openLink(leaves = !scans, logWarn)
+        if (scans || linkCarry.leave != null) return openLink()
+        val rooms = agent.roomsLostByLeaving()
+        when {
+            rooms.isNotEmpty() -> leaveAsked = rooms.map { it.name }
+
+            agent.model.value.leavingToLink() != null -> openLink()
+
+            else -> {
+                openLink()
+                leaveAndLink(logWarn)
+            }
         }
     }
 
+    // A device that made its account at launch closes it before it shows a code to join another account.
     suspend fun leaveAndLink(logWarn: LogError) {
-        leaveAsked = emptyList()
-        openLink(leaves = true, logWarn)
+        try {
+            agent.leaveForLinking(logWarn = logWarn)
+        } catch (e: ClientError.NotAllowed) {
+            if (!e.isDeletionCancelled()) throw e
+        } finally {
+            leaveAsked = emptyList()
+            linkCarry.open = agent.model.value.me == null
+        }
     }
 
+    // Takes the surfaces away and nothing else: an account already being left goes on.
     fun keepRooms() {
         leaveAsked = emptyList()
     }
 
-    private suspend fun openLink(leaves: Boolean, logWarn: LogError) {
-        linkCarry.brought = false
-        linkCarry.open = true
-        if (!leaves) return
-        val left = attempt { linkThisDevice(logWarn) }
-        if (left.isFailure) linkCarry.open = false
-        left.getOrThrow()
+    fun cancelLeaving() {
+        agent.cancelAccountDeletion()
+        if (agent.model.value.leavesForGood()) return
+        leaveAsked = emptyList()
+        linkCarry.open = false
     }
 
-    // An account half deleted cannot come back, so Back waits until it is gone.
+    private fun openLink() {
+        linkCarry.brought = false
+        linkCarry.open = true
+    }
+
     suspend fun stopLinking() {
-        if (agent.model.value.leavesAccount()) return
+        val model = agent.model.value
+        if (model.leavesForGood()) return
         linkCarry.open = false
         linkCarry.arrived.value = null
-        endLinking()
+        if (!model.keepsTheAccountItLeaves()) endLinking()
     }
 
     private suspend fun endLinking() {
@@ -383,12 +406,10 @@ private data class StageInput(val session: SessionState, val name: String?, val 
 private fun AppModel.stageInput() = StageInput(
     session,
     name = me?.let { it.content.main_card?.name.orEmpty() },
-    awaitsLink = config.linking && !linkedAccountLoaded(),
+    awaitsLink = config.linking && !linkedAccountLoaded() && !keepsTheAccountItLeaves(),
 )
 
 private fun AppModel.keptTheLeftAccount() = config.linking && me?.cameByCode() == false
-
-private fun AppModel.leavesAccount() = keptTheLeftAccount() || config.linking && session is SessionState.Gone
 
 private fun Connection.lost() = this == Connection.NoNetwork || this is Connection.ServerDown
 

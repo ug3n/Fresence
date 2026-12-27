@@ -453,6 +453,8 @@ private fun LinkProblem.icon() = when (this) {
     LinkProblem.CodeUsed,
     LinkProblem.CodeForNewDevice,
     LinkProblem.CodeFromNewDevice,
+    LinkProblem.OwnCode,
+    LinkProblem.DeletionWaiting,
     is LinkProblem.Limited,
     LinkProblem.Failed,
     -> "error"

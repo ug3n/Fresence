@@ -1063,6 +1063,8 @@
     <string name="device_link_problem_code_used">Этот код уже использован. Возможно, устройство уже привязано</string>
     <string name="device_link_problem_failed">Устройство не привязано</string>
     <string name="device_link_problem_expired">Срок кода вышел</string>
+    <string name="device_link_problem_own_code">Это код этого же аккаунта</string>
+    <string name="device_link_problem_deletion_waiting">Удаление аккаунта уже ждет сети. Сначала отмени его</string>
     <string name="device_link_problem_refused">Отклонено на другом устройстве</string>
     <string name="device_link_problem_for_new_device">Это код для нового устройства</string>
     <string name="device_link_problem_from_new_device">Это код другого нового устройства</string>

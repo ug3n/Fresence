@@ -10,6 +10,7 @@ import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.JoinResult
+import app.fresence.model.REASON_DELETION_CANCELLED
 import app.fresence.model.REASON_SERVER_MOVING
 import app.fresence.model.RoomId
 import app.fresence.model.named
@@ -104,9 +105,12 @@ private class FlakyAgent(private val inner: OnboardingAgent) : Agent by inner {
 
     fun advance(by: Duration) = inner.advance(by)
 
-    override suspend fun deleteAccount() {
+    var deletionCancelled = false
+
+    override suspend fun deleteAccountOnceOnline(code: String?) {
         deletes++
-        inner.deleteAccount()
+        if (deletionCancelled) throw ClientError.NotAllowed(REASON_DELETION_CANCELLED)
+        inner.deleteAccountOnceOnline(code)
     }
 
     override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) {
@@ -501,6 +505,21 @@ class FirstAccountTest : MainClockTest() {
         assertEquals(1, agent.deletes)
         assertNull(agent.model.value.me)
         assertTrue(agent.model.value.config.linking)
+    }
+
+    @Test
+    fun aCancelledLeaveOfTheNewAccountFinishesTheFirstLaunch() = runTestOnMain {
+        agent.codeAskedDuringCreate = true
+        agent.deletionCancelled = true
+        val first = first()
+        settle { first.ui.value.done }
+
+        assertTrue(first.ui.value.done)
+        assertNull(first.ui.value.problem)
+        assertEquals(1, agent.deletes)
+        assertEquals(1, agent.creates)
+        assertFalse(agent.model.value.config.linking)
+        assertEquals(1, agent.model.value.rooms.size)
     }
 
     @Test

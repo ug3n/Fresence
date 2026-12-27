@@ -5,14 +5,17 @@ import app.fresence.demo.OnboardingAgent
 import app.fresence.demo.SampleAgent
 import app.fresence.media.LogError
 import app.fresence.model.AccountCodeStep
+import app.fresence.model.AccountLeaving
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.GoneReason
 import app.fresence.model.REASON_ACCOUNT_SHARED
+import app.fresence.model.REASON_DELETION_EXPIRED
 import app.fresence.model.REASON_PROVISION_EXPIRED
 import app.fresence.model.REASON_PROVISION_USED
 import app.fresence.model.REASON_PROVISION_WITHDRAWN
 import app.fresence.model.SessionState
+import app.fresence.ui.LeavingAgent
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.IncomingLink
 import app.fresence.ui.app.MainClockTest
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -262,7 +266,121 @@ class LinkRolesStateTest : MainClockTest() {
     private fun aloneDevice(onDelete: () -> Unit) = object : Agent by account {
         override val model = MutableStateFlow(account.model.value.let { m -> m.copy(me = m.me?.let { it.copy(devices = it.devices.take(1)) }) })
 
-        override suspend fun deleteAccount() = onDelete()
+        override suspend fun deleteAccountOnceOnline(code: String?) = onDelete()
+    }
+
+    private fun leavingDevice() = LeavingAgent(aloneDevice {}).also { agent -> agent.model.update { it.copy(rooms = emptyList()) } }
+
+    private fun TestScope.scanner(agent: Agent, carry: LinkCarry) = closing(NewScanState(agent, carry = carry, logWarn = noLog)).also { runCurrent() }
+
+    @Test
+    fun aCancelledLeaveGoesBackToTheCameraAndSaysNothing() = runTestOnMain {
+        val leaving = leavingDevice()
+        val carry = LinkCarry()
+        val scans = scanner(leaving, carry)
+        val code = accountCode()
+        scans.scanned(code)
+        runCurrent()
+        assertEquals(listOf<String?>(code), leaving.asked)
+        assertIs<NewScanUi.Leaving>(scans.ui.value)
+
+        scans.cancelLeaving()
+        runCurrent()
+
+        assertEquals(NewScanUi.Scanning(ignored = code), scans.ui.value)
+        assertEquals("", carry.code)
+        assertFalse(leaving.model.value.config.linking)
+    }
+
+    @Test
+    fun aScannerOpenedAgainShowsTheSameLeaveAndAsksForNoOther() = runTestOnMain {
+        val leaving = leavingDevice()
+        val carry = LinkCarry()
+        val first = scanner(leaving, carry)
+        first.scanned(accountCode())
+        runCurrent()
+        leaving.moves(AccountLeaving.WAITING)
+        first.dismiss()
+        first.close()
+        runCurrent()
+
+        val again = scanner(leaving, carry)
+        assertIs<NewScanUi.Leaving>(again.ui.value)
+        assertEquals(1, leaving.asked.size)
+
+        leaving.ends(ClientError.NotAllowed(REASON_DELETION_EXPIRED))
+        runCurrent()
+        assertEquals(LinkProblem.Expired, assertIs<NewScanUi.Scanning>(again.ui.value).problem)
+        assertEquals("", carry.code)
+    }
+
+    @Test
+    fun aLeaveThatEndedWithTheScannerClosedIsSaidOnReturnAndNotStartedAgain() = runTestOnMain {
+        val leaving = leavingDevice()
+        val carry = LinkCarry()
+        val first = scanner(leaving, carry)
+        first.scanned(accountCode())
+        runCurrent()
+        first.close()
+        leaving.ends(ClientError.InvalidCode(REASON_PROVISION_WITHDRAWN))
+        runCurrent()
+
+        val again = scanner(leaving, carry)
+        assertEquals(NewScanUi.Scanning(problem = LinkProblem.Refused), again.ui.value)
+        assertEquals(1, leaving.asked.size)
+        assertEquals(NewScanUi.Scanning(), scanner(leaving, carry).ui.value)
+    }
+
+    @Test
+    fun aLeaveCancelledWithTheScannerClosedIsNotStartedByOpeningIt() = runTestOnMain {
+        val leaving = leavingDevice()
+        val carry = LinkCarry()
+        val first = scanner(leaving, carry)
+        first.scanned(accountCode())
+        runCurrent()
+        first.close()
+        leaving.cancelAccountDeletion()
+        runCurrent()
+
+        assertEquals(NewScanUi.Scanning(), scanner(leaving, carry).ui.value)
+        assertEquals(1, leaving.asked.size)
+    }
+
+    @Test
+    fun aLeaveThatEndsWithTheScannerClosedOpensTheLinkAndKeepsTheCode() = runTestOnMain {
+        val leaving = leavingDevice()
+        val carry = LinkCarry()
+        val first = scanner(leaving, carry)
+        val code = accountCode()
+        first.scanned(code)
+        runCurrent()
+        first.close()
+        carry.open = false
+
+        leaving.deletes()
+        runCurrent()
+
+        assertTrue(carry.open)
+        assertEquals(code, carry.code)
+        assertNull(carry.leave)
+    }
+
+    @Test
+    fun theOwnCodeAndACodeDuringAnotherDeletionSayWhy() = runTestOnMain {
+        val leaving = leavingDevice()
+        val scans = scanner(leaving, LinkCarry())
+        scans.scanned(accountCode())
+        runCurrent()
+        leaving.ends(ClientError.Failed("account_exists"))
+        runCurrent()
+        assertEquals(LinkProblem.OwnCode, assertIs<NewScanUi.Scanning>(scans.ui.value).problem)
+
+        leaving.moves(AccountLeaving.WAITING)
+        scans.paste(accountCode())
+        runCurrent()
+        assertEquals(LinkProblem.DeletionWaiting, assertIs<NewScanUi.Scanning>(scans.ui.value).problem)
+        assertEquals(AccountLeaving.WAITING, leaving.model.value.accountLeaving)
+        assertFalse(leaving.model.value.config.linking)
     }
 
     @Test
@@ -270,10 +388,10 @@ class LinkRolesStateTest : MainClockTest() {
         var offline = true
         val alone = aloneDevice { if (offline) throw ClientError.Offline }
 
-        assertFailsWith<ClientError.Offline> { alone.leaveForLinking(noLog) }
+        assertFailsWith<ClientError.Offline> { alone.leaveForLinking(logWarn = noLog) }
         assertFalse(account.model.value.config.linking)
         offline = false
-        alone.leaveForLinking(noLog)
+        alone.leaveForLinking(logWarn = noLog)
 
         assertTrue(account.model.value.config.linking)
     }
@@ -352,7 +470,7 @@ class LinkRolesStateTest : MainClockTest() {
         val left = object : Agent by account {
             override val model = MutableStateFlow(account.model.value.let { m -> m.copy(me = m.me?.let { it.copy(devices = it.devices.take(1)) }) })
 
-            override suspend fun deleteAccount() {
+            override suspend fun deleteAccountOnceOnline(code: String?) {
                 model.value = model.value.copy(me = null, session = SessionState.Gone(GoneReason.AccountDeletedHere))
             }
 

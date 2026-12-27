@@ -5,6 +5,7 @@ import app.fresence.demo.SampleAgent
 import app.fresence.media.LogError
 import app.fresence.model.AccountContent
 import app.fresence.model.AccountId
+import app.fresence.model.AccountLeaving
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
@@ -18,8 +19,10 @@ import app.fresence.model.MediaId
 import app.fresence.model.REASON_ACCOUNT_SHARED
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
+import app.fresence.model.SyncBroken
 import app.fresence.model.UpdateDownload
 import app.fresence.model.Updater
+import app.fresence.ui.LeavingAgent
 import app.fresence.ui.LinkedCardCeiling
 import app.fresence.ui.avatar.initial
 import app.fresence.ui.connection.TroubleGrace
@@ -86,7 +89,7 @@ private class LinkingAgent(
         model.value = model.value.copy(config = edit(model.value.config))
     }
 
-    override suspend fun deleteAccount() {
+    override suspend fun deleteAccountOnceOnline(code: String?) {
         if (offline) throw ClientError.Offline
         server?.await()
         deletes++
@@ -156,7 +159,7 @@ class AppStateTest {
         var startedOver = 0
         val state = appState(agent) { startedOver++ }
 
-        state.linkThisDevice(noLog)
+        state.startLinking(scans = false, noLog)
         runCurrent()
         assertEquals(1, agent.deletes)
         assertEquals(AppStage.Linking, state.ui)
@@ -169,7 +172,7 @@ class AppStateTest {
         val agent = LinkingAgent(ready("Quiet Otter"), savedAfterGone = saved)
         val state = appState(agent) { saved.cancel() }
 
-        val click = launch { state.linkThisDevice(noLog) }
+        val click = launch { state.startLinking(scans = false, noLog) }
         runCurrent()
 
         assertTrue(click.isCancelled, "the closed engine did not cut the leave")
@@ -182,14 +185,117 @@ class AppStateTest {
         val agent = LinkingAgent(ready("Quiet Otter"), server = server)
         val state = appState(agent)
 
-        val click = launch { state.linkThisDevice(noLog) }
+        val click = launch { state.startLinking(scans = false, noLog) }
         runCurrent()
-        assertTrue(state.linking, "home stayed on screen while the server deletes the account")
+        assertTrue(state.linkShown, "home stayed on screen while the server deletes the account")
 
         server.complete(Unit)
         runCurrent()
         click.join()
-        assertTrue(state.linking, "home redrew without an account")
+        assertTrue(state.linkShown, "home redrew without an account")
+    }
+
+    @Test
+    fun backFromAWaitingLeaveKeepsItGoingAndTheLinkShowsItAgain() = runTest {
+        val agent = LeavingAgent(StageAgent(ready("Quiet Otter")))
+        val state = appState(agent)
+        val click = launch { state.startLinking(scans = false, noLog) }
+        runCurrent()
+        agent.moves(AccountLeaving.WAITING)
+        runCurrent()
+
+        state.stopLinking()
+        runCurrent()
+        assertEquals(false, state.linkShown, "Back did not work while nothing was sent")
+        assertEquals(AppStage.Home("Quiet Otter"), state.ui)
+        assertEquals(AccountLeaving.WAITING, agent.model.value.accountLeaving, "Back cancelled the leave")
+
+        state.startLinking(scans = false, noLog)
+        assertTrue(state.linkShown)
+        assertEquals(AccountLeaving.WAITING, state.leaveStep)
+        assertEquals(1, agent.asked.size)
+
+        state.stopLinking()
+        agent.deletes()
+        runCurrent()
+        click.join()
+        assertEquals(AppStage.Linking, state.ui, "the link did not go on by itself")
+        assertTrue(state.linkCarry.open)
+    }
+
+    @Test
+    fun backIsBlockedOnlyOnceTheRequestIsSent() = runTest {
+        val agent = LeavingAgent(StageAgent(ready("Quiet Otter")))
+        val state = appState(agent)
+        val click = launch { state.startLinking(scans = false, noLog) }
+        AccountLeaving.entries.forEach { step ->
+            runCurrent()
+            agent.moves(step)
+            runCurrent()
+            assertEquals(step == AccountLeaving.SENT, state.leavingAccount)
+        }
+
+        state.cancelLeaving()
+        state.stopLinking()
+        assertTrue(state.linkShown)
+        click.cancel()
+    }
+
+    @Test
+    fun aCancelledLeaveKeepsTheAccountOnHomeAndSaysNothing() = runTest {
+        val agent = LeavingAgent(StageAgent(ready("Quiet Otter")))
+        val state = appState(agent)
+        val click = launch { state.startLinking(scans = false, noLog) }
+        runCurrent()
+        agent.moves(AccountLeaving.WAITING)
+
+        state.cancelLeaving()
+        assertEquals(false, state.linkShown)
+        runCurrent()
+        click.join()
+
+        assertEquals(false, click.isCancelled)
+        assertEquals(AppStage.Home("Quiet Otter"), state.ui)
+        assertEquals(false, agent.model.value.config.linking)
+        assertEquals(null, state.leaveStep)
+    }
+
+    @Test
+    fun theAskedRoomsStayOnHomeThroughTheWaitAndAClosedSheetComesBack() = runTest {
+        val agent = LeavingAgent(StageAgent(inTwoRooms()))
+        val state = appState(agent)
+        state.startLinking(scans = false, noLog)
+        val click = launch { state.leaveAndLink(noLog) }
+        runCurrent()
+        agent.moves(AccountLeaving.WAITING)
+        runCurrent()
+        assertEquals(2, state.leaveAsked.size)
+        assertEquals(false, state.linkShown)
+
+        state.keepRooms()
+        state.startLinking(scans = false, noLog)
+        assertEquals(2, state.leaveAsked.size)
+        assertEquals(AccountLeaving.WAITING, state.leaveStep)
+        assertEquals(1, agent.asked.size)
+
+        agent.deletes()
+        runCurrent()
+        click.join()
+        assertEquals(emptyList(), state.leaveAsked)
+        assertTrue(state.linkShown)
+    }
+
+    @Test
+    fun aBrokenAccountOnItsWayOutShowsTheLinkFromTheFirstMoment() = runTest {
+        val broken = ready("Quiet Otter").let { m -> m.copy(me = checkNotNull(m.me).copy(syncBroken = SyncBroken("test", pairNewAccount = true))) }
+        val agent = StageAgent(broken)
+        val state = appState(agent)
+
+        agent.editConfig { it.copy(linking = true) }
+        runCurrent()
+
+        assertEquals(AppStage.Linking, state.ui)
+        assertTrue(state.leavingAccount)
     }
 
     @Test
@@ -199,7 +305,9 @@ class AppStateTest {
         var startedOver = 0
         val state = appState(agent) { startedOver++ }
 
-        val click = launch { state.linkThisDevice(noLog) }
+        val click = launch { state.startLinking(scans = false, noLog) }
+        runCurrent()
+        agent.model.value = agent.model.value.copy(accountLeaving = AccountLeaving.SENT)
         runCurrent()
         assertTrue(state.leavingAccount)
         state.stopLinking()
@@ -326,7 +434,7 @@ class AppStateTest {
         val agent = LinkingAgent(ready("Quiet Otter").copy(roomsLoaded = false))
         val state = appState(agent)
 
-        assertFailsWith<ClientError.NotAllowed> { state.linkThisDevice(noLog) }
+        assertFailsWith<ClientError.NotAllowed> { state.leaveAndLink(noLog) }
         assertEquals(0, agent.deletes)
         assertEquals(false, agent.model.value.config.linking)
     }
@@ -351,7 +459,7 @@ class AppStateTest {
             finished++
         }
 
-        state.linkThisDevice(noLog)
+        state.startLinking(scans = false, noLog)
         runCurrent()
         assertEquals(1, finished, "closing the old state cancelled the start over that closed it")
     }
@@ -362,7 +470,7 @@ class AppStateTest {
         var startedOver = 0
         val state = appState(agent) { startedOver++ }
 
-        assertFailsWith<ClientError.Offline> { state.linkThisDevice(noLog) }
+        assertFailsWith<ClientError.Offline> { state.startLinking(scans = false, noLog) }
         runCurrent()
         assertEquals(false, agent.model.value.config.linking)
         assertEquals(AppStage.Home("Quiet Otter"), state.ui)
@@ -379,7 +487,7 @@ class AppStateTest {
         val state = appState(agent) { startedOver++ }
         assertEquals(false, state.canLinkThisDevice)
 
-        assertFailsWith<ClientError.NotAllowed> { state.linkThisDevice(noLog) }
+        assertFailsWith<ClientError.NotAllowed> { state.startLinking(scans = false, noLog) }
         runCurrent()
         assertEquals(0, agent.deletes)
         assertEquals(false, agent.model.value.config.linking)
@@ -588,7 +696,7 @@ class AppStateTest {
         }
         start()
 
-        state.linkThisDevice(noLog)
+        state.startLinking(scans = false, noLog)
         runCurrent()
 
         assertEquals(1, startedOver)

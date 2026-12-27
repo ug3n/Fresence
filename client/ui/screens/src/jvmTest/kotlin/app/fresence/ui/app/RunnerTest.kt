@@ -199,6 +199,28 @@ class RunnerTest : MainClockTest() {
     }
 
     @Test
+    fun aDeletionConfirmedRightAfterACancelStartsAgain() = runOnMainClock {
+        val runner = RecreatedScreen(this).runner
+        mainClock.autoAdvance = false
+        val agent = LeavingAgent(SampleAgent(clock))
+        val state = page(graph(agent, runner).settings, SettingsState::class)
+        state.askDelete()
+        state.confirmDelete()
+        frames()
+        agent.moves(AccountLeaving.WAITING)
+        frames()
+
+        state.cancelDeletion()
+        waitUntil { state.uiState.value.view?.leaving == null }
+        state.askDelete()
+        state.confirmDelete()
+        frames()
+
+        assertEquals(2, agent.asked.size, "the second deletion was dropped")
+        assertEquals(AccountLeaving.CHECKING, agent.model.value.accountLeaving)
+    }
+
+    @Test
     fun backRightAfterRemovingADeviceDoesNotDropIt() = runOnMainClock {
         val runner = RecreatedScreen(this).runner
         mainClock.autoAdvance = false

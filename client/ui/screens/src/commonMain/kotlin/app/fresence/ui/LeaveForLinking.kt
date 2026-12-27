@@ -2,11 +2,13 @@ package app.fresence.ui
 
 import app.fresence.media.LogError
 import app.fresence.model.AccountEditing
+import app.fresence.model.AccountLeaving
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.Me
 import app.fresence.model.REASON_ACCOUNT_SHARED
+import app.fresence.model.REASON_DELETION_CANCELLED
 import app.fresence.model.SessionState
 import kotlin.time.Duration.Companion.seconds
 
@@ -21,6 +23,19 @@ internal fun AppModel.linkedAccountLoaded() = me?.let { it.cameByCode() && it.co
 
 internal fun AppModel.canLeaveForLinking(): Boolean = (me?.devices?.size ?: 0) <= 1
 
+private val AppModel.gone get() = session is SessionState.Gone
+
+internal fun AppModel.keepsTheAccountItLeaves() = config.linking && !gone && me?.let { !it.cameByCode() && it.syncBroken == null } == true
+
+// The way back is closed: the account is gone, a request may have reached the server, or a broken account is on its way out.
+internal fun AppModel.leavesForGood() = config.linking && (gone || accountLeaving == AccountLeaving.SENT || me?.syncBroken != null)
+
+internal fun AppModel.leavingToLink(): AccountLeaving? = when {
+    !config.linking -> null
+    gone -> AccountLeaving.SENT
+    else -> accountLeaving
+}
+
 private fun AppModel.leaveRefusal(): String? = when {
     !canLeaveForLinking() -> REASON_ACCOUNT_SHARED
     !roomsLoaded -> REASON_ROOMS_UNREAD
@@ -29,12 +44,14 @@ private fun AppModel.leaveRefusal(): String? = when {
 
 internal fun LogError.leaveRefused(reason: String) = invoke("link_leave_refused", arrayOf("reason" to reason), null)
 
-internal suspend fun AccountEditing.leaveForLinking(logWarn: LogError) {
+internal fun Throwable.isDeletionCancelled() = this is ClientError.NotAllowed && reason == REASON_DELETION_CANCELLED
+
+internal suspend fun AccountEditing.leaveForLinking(code: String? = null, logWarn: LogError) {
     model.value.leaveRefusal()?.let { reason ->
         logWarn.leaveRefused(reason)
         throw ClientError.NotAllowed(reason)
     }
-    linkingAfter { if (model.value.me != null) deleteAccount() }
+    linkingAfter { if (model.value.me != null) deleteAccountOnceOnline(code) }
 }
 
 internal suspend fun Agent.leaveBrokenAccount() = linkingAfter {

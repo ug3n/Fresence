@@ -455,7 +455,7 @@ private fun LeaveToLink(state: AppState, platform: Platform) {
     val runner = LocalRunner.current
     LeaveRoomsSheet(
         rooms.map { it.value },
-        leaving = false,
+        leaving = state.leaveStep != null,
         dialog = rememberLayoutClass(platform.hasHover) == LayoutClass.DESKTOP,
         onLeave = { runner.run("link_device", { state.leaveAndLink(platform::logWarn) }) },
         onCancel = state::keepRooms,

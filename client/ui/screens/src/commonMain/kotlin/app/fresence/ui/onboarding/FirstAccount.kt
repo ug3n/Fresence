@@ -10,6 +10,7 @@ import app.fresence.model.REASON_REGISTRATION_RATE_LIMITED
 import app.fresence.model.REASON_SERVER_MOVING
 import app.fresence.model.RoomView
 import app.fresence.ui.connection.AccountProblem
+import app.fresence.ui.isDeletionCancelled
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
 import kotlinx.coroutines.async
@@ -183,6 +184,18 @@ class FirstAccount(private val agent: Agent, val set: StarterSet?, val generated
         agent.model.first { it.me == null || it.rooms.isNotEmpty() }
     }
 
+    private suspend fun leftToLink(): Boolean {
+        if (!agent.model.value.config.linking) return false
+        try {
+            agent.deleteAccountOnceOnline()
+        } catch (e: ClientError.NotAllowed) {
+            if (!e.isDeletionCancelled()) throw e
+            agent.editConfig { it.copy(linking = false) }
+            return false
+        }
+        return true
+    }
+
     private suspend fun make() {
         var wait = FIRST_WAIT
         while (true) {
@@ -195,9 +208,7 @@ class FirstAccount(private val agent: Agent, val set: StarterSet?, val generated
                     agent.createAccount(nameIn(agent.model.value))
                     made = true
                 }
-                if (agent.model.value.config.linking) {
-                    agent.deleteAccount()
-                } else {
+                if (!leftToLink()) {
                     if (made && set != null) written = writeSet(set)
                     catchUp()
                     if (agent.model.value.rooms.isEmpty()) makeRoom()

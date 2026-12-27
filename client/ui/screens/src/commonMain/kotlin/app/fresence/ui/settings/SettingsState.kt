@@ -7,11 +7,11 @@ import app.fresence.model.Avatar
 import app.fresence.model.ClientError
 import app.fresence.model.IntegrationsState
 import app.fresence.model.MediaKind
-import app.fresence.model.REASON_DELETION_CANCELLED
 import app.fresence.model.UpdateDownload
 import app.fresence.model.ownAvatar
 import app.fresence.model.toWire
 import app.fresence.protocol.NAME_MAX_LENGTH
+import app.fresence.ui.isDeletionCancelled
 import app.fresence.ui.leaveBrokenAccount
 import app.fresence.ui.model.accountTag
 import app.fresence.ui.room.Lifetime
@@ -79,7 +79,7 @@ private suspend fun Agent.deleteUnlessCancelled() {
     try {
         deleteAccountOnceOnline()
     } catch (e: ClientError.NotAllowed) {
-        if (e.reason != REASON_DELETION_CANCELLED) throw e
+        if (!e.isDeletionCancelled()) throw e
     }
 }
 
