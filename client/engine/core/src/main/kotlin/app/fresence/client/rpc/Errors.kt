@@ -28,6 +28,7 @@ import kotlin.time.Duration.Companion.seconds
 val REASON_UPGRADE_REQUIRED = ErrorReason.ERROR_REASON_UPGRADE_REQUIRED.wire
 const val REASON_CONFLICT = "conflict"
 val REASON_EPOCH_MOVED = ErrorReason.ERROR_REASON_EPOCH_MOVED.wire
+val REASON_LOG_MOVED = ErrorReason.ERROR_REASON_LOG_MOVED.wire
 val REASON_DEVICE_REMOVED = ErrorReason.ERROR_REASON_DEVICE_REMOVED.wire
 val REASON_GROUP_NOT_FOUND = ErrorReason.ERROR_REASON_GROUP_NOT_FOUND.wire
 
@@ -43,8 +44,11 @@ private const val HTTP_UPGRADE_REQUIRED = 426
 private const val HTTP_RATE_LIMITED = 429
 internal const val HTTP_SERVER_ERROR = 500
 
+// The refusals of a send that a log read answers.
+val REREAD_REASONS = setOf(REASON_EPOCH_MOVED, REASON_LOG_MOVED)
+
 // Refusals a client meets in normal use and answers itself: another device won a feed slot, the account chain moved.
-private val routineRefusals = setOf("feed_stale_rev", "feed_stale_chain")
+private val routineRefusals = setOf("feed_stale_rev", "feed_stale_chain", REASON_LOG_MOVED)
 
 private val REASON_PACK_ID_INVALID = ErrorReason.ERROR_REASON_PACK_ID_INVALID.wire
 
@@ -190,7 +194,7 @@ private fun fromGrpc(e: GrpcException): ClientError {
         GrpcStatus.FAILED_PRECONDITION -> failedPrecondition(reason, info)
         GrpcStatus.INVALID_ARGUMENT ->
             if (reason == REASON_PACK_ID_INVALID) ClientError.InvalidCode(reason) else ClientError.Failed(reason.ifEmpty { "invalid_argument" })
-        GrpcStatus.ABORTED -> ClientError.Failed(if (reason == REASON_EPOCH_MOVED) REASON_EPOCH_MOVED else REASON_CONFLICT)
+        GrpcStatus.ABORTED -> ClientError.Failed(if (reason in REREAD_REASONS) reason else REASON_CONFLICT)
         else -> ClientError.Failed(reason.ifEmpty { e.grpcStatus.name.lowercase() })
     }
 }

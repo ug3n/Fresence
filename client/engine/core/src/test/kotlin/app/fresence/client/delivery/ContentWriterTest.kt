@@ -11,10 +11,12 @@ import app.fresence.client.crypto.SecureRandomSource
 import app.fresence.client.crypto.SigningDeviceKey
 import app.fresence.client.crypto.SigningKey
 import app.fresence.client.delivery.feed.newestOwn
+import app.fresence.client.identity.AccountWrite
 import app.fresence.client.rooms.GatedRoomService
 import app.fresence.client.rooms.LogEvent
 import app.fresence.client.rpc.DeviceSigner
 import app.fresence.client.rpc.REASON_EPOCH_MOVED
+import app.fresence.client.rpc.REASON_LOG_MOVED
 import app.fresence.client.rpc.Session
 import app.fresence.client.rpc.TokenCache
 import app.fresence.client.runtime.Reconnect
@@ -49,11 +51,14 @@ import com.squareup.wire.AnyMessage
 import com.squareup.wire.GrpcCall
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
+import fresence.content.v1.AccountContent
+import fresence.content.v1.AccountEntry
 import fresence.content.v1.Avatar
 import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.Hidden
+import fresence.content.v1.Incognito
 import fresence.content.v1.Note
 import fresence.content.v1.Photo
 import fresence.content.v1.SectionContent
@@ -98,8 +103,10 @@ private val groupId = ByteArray(32) { 7 }
 private val other = ByteArray(32) { 8 }.toByteString()
 private val ownAccount = AccountId("me".encodeUtf8())
 
-private fun epochMoved(): GrpcException {
-    val info = AnyMessage.pack(ErrorInfo(reason = REASON_EPOCH_MOVED, domain = "fresence"))
+private fun epochMoved(): GrpcException = aborted(REASON_EPOCH_MOVED)
+
+private fun aborted(reason: String): GrpcException {
+    val info = AnyMessage.pack(ErrorInfo(reason = reason, domain = "fresence"))
     return GrpcException(GrpcStatus.ABORTED, "x", Status(code = GrpcStatus.ABORTED.code, details = listOf(info)).encode(), null)
 }
 
@@ -116,6 +123,10 @@ private val sectionOfPost = Content(section = SectionContent(elements = listOf(p
 private fun card(name: String) = Content(card = Card(name = name))
 
 private fun Content.cardName() = card?.name
+
+private fun mainCard(card: Card) = Content(account = AccountEntry(name = "main_card", content = AccountContent(main_card = card)))
+
+private fun renamed(from: Card, name: String) = AccountWrite(mainCard(from.copy(name = name)), baseCard = from)
 
 internal object AcceptAll : GroupRules {
     override fun commit(commit: CommitView) = Verdict.Accept
@@ -1026,5 +1037,47 @@ class ContentWriterTest {
 
     private suspend fun ContentWriter.writeOrThrowNotSent(content: Content) {
         assertEquals(ClientError.NotSent, assertFailsWith<ClientError> { writeOrThrow(groupId, content) })
+    }
+
+    @Test
+    fun aCardEditRetriedAfterAMovedEpochKeepsTheEditASiblingMadeMeanwhile() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        val before = Card(name = "Ann")
+        val sibling = before.copy(incognito = Incognito(note = "away"))
+        rig.read(1, mainCard(before))
+        rig.catchUps = {
+            if (rig.sends > 0) rig.read(2, mainCard(sibling))
+            rig.echoLastSent()
+        }
+        rig.failOnce = epochMoved()
+
+        rig.writer().writeAll(groupId, listOf(renamed(before, "Anna")))
+
+        assertEquals(mainCard(sibling.copy(name = "Anna")), rig.departed.last())
+        assertTrue(rig.rows().isEmpty())
+    }
+
+    @Test
+    fun aCardEditTheServerKeepsRefusingForAMovedLogStaysQueued() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        rig.sendFailure[0] = aborted(REASON_LOG_MOVED)
+
+        rig.writer().writeAll(groupId, listOf(renamed(Card(name = "Ann"), "Anna")))
+
+        assertEquals(4, rig.sends)
+        assertEquals(1, rig.rows().size)
+    }
+
+    @Test
+    fun onlyACardEditTellsTheServerHowFarTheLogWasRead() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+
+        writer.write(groupId, card("A"))
+        writer.writeAll(groupId, listOf(renamed(Card(name = "Ann"), "Anna")))
+
+        assertEquals(listOf(null, rig.crypto.cursor(groupId)), rig.requests.map { it.read_seq })
     }
 }

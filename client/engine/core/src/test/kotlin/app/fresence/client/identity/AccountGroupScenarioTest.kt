@@ -43,6 +43,7 @@ import fresence.rooms.v1.SendCommitResponse
 import fresence.rooms.v1.SendMessageRequest
 import fresence.rooms.v1.SendMessageResponse
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
@@ -91,6 +92,36 @@ private fun clock(color: Color) =
 private val addedTile = Widget(id = "added", place = Place(row = 1, cols = 2, rows = 1), photos = PhotosTile())
 
 private fun TestDevice.shownCard() = model.value.me?.content?.main_card?.let { it.name to it.layout?.detail }
+
+private suspend fun TestDevice.awaitQueueSent() {
+    core.stores.outbox.state.awaitWhere(60.seconds, "the queued rows are sent", { "${it.writes.size} rows" }) { it.writes.isEmpty() }
+}
+
+// The first send after arming waits, with its request already built, until another device has been let through.
+private class GatedPost(private val loseAnswer: Boolean) {
+    val armed = AtomicBoolean(false)
+    val reached = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+
+    fun wrap(real: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by real {
+        override fun SendMessage(): GrpcCall<SendMessageRequest, SendMessageResponse> {
+            val call = real.SendMessage()
+            return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
+                override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
+                    if (!armed.getAndSet(false)) return call.execute(request)
+                    reached.complete(Unit)
+                    release.await()
+                    if (!loseAnswer) return call.execute(request)
+                    try {
+                        call.execute(request)
+                    } catch (_: GrpcException) {
+                    }
+                    throw IOException("the answer is lost")
+                }
+            }
+        }
+    }
+}
 
 private fun RoomServiceClient.beforeWelcomes(run: suspend () -> Unit): RoomServiceClient = object : RoomServiceClient by this {
     override fun GetWelcomes(): GrpcCall<GetWelcomesRequest, GetWelcomesResponse> {
@@ -299,6 +330,36 @@ class AccountGroupScenarioTest {
         val merged = "Ann" to listOf(note("mine"), clock(Color.COLOR_TERTIARY))
         assertEquals(merged, desktop.shownCard())
         assertEquals(merged, back.shownCard())
+    }
+
+    @Test
+    fun aCardEditPostedWhileAnotherDeviceEditsTheCardKeepsBothEdits() = scenario { bothCardEditsAreKept(loseAnswer = false) }
+
+    @Test
+    fun aCardEditWhoseAnswerIsLostAfterAnotherDeviceEditedTheCardKeepsBothEdits() = scenario { bothCardEditsAreKept(loseAnswer = true) }
+
+    private suspend fun CoroutineScope.bothCardEditsAreKept(loseAnswer: Boolean) {
+        val gated = GatedPost(loseAnswer)
+        val phone = harness.device("phone", wrapRoomService = gated::wrap).also { it.createAccount("Ann") }
+        phone.editCard { it.copy(layout = Layout(detail = listOf(note("draft"), clock(Color.COLOR_PRIMARY)))) }
+        val desktop = harness.device("desktop")
+        desktop.joinAccountOf(phone)
+        desktop.awaitModel("the first card", 30.seconds) { it.me?.content?.main_card?.layout?.detail?.size == 2 }
+        phone.awaitQueueSent()
+
+        gated.armed.set(true)
+        val renaming = async { phone.editCard { it.copy(name = "Anna") } }
+        gated.reached.await()
+        assertTrue(phone.core.stores.outbox.state.value.writes.any { it.base_card != null }, "the gated post is the card edit")
+        desktop.editCard { it.copy(layout = Layout(detail = listOf(note("draft"), clock(Color.COLOR_SECONDARY)))) }
+        desktop.awaitQueueSent()
+        gated.release.complete(Unit)
+        renaming.await()
+        phone.awaitQueueSent()
+
+        val merged = "Anna" to listOf(note("draft"), clock(Color.COLOR_SECONDARY))
+        desktop.awaitModel("both edits on the desktop", 60.seconds) { desktop.shownCard() == merged }
+        phone.awaitModel("both edits on the phone", 60.seconds) { phone.shownCard() == merged }
     }
 
     @Test

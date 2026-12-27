@@ -19,8 +19,8 @@ import app.fresence.client.rpc.LimitPasses
 import app.fresence.client.rpc.OutboxLoop
 import app.fresence.client.rpc.REASON_CONFLICT
 import app.fresence.client.rpc.REASON_DEVICE_REMOVED
-import app.fresence.client.rpc.REASON_EPOCH_MOVED
 import app.fresence.client.rpc.REASON_GROUP_NOT_FOUND
+import app.fresence.client.rpc.REREAD_REASONS
 import app.fresence.client.rpc.SendOutcome
 import app.fresence.client.rpc.Session
 import app.fresence.client.rpc.clears
@@ -93,7 +93,7 @@ private const val SLOT_BYTES = 16
 private val RETRY_FIRST = 1.seconds
 private val OFFLINE_WAIT = 10.seconds
 private val WEDGED_WAIT = 5.minutes
-private val RETRY_REASONS = IN_DOUBT_REASONS + REASON_CONFLICT + REASON_EPOCH_MOVED + OUTBOX_WRITE_FAILED
+private val RETRY_REASONS = IN_DOUBT_REASONS + REASON_CONFLICT + REREAD_REASONS + OUTBOX_WRITE_FAILED
 
 // One object as its last write left it: author and device from the sender's leaf, seq of the log entry that carried it,
 // valueSeq of the entry that first carried this value: a repeat takes a new seq and keeps the valueSeq.
@@ -402,6 +402,15 @@ internal fun Note.stands(policy: RoomPolicy): Boolean = policy.members.firstOrNu
 
 internal enum class WriteFate { Retry, Final, Wedged }
 
+private enum class Posting { Sent, Stale, LogMoved }
+
+// Shared by the posts of one send, so merging a row again does not start its tries over.
+private class Tries {
+    private var made = 1
+
+    fun another(): Boolean = made++ < SEND_TRIES
+}
+
 internal fun fateOf(e: Exception): WriteFate = when (e) {
     !is ClientError -> WriteFate.Retry
     is ClientError.UpgradeRequired -> WriteFate.Wedged
@@ -445,7 +454,8 @@ internal class RoomCardCheck(val accountGroup: () -> ByteString?, val stillAsks:
 // publisher plans a new section when it is time to ask again. A section with a post its room should no longer get, or a
 // room card the account no longer asks for, is dropped instead of sent. A write this build cannot send (upgrade required, a crypto error that repeats) stays a row and
 // pauses its group. A write meeting `epoch_moved` is built again after the log was processed: the plaintext goes out in
-// the new epoch.
+// the new epoch. A card edit also names how far the log was read when it was merged, and the server refuses it with
+// `log_moved` when another device wrote past that.
 internal class ContentWriter(
     private val env: CoreEnv,
     private val rooms: GatedRoomService,
@@ -707,13 +717,7 @@ internal class ContentWriter(
         var leaving = row
         val sent = try {
             if (row.base_card != null || checkedCard(row) != null) readLogs(row)
-            val rebased = rebase(row, claim)
-            if (rebased == null) {
-                Result.success(false)
-            } else {
-                leaving = rebased
-                Result.success(deliver(leaving))
-            }
+            Result.success(mergeAndDeliver(row, claim) { leaving = it })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -731,14 +735,37 @@ internal class ContentWriter(
         return sent
     }
 
+    // False when the row was dropped as stale. A card edit the log moved under is merged again before it leaves.
+    private suspend fun mergeAndDeliver(row: ContentWrite, claim: (ContentWrite) -> Unit = {}, merged: (ContentWrite) -> Unit = {}): Boolean {
+        val tries = Tries()
+        var leaving = row
+        while (true) {
+            leaving = rebase(leaving, claim) ?: return false
+            merged(leaving)
+            when (deliver(leaving, tries)) {
+                Posting.Sent -> return true
+                Posting.Stale -> return false
+                Posting.LogMoved -> Unit
+            }
+        }
+    }
+
+    private fun queuedEdit(row: ContentWrite) = AccountWrite(Content.ADAPTER.decode(row.content), row.base, row.base_card)
+
+    // The same instance when the log changes nothing in the edit, null when it holds a removal the edit never saw.
+    private fun overLog(row: ContentWrite, write: AccountWrite): AccountWrite? {
+        val newest = content.all(row.group).map { LoggedObject(it.key, it.seq, it.content) }.newestByKey()
+        return write.over(newest[objectKey(write.content)])
+    }
+
+    private fun changedByLog(row: ContentWrite): Boolean = queuedEdit(row).let { overLog(row, it) !== it }
+
     // The row as it should leave now that the log was read: a card edit is merged over the newest logged card. Null when
-    // a removal the edit never saw is there, and the row is dropped. Never between the tries of one post.
-    private suspend fun rebase(row: ContentWrite, claim: (ContentWrite) -> Unit = {}): ContentWrite? {
+    // a removal the edit never saw is there, and the row is dropped.
+    private suspend fun rebase(row: ContentWrite, claim: (ContentWrite) -> Unit): ContentWrite? {
         if (row.base_card == null || progressOf(row).posted) return row
-        val write = AccountWrite(Content.ADAPTER.decode(row.content), row.base, row.base_card)
-        val key = objectKey(write.content)
-        val newest = content.all(row.group).map { LoggedObject(it.key, it.seq, it.content) }.newestByKey()[key]
-        val over = write.over(newest)
+        val write = queuedEdit(row)
+        val over = overLog(row, write)
         if (over == null) {
             env.log.debug("content_write_stale", "group" to row.group.hex())
             remove(row)
@@ -851,7 +878,7 @@ internal class ContentWriter(
             remove(row)
             return
         }
-        rebase(row)?.let { deliver(it) }
+        mergeAndDeliver(row)
     }
 
     private fun checkedCard(row: ContentWrite): Card? = roomCards?.let { Content.ADAPTER.decode(row.content).card }
@@ -879,39 +906,36 @@ internal class ContentWriter(
         return content.echoed(row.group, key) == row.content
     }
 
-    // False when the row was dropped as stale.
-    private suspend fun deliver(row: ContentWrite): Boolean {
-        var stale = false
-        val sent = serial.withLock {
+    // Sent too when another sender of the row got there first.
+    private suspend fun deliver(row: ContentWrite, tries: Tries): Posting {
+        var sent: ContentWrite? = null
+        val posting = serial.withLock {
             progressOf(row).refusal?.let { throw it }
-            when {
-                outbox.state.value.writes.none { it === row } || progressOf(row).posted -> null
-                postOrRefuse(row) -> {
-                    advance(row) { Progress(row, posted = true, it.strikes) }
-                    sectionOf(row)?.let { section -> outbox.edit { it.withAnswer(row.group, section, refusal = null) } }
-                    row
-                }
-                outbox.state.value.writes.none { it === row } -> null
-                else -> {
-                    env.log.debug("content_write_stale", "group" to row.group.hex())
-                    remove(row)
-                    stale = true
-                    null
-                }
+            if (outbox.state.value.writes.none { it === row } || progressOf(row).posted) return@withLock Posting.Sent
+            val posting = postOrRefuse(row, tries)
+            if (posting == Posting.Sent) {
+                advance(row) { Progress(row, posted = true, it.strikes) }
+                sectionOf(row)?.let { section -> outbox.edit { it.withAnswer(row.group, section, refusal = null) } }
+                sent = row
             }
+            if (posting != Posting.Stale) return@withLock posting
+            if (outbox.state.value.writes.none { it === row }) return@withLock Posting.Sent
+            env.log.debug("content_write_stale", "group" to row.group.hex())
+            remove(row)
+            Posting.Stale
         }
-        if (sent != null) {
-            serverFullFor.accepted(sent.group)
-            refusedRepeats.accepted(objectOf(sent))
-            readBack(sent.group)
-            if (echoed(sent)) remove(sent)
+        sent?.let {
+            serverFullFor.accepted(it.group)
+            refusedRepeats.accepted(objectOf(it))
+            readBack(it.group)
+            if (echoed(it)) remove(it)
         }
-        return !stale
+        return posting
     }
 
     // A refused row is settled before the send lock is free: a sender waiting for the lock would post it.
-    private suspend fun postOrRefuse(row: ContentWrite): Boolean = try {
-        post(row)
+    private suspend fun postOrRefuse(row: ContentWrite, tries: Tries): Posting = try {
+        post(row, tries)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -922,22 +946,30 @@ internal class ContentWriter(
         throw e
     }
 
-    // False when the log has moved past a derived row, a post of a section is no longer meant for the room or the row
-    // has left the queue, checked before every attempt: nothing left.
-    private suspend fun post(row: ContentWrite): Boolean {
+    // Stale when the log has moved past a derived row, a post of a section is no longer meant for the room or the row
+    // has left the queue, checked before every attempt: nothing left. LogMoved when a card edit has to be merged again.
+    private suspend fun post(row: ContentWrite, tries: Tries): Posting {
         val slot = slot(row)
-        var attempt = 1
         while (true) {
             settle(row.group)
-            if (movedPast(row) || carriesUnwantedPost(row) || carriesStaleCard(row)) return false
+            if (movedPast(row) || carriesUnwantedPost(row) || carriesStaleCard(row)) return Posting.Stale
+            // The cursor is taken before the log is compared, so an entry read in between is refused and not overwritten.
+            val readSeq = row.base_card?.let { crypto().cursor(row.group.toByteArray()) }
+            if (row.base_card != null && changedByLog(row)) return Posting.LogMoved
             val out = sealed(row)
-            if (!setOut(row)) return false
+            if (!setOut(row)) return Posting.Stale
             try {
-                val request = SendMessageRequest(group_id = row.group, epoch = out.epoch, message = out.wire.toByteString(), slot = slot)
+                val request = SendMessageRequest(
+                    group_id = row.group,
+                    epoch = out.epoch,
+                    message = out.wire.toByteString(),
+                    slot = slot,
+                    read_seq = readSeq,
+                )
                 session.call { rooms.SendMessage().execute(request) }
-                return true
+                return Posting.Sent
             } catch (e: ClientError.Failed) {
-                if (e.reason != REASON_EPOCH_MOVED || attempt++ == SEND_TRIES) throw e
+                if (e.reason !in REREAD_REASONS || !tries.another()) throw e
                 catchUp(listOf(row.group))
             }
         }
@@ -1043,7 +1075,7 @@ internal class ContentWriter(
         WriteFate.Retry -> when (e) {
             is ClientError if hold(row, e) -> SendOutcome.Done
             is ClientError.Limit -> SendOutcome.Retry(e.retryAfter ?: RETRY_FIRST, reconnectCuts = false)
-            is ClientError.Failed if e.reason == REASON_EPOCH_MOVED -> SendOutcome.Retry()
+            is ClientError.Failed if e.reason in REREAD_REASONS -> SendOutcome.Retry()
             else -> SendOutcome.Retry(OFFLINE_WAIT)
         }
     }
