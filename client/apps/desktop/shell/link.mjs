@@ -1,4 +1,4 @@
-export { actArguments, catalog, choose, chosenFrom, gallery, idOf, initial, keep, lost, notice, pathOf, reasonOf, received, sampled, switched, tileOf, unchoose, urlOf, view };
+export { actArguments, catalog, choose, chosenFrom, figureOf, gallery, iconOf, idOf, initial, keep, lost, notice, pathOf, reasonOf, received, sampled, switched, tileOf, unchoose, urlOf, view };
 
 /** How long the last state stays, dimmed, after the app closed: enough for an update. */
 var KEPT_MS = 10 * 60 * 1000;
@@ -89,6 +89,7 @@ function catalog(rooms) {
                     name: tile.label || tile.type,
                     personName: person.name,
                     type: tile.type,
+                    icon: iconOf(tile),
                     cols: tile.cols,
                     rows: tile.rows
                 });
@@ -129,6 +130,26 @@ function kindOf(tile) {
     return KINDS[kind] || ["Tile", "widgets"];
 }
 
+function drawnIcon(nodes) {
+    return (nodes || []).reduce(function (found, node) {
+        return found || (node.icon ? node.icon.text : node.group ? drawnIcon(node.group.children) : "") || "";
+    }, "");
+}
+
+/** The Material Symbol that stands for a tile: the first its scene draws, else that of what it shows. */
+function iconOf(tile) {
+    return tile.scene && drawnIcon(tile.scene.nodes) || kindOf(tile)[1];
+}
+
+var FIGURES = ["cookie4", "sunny", "cookie6", "cookie9", "clover4", "pill", "circle", "softburst"];
+
+/** The outline behind the icon of the tile `id`, the same one every time. */
+function figureOf(id) {
+    var sum = 0;
+    for (var i = 0; i < id.length; i++) sum = (sum * 31 + id.charCodeAt(i)) % 65521;
+    return FIGURES[sum % FIGURES.length];
+}
+
 /** Text of a card on one line. */
 function oneLine(text) {
     return String(text || "").replace(/\s+/g, " ").trim();
@@ -151,7 +172,7 @@ function gallery(rooms) {
                     person: person.id,
                     tile: tile.id,
                     name: oneLine(tile.label) || kind[0],
-                    icon: kind[1],
+                    icon: iconOf(tile),
                     cols: tile.cols || 2,
                     rows: tile.rows || 2
                 };
@@ -189,7 +210,7 @@ function chosenFrom(text) {
 function choose(chosen, entry) {
     var id = idOf(entry.room, entry.person, entry.tile);
     if (chosen.some(function (one) { return one.id === id; })) return chosen;
-    return chosen.concat([{ id: id, room: entry.room, person: entry.person, tile: entry.tile, cols: entry.cols, rows: entry.rows }]);
+    return chosen.concat([{ id: id, room: entry.room, person: entry.person, tile: entry.tile, icon: entry.icon, cols: entry.cols, rows: entry.rows }]);
 }
 
 function unchoose(chosen, id) {
@@ -236,6 +257,7 @@ function view(state, room, person, tile) {
     var shown = tileOf(state.rooms, room, person, tile);
     if (!shown) return empty;
     var closed = state.status === "closed";
+    empty.icon = iconOf(shown);
     if (!shown.scene) {
         var placed = Object.assign(empty, { cols: shown.cols, rows: shown.rows });
         // A picture has the dimming of a stale tile drawn in.
@@ -246,7 +268,7 @@ function view(state, room, person, tile) {
     }
     var own = !!byId(byId(state.rooms, room).people, person).me;
     var label = oneLine(shown.label) || kindOf(shown)[0];
-    return { kind: "scene", scene: shown.scene, label: label, own: own, dimmed: closed || !!shown.stale, closed: closed };
+    return { kind: "scene", scene: shown.scene, icon: empty.icon, label: label, own: own, dimmed: closed || !!shown.stale, closed: closed };
 }
 
 /** The arguments of `fresence` for a tap of a scene. JSON quotes keep a numeric text a text. */

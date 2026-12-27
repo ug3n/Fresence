@@ -52,7 +52,9 @@ room, person and tile, from `catalog(rooms)`; one that is absent is not shown no
 A tile is at 0.45 opacity while the app is closed or the tile is `stale`, reached over 200 ms, out-quad. An empty
 place is `notice(kind)` centred on a `surface` plate with an `outlineVariant` border, in `onSurfaceVariant`, at the
 size the tile had. Its text is 13 px, 8 px from the edges, wrapped between words, shrunk to 11 px where it does not fit
-and then elided. A scene that is not readable shows its `label`, one elided line, over `notice("newer")`.
+and then elided. While the app is closed the place shows the `icon` of the tile instead, 32 px in `onSecondaryContainer`
+on the outline `figureOf(tile)`, 60 px in `secondaryContainer`, 9 px above the centre, over the notice at 11 px, 12 px from
+the bottom; a tile lower than 100 px has the icon alone, 20 px on 36, in the centre. A scene that is not readable shows its `label`, one elided line, over `notice("newer")`.
 
 `link.mjs` holds these rules, keep the state in your surface and pass it through. `now` is `Date.now()`:
 
@@ -65,8 +67,9 @@ and then elided. A scene that is not readable shows its `label`, one elided line
 | `switched(state, before, after)` | the state when the sample file changes, `""` is live |
 | `sampled(state, file, path, now)` | the state of a sample `file` read at `path`, a status alone included |
 | `view(state, room, person, tile)` | `{kind, scene, own, dimmed, closed}` of one tile. `kind` `scene` comes with `label`; `picture`, a tile with no scene and a `picture`, with `path`; another `kind` is `hidden` or the `status`. A tile on the card with no scene has `cols` and `rows`, and `pending` while the app is on and no picture has come |
+| `iconOf(tile)`, `figureOf(id)` | the Material Symbol of a tile and the name of the outline behind it, for `outlinePoints` of `outlines.mjs`. Keep the icon with the size: a closed app cannot say it |
 | `notice(kind)` | the words of an empty place for that `kind`, `""` for `connecting`; `newer` asks to reload |
-| `catalog(rooms)` | the tiles that have an id: `{id, room, person, tile, name, personName, type, cols, rows}` |
+| `catalog(rooms)` | the tiles that have an id: `{id, room, person, tile, name, personName, type, icon, cols, rows}` |
 | `chosenFrom(text)`, `choose(chosen, entry)`, `unchoose(chosen, id)` | a choice kept as JSON `{"tiles": chosen}`, in a file of your own |
 | `actArguments(room, tile, tap)` | the arguments of `fresence` for a tap |
 

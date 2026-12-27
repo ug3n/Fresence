@@ -220,6 +220,36 @@ class ShellLinkScriptTest {
     )
 
     @Test
+    fun aTileIsKnownByTheFirstIconItsSceneDrawsElseByWhatItShows() {
+        val seen = listed(
+            """
+            var run = { nodes: [{ shape: {} }, { group: { children: [{ icon: { text: "directions_run" } }] } }, { icon: { text: "flag" } }] };
+            var tiles = [
+                { id: "a", type: "scene", scene: run },
+                { id: "b", type: "battery", scene: { nodes: [{ shape: {} }] } },
+                { id: "c", type: "weather" },
+                { id: "d", type: "scene", scene: {} }
+            ];
+            catalog(room([who("p", tiles)])).map(function (e) { return e.icon; }).join(" ");
+            """,
+        )
+
+        assertEquals("directions_run battery_full partly_cloudy_day widgets", seen)
+    }
+
+    @Test
+    fun theFigureBehindTheIconOfATileStaysTheSame() {
+        val seen = listed(
+            """
+            var ids = ["water", "habit", "coffee", "trip", "clock", ""];
+            [ids.every(function (id) { return FIGURES.indexOf(figureOf(id)) >= 0 && figureOf(id) === figureOf(id); }), figureOf("water") !== figureOf("coffee")].join(" ");
+            """,
+        )
+
+        assertEquals("true true", seen)
+    }
+
+    @Test
     fun aNewTileJoinsTheCatalogAndTheOthersKeepTheirIds() {
         val seen = listed(
             """

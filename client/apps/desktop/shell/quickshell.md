@@ -48,6 +48,7 @@ Item {
     property string room
     property string person
     property string tile
+    property string icon // of the catalogue entry, kept with the size
     property int cols: 2
     property int rows: 2
     property real zoom: 1
@@ -72,6 +73,7 @@ Item {
         room: widget.room
         person: widget.person
         tile: widget.tile
+        icon: widget.icon
         palette: widget.palette
         style: widget.style
         dark: widget.dark

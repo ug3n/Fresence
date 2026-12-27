@@ -17,12 +17,6 @@ Singleton {
     readonly property string samples: ""
     // "fresence": tiles as the app draws them. "shell": cards, colours and font of the shell.
     readonly property string look: Config.options.background.widgets.fresence.look === "shell" ? "shell" : "fresence"
-    readonly property var icons: ({
-        "scene": "interests", "value": "monitoring", "battery": "battery_full", "computer": "memory",
-        "media": "music_note", "game": "sports_esports", "weather": "partly_cloudy_day", "air": "air",
-        "flight": "flight", "chess": "chess", "clock": "schedule", "text": "notes",
-        "photos": "photo_library", "clips": "movie", "image": "image", "season": "eco"
-    })
     readonly property var entries: Fresence.catalog.map(one => root.entryOf(root.prefix + one.id, one))
 
     // Friends write the names, and the drawer's labels would render markup.
@@ -44,7 +38,7 @@ Singleton {
             "name": person === "" ? name : name + " - " + person,
             "category": "Fresence",
             "qmlPath": Qt.resolvedUrl("FresenceWidget.qml"),
-            "icon": root.icons[one?.type] ?? "widgets",
+            "icon": one?.icon ?? "widgets",
             "description": one ? Translation.tr("%1 from %2, %3x%4").arg(name).arg(person).arg(one.cols).arg(one.rows) : "",
             "configPage": "widgets/DesktopFresenceConfig.qml"
         };
@@ -55,18 +49,26 @@ Singleton {
         return root.entries.find(entry => entry.widgetId === widgetId) ?? root.entryOf(widgetId, null);
     }
 
-    // A widget id carries no size, so a placed tile keeps its own while the app is closed.
+    // A widget id carries no size and no icon, so a placed tile keeps its own while the app is closed.
     function sizeOf(id) {
         return saved.sizes[id] ?? null;
     }
 
-    function remember(id, cols, rows) {
-        const known = saved.sizes[id];
-        if (known && known.cols === cols && known.rows === rows)
+    property var met: ({})
+
+    function remember(one) {
+        const known = root.met[one?.id] ?? saved.sizes[one?.id];
+        if (!(one?.cols > 0 && one.rows > 0) || known && known.cols === one.cols && known.rows === one.rows && known.icon === one.icon)
             return;
-        const sizes = Object.assign({}, saved.sizes);
-        sizes[id] = { "cols": cols, "rows": rows };
-        saved.sizes = sizes;
+        root.met[one.id] = { "cols": one.cols, "rows": one.rows, "icon": one.icon };
+        saving.restart();
+    }
+
+    // A write that ends reads the file back over what was set since, so all tiles go in one.
+    Timer {
+        id: saving
+        interval: 300
+        onTriggered: saved.sizes = Object.assign({}, saved.sizes, root.met)
     }
 
     Binding {

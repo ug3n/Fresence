@@ -1,7 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Shapes
 import "link.mjs" as Link
+import "outlines.mjs" as Outlines
 import "scene.mjs" as Scene
 
 Item {
@@ -20,6 +22,8 @@ Item {
     property bool preview: false
     property real radius: 22
     property real zoom: 1
+    /** The `icon` of the catalogue entry, for a shell that starts while the app is closed. */
+    property string icon: ""
     /** The style of the shell, see FresenceScene. */
     property var style: null
 
@@ -28,6 +32,7 @@ Item {
     readonly property bool newer: view.kind === "scene" && !Scene.readable(view.scene)
     readonly property var colours: Scene.paletteOf(palette, dark, style).roles
     property size kept: Qt.size(160, 160)
+    property string lastIcon: ""
 
     implicitWidth: kept.width * zoom
     implicitHeight: kept.height * zoom
@@ -36,6 +41,8 @@ Item {
     onViewChanged: {
         if (view.cols > 0 && view.rows > 0)
             kept = Qt.size(view.cols * 80 - 8, view.rows * 80 - 8);
+        if (view.icon)
+            lastIcon = view.icon;
     }
 
     function claim() {
@@ -48,6 +55,11 @@ Item {
     function colour(role) {
         const plated = role === "surface" && style?.card?.plate;
         return !plated && palette?.[role] || Scene.hexOf(colours[role]);
+    }
+
+    FontLoader {
+        id: symbols
+        source: Qt.resolvedUrl("fonts/material_symbols_rounded.ttf")
     }
 
     Connections {
@@ -112,12 +124,54 @@ Item {
         }
 
         Rectangle {
+            id: place
             anchors.fill: parent
             visible: !player.active && !picture.visible
+
+            readonly property string why: {
+                if (root.newer)
+                    return "newer";
+                if (root.view.pending && Fresence.pictures && Fresence.samples === "")
+                    return "";
+                if (root.view.kind === "picture")
+                    return root.view.closed ? "closed" : "hidden";
+                return root.view.kind;
+            }
+            readonly property bool closed: why === "closed"
+            readonly property bool low: height < 100 * root.zoom
+
             radius: (root.style?.card?.radius ?? root.radius) * root.zoom
             color: root.colour("surface")
             border.width: root.style?.card ? (root.style.card.border ?? 0) * root.zoom : 1
             border.color: root.style?.card?.borderColor ?? root.colour("outlineVariant")
+
+            Shape {
+                id: figure
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: place.low ? 0 : -9 * root.zoom
+                width: (place.low ? 36 : 60) * root.zoom
+                height: width
+                visible: place.closed
+                preferredRendererType: Shape.CurveRenderer
+
+                ShapePath {
+                    strokeWidth: -1
+                    fillColor: root.colour("secondaryContainer")
+
+                    PathSvg {
+                        path: Outlines.loopData(Outlines.outlinePoints(Link.figureOf(root.tile)), figure.width, figure.width, 0, 1, figure.width / 2, figure.width / 2)
+                    }
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    color: root.colour("onSecondaryContainer")
+                    font.family: symbols.name
+                    font.pixelSize: (place.low ? 20 : 32) * root.zoom
+                    text: root.icon || root.lastIcon || "widgets"
+                }
+            }
 
             Text {
                 id: named
@@ -140,25 +194,19 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 8
                 anchors.topMargin: named.visible ? 8 + named.height : 8
+                anchors.bottomMargin: place.closed ? 12 * root.zoom : 8
+                visible: !place.closed || !place.low
                 horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
+                verticalAlignment: place.closed ? Text.AlignBottom : Text.AlignVCenter
                 wrapMode: Text.WordWrap
                 fontSizeMode: Text.Fit
                 minimumPixelSize: 11 * root.zoom
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
                 color: root.colour("onSurfaceVariant")
-                font.pixelSize: 13 * root.zoom
+                font.pixelSize: (place.closed ? 11 : 13) * root.zoom
                 font.family: root.style?.font || Qt.application.font.family
-                text: {
-                    if (root.newer)
-                        return Link.notice("newer");
-                    if (root.view.pending && Fresence.pictures && Fresence.samples === "")
-                        return "";
-                    if (root.view.kind === "picture")
-                        return Link.notice(root.view.closed ? "closed" : "hidden");
-                    return Link.notice(root.view.kind);
-                }
+                text: Link.notice(place.why)
             }
         }
     }

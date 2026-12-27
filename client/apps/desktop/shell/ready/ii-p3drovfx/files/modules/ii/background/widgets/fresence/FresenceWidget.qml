@@ -27,10 +27,8 @@ ExpressiveCardWidget {
     // Drawn here only in the look of the shell; scenes and the empty place are always the module's.
     readonly property bool ownFace: shellLook && entry !== null && entry.type !== "scene"
 
-    onEntryChanged: {
-        if (entry?.cols > 0 && entry?.rows > 0)
-            FresenceEntries.remember(catalogueId, entry.cols, entry.rows);
-    }
+    readonly property var listed: Fresence.catalog.find(one => one.id === root.catalogueId) ?? null
+    onListedChanged: FresenceEntries.remember(listed)
 
     // A 2x2 tile (152 px in Fresence) takes the shell's 240 px unit.
     readonly property real baseZoom: 240 / 152
@@ -52,6 +50,8 @@ ExpressiveCardWidget {
     // Only the empty place takes these, so scenes keep their own colours.
     readonly property var placePalette: ({
         surface: Appearance.colors.colSurfaceContainerHigh,
+        secondaryContainer: Appearance.colors.colSecondaryContainer,
+        onSecondaryContainer: Appearance.colors.colOnSecondaryContainer,
         onSurfaceVariant: Appearance.colors.colOnSurfaceVariant,
         outlineVariant: Appearance.colors.colOutlineVariant
     })
@@ -88,6 +88,7 @@ ExpressiveCardWidget {
         room: root.ids[0] ?? ""
         person: root.ids[1] ?? ""
         tile: root.ids[2] ?? ""
+        icon: FresenceEntries.sizeOf(root.catalogueId)?.icon ?? ""
         palette: root.shellLook ? root.shellPalette : root.placePalette
         style: root.shellLook ? root.tileStyle : null
         dark: Appearance.m3colors.darkmode

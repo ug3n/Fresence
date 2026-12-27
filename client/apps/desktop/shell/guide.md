@@ -44,7 +44,7 @@ follow the `ready.md` beside it instead of steps 1 and 3; the Rules hold, so nam
 | `catalog` | the tiles that can be added, see "Adding tiles" |
 | `status` | `connecting`, `on`, `closed` (app not running), `off` (local API off), `old` (update the app) |
 | `act(key, room, tile, tap)`, `acted(key, done, drawnElsewhere)` | a tap on the user's own tile and its result |
-| `chosen` | the tiles chosen for a shell with no list of its own, in the order chosen: `id`, `room`, `person`, `tile`, `cols`, `rows` and what `keep` added; kept in `$XDG_STATE_HOME/fresence/tiles.json`, which only the module writes |
+| `chosen` | the tiles chosen for a shell with no list of its own, in the order chosen: `id`, `room`, `person`, `tile`, `icon`, `cols`, `rows` and what `keep` added; kept in `$XDG_STATE_HOME/fresence/tiles.json`, which only the module writes |
 | `choose(entry)`, `unchoose(id)` | add an entry of `catalog` to `chosen`, remove a tile from it |
 | `keep(id, values)` | keep values of the shell, a place or a size, on a chosen tile |
 
@@ -57,6 +57,7 @@ of the shell only custom tiles are its.
 | `room`, `person`, `tile` | the three ids of the tile |
 | `palette` | colours of the shell, see below |
 | `dark` | which own palette to use when `palette` is not whole |
+| `icon` | the `icon` of the catalogue entry, which you keep with the size: an app that is closed when the shell starts cannot say it |
 | `live` | `false` while the widget cannot be seen; no frames then |
 | `radius` | corner radius of the plate, 22 by default, scaled with the tile |
 | `zoom` | scale of the implicit size |
@@ -150,6 +151,7 @@ data changes, or a text of time does: once a minute, once a second only while se
 | `name` | the label of the tile, its type when it has none |
 | `personName` | the name of the person |
 | `type`, `cols`, `rows` | as on the card |
+| `icon` | name of the Material Symbol that stands for the tile |
 
 It is empty until the app answers, and a tile that is hidden, sealed or removed is not in it. Never drop a placed
 tile because its id is missing: the three ids are `id.split("/").map(decodeURIComponent)`.
@@ -222,8 +224,8 @@ taps. It follows the app's light or dark theme, not `dark`.
 
 Set `samples` to `<module>/samples/rooms.json`, then, in the running shell, to `<module>/samples/closed.json`. A
 sample file is `{"rooms": [...]}`, and with `"status": "closed"` it shows a lost connection; `"off"` and `"old"`
-work too. `closed.json` is a status alone: the cards loaded before stay and dim, with none loaded the tiles say
-"Fresence is closed". If the change restarts your shell, the cards are gone: copy the `samples` folder elsewhere and
+work too. `closed.json` is a status alone: the cards loaded before stay and dim, with none loaded a
+tile shows its icon in a figure over "Fresence is closed", a tile one row high the icon alone. If the change restarts your shell, the cards are gone: copy the `samples` folder elsewhere and
 write `{"status": "closed"}` over the copy of `rooms.json` in use. To try another state, edit such a copy. In samples
 a tap changes nothing. Sample times are fixed, so an age can read 0.
 
