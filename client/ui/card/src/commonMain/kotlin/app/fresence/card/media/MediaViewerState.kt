@@ -4,9 +4,7 @@ package app.fresence.card.media
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
@@ -38,6 +36,7 @@ import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.TileOpening
 import app.fresence.card.tile.on
+import app.fresence.card.tile.stillSide
 import app.fresence.media.MediaSlot
 import app.fresence.media.MediaZoom
 import app.fresence.media.SlotShape
@@ -291,7 +290,7 @@ fun SeriesPager(
     neighbours: Boolean = true,
     eachStill: @Composable (item: SeriesItem) -> Modifier = { Modifier },
 ) {
-    val side = opening.openedSize?.let { with(LocalDensity.current) { maxOf(it.width, it.height).roundToPx() } } ?: 0
+    val side = opening.stillSide()
     // A pager measured at zero size moves to its last page, and a tile growing from a point starts at zero size.
     BoxWithConstraints(modifier.fillMaxSize()) {
         if (constraints.maxWidth == 0 || constraints.maxHeight == 0) return@BoxWithConstraints

@@ -79,6 +79,7 @@ import app.fresence.card.tile.StageRimSource
 import app.fresence.card.tile.StageRims
 import app.fresence.card.tile.TileOpening
 import app.fresence.card.tile.ToggleGlyph
+import app.fresence.card.tile.aspect
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.claimsHold
 import app.fresence.card.tile.rememberClipStill
@@ -330,7 +331,7 @@ internal fun SeriesStill(
 private fun ReelStill(item: SeriesItem.Reel, cropped: Boolean, side: Int, shape: SlotShape, live: Boolean, modifier: Modifier = Modifier) {
     val still = rememberClipStill(item.post, item.file, side)
     val blur = remember(item.clip.thumbhash) { thumbHashImage(item.clip.thumbhash)?.toImageBitmap() }
-    val aspect = still?.let { it.width.toFloat() / it.height } ?: thumbHashAspect(item.clip.thumbhash) ?: 1f
+    val aspect = item.post.aspect(still)
     val file = item.file
     Box {
         if (cropped && blur != null) Image(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

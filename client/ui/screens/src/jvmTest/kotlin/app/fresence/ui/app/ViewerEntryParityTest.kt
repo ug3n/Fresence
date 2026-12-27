@@ -3,6 +3,7 @@ package app.fresence.ui.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -11,6 +12,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -27,15 +32,25 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_NOTIFY
+import app.fresence.card.tile.CardAmbient
+import app.fresence.card.tile.ClipStills
+import app.fresence.card.tile.FakeClipDecoder
+import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.card.tile.postId
+import app.fresence.card.tile.providesWithMedia
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.media.ClipDecoder
+import app.fresence.media.MEDIA_ZOOM_TAG
 import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
@@ -229,6 +244,30 @@ class ViewerEntryParityTest : MainClockTest() {
     private class Walk(val states: List<String>, val flights: List<Int>)
 
     @Test
+    fun aTallClipInThePillViewerDrawsNoSquareUnderIt() {
+        val tall = ImageBitmap(TALL_CLIP.width, TALL_CLIP.height).apply {
+            Canvas(this).drawRect(0f, 0f, width.toFloat(), height.toFloat(), Paint().apply { color = Color.Magenta })
+        }
+        ownPill(posts = 1, kind = Kind.KIND_CLIP, decoder = FakeClipDecoder(still = { tall })) { _, _ ->
+            waitUntil(timeoutMillis = DECODE_WAIT_MS) {
+                mainClock.advanceTimeByFrame()
+                drawnBounds(Color.Magenta) != null
+            }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            val media = onNodeWithTag(MEDIA_ZOOM_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertEquals(media.roundToIntRect(), drawnBounds(Color.Magenta), "the clip's picture leaves its media box")
+            assertEquals(TALL_CLIP.width.toFloat() / TALL_CLIP.height, media.width / media.height, 0.01f)
+        }
+    }
+
+    private fun ComposeUiTest.drawnBounds(colour: Color): IntRect? {
+        val pixels = onRoot().captureToImage().toPixelMap()
+        val xs = (0 until pixels.width).filter { x -> (0 until pixels.height).any { pixels[x, it] == colour } }
+        val ys = (0 until pixels.height).filter { y -> (0 until pixels.width).any { pixels[it, y] == colour } }
+        return if (xs.isEmpty()) null else IntRect(xs.first(), ys.first(), xs.last() + 1, ys.last() + 1)
+    }
+
+    @Test
     fun deletingTheOnlyPostOfThePillClosesTheViewerAndTakesThePillAway() = ownPill(posts = 1) { agent, _ ->
         deleteShown()
         assertEquals(0, agent.ownPosts().size)
@@ -313,6 +352,8 @@ class ViewerEntryParityTest : MainClockTest() {
         deleteFails: Boolean = false,
         onNotify: () -> Unit = {},
         back: TestBack = TestBack(),
+        kind: Kind = Kind.KIND_PHOTO,
+        decoder: ClipDecoder? = null,
         check: ComposeUiTest.(SampleAgent, () -> PostState) -> Unit,
     ) = runEagerOnMainClock {
         val clock = DemoClock()
@@ -320,7 +361,7 @@ class ViewerEntryParityTest : MainClockTest() {
         runBlocking {
             agent.deleteOwnPosts()
             repeat(posts) {
-                agent.post(LocalFile("shot-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), 1.hours, notify = false)
+                agent.post(LocalFile("shot-$it"), kind, setOf(Sample.weekend), 1.hours, notify = false)
                 clock.advance(1.seconds)
             }
         }
@@ -354,14 +395,16 @@ class ViewerEntryParityTest : MainClockTest() {
                 val room = checkNotNull(roomUi(model, Sample.weekend, clock.now()))
                 val now = remember { mutableStateOf(clock.now()) }
                 TileTime(now, LocalRunner provides rememberRunner(scope), LocalMinute provides rememberMinute(now)) {
-                    MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
-                        RoomCards(
-                            room.copy(cards = room.cards.map { if (it is PersonUi && !it.me) it.copy(card = it.card.copy(posts = emptyList())) else it }),
-                            onUpdate = {},
-                            onLeave = {},
-                            media = files,
-                            own = remember { OwnCard(null, null, null, post) },
-                        )
+                    CompositionLocalProvider(*LocalCardAmbient providesWithMedia remember { CardAmbient(decoder, ClipStills()) }) {
+                        MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
+                            RoomCards(
+                                room.copy(cards = room.cards.map { if (it is PersonUi && !it.me) it.copy(card = it.card.copy(posts = emptyList())) else it }),
+                                onUpdate = {},
+                                onLeave = {},
+                                media = files,
+                                own = remember { OwnCard(null, null, null, post) },
+                            )
+                        }
                     }
                 }
             }
@@ -508,6 +551,8 @@ class ViewerEntryParityTest : MainClockTest() {
         const val WINDOW_HEIGHT = 800
         const val FETCH_TIMEOUT_MS = 20_000L
         const val SETTLE_MS = 1_500L
+        const val DECODE_WAIT_MS = 10_000L
+        val TALL_CLIP = IntSize(90, 160)
         const val ASK_MS = 500L
         const val BACK_AFTER_MS = 100L
         const val CENTRE_PX = 20

@@ -288,12 +288,16 @@ internal fun SeriesPlayback.ClaimClipAudio(audio: ClipAudio, muted: Boolean) {
     DisposableEffect(token, audible) { onDispose { audio.release(token) } }
 }
 
+internal fun ClipPost.aspect(still: ImageBitmap?): Float = still?.let { it.width.toFloat() / it.height } ?: thumbHashAspect(thumbhash) ?: 1f
+
+@Composable
+internal fun TileOpening?.stillSide(): Int = this?.openedSize?.let { with(LocalDensity.current) { maxOf(it.width, it.height).roundToPx() } } ?: 0
+
 @Composable
 private fun OpenedClip(clip: ClipPost, file: String, series: SeriesPlayback) {
-    val openedSide = LocalTileOpening.current?.openedSize?.let { with(LocalDensity.current) { maxOf(it.width, it.height).roundToPx() } }
-    val still = rememberClipStill(clip, file, openedSide ?: 0)
+    val still = rememberClipStill(clip, file, LocalTileOpening.current.stillSide())
     val blur = remember(clip.thumbhash) { clipPreview(clip.thumbhash) }
-    val aspect = still?.let { it.width.toFloat() / it.height } ?: thumbHashAspect(clip.thumbhash) ?: 1f
+    val aspect = clip.aspect(still)
     val player = remember(file) { Leases.player(file) }
     val ambient = cardAmbient()
     val start = rememberClipStart(file, series, ambient.media.store.players)

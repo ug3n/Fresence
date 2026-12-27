@@ -43,10 +43,12 @@ import app.fresence.card.tile.Picture
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.TileOpening
 import app.fresence.card.tile.TileSeries
+import app.fresence.card.tile.aspect
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.clipHasSound
 import app.fresence.card.tile.rememberClipStill
 import app.fresence.card.tile.seriesPlayback
+import app.fresence.card.tile.stillSide
 import app.fresence.media.ClipPhase
 import app.fresence.media.ClipPlayback
 import app.fresence.media.ClipVideoCovers
@@ -87,7 +89,11 @@ class MediaViewing internal constructor(
     internal fun Paged(neighbours: Boolean = true) {
         if (viewer.phase == ViewerPhase.Closed) SeriesPager(opening, viewer.pager, cropped = true, shownId = { current.id }, neighbours = neighbours)
         Box(Modifier.fillMaxSize().onPage(viewer.pager, opening, current.id) { viewer.fullscreen }) {
-            OriginMedia(current.id, current.aspect(), current.file, (current as? SeriesItem.Shot)?.file, content)
+            val aspect = when (val item = current) {
+                is SeriesItem.Reel -> item.post.aspect(rememberClipStill(item.post, item.file, opening.stillSide()))
+                is SeriesItem.Shot -> item.aspect()
+            }
+            OriginMedia(current.id, aspect, current.file, (current as? SeriesItem.Shot)?.file, content)
         }
     }
 
