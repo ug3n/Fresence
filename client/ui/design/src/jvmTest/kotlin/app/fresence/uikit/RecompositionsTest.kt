@@ -33,6 +33,8 @@ class RecompositionsTest {
         counts.stop()
         assertEquals(1, counts.passes)
         assertTrue(counts.scopeRuns in 1..3, counts.line("reader"))
+        assertEquals(1, counts.composed("uikit.RecompositionsTest.Reader"), counts.line("reader"))
+        assertTrue("RecompositionsTest.kt:" in counts.line("reader"), "the line does not say where the function is: " + counts.line("reader"))
     }
 
     @Test

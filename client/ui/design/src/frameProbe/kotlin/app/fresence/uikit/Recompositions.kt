@@ -1,11 +1,14 @@
-@file:OptIn(ExperimentalComposeRuntimeApi::class, InternalComposeApi::class, ComposeToolingApi::class)
+@file:OptIn(ExperimentalComposeRuntimeApi::class, InternalComposeApi::class, InternalComposeTracingApi::class, ComposeToolingApi::class)
 
 package app.fresence.uikit
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.compose.runtime.InternalComposeApi
+import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.RecomposeScope
 import androidx.compose.runtime.currentComposer
 import androidx.compose.runtime.snapshots.ObserverHandle
@@ -30,35 +33,52 @@ class Recompositions {
 
     private val perWrite = HashMap<String, Int>()
     private var writes: ObserverHandle? = null
+    private val perFunction = HashMap<String, Int>()
 
     fun start() {
         perScope.clear()
         perCause.clear()
         perWrite.clear()
+        perFunction.clear()
         passes = 0
         counting = true
         writes = Snapshot.registerApplyObserver { changed, _ ->
             if (counting) changed.forEach { perWrite.merge(plain(it), 1, Int::plus) }
         }
+        Composer.setTracer(OwnFunctions())
     }
 
     fun stop() {
         counting = false
         writes?.dispose()
+        Composer.setTracer(null)
     }
+
+    fun composed(function: String): Int = perFunction.entries.sumOf { (source, runs) -> if (source.substringBefore(" (") == function) runs else 0 }
 
     fun line(label: String, budget: Int? = null): String {
         val top = busiest.take(TOP_SCOPES).joinToString(", ") { "${it.first}=${it.second}" }
         val verdict = budget?.let { if (scopeRuns <= it) " within budget $it" else " over budget $it" }.orEmpty()
         val causes = perCause.entries.sortedByDescending { it.value }.take(TOP_SCOPES).joinToString(", ") { "${it.key}=${it.value}" }
         val written = perWrite.entries.sortedByDescending { it.value }.take(TOP_SCOPES).joinToString(", ") { "${it.key}=${it.value}" }
-        return "$label: passes=$passes scopeRuns=$scopeRuns$verdict top=[$top] causes=[$causes] writes=[$written]"
+        val functions = perFunction.entries.sortedByDescending { it.value }.take(TOP_FUNCTIONS).joinToString(", ") { "${it.key}=${it.value}" }
+        return "$label: passes=$passes scopeRuns=$scopeRuns$verdict composed=[$functions] top=[$top] causes=[$causes] writes=[$written]"
     }
 
     fun report(label: String, file: String, budget: Int? = null) {
         val text = line(label, budget)
         println("recomposition_count $text")
         File(REPORT_DIR, file).apply { parentFile.mkdirs() }.writeText(text + "\n")
+    }
+
+    private inner class OwnFunctions : CompositionTracer {
+        override fun isTraceInProgress() = true
+
+        override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+            if (info.startsWith(OWN_PACKAGE)) perFunction.merge(info.removePrefix(OWN_PACKAGE), 1, Int::plus)
+        }
+
+        override fun traceEventEnd() = Unit
     }
 
     @Composable
@@ -128,7 +148,9 @@ class Recompositions {
     private fun shortName(value: Any) = value.javaClass.name.substringAfterLast('.').substringBefore('/').replace(Regex("""\$\d+$"""), "")
 
     private companion object {
+        const val OWN_PACKAGE = "app.fresence."
         const val TOP_SCOPES = 12
+        const val TOP_FUNCTIONS = 30
         const val CAUSE_TEXT = 110
         const val CAUSE_INPUTS = 3
         const val REPORT_DIR = "../../../unsynced/refactor/recomposition"
