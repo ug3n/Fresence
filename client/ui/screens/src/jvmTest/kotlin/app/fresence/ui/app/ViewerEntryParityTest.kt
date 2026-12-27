@@ -349,6 +349,13 @@ class ViewerEntryParityTest : MainClockTest() {
         }
     }
 
+    @Test
+    fun aClickOnTheOwnOpenedPhotoClosesItWhereItLiesOverTheNextCard() = ownPill(posts = 3, layout = LayoutClass.DESKTOP) { _, _ ->
+        onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
+    }
+
     private fun SampleAgent.ownPosts() = model.value.media.items.values.flatten().filter { it.owner == Sample.me }.map { it.ref.id }.toSet()
 
     private fun SampleAgent.ownPostsByAge() =

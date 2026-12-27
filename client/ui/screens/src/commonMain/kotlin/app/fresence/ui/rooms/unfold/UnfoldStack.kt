@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import app.fresence.card.media.unfold.CardMediaPanel
 import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.media.unfold.holdsCardMedia
@@ -72,6 +73,8 @@ class Unfolding internal constructor(internal val shape: Shape, internal val foo
 
     internal fun closed(height: Int): Int = height - extra
 }
+
+internal fun Modifier.raisedBy(unfolding: Unfolding): Modifier = zIndex(if (unfolding.raised) 1f else 0f)
 
 @Composable
 internal fun rememberUnfolding(takesMedia: Boolean, shape: Shape, footPadding: Dp, list: ListLifting? = null): Unfolding {
