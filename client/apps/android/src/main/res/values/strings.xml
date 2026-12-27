@@ -29,6 +29,16 @@
     <string name="widget_elapsed_hours_minutes">%1$dh %2$sm</string>
     <string name="widget_expiry_hours">%1$dh</string>
     <string name="widget_expiry_minutes">%1$dm</string>
+    <string name="widget_away_minutes">%1$d min</string>
+    <string name="widget_away_days">%1$dd</string>
+    <string name="widget_since">since %1$s</string>
+    <string name="widget_post_photo">New photo</string>
+    <string name="widget_post_clip">New video</string>
+    <string name="widget_look">Look</string>
+    <string name="widget_look_color">Color</string>
+    <string name="widget_look_color_summary">The large friend on an accent background</string>
+    <string name="widget_look_plain">Plain</string>
+    <string name="widget_look_plain_summary">Neutral background, the accent on what they are doing</string>
 
     <string name="status_online">Online</string>
     <string name="status_offline">Offline</string>

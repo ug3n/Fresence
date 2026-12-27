@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.TextPaint
+import android.text.TextUtils
 import android.util.LruCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidPath
@@ -14,8 +16,13 @@ import app.fresence.card.tile.TRACK_ALPHA
 import app.fresence.card.tile.crescent
 import app.fresence.ui.avatar.DND_MOON_SHARE
 import fresence.content.v1.TileShape
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import app.fresence.uikit.resources.Res as KitRes
 
 private const val ASSET_PREFIX = "file:///android_asset/"
@@ -23,6 +30,13 @@ private const val GLYPH_CACHE_BYTES = 16 * 1024 * 1024
 private const val PLAY_WIDTH = 0.866f
 private const val PLAY_ROUNDING = 1f / 12
 private const val PLAY_OPTICAL_SHIFT = 1f / 12
+private const val WAVE_AMPLITUDE = 0.4f
+private const val WAVE_LENGTH = 3.75f
+private const val RING_DEGREES = 360f
+private const val QUARTER_TURN = 90f
+private val WavyRange = 0.1f..0.95f
+private val NAME_FONT = "font/google_sans_flex.ttf" to "'wdth' 100, 'wght' 750, 'ROND' 100"
+private val CYRILLIC_NAME_FONT = "font/google_sans.ttf" to "'wght' 700"
 
 private fun alpha(fraction: Float): Int = (fraction.coerceIn(0f, 1f) * 255).roundToInt()
 
@@ -52,6 +66,20 @@ object Glyphs {
     private data class PlayKey(val px: Int)
     private data class MoonKey(val px: Int)
     private data class OutlineKey(val shape: TileShape, val px: Int, val strokePx: Float)
+    private data class PlateKey(val shape: TileShape, val px: Int)
+    private data class BlockKey(val width: Int, val height: Int, val corners: BlockCorners, val outerPx: Float, val innerPx: Float)
+    private data class WaveKey(val px: Int, val strokePx: Float, val fraction: Float)
+    private data class NameKey(val text: String, val sizePx: Int, val maxWidthPx: Int)
+
+    private val nameFonts = ConcurrentHashMap<String, Typeface>()
+
+    private fun nameFont(context: Context, text: String): Typeface {
+        val cyrillic = text.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.CYRILLIC }
+        val (file, axes) = if (cyrillic) CYRILLIC_NAME_FONT else NAME_FONT
+        return nameFonts.getOrPut(file) {
+            Typeface.Builder(context.assets, KitRes.getUri(file).removePrefix(ASSET_PREFIX)).setFontVariationSettings(axes).build()
+        }
+    }
 
     private fun symbolFont(context: Context): Typeface = symbols ?: Typeface.createFromAsset(
         context.assets,
@@ -129,6 +157,71 @@ object Glyphs {
             strokeWidth = strokePx
         }
         canvas.drawPath(shape.path(RectF(inset, inset, px - inset, px - inset)), stroke)
+        return bitmap.also { cache.put(key, it) }
+    }
+
+    fun plate(shape: TileShape, px: Int): Bitmap {
+        val key = PlateKey(shape, px)
+        cache.get(key)?.let { return it }
+        val (bitmap, canvas) = canvasOf(px, px)
+        canvas.drawPath(shape.path(RectF(0f, 0f, px.toFloat(), px.toFloat())), paint())
+        return bitmap.also { cache.put(key, it) }
+    }
+
+    internal fun block(width: Int, height: Int, corners: BlockCorners, outerPx: Float, innerPx: Float): Bitmap {
+        val key = BlockKey(width, height, corners, outerPx, innerPx)
+        cache.get(key)?.let { return it }
+        val (bitmap, canvas) = canvasOf(width, height)
+        val clockwise = listOf(corners.topStart, corners.topEnd, corners.bottomEnd, corners.bottomStart)
+        val radii = clockwise.map { if (it) outerPx else innerPx }.flatMap { listOf(it, it) }.toFloatArray()
+        val outline = Path().apply { addRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), radii, Path.Direction.CW) }
+        canvas.drawPath(outline, paint())
+        return bitmap.also { cache.put(key, it) }
+    }
+
+    fun wave(px: Int, strokePx: Float, fraction: Float): Bitmap {
+        val key = WaveKey(px, strokePx, fraction)
+        cache.get(key)?.let { return it }
+        val (bitmap, canvas) = canvasOf(px, px)
+        val amplitude = strokePx * WAVE_AMPLITUDE
+        val radius = px / 2f - strokePx / 2 - amplitude
+        val gap = Math.toDegrees(2.0 * strokePx / radius).toFloat()
+        val sweep = RING_DEGREES * fraction.coerceIn(0f, 1f)
+        val stroke = paint(TRACK_ALPHA).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val track = RING_DEGREES - sweep - gap * 2
+        val oval = RectF(px / 2f - radius, px / 2f - radius, px / 2f + radius, px / 2f + radius)
+        if (track > 0f) canvas.drawArc(oval, sweep + gap - QUARTER_TURN, track, false, stroke)
+        stroke.alpha = alpha(1f)
+        val waves = (2 * PI * radius / (strokePx * WAVE_LENGTH)).roundToInt()
+        val height = if (fraction in WavyRange) amplitude else 0f
+        val line = Path()
+        for (degree in 0..sweep.roundToInt()) {
+            val angle = Math.toRadians(degree.toDouble() - QUARTER_TURN)
+            val reach = radius + height * sin(Math.toRadians(degree.toDouble()) * waves)
+            val x = (px / 2f + reach * cos(angle)).toFloat()
+            val y = (px / 2f + reach * sin(angle)).toFloat()
+            if (degree == 0) line.moveTo(x, y) else line.lineTo(x, y)
+        }
+        canvas.drawPath(line, stroke)
+        return bitmap.also { cache.put(key, it) }
+    }
+
+    fun name(context: Context, text: String, sizePx: Int, maxWidthPx: Int): Bitmap {
+        val key = NameKey(text, sizePx, maxWidthPx)
+        cache.get(key)?.let { return it }
+        val paint = TextPaint(paint()).apply {
+            typeface = nameFont(context, text)
+            textSize = sizePx.toFloat()
+        }
+        val shown = TextUtils.ellipsize(text, paint, maxWidthPx.toFloat(), TextUtils.TruncateAt.END).toString()
+        val metrics = paint.fontMetrics
+        val (bitmap, canvas) = canvasOf(ceil(paint.measureText(shown)).toInt(), ceil(metrics.descent - metrics.ascent).toInt())
+        canvas.drawText(shown, 0f, -metrics.ascent, paint)
         return bitmap.also { cache.put(key, it) }
     }
 }

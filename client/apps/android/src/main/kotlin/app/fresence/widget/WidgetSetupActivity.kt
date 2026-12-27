@@ -15,14 +15,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import app.fresence.AndroidPlatform
 import app.fresence.R
 import app.fresence.app
@@ -36,6 +42,7 @@ import app.fresence.ui.resources.room_online
 import app.fresence.ui.resources.settings_demo
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalNow
+import app.fresence.uikit.Symbol
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberTicker
 import app.fresence.uikit.theme.FresenceTheme
@@ -82,11 +89,19 @@ class WidgetSetupActivity : ComponentActivity() {
                 }
             }
             val demo = demoChoices(widget)
+            val saved by produceState<Preferences?>(null) { value = savedState(widgetId) }
+            val looks = if (widget is FriendsWidget) lookChoices else emptyList()
             FresenceTheme(AndroidPlatform(app).dynamicColors) {
                 val ticker = rememberTicker()
                 CompositionLocalProvider(LocalNow provides ticker, LocalMinute provides rememberMinute(ticker)) {
                     val title = if (widget !is FriendWidget) R.string.widget_setup_room else R.string.widget_setup_friend
-                    SetupScreen(title, model.me != null, real, demo) { choice ->
+                    var look by remember(saved) { mutableStateOf(friendsLook(saved?.get(LookKey))) }
+                    val pickLook = { choice: Choice ->
+                        look = friendsLook(choice.value)
+                        scope.launch { save(widget, widgetId, choice, done = saved?.get(RoomKey) != null) }
+                        Unit
+                    }
+                    SetupScreen(title, model.me != null, looks, look, pickLook, real, demo) { choice ->
                         scope.launch { save(widget, widgetId, choice) }
                     }
                 }
@@ -94,12 +109,25 @@ class WidgetSetupActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun save(widget: GlanceAppWidget, widgetId: Int, choice: Choice) {
+    private suspend fun savedState(widgetId: Int): Preferences =
+        getAppWidgetState(this, PreferencesGlanceStateDefinition, GlanceAppWidgetManager(this).getGlanceIdBy(widgetId))
+
+    private suspend fun save(widget: GlanceAppWidget, widgetId: Int, choice: Choice, done: Boolean = true) {
         val glanceId = GlanceAppWidgetManager(this).getGlanceIdBy(widgetId)
         updateAppWidgetState(this, glanceId) { it[choice.key] = choice.value }
         widget.update(this, glanceId)
+        if (!done) return
         setResult(RESULT_OK, resultOf(widgetId))
         finish()
+    }
+
+    private val lookChoices = FriendsLook.entries.map { look ->
+        when (look) {
+            FriendsLook.COLOR ->
+                Choice(LookKey, look.name, "palette", { stringResource(R.string.widget_look_color) }, { stringResource(R.string.widget_look_color_summary) })
+            FriendsLook.PLAIN ->
+                Choice(LookKey, look.name, "contrast", { stringResource(R.string.widget_look_plain) }, { stringResource(R.string.widget_look_plain_summary) })
+        }
     }
 
     private fun demoChoices(widget: GlanceAppWidget): List<Choice> {
@@ -122,9 +150,19 @@ class WidgetSetupActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SetupScreen(title: Int, ready: Boolean, real: List<Choice>, demo: List<Choice>, onPick: (Choice) -> Unit) {
+private fun SetupScreen(
+    title: Int,
+    ready: Boolean,
+    looks: List<Choice>,
+    look: FriendsLook,
+    onLook: (Choice) -> Unit,
+    real: List<Choice>,
+    demo: List<Choice>,
+    onPick: (Choice) -> Unit,
+) {
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(title)) }) }) { padding ->
         SettingsColumn(Modifier.padding(padding)) {
+            if (looks.isNotEmpty()) ChoiceGroup(stringResource(R.string.widget_look), looks, onLook, picked = look.name)
             if (ready && real.isEmpty()) {
                 Text(
                     stringResource(R.string.widget_join),
@@ -140,7 +178,7 @@ private fun SetupScreen(title: Int, ready: Boolean, real: List<Choice>, demo: Li
 }
 
 @Composable
-private fun ChoiceGroup(title: String?, choices: List<Choice>, onPick: (Choice) -> Unit) {
+private fun ChoiceGroup(title: String?, choices: List<Choice>, onPick: (Choice) -> Unit, picked: String? = null) {
     SettingsGroup(title) {
         choices.forEachIndexed { i, choice ->
             SettingsItem(
@@ -150,6 +188,7 @@ private fun ChoiceGroup(title: String?, choices: List<Choice>, onPick: (Choice) 
                 choice.title(),
                 choice.summary(),
                 onClick = { onPick(choice) },
+                trailing = { if (choice.value == picked) Symbol("check", tint = MaterialTheme.colorScheme.primary) },
             )
         }
     }

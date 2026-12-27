@@ -3,18 +3,23 @@ package app.fresence.widget
 import app.fresence.model.AccountId
 import app.fresence.model.AppModel
 import app.fresence.model.Avatar
+import app.fresence.model.BatteryRow
 import app.fresence.model.DeviceId
 import app.fresence.model.MediaId
 import app.fresence.model.MediaItem
+import app.fresence.model.PersonCardView
 import app.fresence.model.RoomId
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.avatarIn
 import app.fresence.model.cardFor
 import app.fresence.model.resolveCard
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
+import fresence.content.v1.TileShape
 import fresence.media.v1.Kind
 import okio.ByteString
+import kotlin.math.roundToInt
 import kotlin.time.Instant
 import fresence.content.v1.MediaKind as PlayerKind
 
@@ -34,6 +39,14 @@ internal sealed interface WidgetActivity {
 
 internal data class WidgetPost(val item: MediaItem, val thumbhash: ByteString?)
 
+internal data class WidgetCharge(val percent: Int, val charging: Boolean, val kind: DeviceKind)
+
+internal fun List<BatteryRow>.phoneFirstCharge(): WidgetCharge? = filterNot { it.offline }
+    .sortedBy { it.device.kind != DeviceKind.DEVICE_KIND_PHONE }
+    .firstNotNullOfOrNull { row ->
+        row.element?.element?.battery?.let { WidgetCharge((it.level.coerceIn(0f, 1f) * 100).roundToInt(), it.charging, row.device.kind) }
+    }
+
 // name is null for a member whose card this device cannot open or who has none.
 internal data class WidgetMember(
     val account: AccountId,
@@ -46,10 +59,12 @@ internal data class WidgetMember(
     val art: String?,
     val gameStart: Instant?,
     val post: WidgetPost?,
-    val clipShape: fresence.content.v1.TileShape,
+    val clipShape: TileShape,
     val avatar: Avatar? = null,
+    val charge: WidgetCharge? = null,
 ) {
     val moon: Boolean get() = dnd && presence == WidgetPresence.Online
+    val live: Boolean get() = activity != WidgetActivity.None || post != null
 }
 
 internal data class WidgetRoom(val id: RoomId, val name: String, val members: List<WidgetMember>) {
@@ -96,7 +111,7 @@ private fun AppModel.widgetMember(room: RoomId, account: AccountId, now: Instant
         person?.online == false -> WidgetPresence.Offline(person.lastSeen)
         else -> WidgetPresence.Unknown
     }
-    val live = if (presence == WidgetPresence.Online) view?.let { (it.row + it.detail).liveElements() }.orEmpty() else emptyList()
+    val live = if (presence == WidgetPresence.Online) view.tiles().liveElements() else emptyList()
     val game = live.firstNotNullOfOrNull { it.game }
     val track = live.firstNotNullOfOrNull { element -> element.media?.takeIf { it.playing } }
     val activity = when {
@@ -119,10 +134,12 @@ private fun AppModel.widgetMember(room: RoomId, account: AccountId, now: Instant
         art = art,
         gameStart = game?.started_at?.let { Instant.fromEpochSeconds(it.getEpochSecond(), it.getNano()) },
         post = postOf(room, account, entry?.elements.orEmpty().values.flatMap { it.values }, now).takeIf { presence !is WidgetPresence.Hidden },
-        clipShape = view?.let { v -> (v.row + v.detail).firstOrNull { it.widget.photos != null }?.widget?.shape }
-            ?: fresence.content.v1.TileShape.TILE_SHAPE_UNSPECIFIED,
+        clipShape = view.tiles().firstOrNull { it.widget.photos != null }?.widget?.shape ?: TileShape.TILE_SHAPE_UNSPECIFIED,
+        charge = view.takeIf { presence == WidgetPresence.Online }.tiles().flatMap(WidgetView::batteries).phoneFirstCharge(),
     )
 }
+
+private fun PersonCardView?.tiles(): List<WidgetView> = this?.let { it.row + it.detail }.orEmpty()
 
 private fun List<WidgetView>.liveElements(): List<Element> = mapNotNull { it.state as? WidgetState.Shown }
     .filterNot { it.offline }

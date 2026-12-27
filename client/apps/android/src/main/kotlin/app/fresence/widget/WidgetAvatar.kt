@@ -6,9 +6,12 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Shader
+import fresence.content.v1.TileShape
+import kotlin.math.roundToInt
 
-internal fun widgetAvatar(bytes: ByteArray, size: Int): Bitmap? {
+internal fun widgetAvatar(bytes: ByteArray, size: Int, shape: TileShape = TileShape.TILE_SHAPE_CIRCLE, alpha: Float = 1f): Bitmap? {
     val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
     return try {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -21,8 +24,11 @@ internal fun widgetAvatar(bytes: ByteArray, size: Int): Bitmap? {
                 postTranslate(-source.left * scale, -source.top * scale)
             },
         )
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader = shader }
-        Canvas(bitmap).drawCircle(size / 2f, size / 2f, size / 2f, paint)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            this.shader = shader
+            this.alpha = (alpha * 255).roundToInt()
+        }
+        Canvas(bitmap).drawPath(shape.path(RectF(0f, 0f, size.toFloat(), size.toFloat())), paint)
         bitmap
     } finally {
         decoded.recycle()

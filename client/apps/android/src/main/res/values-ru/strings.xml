@@ -28,6 +28,16 @@
     <string name="widget_elapsed_hours_minutes">%1$dч %2$sм</string>
     <string name="widget_expiry_hours">%1$dч</string>
     <string name="widget_expiry_minutes">%1$dм</string>
+    <string name="widget_away_minutes">%1$d мин</string>
+    <string name="widget_away_days">%1$dд</string>
+    <string name="widget_since">с %1$s</string>
+    <string name="widget_post_photo">Новое фото</string>
+    <string name="widget_post_clip">Новое видео</string>
+    <string name="widget_look">Вид</string>
+    <string name="widget_look_color">Цветной</string>
+    <string name="widget_look_color_summary">Крупный друг на цветном фоне</string>
+    <string name="widget_look_plain">Спокойный</string>
+    <string name="widget_look_plain_summary">Нейтральный фон, цветом выделено занятие</string>
 
     <string name="status_online">В сети</string>
     <string name="status_offline">Не в сети</string>

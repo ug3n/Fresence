@@ -80,8 +80,8 @@ internal fun MoonImage(size: Dp, tint: ColorProvider) {
 }
 
 @Composable
-internal fun MaskImage(bitmap: Bitmap, size: DpSize, tint: ColorProvider) {
-    Image(ImageProvider(bitmap), null, GlanceModifier.size(size.width, size.height), colorFilter = ColorFilter.tint(tint))
+internal fun MaskImage(bitmap: Bitmap, size: DpSize, tint: ColorProvider, description: String? = null) {
+    Image(ImageProvider(bitmap), description, GlanceModifier.size(size.width, size.height), colorFilter = ColorFilter.tint(tint))
 }
 
 private fun artKey(data: Any, width: Int, height: Int) = "widget:$data@${width.coerceAtMost(MAX_ART_PX)}x${height.coerceAtMost(MAX_ART_PX)}"

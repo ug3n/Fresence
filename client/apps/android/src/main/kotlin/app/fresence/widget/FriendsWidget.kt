@@ -4,12 +4,14 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.currentState
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import app.fresence.model.AppModel
@@ -23,29 +25,32 @@ val RoomKey = stringPreferencesKey("room")
 class FriendsWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
-    override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(250.dp, 56.dp), DpSize(250.dp, 120.dp)))
+    override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(250.dp, 56.dp), DpSize(250.dp, 120.dp), DpSize(320.dp, 190.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideFeedContent(context, HomeWidget.FRIENDS, { friendsView(it, Clock.System.now()) }) { view, joinHint ->
-            WidgetSurface { Content(view, joinHint) }
+            val state = currentState<Preferences>()
+            Content(view, joinHint, friendsLook(state[LookKey]), state[FeaturedKey])
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
         provideFeedPreview(context, { friendsView(null, Clock.System.now()) }) { view, joinHint ->
-            WidgetSurface { Content(view, joinHint) }
+            Content(view, joinHint, friendsLook(null), featured = null)
         }
     }
 
     @Composable
-    private fun Content(view: FriendsView, joinHint: String) {
+    private fun Content(view: FriendsView, joinHint: String, look: FriendsLook, featured: String?) {
         val room = view.room
-        if (room == null) {
-            Hint(joinHint)
+        val size = LocalSize.current
+        if (room != null && room.others.isNotEmpty() && isGroupSize(size)) {
+            WidgetSurface(fill = LocalPalette.current.groupSurface(look)) { FriendsGroup(room.others, featured, look, view.offline) }
             return
         }
-        val size = LocalSize.current
-        WhoIsOnline(room.others, size.width - SurfacePadding * 2, size.height, view.offline)
+        WidgetSurface {
+            if (room == null) Hint(joinHint) else WhoIsOnline(room.others, size.width - SurfacePadding * 2, size.height, view.offline)
+        }
     }
 }
 

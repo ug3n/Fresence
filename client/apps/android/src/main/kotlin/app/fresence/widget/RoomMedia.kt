@@ -85,8 +85,8 @@ internal fun List<RoomMedia>.expiryTime(now: Instant): List<ShortSpan> = map { s
 
 @Composable
 internal fun rememberMediaFile(ref: MediaRef?): String? {
-    val feed = LocalContext.current.app.widgets
-    return remember(ref) { ref?.let(feed::cachedFile) }
+    val context = LocalContext.current
+    return remember(ref) { ref?.let { context.app.widgets.cachedFile(it) } }
 }
 
 private val shownPictures = ConcurrentHashMap<GlanceId, String>()
