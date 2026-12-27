@@ -20,7 +20,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -288,11 +287,7 @@ internal fun SceneFace(
         content = { buttons.forEach { button -> key(button.id) { SceneButton(button, presses) } } },
         modifier = modifier
             .then(if (side != null) Modifier.countsTouches(side) else Modifier)
-            .drawBehind {
-                read()
-                drawRect(player.plateColor())
-                player.draw(this, pressing(face, buttons, presses, tint))
-            },
+            .drawsScene(player, read) { pressing(face, buttons, presses, tint) },
     ) { measurables, constraints ->
         val width = if (constraints.hasFixedWidth) constraints.maxWidth else constraints.minWidth
         val height = if (constraints.hasFixedHeight) constraints.maxHeight else constraints.minHeight

@@ -19,6 +19,8 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -155,13 +157,16 @@ fun SceneStill(scene: Scene, modifier: Modifier = Modifier) {
     val player = remember(texts, scene, colors) {
         ScenePlayer(texts).apply { show(scene, colors, Clock.System.now().toEpochMilliseconds(), animate = false) }
     }
-    Spacer(
-        modifier.drawBehind {
-            drawRect(player.plateColor())
-            player.draw(this)
-        },
-    )
+    Spacer(modifier.drawsScene(player))
 }
+
+/** One layer for plate and nodes: a rounded clip cuts them once, or the plate shows in the pixels it half covers. */
+internal fun Modifier.drawsScene(player: ScenePlayer, read: () -> Unit = {}, pressing: () -> Pressing? = { null }): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawBehind {
+        read()
+        drawRect(player.plateColor())
+        player.draw(this, pressing())
+    }
 
 @Composable
 private fun animationsOn(): Boolean {

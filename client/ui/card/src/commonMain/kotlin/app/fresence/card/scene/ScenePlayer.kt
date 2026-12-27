@@ -37,6 +37,7 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
 
+private const val CELL_MISMATCH = 0.04f
 private const val LINE_POINTS = 96
 private const val CLOCK_EASE_S = 0.5f
 private const val CLOCK_REST = 0.02f
@@ -181,9 +182,16 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
 
     fun draw(scope: DrawScope, pressing: Pressing? = null) = with(scope) {
         follow()
-        val unit = min(size.width / width, size.height / height)
-        translate((size.width - width * unit) / 2, (size.height - height * unit) / 2) {
-            pressed(pressing, WHOLE_TILE, unit) { for (node in roots) drawNode(node, unit, 1f, pressing) }
+        val across = size.width / width
+        val down = size.height / height
+        val unit = min(across, down)
+        val fills = abs(across - down) <= unit * CELL_MISMATCH
+        val wide = if (fills) across / unit else 1f
+        val tall = if (fills) down / unit else 1f
+        scale(wide, tall, Offset.Zero) {
+            translate((size.width / wide - width * unit) / 2, (size.height / tall - height * unit) / 2) {
+                pressed(pressing, WHOLE_TILE, unit) { for (node in roots) drawNode(node, unit, 1f, pressing) }
+            }
         }
     }
 

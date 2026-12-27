@@ -1,12 +1,15 @@
 package app.fresence.card.scene
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
@@ -18,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -211,6 +215,22 @@ private fun picture(file: String?, saturation: Float = 1f) = Scene(
     ),
 )
 
+private const val COVERED = """{"plate":"#ffffff","nodes":[{"k":"shape","id":"night","x":76,"y":36,"w":200,"h":200,"fill":"#101014"}]}"""
+private const val FILLED =
+    """{"w":312,"h":72,"plate":"#ffffff",""" +
+        """"nodes":[{"k":"shape","id":"night","x":156,"y":36,"w":312,"h":72,"shape":"round:1:0","fill":"#101014"}]}"""
+private val Ground = Color(0xFF211E26)
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.lightest(tag: String): Color {
+    val pixels = onNodeWithTag(tag).captureToImage().toPixelMap()
+    var lightest = Color.Black
+    for (x in 0 until pixels.width) {
+        for (y in 0 until pixels.height) if (pixels[x, y].red > lightest.red) lightest = pixels[x, y]
+    }
+    return lightest
+}
+
 private fun Color.toArgbInt() = (0xFF shl 24) or ((red * 255).toInt() shl 16) or ((green * 255).toInt() shl 8) or (blue * 255).toInt()
 
 @OptIn(ExperimentalTestApi::class, DelicateCoilApi::class)
@@ -232,6 +252,30 @@ class SceneFramesTest {
             }
         }
         mainClock.advanceTimeBy(APPEAR_MS)
+    }
+
+    @Test
+    fun aDarkTileShowsNoLightHairlineFromItsPlateAlongTheRoundedEdge() = runComposeUiTest {
+        val scene = parseScene(COVERED)
+        setContent {
+            MaterialTheme {
+                Column(Modifier.testTag("card").background(Ground)) {
+                    val tile = Modifier.padding(8.dp).size(152.dp, 72.dp).clip(RoundedCornerShape(24.dp))
+                    SceneTile(scene, tile)
+                    SceneStill(scene, tile)
+                }
+            }
+        }
+        val lightest = lightest("card")
+        assertTrue(lightest.red <= Ground.red + 1.5f / 255, "the plate shows through at the edge: $lightest")
+    }
+
+    @Test
+    fun aCellOfSlightlyAnotherShapeThanItsSceneShowsNoPlateAlongTheStraightEdges() = runComposeUiTest {
+        val scene = parseScene(FILLED)
+        setContent { MaterialTheme { SceneStill(scene, Modifier.testTag("tile").size(344.dp, 80.dp)) } }
+        val lightest = lightest("tile")
+        assertTrue(lightest.red <= Ground.red, "the plate shows along an edge: $lightest")
     }
 
     @Test
