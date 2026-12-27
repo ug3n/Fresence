@@ -109,7 +109,7 @@ private fun statusLine(card: PersonUi, heldStep: HoldStep?, heldHidden: SealedVi
     heldStep == HoldStep.HIDE -> stringResource(Res.string.hold_hides_all)
     heldHidden != null -> hiddenLine(heldHidden) ?: headerLine(card)
     card.example && card.card.sealed == null -> stringResource(Res.string.home_sample_status)
-    else -> computer?.let { computerLine(card, it) } ?: headerLine(card)
+    else -> computer?.let { deviceWord(it.device) } ?: headerLine(card)
 }
 
 @Composable

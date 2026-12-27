@@ -1258,7 +1258,6 @@
     <string name="roomcards_joins">Вы войдете, когда %1$s будет в сети</string>
     <string name="roomcards_joins_unnamed">Вы войдете, когда друг будет в сети</string>
     <string name="roomcards_sealed_opening">Открываем карточку</string>
-    <string name="roomcards_stale_line">%1$s, %2$s %3$s</string>
     <string name="roomcards_device_phone">телефон</string>
     <string name="roomcards_device_computer">компьютер</string>
     <string name="roomcards_device_other">устройство</string>

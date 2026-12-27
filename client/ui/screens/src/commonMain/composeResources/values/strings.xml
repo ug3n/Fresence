@@ -1217,7 +1217,6 @@
     <string name="roomcards_joins">You'll join once %1$s is online</string>
     <string name="roomcards_joins_unnamed">You'll join once your friend is online</string>
     <string name="roomcards_sealed_opening">Opening their card</string>
-    <string name="roomcards_stale_line">%1$s, %2$s %3$s</string>
     <string name="roomcards_device_phone">phone</string>
     <string name="roomcards_device_computer">computer</string>
     <string name="roomcards_device_other">device</string>

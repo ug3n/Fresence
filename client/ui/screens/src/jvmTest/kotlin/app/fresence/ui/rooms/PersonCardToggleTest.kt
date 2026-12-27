@@ -205,6 +205,7 @@ private const val FRESH_PHOTO_TEXT = "New photo"
 private const val TALL_CARD = "Ilya"
 private const val WAITING = "Getting the weather"
 private const val WEATHER = "Weather"
+private const val ONLINE = "Online"
 private val VIEWPORT = 600.dp
 private val SHORT_VIEWPORT = 300.dp
 private val NOTED_VIEWPORT = 360.dp
@@ -274,7 +275,7 @@ internal fun cupCard(me: Boolean, back: SceneBack?): PersonUi {
     val listed = listOf(Device(device_id = device.bytes, kind = DeviceKind.DEVICE_KIND_DESKTOP))
     val sent = Card(name = NAME, devices = listed, layout = Layout(row = listOf(widget("cup", "Cup")), detail = listOf(widget("more", "More"))))
     val elements = mapOf(device to mapOf(drawn("cup", cup), drawn("more", cup.copy(tap = null))))
-    return PersonUi(AccountId(ByteString.EMPTY), me, resolveCard(sent, setOf(device), elements, Start), MemberPresence.Online, stale = null)
+    return PersonUi(AccountId(ByteString.EMPTY), me, resolveCard(sent, setOf(device), elements, Start), MemberPresence.Online)
 }
 
 @OptIn(ExperimentalTestApi::class, InternalComposeTracingApi::class)
@@ -415,7 +416,7 @@ class PersonCardToggleTest {
 
     private fun ComposeUiTest.card(me: Boolean, menu: HoldMenu?, starter: Boolean = true) {
         val sent = Card(name = NAME)
-        val person = PersonUi(AccountId(ByteString.EMPTY), me, resolveCard(sent, emptySet(), emptyMap(), Start), MemberPresence.Online, stale = null)
+        val person = PersonUi(AccountId(ByteString.EMPTY), me, resolveCard(sent, emptySet(), emptyMap(), Start), MemberPresence.Online)
         val ticker = mutableStateOf(Start)
         setContent {
             MaterialTheme {
@@ -434,8 +435,8 @@ class PersonCardToggleTest {
         val pc = DeviceId("pc".encodeUtf8())
         val devices = listOf(Device(device_id = pc.bytes, kind = DeviceKind.DEVICE_KIND_DESKTOP))
         val card = resolveCard(Card(name = NAME, devices = devices, layout = Layout(row = listOf(weather))), setOf(pc), mapOf(pc to emptyMap()), Start)
-        val mine = PersonUi(AccountId("me".encodeUtf8()), true, card, MemberPresence.Online, stale = null)
-        val friend = PersonUi(AccountId("friend".encodeUtf8()), false, card, MemberPresence.Online, stale = null)
+        val mine = PersonUi(AccountId("me".encodeUtf8()), true, card, MemberPresence.Online)
+        val friend = PersonUi(AccountId("friend".encodeUtf8()), false, card, MemberPresence.Online)
         val now = mutableStateOf(Start)
         tiled(now) {
             Column {
@@ -452,13 +453,22 @@ class PersonCardToggleTest {
         onAllNodesWithText(WEATHER, useUnmergedTree = true).assertCountEquals(2)
     }
 
+    @Test
+    fun anOnlinePersonWithOldValuesReadsJustOnlineUnderTheName() = runBare {
+        val cards = checkNotNull(roomUi(SampleAgent(DemoClock()).model.value, Sample.friends, Start)).cards
+        val ilya = cards.single { it.account == Sample.ilya } as PersonUi
+        tiled { PersonCard(ilya.copy(presence = MemberPresence.Online), openAtStart = false) }
+
+        onNodeWithText(ONLINE, useUnmergedTree = true).assertExists()
+    }
+
     private fun ComposeUiTest.cardWithIdleMusic(onMissing: OnMissing) {
         val pc = DeviceId("pc".encodeUtf8())
         val music = tile(WidgetKind.MEDIA, place = Place(col = 0, row = 0, cols = 4, rows = 1), form = Form.FORM_PLAYER, onMissing = onMissing)
         val devices = listOf(Device(device_id = pc.bytes, kind = DeviceKind.DEVICE_KIND_DESKTOP))
         val sent = Card(name = NAME, devices = devices, layout = Layout(row = listOf(music)))
         val resolved = resolveCard(sent, setOf(pc), mapOf(pc to emptyMap()), Start)
-        val person = PersonUi(AccountId(ByteString.EMPTY), true, resolved, MemberPresence.Online, stale = null)
+        val person = PersonUi(AccountId(ByteString.EMPTY), true, resolved, MemberPresence.Online)
         val ticker = mutableStateOf(Start)
         setContent {
             MaterialTheme {

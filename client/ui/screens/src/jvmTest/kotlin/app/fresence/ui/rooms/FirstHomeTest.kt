@@ -386,7 +386,7 @@ internal fun TryOnHost(now: Instant, content: @Composable () -> Unit) {
 @Composable
 internal fun TryOnCard(pages: List<PersonCardView>, modifier: Modifier = Modifier, arrows: Boolean = false, onPick: (Int) -> Unit = {}) {
     PersonCard(
-        PersonUi(AccountId(ByteString.EMPTY), me = true, card = pages.first(), presence = MemberPresence.Online, stale = null),
+        PersonUi(AccountId(ByteString.EMPTY), me = true, card = pages.first(), presence = MemberPresence.Online),
         modifier.width(360.dp),
         openAtStart = true,
         own = OwnCard(tryOn = CardTryOn(pages, 0, arrows, onPick)),

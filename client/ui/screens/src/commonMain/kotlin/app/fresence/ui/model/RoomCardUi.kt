@@ -2,7 +2,6 @@ package app.fresence.ui.model
 
 import app.fresence.card.tile.LiveValues
 import app.fresence.model.AccountId
-import app.fresence.model.DeviceLabel
 import app.fresence.model.DeviceView
 import app.fresence.model.PendingWrite
 import app.fresence.model.PersonCardView
@@ -15,9 +14,6 @@ sealed interface MemberPresence {
     data class LastSeen(val at: Instant) : MemberPresence
     data object Unknown : MemberPresence
 }
-
-// since: when the newest value on the card was last observed; device: where it came from.
-data class Staleness(val since: Instant, val device: DeviceLabel?)
 
 sealed interface SealedWhy {
     data class KeyMissing(val online: Boolean, val joining: Boolean = false) : SealedWhy
@@ -35,7 +31,6 @@ data class PersonUi(
     val me: Boolean,
     val card: PersonCardView,
     val presence: MemberPresence,
-    val stale: Staleness?,
     val devices: List<DeviceView> = emptyList(),
     val stickers: List<StickerUi> = emptyList(),
     val canTear: Boolean = false,

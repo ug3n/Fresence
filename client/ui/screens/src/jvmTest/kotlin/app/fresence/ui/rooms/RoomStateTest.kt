@@ -3,19 +3,11 @@ package app.fresence.ui.rooms
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.AccountId
-import app.fresence.model.AccountName
 import app.fresence.model.AppModel
-import app.fresence.model.BatteryRow
 import app.fresence.model.Connection
-import app.fresence.model.DeviceId
-import app.fresence.model.DeviceLabel
-import app.fresence.model.DeviceName
 import app.fresence.model.FeedEntry
-import app.fresence.model.PersonCardView
-import app.fresence.model.ResolvedElement
 import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.WidgetState
-import app.fresence.model.WidgetView
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -23,25 +15,18 @@ import app.fresence.ui.model.MemberPresence
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.SealedUi
 import app.fresence.ui.model.SealedWhy
-import app.fresence.ui.model.Staleness
 import app.fresence.ui.model.presenceOf
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.uikit.time.mediaPosition
 import app.fresence.uikit.time.mediaProgress
-import fresence.content.v1.Battery
-import fresence.content.v1.BatteryTile
 import fresence.content.v1.Content
-import fresence.content.v1.DeviceKind
-import fresence.content.v1.Element
 import fresence.content.v1.Incognito
 import fresence.content.v1.Note
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
-import fresence.content.v1.Widget
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
-import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,9 +36,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 
 class RoomStateTest : MainClockTest() {
     private val clock = DemoClock()
@@ -109,34 +91,10 @@ class RoomStateTest : MainClockTest() {
     }
 
     @Test
-    fun aCardWithValuesPastTheirValidityIsStaleAndSaysSinceWhen() = runTestOnMain {
+    fun aValuePastItsValidityLeavesItsTileOffline() = runTestOnMain {
         val ilya = checkNotNull(room().ui).cards.single { it.account == Sample.ilya } as PersonUi
 
-        val stale = assertNotNull(ilya.stale)
-        assertEquals(clock.now() - 3.hours, stale.since)
         assertTrue(ilya.card.row.any { (it.state as? WidgetState.Shown)?.offline == true })
-    }
-
-    @Test
-    fun aFreshCardIsNotStale() = runTestOnMain {
-        val theo = checkNotNull(room().ui).cards.single { it.account == Sample.theo } as PersonUi
-
-        assertNull(theo.stale)
-        assertEquals(MemberPresence.Online, theo.presence)
-    }
-
-    @Test
-    fun theStaleLineAdvancesWithTheClock() = runTestOnMain {
-        val state = room()
-        val before = checkNotNull((checkNotNull(state.ui).cards.single { it.account == Sample.ilya } as PersonUi).stale)
-
-        agent.advance(15.minutes)
-        runCurrent()
-        testScheduler.advanceTimeBy(2 * 60_000L)
-        runCurrent()
-
-        val after = (checkNotNull(state.ui).cards.single { it.account == Sample.ilya } as? PersonUi)?.stale
-        assertEquals(before.since, after?.since)
     }
 
     @Test
@@ -278,21 +236,5 @@ class RoomStateTest : MainClockTest() {
         assertTrue(shown.offline)
         assertTrue(battery.batteries.single().offline)
         assertNotNull(battery.batteries.single().element?.element?.battery)
-    }
-
-    @Test
-    fun aBatteryRowMarksThePersonStaleForADayAndThenNoLonger() {
-        val seen = Instant.parse("2026-11-01T09:00:00Z")
-        val phone = DeviceLabel(DeviceId("phone".encodeUtf8()), DeviceKind.DEVICE_KIND_PHONE, DeviceName("Pixel"))
-        val battery = WidgetView(
-            Widget(battery = BatteryTile()),
-            WidgetState.Shown(emptyMap(), seen, offline = true),
-            null,
-            listOf(BatteryRow(phone, ResolvedElement(phone.device, Element(battery = Battery(level = 0.5f)), seen, stale = true))),
-        )
-        val card = PersonCardView(AccountName("Ilya"), null, false, listOf(battery), emptyList())
-
-        assertEquals(Staleness(seen, phone), staleness(card, seen + 3.hours))
-        assertNull(staleness(card, seen + 30.days))
     }
 }

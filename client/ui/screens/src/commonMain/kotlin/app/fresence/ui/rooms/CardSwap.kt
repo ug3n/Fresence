@@ -48,7 +48,7 @@ internal fun SwappingCard(card: RoomCardUi, modifier: Modifier = Modifier, conte
 private fun RoomCardUi.hiddenAsPerson(unnamed: String): RoomCardUi {
     val why = (this as? SealedUi)?.why as? SealedWhy.Hidden ?: return this
     val view = PersonCardView(AccountName(name ?: unnamed), SealedView(why.note, null), dnd = false, row = emptyList(), detail = emptyList())
-    return PersonUi(account, me = false, card = view, presence = MemberPresence.Hidden, stale = null, example = example)
+    return PersonUi(account, me = false, card = view, presence = MemberPresence.Hidden, example = example)
 }
 
 @Stable

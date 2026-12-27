@@ -138,7 +138,6 @@ internal fun previewCard(ui: FirstAccountUi, set: StarterSet?, readings: Map<Dev
                 me = true,
                 card = it.single(),
                 presence = if (ui.offline) MemberPresence.Unknown else MemberPresence.Online,
-                stale = null,
             )
         }
     }

@@ -6,7 +6,6 @@ import app.fresence.model.AccountId
 import app.fresence.model.AppModel
 import app.fresence.model.Connection
 import app.fresence.model.DeviceId
-import app.fresence.model.DeviceLabel
 import app.fresence.model.MemberCard
 import app.fresence.model.ModelSource
 import app.fresence.model.PendingKind
@@ -16,7 +15,6 @@ import app.fresence.model.PendingWrite
 import app.fresence.model.PersonCardView
 import app.fresence.model.ResolvedElement
 import app.fresence.model.RoomId
-import app.fresence.model.STALE_HIDE_AFTER
 import app.fresence.model.StickerStack
 import app.fresence.model.StuckSticker
 import app.fresence.model.WidgetState
@@ -33,7 +31,6 @@ import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.SealedUi
 import app.fresence.ui.model.SealedWhy
-import app.fresence.ui.model.Staleness
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.model.ownElements
 import app.fresence.ui.model.presenceOf
@@ -146,7 +143,6 @@ internal fun ownCardUi(
         me = true,
         card = card,
         presence = presence,
-        stale = staleness(card, now),
         devices = me.devices,
         stickers = stickers,
         canTear = model.canTearSticker(room, me.account),
@@ -197,7 +193,6 @@ private fun otherCardUi(
         me = false,
         card = if (presence == MemberPresence.Online) card else card.withoutPlayback(),
         presence = presence,
-        stale = staleness(card, now),
         devices = devices,
         stickers = stickers,
         canTear = model.canTearSticker(room, account),
@@ -215,22 +210,4 @@ private fun WidgetView.withoutPlayback(): WidgetView {
 private fun ResolvedElement.withoutPlayback(): ResolvedElement {
     val media = element.media ?: return this
     return copy(element = element.copy(media = media.copy(playing = false, position = null, position_at = null)), ownerAway = true)
-}
-
-// Stale: some shown values are past their validity; since is the newest observation among those.
-// A battery row keeps its last charge for good, so it counts only within STALE_HIDE_AFTER as other values do.
-internal fun staleness(card: PersonCardView, now: Instant): Staleness? {
-    val offline: List<Pair<DeviceLabel?, Instant>> = (card.row + card.detail).flatMap { view ->
-        val state = view.state as? WidgetState.Shown
-        val seen = state?.lastSeen
-        when {
-            view.widget.battery != null -> view.batteries.mapNotNull { row ->
-                row.lastSeen?.takeIf { row.offline && now - it < STALE_HIDE_AFTER }?.let { row.device to it }
-            }
-            state != null && state.offline && seen != null -> listOf(view.device to seen)
-            else -> emptyList()
-        }
-    }
-    val (device, since) = offline.maxByOrNull { it.second } ?: return null
-    return Staleness(since.coerceAtMost(now), device)
 }

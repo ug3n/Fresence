@@ -200,7 +200,6 @@ private fun specimen(name: String, views: List<WidgetView>, asRow: Boolean) = Pe
         detail = if (asRow) emptyList() else views,
     ),
     presence = MemberPresence.Online,
-    stale = null,
 )
 
 @Composable

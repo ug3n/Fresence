@@ -11,8 +11,6 @@ import app.fresence.card.tile.PostRingEntry
 import app.fresence.card.tile.kind
 import app.fresence.model.DeviceLabel
 import app.fresence.model.SealedView
-import app.fresence.model.WidgetState
-import app.fresence.model.WidgetView
 import app.fresence.ui.avatar.Avatar
 import app.fresence.ui.avatar.rememberAvatarImage
 import app.fresence.ui.model.MemberPresence
@@ -23,7 +21,6 @@ import app.fresence.ui.resources.incognito_active_until
 import app.fresence.ui.resources.roomcards_device_computer
 import app.fresence.ui.resources.roomcards_device_other
 import app.fresence.ui.resources.roomcards_device_phone
-import app.fresence.ui.resources.roomcards_stale_line
 import app.fresence.ui.resources.roompage_hidden
 import app.fresence.ui.resources.roompage_online
 import app.fresence.ui.resources.status_seen
@@ -40,7 +37,7 @@ internal fun MemberPresence.toPresence(): Presence = when (this) {
 }
 
 @Composable
-private fun deviceWord(label: DeviceLabel?): String = label?.name?.value ?: stringResource(
+internal fun deviceWord(label: DeviceLabel?): String = label?.name?.value ?: stringResource(
     when (label?.kind) {
         DeviceKind.DEVICE_KIND_PHONE -> Res.string.roomcards_device_phone
         DeviceKind.DEVICE_KIND_DESKTOP -> Res.string.roomcards_device_computer
@@ -75,21 +72,4 @@ internal fun hiddenLine(sealed: SealedView): String? {
 }
 
 @Composable
-internal fun headerLine(card: PersonUi): String? {
-    card.card.sealed?.let { sealed -> return sealed.note.ifBlank { null } ?: presenceWord(card.presence) }
-    val stale = card.stale
-    if (stale != null && card.presence !is MemberPresence.LastSeen) {
-        val head = presenceWord(card.presence) ?: return null
-        return stringResource(Res.string.roomcards_stale_line, head, deviceWord(stale.device), agoText(stale.since))
-    }
-    return presenceWord(card.presence)
-}
-
-@Composable
-internal fun computerLine(card: PersonUi, computer: WidgetView): String {
-    val name = deviceWord(computer.device)
-    val state = computer.state as? WidgetState.Shown
-    val head = presenceWord(card.presence)
-    val since = state?.lastSeen
-    return if (head != null && state?.offline == true && since != null) stringResource(Res.string.roomcards_stale_line, head, name, agoText(since)) else name
-}
+internal fun headerLine(card: PersonUi): String? = card.card.sealed?.note?.ifBlank { null } ?: presenceWord(card.presence)
