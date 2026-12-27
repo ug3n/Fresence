@@ -108,6 +108,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -115,6 +116,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
@@ -155,7 +157,10 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
@@ -393,6 +398,21 @@ fun Modifier.fixedHeight(height: () -> Dp): Modifier = layout { measurable, cons
     val fixed = height().roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
     val placeable = measurable.measure(constraints.copy(minHeight = fixed, maxHeight = fixed))
     layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+}
+
+fun Modifier.fill(color: () -> Color, shape: Shape = RectangleShape): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    onDrawBehind { drawOutline(outline, color()) }
+}
+
+fun Modifier.inset(start: () -> Dp = { 0.dp }, top: () -> Dp = { 0.dp }, end: () -> Dp = { 0.dp }): Modifier = layout { measurable, constraints ->
+    val before = start().coerceAtLeast(0.dp).roundToPx()
+    val above = top().coerceAtLeast(0.dp).roundToPx()
+    val across = before + end().coerceAtLeast(0.dp).roundToPx()
+    val placeable = measurable.measure(constraints.offset(-across, -above))
+    layout(constraints.constrainWidth(placeable.width + across), constraints.constrainHeight(placeable.height + above)) {
+        placeable.placeRelative(before, above)
+    }
 }
 
 fun Modifier.fixedWidth(width: () -> Dp): Modifier = layout { measurable, constraints ->

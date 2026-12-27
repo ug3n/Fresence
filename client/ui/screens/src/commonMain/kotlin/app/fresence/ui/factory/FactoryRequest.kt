@@ -326,7 +326,7 @@ private fun Figure(line: FactoryLine, risen: () -> Float, hero: Dp, modifier: Mo
             },
             transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) },
             label = "figureIcon",
-        ) { Symbol(it, size = side * ICON_SHARE, tint = lerp(colors.onSecondaryContainer, colors.onPrimary, taken)) }
+        ) { Symbol(it, size = side * ICON_SHARE, tint = { lerp(colors.onSecondaryContainer, colors.onPrimary, taken) }) }
     }
 }
 

@@ -45,6 +45,7 @@ import app.fresence.ui.resources.notice_from_owner
 import app.fresence.uikit.IconButton
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.fill
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.agoText
 import org.jetbrains.compose.resources.stringResource
@@ -81,7 +82,7 @@ private fun BellButton(unread: Boolean, open: Boolean, onClick: () -> Unit) {
                 if (open) colors.secondaryContainer else Color.Transparent,
                 MaterialTheme.motionScheme.defaultEffectsSpec(),
             )
-            Box(Modifier.size(BellDisc).background(disc, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(BellDisc).fill({ disc }, CircleShape), contentAlignment = Alignment.Center) {
                 Symbol("notifications", size = BarGlyph, tint = colors.onSurface, contentDescription = description)
                 AnimatedVisibility(
                     unread,

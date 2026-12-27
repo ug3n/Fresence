@@ -128,8 +128,8 @@ fun ArrivalFab(
         if (landed) {
             CircularProgressIndicator(
                 progress = { sweep.value },
-                modifier = Modifier.requiredSize(FabRingSize),
-                color = colors.primary.copy(alpha = shown),
+                modifier = Modifier.requiredSize(FabRingSize).graphicsLayer { alpha = shown },
+                color = colors.primary,
                 trackColor = Color.Transparent,
                 strokeWidth = FabRingStroke,
             )

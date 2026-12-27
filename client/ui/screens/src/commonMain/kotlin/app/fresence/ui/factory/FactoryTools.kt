@@ -8,7 +8,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -47,6 +47,7 @@ import app.fresence.ui.resources.factory_tool_size
 import app.fresence.ui.resources.factory_tool_states
 import app.fresence.ui.resources.factory_tool_tone
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.fill
 import app.fresence.uikit.scroll.horizontalScrollWithWheel
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
@@ -106,7 +107,7 @@ private fun Tool(label: String, icon: String?, on: Boolean, enabled: Boolean, on
     val fill by animateColorAsState(if (on) colors.secondaryContainer else colors.surfaceContainerHigh, label = "toolFill")
     val ink = if (on) colors.onSecondaryContainer else colors.onSurface
     Row(
-        modifier.height(48.dp).clip(CircleShape).background(fill).toggleable(on, enabled, Role.Button) { onClick() }.padding(horizontal = 12.dp),
+        modifier.height(48.dp).clip(CircleShape).fill({ fill }).toggleable(on, enabled, Role.Button) { onClick() }.padding(horizontal = 12.dp),
         Arrangement.Center,
         Alignment.CenterVertically,
     ) {
@@ -123,9 +124,13 @@ internal fun SquareButton(button: FactoryButton, events: FactoryEvents, place: S
     val fill by animateColorAsState(if (stops) colors.secondaryContainer else colors.primary, label = "squareFill")
     Surface(
         onClick = if (stops) events.onStop else events.onPlace,
-        modifier = Modifier.size(64.dp),
-        shape = RoundedCornerShape(corner),
-        color = fill,
+        modifier = Modifier.size(64.dp)
+            .graphicsLayer {
+                shape = RoundedCornerShape(corner)
+                clip = true
+            }
+            .fill({ fill }),
+        color = Color.Transparent,
         contentColor = if (stops) colors.onSecondaryContainer else colors.onPrimary,
     ) {
         AnimatedContent(button, transitionSpec = { fadeIn() togetherWith fadeOut() }, contentAlignment = Alignment.Center, label = "square") {

@@ -114,28 +114,19 @@ private val animatedReadsToday = mapOf(
     """,
     "screens" to """
         AvatarCropScreen.kt: AvatarCropScreen.plate=1
-        CameraGlyph.kt: CameraGlyph.back=1 CameraGlyph.crossed=1
-        ClipControls.kt: FlashButton.fill=1 RecordButton.glyph=1 SwipeHint.tint=1
-        ClipFab.kt: ClipFab.end=1 ClipFab.fill=1 ClipFab.ink=1 ClipFab.start=1
-        ClipHalo.kt: ClipHalo.enter=1
+        ClipControls.kt: FlashButton.fill=1
+        ClipFab.kt: ClipFab.fill=1 ClipFab.ink=1
         ClipLevel.kt: ClipTopRow.timerColor=1
         ClipRecording.kt: ClipOverlay.litAmount=1
-        ConnectionIcon.kt: ConnectionIconContent.disc=1
-        FactoryPanels.kt: SizePanel.corner=1
-        FactoryRequest.kt: Figure.taken=1
-        FactoryStage.kt: TileBox.height=1 TileBox.width=1 TileStage.gap=1
-        FactoryTools.kt: SquareButton.corner=1 SquareButton.fill=1 Tool.fill=1
+        FactoryStage.kt: TileBox.height=1 TileBox.width=1
         Feedback.kt: AttachChip.container=1 AttachChip.content=1 AttachChip.edge=1
         FreshPill.kt: FreshPill.content=1 FreshPill.ring=1 FreshPill.surface=1
-        HoldMenuRows.kt: Segment.background=1 Slab.fill=1
-        MediaMenu.kt: PhotoFab.end=1 PhotoFab.fill=1 PhotoFab.ink=1 PhotoFab.start=1
+        MediaMenu.kt: PhotoFab.fill=1 PhotoFab.ink=1
         OfferTicket.kt: AnswerButton.containerColor=1
-        PostArrival.kt: ArrivalFab.shown=1
         Preferences.kt: AppIconChoice.card=1 AppIconChoice.label=1
         RoomPage.kt: inviteItems.container=1 leaveItem.container=1 memberItems.container=1 Tile.fill=1
         RoomPanel.kt: MuteButton.disc=1
         SecurityScreen.kt: CardView.sealing=1
-        ServerNotice.kt: BellButton.disc=1
         Stage.kt: Packet.background=1 Packet.foreground=1
         StickerToolbar.kt: StickButton.container=1 StickButton.content=1
         Tones.kt: ToneCell.ring=1

@@ -81,6 +81,7 @@ import app.fresence.uikit.FieldShape
 import app.fresence.uikit.IconButton
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.fill
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.resources.action_back
 import app.fresence.uikit.theme.Motion
@@ -251,7 +252,7 @@ private fun RowScope.Slab(
         else -> colors.onSurface
     }
     Row(
-        Modifier.weight(weight).fillMaxHeight().heightIn(min = SlabHeight).clip(shape).holdTarget(at, item, enabled).background(fill)
+        Modifier.weight(weight).fillMaxHeight().heightIn(min = SlabHeight).clip(shape).holdTarget(at, item, enabled).fill({ fill })
             .menuClick(at, enabled) { at.pick(item) }.padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -387,7 +388,7 @@ private fun RowScope.Segment(
     }
     val label = stringResource(choice.label)
     Column(
-        Modifier.weight(1f).fillMaxHeight().heightIn(min = SegmentHeight).clip(shape).then(target).background(background)
+        Modifier.weight(1f).fillMaxHeight().heightIn(min = SegmentHeight).clip(shape).then(target).fill({ background })
             .click(onClick).semantics { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

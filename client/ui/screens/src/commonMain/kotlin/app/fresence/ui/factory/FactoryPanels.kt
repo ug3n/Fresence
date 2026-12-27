@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -174,7 +175,11 @@ internal fun SizePanel(selected: TileSize, events: FactoryEvents, modifier: Modi
             val on = size == selected
             val corner by animateDpAsState(if (on) 28.dp else 16.dp, Motion.panel(Dp.VisibilityThreshold), label = "sizeCorner")
             Box(
-                Modifier.weight(1f).height(72.dp).clip(RoundedCornerShape(corner))
+                Modifier.weight(1f).height(72.dp)
+                    .graphicsLayer {
+                        shape = RoundedCornerShape(corner)
+                        clip = true
+                    }
                     .background(if (on) colors.secondaryContainer else colors.surfaceContainerHigh)
                     .selectable(on, role = Role.RadioButton) { events.onSize(size) }
                     .semantics { contentDescription = "${size.cols}x${size.rows}" },

@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ fun isSymbolName(name: String?): Boolean = name != null && name.length in 1..MAX
 val LocalSymbolFamily = staticCompositionLocalOf<FontFamily?> { null }
 
 @Composable
+@NonRestartableComposable
 fun Symbol(
     name: String,
     modifier: Modifier = Modifier,
@@ -39,7 +41,10 @@ fun Symbol(
     tint: Color = LocalContentColor.current,
     contentDescription: String? = null,
     shadow: Shadow? = null,
-) {
+) = Symbol(name, { tint }, modifier, size, contentDescription, shadow)
+
+@Composable
+fun Symbol(name: String, tint: () -> Color, modifier: Modifier = Modifier, size: Dp = 24.dp, contentDescription: String? = null, shadow: Shadow? = null) {
     if (!remember(name) { isSymbolName(name) }) return
     val family = LocalSymbolFamily.current ?: Font(Res.font.material_symbols_rounded).let { font -> remember(font) { FontFamily(font) } }
     val em = with(LocalDensity.current) { size.toSp() }
@@ -50,6 +55,6 @@ fun Symbol(
         // The em square stands on the baseline. The paragraph draws that one the rounded ascent below its top, which neither
         // its height nor firstBaseline says: both follow the rounded line box.
         val baseline = (glyph.firstBaseline - glyph.getBoundingBox(0).top).roundToInt()
-        drawText(glyph, tint, Offset((this.size.width - advance) / 2, (this.size.height + size.toPx()) / 2 - baseline), shadow = shadow)
+        drawText(glyph, tint(), Offset((this.size.width - advance) / 2, (this.size.height + size.toPx()) / 2 - baseline), shadow = shadow)
     }
 }

@@ -115,8 +115,8 @@ internal fun PullHint(swipe: RoomSwipe, side: Int, label: @Composable (Key) -> U
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CameraMorphGlyph(
-                        if (swipe.fabCamera == ClipCamera.BACK) 1f else 0f,
-                        scheme.onPrimaryContainer,
+                        { if (swipe.fabCamera == ClipCamera.BACK) 1f else 0f },
+                        { scheme.onPrimaryContainer },
                         Modifier.testTag(HINT_GLYPH_TAG),
                         size = ClipFabGlyph,
                     )

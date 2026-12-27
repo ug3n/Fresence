@@ -77,17 +77,17 @@ private fun Path.samples(count: Int): List<Offset> {
 }
 
 @Composable
-fun CameraGlyph(camera: ClipCamera, tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, cross: Boolean = false) {
+fun CameraGlyph(camera: ClipCamera, tint: () -> Color, modifier: Modifier = Modifier, size: Dp = 24.dp, cross: Boolean = false) {
     val morph = Motion.panel<Float>(GLYPH_REST)
     val back by animateFloatAsState(if (camera == ClipCamera.BACK) 1f else 0f, morph)
     val crossed by animateFloatAsState(if (cross) 1f else 0f, morph)
-    CameraMorphGlyph(back, tint, modifier, size, crossed)
+    CameraMorphGlyph({ back }, tint, modifier, size) { crossed }
 }
 
 @Composable
-fun CameraMorphGlyph(back: Float, tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, cross: Float = 0f) {
+fun CameraMorphGlyph(back: () -> Float, tint: () -> Color, modifier: Modifier = Modifier, size: Dp = 24.dp, cross: () -> Float = { 0f }) {
     Canvas(modifier.size(size)) {
-        scale(this.size.width / GLYPH_VIEWPORT, Offset.Zero) { drawCamera(back, cross, tint) }
+        scale(this.size.width / GLYPH_VIEWPORT, Offset.Zero) { drawCamera(back(), cross(), tint()) }
     }
 }
 

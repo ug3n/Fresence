@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,6 +64,7 @@ import app.fresence.ui.resources.media_add
 import app.fresence.ui.room.CameraGlyph
 import app.fresence.ui.room.LocalRoomSwipe
 import app.fresence.uikit.Button
+import app.fresence.uikit.inset
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -173,11 +173,11 @@ fun ClipFab(recorder: ClipRecorder, control: ClipControl, menuOpen: Boolean, onT
                     scaleX = if (labeled) 1f else lerp(1f, RECORD_GLYPH_SCALE, control.grown) / lerp(1f, RECORD_DISC_SCALE, control.grown)
                     scaleY = scaleX
                 }
-                .padding(start = start.coerceAtLeast(0.dp), end = end.coerceAtLeast(0.dp)),
+                .inset(start = { start }, end = { end }),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CameraGlyph(control.camera, LocalContentColor.current, size = ClipFabGlyph, cross = menuOpen)
+            CameraGlyph(control.camera, { ink }, size = ClipFabGlyph, cross = menuOpen)
             AnimatedVisibility(
                 labeled,
                 enter = expandHorizontally(Motion.panel()) + fadeIn(motion.fastEffectsSpec()),

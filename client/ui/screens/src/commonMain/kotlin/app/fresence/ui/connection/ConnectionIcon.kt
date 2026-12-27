@@ -8,7 +8,6 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +35,7 @@ import app.fresence.ui.resources.connection_open
 import app.fresence.uikit.IconButton
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.fill
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 
@@ -95,7 +95,7 @@ internal fun ConnectionIconContent(ui: ConnectionUi, open: Boolean, onToggle: ()
                     },
                     MaterialTheme.motionScheme.defaultEffectsSpec(),
                 )
-                Box(Modifier.size(IconDisc).background(disc, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(IconDisc).fill({ disc }, CircleShape), contentAlignment = Alignment.Center) {
                     Crossfade(shown, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()) { glyph ->
                         Box(contentAlignment = Alignment.Center) { GlyphContent(glyph, ui.sendingProgress(), description, problem) }
                     }

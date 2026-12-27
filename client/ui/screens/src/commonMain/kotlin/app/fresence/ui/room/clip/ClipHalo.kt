@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -127,7 +128,8 @@ private class Blob(private val n: Int, private val minRadius: Float, private val
 internal fun ClipHalo(levels: ClipLevels, recording: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val enter by animateFloatAsState(if (recording) 1f else 0f, Motion.crossfade())
-    if (enter == 0f) return
+    val gone by remember { derivedStateOf { enter == 0f } }
+    if (gone) return
     val big = remember { Blob(12, 50f, 50f + 12f * FORM_MAX, riseMs = 100f + 300f * 0.35f, fallMs = 100f + 500f * 0.35f) }
     val small = remember { Blob(11, 47f, 47f + 15f * FORM_MAX, riseMs = 100f + 400f * 0.55f, fallMs = 100f + 500f * 0.55f) }
     val level by rememberUpdatedState(haloLevel(levels.peak, levels.micDead))

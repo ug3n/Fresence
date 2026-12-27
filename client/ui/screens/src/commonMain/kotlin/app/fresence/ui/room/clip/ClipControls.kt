@@ -273,7 +273,7 @@ private fun SideHint(
     ) { Symbol(if (cancel) "delete" else "cameraswitch", tint = it) }
 }
 
-private class ThumbLook(val disc: Color, val tint: Color, val glyph: (@Composable (Color) -> Unit)? = null)
+private class ThumbLook(val disc: Color, val tint: Color, val glyph: (@Composable (() -> Color) -> Unit)? = null)
 
 // Only the disc grows: scaling the glyph resamples it. At button 1 the hint draws as the thumb button it replaces.
 @Composable
@@ -286,7 +286,7 @@ private fun SwipeHint(
     button: () -> Float = { 0f },
     thumb: ThumbLook? = null,
     caught: () -> Float = { 0f },
-    glyph: @Composable (Color) -> Unit,
+    glyph: @Composable (() -> Color) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val (activeDisc, activeGlyph) = if (danger) colors.error to colors.onError else colors.primary to colors.onPrimary
@@ -308,8 +308,8 @@ private fun SwipeHint(
                 },
         ) { drawCircle(if (thumb == null) disc else lerp(disc, thumb.disc, button())) }
         val swap = thumb?.glyph
-        Box(Modifier.graphicsLayer { swapOut(if (swap == null) 0f else button()) }) { glyph(if (thumb == null) tint else lerp(tint, thumb.tint, button())) }
-        if (swap != null) Box(Modifier.graphicsLayer { swapOut(1f - button()) }) { swap(thumb.tint) }
+        Box(Modifier.graphicsLayer { swapOut(if (swap == null) 0f else button()) }) { glyph { if (thumb == null) tint else lerp(tint, thumb.tint, button()) } }
+        if (swap != null) Box(Modifier.graphicsLayer { swapOut(1f - button()) }) { swap { thumb.tint } }
     }
 }
 
@@ -342,7 +342,7 @@ private fun RecordButton(recording: Boolean, camera: ClipCamera, sent: Boolean, 
         val glyphAlpha by animateFloatAsState(if (sent) 0f else 1f, MaterialTheme.motionScheme.fastEffectsSpec())
         CameraGlyph(
             camera,
-            glyph,
+            { glyph },
             Modifier.graphicsLayer {
                 alpha = glyphAlpha * fade()
                 scaleX = lerp(FAB_GLYPH_SCALE, 1f, grown())
@@ -379,7 +379,7 @@ internal fun HandsFreeControls(control: ClipControl, growth: () -> Float, modifi
             ) {
                 val freed by remember { derivedStateOf { growth() > 0f } }
                 val square by animateFloatAsState(if (freed) 1f else 0f, Motion.crossfade())
-                CameraGlyph(control.gesture.camera, colors.onError, Modifier.graphicsLayer { swapOut(square) })
+                CameraGlyph(control.gesture.camera, { colors.onError }, Modifier.graphicsLayer { swapOut(square) })
                 Canvas(
                     Modifier.size(ClipStopSide).graphicsLayer {
                         alpha = square

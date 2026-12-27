@@ -65,6 +65,7 @@ import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.NoticeAnchor
 import app.fresence.uikit.PressSurface
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.inset
 import app.fresence.uikit.motionProgress
 import app.fresence.uikit.rememberSettle
 import app.fresence.uikit.safeDrawingWithoutKeyboard
@@ -185,7 +186,7 @@ fun PhotoFab(answer: Answer<ClipAnswer>, onClick: () -> Unit) {
         val motion = MaterialTheme.motionScheme
         val start by animateDpAsState(if (said != null) 16.dp else 0.dp, Motion.drawer)
         val end by animateDpAsState(if (said != null) 20.dp else 0.dp, Motion.drawer)
-        val inset = Modifier.heightIn(min = ClipFabSize).padding(start = start.coerceAtLeast(0.dp), end = end.coerceAtLeast(0.dp))
+        val inset = Modifier.heightIn(min = ClipFabSize).inset(start = { start }, end = { end })
         Row(inset, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Symbol("add_a_photo", contentDescription = stringResource(Res.string.media_add))
             AnimatedVisibility(

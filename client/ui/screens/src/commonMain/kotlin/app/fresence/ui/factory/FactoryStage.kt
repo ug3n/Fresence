@@ -77,6 +77,7 @@ import app.fresence.ui.resources.factory_wish_waits
 import app.fresence.ui.resources.factory_working
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.inset
 import app.fresence.uikit.position
 import app.fresence.uikit.scroll.horizontalWheel
 import app.fresence.uikit.theme.Motion
@@ -123,7 +124,7 @@ internal fun TileStage(
     val gap by animateDpAsState(if (page.atWork) working else STATUS_GAP, Motion.panel(Dp.VisibilityThreshold), label = "statusGap")
     Column(if (wide) modifier.fillMaxSize() else modifier.fillMaxSize().clipToBounds(), Arrangement.Center, Alignment.CenterHorizontally) {
         TileBox(pager, page, wide, Modifier.weight(1f, fill = false).landsFrom(landing))
-        StatusLine(page.line, page.drawers, events, Modifier.padding(top = gap, start = 24.dp, end = 24.dp))
+        StatusLine(page.line, page.drawers, events, Modifier.inset(top = { gap }).padding(horizontal = 24.dp))
         VersionStep(page, shown, pager.currentPage, events)
         below()
     }
