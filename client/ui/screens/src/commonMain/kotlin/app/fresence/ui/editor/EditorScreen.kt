@@ -2,6 +2,7 @@ package app.fresence.ui.editor
 
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
@@ -336,19 +337,7 @@ internal fun Editor(
         if (!carrying) return@LaunchedEffect
         val edge = with(density) { AutoScrollEdge.toPx() }
         val speed = with(density) { AutoScrollSpeed.toPx() }
-        var previous = withFrameNanos { it }
-        while (true) {
-            val frame = withFrameNanos { it }
-            val seconds = (frame - previous) / 1e9f
-            previous = frame
-            val y = drag.pointer.value?.let { stage.coords?.windowToLocal(it)?.y } ?: continue
-            val push = when {
-                y < edge -> -(1f - y.coerceAtLeast(0f) / edge)
-                y > stage.area - edge -> 1f - (stage.area - y).coerceAtLeast(0f) / edge
-                else -> 0f
-            }
-            gridsScroll.dispatchRawDelta(push * speed * seconds)
-        }
+        scrollAtEdges(gridsScroll, edge, speed, { stage.area }) { drag.pointer.value?.let { stage.coords?.windowToLocal(it)?.y } }
     }
     val chosenPlace = index?.takeIf { selection.pending == null }?.let { widgets[it].gridPlace }
         ?: selection.cell?.let { (col, row) -> Place(col, 1, row, 1) }
@@ -671,6 +660,23 @@ internal fun Editor(
             }
             CarryOverlay(drag, shownGallery?.samples?.elements ?: sampled, shown)
         }
+    }
+}
+
+internal suspend fun scrollAtEdges(scroll: ScrollState, edge: Float, speed: Float, area: () -> Float, pointerY: () -> Float?) {
+    var previous = withFrameNanos { it }
+    while (true) {
+        val frame = withFrameNanos { it }
+        val seconds = (frame - previous) / 1e9f
+        previous = frame
+        val y = pointerY() ?: continue
+        val height = area()
+        val push = when {
+            y < edge -> -(1f - y.coerceAtLeast(0f) / edge)
+            y > height - edge -> 1f - (height - y).coerceAtLeast(0f) / edge
+            else -> 0f
+        }
+        scroll.dispatchRawDelta(push * speed * seconds)
     }
 }
 
