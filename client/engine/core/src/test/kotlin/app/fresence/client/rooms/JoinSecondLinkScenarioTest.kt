@@ -9,6 +9,7 @@ import app.fresence.client.rpc.REASON_DEVICE_REMOVED
 import app.fresence.client.scenario
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
+import app.fresence.model.JoinResult
 import app.fresence.model.PendingKind
 import app.fresence.model.RoomId
 import app.fresence.model.parseInviteLink
@@ -26,6 +27,8 @@ import fresence.rooms.v1.ListJoinRequestsResponse
 import fresence.rooms.v1.RequestJoinRequest
 import fresence.rooms.v1.RequestJoinResponse
 import fresence.rooms.v1.RoomServiceClient
+import fresence.rooms.v1.SendMessageRequest
+import fresence.rooms.v1.SendMessageResponse
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -43,6 +46,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.days
@@ -113,6 +117,7 @@ private class Mail {
     val shut = AtomicBoolean()
     val ackLost = AtomicBoolean()
     val logs = ConcurrentHashMap<ByteString, LogFate>()
+    val sendDown = AtomicBoolean()
     private lateinit var server: RoomServiceClient
 
     fun wrap(client: RoomServiceClient): RoomServiceClient {
@@ -141,6 +146,14 @@ private class Mail {
                 return object : GrpcCall<AckWelcomesRequest, AckWelcomesResponse> by call {
                     override suspend fun execute(request: AckWelcomesRequest): AckWelcomesResponse =
                         if (ackLost.get()) throw IOException("ack lost") else call.execute(request)
+                }
+            }
+
+            override fun SendMessage(): GrpcCall<SendMessageRequest, SendMessageResponse> {
+                val call = client.SendMessage()
+                return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
+                    override suspend fun execute(request: SendMessageRequest): SendMessageResponse =
+                        if (sendDown.get() && request.carriesProposal()) throw IOException("proposal unsent") else call.execute(request)
                 }
             }
 
@@ -312,7 +325,7 @@ private fun TestDevice.asksEnded(room: RoomId): List<Boolean> =
 private suspend fun person(name: String, wrap: (RoomServiceClient) -> RoomServiceClient = { it }): TestDevice =
     JoinSecondLinkScenarioTest.harness.device(name, wrapRoomService = wrap).also { it.createAccount(name) }
 
-private suspend fun twoLinks(): TwoLinks {
+private suspend fun twoLinks(catRole: Role = Role.ADMIN): TwoLinks {
     val door = Door()
     val links = Links()
     val mail = Mail()
@@ -322,7 +335,7 @@ private suspend fun twoLinks(): TwoLinks {
     cat.join(ann.invite(room, maxUses = 1, ttl = TTL))
     cat.inRoom(room)
     ann.core.rooms.refresh()
-    ann.rooms.setRole(room, cat.account(), Role.ADMIN)
+    if (catRole != Role.MEMBER) ann.rooms.setRole(room, cat.account(), catRole)
     cat.awaitModel("Cat may invite", WITHIN) { m -> m.rooms.any { it.id == room && it.mayInvite } }
     val first = ann.invite(room, maxUses = 1, ttl = TTL)
     val second = cat.invite(room, maxUses = 1, ttl = TTL)
@@ -406,6 +419,28 @@ class JoinSecondLinkScenarioTest {
         two.links.set(two.second, LinkFate.ANSWERED)
         two.bob.join(two.second)
         two.assertBobJoinsThrough(two.cat)
+    }
+
+    // Cat is no admin, so Cat cannot replace a leaf that Bob left behind.
+    @Test
+    fun aNewLinkAfterAnUnsentLeaveStillBringsThePersonIn() = secondLink {
+        val two = twoLinks(catRole = Role.MEMBER)
+        two.mail.shut.set(true)
+        two.bob.join(two.first)
+        two.admit()
+        two.awaitMail(1)
+        two.bob.rooms.leave(two.room)
+        two.mail.sendDown.set(true)
+        assertFailsWith<ClientError.Offline> { two.takeWelcomes() }
+
+        assertIs<JoinResult.Joined>(two.bob.join(two.second))
+        two.mail.sendDown.set(false)
+        two.cat.core.rooms.refresh()
+        two.bob.core.rooms.refresh()
+        two.cat.core.rooms.refresh()
+
+        two.bobIsIn(two.cat)
+        two.annSeesMembers(3)
     }
 
     @Test

@@ -116,7 +116,7 @@ private class Unreachable {
 }
 
 // A PrivateMessage keeps content_type in the clear, after version, wire format, a short group_id and the epoch.
-private fun SendMessageRequest.carriesProposal() = message[5 + message[4] + Long.SIZE_BYTES].toInt() == 2
+internal fun SendMessageRequest.carriesProposal() = message[5 + message[4] + Long.SIZE_BYTES].toInt() == 2
 
 private class LostReply {
     val next = AtomicBoolean()

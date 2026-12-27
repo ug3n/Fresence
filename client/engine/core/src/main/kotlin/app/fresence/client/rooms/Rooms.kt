@@ -166,6 +166,11 @@ private suspend fun Session.outOnServer(rooms: RoomServiceClient, group: ByteStr
 
 private fun GroupRow.sentLeaveIn(epoch: ULong) = leave_sent == epoch.toLong() + 1
 
+private suspend fun MlsCrypto.owesLeave(row: GroupRow, id: ByteString): Boolean {
+    val group = id.toByteArray()
+    return row.leaving && broken(group) == null && !row.sentLeaveIn(epoch(group))
+}
+
 // The library queues a proposal before it is sent, so only the server's answer says that it has one.
 private suspend fun Session.sendLeave(rooms: RoomServiceClient, crypto: MlsCrypto, store: MlsStore, id: ByteString) {
     val group = id.toByteArray()
@@ -418,7 +423,8 @@ class Rooms(
                 if (!admittedByEarlierRequest(parsed.group_id)) throw e
                 return@section RoomId(parsed.group_id).also { sent(it) }
             }
-            if (groupRow(parsed.group_id) != null) forget(parsed.group_id, left = false)
+            val kept = groupRow(parsed.group_id)
+            if (kept != null && !crypto.owesLeave(kept, parsed.group_id)) forget(parsed.group_id, left = false)
             RoomId(parsed.group_id).also { sent(it) }
         }
     }
