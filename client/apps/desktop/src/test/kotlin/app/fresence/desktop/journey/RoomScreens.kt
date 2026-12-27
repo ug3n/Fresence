@@ -38,6 +38,10 @@ internal fun Device.isNoLongerWith(other: Device) = step("is no longer in a room
     stopsSeeing(other.cardName())
 }
 
+internal fun Device.seesOneCardOf(friend: Device) = step("sees one card of $friend") {
+    await("one card of $friend") { count(hasText(friend.cardName())) == 1 }
+}
+
 private fun Device.opensTheMembers() {
     press(RoomTitle)
     press(Members)

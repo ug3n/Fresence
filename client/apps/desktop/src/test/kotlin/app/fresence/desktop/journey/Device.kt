@@ -6,8 +6,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toAwtImage
@@ -41,6 +44,7 @@ import app.fresence.card.tile.providesWithMedia
 import app.fresence.client.RecordingLog
 import app.fresence.demo.DemoClock
 import app.fresence.desktop.CheckedScope
+import app.fresence.desktop.DesktopCore
 import app.fresence.desktop.DesktopPlatform
 import app.fresence.desktop.MainContent
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
@@ -76,11 +80,13 @@ private val ENGINE_TIMEOUT = 30.seconds
 private const val SETTLED_FRAMES = 20
 
 @OptIn(ExperimentalTestApi::class)
-internal class Device(private val spec: DeviceSpec, private val journey: Journey, private val window: SkikoComposeUiTest, origin: String) {
+internal class Device(private val spec: DeviceSpec, private val journey: Journey, private val window: SkikoComposeUiTest, private val origin: String) {
     val log = RecordingLog(spec.name)
-    private val scope = CheckedScope()
     private val network = DeviceNetwork()
-    private val core = testDesktopCore(tempDir("fresence-journey"), scope, log, origin = origin, networkSignal = network.signal)
+    private val storage = tempDir("fresence-journey")
+    private var scope = CheckedScope()
+    private var core = newCore()
+    private var running by mutableStateOf<DesktopCore?>(null)
     private var mustStayQuiet = false
     private val camera = Camera()
     private val clipboard = OwnClipboard()
@@ -94,20 +100,38 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     val model: AppModel get() = agent.model.value
 
     fun opensTheApp() = step("opens the app") {
-        network.carries {
-            core.start()
-            window.setContent {
-                val client by core.client.collectAsState()
-                client?.let {
-                    CompositionLocalProvider(LocalClipboard provides clipboard) {
-                        if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true, clock = clock)
-                    }
-                }
+        window.setContent { running?.let { key(it) { Content(it) } } }
+        isOpen = true
+        startsTheCore()
+    }
+
+    fun restartsTheApp() = step("restarts the app") {
+        window.runOnUiThread { running = null }
+        await("closed app") { texts().isEmpty() }
+        core.close()
+        scope.finish()
+        scope = CheckedScope()
+        core = newCore()
+        startsTheCore()
+    }
+
+    private fun newCore() = testDesktopCore(storage, scope, log, origin = origin, networkSignal = network.signal)
+
+    private fun startsTheCore() = network.carries {
+        core.start()
+        window.runOnUiThread { running = core }
+        await("engine") { core.client.value != null }
+        await("account") { model.me?.content?.main_card != null }
+        await("first room") { model.rooms.isNotEmpty() }
+    }
+
+    @Composable
+    private fun Content(running: DesktopCore) {
+        val client by running.client.collectAsState()
+        client?.let {
+            CompositionLocalProvider(LocalClipboard provides clipboard) {
+                if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true, clock = clock)
             }
-            isOpen = true
-            await("engine") { core.client.value != null }
-            await("account") { model.me?.content?.main_card != null }
-            await("first room") { model.rooms.isNotEmpty() }
         }
     }
 
@@ -231,7 +255,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     override fun toString() = spec.name
 
-    private fun count(matcher: SemanticsMatcher) = window.onAllNodes(matcher).fetchSemanticsNodes().size
+    fun count(matcher: SemanticsMatcher) = window.onAllNodes(matcher).fetchSemanticsNodes().size
 
     @Composable
     private fun PhoneContent(state: AppState) {

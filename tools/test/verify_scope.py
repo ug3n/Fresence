@@ -110,6 +110,7 @@ INVITE_JOURNEYS = ["*.FriendJoinsByInviteJourneyTest"]
 MEDIA_JOURNEYS = ["*.PhotoAndStickerJourneyTest"]
 KICK_JOURNEYS = ["*.KickAndLeaveJourneyTest"]
 OFFLINE_JOURNEYS = ["*.OfflineEditJourneyTest"]
+UNLINK_JOURNEYS = ["*.UnlinkJourneyTest"]
 JOURNEYS = {
     "client/ui/screens/src/commonMain/*/ui/connection/*.kt": OFFLINE_JOURNEYS,
     "client/engine/core/src/main/*/client/rpc/OutboxLoop.kt": OFFLINE_JOURNEYS,
@@ -126,7 +127,9 @@ JOURNEYS = {
     "client/ui/screens/src/commonMain/*/ui/LeaveForLinking.kt": LINK_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/settings/DeviceLinkLayers.kt": LINK_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/onboarding/First*.kt": ["*.FirstRunJourneyTest"],
-    "client/engine/core/src/main/*/client/identity/*.kt": LINK_JOURNEYS,
+    "client/engine/core/src/main/*/client/identity/*.kt": LINK_JOURNEYS + UNLINK_JOURNEYS,
+    "client/ui/screens/src/commonMain/*/ui/settings/Devices*.kt": UNLINK_JOURNEYS,
+    "client/ui/screens/src/commonMain/*/ui/app/StartScreens.kt": UNLINK_JOURNEYS,
 }
 SHIPPED_LIBRARY_TEST =":core:mlsShippedLibraryTest"
 SHIPPED_LIBRARY_INPUTS = (f"{MODULE_DIRS['core']}/native/", f"{MODULE_DIRS['core']}/build.gradle.kts")
