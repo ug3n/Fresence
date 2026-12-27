@@ -65,7 +65,6 @@ import app.fresence.ui.resources.sticker_width_broad
 import app.fresence.ui.resources.sticker_width_fine
 import app.fresence.ui.resources.sticker_width_medium
 import app.fresence.uikit.Haptic
-import app.fresence.uikit.cancelledUp
 import app.fresence.uikit.dragUntilUp
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.resources.loadString
@@ -220,15 +219,7 @@ internal suspend fun AwaitPointerEventScope.draw(draft: StickerDraft, side: Floa
             }
             if (cancelled && erased) draft.undo()
         }
-        StickerTool.TEXT -> while (true) {
-            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return
-            if (!change.pressed) {
-                if (change.cancelledUp) return
-                draft.commitText()
-                draft.typing = TextDraft(change.position.toGrid(side, 0..STICKER_GRID), "")
-                return
-            }
-        }
+        StickerTool.TEXT -> Unit
     }
 }
 

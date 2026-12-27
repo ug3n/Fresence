@@ -72,6 +72,24 @@ class WordsLayoutTest {
     }
 
     @Test
+    fun aLongUnbrokenLineIsPouredInsideEverySilhouetteOnEveryTilt() {
+        val rim = stickerCanvas(square)
+        StickerLooks.forEach { look ->
+            listOf("$SENTENCE ".repeat(10).trim(), "x".repeat(400)).forEach { typed ->
+                listOf(-2, 0, 45).forEach { tilt ->
+                    val text = StickerText(typed, 120, 420, 150, tilt)
+                    val frame = assertNotNull(density.placeWords(text, square, pen, stickerSafe(look.paper.orYellow(), look.shape))).frame
+                    val half = Offset(frame.size.width / 2, frame.size.height / 2)
+                    listOf(half, Offset(half.x, -half.y), -half, Offset(-half.x, half.y)).forEach { corner ->
+                        val at = frame.center + corner.turned(frame.tilt)
+                        assertTrue(rim.contains(at), "$look tilt $tilt: ${typed.take(12)}... reaches $at")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun wordsLaidAgainAtTheirOwnFrameStayWhereTheyAre() {
         val fit = layout.fit(SENTENCE, Paper.PAPER_BLUE, StickerShape.STICKER_SHAPE_UNSPECIFIED).text
         val frame = layout.frame(fit)

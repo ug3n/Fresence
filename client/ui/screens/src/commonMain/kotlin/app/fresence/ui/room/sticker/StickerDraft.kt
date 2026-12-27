@@ -25,13 +25,10 @@ import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerShape
-import fresence.content.v1.StickerText
 import okio.ByteString.Companion.toByteString
 import kotlin.time.Instant
 
 val MarkerWidths = listOf(8, 14, 28)
-internal const val TEXT_LINE = 150
-private const val TEXT_TILTS = 4
 
 // The id and time the agent stamps on sending, counted up front at their longest encoding so the real stamp never
 // pushes a full draft over the limit: negative seconds take a 10-byte varint.
@@ -39,8 +36,6 @@ private val DraftId = ByteArray(STICKER_ID_BYTES).toByteString()
 private val DraftMadeAt = Instant.fromEpochSeconds(-1, 999_999_999).toWire()
 
 enum class StickerTool { PEN, ERASER, TEXT }
-
-class TextDraft(val at: GridPoint, val text: String)
 
 class KeptSticker(val items: List<StickerItem>, val typed: String, val place: WordsPlace?, val paper: Paper, val shape: StickerShape)
 
@@ -79,7 +74,6 @@ class StickerDraft(
         private set
     var line by mutableStateOf<List<GridPoint>?>(null)
         internal set
-    var typing by mutableStateOf<TextDraft?>(null)
     val words = DraftWords { stickerLook(paper, shape) }
     internal val field = FocusRequester()
     var flying by mutableStateOf(false)
@@ -97,7 +91,7 @@ class StickerDraft(
 
     val canUndo: Boolean get() = history.isNotEmpty()
 
-    val hasContent: Boolean get() = items.isNotEmpty() || words.item != null || flow.isNotEmpty() || typing?.text?.isNotBlank() == true
+    val hasContent: Boolean get() = items.isNotEmpty() || words.item != null || flow.isNotEmpty()
 
     fun sticker(with: List<StickerItem> = items): Sticker {
         val marks = flow + with + listOfNotNull(words.item)
@@ -132,21 +126,7 @@ class StickerDraft(
         return true
     }
 
-    fun commitText(): Boolean {
-        val draft = typing ?: return false
-        typing = null
-        if (draft.text.isBlank() || full) return false
-        val tilt = (items.size % TEXT_TILTS) * 2 - TEXT_TILTS / 2
-        val item = StickerItem(ink = ink, text = StickerText(draft.text.trim(), draft.at.x, draft.at.y, TEXT_LINE, tilt))
-        if (!fits(items + item)) return false
-        commit(items + item)
-        return true
-    }
-
-    fun settle(): Boolean = commitText() || hasContent
-
     fun pickTool(next: StickerTool) {
-        if (next != StickerTool.TEXT) commitText()
         tool = next
         words.picked = false
         full = false
@@ -180,7 +160,6 @@ class StickerDraft(
     }
 
     internal fun keep() {
-        commitText()
         if (empty) return
         kept = KeptSticker(items.toList(), words.typed, words.place, paper, shape)
         items.clear()
@@ -190,9 +169,10 @@ class StickerDraft(
     }
 
     fun restoreKept() {
-        val back = kept?.items.orEmpty()
+        val back = kept ?: return
         kept = null
-        if (back.isNotEmpty() && fits(back)) commit(back)
+        words.write(back.typed, back.place)
+        if (back.items.isNotEmpty() && fits(back.items)) commit(back.items)
     }
 
     private fun resume() {
@@ -232,8 +212,5 @@ class StickerDraft(
         full = false
     }
 
-    internal fun art(): StickerArt {
-        val typed = typing?.takeIf { it.text.isNotBlank() }?.let { StickerItem(ink = ink, text = StickerText(it.text, it.at.x, it.at.y, TEXT_LINE, 0)) }
-        return StickerArt(paper, (flow + items + listOfNotNull(typed, words.item)).mapNotNull(::stickerMark), shape)
-    }
+    internal fun art(): StickerArt = StickerArt(paper, (flow + items + listOfNotNull(words.item)).mapNotNull(::stickerMark), shape)
 }

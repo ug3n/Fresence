@@ -122,7 +122,6 @@ import app.fresence.ui.room.sticker.StickerPile
 import app.fresence.ui.room.sticker.StickerRow
 import app.fresence.ui.room.sticker.StickerTool
 import app.fresence.ui.room.sticker.StickerViewer
-import app.fresence.ui.room.sticker.TextDraft
 import app.fresence.ui.room.sticker.draw
 import app.fresence.ui.room.sticker.reconcileOrder
 import app.fresence.ui.room.sticker.stickerEdge
@@ -301,16 +300,16 @@ class StickerTest {
     @Test
     fun theEditorBudgetIncludesTheLargestTimestampEncoding() {
         val draft = StickerDraft(Sample.friends, Sample.theo, "Theo")
-        var length = 1
+        val random = Random(7)
+        val path = List(STICKER_MAX_BYTES) { GridPoint(random.nextInt(0, 1001), random.nextInt(0, 1001)) }
+        var length = 800
         while (true) {
-            draft.typing = TextDraft(GridPoint(100, 300), "x".repeat(length))
-            if (!draft.commitText()) break
+            if (!draft.addStroke(path.take(length))) break
             draft.undo()
             length++
         }
         val filled = StickerDraft(Sample.friends, Sample.theo, "Theo")
-        filled.typing = TextDraft(GridPoint(100, 300), "x".repeat(length - 1))
-        assertTrue(filled.commitText())
+        assertTrue(filled.addStroke(path.take(length - 1)))
         for (seconds in listOf(-62_135_596_800L, 1_800_000_000L, 253_402_300_799L)) {
             val stamped = filled.sticker().copy(made_at = Instant.fromEpochSeconds(seconds, 999_999_999).toWire())
             assertTrue(stickerSize(stamped) <= STICKER_MAX_BYTES)
@@ -1425,8 +1424,7 @@ class StickerTest {
         }
         waitForIdle()
         val made = StickerDraft(Sample.friends, Sample.theo, "Theo", target).also {
-            it.typing = TextDraft(GridPoint(100, 300), "see you")
-            if (!typed) it.commitText()
+            if (typed) it.write("see you") else it.items += StickerItem(ink = it.ink, text = StickerText("see you", 100, 300, 150, -2))
             fill(it)
         }
         draft = made
@@ -1461,7 +1459,7 @@ class StickerTest {
             true
         }
         pressStick()
-        assertEquals("see you", stuck.single().items.single().text?.text)
+        assertEquals("see you", stuck.single().items.single().text?.text?.split(Regex("\\s+"))?.joinToString(" ")?.trim())
     }
 
     @Test

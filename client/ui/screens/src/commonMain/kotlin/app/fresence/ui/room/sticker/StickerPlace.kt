@@ -13,6 +13,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -46,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -61,6 +62,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -77,20 +79,16 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
-import app.fresence.card.sticker.STICKER_INSET
 import app.fresence.card.sticker.StickerArt
 import app.fresence.card.sticker.StickerInks
 import app.fresence.card.sticker.StickerPaper
 import app.fresence.card.sticker.StickerPapers
-import app.fresence.card.sticker.paperInk
-import app.fresence.model.GridPoint
-import app.fresence.model.STICKER_GRID
+import app.fresence.card.sticker.rememberWordsLayout
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.sticker_eraser
 import app.fresence.ui.resources.sticker_pen
 import app.fresence.ui.room.clip.fill
 import app.fresence.ui.room.clip.flying
-import app.fresence.ui.room.clip.ink
 import app.fresence.ui.room.clip.on
 import app.fresence.ui.room.clip.slot
 import app.fresence.ui.room.label
@@ -123,8 +121,6 @@ private const val FILL_FROM = 0.9f
 private const val TURN_DIP = 0.06f
 private const val TURN_CAMERA = 12f
 private const val TOOLS_FROM = 0.6f
-private const val FIRST_LINE = 420
-private const val TEXT_LEFT = 120
 private const val CARET_ON_MS = 530
 private const val ACTION_FROM = 0.9f
 private val PlacePaper = 180.dp
@@ -137,7 +133,7 @@ private val KindSide = 40.dp
 private val KindSheet = 28.dp
 private val KindPicked = 30.dp
 private val KindRing = 2.dp
-private val CaretWidth = 2.dp
+private val TouchAround = 24.dp
 
 private enum class PlacePhase { OPENING, OPEN, STICKING, CANCELLING }
 
@@ -191,11 +187,6 @@ internal fun Density.placeCentre(home: Rect, area: Size, tools: Size): Offset {
     )
 }
 
-private fun nextLine(draft: StickerDraft): GridPoint {
-    val lowest = draft.items.mapNotNull { it.text?.y }.maxOrNull() ?: return GridPoint(TEXT_LEFT, FIRST_LINE)
-    return GridPoint(TEXT_LEFT, (lowest + TEXT_LINE).coerceAtMost(STICKER_GRID - TEXT_LINE))
-}
-
 @Composable
 internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (StickerDraft, Sticker) -> Boolean, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -230,7 +221,7 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
         }
     }
     fun send() {
-        if (placing.phase != PlacePhase.OPEN || !draft.settle()) return
+        if (placing.phase != PlacePhase.OPEN || !draft.hasContent) return
         val sticker = draft.sticker()
         draft.flying = true
         placing.phase = PlacePhase.STICKING
@@ -257,6 +248,10 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
         placing.phase = PlacePhase.OPEN
     }
     val open = placing.phase == PlacePhase.OPEN
+    val layout = rememberWordsLayout()
+    val words = remember(draft, layout) { draft.words.also { it.layout = layout } }
+    val field = remember(draft) { PaperField(draft) }
+    val writing = draft.tool == StickerTool.TEXT
     LaunchedEffect(open) { if (open) draft.field.requestFocus() }
     BackHandler(placing.phase == PlacePhase.OPENING || open, onBack = { cancel() })
     Box(
@@ -267,7 +262,7 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
             val down = event.type == KeyEventType.KeyDown && event.isCtrlPressed
             when {
                 down && event.key == Key.Enter -> true.also { send() }
-                down && event.key == Key.Z && draft.typing?.text.isNullOrEmpty() -> true.also { draft.undo() }
+                down && event.key == Key.Z && (draft.tool != StickerTool.TEXT || words.typed.isEmpty() || words.picked) -> true.also { draft.undo() }
                 else -> false
             }
         },
@@ -302,27 +297,25 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
                     val dip = 1f - TURN_DIP * sin(PI.toFloat() * t)
                     scaleX = dip
                     scaleY = dip
-                }.then(if (placing.sticking) Modifier else Modifier.drawsOn(draft, open)),
+                }.then(if (placing.sticking || writing) Modifier else Modifier.drawsOn(draft, open)),
             ) {
                 DraftPaper(draft, Modifier.matchParentSize())
-                if (open && draft.tool == StickerTool.TEXT && draft.typing?.text.isNullOrEmpty()) Caret(draft)
+                if (open && writing && !words.picked) PaperCaret(draft, field.typed.selection.end)
             }
+            if (open && writing) WordsArea(draft) { cancel() }
+            FullNote(draft, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
         }
-        val typing = draft.typing
         BasicTextField(
-            value = typing?.text.orEmpty(),
-            onValueChange = { text ->
-                if (draft.tool != StickerTool.TEXT) draft.pickTool(StickerTool.TEXT)
-                draft.typing = TextDraft(draft.typing?.at ?: nextLine(draft), text)
+            value = field.typed,
+            onValueChange = { next ->
+                if (!writing && next.text != words.typed) draft.pickTool(StickerTool.TEXT)
+                field.change(next)
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { draft.commitText() }),
+            keyboardActions = KeyboardActions(onDone = { words.picked = words.typed.isNotBlank() }),
             modifier = Modifier.size(1.dp).alpha(0f).focusRequester(draft.field).testTag("sticker-place-field"),
         )
-        LaunchedEffect(draft.typing == null, open) {
-            if (open && draft.typing == null && draft.tool == StickerTool.TEXT) draft.typing = TextDraft(nextLine(draft), "")
-        }
         if (!placing.toolsGone) {
             Column(
                 Modifier.offset {
@@ -340,10 +333,7 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
                     Spacer(Modifier.width(8.dp))
                     ToolButton("ink_eraser", Res.string.sticker_eraser, draft.tool == StickerTool.ERASER) { toggle(StickerTool.ERASER) }
                     Spacer(Modifier.width(12.dp))
-                    StickSlot(draft, { send() }) {
-                        draft.restoreKept()
-                        draft.typing = TextDraft(nextLine(draft), "")
-                    }
+                    StickSlot(draft, { send() }, draft::restoreKept)
                 }
             }
         }
@@ -381,18 +371,19 @@ internal fun caretBlink(): State<Float> = rememberInfiniteTransition().animateFl
 )
 
 @Composable
-private fun BoxScope.Caret(draft: StickerDraft) {
-    val at = draft.typing?.at ?: return
-    val ink = paperInk(draft.ink, draft.paper)
-    val on by caretBlink()
+private fun BoxScope.WordsArea(draft: StickerDraft, onOutside: () -> Unit) {
+    val density = LocalDensity.current
+    val outside by rememberUpdatedState(onOutside)
+    val side = with(density) { PlacePaper.toPx() }
+    val area = with(density) { (PlacePaper + TouchAround * 2).toPx() }
+    val touch = remember(side, area, density) { PaperTouch(Size(area, area), side, density) }
     Box(
-        Modifier.matchParentSize().drawWithContent {
-            val inset = size.width * STICKER_INSET
-            val unit = (size.width - 2 * inset) / STICKER_GRID
-            val top = Offset(inset + at.x * unit, inset + at.y * unit)
-            drawRect(ink, top, Size(CaretWidth.toPx(), TEXT_LINE * unit), alpha = on)
+        Modifier.align(Alignment.Center).requiredSize(PlacePaper + TouchAround * 2).pointerInput(draft, touch) {
+            awaitEachGesture { touchWords(draft, touch) { if (!tapped(draft, it) && it == PaperSpot.OUTSIDE) outside() } }
         },
-    )
+    ) {
+        if (draft.words.picked) PickedFrame(draft, touch)
+    }
 }
 
 @Composable

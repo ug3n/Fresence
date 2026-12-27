@@ -60,6 +60,7 @@ import app.fresence.demo.DemoFault
 import app.fresence.demo.FaultedAgent
 import app.fresence.demo.SampleAgent
 import app.fresence.model.AppModel
+import app.fresence.model.STICKER_GRID
 import app.fresence.ui.app.FeltHaptics
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TileTime
@@ -91,6 +92,7 @@ import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -279,7 +281,7 @@ class StickerPlaceTest : MainClockTest() {
         settle(100)
         onNodeWithText("Stick").performClick()
         settle()
-        assertEquals("lunch?", stuck.single().items.single().text?.text)
+        assertEquals("lunch?", stuck.single().items.single().text?.text?.trim())
         assertTrue((paper().center - home.center).getDistance() < SLOT_SLACK_PX, "the paper rests in the slot: ${paper()} vs $home")
     }
 
@@ -365,7 +367,7 @@ class StickerPlaceTest : MainClockTest() {
         onNodeWithText("Stick").assertDoesNotExist()
         onNodeWithTag("sticker-restore").performClick()
         settle()
-        assertEquals("hi", draft?.items?.single()?.text?.text)
+        assertEquals("hi", draft?.words?.typed)
         onNodeWithText("Stick").assertExists()
     }
 
@@ -438,6 +440,53 @@ class StickerPlaceTest : MainClockTest() {
     }
 
     @Test
+    fun aPastedSentenceWrapsInsideTheInPlacePaper() = runOnMainClock {
+        val sentence = "tired of the grey Monday, come to the lake with us on Sunday morning"
+        room()
+        openFromOutline()
+        onNodeWithTag("sticker-place-field").performTextInput(sentence)
+        settle(100)
+        val frame = assertNotNull(draft?.words?.frame)
+        assertTrue(frame.size.width < STICKER_GRID && frame.size.height < STICKER_GRID, "the words take ${frame.size}")
+        onNodeWithText("Stick").performClick()
+        settle()
+        val text = stuck.single().items.single().text!!.text
+        assertTrue(text.trim().lines().size > 1, "one line: $text")
+        assertEquals(sentence, text.trim().split(Regex("\\s+")).joinToString(" "))
+    }
+
+    @Test
+    fun aPasteTooLongForTheInPlacePaperIsRefusedAndSaidFull() = runOnMainClock {
+        room()
+        openFromOutline()
+        onNodeWithTag("sticker-place-field").performTextInput("hi ")
+        settle(100)
+        onNodeWithTag("sticker-place-field").performTextInput("and then we walk very far ".repeat(40))
+        settle(100)
+        assertEquals("hi ", draft?.words?.typed)
+        onNodeWithText("The sticker is full").assertExists()
+    }
+
+    @Test
+    fun theMouseCarriesTheWordsOfTheInPlacePaper() = runOnMainClock {
+        room()
+        openFromOutline()
+        onNodeWithTag("sticker-place-field").performTextInput("lunch?")
+        settle(100)
+        val before = assertNotNull(draft?.words?.frame).center
+        onNodeWithTag(PLACE_PAPER_TAG).performMouseInput {
+            moveTo(center)
+            press()
+            moveBy(Offset(0f, 20f))
+            moveBy(Offset(0f, 20f))
+            release()
+        }
+        settle(100)
+        assertTrue(assertNotNull(draft?.words?.frame).center.y > before.y + 50f, "the words stayed at $before")
+        assertNotNull(draft)
+    }
+
+    @Test
     fun textTypedAfterPickingAPaperLandsOnTheNote() = runOnMainClock {
         room()
         openFromOutline()
@@ -449,7 +498,7 @@ class StickerPlaceTest : MainClockTest() {
         settle(100)
         onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Enter) } }
         settle()
-        assertEquals("word", stuck.single().items.firstNotNullOf { it.text }.text)
+        assertEquals("word", stuck.single().items.firstNotNullOf { it.text }.text.trim())
     }
 
     @Test

@@ -15,7 +15,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
@@ -42,7 +44,6 @@ import app.fresence.ui.room.sticker.PHONE_FIELD_TAG
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.StickerDraftLayers
 import app.fresence.ui.room.sticker.StickerTool
-import app.fresence.ui.room.sticker.TextDraft
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.season.Season
 import com.materialkolor.material3.dynamicColorScheme
@@ -56,6 +57,8 @@ import org.junit.Rule
 import kotlin.random.Random
 import kotlin.test.Test
 
+private const val PLACE_WIDTH = 720
+private const val PLACE_HEIGHT = 480
 private const val PHONE_WIDTH = 360
 private const val NARROW_WIDTH = 320
 private val Keyboard = 270.dp
@@ -256,8 +259,7 @@ class StickerSnapshotTest {
 
     private fun drawn(draft: StickerDraft) {
         sketched(draft)
-        draft.typing = TextDraft(GridPoint(150, 700), "see you at 8?")
-        draft.commitText()
+        draft.items += StickerItem(ink = draft.ink, text = StickerText("see you at 8?", 150, 700, 150, 2))
     }
 
     private fun sketched(draft: StickerDraft) {
@@ -280,8 +282,7 @@ class StickerSnapshotTest {
     }
 
     private fun filled(draft: StickerDraft) {
-        draft.typing = TextDraft(GridPoint(80, 120), "see you at 8?")
-        draft.commitText()
+        draft.items += StickerItem(ink = draft.ink, text = StickerText("see you at 8?", 80, 120, 150, -2))
         val random = Random(SnapshotSeed)
         var at = GridPoint(500, 500)
         fun step(v: Int) = (v + random.nextInt(-90, 91)).coerceIn(0, 1000)
@@ -379,6 +380,32 @@ class StickerSnapshotTest {
             Box(Modifier.fillMaxSize().padding(bottom = if (tool == StickerTool.TEXT) Keyboard else 0.dp)) {
                 StickerDraftLayers(draft, onStick = { _, _ -> true }, onClose = {})
             }
+        }
+    }
+
+    @Test
+    @Snapshot("stickers#sticker-placed-on-the-card-with-a-mouse/a-long-text")
+    fun placeWrittenLong() = placed("the last tram leaves at half past eleven, take the blue umbrella with you")
+
+    @Test
+    @Snapshot("stickers#sticker-placed-on-the-card-with-a-mouse/a-long-text")
+    fun placePicked() = placed("coffee at eight?\n", dark = false)
+
+    private fun placed(text: String, dark: Boolean = true) = rule.screen(
+        PLACE_WIDTH,
+        PLACE_HEIGHT,
+        dark,
+        make = roomsHome(Sample.friends) { it.onlyTheo() },
+        check = TextsLaidOut,
+        act = {
+            onNodeWithTag("sticker-place-field").performTextInput(text.trim())
+            if (text.endsWith("\n")) onNodeWithTag("sticker-place-field").performImeAction()
+        },
+    ) { home ->
+        val draft = remember { StickerDraft(Sample.friends, Sample.theo, "Theo", inPlace = true) }
+        Box(Modifier.fillMaxSize()) {
+            RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {})
+            StickerDraftLayers(draft, onStick = { _, _ -> true }, onClose = {})
         }
     }
 

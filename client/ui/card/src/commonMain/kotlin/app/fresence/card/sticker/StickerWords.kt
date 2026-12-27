@@ -44,6 +44,9 @@ private const val FIT_EDGE = 0.015f
 private const val WRAP_LINES = 3
 private const val WRAP_MOVES = 80
 private const val WRAP_GAIN = 1.15f
+private const val POUR_STEP = 0.9f
+private const val POUR_TRIES = 30
+private const val SQUARE_STEP = 0.02f
 
 class MarkPen internal constructor(internal val measurer: TextMeasurer, internal val font: FontFamily)
 
@@ -120,6 +123,11 @@ class StickerSafe(rim: List<Offset>) {
         }
         return l to r
     }
+
+    fun square(): Float = generateSequence(1f) { it - SQUARE_STEP }.takeWhile { it > SQUARE_STEP }.firstOrNull { side ->
+        val (l, r) = span(0.5f - side / 2, 0.5f + side / 2)
+        l <= 0.5f - side / 2 && r >= 0.5f + side / 2
+    } ?: SQUARE_STEP
 
     fun fit(at: Offset, ink: List<Rect>, tilt: Float, margin: Float): FitLine =
         inPlace(at, ink, tilt, margin) ?: moved(at, ink, tilt, margin, FIT_SHRINK, FIT_MOVES) ?: centred(ink)
@@ -206,7 +214,7 @@ fun Density.placeWords(text: StickerText, square: Rect, pen: MarkPen, safe: Stic
     if (one.isEmpty()) return null
     val kept = safe.inPlace(typed, one, tilt, margin)
     val (lines, fit) = kept?.let { text.text to it } ?: wrapped(text.text, full, size, measurer, ::style, ::ink, safe, typed, tilt, margin)
-        ?: (text.text to safe.centred(one))
+        ?: return poured(text.text, size, canvas, safe, tilt, measurer, ::style)
     val layout = when {
         lines != text.text -> block(lines, size * fit.scale, measurer, ::style)
         fit.scale < 1f -> line(size * fit.scale)
@@ -249,6 +257,26 @@ private fun Density.wrapped(
         val fit = safe.moved(typed, ink(block(lines, size, measurer, style)), tilt, margin, 1f, WRAP_MOVES) ?: return@fold best
         if (best == null || fit.scale >= best.second.scale * WRAP_GAIN) lines to fit else best
     }
+}
+
+private fun Density.poured(
+    text: String,
+    size: Float,
+    canvas: Rect,
+    safe: StickerSafe,
+    tilt: Float,
+    measurer: TextMeasurer,
+    style: (Float) -> TextStyle,
+): PlacedWords {
+    val turn = tilt * PI.toFloat() / 180f
+    val room = (safe.square() * canvas.width / (abs(cos(turn)) + abs(sin(turn)))).toInt().coerceAtLeast(1)
+    val tries = generateSequence(FIT_MIN) { it * POUR_STEP }.take(POUR_TRIES).map { scale ->
+        val centred = style(size * scale).copy(textAlign = TextAlign.Center)
+        scale to measurer.measure(text, centred, constraints = Constraints.fixedWidth(room), density = this)
+    }
+    val (scale, layout) = tries.firstOrNull { it.second.size.height <= room } ?: tries.last()
+    val half = Offset(layout.size.width / 2f, layout.size.height / 2f)
+    return PlacedWords(layout, canvas.center - half.turned(tilt), tilt, scale)
 }
 
 private fun Density.block(lines: String, px: Float, measurer: TextMeasurer, style: (Float) -> TextStyle): TextLayoutResult {

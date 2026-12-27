@@ -182,7 +182,7 @@ private class PhoneStage(private val draft: StickerDraft, val flight: Flight) {
     }
 
     fun send(focus: EditorFocus, onContact: () -> Unit, stick: suspend (StickerDraft, Sticker) -> Boolean) {
-        if (!live || !draft.settle()) return
+        if (!live || !draft.hasContent) return
         draft.words.picked = false
         flight.slot = rectOf(paper) ?: return
         val sticker = draft.sticker()
@@ -295,7 +295,7 @@ private fun EditorButtons(draft: StickerDraft, send: () -> Unit) = Row(
     StickButton(draft) { send() }
 }
 
-private fun tapped(draft: StickerDraft, spot: PaperSpot): Boolean {
+internal fun tapped(draft: StickerDraft, spot: PaperSpot): Boolean {
     val wasPicked = draft.words.picked
     if (spot == PaperSpot.REMOVE) draft.removeWords()
     draft.words.picked = spot == PaperSpot.WORDS || spot == PaperSpot.KNOB
@@ -303,7 +303,7 @@ private fun tapped(draft: StickerDraft, spot: PaperSpot): Boolean {
 }
 
 @Stable
-private class PaperField(private val draft: StickerDraft) {
+internal class PaperField(private val draft: StickerDraft) {
     private var value by mutableStateOf(atEnd())
     var focused by mutableStateOf(false)
 
@@ -370,7 +370,7 @@ private fun Modifier.square(side: State<Dp>) = layout { measurable, constraints 
 }
 
 @Composable
-private fun BoxScope.PaperCaret(draft: StickerDraft, at: Int) {
+internal fun BoxScope.PaperCaret(draft: StickerDraft, at: Int) {
     val color = paperInk(Ink.INK_BLUE, draft.paper)
     val blink = caretBlink()
     Box(
@@ -385,7 +385,7 @@ private fun BoxScope.PaperCaret(draft: StickerDraft, at: Int) {
 }
 
 @Composable
-private fun BoxScope.PickedFrame(draft: StickerDraft, touch: PaperTouch) {
+internal fun BoxScope.PickedFrame(draft: StickerDraft, touch: PaperTouch) {
     val frame = draft.words.frame ?: return
     val ink = paperInk(Ink.INK_BLACK, draft.paper)
     Box(
@@ -430,7 +430,7 @@ private fun Knob(symbol: String, label: StringResource, at: Offset, modifier: Mo
 }
 
 @Composable
-private fun FullNote(draft: StickerDraft, modifier: Modifier = Modifier) {
+internal fun FullNote(draft: StickerDraft, modifier: Modifier = Modifier) {
     val motion = MaterialTheme.motionScheme
     AnimatedVisibility(draft.full, modifier, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.errorContainer) {
