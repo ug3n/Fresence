@@ -12,6 +12,7 @@ import app.fresence.mls.GroupExtension
 import app.fresence.mls.GroupRules
 import app.fresence.mls.Leaf
 import app.fresence.mls.MlsDevice
+import app.fresence.mls.MlsException
 import app.fresence.mls.Processed
 import app.fresence.mls.ProposalView
 import app.fresence.mls.Record
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -32,6 +35,9 @@ private val RELOAD_CAP = 1.minutes
 class Committed(val commit: ByteArray, val welcome: ByteArray?, val epoch: Long)
 
 class GroupView(val epoch: Long, val members: List<Leaf>, val extensions: List<GroupExtension>, val ownLeaf: UInt, val proposals: List<ProposalView>)
+
+// Empty lists for a group the device does not hold.
+class Standing(val broken: Refusal?, val members: List<Leaf>, val extensions: List<GroupExtension>)
 
 // `sends` counts the application messages of this device in the epoch, this one included when it is one.
 class Outgoing(val wire: ByteArray, val epoch: Long, val sends: Long)
@@ -59,34 +65,35 @@ class MlsCrypto private constructor(
     private var device = load(records)
     private var stored = records.isNotEmpty()
     private var lost: Throwable? = null
+    private val standings = HashMap<ByteString, Standing>()
     private val reloadBackoff = Backoff(RELOAD_FIRST, RELOAD_CAP)
     private var reloadNotBefore = Duration.ZERO
     private val mutableReloads = MutableStateFlow(0)
 
     val reloads: StateFlow<Int> = mutableReloads.asStateFlow()
 
-    suspend fun keyPackages(count: Int): List<ByteArray> = durable {
+    suspend fun keyPackages(count: Int): List<ByteArray> = durable(null) {
         val made = device.keyPackages(count.toUInt())
         made.changes to made.keyPackages
     }
 
-    suspend fun lastResortKeyPackage(): ByteArray = durable {
+    suspend fun lastResortKeyPackage(): ByteArray = durable(null) {
         val made = device.lastResortKeyPackage()
         made.changes to made.keyPackages.single()
     }
 
     suspend fun createGroup(groupId: ByteArray, extensions: List<GroupExtension> = emptyList(), rows: List<RowWrite> = emptyList()) =
-        durable({ _: Unit -> rows }) {
+        durable(groupId, { _: Unit -> rows }) {
             device.createGroup(groupId, extensions)
             device.takeChanges() to Unit
         }
 
-    suspend fun deleteGroup(groupId: ByteArray, reason: Refusal? = null, rows: List<RowWrite> = emptyList()) = durable({ _: Unit -> rows }) {
+    suspend fun deleteGroup(groupId: ByteArray, reason: Refusal? = null, rows: List<RowWrite> = emptyList()) = durable(groupId, { _: Unit -> rows }) {
         device.deleteGroup(groupId, reason)
         device.takeChanges() to Unit
     }
 
-    suspend fun skip(groupId: ByteArray, seq: Long) = durable {
+    suspend fun skip(groupId: ByteArray, seq: Long) = durable(groupId) {
         device.skip(groupId, seq.toULong())
         device.takeChanges() to Unit
     }
@@ -98,23 +105,23 @@ class MlsCrypto private constructor(
         rows: (Committed) -> List<RowWrite> = {
             emptyList()
         },
-    ): Committed = durable(rows) {
+    ): Committed = durable(groupId, rows) {
         val made = device.commit(groupId, intent, tag)
         made.changes to Committed(made.commit, made.welcome, device.epoch(groupId).toLong())
     }
 
-    suspend fun clearPendingCommit(groupId: ByteArray, rows: List<RowWrite> = emptyList()) = durable({ _: Unit -> rows }) {
+    suspend fun clearPendingCommit(groupId: ByteArray, rows: List<RowWrite> = emptyList()) = durable(groupId, { _: Unit -> rows }) {
         device.clearPendingCommit(groupId)
         device.takeChanges() to Unit
     }
 
     suspend fun send(groupId: ByteArray, plaintext: ByteArray, supersedes: ByteArray? = null, rows: (Outgoing) -> List<RowWrite> = { emptyList() }): Outgoing =
-        durable(rows) {
+        durable(groupId, rows) {
             val sent = device.send(groupId, plaintext, supersedes)
             sent.changes to Outgoing(sent.wire, sent.epoch.toLong(), device.epochSends(groupId).toLong())
         }
 
-    suspend fun proposeLeave(groupId: ByteArray): Outgoing = durable {
+    suspend fun proposeLeave(groupId: ByteArray): Outgoing = durable(groupId) {
         val sent = device.proposeLeave(groupId)
         sent.changes to Outgoing(sent.wire, sent.epoch.toLong(), device.epochSends(groupId).toLong())
     }
@@ -122,7 +129,10 @@ class MlsCrypto private constructor(
     suspend fun resendable(groupId: ByteArray, wire: ByteArray, sends: Long): Boolean = read { device.resendable(groupId, wire, sends.toULong()) }
 
     // `wire` is read on the MLS thread, so the record and the rows go for the send that is held by then.
-    suspend fun discard(groupId: ByteArray, rows: List<RowWrite>, wire: () -> ByteArray?) = durable({ found: Boolean -> if (found) rows else emptyList() }) {
+    suspend fun discard(groupId: ByteArray, rows: List<RowWrite>, wire: () -> ByteArray?) = durable(
+        groupId,
+        { found: Boolean -> if (found) rows else emptyList() },
+    ) {
         val held = wire()
         if (held != null) device.discard(groupId, held)
         device.takeChanges() to (held != null)
@@ -135,14 +145,14 @@ class MlsCrypto private constructor(
         wire: ByteArray,
         rules: GroupRules,
         rows: (Processed, leaves: () -> List<Leaf>) -> List<RowWrite> = { _, _ -> emptyList() },
-    ): Processed = durable({ outcome: Processed -> rows(outcome) { device.members(groupId) } }) {
+    ): Processed = durable(groupId, { outcome: Processed -> rows(outcome) { device.members(groupId) } }, { it !is Processed.Application }) {
         val outcome = device.process(groupId, seq.toULong(), wire, rules)
         device.takeChanges() to outcome
     }
 
     suspend fun join(welcome: ByteArray, cursor: Long, rules: GroupRules, rows: () -> List<RowWrite> = { emptyList() }): ByteArray {
         val written = { _: ByteArray -> rows() }
-        return durable(written) {
+        return durable(null, written) {
             val groupId = device.join(welcome, cursor.toULong(), rules)
             device.takeChanges() to groupId
         }
@@ -172,6 +182,19 @@ class MlsCrypto private constructor(
 
     suspend fun broken(groupId: ByteArray): Refusal? = read { device.broken(groupId) }
 
+    // Each getter of the device reads the whole group from its records, so what a publish asks about every room is held
+    // until a call changes that group.
+    suspend fun standing(groupId: ByteArray): Standing = read {
+        standings.getOrPut(groupId.toByteString()) {
+            val broken = device.broken(groupId)
+            try {
+                Standing(broken, device.members(groupId), device.extensions(groupId))
+            } catch (e: MlsException.UnknownGroup) {
+                Standing(broken, emptyList(), emptyList())
+            }
+        }
+    }
+
     suspend fun held(groupId: ByteArray): Boolean = read { device.broken(groupId) == null && device.cursor(groupId) != null }
 
     suspend fun commitTag(groupId: ByteArray): ByteArray? = read { device.commitTag(groupId) }
@@ -180,9 +203,19 @@ class MlsCrypto private constructor(
 
     suspend fun keyPackageLeaf(keyPackage: ByteArray): Leaf = read { device.keyPackageLeaf(keyPackage) }
 
-    private suspend fun <T> durable(rows: (T) -> List<RowWrite> = { emptyList() }, call: () -> Pair<Changes, T>): T = withContext(disk) {
+    private suspend fun <T> durable(
+        groupId: ByteArray?,
+        rows: (T) -> List<RowWrite> = { emptyList() },
+        changesStanding: (T) -> Boolean = { true },
+        call: () -> Pair<Changes, T>,
+    ): T = withContext(disk) {
         reloadIfLost()
-        val (changes, result) = call()
+        var changed = true
+        val (changes, result) = try {
+            call().also { (_, result) -> changed = changesStanding(result) }
+        } finally {
+            if (changed) dropStanding(groupId)
+        }
         catchNonCancel({ e ->
             lost = e
             throw MlsStateLost(e)
@@ -196,6 +229,10 @@ class MlsCrypto private constructor(
             }
         }
         result
+    }
+
+    private fun dropStanding(groupId: ByteArray?) {
+        if (groupId == null) standings.clear() else standings -= groupId.toByteString()
     }
 
     private suspend fun <T> read(call: () -> T): T = withContext(disk) {
@@ -215,6 +252,7 @@ class MlsCrypto private constructor(
             val loaded = load(records)
             device.close()
             device = loaded
+            standings.clear()
         }
         lost = null
         mutableReloads.update { it + 1 }

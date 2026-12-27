@@ -3,6 +3,7 @@ package app.fresence.client.rooms
 import app.fresence.client.crypto.MlsCrypto
 import app.fresence.client.crypto.MlsStateLost
 import app.fresence.client.crypto.RefusalNames
+import app.fresence.client.crypto.Standing
 import app.fresence.client.crypto.sha256
 import app.fresence.client.crypto.wireDuration
 import app.fresence.client.crypto.wireOf
@@ -968,11 +969,9 @@ class Rooms(
 
     private suspend fun held(id: ByteString): Boolean = crypto.held(id.toByteArray())
 
-    private suspend fun policyOf(group: ByteArray): RoomPolicy? = try {
-        policyIn(crypto.extensions(group), crypto.members(group))
-    } catch (e: MlsException.UnknownGroup) {
-        null
-    }
+    private suspend fun policyOf(group: ByteArray): RoomPolicy? = crypto.standing(group).policy()
+
+    private fun Standing.policy(): RoomPolicy? = policyIn(extensions, members)
 
     private suspend fun policyOf(id: ByteString): RoomPolicy? = policyOf(id.toByteArray())
 
@@ -1017,9 +1016,8 @@ class Rooms(
         val open = store.rows(JOIN).filterKeys { groups[it]?.withdrawn != false }.mapValues { OpenJoin.ADAPTER.decode(it.value) }
         val held = if (ready != null) {
             groups.filter { (id, row) -> !row.withdrawn && id != accountGroup }.map { (id, row) ->
-                val group = id.toByteArray()
-                val broken = crypto.broken(group)
-                RoomId(id) to row.toEntry(policyOf(group), broken?.let(RefusalNames::of), byGroup[id].orEmpty())
+                val standing = crypto.standing(id.toByteArray())
+                RoomId(id) to row.toEntry(standing.policy(), standing.broken?.let(RefusalNames::of), byGroup[id].orEmpty())
             }
         } else {
             emptyList()

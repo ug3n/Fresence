@@ -18,6 +18,7 @@ import app.fresence.mls.GroupRules
 import app.fresence.mls.Leaf
 import app.fresence.mls.MlsException
 import app.fresence.mls.Processed
+import app.fresence.mls.Refusal
 import app.fresence.mls.Verdict
 import app.fresence.mls.WelcomeView
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
@@ -168,6 +170,43 @@ class MlsCryptoTest {
         assertEquals(alice.ownLeaf(groupId), before.ownLeaf)
         assertIs<Processed.OwnCommitMerged>(alice.process(groupId, 1, added.commit, AcceptAll))
         assertEquals(added.epoch + 1, alice.view(groupId).epoch)
+    }
+
+    @Test
+    fun theStandingOfAGroupIsReadAgainOnlyAfterACallThatChangesIt() = runTest {
+        val alice = open("alice", store())
+        val bob = open("bob", store())
+        alice.createGroup(groupId)
+        val made = alice.commit(groupId, CommitIntent(bob.keyPackages(1), emptyList(), null, true))
+        alice.process(groupId, 1, made.commit, AcceptAll)
+        bob.join(checkNotNull(made.welcome), 1, AcceptAll)
+        val before = bob.standing(groupId)
+
+        bob.process(groupId, 2, alice.send(groupId, byteArrayOf(1)).wire, AcceptAll)
+        assertSame(before, bob.standing(groupId))
+
+        val second = alice.commit(groupId, CommitIntent(open("carol", store()).keyPackages(1), emptyList(), null, true))
+        bob.process(groupId, 3, second.commit, AcceptAll)
+        assertEquals(listOf(2, 3), listOf(before, bob.standing(groupId)).map { it.members.size })
+
+        bob.deleteGroup(groupId, Refusal.GROUP_KIND_MISMATCH)
+        assertEquals(Refusal.GROUP_KIND_MISMATCH, bob.standing(groupId).broken)
+        assertEquals(emptyList(), bob.standing(groupId).members)
+    }
+
+    @Test
+    fun theStandingOfAGroupIsReadAgainAfterAFailedWrite() = runTest {
+        var failing = false
+        val hook = { if (failing) error("disk full") }
+        val alice = open("alice", MlsStore(File(tempDir(), "mls.db"), cipher, RecordingLogger(), hook))
+        alice.createGroup(groupId)
+        assertEquals(1, alice.standing(groupId).members.size)
+
+        failing = true
+        assertFailsWith<MlsStateLost> { alice.deleteGroup(groupId) }
+        failing = false
+
+        assertEquals(1, alice.standing(groupId).members.size)
     }
 
     @Test
