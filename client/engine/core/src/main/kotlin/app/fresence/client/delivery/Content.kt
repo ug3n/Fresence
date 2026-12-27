@@ -444,7 +444,8 @@ internal class RoomCardCheck(val accountGroup: () -> ByteString?, val stillAsks:
 // is sent from the call that made it; the row goes once the message was sent and the log read, or when the log shows
 // the message. A write that could not leave (offline, rate limit, the epoch kept moving, a failed MLS state write) stays
 // a row and the call returns: rows still there are sent again at the start and when the connection returns, after one
-// read of the log so a row the server already holds is recognised by its echo and not sent twice. A retry of a sealed
+// read of the log so a row the server already holds is recognised by its echo and not sent twice. Repeats of one group
+// share the reads: one before the first leaves covers those already queued, one after the last confirms them all. A retry of a sealed
 // row comes after a read of the log and sends the same bytes, so trying offline seals nothing. A queued card edit is
 // read against the log before every try, and merged over a card that changed since it was made. The error of a write the server
 // refuses for good reaches the caller. If the person made the write, the row stays marked with the refusal until they
@@ -476,7 +477,8 @@ internal class ContentWriter(
     private val serial = Mutex()
     private val membership = Mutex()
     private val progress = MutableStateFlow(emptyList<Progress>())
-    private val logRead = mutableSetOf<ByteString>()
+    private val queuedAtRead = mutableMapOf<ByteString, List<ContentWrite>>()
+    private val unreadPosts = mutableSetOf<ByteString>()
     private val serverFullFor = RefusedWrites<ByteString>(env.pace)
     private val refusedRepeats = RefusedWrites<Pair<ByteString, String>>(env.pace)
 
@@ -493,9 +495,9 @@ internal class ContentWriter(
         key = ContentWrite::group,
         next = {
             dropLeftRooms()
-            outbox.state.value.writes.filter { row ->
-                row.refused == null && !progressOf(row).posted && !calledNow(row) && !waitsForSpace(row) && known(row.group)
-            }.map { it to sendRank(it) }.sortedBy { it.second }.map { it.first }
+            readPostedRepeats()
+            outbox.state.value.writes.filter { pending(it) && known(it.group) }
+                .map { it to sendRank(it) }.sortedBy { it.second }.map { it.first }
         },
         send = ::resendOnce,
         classify = ::classify,
@@ -509,6 +511,17 @@ internal class ContentWriter(
             launch { serverFullFor.wakeWhenDue(::wake) }
             launch { refusedRepeats.wakeWhenDue(::wake) }
             resend.run()
+        }
+    }
+
+    private fun pending(row: ContentWrite): Boolean = row.refused == null && !progressOf(row).posted && !calledNow(row) && !waitsForSpace(row)
+
+    private suspend fun readPostedRepeats() {
+        for (group in unreadPosts.toList()) {
+            if (outbox.state.value.writes.any { it.group == group && isRepeat(it) && pending(it) }) continue
+            readBack(group)
+            dropEchoed(group.toByteArray())
+            unreadPosts -= group
         }
     }
 
@@ -870,9 +883,10 @@ internal class ContentWriter(
 
     private fun attemptOf(row: ContentWrite): SendAttempt? = content.attempt(row.group, attemptKey(row.content))?.takeIf { it.content == row.content }
     private suspend fun resendOnce(row: ContentWrite) {
-        if (row.group !in logRead || row.derived_by.size > 0 || row.base_card != null || checkedCard(row) != null || attemptOf(row) != null) {
+        if (needsRead(row)) {
+            val queuedNow = outbox.state.value.writes
             readLogs(row)
-            logRead += row.group
+            queuedAtRead[row.group] = queuedNow
         }
         if (echoed(row)) {
             env.log.debug("content_write_echoed", "group" to row.group.hex())
@@ -880,6 +894,12 @@ internal class ContentWriter(
             return
         }
         mergeAndDeliver(row)
+    }
+
+    private fun needsRead(row: ContentWrite): Boolean {
+        val queuedThen = queuedAtRead[row.group] ?: return true
+        if (row.base_card != null || checkedCard(row) != null || attemptOf(row) != null) return true
+        return row.derived_by.size > 0 && !(isRepeat(row) && queuedThen.any { it === row })
     }
 
     private fun checkedCard(row: ContentWrite): Card? = roomCards?.let { Content.ADAPTER.decode(row.content).card }
@@ -928,8 +948,12 @@ internal class ContentWriter(
         sent?.let {
             serverFullFor.accepted(it.group)
             refusedRepeats.accepted(objectOf(it))
-            readBack(it.group)
-            if (echoed(it)) remove(it)
+            if (isRepeat(it)) {
+                unreadPosts += it.group
+            } else {
+                readBack(it.group)
+                if (echoed(it)) remove(it)
+            }
         }
         return posting
     }
@@ -1072,7 +1096,12 @@ internal class ContentWriter(
         }
     }
 
-    private suspend fun classify(row: ContentWrite, e: Exception): SendOutcome = when (fateOfRow(row, e)) {
+    private suspend fun classify(row: ContentWrite, e: Exception): SendOutcome {
+        queuedAtRead.replace(row.group, emptyList())
+        return outcomeOf(row, e)
+    }
+
+    private suspend fun outcomeOf(row: ContentWrite, e: Exception): SendOutcome = when (fateOfRow(row, e)) {
         WriteFate.Final -> {
             env.log.error("content_write_refused", "group" to row.group.hex(), cause = e)
             refuse(row, e as ClientError)

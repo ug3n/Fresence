@@ -141,6 +141,7 @@ internal class Rig(scope: TestScope) {
     val env = scope.testEnv(problems)
     val sendFailure = arrayOfNulls<Throwable>(1)
     var failOnce: Throwable? = null
+    var failOnSend = 1
     var sends = 0
     var hold = CompletableDeferred(Unit)
     private var lastSent: ContentWrite? = null
@@ -169,7 +170,7 @@ internal class Rig(scope: TestScope) {
         check(method.name == "SendMessage") { method.name }
         val call = GrpcCall<SendMessageRequest, SendMessageResponse> {
             sends++
-            failOnce?.let {
+            failOnce?.takeIf { sends >= failOnSend }?.let {
                 failOnce = null
                 throw it
             }
@@ -852,6 +853,77 @@ class ContentWriterTest {
         advanceUntilIdle()
         loop.cancel()
         assertEquals(listOf<String?>("Old"), rig.sentNames)
+    }
+
+    private class OldRecords(val rig: Rig, val writer: ContentWriter, val unconfirmed: MutableList<ByteString>) {
+        val sentAtRead = mutableListOf<Int>()
+        var onRead: () -> Unit = {}
+    }
+
+    private fun seenReport(code: String) = Content(account = AccountEntry(name = "feedback_seen", key = code, content = AccountContent()))
+
+    // The records share a repeat rank, so they are sent in the order they were queued.
+    private suspend fun TestScope.queuedOldRecords(): OldRecords {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        val writer = rig.writer()
+        repeat(5) { rig.read(it + 1L, seenReport("$it")) }
+        rig.content.all(groupId.toByteString()).forEach { writer.repeat(it) }
+        val records = OldRecords(rig, writer, rig.outbox.state.value.writes.map { it.content }.toMutableList())
+        var confirmed = 0
+        rig.catchUps = {
+            records.sentAtRead += rig.sentNames.size
+            records.onRead()
+            records.unconfirmed.subList(confirmed, rig.sentNames.size).forEach { writer.confirmed(groupId, it.toByteArray()) }
+            confirmed = rig.sentNames.size
+        }
+        return records
+    }
+
+    private fun TestScope.sendAll(records: OldRecords) {
+        val loop = launch { records.writer.run() }
+        advanceUntilIdle()
+        loop.cancel()
+    }
+
+    @Test
+    fun aLinkedDeviceGetsTheOldRecordsWithoutALogReadForEach() = runTest {
+        val records = queuedOldRecords()
+
+        sendAll(records)
+
+        assertEquals(5, records.rig.sends)
+        assertEquals(listOf(0, 5), records.sentAtRead)
+        assertEquals(emptyList(), records.rig.outbox.state.value.writes)
+    }
+
+    @Test
+    fun oldRecordsLeftAfterAFailedSendGoAfterAReadAndNoneTwice() = runTest {
+        val records = queuedOldRecords()
+        records.rig.failOnce = ClientError.Offline
+        records.rig.failOnSend = 3
+
+        sendAll(records)
+
+        assertEquals(6, records.rig.sends)
+        assertEquals(listOf(0, 2, 5), records.sentAtRead)
+        assertEquals(emptyList(), records.rig.outbox.state.value.writes)
+    }
+
+    @Test
+    fun anOldRecordASiblingChangedIsDroppedAndTheOthersGo() = runTest {
+        val records = queuedOldRecords()
+        val changed = records.unconfirmed.removeAt(2)
+        val newer = Content.ADAPTER.decode(changed).copy(repeats_seq = 0)
+        records.onRead = {
+            val device = DeviceId(ownAccount.bytes)
+            records.rig.content.put(groupId.toByteString(), ownAccount, device, checkNotNull(objectKey(newer)), 9, Instant.fromEpochMilliseconds(9), newer)
+        }
+
+        sendAll(records)
+
+        assertEquals(4, records.rig.sends)
+        assertEquals(emptyList(), records.rig.outbox.state.value.writes)
     }
 
     @Test
