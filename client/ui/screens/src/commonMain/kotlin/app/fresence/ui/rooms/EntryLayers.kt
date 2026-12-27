@@ -42,6 +42,7 @@ import app.fresence.uikit.Disclosed
 import app.fresence.uikit.FieldShape
 import app.fresence.uikit.IconButton
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.Tooltip
 import app.fresence.uikit.leaveOnDone
 import app.fresence.uikit.rememberFocusOnShow
 import org.jetbrains.compose.resources.StringResource
@@ -84,9 +85,15 @@ internal fun LinkEntry(platform: Platform, onLink: (String) -> Unit, modifier: M
             placeholder = { Text(stringResource(Res.string.join_link_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = {
                 if (platform.qrScanner != null) {
-                    IconButton(onClick = scan.start) { Symbol("qr_code_scanner", contentDescription = stringResource(Res.string.action_scan)) }
+                    val label = stringResource(Res.string.action_scan)
+                    Tooltip(label) {
+                        IconButton(onClick = scan.start) { Symbol("qr_code_scanner", contentDescription = label) }
+                    }
                 } else {
-                    IconButton(onClick = paste) { Symbol("content_paste", contentDescription = stringResource(Res.string.home_paste_invite)) }
+                    val label = stringResource(Res.string.home_paste_invite)
+                    Tooltip(label) {
+                        IconButton(onClick = paste) { Symbol("content_paste", contentDescription = label) }
+                    }
                 }
             },
             isError = notAnInvite,
