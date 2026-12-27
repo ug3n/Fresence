@@ -17,7 +17,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -40,7 +39,7 @@ import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.VIEWER_CLOSE
-import app.fresence.card.media.VIEWER_DOTS
+import app.fresence.card.media.capturedWithoutStrip
 import app.fresence.card.media.viewerEdgeEvents
 import app.fresence.media.MEDIA_ZOOM_TAG
 import app.fresence.media.ViewerEvent
@@ -51,7 +50,6 @@ import app.fresence.ui.app.TileTime
 import app.fresence.ui.editor.height
 import app.fresence.uikit.Chaos
 import app.fresence.uikit.PhaseLog
-import app.fresence.uikit.captureToImage
 import app.fresence.uikit.chaos
 import app.fresence.uikit.jumpProblem
 import app.fresence.uikit.runSkikoComposeUiTest
@@ -368,8 +366,7 @@ class ViewerModelChaosTest {
     private fun ComposeUiTest.sample() {
         val media = checkNotNull(screen)
         media.opened.forEach(::watch)
-        val strips = onAllNodesWithTag(VIEWER_DOTS).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }.map { it.boundsInRoot }
-        boxes = pageBoxes(onRoot().captureToImage().toPixelMap(), strips)
+        boxes = pageBoxes(capturedWithoutStrip())
         val label = "$touchText at ${mainClock.currentTime} ms, viewers ${media.opened.map { it.phase }}"
         val panned = Grid.entries.associateWith { grid -> media.opened.any { gridOf(it) == grid && it.phase.settledOnScreen && it.zoom.zoomed } }
         tracks.forEachIndexed { i, track -> track.add(boxes[i], mainClock.currentTime, density.density, input, fingerStep, panned.getValue(track.grid), label) }
@@ -462,7 +459,7 @@ class ViewerModelChaosTest {
         repeat(SETTLE_FRAMES) { sampleFrame() }
     }
 
-    private fun pageBoxes(image: PixelMap, strips: List<Rect>): List<Rect?> {
+    private fun pageBoxes(image: PixelMap): List<Rect?> {
         val count = PageColors.size
         val left = IntArray(count) { Int.MAX_VALUE }
         val top = IntArray(count) { Int.MAX_VALUE }
@@ -475,7 +472,6 @@ class ViewerModelChaosTest {
                 val argb = buffer[row + x]
                 val near = RedNear[argb shr 16 and 0xFF] and GreenNear[argb shr 8 and 0xFF] and BlueNear[argb and 0xFF]
                 if (near == 0) continue
-                if (strips.any { Offset(x.toFloat(), y.toFloat()) in it }) continue
                 val i = near.countTrailingZeroBits()
                 if (x < left[i]) left[i] = x
                 if (x > right[i]) right[i] = x

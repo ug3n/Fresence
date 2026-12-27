@@ -35,6 +35,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
@@ -133,7 +135,7 @@ private fun OwnFloor(opening: TileOpening, item: SeriesItem) {
     val own = opening.ownActions ?: return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FloorGap), verticalAlignment = Alignment.Bottom) {
         OwnBell(own, item)
-        Box(Modifier.weight(1f).height(PanelButton).wrapContentHeight(Alignment.Bottom, unbounded = true)) { own.rooms?.invoke(item) }
+        Box(Modifier.weight(1f).height(PanelButton).wrapContentHeight(Alignment.Bottom, unbounded = true)) { own.rooms?.invoke(item, null) }
         OwnDelete(opening, own, item)
     }
 }
@@ -147,10 +149,10 @@ private fun ViewerPanel(opening: TileOpening, viewer: MediaViewerState, item: Se
         val width = (stripLength(opening.items.size) + PanelSides).coerceIn(PanelMinWidth, PanelMaxWidth).coerceAtMost(maxWidth)
         val drawnWidth by animateDpAsState(width, Motion.panel(Dp.VisibilityThreshold))
         Column(
-            Modifier.width(drawnWidth).clip(RoundedCornerShape(PanelCorner)).background(colors.surfaceContainerHigh).holdsTouches().testTag(VIEWER_PANEL)
+            Modifier.wide { drawnWidth }.clip(RoundedCornerShape(PanelCorner)).background(colors.surfaceContainerHigh).holdsTouches().testTag(VIEWER_PANEL)
                 .padding(PanelInset),
         ) {
-            Box(Modifier.fillMaxWidth().height(meterRow), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxWidth().tall { meterRow }, contentAlignment = Alignment.TopCenter) {
                 if (metered) ClipMeterRow(opening, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(PanelMeterRow))
             }
             Box(Modifier.fillMaxWidth().height(PanelButton)) {
@@ -172,6 +174,18 @@ private fun ViewerPanel(opening: TileOpening, viewer: MediaViewerState, item: Se
             }
         }
     }
+}
+
+private fun Modifier.wide(width: () -> Dp) = layout { measurable, constraints ->
+    val across = constraints.constrainWidth(width().coerceAtLeast(0.dp).roundToPx())
+    val placeable = measurable.measure(constraints.copy(minWidth = across, maxWidth = across))
+    layout(across, placeable.height) { placeable.place(0, 0) }
+}
+
+private fun Modifier.tall(height: () -> Dp) = layout { measurable, constraints ->
+    val down = constraints.constrainHeight(height().coerceAtLeast(0.dp).roundToPx())
+    val placeable = measurable.measure(constraints.copy(minHeight = down, maxHeight = down))
+    layout(placeable.width, down) { placeable.place(0, 0) }
 }
 
 // A layer at alpha 0 still takes touches and answers accessibility, a child that is not placed does neither.

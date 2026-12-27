@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.VIEWER_DOTS
+import app.fresence.card.media.without
 import app.fresence.demo.DEMO_START
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
@@ -291,6 +293,7 @@ class ViewerJourneyTest : MainClockTest() {
     private fun ComposeUiTest.record(action: String, frames: Int): List<Frame> {
         val trace = traceFrames(
             frames,
+            tags = listOf(VIEWER_DOTS),
             pixels = true,
             probes = mapOf(
                 "flying" to {
@@ -302,9 +305,10 @@ class ViewerJourneyTest : MainClockTest() {
                 },
             ),
         )
+        val strips = trace.bounds.getValue(VIEWER_DOTS)
         val start = mainClock.currentTime - frames * 16
         return trace.images.mapIndexed { index, pixels ->
-            Frame(start + index * 16, action, trace.series.getValue("flying")[index] > 0, pixels.features()).also { records += it }
+            Frame(start + index * 16, action, trace.series.getValue("flying")[index] > 0, pixels.without(strips[index]).features()).also { records += it }
         }
     }
 

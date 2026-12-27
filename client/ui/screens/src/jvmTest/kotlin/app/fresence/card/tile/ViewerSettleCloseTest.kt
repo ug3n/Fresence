@@ -6,12 +6,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.down
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
@@ -25,7 +23,7 @@ import androidx.compose.ui.unit.toRect
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.grid.CardGrid
 import app.fresence.card.media.LocalMediaScreen
-import app.fresence.card.media.VIEWER_DOTS
+import app.fresence.card.media.capturedWithoutStrip
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.editor.height
 import app.fresence.uikit.ColorMatch
@@ -33,14 +31,12 @@ import app.fresence.uikit.FrameAction
 import app.fresence.uikit.FrameMarks
 import app.fresence.uikit.MotionLog
 import app.fresence.uikit.boundsOf
-import app.fresence.uikit.captureToImage
 import app.fresence.uikit.jumpProblem
 import app.fresence.uikit.pageDrawnProblem
 import app.fresence.uikit.twitchyTouches
 import coil3.annotation.DelicateCoilApi
 import java.util.TreeMap
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -247,7 +243,7 @@ class ViewerSettleCloseTest : MediaFlickerRig() {
         openSeries(items, WidgetKind.PHOTOS)
         goFullScreen()
         val rest = mutableMapOf<String, Rect>()
-        val restOf = { item: SeriesItem -> rest[item.id] = checkNotNull(pageDrawn(onRoot().captureToImage().toPixelMap(), item)).toRect() }
+        val restOf = { item: SeriesItem -> rest[item.id] = checkNotNull(capturedWithoutStrip().drawn(item)).toRect() }
         restOf(items[0])
         swipe(towardsLater = true)
         settle()
@@ -257,11 +253,11 @@ class ViewerSettleCloseTest : MediaFlickerRig() {
         val problems = mutableListOf<String>()
         var shot = 0
         val shoot = {
-            val map = onRoot().captureToImage().toPixelMap()
+            val map = capturedWithoutStrip()
             val pager = checkNotNull(media?.shown?.pager)
             for (page in pager.layoutInfo.visiblePagesInfo) {
                 val item = items.first { it.id == page.key }
-                val drawn = pageDrawn(map, item)?.toRect()
+                val drawn = map.drawn(item)?.toRect()
                 pageDrawnProblem("frame $shot ${item.id}", rest.getValue(item.id), page.offset.toFloat(), drawn, window, corner = corner)
                     ?.let { problems += it }
             }
@@ -327,8 +323,8 @@ class ViewerSettleCloseTest : MediaFlickerRig() {
     private class Shot(val time: Long, val landing: IntRect?, val left: IntRect?, val flying: Boolean = false, val subject: String? = null)
 
     private fun ComposeUiTest.shot(landing: SeriesItem, left: SeriesItem): Shot {
-        val map = onRoot().captureToImage().toPixelMap()
-        return Shot(mainClock.currentTime, pageDrawn(map, landing), pageDrawn(map, left), media?.flying == true, pagedTo())
+        val map = capturedWithoutStrip()
+        return Shot(mainClock.currentTime, map.drawn(landing), map.drawn(left), media?.flying == true, pagedTo())
     }
 
     private fun pagedTo(): String? {
@@ -483,20 +479,7 @@ class ViewerSettleCloseTest : MediaFlickerRig() {
         onRoot().performTouchInput { up() }
     }
 
-    private fun ComposeUiTest.pageDrawn(map: PixelMap, item: SeriesItem): IntRect? {
-        val match = ColorMatch(colorsOf(item), COLOR_SLACK)
-        val strip = onAllNodes(hasTestTag(VIEWER_DOTS)).fetchSemanticsNodes().firstOrNull { it.layoutInfo.isPlaced }?.boundsInRoot
-            ?: return map.boundsOf(match)
-        val aroundTheStrip = listOf(
-            IntRect(0, 0, map.width, strip.top.toInt()),
-            IntRect(0, 0, strip.left.toInt(), map.height),
-            IntRect(ceil(strip.right).toInt(), 0, map.width, map.height),
-            IntRect(0, ceil(strip.bottom).toInt(), map.width, map.height),
-        )
-        return aroundTheStrip.mapNotNull { map.boundsOf(match, it) }.reduceOrNull { a, b ->
-            IntRect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
-        }
-    }
+    private fun PixelMap.drawn(item: SeriesItem): IntRect? = boundsOf(ColorMatch(colorsOf(item), COLOR_SLACK))
 
     private fun colorsOf(item: SeriesItem): List<Color> = when (item) {
         is SeriesItem.Shot -> listOf(PhotoColors[item.id.removePrefix("photo_").toInt()])

@@ -7,15 +7,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.roundToIntRect
 import app.fresence.card.tile.RoundedTileRadius
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.TileSeries
 import app.fresence.media.SlotShape
 import app.fresence.media.mediaSlot
+import app.fresence.uikit.captureToImage
 import kotlin.math.roundToInt
 
 // A thumb at `bounds` that hosts the viewer the way a pill or a post thumb does: rememberMediaViewing, Registers, mediaSlot, ThumbPicture.
@@ -44,4 +55,19 @@ fun HostedViewer(
     ) {
         viewing.ThumbPicture(viewing.current.id)
     }
+}
+
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.capturedWithoutStrip(): PixelMap {
+    val strip = onAllNodesWithTag(VIEWER_DOTS).fetchSemanticsNodes().firstOrNull { it.layoutInfo.isPlaced }?.boundsInRoot
+    return onRoot().captureToImage().toPixelMap().without(strip)
+}
+
+internal fun PixelMap.without(part: Rect?): PixelMap {
+    val hidden = part?.roundToIntRect()?.intersect(IntRect(0, 0, width, height))?.takeUnless { it.isEmpty } ?: return this
+    for (y in hidden.top until hidden.bottom) {
+        val row = bufferOffset + y * stride
+        buffer.fill(Color.Black.toArgb(), row + hidden.left, row + hidden.right)
+    }
+    return this
 }

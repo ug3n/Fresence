@@ -88,6 +88,7 @@ import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.PLAYBACK_EDGE_TAG
 import app.fresence.card.media.PLAYBACK_RIM_TAG
 import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.media.capturedWithoutStrip
 import app.fresence.card.motion.LocalTilesShown
 import app.fresence.demo.DEMO_START
 import app.fresence.demo.DemoClock
@@ -519,7 +520,7 @@ abstract class MediaFlickerRig {
     }
 
     internal fun ComposeUiTest.framedMedia(): FramedMedia {
-        val map = onRoot().captureToImage().toPixelMap()
+        val map = capturedWithoutStrip()
         return FramedMedia(map.boundsOf(BandedColors) ?: throw AssertionError("no media on screen"), map.boundsOf(listOf(BandedColors[0])))
     }
 
@@ -913,9 +914,9 @@ abstract class MediaFlickerRig {
 
     internal fun SemanticsNodeInteraction.tap() = performTouchInput { click() }
 
-    internal fun ComposeUiTest.photoTop(): Int? = onRoot().captureToImage().toPixelMap().photoBounds()?.top
+    internal fun ComposeUiTest.photoTop(): Int? = photoBounds()?.top
 
-    internal fun ComposeUiTest.photoBounds(): IntRect? = onRoot().captureToImage().toPixelMap().photoBounds()
+    internal fun ComposeUiTest.photoBounds(): IntRect? = capturedWithoutStrip().photoBounds()
 
     internal fun ComposeUiTest.dragDownAndHold(by: Dp) {
         onRoot().performTouchInput { down(center) }
@@ -2097,7 +2098,7 @@ class MediaFlickerGestureTest : MediaFlickerRig() {
         repeat(MID_FLIGHT_FRAMES) { frame() }
         val alone = List(DRAG_FRAMES) {
             frame()
-            photoTop()
+            photoBounds()?.center?.y
         }
         settle()
         onNodeWithContentDescription(CLOSE).tap()
@@ -2117,11 +2118,11 @@ class MediaFlickerGestureTest : MediaFlickerRig() {
                 val travel = step * (index + 1)
                 onRoot().performTouchInput { moveTo(center + Offset(0f, travel), delayMillis = 0L) }
                 frame()
-                val top = photoTop()
+                val middle = photoBounds()?.center?.y
                 val free = alone[index]
-                if (top != null && free != null && travel > slop) {
-                    val lag = travel - slop - (top - free)
-                    if (abs(lag) > FLIGHT_SLACK_PX) add("frame $index: finger pulled ${(travel - slop).toInt()} px, photo ${top - free} px")
+                if (middle != null && free != null && travel > slop) {
+                    val lag = travel - slop - (middle - free)
+                    if (abs(lag) > FLIGHT_SLACK_PX) add("frame $index: finger pulled ${(travel - slop).toInt()} px, photo ${middle - free} px")
                 }
             }
         }
@@ -2758,7 +2759,7 @@ class MediaFlickerFlightTest : MediaFlickerRig() {
         fun record() {
             frame()
             val viewer = media?.opened?.firstOrNull { it.phase != ViewerPhase.Closed }
-            val ink = if (viewer == null) 0f else onRoot().captureToImage().toPixelMap().inkOf(PhotoColors[1])
+            val ink = if (viewer == null) 0f else capturedWithoutStrip().inkOf(PhotoColors[1])
             inks.add(ink)
             val pager = viewer?.pager
             targets.add(pager?.targetPage)
@@ -2837,12 +2838,12 @@ class MediaFlickerFlightTest : MediaFlickerRig() {
         val lead = with(density) { LIST_LEAD.toPx() }
         onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, lead + gridHeight - strip) }
         settle()
-        val full = onRoot().captureToImage().toPixelMap().photoBounds(strip * 2) ?: throw AssertionError("full screen shows no photo")
+        val full = capturedWithoutStrip().photoBounds(strip * 2) ?: throw AssertionError("full screen shows no photo")
         onNodeWithContentDescription(CLOSE).tap()
         val centres = buildList {
             repeat(RECORDED_FRAMES) {
                 frame()
-                if (viewerUp()) onRoot().captureToImage().toPixelMap().photoBounds(strip * 2)?.let { add(it.center.y) }
+                if (viewerUp()) capturedWithoutStrip().photoBounds(strip * 2)?.let { add(it.center.y) }
             }
         }
         val astray = centres.filter { abs(it - full.center.y) > FLIGHT_SLACK_PX }
@@ -2873,7 +2874,7 @@ class MediaFlickerFlightTest : MediaFlickerRig() {
 
     @Test
     fun aTallPhotoFillsItsFlyingFrameInALandscapeWindow() = runSkikoComposeUiTest(LandscapeWindow) {
-        assertMediaFillsItsFlyingFrame(bandedPhotos(9, 16), WidgetKind.PHOTOS)
+        assertMediaFillsItsFlyingFrame(bandedPhotos(9, 10), WidgetKind.PHOTOS)
     }
 
     @Test
@@ -2900,13 +2901,13 @@ class MediaFlickerFlightTest : MediaFlickerRig() {
     }
 
     @Test
-    fun aPhotoTileFlyingToFullScreenAndBackRoundsFromTheTilesCornersToSquareWithoutAStep() = runPhoneUiTest {
+    fun aPhotoTileFlyingToFullScreenAndBackKeepsTheTilesCornersWithoutAStep() = runPhoneUiTest {
         openSeries(photos(), WidgetKind.PHOTOS, opened = false, cardWidth = null)
         val tileCorner = with(density) { RoundedTileRadius.toPx() }
         val opening = cornersAfter(FULL_SCREEN)
         settle()
         val closing = cornersAfter(CLOSE)
-        val faults = opening.cornerMoves("opening", tileCorner, 0f) + closing.cornerMoves("closing", 0f, tileCorner)
+        val faults = opening.cornerMoves("opening", tileCorner, tileCorner) + closing.cornerMoves("closing", tileCorner, tileCorner)
         assertEquals(emptyList(), faults, "opening $opening\nclosing $closing")
     }
 
