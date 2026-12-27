@@ -453,6 +453,7 @@ private fun LeaveToLink(state: AppState, platform: Platform) {
     val rooms = state.leaveAsked
     if (rooms.isEmpty()) return
     val runner = LocalRunner.current
+    val leave by state.linkCarry.leaves.collectAsStateWithLifecycle()
     LeaveRoomsSheet(
         rooms.map { it.value },
         leaving = state.leaveStep,
@@ -460,6 +461,7 @@ private fun LeaveToLink(state: AppState, platform: Platform) {
         onLeave = { runner.run("link_device", { state.leaveAndLink(platform::logWarn) }) },
         onCancelLeaving = state::cancelLeaving,
         onDismiss = state::keepRooms,
+        pressed = leave != null,
     )
 }
 

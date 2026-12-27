@@ -19,12 +19,14 @@ import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import fresence.local.v1.Config
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,6 +35,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val CODE_A = "code-a"
 private const val CODE_B = "code-b"
@@ -219,6 +222,36 @@ class LeaveToLinkStateTest : MainClockTest() {
         assertFalse(true in written)
         assertFalse(state.linkShown)
         assertEquals(AccountLeaving.WAITING, leaving.model.value.accountLeaving)
+    }
+
+    @Test
+    fun aBrokenAccountLeftFromTheHomeSheetNeverFlashesTheLinkPage() = endingLeaves {
+        leaving.model.update { m ->
+            m.copy(rooms = account.model.value.rooms, me = m.me?.copy(syncBroken = SyncBroken("refused", pairNewAccount = true)))
+        }
+        val shown = mutableListOf<Boolean>()
+        lateinit var state: AppState
+        val watched = object : Agent by leaving {
+            override suspend fun editConfig(edit: (Config) -> Config) {
+                delay(1.milliseconds)
+                shown += state.linkShown
+                leaving.editConfig(edit)
+                delay(1.milliseconds)
+                shown += state.linkShown
+            }
+        }
+        state = appState(watched)
+        state.startLinking(scans = false, noLog)
+        launch { state.leaveAndLink(noLog) }
+        advanceTimeBy(10.milliseconds)
+        assertEquals(AccountLeaving.CHECKING, state.leaveStep)
+
+        leaving.cancelAccountDeletion()
+        advanceTimeBy(10.milliseconds)
+
+        assertNull(carry.leave)
+        assertEquals(List(4) { false }, shown)
+        assertFalse(state.linkShown)
     }
 
     @Test

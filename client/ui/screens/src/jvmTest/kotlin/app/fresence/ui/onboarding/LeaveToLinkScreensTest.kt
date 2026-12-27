@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -47,6 +48,8 @@ import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.uikit.assertTextsLaidOut
 import fresence.errors.v1.ErrorReason
+import fresence.local.v1.Config
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -87,9 +90,9 @@ class LeaveToLinkScreensTest {
         settle()
     }
 
-    private suspend fun ComposeUiTest.scanned(): NewScanState<Agent> {
+    private suspend fun ComposeUiTest.scanned(agent: Agent = leaving): NewScanState<Agent> {
         val code = assertIs<AccountCodeStep.Code>(account.accountCode().first()).code
-        val state = closing(NewScanState<Agent>(leaving, logWarn = { _, _, _ -> }))
+        val state = closing(NewScanState(agent, logWarn = { _, _, _ -> }))
         page { NewScanScreen(state, BarePlatform(), onBack = { left++ }, onDone = {}) }
         settle()
         runOnIdle { state.scanned(code) }
@@ -226,6 +229,51 @@ class LeaveToLinkScreensTest {
         moves(AccountLeaving.SENT)
         onNodeWithContentDescription("Back").assertIsNotEnabled()
         runOnIdle { leaving.deletes() }
+    }
+
+    @Test
+    fun aRequestThatLeavesWhileTheRoomsSheetGoesDownUncoversTheLeaveWithBackClosed() = runOnMainClock {
+        scanned()
+        onNodeWithText("Leave and join").performClick()
+        settle()
+        moves(AccountLeaving.WAITING)
+
+        onAllNodesWithText(WAITING_HINT, substring = true).onLast().performTouchInput { swipeDown(endY = bottom + 2000f) }
+        repeat(2) { mainClock.advanceTimeByFrame() }
+        assertEquals(0, left, "the sheet is already gone, so nothing raced")
+        moves(AccountLeaving.SENT)
+
+        onAllNodesWithText(SENT).onFirst().assertExists()
+        onAllNodesWithText("Paste your other device's code").assertCountEquals(0)
+        onNodeWithContentDescription("Back").assertIsNotEnabled()
+        runOnIdle { leaving.deletes() }
+    }
+
+    @Test
+    fun cancelIsDeadFromTheMomentLeaveIsPressedUntilTheWaitOffersItsOwn() = runOnMainClock {
+        val starts = CompletableDeferred<Unit>()
+        val slowToStart = object : Agent by leaving {
+            override suspend fun editConfig(edit: (Config) -> Config) {
+                starts.await()
+                leaving.editConfig(edit)
+            }
+        }
+        scanned(slowToStart)
+        onNodeWithText("Leave and join").performClick()
+        settle()
+        try {
+            onNodeWithText("Leave and join").assertIsNotEnabled()
+            onNodeWithText("Cancel").assertIsNotEnabled()
+
+            runOnIdle { starts.complete(Unit) }
+            settle()
+            moves(AccountLeaving.WAITING)
+            onAllNodesWithText("Cancel").onLast().assertIsEnabled()
+        } finally {
+            starts.complete(Unit)
+            settle()
+            runOnIdle { leaving.deletes() }
+        }
     }
 
     @Test

@@ -190,6 +190,7 @@ fun LeaveRoomsSheet(
     onCancelLeaving: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    pressed: Boolean = false,
 ) {
     FresenceSheet(
         onDismiss,
@@ -206,13 +207,14 @@ fun LeaveRoomsSheet(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             RoomFaces(rooms)
-            LeaveSteps(leaving, onCancelLeaving, roomFor = { AskLeave(rooms, onLeave, onDismiss) }) { AskLeave(rooms, onLeave, onDismiss) }
+            val ask = @Composable { AskLeave(rooms, onLeave, onDismiss, enabled = !pressed) }
+            LeaveSteps(leaving, onCancelLeaving, roomFor = ask, before = ask)
         }
     }
 }
 
 @Composable
-private fun AskLeave(rooms: List<String>, onLeave: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+private fun AskLeave(rooms: List<String>, onLeave: () -> Unit, onDismiss: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxHeight(), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
         StepTitle(leaveTitle(rooms))
         Column(
@@ -220,10 +222,10 @@ private fun AskLeave(rooms: List<String>, onLeave: () -> Unit, onDismiss: () -> 
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(onClick = onLeave, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = ActionHeight)) {
+            Button(onLeave, ButtonDefaults.shapes(), Modifier.fillMaxWidth().heightIn(min = ActionHeight), enabled) {
                 Text(stringResource(Res.string.link_leave_join), style = MaterialTheme.typography.titleMedium)
             }
-            QuietButton(stringResource(Res.string.link_confirm_cancel), onDismiss, Modifier.fillMaxWidth())
+            QuietButton(stringResource(Res.string.link_confirm_cancel), onDismiss, Modifier.fillMaxWidth(), enabled = enabled)
         }
     }
 }

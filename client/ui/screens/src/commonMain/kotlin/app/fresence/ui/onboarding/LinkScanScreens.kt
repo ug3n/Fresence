@@ -117,6 +117,7 @@ fun NewScanScreen(state: NewScanState<*>, platform: Platform, onBack: () -> Unit
             onLeave = state::leave,
             onCancelLeaving = state::cancelLeaving,
             onDismiss = if (ui is NewScanUi.Leaving) leave else state::cancelLeave,
+            pressed = ui is NewScanUi.Leaving,
         )
     }
 }

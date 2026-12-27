@@ -23,6 +23,7 @@ import app.fresence.ui.canLeaveForLinking
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.connection.TroubleGrace
 import app.fresence.ui.editor.isPackLink
+import app.fresence.ui.gone
 import app.fresence.ui.isDeletionCancelled
 import app.fresence.ui.keepsTheAccountItLeaves
 import app.fresence.ui.leavesForGood
@@ -133,7 +134,7 @@ class AppState(
 
     var ui: AppStage by mutableStateOf(
         stageOf(
-            agent.model.value.stageInput().let { if (keptTheLeftAccount) it.copy(awaitsLink = false) else it },
+            agent.model.value.stageInput(linkCarry.leave).let { if (keptTheLeftAccount) it.copy(awaitsLink = false) else it },
             UpdateRun.Idle,
             download.value,
         ),
@@ -142,7 +143,7 @@ class AppState(
 
     private val following: Job = actions.launch {
         if (keptTheLeftAccount) attempt { endLinking() }
-        val session = agent.model.filterNot { it.erasing }.map { it.stageInput() }.distinctUntilChanged()
+        val session = combine(agent.model.filterNot { it.erasing }, linkCarry.leaves, AppModel::stageInput).distinctUntilChanged()
         combine(session, run, download, ::stageOf).distinctUntilChanged().collect { ui = it }
     }
 
@@ -402,11 +403,14 @@ class AppState(
 
 private data class StageInput(val session: SessionState, val name: String?, val awaitsLink: Boolean)
 
-private fun AppModel.stageInput() = StageInput(
-    session,
-    name = me?.let { it.content.main_card?.name.orEmpty() },
-    awaitsLink = config.linking && !linkedAccountLoaded() && !keepsTheAccountItLeaves(),
-)
+private fun AppModel.stageInput(leave: LinkLeave?): StageInput {
+    val stillHere = leave != null && me != null && !gone
+    return StageInput(
+        session,
+        name = me?.let { it.content.main_card?.name.orEmpty() },
+        awaitsLink = config.linking && !linkedAccountLoaded() && !stillHere && !keepsTheAccountItLeaves(),
+    )
+}
 
 private fun AppModel.keptTheLeftAccount() = config.linking && me?.cameByCode() == false
 
