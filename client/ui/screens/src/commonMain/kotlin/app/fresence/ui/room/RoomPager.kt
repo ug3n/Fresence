@@ -4,6 +4,7 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -46,6 +47,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.card.grid.HeldClock
 import app.fresence.card.motion.LocalTilesShown
@@ -70,6 +72,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val ALL_CARDS = Int.MAX_VALUE
@@ -137,18 +140,19 @@ private const val SOFT_EDGE_IN = 0.1f
 
 internal fun softEdgeDepth(offset: Float, full: Float): Float = full * (abs(offset) / SOFT_EDGE_IN).coerceAtMost(1f)
 
-private fun Modifier.pageEdge(offset: () -> Float, layers: ((Size) -> Unit)?): Modifier = this then PageEdgeElement(offset, layers)
+private fun Modifier.pageEdge(offset: () -> Float, bar: Int, layers: ((Size) -> Unit)?): Modifier = this then PageEdgeElement(offset, bar, layers)
 
-private data class PageEdgeElement(val offset: () -> Float, val layers: ((Size) -> Unit)?) : ModifierNodeElement<PageEdgeNode>() {
-    override fun create() = PageEdgeNode(offset, layers)
+private data class PageEdgeElement(val offset: () -> Float, val bar: Int, val layers: ((Size) -> Unit)?) : ModifierNodeElement<PageEdgeNode>() {
+    override fun create() = PageEdgeNode(offset, bar, layers)
 
     override fun update(node: PageEdgeNode) {
         node.offset = offset
+        node.bar = bar
         node.layers = layers
     }
 }
 
-private class PageEdgeNode(var offset: () -> Float, var layers: ((Size) -> Unit)?) :
+private class PageEdgeNode(var offset: () -> Float, var bar: Int, var layers: ((Size) -> Unit)?) :
     Modifier.Node(),
     DrawModifierNode {
     private val layerPaint = Paint()
@@ -163,11 +167,12 @@ private class PageEdgeNode(var offset: () -> Float, var layers: ((Size) -> Unit)
         }
         val bottom = at < 0f
         val bandHeight = ceil(full).coerceAtMost(size.height)
-        val bandTop = if (bottom) size.height - bandHeight else 0f
-        clipRect(top = if (bottom) 0f else bandHeight, bottom = if (bottom) bandTop else size.height) { this@draw.drawContent() }
+        val cut = (bar * depth / full).roundToInt().toFloat()
+        val bandTop = if (bottom) size.height - bandHeight else cut
+        clipRect(top = if (bottom) 0f else bandTop + bandHeight, bottom = if (bottom) bandTop else size.height) { this@draw.drawContent() }
         val band = Rect(0f, bandTop, size.width, bandTop + bandHeight)
         layers?.invoke(band.size)
-        val rampTop = if (bottom) size.height - depth else 0f
+        val rampTop = if (bottom) size.height - depth else cut
         val shown = if (bottom) listOf(Color.Black, Color.Transparent) else listOf(Color.Transparent, Color.Black)
         val canvas = drawContext.canvas
         // The layer bounds round out to whole pixels and clip the content there; an antialiased clipRect at the fractional band edge
@@ -203,6 +208,7 @@ internal fun RoomPager(
     order: List<Key>,
     selected: () -> Key,
     softEdgeLayers: ((Size) -> Unit)? = null,
+    bar: Dp = 0.dp,
     content: @Composable (room: Key, page: PagerSlot) -> Unit,
 ) {
     val swipe = LocalRoomSwipe.current
@@ -212,20 +218,21 @@ internal fun RoomPager(
     val rooms = rememberRoomPages(swipe, selected)
     val holder = rememberSaveableStateHolder()
     val seam = with(LocalDensity.current) { RoomSeam.roundToPx() }
+    val barHeight = with(LocalDensity.current) { bar.roundToPx() }
     Layout(
-        content = { WindowPages(swipe, { orderNow.value }, { selectedNow.value() }, { window.value }, rooms, holder, softEdgeLayers, content) },
+        content = { WindowPages(swipe, { orderNow.value }, { selectedNow.value() }, { window.value }, rooms, holder, barHeight, softEdgeLayers, content) },
         modifier = Modifier.fillMaxSize().graphicsLayer {
             clip = swipe?.travelling != false
             compositingStrategy = if (swipe.dissolves) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-        }.onGloballyPositioned {
+        }.padding(top = bar).onGloballyPositioned {
             swipe?.area = it
             swipe?.seam = seam
             swipe?.height = it.size.height + seam
         },
     ) { measurables, constraints ->
-        val page = Constraints.fixed(constraints.maxWidth, constraints.maxHeight)
+        val page = Constraints.fixed(constraints.maxWidth, constraints.maxHeight + barHeight)
         val placeables = measurables.map { it.measure(page) }
-        layout(page.maxWidth, page.maxHeight) { placeables.forEach { it.place(0, 0) } }
+        layout(constraints.maxWidth, constraints.maxHeight) { placeables.forEach { it.place(0, -barHeight) } }
     }
 }
 
@@ -237,6 +244,7 @@ private fun WindowPages(
     window: () -> List<Key>,
     rooms: RoomPages,
     holder: SaveableStateHolder,
+    bar: Int,
     softEdgeLayers: ((Size) -> Unit)?,
     content: @Composable (room: Key, page: PagerSlot) -> Unit,
 ) {
@@ -256,13 +264,13 @@ private fun WindowPages(
                 Modifier
                     .onFocusChanged { if (it.hasFocus) focused[room] = true else focused -= room }
                     .graphicsLayer {
-                        translationY = shift() * (size.height + (swipe?.seam ?: 0))
+                        translationY = shift() * (size.height - bar + (swipe?.seam ?: 0))
                         alpha = swipe?.pageAlpha(room) ?: 1f
                         blendMode = if (swipe.dissolves) BlendMode.Plus else BlendMode.SrcOver
                     }
             }
             holder.SaveableStateProvider(room) {
-                rooms.Page(room, { shown.value }, offset, shift, placed, softEdgeLayers, content)
+                rooms.Page(room, { shown.value }, offset, shift, bar, placed, softEdgeLayers, content)
             }
         }
     }
@@ -301,6 +309,7 @@ internal class RoomPages(private val swipe: RoomSwipe?) {
         shown: () -> Boolean,
         offset: () -> Float,
         shift: () -> Float,
+        bar: Int,
         modifier: Modifier = Modifier,
         softEdgeLayers: ((Size) -> Unit)? = null,
         content: @Composable (room: Key, page: PagerSlot) -> Unit,
@@ -342,7 +351,7 @@ internal class RoomPages(private val swipe: RoomSwipe?) {
         val tilesShown = remember(screenShown) { derivedStateOf { shownState.value && screenShown.value } }
         val pageMarks = rememberPageMarks { shownState.value }
         val overscroll = if (swipe != null && swipe.order.size > 1) null else LocalOverscrollFactory.current
-        val pageModifier = modifier.clearSemanticsWhile { !shownState.value }.drawnWhile(drawn).pageEdge(shift, softEdgeLayers).testTag("room_page")
+        val pageModifier = modifier.clearSemanticsWhile { !shownState.value }.drawnWhile(drawn).pageEdge(shift, bar, softEdgeLayers).testTag("room_page")
         Box(pageModifier, propagateMinConstraints = true) {
             CompositionLocalProvider(
                 LocalNow provides clock,

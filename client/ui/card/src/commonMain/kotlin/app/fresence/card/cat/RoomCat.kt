@@ -62,6 +62,8 @@ interface CatHost {
 class RoomCat(val pace: CatPace = CatPace.Rare) : CatHost {
     private val cards = mutableStateListOf<CardCat>()
 
+    var ceiling = 0f
+
     override val out: Boolean get() = cards.any { it.visit != null }
 
     override val friends: List<CatCard> get() = cards.toList()
@@ -232,10 +234,13 @@ internal class CardCat(private val room: RoomCat) : CatCard {
     private fun inSight(edge: Offset, scene: CatScene): Boolean {
         val card = card?.coordinates ?: return false
         val root = card.findRootCoordinates()
-        val seen = root.localBoundingBoxOf(card, clipBounds = true)
+        val seen = root.seen(card)
         val at = root.localPositionOf(card, edge).y
         return !seen.isEmpty && at > seen.top && at - scene.tall * density() < seen.bottom
     }
+
+    private fun LayoutCoordinates.seen(card: LayoutCoordinates): Rect =
+        localBoundingBoxOf(card, clipBounds = true).let { it.copy(top = maxOf(it.top, room.ceiling)) }
 
     private fun density() = card?.takeIf { it.isAttached }?.requireDensity()?.density ?: 1f
 
@@ -250,7 +255,7 @@ internal class CardCat(private val room: RoomCat) : CatCard {
         val card = card?.takeIf { enabled && pageShown?.value != false && it.isAttached } ?: return emptyList()
         val root = card.coordinates.findRootCoordinates()
         val whole = root.localBoundingBoxOf(card.coordinates, clipBounds = false)
-        val seen = root.localBoundingBoxOf(card.coordinates, clipBounds = true)
+        val seen = root.seen(card.coordinates)
         if (seen.isEmpty || seen.top > whole.top) return emptyList()
         return card.seats.filter { it.isAttached }
             .filter { root.localPositionOf(it.coordinates, Offset.Zero).y + TILE_IN_SIGHT * density() < seen.bottom }

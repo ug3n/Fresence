@@ -428,13 +428,15 @@ abstract class RoomSwipeScenes : MainClockTest() {
         val center: Float get() = (top + bottom) / 2f
     }
 
+    private fun ComposeUiTest.shownPageBottom(): Float =
+        onAllNodesWithTag("room_page").fetchSemanticsNodes().single { it.children.isNotEmpty() }.let { it.positionInRoot.y + it.size.height }
+
     internal fun ComposeUiTest.seam(state: Rooms): Seam {
         val area = checkNotNull(state.swipe.area)
         val areaTop = area.positionInRoot().y
         val areaBottom = areaTop + area.size.height
-        val page = onAllNodesWithTag("room_page").fetchSemanticsNodes().single { it.children.isNotEmpty() }
-        val top = page.positionInRoot.y
-        val bottom = top + page.size.height
+        val bottom = shownPageBottom()
+        val top = bottom - area.size.height
         val gap = state.swipe.seam
         return listOf(Seam(top - gap, top), Seam(bottom, bottom + gap)).single { it.bottom > areaTop && it.top < areaBottom }
     }
@@ -540,9 +542,8 @@ abstract class RoomSwipeScenes : MainClockTest() {
             if (state.swipe.leg == 0f) return@repeat
             val hint = onAllNodes(PlacedPill, useUnmergedTree = true).fetchSemanticsNodes().singleOrNull()?.rect()
             assertTrue(hint != null, "frame $frame: a pull up shows the hint")
-            val page = onAllNodesWithTag("room_page").fetchSemanticsNodes().single { it.children.isNotEmpty() }
-            val pageTop = page.positionInRoot.y
-            val leavingBottom = if (state.swipe.visible == start.id.bytes.hex()) pageTop + page.size.height else pageTop - state.swipe.seam
+            val pageBottom = shownPageBottom()
+            val leavingBottom = if (state.swipe.visible == start.id.bytes.hex()) pageBottom else pageBottom - state.swipe.height
             val lastCard = leavingBottom - underCards
             val arrivingTop = leavingBottom + state.swipe.seam
             val drawn = Rect(hint.left, maxOf(hint.top, areaTop), hint.right, minOf(hint.bottom, areaBottom))

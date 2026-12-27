@@ -27,9 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,6 +52,8 @@ import app.fresence.ui.resources.update_now
 import app.fresence.ui.room.CardLanes
 import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.clip.FabDip
+import app.fresence.ui.room.landsBelowBar
+import app.fresence.ui.room.onClearBounds
 import app.fresence.ui.rooms.unfold.ListLifting
 import app.fresence.ui.rooms.unfold.Unfolding
 import app.fresence.ui.rooms.unfold.liftedBy
@@ -116,8 +116,8 @@ fun RoomCards(
     val bottomClearance = contentPadding.calculateBottomPadding()
     val follow = remember(scroll, bottomClearance, fabDip) { ExpandFollow(scroll, { viewport }, bottomClearance, fabDip) }
     Column(
-        modifier.fillMaxWidth().onGloballyPositioned { viewport = it.boundsInRoot() }
-            .then(rings.around).ignoreSecondFinger { scroll.isScrollInProgress }.verticalScroll(scroll),
+        modifier.fillMaxWidth().onClearBounds(contentPadding) { viewport = it }
+            .then(rings.around).ignoreSecondFinger { scroll.isScrollInProgress }.verticalScroll(scroll).landsBelowBar(contentPadding),
     ) {
         Column(Modifier.fillMaxWidth().liftedBy(follow.lifting).padding(contentPadding), verticalArrangement = Arrangement.spacedBy(ListGap)) {
             if (ui.broken) BrokenHint()

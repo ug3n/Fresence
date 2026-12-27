@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -118,12 +119,14 @@ import app.fresence.ui.resources.home_scan_invite
 import app.fresence.ui.resources.onboarding_show_code
 import app.fresence.ui.resources.room_no_internet
 import app.fresence.ui.resources.scan_failed
+import app.fresence.ui.room.BelowBar
 import app.fresence.ui.room.ClipFabLift
 import app.fresence.ui.room.HeaderSlot
 import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.HoldMenuOverlay
 import app.fresence.ui.room.JoinRows
 import app.fresence.ui.room.LocalRoomSwipe
+import app.fresence.ui.room.OverCards
 import app.fresence.ui.room.PagerSlot
 import app.fresence.ui.room.RoomHeader
 import app.fresence.ui.room.RoomMenu
@@ -136,6 +139,7 @@ import app.fresence.ui.room.SettingsAction
 import app.fresence.ui.room.clip.ClipFabSize
 import app.fresence.ui.room.clip.FabDip
 import app.fresence.ui.room.clip.FabMargin
+import app.fresence.ui.room.fadesUnderBar
 import app.fresence.ui.room.rememberHoldMenu
 import app.fresence.ui.room.rememberRoomSwipe
 import app.fresence.ui.room.sticker.RefusedActions
@@ -206,6 +210,9 @@ private fun homeLane(layout: LayoutClass, window: Dp, cap: Dp, wide: Boolean): H
 }
 
 private fun Modifier.homeWidth(cap: Dp) = wrapContentWidth().widthIn(max = cap).fillMaxSize()
+
+@Composable
+private fun Modifier.topInset() = windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Top))
 
 private fun Modifier.behindPanel(window: Dp, layout: LayoutClass, lag: () -> Dp) =
     offset { IntOffset((homeInset(window - lag(), layout) - homeInset(window, layout)).roundToPx(), 0) }
@@ -347,7 +354,7 @@ fun RoomsContent(
         AnimatedVisibility(snowing, enter = fadeIn(effects), exit = fadeOut(effects), label = "season_snow") { SeasonSnow() }
         AnimatedContent(
             HomeRooms(ui.rooms, current),
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Horizontal)),
             transitionSpec = {
                 if (ownRoomArrives(initialState.current, targetState.current)) {
                     EnterTransition.None togetherWith ExitTransition.None
@@ -369,7 +376,7 @@ fun RoomsContent(
             Column(Modifier.graphicsLayer { alpha = if (swappedOut) 0f else 1f }.behindPanel(maxWidth, layout, beside.lag).homeWidth(cap)) {
                 when (mode) {
                     HomeMode.NoRoom -> {
-                        NoRoomBar(onSettings, connection, start?.account, Modifier.padding(horizontal = lane.inset))
+                        NoRoomBar(onSettings, connection, start?.account, Modifier.topInset().padding(horizontal = lane.inset))
                         Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom))) {
                             ZeroRooms(ui, actions, media, platform, hold, start, samples, ownCard, onLink, arrival, touch, lane)
                         }
@@ -575,6 +582,7 @@ private fun SwitchedRoomPage(
     layout: LayoutClass,
     inset: Dp,
     under: Dp,
+    bar: Dp,
     restoredScroll: (RoomId) -> Int?,
 ) {
     val scroll = rememberScrollState()
@@ -605,7 +613,7 @@ private fun SwitchedRoomPage(
             onUpdate = onUpdate,
             onLeave = { actions.leave(item.id) },
             Modifier.fillMaxSize(),
-            contentPadding = (if (fabDip != null) PostsPadding else CardsPadding).above(under).sides(inset),
+            contentPadding = BelowBar(bar, (if (fabDip != null) PostsPadding else CardsPadding).above(under).sides(inset)),
             fabDip = fabDip,
             layout = layout,
             scroll = scroll,
@@ -669,6 +677,8 @@ private fun SwitchableRooms(
     val shown = rememberFed(swipe) { swipe.visible?.let(byKeyNow.value::get) ?: currentNow.value }
     val shownNow = rememberUpdatedState(shown)
     val selectedNow = rememberUpdatedState(selected)
+    val statusBar = WindowInsets.safeDrawingWithoutKeyboard.asPaddingValues().calculateTopPadding()
+    val barHeight = statusBar + if (bar) HeaderSlot else 0.dp
     MarkFrames(FrameAction.ROOM_SWITCH, swipe.progress) { swipe.travelling }
     RoomSwipe(
         keys,
@@ -679,22 +689,22 @@ private fun SwitchableRooms(
         hintFab = ClipFabSize.takeIf { morphFab },
         swipe = swipe,
     ) {
-        CatRoom(actions.cat, selected, { swipe.switching || hold.open || roomPanel.open || overlay().asking }, { swipe.scrolling }) {
-            Column(Modifier.fillMaxSize()) {
+        CatRoom(actions.cat, selected, { swipe.switching || hold.open || roomPanel.open || overlay().asking }, { swipe.scrolling }, barHeight) {
+            Box(Modifier.fillMaxSize()) {
                 if (bar) {
                     VisibleRoomHeader(
                         ui.joins, actions, invites, connection, byKey, { shownNow.value }, swipe, roomPanel, onSettings, onRoomPage,
-                        Modifier.padding(horizontal = lane.inset),
+                        OverCards.padding(top = statusBar).padding(horizontal = lane.inset),
                     )
                 }
-                Box(Modifier.weight(1f)) {
-                    RoomPager(keys, { selectedNow.value }) { key, page ->
+                Box(Modifier.fillMaxSize().fadesUnderBar(swipe, barHeight).consumeWindowInsets(PaddingValues(top = statusBar))) {
+                    RoomPager(keys, { selectedNow.value }, bar = barHeight) { key, page ->
                         val room = byKey.getValue(key)
                         val here = room.id == ui.current
                         SwitchedRoomPage(
                             ui.handoff.takeIf { here }, overlay, actions, stickers, pages, media, room, page,
                             hold, swipe.fabDip.takeIf { fabClearance }, onUpdate, ownCard, samples.onPage(room.id),
-                            lane.layout, lane.inset, under, restoredScroll,
+                            lane.layout, lane.inset, under, barHeight, restoredScroll,
                         )
                     }
                 }
