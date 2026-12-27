@@ -142,7 +142,6 @@
     <string name="viewer_notified">Друзья уведомлены</string>
     <string name="viewer_delete_photo">Удалить фото</string>
     <string name="viewer_delete_clip">Удалить видео</string>
-    <string name="viewer_delete_confirm">Удалить</string>
     <string name="media_next">Следующее</string>
     <string name="media_previous">Предыдущее</string>
     <string name="health_tile_empty">Нет данных</string>

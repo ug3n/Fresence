@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -365,7 +366,7 @@ fun NoticeSlot(modifier: Modifier = Modifier, state: NoticeSlotState = rememberN
         modifier.fillMaxWidth(),
         Modifier.onSizeChanged {
             state.height = it.height
-        }.padding(top = top, bottom = bottom, start = NoticeMargin, end = NoticeMargin).widthIn(max = NoticeMaxWidth),
+        }.padding(top = top, bottom = bottom, start = NoticeMargin, end = NoticeMargin).wrapContentWidth().widthIn(max = NoticeMaxWidth),
         fromTop = true,
     )
 }

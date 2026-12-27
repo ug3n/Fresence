@@ -1,4 +1,4 @@
-package app.fresence.ui.media
+package app.fresence.card.media.dust
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -38,7 +38,7 @@ internal fun interface TexturedMesh {
 
 internal expect fun texturedMesh(image: ImageBitmap): TexturedMesh
 
-internal interface DustRenderer {
+interface DustRenderer {
     val failed: Boolean
 
     fun load(image: ImageBitmap, grains: DustGrains)
@@ -48,13 +48,13 @@ internal interface DustRenderer {
 }
 
 @Composable
-internal expect fun rememberDustRenderer(warm: Boolean): DustRenderer?
+expect fun rememberDustRenderer(warm: Boolean): DustRenderer?
 
-internal class DustReach(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+class DustReach(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val offset get() = IntOffset(-left, -top)
 }
 
-internal class DustGrains(val width: Int, val height: Int, density: Float, seed: Int) {
+class DustGrains(val width: Int, val height: Int, density: Float, seed: Int) {
     val cell = max((DUST_CELL_DP * density).roundToInt(), ceil(sqrt(width.toFloat() * height / DUST_MAX_CELLS)).toInt()).coerceAtLeast(1)
     val cols = (width + cell - 1) / cell
     val rows = (height + cell - 1) / cell
@@ -99,7 +99,7 @@ internal class DustGrains(val width: Int, val height: Int, density: Float, seed:
     }
 }
 
-internal class Dust(image: ImageBitmap, private val grains: DustGrains) {
+class Dust(image: ImageBitmap, private val grains: DustGrains) {
     private val mesh = texturedMesh(image)
     private val uvs = FloatArray((grains.count + 1) * VERTS * 2)
     private val positions = FloatArray((grains.count + 1) * VERTS * 2)

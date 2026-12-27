@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
@@ -55,6 +57,9 @@ import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_undo
+import app.fresence.ui.resources.media_deleted_clip
+import app.fresence.ui.resources.media_deleted_photo
 import app.fresence.ui.resources.settings_failed_deleted
 import app.fresence.ui.room.ClipFabLift
 import app.fresence.ui.room.FabOutboxMark
@@ -78,8 +83,10 @@ import app.fresence.uikit.Haptic
 import app.fresence.uikit.HapticOnChange
 import app.fresence.uikit.LocalPageBack
 import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.Notice
 import app.fresence.uikit.NoticeAnchor
 import app.fresence.uikit.NoticeKind
+import app.fresence.uikit.NoticeResult
 import app.fresence.uikit.Runner
 import app.fresence.uikit.describe
 import app.fresence.uikit.resources.action_retry
@@ -242,6 +249,7 @@ internal fun PostState.ownActions(rows: List<PostRow>): OwnPostActions {
         notified = { rowOf[it.id]?.notified == true },
         notify = { rowOf[it.id]?.let { row -> notify(row.media) } },
         delete = { rowOf[it.id]?.let { row -> delete(row.media) } },
+        rooms = { ViewerRooms(this, it.id) },
     )
 }
 
@@ -312,12 +320,32 @@ private fun PostEvents(post: PostState, clips: ClipRecorderState?, fabAnswer: An
         }
     }
     if (clips != null) ClipEvents(post, clips)
+    DisposableEffect(post) {
+        post.removals.offerUndo(true)
+        onDispose { post.removals.offerUndo(false) }
+    }
+    posted.removal?.let { RemovalUndo(post, it) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { post.removals.finish() }
+}
+
+@Composable
+private fun RemovalUndo(post: PostState, removal: Removal) {
+    val notices = LocalRunner.current.notices
+    LaunchedEffect(post, removal) {
+        try {
+            val deleted = loadString(if (removal.kind == Kind.KIND_CLIP) Res.string.media_deleted_clip else Res.string.media_deleted_photo)
+            val answer = notices.show(Notice(deleted, loadString(Res.string.action_undo), window = UNDO_WINDOW))
+            if (answer == NoticeResult.ACTION) post.removals.undo(removal)
+        } finally {
+            post.removals.finish(removal)
+        }
+    }
 }
 
 private suspend fun Runner.offerDelete(post: PostState, failed: MediaEvent.DeleteFailed) {
     val text = loadString(Res.string.settings_failed_deleted, loadString(failed.error.shortReason()))
     offer(text, loadString(KitRes.string.action_retry), NoticeKind.ERROR) {
-        if (post.ui.posts.any { it.media == failed.media }) post.delete(failed.media)
+        if (post.ui.posts.any { it.media == failed.media }) post.deleteAgain(failed.media)
     }
 }
 

@@ -30,6 +30,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import app.fresence.card.media.dust.ViewerDust
 import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.sky.at
 import app.fresence.card.tile.CardAmbient
@@ -73,6 +74,7 @@ class MediaViewerState internal constructor(
     internal var offeredPlace = place
     internal var media by mutableStateOf<ScreenMedia?>(null)
     val zoom = MediaZoom(scope)
+    internal val dust = ViewerDust(scope)
     internal val playbacks = mutableMapOf<String, SeriesPlayback>()
     internal var screenFrame by mutableStateOf(Size.Zero)
     internal val tileSlot = MediaSlot()

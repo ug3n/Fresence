@@ -219,6 +219,7 @@ private fun rememberTileOpening(
                 landed = { opening.landed.value },
                 rims = stageRims,
                 share = series?.onShare,
+                ownActions = series?.ownActions,
             ) {
                 if (isLive.value && (openId.value == null || openId.value == tile.id)) tap.value(tile)
             }

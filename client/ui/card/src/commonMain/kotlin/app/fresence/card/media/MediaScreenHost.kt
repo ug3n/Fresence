@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toSize
 import androidx.graphics.shapes.RoundedPolygon
+import app.fresence.card.media.dust.ViewerClouds
+import app.fresence.card.media.dust.turnsToDust
 import app.fresence.card.tile.RoundedTileRadius
 import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.TileOpening
@@ -171,6 +173,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
                         spills = { stage == null && viewer.zoom.zoomed },
                         flying = { viewer.flying },
                         spillBelow = { opening.spillBelow },
+                        footer = opening.mediaFooter,
                     ) {
                         FlightOutline(screen, viewer, stills, clip, pull) {
                             SeriesPager(
@@ -189,6 +192,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
                         }
                     }
                 }
+                ViewerClouds(viewer.dust, Modifier.graphicsLayer { alpha = if (viewer.flyingBack) viewer.flight.p.coerceIn(0f, 1f) else 1f })
             }
             ViewerStageLayer(viewer, opening, frame)
         }
@@ -277,6 +281,8 @@ internal fun ViewerShownMedia(
             .onPage(viewer.pager, opening, media.itemId) { viewer.flying && laid()?.isAttached == true }
             .flown(screen, viewer, stills, media.itemId, clip, pull, laid)
             .mediaZoom(viewer)
+            .graphicsLayer { alpha = maxOf(viewer.dust.nextArrived, if (viewer.flyingBack) 1f - viewer.flight.p else 0f) }
+            .turnsToDust(viewer.dust)
             .mediaSlot(viewer.screenSlot, SlotShape.rounded(rest.corner), { it.atZoom(viewer.zoom.pose.scale) }) {
                 !rest.fillsItsBox && !viewer.flownOnScreen
             }

@@ -86,6 +86,8 @@ class TileOpenState internal constructor(private val scope: CoroutineScope, init
         current.opening.series = series
     }
 
+    fun close() = on(TileEvent.Close)
+
     internal fun on(event: TileEvent, series: TileSeries? = null) {
         val before = stage
         val old = phase

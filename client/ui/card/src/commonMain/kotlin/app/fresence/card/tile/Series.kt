@@ -114,7 +114,12 @@ class ShareAction(val reply: Answer<ShareReply>, private val send: (SeriesItem) 
     override fun invoke(item: SeriesItem) = send(item)
 }
 
-class OwnPostActions(val notified: (SeriesItem) -> Boolean, val notify: (SeriesItem) -> Unit, val delete: (SeriesItem) -> Unit)
+class OwnPostActions(
+    val notified: (SeriesItem) -> Boolean,
+    val notify: (SeriesItem) -> Unit,
+    val delete: (SeriesItem) -> Unit,
+    val rooms: (@Composable (SeriesItem) -> Unit)? = null,
+)
 
 @Suppress("ktlint:standard:max-line-length")
 class TileSeries(

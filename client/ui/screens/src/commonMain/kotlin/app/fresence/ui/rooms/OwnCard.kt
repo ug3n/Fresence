@@ -32,6 +32,7 @@ class OwnCard internal constructor(
 // The room's posts as the own card's pill viewer needs them: they hold a delete of the last shown post until the viewer has closed.
 interface OwnCardPosts {
     val cardActions: StateFlow<OwnPostActions>
+    val removed: StateFlow<Set<String>>
 
     fun viewOnCard(post: String, viewer: CardViewer)
 

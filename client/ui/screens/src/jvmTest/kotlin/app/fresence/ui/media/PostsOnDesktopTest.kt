@@ -51,7 +51,6 @@ private const val WINDOW_HEIGHT = 700
 private const val FAB_LABEL = "Photos and clips"
 private const val POSTS_TITLE = "Your posts"
 private const val DELETE_PHOTO = "Delete photo"
-private const val DELETE_CONFIRM = "Delete"
 private const val CENTRE_TOLERANCE_PX = 2f
 
 @OptIn(ExperimentalTestApi::class)
@@ -122,7 +121,7 @@ class PostsOnDesktopTest : MainClockTest() {
         onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
         onNodeWithContentDescription(DELETE_PHOTO).performClick()
         waitForIdle()
-        onNodeWithText(DELETE_CONFIRM).performClick()
+        runOnIdle { post.removals.finish() }
         waitForIdle()
         assertEquals(listOf(posted[0]), ownPosts(), "the viewer did not move to the next post")
 
@@ -143,7 +142,7 @@ class PostsOnDesktopTest : MainClockTest() {
 
         onNodeWithContentDescription(DELETE_PHOTO).performClick()
         waitForIdle()
-        onNodeWithText(DELETE_CONFIRM).performClick()
+        runOnIdle { post.removals.finish() }
         waitForIdle()
 
         assertEquals(setOf(posted[0], posted[2]), ownPosts().toSet())
@@ -161,7 +160,7 @@ class PostsOnDesktopTest : MainClockTest() {
         gone(posted[0])
         onNodeWithContentDescription(DELETE_PHOTO).performClick()
         waitForIdle()
-        onNodeWithText(DELETE_CONFIRM).performClick()
+        runOnIdle { post.removals.finish() }
         waitForIdle()
 
         onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(0)

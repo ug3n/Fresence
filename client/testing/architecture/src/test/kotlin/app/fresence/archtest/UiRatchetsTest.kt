@@ -542,9 +542,9 @@ class UiRatchetsTest {
         val TILE_ENGINE = setOf("Exchange.kt", "Admit.kt")
         val ENGINE_CALL = Regex("""\b(Exchange|Strip|Layers)\((\w+)\s*,""")
         val TILE_MOTION_PRIMITIVES = mapOf(
-            "AnimatedContent(" to 2,
+            "AnimatedContent(" to 1,
             "Crossfade(" to 0,
-            "AnimatedVisibility(" to 3,
+            "AnimatedVisibility(" to 2,
             "snapTo(" to 10,
             "Animatable(" to 16,
             "AnimatedContentScope" to 0,
@@ -626,7 +626,7 @@ class UiRatchetsTest {
                 UnitCells.kt BoxWithConstraintsScope.UnitCellsForm 66/0/3
                 ValueTile.kt BoxWithConstraintsScope.ValueForms 50/0/4
                 ValueTile.kt Element.reading 10/0/0
-                ViewerChrome.kt ViewerChrome 116/1/5
+                ViewerChrome.kt ViewerChrome 114/1/5
                 WeatherSky.kt WeatherSky 91/2/7
                 WeatherTile.kt BoxWithConstraintsScope.WindowTemp 77/0/4
                 WeatherTile.kt WeatherCondition.word 18/0/0
@@ -671,7 +671,7 @@ class UiRatchetsTest {
             "screens" to """
                 About.kt AboutContent 93/0/7
                 About.kt AboutHeader 60/0/10
-                Avatar.kt Avatar 85/0/7
+                Avatar.kt Avatar 76/0/7
                 AvatarCropScreen.kt AvatarCropScreen 115/0/8
                 AvatarEdit.kt ColumnScope.AvatarActions 50/0/8
                 CardEditor.kt EditorPage 133/0/8
@@ -699,7 +699,7 @@ class UiRatchetsTest {
                 OfferTicket.kt OfferTicket 102/1/10
                 PageStack.kt PageStack.go 32/0/1
                 PageStack.kt PageStack.tick 29/0/3
-                PersonCard.kt PersonCard 275/4/15
+                PersonCard.kt PersonCard 272/3/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6
                 PostLayer.kt BoxScope.PostLayer 134/7/10
                 PostMenu.kt PostedBody 111/3/7

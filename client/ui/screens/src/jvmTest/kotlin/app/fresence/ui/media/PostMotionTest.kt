@@ -148,7 +148,6 @@ private const val PAUSE_MOVE_MS = 100L
 private const val SCRIM_TAP_PX = 10f
 private const val POSTS_LABEL = "Your posts"
 private const val OPEN_FULL_LABEL = "Open full size"
-private const val DELETE_CLIP_LABEL = "Delete clip"
 private const val SEND_LABEL = "Send"
 private const val RING_TAG = "ring"
 private const val RING_TOLERANCE = 0.05f
@@ -729,8 +728,6 @@ class PostMotionTest : MainClockTest() {
         onNodeWithContentDescription(OPEN_FULL_LABEL).performClick()
         playing(SETTLE_FRAMES)
         onRoot().performTouchInput { swipeLeft() }
-        playing(SETTLE_FRAMES)
-        onNodeWithContentDescription(DELETE_CLIP_LABEL).performClick()
         playing(SETTLE_FRAMES)
         onNodeWithTag(VIEWER_DELETE).performClick()
         playing(SETTLE_FRAMES)

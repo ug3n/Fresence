@@ -43,7 +43,6 @@ import app.fresence.card.media.ViewerShare
 import app.fresence.card.media.chromeWindow
 import app.fresence.card.media.onPage
 import app.fresence.card.media.pagesAway
-import app.fresence.card.media.rememberDeleteAsk
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
 import app.fresence.card.tile.Layers
@@ -166,7 +165,6 @@ private fun Modifier.arrivesWithItsPage(viewer: MediaViewerState, opening: TileO
 private fun OwnActions(opening: TileOpening, item: SeriesItem?) {
     val own = opening.ownActions ?: return
     if (item == null) return
-    val delete = rememberDeleteAsk(item.id)
     OwnBell(own, item, onPhoto = true)
-    OwnDelete(own, item, delete.asking, onPhoto = true) { delete.asking = it }
+    OwnDelete(opening, own, item, onPhoto = true)
 }

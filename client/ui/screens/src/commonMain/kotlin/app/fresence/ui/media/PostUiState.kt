@@ -65,12 +65,14 @@ data class PostUiState(
     val failures: Map<MediaId, PostFailure> = emptyMap(),
     val flow: PostFlow = PostFlow(),
     val sentCut: VideoFile? = null,
+    val removal: Removal? = null,
+    val removed: Set<String> = emptySet(),
 ) : SendChoice {
     val committed: Boolean get() = submitting || (sentCut != null && flow.post.cutting === sentCut) || (send as? SendPhase.Open)?.committed == true
     val postsOpen: Boolean get() = screen.page.inPosts
     val menuUncovered: Boolean get() = flow.post.menuOpen && screen.viewer == null
     val askingDelete: MediaId? get() = screen.detail?.takeIf { it.asking }?.media
-    val lastRoom: LastRoom? get() = (screen.cover as? PostCover.LastRoomAsked)?.request
+    val lastRoom: LastRoom? get() = screen.lastRoom?.request
     val viewing: MediaId? get() = screen.viewer?.takeUnless { it.onCard }?.media
     val deleteAfterViewer: MediaId? get() = screen.pendingDelete
     val viewingSeries: Set<MediaId> get() = screen.viewer?.series.orEmpty()

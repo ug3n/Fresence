@@ -45,7 +45,7 @@ val LocalMediaScreen = staticCompositionLocalOf<MediaScreen?> { null }
 
 // The alpha the layers around a tile draw it at. The overlay starts the flight from it.
 val LocalDrawnAlpha = compositionLocalOf<() -> Float> { { 1f } }
-internal val LocalStageReach = compositionLocalOf { true }
+val LocalStageReach = compositionLocalOf { true }
 internal val LocalViewerSide = compositionLocalOf { 0.dp }
 internal val LocalViewerCorner = compositionLocalOf { 0.dp }
 internal val LocalViewerDecodeSize = compositionLocalOf<IntSize?> { null }

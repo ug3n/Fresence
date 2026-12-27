@@ -30,7 +30,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,15 +72,17 @@ import app.fresence.card.tile.LocalAccess
 import app.fresence.card.tile.LocalWeatherAwaited
 import app.fresence.card.tile.Revealing
 import app.fresence.card.tile.SeriesItem
+import app.fresence.card.tile.TileOpenState
+import app.fresence.card.tile.TilePhase
 import app.fresence.card.tile.TileSeries
 import app.fresence.card.tile.Visibility
 import app.fresence.card.tile.WidgetKind
 import app.fresence.card.tile.cover
 import app.fresence.card.tile.kind
+import app.fresence.card.tile.postId
 import app.fresence.card.tile.seriesItem
 import app.fresence.card.tile.showsSeries
 import app.fresence.card.tile.visibility
-import app.fresence.media.LocalLogError
 import app.fresence.model.PersonCardView
 import app.fresence.model.ResolvedElement
 import app.fresence.model.WidgetState
@@ -89,7 +90,6 @@ import app.fresence.model.WidgetView
 import app.fresence.ui.avatar.rememberAvatarImage
 import app.fresence.ui.layer.lastWhile
 import app.fresence.ui.model.PersonUi
-import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_detail
 import app.fresence.ui.room.HeldArea
@@ -126,7 +126,6 @@ import app.fresence.uikit.FrameCount
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.LocalFrameMarks
 import app.fresence.uikit.LocalNow
-import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.StatePart
 import app.fresence.uikit.fixedHeight
@@ -175,6 +174,27 @@ private fun PersonCardView.posts(): List<ResolvedElement> = (row + detail)
     .flatMap { (it.state as? WidgetState.Shown)?.elements?.values.orEmpty() }
     .distinctBy { it.element.id }
 
+private fun PersonCardView.without(removed: Set<String>): PersonCardView {
+    if (removed.isEmpty()) return this
+    fun WidgetView.kept(): WidgetView {
+        val shown = (state as? WidgetState.Shown)?.takeIf { widget.kind.showsSeries } ?: return this
+        val elements = shown.elements.filterValues { it.postId !in removed }
+        return copy(state = shown.copy(elements = elements, lastSeen = elements.values.maxOfOrNull { it.observedAt }))
+    }
+    return copy(row = row.map { it.kept() }, detail = detail.map { it.kept() }, posts = posts.filter { it.postId !in removed })
+}
+
+@Composable
+private fun ReportsTileViewer(posts: OwnCardPosts, opening: TileOpenState, series: TileSeries?) {
+    val latest by rememberUpdatedState(series?.items.orEmpty())
+    val viewed = (opening.phase as? TilePhase.Viewing)?.item
+    if (viewed == null || latest.none { it.id == viewed }) return
+    DisposableEffect(posts, opening) {
+        posts.viewOnCard(viewed, CardViewer(shown = { latest.mapTo(HashSet()) { it.id } }, close = opening::close))
+        onDispose(posts::closeViewer)
+    }
+}
+
 private fun List<SeriesItem>.newest(kind: WidgetKind): SeriesItem? = lastOrNull { it.kind == kind }
 
 private val WeatherWait = 60.seconds
@@ -212,7 +232,8 @@ fun PersonCard(
     openAtStart: Boolean = false,
     unfolding: Unfolding = rememberUnfolding(takesMedia = false, CardShape, CardPadding),
 ) {
-    val view = card.card
+    val removed = own?.posts?.removed?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val view = remember(card.card, removed) { card.card.without(removed) }
     val tryOn = own?.tryOn
     val haptics = rememberHaptics()
     val access = if (card.me) LocalAccess.current else AccessState.None
@@ -245,25 +266,18 @@ fun PersonCard(
     val arrival = rememberStarterArrival(tryOn?.pages?.first() ?: body, own?.arrival?.starter)
     val spot = remember(reveal?.post, body) { reveal?.let { body.mediaSpot(it.post) } }
     val posts = remember(body) { body.posts() }
-    val livePosts = remember(view) { view.posts() }
+    val postsWithRemoved = remember(card.card) { card.card.posts() + card.card.posts }
     val avatarImage = rememberAvatarImage(view.avatar?.bytes?.toByteArray())
     val tilelessReveal = reveal?.takeIf { spot == null }
     val tilelessPost = tileless.view?.id ?: tilelessReveal?.post ?: tileless.picked
-    val seenMedia = LocalSeenMedia.current
-    val runner = LocalRunner.current
-    val now = LocalNow.current
-    val logError = LocalLogError.current
-    val cardMedia = remember(media, seenMedia, runner) { CardMedia(media, seenMedia, runner, now, logError) }
-    DisposableEffect(cardMedia, account, livePosts, view, tilelessPost) {
-        cardMedia.hold(account, livePosts + view.posts, tilelessPost)
-        onDispose { cardMedia.release(account) }
-    }
+    val cardMedia = rememberCardMedia(media, account, postsWithRemoved, tilelessPost)
     val share = rememberMediaShare(media?.share)
-    val seen = seenMedia?.let { store -> produceState(remember(store) { store.expiries.value }, store) { store.expiries.collect { value = it } }.value }
+    val seen = cardMedia.seenExpiries()
     val items = cardMedia.items(posts)
     val owner = rememberOwnerEntry(card, avatarImage)
     val cardRims = remember(account) { DrawnRims() }
     val seenIds = seen?.keys ?: items.mapTo(HashSet()) { it.id }
+    val ownActions = own?.posts?.cardActions?.collectAsStateWithLifecycle()?.value
     val series = items.takeIf { it.isNotEmpty() }?.let {
         TileSeries(
             items,
@@ -271,6 +285,7 @@ fun PersonCard(
             own = card.me,
             onOpened = cardMedia.markOpened,
             onShare = share,
+            ownActions = ownActions,
             owner = owner,
             drawnRims = media?.drawnRims ?: cardRims,
             cover = remember(items.map { it.id }) { items.cover(seenIds).id },
@@ -294,7 +309,7 @@ fun PersonCard(
             own = card.me,
             onOpened = viewer.markOpened,
             onShare = share,
-            ownActions = own?.posts?.takeIf { viewing.paged }?.cardActions?.collectAsStateWithLifecycle()?.value,
+            ownActions = ownActions.takeIf { viewing.paged },
             owner = owner,
             place = unfolding.offered,
         )
@@ -382,6 +397,8 @@ fun PersonCard(
 
                     @Composable
                     fun Tiles(grids: PersonCardView, kind: GridKind, landing: StarterArrival?, modifier: Modifier = Modifier) {
+                        val opening = rememberTileOpenState(kind, unfolding.offered)
+                        own?.posts?.let { ReportsTileViewer(it, opening, series) }
                         CardGrid(
                             if (kind == GridKind.ROW) grids.row else grids.detail,
                             kind,
@@ -394,7 +411,7 @@ fun PersonCard(
                             computers = computerGroups,
                             liveValues = card.live,
                             access = access,
-                            opening = rememberTileOpenState(kind, unfolding.offered),
+                            opening = opening,
                         )
                     }
 

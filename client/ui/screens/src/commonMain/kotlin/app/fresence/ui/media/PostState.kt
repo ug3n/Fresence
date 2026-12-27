@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -57,8 +58,6 @@ import okio.ByteString.Companion.decodeHex
 import okio.buffer
 import okio.use
 import org.jetbrains.compose.resources.decodeToImageBitmap
-import kotlin.properties.ReadWriteProperty
-import kotlin.reflect.KProperty
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -107,7 +106,7 @@ class PostState(
     private var session = 0
     private var notify by published(false)
     private var roomChanges by published(emptyMap<MediaId, RoomsChange>())
-    private var deleting by published(emptySet<MediaId>())
+    val removals = PostRemovals(::publish, ::closePost, ::sendDelete)
     private var failures by published(emptyMap<MediaId, PostFailure>())
     private var thumbnails = emptyMap<MediaRef, ImageBitmap>()
     val files = shared ?: MediaFiles(agent, work)
@@ -115,7 +114,9 @@ class PostState(
     private val state = MutableStateFlow(derive())
     override val uiState: StateFlow<PostUiState> = state.asStateFlow()
     private var cardViewer: CardViewer? = null
-    override val cardActions = state.map { ownActions(it.posts) }.stateIn(work, SharingStarted.Eagerly, ownActions(state.value.posts))
+    override val cardActions =
+        state.map { it.posts }.distinctUntilChanged().map(::ownActions).stateIn(work, SharingStarted.Eagerly, ownActions(state.value.posts))
+    override val removed = state.map { it.removed }.stateIn(work, SharingStarted.Eagerly, emptySet())
 
     val ui: PostUiState get() = state.value
 
@@ -145,7 +146,7 @@ class PostState(
 
     private fun derive(): PostUiState = projected.withoutDeleting().copy(
         chosen = chosenTargets().mapTo(mutableSetOf()) { it.id },
-        screen = screen.shownOver(projected.posts, deleting),
+        screen = screen.shownOver(projected.posts, removals.hidden),
         events = events,
         session = session,
         notify = notify,
@@ -153,6 +154,8 @@ class PostState(
         failures = failures.filterKeys { id -> projected.posts.any { it.media == id } },
         flow = flow,
         sentCut = sentCut,
+        removal = removals.undoable,
+        removed = removals.hidden.mapTo(mutableSetOf()) { it.bytes.hex() },
     )
 
     private fun chosenTargets() = projected.targets.filter { it.id in chosen && it.ready }
@@ -160,15 +163,15 @@ class PostState(
     val photoSources: List<PhotoSource> get() = sources?.sources.orEmpty()
 
     private fun PostUiState.withoutDeleting(): PostUiState {
-        val gone = posts.count { it.media in deleting }
-        return if (gone == 0) this else copy(posts = posts.filter { it.media !in deleting }, count = count - gone)
+        val gone = posts.count { it.media in removals.hidden }
+        return if (gone == 0) this else copy(posts = posts.filter { it.media !in removals.hidden }, count = count - gone)
     }
 
     init {
         work.launch {
             agent.model.collect {
                 projected = project(it)
-                deleting = deleting.filterTo(mutableSetOf()) { id -> projected.posts.any { it.media == id } }
+                removals.keepOnly(projected.posts.mapTo(mutableSetOf()) { row -> row.media })
                 move(ScreenEvent.Listed(projected.posts, room))
                 roomChanges = roomChanges.filter { (id, change) -> change.sending || projected.roomsOf(id).let { it != null && it != change.rooms } }
             }
@@ -449,8 +452,7 @@ class PostState(
         request ?: return
         if (ui.posts.firstOrNull { it.media == request.media }?.rooms?.singleOrNull()?.id != request.room.id) return
         move(ScreenEvent.LastRoomClosed)
-        backToListWithout(request.media)
-        setRooms(request.media, emptySet())
+        delete(request.media)
     }
 
     private fun setRooms(media: MediaId, rooms: Set<RoomId>) {
@@ -488,7 +490,10 @@ class PostState(
         if (screen.viewer?.media == media && screen.pendingDelete != null) closeViewer()
     }
 
-    override fun onClose() = closeViewer()
+    override fun onClose() {
+        closeViewer()
+        removals.finish()
+    }
 
     fun viewerItem(row: PostRow): SeriesItem? = ownItem(agent.model.value, row.media, row.postedAt, files.file(row.media.bytes.hex()))
 
@@ -507,21 +512,31 @@ class PostState(
     }
 
     fun delete(media: MediaId) {
-        if (media in deleting || screen.pendingDelete == media) return
+        if (media in removals.hidden || screen.pendingDelete == media) return
         if (screen.viewer?.showsOnly(media, ui.posts, cardViewer) == true) {
             move(ScreenEvent.DeleteLeftForClose(media))
             cardViewer?.close()
             return
         }
-        deleting += media
+        projected.posts.firstOrNull { it.media == media }?.let { removals.start(media, it.kind) }
+    }
+
+    fun deleteAgain(media: MediaId) {
+        if (projected.posts.any { it.media == media }) removals.again(media)
+    }
+
+    private fun closePost(media: MediaId) {
         failures -= media
         move(ScreenEvent.PostClosed)
         if (ui.posts.isEmpty()) move(ScreenEvent.PostsClosed)
+    }
+
+    private fun sendDelete(media: MediaId) {
         // Leaving the room closes this ViewModel: the delete the person asked for starts at once and is not cancelled with it.
         work.launch(start = CoroutineStart.UNDISPATCHED) {
             withContext(NonCancellable) {
                 attempt { agent.deleteMedia(media) }.onFailure {
-                    deleting -= media
+                    removals.refused(media)
                     failed(media, PostFailure(PostAct.DELETE, it.asClientError()))
                     if (ui.menuUncovered) move(ScreenEvent.DeleteFailed) else events += MediaEvent.DeleteFailed(media, it.asClientError())
                 }
@@ -533,18 +548,13 @@ class PostState(
         val failure = failures[media] ?: return
         when (failure.act) {
             PostAct.NOTIFY -> notify(media)
-            PostAct.DELETE -> delete(media)
+            PostAct.DELETE -> deleteAgain(media)
             PostAct.ROOMS -> setRooms(media, failure.rooms)
         }
     }
 
     private fun failed(media: MediaId, failure: PostFailure) {
         failures += media to failure
-    }
-
-    private fun backToListWithout(media: MediaId) {
-        move(ScreenEvent.PostClosed)
-        if (projected.posts.none { it.media != media }) move(ScreenEvent.PostsClosed)
     }
 
     fun consumed(event: MediaEvent) {
@@ -588,13 +598,3 @@ class PostState(
 }
 
 private data class RoomsChange(val rooms: Set<RoomId>, val sending: Boolean)
-
-private class Published<T>(private var value: T, private val publish: () -> Unit) : ReadWriteProperty<Any?, T> {
-    override fun getValue(thisRef: Any?, property: KProperty<*>): T = value
-
-    override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) {
-        if (this.value == value) return
-        this.value = value
-        publish()
-    }
-}

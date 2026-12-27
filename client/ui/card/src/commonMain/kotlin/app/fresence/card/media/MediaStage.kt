@@ -222,7 +222,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
             }
         }
         if (fullscreen) {
-            ViewerMediaSpace(pulled) {
+            ViewerMediaSpace(pulled, footer = opening.mediaFooter) {
                 val onPage = Modifier.onPage(pager, opening, playback.id).then(shown)
                 key(playback) { ToggleGlyph(playback, onPage) }
                 PlaybackFailedPill(playback.failed, onPage)

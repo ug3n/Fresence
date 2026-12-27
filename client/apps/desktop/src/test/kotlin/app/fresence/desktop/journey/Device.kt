@@ -93,7 +93,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private var mustStayQuiet = false
     private val camera = Camera()
     private val clipboard = OwnClipboard()
-    private val clock = object : Clock {
+    val clock: Clock = object : Clock {
         private val beforeTheFirstSync = DemoClock()
 
         override fun now() = core.client.value?.core?.model?.value?.syncedAt ?: beforeTheFirstSync.now()
@@ -166,7 +166,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     fun seesPassing(text: String) = step("sees \"$text\" pass") { onFrames { await("\"$text\"") { count(showing(text)) > 0 } } }
 
     // A query with auto-advance runs the clock until idle, which outlasts anything on a timer.
-    private fun onFrames(action: () -> Unit) {
+    fun onFrames(action: () -> Unit) {
         val before = window.mainClock.autoAdvance
         window.mainClock.autoAdvance = false
         try {

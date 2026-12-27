@@ -637,13 +637,11 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun anOwnPostIsNotifiedAndDeletedOnlyAfterAskingFromThePhoto() = runComposeUiTest {
+    fun anOwnPostIsNotifiedAndDeletedInOneTapFromThePhoto() = runComposeUiTest {
         val done = mutableListOf<String>()
         open(wide, own = OwnPostActions({ false }, { done += "notify ${it.id}" }, { done += "delete ${it.id}" }))
 
         clickByMouse(VIEWER_NOTIFY)
-        clickByMouse(VIEWER_DELETE)
-        assertEquals(listOf("notify wide"), done)
         clickByMouse(VIEWER_DELETE)
 
         assertEquals(listOf("notify wide", "delete wide"), done)

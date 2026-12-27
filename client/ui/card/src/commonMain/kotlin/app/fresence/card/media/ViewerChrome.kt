@@ -5,15 +5,11 @@ package app.fresence.card.media
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -34,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButtonDefaults
@@ -42,9 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +49,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -66,8 +62,8 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
 import app.fresence.card.resources.clip_sound_on
@@ -75,7 +71,6 @@ import app.fresence.card.resources.media_share
 import app.fresence.card.resources.media_share_copied
 import app.fresence.card.resources.media_share_saved
 import app.fresence.card.resources.viewer_delete_clip
-import app.fresence.card.resources.viewer_delete_confirm
 import app.fresence.card.resources.viewer_delete_photo
 import app.fresence.card.resources.viewer_notified
 import app.fresence.card.resources.viewer_notify
@@ -103,7 +98,6 @@ import app.fresence.uikit.Haptic
 import app.fresence.uikit.IconButton
 import app.fresence.uikit.PAGE_DOTS_MAX
 import app.fresence.uikit.PageScrubber
-import app.fresence.uikit.Pressable
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.position
@@ -112,7 +106,6 @@ import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.agoText
-import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.time.Duration
@@ -126,11 +119,11 @@ const val VIEWER_PRESENCE = "viewer_presence"
 const val VIEWER_METER = "viewer_meter"
 const val VIEWER_NOTIFY = "viewer_notify"
 const val VIEWER_DELETE = "viewer_delete"
-private const val DELETE_ASK_MS = 4000L
 private val OwnButtonSize = 48.dp
 private val OwnBarGap = 4.dp
 private val ViewerButtonSize = 56.dp
 private val MeterMinWidth = 360.dp
+private val RoomsMaxWidth = 480.dp
 private val SoundToggleSize = 48.dp
 internal val PhotoButtonSize = 40.dp
 private val PhotoGlyphSize = 22.dp
@@ -147,8 +140,10 @@ internal fun ViewerMediaSpace(
     flying: () -> Boolean = { false },
     spillBelow: () -> Dp = { 0.dp },
     side: Dp = LocalViewerSide.current,
+    footer: Dp = MediaSpaceFooter,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val below by animateDpAsState(footer, Motion.panel(Dp.VisibilityThreshold))
     Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard).padding(top = MediaSpaceTop, bottom = MediaSpaceBottom)) {
         Spacer(Modifier.height(MediaSpaceHeader))
         Box(
@@ -156,7 +151,7 @@ internal fun ViewerMediaSpace(
             contentAlignment = Alignment.Center,
             content = content,
         )
-        Spacer(Modifier.height(MediaSpaceFooter))
+        Spacer(Modifier.height(below))
     }
 }
 
@@ -166,6 +161,9 @@ private val MediaSpaceHeader = 64.dp
 private val MediaSpaceFooter = 160.dp
 
 private val MeterRowHeight = 48.dp
+private val RoomsRowHeight = 48.dp
+private val BarGap = 24.dp
+private val MediaGap = 16.dp
 
 // Space between ViewerMediaSpace and the clip row of ViewerChrome: 160dp under the space minus the 128dp bottom block.
 private val SpillToMeterRow = 32.dp
@@ -176,9 +174,23 @@ private val TileOpening.meteredReel: SeriesItem.Reel?
 
 private val TileOpening.stacksOwnBar: Boolean get() = ownActions != null && items.size > PAGE_DOTS_MAX
 
+private val TileOpening.showsRooms: Boolean get() = ownActions?.rooms != null
+
+private val TileOpening.meterRow: Dp get() = if (showsRooms && items.none { it is SeriesItem.Reel }) 0.dp else MeterRowHeight
+
+private val TileOpening.roomsToBottom: Dp
+    get() = RoomsRowHeight + BarGap + if (stacksOwnBar) OwnButtonSize + OwnBarGap + ViewerButtonSize else OwnButtonSize
+
+internal val TileOpening.mediaFooter: Dp
+    get() = if (showsRooms) maxOf(MediaSpaceFooter, meterRow + roomsToBottom + MediaGap) else MediaSpaceFooter
+
 // An empty meter row is room for the zoomed media; a stacked own bar already reaches above the meter row.
 internal val TileOpening.spillBelow: Dp
-    get() = if (meteredReel == null && !stacksOwnBar) SpillToMeterRow + MeterRowHeight else SpillToMeterRow
+    get() = when {
+        showsRooms -> mediaFooter - roomsToBottom - if (meteredReel == null) 0.dp else MeterRowHeight
+        meteredReel == null && !stacksOwnBar -> SpillToMeterRow + MeterRowHeight
+        else -> SpillToMeterRow
+    }
 
 private fun Modifier.clipToZoomRoom(spills: () -> Boolean, flying: () -> Boolean, below: () -> Dp): Modifier = drawWithContent {
     if (flying()) {
@@ -203,7 +215,7 @@ internal fun ViewerChrome(
     val playback = opening.series ?: return
     val colors = MaterialTheme.colorScheme
     val item = opening.viewer?.shown ?: opening.items.firstOrNull { it.id == playback.id }
-    val delete = rememberDeleteAsk(item?.id)
+    val meterRow by animateDpAsState(opening.meterRow, Motion.panel(Dp.VisibilityThreshold))
     val at = { opening.items.indexOfFirst { it.id == (opening.viewer?.shown?.id ?: playback.id) }.coerceAtLeast(0) }
     Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard).padding(top = 16.dp, bottom = 32.dp)) {
         Row(
@@ -235,7 +247,7 @@ internal fun ViewerChrome(
             ViewerAge(opening, item, opening.viewer?.screenPager, Alignment.CenterEnd)
         }
         NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.weight(1f))
-        Box(Modifier.fillMaxWidth().height(MeterRowHeight)) {
+        Box(Modifier.fillMaxWidth().height(meterRow)) {
             if (opening.meteredReel != null) {
                 val arrived = remember(playback) { Animatable(0f) }
                 val effects = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
@@ -261,7 +273,13 @@ internal fun ViewerChrome(
         val own = opening.ownActions?.takeIf { item != null }
         val count = opening.items.size
         val ownInline = own != null && !opening.stacksOwnBar
-        Spacer(Modifier.height(24.dp))
+        own?.rooms?.let { rooms ->
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).widthIn(max = RoomsMaxWidth).fillMaxWidth().height(RoomsRowHeight)
+                    .wrapContentHeight(Alignment.Bottom, unbounded = true),
+            ) { item?.let { rooms(it) } }
+        }
+        Spacer(Modifier.height(BarGap))
         if (own != null && item != null && !ownInline) {
             Row(
                 Modifier.align(Alignment.CenterHorizontally),
@@ -269,7 +287,7 @@ internal fun ViewerChrome(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OwnBell(own, item)
-                OwnDelete(own, item, delete.asking) { delete.asking = it }
+                OwnDelete(opening, own, item)
             }
             Spacer(Modifier.height(OwnBarGap))
         }
@@ -287,43 +305,19 @@ internal fun ViewerChrome(
             }
             if (own != null && item != null && ownInline) OwnBell(own, item)
             val viewer = opening.viewer
-            Box {
-                androidx.compose.animation.AnimatedVisibility(
-                    !(delete.asking && ownInline),
-                    enter = fadeIn() + expandHorizontally(),
-                    exit = fadeOut() + shrinkHorizontally(),
-                ) {
-                    PageScrubber(
-                        count,
-                        { viewer?.pager?.position ?: at().toFloat() },
-                        { "${it + 1} / $count" },
-                        onSelect = { viewer?.pick(it) },
-                        onScrub = { viewer?.goTo(it) },
-                        Modifier.testTag(VIEWER_DOTS),
-                        bubble = false,
-                    )
-                }
-            }
-            if (own != null && item != null && ownInline) OwnDelete(own, item, delete.asking) { delete.asking = it }
+            PageScrubber(
+                count,
+                { viewer?.pager?.position ?: at().toFloat() },
+                { "${it + 1} / $count" },
+                onSelect = { viewer?.pick(it) },
+                onScrub = { viewer?.goTo(it) },
+                Modifier.testTag(VIEWER_DOTS),
+                bubble = false,
+            )
+            if (own != null && item != null && ownInline) OwnDelete(opening, own, item)
             ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, buttonSize) { playback.fullscreen = false }
         }
     }
-}
-
-internal class DeleteAsk {
-    var asking by mutableStateOf(false)
-}
-
-@Composable
-internal fun rememberDeleteAsk(id: String?): DeleteAsk {
-    val ask = remember(id) { DeleteAsk() }
-    LaunchedEffect(ask, ask.asking) {
-        if (ask.asking) {
-            delay(DELETE_ASK_MS)
-            ask.asking = false
-        }
-    }
-    return ask
 }
 
 @Composable
@@ -428,41 +422,18 @@ private fun Modifier.restingFill(onPhoto: Boolean): Modifier {
 }
 
 @Composable
-internal fun OwnDelete(own: OwnPostActions, item: SeriesItem, asking: Boolean, onPhoto: Boolean = false, onAsking: (Boolean) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    AnimatedContent(
-        asking,
-        Modifier.testTag(VIEWER_DELETE),
-        transitionSpec = {
-            (fadeIn(Motion.swapInCross) togetherWith fadeOut(Motion.swapOut))
-                .using(SizeTransform(clip = false) { _, _ -> Motion.panel(IntSize.VisibilityThreshold) })
-        },
-        contentAlignment = Alignment.Center,
-    ) { confirming ->
-        if (confirming) {
-            val label = stringResource(Res.string.viewer_delete_confirm)
-            Pressable({ own.delete(item) }, Modifier.height(ownButtonSize(onPhoto)).clip(CircleShape).background(colors.error)) {
-                Row(
-                    Modifier.fillMaxHeight().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Symbol("delete", size = 20.dp, tint = colors.onError)
-                    Text(label, color = colors.onError, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
-            }
+internal fun OwnDelete(opening: TileOpening, own: OwnPostActions, item: SeriesItem, onPhoto: Boolean = false) {
+    val label = stringResource(if (item is SeriesItem.Reel) Res.string.viewer_delete_clip else Res.string.viewer_delete_photo)
+    val density = LocalDensity.current.density
+    val viewer = opening.viewer
+    val crumbles = LocalTileMotion.current && viewer?.place == null && opening.items.size > 1
+    ViewerButton("delete", label, VIEWER_DELETE, ownButtonSize(onPhoto), onPhoto = onPhoto) {
+        if (viewer == null) {
+            own.delete(item)
+        } else if (crumbles) {
+            viewer.dust.scatter(viewer.zoomCoordinates, viewer.zoom.pose, density, item.id.hashCode()) { own.delete(item) }
         } else {
-            val label = stringResource(if (item is SeriesItem.Reel) Res.string.viewer_delete_clip else Res.string.viewer_delete_photo)
-            Tooltip(label) {
-                IconButton(
-                    { onAsking(true) },
-                    Modifier.size(ownButtonSize(onPhoto)).restingFill(onPhoto),
-                    enabled = LocalStageReach.current,
-                    colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
-                ) {
-                    Symbol("delete", size = buttonGlyphSize(onPhoto), contentDescription = label)
-                }
-            }
+            viewer.dust.cut { own.delete(item) }
         }
     }
 }

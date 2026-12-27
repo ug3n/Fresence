@@ -121,6 +121,8 @@ object Motion {
 
     val deletedExit: FiniteAnimationSpec<Float> = tween(DeletedExitMillis, easing = LinearEasing)
 
+    val afterDust: FiniteAnimationSpec<Float> = tween(500, delayMillis = 450, easing = FastOutSlowInEasing)
+
     fun <T> constantPace(millis: Int): FiniteAnimationSpec<T> = tween(millis, easing = LinearEasing)
 
     val swapInAfterDeletedRest: FiniteAnimationSpec<Float> =

@@ -1,0 +1,266 @@
+package app.fresence.ui.media
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import app.fresence.card.geometry.Place
+import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.media.VIEWER_DELETE
+import app.fresence.card.media.dust.VIEWER_DUST
+import app.fresence.card.tile.CardAmbient
+import app.fresence.card.tile.ClipStills
+import app.fresence.card.tile.LocalCardAmbient
+import app.fresence.card.tile.WidgetKind
+import app.fresence.card.tile.providesWithMedia
+import app.fresence.card.tile.shown
+import app.fresence.card.tile.tile
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.model.ClientError
+import app.fresence.model.LocalFile
+import app.fresence.model.MediaId
+import app.fresence.model.MediaPosting
+import app.fresence.model.RoomId
+import app.fresence.ui.app.BarePlatform
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.TileTime
+import app.fresence.ui.app.closing
+import app.fresence.ui.app.deleteOwnPosts
+import app.fresence.ui.app.runEagerOnMainClock
+import app.fresence.ui.model.PersonUi
+import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_undo
+import app.fresence.ui.resources.media_deleted_photo
+import app.fresence.ui.rooms.MediaFiles
+import app.fresence.ui.rooms.OwnCard
+import app.fresence.ui.rooms.RoomCards
+import app.fresence.ui.rooms.roomUi
+import app.fresence.uikit.LocalMinute
+import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.NOTICE_TAG
+import app.fresence.uikit.NoticeHost
+import app.fresence.uikit.rememberMinute
+import app.fresence.uikit.rememberRunner
+import app.fresence.uikit.resources.loadString
+import fresence.media.v1.Kind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalTestApi::class)
+class ViewerRoomsTest : MainClockTest() {
+    private val clock = DemoClock()
+    private val agent = SampleAgent(clock)
+    private var roomsFail = false
+    private lateinit var post: PostState
+
+    @Test
+    fun theViewerOpenedFromTheOwnTileDeletesInOneTapAndUndoBringsThePostBack() = tileViewer(posts = 2) {
+        val before = post.ui.posts.map { it.media }
+        val pill = onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        settle()
+        assertEquals(1, post.ui.posts.size)
+        assertEquals(before.toSet(), onServer())
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(1)
+        val undo = onNode(hasText("Undo")).fetchSemanticsNode().boundsInRoot
+        assertTrue(undo.center.y in pill.top..pill.bottom, "Undo at $undo is outside the row of the rooms at $pill")
+        val notice = onNodeWithTag(NOTICE_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue(notice.right - undo.right < notice.height, "the notice $notice stretches past Undo at $undo")
+
+        onNode(hasText("Undo")).performClick()
+        settle()
+        assertEquals(before, post.ui.posts.map { it.media })
+        mainClock.advanceTimeBy(UNDO_WINDOW.inWholeMilliseconds)
+        assertEquals(before.toSet(), onServer())
+    }
+
+    @Test
+    fun aDeleteFromTheTileViewerReachesTheServerWhenUndoLeaves() = tileViewer(posts = 2) {
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        settle()
+        assertEquals(2, onServer().size)
+        mainClock.advanceTimeBy(UNDO_WINDOW.inWholeMilliseconds)
+        settle()
+        assertEquals(1, onServer().size)
+        inRooms("Weekend").assertExists()
+    }
+
+    @Test
+    fun theDeletedPhotoTurnsToDustInTheViewerAndTheDustLeaves() = tileViewer(posts = 2) {
+        onAllNodesWithTag(VIEWER_DUST).assertCountEquals(0)
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        mainClock.advanceTimeBy(DUST_FLIES_MS)
+        onAllNodesWithTag(VIEWER_DUST).assertCountEquals(1)
+        assertEquals(1, post.ui.posts.size)
+        settle()
+        onAllNodesWithTag(VIEWER_DUST).assertCountEquals(0)
+    }
+
+    @Test
+    fun aDoubleTapOnTheTrashDeletesOnlyThePhotoThatWasOnScreen() = tileViewer(posts = 2) {
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        mainClock.advanceTimeBy(DOUBLE_TAP_MS)
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        settle()
+        assertEquals(1, post.ui.posts.size)
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(1)
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        settle()
+        assertEquals(0, post.ui.posts.size)
+    }
+
+    @Test
+    fun theOnlyPostOfTheTileClosesItsViewerAndKeepsUndoOnTheScreen() = tileViewer(posts = 1) {
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        settle()
+        settle()
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(0)
+        assertEquals(0, post.ui.posts.size)
+        onNode(hasText("Undo")).performClick()
+        settle()
+        assertEquals(1, post.ui.posts.size)
+    }
+
+    @Test
+    fun theRoomsOfThePostChangeInTheViewerAndTheTogglesFoldBackIntoThePill() = tileViewer(posts = 1) {
+        inRooms("Weekend").performClick()
+        settle()
+        inRooms("Friends").performClick()
+        settle()
+        assertEquals(setOf(Sample.weekend, Sample.friends), roomsOfThePost())
+        mainClock.advanceTimeBy(ROOMS_STAY_AFTER_TOGGLE.inWholeMilliseconds)
+        settle()
+        inRooms("Weekend, Friends", "Friends, Weekend").assertExists()
+    }
+
+    @Test
+    fun aRoomThatDoesNotChangeSaysSoInTheViewerAndATapTriesAgain() = tileViewer(posts = 1) {
+        roomsFail = true
+        inRooms("Weekend").performClick()
+        settle()
+        inRooms("Friends").performClick()
+        settle()
+        assertEquals(setOf(Sample.weekend), roomsOfThePost())
+        assertEquals(1, post.ui.failures.size)
+
+        roomsFail = false
+        onAllNodes(hasText("offline", substring = true, ignoreCase = true).or(hasText("wrong", substring = true)) and inTheRow, useUnmergedTree = true)
+            .onFirst().performClick()
+        settle()
+        assertEquals(setOf(Sample.weekend, Sample.friends), roomsOfThePost())
+    }
+
+    private val inTheRow = hasAnyAncestor(hasTestTag(VIEWER_ROOMS))
+
+    private fun ComposeUiTest.inRooms(vararg names: String) =
+        onAllNodes(names.map { hasText(it) }.reduce { a, b -> a or b } and inTheRow, useUnmergedTree = true).onFirst()
+
+    private fun onServer(): Set<MediaId> = agent.model.value.media.items.values.flatten().filter { it.owner == Sample.me }.map { it.ref.id }.toSet()
+
+    private fun roomsOfThePost(): Set<RoomId> = agent.model.value.media.items.filterValues { items -> items.any { it.owner == Sample.me } }.keys
+
+    private fun ComposeUiTest.settle() = mainClock.advanceTimeBy(SETTLE_MS)
+
+    private fun PersonUi.withoutPosts() = copy(card = card.copy(row = emptyList(), detail = emptyList(), posts = emptyList()))
+
+    private fun PersonUi.withPostsInATile(): PersonUi {
+        val held = card.posts.associate { it.element.id to it.element }
+        return copy(card = card.copy(row = listOf(shown(tile(WidgetKind.PHOTOS, Place(col = 0, row = 0, cols = 4, rows = 1)), held))))
+    }
+
+    private fun tileViewer(posts: Int, check: ComposeUiTest.() -> Unit) = runEagerOnMainClock {
+        runBlocking {
+            listOf(Res.string.action_undo, Res.string.media_deleted_photo).forEach { loadString(it) }
+            agent.deleteOwnPosts()
+            repeat(posts) {
+                agent.post(LocalFile("shot-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), 1.hours, notify = false)
+                clock.advance(1.seconds)
+            }
+        }
+        val posting = object : MediaPosting by agent {
+            override suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>) {
+                if (roomsFail) throw ClientError.Failed("offline")
+                agent.setMediaRooms(media, rooms)
+            }
+        }
+        val ids = onServer()
+        agent.mediaOnScreen(ids)
+        runBlocking { agent.model.first { model -> model.media.files.keys.containsAll(ids) } }
+        val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)).apply { show("card", ids) }
+        post = closing(PostState(posting, Sample.weekend, clock, null))
+        setContent {
+            MaterialTheme {
+                val model by agent.model.collectAsState()
+                val room = checkNotNull(roomUi(model, Sample.weekend, clock.now()))
+                val now = remember { mutableStateOf(clock.now()) }
+                TileTime(
+                    now,
+                    LocalRunner provides rememberRunner(rememberCoroutineScope()),
+                    LocalMinute provides rememberMinute(now),
+                    *LocalCardAmbient providesWithMedia remember { CardAmbient(null, ClipStills()) },
+                ) {
+                    MediaScreenLayout(Modifier.size(WIDTH.dp, HEIGHT.dp)) {
+                        Box(Modifier.fillMaxSize()) {
+                            RoomCards(
+                                room.copy(cards = room.cards.filterIsInstance<PersonUi>().map { if (it.me) it.withPostsInATile() else it.withoutPosts() }),
+                                onUpdate = {},
+                                onLeave = {},
+                                Modifier.fillMaxSize(),
+                                media = files,
+                                own = remember { OwnCard(null, null, null, post) },
+                                layout = LayoutClass.PHONE,
+                            )
+                            PostLayer(post, remember { closing(OutboxState(agent)) }, null, BarePlatform(), desktop = true)
+                        }
+                    }
+                    NoticeHost(LocalRunner.current.notices)
+                }
+            }
+        }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithContentDescription("Photo", useUnmergedTree = true).performClick()
+        settle()
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(1)
+        check()
+    }
+
+    private companion object {
+        const val WIDTH = 400
+        const val HEIGHT = 800
+        const val SETTLE_MS = 1_000L
+        const val DUST_FLIES_MS = 300L
+        const val DOUBLE_TAP_MS = 150L
+    }
+}

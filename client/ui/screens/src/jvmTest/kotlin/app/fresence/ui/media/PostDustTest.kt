@@ -318,8 +318,7 @@ class PostDustTest : MainClockTest() {
         val trace = fly(PAGED_JOURNEY_FRAMES, row) {
             when (it) {
                 0 -> tapRow(0)
-                OPEN_FRAMES -> onNodeWithContentDescription(DELETE_PHOTO).performClick()
-                OPEN_FRAMES + CONFIRM_GAP_FRAMES -> onNodeWithTag(VIEWER_DELETE).performClick()
+                OPEN_FRAMES -> onNodeWithTag(VIEWER_DELETE).performClick()
             }
         }
         trace.assertDrawnOnce("posts delete", row, FLIGHT, row)
@@ -333,8 +332,6 @@ class PostDustTest : MainClockTest() {
         val deleted = post.ui.posts.first().media
         tapRow(0)
         frames(FRAME_MS * OPEN_FRAMES)
-        onNodeWithContentDescription(DELETE_PHOTO).performClick()
-        frames(FRAME_MS * CONFIRM_GAP_FRAMES)
         onNodeWithTag(VIEWER_DELETE).performClick()
         var flying = 0
         var postWhileFlying = true
@@ -358,8 +355,6 @@ class PostDustTest : MainClockTest() {
         val deleted = post.ui.posts.first().media
         tapRow(0)
         frames(FRAME_MS * OPEN_FRAMES)
-        onNodeWithContentDescription(DELETE_PHOTO).performClick()
-        frames(FRAME_MS * CONFIRM_GAP_FRAMES)
         onNodeWithTag(VIEWER_DELETE).performClick()
         frames(FRAME_MS)
         assertTrue(agent.model.value.media.items.values.flatten().any { it.ref.id == deleted }, "the delete did not wait for the viewer")
@@ -483,8 +478,6 @@ class PostDustTest : MainClockTest() {
         onRoot().performTouchInput { up() }
         frames(SETTLED_MS)
         assertTrue(centre().zip(beforePaging).any { (a, b) -> oklabDistance(a, b) >= CHIP_HIDDEN_MIN }, "the swipe did not page the viewer")
-        onNodeWithContentDescription(DELETE_PHOTO).performClick()
-        frames(FRAME_MS * CONFIRM_GAP_FRAMES)
         onNodeWithTag(VIEWER_DELETE).performClick()
         frames(DUST_MS + SETTLED_MS)
 
@@ -498,8 +491,6 @@ class PostDustTest : MainClockTest() {
         detailOpen()
         tapHero()
         frames(SETTLED_MS)
-        onNodeWithContentDescription(DELETE_PHOTO).performClick()
-        frames(FRAME_MS * CONFIRM_GAP_FRAMES)
         onNodeWithTag(VIEWER_DELETE).performClick()
         var dusted = 0
         frames(DUST_MS + SETTLED_MS) { if (dustShown()) dusted++ }
@@ -515,7 +506,6 @@ private const val ROW_THUMB_DP = 64
 private const val FLIGHT = "flight"
 private const val OPEN_FRAMES = 70
 private const val PAGED_JOURNEY_FRAMES = 3 * OPEN_FRAMES
-private const val CONFIRM_GAP_FRAMES = 20
 private const val LAND_SLACK_PX = 3f
 private const val VIEWER_CLOSE_FRAMES = 40
 private const val VIEWER_CLOSE_MIN_FRAMES = 8

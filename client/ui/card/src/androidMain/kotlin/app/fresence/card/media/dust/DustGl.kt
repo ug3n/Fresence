@@ -1,4 +1,4 @@
-package app.fresence.ui.media
+package app.fresence.card.media.dust
 
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture

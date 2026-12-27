@@ -21,6 +21,9 @@ private val Stick = hasText("Stick") and hasClickAction()
 private val NewPhoto = hasText("New photo") and hasClickAction()
 private val SendingQueue = hasContentDescription("Connection and sending") and hasClickAction()
 private val WaitsForTheNetwork = hasText("Waits for the network")
+private val TwoPhotos = hasText("2 photos") and hasClickAction()
+private val DeletePhoto = hasContentDescription("Delete photo") and hasClickAction()
+private val Undo = hasText("Undo") and hasClickAction()
 private val PhotoColor = Color.ORANGE
 private const val COLOR_SLACK = 40
 private const val PHOTO_SHARE = 0.05
@@ -38,6 +41,29 @@ internal fun Device.opensTheNewPhoto() = step("opens the new photo") { press(New
 internal fun Device.seesThePicture() = step("sees the picture") { await("the picture") { picture().share(PhotoColor) > PHOTO_SHARE } }
 
 internal fun Device.closesThePicture() = step("closes the picture") { press(CloseViewer) }
+
+internal fun Device.opensItsTwoPhotos() = step("opens its two photos") { press(TwoPhotos) }
+
+internal fun Device.deletesTheShownPhoto() = step("deletes the shown photo") {
+    onFrames {
+        press(DeletePhoto)
+        await("Undo") { shows(Undo) }
+    }
+}
+
+internal fun Device.takesTheDeleteBack() = step("takes the delete back") {
+    onFrames {
+        press(Undo)
+        await("closed Undo") { !shows(Undo) }
+    }
+}
+
+internal fun Device.hasPhotosOf(friend: Device, count: Int) = step("has $count photos of $friend") {
+    await("$count photos") {
+        val live = model.media.items.values.flatten().filter { it.owner == friend.model.me?.account && it.expiresAt > clock.now() }
+        live.distinctBy { it.ref.id }.size == count
+    }
+}
 
 internal fun Device.turnsOnTheStickerButton() = step("turns on the sticker button") {
     engine { editConfig { it.copy(quick_actions = (it.quick_actions ?: QuickActions()).copy(sticker = true)) } }

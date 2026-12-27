@@ -9,7 +9,8 @@ import okio.ByteString.Companion.decodeHex
 @Immutable
 data class PostScreen(val page: PostPage = PostPage.Menu, val cover: PostCover = PostCover.None) {
     val detail: PostPage.Detail? get() = page as? PostPage.Detail
-    val viewer: PostCover.Viewer? get() = cover as? PostCover.Viewer
+    val lastRoom: PostCover.LastRoomAsked? get() = cover as? PostCover.LastRoomAsked
+    val viewer: PostCover.Viewer? get() = cover as? PostCover.Viewer ?: lastRoom?.over
     val pendingDelete: MediaId? get() = cover.pendingDelete
 }
 
@@ -32,7 +33,7 @@ sealed interface PostPage {
 sealed interface PostCover {
     data object None : PostCover
 
-    data class LastRoomAsked(val request: LastRoom) : PostCover
+    data class LastRoomAsked(val request: LastRoom, val over: Viewer? = null) : PostCover
 
     data class Viewer(val media: MediaId, val series: Set<MediaId>, val deletes: MediaId? = null, val onCard: Boolean = false) : PostCover
 }
@@ -98,12 +99,18 @@ private fun PostPage.closed(): PostPage = when (this) {
 }
 
 private fun PostCover.on(event: ScreenEvent.Cover): PostCover = when (event) {
-    is ScreenEvent.LastRoomAsked -> raised(PostCover.LastRoomAsked(event.request))
-    ScreenEvent.LastRoomClosed -> if (this is PostCover.LastRoomAsked) PostCover.None else this
+    is ScreenEvent.LastRoomAsked -> raised(PostCover.LastRoomAsked(event.request, over = this as? PostCover.Viewer))
+    ScreenEvent.LastRoomClosed -> if (this is PostCover.LastRoomAsked) over ?: PostCover.None else this
     is ScreenEvent.Viewed -> raised(PostCover.Viewer(event.media, event.series, onCard = event.onCard))
     is ScreenEvent.DeleteLeftForClose -> if (this is PostCover.Viewer) copy(deletes = event.media) else this
-    ScreenEvent.ViewerClosed -> if (this is PostCover.Viewer) PostCover.None else this
-    is ScreenEvent.Listed -> if (this is PostCover.Viewer) listed(event) else this
+    ScreenEvent.ViewerClosed -> if (this is PostCover.Viewer || (this as? PostCover.LastRoomAsked)?.over != null) PostCover.None else this
+    is ScreenEvent.Listed -> listed(event)
+}
+
+private fun PostCover.listed(event: ScreenEvent.Listed): PostCover = when (this) {
+    PostCover.None -> this
+    is PostCover.LastRoomAsked -> copy(over = over?.listed(event) as? PostCover.Viewer)
+    is PostCover.Viewer -> listed(event)
 }
 
 private fun PostCover.Viewer.listed(event: ScreenEvent.Listed): PostCover {
@@ -131,7 +138,7 @@ internal fun PostScreen.shownOver(posts: List<PostRow>, deleting: Set<MediaId>):
 
         is PostCover.LastRoomAsked -> cover.takeIf {
             posts.any { row -> row.media == cover.request.media && row.rooms.singleOrNull()?.id == cover.request.room.id }
-        }
+        } ?: cover.over?.takeIf { it.series.any(::posted) }
 
         is PostCover.Viewer -> cover.takeIf { it.series.any(::posted) }
     }

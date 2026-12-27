@@ -1,4 +1,4 @@
-package app.fresence.ui.media
+package app.fresence.card.media.dust
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
@@ -19,4 +19,4 @@ internal actual fun texturedMesh(image: ImageBitmap): TexturedMesh {
 }
 
 @Composable
-internal actual fun rememberDustRenderer(warm: Boolean): DustRenderer? = null
+actual fun rememberDustRenderer(warm: Boolean): DustRenderer? = null

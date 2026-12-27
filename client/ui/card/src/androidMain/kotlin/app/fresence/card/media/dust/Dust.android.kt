@@ -1,4 +1,4 @@
-package app.fresence.ui.media
+package app.fresence.card.media.dust
 
 import android.graphics.BitmapShader
 import android.graphics.Paint
@@ -20,7 +20,7 @@ internal actual fun texturedMesh(image: ImageBitmap): TexturedMesh {
 }
 
 @Composable
-internal actual fun rememberDustRenderer(warm: Boolean): DustRenderer? {
+actual fun rememberDustRenderer(warm: Boolean): DustRenderer? {
     if (!warm || DustGl.disabled) return null
     val logWarn = LocalLogWarn.current
     val gl = remember { DustGl(logWarn) }

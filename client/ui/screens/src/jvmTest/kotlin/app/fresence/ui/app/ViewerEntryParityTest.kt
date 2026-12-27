@@ -320,8 +320,8 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun deletingTheOnlyPostOfThePillClosesTheViewerAndTakesThePillAway() = ownPill(posts = 1) { agent, _ ->
-        deleteShown()
+    fun deletingTheOnlyPostOfThePillClosesTheViewerAndTakesThePillAway() = ownPill(posts = 1) { agent, post ->
+        deleteShown(post())
         assertEquals(0, agent.ownPosts().size)
         onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(0)
         onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).assertCountEquals(0)
@@ -330,12 +330,12 @@ class ViewerEntryParityTest : MainClockTest() {
     @Test
     fun deletingThePostThePillOpenedKeepsTheViewerOnTheOthers() {
         for ((layout, viewer) in listOf(LayoutClass.PHONE to VIEWER_CLOSE, LayoutClass.DESKTOP to CARD_MEDIA_PHOTO)) {
-            ownPill(posts = 3, layout = layout) { agent, _ ->
-                deleteShown()
+            ownPill(posts = 3, layout = layout) { agent, post ->
+                deleteShown(post())
                 assertEquals(2, agent.ownPosts().size)
                 onAllNodesWithTag(viewer, useUnmergedTree = true).assertCountEquals(1)
-                deleteShown()
-                deleteShown()
+                deleteShown(post())
+                deleteShown(post())
                 assertEquals(0, agent.ownPosts().size)
                 onAllNodesWithTag(viewer, useUnmergedTree = true).assertCountEquals(0)
             }
@@ -346,8 +346,6 @@ class ViewerEntryParityTest : MainClockTest() {
     fun deletingTheLastPostOfThePillClosesTheViewerFirstWhileATileHoldsAnother() =
         ownPill(posts = 2, layout = LayoutClass.DESKTOP, ownCard = { withAPostInATile() }) { agent, post ->
             onNodeWithContentDescription("Delete photo").performClick()
-            mainClock.advanceTimeBy(ASK_MS)
-            onNodeWithText("Delete").performClick()
             mainClock.advanceTimeByFrame()
             assertEquals(2, agent.ownPosts().size, "the post left before the viewer closed")
             assertTrue(post().ui.deleteAfterViewer != null, "the delete does not wait for the viewer")
@@ -357,10 +355,10 @@ class ViewerEntryParityTest : MainClockTest() {
         }
 
     @Test
-    fun deletingAPagedToPostOfThePillKeepsTheViewerOnTheOthers() = ownPill(posts = 3) { agent, _ ->
+    fun deletingAPagedToPostOfThePillKeepsTheViewerOnTheOthers() = ownPill(posts = 3) { agent, post ->
         onRoot().performTouchInput { swipeRight() }
         mainClock.advanceTimeBy(SETTLE_MS)
-        deleteShown()
+        deleteShown(post())
         assertEquals(2, agent.ownPosts().size)
         onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
     }
@@ -381,13 +379,13 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun theViewerOfAPillOnAPhoneStillPagesOnlyThroughTheThreePostsItShows() = ownPill(posts = 5) { agent, _ ->
+    fun theViewerOfAPillOnAPhoneStillPagesOnlyThroughTheThreePostsItShows() = ownPill(posts = 5) { agent, post ->
         val oldestFirst = agent.ownPostsByAge()
         repeat(oldestFirst.size) {
             onRoot().performTouchInput { swipeRight() }
             mainClock.advanceTimeBy(SETTLE_MS)
         }
-        deleteShown()
+        deleteShown(post())
         assertEquals(oldestFirst - oldestFirst[2], agent.ownPostsByAge())
     }
 
@@ -417,24 +415,24 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun thePostThatOpenedTheFullScreenViewerExpiringUnderAnotherKeepsTheOthers() = ownPill(posts = 3) { agent, _ ->
+    fun thePostThatOpenedTheFullScreenViewerExpiringUnderAnotherKeepsTheOthers() = ownPill(posts = 3) { agent, post ->
         val oldestFirst = agent.ownPostsByAge()
         onRoot().performTouchInput { swipeRight() }
         mainClock.advanceTimeBy(SETTLE_MS)
         goneFromTheRoom(agent, oldestFirst[2])
-        deleteShown()
+        deleteShown(post())
         assertEquals(oldestFirst.take(1), agent.ownPostsByAge())
         onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test
-    fun newPostsPushingTheOpenedOneOffThePillDoNotMoveTheFullScreenViewer() = ownPill(posts = 3) { agent, _ ->
+    fun newPostsPushingTheOpenedOneOffThePillDoNotMoveTheFullScreenViewer() = ownPill(posts = 3) { agent, post ->
         val opened = agent.ownPostsByAge()
         runBlocking { repeat(3) { agent.post(LocalFile("late-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), 2.hours, notify = false) } }
         mainClock.advanceTimeBy(SETTLE_MS)
         onRoot().performTouchInput { swipeRight() }
         mainClock.advanceTimeBy(SETTLE_MS)
-        deleteShown()
+        deleteShown(post())
         assertEquals(listOf(opened[0], opened[2]), agent.ownPostsByAge().take(2))
     }
 
@@ -483,7 +481,7 @@ class ViewerEntryParityTest : MainClockTest() {
 
     @Test
     fun aDeleteThatFailsKeepsThePostInThePill() = ownPill(posts = 1, deleteFails = { true }, addButton = true) { agent, post ->
-        deleteShown()
+        deleteShown(post())
         assertEquals(1, agent.ownPosts().size)
         assertEquals(listOf(PostAct.DELETE), post().ui.failures.values.map { it.act })
         onNodeWithText("Not deleted, something went wrong").assertExists()
@@ -496,7 +494,7 @@ class ViewerEntryParityTest : MainClockTest() {
         var fails = true
         ownPill(posts = 3, deleteFails = { fails }, layout = layout, addButton = true) { agent, post ->
             val opened = agent.ownPostsByAge().last()
-            deleteShown()
+            deleteShown(post())
             onNodeWithText("Not deleted, something went wrong").assertExists("$layout: the failed delete is silent")
             onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
             assertEquals(false, post().ui.postsOpen, "$layout: the menu nobody opened moved to Your posts")
@@ -644,19 +642,17 @@ class ViewerEntryParityTest : MainClockTest() {
     private fun SampleAgent.ownPostsByAge() =
         model.value.media.items.values.flatten().filter { it.owner == Sample.me }.sortedBy { it.expiresAt }.map { it.ref.id }.distinct()
 
-    private fun ComposeUiTest.deleteShown() {
+    private fun ComposeUiTest.deleteShown(post: PostState) {
         runBlocking { FailedDeleteStrings.forEach { loadString(it) } }
         onNodeWithContentDescription("Delete photo").performClick()
-        mainClock.advanceTimeBy(ASK_MS)
-        onNodeWithText("Delete").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        runOnIdle { post.removals.finish() }
         mainClock.advanceTimeBy(SETTLE_MS)
     }
 
     @Test
     fun backRightAfterADeleteInThePillViewerDoesNotLeaveTheApp() = backWhileClosing {
         onNodeWithContentDescription("Delete photo").performClick()
-        mainClock.advanceTimeBy(ASK_MS)
-        onNodeWithText("Delete").performClick()
     }
 
     @Test
@@ -1531,7 +1527,6 @@ class ViewerEntryParityTest : MainClockTest() {
         const val SETTLE_MS = 1_500L
         const val DECODE_WAIT_MS = 10_000L
         val TALL_CLIP = IntSize(90, 160)
-        const val ASK_MS = 500L
         val FailedDeleteStrings = listOf(Res.string.settings_failed_deleted, Res.string.roompage_failed_other, KitRes.string.action_retry)
         const val BACK_AFTER_MS = 100L
         const val CENTRE_PX = 20

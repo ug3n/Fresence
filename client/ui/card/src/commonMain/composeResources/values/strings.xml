@@ -156,7 +156,6 @@
     <string name="viewer_notified">Friends notified</string>
     <string name="viewer_delete_photo">Delete photo</string>
     <string name="viewer_delete_clip">Delete clip</string>
-    <string name="viewer_delete_confirm">Delete</string>
     <string name="media_next">Next</string>
     <string name="media_previous">Previous</string>
     <string name="health_tile_empty">No data</string>

@@ -111,6 +111,9 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.ThumbPicture
+import app.fresence.card.media.dust.Dust
+import app.fresence.card.media.dust.DustGrains
+import app.fresence.card.media.dust.rememberDustRenderer
 import app.fresence.card.resources.lifetime_kind_clip
 import app.fresence.card.resources.lifetime_kind_photo
 import app.fresence.card.tile.ClipPost

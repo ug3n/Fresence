@@ -896,7 +896,97 @@ class MediaStatesTest : MainClockTest() {
 
         assertTrue(state.ui.posts.none { it.media == row.media })
         assertEquals(null, state.ui.deleteAfterViewer)
-        assertTrue(agent.model.value.media.items.values.flatten().none { it.ref.id == row.media })
+        assertFalse(onServer(row.media))
+    }
+
+    private fun onServer(media: MediaId) = agent.model.value.media.items.values.flatten().any { it.ref.id == media }
+
+    private fun TestScope.postOfferingUndo() = post().apply { removals.offerUndo(true) }
+
+    private fun TestScope.undoWindowEnds(state: PostState) {
+        state.removals.finish()
+        runCurrent()
+    }
+
+    @Test
+    fun aDeletedPostStaysOnTheServerUntilItsUndoWindowEnds() = runTestOnMain {
+        val state = postOfferingUndo()
+        val row = state.ui.posts.first()
+
+        state.delete(row.media)
+        runCurrent()
+        assertEquals(row.media to row.kind, state.ui.removal?.let { it.media to it.kind })
+        assertEquals(setOf(row.media.bytes.hex()), state.removed.value)
+        assertTrue(onServer(row.media))
+
+        undoWindowEnds(state)
+        assertEquals(null, state.ui.removal)
+        assertFalse(onServer(row.media))
+        assertTrue(state.ui.posts.none { it.media == row.media })
+    }
+
+    @Test
+    fun undoBringsThePostBackAndNothingIsDeletedLater() = runTestOnMain {
+        val state = postOfferingUndo()
+        val before = state.ui.posts
+        state.delete(before.first().media)
+        val removal = assertNotNull(state.ui.removal)
+
+        state.removals.undo(removal)
+        assertEquals(before, state.ui.posts)
+        assertEquals(null, state.ui.removal)
+
+        state.removals.finish(removal)
+        runCurrent()
+        assertEquals(before, state.ui.posts)
+        assertTrue(onServer(before.first().media))
+    }
+
+    @Test
+    fun aSecondDeleteSendsTheFirstAtOnceAndUndoReturnsOnlyTheSecond() = runTestOnMain {
+        val state = postOfferingUndo()
+        val (first, second) = state.ui.posts.map { it.media }
+
+        state.delete(first)
+        val firstRemoval = assertNotNull(state.ui.removal)
+        state.delete(second)
+        state.removals.finish(firstRemoval)
+        runCurrent()
+        assertFalse(onServer(first))
+        val secondRemoval = assertNotNull(state.ui.removal)
+        assertEquals(second, secondRemoval.media)
+
+        state.removals.undo(secondRemoval)
+        undoWindowEnds(state)
+        assertTrue(state.ui.posts.none { it.media == first })
+        assertTrue(state.ui.posts.any { it.media == second })
+    }
+
+    @Test
+    fun leavingTheRoomInsideTheUndoWindowDeletesThePostOnTheServer() = runTestOnMain {
+        val state = postOfferingUndo()
+        val media = state.ui.posts.first().media
+        state.delete(media)
+
+        state.close()
+        runCurrent()
+
+        assertFalse(onServer(media))
+    }
+
+    @Test
+    fun theViewerStaysUnderTheLastRoomQuestion() = runTestOnMain {
+        val state = post()
+        val row = singleRoomPost(state)
+        state.view(row.media)
+
+        state.togglePosted(row.media, row.rooms.single().id)
+        assertEquals(row.media, state.ui.lastRoom?.media)
+        assertEquals(row.media, state.ui.viewing)
+
+        state.dismissLastRoom()
+        assertEquals(null, state.ui.lastRoom)
+        assertEquals(row.media, state.ui.viewing)
     }
 
     @Test
@@ -968,7 +1058,7 @@ class MediaStatesTest : MainClockTest() {
 
         assertTrue(state.ui.posts.none { it.media == shared.media })
         assertEquals(null, state.ui.sheet)
-        assertTrue(agent.model.value.media.items.values.flatten().none { it.ref.id == shared.media })
+        assertFalse(onServer(shared.media))
     }
 
     @Test

@@ -24,7 +24,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.fresence.card.media.HostedViewer
 import app.fresence.card.media.MediaScreenLayout
@@ -33,7 +32,6 @@ import app.fresence.card.media.VIEWER_DELETE
 import app.fresence.card.media.VIEWER_NOTIFY
 import app.fresence.ui.app.TileTime
 import app.fresence.uikit.runSkikoComposeUiTest
-import app.fresence.uikit.traceFrames
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -67,47 +65,11 @@ class ViewerOwnActionsTest {
     }
 
     @Test
-    fun deleteAsksForASecondTapBeforeItDeletes() = runSkikoComposeUiTest(PhoneWindow) {
+    fun theTrashDeletesInOneTap() = runSkikoComposeUiTest(PhoneWindow) {
         show(actions)
         onNodeWithContentDescription("Delete photo").performClick()
-        frames()
-        assertEquals(emptyList(), deleted)
-        onNodeWithText("Delete").performClick()
         frames()
         assertEquals(listOf(jpeg.id), deleted)
-    }
-
-    @Test
-    fun theDeleteAskTurnsTheTrashIntoThePillWithoutAJumpOfPixels() = runSkikoComposeUiTest(PhoneWindow) {
-        show(actions)
-        val bell = onNodeWithTag(VIEWER_NOTIFY).fetchSemanticsNode().boundsInRoot
-        val close = onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().boundsInRoot
-        val bar = Rect(bell.left, bell.top, close.right, bell.bottom)
-        val trace = traceFrames(ASK_FRAMES, pixels = true) { if (it == 0) onNodeWithContentDescription("Delete photo").performClick() }
-        trace.assertNoPop("the delete ask in the bottom bar", bar, popShare = ASK_POP_SHARE)
-    }
-
-    @Test
-    fun theBellStaysPutWhileTheDeleteAskGrows() = runSkikoComposeUiTest(PhoneWindow) {
-        show(actions)
-        val bellLefts = mutableListOf<Float>()
-        repeat(ASK_FRAMES) {
-            if (it == 0) onNodeWithContentDescription("Delete photo").performClick()
-            mainClock.advanceTimeByFrame()
-            bellLefts += onNodeWithTag(VIEWER_NOTIFY).fetchSemanticsNode().boundsInRoot.left
-        }
-        assertTrue(bellLefts.max() - bellLefts.min() <= 1f, "the bell moved: $bellLefts")
-    }
-
-    @Test
-    fun theDeleteAskGoesBackWhenNobodyConfirms() = runSkikoComposeUiTest(PhoneWindow) {
-        show(actions)
-        onNodeWithContentDescription("Delete photo").performClick()
-        frames()
-        mainClock.advanceTimeBy(5000)
-        frames()
-        onNodeWithContentDescription("Delete photo").assertExists()
-        assertEquals(emptyList(), deleted)
     }
 
     @Test
@@ -120,10 +82,6 @@ class ViewerOwnActionsTest {
         assertTrue(bell.top > age.bottom && delete.top > age.bottom, "own actions left the header")
         assertTrue(bell.left >= 0f && delete.right <= close.left, "own actions sit left of close")
         assertTrue(close.right <= PhoneWindow.width, "the bar overflows the phone width")
-        onNodeWithContentDescription("Delete photo").performClick()
-        frames()
-        val pill = onNodeWithTag(VIEWER_DELETE).fetchSemanticsNode().boundsInRoot
-        assertTrue(pill.left >= bell.right && pill.right <= close.left, "the confirm pill overflows the bar")
     }
 
     @Test
@@ -157,7 +115,5 @@ class ViewerOwnActionsTest {
 
     private companion object {
         const val FRAMES = 60
-        const val ASK_FRAMES = 30
-        const val ASK_POP_SHARE = 0.13f
     }
 }
