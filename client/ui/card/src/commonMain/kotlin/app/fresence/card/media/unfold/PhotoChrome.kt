@@ -1,10 +1,6 @@
 package app.fresence.card.media.unfold
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -52,6 +48,7 @@ import app.fresence.card.media.pagesAway
 import app.fresence.card.media.rememberDeleteAsk
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
+import app.fresence.card.tile.Layers
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.TileOpening
@@ -128,12 +125,7 @@ private fun BoxScope.BottomBar(viewer: MediaViewerState, opening: TileOpening, c
 
 @Composable
 private fun ClipChrome(clip: SeriesPlayback?, modifier: Modifier = Modifier, content: @Composable BoxScope.(SeriesPlayback) -> Unit) {
-    AnimatedContent(
-        clip,
-        modifier,
-        transitionSpec = { EnterTransition.None togetherWith fadeOut(Motion.swapOut) using null },
-        contentKey = { it?.id },
-    ) { of ->
+    Layers(clip, { it?.id }, modifier, covers = { false }) { of ->
         Box(Modifier.fillMaxSize()) { if (of != null) content(of) }
     }
 }

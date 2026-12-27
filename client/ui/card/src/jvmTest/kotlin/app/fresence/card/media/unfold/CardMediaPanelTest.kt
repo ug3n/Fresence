@@ -280,7 +280,7 @@ class CardMediaPanelTest {
                 MaterialTheme {
                     MediaScreenLayout(Modifier.size(1000.dp, 1200.dp).testTag(SCREEN)) {
                         screen = LocalMediaScreen.current
-                        viewing = if (asked) rememberMediaViewing(series, 0, DpSize(PILL.dp, PILL.dp), onDismiss = { asked = false }) else null
+                        viewing = if (asked) rememberMediaViewing(series, posts[0].id, DpSize(PILL.dp, PILL.dp), onDismiss = { asked = false }) else null
                         viewing?.Registers()
                         val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
                         DisposableEffect(dispatcher) {

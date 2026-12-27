@@ -30,6 +30,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -365,6 +366,21 @@ object UnscaledTime : MotionDurationScale {
 
 fun Modifier.onPressAt(action: (Offset) -> Unit): Modifier = pointerInput(action) {
     awaitEachGesture { action(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position) }
+}
+
+fun Modifier.closesOnTapOutside(key: Any, inside: (Offset) -> Boolean, close: () -> Unit): Modifier = pointerInput(key) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (inside(down.position)) return@awaitEachGesture
+        while (true) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+            if (change.isConsumed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+            if (change.changedToUp()) {
+                if (!inside(change.position)) close()
+                return@awaitEachGesture
+            }
+        }
+    }
 }
 
 fun Modifier.onMouseHover(key: Any, moved: (position: Offset, inside: Boolean, uptimeMillis: Long) -> Unit): Modifier = pointerInput(key) {

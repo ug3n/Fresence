@@ -299,10 +299,9 @@ fun PersonCard(
         )
         rememberMediaViewing(
             pagedSeries,
-            paged.indexOfFirst { it.id == viewing.item.id }.coerceAtLeast(0),
+            viewing.item.id,
             DpSize(ThumbSize - ThumbRing * 2, ThumbSize - ThumbRing * 2),
             viewer.close,
-            opened = viewing.item.id,
         )
     }
     mediaViewing?.Registers()

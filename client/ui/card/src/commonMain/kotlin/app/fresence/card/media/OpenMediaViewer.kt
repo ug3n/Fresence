@@ -122,15 +122,15 @@ fun MediaViewing.ThumbPicture(place: String, modifier: Modifier = Modifier) {
 @Composable
 fun rememberMediaViewing(
     series: TileSeries,
-    start: Int,
+    opened: String,
     size: DpSize,
     onDismiss: () -> Unit,
     onFullscreen: (Boolean) -> Unit = {},
     onClosing: (SeriesItem) -> Unit = {},
-    opened: String = series.items[start].id,
 ): MediaViewing? {
     val screen = LocalMediaScreen.current ?: return null
     val items = series.items
+    val start = items.indexOfFirst { it.id == opened }.coerceAtLeast(0)
     val segments = series.segments
     val latestOnFullscreen by rememberUpdatedState(onFullscreen)
     val close by rememberUpdatedState(onDismiss)

@@ -972,7 +972,7 @@ class ViewerEntryParityTest : MainClockTest() {
                 }
             }
             waitForIdle()
-            waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { ilya.card.posts.all { files.file(it.postId) != null } }
+            awaitFetched(files, ilya)
             val up = { onAllNodesWithContentDescription("Close").fetchSemanticsNodes().isNotEmpty() }
             fun log(step: String) {
                 states += "$step viewer=${up()} tile=${onAllNodesWithContentDescription("Photo").fetchSemanticsNodes().isNotEmpty()}"

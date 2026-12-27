@@ -247,11 +247,11 @@ private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAc
     val inRoom = ui.posts.filter { posted -> posted.media == id || posted.rooms.any { it.id == post.room } }
     inRoom.forEach { key(it.media) { PostMediaFile(post, it) } }
     val items = inRoom.mapNotNull(post::viewerItem).sortedWith(SeriesOrder)
-    val start = items.indexOfFirst { it.id == post.viewerItem(row)?.id }
-    if (start < 0) return null
+    val opened = post.viewerItem(row)?.id
+    if (opened == null || items.none { it.id == opened }) return null
     val actions = post.ownActions(inRoom)
     val series = TileSeries(items, seen = items.mapTo(HashSet()) { it.id }, own = true, onShare = share, ownActions = actions, owner = owner)
-    val viewing = rememberMediaViewing(series, start, DpSize(PostedHeroHeight, PostedHeroHeight), post::closeViewer) ?: return null
+    val viewing = rememberMediaViewing(series, opened, DpSize(PostedHeroHeight, PostedHeroHeight), post::closeViewer) ?: return null
     val shown = viewing.current.id
     LaunchedEffect(post, shown) {
         val sheet = post.ui.sheet ?: return@LaunchedEffect

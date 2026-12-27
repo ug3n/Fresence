@@ -32,7 +32,7 @@ fun HostedViewer(
 ) {
     val density = LocalDensity.current
     val size = remember(bounds) { with(density) { DpSize(bounds.width.toDp(), bounds.height.toDp()) } }
-    val viewing = rememberMediaViewing(series, start, size, onDismiss, onFullscreen, onClosing) ?: return
+    val viewing = rememberMediaViewing(series, series.items[start].id, size, onDismiss, onFullscreen, onClosing) ?: return
     val drawn = LocalDrawnAlpha.current
     viewing.Registers()
     Box(

@@ -43,6 +43,7 @@ import app.fresence.uikit.FrameAction
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.MotionProgress
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 @Stable
 class MediaScreen internal constructor(internal val scope: CoroutineScope) {
@@ -71,7 +72,7 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
 
     internal var keys: StageActions? = null
     internal var laid: LayoutCoordinates? = null
-    internal var focused by mutableStateOf(false)
+    internal val focusLost = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     internal val carded: MediaViewerState? get() = shown?.takeIf { it.place != null && it.showing }
     val unfolded: Boolean get() = carded != null
 

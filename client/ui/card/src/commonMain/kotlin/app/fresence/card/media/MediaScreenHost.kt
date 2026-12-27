@@ -2,8 +2,6 @@
 package app.fresence.card.media
 
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
@@ -14,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +35,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -70,6 +68,7 @@ import app.fresence.media.MediaPlayers
 import app.fresence.media.SlotShape
 import app.fresence.media.mediaSlot
 import app.fresence.uikit.BackHandler
+import app.fresence.uikit.closesOnTapOutside
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.scroll.keepsWheelLatched
@@ -120,13 +119,13 @@ private fun CardViewerKeys(screen: MediaScreen, viewer: MediaViewerState) {
         onDispose { if (screen.keys === actions) screen.keys = null }
     }
     BackHandler { viewer.showFullScreen(false) }
-    val onOpen = rememberFocusOnShow()
-    val onceAFocusedControlIsGone = rememberFocusOnShow(shown = !screen.focused)
-    Box(Modifier.focusRequester(onOpen).focusRequester(onceAFocusedControlIsGone).focusable())
+    val focus = rememberFocusOnShow()
+    LaunchedEffect(screen, focus) { screen.focusLost.collect { focus.requestFocus() } }
+    Box(Modifier.focusRequester(focus).focusable())
 }
 
 internal fun Modifier.cardViewerInput(screen: MediaScreen): Modifier = onPlaced { screen.laid = it }
-    .onFocusChanged { screen.focused = it.hasFocus }
+    .onFocusChanged { if (!it.hasFocus) screen.focusLost.tryEmit(Unit) }
     .onKeyEvent { event -> screen.keys?.let { it.keyEvent(event) || event.key == Key.Escape } == true }
     .closesOnTapOutside(
         key = screen,
@@ -134,9 +133,6 @@ internal fun Modifier.cardViewerInput(screen: MediaScreen): Modifier = onPlaced 
         close = { screen.carded?.showFullScreen(false) },
     )
     .keepsWheelLatched(screen) { screen.carded?.takeIf { it.showing }?.place?.wheel }
-
-private fun Modifier.closesOnTapOutside(key: Any, inside: (Offset) -> Boolean, close: () -> Unit): Modifier =
-    pointerInput(key) { closeOnTapOutside(inside, close) }
 
 // The current page flies between its origin and the screen on the viewer's one flight; neighbours and the backdrop fade with it.
 @Composable
@@ -335,19 +331,6 @@ internal val TileShape.morphsInFlight: RoundedPolygon? get() = if (this == TileS
 // Compose drag detectors give up during touch slop on a move a parent consumed.
 internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.swallowTouches() = awaitPointerEventScope {
     while (true) awaitPointerEvent()
-}
-
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.closeOnTapOutside(inside: (Offset) -> Boolean, close: () -> Unit) = awaitEachGesture {
-    val down = awaitFirstDown(requireUnconsumed = false)
-    if (inside(down.position)) return@awaitEachGesture
-    while (true) {
-        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-        if (change.isConsumed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
-        if (change.changedToUp()) {
-            if (!inside(change.position)) close()
-            return@awaitEachGesture
-        }
-    }
 }
 
 internal fun lightboxSize(window: DpSize): DpSize? {

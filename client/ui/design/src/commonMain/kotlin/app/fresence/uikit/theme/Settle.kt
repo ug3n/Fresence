@@ -214,15 +214,25 @@ class Settle<T, V : AnimationVector> internal constructor(
     }
 
     private suspend fun afterComposing(animation: TargetBasedAnimation<T, V>, scale: Float): AnimationState<T, V> {
-        val composed = withFrameNanos { it }
-        return steppedOn(animation, scale) { nanos -> (nanos - composed).coerceAtMost(LONGEST_FIRST_STEP_NANOS) }
+        var composed: Long? = null
+        return steppedOn(animation, scale) { nanos ->
+            val played = composed?.let { (nanos - it).coerceAtMost(LONGEST_FIRST_STEP_NANOS) }
+            composed = nanos
+            played
+        }
     }
 
-    private suspend fun steppedOn(animation: TargetBasedAnimation<T, V>, scale: Float, played: (Long) -> Long): AnimationState<T, V> {
-        withFrameNanos { nanos ->
-            step(animation, played(nanos), scale)
-            drawnNanos = nanos
-        }
+    private suspend fun steppedOn(animation: TargetBasedAnimation<T, V>, scale: Float, playedAt: (Long) -> Long?): AnimationState<T, V> {
+        do {
+            val stepped = withFrameNanos { nanos ->
+                val played = playedAt(nanos)
+                if (played != null) {
+                    step(animation, played, scale)
+                    drawnNanos = nanos
+                }
+                played != null
+            }
+        } while (!stepped)
         return AnimationState(converter, current, converter.convertToVector(speed), drawnNanos)
     }
 

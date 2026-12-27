@@ -672,7 +672,7 @@ class MediaSnapshotTest {
 private fun SnapshotViewer(series: TileSeries, start: Int, bounds: Rect, onFullscreen: (Boolean) -> Unit, onDismiss: () -> Unit) {
     val density = LocalDensity.current
     val size = remember(bounds) { with(density) { DpSize(bounds.width.toDp(), bounds.height.toDp()) } }
-    val viewing = rememberMediaViewing(series, start, size, onDismiss, onFullscreen) ?: return
+    val viewing = rememberMediaViewing(series, series.items[start].id, size, onDismiss, onFullscreen) ?: return
     val drawn = LocalDrawnAlpha.current
     viewing.Registers()
     Box(

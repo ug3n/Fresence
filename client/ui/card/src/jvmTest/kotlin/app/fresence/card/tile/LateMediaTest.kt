@@ -126,7 +126,7 @@ class LateMediaTest {
 
     @Composable
     private fun ThumbHostedViewer(series: TileSeries, start: Int = 0) {
-        val shown = rememberMediaViewing(series, start, DpSize(40.dp, 40.dp), {}) ?: return
+        val shown = rememberMediaViewing(series, series.items[start].id, DpSize(40.dp, 40.dp), {}) ?: return
         viewing = shown
         shown.Registers()
         Box(Modifier.offset(40.dp, 40.dp).size(40.dp).mediaSlot(shown.slot, SlotShape.Circle)) { shown.ThumbPicture(shown.current.id) }
