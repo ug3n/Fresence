@@ -33,7 +33,7 @@ class HideRulesTest {
     fun `a hidden session is dropped before a playing one is picked`() {
         val sessions = listOf(session(YOUTUBE, "Some Video - Pornhub.com"), session(SPOTIFY, "Song"))
 
-        val picked = selectSession(sessions, Config(), hideRulesOf(HideSettings(packs = listOf("sussy"))))
+        val picked = selectSession(sessions, Config(), hideRulesOf(HideSettings(rules = listOf("pornhub"))))
 
         assertEquals(SPOTIFY, picked?.media?.player)
     }
@@ -85,7 +85,7 @@ class HideRulesTest {
     fun `a hidden session gives way to a visible one`() {
         val sessions = listOf(session(YOUTUBE, "Instagram"), session(SPOTIFY, "Song"))
 
-        val picked = selectSession(sessions, Config(), hideRulesOf(HideSettings(packs = listOf("social"))))
+        val picked = selectSession(sessions, Config(), hideRulesOf(HideSettings(rules = listOf("instagram"))))
 
         assertEquals(SPOTIFY, picked?.media?.player)
     }

@@ -146,7 +146,7 @@ class DesktopReadingsTest {
         assertEquals(5_000L, all["media"]?.media?.position?.toMillis())
         assertEquals("Secret Game", all["game"]?.game?.name)
 
-        val hidden = collector(sources).collect(request("app", "media", "game", hide = HideSettings(rules = listOf("payroll", "secret"))))
+        val hidden = collector(sources).collect(request("app", "media", "game", hide = HideSettings(rules = listOf("calc", "secret"))))
         assertNull(hidden["app"])
         assertNull(hidden["game"])
         assertNotNull(hidden["media"])

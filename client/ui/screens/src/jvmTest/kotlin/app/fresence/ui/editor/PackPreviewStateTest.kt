@@ -10,6 +10,7 @@ import app.fresence.model.looksLike
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.warmStrings
 import fresence.content.v1.ElementRef
 import fresence.content.v1.FlightTile
 import fresence.content.v1.Layout
@@ -18,9 +19,11 @@ import fresence.content.v1.Pack
 import fresence.content.v1.Place
 import fresence.content.v1.TextTile
 import fresence.content.v1.Widget
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import okio.ByteString.Companion.toByteString
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -51,6 +54,9 @@ class PackPreviewStateTest : MainClockTest() {
     private val agent = SampleAgent(clock)
 
     private fun TestScope.preview(link: String, on: Agent = agent) = closing(PackPreviewState(on, link, clock)).also { runCurrent() }
+
+    @BeforeTest
+    fun warm() = runBlocking { warmStrings() }
 
     private val main get() = agent.model.value.me!!.content.main_card?.layout
 
