@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.createDirectories
@@ -24,14 +25,14 @@ private const val SAME_START_MS = 2000L
 private val TERMINAL_CODES = Regex("\u001B\\[[0-?]*[ -/]*[@-~]")
 
 /** The end of what a program printed, without the secret it was given. */
-internal class LastWords(private val secret: String) {
+internal class LastWords(private val secret: String? = null) {
     private val held = StringBuilder()
     private var cut = false
 
     @Synchronized
     fun add(text: String) {
         held.append(text)
-        val over = held.length - MAX_SAID_CHARS - secret.length
+        val over = held.length - MAX_SAID_CHARS - secret.orEmpty().length
         if (over > 0) {
             held.delete(0, over)
             cut = true
@@ -40,7 +41,10 @@ internal class LastWords(private val secret: String) {
 
     /** What the cut left at the front may be the rest of a secret, so as much as one secret goes too. */
     @Synchronized
-    fun text(): String = held.toString().replace(secret, CUT).drop(if (cut) secret.length else 0).replace(TERMINAL_CODES, "").trim()
+    fun text(): String {
+        val whole = if (secret == null) held.toString() else held.toString().replace(secret, CUT).drop(if (cut) secret.length else 0)
+        return whole.replace(TERMINAL_CODES, "").trim()
+    }
 }
 
 /** One agent program at work, with everything it starts. */
@@ -56,6 +60,9 @@ internal class AgentProcess private constructor(private val process: Process, pr
         process.descendants().forEach(seen::add)
         return process.isAlive
     }
+
+    /** Null while it works. */
+    fun exitCode(): Int? = if (process.isAlive) null else process.exitValue()
 
     fun kill() {
         isAlive()
@@ -101,6 +108,15 @@ internal class AgentProcess private constructor(private val process: Process, pr
             return agent
         }
     }
+}
+
+/** Held by the one agent the app runs at a time, for a tile or for a shell. */
+internal class AgentTurn {
+    private val taken = AtomicBoolean()
+
+    fun take(): Boolean = taken.compareAndSet(false, true)
+
+    fun give() = taken.set(false)
 }
 
 /** What an app that was killed leaves of its run: which process to stop and which wish to give back. */

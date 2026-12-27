@@ -2,6 +2,8 @@ package app.fresence.desktop.tileagent
 
 import app.fresence.desktop.os.HostOs
 import app.fresence.model.scene.TileAgentModels
+import fresence.local.v1.Config
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
@@ -26,18 +28,58 @@ internal class AgentLaunch(
     val environment: (url: String, settings: Path) -> Map<String, String> = { _, _ -> emptyMap() },
 )
 
-/** An agent with no `launch` is started by the user in a terminal. */
+/** `folder` is all the agent may write, `readOnly` the parts of it that it may not; besides them it reads `module`. */
+internal class FolderAccess(val program: Path, val folder: Path, val module: Path, val readOnly: List<Path>)
+
+/** How an agent runs once on the files of one folder, with no network for its commands; `provenOn` is where that was seen to hold. */
+internal class FolderLaunch(
+    val provenOn: Set<HostOs>,
+    /** A null model or effort is left to the program. */
+    val arguments: (access: FolderAccess, model: String?, effort: String?) -> List<String>,
+)
+
+/** An agent with no `launch` for a job is started by the user in a terminal. */
 internal class AgentProgram(
     val id: String,
     val name: String,
     val launch: AgentLaunch? = null,
+    val folderLaunch: FolderLaunch? = null,
     /** The models it offers with the ones a run takes when the user picked nothing. */
     val models: (program: Path) -> TileAgentModels = { TileAgentModels() },
 )
 
-internal class FoundAgent(val program: AgentProgram, val file: Path)
+internal class FoundAgent(val program: AgentProgram, val file: Path) {
+    /** The models it offers with the ones the user picked; a pick that left the catalog falls back to the default. */
+    fun models(config: Config): TileAgentModels {
+        val offered = program.models(file)
+        val model = config.tile_agent_models[program.id]?.takeIf { id -> offered.models.any { it.id == id } } ?: offered.model
+        val efforts = offered.models.firstOrNull { it.id == model }?.efforts
+        val effort = config.tile_agent_efforts[program.id]?.takeIf { efforts == null || it in efforts } ?: offered.effort
+        return offered.copy(model = model, effort = effort)
+    }
+}
 
 private fun flags(name: String, values: List<String>) = values.flatMap { listOf(name, it) }
+
+private val codexExtras = listOf("view_image", "hooks", "plugins", "apps", "multi_agent", "goals", "image_generation")
+private val codexSettings = listOf("approval_policy=\"never\"", "web_search=\"disabled\"")
+
+private fun codexRun(model: String?, effort: String?, off: List<String>, settings: List<String>): List<String> =
+    listOf("exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--color", "never") +
+        flags("--model", listOfNotNull(model)) + flags("--disable", off) +
+        flags("-c", listOfNotNull(effort?.let { "model_reasoning_effort=\"$it\"" }) + codexSettings + settings) + "-"
+
+/** Its sandbox starts the program again for every command, so the program itself has to be readable; one from npm runs a file of a package beside it. */
+private fun codexFiles(program: Path): Path {
+    val file = program.toRealPath()
+    return generateSequence(file.parent) { it.parent }.lastOrNull { it.fileName?.toString() == "node_modules" } ?: file.parent
+}
+
+private fun codexAccess(access: FolderAccess): String {
+    val paths = listOf(access.module to "read", access.folder to "write", codexFiles(access.program) to "read") + access.readOnly.map { it to "read" }
+    val rules = listOf(":minimal" to "read") + paths.map { (path, right) -> path.toString() to right }
+    return rules.joinToString(",", "{", "}") { (path, right) -> "${JsonPrimitive(path)}=\"$right\"" }
+}
 
 /** The file name of each program is its id. */
 internal val agentPrograms = listOf(
@@ -58,18 +100,20 @@ internal val agentPrograms = listOf(
         AgentLaunch(
             provenOn = setOf(HostOs.LINUX),
             arguments = { url, model, effort ->
-                val off = listOf("shell_tool", "view_image", "hooks", "plugins", "apps", "multi_agent", "goals", "image_generation")
-                val settings = listOfNotNull(effort?.let { "model_reasoning_effort=\"$it\"" }) + listOf(
-                    "approval_policy=\"never\"",
-                    "web_search=\"disabled\"",
+                val settings = listOf(
                     "default_permissions=\"tile\"",
                     "permissions.tile.filesystem={\":minimal\"=\"read\"}",
                     "mcp_servers.fresence.url=\"$url\"",
                     "mcp_servers.fresence.bearer_token_env_var=\"$SECRET_ENV\"",
                     "mcp_servers.fresence.default_tools_approval_mode=\"approve\"",
                 )
-                listOf("exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--color", "never") +
-                    flags("--model", listOfNotNull(model)) + flags("--disable", off) + flags("-c", settings) + "-"
+                codexRun(model, effort, listOf("shell_tool") + codexExtras, settings)
+            },
+        ),
+        FolderLaunch(
+            provenOn = setOf(HostOs.LINUX),
+            arguments = { access, model, effort ->
+                codexRun(model, effort, codexExtras, listOf("default_permissions=\"folder\"", "permissions.folder.filesystem=${codexAccess(access)}"))
             },
         ),
         models = ::codexModels,
@@ -90,6 +134,8 @@ internal class AgentSearch(
     }
 
     fun starts(agent: FoundAgent): Boolean = agent.program.launch?.provenOn?.contains(os) == true
+
+    fun startsInFolder(agent: FoundAgent): Boolean = agent.program.folderLaunch?.provenOn?.contains(os) == true
 
     private fun fileIn(directory: Path, name: String): Path? {
         val names = if (os == HostOs.WINDOWS) listOf("$name.exe", "$name.cmd") else listOf(name)

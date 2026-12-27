@@ -56,6 +56,7 @@ internal class TileRuns(
     private val editConfig: suspend ((Config) -> Config) -> Unit,
     directory: Path,
     private val search: AgentSearch = AgentSearch(),
+    private val turn: AgentTurn = AgentTurn(),
 ) : AutoCloseable {
     private enum class End { EXITED, NOT_ASKED, OUT_OF_TIME }
 
@@ -87,16 +88,7 @@ internal class TileRuns(
     }
 
     suspend fun models(agent: String): TileAgentModels = withContext(env.dispatchers.io) {
-        search.find().firstOrNull { it.program.id == agent }?.let(::chosen) ?: TileAgentModels()
-    }
-
-    /** A pick of a model that left the catalog falls back to the default. */
-    private fun chosen(found: FoundAgent): TileAgentModels {
-        val offered = found.program.models(found.file)
-        val model = config().tile_agent_models[found.program.id]?.takeIf { id -> offered.models.any { it.id == id } } ?: offered.model
-        val efforts = offered.models.firstOrNull { it.id == model }?.efforts
-        val effort = config().tile_agent_efforts[found.program.id]?.takeIf { efforts == null || it in efforts } ?: offered.effort
-        return offered.copy(model = model, effort = effort)
+        search.find().firstOrNull { it.program.id == agent }?.models(config()) ?: TileAgentModels()
     }
 
     suspend fun pick(agent: String, model: String?, effort: String?) = editConfig { config ->
@@ -125,8 +117,9 @@ internal class TileRuns(
     suspend fun start(tile: String, agent: String, url: String): Boolean = mutex.withLock {
         if (closed || job?.isActive == true) return false
         val found = withContext(env.dispatchers.io) { search.find() }.firstOrNull { it.program.id == agent && search.starts(it) } ?: return false
+        if (!turn.take()) return false
         withContext(NonCancellable) {
-            val taken = bench.take(tile, newSecret(SESSION_BYTES)) ?: return@withContext false
+            val taken = bench.take(tile, newSecret(SESSION_BYTES)) ?: return@withContext false.also { turn.give() }
             editConfig { it.copy(tile_agent_program = agent) }
             // Undispatched, so a scope that is already cancelled still gets to the block that gives the wish back.
             job = env.scope.launch(start = CoroutineStart.UNDISPATCHED) { run(found, taken, url) }
@@ -174,7 +167,7 @@ internal class TileRuns(
     private fun open(found: FoundAgent, given: RunPass, url: String, prompt: String) {
         val launch = checkNotNull(found.program.launch)
         files.prepare()
-        val taken = chosen(found)
+        val taken = found.models(config())
         val command = listOf(found.file.toString()) + launch.arguments(url, taken.model, taken.effort)
         val environment = launch.environment(url, files.settings) + (SECRET_ENV to given.secret)
         val started = AgentProcess.start(command, environment, files.work, prompt, checkNotNull(words))
@@ -201,6 +194,7 @@ internal class TileRuns(
         given.work.coroutineContext.job.cancelAndJoin()
         bench.left(given.taken.session)
         clearFiles()
+        turn.give()
         env.log.info("tile_run_ended", "agent" to found.program.id, "reason" to (end?.name ?: "STOPPED"), "saved" to given.made)
         mutableState.value = when (end) {
             End.EXITED, End.OUT_OF_TIME ->
