@@ -6,6 +6,7 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.customTiles
+import app.fresence.model.keepingHandMade
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
@@ -63,7 +64,8 @@ class CardBench internal constructor(
     suspend fun ask(card: String, text: String, makeup: CardMakeup) {
         edit { held ->
             val saved = held.saved_cards[card]
-            if (saved == null && held.saved_cards.size >= SAVED_CARDS_MAX) throw ClientError.Limit("cards_full", null)
+            if (saved == null && held.saved_cards.size >= SAVED_CARDS_MAX) throw cardsFull()
+            if (held.keepingHandMade(card, newCardId(), env.clock.now()).saved_cards.size > SAVED_CARDS_MAX) throw cardsFull()
             val wish = TileWish(text = text, made_at = env.clock.now().toJavaInstant(), card = saved?.makeup.model()?.wire() ?: makeup.wire())
             held.withoutMade(env.clock.now()).withWish(card, wish)
         }
@@ -229,11 +231,14 @@ class CardBench internal constructor(
     /** Null when the request the draft was made for is gone. */
     private suspend fun keep(card: String, draft: SavedCard, wish: TileWish?, correction: Boolean): SavedCard? {
         var stored: SavedCard? = null
+        val keptId = newCardId()
         edit { account ->
             if (wish != null && account.tile_wishes[card]?.made_at != wish.made_at) return@edit account
             val set = draft.over(account.saved_cards[card], wish, correction)
             stored = set
-            val after = account.copy(saved_cards = account.saved_cards + (card to set))
+            val kept = if (correction) account.keepingHandMade(card, keptId, env.clock.now()) else account
+            if (kept.saved_cards.size > account.saved_cards.size && kept.saved_cards.size > SAVED_CARDS_MAX) throw cardsFull()
+            val after = kept.copy(saved_cards = kept.saved_cards + (card to set))
             val answered = account.tile_wishes[card]?.takeIf { wish != null }?.madeAs(1, env.clock.now())
             if (answered == null) after else after.withWish(card, answered)
         }
@@ -248,6 +253,8 @@ class CardBench internal constructor(
         theme = if (current == null) wish?.text.orEmpty() else current.theme,
         corrected = current?.corrected == true || correction,
     )
+
+    private fun cardsFull() = ClientError.Limit("cards_full", null)
 
     private fun requestNow(card: String) =
         content.value.let { held -> Request(card, (held?.tile_wishes?.get(card)?.made_at ?: held?.saved_cards?.get(card)?.made_at)?.toKotlinInstant()) }

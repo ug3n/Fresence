@@ -19,6 +19,7 @@ import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.KeptCard
 import app.fresence.model.customTiles
+import app.fresence.model.freeCardName
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.tileRefusal
 import app.fresence.protocol.SAVED_CARDS_MAX
@@ -27,7 +28,6 @@ import app.fresence.ui.editor.sets.AccountChanges
 import app.fresence.ui.editor.sets.CardUse
 import app.fresence.ui.editor.sets.SetToShow
 import app.fresence.ui.editor.sets.ShownCard
-import app.fresence.ui.editor.sets.freeCardName
 import app.fresence.ui.editor.sets.readerFor
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.TileDrop

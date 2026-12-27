@@ -13,6 +13,7 @@ import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneTile
+import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -68,6 +69,24 @@ private class CardWork(val scope: TestScope) {
     fun use(card: String) = held.account.update {
         val brought = it!!.bringing(card, null, it.main_card?.layout, KeptCard("kept", "Kept"), held.env.clock.now())
         brought.content.copy(main_card = Card(layout = brought.layout))
+    }
+
+    fun handMade() = held.account.update {
+        val cups = TileProgram(code = CUPS)
+        val set = SavedCard(name = "Mine", layout = layoutOf("c1-cups"), tiles = mapOf("c1-cups" to cups))
+        it!!.copy(saved_cards = mapOf("c1" to set), tiles = mapOf("c1-cups" to cups.copy(tone = "green")))
+    }
+
+    fun fill() = held.account.update {
+        val more = (2..SAVED_CARDS_MAX).associate { n -> "c$n" to SavedCard(name = "$n") }
+        it!!.copy(saved_cards = it.saved_cards + more)
+    }
+
+    suspend fun correct(card: String) {
+        ask(card, "bigger cups")
+        held.bench.wishes(ZERO, RUN)
+        put(card, "cups", MORE_CUPS)
+        assertIs<CardStored.Stored>(store(card, "$card-cups"))
     }
 
     fun view(card: String) = screen.cards.value.single { it.id == card }
@@ -127,6 +146,52 @@ class CardBenchTest {
         assertEquals("green", again.saved.tiles.getValue("c1-mugs").tone)
         assertEquals(CUPS, work.account.tiles.getValue("c1-cups").code)
         assertTrue(work.view("c1").usedOrCorrected)
+    }
+
+    @Test
+    fun theFirstCorrectionOfAHandMadeCardLosesNotItsOldLook() = runTest {
+        val work = CardWork(this)
+        work.handMade()
+
+        work.correct("c1")
+        val sets = work.account.saved_cards
+        val old = sets.values.single { it.layout == layoutOf("c1-cups") && it.tiles["c1-cups"]?.code == CUPS }
+        assertEquals("Mine 2", old.name)
+        assertEquals("green", old.tiles.getValue("c1-cups").tone)
+        assertEquals(MORE_CUPS, sets.getValue("c1").tiles.getValue("c1-cups").code)
+
+        work.correct("c1")
+
+        assertEquals(sets.keys, work.account.saved_cards.keys)
+    }
+
+    @Test
+    fun aCorrectionOfAHandMadeCardAtTheLimitOverwritesNothing() = runTest {
+        val work = CardWork(this)
+        work.handMade()
+        work.fill()
+        val before = work.account
+
+        val refused = assertFailsWith<ClientError.Limit> { work.ask("c1", "bigger cups") }
+
+        assertEquals("cards_full", refused.reason)
+        assertEquals(before, work.account)
+    }
+
+    @Test
+    fun setsThatFillUpWhileTheAgentWorksOverwriteNothing() = runTest {
+        val work = CardWork(this)
+        work.handMade()
+        work.ask("c1", "bigger cups")
+        work.held.bench.wishes(ZERO, RUN)
+        work.put("c1", "cups", MORE_CUPS)
+        work.fill()
+        val sets = work.account.saved_cards
+
+        val refused = assertIs<CardStored.Refused>(work.store("c1", "c1-cups"))
+
+        assertTrue("cards_full" in refused.reason)
+        assertEquals(sets, work.account.saved_cards)
     }
 
     @Test

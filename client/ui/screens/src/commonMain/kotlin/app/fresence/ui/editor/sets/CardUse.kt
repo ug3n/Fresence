@@ -124,9 +124,3 @@ internal fun AccountContent.readerFor(element: String, here: ByteString): ByteSt
     val handheld = devices.any { it.device_id == here && it.kind in Handhelds }
     return tile_agent?.device?.takeIf { handheld && element.startsWith(TILE_PREFIX) && it.size > 0 } ?: here
 }
-
-/** `name`, or `name 2` and on when a saved card has it. */
-internal fun AccountContent.freeCardName(name: String): String {
-    val taken = saved_cards.values.map { it.name }.toSet()
-    return (sequenceOf(name) + generateSequence(2) { it + 1 }.map { "$name $it" }).first { it !in taken }
-}

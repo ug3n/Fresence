@@ -6,8 +6,8 @@ import app.fresence.model.DeviceId
 import app.fresence.model.KeptCard
 import app.fresence.model.PersonCardView
 import app.fresence.model.bringing
+import app.fresence.model.freeCardName
 import app.fresence.ui.Packs
-import app.fresence.ui.editor.sets.freeCardName
 import app.fresence.ui.model.ownElements
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.resources.Res

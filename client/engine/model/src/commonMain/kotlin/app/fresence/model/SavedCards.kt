@@ -7,6 +7,7 @@ import app.fresence.protocol.SAVED_CARD_NAME_MAX_CHARS
 import app.fresence.protocol.SAVED_CARD_PLAN_MAX_CHARS
 import app.fresence.protocol.SAVED_CARD_TILES_MAX
 import fresence.content.v1.Card
+import fresence.content.v1.CardMakeup
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
@@ -62,6 +63,28 @@ fun AccountContent.savedAs(layout: Layout): String? =
 
 /** What a card on show is saved as when it is in no saved card yet. */
 data class KeptCard(val id: String, val name: String)
+
+/** `name`, or `name 2` and on when a saved card has it. */
+fun AccountContent.freeCardName(name: String): String {
+    val taken = saved_cards.values.map { it.name }.toSet()
+    return (sequenceOf(name) + generateSequence(2) { it + 1 }.map { "$name $it" }).first { it !in taken }
+}
+
+/**
+ * Before the agent's first change of a card laid out by hand: its look as it is stays as a set of its own under `kept`,
+ * unless another saved card or a pack shows it already. [tileRefusal] refuses the result at the limit, as for [bringing].
+ */
+fun AccountContent.keepingHandMade(card: String, kept: String, now: Instant): AccountContent {
+    val saved = saved_cards[card] ?: return this
+    val byAgent = saved.corrected || saved.makeup != CardMakeup.CARD_MAKEUP_UNSPECIFIED
+    val layout = saved.layout ?: return this
+    if (byAgent || layout.row.isEmpty() && layout.detail.isEmpty()) return this
+    val others = copy(saved_cards = saved_cards - card)
+    if (others.savedAs(layout) != null || packs.mapNotNull { it.layout }.any(layout::looksLike)) return this
+    val set = saved.tiles.mapValues { (tile, program) -> tiles[tile]?.takeIf { it.runsAs(program) }?.let(program::setAs) ?: program }
+    val name = freeCardName(saved.name).take(SAVED_CARD_NAME_MAX_CHARS)
+    return copy(saved_cards = saved_cards + (kept to SavedCard(name = name, layout = layout, tiles = set, made_at = now.toWire())))
+}
 
 /** The tiles a saved card brought or dropped, as they were, for [takingBack]. */
 class ReplacedTiles internal constructor(internal val touched: Set<String>, internal val before: Map<String, TileProgram>)
