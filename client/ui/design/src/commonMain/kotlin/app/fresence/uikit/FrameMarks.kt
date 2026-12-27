@@ -72,7 +72,6 @@ enum class FrameAction(val code: String) {
     HOLD_MENU("hold_menu"),
     ROOM_PANEL("room_panel"),
     CLIP_OVERLAY("clip_overlay"),
-    STICKER_PAD("sticker_pad"),
     NOTICE("notice"),
     FEEDBACK_SEND("feedback_send"),
     SWAP("swap"),
