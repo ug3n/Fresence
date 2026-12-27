@@ -40,6 +40,9 @@ message Config {
   map<string, string> tile_agent_models = 36; // agent id to the model the user picked for its runs
   map<string, string> tile_agent_efforts = 37; // agent id to the effort the user picked for its runs
   string chosen_name = 35; // what the person typed while the device had no account card
+  map<string, string> ask_drafts = 38; // text typed to the agent and not sent: room id hex, or empty for the main card
+  repeated string answered_asks = 39; // results of the agent the user answered, "<id>@<revision>"
+  int64 asks_since_ms = 40; // an older result is not offered; 0 until this device first looks for one
 }
 
 // The one-tap buttons in the headers of the cards. They are chosen per device.

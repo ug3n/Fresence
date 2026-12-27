@@ -1,0 +1,175 @@
+package app.fresence.ui.factory
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.fresence.model.AccountEditing
+import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.CustomCard
+import app.fresence.model.scene.CustomCards
+import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.TileRun
+import app.fresence.model.scene.TileWishView
+import app.fresence.ui.viewmodel.UiViewModel
+import app.fresence.uikit.attempt
+import fresence.content.v1.Layout
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
+
+private val DRAFT_WRITTEN_AFTER = 300.milliseconds
+
+/** [OPEN] while the agent has not named what it will be. */
+enum class AskKind { OPEN, TILE, CARD }
+
+/** With no `drawing` the request can be given to an agent again. */
+data class AskRequest(val id: String, val kind: AskKind, val wish: TileWishView, val drawing: TileRun.Drawing? = null, val gaveUp: TileRun.Failed? = null)
+
+sealed interface AskResult {
+    val id: String
+
+    /** Changes with every new drawing, so an answer holds for one of them only. */
+    val key: String
+    val madeAt: Instant
+
+    data class Card(val card: CustomCard, override val madeAt: Instant) : AskResult {
+        override val id get() = card.id
+        override val key get() = "$id@${madeAt.toEpochMilliseconds()}"
+    }
+
+    data class Tile(val tile: CustomTile) : AskResult {
+        override val id get() = tile.id
+        override val key get() = "$id@${tile.versions.last().number}"
+        override val madeAt get() = tile.versions.last().putAt
+    }
+}
+
+/** What the middle of the card editor shows. */
+sealed interface AskMiddle {
+    data object Own : AskMiddle
+
+    data class InWork(val request: AskRequest) : AskMiddle
+
+    data class Finished(val result: AskResult) : AskMiddle
+}
+
+/** A request the agent runs comes first, then the newest result not answered, then the newest request that waits. */
+fun askMiddle(tiles: List<CustomTile>, cards: List<CustomCard>, run: TileRun?, answered: Set<String>, since: Instant): AskMiddle {
+    val drawing = run as? TileRun.Drawing
+    val requests = requests(tiles, cards, run)
+    requests.firstOrNull { it.drawing != null }?.let { return AskMiddle.InWork(it) }
+    val finished = results(tiles, cards)
+        .filter { it.isOver(drawing) && it.madeAt >= since && it.key !in answered }
+        .maxByOrNull { it.madeAt }
+    if (finished != null) return AskMiddle.Finished(finished)
+    return requests.firstOrNull()?.let { AskMiddle.InWork(it) } ?: AskMiddle.Own
+}
+
+private fun results(tiles: List<CustomTile>, cards: List<CustomCard>): List<AskResult> =
+    cards.mapNotNull { card -> card.madeAt?.takeIf { card.layout != null && card.makeup != null }?.let { AskResult.Card(card, it) } } +
+        tiles.filter { it.versions.isNotEmpty() }.map(AskResult::Tile)
+
+private fun AskResult.isOver(drawing: TileRun.Drawing?): Boolean = when (this) {
+    is AskResult.Card -> card.wish.isOver(id, drawing)
+    is AskResult.Tile -> !tile.open && tile.setup == null && tile.wish.isOver(id, drawing)
+}
+
+private fun TileWishView?.isOver(id: String, drawing: TileRun.Drawing?) = this == null || this is TileWishView.Improving && drawing?.tile != id
+
+/** Newest first as far as the account tells the time. */
+private fun requests(tiles: List<CustomTile>, cards: List<CustomCard>, run: TileRun?): List<AskRequest> {
+    val drawing = run as? TileRun.Drawing
+    fun request(id: String, kind: AskKind, wish: TileWishView?) = wish?.takeUnless { it.isOver(id, drawing) }?.let {
+        AskRequest(id, kind, it, drawing?.takeIf { run -> run.tile == id }, (run as? TileRun.Failed)?.takeIf { run -> run.tile == id })
+    }
+    val asked = cards.mapNotNull { card -> request(card.id, AskKind.CARD, card.wish)?.let { it to card.madeAt } } +
+        tiles.mapNotNull { tile ->
+            request(tile.id, if (tile.open) AskKind.OPEN else AskKind.TILE, tile.wish)?.let { it to (tile.wish as? TileWishView.Waiting)?.since }
+        }
+    return asked.sortedByDescending { it.second ?: Instant.DISTANT_PAST }.map { it.first }
+}
+
+/** The field where the user asks the agent for anything. A card is the room id as hex, empty for the main card. */
+class AskState(private val store: AccountEditing, private val tiles: CustomTiles, private val cards: CustomCards, private val clock: Clock) : UiViewModel() {
+    private val config get() = store.model.value.config
+    private var drafts by mutableStateOf(config.ask_drafts)
+    private val sending = mutableMapOf<String, String>()
+    private val edits = MutableStateFlow(drafts)
+    private val host = tiles.tileAgentHost
+
+    val middle: StateFlow<AskMiddle> = combine(
+        tiles.view,
+        cards.cards,
+        host?.run ?: flowOf(null),
+        store.model.map { it.config.answered_asks to it.config.asks_since_ms }.distinctUntilChanged(),
+    ) { view, all, run, (answered, since) -> middleOf(view.tiles, all, run, answered, since) }
+        .stateIn(work, SharingStarted.Eagerly, middleOf(tiles.view.value.tiles, cards.cards.value, host?.run?.value, config.answered_asks, since()))
+
+    @OptIn(FlowPreview::class)
+    private fun writeWhatIsTyped() = work.launch { edits.debounce(DRAFT_WRITTEN_AFTER).collect { writeDrafts() } }
+
+    init {
+        work.launch { store.editConfig { if (it.asks_since_ms == 0L) it.copy(asks_since_ms = clock.now().toEpochMilliseconds()) else it } }
+        writeWhatIsTyped()
+    }
+
+    private fun since(): Long = config.asks_since_ms.takeIf { it != 0L } ?: clock.now().toEpochMilliseconds()
+
+    private fun middleOf(tiles: List<CustomTile>, cards: List<CustomCard>, run: TileRun?, answered: List<String>, since: Long) =
+        askMiddle(tiles, cards, run, answered.toSet(), Instant.fromEpochMilliseconds(since.takeIf { it != 0L } ?: since()))
+
+    fun draft(card: String): String = drafts[card].orEmpty()
+
+    fun type(card: String, text: String) {
+        val typed = text.take(WISH_CHARS)
+        drafts = if (typed.isEmpty()) drafts - card else drafts + (card to typed)
+        edits.value = drafts
+    }
+
+    /** `over` is the card on show, `keepAs` its name if a change has to save it; a non-null `agent` is started on the request. */
+    fun send(card: String, over: Layout?, keepAs: String, makeup: CardMakeup, agent: String? = null) {
+        val text = draft(card)
+        if (text.isBlank() || card in sending) return
+        sending[card] = text
+        drafts = drafts - card
+        work.launch {
+            val id = tiles.newCustomTile()
+            val sent = attempt { tiles.ask(id, text.trim(), over, keepAs, makeup) }.isSuccess
+            sending -= card
+            if (!sent && card !in drafts) drafts = drafts + (card to text)
+            writeDrafts()
+            if (sent && agent != null) host?.start(id, agent)
+        }
+    }
+
+    /** A text on its way is stored until the account takes it. */
+    private suspend fun writeDrafts() = store.editConfig { it.copy(ask_drafts = sending + drafts) }
+
+    /** The user used the result, kept their own or threw it away. */
+    fun answer(result: AskResult) {
+        val there = results(tiles.view.value.tiles, cards.cards.value).map { it.key }.toSet()
+        work.launch {
+            store.editConfig { config -> config.copy(answered_asks = config.answered_asks.filter { it in there && it != result.key } + result.key) }
+        }
+    }
+
+    fun goOn(request: AskRequest, agent: String) {
+        work.launch { host?.start(request.id, agent) }
+    }
+
+    fun stop(request: AskRequest) {
+        work.launch { attempt { tiles.stopAsking(request.id) } }
+    }
+}

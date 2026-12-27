@@ -63,7 +63,7 @@ private val UNSEEN_AFTER = 15.seconds
 private const val LONGER_THAN_ANY_RUN_MINUTES = 60
 private val HELD_WITHIN = 5.seconds
 private const val IDEA_CHARS = 2000
-private const val WISH_CHARS = 1000
+internal const val WISH_CHARS = 1000
 
 /** A saved instance state has about half a megabyte for the whole app, and the clipboard can hold more than that. */
 private const val KEPT_ANSWER_CHARS = 20_000

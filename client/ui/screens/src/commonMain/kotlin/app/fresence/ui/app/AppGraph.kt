@@ -12,6 +12,7 @@ import app.fresence.ui.connection.ServerState
 import app.fresence.ui.editor.EditorSaves
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.PackPreviewState
+import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.FactoryDraft
 import app.fresence.ui.factory.FactoryState
 import app.fresence.ui.feedback.FeedbackState
@@ -88,6 +89,7 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
     fun clips(recorder: ClipRecorder) = factory { ClipRecorderState(recorder, agent.model.map { it.config.viewfinder_shape }.distinctUntilChanged()) }
 
     val editorSaves = factory { EditorSaves(agent) }
+    val ask = factory { AskState(agent, agent.customTiles, agent.customCards, clock) }
 
     internal fun editor(route: HomeRoute.Editor, sources: List<String>, saves: EditorSaves, files: MediaFiles, logWarn: LogError) =
         factory { EditorState(agent, sources, route.from.takeIf { route.onRoom }, saves, logWarn, files, clock, route.from, route.tile) }
