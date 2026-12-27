@@ -714,7 +714,7 @@ class TileFactorySnapshotTest {
     private fun done(line: FactoryLine? = null) = FactoryPage.CardDone(
         card = CustomCard("sea", "Sea", runBlocking { Packs.first().layoutFor(emptyList()).layout(ByteString.EMPTY) }, CardMakeup.MIX, rule.now, null),
         drawings = emptyMap(),
-        line = line,
+        wish = line?.let { FirstWish("", it) },
         working = line == FactoryLine.Working,
         button = if (line == FactoryLine.Working) FactoryButton.STOP else FactoryButton.PLACE,
     )

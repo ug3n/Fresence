@@ -1353,6 +1353,7 @@
     <string name="factory_card_own">All tiles my own</string>
     <string name="factory_card_fix_hint">What to fix?</string>
     <string name="factory_card_use">Use</string>
+    <string name="factory_card_send_fix">Send correction</string>
     <string name="factory_card_needs_agent">A card is put together by an agent on your computer</string>
     <string name="factory_card_throw">Throw away</string>
     <string name="factory_card_throw_title">Throw away %1$s?</string>

@@ -1398,6 +1398,7 @@
     <string name="factory_card_own">Все тайлы свои</string>
     <string name="factory_card_fix_hint">Что поправить?</string>
     <string name="factory_card_use">Использовать</string>
+    <string name="factory_card_send_fix">Отправить правку</string>
     <string name="factory_card_needs_agent">Карточку собирает агент на твоем компьютере</string>
     <string name="factory_card_throw">Выбросить</string>
     <string name="factory_card_throw_title">Выбросить %1$s?</string>

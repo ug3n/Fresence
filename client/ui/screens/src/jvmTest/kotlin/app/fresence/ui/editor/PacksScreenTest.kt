@@ -16,7 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,6 +27,8 @@ import androidx.navigation3.runtime.NavBackStack
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
+import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.CustomCard
 import app.fresence.ui.LocalPageLoad
 import app.fresence.ui.Packs
 import app.fresence.ui.PageLoad
@@ -38,14 +42,21 @@ import app.fresence.ui.app.UI_WAIT_MS
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.editor.sets.SetsPage
+import app.fresence.ui.factory.FactoryButton
+import app.fresence.ui.factory.FactoryEvents
+import app.fresence.ui.factory.FactoryPage
+import app.fresence.ui.factory.FactoryPages
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.card_editor_title
+import app.fresence.ui.resources.factory_card_send_fix
+import app.fresence.ui.resources.factory_card_use
 import app.fresence.ui.resources.packs_open
 import app.fresence.ui.resources.packs_title
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Notices
 import app.fresence.uikit.rememberRunner
+import fresence.content.v1.Layout
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
@@ -111,6 +122,16 @@ class PacksScreenTest : MainClockTest() {
         assertEquals(cards * GRIDS_PER_CARD, frames.sumOf { it.first }, "the row and the detail grid of every card in sight: $frames")
         assertTrue(frames.all { it.first <= GRIDS_PER_CARD }, "a frame composes more than one card: $frames")
         assertEquals(frames.indexOfLast { it.first > 0 }, frames.indexOfFirst { it.second == 0 }, "the page is not released with its last grid: $frames")
+    }
+
+    @Test
+    fun aCorrectionInTheFieldOfAPhoneLeavesOneButtonThatSendsIt() = runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
+        assertAFilledFieldOnlySends()
+    }
+
+    @Test
+    fun aCorrectionInTheFieldOfAComputerLeavesOneButtonThatSendsIt() = runDesktopOnMainClock(COMPUTER_WIDTH, COMPUTER_HEIGHT) {
+        assertAFilledFieldOnlySends()
     }
 
     @Test
@@ -186,11 +207,43 @@ class PacksScreenTest : MainClockTest() {
     }
 }
 
+private fun ComposeUiTest.assertAFilledFieldOnlySends() {
+    var sent = 0
+    var used = 0
+    var text by mutableStateOf("")
+    val page = FactoryPage.CardDone(
+        CustomCard("c01", "Tea", Layout(), CardMakeup.OWN, Instant.parse("2026-09-30T09:00:00Z"), null),
+        emptyMap(),
+        wish = null,
+        working = false,
+        button = FactoryButton.PLACE,
+        needsAgent = false,
+        throwing = null,
+        drawers = null,
+    )
+    setContent { MaterialTheme { FactoryPages(page, text, FactoryEvents(onAsk = { sent++ }, onPlace = { used++ })) } }
+    val use = runBlocking { getString(Res.string.factory_card_use) }
+    val send = runBlocking { getString(Res.string.factory_card_send_fix) }
+    fun named(label: String) = hasText(label) or hasContentDescription(label)
+    fun offered(label: String) = onAllNodes(named(label) and isEnabled()).fetchSemanticsNodes().size
+
+    assertEquals(1, offered(use))
+    assertEquals(0, offered(send))
+    text = "no clock"
+    waitForIdle()
+    assertEquals(0, offered(use), "Use stands beside the typed words")
+    assertEquals(1, offered(send))
+    onNode(named(send)).performClick()
+    assertEquals(1 to 0, sent to used)
+}
+
 private fun ComposeUiTest.awaitStarterSets(state: EditorState) = waitUntil("the starter sets are loaded", UI_WAIT_MS) { state.sets.any { it.label != null } }
 
 private fun firstReady(state: EditorState) = Packs.first { pack -> state.sets.any { it.id == pack.id } }
 
 private const val LEAVE_FRAMES = 90
+private const val COMPUTER_WIDTH = 1280
+private const val COMPUTER_HEIGHT = 824
 private const val MIN_LEAVE_FRAMES = 5
 
 @Composable

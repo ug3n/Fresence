@@ -779,11 +779,16 @@ private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: Ho
     val pages = navigator.pages
     val opened = navigator.opened
     val opening = rememberSaveable(route.tile) { Random.nextLong().toString() }
-    val create = graph.factory(route.tile, TileSize(route.cols, route.rows), route.request, opened.factoryDraft)
+    val kept = opened.corrections[route.tile].orEmpty()
+    val create = graph.factory(route.tile, TileSize(route.cols, route.rows), route.request, opened.factoryDraft, kept)
     val factory = viewModelOf<FactoryState>(create, opening)
     val page by factory.page.collectAsStateWithLifecycle()
     val draft = factory.draft(page)
-    SideEffect { opened.keepFactoryDraft(route.tile, draft) }
+    val correction = factory.correction()
+    SideEffect {
+        opened.keepFactoryDraft(route.tile, draft)
+        opened.keepCorrection(correction)
+    }
     val leave = { if (pages.top == route) pages.pop() }
     val runner = LocalRunner.current
     val card = editor?.cardTiles

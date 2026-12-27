@@ -152,8 +152,8 @@ sealed interface FactoryPage {
     data class CardDone(
         val card: CustomCard,
         val drawings: Map<String, SceneDrawing>,
-        /** What stands for its correction, null when nothing was asked. */
-        val line: FactoryLine?,
+        /** The correction being sent or held by the account, null when nothing was asked. */
+        val wish: FirstWish?,
         val working: Boolean,
         val button: FactoryButton,
         override val needsAgent: Boolean = false,

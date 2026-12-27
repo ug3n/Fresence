@@ -54,12 +54,14 @@ import app.fresence.ui.resources.factory_card_fix_hint
 import app.fresence.ui.resources.factory_card_mix
 import app.fresence.ui.resources.factory_card_needs_agent
 import app.fresence.ui.resources.factory_card_own
+import app.fresence.ui.resources.factory_card_send_fix
 import app.fresence.ui.resources.factory_card_theme_hint
 import app.fresence.ui.resources.factory_card_throw
 import app.fresence.ui.resources.factory_card_throw_note
 import app.fresence.ui.resources.factory_card_throw_title
 import app.fresence.ui.resources.factory_card_use
 import app.fresence.ui.resources.factory_connect
+import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.factory_switch_card
 import app.fresence.ui.resources.factory_switch_tile
 import app.fresence.uikit.ConfirmDialog
@@ -233,6 +235,8 @@ private fun CardMakeup.label(): String = stringResource(
 internal fun CardDonePage(page: FactoryPage.CardDone, text: String, wide: Boolean, events: FactoryEvents, pictures: CardPictures) {
     val bar = @Composable { FactoryBar(events.onBack, onConnection = events.onConnection, onRemove = events.onRemove) }
     val use = stringResource(Res.string.factory_card_use)
+    val send = stringResource(Res.string.factory_card_send_fix)
+    val corrects = page.button == FactoryButton.PLACE && text.isNotBlank()
     if (wide) {
         WideFrame(
             bar,
@@ -240,8 +244,8 @@ internal fun CardDonePage(page: FactoryPage.CardDone, text: String, wide: Boolea
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp)) {
                     Named(page.card)
                     Correction(page, events)
-                    FixField(page, text, events)
-                    WideButton(page.button, events, use)
+                    FixField(page, text, events, sends = !corrects)
+                    WideButton(page.button, if (corrects) events.copy(onPlace = events.onAsk) else events, if (corrects) send else use)
                 }
             },
         ) { room ->
@@ -267,8 +271,8 @@ internal fun CardDonePage(page: FactoryPage.CardDone, text: String, wide: Boolea
             }
         }
         Row(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
-            FixField(page, text, events, Modifier.weight(1f))
-            SquareButton(page.button, events, use)
+            FixField(page, text, events, Modifier.weight(1f), send = send)
+            if (!corrects) SquareButton(page.button, events, use)
         }
     }
 }
@@ -299,7 +303,7 @@ private fun Named(card: CustomCard) {
 @Composable
 private fun Correction(page: FactoryPage.CardDone, events: FactoryEvents) {
     AnimatedContent(
-        page.line?.let { FirstWish(page.card.wish?.text.orEmpty(), it) },
+        page.wish,
         transitionSpec = { fadeIn(Motion.disclose()) togetherWith fadeOut(Motion.disclose()) },
         contentKey = { it != null },
         label = "correction",
@@ -309,10 +313,17 @@ private fun Correction(page: FactoryPage.CardDone, events: FactoryEvents) {
 }
 
 @Composable
-private fun FixField(page: FactoryPage.CardDone, text: String, events: FactoryEvents, modifier: Modifier = Modifier) {
+private fun FixField(
+    page: FactoryPage.CardDone,
+    text: String,
+    events: FactoryEvents,
+    modifier: Modifier = Modifier,
+    sends: Boolean = true,
+    send: String = stringResource(Res.string.factory_send),
+) {
     Column(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         if (page.needsAgent) NeedsAgent()
-        AskField(text, stringResource(Res.string.factory_card_fix_hint), events, enabled = !page.working)
+        AskField(text, stringResource(Res.string.factory_card_fix_hint), events, sends = sends, enabled = !page.working, send = send)
     }
 }
 

@@ -173,7 +173,15 @@ internal fun Idea(label: String, ask: String, events: FactoryEvents) {
 }
 
 @Composable
-internal fun AskField(text: String, hint: String, events: FactoryEvents, modifier: Modifier = Modifier, sends: Boolean = true, enabled: Boolean = true) {
+internal fun AskField(
+    text: String,
+    hint: String,
+    events: FactoryEvents,
+    modifier: Modifier = Modifier,
+    sends: Boolean = true,
+    enabled: Boolean = true,
+    send: String = stringResource(Res.string.factory_send),
+) {
     val colors = MaterialTheme.colorScheme
     Surface(modifier.fillMaxWidth(), CircleShape, colors.surfaceContainerHighest) {
         Row(Modifier.heightIn(min = 64.dp).padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -201,7 +209,6 @@ internal fun AskField(text: String, hint: String, events: FactoryEvents, modifie
                 },
             )
             if (sends) {
-                val send = stringResource(Res.string.factory_send)
                 Tooltip(send, Modifier.padding(start = 8.dp)) {
                     FilledIconButton(events.onAsk, Modifier.size(48.dp), enabled = enabled && text.isNotBlank()) {
                         Symbol("arrow_upward", contentDescription = send)

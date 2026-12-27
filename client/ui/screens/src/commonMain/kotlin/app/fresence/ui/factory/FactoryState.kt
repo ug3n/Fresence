@@ -102,6 +102,7 @@ class FactoryState(
     request: String = "",
     draft: FactoryDraft? = null,
     private val cards: CustomCards = CustomCards.None,
+    correction: String = "",
 ) : UiViewModel() {
     val id: String = tile ?: tiles.newCustomTile()
     private val kept = draft?.takeIf { it.tile == id }
@@ -114,7 +115,7 @@ class FactoryState(
     /** What the requests, the runs and "Stop" are about. */
     private val subject: String get() = choices.value.card ?: id
 
-    private var idea by mutableStateOf((kept?.text ?: request).take(IDEA_CHARS))
+    private var idea by mutableStateOf(correction.ifEmpty { kept?.text ?: request }.take(IDEA_CHARS))
     var text: String
         get() = idea
         set(value) {
@@ -149,7 +150,10 @@ class FactoryState(
         ),
     )
 
+    private var sends = 0
+
     init {
+        if (correction.isNotEmpty() && correction.trim().take(WISH_CHARS) == wish()?.text) text = ""
         work.launch { examples.value = tiles.exampleTiles() }
         work.launch { findAgents() }
         work.launch { arrivals().collect { choose { it.copy(connecting = false, choosing = false) } } }
@@ -296,6 +300,14 @@ class FactoryState(
         send((listOf(task()) + answer + "## What was wrong with it" + refused.words).joinToString("\n\n"))
     }
 
+    /** A finished card and the words the field holds for it, empty once it is thrown away; null elsewhere. */
+    fun correction(): Pair<String, String>? {
+        val card = choices.value.card ?: return null
+        if (removed) return card to ""
+        val words = text.ifBlank { choices.value.sent.orEmpty() }
+        return if (cards.cards.value.any { it.id == card && it.layout != null }) card to words else null
+    }
+
     /** Null when `page` holds nothing a user would lose by leaving. */
     fun draft(page: FactoryPage): FactoryDraft? {
         val keeps = when (page) {
@@ -412,11 +424,12 @@ class FactoryState(
         if (wish.isEmpty() || first && choices.value.sent != null) return null
         if (!first) text = ""
         val sending = send(wish)
+        val sent = sends
         val emptying = if (first) work.launch { emptyOnceSent() } else null
         sending.invokeOnCompletion { refusal ->
             if (refusal == null) return@invokeOnCompletion
             emptying?.cancel()
-            if (text.isBlank()) text = wish
+            if (sent == sends && text.isBlank()) text = wish
         }
         return sending
     }
@@ -441,19 +454,20 @@ class FactoryState(
         val card = choices.value.card
         val makeup = choices.value.makeup
         choose { it.copy(sent = request) }
+        val sent = ++sends
         return work.async {
             try {
                 if (card != null) cards.askForCard(card, request, makeup) else tiles.askForTile(id, request)
                 awaitHeld()
             } finally {
-                choose { it.copy(sent = null) }
+                if (sent == sends) choose { it.copy(sent = null) }
             }
         }
     }
 
     /** A request taken back returns to the field. */
     fun stop() {
-        val asked = wish()?.text ?: choices.value.sent
+        val asked = choices.value.sent ?: wish()?.text
         if (asked != null && text.isBlank()) text = asked
         choose { it.copy(sent = null) }
         drawing?.cancel()

@@ -1,5 +1,6 @@
 package app.fresence.ui.factory
 
+import androidx.compose.runtime.saveable.SaverScope
 import app.fresence.model.ClientError
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
@@ -8,11 +9,13 @@ import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileWishView
+import app.fresence.ui.app.HomeOpened
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import fresence.content.v1.Layout
 import fresence.content.v1.SceneDrawing
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,10 +45,12 @@ private class Cards(vararg held: CustomCard) : CustomCards {
     val asked = mutableListOf<Triple<String, String, CardMakeup>>()
     val removed = mutableListOf<String>()
     var refusal: ClientError? = null
+    var gate: CompletableDeferred<Unit>? = null
 
     override fun newCustomCard() = CARD
 
     override suspend fun askForCard(card: String, text: String, makeup: CardMakeup) {
+        gate?.await()
         refusal?.let { throw it }
         asked += Triple(card, text, makeup)
         hold(card, TileWishView.Waiting(text, ASKED_AT))
@@ -70,7 +75,7 @@ private fun made(used: Boolean = false, name: String = "") =
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FactoryCardStateTest : MainClockTest() {
-    private fun TestScope.factory(tiles: Tiles, cards: Cards, id: String = NEW_TILE) = closing(
+    private fun TestScope.factory(tiles: Tiles, cards: Cards, id: String = NEW_TILE, draft: FactoryDraft? = null, correction: String = "") = closing(
         FactoryState(
             tiles,
             id,
@@ -78,7 +83,9 @@ class FactoryCardStateTest : MainClockTest() {
             object : Clock {
                 override fun now() = ASKED_AT
             },
+            draft = draft,
             cards = cards,
+            correction = correction,
         ),
     ).also { runCurrent() }
 
@@ -179,16 +186,199 @@ class FactoryCardStateTest : MainClockTest() {
     fun aCorrectionGoesUnderTheSameCard() = runTestOnMain {
         val cards = Cards(made())
         val state = factory(computer(), cards, id = CARD)
-        assertNull(done(state).line)
+        assertNull(done(state).wish)
         state.text = "no clock"
 
         state.ask()?.await()
         runCurrent()
 
         assertEquals(listOf(CARD to "no clock"), cards.asked.map { it.first to it.second })
-        assertEquals(FactoryLine.Unclaimed, done(state).line)
+        assertEquals(FirstWish("no clock", FactoryLine.Unclaimed), done(state).wish)
         assertEquals(FactoryButton.TAKE_BACK, done(state).button)
         assertEquals("", state.text)
+    }
+
+    @Test
+    fun useIsNotOfferedWhileASentCorrectionIsOnItsWay() = runTestOnMain {
+        val cards = Cards(made())
+        cards.gate = CompletableDeferred()
+        val state = factory(computer(), cards, id = CARD)
+        state.text = "no clock"
+
+        state.ask()
+        runCurrent()
+
+        assertEquals(FactoryButton.TAKE_BACK, done(state).button)
+        assertEquals("no clock", done(state).wish?.text)
+
+        state.stop()
+        runCurrent()
+        assertEquals("no clock", state.text)
+        assertEquals(FactoryButton.PLACE, done(state).button)
+    }
+
+    @Test
+    fun useIsNotOfferedWhileANewCorrectionReplacesAFailedOne() = runTestOnMain {
+        val cards = Cards(made())
+        cards.hold(CARD, TileWishView.Failed("bigger"))
+        cards.gate = CompletableDeferred()
+        val state = factory(computer(), cards, id = CARD)
+        state.text = "no clock"
+
+        state.ask()
+        runCurrent()
+
+        assertEquals(FactoryButton.TAKE_BACK, done(state).button)
+        assertEquals("no clock", done(state).wish?.text)
+
+        state.stop()
+        runCurrent()
+        assertEquals("no clock", state.text)
+    }
+
+    private fun HomeOpened.keep(state: FactoryState, tile: String = CARD) {
+        keepFactoryDraft(tile, state.draft(state.page.value))
+        keepCorrection(state.correction())
+    }
+
+    private fun TestScope.revisit(cards: Cards, opened: HomeOpened, card: String = CARD) =
+        factory(computer(), cards, id = card, draft = opened.factoryDraft, correction = opened.corrections[card].orEmpty())
+
+    @Test
+    fun aCorrectionLeftInTheFieldIsThereOnTheNextVisitUntilItIsSent() = runTestOnMain {
+        val cards = Cards(made())
+        val opened = HomeOpened()
+        val before = factory(computer(), cards, id = CARD)
+        before.text = "no clock"
+        opened.keep(before)
+
+        val after = revisit(cards, opened)
+
+        assertEquals("no clock", after.text)
+        after.ask()?.await()
+        runCurrent()
+        opened.keep(after)
+        assertEquals(emptyMap(), opened.corrections)
+    }
+
+    @Test
+    fun correctionsSurviveNextToAHandedDraftAndEachOtherAlsoAfterTheProcess() = runTestOnMain {
+        val cards = Cards(made(), made().copy(id = "other"))
+        val opened = HomeOpened()
+        val handed = FactoryDraft("tile", "steps", handed = true, fresh = true)
+        opened.keepFactoryDraft("tile", handed)
+        val first = factory(computer(), cards, id = CARD)
+        first.text = "no clock"
+        opened.keep(first)
+        val second = factory(computer(), cards, id = "other")
+        second.text = "bigger"
+        opened.keep(second, "other")
+
+        val saved = checkNotNull(with(HomeOpened.Saver) { SaverScope { true }.save(opened) })
+        val restored = checkNotNull(HomeOpened.Saver.restore(saved))
+
+        assertEquals(handed, restored.factoryDraft)
+        assertEquals("no clock", revisit(cards, restored).text)
+        assertEquals("bigger", revisit(cards, restored, "other").text)
+    }
+
+    @Test
+    fun aCorrectionLeftWhileItIsBeingSentIsNotLostWhenTheSendThenFails() = runTestOnMain {
+        val cards = Cards(made())
+        cards.gate = CompletableDeferred()
+        val opened = HomeOpened()
+        val before = factory(computer(), cards, id = CARD)
+        before.text = "no clock"
+        before.ask()
+        runCurrent()
+        opened.keep(before)
+
+        assertEquals("no clock", revisit(cards, opened).text)
+    }
+
+    @Test
+    fun aSentCorrectionLeftWhileItWasOnItsWayIsNotOfferedAgain() = runTestOnMain {
+        val cards = Cards(made())
+        cards.gate = CompletableDeferred()
+        val opened = HomeOpened()
+        val before = factory(computer(), cards, id = CARD)
+        before.text = "no clock"
+        before.ask()
+        runCurrent()
+        opened.keep(before)
+        cards.gate?.complete(Unit)
+        runCurrent()
+
+        assertEquals("", revisit(cards, opened).text)
+    }
+
+    @Test
+    fun aCorrectionTakenBackDoesNotEndTheSendingOfTheNextOne() = runTestOnMain {
+        val cards = Cards(made())
+        val first = CompletableDeferred<Unit>()
+        cards.gate = first
+        val state = factory(computer(), cards, id = CARD)
+        state.text = "no clock"
+        state.ask()
+        runCurrent()
+        state.stop()
+        runCurrent()
+        cards.gate = CompletableDeferred()
+        state.text = "bigger"
+        state.ask()
+        runCurrent()
+
+        first.complete(Unit)
+        runCurrent()
+
+        assertEquals(FactoryButton.TAKE_BACK, done(state).button)
+        assertEquals("bigger", done(state).wish?.text)
+    }
+
+    @Test
+    fun theCorrectionOfAThrownAwayCardIsDropped() = runTestOnMain {
+        val cards = Cards(made())
+        val opened = HomeOpened()
+        val state = factory(computer(), cards, id = CARD)
+        state.text = "no clock"
+        opened.keep(state)
+
+        state.throwAway()?.await()
+        runCurrent()
+        opened.keep(state)
+
+        assertEquals(emptyMap(), opened.corrections)
+    }
+
+    @Test
+    fun aCorrectionToACardMadeOnANewTilesPageIsKeptForThatCard() = runTestOnMain {
+        val cards = Cards()
+        val opened = HomeOpened()
+        val before = factory(computer(), cards)
+        before.makeCard(true)
+        runCurrent()
+        cards.cards.value = listOf(made())
+        runCurrent()
+        before.text = "no clock"
+        opened.keep(before, NEW_TILE)
+
+        assertEquals("no clock", revisit(cards, opened).text)
+    }
+
+    @Test
+    fun aCorrectionSurvivesTheWayThroughTheConnectionPage() = runTestOnMain {
+        val cards = Cards(made())
+        val opened = HomeOpened()
+        val state = factory(Tiles(tileAgentHost = null), cards, id = CARD)
+        state.text = "no clock"
+        opened.keep(state)
+
+        assertNull(state.ask())
+        runCurrent()
+        assertIs<FactoryPage.Connecting>(state.page.value)
+        opened.keep(state)
+
+        assertEquals("no clock", opened.corrections[CARD])
     }
 
     @Test

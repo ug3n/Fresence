@@ -145,7 +145,7 @@ private val HomeBackStackSaver = Saver<NavBackStack<HomeRoute>, SavedState>(
 
 // What the home screen has open that its back stack does not hold.
 @Stable
-internal class HomeOpened(panel: String? = null, editorFrom: String = "", factoryDraft: FactoryDraft? = null) {
+internal class HomeOpened(panel: String? = null, editorFrom: String = "", factoryDraft: FactoryDraft? = null, corrections: Map<String, String> = emptyMap()) {
     // The room page a computer shows beside the cards, as hex.
     var panel by mutableStateOf(panel)
 
@@ -154,6 +154,15 @@ internal class HomeOpened(panel: String? = null, editorFrom: String = "", factor
 
     var factoryDraft by mutableStateOf(factoryDraft)
         private set
+
+    /** The unsent correction of each finished card, by card id. */
+    var corrections by mutableStateOf(corrections)
+        private set
+
+    fun keepCorrection(correction: Pair<String, String>?) {
+        val (card, words) = correction ?: return
+        corrections = if (words.isBlank()) corrections - card else corrections + (card to words)
+    }
 
     /** A new tile asked for again is the one still waiting for its answer. */
     fun factoryTile(visit: FactoryVisit): String? = visit.tile ?: factoryDraft?.takeIf { it.fresh && visit.request.isEmpty() }?.tile
@@ -174,16 +183,17 @@ internal class HomeOpened(panel: String? = null, editorFrom: String = "", factor
                 val refused = draft?.refusal?.standing
                 val pastedTask = (draft?.refusal is Refusal.Task).toString()
                 val factory = listOf(draft?.tile, draft?.text, draft?.handed.toString(), draft?.fresh.toString(), pastedTask, refused?.words, refused?.answer)
-                listOf(it.panel, it.editorFrom) + factory
+                listOf(it.panel, it.editorFrom) + factory + it.corrections.flatMap { (card, words) -> listOf(card, words) }
             },
             restore = { saved ->
                 val (panel, editorFrom) = saved
                 val (tile, text, handed, fresh, pastedTask) = saved.drop(2)
-                val (words, answer) = saved.takeLast(2)
+                val (words, answer) = saved.drop(7)
+                val corrections = saved.drop(9).chunked(2).associate { (card, typed) -> card.orEmpty() to typed.orEmpty() }
                 val standing = words?.let { Refusal.Answer.of(it, answer.orEmpty()) }
                 val refusal = if (pastedTask.toBoolean()) Refusal.Task(standing) else standing
                 val draft = tile?.let { FactoryDraft(it, text.orEmpty(), handed.toBoolean(), fresh.toBoolean(), refusal) }
-                HomeOpened(panel, editorFrom.orEmpty(), draft)
+                HomeOpened(panel, editorFrom.orEmpty(), draft, corrections)
             },
         )
     }
