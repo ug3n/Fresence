@@ -27,8 +27,11 @@ import app.fresence.ui.editor.sets.AccountChange
 import app.fresence.ui.editor.sets.AccountChanges
 import app.fresence.ui.editor.sets.CardUse
 import app.fresence.ui.editor.sets.SetToShow
+import app.fresence.ui.editor.sets.SetUse
 import app.fresence.ui.editor.sets.ShownCard
+import app.fresence.ui.editor.sets.keepsTilesAndSets
 import app.fresence.ui.editor.sets.readerFor
+import app.fresence.ui.editor.sets.showsSameTiles
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.TileDrop
 import app.fresence.ui.viewmodel.UiViewModel
@@ -326,8 +329,8 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
 
     fun permittedSlot(scope: EditorScope): Card? = if (layouts.containsKey(scope)) layouts.getValue(scope).draft.permitted else content?.slot(scope)
 
-    /** Puts `set` on show, the card it replaces kept as `keepAs` when it is in no set; null when nothing changed. */
-    internal fun use(scope: EditorScope, set: SetToShow, readySets: List<Layout>, keepAs: String, now: Instant): CardUse? {
+    /** Puts `set` on show, the card it replaces kept as `keepAs` when it is in no set; null when it was refused. */
+    internal fun use(scope: EditorScope, set: SetToShow, readySets: List<Layout>, keepAs: String, now: Instant): SetUse? {
         see()
         val me = seen.me ?: return null
         val account = me.content
@@ -339,13 +342,20 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         val kept = KeptCard(newTileId(), ahead.freeCardName(keepAs))
         val use = CardUse(set, readySets, scope, shown, kept, now) { account.readerFor(it, me.device.bytes) }
         val brought = use.plan(ahead)
+        if (permitted != null && layout(scope).showsSameTiles(brought.layout) && brought.keepsTilesAndSets(ahead)) {
+            if (held?.draft?.refusal != null) {
+                reopened(scope, account)
+                flush(scope)
+            }
+            return SetUse.AlreadyShown(brought.layout)
+        }
         tileRefusal(account, brought.content)?.let {
             placeFailures[scope] = ClientError.Limit(it, null)
             return null
         }
         brought.layout.customTiles.forEach(::tileWritten)
         replace(scope, account.withLayout(scope, brought.layout).slot(scope), use) { it + use }
-        return use
+        return SetUse.Changed(use)
     }
 
     internal fun undo(scope: EditorScope, slot: Card?, use: CardUse) {

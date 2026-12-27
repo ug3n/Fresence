@@ -7,6 +7,8 @@ import app.fresence.model.AccountContent
 import app.fresence.model.BroughtCard
 import app.fresence.model.KeptCard
 import app.fresence.model.bringing
+import app.fresence.model.customTiles
+import app.fresence.model.looksLike
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.takingBack
 import app.fresence.ui.editor.EditorScope
@@ -108,6 +110,26 @@ internal class CardUse(
         override fun on(content: AccountContent, slot: Card?) = Changed(back?.invoke(content)?.let(withoutRemoved) ?: content, slot)
     }
 }
+
+internal sealed interface SetUse {
+    val pending: Boolean
+    val tilesInAccount: Set<String>
+
+    class Changed(val use: CardUse) : SetUse {
+        override val pending get() = !use.inAccount
+        override val tilesInAccount get() = if (use.inAccount) use.planned.customTiles else emptySet()
+    }
+
+    class AlreadyShown(val layout: Layout) : SetUse {
+        override val pending get() = false
+        override val tilesInAccount get() = layout.customTiles
+    }
+}
+
+internal fun Layout.showsSameTiles(other: Layout): Boolean = looksLike(other) && customTiles == other.customTiles
+
+internal fun BroughtCard.keepsTilesAndSets(before: AccountContent): Boolean =
+    content.tiles == before.tiles && content.saved_cards.keys == before.saved_cards.keys
 
 private fun AccountContent.withUsed(card: String, used: Layout?): AccountContent {
     val saved = saved_cards[card] ?: return this

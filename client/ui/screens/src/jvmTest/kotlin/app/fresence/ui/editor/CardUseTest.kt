@@ -170,6 +170,108 @@ class CardUseTest : MainClockTest() {
     }
 
     @Test
+    fun aSetUsedTwiceInARowIsUndoneToTheCardBeforeIt() = runTestOnMain {
+        val rig = rig({ byHand().withReadySets() })
+        for (use in listOf({ rig.use("tokyo") }, { rig.editor.applySet("first") })) {
+            repeat(2) { use() }
+            saved()
+            use()
+            saved()
+            rig.editor.undo()
+            saved()
+            assertTrue(rig.shown.looksLike(shows("cups")))
+        }
+    }
+
+    @Test
+    fun aSetUsedAgainAfterAnotherDeviceChangedTheCardIsPutOnShow() = runTestOnMain {
+        val rig = rig({ byHand() })
+        rig.use("tokyo")
+        saved()
+        rig.agent.editAccount(null) { it.copy(main_card = it.main_card!!.copy(layout = words("phone"))) }
+        saved()
+        assertTrue(rig.shown.looksLike(words("phone")))
+        assertTrue(rig.use("tokyo"))
+        saved()
+        assertTrue(rig.shown.looksLike(shows("tower")))
+    }
+
+    @Test
+    fun aRefusedSetUsedAgainIsWrittenAndUndoneToTheCardBeforeIt() = runTestOnMain {
+        val rig = rig({ byHand() })
+        rig.agent.hold()
+        rig.use("tokyo")
+        saved()
+        rig.agent.failHeld(ClientError.Offline)
+        saved()
+        assertEquals(ClientError.Offline, rig.editor.ui.refusal)
+
+        rig.agent.release()
+        assertTrue(rig.use("tokyo"))
+        saved()
+        assertNull(rig.editor.ui.refusal)
+        assertTrue(rig.shown.looksLike(shows("tower")))
+
+        rig.editor.undo()
+        saved()
+        assertTrue(rig.shown.looksLike(shows("cups")))
+        assertEquals(mapOf("cups" to cups), rig.content.tiles)
+    }
+
+    @Test
+    fun aSetAlreadyOnShowWhenTheScopeOpensOffersNoUndo() = runTestOnMain {
+        val rig = rig({ byHand().showing(shows("tower"), mapOf("tower" to tower), mapOf("tokyo" to tokyo)) })
+        assertTrue(rig.use("tokyo"))
+        saved()
+        assertNull(rig.editor.ui.undo)
+    }
+
+    @Test
+    fun aSetUsedAgainAfterItsTileWasTunedIsUndoneToTheCardBeforeIt() = runTestOnMain {
+        val rig = rig({ byHand() })
+        rig.use("tokyo")
+        saved()
+        val tuned = tower.copy(tone = "red")
+        rig.agent.editAccount(null) {
+            val set = it.saved_cards.getValue("tokyo")
+            it.copy(tiles = it.tiles + ("tower" to tuned), saved_cards = it.saved_cards + ("tokyo" to set.copy(tiles = mapOf("tower" to tuned))))
+        }
+        saved()
+        rig.use("tokyo")
+        saved()
+        rig.editor.undo()
+        saved()
+        assertTrue(rig.shown.looksLike(shows("cups")))
+    }
+
+    @Test
+    fun aCorrectedSetInUseInARoomReplacesTheOldLookOnTheMainCard() = runTestOnMain {
+        val rig = rig({ corrected().copy(room_cards = mapOf("aa" to Card(layout = shows("tower")))) }, room = true)
+        rig.use("tokyo")
+        saved()
+        rig.editor.select(EditorScope.Main)
+        assertTrue(rig.use("tokyo"))
+        saved()
+        assertEquals(pinkTower, rig.content.tiles[rig.shown.elements().single().removePrefix(TILE_PREFIX)])
+    }
+
+    @Test
+    fun undoOfASetDoesNotReplaceTheSetAnotherDevicePutOnShow() = runTestOnMain {
+        val osaka = SavedCard(name = "Osaka", layout = words("osaka"))
+        val rig = rig({ byHand().let { it.copy(saved_cards = it.saved_cards + ("osaka" to osaka)) } })
+        rig.use("tokyo")
+        saved()
+        rig.agent.editAccount(null) { it.copy(main_card = it.main_card!!.copy(layout = osaka.layout), tiles = emptyMap()) }
+        saved()
+        assertTrue(rig.use("osaka"))
+        saved()
+        assertNull(rig.editor.ui.undo)
+        rig.editor.undo()
+        saved()
+        assertTrue(rig.shown.looksLike(words("osaka")))
+    }
+
+    @Test
     fun undoWhileTheSetIsBeingWrittenBringsTheOldCardBack() = runTestOnMain {
         val rig = rig({ byHand() })
         rig.agent.hold()

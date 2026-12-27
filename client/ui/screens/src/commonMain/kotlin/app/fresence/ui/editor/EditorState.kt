@@ -21,7 +21,6 @@ import app.fresence.model.RoomId
 import app.fresence.model.avatarIn
 import app.fresence.model.avatarOf
 import app.fresence.model.cardFor
-import app.fresence.model.customTiles
 import app.fresence.model.ownAvatar
 import app.fresence.model.resolveCard
 import app.fresence.model.scene.TileTrouble
@@ -29,6 +28,8 @@ import app.fresence.ui.Packs
 import app.fresence.ui.editor.sets.CardUse
 import app.fresence.ui.editor.sets.LineApproval
 import app.fresence.ui.editor.sets.SetToShow
+import app.fresence.ui.editor.sets.SetUse
+import app.fresence.ui.editor.sets.showsSameTiles
 import app.fresence.ui.factory.CardTiles
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.TileDrop
@@ -79,6 +80,8 @@ data class EditorSet(val id: String, val name: String?, val label: StringResourc
 
 // slot: what the edited card held before the set, null when the room had no card of its own.
 data class SetUndo(val scope: EditorScope, val slot: Card?, val set: EditorSet, val roomName: String?)
+
+private class AppliedSet(val use: CardUse, val undo: SetUndo)
 
 // A device publishes its battery only once a tile names it, so a choice cannot wait for a reading; the desktop app is a laptop only when it has a battery.
 private val BatteryKinds = setOf(DeviceKind.DEVICE_KIND_PHONE, DeviceKind.DEVICE_KIND_TABLET, DeviceKind.DEVICE_KIND_LAPTOP)
@@ -193,7 +196,7 @@ class EditorState(
 
     fun editAvatar() {
         val target = ui.scope as? EditorScope.Room ?: return
-        undoable = null
+        applied = null
         avatar.start(target.room)
     }
 
@@ -204,15 +207,15 @@ class EditorState(
 
     internal val opening = EditorOpening(tile)
     private var keys by mutableStateOf(agent.integrations.value.held)
-    private var undoable by mutableStateOf<SetUndo?>(null)
-    private var used by mutableStateOf<CardUse?>(null)
+    private var applied by mutableStateOf<AppliedSet?>(null)
+    private var lastUse by mutableStateOf<SetUse?>(null)
     private var ownTiles by mutableStateOf(agent.customTiles.view.value.tiles)
     private var answered by mutableStateOf(emptySet<LineApproval>())
     private var keptName = ""
 
     /** The next shell line of the set just used that the user of this computer has not been asked about. */
     val approval: LineApproval? by derivedStateOf {
-        val brought = used?.takeIf { it.inAccount }?.planned?.customTiles.orEmpty()
+        val brought = lastUse?.tilesInAccount.orEmpty()
         ownTiles.filter { it.id in brought }
             .mapNotNull { tile -> (tile.trouble as? TileTrouble.AwaitsApproval)?.let { LineApproval(tile.id, it.line) } }
             .firstOrNull { it !in answered }
@@ -271,7 +274,7 @@ class EditorState(
         saves.enter(scope)
         requested = scope
         if (scope is EditorScope.Room) offered = scope.room
-        undoable = null
+        applied = null
         keepScope()
     }
 
@@ -280,7 +283,7 @@ class EditorState(
         val merged = if (before == full) after else full.applying(before, after)
         if (merged == null) return
         saves.edit(ui.scope, merged)
-        undoable = null
+        applied = null
     }
 
     fun submit(change: EditorEdit) {
@@ -303,7 +306,7 @@ class EditorState(
 
     private fun place(change: EditorEdit.Place) {
         saves.place(ui.scope, change.addition, change.variant, change.at, change.made) { cardTiles.write(change.made) }
-        undoable = null
+        applied = null
     }
 
     fun editSources(typed: List<Command>, chessUser: String) {
@@ -313,7 +316,7 @@ class EditorState(
     fun useMainCard() {
         val target = ui.scope as? EditorScope.Room ?: return
         saves.replace(target, null)
-        undoable = null
+        applied = null
     }
 
     fun applySet(id: String) {
@@ -334,10 +337,18 @@ class EditorState(
         val target = ui.scope
         val snapshot = saves.permittedSlot(target)
         val roomName = ui.roomName
-        val use = saves.use(target, set, sets.map { it.layout }, keepAs, clock.now()) ?: return false
-        used = use
+        val outcome = saves.use(target, set, sets.map { it.layout }, keepAs, clock.now()) ?: return false
         answered = emptySet()
-        undoable = SetUndo(target, snapshot, shownAs(use.planned), roomName)
+        when (outcome) {
+            is SetUse.Changed -> {
+                lastUse = outcome
+                applied = AppliedSet(outcome.use, SetUndo(target, snapshot, shownAs(outcome.use.planned), roomName))
+            }
+            is SetUse.AlreadyShown -> {
+                if (lastUse?.pending != true) lastUse = outcome
+                applied = applied?.takeIf { it.use.planned.showsSameTiles(outcome.layout) }
+            }
+        }
         return true
     }
 
@@ -351,14 +362,14 @@ class EditorState(
     }
 
     fun undo() {
-        val undo = ui.undo ?: return
-        used?.let { saves.undo(undo.scope, undo.slot, it) }
-        used = null
-        undoable = null
+        val last = applied ?: return
+        saves.undo(last.undo.scope, last.undo.slot, last.use)
+        lastUse = null
+        applied = null
     }
 
     private fun project(model: AppModel): EditorUi {
-        val me = model.me ?: return EditorUi(scope = requested, keys = keys, undo = undoable)
+        val me = model.me ?: return EditorUi(scope = requested, keys = keys, undo = applied?.undo)
         val rooms = model.rooms.map { EditorRoom(it.id, it.name.value) }
         val joined = model.rooms.filterNot { it.joining }
         val roomSwitch = joined.size > 1 || joined.any { me.content.room_cards.containsKey(it.id.bytes.hex()) || me.content.ownAvatar(it.id).size > 0 }
@@ -391,7 +402,7 @@ class EditorState(
             unpublished = rooms.firstOrNull { it.id in model.unpublished && me.content.showsCardOf(scope, it.id) },
             accountSets = account,
             keys = keys,
-            undo = undoable,
+            undo = applied?.undo,
         )
     }
 }
