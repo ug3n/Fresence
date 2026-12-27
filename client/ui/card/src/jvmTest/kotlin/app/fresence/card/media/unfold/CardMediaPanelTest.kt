@@ -98,7 +98,9 @@ import kotlin.time.Instant
 
 private const val WIDTH = 400
 private const val PILL = 28
-private const val ROW_AND_GAP = 68
+private const val ROW_AND_GAP = 84
+private const val INSET = 12
+private const val MEDIA = WIDTH - 2 * INSET
 private const val BAR = 56f
 private const val FRAME = 16L
 private const val SLIDE_FRAMES = 40
@@ -229,26 +231,24 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun theBottomOfTheCardStaysWhenAnEndedClipFlipsToAShorterPhoto() = runComposeUiTest {
+    fun theCardEasesToTheShorterPhotoWhenAnEndedClipFlips() = runComposeUiTest {
         open(squareHashedClip(), wide, decoder = TallStill(), stills = decodedTallStill())
         val clip = photo()
-        val card = checkNotNull(place.panel).size.height
-        assertTrue(clip.height > WIDTH * 1.7f, "$clip")
+        assertTrue(clip.height > MEDIA * 1.7f, "$clip")
         mainClock.autoAdvance = false
 
         runOnIdle { checkNotNull(place.viewer).playbacks.getValue("clip").finish() }
         val slid = List(SLIDE_FRAMES) {
             mainClock.advanceTimeBy(FRAME)
-            assertEquals(card, checkNotNull(place.panel).size.height)
-            photo().height
+            photo().bottom
         }
 
-        assertTrue(slid.zipWithNext().all { (before, after) -> after >= before }, "$slid")
-        assertTrue(slid.any { it > clip.height + 1f && it < clip.height + BAR - 1f }, "the photo covered the bar in one frame: $slid")
+        assertTrue(slid.zipWithNext().all { (before, after) -> after <= before + 1f }, "$slid")
+        assertNoJump(listOf(clip.bottom) + slid, clip.height - MEDIA / 2f)
         mainClock.autoAdvance = true
         waitForIdle()
         assertEquals("wide", place.viewer?.shown?.id)
-        assertEquals(clip.height + BAR, photo().height, 1f)
+        assertEquals(MEDIA / 2f, photo().height, 1f)
     }
 
     @Test
@@ -265,13 +265,13 @@ class CardMediaPanelTest {
         }
 
         val deleted = bottomsAfter { gone = "tall" }
-        val one = PILL + WIDTH / 2f
+        val one = PILL + MEDIA / 2f
         assertEquals(one, deleted.last(), 1f)
         assertNoJump(listOf(two) + deleted, two - one)
 
         val back = bottomsAfter { gone = null }
-        assertEquals(two, back.last(), 1f)
-        assertNoJump(listOf(one) + back, two - one)
+        assertEquals(one + ROW_AND_GAP, back.last(), 1f)
+        assertNoJump(listOf(one) + back, ROW_AND_GAP.toFloat())
     }
 
     private fun assertNoJump(bottoms: List<Float>, way: Float) {
@@ -397,7 +397,7 @@ class CardMediaPanelTest {
     @Test
     fun onePhotoOpensWhereThePillStoodAndAClickClosesIt() = runComposeUiTest {
         open(wide)
-        assertEquals(Rect(0f, PILL.toFloat(), WIDTH.toFloat(), PILL + 200f), photo())
+        assertEquals(Rect(INSET.toFloat(), PILL.toFloat(), WIDTH - INSET.toFloat(), PILL + MEDIA / 2f), photo())
 
         onNodeWithTag(CARD_MEDIA_PHOTO).performClick()
         waitForIdle()
@@ -426,8 +426,8 @@ class CardMediaPanelTest {
     fun aTallPhotoStandsWholeInTheSpaceTheListLeaves() = runComposeUiTest {
         place.lift = ListLift(lift = 0f, photoLimit = 300f)
         open(tall)
-        assertEquals(300f, photo().height)
-        assertEquals(IntSize(150, 300), onNodeWithTag(MEDIA_ZOOM_TAG).fetchSemanticsNode().size)
+        assertEquals(300f - INSET, photo().height)
+        assertEquals(IntSize(144, 288), onNodeWithTag(MEDIA_ZOOM_TAG).fetchSemanticsNode().size)
     }
 
     @Test
@@ -448,9 +448,9 @@ class CardMediaPanelTest {
             return checkNotNull(place.lift)
         }
         val atOpen = lift()
-        val tallest = atOpen.photoLimit - Density(1f).unfoldSizes().controls
+        val tallest = atOpen.photoLimit - INSET
         waitForIdle()
-        assertEquals(WIDTH.toFloat(), photo().height)
+        assertEquals(MEDIA.toFloat(), photo().height)
 
         mainClock.autoAdvance = false
         runOnIdle { late.complete(tallFrame()) }
@@ -461,7 +461,7 @@ class CardMediaPanelTest {
 
         assertTrue(heights.last() >= tallest - 1f, "$heights")
         assertTrue(heights.zipWithNext().all { (before, after) -> after >= before }, "$heights")
-        assertTrue(heights.any { it > WIDTH + 5 && it < tallest - 5 }, "the height jumped: $heights")
+        assertTrue(heights.any { it > MEDIA + 5 && it < tallest - 5 }, "the height jumped: $heights")
         assertEquals(atOpen.lift, lift().lift, "the late still moved the list")
     }
 
@@ -488,7 +488,7 @@ class CardMediaPanelTest {
         waitForIdle()
 
         thumb("wide").assertIsSelected()
-        assertEquals(WIDTH.toFloat(), photo().height)
+        assertEquals(MEDIA / 2f, photo().height)
     }
 
     @Test
@@ -530,7 +530,7 @@ class CardMediaPanelTest {
         repeat(2) {
             onNodeWithTag(SCREEN).performMouseInput { scroll(1f) }
             waitForIdle()
-            assertTrue(photo().contains(still), "${photo()}")
+            assertEquals(0f, listScrolled)
         }
 
         assertEquals(2, shown)
@@ -629,17 +629,20 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun aFarFlipOverPostsOfOtherHeightsDoesNotMoveThePhotoFrame() = runComposeUiTest {
+    fun aFarFlipOverTallPostsDoesNotStretchTheFrameOnTheWay() = runComposeUiTest {
         open(square, tall, tall.copy(id = "taller"), wide)
-        val stood = Rect(0f, PILL + ROW_AND_GAP.toFloat(), WIDTH.toFloat(), PILL + ROW_AND_GAP + 800f)
-        assertEquals(stood, photo())
+        val top = PILL + ROW_AND_GAP.toFloat()
+        assertEquals(Rect(INSET.toFloat(), top, WIDTH - INSET.toFloat(), top + MEDIA), photo())
 
         mainClock.autoAdvance = false
         checkNotNull(place.viewer).pick(3)
-        repeat(SLIDE_FRAMES) {
+        val heights = List(SLIDE_FRAMES) {
             mainClock.advanceTimeBy(FRAME)
-            assertEquals(stood, photo())
+            photo().height
         }
+
+        assertEquals(MEDIA / 2f, heights.last(), 1f)
+        assertTrue(heights.all { it <= MEDIA + 1f }, "the frame stretched on the way: $heights")
     }
 
     private fun ComposeUiTest.clickByMouse(tag: String) {
@@ -736,15 +739,16 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun aClipHasItsAgeAndShareOnThePictureAndItsMeterUnderIt() = runComposeUiTest {
+    fun aClipHasItsAgeShareAndMeterOnThePicture() = runComposeUiTest {
         open(SeriesItem.Reel(ClipPost("clip", Clip(posted_at = java.time.Instant.EPOCH)), "clip.mp4"))
         val age = onNodeWithTag(POST_RING_AGE).fetchSemanticsNode().boundsInRoot
         val meter = onNodeWithTag(VIEWER_METER).fetchSemanticsNode().boundsInRoot
         val share = onNodeWithTag(VIEWER_SHARE).fetchSemanticsNode().boundsInRoot
 
-        assertTrue(photo().contains(age.center) && age.bottom < photo().center.y, "$age ${photo()}")
+        assertTrue(photo().contains(age.center) && age.top > photo().center.y, "$age ${photo()}")
         assertTrue(photo().contains(share.center) && share.bottom < photo().center.y, "$share ${photo()}")
-        assertTrue(meter.top >= photo().bottom, "$meter ${photo()}")
+        assertTrue(photo().contains(meter.center), "$meter ${photo()}")
+        assertEquals(photo().bottom, meter.bottom, 1f)
     }
 
     @Test

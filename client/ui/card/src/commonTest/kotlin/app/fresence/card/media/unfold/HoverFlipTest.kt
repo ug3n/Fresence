@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 private const val ROW_TOP = 222f
-private val Pill = Offset(196f, ROW_TOP + 14f)
+private val Pill = Offset(172f, ROW_TOP + 14f)
 
 class HoverFlipTest {
     private val row = ThumbRow(4, CARD, Sizes)

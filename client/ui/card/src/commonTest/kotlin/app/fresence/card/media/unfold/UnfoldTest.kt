@@ -6,85 +6,70 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 private const val FOOT = 222f
-private const val BAR = 56f
 private const val ACTIONS = 56f
+private const val MEDIA = CARD - 24f
+private const val TOP = FOOT + 68f
 
 class UnfoldTest {
-    private fun unfold(vararg aspects: Float, limit: Float = 2000f, room: Float = 0f) = Unfold(CARD, FOOT, posts(*aspects), limit, Sizes, room)
-
-    private fun photoAndClip() = Unfold(CARD, FOOT, listOf(UnfoldPost(2f), UnfoldPost(1f, bar = BAR)), 2000f, Sizes)
+    private fun unfold(vararg aspects: Float, limit: Float = 2000f, room: Float = 0f, under: Float = 0f) =
+        Unfold(CARD, FOOT, posts(*aspects), limit, Sizes, room, under)
 
     @Test
-    fun thePhotoUnfoldsUnderTheRowEdgeToEdgeAtItsOwnAspect() {
+    fun thePhotoUnfoldsUnderTheRowBetweenTheEdgesOfTheTilesAtItsOwnAspect() {
         val open = unfold(0.8f, 2f)
         assertEquals(Rect(0f, FOOT, CARD, FOOT + 56f), open.row)
-        assertEquals(Rect(0f, FOOT + 68f, CARD, FOOT + 68f + 490f), open.photo(0f))
+        assertEquals(Rect(12f, TOP, CARD - 12f, TOP + MEDIA / 0.8f), open.photo(0f))
     }
 
     @Test
-    fun everyPostStandsInTheHeightOfTheTallest() {
+    fun theHeightFollowsThePostShownAndEasesBetweenPosts() {
         val open = unfold(1f, 2f, 0.8f)
-        listOf(-0.3f, 0f, 0.5f, 1f, 1.7f, 2f, 2.3f).forEach { assertEquals(490f, open.photo(it).height, "at $it") }
+        assertEquals(
+            listOf(MEDIA, MEDIA, MEDIA * 0.75f, MEDIA / 2, MEDIA / 0.8f, MEDIA / 0.8f),
+            listOf(-0.3f, 0f, 0.5f, 1f, 2f, 2.3f).map { open.photo(it).height },
+        )
     }
 
     @Test
-    fun thePostFillsTheRoomTheClosedCardLeavesUnderItsFirstRow() {
-        assertEquals(FOOT + 600f, unfold(1f, 2f, room = 600f).bottom)
-        assertEquals(FOOT + 600f, unfold(2f, room = 600f).bottom)
-        assertEquals(490f, unfold(0.8f, room = 300f).photo(0f).height)
-        assertEquals(300f, unfold(2f, limit = 300f, room = 900f).photo(0f).height)
+    fun theCardIsNeverShorterThanClosed() {
+        assertEquals(FOOT + 600f, unfold(1f, 2f, room = 600f).bottom(0f))
+        assertEquals(TOP + MEDIA, unfold(1f, 2f).bottom(0f))
+        assertEquals(MEDIA / 2, unfold(2f, room = 900f).photo(0f).height)
     }
 
     @Test
-    fun theControlsStandUnderAClipAtTheBottomOfTheCard() {
-        val open = photoAndClip()
-        assertEquals(open.photo(1f).bottom, open.controls.top)
-        assertEquals(open.bottom, open.controls.bottom)
-        assertEquals(open.bottom, open.photo(0f).bottom)
-    }
-
-    @Test
-    fun thePhotoUncoversTheControlsAsTheClipComes() {
-        val open = photoAndClip()
-        assertEquals(listOf(0f, BAR / 2, BAR), listOf(0f, 0.5f, 1f).map(open::controlsShown))
-        assertEquals(open.bottom - BAR / 2, open.photo(0.5f).bottom)
+    fun theRowOfActionsStandsRightUnderThePostAndMovesWithIt() {
+        val open = unfold(2f, 1f, under = ACTIONS)
+        listOf(0f, 0.5f, 1f).forEach {
+            assertEquals(Rect(0f, open.photo(it).bottom, CARD, open.photo(it).bottom + ACTIONS), open.actions(it), "at $it")
+            assertEquals(open.actions(it).bottom, open.bottom(it), "at $it")
+        }
     }
 
     @Test
     fun aPictureStandsWhereItsPageRests() {
-        val open = photoAndClip()
-        assertEquals(Rect(0f, 0f, CARD, CARD + BAR), open.picture(0))
-        assertEquals(Rect(0f, 0f, CARD, CARD), open.picture(1))
-        assertEquals(open.clipPicture, open.picture(1))
+        val open = unfold(2f, 1f)
+        assertEquals(Rect(0f, 0f, MEDIA, MEDIA / 2), open.picture(0))
+        assertEquals(Rect(0f, 0f, MEDIA, MEDIA), open.picture(1))
     }
 
     @Test
     fun onePostHasNoRowAndStandsWhereThePillWas() {
         val open = unfold(1f)
         assertNull(open.row)
-        assertEquals(Rect(0f, FOOT, CARD, FOOT + CARD), open.photo(0f))
-    }
-
-    @Test
-    fun theRowOfActionsStandsUnderThePhotoAndTheSeekBarAndTakesItsHeightFromTheRoomOfTheCard() {
-        val clip = listOf(UnfoldPost(2f), UnfoldPost(1f, bar = BAR))
-        val open = Unfold(CARD, FOOT, clip, 2000f, Sizes, actionsHeight = ACTIONS)
-        assertEquals(photoAndClip().controls, open.controls)
-        assertEquals(Rect(0f, open.controls.bottom, CARD, open.controls.bottom + ACTIONS), open.actions)
-        assertEquals(open.actions.bottom, open.bottom)
-        assertEquals(FOOT + 600f, Unfold(CARD, FOOT, posts(2f), 2000f, Sizes, room = 600f, actionsHeight = ACTIONS).bottom)
-        assertEquals(FOOT + 300f, Unfold(CARD, FOOT, posts(0.5f), 300f, Sizes, actionsHeight = ACTIONS).bottom)
+        assertEquals(Rect(12f, FOOT, CARD - 12f, FOOT + MEDIA), open.photo(0f))
     }
 
     @Test
     fun anUnknownAspectCountsAsSquare() {
         val open = unfold(0f, Float.NaN, -1f, Float.POSITIVE_INFINITY)
-        repeat(4) { assertEquals(CARD, open.photo(it.toFloat()).height) }
-        assertEquals(CARD, tallestPost(CARD, posts(0f, 2f)))
+        repeat(4) { assertEquals(MEDIA, open.photo(it.toFloat()).height) }
+        assertEquals(MEDIA, tallestPost(MEDIA, posts(0f, 2f)))
     }
 
     @Test
-    fun aPhotoTallerThanTheSpaceTakesNoMoreThanTheSpace() {
+    fun aPostTallerThanTheSpaceTakesNoMoreThanTheSpaceWithWhatStandsUnderIt() {
         assertEquals(300f, unfold(0.5f, 2f, limit = 300f).photo(0f).height)
+        assertEquals(300f - ACTIONS, unfold(0.5f, limit = 300f, under = ACTIONS).photo(0f).height)
     }
 }

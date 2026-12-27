@@ -15,13 +15,12 @@ class ThumbRowTest {
     private val many = ThumbRow(12, CARD, Sizes)
 
     @Test
-    fun fourPostsShareTheWidth() {
-        val row = ThumbRow(4, CARD, Sizes)
-        assertTrue(row.even)
+    fun aFewPostsStandFromTheLeftInCellsOfTheirOwnSize() {
+        val row = ThumbRow(3, CARD, Sizes)
         assertEquals(0f, row.maxScroll)
         assertEquals(12f, row.cell(0, 0f).left)
-        assertEquals(CARD - 12f, row.cell(3, 0f).right)
-        repeat(3) { assertEquals(8f, row.cell(it + 1, 0f).left - row.cell(it, 0f).right) }
+        assertEquals(12f + 3 * 72f + 2 * 8f, row.cell(2, 0f).right)
+        repeat(3) { assertEquals(Size(72f, 56f), row.cell(it, 0f).size) }
         assertFalse(row.more(0f).back || row.more(0f).ahead)
     }
 
@@ -35,20 +34,16 @@ class ThumbRowTest {
         val half = row.travelling(2, 0f, face, 0.5f)
         assertEquals((face.left + slot.left) / 2, half.left)
         assertEquals(2f, half.top)
-        assertEquals(275f, half.right, 0.001f)
+        assertEquals((face.right + slot.right) / 2, half.right, 0.001f)
         assertEquals(40f, half.bottom)
         assertEquals(slot, row.travelling(2, 0f, face, 1f))
         assertEquals(slot, row.travelling(2, 0f, face = null, p = 0f))
     }
 
     @Test
-    fun fivePostsScrollInCellsOf72By56() {
+    fun fivePostsScrollInTheSameCells() {
         val row = ThumbRow(5, CARD, Sizes)
-        assertFalse(row.even)
-        repeat(5) {
-            assertEquals(72f, row.cell(it, 0f).width)
-            assertEquals(56f, row.cell(it, 0f).height)
-        }
+        repeat(5) { assertEquals(Size(72f, 56f), row.cell(it, 0f).size) }
         assertEquals(8f, row.cell(1, 0f).left - row.cell(0, 0f).right)
         assertEquals(CARD - 12f, row.cell(4, row.maxScroll).right)
     }
