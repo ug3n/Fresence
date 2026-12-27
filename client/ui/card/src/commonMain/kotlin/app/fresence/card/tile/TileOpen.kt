@@ -104,7 +104,7 @@ class TileOpenState internal constructor(private val scope: CoroutineScope, init
         stage = viewing
         land { landed.snapTo(0f) }
         val series = viewing.opening.series
-        series?.items?.firstOrNull { it.id == viewing.viewed.item }?.let { series.onOpened(it) }
+        series?.takeUnless { it.friend?.arriving == true }?.items?.firstOrNull { it.id == viewing.viewed.item }?.let { series.onOpened(it) }
     }
 
     private fun close(viewing: Stage.Viewing) {

@@ -17,7 +17,8 @@ import app.fresence.uikit.theme.FlightOrigin
 @Stable
 internal class TileSite {
     var opening by mutableStateOf<TileOpening?>(null)
-    var owner: PostRingEntry? = null
+    var owner by mutableStateOf<PostRingEntry?>(null)
+    val friend: FriendPosts? get() = owner?.posts
     var inset = 0.dp
     var alpha: () -> Float = { 1f }
     var pictureDrawnOf by mutableStateOf<String?>(null)

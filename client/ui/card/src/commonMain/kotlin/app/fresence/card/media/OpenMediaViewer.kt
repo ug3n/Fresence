@@ -178,7 +178,7 @@ fun rememberMediaViewing(
     SideEffect {
         viewer.tile.owner = series.owner
     }
-    if (current is SeriesItem.Reel) playback.ClaimClipAudio(ambient.audio, ambient.media.muted)
+    if (current is SeriesItem.Reel && series.friend?.arriving != true) playback.ClaimClipAudio(ambient.audio, ambient.media.muted)
     LaunchedEffect(playback) { viewer.restartsOnReturn(playback, current.file, ambient.media.store.players) }
     val clip: @Composable (SeriesItem.Reel, String) -> Unit = { shown, file ->
         var side by remember { mutableIntStateOf(0) }
@@ -236,7 +236,7 @@ fun rememberMediaViewing(
     val latestCurrent by rememberUpdatedState(current)
     LaunchedEffect(viewer) {
         viewer.showFullScreen(true)
-        snapshotFlow { viewer.phase }.first { it is ViewerPhase.Closing }
+        snapshotFlow { viewer.phase }.first { it is ViewerPhase.Closing || it == ViewerPhase.Closed }
         closing(latestCurrent)
         snapshotFlow { viewer.phase }.first { it == ViewerPhase.Closed }
         close()

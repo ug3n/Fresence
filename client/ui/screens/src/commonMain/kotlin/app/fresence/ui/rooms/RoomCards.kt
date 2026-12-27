@@ -23,6 +23,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +32,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.fresence.card.media.PostRound
 import app.fresence.model.AccountId
 import app.fresence.model.RoomId
 import app.fresence.ui.model.PersonUi
@@ -75,8 +77,16 @@ internal val CardShape = RoundedCornerShape(CardCorner)
 internal val CardPadding = 12.dp
 private const val OWN_CARD_KEY = "own"
 
-class ExpandFollow(val scroll: ScrollState, val viewport: () -> Rect, val clearance: Dp, val dip: FabDip? = null) {
+class ExpandFollow(val scroll: ScrollState, val viewport: () -> Rect, val clearance: Dp, val dip: FabDip? = null, val posts: PostRound = PostRound()) {
     internal val lifting = ListLifting(viewport)
+}
+
+@Composable
+private fun rememberExpandFollow(cards: List<RoomCardUi>, scroll: ScrollState, clearance: Dp, dip: FabDip?, viewport: () -> Rect): ExpandFollow {
+    val posts = remember { PostRound() }
+    val latestViewport by rememberUpdatedState(viewport)
+    SideEffect { posts.ordered(cards.map { it.account.bytes.hex() }) }
+    return remember(scroll, clearance, dip) { ExpandFollow(scroll, { latestViewport() }, clearance, dip, posts) }
 }
 
 @Composable
@@ -114,7 +124,7 @@ fun RoomCards(
     val outside = handoff.takeIf { samples?.onArrive == null }?.bytes?.hex()
     val handedOver = rememberHandedOver(outside)
     val bottomClearance = contentPadding.calculateBottomPadding()
-    val follow = remember(scroll, bottomClearance, fabDip) { ExpandFollow(scroll, { viewport }, bottomClearance, fabDip) }
+    val follow = rememberExpandFollow(ui.cards, scroll, bottomClearance, fabDip) { viewport }
     Column(
         modifier.fillMaxWidth().onClearBounds(contentPadding) { viewport = it }
             .then(rings.around).ignoreSecondFinger { scroll.isScrollInProgress }.verticalScroll(scroll).landsBelowBar(contentPadding),

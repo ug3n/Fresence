@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.fresence.card.media.FriendPosts
 import app.fresence.uikit.theme.SettleValue
 
 @Stable
@@ -21,6 +22,8 @@ class PostRingEntry(val name: () -> String, val presence: () -> String? = { null
         private set
     internal var move: SettleValue? = null
     internal var onClosed: () -> Unit = {}
+    var posts by mutableStateOf<FriendPosts?>(null)
+        internal set
     val progress get() = move?.value ?: 0f
     val target get() = move?.target ?: 0f
     val running get() = move?.running == true

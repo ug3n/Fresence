@@ -56,8 +56,10 @@ import app.fresence.card.media.EdgeHeldStroke
 import app.fresence.card.media.EdgeHeldThumb
 import app.fresence.card.media.EdgeStroke
 import app.fresence.card.media.EdgeThumb
+import app.fresence.card.media.FriendCrossing
 import app.fresence.card.media.GlyphDisc
 import app.fresence.card.media.LengthBadge
+import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.PLAYBACK_EDGE_TAG
 import app.fresence.card.media.SWIPE_COMMITS
@@ -99,6 +101,7 @@ internal class StageActions(
     val flyingOpen: () -> Boolean,
     val close: () -> Unit,
     val onToggle: (paused: Boolean) -> Unit,
+    val screen: MediaScreen? = null,
 ) {
     private val card: Boolean get() = fullscreen && viewer?.place != null
 
@@ -139,18 +142,40 @@ internal class StageActions(
 
     fun pages(): Boolean = pager != null && viewer?.phase?.takesPaging != false
 
-    fun canStep(by: Int): Boolean = viewer != null && pages() && !flyingBack() && viewer.heading + by in 0 until viewer.count
+    private fun hasPage(by: Int): Boolean = viewer != null && viewer.heading + by in 0 until viewer.count
+
+    private fun canCross(by: Int): Boolean = viewer != null && !hasPage(by) && screen?.canCross(viewer, by) == true
+
+    fun crosses(): Boolean = screen?.crossing != null || canCross(1) || canCross(-1)
+
+    fun canStep(by: Int): Boolean = viewer != null && pages() && !flyingBack() && (hasPage(by) || screen?.friendBeside(viewer, by) != null)
 
     fun step(by: Int) {
         playback().interact()
-        if (viewer != null && canStep(by)) viewer.flipTo(viewer.heading + by)
+        if (viewer == null || !canStep(by)) return
+        if (hasPage(by)) viewer.flipTo(viewer.heading + by) else screen?.crossWhenSettled(viewer, by)
     }
 
     private var swipe: Channel<Float>? = null
     private var dragged = 0f
     private var releasedAt = 0f
+    private var crossing: FriendCrossing? = null
+    private var undecided = false
 
     fun grab() {
+        crossing = screen?.crossing?.also(FriendCrossing::grab)
+        undecided = crossing == null && crosses()
+        if (crossing == null && !undecided) grabPages()
+    }
+
+    private fun decide(dx: Float) {
+        undecided = false
+        val by = if (dx < 0f) 1 else -1
+        crossing = viewer?.takeIf { canCross(by) }?.let { screen?.cross(it, by) }
+        if (crossing == null) grabPages()
+    }
+
+    private fun grabPages() {
         val pager = pager ?: return
         val fling = fling ?: return
         val moves = Channel<Float>(Channel.UNLIMITED)
@@ -168,11 +193,20 @@ internal class StageActions(
     }
 
     fun drag(dx: Float) {
+        if (undecided && dx != 0f) decide(dx)
+        crossing?.let { return it.drag(dx / pageWidth) }
         swipe?.trySend(dx - dragged)
         dragged = dx
     }
 
-    fun release(velocity: Float = 0f) {
+    private val pageWidth: Float get() = (screen?.pageWidth ?: 0f).coerceAtLeast(1f)
+
+    fun release(velocity: Float = 0f, flung: Boolean = false) {
+        undecided = false
+        crossing?.let {
+            crossing = null
+            return it.letGo(velocity / pageWidth, flung)
+        }
         val moves = swipe ?: return
         releasedAt = velocity
         moves.close()
@@ -267,7 +301,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
             doubleTapTimeout = viewConfiguration.doubleTapTimeoutMillis,
             fullscreen = actions.fullscreen,
             hasZoom = zoom != null,
-            hasDismiss = dismiss != null,
+            hasDismiss = dismiss != null && actions.screen?.crossing == null,
         )
         var touch = StageTouch(config, started, down.uptimeMillis, memory, holding = actions.fullscreen, pinchCloses = pinchCloses)
         var event: PointerEvent? = null
@@ -289,7 +323,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
                         }
                     }
                     is StageEffect.Pause -> playback.pauseTo(effect.paused)
-                    is StageEffect.Release -> actions.release(effect.velocity)
+                    is StageEffect.Release -> actions.release(effect.velocity, flung = abs(effect.velocity) >= config.swipeFling)
                     StageEffect.ResetArmed -> armed.reset()
                     StageEffect.OpenFullscreen -> actions.setFullscreen(true)
                     StageEffect.CloseFullscreen -> actions.setFullscreen(false)
@@ -327,7 +361,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
                         span = if (pressed.size >= 2) (pressed[0].position - pressed[1].position).getDistance() else 0f,
                         finger = finger?.let { StageFinger(it.position, it.pressed, it.uptimeMillis) },
                         zoomed = zoom?.zoomed == true,
-                        paged = playback.count > 1 && actions.pages(),
+                        paged = playback.count > 1 && actions.pages() || actions.crosses(),
                     ),
                 ),
             )

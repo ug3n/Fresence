@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import app.fresence.card.media.FriendPosts
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.sky.at
@@ -136,6 +137,7 @@ class TileSeries(
     val onOpened: (SeriesItem) -> Unit = {},
 ) {
     val items: List<SeriesItem> = items.distinctBy { it.id }
+    val friend: FriendPosts? get() = owner?.posts
 
     fun shown(held: String?): SeriesItem = itemOf(held) ?: itemOf(cover) ?: items.cover(seen)
 

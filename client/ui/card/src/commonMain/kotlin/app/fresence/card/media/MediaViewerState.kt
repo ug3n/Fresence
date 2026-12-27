@@ -81,6 +81,7 @@ class MediaViewerState internal constructor(
     internal var screenFrame by mutableStateOf(Size.Zero)
     internal val tileSlot = MediaSlot()
     internal val screenSlot = MediaSlot()
+    internal var nextSeat: LayoutCoordinates? = null
     internal val lifted = mutableStateListOf<LiftedChrome>()
     val flight = Flight(scope, ScreenSpring, ScreenCloseSpring, if (initial.fullScreen) 1f else 0f, pulls = SlideSpring)
 
@@ -128,7 +129,7 @@ class MediaViewerState internal constructor(
 
     internal val shown: SeriesItem? get() = itemAt(shownKey, heading)
 
-    internal val landed: SeriesItem? get() = itemAt(landedKey, landedPage)
+    internal val landed: SeriesItem? get() = if (tile.friend?.arriving == true) null else itemAt(landedKey, landedPage)
 
     internal fun pageOf(id: String): Int = items().indexOfFirst { it.id == id }
 
@@ -178,6 +179,13 @@ class MediaViewerState internal constructor(
 
     internal fun leaveForAnother() = switchFullScreen(false, dragged = false)
 
+    internal fun drop() {
+        if (!phase.fullScreen) return
+        zoom.reset()
+        move(ViewerEvent.CloseAsked(dragged = false))
+        flight.follow(0f)
+    }
+
     internal fun dragAway(speed: Offset) {
         if (zoom.pose.scale > 1f) return showFullScreen(false, dragged = true)
         switchFullScreen(false, dragged = true, released = speed)
@@ -188,8 +196,8 @@ class MediaViewerState internal constructor(
         val was = phase
         if (on) move(ViewerEvent.OpenAsked(heading)) else move(ViewerEvent.CloseAsked(dragged))
         val now = asked
-        if (now == was) return
-        if (now !is ViewerPhase.Opening && now !is ViewerPhase.Closing) return
+        if (now == was || now !is ViewerPhase.Opening && now !is ViewerPhase.Closing) return
+        if (!on) host?.crossing?.takeIf { it.shown === this }?.turnBack()
         zoomingOut?.cancel()
         if (was == ViewerPhase.Closed) startAfresh()
         when {
@@ -210,7 +218,9 @@ class MediaViewerState internal constructor(
     }
 
     private fun rise() {
+        if (host?.takesIn(this) == true) return flight.follow(1f)
         host?.closeOthers(this)
+        tile.friend?.setsOut()
         place?.viewer = this
         flight.open(composesFirst = place != null)
     }

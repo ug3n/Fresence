@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.toSize
 import app.fresence.card.sky.at
 import app.fresence.card.tile.LocalCardAmbient
@@ -43,8 +44,13 @@ import app.fresence.media.ViewerPhase
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.MotionProgress
+import app.fresence.uikit.snapshot.snapshotFlow
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Stable
 class MediaScreen internal constructor(internal val scope: CoroutineScope) {
@@ -63,13 +69,68 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
         if (viewer.fullscreen) viewer.place?.viewer = viewer
     }
 
-    internal fun unregister(viewer: MediaViewerState) = viewer.depart(
-        gone = {
-            registered -= viewer
-            viewer.place?.leave(viewer)
-        },
-        fliesBack = { tileless += viewer },
-    )
+    internal fun unregister(viewer: MediaViewerState) {
+        crossing?.takeIf { it.holds(viewer) }?.loses(viewer)
+        viewer.depart(
+            gone = {
+                registered -= viewer
+                viewer.place?.leave(viewer)
+            },
+            fliesBack = { tileless += viewer },
+        )
+    }
+
+    private var framed = false
+    private var pageGap = 0f
+
+    internal fun laysOut(framed: Boolean, pageGap: Float) {
+        this.framed = framed
+        this.pageGap = pageGap
+    }
+
+    internal val pageWidth: Float get() = window.width + pageGap
+
+    internal fun takesInput(viewer: MediaViewerState): Boolean = viewer.showing && shown === viewer
+
+    internal fun beside(viewer: MediaViewerState): IntOffset = crossing?.let { IntOffset((it.pagesAway(viewer) * pageWidth).roundToInt(), 0) } ?: IntOffset.Zero
+
+    internal fun backdropBeside(viewer: MediaViewerState): IntOffset = if (crossing?.later === viewer) beside(viewer) else IntOffset.Zero
+
+    internal var crossing by mutableStateOf<FriendCrossing?>(null)
+        private set
+
+    val crossed: Float? get() = crossing?.avatarRisen
+
+    internal fun friendBeside(viewer: MediaViewerState, by: Int): FriendPosts? = viewer.tile.friend?.beside(by)?.takeIf { !framed && viewer.place == null }
+
+    internal fun canCross(viewer: MediaViewerState, by: Int): Boolean =
+        crossing == null && viewer.phase.settledOnScreen && !viewer.zoom.zoomed && friendBeside(viewer, by) != null
+
+    internal fun cross(viewer: MediaViewerState, by: Int): FriendCrossing? {
+        if (!canCross(viewer, by)) return null
+        val friend = friendBeside(viewer, by) ?: return null
+        val begun = FriendCrossing(scope, viewer, friend, forward = by > 0) { ended -> if (crossing === ended) crossing = null }
+        crossing = begun
+        friend.enter()
+        return begun
+    }
+
+    private var asked: Job? = null
+
+    internal fun crossWhenSettled(viewer: MediaViewerState, by: Int) {
+        asked?.cancel()
+        asked = scope.launch {
+            snapshotFlow { !viewer.showing || crossing == null && viewer.phase.settledOnScreen }.first { it }
+            cross(viewer, by)?.cross()
+        }
+    }
+
+    internal fun takesIn(viewer: MediaViewerState): Boolean {
+        val crossing = crossing ?: return false
+        if (crossing.takes(viewer)) return true
+        crossing.finish()
+        return false
+    }
 
     internal val ruleVerdicts = RuleVerdicts()
     internal var keys: StageActions? = null
@@ -88,11 +149,11 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
     val flying get() = shown?.flownOnScreen == true
 
     val shown: MediaViewerState?
-        get() = opened.firstOrNull { it.showing } ?: opened.firstOrNull { it.fullscreen } ?: opened.lastOrNull { it.flyingBack }
+        get() = crossing?.shown ?: opened.firstOrNull { it.showing } ?: opened.firstOrNull { it.fullscreen } ?: opened.lastOrNull { it.flyingBack }
 
     internal val overlays: List<MediaViewerState>
         get() {
-            val front = shown
+            val front = crossing?.later ?: shown
             return (opened.filter { it !== front && (it.fullscreen || it.flyingBack) } + listOfNotNull(front)).filter { it.place == null }
         }
 

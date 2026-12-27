@@ -67,7 +67,10 @@ internal fun Device.hasFriend(friend: Device) = step("has $friend in its room") 
     val link = engine { invite(room, maxUses = 1, ttl = 1.days) }
     friend.engine { join(link) }
     listOf(this, friend).forEach { device ->
-        device.await("room of both") { device.model.rooms.any { it.id == room && !it.joining && it.members.size == 2 } }
+        device.await("room of both") {
+            val both = listOf(this, friend).map { it.model.me?.account }
+            device.model.rooms.any { it.id == room && !it.joining && it.members.map { member -> member.account }.containsAll(both) }
+        }
     }
 }
 

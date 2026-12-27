@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
@@ -176,7 +177,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, fram
                         actions.tap()
                         true
                     }
-                    if (playback.count > 1) {
+                    if (playback.count > 1 || actions.crosses()) {
                         customActions = listOf(
                             CustomAccessibilityAction(nextLabel) { actions.canStep(1).also { if (it) actions.step(1) } },
                             CustomAccessibilityAction(previousLabel) { actions.canStep(-1).also { if (it) actions.step(-1) } },
@@ -212,7 +213,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, fram
         val seekIn = remember(playback) { Animatable(if (playback === openedOn) 1f else 0f) }
         LaunchedEffect(seekIn) { seekIn.animateTo(1f, chromeEffects) }
         val shown = Modifier.graphicsLayer { alpha = overClipAlpha() }
-        val pulled = if (dismiss == null) Modifier else Modifier.offset { dismiss.value.round() }
+        val pulled = if (dismiss == null) Modifier else Modifier.offset { dismiss.value.round() + (screen?.beside(opening.viewer) ?: IntOffset.Zero) }
         if (rims != null) {
             if (playback.seekable) {
                 RimSeek(
@@ -270,6 +271,7 @@ internal fun rememberStageActions(opening: TileOpening, playback: SeriesPlayback
             flyingOpen = { fullscreen && viewer?.phase is ViewerPhase.Opening },
             close = { latestOpening.toggle() },
             onToggle = { paused -> haptics.play(if (paused) Haptic.CLIP_PAUSED else Haptic.CLIP_RESUMED) },
+            screen = screen.takeIf { fullscreen },
         )
     }
 }

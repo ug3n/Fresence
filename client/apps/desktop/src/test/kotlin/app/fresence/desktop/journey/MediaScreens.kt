@@ -16,6 +16,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.VIEWER_DOTS
+import app.fresence.card.media.VIEWER_NEXT_FRIEND
 import app.fresence.desktop.tempDir
 import app.fresence.model.PHOTO_PREFIX
 import app.fresence.model.PendingKind
@@ -40,6 +41,7 @@ private val DeletePhoto = hasContentDescription("Delete photo") and hasClickActi
 private val SeenIn = SemanticsMatcher("seen in") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Seen in" }
 private val Undo = hasText("Undo") and hasClickAction()
 private val Strip = hasTestTag(VIEWER_DOTS)
+private val NextFriend = hasTestTag(VIEWER_NEXT_FRIEND) and hasClickAction()
 private val StripDrag = 60.dp
 private val PhotoColor = Color.ORANGE
 private const val COLOR_SLACK = 40
@@ -54,6 +56,29 @@ internal fun Device.sendsAPhoto() = step("sends a photo") {
 }
 
 internal fun Device.opensTheNewPhoto() = step("opens the new photo") { press(NewPhoto) }
+
+internal fun Device.opensTheTopNewPhoto() = step("opens the top new photo") {
+    await("two new photos") { count(NewPhoto) == 2 }
+    pressTheFirstOf(NewPhoto)
+}
+
+internal fun Device.swipesToTheNextFriend() = step("swipes to the next friend") {
+    await("the next friend in the panel") { !hides(NextFriend) }
+    touches(isRoot()) { swipe(onThePicture, onThePicture - Offset(width * 0.4f, 0f), durationMillis = 120) }
+    await("the last friend") { !shows(NextFriend) }
+}
+
+internal fun Device.swipesBackToTheFriendBefore() = step("swipes back to the friend before") {
+    touches(isRoot()) { swipe(onThePicture, onThePicture + Offset(width * 0.4f, 0f), durationMillis = 120) }
+    await("the next friend in the panel") { !hides(NextFriend) }
+}
+
+internal fun Device.goesToTheNextFriendByTheirAvatar() = step("goes to the next friend by their avatar") {
+    press(NextFriend)
+    await("the last friend") { !shows(NextFriend) }
+}
+
+internal fun Device.hasNoNewPhotos() = step("has no new photos") { await("no new photos") { !shows(NewPhoto) } }
 
 internal fun Device.seesThePicture() = step("sees the picture") { await("the picture") { picture().share(PhotoColor) > PHOTO_SHARE } }
 

@@ -2,11 +2,13 @@ package app.fresence.ui.rooms
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import app.fresence.card.media.PostRound
 import app.fresence.card.tile.PostRingEntry
 import app.fresence.card.tile.kind
 import app.fresence.model.DeviceLabel
@@ -54,15 +56,21 @@ private fun presenceWord(presence: MemberPresence): String? = when (presence) {
 }
 
 @Composable
-fun rememberOwnerEntry(card: PersonUi, avatar: ImageBitmap? = rememberAvatarImage(card.card.avatar?.bytes)): PostRingEntry {
+fun rememberOwnerEntry(card: PersonUi, avatar: ImageBitmap? = rememberAvatarImage(card.card.avatar?.bytes), round: PostRound? = null): PostRingEntry {
     val latestCard by rememberUpdatedState(card)
     val latestPresence by rememberUpdatedState(headerLine(card))
     val latestAvatar by rememberUpdatedState(avatar)
-    return remember(card.account) {
+    val owner = remember(card.account) {
         PostRingEntry({ latestCard.card.name.value }, { latestPresence }) { size ->
             Avatar(latestCard.card.name.value, latestCard.presence.toPresence(), size, dnd = latestCard.card.dnd, image = latestAvatar)
         }
     }
+    val friend = remember(owner, round) { round?.friend(card.account.bytes.hex(), owner) }
+    DisposableEffect(friend) {
+        friend?.let { round?.joins(it) }
+        onDispose { friend?.let { round?.leaves(it) } }
+    }
+    return owner
 }
 
 @Composable

@@ -58,6 +58,7 @@ import app.fresence.card.cat.keepsClearOfCat
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.grid.CardGrid
 import app.fresence.card.grid.rememberTileOpenState
+import app.fresence.card.media.FriendPosts
 import app.fresence.card.media.LocalDrawnAlpha
 import app.fresence.card.media.LocalMediaFetch
 import app.fresence.card.media.Registers
@@ -215,6 +216,17 @@ private fun cardLocals(card: PersonUi): Array<ProvidedValue<*>> = arrayOf(
     LocalTileActs provides (LocalTileActs.current?.takeIf { card.me && !card.example } ?: NoActs),
 )
 
+private fun PersonCardView.drawnSpot(post: String, expanded: Boolean): MediaSpot? = mediaSpot(post)?.takeIf { expanded || it.grid == GridKind.ROW }
+
+private fun FriendPosts.holds(posts: List<SeriesItem>, seen: Set<String>?, spotOf: (String) -> MediaSpot?, scroll: CardScroll, pick: (String) -> Unit) =
+    holds(posts, seen, open = { if (spotOf(it) == null) pick(it) else reveals(it) }) { scroll.bringIntoView.bringIntoView() }
+
+private fun FriendPosts.revealing(grid: GridKind, spotOf: (String) -> MediaSpot?): Revealing? {
+    val post = revealed ?: return null
+    val spot = spotOf(post.id)?.takeIf { it.grid == grid } ?: return null
+    return Revealing(spot.kind, opens = true, onDone = { revealDone() }, serial = post.serial, item = post.id)
+}
+
 @Composable
 fun PersonCard(
     card: PersonUi,
@@ -274,7 +286,7 @@ fun PersonCard(
     val share = rememberMediaShare(media?.share)
     val seen = cardMedia.seenExpiries()
     val items = cardMedia.items(posts)
-    val owner = rememberOwnerEntry(card, avatarImage)
+    val owner = rememberOwnerEntry(card, avatarImage, follow?.posts.takeUnless { card.me })
     val cardRims = remember(account) { DrawnRims() }
     val seenIds = seen?.keys ?: items.mapTo(HashSet()) { it.id }
     val ownActions = own?.posts?.cardActions?.collectAsStateWithLifecycle()?.value
@@ -298,7 +310,7 @@ fun PersonCard(
     val latestMedia by rememberUpdatedState(cardMedia)
     val viewer = remember { TilelessViewer({ send(it) }, { latestMedia.markOpened(it) }, { scroll.frame }) }
     val allPosts = cardMedia.items(view.posts)
-    val pillItems = allPosts.filter { shown && view.mediaSpot(it.id).let { spot -> spot == null || !expanded && spot.grid == GridKind.DETAIL } }
+    val pillItems = allPosts.filter { shown && view.drawnSpot(it.id, expanded) == null }
     val pillSeen = seen?.keys.takeUnless { card.me }
     val stack = pillStack(pillItems, pillSeen)
     val mediaViewing = (tileless as? TilelessPhase.Viewing)?.let { viewing ->
@@ -313,12 +325,7 @@ fun PersonCard(
             owner = owner,
             place = unfolding.offered,
         )
-        rememberMediaViewing(
-            pagedSeries,
-            viewing.item.id,
-            DpSize(ThumbSize - ThumbRing * 2, ThumbSize - ThumbRing * 2),
-            viewer.close,
-        )
+        rememberMediaViewing(pagedSeries, viewing.item.id, DpSize(ThumbSize - ThumbRing * 2, ThumbSize - ThumbRing * 2), viewer.close)
     }
     mediaViewing?.Registers()
     val stateMarks = LocalFrameMarks.current
@@ -335,7 +342,7 @@ fun PersonCard(
     fun revealing(grid: GridKind): Revealing? = when {
         reveal != null && spot?.grid == grid && (media == null || media.file(reveal.post) != null) ->
             Revealing(spot.kind, opens = true, onDone = { onReveal(reveal, null) }, serial = reveal.serial, item = reveal.post)
-        else -> null
+        else -> owner.posts?.revealing(grid) { view.drawnSpot(it, expanded) }
     }
     MarkFrames(FrameCount.EXPANDED_CARDS, expanded && tappable)
     MarkFrames(FrameAction.CARD_TOGGLE) { detailShown.moving }
@@ -346,6 +353,7 @@ fun PersonCard(
         if (open) haptics.play(Haptic.DETAIL_OPENED)
     }
     SideEffect {
+        owner.posts?.holds(allPosts.takeIf { shown }.orEmpty(), seen?.keys, { view.drawnSpot(it, expanded) }, scroll) { send(CardEvent.PillPicked(it)) }
         viewer.picked(tileless.picked, allPosts.firstOrNull { it.id == tileless.picked }, own?.posts, mediaViewing)
         viewer.watching(reveal, spot?.grid, missing, tilelessItem, onReveal)
         scroll.shown(account, follow, expanded, hasDetail, incomingSticker, density)

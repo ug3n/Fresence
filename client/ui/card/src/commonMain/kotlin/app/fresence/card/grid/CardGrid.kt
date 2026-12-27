@@ -200,7 +200,7 @@ fun CardGrid(
     SideEffect { opening.attach(viewer, activeSeries) }
     val tileGone = openId != null && (openedTile == null || activeSeries == null)
     LaunchedEffect(tileGone) { if (tileGone) opening.on(TileEvent.TileGone) }
-    var lastShown by remember(viewer) { mutableStateOf(openItem) }
+    var lastShown by remember(viewer) { mutableStateOf(openItem.takeUnless { activeSeries?.friend?.arriving == true }) }
     LaunchedEffect(viewer, pagedId) {
         val item = latestSeries?.items?.firstOrNull { it.id == pagedId } ?: return@LaunchedEffect
         if (item.id != openItem) opening.on(TileEvent.ItemShown(item.id))
