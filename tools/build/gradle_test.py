@@ -2101,7 +2101,7 @@ class VerifySummaryTest(unittest.TestCase):
         self.git("init", "-q", "-b", "master")
         self.git("config", "core.hooksPath", "/dev/null")
         (self.root / "dev").mkdir()
-        for name in ("verify", "build_digest.py", "verify_stamps.py", "verify_scope.py", "gradle_peak.py", "snapshot_store.py", "slow_test_ratchet.py", "impact_map.py", "test_shard.py"):
+        for name in ("verify", "build_digest.py", "verify_stamps.py", "verify_scope.py", "gradle_peak.py", "snapshot_store.py", "slow_test_ratchet.py", "impact_map.py", "impact_map_test.py", "test_shard.py"):
             copy_tool(name, self.root)
         (self.root / "dev/verify").symlink_to("../tools/test/verify")
         wrapper = self.root / "tools/build/gradle"

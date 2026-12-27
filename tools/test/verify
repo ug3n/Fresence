@@ -294,7 +294,7 @@ if $record_impact; then
   done
   exit "$record_status"
 fi
-tasks_given=true no_gradle=false no_go=false postsubmit="" scope_label="" scope_class="" scope_base="" scope_notes=() scope_args=() scope_paths=("${paths[@]}")
+tasks_given=true no_gradle=false no_go=false guard_reads=false postsubmit="" scope_label="" scope_class="" scope_base="" scope_notes=() scope_args=() scope_paths=("${paths[@]}")
 if ((${#tasks[@]} == 0)) && ! $full && ! $nightly && ((${#paths[@]} == 0)) && [[ -z "$at" ]]; then
   from="$(git -C "$ROOT" merge-base master HEAD 2>/dev/null || true)"
   [[ -n "$from" && "$from" != "$(git -C "$ROOT" rev-parse HEAD)" ]] || from="HEAD^"
@@ -325,6 +325,7 @@ elif ((${#tasks[@]} == 0)); then
         "# "*) scope_notes+=("${line#\# }") ;;
         "+ "*) scope_args+=("${line#+ }") ;;
         "! no-go") no_go=true ;;
+        "! guard-reads") guard_reads=true ;;
         *) scoped+=("$line") ;;
       esac
     done <<<"$scope_out"
@@ -866,6 +867,12 @@ if [[ " ${tasks[*]} " == *" :core:cargoDeny "* ]]; then
   python3 -I "$(wt_tool cargo_deny.py)" --root "$wt" 2>&1 | tee -a "$check_log" || deny_status=$?
   ((deny_status == 0)) || statuses+=("$deny_status") gradle_status=$deny_status
   phase cargo-deny
+fi
+if $guard_reads; then
+  guard_status=0
+  python3 -I "$(wt_tool impact_map_test.py)" DeclaredGuardReadsTest 2>&1 | tee -a "$check_log" || guard_status=$?
+  ((guard_status == 0)) || statuses+=("$guard_status") gradle_status=$guard_status
+  phase guard-reads
 fi
 if ((${#tasks[@]})); then
   set +e

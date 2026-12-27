@@ -475,6 +475,13 @@ class ClassTableTest(unittest.TestCase):
         self.assertIn(verify_scope.LIMIT_TEXTS_TEST, tasks)
         self.assertEqual(tasks[tasks.index(verify_scope.LIMIT_TEXTS_TEST) - 2], ":design:jvmTest")
 
+    def test_a_client_test_source_asks_for_the_guard_on_undeclared_reads(self):
+        for path in (f"{verify_scope.MODULE_DIRS['core']}/src/test/kotlin/a/XTest.kt", "client/ui/screens/src/jvmTest/kotlin/a/XTest.kt",
+                     "client/build-logic/src/main/kotlin/TestPlugin.kt"):
+            with self.subTest(path):
+                self.assertIn("! guard-reads", self.run_main([path]))
+        self.assertNotIn("! guard-reads", self.run_main([CORE_FILE, "server/internal/stats/a_test.go"]))
+
     def test_no_script_under_pipefail_pipes_into_a_grep_that_stops_at_the_first_match(self):
         for script in ("test/verify", "build/gradle"):
             text = (verify_scope.ROOT / "tools" / script).read_text()

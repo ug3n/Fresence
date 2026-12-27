@@ -1,6 +1,6 @@
 """The gradle tasks tools/test/verify runs for the paths it was given, read by tools/test/verify: python3 -I verify_scope.py <paths>...
 
-Prints one task per line, a line "! no-go" when no gradle task runs and no path can change a Go build or test (dev/tools, dev/hooks, tools/test/verify, tools/build/gradle, .claude, docs: tools/test/verify then runs no Go), then lines "+ <gradle argument>" for every batch, then lines "# <note>".
+Prints one task per line, a line "! no-go" when no gradle task runs and no path can change a Go build or test (dev/tools, dev/hooks, tools/test/verify, tools/build/gradle, .claude, docs: tools/test/verify then runs no Go), a line "! guard-reads" when a client test source or TestPlugin.kt changed (tools/test/verify then runs DeclaredGuardReadsTest), then lines "+ <gradle argument>" for every batch, then lines "# <note>".
 A single line "--full" means the whole FULL_SET of tools/test/verify.
 No task line and no "--full" means no gradle module is touched (Go and docs paths: tools/test/verify runs Go alone).
 
@@ -131,6 +131,8 @@ LIMIT_TEXTS_TEST = "app.fresence.uikit.LimitTextsTest"
 LIMITS_TABLE = "client/engine/model/src/commonMain/kotlin/app/fresence/model/Limits.kt"
 # Has to cover every refusal form LimitsTest.kt reads from the Go sources.
 LIMIT_REFUSAL = re.compile(r"CodeResourceExhausted|StatusTooManyRequests|StatusRequestEntityTooLarge|(?i:reason)")
+# The source sets test_sources() of impact_map_test.py reads.
+CLIENT_TEST_SOURCE = re.compile(r"client/(?:[^/]+/)+src/[^/]*[Tt]est[^/]*/.+\.kt$")
 EDITORCONFIG = "client/.editorconfig"
 ANDROID_LINTED = {"design", "media", "card", "screens", "androidApp"}
 LINT_NOTE = "Android lint and the debug APK left to the nightly set (tools/test/verify --nightly)"
@@ -304,6 +306,10 @@ def limit_tasks(paths, touched, removed):
     wanted = (("core", LIMITS_TEST, any(server_source(p) and names_a_limit_refusal(p, removed) for p in paths)),
               ("design", LIMIT_TEXTS_TEST, LIMITS_TABLE in paths))
     return [arg for module, test, hit in wanted if hit and module not in touched for arg in (*OWN[module], "--tests", test)]
+
+
+def reads_need_the_guard(paths):
+    return any(CLIENT_TEST_SOURCE.match(p) or (p.startswith(BUILD_LOGIC) and p.endswith("/TestPlugin.kt")) for p in paths)
 
 
 def scope(paths, removed=None):
@@ -595,12 +601,13 @@ def main(argv):
         notes.append(BUILD_NOTE)
     args, slow_notes = slow_test_args(argv) if tasks and tasks != ["--full"] else ([], [])
     skip_go = [] if tasks or not go_free(argv) else ["! no-go"]
+    guards = ["! guard-reads"] if reads_need_the_guard(argv) else []
     repeated, extra = [], []
     if tasks != ["--full"] and (changed := changed_methods(argv, options.get("base"), options.get("head"))):
         repeated, deferred, seconds, repeat_notes = repeats(changed, costs=options.get("costs"))
         extra = [f"^ {seconds}"] + [f"~ {task}\t{pattern}" for task, pattern in deferred]
         notes += repeat_notes
-    print("\n".join([f"@ {classify(argv, removed)}"] + tasks + repeated + skip_go + [f"+ {a}" for a in args] + extra
+    print("\n".join([f"@ {classify(argv, removed)}"] + tasks + repeated + skip_go + guards + [f"+ {a}" for a in args] + extra
                     + [f"# {n}" for n in notes + slow_notes]))
     return 0
 
