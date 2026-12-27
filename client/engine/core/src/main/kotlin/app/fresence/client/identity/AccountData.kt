@@ -24,7 +24,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -123,11 +125,9 @@ internal class AccountData(env: CoreEnv, private val identity: Identity, private
     override val content: StateFlow<AccountContent> = mutable.asStateFlow()
 
     init {
+        val changedHere = objects.changedGroups.filter { it == groupOrNull() }
         env.scope.launch {
-            objects.changedGroups.collect { group -> if (group == groupOrNull()) mutable.value = read() }
-        }
-        env.scope.launch {
-            objects.unsentChanged.collect { mutable.value = read() }
+            merge(changedHere, objects.unsentChanged).collect { mutable.value = read() }
         }
     }
 
