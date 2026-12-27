@@ -15,6 +15,8 @@ import app.fresence.uikit.resources.limit_invites
 import app.fresence.uikit.resources.limit_proposals
 import app.fresence.uikit.resources.limit_room_log
 import app.fresence.uikit.resources.limit_rooms
+import app.fresence.uikit.resources.limit_saved_card
+import app.fresence.uikit.resources.limit_saved_cards
 import app.fresence.uikit.resources.limit_server_full
 import app.fresence.uikit.resources.limit_storage
 import app.fresence.uikit.resources.limit_tile
@@ -81,6 +83,8 @@ internal val TILE_LIMIT_TEXTS: Map<String, StringResource> = mapOf(
     "tiles_full" to Res.string.limit_tiles,
     "tile_wish_too_long" to Res.string.limit_tile_wish,
     "tile_wishes_full" to Res.string.limit_tile_wishes,
+    "card_too_large" to Res.string.limit_saved_card,
+    "cards_full" to Res.string.limit_saved_cards,
 )
 
 fun limitText(error: ClientError.Limit): StringResource = LIMIT_TEXTS[error.reason] ?: TILE_LIMIT_TEXTS[error.reason]

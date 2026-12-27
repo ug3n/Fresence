@@ -19,6 +19,7 @@ import fresence.content.v1.IntegrationKey
 import fresence.content.v1.Pack
 import fresence.content.v1.PersonSettings
 import fresence.content.v1.PrivateContent
+import fresence.content.v1.SavedCard
 import fresence.content.v1.TileAgentLink
 import fresence.content.v1.TileDraft
 import fresence.content.v1.TileProgram
@@ -52,6 +53,7 @@ data class AccountContent(
     val tile_drafts: Map<String, TileDraft> = emptyMap(),
     val tile_wishes: Map<String, TileWish> = emptyMap(),
     val tile_agent: TileAgentLink? = null,
+    val saved_cards: Map<String, SavedCard> = emptyMap(),
     val privateUnknownFields: ByteString = ByteString.EMPTY,
     val foreign: Map<String, AccountEntry> = emptyMap(),
 ) {
@@ -81,6 +83,7 @@ data class AccountContent(
             tile_drafts = tile_drafts,
             tile_wishes = tile_wishes,
             tile_agent = tile_agent,
+            saved_cards = saved_cards,
             unknownFields = privateUnknownFields,
         )
 
@@ -110,6 +113,7 @@ fun assembleContent(content: ContentBlob, private: PrivateContent): AccountConte
     tile_drafts = private.tile_drafts,
     tile_wishes = private.tile_wishes,
     tile_agent = private.tile_agent,
+    saved_cards = private.saved_cards,
     privateUnknownFields = private.unknownFields,
 )
 
@@ -141,6 +145,7 @@ val AccountContent.entries: Map<String, AccountEntry>
         tile_drafts.forEach { (key, draft) -> add(privateEntry("tile_drafts", key, PrivateContent(tile_drafts = mapOf(key to draft)))) }
         tile_wishes.forEach { (id, wish) -> add(privateEntry("tile_wishes", id, PrivateContent(tile_wishes = mapOf(id to wish)))) }
         tile_agent?.let { add(privateEntry("tile_agent", value = PrivateContent(tile_agent = it))) }
+        saved_cards.forEach { (id, card) -> add(privateEntry("saved_cards", id, PrivateContent(saved_cards = mapOf(id to card)))) }
     }.associateBy(::accountKey).let { known ->
         if (foreign.isEmpty()) known else (known.keys + foreign.keys).associateWith { key -> restated(known[key], foreign[key]) }
     }
@@ -197,13 +202,14 @@ fun assembleEntries(entries: Collection<AccountEntry>): AccountContent {
                 tile_drafts = private.tile_drafts + p.tile_drafts,
                 tile_wishes = private.tile_wishes + p.tile_wishes,
                 tile_agent = p.tile_agent ?: private.tile_agent,
+                saved_cards = private.saved_cards + p.saved_cards,
             )
         }
     }
     return assembleContent(blob, private).copy(foreign = foreign)
 }
 
-/** The reason an edit of the custom tiles is refused with; what another device already wrote stays. */
+/** The reason an edit of the custom tiles and the saved cards is refused with; what another device already wrote stays. */
 fun tileRefusal(before: AccountContent, after: AccountContent): String? {
     val drafts = after.tile_drafts.changedFrom(before.tile_drafts)
     val programs = after.tiles.changedFrom(before.tiles) + drafts.mapNotNull { it.program }
@@ -224,7 +230,7 @@ fun tileRefusal(before: AccountContent, after: AccountContent): String? {
 
         after.tile_wishes.size > TILE_WISHES_MAX && after.tile_wishes.keys.any { it !in before.tile_wishes } -> "tile_wishes_full"
 
-        else -> null
+        else -> savedCardRefusal(before, after)
     }
 }
 
@@ -246,9 +252,12 @@ fun AccountContent.tileVersions(tile: String): List<Pair<Int, TileDraft>> = tile
 
 private fun draftKey(tile: String, version: Int) = "$tile/$version"
 
-/** Drops what belonged to the tiles this edit removed. A state may arrive before its program, so one with no program stays. */
+/**
+ * Drops what belonged to the tiles this edit removed. A state may arrive before its program, so one with no program
+ * stays, and so does one of a tile that a saved card holds.
+ */
 fun AccountContent.withoutLeftovers(before: AccountContent): AccountContent {
-    val removed = before.tiles.keys - tiles.keys
+    val removed = before.tiles.keys - tiles.keys - saved_cards.values.flatMap { it.tiles.keys }.toSet()
     if (removed.isEmpty()) return this
     return copy(
         tile_states = tile_states - removed,

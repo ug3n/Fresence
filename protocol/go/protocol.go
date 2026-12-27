@@ -56,6 +56,15 @@ const (
 	TileWishMaxChars    = 1000
 )
 
+// A card the account keeps with the programs of its custom tiles.
+const (
+	SavedCardsMax         = 24
+	SavedCardTilesMax     = 8
+	SavedCardMaxBytes     = 64 * 1024
+	SavedCardNameMaxChars = 40
+	SavedCardPlanMaxChars = 2000
+)
+
 // The room objects of a tile that friends act on, encoded; a body over its bound is neither sent nor read. A tile with
 // drag gets the stroke and drawing limits instead of the value and state ones.
 const (

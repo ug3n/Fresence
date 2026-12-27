@@ -103,6 +103,8 @@
     <string name="limit_tiles">You have 12 tiles of your own, remove one first</string>
     <string name="limit_tile_wish">The request is too long</string>
     <string name="limit_tile_wishes">12 requests are still waiting, take one back first</string>
+    <string name="limit_saved_card">This card is too large to keep in your sets</string>
+    <string name="limit_saved_cards">You have 24 sets of your own, delete one first</string>
     <string name="unlinked_generic">Not available yet. Invite a friend or join a room to get it</string>
     <string name="unlinked_media_upload">Photos and clips are not available yet. Invite a friend or join a room to get them</string>
     <string name="unlinked_rooms">More rooms are not available yet. Invite a friend or join a room to get them</string>

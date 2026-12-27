@@ -52,11 +52,29 @@ message PrivateContent {
   map<string, TileProgram> tiles = 9; // key = tile id; the element the tile publishes is tile_<id>
   map<string, TileState> tile_states = 10; // key = tile id; apart from the program, since every tap rewrites it
   map<string, TileDraft> tile_drafts = 11; // key = tile id/version number, counted from 1
-  map<string, TileWish> tile_wishes = 12; // key = tile id, which may name a tile that does not exist yet
+  map<string, TileWish> tile_wishes = 12; // key = tile id or card id, which may name one that does not exist yet
   TileAgentLink tile_agent = 13;
+  map<string, SavedCard> saved_cards = 14; // key = card id; the user's own sets
 }
 
-// What the user asked the agent to make of a tile. Removed when the agent is done with it, or by the user.
+// A whole card the user keeps, made by the agent or taken from the card on show. It holds the programs of its custom
+// tiles, so it stays whole when they leave the account's tiles, and a change to it changes no card on show.
+message SavedCard {
+  string name = 1;
+  Layout layout = 2;
+  map<string, TileProgram> tiles = 3; // key = tile id
+  google.protobuf.Timestamp made_at = 4;
+  CardMakeup makeup = 5; // unspecified = the user laid it out
+  string plan = 6; // the agent's words on the whole card, for its next change
+}
+
+enum CardMakeup {
+  CARD_MAKEUP_UNSPECIFIED = 0;
+  CARD_MAKEUP_MIX = 1; // built-in tiles and custom ones
+  CARD_MAKEUP_OWN = 2; // custom tiles only
+}
+
+// What the user asked the agent to make of a tile or a card. Removed when the agent is done with it, or by the user.
 message TileWish {
   string text = 1;
   google.protobuf.Timestamp made_at = 2;
@@ -64,6 +82,7 @@ message TileWish {
   string problem = 4; // why the last program was refused, for the agent
   int32 given_up = 5; // times the agent came back without a version that starts; at 3 it is not asked again
   int32 version = 6; // the version made for it, 0 until then; the agent may replace it for 5 minutes after taken_at
+  CardMakeup card = 7; // set when it is for a whole card; its version is then 1 once the card is saved
 }
 
 // Which agent connected and where, so that the other devices know there is one.

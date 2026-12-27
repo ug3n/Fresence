@@ -64,6 +64,16 @@ const val MAX_BLOB_BYTES: Int = 16777216
 
 val MAX_PHOTO_TTL: Duration = 604800000.milliseconds
 
+const val SAVED_CARD_MAX_BYTES: Int = 65536
+
+const val SAVED_CARD_NAME_MAX_CHARS: Int = 40
+
+const val SAVED_CARD_PLAN_MAX_CHARS: Int = 2000
+
+const val SAVED_CARD_TILES_MAX: Int = 8
+
+const val SAVED_CARDS_MAX: Int = 24
+
 const val SCENE_MAX_BYTES: Int = 8192
 
 const val SCENE_MAX_GOO: Int = 4

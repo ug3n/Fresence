@@ -7,6 +7,7 @@ import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.error_photo_too_big
 import app.fresence.uikit.resources.limit_account_log
 import app.fresence.uikit.resources.limit_room_log
+import app.fresence.uikit.resources.limit_saved_cards
 import app.fresence.uikit.resources.limit_server_full
 import app.fresence.uikit.resources.limit_tile_wishes
 import app.fresence.uikit.resources.limit_tiles
@@ -47,6 +48,7 @@ class LimitTextsTest {
     fun aFullTileListDoesNotReadAsAGenericFailure() {
         assertEquals(Res.string.limit_tiles, limitText(ClientError.Limit("tiles_full", null)))
         assertEquals(Res.string.limit_tile_wishes, limitText(ClientError.Limit("tile_wishes_full", null)))
+        assertEquals(Res.string.limit_saved_cards, limitText(ClientError.Limit("cards_full", null)))
     }
 
     @Test

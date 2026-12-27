@@ -40,6 +40,7 @@ fun mergePrivateBlob(base: PrivateContent, mine: PrivateContent, theirs: Private
     tile_drafts = pickEntries(base.tile_drafts, mine.tile_drafts, theirs.tile_drafts),
     tile_wishes = pickEntries(base.tile_wishes, mine.tile_wishes, theirs.tile_wishes),
     tile_agent = pick(base.tile_agent, mine.tile_agent, theirs.tile_agent),
+    saved_cards = pickEntries(base.saved_cards, mine.saved_cards, theirs.saved_cards),
     keys = pickList(base.keys, mine.keys, theirs.keys, { it.provider }, ::mergedKey).sortedBy { it.provider },
     unknownFields = pick(base.unknownFields, mine.unknownFields, theirs.unknownFields),
 )

@@ -1,0 +1,40 @@
+package app.fresence.model.scene
+
+import fresence.content.v1.Layout
+import fresence.content.v1.SceneDrawing
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlin.time.Instant
+
+/** The tiles a card from the agent is put together from: built-in and custom ones, or custom ones only. */
+enum class CardMakeup { MIX, OWN }
+
+/** One of the user's own sets, or a request for one. */
+data class CustomCard(
+    val id: String,
+    val name: String,
+    /** Null until the agent has laid the card out. */
+    val layout: Layout?,
+    /** Null for a card the user laid out. */
+    val makeup: CardMakeup?,
+    val madeAt: Instant?,
+    val wish: TileWishView?,
+)
+
+/** The whole cards of the user. A request for one is taken back by [CustomTiles.stopAsking] and drawn by [TileAgentHost.start] under its id. */
+interface CustomCards {
+    /** Newest first, before them those with no layout yet. */
+    val cards: StateFlow<List<CustomCard>>
+
+    fun newCustomCard(): String
+
+    /** Asks for a new card on a theme, or for a change of one that is there, whose makeup stays. */
+    suspend fun askForCard(card: String, text: String, makeup: CardMakeup)
+
+    /** The custom tiles of the card by tile id, drawn on this device from the programs the card holds. */
+    fun cardDrawings(card: String): Flow<Map<String, SceneDrawing>>
+
+    suspend fun renameCard(card: String, name: String)
+
+    suspend fun removeCard(card: String)
+}
