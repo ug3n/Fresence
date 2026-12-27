@@ -261,7 +261,8 @@ private class TouchesPassNode(var holds: () -> Boolean) :
     override fun sharePointerInputWithSiblings() = !holds()
 }
 
-internal suspend fun MediaViewerState.followPages() = coroutineScope {
+internal suspend fun MediaViewerState.followPages(playsOnClosed: Boolean = true) = coroutineScope {
+    launch { takeEndedStepsAtRest(whenClosed = playsOnClosed) }
     launch { snapshotFlow { shown?.id }.collect { zoom.reset() } }
     snapshotFlow { paging to (if (paging) heading else at) }
         .distinctUntilChanged()

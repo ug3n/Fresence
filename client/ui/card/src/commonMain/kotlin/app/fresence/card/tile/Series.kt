@@ -319,7 +319,7 @@ internal fun seriesPlayback(id: String, media: MediaObject, viewer: () -> MediaV
     { viewer()?.showFullScreen(it) },
     { viewer()?.leaves(it) == true },
     media,
-) { by -> viewer()?.goTo((viewer()?.pageOf(id) ?: -1) + by) }
+) { by -> viewer()?.stepFromEnded(id, by) }
 
 internal data class RimShown(val unseen: Int, val left: Float?) {
     val visible: Boolean get() = unseen > 0 || left != null

@@ -140,6 +140,11 @@ private const val THUMB_PIXELS = 50
 private const val DARK_ROOM = 0.02f
 private const val SHORT_WINDOW_HEIGHT = 500
 private const val SETTLE_FRAMES = (SETTLED_MS * 2 / FRAME_MS).toInt()
+private const val PULL_STEP_PX = 12f
+private const val PULL_FRAMES = 20
+private const val SHORT_PULL_FRAMES = 6
+private const val PAUSE_MOVES = 3
+private const val PAUSE_MOVE_MS = 100L
 private const val SCRIM_TAP_PX = 10f
 private const val POSTS_LABEL = "Your posts"
 private const val OPEN_FULL_LABEL = "Open full size"
@@ -739,6 +744,64 @@ class PostMotionTest : MainClockTest() {
         val rest = panel.last()
         assertTrue(rest > 1.5f && panel.all { it > (1 + rest) / 2 }, "panel over room, per frame the room shows: $panel")
         assertTrue(pixelsOf(WINDOW_CLIP) > THUMB_PIXELS, "the kept clip's row is not shown")
+    }
+
+    private fun ComposeUiTest.viewerWhoseClipEndsIn(left: Duration) {
+        assertDistinctPictures()
+        val posted = ownClipsInThePostsList()
+        runOnIdle { layerPost.view(posted[0]) }
+        playing(SETTLE_FRAMES)
+        engine.advance(engine.length - checkNotNull(engine.position(WINDOW_CLIP)) - left)
+        playing(1)
+    }
+
+    private fun ComposeUiTest.pulledDown(frames: Int): List<Pair<Int, Int>> {
+        onRoot().performTouchInput { down(center) }
+        return List(frames) {
+            var seen = 0 to 0
+            onRoot().performTouchInput { moveBy(Offset(0f, PULL_STEP_PX)) }
+            playing(1) { seen = pixelsOf(WINDOW_CLIP) to pixelsOf(FACE_CLIP) }
+            seen
+        }
+    }
+
+    private fun ComposeUiTest.releasedPull(): List<Pair<Int, Int>> {
+        onRoot().performTouchInput { up() }
+        return List(SETTLE_FRAMES) {
+            var seen = 0 to 0
+            playing(1) { seen = pixelsOf(WINDOW_CLIP) to pixelsOf(FACE_CLIP) }
+            seen
+        }
+    }
+
+    private fun ComposeUiTest.assertClosedOnTheDraggedClip(frames: List<Pair<Int, Int>>) {
+        val report = "(dragged, next) pixels per frame: $frames"
+        assertTrue(onAllNodesWithTag(VIEWER_CLOSE).fetchSemanticsNodes().isEmpty(), "the viewer did not close")
+        assertTrue(frames.all { it.first > THUMB_PIXELS }, "the dragged clip went blank. $report")
+        assertTrue(frames.all { it.second < frames.last().second + STRAY_BLEND_PX }, "the next clip took the dragged one's place. $report")
+    }
+
+    @Test
+    fun aClipThatEndsWhileItIsDraggedAwayDoesNotTurnIntoTheNextOne() = runEagerOnMainClock {
+        viewerWhoseClipEndsIn(FRAME_MS.milliseconds * (PULL_FRAMES / 2))
+        assertClosedOnTheDraggedClip(pulledDown(PULL_FRAMES) + releasedPull())
+    }
+
+    @Test
+    fun aClipThatEndsWhileItFliesHomeDoesNotTurnIntoTheNextOne() = runEagerOnMainClock {
+        viewerWhoseClipEndsIn(FRAME_MS.milliseconds * (PULL_FRAMES + 4))
+        assertClosedOnTheDraggedClip(pulledDown(PULL_FRAMES) + releasedPull())
+    }
+
+    @Test
+    fun aClipThatEndsInADragLetGoShortOfTheCloseTurnsToTheNextOneOnceItIsBack() = runEagerOnMainClock {
+        viewerWhoseClipEndsIn(FRAME_MS.milliseconds * (SHORT_PULL_FRAMES - 1))
+        val dragged = pulledDown(SHORT_PULL_FRAMES)
+        assertTrue(dragged.all { it.second < STRAY_BLEND_PX }, "the next clip came in under the finger: $dragged")
+        onRoot().performTouchInput { repeat(PAUSE_MOVES) { moveBy(Offset(0f, -1f), delayMillis = PAUSE_MOVE_MS) } }
+        val released = releasedPull()
+        assertTrue(onAllNodesWithTag(VIEWER_CLOSE).fetchSemanticsNodes().isNotEmpty(), "the viewer closed: $dragged, then $released")
+        assertTrue(released.last().second > released.first().first / 2, "the viewer stayed on the ended clip: $released")
     }
 
     // How much lighter the panel's right edge is than the room beside it: 1 when only the room is drawn there.

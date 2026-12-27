@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -248,6 +249,27 @@ class MediaViewerState internal constructor(
     }
 
     internal fun drawnOn(item: SeriesItem): SeriesItem = slide?.drawn?.get(item.id) ?: item
+
+    private var endedStep by mutableStateOf<EndedStep?>(null)
+
+    private val movingAway: Boolean get() = phase is ViewerPhase.Opening || phase is ViewerPhase.Closing || flight.pull.value != 0f
+
+    internal fun stepFromEnded(id: String, by: Int) {
+        endedStep = EndedStep(id, by)
+        if (!movingAway) takeEndedStep()
+    }
+
+    internal suspend fun takeEndedStepsAtRest(whenClosed: Boolean) =
+        snapshotFlow { endedStep != null && !movingAway && (whenClosed || phase != ViewerPhase.Closed) }.collect { if (it) takeEndedStep() }
+
+    private fun takeEndedStep() {
+        val step = endedStep ?: return
+        endedStep = null
+        val stillOver = playbacks[step.id]?.let { it.ended || it.failed } == true
+        if (stillOver && shown?.id == step.id) goTo(pageOf(step.id) + step.by)
+    }
+
+    private class EndedStep(val id: String, val by: Int)
 
     internal fun goTo(page: Int) {
         zoom.reset()

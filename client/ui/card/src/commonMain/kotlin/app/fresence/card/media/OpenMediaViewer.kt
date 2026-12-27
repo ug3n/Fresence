@@ -242,7 +242,7 @@ fun rememberMediaViewing(
         snapshotFlow { viewer.phase }.first { it == ViewerPhase.Closed }
         close()
     }
-    LaunchedEffect(viewer) { viewer.followPages() }
+    LaunchedEffect(viewer) { viewer.followPages(playsOnClosed = false) }
     LaunchedEffect(landedId) { latestItems.firstOrNull { it.id == landedId }?.let { latestSettle(it) } }
     LaunchedEffect(viewer) { snapshotFlow { viewer.showing }.collect { latestOnFullscreen(it) } }
     return MediaViewing(viewer, opening, current, content)
