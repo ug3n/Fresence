@@ -55,10 +55,11 @@ what differs:
 ## Checks
 
 Set `samples` in `fresence/FresenceEntries.qml` to `<module>/samples/rooms.json`, run "Checks" of guide.md in both
-looks, set it back to `""`. Read the qs log for warnings that name a Fresence file.
+looks, set it back to `""`. Read the qs log for warnings that name a Fresence file. `Ignoring unresolvable import`
+for the `file://` line is expected: the import works.
 
-Tiles are added in Edit Mode, Widgets, category Fresence. The widget list of the Settings app has fixed categories
-and does not show them.
+Tell the user how to add tiles: right click on the desktop, Edit layout (or Super+Shift+E), Widgets, category
+Fresence near the end of the list. The widget list of the Settings app has fixed categories and does not show them.
 
 ## Removal
 

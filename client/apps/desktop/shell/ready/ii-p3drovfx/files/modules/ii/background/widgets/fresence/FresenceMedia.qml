@@ -22,10 +22,10 @@ Item {
     readonly property var photo: face.type === "photos" ? posts.find(item => !!item.path) ?? null : null
     readonly property bool bleed: photo !== null
 
-    // A picture of a card is loaded from https or from the path of a photo, nothing else.
+    // A picture of a card is loaded from https, data:image/ or the path of a photo, nothing else.
     readonly property string art: {
         const url = face.str(entry?.art_url);
-        return url.startsWith("https://") ? url : "";
+        return url.startsWith("https://") || url.startsWith("data:image/") ? url : "";
     }
 
     readonly property string icon: {
