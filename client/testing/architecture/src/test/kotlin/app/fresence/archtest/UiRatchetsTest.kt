@@ -621,7 +621,7 @@ class UiRatchetsTest {
                 SkyTile.kt BoxWithConstraintsScope.SkyTile 5/0/4
                 StageActions.kt androidx.compose.ui.input.pointer.PointerInputScope.stageGestures 124/0/7
                 Tiles.kt TileLabel 38/0/10
-                Tiles.kt WidgetTile 178/2/13
+                Tiles.kt WidgetTile 161/1/13
                 TimerSheet.kt BoxWithConstraintsScope.TimerSheetPage 66/0/2
                 UnitCells.kt BoxWithConstraintsScope.UnitCellsForm 66/0/3
                 ValueTile.kt BoxWithConstraintsScope.ValueForms 50/0/4

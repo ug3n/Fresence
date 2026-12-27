@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,7 @@ import app.fresence.card.tile.FitText
 import app.fresence.card.tile.IDLE_GLYPH_FRACTION
 import app.fresence.card.tile.Layers
 import app.fresence.card.tile.LinearMeter
+import app.fresence.card.tile.Loads
 import app.fresence.card.tile.LocalRoomStill
 import app.fresence.card.tile.LocalTileShape
 import app.fresence.card.tile.MEDIA_ELEMENT
@@ -98,7 +100,6 @@ import app.fresence.card.tile.RuleText
 import app.fresence.card.tile.RuleTime
 import app.fresence.card.tile.Strip
 import app.fresence.card.tile.YoutubeForm
-import app.fresence.card.tile.admit
 import app.fresence.card.tile.artSidePx
 import app.fresence.card.tile.awaitFrame
 import app.fresence.card.tile.cols
@@ -115,12 +116,14 @@ import app.fresence.card.tile.mediaTarget
 import app.fresence.card.tile.muted
 import app.fresence.card.tile.neutralPalette
 import app.fresence.card.tile.outline
+import app.fresence.card.tile.rememberAdmitted
 import app.fresence.card.tile.rememberArtStore
 import app.fresence.card.tile.rows
 import app.fresence.card.tile.shortArtistName
 import app.fresence.card.tile.shortTrackTitle
 import app.fresence.card.tile.shows
 import app.fresence.card.tile.slot
+import app.fresence.card.tile.songKey
 import app.fresence.card.tile.symbol
 import app.fresence.card.tile.trackKey
 import app.fresence.model.WidgetState
@@ -152,6 +155,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private val ArtShape = RoundedCornerShape(10.dp)
@@ -290,10 +294,53 @@ internal fun Placeholder(symbol: String, text: String, modifier: Modifier, textM
     }
 }
 
+@Stable
+class MediaFace internal constructor(
+    internal val media: Media,
+    internal val onRecord: Boolean,
+    internal val ownerAway: Boolean,
+    internal val backdropArt: String,
+    internal val art: ArtStore,
+    internal val loads: List<String>,
+)
+
+private val CoverLengthSlack = 2.seconds
+
+private class CoverOwner(private val artist: String, private val length: Duration?) {
+    fun mayBe(other: CoverOwner): Boolean {
+        val mine = artist.shortArtistName().lowercase()
+        val theirs = other.artist.shortArtistName().lowercase()
+        val sameLength = length == null || other.length == null || (length - other.length).absoluteValue <= CoverLengthSlack
+        return sameLength && (mine in theirs || theirs in mine)
+    }
+
+    fun filledBy(other: CoverOwner) = CoverOwner(artist.ifEmpty { other.artist }, length ?: other.length)
+}
+
+private class CoveredMedia(val media: Media, val coverOwner: CoverOwner)
+
+private class OfferedMedia(val covered: CoveredMedia, val backdropArt: String)
+
+private class LastShown(var covered: CoveredMedia?)
+
+private fun ArtStore.keepsCover(offer: CoveredMedia, shown: CoveredMedia?): CoveredMedia {
+    val sameSong = shown != null && offer.media.songKey == shown.media.songKey && shown.coverOwner.mayBe(offer.coverOwner)
+    if (!sameSong) return offer
+    val sameCover = offer.media.art_url == shown.media.art_url
+    if (!sameCover && offer.media.artUrl?.let(::look) is ArtLook.Drawn) return offer
+    return CoveredMedia(offer.media.copy(art_url = shown.media.art_url), shown.coverOwner.filledBy(offer.coverOwner))
+}
+
+internal fun WidgetView.withMediaArt(url: String): WidgetView {
+    val shown = state as? WidgetState.Shown ?: return this
+    val resolved = shown.elements[MEDIA_ELEMENT] ?: return this
+    val media = resolved.element.media?.takeUnless { it.art_url == url } ?: return this
+    val element = resolved.element.copy(media = media.copy(art_url = url))
+    return copy(state = shown.copy(elements = shown.elements + (MEDIA_ELEMENT to resolved.copy(element = element))))
+}
+
 @Composable
-@Suppress("ktlint:compose:modifier-missing-check")
-fun BoxWithConstraintsScope.MediaTile(view: WidgetView, reserve: Dp = 0.dp) {
-    val widget = view.widget
+fun rememberMediaFace(view: WidgetView): MediaFace {
     val resolved = (view.state as? WidgetState.Shown)?.elements?.get(MEDIA_ELEMENT)
     val element = resolved?.element?.media
     val ownerAway = resolved?.ownerAway == true
@@ -310,11 +357,33 @@ fun BoxWithConstraintsScope.MediaTile(view: WidgetView, reserve: Dp = 0.dp) {
             } ?: track.asMedia()
             ).copy(playing = false, artist = agoLine.orEmpty(), album = "")
     }
-    val offered = real ?: kept ?: idleMedia(idleText)
+    val reported = real ?: kept ?: idleMedia(idleText)
     val art = rememberArtStore()
-    val media = art.admit(offered, { it.trackKey }, artSidePx) { listOfNotNull(it.artUrl) }
+    val last = remember { LastShown(null) }
+    val reportedArtist = (real?.artist ?: played.firstOrNull()?.artist).orEmpty()
+    val owner = CoverOwner(reportedArtist, reported.length?.toDuration()?.takeIf { it.isPositive() })
+    val covered = art.keepsCover(CoveredMedia(reported, owner), last.covered)
+    val offered = covered.media
+    val offer = OfferedMedia(covered, if (real != null) offered.art_url else element?.art_url.orEmpty())
+    val admitted = rememberAdmitted(offer, { it.covered.media.trackKey }) { it.covered.media.artUrl?.let(art::settled) != false }
+    val media = admitted.covered.media
+    SideEffect { last.covered = admitted.covered }
+    val onRecord = real != null && offered.trackKey == media.trackKey
+    return remember(media, onRecord, ownerAway, admitted.backdropArt, art, reported.artUrl) {
+        MediaFace(media, onRecord, ownerAway, admitted.backdropArt, art, listOfNotNull(media.artUrl, reported.artUrl))
+    }
+}
+
+@Composable
+@Suppress("ktlint:compose:modifier-missing-check")
+fun BoxWithConstraintsScope.MediaTile(view: WidgetView, reserve: Dp = 0.dp, face: MediaFace = rememberMediaFace(view)) {
+    val widget = view.widget
+    val media = face.media
+    val onRecord = face.onRecord
+    val ownerAway = face.ownerAway
+    val art = face.art
+    art.Loads(face.loads, artSidePx)
     val palette = neutralPalette()
-    val onRecord = real?.trackKey == media.trackKey
     Exchange(media, { mediaSource(widget, it) to it.kind }, Modifier.matchParentSize()) { shown ->
         val conditions = derivedAtMinute(Triple(widget, shown, ownerAway)) { now -> mediaConditions(widget, shown, now, ownerAway) }
         val layout = remember(widget, conditions) { MediaRule.layoutFor(mediaTarget(widget, shown), conditions) }
@@ -331,8 +400,6 @@ fun BoxWithConstraintsScope.MediaTile(view: WidgetView, reserve: Dp = 0.dp) {
 private val Media.artUrl: String? get() = art?.takeUnless { idle }
 
 private val Media.textKey get() = listOf(title, artist, album, length, kind, idle)
-
-private val Media.coverKey get() = Triple(title, art_url, kind)
 
 private class TextFace(val media: Media, val tracked: Boolean) {
     val key get() = listOf(media.kind, media.idle, tracked)
@@ -420,7 +487,7 @@ private fun MediaArt(
 ) {
     val coverModifier = modifier.clipUnlessRectangle(shape).clipToBounds()
     val body: @Composable (Media) -> Unit = { MediaArtBody(it, art, palette, glyph, glyphLift, artModifier, length, idleNote, idleScale) }
-    if (slides) Strip(media, { it.coverKey }, coverModifier, content = body) else Layers(media, { it.coverKey }, coverModifier) { body(it) }
+    if (slides) Strip(media, { it.songKey }, coverModifier, content = body) else Layers(media, { it.songKey }, coverModifier) { body(it) }
 }
 
 @Composable
@@ -436,7 +503,7 @@ private fun MediaArtBody(
     idleNote: Boolean,
     idleScale: Float,
 ) {
-    val url = media.artUrl
+    val look = media.artUrl?.let(art::look) ?: ArtLook.Missing
     Box(Modifier.fillMaxSize().background(palette.placeholder), contentAlignment = Alignment.Center) {
         when {
             media.idle -> if (glyph > 0.dp) {
@@ -446,11 +513,10 @@ private fun MediaArtBody(
                     Headphones(Modifier.padding(bottom = glyphLift).fillMaxSize(IDLE_GLYPH_FRACTION))
                 }
             }
-            url == null -> Artless(media, palette, glyph, glyphLift, artModifier)
-            else -> Layers(art.look(url), { it }, Modifier.fillMaxSize(), covers = { it != ArtLook.Waiting }) { look ->
-                when (look) {
+            else -> Layers(look, { it }, Modifier.fillMaxSize(), covers = { it != ArtLook.Waiting }) { shown ->
+                when (shown) {
                     ArtLook.Waiting -> Unit
-                    is ArtLook.Drawn -> ArtImage(look.image, Modifier.fillMaxSize().then(artModifier))
+                    is ArtLook.Drawn -> ArtImage(shown.image, Modifier.fillMaxSize().then(artModifier))
                     ArtLook.Missing -> Artless(media, palette, glyph, glyphLift, artModifier)
                 }
             }
@@ -817,6 +883,7 @@ internal fun Deck(media: Media?, onRecord: Boolean, palette: ArtPalette, art: Ar
     val presence = rememberScreenPresence()
     val angle = rememberDiscAngle(media?.playing == true, presence)
     if (swap != null && swap.held == null) swap.held = last
+    SideEffect { swap?.takeCoverOf(last) }
     val held = swap?.held ?: last
     val change = rememberTrackChange(media, last, swap)
     BoxWithConstraints(modifier.then(presence.tracker).slot("disc")) {
@@ -837,6 +904,10 @@ internal fun Deck(media: Media?, onRecord: Boolean, palette: ArtPalette, art: Ar
         }
         if (withArm) DeckArm(media?.takeIf { onRecord }, armColor, { arm }, { if (swap == null) change.value else 0f })
     }
+}
+
+private fun RecordSwap.takeCoverOf(track: Media?) {
+    if (held?.songKey == track?.songKey && held?.art_url != track?.art_url) held = track
 }
 
 @Composable
@@ -873,7 +944,7 @@ private fun rememberDiscAngle(playing: Boolean, presence: ScreenPresence): Anima
 private fun rememberTrackChange(media: Media?, last: Media?, swap: RecordSwap?): Animatable<Float, AnimationVector1D> {
     val change = remember { Animatable(0f) }
     val latest by rememberUpdatedState(last)
-    val track = media?.let { it.title to it.art_url }
+    val track = media?.songKey
     var lastTrack by remember { mutableStateOf(track) }
     LaunchedEffect(track) {
         val changed = lastTrack != null && track != null && lastTrack != track
@@ -925,7 +996,7 @@ private fun DeckRecord(
             val groove = Color.White.copy(alpha = GROOVE_ALPHA)
             GrooveRadii.forEach { drawCircle(groove, radius = size.minDimension / 2 * it, style = Stroke(GrooveStroke.toPx())) }
         }
-        key(if (keyed) track.coverKey else null) {
+        key(if (keyed) track.songKey else null) {
             MediaArt(
                 track,
                 art,

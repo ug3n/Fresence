@@ -16,6 +16,8 @@ internal val Media.idle get() = art_url == IDLE_ART
 
 internal val Media.trackKey get() = Triple(title, artist, art_url)
 
+internal val Media.songKey get() = Triple(title, kind, idle)
+
 internal enum class MediaSource { PLAYER, VINYL, YOUTUBE }
 
 internal fun mediaSource(widget: Widget, media: Media): MediaSource = when {

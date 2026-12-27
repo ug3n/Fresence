@@ -1,14 +1,21 @@
 package app.fresence.card.tile
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -16,7 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Constraints
 import app.fresence.media.RecentCache
@@ -35,6 +44,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlin.math.max
 
@@ -161,8 +171,14 @@ private fun Int.bounded() = if (this == Constraints.Infinity) 0 else this
 @Composable
 internal fun <T> ArtStore.admit(offer: T, identity: (T) -> Any?, sidePx: Int, urls: (T) -> List<String>): T {
     val shown = rememberAdmitted(offer, identity) { urls(it).all(::settled) }
+    Loads(urls(shown) + urls(offer), sidePx)
+    return shown
+}
+
+@Composable
+internal fun ArtStore.Loads(urls: List<String>, sidePx: Int) {
     val px = (sidePx.coerceAtLeast(1) + ART_STEP_PX - 1) / ART_STEP_PX * ART_STEP_PX
-    (urls(shown) + urls(offer)).distinct().forEach { url ->
+    urls.distinct().forEach { url ->
         key(url) {
             val wait = rememberPictureWait(url)
             LaunchedEffect(url, px) {
@@ -171,7 +187,132 @@ internal fun <T> ArtStore.admit(offer: T, identity: (T) -> Any?, sidePx: Int, ur
             }
         }
     }
-    return shown
+}
+
+@Stable
+internal class BackdropPresence {
+    var whole by mutableStateOf(true)
+        private set
+    private val shown = Animatable(1f)
+
+    suspend fun leave(spec: AnimationSpec<Float>) {
+        whole = false
+        shown.animateTo(0f, spec)
+    }
+
+    suspend fun comeBack(spec: AnimationSpec<Float>) {
+        if (whole) return
+        shown.animateTo(1f, spec)
+        whole = true
+    }
+
+    fun of(modifier: Modifier): Modifier = if (whole) modifier else modifier.graphicsLayer { alpha = shown.value }
+}
+
+@Stable
+internal class BackdropLayer(val picture: Backdrop.Picture, val crossfades: Boolean, val group: BackdropPresence) {
+    val presence = BackdropPresence()
+    var drawn by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+    var arrived by mutableStateOf(false)
+        private set
+    val whole: Boolean get() = presence.whole && group.whole
+    val coversPlate: Boolean get() = whole && (arrived || !crossfades)
+
+    fun arrive() {
+        drawn = true
+        arrived = true
+    }
+}
+
+@Stable
+private class BackdropLayers(first: Backdrop?) {
+    private val layers = mutableStateListOf<BackdropLayer>()
+    private var clipSettled = first is Backdrop.Clip
+
+    init {
+        if (first is Backdrop.Picture) layers.add(BackdropLayer(first, crossfades = false, BackdropPresence()))
+    }
+
+    fun layerOf(picture: Backdrop.Picture): BackdropLayer = layers.lastOrNull { it.picture == picture && !it.failed } ?: BackdropLayer(
+        picture,
+        crossfades = !clipSettled || layers.any { it.drawn },
+        group = layers.lastOrNull()?.group?.takeIf { it.whole } ?: BackdropPresence(),
+    )
+
+    fun visible(shown: Backdrop?, target: BackdropLayer?): List<BackdropLayer> {
+        if (shown is Backdrop.Clip) return emptyList()
+        val joining = listOfNotNull(target).filter { it !in layers }
+        return layers.filter { it.drawn || it === target } + joining
+    }
+
+    @Composable
+    @NonRestartableComposable
+    fun Follow(shown: Backdrop?, target: BackdropLayer?, wanted: Boolean) {
+        SideEffect {
+            if (shown !is Backdrop.Picture) clipSettled = shown is Backdrop.Clip
+            val replacedAtOnce = shown is Backdrop.Clip || !wanted
+            layers.removeAll { replacedAtOnce || !it.drawn && it !== target }
+            if (!replacedAtOnce && target != null && target !in layers) layers.add(target)
+        }
+        val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        LaunchedEffect(target) { if (target == null) leave(spec) else settle(target, spec) }
+    }
+
+    private suspend fun leave(spec: AnimationSpec<Float>) {
+        coroutineScope { layers.map { it.group }.distinct().forEach { launch { it.leave(spec) } } }
+        layers.clear()
+    }
+
+    private suspend fun settle(target: BackdropLayer, spec: AnimationSpec<Float>) {
+        coroutineScope {
+            launch { target.group.comeBack(spec) }
+            launch { target.presence.comeBack(spec) }
+            layers.map { it.group }.distinct().filter { it !== target.group }.forEach { launch { it.leave(spec) } }
+            layers.drop(layers.indexOf(target) + 1).filter { it.group === target.group }.forEach { launch { it.presence.leave(spec) } }
+        }
+        snapshotFlow { target.arrived }.first { it }
+        clipSettled = false
+        layers.retainAll { it === target }
+    }
+}
+
+internal class BackdropFront(val shown: Backdrop?, private val target: BackdropLayer?, private val pictures: List<BackdropLayer>) {
+    val overPlate = target != null && pictures.none { it.coversPlate }
+    val drawn = shown != null && (!overPlate || pictures.any { it.drawn && it.group === target?.group })
+    val scrimApart = target == null || pictures.size == 1 && !target.crossfades && target.whole
+
+    @Composable
+    @Suppress("ktlint:compose:modifier-missing-check")
+    @NonRestartableComposable
+    fun Pictures(scrim: Color) {
+        pictures.groupBy { it.group }.forEach { (group, layers) ->
+            key(group) {
+                Box(group.of(Modifier.fillMaxSize())) { layers.forEach { key(it) { LayerPicture(it, scrim) } } }
+            }
+        }
+    }
+
+    @Composable
+    private fun LayerPicture(layer: BackdropLayer, scrim: Color) = Picture(
+        layer.picture.data,
+        onError = { layer.failed = true },
+        layer.presence.of(Modifier.fillMaxSize()),
+        crossfade = layer.crossfades,
+        scrim = if (layer === target && scrimApart) Color.Unspecified else scrim,
+        onDraw = { layer.drawn = true },
+        onArrive = layer::arrive,
+    )
+}
+
+@Composable
+internal fun rememberBackdropFront(backdrop: Backdrop?, wanted: Boolean): BackdropFront {
+    val layers = remember { BackdropLayers(backdrop) }
+    val layer = remember(backdrop) { (backdrop as? Backdrop.Picture)?.let(layers::layerOf) }
+    val shown = backdrop.takeUnless { layer?.failed == true }
+    val target = layer?.takeUnless { it.failed }
+    layers.Follow(shown, target, wanted)
+    return BackdropFront(shown, target, if (wanted) layers.visible(shown, target) else emptyList())
 }
 
 @Composable
