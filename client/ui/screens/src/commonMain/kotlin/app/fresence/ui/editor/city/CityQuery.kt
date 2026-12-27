@@ -1,8 +1,10 @@
 package app.fresence.ui.editor.city
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import app.fresence.model.ClientError
 import app.fresence.model.PLACE_QUERY_MIN
 import app.fresence.model.PlaceSearch
@@ -11,8 +13,11 @@ import app.fresence.ui.platform.CityLocator
 import app.fresence.ui.viewmodel.asClientError
 import app.fresence.uikit.attempt
 import fresence.content.v1.WeatherPlace
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 internal val TypingPause = 300.milliseconds
@@ -43,12 +48,26 @@ internal class CityQuery(private val places: PlaceSearch, private val locator: C
     var locating by mutableStateOf(false)
         private set
     private var answered = ""
+    private var searching = false
+    private var retries by mutableIntStateOf(0)
 
     val best: WeatherPlace? get() = (results as? CityResults.Found)?.places?.first()?.takeIf { answered == text.trim() }
 
     fun type(next: String) {
         text = next
         near = null
+    }
+
+    suspend fun follow() {
+        snapshotFlow { Triple(text, near, retries) }
+            .debounce { (name) -> if (name.trim().length < PLACE_QUERY_MIN) Duration.ZERO else TypingPause }
+            .collectLatest { search() }
+    }
+
+    fun done(): WeatherPlace? {
+        val unanswered = results == CityResults.Offline || results == CityResults.Failed
+        if (unanswered && !searching) retries++
+        return best
     }
 
     suspend fun search() {
@@ -58,16 +77,21 @@ internal class CityQuery(private val places: PlaceSearch, private val locator: C
             return
         }
         val fix = near
-        val answer: CityResults = attempt { places.searchPlaces(name) }.fold(
-            { found ->
-                if (found.isEmpty()) {
-                    CityResults.Missing(name)
-                } else {
-                    CityResults.Found(if (fix == null) found else found.sortedBy(fix::squaredDistanceTo))
-                }
-            },
-            { if (it.asClientError() == ClientError.Offline) CityResults.Offline else CityResults.Failed },
-        )
+        searching = true
+        val answer: CityResults = try {
+            attempt { places.searchPlaces(name) }.fold(
+                { found ->
+                    if (found.isEmpty()) {
+                        CityResults.Missing(name)
+                    } else {
+                        CityResults.Found(if (fix == null) found else found.sortedBy(fix::squaredDistanceTo))
+                    }
+                },
+                { if (it.asClientError() == ClientError.Offline) CityResults.Offline else CityResults.Failed },
+            )
+        } finally {
+            searching = false
+        }
         answered = name
         results = answer
     }

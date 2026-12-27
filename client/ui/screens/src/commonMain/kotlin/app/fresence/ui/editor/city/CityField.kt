@@ -25,12 +25,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import app.fresence.model.PLACE_QUERY_MIN
 import app.fresence.model.PlaceSearch
 import app.fresence.ui.GroupPosition
 import app.fresence.ui.IconTone
@@ -57,10 +55,7 @@ import app.fresence.uikit.Tooltip
 import app.fresence.uikit.keepSheetOpenOnOverscroll
 import app.fresence.uikit.rememberFocusOnShow
 import fresence.content.v1.WeatherPlace
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.debounce
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Duration
 
 private val CityDialogWidth = 420.dp
 private val CityDialogHeight = 440.dp
@@ -106,11 +101,7 @@ private fun CitySheet(city: CityChoice, onPick: (WeatherPlace?) -> Unit, onDismi
 @Composable
 internal fun CitySearch(city: CityChoice, onPick: (WeatherPlace?) -> Unit, modifier: Modifier = Modifier) {
     val query = remember(city.search, city.locator) { CityQuery(city.search, city.locator) }
-    LaunchedEffect(query) {
-        snapshotFlow { query.text to query.near }
-            .debounce { (text, _) -> if (text.trim().length < PLACE_QUERY_MIN) Duration.ZERO else TypingPause }
-            .collectLatest { query.search() }
-    }
+    LaunchedEffect(query) { query.follow() }
     Column(modifier, Arrangement.spacedBy(12.dp)) {
         CityQueryField(query, onPick)
         Column(
@@ -148,7 +139,7 @@ private fun CityQueryField(query: CityQuery, onPick: (WeatherPlace?) -> Unit) {
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { query.best?.let(onPick) }),
+        keyboardActions = KeyboardActions(onDone = { query.done()?.let(onPick) }),
         shape = CircleShape,
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
     )

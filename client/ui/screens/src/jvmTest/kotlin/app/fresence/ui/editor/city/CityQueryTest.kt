@@ -1,5 +1,6 @@
 package app.fresence.ui.editor.city
 
+import androidx.compose.runtime.snapshots.Snapshot
 import app.fresence.model.ClientError
 import app.fresence.model.PlaceSearch
 import app.fresence.ui.platform.CityFix
@@ -8,6 +9,8 @@ import fresence.content.v1.WeatherPlace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -19,9 +22,11 @@ private val inKent = CityFix.Found("London", 51.3, 0.5)
 
 private class Places(var found: List<WeatherPlace> = listOf(ontario, england), var failure: ClientError? = null) : PlaceSearch {
     val asked = mutableListOf<String>()
+    var answering: CompletableDeferred<Unit>? = null
 
     override suspend fun searchPlaces(query: String): List<WeatherPlace> {
         asked += query
+        answering?.await()
         failure?.let { throw it }
         return found
     }
@@ -61,6 +66,55 @@ class CityQueryTest {
 
         query.type("Londonderry")
         assertEquals(null, query.best)
+    }
+
+    private fun TestScope.letTheSearchRun() {
+        Snapshot.sendApplyNotifications()
+        advanceTimeBy(TypingPause * 2)
+        runCurrent()
+    }
+
+    @Test
+    fun doneSearchesAgainAfterAnAnswerThatNeverCame() = runTest {
+        for (failure in listOf(ClientError.Offline, ClientError.Failed("weather_answer"))) {
+            val places = Places(failure = failure)
+            val query = CityQuery(places, null)
+            backgroundScope.launch { query.follow() }
+            runCurrent()
+            query.type("London")
+            letTheSearchRun()
+
+            places.failure = null
+            assertEquals(null, query.done())
+            letTheSearchRun()
+
+            assertEquals(CityResults.Found(listOf(ontario, england)), query.results)
+            assertEquals(ontario, query.done())
+            letTheSearchRun()
+            assertEquals(listOf("London", "London"), places.asked)
+        }
+    }
+
+    @Test
+    fun donePressedAgainDoesNotRestartARunningSearch() = runTest {
+        places.failure = ClientError.Offline
+        val query = CityQuery(places, null)
+        backgroundScope.launch { query.follow() }
+        runCurrent()
+        query.type("London")
+        letTheSearchRun()
+        places.failure = null
+        places.answering = CompletableDeferred()
+
+        repeat(3) {
+            query.done()
+            letTheSearchRun()
+        }
+        places.answering?.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("London", "London"), places.asked)
+        assertEquals(CityResults.Found(listOf(ontario, england)), query.results)
     }
 
     @Test
