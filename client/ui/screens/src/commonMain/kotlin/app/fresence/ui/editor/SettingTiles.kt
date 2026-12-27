@@ -2,7 +2,6 @@
 
 package app.fresence.ui.editor
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.fresence.card.tile.shownShape
@@ -49,21 +46,12 @@ private val MissingChoices = listOf(OnMissing.ON_MISSING_DIM, OnMissing.ON_MISSI
 @Composable
 internal fun ShapeAndDateTiles(widget: Widget, shapes: List<TileShape>?, onShape: (TileShape) -> Unit, date: LocalDate?, onDate: ((LocalDate) -> Unit)?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (shapes != null || onDate != null) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (shapes != null) {
-                    SettingTile(stringResource(widget.shownShape.label), null, Modifier.weight(1f)) {
-                        Box(Modifier.size(22.dp).clip(widget.shownShape.glyph()).background(LocalContentColor.current))
-                    }
-                }
-                if (onDate != null) {
-                    var picking by remember { mutableStateOf(false) }
-                    SettingTile(date?.short() ?: stringResource(Res.string.editor_date), { picking = true }, Modifier.weight(1f)) {
-                        Symbol("calendar_today", size = 22.dp)
-                    }
-                    if (picking) DatePick(date, onDate) { picking = false }
-                }
+        if (onDate != null) {
+            var picking by remember { mutableStateOf(false) }
+            SettingTile(date?.short() ?: stringResource(Res.string.editor_date), { picking = true }, Modifier.fillMaxWidth()) {
+                Symbol("calendar_today", size = 22.dp)
             }
+            if (picking) DatePick(date, onDate) { picking = false }
         }
         if (shapes != null) ShapePicker(widget.shownShape, shapes, onShape)
     }
@@ -101,10 +89,8 @@ internal fun MissingRow(onMissing: OnMissing, onChange: (OnMissing) -> Unit, mod
 }
 
 @Composable
-internal fun SettingTile(value: String, onClick: (() -> Unit)?, modifier: Modifier = Modifier, icon: @Composable () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val tile = modifier.height(40.dp)
-    val content: @Composable () -> Unit = {
+internal fun SettingTile(value: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: @Composable () -> Unit) {
+    Surface(onClick = onClick, modifier = modifier.height(40.dp), shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             Modifier.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -113,10 +99,5 @@ internal fun SettingTile(value: String, onClick: (() -> Unit)?, modifier: Modifi
             Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { icon() }
             Text(value, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-    }
-    if (onClick == null) {
-        Surface(modifier = tile, shape = RoundedCornerShape(50), color = scheme.surfaceContainerHigh, content = content)
-    } else {
-        Surface(onClick = onClick, modifier = tile, shape = RoundedCornerShape(50), color = scheme.surfaceContainerHigh, content = content)
     }
 }
