@@ -1,22 +1,33 @@
 package app.fresence.desktop.restart
 
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.window.WindowState
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventHandler
 import androidx.navigationevent.NavigationEventInfo
+import app.fresence.desktop.AppWindowState
 import app.fresence.desktop.ProcessLog
 import app.fresence.desktop.TrayPresence
+import app.fresence.uikit.snapshot.snapshotFlow
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -83,6 +94,29 @@ class MemoryRestartTest {
         show(window = false)
         pass(60)
         assertEquals(0, restarts)
+    }
+
+    // A scene starts the global snapshot manager the application uses, application{} itself needs a display.
+    @Test
+    fun aHiddenWindowIsSeenWithNothingComposingIt() {
+        val app = AppWindowState(opensWindow = true, WindowState(), zoom = 1f)
+        val restarted = CompletableDeferred<Unit>()
+        val restart = MemoryRestart(ProcessLog, { null }, {
+            restarted.complete(Unit)
+            true
+        }, after = 50.milliseconds)
+        val scene = ImageComposeScene(1, 1, coroutineContext = Dispatchers.Swing) {}
+        try {
+            runBlocking(Dispatchers.Swing) {
+                val watch = launch { restart.run(snapshotFlow { UiShown(app.visible, app.flyoutOpen) }) }
+                delay(200.milliseconds)
+                app.hide()
+                withTimeout(20.seconds) { restarted.await() }
+                watch.cancel()
+            }
+        } finally {
+            scene.close()
+        }
     }
 
     @Test
