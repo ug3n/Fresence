@@ -14,10 +14,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -26,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
@@ -214,9 +213,7 @@ class PostEntryTest : MainClockTest() {
         home(Posting(Camera(), drops, clipMaker = Unreadable()))
         onNodeWithContentDescription("Photos and clips").performClick()
         waitForIdle()
-        onNodeWithContentDescription("Your posts").performClick()
-        waitForIdle()
-        onAllNodesWithContentDescription("Open full size").onFirst().performClick()
+        onAllNodesWithTag(POST_THUMB_TAG).onLast().performClick()
         waitForIdle()
 
         mainClock.autoAdvance = false
@@ -421,9 +418,7 @@ class PostEntryTest : MainClockTest() {
 
         onNodeWithContentDescription("Photos and clips").performClick()
         waitForIdle()
-        onNodeWithContentDescription("Your posts").performClick()
-        waitForIdle()
-        onAllNodesWithContentDescription("Open full size").onFirst().performClick()
+        onAllNodesWithTag(POST_THUMB_TAG).onLast().performClick()
         waitForIdle()
 
         assertTrue(asked.last().containsAll(onCards), "the viewer of an own post dropped ${onCards - asked.last()} from the fetch queue")
@@ -443,7 +438,7 @@ class PostEntryTest : MainClockTest() {
 
         onNodeWithContentDescription("Photos and clips").performClick()
         waitForIdle()
-        onNodeWithContentDescription("Your posts").assertExists()
+        onNodeWithTag(POST_STRIP_TAG, useUnmergedTree = true).assertExists()
         onNodeWithText("To").assertDoesNotExist()
 
         onNodeWithText("Gallery").performClick()
@@ -938,61 +933,19 @@ class PostEntryTest : MainClockTest() {
     }
 
     @Test
-    fun thePostsTileOpensThePostsListOutsideTheMenuWithoutUploadRows() = runBare {
+    fun aTapThatWobblesAPixelStillOpensTheOwnPost() = runBare {
         withoutFailedUpload()
         home(Posting(Camera()))
 
         onNodeWithContentDescription("Photos and clips").performClick()
         waitForIdle()
-        onNodeWithText("Notify friends").assertDoesNotExist()
-
-        onNodeWithContentDescription("Your posts").performClick()
-        waitForIdle()
-        onNodeWithText("Your posts").assertExists()
-        onNodeWithText("Photo not sent").assertDoesNotExist()
-        onNodeWithText("Retry").assertDoesNotExist()
-    }
-
-    @Test
-    fun aTapThatWobblesAPixelStillOpensThePostsList() = runBare {
-        withoutFailedUpload()
-        home(Posting(Camera()))
-
-        onNodeWithContentDescription("Photos and clips").performClick()
-        waitForIdle()
-        onNodeWithContentDescription("Your posts").performTouchInput {
+        onAllNodesWithTag(POST_THUMB_TAG).onLast().performTouchInput {
             down(center)
             moveBy(Offset(2f, 1f))
             up()
         }
         waitForIdle()
 
-        onNodeWithText("Your posts").assertExists()
-    }
-
-    @Test
-    fun aPostRowOpensItsSheetAndDeleteRemovesItFromEveryRoom() = runBare {
-        withoutFailedUpload()
-        home(Posting(Camera()))
-        val before = posts()
-
-        onNodeWithContentDescription("Photos and clips").performClick()
-        waitForIdle()
-        onNodeWithContentDescription("Your posts").performClick()
-        waitForIdle()
-        onAllNodesWithText("Photo,", substring = true).onFirst().performClick()
-        waitForIdle()
-        onNodeWithText("Delete photo").assertExists()
-
-        onNodeWithText("Delete photo").performClick()
-        waitForIdle()
-        assertEquals(before.size, posts().size)
-        onNodeWithText("Cancel").assertExists()
-
-        onNodeWithText("Delete").performClick()
-        waitForIdle()
-
-        assertTrue(posts().size < before.size)
-        onNodeWithText("Delete").assertDoesNotExist()
+        onNodeWithTag(VIEWER_CLOSE).assertExists()
     }
 }

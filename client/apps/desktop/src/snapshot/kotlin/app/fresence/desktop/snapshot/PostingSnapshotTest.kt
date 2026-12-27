@@ -8,8 +8,6 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
-import app.fresence.desktop.PostMenuSheet
-import app.fresence.desktop.postHolders
 import app.fresence.model.LocalFile
 import app.fresence.ui.media.PostState
 import app.fresence.ui.media.SendSheet
@@ -33,19 +31,6 @@ private val PhoneControlsBottom = 16.dp
 class PostingSnapshotTest {
     @get:Rule
     val rule = SnapshotRule()
-
-    @Test
-    @Snapshot("client-media#a-posted-item-can-be-withdrawn/posted-photo")
-    fun postedPhotoOnDesktop() = rule.screen(
-        DESKTOP_WIDTH,
-        DESKTOP_HEIGHT,
-        dark = true,
-        make = postHolders(rule.platform),
-        act = { holders -> holders.post.open(holders.post.ui.posts.first { it.rooms.size > 1 }.media) },
-        check = TextsLaidOut,
-    ) { holders ->
-        PostMenuSheet(holders)
-    }
 
     @Test
     @Snapshot("client-media#media-sheet-shows-own-posts-and-the-audience/posts-present")

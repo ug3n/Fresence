@@ -760,105 +760,6 @@ class MediaStatesTest : MainClockTest() {
     }
 
     @Test
-    fun thePostsSheetStartsClosedAndCanBeOpenedAndDismissed() = runTestOnMain {
-        val state = post()
-        assertFalse(state.ui.postsOpen)
-
-        state.openPosts()
-        assertTrue(state.ui.postsOpen)
-        assertEquals(null, state.ui.sheet)
-
-        state.closePosts()
-        assertFalse(state.ui.postsOpen)
-    }
-
-    @Test
-    fun aPostOpensOverTheListAndClosingItReturnsToTheList() = runTestOnMain {
-        val state = post()
-        val row = state.ui.posts.first()
-        state.openPosts()
-
-        state.open(row.media)
-        assertTrue(state.ui.postsOpen)
-        assertEquals(row, state.ui.sheet)
-
-        state.closeSheet()
-        assertEquals(null, state.ui.sheet)
-        assertTrue(state.ui.postsOpen)
-
-        state.open(row.media)
-        state.closePosts()
-        assertFalse(state.ui.postsOpen)
-        assertEquals(null, state.ui.sheet)
-    }
-
-    @Test
-    fun deletingTheLastPostClosesThePostsSheet() = runTestOnMain {
-        val state = post()
-        state.ui.posts.drop(1).forEach { state.delete(it.media) }
-        val row = state.ui.posts.single()
-        state.openPosts()
-        state.open(row.media)
-
-        state.delete(row.media)
-        assertEquals(null, state.ui.sheet)
-        assertFalse(state.ui.postsOpen)
-    }
-
-    @Test
-    fun deleteOnAPostAsksFirstAndKeepingItLeavesThePostInPlace() = runTestOnMain {
-        val state = post()
-        val row = state.ui.posts.first()
-        state.openPosts()
-        state.open(row.media)
-
-        state.askDelete(row.media)
-        runCurrent()
-        assertEquals(row.media, state.ui.askingDelete)
-        assertEquals(row, state.ui.sheet)
-
-        state.keepPost()
-        runCurrent()
-        assertEquals(null, state.ui.askingDelete)
-        assertTrue(state.ui.posts.any { it.media == row.media })
-    }
-
-    @Test
-    fun aDeleteQuestionDoesNotCarryOverToTheNextOpenOrSurviveTheDelete() = runTestOnMain {
-        val state = post()
-        val first = state.ui.posts.first()
-        val second = singleRoomPost(state)
-        state.openPosts()
-        state.open(first.media)
-        state.askDelete(first.media)
-
-        state.open(second.media)
-        assertEquals(null, state.ui.askingDelete)
-        state.open(first.media)
-        assertEquals(null, state.ui.askingDelete)
-
-        state.askDelete(first.media)
-        state.delete(first.media)
-        assertEquals(null, state.ui.askingDelete)
-        assertEquals(null, state.ui.sheet)
-    }
-
-    @Test
-    fun aPostVanishingWhileItsDeleteIsAskedLeavesNoQuestionToSwallowABackPress() = runTestOnMain {
-        val state = post()
-        val row = state.ui.posts.first()
-        state.openPosts()
-        state.open(row.media)
-        state.askDelete(row.media)
-
-        agent.deleteMedia(row.media)
-        runCurrent()
-
-        assertEquals(null, state.ui.sheet)
-        assertEquals(null, state.ui.askingDelete)
-    }
-
-    @Test
     fun theNextViewerStaysOpenAfterAPostVanishedWhileItsViewerWaitedToDeleteIt() = runTestOnMain {
         val state = post()
         state.ui.posts.drop(1).forEach { state.delete(it.media) }
@@ -1035,47 +936,20 @@ class MediaStatesTest : MainClockTest() {
     }
 
     @Test
-    fun thePostsSheetCanOpenForAnOutboxWithoutLivePosts() = runTestOnMain {
-        val model = agent.model.value
-        val own = SampleAgent(clock, model.copy(media = model.media.copy(items = emptyMap())))
-        val state = closing(PostState(own, Sample.friends, clock, Gallery(null)))
-        runCurrent()
-
-        state.openPosts()
-        assertTrue(state.ui.posts.isEmpty())
-        assertTrue(state.ui.postsOpen)
-    }
-
-    @Test
-    fun deletingAPostRemovesItFromEveryRoomAndClosesItsSheet() = runTestOnMain {
+    fun deletingAPostRemovesItFromEveryRoom() = runTestOnMain {
         val state = post()
         val shared = state.ui.posts.first { it.rooms.size > 1 }
-        state.open(shared.media)
-        assertEquals(shared.media, state.ui.sheet?.media)
-
         state.delete(shared.media)
         runCurrent()
 
         assertTrue(state.ui.posts.none { it.media == shared.media })
-        assertEquals(null, state.ui.sheet)
         assertFalse(onServer(shared.media))
     }
 
     @Test
-    fun aPostStaysUntilTheDeleteIsConfirmedAndAFastDoubleConfirmDeletesOnce() = runTestOnMain {
+    fun aFastDoubleDeleteDeletesOnce() = runTestOnMain {
         val state = post()
         val row = state.ui.posts.first()
-        state.open(row.media)
-
-        state.askDelete(row.media)
-        runCurrent()
-        assertTrue(state.ui.posts.any { it.media == row.media })
-
-        state.keepPost()
-        runCurrent()
-        assertTrue(state.ui.posts.any { it.media == row.media })
-
-        state.askDelete(row.media)
         state.delete(row.media)
         state.delete(row.media)
         runCurrent()
@@ -1088,8 +962,6 @@ class MediaStatesTest : MainClockTest() {
         val state = post()
         val row = state.ui.posts.first()
         val count = state.ui.count
-        state.open(row.media)
-
         state.delete(row.media)
 
         assertTrue(state.ui.posts.none { it.media == row.media })
@@ -1111,17 +983,16 @@ class MediaStatesTest : MainClockTest() {
         agent.post(LocalFile("/tmp/one.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.days, notify = true)
         runCurrent()
         val post = state.ui.posts.first { it.notified }
-        assertTrue(state.ui.friendsNotified(post))
 
         waiting.value = listOf(
             PendingWrite(PendingKind.Photo, PendingTarget.Media(post.media), PendingState.Held(ClientError.Limit("room_log_server_quota", null))),
         )
         runCurrent()
-        assertFalse(state.ui.friendsNotified(state.ui.posts.single { it.media == post.media }))
+        assertFalse(state.ui.posts.single { it.media == post.media }.notified)
 
         waiting.value = emptyList()
         runCurrent()
-        assertTrue(state.ui.friendsNotified(state.ui.posts.single { it.media == post.media }))
+        assertTrue(state.ui.posts.single { it.media == post.media }.notified)
     }
 
     @Test
@@ -1463,13 +1334,10 @@ class MediaStatesTest : MainClockTest() {
     fun removingTheLastRoomCanBeCancelledOrConfirmed() = runTestOnMain {
         val state = post()
         val row = singleRoomPost(state)
-        state.open(row.media)
         state.togglePosted(row.media, row.rooms.single().id)
         runCurrent()
-        assertEquals(row, state.ui.sheet)
         assertEquals(LastRoom(row.media, row.rooms.single()), state.ui.lastRoom)
         state.dismissLastRoom()
-        assertEquals(row, state.ui.sheet)
         assertEquals(null, state.ui.lastRoom)
 
         state.togglePosted(row.media, row.rooms.single().id)
@@ -1478,7 +1346,6 @@ class MediaStatesTest : MainClockTest() {
         state.confirmLastRoom(request)
         runCurrent()
         assertTrue(state.ui.posts.none { it.media == row.media })
-        assertEquals(null, state.ui.sheet)
         assertEquals(null, state.ui.lastRoom)
     }
 

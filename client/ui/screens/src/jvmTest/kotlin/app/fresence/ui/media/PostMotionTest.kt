@@ -28,15 +28,12 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.IntRect
@@ -87,7 +84,6 @@ import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.NoticeHost
 import app.fresence.uikit.Runner
 import app.fresence.uikit.captureToImage
-import app.fresence.uikit.jumpProblem
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.theme.StateLayerIndication
@@ -113,7 +109,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
-import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -146,7 +141,6 @@ private const val SHORT_PULL_FRAMES = 6
 private const val PAUSE_MOVES = 3
 private const val PAUSE_MOVE_MS = 100L
 private const val SCRIM_TAP_PX = 10f
-private const val POSTS_LABEL = "Your posts"
 private const val OPEN_FULL_LABEL = "Open full size"
 private const val SEND_LABEL = "Send"
 private const val RING_TAG = "ring"
@@ -573,7 +567,7 @@ class PostMotionTest : MainClockTest() {
         return (0 until pixels.width step 4).sumOf { x -> (0 until pixels.height step 4).count { y -> engine.shows(file, pixels[x, y]) } }
     }
 
-    private fun ComposeUiTest.ownClipsInThePostsList(): List<MediaId> {
+    private fun ComposeUiTest.ownClipsInTheStrip(): List<MediaId> {
         menuOpen(screen = true)
         val posted = listOf(WINDOW_CLIP, FACE_CLIP).map { file ->
             val before = sample.model.value.media.items.values.flatten().mapTo(HashSet()) { it.ref.id }
@@ -581,7 +575,6 @@ class PostMotionTest : MainClockTest() {
             clock.advance(1.minutes)
             sample.model.value.media.items.values.flatten().map { it.ref.id }.single { it !in before }
         }
-        runOnIdle { layerPost.openPosts() }
         playing((SETTLED_MS * 2 / FRAME_MS).toInt())
         return posted
     }
@@ -627,10 +620,8 @@ class PostMotionTest : MainClockTest() {
         val posted = (if (late.otherIsNewer) listOf(WINDOW_CLIP, FACE_CLIP) else listOf(FACE_CLIP, WINDOW_CLIP)).associateWith(::postOwnClip)
         val tapped = posted.getValue(WINDOW_CLIP)
         if (holdsFiles) layerPost.files.lend(posted.getValue(FACE_CLIP).bytes.hex(), FACE_CLIP)
-        runOnIdle { layerPost.openPosts() }
         playing(LATE_CLIP_FRAMES)
-        runOnIdle { layerPost.open(tapped) }
-        playing(LATE_CLIP_FRAMES)
+        val otherAtRest = pixelsOf(FACE_CLIP)
         fun step(frame: Int) {
             if (frame == late.joinsAt) missing.value = null
             if (frame == late.fileAt) layerPost.files.lend(tapped.bytes.hex(), WINDOW_CLIP)
@@ -653,7 +644,7 @@ class PostMotionTest : MainClockTest() {
         val closing = record(LATE_CLIP_FRAMES)
         val report = "$late, (tapped, other) pixels, opening: $opening, closing: $closing"
         assertTrue(opening.last().first > STRAY_BLEND_PX, "the viewer did not end on the tapped clip. $report")
-        assertTrue((opening + closing).all { it.second < STRAY_BLEND_PX }, "the viewer showed the other clip. $report")
+        assertTrue((opening + closing).all { it.second < otherAtRest + STRAY_BLEND_PX }, "the viewer showed the other clip. $report")
         val shownFrom = opening.indexOfFirst { it.first > STRAY_BLEND_PX }
         assertTrue(opening.drop(shownFrom).all { it.first > 0 }, "the tapped clip went blank while opening. $report")
     }
@@ -677,55 +668,41 @@ class PostMotionTest : MainClockTest() {
 
     private fun assertDistinctPictures() = assertTrue(engine.colorAt(WINDOW_CLIP, Duration.ZERO) != engine.colorAt(FACE_CLIP, Duration.ZERO))
 
-    @Test
-    fun closingAViewerThatPagedFromAPostsSheetLandsInThePagedPostNeverTheOpenedOne() = runEagerOnMainClock {
-        assertDistinctPictures()
-        val posted = ownClipsInThePostsList()
-        runOnIdle { layerPost.open(posted[0]) }
-        playing(SETTLE_FRAMES)
-        onNodeWithContentDescription(OPEN_FULL_LABEL).performClick()
-        playing(SETTLE_FRAMES)
-        onRoot().performTouchInput { swipeLeft() }
-        playing(SETTLE_FRAMES)
-        val closing = closeViewerByItsButton()
-        assertTrue(closing.all { (opened, paged) -> opened == 0 && paged > 0 }, "(opened, paged) pixels per frame: $closing")
-        assertEquals(posted[1], layerPost.ui.sheet?.media)
-    }
-
-    private fun ComposeUiTest.viewerPagedToAnOffScreenRow(room: Color = Color.Transparent) {
+    private fun ComposeUiTest.viewerPagedToAnOffScreenThumb(room: Color = Color.Transparent) {
         assertDistinctPictures()
         menuOpen(screen = true, height = SHORT_WINDOW_HEIGHT, room = room)
-        val first = postOwnClip(WINDOW_CLIP)
-        postOwnClip(FACE_CLIP, ttl = 3.hours)
-        repeat(MAX_POSTS - 2) { postOwnClip(WINDOW_CLIP, ttl = 2.hours) }
-        runOnIdle { layerPost.openPosts() }
+        repeat(MAX_POSTS - 2) { postedLater(WINDOW_CLIP) }
+        val opened = postedLater(WINDOW_CLIP)
+        postedLater(FACE_CLIP)
         playing(SETTLE_FRAMES)
-        assertTrue(pixelsOf(FACE_CLIP) <= THUMB_PIXELS, "the next clip's row is on screen before the viewer pages to it")
-        runOnIdle { layerPost.view(first) }
+        assertTrue(pixelsOf(FACE_CLIP) <= THUMB_PIXELS, "the next clip's thumb is on screen before the viewer pages to it")
+        runOnIdle { layerPost.view(opened) }
         playing(SETTLE_FRAMES)
         onRoot().performTouchInput { swipeLeft() }
         playing(SETTLE_FRAMES)
     }
 
-    @Test
-    fun closingAViewerThatPagedToAnOffScreenRowLandsInThatRow() = runEagerOnMainClock {
-        viewerPagedToAnOffScreenRow()
-        val closing = closeViewerByItsButton()
-        assertTrue(closing.all { (_, paged) -> paged > 0 }, "(opened, paged) pixels per frame: $closing")
-        assertTrue(closing.last().second > THUMB_PIXELS, "the paged clip's row is not shown: ${closing.last()}")
+    private fun postedLater(file: String): MediaId {
+        clock.advance(1.minutes)
+        return postOwnClip(file, ttl = 3.hours)
     }
 
     @Test
-    fun deletingThePagedPostFromTheSheetViewerClosesIntoThePostsListWithoutABlankFrame() = runEagerOnMainClock {
+    fun closingAViewerThatPagedToAnOffScreenThumbLandsInThatThumb() = runEagerOnMainClock {
+        viewerPagedToAnOffScreenThumb()
+        val closing = closeViewerByItsButton()
+        assertTrue(closing.all { (_, paged) -> paged > 0 }, "(opened, paged) pixels per frame: $closing")
+        assertTrue(closing.last().second > THUMB_PIXELS, "the paged clip's thumb is not shown: ${closing.last()}")
+    }
+
+    @Test
+    fun deletingThePagedPostFromTheStripViewerClosesIntoTheStripWithoutABlankFrame() = runEagerOnMainClock {
         assertDistinctPictures()
         menuOpen(screen = true, room = Color.White)
         val kept = postOwnClip(WINDOW_CLIP)
         val paged = postOwnClip(FACE_CLIP, ttl = 3.hours)
-        runOnIdle { layerPost.openPosts() }
         playing(SETTLE_FRAMES)
-        runOnIdle { layerPost.open(kept) }
-        playing(SETTLE_FRAMES)
-        onNodeWithContentDescription(OPEN_FULL_LABEL).performClick()
+        runOnIdle { layerPost.view(kept) }
         playing(SETTLE_FRAMES)
         onRoot().performTouchInput { swipeLeft() }
         playing(SETTLE_FRAMES)
@@ -736,16 +713,14 @@ class PostMotionTest : MainClockTest() {
         assertTrue(closing.all { (shown, deleted) -> shown > 0 && deleted <= STRAY_BLEND_PX }, "(kept, deleted) pixels per frame: $closing")
         val left = layerPost.ui.posts.map { it.media }
         assertTrue(kept in left && paged !in left, "the paged post $paged is not the one deleted: $left")
-        assertEquals(null, layerPost.ui.sheet)
-        assertTrue(layerPost.ui.postsOpen, "the posts list is not shown after the delete")
         val rest = panel.last()
         assertTrue(rest > 1.5f && panel.all { it > (1 + rest) / 2 }, "panel over room, per frame the room shows: $panel")
-        assertTrue(pixelsOf(WINDOW_CLIP) > THUMB_PIXELS, "the kept clip's row is not shown")
+        assertTrue(pixelsOf(WINDOW_CLIP) > THUMB_PIXELS, "the kept clip's thumb is not shown")
     }
 
     private fun ComposeUiTest.viewerWhoseClipEndsIn(left: Duration) {
         assertDistinctPictures()
-        val posted = ownClipsInThePostsList()
+        val posted = ownClipsInTheStrip()
         runOnIdle { layerPost.view(posted[0]) }
         playing(SETTLE_FRAMES)
         engine.advance(engine.length - checkNotNull(engine.position(WINDOW_CLIP)) - left)
@@ -811,8 +786,8 @@ class PostMotionTest : MainClockTest() {
     }
 
     @Test
-    fun theYourPostsPanelStaysDrawnWhileTheViewerClosesIntoAnOffScreenRow() = runEagerOnMainClock {
-        viewerPagedToAnOffScreenRow(room = Color.White)
+    fun theMenuPanelStaysDrawnWhileTheViewerClosesIntoAnOffScreenThumb() = runEagerOnMainClock {
+        viewerPagedToAnOffScreenThumb(room = Color.White)
         val seen = mutableListOf<Float>()
         closeViewerByItsButton { panelOverRoom()?.let(seen::add) }
         val rest = seen.last()
@@ -821,28 +796,20 @@ class PostMotionTest : MainClockTest() {
     }
 
     @Test
-    fun aClipInYourPostsShowsItsPictureNotTheCameraSymbol() = runEagerOnMainClock {
+    fun aClipInTheStripShowsItsPictureNotTheCameraSymbol() = runEagerOnMainClock {
         assertDistinctPictures()
-        val posted = ownClipsInThePostsList()
-        fun assertShown(file: String, place: String) {
+        ownClipsInTheStrip()
+        fun assertShown(file: String) {
             val pixels = pixelsOf(file)
-            assertTrue(pixels > THUMB_PIXELS, "$place drew no picture of $file: $pixels pixels")
+            assertTrue(pixels > THUMB_PIXELS, "the strip drew no picture of $file: $pixels pixels")
         }
-        assertShown(WINDOW_CLIP, "the list row")
-        assertShown(FACE_CLIP, "the list row")
-
-        runOnIdle { layerPost.open(posted[0]) }
-        playing((SETTLED_MS * 2 / FRAME_MS).toInt())
-        assertShown(WINDOW_CLIP, "the post detail")
-
-        runOnIdle { layerPost.closePosts() }
-        playing((SETTLED_MS * 2 / FRAME_MS).toInt())
-        assertShown(FACE_CLIP, "the menu tile")
+        assertShown(WINDOW_CLIP)
+        assertShown(FACE_CLIP)
     }
 
     @Test
-    fun aWatchedClipInYourPostsDoesNotCutFromItsStillToTheLastWatchedFrameOnTheTap() = runEagerOnMainClock {
-        val posted = ownClipsInThePostsList()
+    fun aWatchedClipInTheStripDoesNotCutFromItsStillToTheLastWatchedFrameOnTheTap() = runEagerOnMainClock {
+        val posted = ownClipsInTheStrip()
         fun drawn(): Duration? {
             val pixels = onRoot().captureToImage().toPixelMap()
             return (0 until pixels.width step 4).flatMap { x -> (0 until pixels.height step 4).map { y -> pixels[x, y] } }
@@ -856,27 +823,13 @@ class PostMotionTest : MainClockTest() {
         runOnIdle { layerPost.closeViewer() }
         playing((SETTLED_MS * 2 / FRAME_MS).toInt())
         val row = checkNotNull(drawn())
-        assertTrue(watched > 1.seconds && row >= watched - 200.milliseconds, "watched to $watched, the list row draws $row")
+        assertTrue(watched > 1.seconds && row >= watched - 200.milliseconds, "watched to $watched, the thumb draws $row")
     }
 
     @Test
-    fun theOwnClipTappedInItsPostDetailNeverTurnsIntoTheOtherOne() = runEagerOnMainClock {
+    fun theOwnClipTappedOnItsThumbNeverTurnsIntoTheOtherOne() = runEagerOnMainClock {
         assertDistinctPictures()
-        val posted = ownClipsInThePostsList()
-        listOf(0 to WINDOW_CLIP, 1 to FACE_CLIP).forEach { (at, file) ->
-            runOnIdle { layerPost.open(posted[at]) }
-            playing((SETTLED_MS * 2 / FRAME_MS).toInt())
-            assertViewerShowsOnly(file, listOf(WINDOW_CLIP, FACE_CLIP)[1 - at]) { onNodeWithContentDescription(OPEN_FULL_LABEL).performClick() }
-            playing((SETTLED_MS * 2 / FRAME_MS).toInt())
-            runOnIdle { layerPost.openPosts() }
-            playing((SETTLED_MS * 2 / FRAME_MS).toInt())
-        }
-    }
-
-    @Test
-    fun theOwnClipTappedOnItsListRowNeverTurnsIntoTheOtherOne() = runEagerOnMainClock {
-        assertDistinctPictures()
-        val posted = ownClipsInThePostsList()
+        val posted = ownClipsInTheStrip()
         listOf(0 to WINDOW_CLIP, 1 to FACE_CLIP).forEach { (at, file) ->
             assertViewerShowsOnly(file, listOf(WINDOW_CLIP, FACE_CLIP)[1 - at]) { runOnIdle { layerPost.view(posted[at]) } }
             playing((SETTLED_MS * 2 / FRAME_MS).toInt())
@@ -1058,7 +1011,7 @@ class PostMotionTest : MainClockTest() {
 
     private fun ComposeUiTest.menuShown() = onAllNodesWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    private fun ComposeUiTest.menu() = onNodeWithContentDescription(POSTS_LABEL, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    private fun ComposeUiTest.menu() = onNodeWithTag(POST_STRIP_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
     @Test
     fun aSecondScrimTapMidCloseLeavesTheMenuClosed() = runEagerOnMainClock {
@@ -1070,7 +1023,6 @@ class PostMotionTest : MainClockTest() {
         tapTheScrim()
         frames((SETTLED_MS / FRAME_MS).toInt())
         assertFalse(menuShown(), "a tap on the leaving scrim opened the menu again")
-        assertFalse(layerPost.ui.postsOpen)
     }
 
     @Test
@@ -1095,197 +1047,6 @@ class PostMotionTest : MainClockTest() {
         assertEquals(full, heights.last(), SLACK_PX)
     }
 
-    @Test
-    fun theMenuGrowingIntoThePostsListUncoversRowsThatStayInPlace() = runEagerOnMainClock {
-        menuOpen()
-        val before = menu().top
-        runOnIdle { layerPost.openPosts() }
-        val tops = mutableListOf<Float>()
-        frames((SETTLED_MS / FRAME_MS).toInt()) {
-            onAllNodesWithText(ROW_TEXT, substring = true, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.let { tops += it.positionInRoot.y }
-        }
-        val grown = onAllNodesWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot.top
-        assertTrue(grown < before - 1f, "the menu did not grow: top $before -> $grown")
-        assertTrue(tops.size > 2, "no list row was shown while the menu grew")
-        assertTrue(tops.all { abs(it - tops.last()) <= SLACK_PX }, "a list row moved while the menu grew: $tops")
-    }
-
-    private fun ComposeUiTest.surfaceTop() = onAllNodesWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot.top
-
-    @Test
-    fun theMenuShrinkingFromThePostsListWaitsUntilTheListHasFadedSoItNeverCutsTheList() = runEagerOnMainClock {
-        menuOpen()
-        val menuTop = surfaceTop()
-        runOnIdle { layerPost.openPosts() }
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        val listTop = surfaceTop()
-        assertTrue(listTop < menuTop - 1f, "the posts list is not taller than the menu: $listTop against $menuTop")
-
-        runOnIdle { layerPost.closePosts() }
-        val fading = (STILL_WHILE_FADING_MS / FRAME_MS).toInt()
-        frames(fading) { assertEquals(listTop, surfaceTop(), SLACK_PX, "the surface moved while the list was still fading out") }
-        val tops = mutableListOf<Float>()
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt()) { tops += surfaceTop() }
-        assertTrue(tops.zipWithNext().all { (a, b) -> b >= a - SLACK_PX }, "the surface turned back while it shrank: $tops")
-        assertTrue(tops.all { it <= menuTop + SLACK_PX }, "the surface shrank past the menu: $tops")
-        assertEquals(menuTop, tops.last(), SLACK_PX)
-    }
-
-    @Test
-    fun theRowThumbnailDoesNotSnapToAnotherCropWhenThePostsListOpens() = runEagerOnMainClock { rowThumbLandsWithoutAStep(mouseOverRow = false) }
-
-    @Test
-    fun theRowThumbnailDoesNotDarkenWhenItLandsUnderTheMouse() = runEagerOnMainClock { rowThumbLandsWithoutAStep(mouseOverRow = true) }
-
-    private fun ComposeUiTest.rowThumbLandsWithoutAStep(mouseOverRow: Boolean) {
-        withViewerPictures {
-            menuOpen(screen = true, sources = CameraAndGallery)
-            frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-            runOnIdle { layerPost.ui.posts.drop(1).forEach { layerPost.delete(it.media) } }
-            frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-            if (mouseOverRow) {
-                runOnIdle { layerPost.openPosts() }
-                frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-                val row = onNodeWithTag(POST_THUMB_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-                runOnIdle { layerPost.closePosts() }
-                frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-                onRoot().performMouseInput { moveTo(Offset(row.right + ROW_HOVER_OFFSET_PX, row.center.y)) }
-                frames((SETTLED_MS / FRAME_MS).toInt())
-            }
-            runOnIdle { layerPost.openPosts() }
-            frames(1)
-            val drawn = mutableListOf<List<Rect>>()
-            val trace = traceFrames(
-                (SETTLED_MS * 2 / FRAME_MS).toInt(),
-                FRAME_MS,
-                pixels = true,
-                probes = mapOf(
-                    "thumbs drawn" to {
-                        drawn += onAllNodesWithTag(POST_THUMB_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
-                        drawn.last().size.toFloat()
-                    },
-                ),
-            )
-            val rest = drawn.last().single()
-            val inner = rest.deflate(THUMB_EDGE_PX)
-            val covered = drawn.indexOfLast { boxes -> boxes.any { it.intersect(inner) != inner } } + 1
-            assertTrue(covered in 1..drawn.size - MIN_LANDING_FRAMES, "no landing to look at, the picture covered the row from frame $covered of ${drawn.size}")
-            val settled = trace.images.last()
-            fun offRest(image: PixelMap, dx: Int, dy: Int): Float {
-                var sum = 0f
-                for (x in inner.left.toInt() until inner.right.toInt()) {
-                    for (y in inner.top.toInt() until inner.bottom.toInt()) {
-                        val a = image[x + dx, y + dy]
-                        val b = settled[x, y]
-                        sum += maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue))
-                    }
-                }
-                return sum / (inner.width.toInt() * inner.height.toInt())
-            }
-            val shifts = (-1..1).flatMap { dx -> (-1..1).map { dy -> dx to dy } }
-            val picture = trace.images.drop(covered).map { image -> shifts.minOf { (dx, dy) -> offRest(image, dx, dy) } }
-            jumpProblem("row thumbnail", picture.zipWithNext { a, b -> abs(b - a) }, minJumpDp = THUMB_SNAP_INK)?.let { fail(it) }
-        }
-    }
-
-    @Test
-    fun theTilePictureFliesToTheRowThumbAtOneSizeInsteadOfSnappingItsLastPixels() = runEagerOnMainClock {
-        menuOpen(screen = true, sources = CameraAndGallery)
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        runOnIdle { layerPost.ui.posts.drop(1).forEach { layerPost.delete(it.media) } }
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        runOnIdle { layerPost.openPosts() }
-        val pictures = mutableListOf<List<Rect>>()
-        val tilePictures = mutableListOf<Rect>()
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt()) {
-            pictures += onAllNodesWithTag(POST_THUMB_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
-            onAllNodesWithTag(POSTS_TILE_THUMB_TAG, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.let { tilePictures += it.boundsInRoot }
-        }
-        val rest = pictures.last().single()
-        assertTrue(tilePictures.size > 10, "no flight to look at: ${tilePictures.size} frames")
-        pictures.forEachIndexed { i, drawn ->
-            val sides = drawn.map { it.width }
-            assertTrue(sides.max() - sides.min() <= SLACK_PX * 2, "frame $i draws the picture at two sizes: $sides")
-        }
-        assertEquals(rest.width, tilePictures.last().width, SLACK_PX * 2, "the picture lands at ${tilePictures.last()} but rests at $rest")
-    }
-
-    @Test
-    fun theTileThumbFliesFromItsListRowToTheTileWhileTheSurfaceShrinksUnderIt() = runEagerOnMainClock {
-        menuOpen()
-        runOnIdle { layerPost.openPosts() }
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        runOnIdle { layerPost.closePosts() }
-        val flight = mutableListOf<Rect>()
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt()) {
-            onAllNodesWithTag(POSTS_TILE_THUMB_TAG, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.let { flight += it.boundsInRoot }
-        }
-        val from = flight.first()
-        val to = flight.last()
-        assertTrue(flight.size > 10, "the thumbnail was not drawn through the swap: ${flight.size} frames")
-        assertTrue(flight.all { it.height >= to.height - SLACK_PX }, "the thumbnail shrank below its resting size: ${flight.map { it.height }}")
-        assertTrue(flight.all { it.top >= minOf(from.top, to.top) - SLACK_PX }, "the thumbnail rose above both its ends: ${flight.map { it.top }}")
-        assertTrue(flight.zipWithNext().all { (a, b) -> b.left >= a.left - SLACK_PX }, "the thumbnail turned back sideways: ${flight.map { it.left }}")
-    }
-
-    @Test
-    fun thePostPhotoFrameGrowsFromItsListThumbWithoutALeadOrAJump() = runEagerOnMainClock {
-        menuOpen()
-        runOnIdle { layerPost.openPosts() }
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        val media = layerPost.ui.posts.first().media
-        val thumb = onAllNodesWithTag(POST_THUMB_TAG, useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot
-        runOnIdle { layerPost.open(media) }
-        val widths = mutableListOf<Float>()
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt()) {
-            widths += onAllNodesWithTag(POST_THUMB_TAG, useUnmergedTree = true).fetchSemanticsNodes().maxOfOrNull { it.boundsInRoot.width } ?: 0f
-        }
-        val grown = widths.last()
-        assertTrue(grown > thumb.width * 2f, "the post photo did not grow: ${thumb.width} -> $grown")
-        assertTrue(widths.first() < grown / 2f, "the photo frame was already ${widths.first()} of $grown on its first frame: $widths")
-        assertTrue(widths.zipWithNext().all { (a, b) -> b >= a - SLACK_PX }, "the photo frame turned back while it grew: $widths")
-        assertTrue(widths.zipWithNext().maxOf { (a, b) -> b - a } < (grown - thumb.width) / 3f, "the photo frame jumped in one frame: $widths")
-    }
-
-    @Test
-    fun backFromThePostsListShrinksTheThumbIntoTheTileWithoutAJump() = runEagerOnMainClock {
-        menuOpen()
-        runOnIdle { layerPost.openPosts() }
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        val row = onAllNodesWithTag(POST_THUMB_TAG, useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot
-        tapTheScrim()
-        val widths = mutableListOf<Float>()
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt()) {
-            widths += onAllNodesWithTag(POST_THUMB_TAG, useUnmergedTree = true).fetchSemanticsNodes().minOf { it.boundsInRoot.width }
-        }
-        val tile = widths.last()
-        assertTrue(tile < row.width - 1f, "the tile thumb is not smaller than the row thumb: ${row.width} -> $tile")
-        assertTrue(widths.zipWithNext().all { (a, b) -> b <= a + SLACK_PX }, "the thumb grew back while it shrank: $widths")
-        val steps = (listOf(row.width) + widths).zipWithNext { a, b -> a - b }
-        assertTrue(steps.max() < (row.width - tile) / 3f, "the thumb jumped in one frame: ${row.width} $widths")
-    }
-
-    @Test
-    fun closingTheMenuRightAfterBackFromThePostsListTakesTheFlyingThumbAlong() = runEagerOnMainClock {
-        menuOpen(sources = CameraAndGallery)
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        val rest = onNodeWithTag(POSTS_TILE_THUMB_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
-        fun shown() = onRoot().captureToImage().toPixelMap()[rest.x.toInt(), rest.y.toInt()]
-        val restPixel = shown()
-        runOnIdle { layerPost.openPosts() }
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        tapTheScrim()
-        frames(6)
-        onNodeWithContentDescription(FAB_LABEL).performClick()
-        frames(4)
-        val unfaded = mutableListOf<Int>()
-        repeat((SETTLED_MS / FRAME_MS).toInt()) { frame ->
-            mainClock.advanceTimeBy(FRAME_MS)
-            if (menuShown() && shown() == restPixel) unfaded += frame
-        }
-        assertTrue(unfaded.isEmpty(), "the thumb stayed at full size and opacity while the menu closed, frames $unfaded")
-    }
-
     private fun ComposeUiTest.thumbColors(): Int {
         val pixels = onAllNodesWithTag(POST_THUMB_TAG, useUnmergedTree = true)[0].captureToImage().toPixelMap()
         return (0 until pixels.height).flatMap { y -> (0 until pixels.width).map { x -> pixels[x, y] } }.toSet().size
@@ -1302,23 +1063,22 @@ class PostMotionTest : MainClockTest() {
         }
     }
 
-    private fun ComposeUiTest.postsListWithViewer(): Rect {
+    private fun ComposeUiTest.stripWithViewer(): Rect {
         menuOpen(screen = true)
-        runOnIdle { layerPost.openPosts() }
         frames((SETTLED_MS * 2 / FRAME_MS).toInt())
         return onAllNodesWithTag(POST_THUMB_TAG, useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot
     }
 
     @Test
-    fun thePhotoInTheViewerLeavesNoCopyOnItsListRow() = runEagerOnMainClock {
+    fun thePhotoInTheViewerLeavesNoCopyOnItsThumb() = runEagerOnMainClock {
         withViewerPictures {
-            val thumb = postsListWithViewer()
+            val thumb = stripWithViewer()
             val shown = thumbColors()
-            assertTrue(shown > PLAIN_COLORS, "the row thumbnail drew no picture: $shown colors")
+            assertTrue(shown > PLAIN_COLORS, "the thumb drew no picture: $shown colors")
 
             runOnIdle { layerPost.view(layerPost.ui.posts.first().media) }
             frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-            assertTrue(thumbColors() <= PLAIN_COLORS, "the row thumbnail still drew its picture while the viewer had it")
+            assertTrue(thumbColors() <= PLAIN_COLORS, "the thumb still drew its picture while the viewer had it")
 
             runOnIdle { layerPost.closeViewer() }
             frames((SETTLED_MS * 2 / FRAME_MS).toInt())
@@ -1327,24 +1087,25 @@ class PostMotionTest : MainClockTest() {
     }
 
     @Test
-    fun thePostsRowThumbnailIsDrawnInEveryFrameWhileTheViewerOpensFromIt() = assertRowSlotDrawnWhileOpening(fileArrivesAt = null)
+    fun theStripThumbIsDrawnInEveryFrameWhileTheViewerOpensFromIt() = assertThumbSlotDrawnWhileOpening(fileArrivesAt = null)
 
     @Test
-    fun thePostsRowThumbnailIsNotBlankForAFrameWhenTheFullPhotoArrivesMidOpening() =
-        listOf(2, 3, 5).forEach { assertRowSlotDrawnWhileOpening(fileArrivesAt = it) }
+    fun theStripThumbIsNotBlankForAFrameWhenTheFullPhotoArrivesMidOpening() = listOf(2, 3, 5).forEach {
+        assertThumbSlotDrawnWhileOpening(fileArrivesAt = it)
+    }
 
-    private fun assertRowSlotDrawnWhileOpening(fileArrivesAt: Int?) {
+    private fun assertThumbSlotDrawnWhileOpening(fileArrivesAt: Int?) {
         holdsFiles = true
         runEagerOnMainClock {
             withViewerPictures {
-                val thumb = postsListWithViewer()
+                val thumb = stripWithViewer()
                 val slot = IntRect(thumb.left.toInt() + 2, thumb.top.toInt() + 2, thumb.right.toInt() - 2, thumb.bottom.toInt() - 2)
                 fun slotColors(): Int {
                     val pixels = onRoot().captureToImage().toPixelMap()
                     return (slot.left until slot.right).flatMap { x -> (slot.top until slot.bottom).map { y -> pixels[x, y] } }.toSet().size
                 }
                 val shown = slotColors()
-                assertTrue(shown > PLAIN_COLORS, "the row thumbnail drew no picture: $shown colors")
+                assertTrue(shown > PLAIN_COLORS, "the thumb drew no picture: $shown colors")
 
                 val media = layerPost.ui.posts.first().media
                 val file = fullPhoto(media)
@@ -1358,7 +1119,7 @@ class PostMotionTest : MainClockTest() {
                 }
                 assertTrue(
                     colors.all { it > PLAIN_COLORS },
-                    "the row's thumbnail slot was empty in a frame while the viewer opened from it, the file at frame $fileArrivesAt: $colors",
+                    "the thumb's slot was empty in a frame while the viewer opened from it, the file at frame $fileArrivesAt: $colors",
                 )
             }
         }
@@ -1371,103 +1132,6 @@ class PostMotionTest : MainClockTest() {
             deleteOnExit()
             writeBytes(bytes)
         }
-    }
-
-    @Test
-    fun tappingThePhotoInThePostDetailOpensTheViewer() = runEagerOnMainClock {
-        menuOpen()
-        runOnIdle { layerPost.openPosts() }
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        val media = layerPost.ui.posts.first().media
-        runOnIdle { layerPost.open(media) }
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        onNodeWithContentDescription(OPEN_FULL_LABEL).performClick()
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        assertEquals(media, layerPost.ui.viewing)
-    }
-
-    @Test
-    fun thePostEditorControlsKeepTheirColorUnderTheMouseOnDesktop() = runEagerOnMainClock {
-        menuOpen()
-        runOnIdle { layerPost.openPosts() }
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        runOnIdle { layerPost.open(layerPost.ui.posts.first().media) }
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        val before = onRoot().captureToImage().toPixelMap()
-        val controls = listOf(
-            "the room toggle" to onNodeWithText("Friends"),
-            "Delete photo" to onNodeWithText("Delete photo"),
-            "the photo" to onNodeWithContentDescription(OPEN_FULL_LABEL),
-        )
-        val lit = controls.mapNotNull { (name, node) ->
-            node.performMouseInput { moveTo(center) }
-            frames((SETTLED_MS / FRAME_MS).toInt())
-            val after = onRoot().captureToImage().toPixelMap()
-            val changed = (0 until before.width).sumOf { x -> (0 until before.height).count { y -> before[x, y] != after[x, y] } }
-            "$name: $changed pixels".takeIf { changed > 0 }
-        }
-        assertTrue(lit.isEmpty(), "controls changed color with the mouse over them: $lit")
-    }
-
-    @Test
-    fun theExpiryAndBellBadgesAreInPlaceWhenThePhotoLandsInsteadOfPoppingInAfterwards() = runEagerOnMainClock {
-        menuOpen()
-        runOnIdle { layerPost.openPosts() }
-        frames((SETTLED_MS * 2 / FRAME_MS).toInt())
-        runOnIdle { layerPost.open(layerPost.ui.posts.first { it.notified }.media) }
-        fun photo() = onAllNodesWithTag(POST_THUMB_TAG, useUnmergedTree = true).fetchSemanticsNodes(false).maxOf { it.boundsInRoot.width }
-        val trace = traceFrames((SETTLED_MS * 2 / FRAME_MS).toInt(), FRAME_MS, pixels = true, probes = mapOf("photo" to ::photo))
-        val width = trace.series.getValue("photo")
-        val landed = width.indexOfFirst { it >= width.last() - SLACK_PX * 2 }
-        val final = trace.images.last()
-        val badges = listOf(
-            "the expiry pill" to hasContentDescription(" left", substring = true),
-            "the bell badge" to hasContentDescription("Friends notified"),
-        )
-        val late = badges.mapNotNull { (name, matcher) ->
-            val region = onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
-            val away = trace.images.map { image ->
-                var sum = 0f
-                for (x in region.left.toInt() until region.right.toInt()) {
-                    for (y in region.top.toInt() until region.bottom.toInt()) {
-                        sum +=
-                            maxOf(abs(image[x, y].red - final[x, y].red), abs(image[x, y].green - final[x, y].green), abs(image[x, y].blue - final[x, y].blue))
-                    }
-                }
-                sum
-            }
-            assertTrue(away.max() > 0f, "$name never differed from its resting look, the check is blind")
-            val resting = away.indexOfLast { it > 0f } + 1
-            val distances = away.map { it.toInt() }
-            "$name reached its resting look at frame $resting, ${resting - landed} frames after the photo landed at frame $landed; distance per frame $distances"
-                .takeIf { resting > landed + BADGE_LAG_FRAMES }
-        }
-        assertTrue(late.isEmpty(), late.joinToString("\n"))
-    }
-
-    @Test
-    fun atScaleZeroTheMenuShrinksFromThePostsListInAFrame() = runEagerOnMainClock(effectContext = NoMotion) {
-        menuOpen()
-        val menuTop = surfaceTop()
-        runOnIdle { layerPost.openPosts() }
-        frames(2)
-        assertTrue(surfaceTop() < menuTop - 1f)
-
-        runOnIdle { layerPost.closePosts() }
-        frames(2)
-        assertEquals(menuTop, surfaceTop(), SLACK_PX)
-    }
-
-    @Test
-    fun theLayerLeavingWithThePostsPageInTheMenuResetsIt() = runEagerOnMainClock {
-        menuOpen()
-        runOnIdle { layerPost.openPosts() }
-        frames(2)
-        assertTrue(layerPost.ui.postsOpen)
-
-        layerShown = false
-        frames(2)
-        assertFalse(layerPost.ui.postsOpen)
     }
 
     @Test

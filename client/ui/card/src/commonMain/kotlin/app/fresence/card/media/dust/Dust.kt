@@ -38,7 +38,7 @@ internal fun interface TexturedMesh {
 
 internal expect fun texturedMesh(image: ImageBitmap): TexturedMesh
 
-interface DustRenderer {
+internal interface DustRenderer {
     val failed: Boolean
 
     fun load(image: ImageBitmap, grains: DustGrains)
@@ -48,13 +48,13 @@ interface DustRenderer {
 }
 
 @Composable
-expect fun rememberDustRenderer(warm: Boolean): DustRenderer?
+internal expect fun rememberDustRenderer(warm: Boolean): DustRenderer?
 
-class DustReach(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+internal class DustReach(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val offset get() = IntOffset(-left, -top)
 }
 
-class DustGrains(val width: Int, val height: Int, density: Float, seed: Int) {
+internal class DustGrains(val width: Int, val height: Int, density: Float, seed: Int) {
     val cell = max((DUST_CELL_DP * density).roundToInt(), ceil(sqrt(width.toFloat() * height / DUST_MAX_CELLS)).toInt()).coerceAtLeast(1)
     val cols = (width + cell - 1) / cell
     val rows = (height + cell - 1) / cell
@@ -99,7 +99,7 @@ class DustGrains(val width: Int, val height: Int, density: Float, seed: Int) {
     }
 }
 
-class Dust(image: ImageBitmap, private val grains: DustGrains) {
+internal class Dust(image: ImageBitmap, private val grains: DustGrains) {
     private val mesh = texturedMesh(image)
     private val uvs = FloatArray((grains.count + 1) * VERTS * 2)
     private val positions = FloatArray((grains.count + 1) * VERTS * 2)

@@ -1,9 +1,6 @@
 package app.fresence.ui.room
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
@@ -33,9 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -90,18 +85,12 @@ internal val MediaMenuShape = RoundedCornerShape(28.dp)
 private val MediaMenuMaxWidth = 420.dp
 private val SourceTileShape = RoundedCornerShape(20.dp)
 
-@OptIn(ExperimentalSharedTransitionApi::class)
-internal class MenuShared(val scope: SharedTransitionScope, val open: Boolean)
-
-internal val LocalMenuShared = compositionLocalOf<MenuShared?> { null }
-
 private fun Modifier.keepsTaps(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) awaitPointerEvent().changes.forEach { if (it.changedToDownIgnoreConsumed()) it.consume() }
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check")
 fun BoxScope.MediaMenuShell(open: Boolean, fabTop: Dp, onDismiss: () -> Unit, backDepth: Float = MEDIA_MENU_BACK_DEPTH, content: @Composable () -> Unit) {
@@ -129,30 +118,26 @@ fun BoxScope.MediaMenuShell(open: Boolean, fabTop: Dp, onDismiss: () -> Unit, ba
     val mounted by remember(open) { derivedStateOf { open || grow.running || grow.value > 0f } }
     val gap = with(LocalDensity.current) { MediaMenuGap.toPx() }
     ScrimOverlay(mounted, { SCRIM_ALPHA * shown() }, onDismiss.takeIf { open }, Modifier.matchParentSize()) {
-        SharedTransitionLayout(Modifier.matchParentSize()) {
-            CompositionLocalProvider(LocalMenuShared provides remember(this, open) { MenuShared(this, open) }) {
-                Box(Modifier.fillMaxSize()) {
-                    NoticeAnchor(
-                        Modifier.align(Alignment.BottomCenter).padding(start = MediaMenuMargin, end = MediaMenuMargin, bottom = fabTop + MediaMenuGap)
-                            .windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Top)).padding(top = MediaMenuGap)
-                            .widthIn(max = MediaMenuMaxWidth).fillMaxWidth(),
-                    ) {
-                        Surface(
-                            shape = MediaMenuShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shadowElevation = MediaMenuElevation,
-                            modifier = Modifier.testTag(MEDIA_MENU_TAG).fillMaxWidth().keepsTaps().graphicsLayer {
-                                val p = shown()
-                                this.alpha = ((p - GrowFadeStart) / GrowFadeSpan).coerceIn(0f, 1f)
-                                scaleX = lerp(GrowFromX, 1f, p)
-                                scaleY = lerp(GrowFromY, 1f, p)
-                                translationY = (1f - p) * gap
-                                transformOrigin = TransformOrigin(0.5f, 1f)
-                            },
-                        ) {
-                            content()
-                        }
-                    }
+        Box(Modifier.fillMaxSize()) {
+            NoticeAnchor(
+                Modifier.align(Alignment.BottomCenter).padding(start = MediaMenuMargin, end = MediaMenuMargin, bottom = fabTop + MediaMenuGap)
+                    .windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Top)).padding(top = MediaMenuGap)
+                    .widthIn(max = MediaMenuMaxWidth).fillMaxWidth(),
+            ) {
+                Surface(
+                    shape = MediaMenuShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shadowElevation = MediaMenuElevation,
+                    modifier = Modifier.testTag(MEDIA_MENU_TAG).fillMaxWidth().keepsTaps().graphicsLayer {
+                        val p = shown()
+                        this.alpha = ((p - GrowFadeStart) / GrowFadeSpan).coerceIn(0f, 1f)
+                        scaleX = lerp(GrowFromX, 1f, p)
+                        scaleY = lerp(GrowFromY, 1f, p)
+                        translationY = (1f - p) * gap
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    },
+                ) {
+                    content()
                 }
             }
         }

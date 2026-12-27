@@ -9,10 +9,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -44,8 +43,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private const val FAB_LABEL = "Photos and clips"
-private const val POSTS_LABEL = "Your posts"
-private const val ROW_TEXT = "h left"
 private const val GROW_FROM_Y = 0.3f
 private const val SLACK_PX = 1f
 private const val SETTLE_FRAMES = 90
@@ -98,10 +95,7 @@ class MediaMenuBackTest : MainClockTest() {
 
     private fun ComposeUiTest.menuShown() = onAllNodesWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    private fun ComposeUiTest.menuHeight(): Float {
-        val tile = onAllNodesWithContentDescription(POSTS_LABEL, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()
-        return (tile ?: onAllNodesWithText(ROW_TEXT, substring = true, useUnmergedTree = true).fetchSemanticsNodes().first()).boundsInRoot.height
-    }
+    private fun ComposeUiTest.menuHeight() = onNodeWithTag(POST_STRIP_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height
 
     private fun ComposeUiTest.frame(): Float? {
         mainClock.advanceTimeByFrame()
@@ -207,34 +201,6 @@ class MediaMenuBackTest : MainClockTest() {
     }
 
     @Test
-    fun backOnThePostsStepClosesItOnReleaseWithNoMoveOfTheMenu() {
-        for (phone in PHONES) {
-            for (kind in listOf("commit", "cancel-late")) {
-                runEagerOnMainClock {
-                    Rig().use { rig ->
-                        host(rig)
-                        val menuTop = surfaceTop()
-                        runOnIdle { rig.post.openPosts() }
-                        repeat(SETTLE_FRAMES) { frame() }
-                        val listTop = surfaceTop()
-                        val list = menuHeight()
-                        var released = Float.NaN
-                        val heights = play(rig, phone, kind) { released = surfaceTop() }
-                        val held = if (kind == "commit") heights.dropLast(1) else heights
-                        assertTrue(held.all { abs(it - list) <= SLACK_PX }, "$phone/$kind the menu moved under the posts step: $heights")
-                        if (kind == "commit") assertEquals(listTop, released, SLACK_PX)
-                        assertEquals(kind == "cancel-late", rig.post.ui.postsOpen, "$phone/$kind")
-                        repeat(SETTLE_FRAMES) { frame() }
-                        assertTrue(menuShown(), "$phone/$kind closed the menu with the step")
-                        assertEquals(if (kind == "commit") menuTop else listTop, surfaceTop(), SLACK_PX)
-                        assertEquals(0, rig.pageBacks)
-                    }
-                }
-            }
-        }
-    }
-
-    @Test
     fun aScrimTapStillClosesTheMenu() = runEagerOnMainClock {
         Rig().use { rig ->
             host(rig)
@@ -244,6 +210,4 @@ class MediaMenuBackTest : MainClockTest() {
             assertEquals(0, rig.pageBacks)
         }
     }
-
-    private fun ComposeUiTest.surfaceTop() = onAllNodesWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot.top
 }

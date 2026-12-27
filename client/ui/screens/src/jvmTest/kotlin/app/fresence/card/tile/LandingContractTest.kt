@@ -268,12 +268,11 @@ class LandingContractTest : MainClockTest() {
         }
         onNodeWithContentDescription(FAB_LABEL).performClick()
         waitForIdle()
-        runOnIdle { posts.openPosts() }
         mainClock.autoAdvance = false
         mainClock.advanceTimeBy(SETTLE_MS)
         val shown = onRoot().captureToImage().toPixelMap()
         return onAllNodesWithTag(POST_THUMB_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
-            .firstOrNull { thumb -> markers.any { shown.picture(it, within = thumb).ink > 0 } } ?: fail("no posts row thumbnail shows a marker photo")
+            .firstOrNull { thumb -> markers.any { shown.picture(it, within = thumb).ink > 0 } } ?: fail("no strip thumbnail shows a marker photo")
     }
 
     private lateinit var posts: PostState

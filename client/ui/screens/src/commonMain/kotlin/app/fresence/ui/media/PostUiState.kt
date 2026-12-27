@@ -69,9 +69,6 @@ data class PostUiState(
     val removed: Set<String> = emptySet(),
 ) : SendChoice {
     val committed: Boolean get() = submitting || (sentCut != null && flow.post.cutting === sentCut) || (send as? SendPhase.Open)?.committed == true
-    val postsOpen: Boolean get() = screen.page.inPosts
-    val menuUncovered: Boolean get() = flow.post.menuOpen && screen.viewer == null
-    val askingDelete: MediaId? get() = screen.detail?.takeIf { it.asking }?.media
     val lastRoom: LastRoom? get() = screen.lastRoom?.request
     val viewing: MediaId? get() = screen.viewer?.takeUnless { it.onCard }?.media
     val deleteAfterViewer: MediaId? get() = screen.pendingDelete
@@ -83,7 +80,4 @@ data class PostUiState(
     val full: Boolean get() = count >= MAX_POSTS
     val canCapture: Boolean get() = !full && targets.any { it.ready } && !submitting
     override val canPost: Boolean get() = canCapture && chosen.isNotEmpty() && preparing == null
-    val sheet: PostRow? get() = screen.detail?.let { shown -> posts.firstOrNull { it.media == shown.media } }
-
-    fun friendsNotified(row: PostRow): Boolean = row.notified && !row.awaitsSpace && failures[row.media]?.act != PostAct.NOTIFY
 }

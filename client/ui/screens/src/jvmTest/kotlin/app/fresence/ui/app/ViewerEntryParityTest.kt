@@ -273,7 +273,6 @@ class ViewerEntryParityTest : MainClockTest() {
         }
         onNodeWithContentDescription(FAB_LABEL).performClick()
         waitForIdle()
-        runOnIdle { post.openPosts() }
         mainClock.autoAdvance = false
         mainClock.advanceTimeBy(SETTLE_MS)
         runOnIdle { post.view(post.ui.posts.first().media) }
@@ -289,7 +288,7 @@ class ViewerEntryParityTest : MainClockTest() {
         val pixels = onRoot().captureToImage().toPixelMap()
         val around = -CENTRE_PX until CENTRE_PX
         val centre = around.flatMap { y -> around.map { x -> pixels[pixels.width / 2 + x, pixels.height / 2 + y] } }.toSet()
-        assertTrue(centre.size > PLAIN_COLORS, "the viewer opened from the posts list draws no photo at its centre: ${centre.size} colors")
+        assertTrue(centre.size > PLAIN_COLORS, "the viewer opened from the strip draws no photo at its centre: ${centre.size} colors")
         opened()
     }
 
@@ -497,7 +496,6 @@ class ViewerEntryParityTest : MainClockTest() {
             deleteShown(post())
             onNodeWithText("Not deleted, something went wrong").assertExists("$layout: the failed delete is silent")
             onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
-            assertEquals(false, post().ui.postsOpen, "$layout: the menu nobody opened moved to Your posts")
 
             fails = false
             onNodeWithText("Retry").performClick()

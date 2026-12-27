@@ -49,7 +49,6 @@ import app.fresence.card.tile.PostRingEntry
 import app.fresence.card.tile.SeriesOrder
 import app.fresence.card.tile.ShareAction
 import app.fresence.card.tile.TileSeries
-import app.fresence.model.MediaId
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.connection.ConnectionPanelHost
 import app.fresence.ui.model.PersonUi
@@ -78,7 +77,6 @@ import app.fresence.ui.rooms.rememberMediaShare
 import app.fresence.ui.rooms.rememberOwnerEntry
 import app.fresence.ui.shortReason
 import app.fresence.uikit.Answer
-import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.HapticOnChange
 import app.fresence.uikit.LocalPageBack
@@ -93,7 +91,6 @@ import app.fresence.uikit.resources.action_retry
 import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import fresence.media.v1.Kind
-import okio.ByteString.Companion.decodeHex
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import app.fresence.uikit.resources.Res as KitRes
@@ -138,13 +135,6 @@ fun BoxScope.PostLayer(
     fun toggleMenu() {
         send(PostEvent.MenuToggled)
         if (!post.ui.flow.post.menuOpen) onRequestHandle()
-    }
-
-    fun stepBack() = when {
-        post.ui.askingDelete != null -> post.keepPost()
-        post.ui.sheet != null -> post.closeSheet()
-        post.ui.postsOpen -> post.closePosts()
-        else -> toggleMenu()
     }
 
     val handled by rememberUpdatedState(onRequestHandle)
@@ -201,9 +191,8 @@ fun BoxScope.PostLayer(
     MediaMenuShell(
         phase.menuOpen,
         fabTop = bottom + FabMargin + lift + ClipFabSize - dipped,
-        onDismiss = { stepBack() },
+        onDismiss = { toggleMenu() },
     ) {
-        DisposableEffect(post) { onDispose(post::closePosts) }
         PostMenuContent(
             post,
             outbox,
@@ -220,7 +209,6 @@ fun BoxScope.PostLayer(
             },
         )
     }
-    BackHandler(phase.menuOpen && (ui.sheet != null || ui.postsOpen), onBack = { stepBack() })
     LastRoomConfirm(post)
     viewing?.Registers()
     clips?.let { state -> ClipOverlay(state.recorder, state.control, post) }
@@ -265,13 +253,7 @@ private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAc
     if (openedUnresolved || items.isEmpty()) return null
     val actions = post.ownActions(members)
     val series = TileSeries(items, seen = items.mapTo(HashSet()) { it.id }, own = true, onShare = share, ownActions = actions, owner = owner)
-    val viewing = rememberMediaViewing(series, opened, DpSize(PostedHeroHeight, PostedHeroHeight), post::closeViewer) ?: return null
-    val shown = viewing.current.id
-    LaunchedEffect(post, shown) {
-        val sheet = post.ui.sheet ?: return@LaunchedEffect
-        if (sheet.media.bytes.hex() != shown) post.open(MediaId(shown.decodeHex()))
-    }
-    return viewing
+    return rememberMediaViewing(series, opened, DpSize(PostThumbSide, PostThumbSide), post::closeViewer)
 }
 
 // A clip recorded in the room has no pending media here: its own screen plays the outcome.

@@ -560,8 +560,8 @@ class UiRatchetsTest {
         const val SUPPRESSIONS = 420
         const val QUARANTINE_LINES = 7
         const val WAIT_UNTIL = 238
-        const val FRAME_WAITS = 110
-        const val LARGE_FILES = 17
+        const val FRAME_WAITS = 108
+        const val LARGE_FILES = 16
         const val LARGE_FILE_LINES = 600
         const val SLOWEST_CLASS_SECONDS = 95
         const val UI_TEST_SECONDS = 2200
@@ -582,7 +582,7 @@ class UiRatchetsTest {
             "desktopApp/Main.kt ApplicationScope.AppWindow" to 10,
             "screens/EditorScreen.kt Editor" to 12,
             "screens/PageStack.kt PageHost" to 6,
-            "screens/PostLayer.kt BoxScope.PostLayer" to 7,
+            "screens/PostLayer.kt BoxScope.PostLayer" to 6,
             "screens/RoomHeader.kt RoomPanelLayer" to 6,
             "screens/Shell.kt HomeScreen" to 9,
             "screens/StickerViewer.kt BoxScope.StickerViewer" to 9,
@@ -701,9 +701,7 @@ class UiRatchetsTest {
                 PageStack.kt PageStack.tick 29/0/3
                 PersonCard.kt PersonCard 272/3/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6
-                PostLayer.kt BoxScope.PostLayer 134/7/10
-                PostMenu.kt PostedBody 111/3/7
-                PostMenu.kt PostsFlow 68/0/4
+                PostLayer.kt BoxScope.PostLayer 126/6/10
                 PullHint.kt PullHint 98/0/5
                 RoomCards.kt RoomCards 71/0/22
                 RoomHeader.kt RoomPanelLayer 136/6/1
@@ -784,7 +782,7 @@ class UiRatchetsTest {
             "LocalChessUserMissing", "LocalWeatherAwaited", "LocalAccess", "LocalTileTextMeasurer", "LocalRuleSlots",
             "LocalTicketColor", "LocalWindowVisible", "LocalCardAmbient",
             "LocalLivingTiles", "LocalTileActs",
-            "LocalRoutePush", "LocalPageBack", "LocalMenuShared", "LocalTileValue", "LocalTileFill",
+            "LocalRoutePush", "LocalPageBack", "LocalTileValue", "LocalTileFill",
             "LocalCloudSprites", "LocalSeason", "LocalLoopTimes", "LocalViewerDecodeSize",
         )
     }

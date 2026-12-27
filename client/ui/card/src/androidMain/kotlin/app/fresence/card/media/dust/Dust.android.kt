@@ -20,7 +20,7 @@ internal actual fun texturedMesh(image: ImageBitmap): TexturedMesh {
 }
 
 @Composable
-actual fun rememberDustRenderer(warm: Boolean): DustRenderer? {
+internal actual fun rememberDustRenderer(warm: Boolean): DustRenderer? {
     if (!warm || DustGl.disabled) return null
     val logWarn = LocalLogWarn.current
     val gl = remember { DustGl(logWarn) }

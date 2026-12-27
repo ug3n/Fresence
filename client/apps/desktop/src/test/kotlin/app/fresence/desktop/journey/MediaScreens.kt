@@ -22,6 +22,7 @@ private val NewPhoto = hasText("New photo") and hasClickAction()
 private val SendingQueue = hasContentDescription("Connection and sending") and hasClickAction()
 private val WaitsForTheNetwork = hasText("Waits for the network")
 private val TwoPhotos = hasText("2 photos") and hasClickAction()
+private val PhotoInTheMenu = hasContentDescription("Photo, ", substring = true) and hasClickAction()
 private val DeletePhoto = hasContentDescription("Delete photo") and hasClickAction()
 private val Undo = hasText("Undo") and hasClickAction()
 private val PhotoColor = Color.ORANGE
@@ -43,6 +44,11 @@ internal fun Device.seesThePicture() = step("sees the picture") { await("the pic
 internal fun Device.closesThePicture() = step("closes the picture") { press(CloseViewer) }
 
 internal fun Device.opensItsTwoPhotos() = step("opens its two photos") { press(TwoPhotos) }
+
+internal fun Device.opensItsPhotoFromTheCameraMenu() = step("opens its photo from the camera menu") {
+    press(PhotosAndClips)
+    press(PhotoInTheMenu)
+}
 
 internal fun Device.deletesTheShownPhoto() = step("deletes the shown photo") {
     onFrames {

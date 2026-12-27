@@ -7,7 +7,6 @@ import app.fresence.model.ModelSource
 import app.fresence.model.SessionState
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
-import app.fresence.ui.connection.OWN_STORAGE_REASON
 import app.fresence.ui.room.UploadRing
 import app.fresence.ui.viewmodel.UiViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,8 +26,6 @@ data class OutboxRow(val id: UploadId, val kind: MediaKind, val rooms: List<Stri
 
 data class OutboxUiState(val rows: List<OutboxRow> = emptyList(), val online: Boolean = true) {
     val failed: List<OutboxRow> get() = rows.filter { it.phase is OutboxPhase.Failed }
-    val overOwnQuota: Boolean
-        get() = rows.any { ((it.phase as? OutboxPhase.Failed)?.error as? ClientError.Limit)?.reason == OWN_STORAGE_REASON }
     val sending: List<OutboxRow> get() = rows.filter { it.phase is OutboxPhase.Sending }
     val waiting: Boolean get() = rows.any { it.phase is OutboxPhase.Waiting }
     val underWay: Boolean get() = sending.isNotEmpty() || online && waiting

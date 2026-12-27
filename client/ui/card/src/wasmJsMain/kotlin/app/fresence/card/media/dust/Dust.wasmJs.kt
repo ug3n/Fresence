@@ -19,4 +19,4 @@ internal actual fun texturedMesh(image: ImageBitmap): TexturedMesh {
 }
 
 @Composable
-actual fun rememberDustRenderer(warm: Boolean): DustRenderer? = null
+internal actual fun rememberDustRenderer(warm: Boolean): DustRenderer? = null

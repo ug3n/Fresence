@@ -354,12 +354,9 @@
     <string name="media_until">visible until %1$s</string>
     <string name="media_sent_until">Visible until %1$s</string>
     <string name="media_notify">Notify</string>
-    <string name="media_notify_friends">Notify friends</string>
-    <string name="media_notified">Friends notified</string>
     <string name="media_deleted_photo">Photo deleted</string>
     <string name="media_deleted_clip">Clip deleted</string>
     <string name="series_own_title">Your series</string>
-    <string name="series_own_count">%1$d of %2$d</string>
     <string name="series_full_hint">A new one replaces the oldest</string>
     <plurals name="series_notify_new">
         <item quantity="one">Notify about %1$d new</item>
@@ -1144,7 +1141,6 @@
     <string name="join_row_cancel">Cancel joining</string>
     <string name="join_row_refused">The invite no longer works</string>
     <string name="join_row_dismiss">Remove</string>
-    <string name="posts_title">Your posts</string>
     <string name="posts_audience">To</string>
     <plurals name="posts_not_sent">
         <item quantity="one">%1$d not sent</item>
@@ -1152,10 +1148,8 @@
     </plurals>
     <string name="posts_row_left">%1$s, %2$s left</string>
     <string name="posts_row_waiting_space">%1$s, waits for space on the server</string>
-    <string name="posts_left">%1$s left</string>
     <string name="posts_left_after_rooms">, %1$s left</string>
     <string name="posts_seen_in">Seen in</string>
-    <string name="posts_delete_confirm">Delete</string>
     <string name="account_rename">Rename</string>
     <plurals name="account_hidden_count">
         <item quantity="one">%1$d item</item>

@@ -29,8 +29,6 @@
     <ID>CyclomaticComplexMethod:PageStack.kt:PageStack$private fun go</ID>
     <ID>CyclomaticComplexMethod:PersonCard.kt:@Composable fun PersonCard</ID>
     <ID>CyclomaticComplexMethod:PostLayer.kt:@Composable fun BoxScope.PostLayer</ID>
-    <ID>CyclomaticComplexMethod:PostMenu.kt:@Composable @Suppress("ktlint:compose:modifier-naming", "ktlint:compose:modifier-without-default-check") private fun PostedBody</ID>
-    <ID>CyclomaticComplexMethod:PostMenu.kt:@OptIn(ExperimentalSharedTransitionApi::class) @Composable private fun PostsFlow</ID>
     <ID>CyclomaticComplexMethod:PullHint.kt:@Composable internal fun PullHint</ID>
     <ID>CyclomaticComplexMethod:RoomHeader.kt:@Composable internal fun RoomPanelLayer</ID>
     <ID>CyclomaticComplexMethod:RoomPage.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable @Suppress("ktlint:standard:max-line-length") fun RoomPageContent</ID>
@@ -74,8 +72,6 @@
     <ID>LongMethod:PersonCard.kt:@Composable fun PersonCard</ID>
     <ID>LongMethod:PostArrival.kt:@Composable internal fun BoxScope.PostArrival</ID>
     <ID>LongMethod:PostLayer.kt:@Composable fun BoxScope.PostLayer</ID>
-    <ID>LongMethod:PostMenu.kt:@Composable @Suppress("ktlint:compose:modifier-naming", "ktlint:compose:modifier-without-default-check") private fun PostedBody</ID>
-    <ID>LongMethod:PostMenu.kt:@OptIn(ExperimentalSharedTransitionApi::class) @Composable private fun PostsFlow</ID>
     <ID>LongMethod:PullHint.kt:@Composable internal fun PullHint</ID>
     <ID>LongMethod:RoomCards.kt:@Composable fun RoomCards</ID>
     <ID>LongMethod:RoomHeader.kt:@Composable internal fun RoomPanelLayer</ID>

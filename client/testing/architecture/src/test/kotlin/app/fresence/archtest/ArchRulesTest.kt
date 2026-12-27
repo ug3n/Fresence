@@ -112,11 +112,11 @@ class ArchRulesTest {
     }
 
     @Test
-    fun sharedElementsStayInThePostsMenu() {
+    fun noScreenFliesMediaThroughSharedElements() {
         val violations = clientScope.files
-            .filter { isMainSource(it.path) && it.name !in SHARED_ELEMENT_OWNERS && SHARED_ELEMENT.containsMatchIn(SourceScan.blank(it.text)) }
+            .filter { isMainSource(it.path) && SHARED_ELEMENT.containsMatchIn(SourceScan.blank(it.text)) }
             .map { it.path }
-        ratchet("shared_elements_only_in_the_posts_menu", violations, 0, "fly media through rememberMediaViewing and mediaSlot")
+        ratchet("no_shared_elements", violations, 0, "fly media through rememberMediaViewing and mediaSlot")
     }
 
     @Test
@@ -227,7 +227,6 @@ class ArchRulesTest {
         val BOOLEAN_STATE = Regex("""mutableStateOf(<Boolean>)?\((true|false)\)""")
         val RETAIN_OWNERS = setOf("Runner", "Shell")
         val SHARED_ELEMENT = Regex("""\b(sharedElement|sharedBounds|SharedTransitionLayout|SharedTransitionScope|rememberSharedContentState)\b""")
-        val SHARED_ELEMENT_OWNERS = setOf("PostMenu", "MediaMenu")
         const val PLAIN_FUNCTION_LINES = 40
         const val PLAIN_FUNCTION_PARAMETERS = 8
         val RUN_CATCHING = Regex("""(?<![\w.])runCatching\b""")

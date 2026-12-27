@@ -30,6 +30,7 @@ import app.fresence.desktop.postHolders
 import app.fresence.desktop.saveMockup
 import app.fresence.desktop.saveVideo
 import app.fresence.desktop.useRenderImageLoader
+import app.fresence.ui.media.POST_STRIP_TAG
 import app.fresence.ui.media.PostMenuContent
 import app.fresence.ui.room.MEDIA_MENU_TAG
 import app.fresence.ui.room.MediaMenuShell
@@ -55,7 +56,6 @@ private const val TAIL_MS = 1200
 private const val REST_DP = 0.5f
 private const val GROW_FROM_Y = 0.3f
 private const val FAB_TOP_DP = 112
-private const val POSTS_LABEL = "Your posts"
 private val DEPTHS = listOf(0.3f, 0.5f)
 
 private class MenuBackFrame(val ms: Int, val height: Float?)
@@ -101,7 +101,7 @@ class MediaMenuBackMockups {
     }
 
     private fun ImageComposeScene.height(): Float? = boundsOf { node ->
-        node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(POSTS_LABEL) == true
+        node.config.getOrNull(SemanticsProperties.TestTag) == POST_STRIP_TAG
     }?.takeIf { boundsOf { it.config.getOrNull(SemanticsProperties.TestTag) == MEDIA_MENU_TAG } != null }?.height?.div(SCALE)
 
     private fun record(phone: String, kind: String, depth: Float, slowdown: Int): Pair<Float, List<MenuBackFrame>> {

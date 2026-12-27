@@ -115,18 +115,11 @@ object Motion {
 
     val swapRecolor: FiniteAnimationSpec<Color> = tween(60, delayMillis = 60, easing = LinearEasing)
 
-    private const val DeletedExitMillis = 860
-
-    const val DeletedRestFadeSpeed = 4
-
-    val deletedExit: FiniteAnimationSpec<Float> = tween(DeletedExitMillis, easing = LinearEasing)
+    val deletedExit: FiniteAnimationSpec<Float> = tween(860, easing = LinearEasing)
 
     val afterDust: FiniteAnimationSpec<Float> = tween(500, delayMillis = 450, easing = FastOutSlowInEasing)
 
     fun <T> constantPace(millis: Int): FiniteAnimationSpec<T> = tween(millis, easing = LinearEasing)
-
-    val swapInAfterDeletedRest: FiniteAnimationSpec<Float> =
-        tween(150, delayMillis = DeletedExitMillis / DeletedRestFadeSpeed, easing = LinearOutSlowInEasing)
 
     val swapInOverlap: FiniteAnimationSpec<Float> = tween(150, easing = LinearOutSlowInEasing)
 

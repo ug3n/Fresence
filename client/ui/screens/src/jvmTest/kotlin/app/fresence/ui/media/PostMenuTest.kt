@@ -10,9 +10,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -42,13 +43,11 @@ import kotlinx.coroutines.flow.update
 import okio.ByteString.Companion.toByteString
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 
 private const val FRAME_MS = 16L
 private const val SETTLED_MS = 700L
-private const val POSTS_LABEL = "Your posts"
 private const val WAITS_FOR_SPACE = "waits for space on the server"
 private const val TIME_LEFT = " left"
 
@@ -100,8 +99,6 @@ class PostMenuTest : MainClockTest() {
 
     private fun ComposeUiTest.settle() = repeat((SETTLED_MS / FRAME_MS).toInt()) { mainClock.advanceTimeBy(FRAME_MS) }
 
-    private fun ComposeUiTest.postsTiles() = onAllNodesWithContentDescription(POSTS_LABEL, useUnmergedTree = true).fetchSemanticsNodes()
-
     @Test
     fun theCameraAndGalleryTilesReportTheirSource() = runEagerOnMainClock {
         seed(0)
@@ -124,44 +121,58 @@ class PostMenuTest : MainClockTest() {
     }
 
     @Test
-    fun thePostsTileIsAbsentUntilThereIsAPost() = runEagerOnMainClock {
-        seed(0)
-        menu()
-        assertTrue(postsTiles().isEmpty(), "the posts tile showed with no posts")
-
-        seed(1)
-        settle()
-        assertEquals(1, postsTiles().size)
-    }
-
-    @Test
-    fun tappingThePostsTileOpensTheList() = runEagerOnMainClock {
-        seed(2)
-        menu()
-        assertFalse(post.ui.postsOpen)
-
-        onNodeWithContentDescription(POSTS_LABEL).performClick()
-        settle()
-
-        assertTrue(post.ui.postsOpen)
-    }
-
-    @Test
-    fun aPostThatWaitsForSpaceSaysSoInTheListInsteadOfTheTimeLeft() = runEagerOnMainClock {
+    fun aPostThatWaitsForSpaceSaysSoInsteadOfTheTimeLeft() = runEagerOnMainClock {
         seed(2)
         val full = PendingState.Held(ClientError.Limit("room_log_server_quota", null))
         live.update { it.copy(pending = listOf(PendingWrite(PendingKind.Photo, PendingTarget.Media(mine.ref.id), full))) }
         menu()
-        runOnIdle { post.openPosts() }
-        settle()
-        assertEquals(1, rowsSaying(WAITS_FOR_SPACE))
-        assertEquals(1, rowsSaying(TIME_LEFT))
+        assertEquals(1, thumbsSaying(WAITS_FOR_SPACE))
+        assertEquals(1, thumbsSaying(TIME_LEFT))
 
         live.update { it.copy(pending = emptyList()) }
         settle()
-        assertEquals(0, rowsSaying(WAITS_FOR_SPACE))
-        assertEquals(2, rowsSaying(TIME_LEFT))
+        assertEquals(0, thumbsSaying(WAITS_FOR_SPACE))
+        assertEquals(2, thumbsSaying(TIME_LEFT))
     }
 
-    private fun ComposeUiTest.rowsSaying(text: String) = onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().size
+    private fun ComposeUiTest.thumbs() = onAllNodesWithTag(POST_THUMB_TAG, useUnmergedTree = true)
+
+    private fun ComposeUiTest.thumbsSaying(text: String) =
+        onAllNodes(hasContentDescription(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().size
+
+    @Test
+    fun theStripIsAbsentUntilThereIsAPost() = runEagerOnMainClock {
+        seed(0)
+        menu()
+        onAllNodesWithTag(POST_STRIP_TAG, useUnmergedTree = true).assertCountEquals(0)
+
+        seed(1)
+        settle()
+        thumbs().assertCountEquals(1)
+    }
+
+    @Test
+    fun oneTapOnAThumbOpensItsPostInTheViewer() = runEagerOnMainClock {
+        seed(2)
+        menu()
+
+        thumbs()[1].performClick()
+        settle()
+
+        assertEquals(post.ui.posts[1].media, post.ui.viewing)
+    }
+
+    @Test
+    fun aFullStripOpensOnTheNewestPost() = runEagerOnMainClock {
+        seed(MAX_POSTS)
+        menu()
+        val newest = post.ui.posts.maxBy { checkNotNull(it.postedAt) }.media
+
+        val strip = onNodeWithTag(POST_STRIP_TAG).fetchSemanticsNode().boundsInRoot
+        val drawn = thumbs().fetchSemanticsNodes().withIndex().filter { it.value.boundsInRoot.width >= PostThumbSide.value * density.density - 1f }
+        assertTrue(drawn.isNotEmpty() && drawn.all { it.value.boundsInRoot.right <= strip.right }, "a thumb is cut at the right edge: $strip")
+        thumbs()[drawn.last().index].performClick()
+        settle()
+        assertEquals(newest, post.ui.viewing)
+    }
 }

@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -57,6 +56,7 @@ import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.clip.ClipHints
 import app.fresence.ui.media.ARRIVAL_PILL_TAG
 import app.fresence.ui.media.ClipRecorderState
+import app.fresence.ui.media.POST_THUMB_TAG
 import app.fresence.ui.media.PostLayer
 import app.fresence.ui.media.SEND_PREVIEW_TAG
 import app.fresence.ui.onboarding.sample.Sample
@@ -76,9 +76,7 @@ import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.theme.fresenceTypography
 import com.materialkolor.material3.dynamicColorScheme
 import fresence.media.v1.Kind
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -103,13 +101,7 @@ private const val START_NANOS = 2_000_000_000L
 private const val SLOWDOWN = 3
 private const val MORE_POSTS = 3
 private const val MENU_LABEL = "Photos and clips"
-private const val POSTS_LABEL = "Your posts"
 private const val SEND_LABEL = "Send"
-private const val NOTIFY_LABEL = "Notify friends"
-private const val OPEN_FULL_LABEL = "Open full size"
-private val DELETE_LABELS = listOf("Delete photo", "Delete clip")
-private const val CONFIRM_DELETE_LABEL = "Delete"
-private const val SERVER_ANSWER_MS = 5900
 private const val PHOTO_PATH = "../../ui/screens/src/commonMain/composeResources/drawable/demo_cat.jpg"
 private const val CLIP_PATH = "flow-clip.mp4"
 private val CLIP_LENGTH = 3.seconds
@@ -199,11 +191,6 @@ class MediaMenuFlowMockups {
         tap(at)
     }
 
-    private fun ImageComposeScene.tapAction(label: String) {
-        val node = { n: SemanticsNode -> n.config.getOrNull(SemanticsActions.OnClick)?.label == label }
-        tap(boundsOf(node)?.center ?: error("nothing with the action $label"))
-    }
-
     private fun ImageComposeScene.tap(at: Offset) {
         sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch)
         sendPointerEvent(PointerEventType.Release, at, type = PointerType.Touch)
@@ -216,13 +203,6 @@ class MediaMenuFlowMockups {
     }
 
     private class Step(val at: Int, val act: Stage.() -> Unit)
-
-    private class SlowDelete(private val inner: Agent, private val answer: Deferred<Unit>) : Agent by inner {
-        override suspend fun deleteMedia(media: MediaId) {
-            answer.await()
-            inner.deleteMedia(media)
-        }
-    }
 
     private class ContentAgent(inner: Agent, private val contents: Contents) : Agent by inner {
         override val model = contents.flow
@@ -254,13 +234,7 @@ class MediaMenuFlowMockups {
         }
     }
 
-    private class Stage(
-        val holders: PostHolders,
-        val scene: ImageComposeScene,
-        val scrimTap: Offset,
-        val answer: CompletableDeferred<Unit>,
-        val contents: Contents?,
-    ) {
+    private class Stage(val holders: PostHolders, val scene: ImageComposeScene, val contents: Contents?) {
         var fabAt = Offset.Zero
         var bellAt = Offset.Zero
         var ms = 0
@@ -286,21 +260,9 @@ class MediaMenuFlowMockups {
 
     private fun Stage.finishUpload() = holders.outbox.ui.rows.filter { it.id !in queued }.forEach { row -> runBlocking { holders.agent.cancelUpload(row.id) } }
 
-    private fun Stage.deletePost() = check(DELETE_LABELS.any { scene.tapText(it) }) { "no delete button" }
-
-    private fun Stage.confirmDelete() = check(scene.tapText(CONFIRM_DELETE_LABEL)) { "no $CONFIRM_DELETE_LABEL button" }
-
-    private fun Stage.openList() = scene.tapLabel(POSTS_LABEL)
-
-    private fun Stage.openPost(index: Int) = holders.post.open(holders.post.ui.posts[index].media)
-
-    private fun Stage.backToList() = holders.post.closeSheet()
-
-    private fun Stage.openFull() = scene.tapAction(OPEN_FULL_LABEL)
+    private fun Stage.openThumb() = scene.tap(scene.boundsOfTag(POST_THUMB_TAG)?.center ?: error("no thumb in the strip"))
 
     private fun Stage.exitFull() = scene.tap(scene.boundsOfTag(VIEWER_CLOSE)?.center ?: error("no viewer close button"))
-
-    private fun Stage.tapScrim() = scene.tap(scrimTap)
 
     @Suppress("ktlint:standard:max-line-length")
     private fun record(
@@ -309,16 +271,14 @@ class MediaMenuFlowMockups {
         durationMs: Int,
         morePosts: Int,
         withClips: Boolean,
-        slowAgent: Boolean,
         fresh: Boolean,
         withContents: Boolean,
         steps: List<Step>,
     ): Pair<String, List<Frame>> {
         val job = Job()
         val clock = SceneClock()
-        val answer = CompletableDeferred<Unit>().also { if (!slowAgent) it.complete(Unit) }
         val contents = if (withContents) Contents() else null
-        val through: (Agent) -> Agent = { agent -> SlowDelete(agent, answer).let { if (contents == null) it else ContentAgent(it, contents) } }
+        val through: (Agent) -> Agent = { agent -> if (contents == null) agent else ContentAgent(agent, contents) }
         val holders = postHolders(platform, morePosts = morePosts, withUploads = !fresh, through = through)(CoroutineScope(job + clock))
         val recorder = FlowRecorder(if (fresh) ClipHints() else ClipHints.Learned)
         val clips = if (withClips) ClipRecorderState(recorder).also { state -> recorder.now = { state.control.now } } else null
@@ -327,7 +287,7 @@ class MediaMenuFlowMockups {
         val extent = mutableMapOf<Int, String>()
         scene(holders, clips, clock).use { scene ->
             scene.settle(waitMs = 1500).close()
-            val stage = Stage(holders, scene, Offset(SCRIM_PROBE_X * SCALE, SCRIM_PROBE_Y * SCALE), answer, contents)
+            val stage = Stage(holders, scene, contents)
             var lastMs = -1
             saveVideo(
                 name + if (slowdown == 1) "" else "-slow",
@@ -433,13 +393,12 @@ class MediaMenuFlowMockups {
         morePosts: Int,
         steps: List<Step>,
         withClips: Boolean = false,
-        slowAgent: Boolean = false,
         fresh: Boolean = false,
         sendAt: Int? = null,
         withContents: Boolean = false,
     ) {
-        val (trace, frames) = record("media-menu-flow/$name", 1, durationMs, morePosts, withClips, slowAgent, fresh, withContents, steps)
-        record("media-menu-flow/$name", SLOWDOWN, durationMs, morePosts, withClips, slowAgent, fresh, withContents, steps)
+        val (trace, frames) = record("media-menu-flow/$name", 1, durationMs, morePosts, withClips, fresh, withContents, steps)
+        record("media-menu-flow/$name", SLOWDOWN, durationMs, morePosts, withClips, fresh, withContents, steps)
         val dir = File(System.getProperty("render.dir"), "media-menu-flow")
         File(dir, "$name.txt").writeText(trace)
         val summary = File(dir, "$name.summary")
@@ -452,24 +411,6 @@ class MediaMenuFlowMockups {
     }
 
     @Test
-    @Suppress("ktlint:standard:max-line-length")
-    fun flow() = run(
-        "flow",
-        8000,
-        0,
-        listOf(
-            Step(300) {
-                openMenu()
-            },
-            Step(1500) { openList() },
-            Step(2800) { openPost(0) },
-            Step(4000) { backToList() },
-            Step(5200) { tapScrim() },
-            Step(6600) { tapScrim() },
-        ),
-    )
-
-    @Test
     fun contents() = run(
         "contents",
         10000,
@@ -478,40 +419,11 @@ class MediaMenuFlowMockups {
             Step(300) { openMenu() },
             Step(1300) { contents?.posts(0) },
             Step(2300) { contents?.uploads(FAILED) },
-            Step(3200) { openList() },
             Step(4000) { contents?.posts(0, 1, 2) },
             Step(5000) { contents?.uploads(FAILED, SENDING) },
             Step(6000) { contents?.uploads(FAILED) },
             Step(7000) { contents?.uploads() },
             Step(8000) { contents?.posts(0, 2) },
-        ),
-        withContents = true,
-    )
-
-    private fun Stage.tapBell() {
-        val label = { n: SemanticsNode -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(NOTIFY_LABEL) == true }
-        bellAt = scene.boundsOf(label)?.center ?: error("nothing labelled $NOTIFY_LABEL")
-        scene.tap(bellAt)
-    }
-
-    // There is no way back for the user: the model takes the mark back to show the reverse move.
-    @Test
-    fun notifyBell() = run(
-        "notify",
-        7000,
-        0,
-        listOf(
-            Step(0) {
-                contents?.posts(0)
-                contents?.notified(null)
-            },
-            Step(300) { openMenu() },
-            Step(1300) { openList() },
-            Step(2200) { openPost(0) },
-            Step(3400) { tapBell() },
-            Step(4600) { contents?.notified(null) },
-            Step(5800) { tapBell() },
-            Step(5900) { scene.tap(bellAt) },
         ),
         withContents = true,
     )
@@ -583,51 +495,10 @@ class MediaMenuFlowMockups {
     )
 
     @Test
-    fun removeOne() = run("remove", 8000, MORE_POSTS, removeSteps(1), withClips = true, slowAgent = true)
-
-    @Test
-    fun removeLast() = run("remove-last", 8000, 0, removeSteps(0), withClips = true, slowAgent = true)
-
-    private fun removeSteps(index: Int) = listOf(
-        Step(300) { pressFab() },
-        Step(380) { liftFab() },
-        Step(1500) { openList() },
-        Step(2800) { openPost(index) },
-        Step(4200) { deletePost() },
-        Step(5200) { confirmDelete() },
-        Step(SERVER_ANSWER_MS) { answer.complete(Unit) },
-    )
-
-    @Test
-    fun severalPosts() = run(
-        "several",
-        11000,
-        MORE_POSTS,
-        listOf(
-            Step(300) { openMenu() },
-            Step(1500) { openList() },
-            Step(2800) { openPost(1) },
-            Step(4000) { backToList() },
-            Step(5200) { openPost(2) },
-            Step(6400) { backToList() },
-            Step(7600) { tapScrim() },
-            Step(9000) { tapScrim() },
-        ),
-    )
-
-    @Test
-    fun viewerFromList() = run(
-        "viewer-list",
+    fun viewerFromStrip() = run(
+        "viewer-strip",
         6000,
         MORE_POSTS,
-        listOf(Step(300) { openMenu() }, Step(1500) { openList() }, Step(2800) { openFull() }, Step(4200) { exitFull() }),
-    )
-
-    @Test
-    fun viewerFromDetail() = run(
-        "viewer-detail",
-        7000,
-        MORE_POSTS,
-        listOf(Step(300) { openMenu() }, Step(1500) { openList() }, Step(2800) { openPost(1) }, Step(4000) { openFull() }, Step(5400) { exitFull() }),
+        listOf(Step(300) { openMenu() }, Step(2800) { openThumb() }, Step(4200) { exitFull() }),
     )
 }

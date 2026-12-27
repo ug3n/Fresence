@@ -89,7 +89,7 @@ app.fresence.card.tile.ClipCardClipCloseHitTest	5.7
 app.fresence.ui.room.RoomRestFramesTest	5.6
 app.fresence.ui.app.RestrictedHintTest	5.5
 app.fresence.ui.app.StageSwapTest	5.3
-app.fresence.ui.media.PostDustTest	5.0
+app.fresence.ui.media.PostStripViewerTest	5.0
 app.fresence.ui.room.ClipHandsFreeNoZoomChaosTest	4.9
 app.fresence.ui.rooms.SampleTouchTest	4.9
 app.fresence.ui.rooms.InviteLinkSheetTest	4.8
@@ -145,7 +145,6 @@ app.fresence.ui.editor.EditorScreenTest	1.3
 app.fresence.ui.app.PageStackChaosTest	1.2
 app.fresence.ui.app.PageStackTest	1.2
 app.fresence.card.tile.SubcompositionTest	1.2
-app.fresence.ui.media.PostCardFailureTest	1.2
 app.fresence.ui.rooms.StickerNoticeTest	1.2
 app.fresence.ui.settings.AvatarEditMotionTest	1.2
 app.fresence.ui.room.ClipRecorderHapticsTest	1.1
@@ -257,7 +256,6 @@ app.fresence.ui.editor.EditorStateTest	0.1
 app.fresence.ui.editor.KeptTileTest	0.1
 app.fresence.ui.editor.TileStylePanelTest	0.1
 app.fresence.ui.media.MediaStatesTest	0.1
-app.fresence.ui.media.PostRowFailureLayoutTest	0.1
 app.fresence.ui.room.clip.ClipTopRowTest	0.1
 app.fresence.ui.room.RoomSwipeStateTest	0.1
 app.fresence.ui.rooms.JoinSheetLineTest	0.1

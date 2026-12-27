@@ -6,6 +6,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -19,7 +22,6 @@ import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runEagerOnMainClock
-import app.fresence.ui.app.showsText
 import app.fresence.ui.connection.ConnectionPanelHost
 import app.fresence.ui.connection.ConnectionState
 import app.fresence.ui.onboarding.sample.Sample
@@ -29,13 +31,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
 private const val FAB_LABEL = "Photos and clips"
-private const val POSTS_LABEL = "Your posts"
 private const val NOT_SENT = "1 not sent"
 
 @OptIn(ExperimentalTestApi::class)
@@ -64,61 +66,51 @@ class NotSentBadgeTest : MainClockTest() {
         waitForIdle()
     }
 
-    @Test
-    fun theNotSentBadgeOpensTheConnectionPanel() = runEagerOnMainClock {
-        assertTrue(outbox.ui.failed.size == 1, "the sample model holds one failed upload")
-        layer()
-        assertTrue(showsText(NOT_SENT))
-
-        onNodeWithContentDescription(POSTS_LABEL).performClick()
-        waitForIdle()
-
-        assertTrue(host.open, "the connection panel did not open")
-        assertFalse(post.ui.postsOpen, "the posts list opened instead of the panel")
-    }
-
     private fun holdOneUpload(reason: String) = runBlocking {
         agent.model.value.media.uploads.forEach { agent.cancelUpload(it.id) }
         agent.uploadRefusal = ClientError.Limit(reason, null)
         agent.post(LocalFile("held.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.hours, notify = false)
     }
 
-    @Test
-    fun anUploadHeldByTheOwnQuotaLeavesOwnPostsReachableFromThePostsTile() = runEagerOnMainClock {
-        holdOneUpload("media_quota")
-        layer()
-        assertTrue(showsText(NOT_SENT))
-
-        onNodeWithContentDescription(POSTS_LABEL).performClick()
-        waitForIdle()
-
-        assertTrue(post.ui.postsOpen, "own posts cannot be reached to delete one")
-        assertFalse(host.open)
-    }
+    private fun ComposeUiTest.notSent() = onAllNodesWithContentDescription(NOT_SENT)
 
     @Test
-    fun anUploadHeldByTheServerQuotaStillOpensTheConnectionPanel() = runEagerOnMainClock {
-        holdOneUpload("media_server_quota")
+    fun aNotSentThumbOpensTheConnectionPanel() = runEagerOnMainClock {
+        assertTrue(outbox.ui.failed.size == 1, "the sample model holds one failed upload")
         layer()
-        assertTrue(showsText(NOT_SENT))
 
-        onNodeWithContentDescription(POSTS_LABEL).performClick()
+        notSent().assertCountEquals(1)[0].performClick()
         waitForIdle()
 
         assertTrue(host.open, "the connection panel did not open")
-        assertFalse(post.ui.postsOpen)
+        assertEquals(null, post.ui.viewing)
     }
 
     @Test
-    fun withoutAFailedUploadThePostsTileStillOpensThePostsList() = runEagerOnMainClock {
-        runBlocking { agent.retryUpload(outbox.ui.failed.single().id) }
+    fun anUploadHeldByAQuotaStandsBesideTheOwnPostsToDelete() = runEagerOnMainClock {
+        for (reason in listOf("media_quota", "media_server_quota")) {
+            holdOneUpload(reason)
+            waitForIdle()
+            assertEquals(1, outbox.ui.failed.size, reason)
+        }
         layer()
-        assertFalse(showsText(NOT_SENT))
 
-        onNodeWithContentDescription(POSTS_LABEL).performClick()
+        val failed = notSent().assertCountEquals(1)[0].fetchSemanticsNode().boundsInRoot
+        val posted = onAllNodesWithTag(POST_THUMB_TAG)[0]
+        assertTrue(failed.right <= posted.fetchSemanticsNode().boundsInRoot.left, "the failed upload does not stand first")
+        posted.performClick()
         waitForIdle()
 
         assertFalse(host.open)
-        assertTrue(post.ui.postsOpen)
+        assertEquals(post.ui.posts.first().media, post.ui.viewing)
+    }
+
+    @Test
+    fun anUploadSentAgainLeavesTheStrip() = runEagerOnMainClock {
+        layer()
+        runBlocking { agent.retryUpload(outbox.ui.failed.single().id) }
+        waitForIdle()
+
+        notSent().assertCountEquals(0)
     }
 }

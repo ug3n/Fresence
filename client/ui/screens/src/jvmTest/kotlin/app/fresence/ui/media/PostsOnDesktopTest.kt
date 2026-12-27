@@ -16,7 +16,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.MediaScreenLayout
@@ -49,7 +48,6 @@ import kotlin.time.Duration.Companion.minutes
 private const val WINDOW_WIDTH = 1100
 private const val WINDOW_HEIGHT = 700
 private const val FAB_LABEL = "Photos and clips"
-private const val POSTS_TITLE = "Your posts"
 private const val DELETE_PHOTO = "Delete photo"
 private const val CENTRE_TOLERANCE_PX = 2f
 
@@ -80,37 +78,19 @@ class PostsOnDesktopTest : MainClockTest() {
     }
 
     @Test
-    fun theUploadsListOpensInTheMenuAboveTheCameraButtonOnADesktopWindow() = runEagerOnMainClock {
+    fun theStripOpensInTheMenuAboveTheCameraButtonOnADesktopWindow() = runEagerOnMainClock {
         desktopRoom()
-        runOnIdle { post.openPosts() }
-        waitForIdle()
 
         val menu = onNodeWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val title = onNodeWithText(POSTS_TITLE, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val strip = onNodeWithTag(POST_STRIP_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val button = onNodeWithContentDescription(FAB_LABEL, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertTrue(menu.contains(title.topLeft) && menu.contains(title.bottomRight), "the list title $title is outside the menu surface $menu")
+        assertTrue(menu.left <= strip.left && strip.right <= menu.right && menu.top < strip.top, "the strip $strip is outside the menu surface $menu")
         assertTrue(menu.bottom <= button.top, "the menu surface $menu reaches the camera button $button")
         assertTrue(abs(menu.center.x - button.center.x) <= CENTRE_TOLERANCE_PX, "the menu surface $menu is not centred over the camera button $button")
     }
 
     @Test
-    fun aPostDetailOpensInTheMenuAboveTheCameraButtonOnADesktopWindow() = runEagerOnMainClock {
-        desktopRoom()
-        runOnIdle { post.openPosts() }
-        waitForIdle()
-        runOnIdle { post.open(post.ui.posts.first().media) }
-        waitForIdle()
-
-        val menu = onNodeWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val button = onNodeWithContentDescription(FAB_LABEL, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val delete = onNodeWithText(DELETE_PHOTO, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertTrue(menu.contains(delete.topLeft) && menu.contains(delete.bottomRight), "the delete action $delete is outside the menu surface $menu")
-        assertTrue(menu.bottom <= button.top, "the menu surface $menu reaches the camera button $button")
-        assertTrue(menu.top >= 0f, "the menu surface $menu leaves the window")
-    }
-
-    @Test
-    fun theViewerOfYourPostsStaysOnTheNeighbourWhenTheOpenedPostGoesAndClosesWithTheLastOne() = runEagerOnMainClock {
+    fun theViewerOfTheStripStaysOnTheNeighbourWhenTheOpenedPostGoesAndClosesWithTheLastOne() = runEagerOnMainClock {
         runBlocking { ownPosts().forEach { agent.deleteMedia(it) } }
         val posted = List(3) { postOwnPhoto() }
         desktopRoom()
@@ -133,7 +113,7 @@ class PostsOnDesktopTest : MainClockTest() {
     }
 
     @Test
-    fun deletingTheOpenedPostInTheViewerOfYourPostsKeepsItOnTheOthers() = runEagerOnMainClock {
+    fun deletingTheOpenedPostInTheViewerOfTheStripKeepsItOnTheOthers() = runEagerOnMainClock {
         runBlocking { ownPosts().forEach { agent.deleteMedia(it) } }
         val posted = List(3) { postOwnPhoto() }
         desktopRoom()
@@ -150,7 +130,7 @@ class PostsOnDesktopTest : MainClockTest() {
     }
 
     @Test
-    fun deletingTheLastPostLeftInTheViewerOfYourPostsAfterTheOpenedOneWentDeletesItOnceTheViewerClosed() = runEagerOnMainClock {
+    fun deletingTheLastPostLeftInTheViewerOfTheStripAfterTheOpenedOneWentDeletesItOnceTheViewerClosed() = runEagerOnMainClock {
         runBlocking { ownPosts().forEach { agent.deleteMedia(it) } }
         val posted = List(2) { postOwnPhoto() }
         desktopRoom()
@@ -168,7 +148,7 @@ class PostsOnDesktopTest : MainClockTest() {
     }
 
     @Test
-    fun theViewerOfYourPostsComesBackOnTheOthersWhenTheOpenedPostWentWhileTheScreenWasAway() = runEagerOnMainClock {
+    fun theViewerOfTheStripComesBackOnTheOthersWhenTheOpenedPostWentWhileTheScreenWasAway() = runEagerOnMainClock {
         runBlocking { ownPosts().forEach { agent.deleteMedia(it) } }
         val posted = List(2) { postOwnPhoto() }
         desktopRoom()

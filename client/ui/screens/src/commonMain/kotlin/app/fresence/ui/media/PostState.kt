@@ -106,7 +106,7 @@ class PostState(
     private var session = 0
     private var notify by published(false)
     private var roomChanges by published(emptyMap<MediaId, RoomsChange>())
-    val removals = PostRemovals(::publish, ::closePost, ::sendDelete)
+    val removals = PostRemovals(::publish, { failures -= it }, ::sendDelete)
     private var failures by published(emptyMap<MediaId, PostFailure>())
     private var thumbnails = emptyMap<MediaRef, ImageBitmap>()
     val files = shared ?: MediaFiles(agent, work)
@@ -146,7 +146,7 @@ class PostState(
 
     private fun derive(): PostUiState = projected.withoutDeleting().copy(
         chosen = chosenTargets().mapTo(mutableSetOf()) { it.id },
-        screen = screen.shownOver(projected.posts, removals.hidden),
+        screen = screen.shownOver(projected.posts),
         events = events,
         session = session,
         notify = notify,
@@ -183,24 +183,6 @@ class PostState(
         val choice = projected.targets.firstOrNull { it.id == target && it.ready } ?: return
         chosen = if (choice.id in chosen) chosen - choice.id else chosen + choice.id
     }
-
-    fun open(media: MediaId) {
-        if (projected.posts.none { it.media == media }) return
-        move(ScreenEvent.PostOpened(media))
-    }
-
-    fun askDelete(media: MediaId) = move(ScreenEvent.DeleteAsked(media))
-
-    fun keepPost() = move(ScreenEvent.PostKept)
-
-    fun openPosts() = move(ScreenEvent.PostsOpened)
-
-    fun closePosts() {
-        move(ScreenEvent.PostsClosed)
-        failures = emptyMap()
-    }
-
-    fun closeSheet() = move(ScreenEvent.PostClosed)
 
     fun pick(source: PhotoSource) {
         val sources = sources ?: return
@@ -319,7 +301,6 @@ class PostState(
         session++
         keepSendFailure()
         resetChoice()
-        move(ScreenEvent.PostsClosed)
     }
 
     private fun keepSendFailure() {
@@ -480,6 +461,7 @@ class PostState(
     }
 
     override fun closeViewer() {
+        failures = emptyMap()
         cardViewer = null
         val waiting = screen.pendingDelete
         move(ScreenEvent.ViewerClosed)
@@ -525,12 +507,6 @@ class PostState(
         if (projected.posts.any { it.media == media }) removals.again(media)
     }
 
-    private fun closePost(media: MediaId) {
-        failures -= media
-        move(ScreenEvent.PostClosed)
-        if (ui.posts.isEmpty()) move(ScreenEvent.PostsClosed)
-    }
-
     private fun sendDelete(media: MediaId) {
         // Leaving the room closes this ViewModel: the delete the person asked for starts at once and is not cancelled with it.
         work.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -538,7 +514,7 @@ class PostState(
                 attempt { agent.deleteMedia(media) }.onFailure {
                     removals.refused(media)
                     failed(media, PostFailure(PostAct.DELETE, it.asClientError()))
-                    if (ui.menuUncovered) move(ScreenEvent.DeleteFailed) else events += MediaEvent.DeleteFailed(media, it.asClientError())
+                    events += MediaEvent.DeleteFailed(media, it.asClientError())
                 }
             }
         }
@@ -587,11 +563,11 @@ class PostState(
                 val item = entries.first().second
                 if (item.expiresAt <= now) return@mapNotNull null
                 val rooms = model.rooms.mapNotNull { view -> choices[view.id]?.takeIf { entries.any { (room, _) -> room == view.id } } }
-                val notified = entries.any { it.second.notifyAt != null }
+                val notified = id !in awaitingSpace && entries.any { it.second.notifyAt != null }
                 val clip = (ownItem(model, id, item.postedAt, file = null) as? SeriesItem.Reel)?.post
                 PostRow(id, item.ref, rooms, item.postedAt, item.expiresAt, notified, awaitsSpace = id in awaitingSpace, clip = clip)
             }
-            .sortedWith(compareBy<PostRow> { it.expiresAt }.thenBy { it.media.bytes })
+            .sortedWith(compareBy<PostRow> { it.postedAt ?: it.expiresAt }.thenBy { it.media.bytes })
         val sending = model.media.uploads.count { it.status !is UploadStatus.Failed }
         return PostUiState(posts = posts, targets = choices.values.toList(), count = posts.size + sending)
     }

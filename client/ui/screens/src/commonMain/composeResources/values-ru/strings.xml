@@ -343,12 +343,9 @@
     <string name="media_until">видно до %1$s</string>
     <string name="media_sent_until">Видно до %1$s</string>
     <string name="media_notify">Уведомить</string>
-    <string name="media_notify_friends">Уведомить друзей</string>
-    <string name="media_notified">Друзья уведомлены</string>
     <string name="media_deleted_photo">Фото удалено</string>
     <string name="media_deleted_clip">Видео удалено</string>
     <string name="series_own_title">Ваша серия</string>
-    <string name="series_own_count">%1$d из %2$d</string>
     <string name="series_full_hint">Новое заменит самое старое</string>
     <plurals name="series_notify_new">
         <item quantity="one">Уведомить о %1$d новом</item>
@@ -1177,7 +1174,6 @@
     <string name="join_row_cancel">Отменить вход</string>
     <string name="join_row_refused">Приглашение больше не действует</string>
     <string name="join_row_dismiss">Убрать</string>
-    <string name="posts_title">Ваши публикации</string>
     <string name="posts_audience">Кому</string>
     <plurals name="posts_not_sent">
         <item quantity="one">Не отправлено: %1$d</item>
@@ -1187,10 +1183,8 @@
     </plurals>
     <string name="posts_row_left">%1$s, осталось %2$s</string>
     <string name="posts_row_waiting_space">%1$s, ждет места на сервере</string>
-    <string name="posts_left">Осталось %1$s</string>
     <string name="posts_left_after_rooms">, осталось %1$s</string>
     <string name="posts_seen_in">Видно в</string>
-    <string name="posts_delete_confirm">Удалить</string>
     <string name="account_rename">Переименовать</string>
     <plurals name="account_hidden_count">
         <item quantity="one">%1$d правило</item>

@@ -70,15 +70,11 @@ import app.fresence.media.ClipDecoder
 import app.fresence.media.SlotShape
 import app.fresence.media.mediaSlot
 import app.fresence.model.AccountId
-import app.fresence.model.Agent
 import app.fresence.model.AppModel
-import app.fresence.model.ClientError
 import app.fresence.model.ElementId
-import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.MediaItem
 import app.fresence.model.MediaRef
-import app.fresence.model.RoomId
 import app.fresence.model.toWire
 import app.fresence.thumbhash.argbToThumbHash
 import app.fresence.ui.app.AppState
@@ -103,7 +99,6 @@ import fresence.content.v1.Photo
 import fresence.media.v1.Kind
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.runBlocking
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.jetbrains.skia.Image
@@ -204,137 +199,22 @@ class MediaSnapshotTest {
     fun failedUpload() = menu(withPosts = true)
 
     @Test
-    @Snapshot("client-media#media-sheet-shows-own-posts-and-the-audience/own-posts-sheet")
-    fun ownPostsSheet() = rule.screen(
+    @Snapshot("client-media#a-posted-item-can-be-withdrawn/posted-photo")
+    fun postedPhotoLastRoomConfirmation() = rule.screen(
         PHONE_WIDTH,
         PHONE_HEIGHT,
         dark = true,
-        make = { scope -> postHolders(platform)(scope).also { it.post.openPosts() } },
-        check = TextsLaidOut,
-    ) { holders ->
-        PostMenuSheet(holders)
-    }
-
-    @Test
-    @Snapshot("client-media#a-posted-item-can-be-withdrawn/posted-photo")
-    fun postedPhoto() = rule.screen(
-        PHONE_WIDTH,
-        PHONE_HEIGHT,
-        dark = true,
-        make = { scope -> postHolders(platform)(scope).also { it.post.open(it.post.ui.posts.first { row -> row.rooms.size > 1 }.media) } },
-        check = TextsLaidOut,
-    ) { holders ->
-        PostMenuSheet(holders)
-    }
-
-    @Test
-    @Snapshot("client-media#a-posted-item-can-be-withdrawn/posted-photo")
-    fun postedPhotoDeleteAsked() = rule.screen(
-        PHONE_WIDTH,
-        PHONE_HEIGHT,
-        dark = true,
-        make = { scope ->
-            postHolders(platform)(scope).also {
-                val media = it.post.ui.posts.first { row -> row.rooms.size > 1 }.media
-                it.post.open(media)
-                it.post.askDelete(media)
-            }
-        },
-        check = TextsLaidOut,
-    ) { holders ->
-        PostMenuSheet(holders)
-    }
-
-    @Test
-    @Snapshot("client-media#a-posted-item-can-be-withdrawn/posted-photo")
-    fun postedPhotoNotified() = postedSingleRoom(notified = true, confirm = false)
-
-    @Test
-    @Snapshot("client-media#a-posted-item-can-be-withdrawn/posted-photo")
-    fun postedPhotoLastRoomConfirmation() = postedSingleRoom(notified = false, confirm = true)
-
-    @Test
-    @Snapshot("client-media#a-posted-item-can-be-withdrawn/posted-photo")
-    fun postedPhotoLight() = postedSingleRoom(notified = false, confirm = false, dark = false)
-
-    private fun postedSingleRoom(notified: Boolean, confirm: Boolean, dark: Boolean = true) = rule.screen(
-        PHONE_WIDTH,
-        PHONE_HEIGHT,
-        dark = dark,
         make = { scope -> postHolders(platform)(scope) },
         act = { holders ->
             val shared = holders.post.ui.posts.first { it.rooms.size > 1 }
             holders.post.togglePosted(shared.media, shared.rooms.last().id)
             waitUntil { holders.post.ui.posts.first { it.media == shared.media }.rooms.size == 1 }
             val row = holders.post.ui.posts.first { it.media == shared.media }
-            holders.post.open(row.media)
-            if (notified) holders.post.notify(row.media)
-            if (confirm) holders.post.togglePosted(row.media, row.rooms.single().id)
+            holders.post.togglePosted(row.media, row.rooms.single().id)
         },
         check = TextsLaidOut,
     ) { holders ->
         PostMenuSheet(holders)
-    }
-
-    @Test
-    @Snapshot("client-media#a-posted-item-can-be-withdrawn/posted-photo")
-    fun postedPhotoNotifyFailed() = failedPost(dark = true, unnotified = true) { holders, media ->
-        holders.post.open(media)
-        holders.post.notify(media)
-    }
-
-    @Test
-    @Snapshot("client-media#a-posted-item-can-be-withdrawn/posted-photo")
-    fun postedPhotoRoomChangeFailedLight() = failedPost(dark = false) { holders, media ->
-        holders.post.open(media)
-        holders.post.togglePosted(media, holders.post.ui.posts.first { it.media == media }.rooms.last().id)
-    }
-
-    @Test
-    @Snapshot("client-media#media-sheet-shows-own-posts-and-the-audience/own-posts-sheet")
-    fun ownPostsDeleteFailed() = failedPost(dark = true) { holders, media ->
-        holders.post.openPosts()
-        holders.post.delete(media)
-    }
-
-    @Test
-    @Snapshot("client-media#media-sheet-shows-own-posts-and-the-audience/own-posts-sheet")
-    fun ownPostsDeleteFailedLight() = failedPost(dark = false) { holders, media ->
-        holders.post.openPosts()
-        holders.post.delete(media)
-    }
-
-    private var down = false
-
-    private fun failedPost(dark: Boolean, unnotified: Boolean = false, fail: (PostHolders, MediaId) -> Unit) = rule.screen(
-        PHONE_WIDTH,
-        PHONE_HEIGHT,
-        dark = dark,
-        make = { scope -> postHolders(platform, through = ::offline)(scope) },
-        act = { holders ->
-            down = false
-            val before = holders.post.ui.posts.map { it.media }.toSet()
-            if (unnotified) {
-                runBlocking { holders.agent.post(LocalFile("/tmp/one.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.hours, notify = false) }
-                waitUntil { holders.post.ui.posts.any { it.media !in before } }
-            }
-            down = true
-            val media = if (unnotified) holders.post.ui.posts.first { it.media !in before }.media else holders.post.ui.posts.first { it.rooms.size > 1 }.media
-            fail(holders, media)
-            waitUntil { holders.post.ui.failures.containsKey(media) }
-            waitForIdle()
-        },
-        check = TextsLaidOut,
-    ) { holders ->
-        PostMenuSheet(holders)
-    }
-
-    private fun offline(agent: Agent): Agent = object : Agent by agent {
-        override suspend fun notifyMedia(media: MediaId) = if (down) throw ClientError.Offline else agent.notifyMedia(media)
-
-        override suspend fun deleteMedia(media: MediaId) = if (down) throw ClientError.Offline else agent.deleteMedia(media)
-
-        override suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>) = if (down) throw ClientError.Offline else agent.setMediaRooms(media, rooms)
     }
 
     @Test

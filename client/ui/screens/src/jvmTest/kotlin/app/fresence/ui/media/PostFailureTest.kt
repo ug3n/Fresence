@@ -50,9 +50,8 @@ class PostFailureTest : MainClockTest() {
     }
 
     @Test
-    fun aFailedNotifyTurnsTheNotifyRowRedAndRetrySendsIt() = runTestOnMain {
+    fun aFailedNotifyIsKeptAndRetrySendsIt() = runTestOnMain {
         val (post, media) = postWithOwnPhoto()
-        post.open(media)
         post.notify(media)
         runCurrent()
         assertEquals(PostFailure(PostAct.NOTIFY, ClientError.Offline), post.ui.failures[media])
@@ -66,13 +65,11 @@ class PostFailureTest : MainClockTest() {
     }
 
     @Test
-    fun aFailedDeleteKeepsThePostRowRedInYourPostsWithRetry() = runTestOnMain {
+    fun aFailedDeleteBringsThePostBackAndRetryRemovesIt() = runTestOnMain {
         val (post, media) = postWithOwnPhoto()
-        post.openPosts()
         post.delete(media)
         runCurrent()
         assertTrue(post.ui.posts.any { it.media == media }, "the post left the list")
-        assertTrue(post.ui.postsOpen)
         assertEquals(PostAct.DELETE, post.ui.failures[media]?.act)
 
         offline = false
@@ -82,18 +79,7 @@ class PostFailureTest : MainClockTest() {
     }
 
     @Test
-    fun aDeleteThatFailsInTheOpenMenuTurnsItToYourPosts() = runTestOnMain {
-        val (post, media) = postWithOwnPhoto()
-        post.on(PostEvent.MenuToggled)
-        post.open(media)
-        post.delete(media)
-        runCurrent()
-        assertTrue(post.ui.postsOpen)
-        assertTrue(post.ui.events.isEmpty(), "the failure is told twice")
-    }
-
-    @Test
-    fun aDeleteThatFailsInAViewerIsToldAndLeavesTheMenuPageAlone() = runTestOnMain {
+    fun aDeleteThatFailsInAViewerIsToldOnce() = runTestOnMain {
         for (menuOpen in listOf(false, true)) {
             val (post, media) = postWithOwnPhoto()
             if (menuOpen) post.on(PostEvent.MenuToggled)
@@ -102,17 +88,18 @@ class PostFailureTest : MainClockTest() {
             runCurrent()
             val told = post.ui.events.filterIsInstance<MediaEvent.DeleteFailed>()
             assertEquals(listOf(media to ClientError.Offline), told.map { it.media to it.error }, "menu open: $menuOpen")
-            assertTrue(!post.ui.postsOpen, "menu open: $menuOpen")
         }
     }
 
     @Test
-    fun leavingYourPostsClearsTheirFailures() = runTestOnMain {
+    fun closingTheViewerClearsTheFailuresItShowed() = runTestOnMain {
         val (post, media) = postWithOwnPhoto()
-        post.openPosts()
-        post.delete(media)
+        post.view(media)
+        post.notify(media)
         runCurrent()
-        post.closePosts()
+        assertEquals(PostAct.NOTIFY, post.ui.failures[media]?.act)
+
+        post.closeViewer()
         assertTrue(post.ui.failures.isEmpty())
     }
 
