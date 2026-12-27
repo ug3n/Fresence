@@ -159,8 +159,6 @@ object Motion {
 
     val quickSlide: FiniteAnimationSpec<IntOffset> = spring(dampingRatio = 0.9f, stiffness = 700f, visibilityThreshold = IntOffset.VisibilityThreshold)
 
-    val dockRise: SpringSpec<Float> = spring(dampingRatio = 0.8f, stiffness = 200f, visibilityThreshold = 0.001f)
-
     const val ChangeHoldMs = 120L
 
     val tileFaceIn: FiniteAnimationSpec<Float> = tween(300, easing = LinearOutSlowInEasing)
