@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -33,8 +34,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -60,6 +63,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.gestureOwner
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
+import app.fresence.uikit.theme.cardSurface
 import fresence.content.v1.Ink
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -86,12 +90,14 @@ internal fun widthAt(share: Float): Int = (THINNEST * 10f.pow(share.coerceIn(0f,
 
 internal fun shareOf(width: Int): Float = log10(width / THINNEST).coerceIn(0f, 1f)
 
+private val ColorScheme.idleOnPanel: Color get() = if (surface.luminance() < 0.5f) surfaceBright else surfaceDim
+
 @Composable
 internal fun InkPanel(draft: StickerDraft, modifier: Modifier = Modifier) {
     var drawn by remember(draft) { mutableStateOf(false) }
     if (draft.items.isNotEmpty()) drawn = true
     val motion = MaterialTheme.motionScheme
-    Surface(modifier.fillMaxWidth().testTag("sticker-panel"), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(modifier.fillMaxWidth().testTag("sticker-panel"), shape = PanelShape, color = MaterialTheme.colorScheme.cardSurface) {
         Column(Modifier.padding(PanelAir)) {
             AnimatedVisibility(
                 drawn,
@@ -101,11 +107,13 @@ internal fun InkPanel(draft: StickerDraft, modifier: Modifier = Modifier) {
             Row(Modifier.fillMaxWidth().height(CellHeight).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                 val inks = Modifier.graphicsLayer { alpha = if (draft.tool == StickerTool.ERASER) INKS_DIMMED else 1f }
                 StickerInks.forEach { ink -> Cell { InkCircle(draft, ink, inks) } }
+                val idle = MaterialTheme.colorScheme.idleOnPanel
                 Cell {
                     val erasing = draft.tool == StickerTool.ERASER
-                    RoundButton("ink_eraser", Res.string.sticker_eraser, { draft.pickTool(if (erasing) StickerTool.PEN else StickerTool.ERASER) }, on = erasing)
+                    val next = if (erasing) StickerTool.PEN else StickerTool.ERASER
+                    RoundButton("ink_eraser", Res.string.sticker_eraser, { draft.pickTool(next) }, on = erasing, rest = idle)
                 }
-                Cell { RoundButton("undo", Res.string.action_undo, draft::undo, enabled = draft.canUndo) }
+                Cell { RoundButton("undo", Res.string.action_undo, draft::undo, enabled = draft.canUndo, rest = idle) }
             }
         }
     }
@@ -126,7 +134,7 @@ private fun InkCircle(draft: StickerDraft, ink: Ink, modifier: Modifier = Modifi
         },
         contentAlignment = Alignment.Center,
     ) {
-        if (picked) Box(Modifier.size(CircleSide).background(colors.primary, CircleShape).padding(2.dp).background(colors.surfaceContainerHigh, CircleShape))
+        if (picked) Box(Modifier.size(CircleSide).background(colors.primary, CircleShape).padding(2.dp).background(colors.cardSurface, CircleShape))
         Box(Modifier.size(DotSide).background(colors.outline, CircleShape).padding(1.dp).background(inkColor(ink), CircleShape))
     }
 }
@@ -139,6 +147,7 @@ internal fun RoundButton(
     modifier: Modifier = Modifier,
     on: Boolean = false,
     enabled: Boolean = true,
+    rest: Color = MaterialTheme.colorScheme.surfaceBright,
 ) {
     val colors = MaterialTheme.colorScheme
     val name = stringResource(label)
@@ -146,7 +155,7 @@ internal fun RoundButton(
         modifier.size(CellHeight).clip(CircleShape).pressable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { selected = on },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(CircleSide).background(if (on) colors.secondary else colors.surfaceBright, CircleShape), Alignment.Center) {
+        Box(Modifier.size(CircleSide).background(if (on) colors.secondary else rest, CircleShape), Alignment.Center) {
             Symbol(
                 symbol,
                 Modifier.alpha(if (enabled) 1f else OFF_ALPHA),
@@ -202,7 +211,7 @@ private fun Wedge(draft: StickerDraft) {
                 lineTo(0f, y + thin)
                 close()
             }
-            drawPath(track, colors.surfaceBright)
+            drawPath(track, colors.idleOnPanel)
             val thumb = Offset(edge + shareOf(draft.width) * (size.width - 2 * edge), y)
             drawCircle(colors.primary, edge, thumb)
             drawCircle(colors.onPrimary, ThumbDot.toPx(), thumb)
