@@ -432,8 +432,8 @@ fun RoomsContent(
                             Box(if (docked) Modifier.consumeWindowInsets(bottomEdge) else Modifier.windowInsetsPadding(bottomEdge)) {
                                 SwitchableRooms(
                                     ui, overlay, actions, invites = actions, stickers = actions, pages, media, connection, rooms, mode.room, !beside.open, hold,
-                                    swipe, roomPanel, onSettings, onRoomPage, onUpdate, postLayer != null && inviteFirst == null, platform.clipRecorder != null,
-                                    ownCard = ownCard,
+                                    swipe, roomPanel, onSettings, onRoomPage, onUpdate, postLayer != null && inviteFirst == null,
+                                    platform.clipRecorder != null, platform.hasHover, ownCard = ownCard,
                                     samples = place,
                                     lane = lane,
                                     under = if (docked) with(LocalDensity.current) { dockHeight.toDp() } else 0.dp,
@@ -499,7 +499,7 @@ fun RoomsContent(
     status.ui.collectAsStateWithLifecycle().value.events.firstOrNull()?.let { event ->
         RoomFailure(event, (event as StatusEvent.Failed).error, null, connection?.state) { status.consumed(event) }
     }
-    EntryLayers(overlay, working, platform, actions, onLink)
+    EntryLayers(overlay, working, platform, actions)
     ui.events.firstOrNull()?.let { event ->
         val failed = event as RoomsEvent.Failed
         RoomFailure(event, failed.error, failed.retry, connection?.state) { actions.consumed(event) }
@@ -654,6 +654,7 @@ private fun SwitchableRooms(
     onUpdate: () -> Unit,
     fabClearance: Boolean,
     clipFab: Boolean,
+    readsCopied: Boolean,
     ownCard: OwnCard,
     samples: SamplesPlace,
     lane: HomeLane,
@@ -692,7 +693,7 @@ private fun SwitchableRooms(
             Box(Modifier.fillMaxSize()) {
                 if (bar) {
                     VisibleRoomHeader(
-                        ui.joins, actions, invites, connection, byKey, { shownNow.value }, swipe, roomPanel, onSettings, onRoomPage,
+                        ui.joins, actions, invites, connection, byKey, { shownNow.value }, swipe, roomPanel, onSettings, onRoomPage, readsCopied,
                         OverCards.padding(top = statusBar).padding(horizontal = lane.inset),
                     )
                 }
@@ -724,11 +725,14 @@ private fun VisibleRoomHeader(
     roomPanel: RoomPanelHost,
     onSettings: () -> Unit,
     onRoomPage: (RoomId) -> Unit,
+    readsCopied: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val room = shown()
+    val runner = LocalRunner.current
+    val clipboard = LocalClipboard.current
     val rooms = remember(byKey) { byKey.values.toList() }
-    val menu = remember(rooms, room.id, room.canInvite, joins, actions, invites, swipe, onRoomPage) {
+    val menu = remember(rooms, room.id, room.canInvite, joins, actions, invites, swipe, onRoomPage, readsCopied, runner, clipboard) {
         RoomMenu(
             rooms,
             room.id,
@@ -739,7 +743,7 @@ private fun VisibleRoomHeader(
             onCancelJoin = invites::cancelJoin,
             onMute = actions::setMuted,
             onNewRoom = invites::openNewRoom,
-            onJoinRoom = invites::openJoinByLink,
+            onJoinRoom = { runner.run("copied_invite", { if (readsCopied) clipboard.plainText() else null }) { invites.openJoinByLink(it) } },
         )
     }
     RoomHeader(menu, roomPanel, onSettings, modifier, connection)
@@ -963,7 +967,7 @@ internal fun ZeroActions(
 }
 
 @Composable
-private fun rememberPasteInvite(onLink: (String) -> Unit): () -> Unit {
+internal fun rememberPasteInvite(onLink: (String) -> Unit): () -> Unit {
     val runner = LocalRunner.current
     val clipboard = LocalClipboard.current
     val latest by rememberUpdatedState(onLink)

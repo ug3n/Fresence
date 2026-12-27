@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -196,11 +196,11 @@ class RoomPanelSnapshotTest {
 
     @Test
     @Snapshot(SPEC)
-    fun joinRoomDialogWrongTextRu() = joinRoom(locale = "ru-RU", scan = "Сканировать")
+    fun joinRoomDialogWrongTextRu() = joinRoom(locale = "ru-RU", scan = "Сканировать QR")
 
     @Test
     @Snapshot(SPEC)
-    fun joinRoomDialogWrongTextLight() = joinRoom(dark = false, scan = "Scan")
+    fun joinRoomDialogWrongTextLight() = joinRoom(dark = false, scan = "Scan QR")
 
     private fun joinRoom(dark: Boolean = true, locale: String = "en-US", wide: Boolean = false, scan: String? = null) = newRoom(
         dark = dark,
@@ -247,7 +247,7 @@ class RoomPanelSnapshotTest {
                         mainClock.advanceTimeBy(1_000)
                     }
                     scan?.let {
-                        onNode(hasText(it) and hasAnyAncestor(isDialog())).performClick()
+                        onNode(hasContentDescription(it) and hasAnyAncestor(isDialog())).performClick()
                         mainClock.advanceTimeBy(1_000)
                     }
                 },

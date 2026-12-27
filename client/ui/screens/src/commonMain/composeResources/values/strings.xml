@@ -1128,6 +1128,7 @@
     <string name="join_other_server">This invite is for %1$s</string>
     <string name="join_update">Update Fresence to join</string>
     <string name="join_invalid">The link is cut off or not an invite</string>
+    <string name="join_link_hint">Paste an invite link</string>
     <string name="join_waits_account">The invite will open once your account is ready</string>
     <string name="join_title_invalid">Not an invite</string>
     <string name="join_title_gone">Invite expired</string>

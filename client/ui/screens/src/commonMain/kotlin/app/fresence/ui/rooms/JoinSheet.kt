@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandHorizontally
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,16 +31,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -85,6 +91,7 @@ import app.fresence.uikit.HapticOnChange
 import app.fresence.uikit.PressSurface
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.TextButton
+import app.fresence.uikit.fill
 import app.fresence.uikit.resources.action_retry
 import app.fresence.uikit.resources.error_failed
 import app.fresence.uikit.resources.error_invite_expired
@@ -102,7 +109,7 @@ private val InviterSize = 64.dp
 private val SpinnerSize = 40.dp
 private val retryable = setOf(JoinProblem.Offline, JoinProblem.Failed)
 
-private enum class Stub { Join, Joining, Retry }
+private enum class Stub { AsksLink, Join, Joining, Retry }
 
 @Composable
 fun JoinSheet(state: JoinState, platform: Platform, onLeave: (joined: RoomId?) -> Unit, modifier: Modifier = Modifier) {
@@ -118,84 +125,66 @@ fun JoinSheet(state: JoinState, platform: Platform, onLeave: (joined: RoomId?) -
             },
         )
         val leave = { onLeave(state.uiState.value.joined) }
-        FresenceSheet(leave, dismissible = ui.dismissible, padding = padding, spacing = 0.dp, modifier = modifier, closing = ui.leaving, dialog = dialog) {
-            JoinSheetContent(ui, ticketTint(platform), state::join, state::refuse, state::retry)
+        val clipboard = LocalClipboard.current
+        FresenceSheet(
+            leave,
+            dismissible = ui.dismissible,
+            padding = padding,
+            spacing = 0.dp,
+            withKeyboard = true,
+            modifier = modifier,
+            closing = ui.leaving,
+            dialog = dialog,
+        ) {
+            JoinSheetContent(ui, ticketTint(platform), state::join, state::refuse) {
+                CompositionLocalProvider(LocalClipboard provides clipboard) { LinkEntry(platform, state::enter, Modifier.fillMaxWidth()) }
+            }
         }
     }
 }
 
 @Suppress("ktlint:compose:modifier-missing-check")
 @Composable
-fun ColumnScope.JoinSheetContent(ui: JoinUiState, tint: TicketTint, onJoin: () -> Unit, onDismiss: () -> Unit, onRetry: () -> Unit = onJoin) {
+fun ColumnScope.JoinSheetContent(ui: JoinUiState, tint: TicketTint, onJoin: () -> Unit, onDismiss: () -> Unit, linkEntry: @Composable () -> Unit = {}) {
     val preview = ui.preview
     val problem = ui.problem
     val canJoin = (preview != null && problem == null) || problem in retryable
+    val torn = canJoin || ui.asksLink
     val stub = when {
-        !canJoin -> null
+        !torn -> null
+        ui.asksLink -> Stub.AsksLink
         ui.joining || ui.joined != null || ui.remembered -> Stub.Joining
         problem != null -> Stub.Retry
         else -> Stub.Join
     }
-    val mark = problem?.takeIf { preview == null }
     val colors = MaterialTheme.colorScheme
-    val joint = if (canJoin) Notch.BOTTOM else Notch.NONE
+    val stubFill = animateColorAsState(if (ui.asksLink) colors.surfaceContainerHighest else colors.primary, MaterialTheme.motionScheme.defaultEffectsSpec())
+    val joint = if (torn) Notch.BOTTOM else Notch.NONE
     Surface(
         shape = NotchedShape(joint),
         color = tint.fill,
         contentColor = tint.content,
         modifier = Modifier.fillMaxWidth().outline(joint, tint.outline),
     ) {
-        Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            AnimatedVisibility(
-                preview != null || mark != null,
-                enter = fadeIn(Motion.swapInOverlap) + expandHorizontally(Motion.panel(IntSize.VisibilityThreshold)),
-                exit = fadeOut(Motion.swapOut) + shrinkHorizontally(Motion.shrinkAfterSwapOut),
-            ) {
-                Row {
-                    Crossfade(mark, animationSpec = Motion.crossfade()) { shown ->
-                        if (shown != null) ProblemMark(shown) else Inviter(preview?.inviterName?.value.orEmpty())
-                    }
-                    Spacer(Modifier.width(16.dp))
-                }
-            }
-            Column(Modifier.weight(1f)) {
-                Disclosed(preview?.inviterName?.value ?: mark?.let { problemTitle(it) }) {
-                    Text(it, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Disclosed(Unit.takeIf { preview != null || problem != null }) {
-                    AnimatedContent(problem, Modifier.fillMaxWidth(), transitionSpec = { lineSwap() }, label = "join_line") { shown ->
-                        if (shown != null) {
-                            val text = if (preview == null && shown == JoinProblem.Offline) {
-                                stringResource(Res.string.invite_offline_hint)
-                            } else {
-                                problemText(shown, preview?.inviterName?.value, preview?.server)
-                            }
-                            Text(text, style = MaterialTheme.typography.bodyLarge, color = tint.detail)
-                        } else if (preview != null) {
-                            InvitedTo(preview, tint)
-                        }
-                    }
-                }
-            }
+        AnimatedContent(ui.asksLink, transitionSpec = { lineSwap() }, label = "join_ticket") { asks ->
+            if (asks) Box(Modifier.padding(24.dp)) { linkEntry() } else InviteRow(ui, tint)
         }
     }
     Disclosed(stub) { shown ->
         PressSurface(
-            onClick = if (shown == Stub.Retry) onRetry else onJoin,
+            onClick = onJoin,
             enabled = canJoin && shown != Stub.Joining,
             shape = NotchedShape(Notch.TOP),
-            color = colors.primary,
+            color = Color.Transparent,
             contentColor = colors.onPrimary,
-            modifier = Modifier.fillMaxWidth().height(StubHeight),
+            modifier = Modifier.fillMaxWidth().height(StubHeight).fill({ stubFill.value }, NotchedShape(Notch.TOP)),
         ) {
             AnimatedContent(shown, transitionSpec = { labelSwap() }, contentAlignment = Alignment.Center, label = "join_action") { label ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                     when (label) {
                         Stub.Joining -> LoadingIndicator(Modifier.size(SpinnerSize), color = colors.onPrimary)
-                        Stub.Join -> {
-                            Text(stringResource(Res.string.join_action), style = MaterialTheme.typography.titleLarge, maxLines = 1)
-                            Symbol("arrow_forward", size = 24.dp)
-                        }
+                        Stub.AsksLink -> JoinLabel(colors.onSurfaceVariant)
+                        Stub.Join -> JoinLabel(colors.onPrimary)
                         Stub.Retry -> {
                             Symbol("refresh", size = 24.dp)
                             Text(stringResource(KitRes.string.action_retry), style = MaterialTheme.typography.titleLarge, maxLines = 1)
@@ -205,7 +194,7 @@ fun ColumnScope.JoinSheetContent(ui: JoinUiState, tint: TicketTint, onJoin: () -
             }
         }
     }
-    Disclosed(Unit.takeIf { canJoin }, gap = JoinGap) {
+    Disclosed(Unit.takeIf { torn }, gap = JoinGap) {
         TextButton(onClick = onDismiss, enabled = ui.dismissible, modifier = DismissModifier, shapes = ButtonDefaults.shapes()) {
             Text(stringResource(Res.string.join_not_now))
         }
@@ -213,15 +202,64 @@ fun ColumnScope.JoinSheetContent(ui: JoinUiState, tint: TicketTint, onJoin: () -
 }
 
 @Composable
-private fun ProblemMark(problem: JoinProblem) {
+private fun RowScope.JoinLabel(ink: Color) {
+    Text(stringResource(Res.string.join_action), color = ink, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+    Symbol("arrow_forward", size = 24.dp, tint = ink)
+}
+
+@Composable
+private fun InviteRow(ui: JoinUiState, tint: TicketTint) {
+    val preview = ui.preview
+    val problem = ui.problem
+    val mark = problem?.takeIf { preview == null }
+    Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        AnimatedVisibility(
+            preview != null || mark != null,
+            enter = fadeIn(Motion.swapInOverlap) + expandHorizontally(Motion.panel(IntSize.VisibilityThreshold)),
+            exit = fadeOut(Motion.swapOut) + shrinkHorizontally(Motion.shrinkAfterSwapOut),
+        ) {
+            Row {
+                Crossfade(mark, animationSpec = Motion.crossfade()) { shown ->
+                    if (shown != null) TicketMark { TicketMarkSymbol(problemSymbol(shown)) } else Inviter(preview?.inviterName?.value.orEmpty())
+                }
+                Spacer(Modifier.width(16.dp))
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Disclosed(preview?.inviterName?.value ?: mark?.let { problemTitle(it) }) {
+                Text(it, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Disclosed(Unit.takeIf { preview != null || problem != null }) {
+                AnimatedContent(problem, Modifier.fillMaxWidth(), transitionSpec = { lineSwap() }, label = "join_line") { shown ->
+                    if (shown != null) {
+                        val text = if (preview == null && shown == JoinProblem.Offline) {
+                            stringResource(Res.string.invite_offline_hint)
+                        } else {
+                            problemText(shown, preview?.inviterName?.value, preview?.server)
+                        }
+                        Text(text, style = MaterialTheme.typography.bodyLarge, color = tint.detail)
+                    } else if (preview != null) {
+                        InvitedTo(preview, tint)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TicketMark(content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier.size(InviterSize).clearAndSetSemantics {}.background(colors.secondaryContainer, MaterialShapes.Cookie9Sided.toShape()),
         contentAlignment = Alignment.Center,
     ) {
-        Symbol(problemSymbol(problem), size = 32.dp, tint = colors.onSecondaryContainer)
+        CompositionLocalProvider(LocalContentColor provides colors.onSecondaryContainer, content)
     }
 }
+
+@Composable
+internal fun TicketMarkSymbol(name: String) = Symbol(name, size = 32.dp)
 
 private fun problemSymbol(problem: JoinProblem) = when (problem) {
     JoinProblem.InvalidLink -> "link_off"
@@ -249,14 +287,8 @@ private fun problemTitle(problem: JoinProblem): String = stringResource(
 )
 
 @Composable
-private fun Inviter(name: String) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier.size(InviterSize).clearAndSetSemantics {}.background(colors.secondaryContainer, MaterialShapes.Cookie9Sided.toShape()),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(name.initial().orEmpty(), style = MaterialTheme.typography.headlineSmall, color = colors.onSecondaryContainer)
-    }
+private fun Inviter(name: String) = TicketMark {
+    Text(name.initial().orEmpty(), style = MaterialTheme.typography.headlineSmall)
 }
 
 @Composable

@@ -49,6 +49,23 @@ class JoinStateTest : MainClockTest() {
     }
 
     @Test
+    fun aJoinWithoutALinkTakesTheFirstOneEnteredAndKeepsIt() = runTestOnMain {
+        newcomer.createAccount("Zed")
+        val link = inviter.invite(Sample.friends, 1, 7.days)
+        val join = closing(JoinState(newcomer))
+        assertTrue(join.ui.asksLink)
+        join.join()
+        assertFalse(join.ui.joining)
+
+        join.enter(" $link\n")
+        join.enter(inviter.invite(Sample.office, 1, 7.days))
+
+        assertEquals(link, join.link)
+        assertFalse(join.ui.asksLink)
+        assertEquals("Friends", join.ui.preview?.roomName?.value)
+    }
+
+    @Test
     fun aRefusedInviteIsNotJoinedByALateTap() = runTestOnMain {
         newcomer.createAccount("Zed")
         val join = closing(JoinState(newcomer, inviter.invite(Sample.friends, 1, 7.days)))

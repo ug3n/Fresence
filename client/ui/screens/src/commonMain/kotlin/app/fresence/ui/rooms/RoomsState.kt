@@ -15,6 +15,7 @@ import app.fresence.model.ResolvedElement
 import app.fresence.model.RoomId
 import app.fresence.model.RoomView
 import app.fresence.model.StickerId
+import app.fresence.model.inviteLinkOrNull
 import app.fresence.model.mutes
 import app.fresence.model.withMute
 import app.fresence.protocol.NAME_MAX_LENGTH
@@ -117,9 +118,8 @@ data class RoomsOverlayState(
     val stickersDrawn: Boolean = false,
     val draft: StickerDraft? = null,
     val newRoom: NewRoom? = null,
-    val joinByLink: Boolean = false,
 ) {
-    val asking: Boolean get() = invite != null || join != null || newRoom != null || joinByLink
+    val asking: Boolean get() = invite != null || join != null || newRoom != null
 
     val anyOpen: Boolean get() = asking || reveal != null || stickers != null || draft != null
 
@@ -156,8 +156,7 @@ interface InviteActions {
     fun openNewRoom()
     fun createRoom(name: String)
     fun closeNewRoom()
-    fun openJoinByLink()
-    fun closeJoinByLink()
+    fun openJoinByLink(copied: String? = null)
 }
 
 data class NewRoom(val failure: ClientError? = null)
@@ -274,7 +273,7 @@ class RoomsState(
             combine(agent.model, selected, shown, ::friendsOnScreen).distinctUntilChanged().collect(agent::cardsOnScreen)
         }
         work.launch { selectTheReplacementOfAGoneRoom() }
-        work.launch { awaitedJoin.linkSheets.drop(1).collect { overlay { copy(newRoom = null, joinByLink = false) } } }
+        work.launch { awaitedJoin.linkSheets.drop(1).collect { closeEntries() } }
         work.launch {
             val arrived = agent.model.first { !it.config.samples_gone && it.hasFriendCard() }
             val friend = arrived.firstFriend(selected.value)
@@ -423,9 +422,23 @@ class RoomsState(
 
     override fun openNewRoom() = overlay { copy(newRoom = NewRoom()) }
 
-    override fun openJoinByLink() = overlay { copy(joinByLink = true) }
+    override fun openJoinByLink(copied: String?) {
+        join?.close()
+        val asking = own(JoinState(agent))
+        copied?.takeIf(::leadsToANewRoom)?.let(asking::enter)
+        overlay { copy(join = asking) }
+    }
 
-    override fun closeJoinByLink() = overlay { copy(joinByLink = false) }
+    private fun leadsToANewRoom(text: String): Boolean {
+        val invite = inviteLinkOrNull(text) ?: return false
+        return agent.model.value.rooms.none { it.id.bytes == invite.group_id }
+    }
+
+    private fun closeEntries() {
+        val asking = join?.takeIf { it.ui.asksLink }
+        asking?.close()
+        overlay { copy(newRoom = null, join = join?.takeUnless { it === asking }) }
+    }
 
     override fun createRoom(name: String) {
         val typed = name.trim().take(ROOM_NAME_LIMIT)

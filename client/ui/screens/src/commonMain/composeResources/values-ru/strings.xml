@@ -1161,6 +1161,7 @@
     <string name="join_other_server">Приглашение для сервера %1$s</string>
     <string name="join_update">Обновите Fresence, чтобы вступить</string>
     <string name="join_invalid">Ссылка обрезана или это не приглашение</string>
+    <string name="join_link_hint">Вставьте приглашение</string>
     <string name="join_waits_account">Приглашение откроется, когда появится аккаунт</string>
     <string name="join_title_invalid">Это не приглашение</string>
     <string name="join_title_gone">Приглашение устарело</string>

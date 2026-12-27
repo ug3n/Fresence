@@ -14,14 +14,19 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.motion.LocalTileMotion
@@ -50,6 +55,7 @@ import app.fresence.uikit.clipEntryOf
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
 import kotlinx.coroutines.runBlocking
+import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -60,9 +66,14 @@ private const val SETTLE_MS = 1_000L
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
 class RoomPanelJoinTest : MainClockTest() {
     private class Pasted(var text: String = "") : Clipboard {
+        var reads = 0
+
         override val nativeClipboard: NativeClipboard get() = error("only the shared entry is read")
 
-        override suspend fun getClipEntry(): ClipEntry = clipEntryOf(text)
+        override suspend fun getClipEntry(): ClipEntry {
+            reads++
+            return clipEntryOf(text)
+        }
 
         override suspend fun setClipEntry(clipEntry: ClipEntry?) = Unit
     }
@@ -75,7 +86,14 @@ class RoomPanelJoinTest : MainClockTest() {
     private val links = mutableListOf<String>()
     private val back = TestBack()
 
-    private fun ComposeUiTest.desktop() {
+    private class Computer : BarePlatform() {
+        override val hasHover = true
+    }
+
+    private fun invite() = demoInviteLink(Sample.SERVER, "lisbon".encodeUtf8(), 1, "Lisbon trip", "Zora")
+
+    private fun ComposeUiTest.desktop(hover: Boolean = true) {
+        val platform = if (hover) Computer() else BarePlatform()
         setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalClipboard provides clipboard) {
@@ -99,7 +117,7 @@ class RoomPanelJoinTest : MainClockTest() {
                         MediaScreenLayout {
                             Box {
                                 RoomsWithPanel(
-                                    rooms, page = null, BarePlatform(), onSettings = {}, onRoomPage = {}, status = status, onEditCard = {},
+                                    rooms, page = null, platform, onSettings = {}, onRoomPage = {}, status = status, onEditCard = {},
                                     onClosePage = {}, onUpdate = {}, onLink = links::add, layout = LayoutClass.DESKTOP,
                                 )
                                 NoticeHost(runner.notices)
@@ -126,8 +144,13 @@ class RoomPanelJoinTest : MainClockTest() {
     private fun ComposeUiTest.paste(text: String) {
         clipboard.text = text
         mainClock.autoAdvance = false
-        onNodeWithText("Paste invite").performClick()
+        onNodeWithContentDescription("Paste invite").performClick()
         mainClock.advanceTimeBy(SETTLE_MS)
+    }
+
+    private fun ComposeUiTest.type(text: String) {
+        onNodeWithTag(JOIN_LINK_TAG).performTextInput(text)
+        waitForIdle()
     }
 
     private fun ComposeUiTest.dialogs() = onAllNodes(isDialog()).fetchSemanticsNodes().size
@@ -165,31 +188,77 @@ class RoomPanelJoinTest : MainClockTest() {
     }
 
     @Test
-    fun aPastedInviteReachesTheLinkAndClosesTheDialog() = runSkikoOnMainClock {
-        val link = demoInviteLink(Sample.SERVER, Sample.weekend.bytes, 1, "Lisbon trip", "Maya")
+    fun aCopiedInviteOpensItsTicketAtOnceOnAComputer() = runSkikoOnMainClock {
+        clipboard.text = " ${invite()}\n"
         desktop()
         openJoin()
 
-        paste(link)
-
-        assertEquals(listOf(link), links)
-        assertEquals(0, dialogs())
+        onNodeWithTag(JOIN_LINK_TAG).assertDoesNotExist()
+        onNodeWithText("Zora").assertIsDisplayed()
+        onNodeWithText("Join").assertIsEnabled()
+        assertEquals(1, dialogs())
     }
 
     @Test
-    fun aWrongTextKeepsTheJoinDialogAndSaysWhyOverIt() = runSkikoOnMainClock {
+    fun aPhoneLeavesTheClipboardUnreadUntilThePasteIsPressed() = runSkikoOnMainClock {
+        clipboard.text = invite()
+        desktop(hover = false)
+        openJoin()
+
+        assertEquals(0, clipboard.reads)
+        onNodeWithTag(JOIN_LINK_TAG).assertIsDisplayed()
+
+        paste(clipboard.text)
+
+        onNodeWithText("Zora").assertIsDisplayed()
+        onNodeWithTag(JOIN_LINK_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aCopiedInviteToMyOwnRoomOpensTheEmptyTicket() = runSkikoOnMainClock {
+        clipboard.text = demoInviteLink(Sample.SERVER, Sample.office.bytes, 1, "Office", "Me")
         desktop()
         openJoin()
 
-        paste("see you on Saturday")
+        onNodeWithTag(JOIN_LINK_TAG).assertIsDisplayed()
+        onNodeWithText("Join").assertIsNotEnabled()
+        onNodeWithText(NOT_AN_INVITE).assertDoesNotExist()
+    }
 
+    @Test
+    fun aFriendTakesThePlaceOfTheFieldInTheSameDialog() = runSkikoOnMainClock {
+        desktop()
+        openJoin()
+        onNodeWithText("Join").assertIsNotEnabled()
+
+        type(invite())
+
+        onNodeWithTag(JOIN_LINK_TAG).assertDoesNotExist()
+        onNodeWithText("Zora").assertIsDisplayed()
+        onNodeWithText("Join").assertIsEnabled()
         assertEquals(1, dialogs())
         assertEquals(emptyList<String>(), links)
-        onNodeWithText(NOT_AN_INVITE).assertIsDisplayed()
-        val notice = onNodeWithTag(NOTICE_TAG).fetchSemanticsNode().boundsInWindow
-        val title = onNode(hasText("Join a room") and hasAnyAncestor(isDialog())).fetchSemanticsNode().boundsInWindow
-        assertTrue(notice.bottom <= title.top, "the notice $notice belongs above the dialog titled at $title, not under its scrim")
-        assertTrue(title.top - notice.bottom <= notice.height, "the notice $notice hangs on the dialog titled at $title")
+
+        goBack()
+        assertEquals(0, dialogs(), "back closes the ticket after the focused field is gone")
+    }
+
+    @Test
+    fun aWrongTextIsExplainedInTheTicketAndCanBeReplaced() = runSkikoOnMainClock {
+        desktop()
+        openJoin()
+
+        type("see you on Saturday ".repeat(20))
+
+        assertEquals(1, dialogs())
+        onNode(hasText(NOT_AN_INVITE) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        onAllNodesWithTag(NOTICE_TAG).assertCountEquals(0)
+        onNodeWithText("Join").assertIsNotEnabled()
+
+        paste(invite())
+
+        onNodeWithText("Zora").assertIsDisplayed()
+        onNodeWithText(NOT_AN_INVITE).assertDoesNotExist()
     }
 
     @Test

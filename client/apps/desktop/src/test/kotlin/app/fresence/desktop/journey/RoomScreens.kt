@@ -10,6 +10,7 @@ private val RemoveFromRoom = hasText("Remove from room") and hasClickAction()
 private val ConfirmRemove = hasText("Remove") and hasClickAction()
 private val LeaveRoom = hasText("Leave room") and hasClickAction()
 private val ConfirmLeave = hasText("Leave") and hasClickAction()
+private val JoinARoom = hasText("Join a room") and hasClickAction()
 private const val CARD_ONLY_LINE = "Nothing playing"
 
 internal fun Device.removesFromTheRoom(friend: Device) = step("removes $friend from the room") {
@@ -40,6 +41,11 @@ internal fun Device.isNoLongerWith(other: Device) = step("is no longer in a room
 
 internal fun Device.seesOneCardOf(friend: Device) = step("sees one card of $friend") {
     await("one card of $friend") { count(hasText(friend.cardName())) == 1 }
+}
+
+internal fun Device.opensTheCopiedInviteFromTheRoomPanel() = step("opens the copied invite from the room panel") {
+    press(RoomTitle)
+    press(JoinARoom)
 }
 
 private fun Device.opensTheMembers() {

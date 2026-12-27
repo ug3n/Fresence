@@ -46,7 +46,16 @@ private val RawKeyboardInsets =
     Regex("""\bsafeDrawing\b|\bsafeDrawingPadding\(|\bsafeContent|\bimePadding\(|\bWindowInsets\.ime\b|BottomSheetDefaults\.windowInsets""")
 private val FollowsTheKeyboard = Regex("""\bsteadyKeyboard\(|\bsafeDrawingAboveKeyboard\b|\bkeyboardInsets\(""")
 
-private val SheetsWithFieldElsewhere = setOf("CitySheet", "DeviceSheetLayer", "FeedbackSheet", "KeySheetHost", "ListsCreateSheet", "ListsOpenSheet", "TimeForm")
+private val SheetsWithFieldElsewhere = setOf(
+    "CitySheet",
+    "DeviceSheetLayer",
+    "FeedbackSheet",
+    "JoinSheet",
+    "KeySheetHost",
+    "ListsCreateSheet",
+    "ListsOpenSheet",
+    "TimeForm",
+)
 
 private val FilesThatFollowTheKeyboard = mapOf(
     "CatRoom.kt" to "asks only whether the keyboard is out, inside a snapshotFlow; nothing is laid out by it",

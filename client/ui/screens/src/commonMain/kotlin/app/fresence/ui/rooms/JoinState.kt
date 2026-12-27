@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface JoinPhase {
+    data object AsksLink : JoinPhase
     data object Offered : JoinPhase
     data object Joining : JoinPhase
     data class Joined(val room: RoomId) : JoinPhase
@@ -34,6 +35,7 @@ data class JoinUiState(
     val refused: Boolean = false,
     val serverLeaving: Boolean = false,
 ) {
+    val asksLink: Boolean get() = phase == JoinPhase.AsksLink
     val problem: JoinProblem? get() = (phase as? JoinPhase.Failed)?.problem
     val joining: Boolean get() = phase == JoinPhase.Joining
     val joined: RoomId? get() = (phase as? JoinPhase.Joined)?.room
@@ -42,7 +44,10 @@ data class JoinUiState(
     val dismissible: Boolean get() = !serverLeaving
 }
 
-class JoinState(private val agent: RoomAdmin, val link: String) : UiViewModel() {
+class JoinState(private val agent: RoomAdmin, link: String? = null) : UiViewModel() {
+    var link: String? = link
+        private set
+
     private val flow = MutableStateFlow(preview())
     val uiState: StateFlow<JoinUiState> = flow.asStateFlow()
 
@@ -52,7 +57,7 @@ class JoinState(private val agent: RoomAdmin, val link: String) : UiViewModel() 
             flow.value = value
         }
 
-    val awaited: RoomId? get() = if (ui.remembered && !ui.refused) RoomId(parseInviteLink(link).group_id) else null
+    val awaited: RoomId? get() = link?.takeIf { ui.remembered && !ui.refused }?.let { RoomId(parseInviteLink(it).group_id) }
 
     init {
         work.launch {
@@ -60,8 +65,19 @@ class JoinState(private val agent: RoomAdmin, val link: String) : UiViewModel() 
         }
     }
 
+    fun enter(text: String) {
+        if (!ui.asksLink || ui.leaving) return
+        link = text.trim()
+        ui = preview().copy(serverLeaving = ui.serverLeaving)
+    }
+
     fun join() {
-        if (ui.preview == null || ui.joining || ui.leaving) return
+        val link = link ?: return
+        if (ui.joining || ui.leaving) return
+        if (ui.preview == null) {
+            ui = preview().copy(serverLeaving = ui.serverLeaving)
+            return
+        }
         ui = ui.copy(phase = JoinPhase.Joining)
         work.launch {
             val phase = attempt { agent.join(link) }.fold(
@@ -81,15 +97,13 @@ class JoinState(private val agent: RoomAdmin, val link: String) : UiViewModel() 
         if (ui.dismissible) ui = ui.copy(refused = true)
     }
 
-    fun retry() {
-        if (ui.leaving) return
-        if (ui.preview == null) ui = preview().copy(serverLeaving = ui.serverLeaving) else join()
-    }
-
-    private fun preview(): JoinUiState = try {
-        JoinUiState(agent.previewInvite(link))
-    } catch (e: ClientError) {
-        JoinUiState(null, JoinPhase.Failed(joinProblem(e)))
+    private fun preview(): JoinUiState {
+        val link = link ?: return JoinUiState(null, JoinPhase.AsksLink)
+        return try {
+            JoinUiState(agent.previewInvite(link))
+        } catch (e: ClientError) {
+            JoinUiState(null, JoinPhase.Failed(joinProblem(e)))
+        }
     }
 }
 
