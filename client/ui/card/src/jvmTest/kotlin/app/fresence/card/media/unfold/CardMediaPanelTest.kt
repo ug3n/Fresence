@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -539,6 +540,17 @@ class CardMediaPanelTest {
         assertEquals(listOf("wide"), shared)
         onNodeWithTag(VIEWER_SHARE_ANSWER).assertExists()
         onNodeWithTag(CARD_MEDIA_PHOTO).assertExists()
+    }
+
+    @Test
+    fun theCrossShareAndOwnButtonsOnTheCardPhotoAreNotTouchSizedDiscs() = runComposeUiTest {
+        open(wide, own = OwnPostActions({ false }, {}, {}))
+        mouseTo(photo().center)
+
+        listOf(VIEWER_CLOSE, VIEWER_SHARE, VIEWER_NOTIFY, VIEWER_DELETE).forEach {
+            val size = onNodeWithTag(it).fetchSemanticsNode().size
+            assertEquals(IntSize(40, 40), size, it)
+        }
     }
 
     @Test

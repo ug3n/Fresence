@@ -8,6 +8,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,6 +16,9 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -44,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
@@ -126,6 +131,11 @@ private val OwnBarGap = 4.dp
 private val ViewerButtonSize = 56.dp
 private val MeterMinWidth = 360.dp
 private val SoundToggleSize = 48.dp
+internal val PhotoButtonSize = 40.dp
+private val PhotoGlyphSize = 22.dp
+private val ButtonGlyphSize = 24.dp
+private const val PHOTO_ALPHA = 0.55f
+private const val PHOTO_HOVER_ALPHA = 0.8f
 
 // The player reports its position every frame, and a fill animation restarted on every report crawls far behind it.
 internal const val METER_FRAME_STEP = 0.05f
@@ -334,7 +344,7 @@ internal fun ViewerAge(opening: TileOpening, item: SeriesItem?, screen: PagerSta
 }
 
 @Composable
-internal fun ViewerShare(share: (SeriesItem) -> Unit, item: SeriesItem?, size: Dp) {
+internal fun ViewerShare(share: (SeriesItem) -> Unit, item: SeriesItem?, size: Dp, onPhoto: Boolean = false) {
     val reply = (share as? ShareAction)?.reply?.value
     AnimatedContent(
         reply,
@@ -345,7 +355,7 @@ internal fun ViewerShare(share: (SeriesItem) -> Unit, item: SeriesItem?, size: D
         contentAlignment = Alignment.Center,
     ) { face ->
         if (face == null) {
-            ViewerButton("share", stringResource(Res.string.media_share), VIEWER_SHARE, size, enabled = item?.file != null) {
+            ViewerButton("share", stringResource(Res.string.media_share), VIEWER_SHARE, size, enabled = item?.file != null, onPhoto = onPhoto) {
                 item?.let(share)
             }
         } else {
@@ -372,29 +382,46 @@ internal fun SeekMeter(playback: SeriesPlayback, color: Color, modifier: Modifie
 }
 
 @Composable
-internal fun OwnBell(own: OwnPostActions, item: SeriesItem) {
+internal fun OwnBell(own: OwnPostActions, item: SeriesItem, onPhoto: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val notified = own.notified(item)
     val bell = stringResource(if (notified) Res.string.viewer_notified else Res.string.viewer_notify)
     val haptics = rememberHaptics()
-    val bellFill = if (notified) colors.primaryContainer else colors.surfaceContainerHigh
+    val bellFill = if (notified) Modifier.background(colors.primaryContainer, CircleShape) else Modifier.restingFill(onPhoto)
     Tooltip(bell) {
         IconButton(
             {
                 haptics.play(Haptic.SWITCH_ON)
                 own.notify(item)
             },
-            Modifier.size(OwnButtonSize).testTag(VIEWER_NOTIFY).background(bellFill, CircleShape),
+            Modifier.size(ownButtonSize(onPhoto)).testTag(VIEWER_NOTIFY).then(bellFill),
             enabled = !notified && LocalStageReach.current,
             colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White, disabledContentColor = colors.onPrimaryContainer),
         ) {
-            Symbol(if (notified) "notifications_active" else "notifications", contentDescription = bell)
+            Symbol(if (notified) "notifications_active" else "notifications", size = buttonGlyphSize(onPhoto), contentDescription = bell)
         }
     }
 }
 
+private fun ownButtonSize(onPhoto: Boolean): Dp = if (onPhoto) PhotoButtonSize else OwnButtonSize
+
+private fun buttonGlyphSize(onPhoto: Boolean): Dp = if (onPhoto) PhotoGlyphSize else ButtonGlyphSize
+
 @Composable
-internal fun OwnDelete(own: OwnPostActions, item: SeriesItem, asking: Boolean, onAsking: (Boolean) -> Unit) {
+private fun Modifier.restingFill(onPhoto: Boolean): Modifier {
+    val colors = MaterialTheme.colorScheme
+    if (!onPhoto) return background(colors.surfaceContainerHigh, CircleShape)
+    val pointed = remember { MutableInteractionSource() }
+    val hovered by pointed.collectIsHoveredAsState()
+    val alpha = animateFloatAsState(
+        if (hovered) PHOTO_HOVER_ALPHA else PHOTO_ALPHA,
+        if (hovered) Motion.stateLayerIn else Motion.stateLayerOut,
+    )
+    return hoverable(pointed).drawBehind { drawCircle(colors.scrim, alpha = alpha.value) }
+}
+
+@Composable
+internal fun OwnDelete(own: OwnPostActions, item: SeriesItem, asking: Boolean, onPhoto: Boolean = false, onAsking: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     AnimatedContent(
         asking,
@@ -407,7 +434,7 @@ internal fun OwnDelete(own: OwnPostActions, item: SeriesItem, asking: Boolean, o
     ) { confirming ->
         if (confirming) {
             val label = stringResource(Res.string.viewer_delete_confirm)
-            Pressable({ own.delete(item) }, Modifier.height(OwnButtonSize).clip(CircleShape).background(colors.error)) {
+            Pressable({ own.delete(item) }, Modifier.height(ownButtonSize(onPhoto)).clip(CircleShape).background(colors.error)) {
                 Row(
                     Modifier.fillMaxHeight().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -422,11 +449,11 @@ internal fun OwnDelete(own: OwnPostActions, item: SeriesItem, asking: Boolean, o
             Tooltip(label) {
                 IconButton(
                     { onAsking(true) },
-                    Modifier.size(OwnButtonSize).background(colors.surfaceContainerHigh, CircleShape),
+                    Modifier.size(ownButtonSize(onPhoto)).restingFill(onPhoto),
                     enabled = LocalStageReach.current,
                     colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
                 ) {
-                    Symbol("delete", contentDescription = label)
+                    Symbol("delete", size = buttonGlyphSize(onPhoto), contentDescription = label)
                 }
             }
         }
@@ -496,16 +523,16 @@ private fun ViewerAnswer(text: String, size: Dp, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun ViewerButton(symbol: String, label: String, tag: String, size: Dp, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun ViewerButton(symbol: String, label: String, tag: String, size: Dp, enabled: Boolean = true, onPhoto: Boolean = false, onClick: () -> Unit) {
     Tooltip(label) {
         IconButton(
             onClick,
-            Modifier.size(size).testTag(tag).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+            Modifier.size(size).testTag(tag).restingFill(onPhoto),
             enabled =
             enabled && LocalStageReach.current,
             colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
         ) {
-            Symbol(symbol, contentDescription = label)
+            Symbol(symbol, size = buttonGlyphSize(onPhoto), contentDescription = label)
         }
     }
 }

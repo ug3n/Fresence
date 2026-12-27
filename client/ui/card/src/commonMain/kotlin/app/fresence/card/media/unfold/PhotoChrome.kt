@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,12 +27,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.LocalStageReach
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.NotDownloadedSlot
 import app.fresence.card.media.OwnBell
 import app.fresence.card.media.OwnDelete
+import app.fresence.card.media.PhotoButtonSize
 import app.fresence.card.media.PlaybackFailedPill
 import app.fresence.card.media.SeekMeter
 import app.fresence.card.media.SoundToggle
@@ -55,7 +58,6 @@ import org.jetbrains.compose.resources.stringResource
 
 internal val PhotoCorner = 28.dp
 private val PhotoInset = 16.dp
-private val ChromeButton = 48.dp
 private val ChromeGap = 8.dp
 private val OwnGap = 4.dp
 private val ScrimHeight = 96.dp
@@ -69,7 +71,7 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
     val onPage = Modifier.align(Alignment.Center).onPage(viewer.pager, opening, playback.id).then(arrives)
     key(playback) { ToggleGlyph(playback, onPage) }
     PlaybackFailedPill(playback.failed, onPage)
-    CompositionLocalProvider(LocalStageReach provides viewer.showing) {
+    CompositionLocalProvider(LocalStageReach provides viewer.showing, LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         MaterialTheme(colorScheme = LocalDarkColorScheme.current) {
             Box(Modifier.matchParentSize().then(arrives)) {
                 NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.matchParentSize())
@@ -105,7 +107,7 @@ private fun BoxScope.BottomBar(viewer: MediaViewerState, opening: TileOpening, p
                 Modifier.background(MaterialTheme.colorScheme.scrim.copy(alpha = CHIP_ALPHA), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
-        Box(Modifier.weight(1f).height(ChromeButton)) {
+        Box(Modifier.weight(1f).height(PhotoButtonSize)) {
             if (clip != null) {
                 key(playback) {
                     Row(Modifier.fillMaxSize().then(ofClip), verticalAlignment = Alignment.CenterVertically) {
@@ -116,7 +118,7 @@ private fun BoxScope.BottomBar(viewer: MediaViewerState, opening: TileOpening, p
             }
         }
         OwnActions(opening, item)
-        opening.share?.let { ViewerShare(it, item, ChromeButton) }
+        opening.share?.let { ViewerShare(it, item, PhotoButtonSize, onPhoto = true) }
     }
 }
 
@@ -129,8 +131,8 @@ private fun OwnActions(opening: TileOpening, item: SeriesItem?) {
         horizontalArrangement = Arrangement.spacedBy(OwnGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OwnBell(own, item)
-        OwnDelete(own, item, delete.asking) { delete.asking = it }
+        OwnBell(own, item, onPhoto = true)
+        OwnDelete(own, item, delete.asking, onPhoto = true) { delete.asking = it }
     }
 }
 
@@ -140,6 +142,6 @@ private fun BoxScope.Cross(playback: SeriesPlayback, pointed: InteractionSource)
     val fade by animateFloatAsState(if (hovered) 1f else 0f, if (hovered) Motion.swapInOverlap else Motion.swapOut)
     if (!hovered && fade == 0f) return
     Box(Modifier.align(Alignment.TopEnd).padding(PhotoInset).graphicsLayer { alpha = fade }) {
-        ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, ChromeButton) { playback.fullscreen = false }
+        ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, PhotoButtonSize, onPhoto = true) { playback.fullscreen = false }
     }
 }
