@@ -3,7 +3,9 @@ package app.fresence.model.scene
 import fresence.content.v1.Layout
 import fresence.content.v1.SceneDrawing
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlin.time.Instant
 
 /** The tiles a card from the agent is put together from: built-in and custom ones, or custom ones only. */
@@ -37,4 +39,13 @@ interface CustomCards {
     suspend fun renameCard(card: String, name: String)
 
     suspend fun removeCard(card: String)
+
+    object None : CustomCards {
+        override val cards: StateFlow<List<CustomCard>> = MutableStateFlow(emptyList())
+        override fun newCustomCard(): String = ""
+        override suspend fun askForCard(card: String, text: String, makeup: CardMakeup) = Unit
+        override fun cardDrawings(card: String): Flow<Map<String, SceneDrawing>> = flowOf(emptyMap())
+        override suspend fun renameCard(card: String, name: String) = Unit
+        override suspend fun removeCard(card: String) = Unit
+    }
 }
