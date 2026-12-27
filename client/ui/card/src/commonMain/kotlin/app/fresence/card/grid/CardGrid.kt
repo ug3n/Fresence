@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -43,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -116,7 +113,6 @@ import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Background
 import fresence.media.v1.Kind
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import androidx.compose.runtime.State as ComposeState
@@ -167,7 +163,6 @@ fun CardGrid(
     val moves = live && tileEnter == null && LocalTileMotion.current
     SideEffect { cast.update(visible, moves) }
     val shownIds = visible.mapTo(HashSet()) { it.id }
-    val scope = rememberCoroutineScope()
     val openIdState = remember(opening) { derivedStateOf(structuralEqualityPolicy()) { (opening.phase as? TilePhase.Viewing)?.tile } }
     val openId by openIdState
     val stagedId by remember(opening) { derivedStateOf(structuralEqualityPolicy()) { opening.staged?.tile } }
@@ -298,13 +293,10 @@ fun CardGrid(
                 playback = playback,
             )
         }
-        val gridInView = remember { BringIntoViewRequester() }
         val textMeasurer = rememberSharedTextMeasurer()
         Box(
             Modifier.fillMaxWidth()
                 .keepsStagedTapFromCard { stagedId != null }
-                .bringIntoViewRequester(gridInView)
-                .onSizeChanged { if (openId != null && isLive.value) scope.launch { gridInView.bringIntoView() } }
                 .heightOf { height },
         ) {
             CompositionLocalProvider(

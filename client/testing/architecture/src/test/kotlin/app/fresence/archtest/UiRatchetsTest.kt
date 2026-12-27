@@ -599,7 +599,7 @@ class UiRatchetsTest {
             """,
             "card" to """
                 BatteryWidget.kt Modifier.batteryFill 49/1/5
-                CardGrid.kt CardGrid 220/17/19
+                CardGrid.kt CardGrid 216/17/19
                 Clip.kt ClipFace 73/5/7
                 Clock.kt clockLayout 15/0/3
                 ComputerTile.kt ComputerTile 68/0/4
