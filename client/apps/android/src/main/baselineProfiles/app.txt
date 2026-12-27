@@ -1,0 +1,4 @@
+Lapp/fresence/**;
+HSPLapp/fresence/**;->**(**)**
+Lfresence/**;
+HSPLfresence/**;->**(**)**
