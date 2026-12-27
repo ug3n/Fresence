@@ -2,6 +2,7 @@ package app.fresence.ui.room.sticker
 
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -27,8 +28,9 @@ internal enum class PaperSpot { REMOVE, KNOB, WORDS, PAPER, OUTSIDE }
 
 internal fun paperUnit(side: Float): Float = side * (1f - 2f * STICKER_INSET) / STICKER_GRID
 
-internal class PaperTouch(area: Size, private val side: Float, density: Density) {
-    private val centre = area.center
+internal class PaperTouch(paper: Rect, density: Density) {
+    private val side = paper.width
+    private val centre = paper.center
     val unit = paperUnit(side).coerceAtLeast(Float.MIN_VALUE)
     private val air = with(density) { FrameAir.toPx() } / unit
     private val knob = with(density) { KnobSide.toPx() } / 2f / unit

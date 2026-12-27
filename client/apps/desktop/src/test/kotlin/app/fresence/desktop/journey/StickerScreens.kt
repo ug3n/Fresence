@@ -29,8 +29,10 @@ internal fun Device.holdsTheFriendsCard() = step("holds the friend's card") {
 
 internal fun Device.drawsAStroke() = step("draws a stroke") {
     press(Marker)
-    touches(Canvas) { swipe(Offset(width * 0.25f, height * 0.75f), Offset(width * 0.75f, height * 0.8f)) }
+    strokesTheCanvas()
 }
+
+private fun Device.strokesTheCanvas() = touches(Canvas) { swipe(Offset(width * 0.25f, height * 0.75f), Offset(width * 0.75f, height * 0.8f)) }
 
 internal fun Device.takesASecondStrokeBackWithTwoFingers() = step("takes a second stroke back with two fingers") {
     touches(Canvas) { swipe(Offset(width * 0.25f, height * 0.2f), Offset(width * 0.75f, height * 0.25f)) }
@@ -61,6 +63,37 @@ internal fun Device.sticksWithTwoFastTaps() = step("sticks with two fast taps") 
         click()
     }
     await("closed editor") { !shows(Stick) }
+}
+
+private val DrawOn = hasText("Draw on it") and hasClickAction()
+private val StickBack = hasText("Stick back") and hasClickAction()
+
+internal fun Device.opensTheSticker(words: String) = step("opens the sticker \"$words\"") {
+    touches(hasContentDescription(words, substring = true)) { click() }
+    await("an opened sticker") { shows(hasTestTag("pile-top")) }
+}
+
+internal fun Device.takesItToDraw() = step("takes it to draw") {
+    press(DrawOn)
+    await("the sticker editor") { shows(StickBack) }
+}
+
+internal fun Device.drawsOverIt() = step("draws over it") { strokesTheCanvas() }
+
+internal fun Device.leavesTheDrawing() = step("leaves the drawing") {
+    goesBack()
+    await("the opened sticker") { !shows(StickBack) && shows(DrawOn) }
+}
+
+internal fun Device.sticksBack() = step("sticks back") {
+    press(StickBack)
+    await("closed editor and sticker") { !shows(StickBack) && !shows(DrawOn) }
+}
+
+internal fun Device.hasItBackWithAStroke(words: String) = step("has \"$words\" back with a stroke") {
+    await("a stroke over \"$words\"") {
+        stickersOn(this).any { it.words() == words && it.strokeCount() == 1 && it.owner_items == it.items.size - 1 }
+    }
 }
 
 private const val FAST_TAP_GAP_MS = 50L

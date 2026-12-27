@@ -25,6 +25,8 @@ import app.fresence.model.PendingWrite
 import app.fresence.model.RoomId
 import app.fresence.model.RoomName
 import app.fresence.model.RoomView
+import app.fresence.model.STICKERS_PER_ROOM
+import app.fresence.model.STICKER_MAX_BYTES
 import app.fresence.model.StickerId
 import app.fresence.model.WidgetState
 import app.fresence.model.cardFor
@@ -36,6 +38,7 @@ import app.fresence.ui.app.runTestOnMain
 import app.fresence.ui.builtinSources
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.SealedUi
+import app.fresence.ui.model.StickerUi
 import app.fresence.ui.onboarding.SampleTimeline
 import app.fresence.ui.onboarding.firstStarterLayout
 import app.fresence.ui.onboarding.sample.Sample
@@ -43,13 +46,18 @@ import app.fresence.ui.onboarding.sample.sampleConfig
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.onboarding.tryOnLayouts
+import app.fresence.ui.room.HoldMenu
+import app.fresence.ui.room.sticker.Continued
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.settings.roomListRows
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.DeviceKind
+import fresence.content.v1.Ink
 import fresence.content.v1.Layout
 import fresence.content.v1.Sticker
+import fresence.content.v1.StickerItem
+import fresence.content.v1.StickerText
 import fresence.content.v1.Widget
 import fresence.local.v1.Config
 import kotlinx.coroutines.CompletableDeferred
@@ -253,6 +261,76 @@ class RoomsStateTest : MainClockTest() {
         assertFalse(state.stickDraft(waiting, waiting.sticker()))
 
         assertEquals(1, state.keptSticker(Sample.friends, Sample.theo)?.items?.size)
+    }
+
+    private fun RoomsState.drawOver(note: Sticker, owner: AccountId): StickerDraft {
+        val over = Continued("Theo", note, Rect.Zero, 0f)
+        val draft = StickerDraft(Sample.friends, owner, "Theo", continued = over, kept = keptSticker(Sample.friends, owner, note.id))
+        return draft.also(::openDraft)
+    }
+
+    @Test
+    fun aStickerStuckBackClosesTheOneItWasDrawnOverAndARefusedOneKeepsBoth() = runTestOnMain {
+        var refuses = true
+        val source = SampleAgent(clock)
+        val agent = object : Agent by source {
+            override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker =
+                if (refuses) throw ClientError.Limit("too_large", null) else source.stick(room, owner, sticker)
+        }
+        val state = closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin()))
+        runCurrent()
+        val own = checkNotNull(source.model.value.me).account
+        val note = checkNotNull(state.personCard(Sample.friends, own)).stickers.first().sticker
+        state.openStickers(Sample.friends, own, 0, Rect.Zero, Rect.Zero)
+        state.stickerNotesDrawn()
+        assertEquals(own, state.viewingStickers(Sample.friends))
+        val draft = state.drawOver(note, Sample.theo)
+        assertNull(state.viewingStickers(Sample.friends), "the row is missing from the card that shows as the sticker flies away")
+        draft.addStroke(listOf(GridPoint(100, 500), GridPoint(900, 500)))
+
+        assertFalse(state.stickDraft(draft, draft.sticker()))
+        assertEquals(draft, state.draft)
+        assertNotNull(state.stickers)
+
+        refuses = false
+        assertTrue(state.stickDraft(draft, draft.sticker()))
+        assertNull(state.draft)
+        assertNull(state.stickers)
+        assertEquals(note.items.size, checkNotNull(state.personCard(Sample.friends, Sample.theo)).stickers.last().sticker.owner_items)
+    }
+
+    @Test
+    fun aDrawingLeftOverOneStickerWaitsOnlyThere() = runTestOnMain {
+        val state = home()
+        val note = StickerDraft(Sample.friends, Sample.theo, "Theo").sticker()
+        val draft = state.drawOver(note, Sample.theo)
+        draft.addStroke(listOf(GridPoint(100, 500), GridPoint(900, 500)))
+        draft.keep()
+        state.closeSticker(draft)
+
+        assertNull(state.keptSticker(Sample.friends, Sample.theo))
+        assertEquals(1, state.keptSticker(Sample.friends, Sample.theo, note.id)?.items?.size)
+    }
+
+    @Test
+    fun onlyAFriendsStickerOnTheOwnCardCanBeDrawnOn() = runTestOnMain {
+        val state = home()
+        val own = checkNotNull(state.ui.own).account
+        fun offered(on: AccountId, stack: Int = 0, change: (StickerUi) -> StickerUi = { it }): Boolean {
+            val open = StickersOpen(Sample.friends, on, 0, Rect.Zero, Rect.Zero)
+            val note = checkNotNull(state.personCard(Sample.friends, own)).stickers.first { it.author != null && !it.mine }
+            return stickBackOn(open, null, HoldMenu(), state) { account ->
+                state.personCard(Sample.friends, account)?.let { if (account == note.author) it.copy(stickers = List(stack) { note }) else it }
+            }?.offered(change(note)) == true
+        }
+        val crowded = StickerItem(ink = Ink.INK_BLACK, text = StickerText("x".repeat(STICKER_MAX_BYTES - 300), 500, 500, 120))
+
+        assertTrue(offered(own))
+        assertFalse(offered(Sample.theo))
+        assertFalse(offered(own, stack = STICKERS_PER_ROOM))
+        assertFalse(offered(own) { it.copy(mine = true) })
+        assertFalse(offered(own) { it.copy(author = AccountId("gone".encodeUtf8())) })
+        assertFalse(offered(own) { it.copy(sticker = it.sticker.copy(items = listOf(crowded))) })
     }
 
     @Test

@@ -31,6 +31,7 @@ import app.fresence.card.sticker.inkColor
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.sticker_resume
 import app.fresence.ui.resources.sticker_stick
+import app.fresence.ui.resources.sticker_stick_back
 import app.fresence.uikit.Button
 import app.fresence.uikit.FilledTonalButton
 import app.fresence.uikit.Symbol
@@ -50,19 +51,20 @@ private val WidthDotMost = 20.dp
 internal fun StickButton(draft: StickerDraft, onStick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val on = draft.hasContent
+    val back = draft.continued != null
     val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val container by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, spec)
     val content by animateColorAsState(if (on) colors.onPrimary else colors.onSurfaceVariant.copy(alpha = STICK_OFF_ALPHA), spec)
     Button(
         onClick = onStick,
         enabled = on,
-        modifier = Modifier.height(48.dp),
+        modifier = Modifier.height(if (back) 56.dp else 48.dp),
         shapes = ButtonDefaults.shapes(),
         colors = ButtonDefaults.buttonColors(container, content, container, content),
     ) {
-        Symbol("arrow_outward", size = 20.dp)
+        Symbol(if (back) "reply" else "arrow_outward", size = 20.dp)
         Spacer(Modifier.width(8.dp))
-        Text(stringResource(Res.string.sticker_stick))
+        Text(stringResource(if (back) Res.string.sticker_stick_back else Res.string.sticker_stick))
     }
 }
 

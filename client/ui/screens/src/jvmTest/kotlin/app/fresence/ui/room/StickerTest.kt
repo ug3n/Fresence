@@ -113,6 +113,7 @@ import app.fresence.ui.room.clip.flying
 import app.fresence.ui.room.clip.ink
 import app.fresence.ui.room.clip.slot
 import app.fresence.ui.room.sticker.BigNote
+import app.fresence.ui.room.sticker.FrontActions
 import app.fresence.ui.room.sticker.LAND_LIFT
 import app.fresence.ui.room.sticker.MarkerWidths
 import app.fresence.ui.room.sticker.NoteOverhang
@@ -1148,18 +1149,27 @@ class StickerTest {
     }
 
     @Test
+    fun theNameStandsBetweenTheFrontStickerAndTheRestOnAPhoneAndUnderItOnAComputer() {
+        val phone = PileGrid(390f, 844f, 1f)
+        assertTrue(phone.nameY + 24f <= phone.front.top, "the name at ${phone.nameY} runs into the sticker at ${phone.front.top}")
+        assertTrue(phone.cellCentre(0).y + phone.cellSide / 2f <= phone.nameY, "the name at ${phone.nameY} runs into the row above it")
+        val computer = PileGrid(1280f, 900f, 1f, upward = false)
+        assertTrue(computer.nameY > computer.front.bottom)
+    }
+
+    @Test
     fun aRefusedFrontStickerRisesToLeaveRoomForItsButtons() = runBare {
         lateinit var pile: StickerPile
         val ids = listOf("sent".encodeUtf8(), "refused".encodeUtf8())
         setContent {
             val scope = rememberCoroutineScope()
             val motion = MaterialTheme.motionScheme
-            pile = remember { StickerPile(scope, motion, 1f, ids = { ids }, refused = { it == ids[1] }, initialOrder = ids) }
+            pile = remember { StickerPile(scope, motion, 1f, ids = { ids }, acted = { it == ids[1] }, initialOrder = ids) }
         }
         pile.grid = PileGrid(390f, 844f, 1f)
-        val raised = pile.grid.labelY
+        val raised = pile.grid.actionsY
         pile.order = ids.reversed()
-        assertTrue(raised + 72f <= pile.grid.labelY, "the byline of a refused sticker is at $raised, of a sent one at ${pile.grid.labelY}")
+        assertTrue(raised + 64f <= pile.grid.actionsY, "the buttons of a refused sticker are at $raised, a sent one ends at ${pile.grid.actionsY}")
     }
 
     @Test
@@ -1258,7 +1268,7 @@ class StickerTest {
                         canTear = { false },
                         onTear = { true },
                         onClose = {},
-                        refusedActions = { RefusedActions(onResend = { sent += it }, onDiscard = { deleted += it }) },
+                        actions = FrontActions { RefusedActions(onResend = { sent += it }, onDiscard = { deleted += it }) },
                     )
                 }
             }

@@ -203,6 +203,9 @@ class RoomStateTest : MainClockTest() {
         val theo = ui.first { it.account == Sample.theo }
         assertEquals(2, own.stickers.size)
         assertEquals(4, theo.stickers.size)
+        assertEquals(listOf(null, null), own.stickers.map { it.owner })
+        assertEquals(setOf(theo.card.name.value), theo.stickers.map { it.owner }.toSet())
+        assertTrue((own.stickers + theo.stickers).all { it.author != null })
         assertEquals(queued.slot, theo.stickers.last().sticker.id)
         assertEquals(listOf(false, false, false, true), theo.stickers.map { it.pending })
         assertTrue(theo.canTear)

@@ -378,7 +378,7 @@ private fun BoxScope.WordsArea(draft: StickerDraft, onOutside: () -> Unit) {
     val outside by rememberUpdatedState(onOutside)
     val side = with(density) { PlacePaper.toPx() }
     val area = with(density) { (PlacePaper + TouchAround * 2).toPx() }
-    val touch = remember(side, area, density) { PaperTouch(Size(area, area), side, density) }
+    val touch = remember(side, area, density) { PaperTouch(Rect(Offset(area / 2, area / 2), side / 2), density) }
     Box(
         Modifier.align(Alignment.Center).requiredSize(PlacePaper + TouchAround * 2).pointerInput(draft, touch) {
             awaitEachGesture { touchWords(draft, touch) { if (!tapped(draft, it) && it == PaperSpot.OUTSIDE) outside() } }

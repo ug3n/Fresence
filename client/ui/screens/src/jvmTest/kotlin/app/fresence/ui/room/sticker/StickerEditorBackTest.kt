@@ -8,6 +8,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,6 +22,8 @@ import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.demo.DEMO_START
+import app.fresence.model.GridPoint
+import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.ui.app.BackFixture
 import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.TileTime
@@ -30,6 +34,12 @@ import app.fresence.uikit.LocalSymbolFamily
 import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.material_symbols_rounded
 import app.fresence.uikit.runComposeUiTest
+import fresence.content.v1.Ink
+import fresence.content.v1.Paper
+import fresence.content.v1.Sticker
+import fresence.content.v1.StickerItem
+import fresence.content.v1.StickerText
+import okio.ByteString.Companion.toByteString
 import org.jetbrains.compose.resources.Font
 import kotlin.math.roundToInt
 import kotlin.test.Test
@@ -38,9 +48,9 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class StickerEditorBackTest {
-    private class Rig {
+    private class Rig(continued: Continued? = null) {
         val input = TestBack()
-        val draft = StickerDraft(Sample.friends, Sample.theo, "Theo")
+        val draft = StickerDraft(Sample.friends, Sample.theo, "Theo", continued = continued)
         var read: () -> Float = { 0f }
         val drawn: Float get() = read()
         var closed = 0
@@ -48,9 +58,9 @@ class StickerEditorBackTest {
         var height = 0f
     }
 
-    private fun ComposeUiTest.host(): Rig {
+    private fun ComposeUiTest.host(continued: Continued? = null): Rig {
         mainClock.autoAdvance = false
-        val rig = Rig()
+        val rig = Rig(continued)
         setContent {
             val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
             DisposableEffect(dispatcher) {
@@ -163,6 +173,52 @@ class StickerEditorBackTest {
         rig.input.back()
         frame()
         assertEquals(0, rig.pageBacks, "back during the flight left the page under the editor")
+    }
+
+    private val theirs = Sticker(
+        id = ByteArray(STICKER_ID_BYTES).toByteString(),
+        paper = Paper.PAPER_PINK,
+        items = listOf(StickerItem(ink = Ink.INK_BLACK, text = StickerText("lunch?", 500, 400, 120))),
+    )
+
+    private fun ComposeUiTest.paper() = onNodeWithTag("sticker-paper").fetchSemanticsNode().boundsInRoot
+
+    @Test
+    fun aPaperTakenFromTheViewerGoesBackToItsPlaceThereWithTheDrawingKept() = runComposeUiTest {
+        val from = Rect(Offset(180f, 300f), 80f)
+        val rig = host(Continued("Theo", theirs, from, 0f))
+        val rest = paper()
+        assertTrue(rest.width > from.width && rest.top > from.top, "the paper rests at $rest")
+        assertEquals(1f, rig.draft.arrival(), 0.001f)
+        rig.draft.addStroke(listOf(GridPoint(100, 900), GridPoint(900, 900)))
+        frame()
+
+        runOnUiThread { rig.input.back() }
+        val way = buildList {
+            repeat(120) {
+                if (rig.closed == 0) add(paper())
+                frame()
+            }
+        }
+
+        assertEquals(1, rig.closed)
+        assertEquals(0, rig.pageBacks)
+        assertTrue(way.size > 5, "the paper went back in ${way.size} frames")
+        assertTrue((way.last().center - from.center).getDistance() < 2f, "the paper ended at ${way.last()}, not at $from")
+        assertEquals(from.width, way.last().width, 2f)
+        assertTrue(way.zipWithNext().all { (a, b) -> (b.center - a.center).getDistance() < 60f }, "the paper jumped: $way")
+        assertEquals(1, rig.draft.kept?.items?.size)
+    }
+
+    @Test
+    fun aSwipeBackLetGoEarlyLeavesThePaperInTheEditor() = runComposeUiTest {
+        val rig = host(Continued("Theo", theirs, Rect(Offset(180f, 300f), 80f), 0f))
+        val rest = paper()
+        play(rig, PHONES.first(), "cancel-late")
+        repeat(90) { frame() }
+
+        assertEquals(rest, paper())
+        assertEquals(0, rig.closed)
     }
 
     companion object {

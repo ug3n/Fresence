@@ -130,6 +130,7 @@ internal fun FlyingPaper(draft: StickerDraft, flight: Flight) {
         draft.art(),
         Modifier.offset { flight.rect.topLeft.let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
             .graphicsLayer {
+                alpha = if (flight.fading) flight.chrome.value else 1f
                 rotationZ = flight.tilt.value
                 scaleX = flight.lift.value
                 scaleY = flight.lift.value
@@ -169,11 +170,11 @@ internal suspend fun AwaitPointerEventScope.draw(draft: StickerDraft, haptics: H
 }
 
 @Composable
-internal fun DraftPaper(draft: StickerDraft, modifier: Modifier = Modifier) {
+internal fun DraftPaper(draft: StickerDraft, modifier: Modifier = Modifier, drawn: () -> Float = { 1f }) {
     val line = draft.line
     val ink = paperInk(draft.ink, draft.paper)
     val shape = stickerShape(draft.paper, draft.shape)
-    StickerPaper(draft.art(), modifier) { square ->
+    StickerPaper(draft.art(), modifier, drawn = drawn) { square ->
         if (line != null) {
             clipPath(Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@StickerPaper)) }) {
                 drawStroke(Stroke(draft.width, line), ink, square, square.width / STICKER_GRID)

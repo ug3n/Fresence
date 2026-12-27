@@ -8,18 +8,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import app.fresence.card.sticker.rememberWordsLayout
 import app.fresence.desktop.RoomsHomeHolders
@@ -184,6 +188,41 @@ class StickerSnapshotTest {
             }
         },
         check = TextsLaidOut,
+    ) { home -> RoomsScreen(home.rooms, phonePlatform, {}, {}, home.status, {}, {}) }
+
+    @Test
+    @Snapshot("stickers#stick-back/sticker-on-the-own-card")
+    fun backOffered() = back(dark = true) {}
+
+    @Test
+    @Snapshot("stickers#stick-back/sticker-on-the-own-card")
+    fun backOfferedLight() = back(dark = false) {}
+
+    @Test
+    @Snapshot("stickers#stick-back/drawing-over")
+    fun backDrawn() = back(dark = true) { drawsOver() }
+
+    @Test
+    @Snapshot("stickers#stick-back/drawing-over")
+    fun backDrawnLight() = back(dark = false) { drawsOver() }
+
+    private fun ComposeUiTest.drawsOver() {
+        onNodeWithText("Draw on it").performClick()
+        mainClock.advanceTimeBy(2000)
+        onNodeWithTag("sticker-canvas").performTouchInput { swipe(Offset(width * 0.25f, height * 0.75f), Offset(width * 0.75f, height * 0.8f)) }
+        mainClock.advanceTimeBy(1000)
+    }
+
+    private fun back(dark: Boolean, act: ComposeUiTest.() -> Unit) = rule.still().screen(
+        PHONE_WIDTH,
+        PHONE_HEIGHT,
+        dark,
+        make = roomsHome(Sample.friends),
+        act = {
+            onAllNodesWithContentDescription("lunch?", substring = true).onFirst().performScrollTo().performClick()
+            mainClock.advanceTimeBy(2000)
+            act()
+        },
     ) { home -> RoomsScreen(home.rooms, phonePlatform, {}, {}, home.status, {}, {}) }
 
     @Test

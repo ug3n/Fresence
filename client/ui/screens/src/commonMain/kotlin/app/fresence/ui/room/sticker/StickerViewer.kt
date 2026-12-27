@@ -4,10 +4,10 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -42,13 +42,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.fresence.card.resources.action_close
 import app.fresence.card.tile.LocalShakes
-import app.fresence.model.PendingWrite
 import app.fresence.model.StickerId
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.resources.Res
@@ -110,6 +111,7 @@ private fun rememberStickerPile(
     initialOrder: () -> List<ByteString>,
     canTear: (StickerId) -> Boolean,
     onTear: suspend (StickerId) -> Boolean,
+    actions: FrontActions,
     limit: () -> Float,
     onMove: ((event: PileEvent, old: PileState, new: PileState) -> Unit)?,
 ): StickerPile {
@@ -121,6 +123,7 @@ private fun rememberStickerPile(
     val tearable by rememberUpdatedState(canTear)
     val tearing by rememberUpdatedState(onTear)
     val limited by rememberUpdatedState(limit)
+    val acting by rememberUpdatedState(actions)
     val moving by rememberUpdatedState(onMove)
     val haptics by rememberUpdatedState(rememberHaptics())
     val pile = remember {
@@ -133,7 +136,7 @@ private fun rememberStickerPile(
             onTear = { tearing(StickerId(it)) },
             haptics = { haptics },
             limit = { limited() },
-            refused = { id -> listed.any { it.sticker.id == id && it.refused != null } },
+            acted = { id -> listed.any { it.sticker.id == id && acting.on(it) } },
             onMove = { event, old, new -> moving?.invoke(event, old, new) },
             initialOrder = initialOrder(),
         )
@@ -158,7 +161,7 @@ fun BoxScope.StickerViewer(
     backReach: Float = BACK_REACH,
     underThumb: Boolean = true,
     onMove: ((event: PileEvent, old: PileState, new: PileState) -> Unit)? = null,
-    refusedActions: @Composable (PendingWrite) -> Unit = {},
+    actions: FrontActions = FrontActions(),
 ) {
     val ids = stickers.map { it.sticker.id }
     val entry = remember { reconcileOrder(savedOrder.ids, ids) }
@@ -175,6 +178,7 @@ fun BoxScope.StickerViewer(
         initialOrder = { entry.filter { it != ids.getOrNull(start) } + listOfNotNull(ids.getOrNull(start)) },
         canTear,
         onTear,
+        actions,
         limit = { if (back.active) back.value else 1f },
         onMove,
     )
@@ -184,7 +188,7 @@ fun BoxScope.StickerViewer(
     val open = pile.state.interactive
     val pose = { if (back.active) back.value else progress.value }
     MarkFrames(FrameAction.STICKER_PILE, remember(progress) { progress.motionProgress() }) { progress.running || pile.isBusy() }
-    PileToys(pile, leaving = back.active)
+    PileToys(pile, leaving = back.active, covered = actions.stickBack?.taken == true)
     val replay = rememberStickerReplay(stickers.getOrNull(start), arrived = { progress.value >= WRITING_FROM })
     val close by rememberUpdatedState(onClose)
     val closing = pile.state as? PileState.Closing
@@ -282,7 +286,11 @@ fun BoxScope.StickerViewer(
                             }
                             .graphicsLayer {
                                 val grown = pile.progress(note).coerceIn(0f, 1f)
-                                alpha = if (note.free) note.alpha.value else rowAlpha + (pile.alphaOf(note) - rowAlpha) * grown
+                                alpha = when {
+                                    top && actions.stickBack?.taken == true -> 0f
+                                    note.free -> note.alpha.value
+                                    else -> rowAlpha + (pile.alphaOf(note) - rowAlpha) * grown
+                                }
                                 squash(note)
                             }
                             .layout { measurable, _ ->
@@ -308,31 +316,48 @@ fun BoxScope.StickerViewer(
                 }
             }
             val front = shown.lastOrNull()?.let { seen.getValue(it).value }
-            Crossfade(
-                front?.by to front?.refused,
-                Modifier.zIndex(shown.size + 1f).fillMaxWidth().offset { IntOffset(0, pile.grid.labelY.roundToInt()) }
-                    .graphicsLayer { alpha = ((pose() - LABEL_FROM) / (1f - LABEL_FROM)).coerceIn(0f, 1f) * pile.labelShare() },
-                animationSpec = motion.defaultEffectsSpec(),
-            ) { (by, refused) -> NoteByline(by, refused, if (pile.state.scattered) null else refusedActions) }
+            FrontWords(pile, front, { origin }, pose, actions, Modifier.zIndex(shown.size + 1f))
         }
     }
 }
 
 @Composable
-private fun PileToys(pile: StickerPile, leaving: Boolean) {
+private fun PileToys(pile: StickerPile, leaving: Boolean, covered: Boolean) {
     MarkFrames(FrameAction.STICKER_POKE) { pile.poking }
     MarkFrames(FrameAction.STICKER_DESK) { pile.deskBusy }
     LaunchedEffect(leaving) { if (leaving) pile.leaveDesk() }
     val shakes = LocalShakes.current
-    LaunchedEffect(shakes, pile) { shakes.jerks.collect { pile.shake(it) } }
+    LaunchedEffect(shakes, pile, covered) { if (!covered) shakes.jerks.collect { pile.shake(it) } }
 }
 
 @Composable
-private fun NoteByline(by: String?, refused: PendingWrite?, refusedActions: (@Composable (PendingWrite) -> Unit)?) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        val notSent = refused?.let { stringResource(Res.string.sticker_not_sent) }
-        Text(listOfNotNull(by, notSent).joinToString(" · "), style = MaterialTheme.typography.titleMedium, color = Color.White)
-        if (refused != null) refusedActions?.invoke(refused)
+private fun FrontWords(pile: StickerPile, front: StickerUi?, origin: () -> Offset, pose: () -> Float, actions: FrontActions, modifier: Modifier = Modifier) {
+    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    fun at(y: () -> Float) = modifier.fillMaxWidth().offset { IntOffset(0, y().roundToInt()) }
+        .graphicsLayer { alpha = ((pose() - LABEL_FROM) / (1f - LABEL_FROM)).coerceIn(0f, 1f) * pile.labelShare() }
+    val notSent = if (front?.refused != null) stringResource(Res.string.sticker_not_sent) else null
+    Crossfade(listOfNotNull(front?.let { stickerAuthor(it) }, notSent).joinToString(" · "), at { pile.grid.nameY }, spec) { name ->
+        Text(
+            name,
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            Color.White,
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+    Crossfade(front?.takeIf { !pile.state.scattered && actions.on(it) }, at { pile.grid.actionsY }, spec) { note ->
+        Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
+            if (note?.refused != null) {
+                actions.refused(note.refused)
+            } else if (note != null) {
+                DrawOnButton {
+                    val shown = pile.target(note.sticker.id).first
+                    actions.stickBack?.onOpen?.invoke(note, Rect(origin() + shown.centre, shown.size / 2f), shown.rotation)
+                }
+            }
+        }
     }
 }
 

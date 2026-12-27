@@ -137,7 +137,7 @@ internal class StickerPile(
     private val onTear: suspend (ByteString) -> Boolean = { false },
     private val haptics: () -> Haptics? = { null },
     private val limit: () -> Float = { 1f },
-    private val refused: (ByteString) -> Boolean = { false },
+    private val acted: (ByteString) -> Boolean = { false },
     private val onMove: (event: PileEvent, old: PileState, new: PileState) -> Unit = { _, _, _ -> },
     initialOrder: List<ByteString> = emptyList(),
 ) {
@@ -147,7 +147,7 @@ internal class StickerPile(
         private set
     val flying: List<ByteString> get() = state.tears.flying
     val shown by derivedStateOf { order.filter { it in ids() && !state.tears.isTorn(it) } }
-    private val footed by derivedStateOf { if (front()?.let(refused) == true) page.withFoot(PILE_REFUSED_FOOT_DP) else page }
+    private val footed by derivedStateOf { if (front()?.let(acted) == true) page.withFoot(PILE_ACTIONS_FOOT_DP) else page }
     var grid: PileGrid
         get() = footed
         set(value) {

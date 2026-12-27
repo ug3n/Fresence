@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 private const val AUTO_TILT = -5
 private const val ROOM = 200
 
-private class EvenLayout : WordsLayout {
+internal class EvenLayout : WordsLayout {
     override fun fit(typed: String, paper: Paper, shape: StickerShape) =
         FittedWords(lay(typed.trim() + "\n", Offset(500f, 500f), if (paper == Paper.PAPER_BLUE) 90 else 150, AUTO_TILT), typed.length <= ROOM)
 

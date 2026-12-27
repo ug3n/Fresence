@@ -61,7 +61,7 @@ class StickerDraft(
     internal val card: LayoutCoordinates? = null,
     val roomName: String? = null,
     val stack: Int = 0,
-    internal val flow: List<StickerItem> = emptyList(),
+    val continued: Continued? = null,
     strokes: List<StickerItem> = emptyList(),
     val inPlace: Boolean = false,
     kept: KeptSticker? = null,
@@ -77,8 +77,9 @@ class StickerDraft(
     internal var rubbing by mutableStateOf(false)
     internal var mouse by mutableStateOf<Offset?>(null)
     var ink by mutableStateOf(Ink.INK_BLACK)
-    var paper by mutableStateOf(Paper.PAPER_YELLOW)
-    var shape by mutableStateOf(StickerShape.STICKER_SHAPE_UNSPECIFIED)
+    private val under = continued?.sticker?.items.orEmpty()
+    var paper by mutableStateOf(continued?.sticker?.paper ?: Paper.PAPER_YELLOW)
+    var shape by mutableStateOf(continued?.sticker?.shape ?: StickerShape.STICKER_SHAPE_UNSPECIFIED)
     var tool by mutableStateOf(tool)
     var width by mutableStateOf(MarkerWidths[1])
     var full by mutableStateOf(false)
@@ -87,6 +88,7 @@ class StickerDraft(
         internal set
     val words = DraftWords { stickerLook(paper, shape) }
     internal val field = FocusRequester()
+    internal var arrival by mutableStateOf({ 0f })
     var flying by mutableStateOf(false)
         internal set
     var kept by mutableStateOf(kept)
@@ -104,11 +106,11 @@ class StickerDraft(
 
     val canRedo: Boolean get() = undone.isNotEmpty()
 
-    val hasContent: Boolean get() = items.isNotEmpty() || words.item != null || flow.isNotEmpty()
+    val hasContent: Boolean get() = items.isNotEmpty() || words.item != null
 
     fun sticker(with: List<StickerItem> = items): Sticker {
-        val marks = flow + with + listOfNotNull(words.item)
-        return Sticker(id = DraftId, made_at = DraftMadeAt, paper = paper, shape = shape, items = marks)
+        val marks = under + with + listOfNotNull(words.item)
+        return Sticker(id = DraftId, made_at = DraftMadeAt, paper = paper, shape = shape, items = marks, owner_items = under.size)
     }
 
     private fun fits(next: List<StickerItem>): Boolean = (stickerSize(sticker(next)) <= STICKER_MAX_BYTES).also { full = !it }
@@ -265,5 +267,5 @@ class StickerDraft(
         full = false
     }
 
-    internal fun art(): StickerArt = StickerArt(paper, (flow + items + listOfNotNull(words.item)).mapNotNull(::stickerMark), shape)
+    internal fun art(): StickerArt = StickerArt(paper, sticker().items.mapNotNull(::stickerMark), shape, under.size)
 }

@@ -41,7 +41,7 @@ data class PersonUi(
 }
 
 // The stack oldest first; pending: sent from this device and not yet on the owner's card; refused: the row of its write
-// when that is stuck and does not retry on its own.
+// when that is stuck and does not retry on its own; owner: whose card it is on, null on the viewer's own.
 data class StickerUi(
     val sticker: Sticker,
     val by: String?,
@@ -49,6 +49,8 @@ data class StickerUi(
     val at: Instant? = null,
     val refused: PendingWrite? = null,
     val mine: Boolean = false,
+    val author: AccountId? = null,
+    val owner: String? = null,
 ) {
     val notSent: Boolean get() = refused != null
 }

@@ -233,11 +233,13 @@ sealed interface StickerMark {
     class Words(override val ink: Ink, val text: StickerText) : StickerMark
 }
 
-class StickerArt(val paper: Paper, val marks: List<StickerMark>, val shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED)
+class StickerArt(val paper: Paper, val marks: List<StickerMark>, val shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, val ownerMarks: Int = 0) {
+    val replay by lazy(LazyThreadSafetyMode.NONE) { InkReplay(marks, ownerMarks) }
+}
 
 fun stickerArt(sticker: Sticker): StickerArt? {
     if (!sticker.isValid()) return null
-    return StickerArt(sticker.paper, sticker.items.mapNotNull(::stickerMark), sticker.shape)
+    return StickerArt(sticker.paper, sticker.items.mapNotNull(::stickerMark), sticker.shape, sticker.owner_items)
 }
 
 fun stickerMark(item: StickerItem): StickerMark? {
@@ -331,11 +333,10 @@ fun stickerDescription(art: StickerArt, byline: String?): String {
 @Composable
 fun artMarks(art: StickerArt, drawn: () -> Float = { 1f }): DrawScope.(Rect) -> Unit {
     val pen = rememberMarkPen()
-    val replay = remember(art) { InkReplay(art.marks) }
     val inks = art.marks.map { it.ink }.distinct().associateWith { paperInk(it, art.paper) }
     return { square ->
         val ink = drawn()
-        drawArt(art, square, pen, { replay.share(it, ink) }) { inks.getValue(it) }
+        drawArt(art, square, pen, { art.replay.share(it, ink) }) { inks.getValue(it) }
     }
 }
 

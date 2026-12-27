@@ -138,6 +138,7 @@ import app.fresence.ui.room.clip.FabMargin
 import app.fresence.ui.room.fadesUnderBar
 import app.fresence.ui.room.rememberHoldMenu
 import app.fresence.ui.room.rememberRoomSwipe
+import app.fresence.ui.room.sticker.FrontActions
 import app.fresence.ui.room.sticker.RefusedActions
 import app.fresence.ui.room.sticker.SavedOrder
 import app.fresence.ui.room.sticker.StickerDraft
@@ -486,7 +487,7 @@ fun RoomsContent(
                 }
             },
         )
-        StickerLayer(overlay, sampleCards, actions, pages, underThumb = !platform.hasHover)
+        StickerLayer(overlay, sampleCards, actions, pages, hold, underThumb = !platform.hasHover)
         draft?.let { open ->
             StickerDraftLayers(open, onStick = actions::stickDraft, onClose = { actions.closeSticker(open) })
         }
@@ -507,11 +508,14 @@ private fun BoxScope.StickerLayer(
     sampleCards: List<RoomCardUi>,
     stickers: StickerActions,
     pages: @Composable (RoomId) -> State<RoomUiState?>?,
+    hold: HoldMenu,
     underThumb: Boolean,
 ) {
     overlay().stickers?.let { open ->
         val roomUi = if (open.room == SamplesRoom) null else pages(open.room)?.value
         val card = personCardOf(open.room, open.owner, roomUi, sampleCards)
+        val draft = overlay().draft
+        val stickBack = if (underThumb) stickBackOn(open, draft, hold, stickers) { personCardOf(open.room, it, roomUi, sampleCards) } else null
         key(open) {
             StickerViewer(
                 stickers = card?.stickers.orEmpty(),
@@ -523,10 +527,11 @@ private fun BoxScope.StickerLayer(
                 },
                 onTear = { id -> card != null && stickers.tear(open.room, card, id) },
                 onClose = stickers::closeStickers,
+                modifier = Modifier.graphicsLayer { alpha = 1f - (draft?.takeIf { it.continued != null }?.arrival?.invoke() ?: 0f).coerceIn(0f, 1f) },
                 savedOrder = SavedOrder(stickers.stickerOrder(open.room, open.owner)) { stickers.orderStickers(open.room, open.owner, it) },
                 onNotesMount = stickers::stickerNotesDrawn,
                 underThumb = underThumb,
-                refusedActions = { RefusedActions(onResend = { stickers.resendSticker(it) }, onDiscard = { stickers.discardSticker(it) }) },
+                actions = FrontActions(stickBack) { RefusedActions(onResend = { stickers.resendSticker(it) }, onDiscard = { stickers.discardSticker(it) }) },
             )
         }
     }

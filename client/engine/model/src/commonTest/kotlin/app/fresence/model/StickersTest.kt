@@ -153,4 +153,11 @@ class StickersTest {
         assertNull(stickerOf(Sticker.ADAPTER.encodeByteString(sticker(1).copy(id = "short".encodeUtf8()))))
         assertNotNull(stickerOf(Sticker.ADAPTER.encodeByteString(sticker(1))))
     }
+
+    @Test
+    fun `a sticker that claims nothing was drawn over the owners marks is refused`() {
+        assertNotNull(stickerOf(Sticker.ADAPTER.encodeByteString(sticker(1).copy(owner_items = 0))))
+        assertNull(stickerOf(Sticker.ADAPTER.encodeByteString(sticker(1).copy(owner_items = 1))))
+        assertNull(stickerOf(Sticker.ADAPTER.encodeByteString(sticker(1).copy(owner_items = -1))))
+    }
 }

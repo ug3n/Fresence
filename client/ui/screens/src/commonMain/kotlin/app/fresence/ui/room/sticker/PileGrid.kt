@@ -1,6 +1,7 @@
 package app.fresence.ui.room.sticker
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import kotlin.math.min
 
 private const val PILE_SPAN_DP = 420f
@@ -14,10 +15,11 @@ private const val PILE_VIEW_TOP_DP = 395f
 private const val PILE_VIEW_BOTTOM_DP = 14f
 private const val PILE_TAIL_DP = 30f
 private const val PILE_LABEL_GAP_DP = 14f
-private const val PILE_FOOT_DP = 72f
-internal const val PILE_REFUSED_FOOT_DP = 152f
+private const val PILE_FOOT_DP = 40f
+internal const val PILE_ACTIONS_FOOT_DP = 104f
 private const val PILE_UPWARD_TOP_DP = 28f
-private const val PILE_UPWARD_GAP_DP = 18f
+private const val PILE_UPWARD_GAP_DP = 56f
+private const val PILE_NAME_RISE_DP = 40f
 private const val PILE_UPWARD_ROW_GAP_DP = 10f
 private const val PILE_COLUMNS = 3
 
@@ -28,10 +30,12 @@ internal class PileGrid(val width: Float, val height: Float, private val d: Floa
     val cellSide = cell * d
     val frontSide = min(PILE_FRONT_DP, span * 0.64f) * d
     val frontCentre = Offset(width / 2f, if (upward) height - footDp * d - frontSide / 2f else PILE_FRONT_Y_DP * d)
-    private val frontTop = frontCentre.y - frontSide / 2f
+    val front = Rect(frontCentre, frontSide / 2f)
+    private val frontTop = front.top
     val viewTop = (if (upward) PILE_UPWARD_TOP_DP else PILE_VIEW_TOP_DP) * d
     val viewBottom = if (upward) frontTop else height - PILE_VIEW_BOTTOM_DP * d
-    val labelY = frontCentre.y + frontSide / 2f + PILE_LABEL_GAP_DP * d
+    val actionsY = front.bottom + PILE_LABEL_GAP_DP * d
+    val nameY = if (upward) frontTop - PILE_NAME_RISE_DP * d else actionsY
 
     fun cellCentre(rank: Int): Offset {
         val column = rank % PILE_COLUMNS

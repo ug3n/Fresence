@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import app.fresence.card.sticker.InkReplay
 import app.fresence.card.sticker.stickerArt
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.platform.LocalSeenMedia
@@ -62,7 +61,7 @@ internal fun rememberStickerReplay(sticker: StickerUi?, arrived: () -> Boolean):
     val first = remember { sticker?.takeIf { seen?.firstOpening(it, now.value) == true } }
     val replay = remember {
         val art = first?.let { stickerArt(it.sticker) }
-        StickerReplay(first?.sticker?.id.takeIf { art != null }, art?.let { InkReplay(it.marks).millis } ?: 0)
+        StickerReplay(first?.sticker?.id.takeIf { art != null }, art?.replay?.millis ?: 0)
     }
     LaunchedEffect(replay) {
         val until = first?.replayedUntil() ?: return@LaunchedEffect

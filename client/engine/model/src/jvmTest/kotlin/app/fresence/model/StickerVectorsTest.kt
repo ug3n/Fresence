@@ -114,6 +114,7 @@ class StickerVectorsTest {
                     text = StickerText(text.text("text"), text.int("x"), text.int("y"), text.int("size")),
                 )
             },
+            owner_items = o["ownerItems"]?.jsonPrimitive?.int ?: 0,
         )
         val number = shape?.takeUnless { it.isString }?.int
         val sent = number?.let { sticker.copy(unknownFields = shapeField(it)) } ?: sticker

@@ -37,6 +37,8 @@ internal class Flight(private val scope: CoroutineScope, private val density: De
     val lift = Animatable(1f)
     val chrome = Animatable(1f)
 
+    var fading by mutableStateOf(false)
+        private set
     var stack = 0
     val landing: Rect? get() = card()?.let { stickerSlot(it, density, stack + 1) }
 
@@ -45,10 +47,12 @@ internal class Flight(private val scope: CoroutineScope, private val density: De
     fun release(landedTilt: Float, onContact: () -> Unit, onLanded: suspend () -> Boolean) {
         val target = landing
         lifted = true
+        fading = target == null
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             bounds.snapTo(slot)
             travel.snapTo(0f)
             val landed = if (target == null) {
+                chrome.animateTo(0f, effects)
                 onLanded()
             } else {
                 launch { chrome.animateTo(0f, effects) }

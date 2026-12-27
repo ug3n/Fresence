@@ -65,7 +65,7 @@ fun stickerOf(bytes: ByteString): Sticker? {
 fun Sticker.isValid(): Boolean = id.size == STICKER_ID_BYTES &&
     made_at != null &&
     paper != Paper.PAPER_UNSPECIFIED &&
-    items.isNotEmpty() &&
+    owner_items in items.indices &&
     items.all { it.isValid() } &&
     stickerSize(this) <= STICKER_MAX_BYTES
 

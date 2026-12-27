@@ -491,7 +491,7 @@ class StickerEditorCancelTest {
     private fun ComposeUiTest.spotOf(draft: StickerDraft, knob: Boolean): Rect? {
         val frame = draft.words.frame ?: return null
         val side = onNodeWithTag(CANVAS).fetchSemanticsNode().size.width.toFloat()
-        val touch = PaperTouch(Size(side, side), side, density)
+        val touch = PaperTouch(Rect(Offset.Zero, Size(side, side)), density)
         return Rect(touch.px(if (knob && draft.words.picked) touch.knobAt(frame) else frame.center), GRAB_SPREAD)
     }
 

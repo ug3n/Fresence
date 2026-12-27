@@ -23,6 +23,7 @@ message Sticker {
   Paper paper = 5;
   StickerShape shape = 7; // replaces the paper's silhouette, the paper keeps the colour; unspecified or unknown means the paper's own
   repeated StickerItem items = 6;
+  uint32 owner_items = 8; // how many leading items the card's owner had on the sticker this one draws over; 0 is a new one; less than the item count
   reserved 2, 4;
   reserved "author", "accepted_at";
 }

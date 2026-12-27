@@ -123,7 +123,7 @@ data class RoomsOverlayState(
 
     val anyOpen: Boolean get() = asking || reveal != null || stickers != null || draft != null
 
-    fun viewingStickers(room: RoomId): AccountId? = stickers?.takeIf { it.room == room && stickersDrawn }?.owner
+    fun viewingStickers(room: RoomId): AccountId? = stickers?.takeIf { it.room == room && stickersDrawn && draft?.continued == null }?.owner
 
     fun incomingSticker(room: RoomId): AccountId? = draft?.takeIf { (it.flying || it.inPlace) && it.room == room }?.owner
 }
@@ -167,7 +167,7 @@ interface StickerActions {
     fun closeStickers()
     fun openDraft(draft: StickerDraft)
     fun closeSticker(closed: StickerDraft)
-    fun keptSticker(room: RoomId, owner: AccountId): KeptSticker?
+    fun keptSticker(room: RoomId, owner: AccountId, over: ByteString? = null): KeptSticker?
     fun stickerOrder(room: RoomId, owner: AccountId): List<ByteString>
     fun orderStickers(room: RoomId, owner: AccountId, order: List<ByteString>)
     suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Boolean
@@ -236,14 +236,16 @@ class RoomsState(
 
     private val stickerOrders = mutableStateMapOf<Pair<RoomId, AccountId>, List<ByteString>>()
 
-    private val keptStickers = mutableMapOf<Pair<RoomId, AccountId>, KeptSticker>()
+    private data class DraftKey(val room: RoomId, val owner: AccountId, val over: ByteString?)
 
-    override fun keptSticker(room: RoomId, owner: AccountId): KeptSticker? = keptStickers[room to owner]
+    private val keptStickers = mutableMapOf<DraftKey, KeptSticker>()
+
+    override fun keptSticker(room: RoomId, owner: AccountId, over: ByteString?): KeptSticker? = keptStickers[DraftKey(room, owner, over)]
 
     override fun openDraft(draft: StickerDraft) = overlay { copy(draft = draft) }
 
     override fun closeSticker(closed: StickerDraft) {
-        val key = closed.room to closed.owner
+        val key = DraftKey(closed.room, closed.owner, closed.continued?.sticker?.id)
         closed.kept?.let { keptStickers[key] = it } ?: keptStickers.remove(key)
         if (draft === closed) overlay { copy(draft = null) }
     }
@@ -253,6 +255,7 @@ class RoomsState(
         val sent = stick(stuck.room, stuck.owner, sticker)
         val replaced = draft !== stuck
         if (replaced && !sent) stuck.keep()
+        if (sent && !replaced && stuck.continued != null) closeStickers()
         if (replaced || sent) closeSticker(stuck)
         return sent
     }

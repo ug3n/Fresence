@@ -1228,6 +1228,11 @@
     <string name="sticker_send_again">Send again</string>
     <string name="sticker_too_big">Too big to send. Your text is kept: shorten it and try again.</string>
     <string name="sticker_stick">Stick</string>
+    <string name="sticker_stick_back">Stick back</string>
+    <string name="sticker_draw_on">Draw on it</string>
+    <string name="sticker_on_title">On %1$s's sticker</string>
+    <string name="sticker_by_on_theirs">%1$s on %2$s's</string>
+    <string name="sticker_by_on_yours">%1$s on your sticker</string>
     <string name="sticker_resume">Restore draft</string>
     <string name="sticker_eraser">Eraser</string>
     <string name="sticker_next_paper">Next paper</string>

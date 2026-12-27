@@ -31,6 +31,15 @@ class InkReplayTest {
     }
 
     @Test
+    fun onlyWhatWasDrawnOverTheOwnersMarksIsReplayed() {
+        val replay = InkReplay(listOf(words, lines(60), lines(1)), standing = 2)
+
+        assertEquals(listOf(1f, 1f, 0f), List(3) { replay.share(it, 0f) })
+        assertTrue(replay.share(2, 0.5f) in 0.4f..0.6f)
+        assertEquals(InkReplay(listOf(lines(1))).millis, replay.millis)
+    }
+
+    @Test
     fun everythingIsWholeAtTheEnd() {
         val marks = listOf(words, lines(3), words, lines(7))
         val replay = InkReplay(marks)

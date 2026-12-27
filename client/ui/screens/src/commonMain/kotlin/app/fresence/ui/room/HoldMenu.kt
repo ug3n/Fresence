@@ -126,6 +126,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
     // Unclipped, unlike the bounds, which stay the same while a card taller than the list scrolls.
     internal var cardOrigin by mutableStateOf(Offset.Zero)
     private var recreated: HeldCard? = null
+    private val placedCards = mutableSetOf<HeldCard>()
     internal val targets = mutableMapOf<HoldItem, LayoutCoordinates>()
     internal var onPick: (HoldItem) -> Unit = {}
     internal var pointerHover by mutableStateOf(false)
@@ -183,12 +184,17 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
 
     internal fun placed(held: HeldCard, coordinates: LayoutCoordinates) {
         held.coordinates = coordinates
+        placedCards += held
         if (recreated == null && restoring && held.target == HoldTarget.Own) recreated = held
         val shows = holder ?: if (restoring) recreated else held
         if (shows === held) place(coordinates, held)
     }
 
+    internal fun onScreen(friend: AccountId): LayoutCoordinates? = placedCards.filter { (it.target as? HoldTarget.Friend)?.account == friend }
+        .firstNotNullOfOrNull { held -> held.coordinates?.takeIf { it.isAttached && it.footShows() } }
+
     internal fun left(held: HeldCard) {
+        placedCards -= held
         if (holder !== held) return
         dismiss()
         session = session.copy(card = null)
@@ -392,3 +398,5 @@ private fun pickHoldItem(menu: HoldMenu, state: StatusState, item: HoldItem, not
 
 // The footer's animateContentSize owns the size; the swap only fades, unclipped so the old step fades inside the resizing footer.
 private val FooterSizes = SizeTransform(clip = false) { _, _ -> snap() }
+
+private fun LayoutCoordinates.footShows(): Boolean = boundsInRoot().let { !it.isEmpty && it.bottom >= positionInRoot().y + size.height - 1f }

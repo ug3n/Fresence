@@ -18,14 +18,13 @@ private const val MILLIS_PER_INK = 0.8f
 private const val SHORTEST_MS = 700
 private const val LONGEST_MS = 2_000
 
-class InkReplay(marks: List<StickerMark>) {
+class InkReplay(marks: List<StickerMark>, private val standing: Int = 0) {
     private val spans: List<ClosedFloatingPointRange<Float>>
     val millis: Int
 
     init {
         val inks = marks.map { it.ink() }
-        val words = marks.indices.filter { marks[it] is StickerMark.Words }
-        val lines = marks.indices - words.toSet()
+        val (words, lines) = (standing..marks.lastIndex).partition { marks[it] is StickerMark.Words }
         val wordInk = words.sumOf { inks[it].toDouble() }.toFloat()
         val lineInk = lines.sumOf { inks[it].toDouble() }.toFloat()
         val wordShare = when {
@@ -46,7 +45,7 @@ class InkReplay(marks: List<StickerMark>) {
 
     internal fun share(mark: Int, drawn: Float): Float {
         val span = spans[mark]
-        if (drawn >= 1f || drawn >= span.endInclusive) return 1f
+        if (mark < standing || drawn >= 1f || drawn >= span.endInclusive) return 1f
         return ((drawn - span.start) / (span.endInclusive - span.start)).coerceIn(0f, 1f)
     }
 }

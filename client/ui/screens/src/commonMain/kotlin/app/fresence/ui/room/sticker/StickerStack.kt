@@ -74,6 +74,8 @@ import app.fresence.model.toInstant
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.hold_sticker
+import app.fresence.ui.resources.sticker_by_on_theirs
+import app.fresence.ui.resources.sticker_by_on_yours
 import app.fresence.ui.resources.sticker_not_sent
 import app.fresence.ui.resources.sticker_open
 import app.fresence.ui.room.HeldCard
@@ -124,7 +126,14 @@ fun stickerSlot(card: Rect, density: Density, count: Int): Rect = with(density) 
 @Composable
 fun stickerByline(sticker: StickerUi): String {
     val at = sticker.at ?: sticker.sticker.made_at?.toInstant()
-    return listOfNotNull(sticker.by, at?.let { agoText(it) }).joinToString(" · ")
+    return listOfNotNull(stickerAuthor(sticker), at?.let { agoText(it) }).joinToString(" · ")
+}
+
+@Composable
+internal fun stickerAuthor(sticker: StickerUi): String? {
+    val by = sticker.by
+    if (by == null || sticker.sticker.owner_items == 0) return by
+    return sticker.owner?.let { stringResource(Res.string.sticker_by_on_theirs, by, it) } ?: stringResource(Res.string.sticker_by_on_yours, by)
 }
 
 internal fun reconcileOrder(order: List<ByteString>, ids: List<ByteString>): List<ByteString> = order.filter { it in ids } + ids.filter { it !in order }
@@ -266,7 +275,7 @@ internal fun StickerNote(
     val open = stringResource(Res.string.sticker_open)
     val full by remember { derivedStateOf { growth() > 0f } }
     val art = remember(sticker.sticker) { stickerArt(sticker.sticker) }
-    val byline = if (full) stickerByline(sticker) else sticker.by
+    val byline = if (full) stickerByline(sticker) else stickerAuthor(sticker)
     val notSent = stringResource(Res.string.sticker_not_sent).takeIf { sticker.notSent }
     val described = if (onTap == null || art == null) {
         modifier

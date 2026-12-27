@@ -1,12 +1,15 @@
 package app.fresence.ui.room.sticker
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import app.fresence.model.GridPoint
+import app.fresence.model.isValid
 import app.fresence.ui.onboarding.sample.Sample
 import fresence.content.v1.Paper
 import fresence.content.v1.StickerShape
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -83,5 +86,47 @@ class KeptStickerTest {
         assertEquals(6, widthAt(0f))
         assertEquals(60, widthAt(1f))
         assertEquals(14, widthAt(shareOf(14)))
+    }
+
+    private val theirs = StickerDraft(Sample.friends, Sample.theo, "Theo").also {
+        it.words.layout = EvenLayout()
+        it.words.write("lunch?", null)
+        it.addStroke(line)
+        it.paper = Paper.PAPER_PINK
+        it.shape = StickerShape.STICKER_SHAPE_STAR
+    }.sticker()
+
+    private fun over(kept: KeptSticker? = null) =
+        StickerDraft(Sample.friends, Sample.theo, "Theo", continued = Continued("Theo", theirs, Rect.Zero, 0f), kept = kept)
+
+    @Test
+    fun aStickerIsDrawnOverTheFriendsOneWithoutChangingIt() {
+        val back = over()
+        assertFalse(back.hasContent)
+        back.erase(GridPoint(500, 500))
+        back.undo()
+        assertEquals(theirs.items, back.sticker().items)
+
+        back.addStroke(line)
+        val sent = back.sticker()
+
+        assertEquals(theirs.items, sent.items.take(sent.owner_items))
+        assertEquals(theirs.items.size + 1, sent.items.size)
+        assertEquals(theirs.paper to theirs.shape, sent.paper to sent.shape)
+        assertTrue(sent.isValid())
+        back.undo()
+        assertFalse(back.hasContent)
+    }
+
+    @Test
+    fun aDrawingLeftOverAFriendsStickerComesBackWithoutTheirPart() {
+        val back = over()
+        back.addStroke(line)
+        val sent = back.sticker()
+
+        back.keep()
+
+        assertEquals(1, back.kept?.items?.size)
+        assertEquals(sent, over(back.kept).sticker())
     }
 }
