@@ -7,8 +7,10 @@ import app.fresence.client.delivery.drawnKey
 import app.fresence.client.identity.Identity
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.lists
+import app.fresence.client.rooms.RoomPolicy
 import app.fresence.client.rooms.Rooms
 import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.PerRoom
 import app.fresence.client.runtime.RoomElements
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
@@ -26,6 +28,10 @@ import kotlinx.coroutines.flow.stateIn
 // The elements of the other devices of the members of every room: the last section of each device in the content store
 // and its scenes as tile elements, read as the room's members and the device chain of the content intake left them.
 internal class SectionIntake(env: CoreEnv, private val identity: Identity, private val rooms: Rooms, private val store: ContentStore) {
+    private data class From(val held: List<Written>, val policy: RoomPolicy, val me: DeviceId, val chains: Map<AccountId, ChainState>)
+
+    private val built = PerRoom<From, Map<AccountId, Map<DeviceId, Map<ElementId, Element>>>>()
+
     private val changes = merge(store.changed.map { }, rooms.state.map { }, rooms.loaded.map { }, identity.state.map { }).onStart { emit(Unit) }
 
     val state: StateFlow<RoomElements> = changes.map { read() }.stateIn(env.scope, SharingStarted.Eagerly, read())
@@ -36,12 +42,18 @@ internal class SectionIntake(env: CoreEnv, private val identity: Identity, priva
 
     private fun read(): RoomElements {
         val me = identity.state.value as? IdentityState.Ready ?: return emptyMap()
-        return rooms.state.value.rooms.mapNotNull { (room, entry) ->
-            val members = entry.policy?.members?.map { AccountId(it.account) }?.toSet() ?: return@mapNotNull null
-            val others = store.all(room.bytes).filter { drawnKey(it.key) && it.content.tombstone == null && it.author in members && it.device != me.device }
-                .fromListedDevices(me.chains)
-            if (others.isEmpty()) null else room to byDevice(others)
-        }.toMap()
+        return built.build(
+            rooms.state.value.rooms,
+            from = { room, entry -> entry.policy?.let { From(store.all(room.bytes), it, me.device, me.chains) } },
+            value = ::elementsOfOthers,
+        )
+    }
+
+    private fun elementsOfOthers(from: From): Map<AccountId, Map<DeviceId, Map<ElementId, Element>>>? {
+        val members = from.policy.members.map { AccountId(it.account) }.toSet()
+        val others = from.held.filter { drawnKey(it.key) && it.content.tombstone == null && it.author in members && it.device != from.me }
+            .fromListedDevices(from.chains)
+        return if (others.isEmpty()) null else byDevice(others)
     }
 
     private fun byDevice(sections: List<Written>): Map<AccountId, Map<DeviceId, Map<ElementId, Element>>> =

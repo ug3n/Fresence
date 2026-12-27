@@ -80,8 +80,8 @@ class PendingTest {
         val queued = ContentWrite(a, Content.ADAPTER.encodeByteString(Content(section = SectionContent(elements = listOf(newer)))))
         val box = Outbox(writes = listOf(queued), media = listOf(WantedMedia(key = older.id, element = newer, rooms = listOf(a))))
         val held = mapOf(RoomId(a) to SectionContent(elements = listOf(older)))
-        assertEquals(emptyList(), unconfirmedPostsOf(box, held, setOf(RoomId(a))).map { it.kind })
-        assertEquals(listOf(PendingKind.Notify), unconfirmedPostsOf(box.copy(writes = emptyList()), held, setOf(RoomId(a))).map { it.kind })
+        assertEquals(emptyList(), unconfirmedPostsOf(box, { held }, setOf(RoomId(a))).map { it.kind })
+        assertEquals(listOf(PendingKind.Notify), unconfirmedPostsOf(box.copy(writes = emptyList()), { held }, setOf(RoomId(a))).map { it.kind })
     }
 
     @Test
@@ -91,7 +91,7 @@ class PendingTest {
         val element = Element(id = "photo:m", photo = Photo(media_id = "m".encodeUtf8()))
         val sent = ContentWrite(a, Content.ADAPTER.encodeByteString(Content(section = SectionContent(elements = listOf(element)))))
         val moved = Outbox(writes = listOf(sent), media = listOf(WantedMedia(key = element.id, element = element, rooms = listOf(b))))
-        val rows = unconfirmedPostsOf(moved, emptyMap(), setOf(RoomId(a), RoomId(b)))
+        val rows = unconfirmedPostsOf(moved, { emptyMap() }, setOf(RoomId(a), RoomId(b)))
         assertEquals(listOf(PendingKind.Audience), rows.map { it.kind })
     }
 }

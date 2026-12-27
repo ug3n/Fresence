@@ -32,6 +32,7 @@ import app.fresence.model.PendingWrite
 import app.fresence.model.PersonView
 import app.fresence.model.RoomId
 import app.fresence.model.RoomName
+import app.fresence.model.RoomView
 import app.fresence.model.SessionState
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
@@ -120,11 +121,12 @@ internal class ModelAssembly(
         return AppModel(
             session = state,
             me = me,
-            rooms = ready?.let { read(rooms).withoutQueued(read(rememberedJoins)).toViews(it.account, it.chains, read(forks), now) }.orEmpty(),
+            rooms = ready?.let { read(rooms).withoutQueued(read(rememberedJoins)).toViews(it.account, it.chains, read(forks), now) }.orEmpty()
+                .keeping(last?.rooms.orEmpty()),
             roomsLoaded = roomsAndPostsRead(ready, feedView, mediaState),
             removedFrom = ready?.let { read(rooms).removed.mapValues { RoomName(it.value) } }.orEmpty(),
             people = if (ready != null && me != null) peopleOf(ready, me, link) else emptyMap(),
-            cards = read(cards),
+            cards = read(cards).keeping(last?.cards.orEmpty()),
             media = mediaState,
             config = read(config),
             catalog = read(catalog),
@@ -166,7 +168,7 @@ internal class ModelAssembly(
         val members = rooms.value.rooms.filter { (_, entry) ->
             account != null && entry.policy?.members?.any { it.account == account.bytes } == true
         }.keys
-        val posts = unconfirmedPostsOf(box, ownSections(), members)
+        val posts = unconfirmedPostsOf(box, ownSections, members)
         return pendingOf(box, media.value.uploads, queued, rememberedJoins.value, posts, sendingOp.value, halted.value)
     }
 
@@ -177,6 +179,13 @@ internal class ModelAssembly(
         is StreamLink.Backoff -> SessionState.Offline(link.since)
     }
 }
+
+private fun List<RoomView>.keeping(last: List<RoomView>): List<RoomView> {
+    val held = last.associateBy { it.id }
+    return map { view -> held[view.id]?.takeIf { it == view } ?: view }
+}
+
+private fun <K, V> Map<K, V>.keeping(last: Map<K, V>): Map<K, V> = mapValues { (key, value) -> last[key]?.takeIf { it == value } ?: value }
 
 // Null while the Core itself dropped the account: a new code is on screen, or the device moves to another server.
 internal fun IdentityState.reasonToErase(holdsFiles: Boolean, config: Config, move: MovePhase): GoneReason? =

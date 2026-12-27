@@ -113,12 +113,15 @@ private fun stickerRowOf(write: ContentWrite, content: Content, halted: ClientEr
 // rooms still show friends the old state. A section is per device, so one of this device's content writes still in the
 // outbox (queued or sent and not echoed yet) is newer than the log's section of that room and replaces it. A post in no
 // section at all is a new one: it has a row only while a room it is for refuses it for want of space.
-internal fun unconfirmedPostsOf(box: Outbox, published: Map<RoomId, SectionContent>, members: Set<RoomId>): List<PendingWrite> {
+internal fun unconfirmedPostsOf(box: Outbox, sections: () -> Map<RoomId, SectionContent>, members: Set<RoomId>): List<PendingWrite> {
+    val posts = box.media.filter { it.key == it.element?.id }
+    if (posts.isEmpty()) return emptyList()
+    val published = sections()
     val sentSections = box.writes.mapNotNull { write -> Content.ADAPTER.decode(write.content).section?.let { RoomId(write.group) to it } }.toMap()
     val copies = (published + sentSections).flatMap { (room, section) -> section.elements.filter { !it.isWithdrawn() }.map { it to room } }
         .groupBy({ it.first.id }, { it })
     val logged = published.mapValues { (_, section) -> section.elements.filterNot { it.isWithdrawn() }.map { it.id }.toSet() }
-    return box.media.filter { it.key == it.element?.id }.flatMap { wanted ->
+    return posts.flatMap { wanted ->
         val element = checkNotNull(wanted.element)
         val target = PendingTarget.Media(MediaId(checkNotNull(element.photo?.media_id ?: element.clip?.media_id)))
         val notify = element.photo?.notify_at ?: element.clip?.notify_at

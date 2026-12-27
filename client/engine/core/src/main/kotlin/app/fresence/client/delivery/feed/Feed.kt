@@ -12,10 +12,12 @@ import app.fresence.client.delivery.tileKey
 import app.fresence.client.identity.Identity
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.requireReady
+import app.fresence.client.rooms.RoomPolicy
 import app.fresence.client.rooms.RoomReason
 import app.fresence.client.rooms.Rooms
 import app.fresence.client.rooms.RoomsState
 import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.PerRoom
 import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.launchOwned
 import app.fresence.client.store.SyncStore
@@ -89,6 +91,10 @@ internal class RoomFeed(
     private val flying = MutableStateFlow<List<Flight>>(emptyList())
 
     private class Flight(val room: RoomId, val kind: PendingKind, val target: PendingTarget)
+
+    private data class From(val held: List<Written>, val policy: RoomPolicy, val me: AccountId?, val queued: List<Content>)
+
+    private val built = PerRoom<From, List<FeedEntry>>()
 
     val view: StateFlow<FeedView> = merge(
         store.changed.map { },
@@ -210,24 +216,34 @@ internal class RoomFeed(
         return FeedView(shown, queued, firstSynced(sync.state.value), roomsRead)
     }
 
-    private fun RoomsState.shown(): Map<RoomId, List<FeedEntry>> = rooms.mapNotNull { (room, entry) ->
-        val policy = entry.policy ?: return@mapNotNull null
-        val members = policy.members.map { AccountId(it.account) }.toSet()
+    private fun RoomsState.shown(): Map<RoomId, List<FeedEntry>> {
         val me = (identity.state.value as? IdentityState.Ready)?.account
-        val group = room.bytes.toByteArray()
-        val waiting = (writer.queued(group) + writer.refusedNotes(group)).mapNotNull { content ->
-            objectKey(content.tombstone?.removed ?: content)?.let { it to content }
-        }
+        return built.build(
+            rooms,
+            from = { room, entry ->
+                entry.policy?.let {
+                    val group = room.bytes.toByteArray()
+                    From(store.all(room.bytes), it, me, writer.queued(group) + writer.refusedNotes(group))
+                }
+            },
+            value = ::entriesOf,
+        )
+    }
+
+    private fun entriesOf(from: From): List<FeedEntry>? {
+        val (held, policy, me) = from
+        val members = policy.members.map { AccountId(it.account) }.toSet()
+        val waiting = from.queued.mapNotNull { content -> objectKey(content.tombstone?.removed ?: content)?.let { it to content } }
         val covered = waiting.map { it.first }.toSet()
-        val logged = store.all(room.bytes).filter { w ->
+        val logged = held.filter { w ->
             val content = w.content
             content.tombstone == null && !readElsewhere(w.key) && w.author in members && content.note?.stands(policy) != false &&
                 !(w.author == me && w.key in covered)
         }.sortedBy { it.seq }.map(::entryOf)
         val sent = waiting.filter { (key, content) -> me != null && content.tombstone == null && !readElsewhere(key) && content.note?.stands(policy) != false }
             .map { (key, content) -> pendingEntryOf(checkNotNull(me), key, content) }
-        (logged + sent).takeIf { it.isNotEmpty() }?.let { room to it }
-    }.toMap()
+        return (logged + sent).takeIf { it.isNotEmpty() }
+    }
 
     private fun pendingEntryOf(me: AccountId, key: String, content: Content): FeedEntry {
         val at = serverClock.now()

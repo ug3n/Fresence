@@ -373,7 +373,7 @@ class ContentWriterTest {
         assertEquals(1, rig.sends)
         assertEquals(1, writer.queued(groupId).size)
         val members = setOf(RoomId(groupId.toByteString()), RoomId(other))
-        val rows = unconfirmedPostsOf(rig.outbox.state.value, emptyMap(), members)
+        val rows = unconfirmedPostsOf(rig.outbox.state.value, { emptyMap() }, members)
         assertEquals(listOf(PendingKind.Audience), rows.map { it.kind })
     }
 

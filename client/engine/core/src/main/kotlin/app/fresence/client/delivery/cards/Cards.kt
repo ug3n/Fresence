@@ -2,9 +2,12 @@ package app.fresence.client.delivery.cards
 
 import app.fresence.client.delivery.ContentStore
 import app.fresence.client.delivery.ContentWriter
+import app.fresence.client.delivery.Written
 import app.fresence.client.identity.IdentityState
+import app.fresence.client.rooms.RoomPolicy
 import app.fresence.client.rooms.Rooms
 import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.PerRoom
 import app.fresence.client.runtime.Reconnect
 import app.fresence.client.runtime.launchOwned
 import app.fresence.model.AccountId
@@ -36,6 +39,8 @@ internal class Cards(
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
     private val publisher = CardPublisher(env, identity, rooms, store, writer, reconnect, roomCard)
 
+    private val built = PerRoom<Pair<List<Written>, RoomPolicy>, Map<AccountId, MemberCard>>()
+
     val state: StateFlow<Map<RoomId, Map<AccountId, MemberCard>>> = merge(store.changed.map { }, rooms.state.map { })
         .onStart { emit(Unit) }
         .map { read() }
@@ -59,12 +64,18 @@ internal class Cards(
 
     fun publish(room: RoomId) = publisher.force(room)
 
-    private fun read(): Map<RoomId, Map<AccountId, MemberCard>> = rooms.state.value.rooms.mapNotNull { (room, entry) ->
-        val members = entry.policy?.members?.map { AccountId(it.account) }?.toSet() ?: return@mapNotNull null
-        val cards = store.all(room.bytes).filter { it.key == CARD && it.content.tombstone == null && it.author in members }
+    private fun read(): Map<RoomId, Map<AccountId, MemberCard>> = built.build(
+        rooms.state.value.rooms,
+        from = { room, entry -> entry.policy?.let { store.all(room.bytes) to it } },
+        value = { (held, policy) -> cardsOf(held, policy) },
+    )
+
+    private fun cardsOf(held: List<Written>, policy: RoomPolicy): Map<AccountId, MemberCard>? {
+        val members = policy.members.map { AccountId(it.account) }.toSet()
+        val cards = held.filter { it.key == CARD && it.content.tombstone == null && it.author in members }
             .mapNotNull { w -> w.content.card?.let { w.author to MemberCard(it, w.seq, emptyMap()) } }
-        if (cards.isEmpty()) null else room to cards.toMap()
-    }.toMap()
+        return if (cards.isEmpty()) null else cards.toMap()
+    }
 
     private fun launch(block: suspend () -> Unit) = env.launchOwned(jobs, block)
 }
