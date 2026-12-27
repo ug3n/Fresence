@@ -621,6 +621,34 @@ class PersonCardToggleTest {
     }
 
     @Test
+    fun onAComputerThePencilIsOnTheOwnCardOnlyUnderThePointer() = runBare {
+        val menu = quickMenu().apply { pointerHover = true }
+        val picked = mutableListOf<HoldItem>()
+        menu.onPick = { picked += it }
+        ownCardWithUndo(FakeTiles(placedTile("cup")), menu)
+        val pencil = onNodeWithContentDescription("Edit card")
+        pencil.assertDoesNotExist()
+
+        onNodeWithText(NAME).performMouseInput { moveTo(center) }
+        waitForIdle()
+        pencil.performMouseInput { click() }
+        waitForIdle()
+        assertEquals(listOf<HoldItem>(HoldItem.EditCard), picked)
+
+        onRoot().performMouseInput { exit(Offset(-1f, -1f)) }
+        waitForIdle()
+        pencil.assertDoesNotExist()
+    }
+
+    @Test
+    fun thePencilTurnedOffStaysAwayFromThePointer() = runBare {
+        ownCardWithUndo(FakeTiles(placedTile("cup")), quickMenu(OwnQuickAction.OWN_QUICK_ACTION_NONE).apply { pointerHover = true })
+        onNodeWithText(NAME).performMouseInput { moveTo(center) }
+        waitForIdle()
+        onNodeWithContentDescription("Edit card").assertDoesNotExist()
+    }
+
+    @Test
     fun theUndoTakesThePlaceOfTheEditButtonAndALateTapForItDoesNotEdit() = runBare {
         val tiles = FakeTiles(placedTile("cup"))
         val menu = quickMenu(OwnQuickAction.OWN_QUICK_ACTION_EDIT)

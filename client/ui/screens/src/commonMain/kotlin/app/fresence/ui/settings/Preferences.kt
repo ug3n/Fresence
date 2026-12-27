@@ -61,9 +61,11 @@ import app.fresence.ui.resources.settings_media_hint
 import app.fresence.ui.resources.settings_photo_lifetime
 import app.fresence.ui.resources.settings_quick
 import app.fresence.ui.resources.settings_quick_edit
+import app.fresence.ui.resources.settings_quick_hover
 import app.fresence.ui.resources.settings_quick_off
 import app.fresence.ui.resources.settings_quick_own
 import app.fresence.ui.resources.settings_quick_own_hint
+import app.fresence.ui.resources.settings_quick_own_hover_hint
 import app.fresence.ui.resources.settings_quick_sticker
 import app.fresence.ui.resources.settings_quick_sticker_hint
 import app.fresence.ui.resources.settings_season
@@ -159,7 +161,7 @@ fun ViewContent(ui: ViewUiState, platform: Platform, edits: ViewEdits, onBack: (
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.settings_view)) } }) { padding ->
         SettingsColumn(Modifier.padding(padding)) {
             ViewGroup(ui, platform, edits, null)
-            QuickGroup(ui, edits)
+            QuickGroup(ui, platform.hasHover, edits)
         }
     }
 }
@@ -168,7 +170,7 @@ fun ViewContent(ui: ViewUiState, platform: Platform, edits: ViewEdits, onBack: (
 fun ViewFolded(state: ViewState, platform: Platform) {
     val ui by state.uiState.collectAsStateWithLifecycle()
     ViewGroup(ui, platform, remember(state) { state.edits() }, stringResource(Res.string.settings_view))
-    QuickGroup(ui, remember(state) { state.edits() })
+    QuickGroup(ui, platform.hasHover, remember(state) { state.edits() })
 }
 
 @Composable
@@ -202,14 +204,18 @@ private val ViewRow.hint: StringResource get() = when (this) {
     ViewRow.QUICK_STICKER -> Res.string.settings_quick_sticker_hint
 }
 
-private val OwnQuickAction.label: StringResource get() = when (this) {
-    OwnQuickAction.OWN_QUICK_ACTION_UNSPECIFIED -> Res.string.settings_quick_off
+private fun OwnQuickAction.label(computer: Boolean): StringResource = when (this) {
+    OwnQuickAction.OWN_QUICK_ACTION_UNSPECIFIED -> if (computer) Res.string.settings_quick_hover else Res.string.settings_quick_off
+    OwnQuickAction.OWN_QUICK_ACTION_NONE -> Res.string.settings_quick_off
     OwnQuickAction.OWN_QUICK_ACTION_EDIT -> Res.string.settings_quick_edit
     OwnQuickAction.OWN_QUICK_ACTION_HIDE -> Res.string.hold_hide
 }
 
+private fun ownQuickActions(computer: Boolean): List<OwnQuickAction> =
+    if (computer) OwnQuickAction.entries else OwnQuickAction.entries - OwnQuickAction.OWN_QUICK_ACTION_NONE
+
 @Composable
-private fun QuickGroup(ui: ViewUiState, edits: ViewEdits) {
+private fun QuickGroup(ui: ViewUiState, computer: Boolean, edits: ViewEdits) {
     SettingsGroup(stringResource(Res.string.settings_quick)) {
         val row = ViewRow.QUICK_OWN
         val failure = ui.failure?.takeIf { ui.failedRow == row }?.let { roomErrorText(it) }
@@ -218,8 +224,8 @@ private fun QuickGroup(ui: ViewUiState, edits: ViewEdits) {
             row.icon,
             IconTone.SECONDARY,
             stringResource(row.title),
-            failure ?: stringResource(row.hint),
-            below = { SegmentedChoice(OwnQuickAction.entries, ui.view.quick.own, { stringResource(it.label) }, onSelect = edits.quickOwn) },
+            failure ?: stringResource(if (computer) Res.string.settings_quick_own_hover_hint else row.hint),
+            below = { SegmentedChoice(ownQuickActions(computer), ui.view.quick.own, { stringResource(it.label(computer)) }, onSelect = edits.quickOwn) },
             failed = failure != null,
             retry = ui.retry.takeIf { failure != null },
         )

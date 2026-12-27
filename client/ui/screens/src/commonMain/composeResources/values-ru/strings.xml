@@ -544,6 +544,8 @@
     <string name="settings_quick">Быстрые действия на этом устройстве</string>
     <string name="settings_quick_own">На своей карточке</string>
     <string name="settings_quick_own_hint">Кнопка рядом с именем</string>
+    <string name="settings_quick_own_hover_hint">Кнопка рядом с именем. При наведении: "Изменить" видно, пока курсор над карточкой</string>
+    <string name="settings_quick_hover">При наведении</string>
     <string name="settings_quick_off">Нет</string>
     <string name="settings_quick_edit">Изменить</string>
     <string name="settings_quick_sticker">Стикер на карточках друзей</string>

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -381,6 +382,7 @@ fun PersonCard(
                     .clickMovedAway(enabled = taps) { toggle(!expanded) }
                     .clickable(press, indication = FocusLayer(CardShape), enabled = taps, onClickLabel = detailLabel) { toggle(!expanded) }
                     .clickOnlyOnTap()
+                    .then(if (menu?.pointerHover == true && card.me) Modifier.hoverable(held.pointer) else Modifier)
                     .then(if (menu?.opensOn(target) == true && !unfolding.open) Modifier.holdMenu(menu, haptics, target, held) else Modifier),
                 color = if (card.example) MaterialTheme.colorScheme.sampleSurface else MaterialTheme.colorScheme.cardSurface,
             ) {

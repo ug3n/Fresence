@@ -17,14 +17,17 @@ internal enum class QuickAction(val symbol: String, val label: StringResource) {
     STICKER("sticky_note_2", Res.string.hold_sticker),
 }
 
-internal fun QuickActions.on(target: HoldTarget, hidden: Boolean): QuickAction? = when (target) {
+internal fun QuickActions.on(target: HoldTarget, hidden: Boolean, computer: Boolean): QuickAction? = when (target) {
     is HoldTarget.Friend -> QuickAction.STICKER.takeIf { sticker }
     HoldTarget.Own -> when (own) {
-        OwnQuickAction.OWN_QUICK_ACTION_UNSPECIFIED -> null
+        OwnQuickAction.OWN_QUICK_ACTION_UNSPECIFIED -> QuickAction.EDIT.takeIf { computer }
+        OwnQuickAction.OWN_QUICK_ACTION_NONE -> null
         OwnQuickAction.OWN_QUICK_ACTION_EDIT -> QuickAction.EDIT
         OwnQuickAction.OWN_QUICK_ACTION_HIDE -> if (hidden) QuickAction.SHOW else QuickAction.HIDE
     }
 }
+
+internal fun QuickActions.waitsForPointer(target: HoldTarget): Boolean = target == HoldTarget.Own && own == OwnQuickAction.OWN_QUICK_ACTION_UNSPECIFIED
 
 internal fun HoldMenu.runQuick(action: QuickAction, target: HoldTarget, held: HeldCard, at: Offset?) {
     when (action) {

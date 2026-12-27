@@ -527,6 +527,8 @@
     <string name="settings_quick">Quick actions on this device</string>
     <string name="settings_quick_own">On your card</string>
     <string name="settings_quick_own_hint">A button next to your name</string>
+    <string name="settings_quick_own_hover_hint">A button next to your name. On hover: Edit shows while the pointer is over the card</string>
+    <string name="settings_quick_hover">On hover</string>
     <string name="settings_quick_off">Off</string>
     <string name="settings_quick_edit">Edit</string>
     <string name="settings_quick_sticker">Sticker on friends' cards</string>

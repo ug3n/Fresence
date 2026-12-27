@@ -43,16 +43,18 @@ private class GlyphPlace(var at: LayoutCoordinates? = null) {
 @Composable
 internal fun QuickButton(target: HoldTarget, hidden: Boolean, held: HeldCard, covered: () -> Boolean, modifier: Modifier = Modifier) {
     val menu = held.menu ?: return
-    val action = menu.quick.on(target, hidden) ?: return
+    val action = menu.quick.on(target, hidden, computer = menu.pointerHover) ?: return
     val offered = !covered() && held.step == null && (target as? HoldTarget.Friend)?.full != true
     val settled = animateFloatAsState(if (offered) 1f else 0f, snap(if (offered) LATE_TAP_MS else 0))
-    val presence = animateFloatAsState(if (offered) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
+    val pointed by held.pointer.collectIsHoveredAsState()
+    val shown = offered && (pointed || !menu.quick.waitsForPointer(target))
+    val presence = animateFloatAsState(if (shown) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
     val spot = remember { GlyphPlace() }
     val label = stringResource(action.label)
     val pointer = remember { MutableInteractionSource() }
     val hovered by pointer.collectIsHoveredAsState()
-    val ink = animateFloatAsState(if (hovered && offered) 1f else QUICK_ALPHA, MaterialTheme.motionScheme.fastEffectsSpec())
-    val touch = if (offered) {
+    val ink = animateFloatAsState(if (hovered && shown) 1f else QUICK_ALPHA, MaterialTheme.motionScheme.fastEffectsSpec())
+    val touch = if (shown) {
         Modifier
             .claimsHold(cardAmbient().claims)
             .hoverable(pointer)

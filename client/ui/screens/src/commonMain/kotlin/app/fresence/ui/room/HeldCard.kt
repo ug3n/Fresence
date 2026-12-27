@@ -1,5 +1,6 @@
 package app.fresence.ui.room
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
@@ -57,6 +58,7 @@ class NameEdit {
 
 internal class HeldCard(val menu: HoldMenu?, private val claims: HoldClaims, val nameEdit: NameEdit = NameEdit()) : RememberObserver {
     val requester = BringIntoViewRequester()
+    val pointer = MutableInteractionSource()
     var coordinates: LayoutCoordinates? = null
     var target: HoldTarget = HoldTarget.Own
     private var viewport: () -> Float = { 0f }

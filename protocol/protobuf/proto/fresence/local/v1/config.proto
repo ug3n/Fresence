@@ -40,16 +40,17 @@ message Config {
   string chosen_name = 35; // what the person typed while the device had no account card
 }
 
-// The one-tap buttons in the headers of the cards, off by default. They are chosen per device.
+// The one-tap buttons in the headers of the cards. They are chosen per device.
 message QuickActions {
   OwnQuickAction own = 1;
   bool sticker = 2; // on the cards of friends
 }
 
 enum OwnQuickAction {
-  OWN_QUICK_ACTION_UNSPECIFIED = 0; // no button
+  OWN_QUICK_ACTION_UNSPECIFIED = 0; // a computer shows EDIT while the pointer is over the card, a phone no button
   OWN_QUICK_ACTION_EDIT = 1;
   OWN_QUICK_ACTION_HIDE = 2; // opens the choice of how long
+  OWN_QUICK_ACTION_NONE = 3; // no button
 }
 
 enum RemovalReason {
