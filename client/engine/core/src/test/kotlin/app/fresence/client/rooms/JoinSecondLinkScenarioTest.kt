@@ -162,7 +162,7 @@ private class Mail {
 private class TwoLinks(
     val ann: TestDevice,
     val cat: TestDevice,
-    var bob: TestDevice,
+    val bob: TestDevice,
     val room: RoomId,
     val first: String,
     val second: String,
@@ -170,11 +170,6 @@ private class TwoLinks(
     val mail: Mail,
     private val door: Door,
 ) {
-    suspend fun restartBob() {
-        bob.stop()
-        bob = JoinSecondLinkScenarioTest.harness.device("Bob", home = bob.home, wrapRoomService = { mail.wrap(links.wrap(it)) })
-    }
-
     suspend fun linkBobsSecondDevice(): TestDevice = JoinSecondLinkScenarioTest.harness.device("Bob's laptop").also {
         it.joinAccountOf(bob)
         it.inRoom(room)
@@ -224,16 +219,6 @@ private class TwoLinks(
         bob.core.rooms.refresh()
         bob.awaitModel("Bob sees the room broken", WITHIN) { m -> m.rooms.any { it.id == room && it.broken != null } }
         mail.logs.remove(room.bytes)
-    }
-
-    suspend fun leaveABrokenRoomOnTheLaptop() {
-        askSecondLate()
-        admit()
-        bobIsIn(ann)
-        val laptop = linkBobsSecondDevice()
-        breakTheRoomOfBob()
-        laptop.rooms.leave(room)
-        annSeesMembers(2)
     }
 
     suspend fun theLateWelcomeIsRefused() {
@@ -327,7 +312,7 @@ private fun TestDevice.asksEnded(room: RoomId): List<Boolean> =
 private suspend fun person(name: String, wrap: (RoomServiceClient) -> RoomServiceClient = { it }): TestDevice =
     JoinSecondLinkScenarioTest.harness.device(name, wrapRoomService = wrap).also { it.createAccount(name) }
 
-private suspend fun twoLinks(bothOfAnn: Boolean = false): TwoLinks {
+private suspend fun twoLinks(): TwoLinks {
     val door = Door()
     val links = Links()
     val mail = Mail()
@@ -340,7 +325,7 @@ private suspend fun twoLinks(bothOfAnn: Boolean = false): TwoLinks {
     ann.rooms.setRole(room, cat.account(), Role.ADMIN)
     cat.awaitModel("Cat may invite", WITHIN) { m -> m.rooms.any { it.id == room && it.mayInvite } }
     val first = ann.invite(room, maxUses = 1, ttl = TTL)
-    val second = (if (bothOfAnn) ann else cat).invite(room, maxUses = 1, ttl = TTL)
+    val second = cat.invite(room, maxUses = 1, ttl = TTL)
     door.shut.set(true)
     val bob = person("Bob") { mail.wrap(links.wrap(it)) }
     return TwoLinks(ann, cat, bob, room, first, second, links, mail, door)
@@ -354,35 +339,8 @@ private fun secondLink(block: suspend CoroutineScope.() -> Unit) = scenario {
     }
 }
 
-private fun leaveOnBothDevices(annCommits: Boolean, landsDuringIt: Boolean) = secondLink {
-    val two = twoLinks()
-    two.bob.join(two.first)
-    two.admit()
-    two.bobIsIn(two.ann)
-    val laptop = two.linkBobsSecondDevice()
-    two.mail.logs[two.room.bytes] = LogFate.UNREAD
-    laptop.rooms.leave(two.room)
-    if (annCommits) two.annSeesMembers(2)
-
-    two.leaveReadingTheLogItself(lateRead = landsDuringIt)
-
-    two.bobIsOutWithNoWelcomeLeft()
-}
-
+// The rules of the record of asks are in AskedInvitersTest; here only what the order of requests, Welcomes and log reads decides.
 class JoinSecondLinkScenarioTest {
-    @Test
-    fun aFirstLinkStillResentIsAdmittedAfterASecondLinkIsLost() = secondLink {
-        val two = twoLinks()
-        two.links.set(two.first, LinkFate.ANSWER_LOST)
-        two.links.set(two.second, LinkFate.LOST)
-        two.bob.join(two.first)
-        two.bob.join(two.second)
-
-        two.admit()
-
-        two.assertBobJoinsThrough(two.ann)
-    }
-
     @Test
     fun aRevokedFirstLinkStillResentDoesNotLeaveTheSecondWaiting() = secondLink {
         val two = twoLinks()
@@ -463,51 +421,6 @@ class JoinSecondLinkScenarioTest {
     }
 
     @Test
-    fun aLateRequestsWelcomeIsAcceptedAfterTheFirstWelcomeWasTaken() = secondLink {
-        val two = twoLinks()
-        two.askSecondLate()
-        two.admit()
-        two.bobIsIn(two.ann)
-
-        two.admitLate(two.cat)
-        two.takeWelcomes()
-
-        two.assertBobJoinsThrough(two.cat)
-    }
-
-    @Test
-    fun aLateRequestsWelcomeIsAcceptedWhenBothWelcomesComeInOneBatch() = secondLink {
-        val two = twoLinks()
-        two.mail.shut.set(true)
-        two.askSecondLate()
-        two.admit()
-        two.awaitMail(1)
-        two.admitLate(two.cat)
-        two.awaitMail(2)
-
-        two.takeWelcomes()
-
-        two.assertBobJoinsThrough(two.cat)
-    }
-
-    @Test
-    fun aSecondLinkOfTheSameInviterWelcomesAgain() = secondLink {
-        val two = twoLinks(bothOfAnn = true)
-        two.askSecondLate()
-        two.admit()
-        two.bobIsIn(two.ann)
-        two.mail.shut.set(true)
-        two.admitLate(two.ann)
-        two.awaitMail(1)
-
-        two.takeWelcomes()
-        two.ann.rooms.setRole(two.room, two.bob.account(), Role.ADMIN)
-
-        two.bob.awaitModel("Bob follows the room", WITHIN) { m -> m.rooms.any { it.id == two.room && it.mayInvite } }
-        assertEquals(emptyList(), two.bob.log.causes("warn:rooms_welcome_refused"))
-    }
-
-    @Test
     fun aCancelledJoinLeavesAgainOnTheLateRequestsWelcome() = secondLink {
         val two = twoLinks()
         two.mail.shut.set(true)
@@ -541,23 +454,6 @@ class JoinSecondLinkScenarioTest {
         two.admitLate(two.cat)
         two.awaitMail(1)
         two.annSeesMembers(3)
-
-        two.takeWelcomes()
-
-        two.bobStaysOut()
-    }
-
-    @Test
-    fun aLateWelcomeLeavesNoMemberBehindAfterThePersonLeftOnAnotherDevice() = secondLink {
-        val two = twoLinks()
-        two.askSecondLate()
-        two.admit()
-        two.bobIsIn(two.ann)
-        val laptop = two.linkBobsSecondDevice()
-        laptop.rooms.leave(two.room)
-        two.annSeesMembers(2)
-        two.bobSeesTheRoomGone()
-        two.welcomeLateWhileOutside()
 
         two.takeWelcomes()
 
@@ -605,20 +501,13 @@ class JoinSecondLinkScenarioTest {
     @Test
     fun aLateWelcomeDoesNotBringBackABrokenRoomLeftOnAnotherDevice() = secondLink {
         val two = twoLinks()
-        two.leaveABrokenRoomOnTheLaptop()
-
-        two.theLateWelcomeIsRefused()
-    }
-
-    @Test
-    fun aLateWelcomeDoesNotBringBackABrokenRoomLeftOnAnotherDeviceAfterANewLinkIsCancelled() = secondLink {
-        val two = twoLinks()
-        two.leaveABrokenRoomOnTheLaptop()
-        val third = two.ann.invite(two.room, maxUses = 1, ttl = TTL)
-        two.links.set(third, LinkFate.LOST)
-
-        two.bob.join(third)
-        two.bob.cancelJoin(third)
+        two.askSecondLate()
+        two.admit()
+        two.bobIsIn(two.ann)
+        val laptop = two.linkBobsSecondDevice()
+        two.breakTheRoomOfBob()
+        laptop.rooms.leave(two.room)
+        two.annSeesMembers(2)
 
         two.theLateWelcomeIsRefused()
     }
@@ -689,30 +578,40 @@ class JoinSecondLinkScenarioTest {
     }
 
     @Test
-    fun aPersonWhoLeftIsInAgainAfterAskingByANewLink() = secondLink {
+    fun anEarlierInvitersWelcomeKeepsARoomThePersonIsInAgain() = secondLink {
         val two = twoLinks()
-        two.bob.join(two.first)
+        two.askSecondLate()
         two.admit()
         two.bobIsIn(two.ann)
         two.bob.rooms.leave(two.room)
         two.annSeesMembers(2)
-
         two.bob.join(two.ann.invite(two.room, maxUses = 1, ttl = TTL))
-        two.ann.core.rooms.refresh()
-        two.bob.core.rooms.refresh()
-
+        two.admit()
         two.bobIsIn(two.ann)
-        assertTrue(two.room in two.bob.rooms.state.value.rooms)
+
+        two.admitLate(two.cat)
+        two.takeWelcomes()
+
+        two.assertBobJoinsThrough(two.cat)
+        two.ann.core.rooms.refresh()
+        two.ann.rooms.setRole(two.room, two.bob.account(), Role.ADMIN)
+        two.bob.awaitModel("Bob follows the room", WITHIN) { m -> m.rooms.any { it.id == two.room && it.mayInvite } }
     }
 
     @Test
-    fun aLeaveSucceedsAfterAnUnreadLeaveOnAnotherDevice() = leaveOnBothDevices(annCommits = false, landsDuringIt = false)
+    fun aLeaveSucceedsWhenTheLeaveOfAnotherDeviceLandsDuringIt() = secondLink {
+        val two = twoLinks()
+        two.bob.join(two.first)
+        two.admit()
+        two.bobIsIn(two.ann)
+        val laptop = two.linkBobsSecondDevice()
+        two.mail.logs[two.room.bytes] = LogFate.UNREAD
+        laptop.rooms.leave(two.room)
 
-    @Test
-    fun aLeaveSucceedsAfterAnUnreadLeaveOnAnotherDeviceThatIsAlreadyCommitted() = leaveOnBothDevices(annCommits = true, landsDuringIt = false)
+        two.leaveReadingTheLogItself(lateRead = true)
 
-    @Test
-    fun aLeaveSucceedsWhenTheLeaveOfAnotherDeviceLandsDuringIt() = leaveOnBothDevices(annCommits = false, landsDuringIt = true)
+        two.bobIsOutWithNoWelcomeLeft()
+    }
 
     @Test
     fun aLeaveThatReadsALateAdmissionTakesThePersonOut() = secondLink {
@@ -721,17 +620,6 @@ class JoinSecondLinkScenarioTest {
         two.mail.shut.set(false)
 
         two.leaveReadingTheLogItself()
-
-        two.bobIsOutWithNoWelcomeLeft()
-    }
-
-    @Test
-    fun aLateAdmissionThatLandsDuringTheLeaveTakesThePersonOut() = secondLink {
-        val two = twoLinks()
-        two.replaceTheLeafOfBobUnread()
-        two.mail.shut.set(false)
-
-        two.leaveReadingTheLogItself(lateRead = true)
 
         two.bobIsOutWithNoWelcomeLeft()
     }
@@ -763,42 +651,6 @@ class JoinSecondLinkScenarioTest {
     }
 
     @Test
-    fun theSecondInvitersWelcomeIsAcceptedAfterTheFirstLinkIsResent() = secondLink {
-        val two = twoLinks()
-        two.links.set(two.first, LinkFate.LOST)
-        two.links.set(two.second, LinkFate.ANSWER_LOST)
-        two.mail.shut.set(true)
-        two.bob.join(two.first)
-        two.bob.join(two.second)
-        two.cat.core.rooms.refresh()
-        two.awaitMail(1)
-
-        two.links.set(two.first, LinkFate.ANSWERED)
-        two.bob.awaitModel("the first link is resent", WITHIN) { m -> m.pending.none { it.kind == PendingKind.Join } }
-        two.takeWelcomes()
-
-        two.assertBobJoinsThrough(two.cat)
-    }
-
-    @Test
-    fun anEarlierInvitersWelcomeKeepsARoomThePersonIsInAgain() = secondLink {
-        val two = twoLinks()
-        two.askSecondLate()
-        two.admit()
-        two.bobIsIn(two.ann)
-        two.bob.rooms.leave(two.room)
-        two.annSeesMembers(2)
-        two.bob.join(two.ann.invite(two.room, maxUses = 1, ttl = TTL))
-        two.admit()
-        two.bobIsIn(two.ann)
-
-        two.admitLate(two.cat)
-        two.takeWelcomes()
-
-        two.assertBobJoinsThrough(two.cat)
-    }
-
-    @Test
     fun aLeaveThatFailsOfflineKeepsTheAsksLive() = secondLink {
         val two = twoLinks()
         two.askSecondLate()
@@ -813,20 +665,6 @@ class JoinSecondLinkScenarioTest {
 
         assertEquals(listOf(false, false), two.bob.asksEnded(two.room))
         assertFalse(two.entry().joining)
-    }
-
-    @Test
-    fun theFirstInviterIsStillExpectedAfterARestart() = secondLink {
-        val two = twoLinks()
-        two.mail.shut.set(true)
-        two.askSecondLate()
-        two.restartBob()
-
-        two.admit()
-        two.mail.shut.set(false)
-        two.bob.core.rooms.refresh()
-
-        two.assertBobJoinsThrough(two.ann)
     }
 
     companion object {

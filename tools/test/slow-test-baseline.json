@@ -216,7 +216,7 @@
   "core:IdentityScenarioTest": 4.2,
   "core:IdentityUpgradeScenarioTest": 1.0,
   "core:IntegrationKeysScenarioTest": 6.0,
-  "core:JoinSecondLinkScenarioTest": 213.5,
+  "core:JoinSecondLinkScenarioTest": 34.3,
   "core:JoinUnansweredScenarioTest": 16.3,
   "core:JoinerSyncScenarioTest": 180.0,
   "core:LeftMemberPhotoScenarioTest": 29.4,

@@ -34,13 +34,37 @@ private fun askOf(inviter: ByteString, withdrawn: Boolean = false) =
 
 class AskedInvitersTest {
     private val key = aesKey()
-    private val store = MlsStore(File(tempDir(), "mls.db"), AesGcmCipher("fresence/mls/v1".encodeToByteArray()) { key }, RecordingLogger())
+    private val file = File(tempDir(), "mls.db")
+    private val store = open()
     private val clock = SetClock()
     private val asked = AskedInviters(store, clock)
+
+    private fun open() = MlsStore(file, AesGcmCipher("fresence/mls/v1".encodeToByteArray()) { key }, RecordingLogger())
 
     private fun ask(inviter: ByteString) = store.writeRows(listOf(asked.asking(GROUP_ID, askOf(inviter), replaced = null)))
 
     private fun ended(open: OpenJoin? = null) = asked.of(GROUP_ID, open).associate { it.account to it.ended }
+
+    @Test
+    fun theFirstInviterIsStillExpectedAfterARestart() {
+        ask(ANN)
+        ask(CAT)
+        store.close()
+
+        val restarted = AskedInviters(open(), clock)
+
+        assertEquals(listOf(ANN, CAT), restarted.of(GROUP_ID, askOf(CAT)).map { it.account })
+    }
+
+    @Test
+    fun aLinkResentAfterALaterOneKeepsTheLaterInviterExpected() {
+        ask(ANN)
+        ask(CAT)
+
+        store.writeRows(listOf(asked.asking(GROUP_ID, askOf(ANN), replaced = askOf(CAT))))
+
+        assertEquals(mapOf(ANN to false, CAT to false), ended())
+    }
 
     @Test
     fun anAskExpiresAfterTheLongestLifeOfAnInviteAndAWelcome() {
