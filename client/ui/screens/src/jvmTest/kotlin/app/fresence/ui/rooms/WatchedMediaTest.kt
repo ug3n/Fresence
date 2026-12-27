@@ -409,7 +409,7 @@ class WatchedMediaTest : MainClockTest() {
     }
 
     private fun ComposeUiTest.showsViewer() =
-        onAllNodes(SemanticsMatcher("viewer stage") { it.config.getOrNull(SemanticsActions.OnClick)?.label == PLAY }).fetchSemanticsNodes().isNotEmpty()
+        onAllNodes(SemanticsMatcher("viewer stage") { it.config.getOrNull(SemanticsActions.OnClick)?.label == PHOTO_TAP }).fetchSemanticsNodes().isNotEmpty()
 
     private fun ComposeUiTest.showsHome() = onAllNodesWithTag("room_title").fetchSemanticsNodes().isNotEmpty()
 
@@ -505,7 +505,7 @@ class WatchedMediaTest : MainClockTest() {
 
     private companion object {
         const val CLOSE = "Close"
-        const val PLAY = "Play"
+        const val PHOTO_TAP = "Show or hide controls"
         const val PHOTO = "Photo"
         const val MAYA = "Maya"
     }
