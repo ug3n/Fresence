@@ -24,12 +24,14 @@ import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.SlidingKeyboard
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.platform.LogSharing
 import app.fresence.ui.platform.ScreenshotSource
 import app.fresence.ui.report.FeedbackRequest
+import app.fresence.uikit.LocalKeyboardInsets
 import app.fresence.uikit.captureToImage
 import kotlin.math.abs
 import kotlin.test.Test
@@ -43,6 +45,7 @@ private const val EDGE_PX = 4
 private const val CHIP_MID_PX = 16
 private const val FORM_WIDTH_DP = 300
 private const val PICKED_SIDE = 16
+private const val KEYBOARD_PX = 1
 private const val MIN_CHANGE = 1f
 private const val FIELD_PLACEHOLDER = "What happened? What were you doing?"
 private const val ADD_SCREENSHOT = "Add a screenshot"
@@ -69,11 +72,12 @@ class FeedbackChipMotionTest : MainClockTest() {
         val platform = remember { ChipPlatform() }
         val state = remember(agent) { FeedbackState(agent, platform.sentReports, "test") }
         DisposableEffect(state) { onDispose { state.close() } }
+        val keyboard = remember { SlidingKeyboard().apply { stand(KEYBOARD_PX) } }
         WithRunner {
-            TileTime(Instant.parse("2026-10-06T10:00:00Z")) {
+            TileTime(Instant.parse("2026-10-06T10:00:00Z"), LocalKeyboardInsets provides keyboard.insets) {
                 MaterialTheme {
                     Column(Modifier.width(FORM_WIDTH_DP.dp)) {
-                        FeedbackForm(state, platform, request.value, onDone = {}, keyboardOpen = true)
+                        FeedbackForm(state, platform, request.value, onDone = {})
                     }
                 }
             }

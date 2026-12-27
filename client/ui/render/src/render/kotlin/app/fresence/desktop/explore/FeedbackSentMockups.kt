@@ -78,7 +78,7 @@ class FeedbackSentMockups {
         ) {
             MaterialTheme(colorScheme = scheme, typography = fresenceTypography()) {
                 Column(Modifier.fillMaxSize().background(scheme.surface).padding(16.dp), verticalArrangement = Arrangement.Bottom) {
-                    FeedbackForm(state, platform, FeedbackRequest(), onDone = {}, keyboardOpen = false)
+                    FeedbackForm(state, platform, FeedbackRequest(), onDone = {})
                 }
             }
         }

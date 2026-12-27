@@ -39,6 +39,7 @@ import app.fresence.demo.SampleAgent
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.Recreation
+import app.fresence.ui.app.SlidingKeyboard
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.UI_WAIT_MS
 import app.fresence.ui.app.WithRunner
@@ -59,6 +60,7 @@ import app.fresence.ui.room.NoMotion
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.InspectedTile
 import app.fresence.uikit.LocalHaptics
+import app.fresence.uikit.LocalKeyboardInsets
 import kotlinx.coroutines.CompletableDeferred
 import java.io.IOException
 import kotlin.test.Test
@@ -75,6 +77,9 @@ private const val SHOT_WIDTH = 200
 private const val SHOT_HEIGHT = 100
 private const val SWAP_SETTLED_MS = 1000L
 private const val SEND_FRAMES = 20
+private const val KEYBOARD_PX = 1
+
+private fun openKeyboard() = SlidingKeyboard().apply { stand(KEYBOARD_PX) }
 
 @Suppress("ktlint:standard:max-line-length")
 private class SendingPlatform(
@@ -153,7 +158,7 @@ class FeedbackFormTest : MainClockTest() {
         onReports: () -> Unit = {},
         onDone: () -> Unit = {},
         height: Dp = Dp.Unspecified,
-        keyboardOpen: State<Boolean> = mutableStateOf(false),
+        keyboard: SlidingKeyboard = SlidingKeyboard(),
         agent: SampleAgent = SampleAgent(DemoClock()),
         request: FeedbackRequest = FeedbackRequest(),
         host: @Composable (@Composable () -> Unit) -> Unit = { it() },
@@ -162,19 +167,12 @@ class FeedbackFormTest : MainClockTest() {
         val state = androidx.compose.runtime.remember(agent, platform) { FeedbackState(agent, platform.sentReports, "test") }
         androidx.compose.runtime.DisposableEffect(state) { onDispose { state.close() } }
         WithRunner {
-            TileTime(Instant.parse("2026-10-06T10:00:00Z"), LocalHaptics provides haptics) {
+            TileTime(Instant.parse("2026-10-06T10:00:00Z"), LocalHaptics provides haptics, LocalKeyboardInsets provides keyboard.insets) {
                 MaterialTheme {
                     Column(Modifier.height(height)) {
                         host {
                             if (shown.value) {
-                                FeedbackForm(
-                                    state,
-                                    platform,
-                                    request,
-                                    onDone = onDone,
-                                    onReports = onReports,
-                                    keyboardOpen = keyboardOpen.value,
-                                )
+                                FeedbackForm(state, platform, request, onDone = onDone, onReports = onReports)
                             }
                         }
                     }
@@ -383,7 +381,7 @@ class FeedbackFormTest : MainClockTest() {
             SendingPlatform(canShareLogs = true, canAttachScreenshot = true),
             mutableStateOf(true),
             height = KEYBOARD_OPEN_HEIGHT,
-            keyboardOpen = mutableStateOf(true),
+            keyboard = openKeyboard(),
         )
 
         onNodeWithText("Last day of logs").assertIsDisplayed()
@@ -394,12 +392,12 @@ class FeedbackFormTest : MainClockTest() {
 
     @Test
     fun theRowsTurnIntoChipsGraduallyWhileTheKeyboardMoves() = runOnMainClock {
-        val keyboardOpen = mutableStateOf(false)
-        form(SendingPlatform(canShareLogs = true), mutableStateOf(true), keyboardOpen = keyboardOpen)
+        val keyboard = SlidingKeyboard()
+        form(SendingPlatform(canShareLogs = true), mutableStateOf(true), keyboard = keyboard)
         mainClock.autoAdvance = false
 
         for (open in listOf(true, false)) {
-            keyboardOpen.value = open
+            keyboard.stand(if (open) KEYBOARD_PX else 0)
             mainClock.advanceTimeByFrame()
             mainClock.advanceTimeByFrame()
             onNodeWithText("Without titles, tracks or names").assertExists()
@@ -413,13 +411,13 @@ class FeedbackFormTest : MainClockTest() {
 
     @Test
     fun theRowsDoNotSwapWhileTheFormLeavesBehindTheHidingKeyboard() = runOnMainClock {
-        val keyboardOpen = mutableStateOf(true)
+        val keyboard = openKeyboard()
         val gate = CompletableDeferred<Unit>()
-        form(SendingPlatform(canShareLogs = true, gate = gate), mutableStateOf(true), keyboardOpen = keyboardOpen)
+        form(SendingPlatform(canShareLogs = true, gate = gate), mutableStateOf(true), keyboard = keyboard)
         onNodeWithText("What happened? What were you doing?").performTextInput("Card stuck")
         mainClock.autoAdvance = false
         onNodeWithText("Send").performClick()
-        keyboardOpen.value = false
+        keyboard.stand(0)
 
         repeat(SEND_FRAMES) {
             mainClock.advanceTimeByFrame()
@@ -440,7 +438,7 @@ class FeedbackFormTest : MainClockTest() {
     @Test
     fun theLogIsNotAttachedUnlessAsked() = runOnMainClock {
         val platform = SendingPlatform(canShareLogs = true)
-        form(platform, mutableStateOf(true), keyboardOpen = mutableStateOf(true))
+        form(platform, mutableStateOf(true), keyboard = openKeyboard())
         onNodeWithText("What happened? What were you doing?").performTextInput("Card stuck")
         onNodeWithText("Send").performClick()
         waitUntil(timeoutMillis = UI_WAIT_MS) { platform.sent.isNotEmpty() }
@@ -451,7 +449,7 @@ class FeedbackFormTest : MainClockTest() {
     @Test
     fun theLogChipSwitchesTheLogOnForTheSentReport() = runOnMainClock {
         val platform = SendingPlatform(canShareLogs = true)
-        form(platform, mutableStateOf(true), keyboardOpen = mutableStateOf(true))
+        form(platform, mutableStateOf(true), keyboard = openKeyboard())
         onNodeWithText("What happened? What were you doing?").performTextInput("Card stuck")
         onNodeWithText("Last day of logs").performClick()
         onNodeWithText("Send").performClick()

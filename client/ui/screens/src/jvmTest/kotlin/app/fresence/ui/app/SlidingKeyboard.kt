@@ -14,6 +14,11 @@ internal class SlidingKeyboard {
     var rest by mutableIntStateOf(0)
     val insets = KeyboardInsets(now = Bottom { height }, rest = Bottom { rest }, stood = StoodHeight())
 
+    fun stand(height: Int) {
+        rest = height
+        this.height = height
+    }
+
     fun slideTo(rest: Int, frames: Int, frame: (Int) -> Unit) {
         val from = height
         this.rest = rest

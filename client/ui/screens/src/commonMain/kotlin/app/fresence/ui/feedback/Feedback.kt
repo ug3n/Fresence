@@ -250,14 +250,7 @@ fun FeedbackSheet(state: FeedbackState, platform: Platform, request: FeedbackReq
 
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check")
-fun ColumnScope.FeedbackForm(
-    state: FeedbackState,
-    platform: Platform,
-    request: FeedbackRequest,
-    onDone: () -> Unit,
-    onReports: () -> Unit = {},
-    keyboardOpen: Boolean = keyboardIsOpen(),
-) {
+fun ColumnScope.FeedbackForm(state: FeedbackState, platform: Platform, request: FeedbackRequest, onDone: () -> Unit, onReports: () -> Unit = {}) {
     val initial = platform.sentReports?.draft?.value ?: FeedbackDraft()
     val runner = LocalRunner.current
     val haptics = rememberHaptics()
@@ -284,6 +277,7 @@ fun ColumnScope.FeedbackForm(
     MarkFrames(FrameAction.FEEDBACK_SEND) { leave.running }
     LaunchedEffect(busy) { leave.settle(if (busy) 1f else 0f) }
     val reveal = rememberDisclosure()
+    val keyboardOpen = keyboardIsOpen()
     var chipsShown by remember { mutableStateOf(keyboardOpen) }
     if (!busy) chipsShown = keyboardOpen
     var formTop by remember { mutableIntStateOf(0) }

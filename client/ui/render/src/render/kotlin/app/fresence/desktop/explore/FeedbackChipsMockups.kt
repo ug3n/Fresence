@@ -5,6 +5,7 @@ package app.fresence.desktop.explore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
@@ -39,8 +40,11 @@ import app.fresence.ui.platform.ScreenshotSource
 import app.fresence.ui.report.FeedbackRequest
 import app.fresence.ui.report.MemorySentReports
 import app.fresence.ui.report.SentReports
+import app.fresence.uikit.KeyboardInsets
+import app.fresence.uikit.LocalKeyboardInsets
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.StoodHeight
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.theme.fresenceTypography
 import com.materialkolor.material3.dynamicColorScheme
@@ -97,13 +101,14 @@ class FeedbackChipsMockups {
             val state = remember { FeedbackState(SampleAgent(DemoClock()), platform.sentReports, "render") }
             DisposableEffect(state) { onDispose { state.close() } }
             CompositionLocalProvider(
+                LocalKeyboardInsets provides KeyboardInsets(WindowInsets(bottom = 1), WindowInsets(bottom = 1), StoodHeight()),
                 LocalNow provides remember { mutableStateOf(DEMO_START) },
                 LocalRunner provides rememberRunner(scope),
                 LocalContentColor provides scheme.onSurface,
             ) {
                 MaterialTheme(colorScheme = scheme, typography = fresenceTypography()) {
                     Column(Modifier.fillMaxSize().background(scheme.surface).padding(16.dp), verticalArrangement = Arrangement.Bottom) {
-                        FeedbackForm(state, platform, request.value, onDone = {}, keyboardOpen = true)
+                        FeedbackForm(state, platform, request.value, onDone = {})
                     }
                 }
             }
