@@ -130,7 +130,7 @@ private fun replacedNotice(tiles: List<String>): String = tiles.joinToString("\n
 private val CARD_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL)
 
 internal class TileAgentTools(private val bench: TileBench, private val log: Logger, private val painter: TilePainter) {
-    private val cards = CardTools(bench, ::pictured)
+    private val cards = CardTools(bench, log, ::pictured)
 
     /** Every tool but [WISHES_TOOL], whose answer has to be taken back when it is not delivered; null for an unknown name. */
     suspend fun call(name: String, arguments: JsonObject, session: String?, run: RunPass? = null): ToolResult? {

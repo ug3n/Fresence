@@ -1,5 +1,6 @@
 package app.fresence.desktop.tileagent
 
+import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.CardRequest
 import app.fresence.client.tiles.CardStored
 import app.fresence.client.tiles.TileBench
@@ -12,7 +13,9 @@ import app.fresence.model.scene.TileSize
 import app.fresence.protocol.SAVED_CARD_NAME_MAX_CHARS
 import app.fresence.protocol.SAVED_CARD_PLAN_MAX_CHARS
 import fresence.content.v1.SavedCard
+import fresence.content.v1.SceneDrawing
 import fresence.content.v1.TileProgram
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -23,6 +26,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.util.Locale
 import kotlin.math.floor
+import kotlin.time.Instant
 
 internal const val CARD_GUIDE_TOOL = "card_guide"
 internal const val CARD_PUT_TOOL = "card_put"
@@ -128,7 +132,7 @@ private fun changes(card: String, before: SavedCard, after: SavedCard): String {
 
 private fun ratio(value: Float) = String.format(Locale.ROOT, "%.1f", floor(value * 10) / 10)
 
-internal class CardTools(private val bench: TileBench, private val pictured: suspend (ToolResult, List<TileDrawing>) -> ToolResult) {
+internal class CardTools(private val bench: TileBench, private val log: Logger, private val pictured: suspend (ToolResult, List<TileDrawing>) -> ToolResult) {
     private val cards get() = bench.cards
 
     fun line(wish: TileWishHeld): String {
@@ -236,13 +240,15 @@ internal class CardTools(private val bench: TileBench, private val pictured: sus
         val found = programs.mapNotNull { (tile, program) -> program?.let { tile to it } }.toMap()
         val faults = layout.faults + unnamed + resized + unput + tooLong(request.saved == null, name, plan) + listOfNotNull(tooHeavy(found))
         if (faults.isNotEmpty()) return refused(id, faults, session)
-        val drawings = cards.drawings(layout.layout, found)
+        val now = cards.now()
+        val drawings = cards.drawings(layout.layout, found, now)
         val undrawn = layout.custom.filterKeys { it !in drawings }.map { (tile, size) -> "$tile does not draw in ${size.word()}" }
         if (undrawn.isNotEmpty()) return refused(id, undrawn, session)
         return when (val stored = cards.store(id, name, plan, layout.layout, session, run?.taken)) {
             is CardStored.Stored -> {
                 run?.made = true
-                stored(id, stored, layout.notes + looks(found, layout.custom), last = run != null)
+                val answer = stored(id, stored, layout.notes + looks(found, layout.custom), last = run != null)
+                withPicture(answer, stored.saved, drawings.values.toList(), now)
             }
 
             is CardStored.Refused -> if (stored.takenBack) cardTakenBack(id, run) else refused(id, listOf(stored.reason), session)
@@ -252,6 +258,19 @@ internal class CardTools(private val bench: TileBench, private val pictured: sus
     private suspend fun refused(card: String, faults: List<String>, session: String?): ToolResult {
         cards.refused(card, faults.joinToString("; "), session)
         return failed("Not stored:${faults.joinToString("") { "\n- $it" }}\nNext: fix that and call $CARD_PUT_TOOL again.")
+    }
+
+    private suspend fun withPicture(answer: ToolResult, saved: SavedCard, drawings: List<SceneDrawing>, now: Instant): ToolResult {
+        val layout = saved.layout ?: return answer
+        val picture = try {
+            cardPicture(saved.name, layout, drawings, now)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("card_picture_failed", cause = e)
+            return answer
+        }
+        return ToolResult(answer.text, answer.failed, picture)
     }
 
     private suspend fun looks(programs: Map<String, TileProgram>, sizes: Map<String, TileSize>): List<String> {

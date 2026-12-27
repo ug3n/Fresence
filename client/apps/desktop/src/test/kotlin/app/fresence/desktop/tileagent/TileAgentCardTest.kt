@@ -5,6 +5,7 @@ import app.fresence.model.tileVersions
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
+import javax.imageio.ImageIO
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -173,6 +174,18 @@ internal class TileAgentCardTest : ServedAgent() {
         assertTrue("Stored card c1" in stored, stored)
         assertTrue("there is no `plan`" !in stored, stored)
         assertEquals("cups", account.value!!.saved_cards.getValue("c1").plan)
+    }
+
+    @Test
+    fun aStoredCardComesBackAsAPictureAndARefusedOneDoesNot() {
+        putMain()
+
+        val refused = answer("card_put", """{"id":"c1","name":"Tea","row":[],"detail":[$MAIN]}""")
+        val stored = answer("card_put", """{"id":"c1","name":"Tea","row":[${otherClock()}],"detail":[$MAIN]}""")
+
+        assertEquals(null, refused.png)
+        val picture = assertNotNull(ImageIO.read(assertNotNull(stored.png, stored.text).inputStream()))
+        assertEquals(tileSchemes.size * 588 to 990, picture.width to picture.height)
     }
 
     private fun put(id: String, size: String, code: String) = answer("tile_put", """{"id":"$id","card":"c1","size":"$size","code":${JsonPrimitive(code)}}""")
