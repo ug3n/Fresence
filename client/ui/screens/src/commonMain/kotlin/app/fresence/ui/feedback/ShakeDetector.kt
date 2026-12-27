@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -152,16 +154,27 @@ fun Flow<AccelerometerSample>.jerks(): Flow<Offset> = flow {
     }
 }
 
+class ShakeClaim {
+    private var listeners = 0
+    val held: Boolean get() = listeners > 0
+
+    fun <T> heldWhileCollected(flow: Flow<T>): Flow<T> = flow.onStart { listeners++ }.onCompletion { listeners-- }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-fun rememberShakes(samples: ((maxReportLatency: Duration) -> Flow<AccelerometerSample>)?, byCursor: Boolean): Shakes {
+fun rememberShakes(
+    samples: ((maxReportLatency: Duration) -> Flow<AccelerometerSample>)?,
+    byCursor: Boolean,
+    claim: ShakeClaim = remember { ShakeClaim() },
+): Shakes {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    return remember(samples, byCursor, lifecycle) {
+    return remember(samples, byCursor, lifecycle, claim) {
         val jerks = samples?.invoke(Duration.ZERO)?.let { device ->
             lifecycle.currentStateFlow
                 .map { it.isAtLeast(Lifecycle.State.RESUMED) }
                 .distinctUntilChanged()
-                .flatMapLatest { resumed -> if (resumed) device.jerks() else emptyFlow() }
+                .flatMapLatest { resumed -> if (resumed) claim.heldWhileCollected(device.jerks()) else emptyFlow() }
         }
         Shakes(jerks ?: emptyFlow(), byTouch = byCursor)
     }

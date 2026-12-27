@@ -21,6 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.RoundedPolygon
 import app.fresence.card.geometry.GridSize
+import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.motion.ScreenPresence
 import app.fresence.card.motion.rememberScreenPresence
 import app.fresence.card.motion.tileMotion
@@ -194,11 +197,14 @@ private fun rememberGlobe(): Globe {
     val presence = rememberScreenPresence()
     val motion = tileMotion()
     val moves = rememberFed(presence, motion) { motion && presence.visible }
-    LaunchedEffect(storm, shakes, moves) {
+    val screen = LocalMediaScreen.current
+    val covered by remember(screen) { derivedStateOf { screen?.shown?.fullscreen == true } }
+    LaunchedEffect(storm, shakes, moves, covered) {
         if (!moves) return@LaunchedEffect
         val play = suspend { eachFrame({ storm.moving }) { nanos -> storm.advance(nanos / NANOS) } }
         var playing = if (storm.moving) launch { play() } else null
-        merge(shakes.jerks, touches).collect { jerk ->
+        val stirs = if (covered) touches else merge(shakes.jerks, touches)
+        stirs.collect { jerk ->
             storm.shake(jerk.x, jerk.y)
             if (playing?.isActive != true) playing = launch { play() }
         }

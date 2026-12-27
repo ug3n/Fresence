@@ -22,6 +22,7 @@ import app.fresence.uikit.LocalHaptics
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.LocalTileInspector
 import app.fresence.uikit.TileInspector
+import kotlinx.coroutines.flow.filterNot
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val CURSOR_SHAKE_KEY = "cursor_shake"
@@ -56,9 +57,10 @@ internal fun ReportLayer(
         val shot = FeedbackRequest(screenshot = screen.toImageBitmap(), tiles = inspector.snapshot())
         reportOrCapture(platform, feedback, shot)
     }
+    val shakeClaim = remember { ShakeClaim() }
     if (shakeToReport && shakeSamples != null && request == null) {
         LaunchedEffect(shakeSamples) {
-            shakeSamples(REPORT_SHAKE_LATENCY).shakeCharges().collect { charge ->
+            shakeSamples(REPORT_SHAKE_LATENCY).filterNot { shakeClaim.held }.shakeCharges().collect { charge ->
                 haptics.feel(charge)
                 if (charge.shake) reportScreen()
             }
@@ -75,7 +77,7 @@ internal fun ReportLayer(
         LocalHaptics provides haptics,
         LocalFeedback provides feedbackEntry,
         LocalTileInspector provides inspector.takeIf { reportsOnShake },
-        LocalShakes provides rememberShakes(shakeSamples, cursorShake),
+        LocalShakes provides rememberShakes(shakeSamples, cursorShake, shakeClaim),
     ) {
         val cursorShakeModifier = if (cursorShake && shakeToReport && request == null) {
             Modifier.onCursorShake { runner.run(CURSOR_SHAKE_KEY, { reportScreen() }) }
