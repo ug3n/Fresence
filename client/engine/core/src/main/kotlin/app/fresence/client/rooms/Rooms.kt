@@ -72,11 +72,9 @@ import fresence.rooms.v1.GetWelcomesRequest
 import fresence.rooms.v1.InviteLink
 import fresence.rooms.v1.JoinRequest
 import fresence.rooms.v1.LeaveGroupRequest
-import fresence.rooms.v1.ListJoinRequestsRequest
 import fresence.rooms.v1.PendingWelcome
 import fresence.rooms.v1.RegisterInviteRequest
 import fresence.rooms.v1.RequestJoinRequest
-import fresence.rooms.v1.RevokeInviteRequest
 import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendMessageRequest
 import kotlinx.coroutines.CancellationException
@@ -90,7 +88,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
-import java.security.MessageDigest
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
@@ -142,7 +139,7 @@ private fun removeProposals(proposals: List<ProposalView>): List<UInt> = proposa
 @JvmInline
 value class JoinRequestId(val bytes: ByteString)
 
-private class Plan(
+internal class Plan(
     val add: List<Claimed> = emptyList(),
     val remove: List<UInt> = emptyList(),
     val policy: (RoomPolicy) -> RoomPolicy = { it },
@@ -201,7 +198,7 @@ private suspend fun Session.leaveOnServer(rooms: RoomServiceClient, id: ByteStri
     forget()
 }
 
-private fun JoinRequest.macBy(secret: ByteString): ByteArray = joinRequestMac(
+internal fun JoinRequest.macBy(secret: ByteString): ByteArray = joinRequestMac(
     secret.toByteArray(),
     group_id.toByteArray(),
     invite_id.toByteArray(),
@@ -325,6 +322,8 @@ class Rooms(
 
     private val logs = RoomLogs(env, rooms, session, identity, ::markDiverged)
 
+    private val admission = Admission(env, rooms, session, identity, ::invites, { groupRow(it) != null }, ::commit)
+
     val transport = RoomCommits(rooms, session, store)
 
     fun start() {
@@ -384,7 +383,7 @@ class Rooms(
 
     suspend fun revokeInvite(room: RoomId, invite: InviteSeq) = section(room.bytes.hex()) {
         val row = invites().firstOrNull { it.group_id == room.bytes && it.seq == invite.value } ?: throw ClientError.Failed(RoomReason.INVITE_MISSING)
-        unlessGone { retire(row) }
+        unlessGone { admission.retire(row) }
         store.putRow(INVITE, row.invite_id, InviteRow.ADAPTER.encodeByteString(row.copy(revoked = true)))
     }
 
@@ -531,7 +530,7 @@ class Rooms(
         val unanswered = section(ALL_GROUPS) {
             for (id in groupRows().keys) tendGroup(id)
             acceptWelcomes()
-            answerJoinRequests()
+            admission.answerJoinRequests()
         }
         mutableSynced.value = true
         return unanswered
@@ -556,7 +555,7 @@ class Rooms(
         if (failure != null) throw failure
     }
 
-    internal suspend fun onJoinRequest(): ClientError? = section(ALL_GROUPS) { answerJoinRequests() }
+    internal suspend fun onJoinRequest(): ClientError? = section(ALL_GROUPS) { admission.answerJoinRequests() }
 
     private suspend fun tendGroup(id: ByteString, fetch: Boolean = true): Exception? = contained(id) {
         if (fetch) syncGroup(id)
@@ -895,71 +894,6 @@ class Rooms(
             }
         }
         return Outcome.RETRY
-    }
-
-    // A request the server fails does not hold the others back. Its failure is returned, not thrown: only here is it known
-    // to be an answer. One refused with a named wait is returned too, or nothing would answer it again.
-    private suspend fun answerJoinRequests(): ClientError? {
-        val requests = session.call { rooms.ListJoinRequests().execute(ListJoinRequestsRequest()).requests }
-        var unanswered: ClientError? = null
-        for (request in requests) {
-            try {
-                tellingLost({ e, lost ->
-                    if (lost || e !is ClientError.Offline) throw e
-                    env.log.info("rooms_join_answer_failed", cause = e)
-                    unanswered = e
-                }) { answer(request) }
-            } catch (e: ClientError.Offline) {
-                throw e
-            } catch (e: ClientError) {
-                env.log.info("rooms_join_answer_failed", cause = e)
-                if (e.namedWait() != null) unanswered = e
-            } catch (e: MlsException) {
-                env.log.info("rooms_join_answer_failed", cause = e)
-            }
-        }
-        return unanswered
-    }
-
-    private suspend fun answer(request: JoinRequest) {
-        val invite = invites().firstOrNull { it.invite_id == request.invite_id && it.group_id == request.group_id } ?: return
-        if (!invite.usable(env.clock.now())) return retire(invite)
-        if (!MessageDigest.isEqual(request.macBy(invite.secret), request.mac.toByteArray())) {
-            env.log.warn("rooms_join_request_mac_refused", "group_id" to request.group_id.hex())
-            return
-        }
-        val me = identity.state.value.requireReady().account
-        if (!admit(request, me)) return session.refuseJoin(rooms, request, env.log)
-        invites().firstOrNull { it.invite_id == invite.invite_id && !it.usable(env.clock.now()) }?.let { retire(it) }
-    }
-
-    // False when the invite will never admit this request. The group may leave this device before the commit or while the
-    // commit reads the log: such an invite admits nobody.
-    private suspend fun admit(request: JoinRequest, me: AccountId): Boolean {
-        var claimed: List<Claimed>? = null
-        var refused = false
-        if (groupRow(request.group_id) != null) {
-            try {
-                commit(request.group_id) { policy, members ->
-                    val current = invites().firstOrNull { it.invite_id == request.invite_id } ?: return@commit null
-                    refused = neverAdmitted(request, current, policy, members, me)
-                    val replaced = replacedByAdmitting(request, current, policy, members, me, env.clock.now()) ?: return@commit null
-                    val joiner = listOf(DeviceId(request.joiner_device_id))
-                    val keyPackages = claimed
-                        ?: identity.upkeep.claim(request.group_id.toByteArray(), AccountId(request.joiner_account_id), joiner).also { claimed = it }
-                    val tag = CommitTag(kind = ANSWER, invite_id = request.invite_id, request_id = request.request_id)
-                    if (keyPackages.isEmpty()) null else Plan(add = keyPackages, remove = replaced.map { it.index }, tag = tag)
-                }
-            } catch (e: ClientError.NotFound) {
-                if (groupRow(request.group_id) != null) throw e
-            }
-        }
-        return !refused && groupRow(request.group_id) != null
-    }
-
-    // The server holds no use count: it refuses the next request only once the invite is gone there.
-    private suspend fun retire(invite: InviteRow) {
-        session.call { rooms.RevokeInvite().execute(RevokeInviteRequest(group_id = invite.group_id, invite_id = invite.invite_id)) }
     }
 
     private suspend fun requireLive(id: ByteString) {
