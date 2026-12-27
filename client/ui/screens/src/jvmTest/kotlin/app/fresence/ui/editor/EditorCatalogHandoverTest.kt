@@ -34,6 +34,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileLook
+import app.fresence.protocol.DefaultAnimationLimit
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.onboarding.sample.Sample
@@ -90,6 +91,8 @@ private const val ROOM_SWITCH_LIMIT = 0.5f
 private const val SKY_HANDOVER_LIMIT = 1f
 private const val RENDERED_AFTER_FRAMES = 40
 private const val INK_KEPT = 0.5f
+private const val CARRIED_LOOKS = 3
+private const val CARRIED_LOOKS_APART_MS = 370L
 private const val WATER_LUMINANCE = 0.6f
 private const val SAME_SCALE = 0.02f
 private val Water = SceneTile(ref = ElementRef(element = "${TILE_PREFIX}water"))
@@ -360,6 +363,21 @@ class EditorCatalogHandoverTest : EditorCatalogScenes() {
         assertEquals(1, tileBounds().size, "the tile that was not written is still on the card")
         assertTrue(fromHome() < SAME_SIZE_PX, "the neighbour stands ${fromHome()} px from its cell")
         assertEquals(1, agent.layout().detail.size)
+    }
+
+    @Test
+    fun aTileCarriedPastTheAnimationLimitDoesNotStandStill() = runDesktopOnMainClock(WIDE_WIDTH, WIDE_HEIGHT) {
+        liftYours(CompletableDeferred(Unit))
+        mainClock.advanceTimeBy(DefaultAnimationLimit.inWholeMilliseconds)
+        val area = checkNotNull(bounds(LIFTED_TILE_TAG)).deflate(LANDED_INSET)
+        val looks = List(CARRIED_LOOKS) {
+            mainClock.advanceTimeBy(CARRIED_LOOKS_APART_MS)
+            val pixels = onRoot().captureToImage().toPixelMap()
+            (area.left.toInt() until area.right.toInt()).flatMap { x ->
+                (area.top.toInt() until area.bottom.toInt()).map { y -> pixels[x, y] }
+            }
+        }
+        assertTrue(looks.distinct().size > 1, "the carried tile stood still once the animation limit had passed")
     }
 
     @Test

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -71,6 +72,7 @@ import app.fresence.card.geometry.cellSize
 import app.fresence.card.geometry.covers
 import app.fresence.card.geometry.fitsIn
 import app.fresence.card.geometry.span
+import app.fresence.card.motion.LocalAnimationLimit
 import app.fresence.card.tile.RoundedTile
 import app.fresence.card.tile.WidgetTile
 import app.fresence.card.tile.gridPlace
@@ -423,7 +425,7 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
                             }
                             .clip(widget.shownShape.outline()),
                     ) {
-                        tile(widget, widget.gridPlace, selected = false)
+                        CompositionLocalProvider(LocalAnimationLimit provides null) { tile(widget, widget.gridPlace, selected = false) }
                     }
                 }
                 if (targetPlace != null) DropOutline(widget, plan?.lands ?: targetPlace, valid = plan != null, step, cell)
@@ -516,11 +518,13 @@ internal fun CarryOverlay(drag: EditorDrag, offers: SampleElements, layout: Layo
     drag.overhangPx = with(density) { HandleOverhang.toPx() }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Box(modifier.fillMaxSize().onPlaced { coords = it }) {
-        for (carry in listOfNotNull(drag.fetch) + drag.flights) {
-            carry.cellPx = cell
-            carry.gapPx = gap
-            key(carry) {
-                CarriedTile(carry, drag, offers, layout) { coords }
+        CompositionLocalProvider(LocalAnimationLimit provides null) {
+            for (carry in listOfNotNull(drag.fetch) + drag.flights) {
+                carry.cellPx = cell
+                carry.gapPx = gap
+                key(carry) {
+                    CarriedTile(carry, drag, offers, layout) { coords }
+                }
             }
         }
     }
