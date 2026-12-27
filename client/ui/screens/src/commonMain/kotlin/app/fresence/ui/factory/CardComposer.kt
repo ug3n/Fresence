@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -66,6 +67,7 @@ import app.fresence.ui.resources.ic_agent_codex
 import app.fresence.ui.resources.ic_agent_opencode
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.sendOnEnter
 import app.fresence.uikit.theme.sheetSurface
 import org.jetbrains.compose.resources.painterResource
@@ -94,7 +96,7 @@ internal fun CardComposer(page: FactoryPage.CardAsk, text: String, events: Facto
                 value = text,
                 onValueChange = events.onText,
                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 16.dp)
-                    .sendOnEnter { if (text.isNotBlank()) send() },
+                    .focusRequester(rememberFocusOnShow()).sendOnEnter { if (text.isNotBlank()) send() },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) send() }),
