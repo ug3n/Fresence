@@ -143,6 +143,8 @@ private fun replacedNotice(tiles: List<String>): String = tiles.joinToString("\n
 private fun kindNext(id: String) = "$KIND_TOOL with id $id and kind tile (a new tile), card (a new card) or change (the card " +
     "the user was looking at). It was typed where tiles are added, so words that do not say which mean tile."
 
+private val READING_TOOLS = listOf("tile_guide", CARD_LOOK_TOOL)
+
 private val CARD_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL)
 
 internal class TileAgentTools(private val bench: TileBench, private val log: Logger, private val painter: TilePainter, model: () -> AppModel?) {
@@ -155,9 +157,7 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         val card = arguments.string("card")
         val version = (arguments["version"] as? JsonPrimitive)?.intOrNull
         return when {
-            name == "tile_guide" -> guide(arguments.string("example"))
-
-            name == CARD_LOOK_TOOL -> cardLook.look()
+            name in READING_TOOLS -> read(name, arguments)
 
             name != "tile_list" && name != "tile_put" && name != KIND_TOOL && name !in CARD_TOOLS -> null
 
@@ -176,6 +176,9 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
             else -> list(id, session, version)
         }
     }
+
+    private suspend fun read(name: String, arguments: JsonObject): ToolResult =
+        if (name == CARD_LOOK_TOOL) cardLook.look() else guide(arguments.string("example"))
 
     private fun forCard(run: RunPass) = bench.asked(run.taken)?.card != null
 
