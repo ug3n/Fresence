@@ -23,9 +23,9 @@ private suspend fun TestDevice.leaves(room: RoomId): List<DeviceId> = identity.c
 private suspend fun TestDevice.awaitJoined(rooms: Set<RoomId>) =
     awaitModel("every room joined", timeout = 150.seconds) { m -> m.rooms.filter { !it.joining }.map { it.id }.toSet() == rooms }
 
-class PairingIntoFiftyRoomsScenarioTest {
+class PairingPastTheClaimWindowScenarioTest {
     @Test
-    fun aDevicePairedIntoFiftyRoomsIsAddedToEveryOneByTwoConcurrentAdders() = scenario {
+    fun aDevicePairedIntoMoreRoomsThanTheClaimWindowIsAddedToEveryOneByTwoConcurrentAdders() = scenario {
         val phone = harness.device("phone").also { it.createAccount("Ann") }
         val tablet = harness.device("tablet")
         tablet.joinAccountOf(phone)
@@ -47,7 +47,7 @@ class PairingIntoFiftyRoomsScenarioTest {
     }
 
     companion object {
-        private const val ROOMS = 50
+        private const val ROOMS = 17
 
         @get:ClassRule
         @JvmStatic

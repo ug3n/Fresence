@@ -232,7 +232,7 @@
   "core:OfflineChaosTest": 37.6,
   "core:OfflineIdentityScenarioTest": 9.9,
   "core:OfflineModelScenarioTest": 17.9,
-  "core:PairingIntoFiftyRoomsScenarioTest": 247.8,
+  "core:PairingPastTheClaimWindowScenarioTest": 49.5,
   "core:PendingCancelScenarioTest": 5.0,
   "core:PostArrivalsScenarioTest": 6.6,
   "core:ProxiedStreamScenarioTest": 21.9,
