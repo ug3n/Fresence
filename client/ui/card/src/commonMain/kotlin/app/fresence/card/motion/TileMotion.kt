@@ -43,13 +43,15 @@ val LocalTileValue = compositionLocalOf<() -> Float> { { 1f } }
 
 val LocalEntering = staticCompositionLocalOf { false }
 
+private const val MAX_STEP_MS = 100L
+
 @Stable
 class LoopTime {
     internal val elapsed = mutableLongStateOf(0L)
     private var countedTo = Long.MIN_VALUE
 
     internal fun advance(since: Long, now: Long) {
-        val from = maxOf(since, countedTo)
+        val from = maxOf(since, countedTo, now - MAX_STEP_MS)
         if (now <= from) return
         elapsed.longValue += now - from
         countedTo = now
