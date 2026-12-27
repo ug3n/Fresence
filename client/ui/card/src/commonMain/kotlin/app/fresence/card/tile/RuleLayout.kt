@@ -125,7 +125,7 @@ internal fun RuleLayout(
         chosen.probed.intValue
         if (chosen.constraints != constraints) {
             val frozen = mutableStateOf(Snapshot.withoutReadObservation { now.value })
-            chosen.index = probes.indices.firstOrNull { index ->
+            chosen.index = (0 until probes.lastIndex).firstOrNull { index ->
                 subcompose(index) {
                     // A subcomposition that is measured but never placed stays in the unmerged semantics tree.
                     Box(Modifier.clearAndSetSemantics { hideFromAccessibility() }) {
@@ -143,7 +143,7 @@ internal fun RuleLayout(
             } ?: probes.lastIndex
             chosen.constraints = constraints
             chosen.picked.value = true
-            chosen.probesLinger = true
+            chosen.probesLinger = probes.size > 1
         }
         val placeables = subcompose(ShownSlot) {
             Box { CompositionLocalProvider(LocalRuleSlots provides shown[chosen.index]) { MeasuredScope(this, constraints, density).content() } }

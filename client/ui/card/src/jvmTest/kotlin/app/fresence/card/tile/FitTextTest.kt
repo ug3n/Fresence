@@ -3,6 +3,7 @@ package app.fresence.card.tile
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
@@ -11,8 +12,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -34,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
+import app.fresence.protocol.SlotRole
+import app.fresence.protocol.TileRuleLayout
+import app.fresence.protocol.TileRuleSlot
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.runComposeUiTest
 import app.fresence.uikit.theme.fresenceTypography
@@ -49,6 +55,9 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 private const val PHONE_DENSITY = 2.75f
+private val RuleValue = TileRuleSlot("value", SlotRole.VALUE, fit = listOf(20f, 14f))
+private val RuleLabel = TileRuleSlot("label", SlotRole.LABEL, fit = listOf(14f, 10f), drop = 1)
+private val RuleNote = TileRuleSlot("note", SlotRole.LABEL, fit = listOf(14f, 10f), drop = 2)
 
 @OptIn(ExperimentalTestApi::class)
 class FitTextTest {
@@ -232,6 +241,40 @@ class FitTextTest {
         assertEquals(Density(PHONE_DENSITY, 1.1f), Density(PHONE_DENSITY, 1.1f).cappedForTile())
         assertEquals(Density(PHONE_DENSITY, 1.3f), Density(PHONE_DENSITY, 2f).cappedForTile())
     }
+
+    private fun ruleTile(side: Dp, vararg slots: TileRuleSlot): Pair<Int, List<String>> {
+        var composed = 0
+        var shown = emptyList<String>()
+        runComposeUiTest {
+            setContent {
+                CompositionLocalProvider(LocalNow provides remember { mutableStateOf(Instant.fromEpochSeconds(0)) }) {
+                    MaterialTheme {
+                        Box(Modifier.size(side)) {
+                            RuleLayout(TileRuleLayout(slots = slots.toList()), emptySet(), key = Unit) {
+                                val drawn = slots.map { it.id }.filter { shows(it) }
+                                SideEffect {
+                                    composed++
+                                    shown = drawn
+                                }
+                                drawn.forEach { RuleText(it, "Presentation") }
+                            }
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+        }
+        return composed to shown
+    }
+
+    @Test
+    fun aRuleTileWithNothingToDropComposesItsContentOnce() = assertEquals(1 to listOf("value"), ruleTile(200.dp, RuleValue))
+
+    @Test
+    fun theLastCandidateOfARuleTileIsShownWithoutAProbe() = assertEquals(3 to listOf("value"), ruleTile(8.dp, RuleValue, RuleLabel, RuleNote))
+
+    @Test
+    fun theFirstRuleCandidateThatFitsIsShown() = assertEquals(2 to listOf("value", "label", "note"), ruleTile(200.dp, RuleValue, RuleLabel, RuleNote))
 }
 
 private class CountedFit(private val min: TextUnit, val max: TextUnit) : TextAutoSize {
