@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.tile.AnimatedDecoder
 import app.fresence.card.tile.CardAmbient
@@ -55,6 +56,7 @@ import app.fresence.desktop.ffmpeg.image
 import app.fresence.desktop.ffmpeg.sweepPhotoScratch
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.os.osCapabilities
+import app.fresence.desktop.restart.AppRestarts
 import app.fresence.desktop.start.AOT_TRAINING
 import app.fresence.desktop.start.StartReveal
 import app.fresence.desktop.start.prepareFirstWindow
@@ -96,7 +98,6 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -208,7 +209,7 @@ fun main(args: Array<String>) {
     }
     application {
         AppWindow(
-            launch, requests.launches, core, updates, platform, slowFrames, actions, reports,
+            launch, requests, core, updates, platform, slowFrames, actions, reports,
             app, presence, savedBounds, windowBounds, appIcons, ::shutdown,
         )
         ApiConsentWindow(requests.consent, core, platform, appIcons, actions, app::open)
@@ -219,7 +220,7 @@ fun main(args: Array<String>) {
 @Suppress("ktlint:compose:mutable-params-check")
 private fun ApplicationScope.AppWindow(
     launch: Launch,
-    launches: ReceiveChannel<Launch>,
+    requests: LaunchRequests,
     core: DesktopCore,
     updates: DesktopUpdates?,
     platform: DesktopPlatform,
@@ -256,7 +257,7 @@ private fun ApplicationScope.AppWindow(
         exitApplication()
     }
     LaunchedEffect(Unit) {
-        for (launch in launches) {
+        for (launch in requests.launches) {
             if (launch.request == LaunchRequest.QUIT) return@LaunchedEffect quit()
             launch.offer?.let(::incomingLinkOf)?.let(links::trySend)
             if (launch.request == LaunchRequest.EDIT_CARD) editCards.trySend(Unit)
@@ -275,23 +276,18 @@ private fun ApplicationScope.AppWindow(
         }
     }
     val closeWindow = { if (app.tray == TrayPresence.MISSING) quit() else app.hide() }
-    var restarting by remember { mutableStateOf(false) }
-    val restart: (Boolean) -> Unit = restart@{ tray ->
-        if (updates == null || restarting) return@restart
-        restarting = true
-        actions.launch {
-            if (!updates.relaunch(tray)) {
-                restarting = false
-                return@launch
-            }
+    val restarts = remember {
+        AppRestarts(updates, app, core, requests.consent.asking, actions) {
             shutdown()
             exitApplication()
         }
     }
     val updateReady = updates?.ready?.collectAsState()?.value
     if (updates != null) {
-        LaunchedEffect(updateReady, app.visible) { if (updateReady != null && !app.visible && updates.restartsUnattended(updateReady)) restart(true) }
-        LaunchedEffect(Unit) { updates.restarts.collect { restart(!app.visible) } }
+        LaunchedEffect(updateReady, app.visible) {
+            if (updateReady != null && !app.visible && updates.restartsUnattended(updateReady)) restarts.restart(true)
+        }
+        LaunchedEffect(Unit) { restarts.run() }
     }
     LaunchedEffect(app.visible, app.opened) { if (app.visible) core.windowOpened() }
     val zone by rememberSystemZone(active = app.onScreen)
@@ -305,7 +301,8 @@ private fun ApplicationScope.AppWindow(
             onTray = { app.tray = it },
             onOpen = app::open,
             onQuit = quit,
-            onRestart = { restart(!app.visible) }.takeIf { updateReady != null },
+            onRestart = { restarts.restart(!app.visible) }.takeIf { updateReady != null },
+            onFlyout = { app.flyoutOpen = it },
         )
         Window(
             onCloseRequest = closeWindow,
@@ -324,7 +321,9 @@ private fun ApplicationScope.AppWindow(
             onKeyEvent = mediaIntake::paste,
         ) {
             val dark = FORCED_DARK || isSystemInDarkTheme()
+            val back = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
             LaunchedEffect(Unit) {
+                back?.addInput(restarts.layers)
                 osCapabilities.windowDecoration?.useBackdrop(window)
                 osCapabilities.wheel.forward(window)
                 slowFrames.track(window)

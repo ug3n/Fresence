@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.nio.file.Path
 
 internal interface AppInstall {
+    val restartsWhenHidden: Boolean
+
     fun appDir(launcher: Path): Path
 
     fun configDir(appDir: Path): Path

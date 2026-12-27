@@ -348,9 +348,37 @@ class DesktopUpdateTest {
     }
 
     @Test
-    fun nothingIsRelaunchedWithoutAReadyUpdate(): Unit = runBlocking {
-        val updates = DesktopUpdates(image, { UpdateOwner.SYSTEM }, log, root.resolve("downloads"))
+    fun nothingIsRelaunchedWithoutALauncherToStart(): Unit = runBlocking {
+        val gone = AppImage(root.resolve("gone/bin/Fresence"), RUNNING, ArchiveInstall)
+        val updates = DesktopUpdates(gone, { UpdateOwner.SYSTEM }, log, root.resolve("downloads"))
         assertFalse(updates.relaunch(tray = true))
+    }
+
+    @Test
+    fun theSameBuildIsStartedAgainIntoTheTray(): Unit = runBlocking {
+        Files.createDirectories(image.launcher.parent)
+        image.launcher.writeText("#!/bin/sh\n")
+        image.launcher.toFile().setExecutable(true)
+        val spawned = mutableListOf<List<String>>()
+        val updates = DesktopUpdates(image, { UpdateOwner.APP }, log, root.resolve("downloads"), spawn = { command ->
+            spawned += command
+            ProcessBuilder("true").start()
+        })
+        assertTrue(updates.relaunch(tray = true))
+        assertEquals(listOf(image.launcher.toString(), "--tray"), spawned.single().takeLast(2))
+        assertFalse(attempt.exists())
+    }
+
+    @Test
+    fun aWindowsInstallIsNotRestartedWithoutAnUpdate(): Unit = runBlocking {
+        val spawned = mutableListOf<List<String>>()
+        val updates = windowsUpdates { command ->
+            spawned += command
+            error("nothing is spawned")
+        }
+        assertFalse(updates.restartsWhenHidden)
+        assertFalse(updates.relaunch(tray = true))
+        assertTrue(spawned.isEmpty())
     }
 
     @Test

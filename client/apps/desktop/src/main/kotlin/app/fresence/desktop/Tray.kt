@@ -2,10 +2,12 @@ package app.fresence.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -73,6 +75,7 @@ internal fun FresenceTray(
     onOpen: () -> Unit,
     onQuit: () -> Unit,
     onRestart: (() -> Unit)? = null,
+    onFlyout: (Boolean) -> Unit = {},
 ) {
     val zone = LocalZone.current
     val flyoutStore = remember {
@@ -88,6 +91,8 @@ internal fun FresenceTray(
     var flyout by remember { mutableStateOf(false) }
     var anchor by remember { mutableStateOf<Point?>(null) }
     var hiddenAt by remember { mutableLongStateOf(0L) }
+    val reportFlyout by rememberUpdatedState(onFlyout)
+    LaunchedEffect(flyout) { reportFlyout(flyout) }
     val open = {
         flyout = false
         onOpen()

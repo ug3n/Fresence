@@ -98,6 +98,8 @@ private fun Path.real(): Path = try {
 
 // Keep the asset names in agreement with .github/workflows/public-release.yml.
 internal object ArchiveInstall : AppInstall {
+    override val restartsWhenHidden = true
+
     override fun appDir(launcher: Path): Path = launcher.parent.parent
 
     override fun configDir(appDir: Path): Path = appDir.resolve("lib").resolve("app")
@@ -113,6 +115,9 @@ internal object ArchiveInstall : AppInstall {
 }
 
 internal object SetupInstall : AppInstall {
+    // A tray start here holds more memory than a hidden window.
+    override val restartsWhenHidden = false
+
     override fun appDir(launcher: Path): Path = launcher.parent
 
     override fun configDir(appDir: Path): Path = appDir.resolve("app")
@@ -217,7 +222,7 @@ class DesktopUpdates internal constructor(
     }
 
     suspend fun relaunch(tray: Boolean): Boolean {
-        val version = ready.value ?: return false
+        val version = ready.value ?: return restartSameBuild(tray)
         val setup = setup
         if (staged == null && setup == null) return false
         recordAttempt(version)
@@ -230,6 +235,15 @@ class DesktopUpdates internal constructor(
         }
         relauncher = launched
         log.info("desktop_update_restarting", "version" to version, "tray" to tray)
+        return true
+    }
+
+    val restartsWhenHidden: Boolean get() = image.install.restartsWhenHidden
+
+    private suspend fun restartSameBuild(tray: Boolean): Boolean {
+        if (!restartsWhenHidden || !Files.isExecutable(image.launcher)) return false
+        relauncher = spawnRetrying(relaunchCommand(image, null, tray), image.version) ?: return false
+        log.info("desktop_restarting", "tray" to tray)
         return true
     }
 
