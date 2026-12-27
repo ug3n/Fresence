@@ -481,7 +481,7 @@ private fun ViewerAnswer(text: String, size: Dp, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ViewerButton(symbol: String, label: String, tag: String, size: Dp, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun ViewerButton(symbol: String, label: String, tag: String, size: Dp, enabled: Boolean = true, onClick: () -> Unit) {
     Tooltip(label) {
         IconButton(
             onClick,

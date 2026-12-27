@@ -98,13 +98,17 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
             val unfold = { viewer.unfold(width.toFloat(), limit, sizes) }
             val photo = { unfold().photo(viewer.pager.position) }
             val tallest = tallestPhoto(width.toFloat(), opening.items.map { it.aspect() ?: 1f }).coerceAtMost(limit)
-            Box(Modifier.reaching { photo().bottom }) {
+            val strip = if (opening.items.size > 1) rememberThumbStrip(viewer, opening.items.size, width, sizes) else null
+            Box(Modifier.reaching { photo().bottom }.then(if (strip == null) Modifier else Modifier.flipsPosts(strip))) {
                 CompositionLocalProvider(LocalViewerDecodeSize provides IntSize(width, tallest.roundToInt().coerceAtLeast(1))) {
                     Box(Modifier.standingAt(photo).testTag(CARD_MEDIA_PHOTO)) {
                         FlyingPhoto(screen, viewer, opening)
                         PhotoTouches(viewer, opening, playback)
                         ClipControls(viewer, opening, playback)
                     }
+                }
+                if (strip != null) {
+                    ThumbStrip(strip, viewer, opening.items, { place.p }, Modifier.standingAt { unfold().row ?: Rect.Zero })
                 }
             }
         }

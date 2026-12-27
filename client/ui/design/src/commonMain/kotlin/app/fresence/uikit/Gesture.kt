@@ -367,6 +367,18 @@ fun Modifier.onPressAt(action: (Offset) -> Unit): Modifier = pointerInput(action
     awaitEachGesture { action(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position) }
 }
 
+fun Modifier.onMouseHover(key: Any, moved: (position: Offset, inside: Boolean, uptimeMillis: Long) -> Unit): Modifier = pointerInput(key) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val inside = event.type != PointerEventType.Exit
+            if (inside && event.type != PointerEventType.Move && event.type != PointerEventType.Enter) continue
+            val change = event.changes.firstOrNull { it.type == PointerType.Mouse && !it.pressed } ?: continue
+            moved(change.position, inside, change.uptimeMillis)
+        }
+    }
+}
+
 fun Modifier.onSecondaryPress(action: () -> Unit): Modifier = pointerInput(action) {
     awaitPointerEventScope {
         while (true) {
