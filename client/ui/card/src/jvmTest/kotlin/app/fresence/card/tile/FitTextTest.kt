@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
@@ -13,9 +14,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -35,18 +38,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.fresence.card.geometry.GridKind
+import app.fresence.card.grid.CardGrid
+import app.fresence.card.media.MediaScreenLayout
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.protocol.SlotRole
 import app.fresence.protocol.TileRuleLayout
 import app.fresence.protocol.TileRuleSlot
 import app.fresence.uikit.LocalNow
+import app.fresence.uikit.LocalZone
+import app.fresence.uikit.Recompositions
 import app.fresence.uikit.runComposeUiTest
 import app.fresence.uikit.theme.fresenceTypography
 import fresence.content.v1.Form
 import fresence.content.v1.MeasureTile
 import fresence.content.v1.Place
 import fresence.content.v1.Widget
+import kotlinx.datetime.TimeZone
 import kotlin.math.ceil
 import kotlin.math.log2
 import kotlin.test.Test
@@ -55,6 +64,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 private const val PHONE_DENSITY = 2.75f
+private const val CARD_SETTLE_MS = 3_000L
 private val RuleValue = TileRuleSlot("value", SlotRole.VALUE, fit = listOf(20f, 14f))
 private val RuleLabel = TileRuleSlot("label", SlotRole.LABEL, fit = listOf(14f, 10f), drop = 1)
 private val RuleNote = TileRuleSlot("note", SlotRole.LABEL, fit = listOf(14f, 10f), drop = 2)
@@ -240,6 +250,50 @@ class FitTextTest {
     fun theCapLeavesASmallerScaleAlone() {
         assertEquals(Density(PHONE_DENSITY, 1.1f), Density(PHONE_DENSITY, 1.1f).cappedForTile())
         assertEquals(Density(PHONE_DENSITY, 1.3f), Density(PHONE_DENSITY, 2f).cappedForTile())
+    }
+
+    @Test
+    fun aCardMountAndANewReadingStayWithinTheirCompositions() = runComposeUiTest {
+        val now = Instant.parse("2026-10-01T12:00:00Z")
+        var views by mutableStateOf(sampleCard(now, 0.4f))
+        var mounted by mutableStateOf(false)
+        val counts = Recompositions()
+        mainClock.autoAdvance = false
+        setContent {
+            counts.Observe()
+            CompositionLocalProvider(LocalNow provides mutableStateOf(now), LocalZone provides TimeZone.UTC) {
+                MaterialTheme {
+                    MediaScreenLayout {
+                        if (mounted) {
+                            Column(Modifier.width(360.dp)) {
+                                views.chunked(SAMPLE_TILES_PER_GRID).forEach { CardGrid(it, GridKind.DETAIL, null, null, liveValues = SampleLive) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        fun counted(label: String, file: String, change: () -> Unit): Int {
+            counts.start()
+            change()
+            mainClock.advanceTimeBy(CARD_SETTLE_MS)
+            counts.stop()
+            counts.report(label, file)
+            return counts.scopeRuns
+        }
+        mainClock.advanceTimeBy(CARD_SETTLE_MS)
+        assertEquals(WidgetKind.entries.toSet() - SampleUndrawnKinds, views.map { it.widget.kind }.toSet())
+
+        val first = counted("card first mount", "card-first-mount.txt") { mounted = true }
+        val reading = counted("card new reading", "card-new-reading.txt") { views = sampleCard(now, 0.7f) }
+        mounted = false
+        mainClock.advanceTimeBy(CARD_SETTLE_MS)
+        val again = counted("card mount again on the same page", "card-remount.txt") { mounted = true }
+
+        assertTrue(first in 1..SAMPLE_MOUNT_SCOPE_RUNS, "a first mount took $first scope runs")
+        assertTrue(reading in 1..SAMPLE_READING_SCOPE_RUNS, "a new reading took $reading scope runs")
+        assertTrue(again in 1..SAMPLE_MOUNT_SCOPE_RUNS, "a mount again took $again scope runs")
     }
 
     private fun ruleTile(side: Dp, vararg slots: TileRuleSlot): Pair<Int, List<String>> {
