@@ -205,6 +205,15 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     fun goesBack() = step("goes back") { window.runOnUiThread { back.backCompleted() } }
 
+    fun clicksTwice(button: SemanticsMatcher) {
+        val target = button and isEnabled()
+        awaitSettled(button.description, target)
+        onFrames {
+            window.onNode(target).performClick()
+            if (count(target) == 1) window.onNode(target).performClick()
+        }
+    }
+
     fun rightClicks(target: SemanticsMatcher) {
         awaitSettled(target.description, target)
         window.onNode(target).performMouseInput { rightClick() }
