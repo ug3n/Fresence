@@ -34,7 +34,6 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val VINYL_SWAP_MS = 900
-private const val HELD_OUTLASTS_MS = 100
 private const val EXCHANGE_OUT_MS = 90
 private const val EXCHANGE_IN_MS = 210
 private const val SLOW_EXCHANGE_OUT_MS = 300
@@ -70,8 +69,6 @@ object Motion {
 
     fun <T> pendulum(dampingRatio: Float, visibilityThreshold: T? = null): SpringSpec<T> = spring(dampingRatio, Spring.StiffnessLow, visibilityThreshold)
 
-    val galleryFlight: SpringSpec<Float> = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessLow)
-
     val settle: SpringSpec<Float> = spring(dampingRatio = 0.9f, stiffness = 300f, visibilityThreshold = 0.001f)
 
     val arrivalSweep: FiniteAnimationSpec<Float> = tween(900, easing = FastOutSlowInEasing)
@@ -82,8 +79,6 @@ object Motion {
 
     val noticeRise: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 220f, visibilityThreshold = 0.001f)
 
-    val appOpen: SpringSpec<Float> = spring(dampingRatio = 0.95f, stiffness = 300f, visibilityThreshold = 0.001f)
-
     val drawer: FiniteAnimationSpec<Dp> = spring(dampingRatio = 0.92f, stiffness = 380f, visibilityThreshold = Dp.VisibilityThreshold)
 
     const val DiscRampMs = 600
@@ -92,8 +87,6 @@ object Motion {
     val discSpinUp: FiniteAnimationSpec<Float> = tween(DiscRampMs, easing = EaseInQuad)
 
     val discSpinDown: FiniteAnimationSpec<Float> = tween(DiscCoastMs, easing = EaseOutQuad)
-
-    val trackSlide: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 45f, visibilityThreshold = 0.0005f)
 
     val recordOn: FiniteAnimationSpec<Float> = tween(800, easing = FastOutSlowInEasing)
 
@@ -112,8 +105,6 @@ object Motion {
     val recordKick: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 120f, visibilityThreshold = 0.5f)
 
     fun <T> vinylSwap(): FiniteAnimationSpec<T> = tween(VINYL_SWAP_MS, easing = FastOutSlowInEasing)
-
-    val vinylSwapHeld: FiniteAnimationSpec<Float> = tween(VINYL_SWAP_MS + HELD_OUTLASTS_MS, easing = LinearEasing)
 
     val ripple: FiniteAnimationSpec<Float> = tween(700, easing = LinearOutSlowInEasing)
 
@@ -179,8 +170,6 @@ object Motion {
     fun <T> tileRowIn(order: Int): FiniteAnimationSpec<T> = tween(210, delayMillis = order * TileRowStaggerMillis, easing = LinearOutSlowInEasing)
 
     fun <T> handoff(visibilityThreshold: T? = null): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 300f, visibilityThreshold = visibilityThreshold)
-
-    val tapFill: FiniteAnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 450f, visibilityThreshold = 0.001f)
 
     val handoffFade: FiniteAnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = 0.001f)
 
