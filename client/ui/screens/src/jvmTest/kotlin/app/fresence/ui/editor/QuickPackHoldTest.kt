@@ -132,7 +132,7 @@ class QuickPackHoldTest {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                     MaterialTheme(darkColorScheme()) {
                         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                            PackStrip(shown, { packs }, {}, {}, ownCard, {}, { small }, Modifier.padding(horizontal = EditorPadding).testTag(SLOT))
+                            PackStrip(shown, { packs }, {}, {}, ownCard, {}, { small }, { 0f }, Modifier.padding(horizontal = EditorPadding).testTag(SLOT))
                         }
                     }
                 }

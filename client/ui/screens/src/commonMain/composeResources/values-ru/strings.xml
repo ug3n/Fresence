@@ -945,6 +945,8 @@
     <string name="lab_drag_hint">Ведите точку по ряду, ячейки 3 и 5 заняты.</string>
     <string name="demo_pick_haptics">Вибро</string>
     <string name="demo_pick_shake">Встряхивание</string>
+    <string name="tile_resized">Размер изменен</string>
+    <string name="tile_moved">Плитка перемещена</string>
     <plurals name="push_out_removed">
         <item quantity="one">Убрано: %1$d</item>
         <item quantity="few">Убрано: %1$d</item>

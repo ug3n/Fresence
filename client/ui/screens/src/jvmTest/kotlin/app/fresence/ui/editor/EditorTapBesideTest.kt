@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -175,7 +174,7 @@ class EditorTapBesideTest : MainClockTest() {
             repeat(3) { onRoot().performKeyInput { pressKey(Key.Delete) } }
             mainClock.advanceTimeBy(SAVE_MS)
             assertEquals(before.drop(1), agent.rowNow())
-            onNodeWithText("Undo").performClick()
+            onNodeWithContentDescription("Undo").performClick()
             mainClock.advanceTimeBy(SAVE_MS)
             assertEquals(before.toSet(), agent.rowNow().toSet())
             onNodeWithContentDescription("Close").assertExists()
@@ -193,7 +192,7 @@ class EditorTapBesideTest : MainClockTest() {
         onNodeWithContentDescription("Remove").performClick()
         mainClock.advanceTimeBy(HOVER_MS)
         assertEquals(tiles - 1, onAllNodesWithTag(GRID_TILE_TAG).fetchSemanticsNodes().size)
-        onNodeWithText("Undo").performClick()
+        onNodeWithContentDescription("Undo").performClick()
         mainClock.advanceTimeBy(HOVER_MS)
         assertEquals(tiles, onAllNodesWithTag(GRID_TILE_TAG).fetchSemanticsNodes().size)
     }

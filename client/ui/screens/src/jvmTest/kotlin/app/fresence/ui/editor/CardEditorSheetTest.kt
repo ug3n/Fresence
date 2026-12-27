@@ -22,7 +22,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.onAllNodesWithText
@@ -46,6 +48,7 @@ import app.fresence.ui.app.closing
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.card_editor_use_main
 import app.fresence.ui.resources.editor_group_activity
 import app.fresence.ui.resources.packs_open
 import app.fresence.uikit.LocalRunner
@@ -61,11 +64,13 @@ import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 class CardEditorSheetTest : MainClockTest() {
     private val packsLabel = runBlocking { getString(Res.string.packs_open) }
+    private val useMainLabel = runBlocking { getString(Res.string.card_editor_use_main) }
     private var packsOpened = 0
     private var keyboard by mutableStateOf(0.dp)
 
@@ -212,6 +217,71 @@ class CardEditorSheetTest : MainClockTest() {
         assertEquals(shown.size.height.toFloat(), shown.boundsInRoot.height, 1f, "the keyboard hides a part of the field")
     }
 
+    @Test
+    fun aStretchedTileOffersAnUndoButtonBesideThePacksPill() = withOpenPanel { state ->
+        val before = state.ui.layout
+        stretchBattery()
+        assertNotEquals(before, state.ui.layout, "the tile did not change its size")
+        val undo = undoBesidePacks()
+        undo.performClick()
+        mainClock.advanceTimeBy(HOVER_MS)
+        assertEquals(before, state.ui.layout)
+        undo.assertDoesNotExist()
+    }
+
+    @Test
+    fun theUndoButtonKeepsItsOwnRoomBesideThePacksButtonOnceThePanelIsClosed() = withOpenPanel { state ->
+        val before = state.ui.layout
+        stretchBattery()
+        val handle = onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+        repeat(2) {
+            onRoot().performTouchInput { click(handle) }
+            mainClock.advanceTimeBy(HOVER_MS)
+        }
+        val undo = undoBesidePacks()
+        val beside = packsBounds()
+        undo.performClick()
+        mainClock.advanceTimeBy(HOVER_MS)
+        assertEquals(before, state.ui.layout)
+        assertTrue(packsBounds().right > beside.right, "the packs button did not take its width back from $beside")
+    }
+
+    @Test
+    fun aRepeatedTapOnUndoDoesNotDropTheCardOfTheRoomThroughUseMainCardComingBackUnderIt() = withOpenPanel { state ->
+        state.select(EditorScope.Room(Sample.weekend))
+        mainClock.advanceTimeBy(HOVER_MS)
+        onAllNodesWithText("81%", substring = true).onFirst().performClick()
+        mainClock.advanceTimeBy(HOVER_MS)
+        stretchBattery()
+        val handle = onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+        repeat(2) {
+            onRoot().performTouchInput { click(handle) }
+            mainClock.advanceTimeBy(HOVER_MS)
+        }
+        val undo = undoBesidePacks().fetchSemanticsNode().boundsInRoot.center
+        repeat(REPEATED_TAPS) {
+            onRoot().performTouchInput { click(undo) }
+            mainClock.advanceTimeBy(REPEATED_TAP_MS)
+        }
+        mainClock.advanceTimeBy(HOVER_MS)
+        val main = onNodeWithText(useMainLabel).fetchSemanticsNode().boundsInRoot
+        assertTrue(undo in main, "Use main card at $main did not come back under the tap at $undo")
+    }
+
+    private fun ComposeUiTest.undoBesidePacks() = onNodeWithContentDescription("Undo").also {
+        val undo = it.fetchSemanticsNode().boundsInRoot
+        val packs = packsBounds()
+        assertTrue(undo.left >= packs.right, "the undo button $undo lies on the packs button $packs")
+        assertTrue(abs(undo.center.y - packs.center.y) < 1f, "the undo button $undo is off the row of $packs")
+    }
+
+    private fun ComposeUiTest.stretchBattery() {
+        val tile = onAllNodes(hasTestTag(GRID_TILE_TAG) and hasAnyDescendant(hasText("81%", substring = true)), useUnmergedTree = true)
+            .onFirst().fetchSemanticsNode().boundsInRoot
+        onRoot().performTouchInput { swipe(tile.centerRight, tile.centerRight + Offset(tile.height, 0f), durationMillis = DRAG_MS) }
+        mainClock.advanceTimeBy(HOVER_MS)
+    }
+
     private fun ComposeUiTest.packsBounds() = onNodeWithText(packsLabel).fetchSemanticsNode().boundsInRoot
 
     private fun ComposeUiTest.handleTop() = onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
@@ -240,6 +310,8 @@ class CardEditorSheetTest : MainClockTest() {
 
     private companion object {
         const val SWITCH_FRAMES = 40
+        const val REPEATED_TAPS = 3
+        const val REPEATED_TAP_MS = 150L
         const val TALL_PHONE = 890
         const val KEYBOARD_FRAMES = 20
         val KEYBOARD_STEP = 16.dp

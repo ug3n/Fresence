@@ -72,6 +72,12 @@ private class SheetRig(gridsHeight: Float, listScroll: Float = 0f) {
         return Moved(sheet = pre + post, list = used, left = dy - pre - used - post)
     }
 
+    fun swipeList(steps: List<Float>, velocity: Float): Boolean {
+        state.grab(collapsed && list <= 0f)
+        steps.forEach { dragList(it) }
+        return state.endListPull(velocity, FLING_SPEED, COLLAPSED, listAtTop = list <= 0f).also { closed -> if (!closed) flingList(velocity) }
+    }
+
     fun flingList(velocity: Float) {
         if (state.preFling(velocity, FLING_SPEED) == 0f) state.postFling(velocity, FLING_SPEED)
     }
@@ -234,6 +240,22 @@ class SheetGestureTest {
         rig.flingList(100_000f)
         rig.flingList(100_000f)
         assertEquals(rig.anchors.collapsed, rig.height)
+    }
+
+    @Test
+    fun aSwipeDownOnTheListOfACollapsedSheetDismissesIt() {
+        assertTrue(collapsedRig().swipeList(listOf(10f, 10f, 10f), velocity = 0f), "a slow pull past half the collapsed height")
+        assertTrue(collapsedRig().swipeList(listOf(2f), velocity = FLING_SPEED + 1f), "a flick")
+        assertFalse(collapsedRig().swipeList(listOf(COLLAPSED / 2f), velocity = 0f), "a short slow pull")
+    }
+
+    @Test
+    fun aSwipeOnTheListDismissesNothingWhenItCameFromAnOpenSheetAScrolledListOrTurnedBack() {
+        assertFalse(SheetRig(gridsHeight = 980f).swipeList(List(60) { 20f }, velocity = 5000f), "from an open sheet")
+        val scrolled = SheetRig(gridsHeight = 980f, listScroll = 100f).apply { goTo(SheetStop.Collapsed) }
+        assertFalse(scrolled.swipeList(List(20) { 20f }, velocity = 5000f), "from a scrolled list")
+        assertFalse(collapsedRig().swipeList(listOf(40f, -200f), velocity = 0f), "a finger that went back up")
+        assertFalse(collapsedRig().swipeList(listOf(-20f), velocity = -5000f), "a swipe up")
     }
 
     @Test

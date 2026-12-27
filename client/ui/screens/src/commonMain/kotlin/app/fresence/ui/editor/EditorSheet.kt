@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.stopScroll
@@ -20,8 +19,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -29,17 +30,16 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -61,11 +61,12 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -80,10 +81,15 @@ import app.fresence.ui.resources.editor_sheet_collapse
 import app.fresence.ui.resources.editor_sheet_expand
 import app.fresence.ui.resources.push_out_removed
 import app.fresence.ui.resources.settings_widgets
+import app.fresence.ui.resources.tile_moved
+import app.fresence.ui.resources.tile_resized
+import app.fresence.uikit.FilledTonalIconButton
 import app.fresence.uikit.FingerDrag
 import app.fresence.uikit.SheetHandle
-import app.fresence.uikit.TextButton
+import app.fresence.uikit.Symbol
+import app.fresence.uikit.Tooltip
 import app.fresence.uikit.fixedHeight
+import app.fresence.uikit.onTap
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.SettleOffset
 import app.fresence.uikit.theme.dockedSheetSurface
@@ -158,11 +164,11 @@ internal fun EditorSheet(
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val density = LocalDensity.current
-    val speed = with(density) { SheetFlingSpeedPerSecond.toPx() }
     val latestLive by rememberUpdatedState(live)
+    val latestDismiss by rememberUpdatedState(onDismiss)
     val down = { dy: Float -> if (dy > 0) focus.clearFocus() }
     val still = rememberStillUnderPress()
-    val listTouch = remember(state, speed, still) { SheetListTouch(state, list, speed, scope, still, down) }
+    val listTouch = remember(state, density, still) { SheetListTouch(state, list, density, scope, still, { latestDismiss() }, down) }
     val headerHeight = { strip?.drawnHeader() ?: SheetHeader }
     val header by rememberUpdatedState(with(density) { (strip?.header ?: SheetHeader).roundToPx() })
     val fit by rememberUpdatedState(onFit)
@@ -179,7 +185,7 @@ internal fun EditorSheet(
             .fingers(fingers, TouchSite.Sheet) {
                 scope.launch(start = CoroutineStart.UNDISPATCHED) { list.stopScroll() }
             }
-            .pointerInput(Unit) { detectTapGestures { } },
+            .onTap(Unit) { },
     ) {
         Surface(
             Modifier.fillMaxSize(),
@@ -236,12 +242,16 @@ internal class StillUnderPress(private val platform: BringIntoViewSpec) : BringI
 internal class SheetListTouch(
     private val sheet: EditorSheetState,
     private val list: LazyListState,
-    private val speed: Float,
+    density: Density,
     private val scope: CoroutineScope,
     private val still: StillUnderPress,
+    private val onDismiss: () -> Unit,
     private val onPull: (Float) -> Unit,
 ) {
+    private val speed = with(density) { SheetFlingSpeedPerSecond.toPx() }
+    private val collapsedHeight = with(density) { SheetCollapsed.toPx() }
     private val ancestors = NestedScrollDispatcher()
+    private val listAtTop get() = !list.canScrollBackward
 
     val modifier = still.modifier
         .pointerInput(this) {
@@ -252,6 +262,7 @@ internal class SheetListTouch(
     private suspend fun AwaitPointerEventScope.follow() {
         awaitFirstDown(pass = PointerEventPass.Initial)
         sheet.listDragged = false
+        sheet.grab(sheet.lowest && listAtTop)
         val finger = FingerDrag()
         var lifted = false
         try {
@@ -288,7 +299,13 @@ internal class SheetListTouch(
             return Offset(0f, sheet.postScroll(available.y))
         }
 
-        override suspend fun onPreFling(available: Velocity): Velocity = Velocity(0f, sheet.preFling(available.y, speed))
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            val closes = sheet.endListPull(available.y, speed, collapsedHeight, listAtTop)
+            val taken = sheet.preFling(available.y, speed)
+            if (!closes) return Velocity(0f, taken)
+            onDismiss()
+            return Velocity(0f, available.y)
+        }
 
         override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
             onPull(available.y)
@@ -316,7 +333,10 @@ private fun SheetHeadRow(
     onUndoPush: () -> Unit,
 ) {
     val density = LocalDensity.current
-    val toggleLabel = if (shown) stringResource(if (collapsed) Res.string.editor_sheet_expand else Res.string.editor_sheet_collapse) else null
+    val expands = collapsed && !state.flat
+    val toggleLabel = if (shown) stringResource(if (expands) Res.string.editor_sheet_expand else Res.string.editor_sheet_collapse) else null
+    val lower = { if (collapsed) onDismiss() else state.toggle(collapsed = false) }
+    val latestLower by rememberUpdatedState(lower)
     val headerModifier = Modifier
         .fillMaxWidth()
         .fixedHeight { strip?.drawnHeader() ?: SheetHeader }
@@ -334,9 +354,9 @@ private fun SheetHeadRow(
         )
         .then(
             if (shown) {
-                Modifier.semantics {
+                Modifier.onTap(state) { latestLower() }.semantics {
                     onClick(toggleLabel) {
-                        state.toggle(collapsed)
+                        if (expands) state.toggle(collapsed = true) else lower()
                         true
                     }
                 }
@@ -358,7 +378,7 @@ private fun SheetHeadRow(
 internal class SheetStrip(
     private val height: State<Dp>,
     val barBelow: Dp,
-    private val compact: Boolean,
+    val compact: Boolean,
     val progress: () -> Float,
     val content: @Composable () -> Unit,
 ) {
@@ -388,8 +408,8 @@ private fun StripHeader(strip: SheetStrip, open: () -> Float, pushedOut: PushedO
                 .padding(horizontal = EditorPadding),
             contentAlignment = Alignment.Center,
         ) {
-            AnimatedVisibility(pushedOut == null, enter = fadeIn(Motion.swapIn), exit = fadeOut(Motion.swapOut)) { strip.content() }
-            PushedOutUndo(pushedOut, onUndoPush)
+            strip.content()
+            PushedOutUndo(pushedOut, onUndoPush, Modifier.align(Alignment.TopEnd).height(PacksSlotHeight))
         }
     }
 }
@@ -415,23 +435,26 @@ internal fun Modifier.fingers(fingers: SheetFingers, site: TouchSite, onEffect: 
     }
 }
 
+internal val UndoSize = 40.dp
+
 @Composable
 internal fun PushedOutUndo(pushedOut: PushedOut?, onUndo: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.semantics { liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.CenterEnd) {
         AnimatedVisibility(pushedOut != null, enter = fadeIn(Motion.swapIn), exit = fadeOut(Motion.swapOut)) {
-            var count by remember { mutableIntStateOf(0) }
-            pushedOut?.let { count = it.count }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    pluralStringResource(Res.plurals.push_out_removed, count, count),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                TextButton(onClick = onUndo, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(Res.string.action_undo), maxLines = 1, softWrap = false)
+            var offered by remember { mutableStateOf(pushedOut) }
+            pushedOut?.let { offered = it }
+            val count = offered?.count ?: 0
+            val said = when (offered?.change) {
+                PlacedChange.RESIZED -> stringResource(Res.string.tile_resized)
+                PlacedChange.MOVED -> stringResource(Res.string.tile_moved)
+                null -> pluralStringResource(Res.plurals.push_out_removed, count, count)
+            }
+            val undo = stringResource(Res.string.action_undo)
+            Box(Modifier.semantics { contentDescription = said }) {
+                Tooltip(undo) {
+                    FilledTonalIconButton(onUndo, IconButtonDefaults.shapes(), Modifier.size(UndoSize)) {
+                        Symbol("undo", contentDescription = undo, size = 20.dp)
+                    }
                 }
             }
         }

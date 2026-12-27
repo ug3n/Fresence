@@ -132,6 +132,12 @@ internal class EditorSelection(firstTab: GridKind, private val onBrowsing: (Bool
         pushedOut = null
     }
 
+    fun undo() {
+        val removed = pushedOut ?: return
+        closeUndo()
+        removed.undo()
+    }
+
     fun closeGallery() {
         onBrowsing(false)
         cell = null
@@ -168,6 +174,18 @@ internal class CardEditing(
                 selection.select(removed)
             },
         )
+    }
+
+    fun placeTiles(grid: GridKind, next: List<Widget>) {
+        val before = shown
+        val after = before.withWidgets(grid, next)
+        edit(after)
+        if (after == before) return
+        val chosen = selection.selected
+        val was = before.widgets(grid).firstOrNull { it.id == chosen }?.gridPlace?.size
+        val now = next.firstOrNull { it.id == chosen }?.gridPlace?.size
+        val change = if (was == now) PlacedChange.MOVED else PlacedChange.RESIZED
+        selection.offerUndo(PushedOut(0, change) { onEdit(EditorEdit.Tiles(after, before)) })
     }
 
     fun editCommands(next: List<Command>) = onEdit(EditorEdit.Commands(next))

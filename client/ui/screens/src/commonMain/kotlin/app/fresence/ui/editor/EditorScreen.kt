@@ -4,7 +4,6 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
@@ -109,6 +108,7 @@ import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalZone
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.NoticeAnchor
+import app.fresence.uikit.onTap
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.rememberSettle
 import app.fresence.uikit.steadyKeyboard
@@ -213,11 +213,6 @@ internal fun Editor(
             selection.closeUndo()
         }
     }
-    fun undoPush() {
-        val removed = selection.pushedOut ?: return
-        selection.closeUndo()
-        removed.undo()
-    }
     val kind = selection.tab
     val widgets = shown.widgets(kind)
     val index = selection.selected?.let { id -> widgets.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
@@ -312,7 +307,7 @@ internal fun Editor(
                     selection.activate(k)
                     selection.select(it)
                 },
-                onChange = { editing.editGrid(k, it) },
+                onChange = { editing.placeTiles(k, it) },
                 onRestore = { tiles -> editing.edit(shown.withWidgets(k, tiles)) },
                 onPushedOut = selection::offerUndo,
                 onRemove = { editing.remove(k, it) },
@@ -369,6 +364,10 @@ internal fun Editor(
     val tileOpen = frozen?.tileOpen ?: tileChosen
     val compact = animateFloatAsState(if (tileOpen) 1f else 0f, Motion.panel(Motion.RestFraction))
     val compactShown = { compact.value.coerceIn(0f, 1f) }
+    val undoRoom = animateFloatAsState(
+        if (pushedOut != null) 1f else 0f,
+        if (pushedOut != null) Motion.panel(Motion.RestFraction) else Motion.afterSwapOut(Motion.panel(Motion.RestFraction)),
+    )
     val strip = onPacks?.takeIf { wide == null }?.let { open ->
         SheetStrip(stripHeight, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), tileOpen, compactShown) {
             PackStrip(
@@ -379,6 +378,7 @@ internal fun Editor(
                 ownCard,
                 onUseMain,
                 compactShown,
+                undoRoom::value,
                 Modifier.onSizeChanged { stripHeight.value = with(density) { it.height.toDp() } },
             )
         }
@@ -565,7 +565,7 @@ internal fun Editor(
                     }
                 },
         ) {
-            Box(Modifier.fillMaxSize().fingers(fingers, TouchSite.Backdrop).pointerInput(Unit) { detectTapGestures { selection.select(null) } })
+            Box(Modifier.fillMaxSize().fingers(fingers, TouchSite.Backdrop).onTap(Unit) { selection.select(null) })
             Box(Modifier.fillMaxSize().padding(start = sideInset + (settingsWidth ?: 0.dp), end = sideInset + (wide ?: 0.dp)), Alignment.TopCenter) {
                 Column(
                     Modifier
@@ -581,7 +581,7 @@ internal fun Editor(
                             .clipToBounds()
                             .windowInsetsPadding(steadyKeyboard())
                             .onSizeChanged { stage.area = it.height.toFloat() }
-                            .pointerInput(Unit) { detectTapGestures { selection.select(null) } },
+                            .onTap(Unit) { selection.select(null) },
                     ) {
                         Column(
                             Modifier
@@ -638,7 +638,7 @@ internal fun Editor(
                                     onDismiss = { selection.select(null) },
                                     fingers = fingers,
                                     pushedOut = pushedOut,
-                                    onUndoPush = { undoPush() },
+                                    onUndoPush = selection::undo,
                                     onFit = { if (sheetVisible && sheetState.stop != SheetStop.Tall) fit = it },
                                     strip = strip,
                                     shown = sheetVisible,
@@ -656,7 +656,7 @@ internal fun Editor(
                     { selection.select(null) }.takeIf { index != null },
                     Modifier.align(Alignment.TopStart).padding(start = sideInset + PaneMargin).width(settingsWidth - PaneMargin),
                     pushedOut,
-                    { undoPush() },
+                    selection::undo,
                     tileItems,
                 )
                 EditorPane(

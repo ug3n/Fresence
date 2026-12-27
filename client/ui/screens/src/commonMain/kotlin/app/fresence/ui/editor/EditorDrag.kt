@@ -294,6 +294,7 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         end(PhaseEvent.Up, HoldEnd.Kept)
         val plan = target?.let { planned(source, it, base) } ?: return refuse(source, at, base, haptics)
         onEdit(EditorEdit.Tiles(base, plan.layout))
+        if (plan.layout != base) selection.offerUndo(PushedOut(0, PlacedChange.MOVED) { onEdit(EditorEdit.Tiles(plan.layout, base)) })
         val landed = plan.layout.widgets(plan.grid).first { it.id == source.id }
         val crossed = base.widgets(plan.grid).associateBy { it.id }.takeIf { source.from != plan.grid }.orEmpty()
         val into = gridFrames[plan.grid]?.laid

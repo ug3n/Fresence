@@ -54,10 +54,14 @@ internal class EditorSheetState(val carry: SheetCarry, private val scope: Corout
     private var carried by mutableStateOf<Float?>(null)
     private var listPulled = false
     var listDragged = false
-    private var handleFromCollapsed = false
-    private var handlePastCollapsed = 0f
+    private var fromCollapsed = false
+    private var pastCollapsed = 0f
 
     val stop: SheetStop get() = anchored.targetValue
+
+    val lowest: Boolean get() = anchors?.let { height(it) <= it.collapsed + 1f } ?: false
+
+    val flat: Boolean get() = with(anchored.anchors) { positionOf(SheetStop.Open) >= positionOf(SheetStop.Collapsed) - 1f }
 
     private val away by derivedStateOf {
         val offset = anchored.offset
@@ -110,7 +114,21 @@ internal class EditorSheetState(val carry: SheetCarry, private val scope: Corout
 
     fun preScroll(dy: Float): Float = if (dy < 0f) listPull(dy) else 0f
 
-    fun postScroll(dy: Float): Float = if (dy > 0f) listPull(dy) else 0f
+    fun postScroll(dy: Float): Float {
+        if (!listDragged || dy <= 0f) return 0f
+        val taken = listPull(dy)
+        if (!fromCollapsed) return taken
+        pastCollapsed += dy - taken
+        return dy
+    }
+
+    fun endListPull(velocity: Float, speed: Float, collapsedHeight: Float, listAtTop: Boolean): Boolean {
+        val closes = pastCollapsed > 0f && lowest && listAtTop && letsGo(velocity, speed, collapsedHeight)
+        grab(collapsed = false)
+        return closes
+    }
+
+    private fun letsGo(velocity: Float, speed: Float, collapsedHeight: Float) = fromCollapsed && (velocity > speed || pastCollapsed > collapsedHeight / 2)
 
     fun preFling(velocity: Float, speed: Float): Float {
         listDragged = false
@@ -135,14 +153,14 @@ internal class EditorSheetState(val carry: SheetCarry, private val scope: Corout
     }
 
     fun grab(collapsed: Boolean) {
-        handleFromCollapsed = collapsed
-        handlePastCollapsed = 0f
+        fromCollapsed = collapsed
+        pastCollapsed = 0f
     }
 
-    fun drag(dy: Float): Float = pull(dy).also { handlePastCollapsed += dy - it }
+    fun drag(dy: Float): Float = pull(dy).also { pastCollapsed += dy - it }
 
     fun letGo(velocity: Float, speed: Float, collapsedHeight: Float): Boolean {
-        if (handleFromCollapsed && (velocity > speed || handlePastCollapsed > collapsedHeight / 2)) return true
+        if (letsGo(velocity, speed, collapsedHeight)) return true
         release(velocity, speed)
         return false
     }

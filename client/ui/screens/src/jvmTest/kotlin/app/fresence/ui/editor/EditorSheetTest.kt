@@ -56,6 +56,9 @@ private const val FRAME_MS = 16L
 private const val PHONE_WINDOW_WIDTH = 400
 private const val PHONE_WINDOW_HEIGHT = 860
 
+private const val BELOW_HANDLE = 60f
+private const val PANEL_SWIPE = 80f
+
 @OptIn(ExperimentalTestApi::class)
 class EditorSheetTest : MainClockTest() {
     @Test
@@ -283,6 +286,45 @@ class EditorSheetTest : MainClockTest() {
     }
 
     @Test
+    fun aTapOnTheHandleLowersTheSheetAndTheNextOneClosesIt() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        runBlocking { agent.setLayout(detail = listOf(Clock1.at(col = 0, row = 0, cols = 1, rows = 1))) }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent)
+            val handle = onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true)
+            fun tapHandle() {
+                val at = handle.fetchSemanticsNode().boundsInRoot.center
+                onRoot().performTouchInput { click(at) }
+                mainClock.advanceTimeBy(HOVER_MS)
+            }
+            onRoot().performTouchInput { click(grids().detail.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            val open = sheetTop()
+            tapHandle()
+            assertTrue(sheetTop() > open, "the first tap did not lower the sheet from $open")
+            tapHandle()
+            handle.assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aSwipeDownOnThePanelUnderAWholeCardClosesIt() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        runBlocking { agent.setLayout(detail = listOf(Clock1.at(col = 0, row = 0, cols = 1, rows = 1))) }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, TALL_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent)
+            onRoot().performTouchInput { click(grids().detail.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            val from = Offset(SHEET_WINDOW_WIDTH / 2f, sheetTop() + BELOW_HANDLE)
+            onRoot().performTouchInput { swipe(from, from + Offset(0f, PANEL_SWIPE), durationMillis = 150) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun tappingBesideTheEditorClosesTheSheet() {
         val agent = SampleAgent(app.fresence.demo.DemoClock())
         runBlocking { agent.setLayout(detail = listOf(Clock1.at(col = 0, row = 0, cols = 1, rows = 1))) }
@@ -455,24 +497,6 @@ class EditorSheetTest : MainClockTest() {
             onRoot().performTouchInput { click(grids().detail.cellCenter(col = 1, row = 0, cols = 1, rows = 1)) }
             val tops = sheetTopsOver(SWAP_FRAMES)
             assertTrue(tops.all { abs(it - from) < 1f }, "the gallery sheet left $from for a cell two rows up: $tops")
-        }
-    }
-
-    @Test
-    fun tappingTheHandleLeavesTheSheetWhereItIs() {
-        val agent = SampleAgent(app.fresence.demo.DemoClock())
-        runBlocking { agent.setLayout(detail = listOf(Clock1.at(col = 0, row = 0, cols = 1, rows = 1))) }
-        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
-            mainClock.autoAdvance = false
-            showEditor(agent)
-            onRoot().performTouchInput { click(grids().detail.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
-            mainClock.advanceTimeBy(HOVER_MS)
-            val before = sheetTop()
-            val handle = onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
-            onRoot().performTouchInput { click(handle) }
-            mainClock.advanceTimeBy(HOVER_MS)
-            assertEquals(before, sheetTop(), absoluteTolerance = 1f)
-            onNodeWithContentDescription("Remove").assertExists()
         }
     }
 

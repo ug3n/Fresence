@@ -144,7 +144,9 @@ private fun DepartingTile(tile: Departed, edge: TileEdge, step: Dp, departed: ()
     ) { content() }
 }
 
-internal class PushedOut(val count: Int, val undo: () -> Unit)
+internal class PushedOut(val count: Int, val change: PlacedChange? = null, val undo: () -> Unit)
+
+internal enum class PlacedChange { RESIZED, MOVED }
 
 @Stable
 internal data class GridTiles(

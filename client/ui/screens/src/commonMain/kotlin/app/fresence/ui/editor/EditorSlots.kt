@@ -179,25 +179,18 @@ internal fun PackStrip(
     ownCard: Boolean,
     onUseMain: () -> Unit,
     compact: () -> Float,
+    undoRoom: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val (reveal, fade) = rememberButtonReveal(ownCard)
     val present by remember { derivedStateOf { reveal.value > 0f } }
     val packsLabel = labelSize(stringResource(Res.string.packs_open))
     val widest = if (present) maxOf(packsLabel.width, labelSize(stringResource(Res.string.card_editor_use_main)).width) else 0
-    val scheme = MaterialTheme.colorScheme
-    val fill = { lerp(scheme.secondaryContainer, scheme.surfaceContainerHighest, compact()) }
     val live = shown.value
     Layout(
         content = {
-            Box(Modifier.zIndex(1f), propagateMinConstraints = true) {
-                if (live) {
-                    QuickPackHold(quick?.invoke()?.picking(onQuickPick), fill, growsUp = true) { PacksPill(packsLabel.height, onPacks, compact, it) }
-                } else {
-                    Spacer(Modifier.height(PacksSlotHeight))
-                }
-            }
-            if (present) UseMainButton(onUseMain)
+            HeldPacksPill(live, { quick?.invoke()?.picking(onQuickPick) }, packsLabel.height, onPacks, compact)
+            if (present) UseMainButton({ if (undoRoom() == 0f) onUseMain() })
         },
         modifier = modifier.fillMaxWidth(),
     ) { measurables, constraints ->
@@ -206,15 +199,18 @@ internal fun PackStrip(
         val half = (width - gap) / 2
         val progress = reveal.value.coerceIn(0f, 1f)
         val sideBySide = widest + buttonChrome() <= half
-        val fullWidth = if (sideBySide) lerp(width.toFloat(), half.toFloat(), progress).roundToInt() else width
+        val undo = undoRoom()
+        val besideUndo = width - ((UndoSize + PacksRowGap).toPx() * undo).roundToInt()
+        val fullWidth = (if (sideBySide) lerp(width.toFloat(), half.toFloat(), progress).roundToInt() else width).coerceAtMost(besideUndo)
         val small = compact()
         val pillWidth = ((packsLabel.width * PILL_TEXT_SCALE).roundToInt() + PillPad.roundToPx() * 2).coerceAtMost(width)
         val packWidth = lerp(fullWidth.toFloat(), pillWidth.toFloat(), small).roundToInt()
         val packLeft = ((width - pillWidth) / 2 * small).roundToInt()
         val pack = measurables[0].measure(Constraints.fixedWidth(packWidth))
         val main = measurables.getOrNull(1)?.measure(Constraints.fixedWidth(if (sideBySide) half else width))
-        val mainAlpha = { fade.value * (1f - compact() * PILL_FADE_SPEED).coerceAtLeast(0f) }
-        val placeMain = live && small < 1f
+        val yielded = { maxOf(compact(), if (sideBySide) undoRoom() else 0f) }
+        val mainAlpha = { fade.value * (1f - yielded() * PILL_FADE_SPEED).coerceAtLeast(0f) }
+        val placeMain = live && yielded() < 1f
         when {
             main == null -> layout(width, pack.height) { pack.place(packLeft, 0) }
             sideBySide -> {
@@ -245,6 +241,19 @@ private const val PILL_TEXT_SCALE = 12f / 14f
 private const val PILL_FADE_SPEED = 3f
 private val PillPad = 16.dp
 private val PillHeight = 28.dp
+
+@Composable
+private fun HeldPacksPill(live: Boolean, quick: @Composable () -> QuickPacks?, labelHeight: Int, onPacks: () -> Unit, compact: () -> Float) {
+    val scheme = MaterialTheme.colorScheme
+    val fill = { lerp(scheme.secondaryContainer, scheme.surfaceContainerHighest, compact()) }
+    Box(Modifier.zIndex(1f), propagateMinConstraints = true) {
+        if (live) {
+            QuickPackHold(quick(), fill, growsUp = true) { PacksPill(labelHeight, onPacks, compact, it) }
+        } else {
+            Spacer(Modifier.height(PacksSlotHeight))
+        }
+    }
+}
 
 @Composable
 private fun PacksPill(labelHeight: Int, onClick: () -> Unit, compact: () -> Float, rest: QuickRest) {

@@ -8,7 +8,6 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -60,9 +59,9 @@ class EditorIdentityTest : MainClockTest() {
         mainClock.advanceTimeBy(HOVER_MS)
         onRoot().performTouchInput { up() }
         mainClock.advanceTimeBy(SAVE_MS)
-        onNodeWithText("1 removed").assertExists()
+        onNodeWithContentDescription("1 removed").assertExists()
         assertSlotsDrawWhatTheyRemember(expected = 2)
-        onNodeWithText("Undo").performClick()
+        onNodeWithContentDescription("Undo").performClick()
         mainClock.advanceTimeBy(SAVE_MS)
         assertSlotsDrawWhatTheyRemember(expected = 3)
     }

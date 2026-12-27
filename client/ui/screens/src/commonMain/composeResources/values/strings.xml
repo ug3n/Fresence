@@ -920,6 +920,8 @@
     <string name="lab_drag_hint">Drag the dot along the row, cells 3 and 5 are occupied.</string>
     <string name="demo_pick_haptics">Haptics</string>
     <string name="demo_pick_shake">Shake</string>
+    <string name="tile_resized">Size changed</string>
+    <string name="tile_moved">Tile moved</string>
     <plurals name="push_out_removed">
         <item quantity="one">%1$d removed</item>
         <item quantity="other">%1$d removed</item>

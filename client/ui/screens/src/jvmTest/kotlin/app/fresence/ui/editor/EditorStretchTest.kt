@@ -1,23 +1,15 @@
 package app.fresence.ui.editor
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.Place
 import app.fresence.card.tile.gridPlace
 import app.fresence.demo.SampleAgent
@@ -67,38 +59,36 @@ class EditorStretchTest : MainClockTest() {
 
     @Test
     fun undoAfterPushOutBringsBackTheRow() = stretchRow(FullRow, pusher = 0, travel = listOf(2.4f)) { agent, _ ->
-        onNodeWithText("1 removed").assertExists()
-        onNodeWithText("Undo").performClick()
+        onNodeWithContentDescription("1 removed").assertExists()
+        onNodeWithContentDescription("Undo").performClick()
         mainClock.advanceTimeBy(SAVE_MS)
         assertEquals(FullRow.toSet(), agent.rowNow().toSet())
         assertEquals(FullRow.size, agent.rowNow().size)
     }
 
     @Test
+    fun undoAfterAStretchBringsBackTheSizeOfTheTileAndItsNeighbour() = stretchRow(FullRow, pusher = 0, travel = listOf(1.1f)) { agent, _ ->
+        assertEquals(listOf(PusherTwoCols, Squeezed, WallTile), agent.rowNow())
+        onNodeWithContentDescription("Size changed").assertExists()
+        onNodeWithContentDescription("Undo").performClick()
+        mainClock.advanceTimeBy(SAVE_MS)
+        assertEquals(FullRow, agent.rowNow())
+        onNodeWithContentDescription("Undo").assertDoesNotExist()
+    }
+
+    @Test
     fun pushOutUndoSitsBesideTheTileSheetHandle() = stretchRow(FullRow, pusher = 0, travel = listOf(2.4f)) { _, _ ->
-        val undo = onNodeWithText("1 removed").fetchSemanticsNode().boundsInRoot
+        val undo = onNodeWithContentDescription("1 removed").fetchSemanticsNode().boundsInRoot
         val handle = onNodeWithTag(app.fresence.uikit.SHEET_HANDLE_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue(undo.left >= handle.right, "undo $undo is not right of the handle $handle")
         assertTrue(undo.top <= handle.center.y && undo.bottom >= handle.center.y, "undo $undo is off the handle row $handle")
     }
 
     @Test
-    fun pushOutUndoWordStaysOnOneLineAtLargestFontScale() = runDesktopOnMainClock(400, 200) {
-        setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
-                Box(Modifier.width(150.dp)) { PushedOutUndo(PushedOut(1) {}, {}) }
-            }
-        }
-        val undo = onNodeWithText("Undo").fetchSemanticsNode().boundsInRoot
-        assertTrue(undo.width > undo.height, "undo $undo wraps letter by letter")
-    }
-
-    @Test
     fun pushOutUndoLeavesWhenItsWindowRunsOut() = stretchRow(FullRow, pusher = 0, travel = listOf(2.4f)) { _, _ ->
-        onNodeWithText("1 removed").assertExists()
+        onNodeWithContentDescription("1 removed").assertExists()
         mainClock.advanceTimeBy(PUSH_UNDO_GONE_MS)
-        onNodeWithText("1 removed").assertDoesNotExist()
+        onNodeWithContentDescription("1 removed").assertDoesNotExist()
     }
 
     @Test
@@ -157,7 +147,7 @@ class EditorStretchTest : MainClockTest() {
             }
             mainClock.advanceTimeBy(SAVE_MS)
             val places = agent.layout().detail.map { it.gridPlace }
-            onNodeWithText("1 removed").assertExists()
+            onNodeWithContentDescription("1 removed").assertExists()
             assertEquals(detail.size - 1, places.size, "placed $places")
             assertTrue(Place(col = 1, row = 1, cols = 1, rows = 1) in places && Place(col = 1, row = 2, cols = 1, rows = 1) in places, "placed $places")
             assertTrue(Place(col = 2, row = 0, cols = 2, rows = 4) in places, "placed $places")

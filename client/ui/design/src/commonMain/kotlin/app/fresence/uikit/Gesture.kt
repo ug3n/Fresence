@@ -2,6 +2,7 @@ package app.fresence.uikit
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -367,6 +368,8 @@ object UnscaledTime : MotionDurationScale {
 fun Modifier.onPressAt(action: (Offset) -> Unit): Modifier = pointerInput(action) {
     awaitEachGesture { action(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position) }
 }
+
+fun Modifier.onTap(key: Any, action: () -> Unit): Modifier = pointerInput(key) { detectTapGestures { action() } }
 
 fun Modifier.closesOnTapOutside(key: Any, inside: (Offset) -> Boolean, close: () -> Unit): Modifier = pointerInput(key) {
     awaitEachGesture {

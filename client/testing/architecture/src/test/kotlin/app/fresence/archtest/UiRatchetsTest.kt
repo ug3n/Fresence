@@ -556,7 +556,7 @@ class UiRatchetsTest {
         const val CLICKABLE = 41
         const val COLOR_LITERALS = 50
         const val WHITE_OR_BLACK = 79
-        const val POINTER_INPUT = 54
+        const val POINTER_INPUT = 51
         const val SUPPRESSIONS = 420
         const val QUARANTINE_LINES = 7
         const val WAIT_UNTIL = 238
