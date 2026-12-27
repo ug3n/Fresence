@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
@@ -26,11 +28,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import app.fresence.card.sticker.WordsSizes
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.demo.DEMO_START
 import app.fresence.model.GridPoint
+import app.fresence.model.STICKER_GRID
 import app.fresence.model.unpackStrokes
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.WithRunner
@@ -484,7 +488,73 @@ class StickerEditorCancelTest {
         }
     }
 
+    private fun ComposeUiTest.spotOf(draft: StickerDraft, knob: Boolean): Rect? {
+        val frame = draft.words.frame ?: return null
+        val side = onNodeWithTag(CANVAS).fetchSemanticsNode().size.width.toFloat()
+        val touch = PaperTouch(Size(side, side), side, density)
+        return Rect(touch.px(if (knob && draft.words.picked) touch.knobAt(frame) else frame.center), GRAB_SPREAD)
+    }
+
+    private fun assertOnPaper(place: WordsPlace, what: String) {
+        val far = (place.centre - Offset(STICKER_GRID / 2f, STICKER_GRID / 2f)).getDistance()
+        assertTrue(far <= STICKER_GRID * 0.4f + 1f, "$what: the text is $far off the middle")
+        assertTrue(place.size in WordsSizes.first.toFloat()..WordsSizes.last.toFloat(), "$what: size ${place.size}")
+        assertTrue(abs(place.tilt) <= 180f, "$what: tilt ${place.tilt}")
+    }
+
+    @Test
+    fun twitchyCarriesOfTheTextStayOnThePaperAndTakeOneUndoStep() {
+        val touches = twitchyTouches(CARRY_TOUCHES)
+        runComposeUiTest(testTimeout = twitchyTimeout(touches)) {
+            val rig = host()
+            val draft = rig.draft
+            val words = draft.words
+            val seed = twitchySeed(CHAOS_SEED)
+            val random = Random(seed)
+            var carried = 0
+            var turned = 0
+            var cancelled = 0
+            draft.pickTool(StickerTool.TEXT)
+            repeat(touches) { touch ->
+                if (words.typed.isBlank()) draft.write(WORDS)
+                repeat(random.nextInt(1, CHAOS_WAIT_FRAMES)) { frame() }
+                val typed = words.typed
+                val before = words.place
+                val couldUndo = draft.canUndo
+                val origin = if (random.nextInt(4) == 0) null else spotOf(draft, knob = random.nextBoolean())
+                val played = twitch(onNodeWithTag(CANVAS), random, CHAOS_REACH, origin, cancels = true) {
+                    words.place?.let { assertOnPaper(it, "touch $touch of seed $seed, finger down") }
+                }
+                repeat(2) { frame() }
+                val after = words.place
+                val what = "touch $touch of seed $seed, $before -> $after: ${played.text}"
+                assertEquals(0, rig.closed, what)
+                assertEquals(0, draft.items.size, what)
+                if (played.cancelled) {
+                    cancelled++
+                    assertEquals(typed, words.typed, what)
+                    assertEquals(before, after, what)
+                    assertEquals(couldUndo, draft.canUndo, what)
+                } else if (after != before || words.typed != typed) {
+                    if (words.typed == typed) carried++
+                    if (after != null && after.tilt != (before?.tilt ?: 0f)) turned++
+                    val left = words.typed
+                    draft.undo()
+                    assertEquals(typed to before, words.typed to words.place, "undo after $what")
+                    draft.redo()
+                    assertEquals(left to after, words.typed to words.place, "redo after $what")
+                } else {
+                    assertEquals(couldUndo, draft.canUndo, what)
+                }
+            }
+            assertTrue(carried > touches / 4 && turned > touches / 20 && cancelled > 0, "carried $carried, turned $turned, cancelled $cancelled of $touches")
+        }
+    }
+
     private companion object {
+        const val WORDS = "coffee?"
+        const val GRAB_SPREAD = 10f
+        const val CARRY_TOUCHES = 120
         val OnPaper = Offset(0.5f, 0.5f)
         val OffPaper = Offset(0.5f, 0.02f)
         const val CANVAS = "sticker-canvas"
