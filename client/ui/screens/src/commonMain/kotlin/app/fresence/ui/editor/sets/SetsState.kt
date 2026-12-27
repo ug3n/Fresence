@@ -21,10 +21,21 @@ class OwnSet(val card: CustomCard, val onShow: Boolean)
 
 class ReadySet(val pack: BuiltinPack, val onShow: Boolean)
 
+/** What the menu of an own set asks to type or to confirm. */
+sealed interface SetAsk {
+    val card: String
+
+    data class Rename(override val card: String) : SetAsk
+
+    data class Remove(override val card: String) : SetAsk
+}
+
 /** The sets page: the user's own sets and the ready ones, marked by what is on show in the open scope of [editor]. */
 @Stable
 class SetsState(private val agent: Agent, private val editor: EditorState) {
     private var picked by mutableStateOf<SetsTab?>(null)
+    var asked by mutableStateOf<SetAsk?>(null)
+        private set
 
     val cards: StateFlow<List<CustomCard>> get() = agent.customCards.cards
 
@@ -49,4 +60,25 @@ class SetsState(private val agent: Agent, private val editor: EditorState) {
     fun drawings(card: String): Flow<Map<String, SceneDrawing>> = agent.customCards.cardDrawings(card)
 
     fun use(set: ReadySet) = editor.applySet(set.pack.id)
+
+    fun ask(ask: SetAsk) {
+        asked = ask
+    }
+
+    fun dismiss() {
+        asked = null
+    }
+
+    suspend fun rename(card: String, name: String) {
+        if (name.isBlank()) return
+        asked = null
+        agent.customCards.renameCard(card, name)
+    }
+
+    /** The page stays on the own sets when the last of them goes. */
+    suspend fun remove(card: String) {
+        picked = SetsTab.OWN
+        asked = null
+        agent.customCards.removeCard(card)
+    }
 }

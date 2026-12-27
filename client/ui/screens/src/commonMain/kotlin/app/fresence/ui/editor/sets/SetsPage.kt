@@ -16,48 +16,82 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.model.Agent
+import app.fresence.model.scene.CustomCard
+import app.fresence.protocol.SAVED_CARD_NAME_MAX_CHARS
 import app.fresence.ui.PageLoading
 import app.fresence.ui.editor.CardGrids
 import app.fresence.ui.editor.CardPreview
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.preview
 import app.fresence.ui.factory.PillSwitch
+import app.fresence.ui.factory.ThrowAwayDialog
 import app.fresence.ui.factory.shrunk
 import app.fresence.ui.factory.title
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.rememberSpreadState
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.account_rename
+import app.fresence.ui.resources.action_done
+import app.fresence.ui.resources.action_more
+import app.fresence.ui.resources.factory_card_throw
 import app.fresence.ui.resources.packs_title
+import app.fresence.ui.resources.sets_none
 import app.fresence.ui.resources.sets_tab_own
 import app.fresence.ui.resources.sets_tab_ready
+import app.fresence.uikit.CancelButton
+import app.fresence.uikit.FieldShape
+import app.fresence.uikit.FresenceDialog
 import app.fresence.uikit.FresenceTopBar
+import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.Symbol
 import app.fresence.uikit.pageBarColors
 import app.fresence.uikit.pressable
+import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.theme.pageSurface
 import app.fresence.uikit.theme.sheetSurface
 import org.jetbrains.compose.resources.stringResource
@@ -71,8 +105,16 @@ private const val FULL_CARD = 320f / 410f
 private const val NARROW_COLUMNS = 2
 private const val WIDE_COLUMNS = 4
 private const val ROWS_IN_SIGHT = 3
+private val MENU_SIZE = 40.dp
 
-private class SetCell(val key: String, val name: String, val onShow: Boolean, val onPick: () -> Unit, val picture: @Composable () -> Unit)
+private class SetCell(
+    val key: String,
+    val name: String,
+    val onShow: Boolean,
+    val onPick: () -> Unit,
+    val menu: (@Composable () -> Unit)? = null,
+    val picture: @Composable () -> Unit,
+)
 
 @Composable
 fun SetsPage(state: EditorState, agent: Agent, platform: Platform, onTop: Boolean, onBack: () -> Unit, onOpen: (card: String) -> Unit) {
@@ -115,13 +157,30 @@ internal fun SetsScreen(
             SetsTab.OWN -> own.map { ownCell(it, sets, onOpen) }
             SetsTab.READY -> sets.ready().map { readyCell(it, sources, onUse) }
         }
-        SetGrid(cells, Modifier.weight(1f))
+        if (cells.isEmpty()) NoSets(Modifier.weight(1f)) else SetGrid(cells, Modifier.weight(1f))
+    }
+    val asked = sets.asked ?: return
+    val card = cards.firstOrNull { it.id == asked.card } ?: return
+    key(asked) { SetDialog(sets, card, asked) }
+}
+
+private fun ownCell(set: OwnSet, sets: SetsState, onOpen: (String) -> Unit): SetCell {
+    val id = set.card.id
+    val menu = @Composable { SetMenu(onRename = { sets.ask(SetAsk.Rename(id)) }, onThrow = { sets.ask(SetAsk.Remove(id)) }) }
+    return SetCell(id, set.card.title, set.onShow, { onOpen(id) }, menu) {
+        val drawings by remember(id) { sets.drawings(id) }.collectAsStateWithLifecycle(emptyMap())
+        CardPreview(set.card, drawings, live = false)
     }
 }
 
-private fun ownCell(set: OwnSet, sets: SetsState, onOpen: (String) -> Unit) = SetCell(set.card.id, set.card.title, set.onShow, { onOpen(set.card.id) }) {
-    val drawings by remember(set.card.id) { sets.drawings(set.card.id) }.collectAsStateWithLifecycle(emptyMap())
-    CardPreview(set.card, drawings, live = false)
+@Composable
+private fun NoSets(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().padding(32.dp), Alignment.Center) {
+    Text(
+        stringResource(Res.string.sets_none),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable
@@ -175,5 +234,64 @@ private fun SetTile(cell: SetCell, drawn: Boolean, modifier: Modifier = Modifier
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        cell.menu?.invoke()
     }
+}
+
+@Composable
+private fun SetMenu(onRename: () -> Unit, onThrow: () -> Unit, modifier: Modifier = Modifier) = Box(modifier) {
+    var open by remember { mutableStateOf(false) }
+    fun picking(act: () -> Unit) = {
+        open = false
+        act()
+    }
+    IconButton(onClick = { open = true }, modifier = Modifier.size(MENU_SIZE), shapes = IconButtonDefaults.shapes()) {
+        val tint = MaterialTheme.colorScheme.onSurfaceVariant
+        Symbol("more_vert", size = 20.dp, tint = tint, contentDescription = stringResource(Res.string.action_more))
+    }
+    DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        DropdownMenuItem({ Text(stringResource(Res.string.account_rename)) }, picking(onRename), leadingIcon = { Symbol("edit") })
+        val danger = MaterialTheme.colorScheme.error
+        DropdownMenuItem(
+            { Text(stringResource(Res.string.factory_card_throw)) },
+            picking(onThrow),
+            leadingIcon = { Symbol("delete", tint = danger) },
+            colors = MenuDefaults.itemColors(textColor = danger),
+        )
+    }
+}
+
+@Composable
+private fun SetDialog(sets: SetsState, card: CustomCard, asked: SetAsk) {
+    val runner = LocalRunner.current
+    when (asked) {
+        is SetAsk.Rename -> RenameDialog(card.title, { name -> runner.run("set_rename", { sets.rename(card.id, name) }) }, sets::dismiss)
+        is SetAsk.Remove -> ThrowAwayDialog(card.title, { runner.run("set_remove", { sets.remove(card.id) }) }, sets::dismiss)
+    }
+}
+
+@Composable
+private fun RenameDialog(current: String, onRename: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(current) }
+    val ready = name.isNotBlank()
+    val rename = { if (ready) onRename(name) }
+    FresenceDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.account_rename)) },
+        text = {
+            OutlinedTextField(
+                name,
+                onValueChange = { name = it.replace('\n', ' ').take(SAVED_CARD_NAME_MAX_CHARS) },
+                modifier = Modifier.fillMaxWidth().focusRequester(rememberFocusOnShow()).testTag("set_name"),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { rename() }),
+                shape = FieldShape,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = rename, enabled = ready, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.action_done)) }
+        },
+        dismissButton = { CancelButton(onDismiss) },
+    )
 }
