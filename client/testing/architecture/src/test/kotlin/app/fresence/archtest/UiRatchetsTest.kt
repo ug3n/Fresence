@@ -722,7 +722,7 @@ class UiRatchetsTest {
                 SendSheet.kt BoxScope.SendStep 110/2/7
                 SendSheet.kt SendSheet 62/0/5
                 SettingsPage.kt AccountGroup 85/0/4
-                SettingsPage.kt DeviceGroup 85/0/7
+                SettingsPage.kt DeviceGroup 66/0/7
                 SettingsRows.kt SettingsRow 67/0/15
                 Shell.kt HomeScreen 257/9/18
                 Shell.kt Shell 97/5/13

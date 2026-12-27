@@ -711,12 +711,7 @@ private fun HomeScreen(
             val targets = viewModelOf<WidgetsState>(graph.widgets)
             if (widgets != null) WidgetsPage(widgets, targets, onBack = pages::pop)
         }
-        page<HomeRoute.Shortcuts> {
-            ShortcutsScreen(onBack = pages::pop)
-        }
-        page<HomeRoute.ConnectShell> {
-            platform.shellHost?.let { ConnectShellPage(it, onBack = sectionBack()) }
-        }
+        desktopPages(platform, pages, ::sectionBack)
         page<HomeRoute.Rooms> {
             val list = viewModelOf<RoomsListState>(graph.roomsList)
             RoomsPage(list, onBack = sectionBack(), onOpen = navigator::openListedRoom)
@@ -857,5 +852,14 @@ internal fun rememberAppsPrompt(access: AccessState, agent: ModelSource, open: (
 }
 
 private fun HomeRoute.frameName() = name.replace(Regex("(?<=.)(?=[A-Z])"), "_").lowercase()
+
+private fun EntryProviderScope<HomeRoute>.desktopPages(platform: Platform, pages: PageStack<HomeRoute>, sectionBack: () -> (() -> Unit)?) {
+    page<HomeRoute.Shortcuts> {
+        ShortcutsScreen(onBack = pages::pop)
+    }
+    page<HomeRoute.ConnectShell> {
+        platform.shellHost?.let { ConnectShellPage(it, onBack = sectionBack()) }
+    }
+}
 
 private inline fun <reified R : HomeRoute> EntryProviderScope<HomeRoute>.page(noinline content: @Composable (R) -> Unit) = entry<R>(content = content)
