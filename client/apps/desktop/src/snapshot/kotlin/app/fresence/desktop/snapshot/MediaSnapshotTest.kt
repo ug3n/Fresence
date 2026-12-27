@@ -25,6 +25,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -46,6 +47,7 @@ import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_SHARE
 import app.fresence.card.media.rememberMediaViewing
+import app.fresence.card.media.unfold.CARD_MEDIA_PHOTO
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.ClipPost
 import app.fresence.card.tile.LocalCardAmbient
@@ -63,13 +65,19 @@ import app.fresence.desktop.PostHolders
 import app.fresence.desktop.PostMenuSheet
 import app.fresence.desktop.mayasNewestPhoto
 import app.fresence.desktop.postHolders
+import app.fresence.desktop.roomsHome
 import app.fresence.media.ClipDecoder
 import app.fresence.media.SlotShape
 import app.fresence.media.mediaSlot
+import app.fresence.model.AccountId
 import app.fresence.model.Agent
+import app.fresence.model.AppModel
 import app.fresence.model.ClientError
+import app.fresence.model.ElementId
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
+import app.fresence.model.MediaItem
+import app.fresence.model.MediaRef
 import app.fresence.model.RoomId
 import app.fresence.model.toWire
 import app.fresence.thumbhash.argbToThumbHash
@@ -78,6 +86,15 @@ import app.fresence.ui.app.Shell
 import app.fresence.ui.avatar.Avatar
 import app.fresence.ui.model.Presence
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.SampleImage
+import app.fresence.ui.onboarding.sample.SampleImages
+import app.fresence.ui.onboarding.sample.Stamp
+import app.fresence.ui.onboarding.sample.clipElement
+import app.fresence.ui.onboarding.sample.photoElement
+import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.platform.LocalSeenMedia
+import app.fresence.ui.platform.MemorySeenMedia
+import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.uikit.Answer
 import app.fresence.uikit.assertInsideWindow
 import app.fresence.uikit.assertTextsLaidOut
@@ -109,6 +126,63 @@ private const val MAYA = "Maya"
 private const val SETTLE_STEPS = 40
 private const val SETTLE_SLEEP_MS = 50L
 private const val SETTLE_STEP_MS = 100L
+private const val DESKTOP_WIDTH = 1280
+private const val DESKTOP_HEIGHT = 800
+private const val LOW_WIDTH = 1440
+private const val LOW_HEIGHT = 620
+private const val FEW_POSTS = 3
+private const val MANY_POSTS = 11
+private const val FIRST_POST_SEED = 200
+private const val PORTRAIT_WIDTH = 600
+private const val PORTRAIT_HEIGHT = 900
+private const val PILL_TAG = "fresh_pill"
+private const val THEO = "Theo"
+
+private sealed interface CardPost {
+    data class Picture(val image: SampleImage, val portrait: Boolean) : CardPost
+
+    data object Clip : CardPost
+}
+
+private fun cardPosts(count: Int, portrait: Boolean = false) =
+    List<CardPost>(count) { CardPost.Picture(SampleImages.photos[it % SampleImages.photos.size], portrait) }
+
+private fun AppModel.withPillPosts(of: AccountId, posts: List<CardPost>): AppModel {
+    val members = cards.getValue(Sample.friends).mapValues { (_, member) ->
+        member.copy(elements = member.elements.mapValues { (_, elements) -> elements.filterValues { it.photo == null && it.clip == null } })
+    }
+    val entry = members.getValue(of)
+    val stamp = Stamp(DEMO_START)
+    val elements = posts.mapIndexed { index, post ->
+        val seed = FIRST_POST_SEED + index
+        val ago = (posts.size - index).minutes
+        when (post) {
+            is CardPost.Clip -> clipElement(stamp, DEMO_START, seed, ago, 1.hours)
+
+            is CardPost.Picture -> photoElement(stamp, DEMO_START, seed, post.image, ago, 1.hours).let {
+                if (post.portrait) it.copy(photo = it.photo?.copy(width = PORTRAIT_WIDTH, height = PORTRAIT_HEIGHT)) else it
+            }
+        }
+    }
+    val items = elements.map { element ->
+        val photo = element.photo
+        val ref = if (photo != null) {
+            MediaRef(MediaId(photo.media_id), Kind.KIND_PHOTO, photo.key)
+        } else {
+            val clip = checkNotNull(element.clip)
+            MediaRef(MediaId(clip.media_id), Kind.KIND_CLIP, clip.key)
+        }
+        MediaItem(ref, of, DEMO_START, DEMO_START + 1.hours, null)
+    }
+    val device = entry.elements.keys.first()
+    val posted = entry.elements + (device to (entry.elements.getValue(device) + elements.associateBy { ElementId(it.id) }))
+    val layout = entry.card.layout?.let { card -> card.copy(row = card.row.filter { it.photos == null }, detail = card.detail.filter { it.photos == null }) }
+    val member = entry.copy(card = entry.card.copy(layout = layout), elements = posted)
+    return copy(
+        cards = cards + (Sample.friends to (members + (of to member))),
+        media = media.copy(items = media.items + (Sample.friends to items)),
+    )
+}
 
 @OptIn(ExperimentalTestApi::class)
 class MediaSnapshotTest {
@@ -380,6 +454,72 @@ class MediaSnapshotTest {
     @Test
     @Snapshot("client-media#viewer-opens-a-member-s-media")
     fun viewerClipSavedDark() = viewer(dark = true, clip = true, reply = ShareReply.SAVED)
+
+    @Test
+    @Snapshot("client-media#viewer-opens-a-member-s-media")
+    fun cardViewerFewPostsDark() = openedCard(cardPosts(FEW_POSTS))
+
+    @Test
+    @Snapshot("client-media#viewer-opens-a-member-s-media")
+    fun cardViewerManyPostsDark() = openedCard(cardPosts(MANY_POSTS))
+
+    @Test
+    @Snapshot("client-media#viewer-opens-a-member-s-media")
+    fun cardViewerManyPostsLight() = openedCard(cardPosts(MANY_POSTS), dark = false)
+
+    @Test
+    @Snapshot("client-media#viewer-opens-a-member-s-media")
+    fun cardViewerOneClipDark() = openedCard(listOf(CardPost.Clip))
+
+    @Test
+    @Snapshot("client-media#viewer-opens-a-member-s-media")
+    fun cardViewerOneClipLight() = openedCard(listOf(CardPost.Clip), dark = false)
+
+    @Test
+    @Snapshot("client-media#viewer-opens-a-member-s-media")
+    fun cardViewerFullCardDark() = openedCard(cardPosts(FEW_POSTS), of = Sample.maya, name = MAYA)
+
+    @Test
+    @Snapshot("client-media#viewer-opens-a-member-s-media")
+    fun cardViewerPortraitDark() = openedCard(cardPosts(FEW_POSTS, portrait = true))
+
+    @Test
+    @Snapshot("client-media#viewer-opens-a-member-s-media")
+    fun cardViewerLowWindowDark() = openedCard(cardPosts(MANY_POSTS, portrait = true), width = LOW_WIDTH, height = LOW_HEIGHT)
+
+    private fun openedCard(
+        posts: List<CardPost>,
+        of: AccountId = Sample.theo,
+        name: String = THEO,
+        dark: Boolean = true,
+        width: Int = DESKTOP_WIDTH,
+        height: Int = DESKTOP_HEIGHT,
+    ) = rule.screen(
+        width,
+        height,
+        dark = dark,
+        make = roomsHome(Sample.friends, edit = { it.withPillPosts(of, posts) }),
+        act = {
+            settle()
+            pillBelow(name).performClick()
+            settle()
+            onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertIsDisplayed()
+        },
+    ) { home ->
+        CompositionLocalProvider(LocalSeenMedia provides remember { MemorySeenMedia() }) {
+            MediaScreenLayout(Modifier.fillMaxSize()) {
+                RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {}, layout = LayoutClass.DESKTOP)
+            }
+        }
+    }
+
+    private fun DesktopComposeUiTest.pillBelow(name: String): SemanticsNodeInteraction {
+        val title = onAllNodesWithText(name, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val pill = onAllNodesWithTag(PILL_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+            .filter { it.boundsInRoot.top > title.bottom }
+            .minBy { (it.boundsInRoot.center - title.center).getDistance() }
+        return onNode(SemanticsMatcher("node ${pill.id}") { it.id == pill.id }, useUnmergedTree = true)
+    }
 
     private fun viewer(
         dark: Boolean,
