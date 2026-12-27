@@ -56,12 +56,9 @@ import app.fresence.desktop.ffmpeg.sweepPhotoScratch
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.os.osCapabilities
 import app.fresence.desktop.restart.AppRestarts
-import app.fresence.desktop.start.AOT_TRAINING
 import app.fresence.desktop.start.StartReveal
-import app.fresence.desktop.start.collectOnceAfterTrayStart
 import app.fresence.desktop.start.prepareFirstWindow
-import app.fresence.desktop.start.trainPages
-import app.fresence.desktop.start.warmPages
+import app.fresence.desktop.start.prepareInBackground
 import app.fresence.media.LocalWindowVisible
 import app.fresence.model.installAppCatalog
 import app.fresence.ui.app.AppState
@@ -101,18 +98,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.Path.Companion.toOkioPath
 import org.jetbrains.skiko.SystemTheme
@@ -141,7 +133,6 @@ private const val ORIGIN_PROPERTY = "fresence.origin"
 private const val PROP_DEMO_API = "fresence.demo-api"
 private const val CURSOR_SHAKE_OFF_FILE = "cursor-shake-off"
 private const val CRASH_REPORTS_FILE = "crash-reports"
-private val WINDOW_SAVE_DELAY = 1.seconds
 
 private fun installProcessWide(log: TracedLogger, instance: SingleInstance) {
     ProcessLog.attach(log)
@@ -195,8 +186,7 @@ fun main(args: Array<String>) {
     val models = core.client.filterNotNull().flatMapLatest { it.core.model }
     autostart?.let { scope.launch { it.start(models) } }
     scope.launch { platform.refreshAccent() }
-    scope.launch { if (AOT_TRAINING) trainPages(core.client, platform, coreLog) else warmPages(core.client, presence.seen, platform, coreLog) }
-    if (!launch.opensWindow) scope.launch { collectOnceAfterTrayStart({ app.everShown }) }
+    scope.prepareInBackground(core.client, presence.seen, platform, coreLog, !launch.opensWindow) { app.everShown }
     installMediaDecoders(
         ImageFailureListener(Clock.System::now) { event, fields, cause -> coreLog.warn(event, *fields, cause = cause) },
         imageCache = userCacheDir().resolve(APP_DIR).resolve(IMAGES_DIR),
@@ -244,15 +234,7 @@ private fun ApplicationScope.AppWindow(
     val linkFlow = remember { links.receiveAsFlow() }
     val editCards = remember { Channel<Unit>(Channel.CONFLATED) }
     val editCardFlow = remember { editCards.receiveAsFlow() }
-    LaunchedEffect(windowState) {
-        snapshotFlow { listOf(windowState.isMinimized, windowState.placement, windowState.position, windowState.size, app.zoom) }
-            .scan(savedBounds) { bounds, _ -> bounds.next(windowState, app.zoom) }
-            .drop(1)
-            .distinctUntilChanged()
-            .filterNotNull()
-            .debounce(WINDOW_SAVE_DELAY)
-            .collect { bounds -> withContext(Dispatchers.IO) { windowBounds.write(bounds) } }
-    }
+    LaunchedEffect(windowState) { windowBounds.follow(windowState, savedBounds) { app.zoom } }
     val quit = {
         ProcessLog.info("desktop_quit_requested")
         shutdown()

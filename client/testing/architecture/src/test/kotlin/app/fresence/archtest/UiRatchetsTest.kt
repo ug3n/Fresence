@@ -649,7 +649,7 @@ class UiRatchetsTest {
                 FfmpegPhoto.kt ffmpegAvifItem 58/0/2
                 Flyout.kt Flyout 120/2/8
                 FlyoutActions.kt FlyoutActions 106/2/8
-                Main.kt ApplicationScope.AppWindow 133/10/14
+                Main.kt ApplicationScope.AppWindow 127/10/14
                 Main.kt main 66/0/1
                 SteamAppInfo.kt scanAssets 17/0/1
             """,

@@ -486,7 +486,6 @@ private val effectDeliveries by lazy { PinnedUses(moduleSources { !isTestSet(it)
 
 // Deliveries and file writes a LaunchedEffect may still make until it moves to a state owner. A count only falls.
 private val effectDeliveriesToday = mapOf(
-    "desktopApp" to "Main.kt: AppWindow.write=1",
     "screens" to """
         StickerViewer.kt: StickerViewer.saveOrder=1
     """,

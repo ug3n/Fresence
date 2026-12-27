@@ -6,6 +6,15 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import app.fresence.client.store.AtomicFile
+import app.fresence.uikit.snapshot.snapshotFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -14,6 +23,7 @@ import java.awt.Rectangle
 import java.io.IOException
 import java.nio.file.Path
 import kotlin.io.path.readText
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 internal data class WindowBounds(val x: Int, val y: Int, val width: Int, val height: Int, val maximized: Boolean = false, val zoom: Float = DEFAULT_ZOOM) {
@@ -40,6 +50,7 @@ internal class WindowBoundsFile(private val file: Path) {
 }
 
 private val boundsJson = Json { ignoreUnknownKeys = true }
+private val WINDOW_SAVE_DELAY = 1.seconds
 private val DefaultWindowSize = WindowState().size
 private const val FIRST_WINDOW_MAX_SHARE = 0.9f
 
@@ -85,3 +96,14 @@ private fun WindowState.bounds(): WindowBounds? {
 private fun screenBounds(): List<Rectangle> = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { it.defaultConfiguration.bounds }
 
 private fun primaryWorkArea(): Rectangle = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+
+@OptIn(FlowPreview::class)
+internal suspend fun WindowBoundsFile.follow(state: WindowState, saved: WindowBounds?, zoom: () -> Float) {
+    snapshotFlow { listOf(state.isMinimized, state.placement, state.position, state.size, zoom()) }
+        .scan(saved) { bounds, _ -> bounds.next(state, zoom()) }
+        .drop(1)
+        .distinctUntilChanged()
+        .filterNotNull()
+        .debounce(WINDOW_SAVE_DELAY)
+        .collect { bounds -> withContext(Dispatchers.IO) { write(bounds) } }
+}
