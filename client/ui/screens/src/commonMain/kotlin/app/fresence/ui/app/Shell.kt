@@ -753,7 +753,13 @@ private fun HomeScreen(
             )
         }
     }
-    PageHost(pages, LocalRoutePush.current, entries, color = { pageColor(it) })
+    PageHost(
+        pages,
+        LocalRoutePush.current,
+        entries,
+        color = { pageColor(it) },
+        fades = { it == HomeRoute.Editor && layoutClass == LayoutClass.DESKTOP },
+    )
 }
 
 @Composable

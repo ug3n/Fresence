@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
@@ -27,9 +30,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavEntry
 import app.fresence.card.motion.LocalLivePaused
 import app.fresence.card.motion.LocalTilesShown
 import app.fresence.demo.DemoClock
+import app.fresence.ui.PageLoading
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.FrameMarks
 import app.fresence.uikit.MotionLog
@@ -292,6 +297,82 @@ class PageStackTest {
     }
 
     @Test
+    fun aFadingPageSwapsWithThePageUnderItInPlaceThroughTheSurface() = runComposeUiTest {
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
+        setContent {
+            TileTime(DemoClock().now()) {
+                PageHost(
+                    pages,
+                    Motion.route(PAGE_POSITION_THRESHOLD),
+                    { route ->
+                        val paint = if (route == HomeRoute.Home) Color.Green else Color.Red
+                        NavEntry(route, route.toString()) { Box(Modifier.fillMaxSize().background(paint)) }
+                    },
+                    color = { Color.White },
+                    fades = { it == HomeRoute.Editor },
+                )
+            }
+        }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        pages.open(HomeRoute.Editor)
+        val opening = swapFrames()
+        pages.pop()
+        val closing = swapFrames()
+        for ((name, frames) in listOf("opening" to opening, "closing" to closing)) {
+            assertTrue(frames.all { it.homeAt == 0f }, "$name moves the page under: $frames")
+            assertTrue(frames.all { it.home < SEEN || it.editor < SEEN }, "$name shows both pages at once: $frames")
+            assertTrue(frames.count { it.home in SEEN..1f - SEEN || it.editor in SEEN..1f - SEEN } >= FRAMES, "$name is a cut: $frames")
+        }
+        assertEquals(1f, opening.last().editor, STEP, "the editor is not in after ${SWAP_FRAMES * FRAME_MS} ms: $opening")
+        assertEquals(1f, closing.last().home, STEP, "the room is not back after ${SWAP_FRAMES * FRAME_MS} ms: $closing")
+        assertTrue(opening.zipWithNext().all { (a, b) -> b.editor >= a.editor - STEP && b.home <= a.home + STEP }, "the opening goes back: $opening")
+        assertTrue(closing.zipWithNext().all { (a, b) -> b.editor <= a.editor + STEP && b.home >= a.home - STEP }, "the closing goes back: $closing")
+    }
+
+    @Test
+    fun theRoomStaysWholeUntilAFadingPageHasItsContentAndIsNeverSwappedForAnEmptySurface() = runComposeUiTest {
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
+        var loading by mutableStateOf(true)
+        setContent {
+            TileTime(DemoClock().now()) {
+                PageHost(
+                    pages,
+                    Motion.route(PAGE_POSITION_THRESHOLD),
+                    { route ->
+                        val paint = if (route == HomeRoute.Home) Color.Green else Color.Red
+                        NavEntry(route, route.toString()) {
+                            if (route == HomeRoute.Editor) PageLoading(loading)
+                            Box(Modifier.fillMaxSize().background(paint))
+                        }
+                    },
+                    color = { Color.White },
+                    fades = { it == HomeRoute.Editor },
+                )
+            }
+        }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        pages.open(HomeRoute.Editor)
+        val waiting = swapFrames()
+        assertTrue(waiting.all { it.home >= 1f - STEP }, "the room leaves before the editor has content: $waiting")
+        loading = false
+        val opening = swapFrames()
+        val empty = opening.count { it.home < SEEN && it.editor < SEEN }
+        assertTrue(empty <= 2, "$empty frames show neither page: $opening")
+        assertEquals(1f, opening.last().editor, STEP, "the editor is not in after ${SWAP_FRAMES * FRAME_MS} ms: $opening")
+    }
+
+    private data class SwapFrame(val home: Float, val editor: Float, val homeAt: Float)
+
+    private fun ComposeUiTest.swapFrames(): List<SwapFrame> = List(SWAP_FRAMES) {
+        mainClock.advanceTimeByFrame()
+        val pixel = onRoot().captureToImage().toPixelMap().let { it[it.width / 2, it.height / 2] }
+        val home = onAllNodesWithTag("route_Home", useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.x
+        SwapFrame(home = 1f - pixel.red, editor = 1f - pixel.green, homeAt = home ?: 0f)
+    }
+
+    @Test
     fun aPushAndAPopLogTheProgressOfTheirPage() = runComposeUiTest {
         val written = mutableListOf<Triple<FrameAction, List<Float>, List<Float>>>()
         val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
@@ -373,6 +454,7 @@ class PageStackTest {
     private companion object {
         const val FRAMES = 6
         const val SETTLE_FRAMES = 40
+        const val SWAP_FRAMES = 16
         const val SEEN = 0.1f
         const val HALF = 0.5f
         const val STEP = 0.02f

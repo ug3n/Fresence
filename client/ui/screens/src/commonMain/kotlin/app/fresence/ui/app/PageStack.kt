@@ -74,6 +74,8 @@ import kotlin.math.abs
 import kotlin.math.max
 
 private const val PARALLAX = 0.3f
+private const val FADE_SWAP = 0.35f
+private const val FADE_FROM_SCALE = 0.985f
 private const val NANOS_PER_MILLI = 1_000_000L
 private const val NOT_DRAWN = -1L
 
@@ -130,6 +132,9 @@ class PageStack<T : NavKey>(val backStack: NavBackStack<T>) {
 
     var spec: FiniteAnimationSpec<Float> = Motion.route(PAGE_POSITION_THRESHOLD)
 
+    // Pages that fade through in place of the page under them; every other page slides over it.
+    internal var fades: (T) -> Boolean = { false }
+
     // From a gesture's first frame until its cancelled or completed, also after the top changed under it.
     internal var swipe by mutableStateOf<Swipe<T>?>(null)
         private set
@@ -165,7 +170,7 @@ class PageStack<T : NavKey>(val backStack: NavBackStack<T>) {
 
     fun open(page: T) {
         sync()
-        if (page !in layers) loads[page] = PageLoad()
+        if (page !in layers) loads[page] = PageLoad().apply { body = fades(page) }
         val at = known.indexOf(page)
         go(if (at >= 0) known.take(at + 1) else known + page)
     }
@@ -212,9 +217,9 @@ class PageStack<T : NavKey>(val backStack: NavBackStack<T>) {
         for (page in layers.toList()) {
             val position = positions.getValue(page)
             when {
-                page in next -> position.settle(AT_REST, spec)
+                page in next -> position.settle(AT_REST, specOf(page))
                 covered(page) -> leave(page)
-                else -> position.settle(if (position.value < AT_REST) -GONE else GONE, spec)
+                else -> position.settle(if (position.value < AT_REST) -GONE else GONE, specOf(page))
             }
         }
     }
@@ -237,19 +242,12 @@ class PageStack<T : NavKey>(val backStack: NavBackStack<T>) {
     internal fun tick(nanos: Long, event: NavigationEvent?, animatorScale: Float = 1f) {
         val gap = if (lastNanos == NOT_DRAWN) 0L else nanos - lastNanos
         for (page in layers.toList()) {
-            val position = positions[page] ?: continue
+            val position = positions[page]?.takeUnless { awaitsContent(page) } ?: continue
             val load = loads[page]
-            if (load?.mounting == true && page in entries && position.moving && period > 0L && gap > period) {
-                position.snapTo(position.value, position.velocity, nanos - period)
-                position.settle(AT_REST, spec)
-            }
+            if (load?.mounting == true && page in entries && position.moving && period > 0L && gap > period) position.holdBack(gap - period)
             load?.before(GONE - abs(position.value))
             val firstStep = page in entries && position.mounted && position.drawnNanos == NOT_DRAWN && lastNanos != NOT_DRAWN
-            if (firstStep && position.moving && gap > Settle.FIRST_STEP_NANOS) {
-                position.tick(lastNanos + Settle.FIRST_STEP_NANOS, animatorScale)
-                position.snapTo(position.value, position.velocity, nanos)
-                position.settle(AT_REST, spec)
-            }
+            if (firstStep && position.moving && gap > Settle.FIRST_STEP_NANOS) position.holdBack(gap - Settle.FIRST_STEP_NANOS)
             position.tick(nanos, animatorScale)
             if (load != null && !position.moving) load.body = true
             if (load != null && load.ready && load.shownWhole && !position.moving && position.value == AT_REST) loads.remove(page)
@@ -264,11 +262,14 @@ class PageStack<T : NavKey>(val backStack: NavBackStack<T>) {
         lastNanos = nanos
     }
 
+    // A fade shows the bare surface between the two pages, so the page under stays whole until the one over it has content.
+    private fun awaitsContent(page: T): Boolean = page in entries && fades(page) && positions[page]?.value == GONE && loads[page]?.ready == false
+
     private fun startSwipe(event: NavigationEvent): Swipe<T>? {
         if (entries.size < 2) return null
         hold()
         moved = top
-        return Swipe(top, positions.getValue(top), event.progress, spec).also { swipe = it }
+        return Swipe(top, positions.getValue(top), event.progress, specOf(top)).also { swipe = it }
     }
 
     private fun hold() {
@@ -292,7 +293,7 @@ class PageStack<T : NavKey>(val backStack: NavBackStack<T>) {
         swipe = null
         if (!current.attached) return
         handOff(current)
-        positions[current.entry]?.settle(AT_REST, spec)
+        positions[current.entry]?.settle(AT_REST, specOf(current.entry))
     }
 
     // A gesture belongs to the page it started on: a completed after the top changed under it closes nothing.
@@ -321,12 +322,20 @@ class PageStack<T : NavKey>(val backStack: NavBackStack<T>) {
     internal fun drawn(page: T): Float = swipe?.takeIf { it.attached && it.entry == page }?.drawn ?: positions[page]?.value ?: GONE
 
     // The page under follows the layer over it nearest to rest, so it moves on without a jump when a leaving page is gone.
-    internal fun positionOver(page: T): Float? = above(page).map(::drawn).minByOrNull(::abs)
+    internal fun positionOver(page: T): Float? = over(page)?.let(::drawn)
 
     internal fun parallax(page: T): Float {
-        val over = above(page).minByOrNull { abs(drawn(it)) } ?: return AT_REST
+        val over = over(page)?.takeUnless(fades) ?: return AT_REST
         return -PARALLAX * (GONE - abs(drawn(over)))
     }
+
+    internal fun fadingOver(page: T): T? = over(page)?.takeIf(fades)
+
+    internal fun shown(page: T): Float = GONE - abs(drawn(page))
+
+    private fun specOf(page: T): FiniteAnimationSpec<Float> = if (fades(page)) Motion.pageFade else spec
+
+    private fun over(page: T): T? = above(page).minByOrNull { abs(drawn(it)) }
 
     private fun above(page: T): List<T> = layers.drop(layers.indexOf(page) + 1)
 
@@ -352,6 +361,7 @@ fun <T : NavKey> PageHost(
     entries: (T) -> NavEntry<T>,
     modifier: Modifier = Modifier,
     color: ColorScheme.(T) -> Color = { surface },
+    fades: (T) -> Boolean = { false },
 ) {
     val decorators = listOf(rememberSaveableStateHolderNavEntryDecorator<T>(), rememberViewModelStoreNavEntryDecorator<T>())
     val latest by rememberUpdatedState(entries)
@@ -363,7 +373,10 @@ fun <T : NavKey> PageHost(
     val back = rememberNavigationEventState(NavigationEventInfo.None)
     val completed = LocalPageBack.current.acting(pages::completeSwipe)
     NavigationBackHandler(back, isBackEnabled = pages.entries.size > 1, onBackCancelled = pages::cancelSwipe, onBackCompleted = completed)
-    SideEffect { pages.spec = spec }
+    SideEffect {
+        pages.spec = spec
+        pages.fades = fades
+    }
     MarkFrames(FrameAction.ROUTE_PUSH, pages.motion) { pages.moving && !pages.swiping }
     MarkFrames(FrameAction.BACK_SWIPE, pages.motion) { pages.swiping }
     val focus = LocalFocusManager.current
@@ -386,7 +399,13 @@ fun <T : NavKey> PageHost(
                 SideEffect { position.mounted = true }
                 val gate = remember(pages, entry) { PageGate(pages, entry) }
                 val load = pages.load(entry)
-                PageLayer(tag = "route_${entry.pageName()}", gate = gate, place = { pages.place(entry) }, color = { color(entry) }) {
+                PageLayer(
+                    tag = "route_${entry.pageName()}",
+                    gate = gate,
+                    place = { pages.place(entry) },
+                    color = { color(entry) },
+                    cover = { color(pages.fadingOver(entry) ?: entry) },
+                ) {
                     if (load == null || load.body) {
                         CompositionLocalProvider(LocalPageLoad provides load) {
                             cache[entry]?.Content()
@@ -402,15 +421,29 @@ fun <T : NavKey> PageHost(
 internal fun NavKey.pageName(): String = toString().substringBefore('(')
 
 private fun <T : NavKey> PageStack<T>.place(entry: T): PagePlace {
-    val drawn = drawn(entry)
-    return PagePlace(drawn + parallax(entry), fade = reveal(entry, GONE - abs(drawn)) ?: AT_REST)
+    val shown = shown(entry)
+    val under = fadingOver(entry)?.let { fadedOut(shown(it)) } ?: GONE
+    val content = minOf(reveal(entry, shown) ?: AT_REST, under)
+    if (!fades(entry)) return PagePlace(drawn(entry) + parallax(entry), content)
+    val arrived = fadedIn(shown)
+    val offset = if (arrived > AT_REST) AT_REST else GONE
+    return PagePlace(offset + parallax(entry), minOf(content, arrived), FADE_FROM_SCALE + (GONE - FADE_FROM_SCALE) * arrived)
 }
 
-internal class PagePlace(val offset: Float, private val fade: Float = GONE) {
+private fun fadedOut(progress: Float): Float = (GONE - progress / FADE_SWAP).coerceAtLeast(AT_REST)
+
+private fun fadedIn(progress: Float): Float = ((progress - FADE_SWAP) / (GONE - FADE_SWAP)).coerceAtLeast(AT_REST)
+
+internal class PagePlace(val offset: Float, private val fade: Float = GONE, private val scale: Float = GONE) {
     val content: Float get() = fade.coerceIn(0f, 1f)
 
     fun GraphicsLayerScope.apply() {
         translationX = size.width * offset
+    }
+
+    fun GraphicsLayerScope.applyToContent() {
+        scaleX = scale
+        scaleY = scale
     }
 
     fun DrawScope.cover(surface: Color) {
@@ -432,7 +465,14 @@ private class PageGate<T : NavKey>(pages: PageStack<T>, entry: T) {
 // A covered page is hit under a moving page, and children that read consumed downs would still see them, so a sibling over
 // the content takes the hit.
 @Composable
-private fun PageLayer(tag: String, gate: PageGate<*>, place: () -> PagePlace, color: ColorScheme.() -> Color, content: @Composable () -> Unit) {
+private fun PageLayer(
+    tag: String,
+    gate: PageGate<*>,
+    place: () -> PagePlace,
+    color: ColorScheme.() -> Color,
+    cover: ColorScheme.() -> Color,
+    content: @Composable () -> Unit,
+) {
     val ticker = LocalNow.current
     val top = gate.top
     val clock = remember(ticker) { HeldClock(ticker, gate.live) }
@@ -442,7 +482,8 @@ private fun PageLayer(tag: String, gate: PageGate<*>, place: () -> PagePlace, co
     LaunchedEffect(stillness, paused, gate) { stillness.watch(paused, gate.live::value) }
     val outer = LocalPageBack.current.layers
     val layers = remember(outer) { OpenLayers(outer) }
-    val surface = MaterialTheme.colorScheme.color()
+    val scheme = MaterialTheme.colorScheme
+    val surface = scheme.color()
     Box(
         Modifier
             .fillMaxSize()
@@ -454,12 +495,12 @@ private fun PageLayer(tag: String, gate: PageGate<*>, place: () -> PagePlace, co
             .drawWithContent {
                 drawRect(surface)
                 drawContent()
-                with(place()) { cover(surface) }
+                with(place()) { cover(scheme.cover()) }
             }
             .pointerInput(Unit) {},
     ) {
         // Its own layer at alpha 1: the draw above records again in every moving frame, the content is not recorded with it.
-        Box(Modifier.fillMaxSize().graphicsLayer()) {
+        Box(Modifier.fillMaxSize().graphicsLayer { with(place()) { applyToContent() } }) {
             CompositionLocalProvider(
                 LocalNow provides clock,
                 LocalTilesShown provides gate.live,

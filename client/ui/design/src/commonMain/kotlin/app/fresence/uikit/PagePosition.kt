@@ -50,6 +50,10 @@ class PagePosition(initial: Float) {
         startNanos = if (velocity != 0f) drawnNanos else NOT_STARTED
     }
 
+    fun holdBack(nanos: Long) {
+        if (startNanos != NOT_STARTED) startNanos += nanos
+    }
+
     fun tick(nanos: Long, scale: Float) {
         val running = animation ?: return
         if (startNanos == NOT_STARTED) startNanos = nanos

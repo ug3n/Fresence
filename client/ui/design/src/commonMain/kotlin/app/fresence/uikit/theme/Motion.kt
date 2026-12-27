@@ -47,6 +47,8 @@ object Motion {
 
     fun route(visibilityThreshold: Float): SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = visibilityThreshold)
 
+    val pageFade: FiniteAnimationSpec<Float> = tween(180, easing = LinearEasing)
+
     val story: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = 0.003f)
 
     val refused: KeyframesSpec<Float> = keyframes {
