@@ -1158,6 +1158,12 @@
     <string name="account_delete_devices">Every device signs out</string>
     <string name="account_delete_final">This can't be undone</string>
     <string name="account_delete_confirm">Delete</string>
+    <string name="account_delete_waiting">Deletes when you're back online. Closing the app cancels it</string>
+    <string name="account_delete_sent">Deleting, waiting for the server</string>
+    <string name="account_leave_waiting">Waiting for connection</string>
+    <string name="account_leave_waiting_hint">Continues when you're back online. Closing the app cancels it</string>
+    <string name="account_leave_sent">Leaving the account</string>
+    <string name="account_leave_sent_hint">Request sent, waiting for the server</string>
     <string name="account_device_named">This device: %1$s</string>
     <string name="account_updates">Updates</string>
     <string name="account_updating">Downloading the update</string>

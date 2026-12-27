@@ -2,6 +2,7 @@
 
 package app.fresence.ui.settings
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.model.AccountLeaving
 import app.fresence.model.MediaKind
 import app.fresence.protocol.NAME_MAX_LENGTH
 import app.fresence.ui.AppOnlyItem
@@ -76,7 +79,9 @@ import app.fresence.ui.resources.account_delete_devices
 import app.fresence.ui.resources.account_delete_final
 import app.fresence.ui.resources.account_delete_hint
 import app.fresence.ui.resources.account_delete_rooms
+import app.fresence.ui.resources.account_delete_sent
 import app.fresence.ui.resources.account_delete_title
+import app.fresence.ui.resources.account_delete_waiting
 import app.fresence.ui.resources.account_device_named
 import app.fresence.ui.resources.account_hidden_count
 import app.fresence.ui.resources.account_media_same
@@ -124,6 +129,7 @@ import app.fresence.ui.resources.settings_wake_friends_hint
 import app.fresence.ui.resources.settings_widgets
 import app.fresence.ui.resources.settings_widgets_hint
 import app.fresence.ui.room.Lifetime
+import app.fresence.uikit.CancelButton
 import app.fresence.uikit.ConfirmDialog
 import app.fresence.uikit.CopiedHold
 import app.fresence.uikit.CopySymbol
@@ -135,6 +141,7 @@ import app.fresence.uikit.rememberAnswer
 import app.fresence.uikit.rememberDisclosure
 import app.fresence.uikit.resources.action_copied
 import app.fresence.uikit.resources.action_copy
+import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.MonoFamily
 import fresence.local.v1.ViewfinderShape
 import org.jetbrains.compose.resources.StringResource
@@ -292,12 +299,13 @@ class SettingsEvents(
     val askPairNewAccount: () -> Unit = {},
     val cancelPairNewAccount: () -> Unit = {},
     val setViewfinder: (ViewfinderShape) -> Unit = {},
+    val cancelDeletion: () -> Unit = {},
 )
 
 internal fun SettingsState.events() = SettingsEvents(
     ::startRename, ::cancelRename, ::rename, ::setLifetime, ::setWakeFriends, ::setLocalApi, ::askDelete, ::cancelDelete, ::confirmDelete,
     ::update, ::installerClosed, ::leave, ::editAvatar, avatar.events(), ::pairNewAccount, ::askPairNewAccount, ::cancelPairNewAccount,
-    ::setViewfinder,
+    ::setViewfinder, ::cancelDeletion,
 )
 
 @Composable
@@ -753,18 +761,43 @@ private fun ProfileRows(view: SettingsView, ui: SettingsUiState, events: Setting
             AppOnlyItem(GroupPosition.SINGLE, "delete", stringResource(Res.string.account_delete))
             return@SettingsGroup
         }
-        SettingsItem(
-            GroupPosition.SINGLE,
-            "delete",
-            IconTone.ERROR,
-            stringResource(Res.string.account_delete),
-            failed[SettingsRow.DELETE].reasonOr(stringResource(Res.string.account_delete_hint), Res.string.settings_failed_deleted),
-            onClick = events.askDelete,
-            titleColor = MaterialTheme.colorScheme.error,
-            failed = SettingsRow.DELETE in failed,
-            retry = failed[SettingsRow.DELETE]?.retry,
-        )
+        AnimatedContent(
+            view.leaving,
+            transitionSpec = { swapInPlace() },
+            contentAlignment = Alignment.TopCenter,
+            label = "delete_account_row",
+            contentKey = { step -> step?.let { it == AccountLeaving.WAITING } },
+        ) { step ->
+            if (step == null) DeleteRow(failed[SettingsRow.DELETE], events.askDelete) else DeletionRow(step, events.cancelDeletion)
+        }
     }
+}
+
+@Composable
+private fun DeleteRow(failure: SettingsFailure?, onDelete: () -> Unit) = SettingsItem(
+    GroupPosition.SINGLE,
+    "delete",
+    IconTone.ERROR,
+    stringResource(Res.string.account_delete),
+    failure.reasonOr(stringResource(Res.string.account_delete_hint), Res.string.settings_failed_deleted),
+    onClick = onDelete,
+    titleColor = MaterialTheme.colorScheme.error,
+    failed = failure != null,
+    retry = failure?.retry,
+)
+
+@Composable
+private fun DeletionRow(step: AccountLeaving, onCancel: () -> Unit) {
+    val waiting = step == AccountLeaving.WAITING
+    SettingsItem(
+        GroupPosition.SINGLE,
+        "delete",
+        IconTone.ERROR,
+        stringResource(Res.string.account_delete),
+        stringResource(if (waiting) Res.string.account_delete_waiting else Res.string.account_delete_sent),
+        titleColor = MaterialTheme.colorScheme.error,
+        trailing = { if (waiting) CancelButton(onCancel) else LoadingIndicator(Modifier.size(40.dp)) },
+    )
 }
 
 @Composable

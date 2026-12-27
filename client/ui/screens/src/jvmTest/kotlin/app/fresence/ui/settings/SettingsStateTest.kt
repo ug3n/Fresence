@@ -2,6 +2,7 @@ package app.fresence.ui.settings
 
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.model.AccountLeaving
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.CropRect
@@ -17,6 +18,7 @@ import app.fresence.model.UploadId
 import app.fresence.model.cardFor
 import app.fresence.model.ownAvatar
 import app.fresence.model.toWire
+import app.fresence.ui.LeavingAgent
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -410,30 +412,80 @@ class SettingsStateTest : MainClockTest() {
     }
 
     @Test
-    fun accountDeleteOfflineOffersNoRetryAndGoesOnceConfirmedAgain() = runTestOnMain {
-        var deletes = 0
-        val flaky = object : Agent by agent {
-            override suspend fun deleteAccount() {
-                if (deletes++ == 0) throw ClientError.Offline
-                agent.deleteAccount()
-            }
-        }
-        val state = closing(SettingsState(flaky, "0.9.0")).also { runCurrent() }
-
-        state.askDelete()
-        state.confirmDelete()
+    fun aRefusedAccountDeletionOffersNoRetryAndGoesOnceConfirmedAgain() = runTestOnMain {
+        val leaving = LeavingAgent(agent)
+        val state = closing(SettingsState(leaving, "0.9.0")).also { runCurrent() }
+        deletes(state)
+        leaving.ends(ClientError.Failed("refused"))
         runCurrent()
 
         val failed = state.ui.failed.getValue(SettingsRow.DELETE)
-        assertEquals(ClientError.Offline, failed.error)
-        assertEquals(SessionState.Online, agent.model.value.session)
-        assertNotNull(state.ui.view)
+        assertEquals(ClientError.Failed("refused"), failed.error)
+        assertNull(view(state).leaving)
         assertNull(failed.retry)
+
+        deletes(state)
+        leaving.deletes()
+        runCurrent()
+        assertNull(state.ui.view)
+        assertEquals(emptyMap(), state.ui.failed)
+    }
+
+    private fun TestScope.deletes(state: SettingsState) {
         state.askDelete()
         state.confirmDelete()
         runCurrent()
-        assertEquals(SessionState.Gone(GoneReason.AccountDeletedHere), agent.model.value.session)
+    }
+
+    @Test
+    fun aWaitingDeletionShowsOnAPageOpenedLaterAndIsCancelledFromIt() = runTestOnMain {
+        val leaving = LeavingAgent(agent)
+        val first = closing(SettingsState(leaving, "0.9.0")).also { runCurrent() }
+        deletes(first)
+        leaving.moves(AccountLeaving.WAITING)
+        first.close()
+        runCurrent()
+
+        val second = closing(SettingsState(leaving, "0.9.0")).also { runCurrent() }
+        assertEquals(AccountLeaving.WAITING, view(second).leaving)
+        second.cancelDeletion()
+        runCurrent()
+
+        assertNull(view(second).leaving)
+    }
+
+    @Test
+    fun aCancelledDeletionSaysNothingAndCanBeConfirmedAgain() = runTestOnMain {
+        val leaving = LeavingAgent(agent)
+        val state = closing(SettingsState(leaving, "0.9.0")).also { runCurrent() }
+        deletes(state)
+        leaving.moves(AccountLeaving.WAITING)
+        state.cancelDeletion()
+        runCurrent()
+
+        assertNull(view(state).leaving)
         assertEquals(emptyMap(), state.ui.failed)
+        assertFalse(state.ui.working)
+
+        deletes(state)
+        assertEquals(AccountLeaving.CHECKING, view(state).leaving)
+        assertEquals(listOf<String?>(null, null), leaving.asked)
+    }
+
+    @Test
+    fun aDeletionThatRunsIsNotAskedForAgainAndASentOneIsNotCancelled() = runTestOnMain {
+        val leaving = LeavingAgent(agent)
+        val state = closing(SettingsState(leaving, "0.9.0")).also { runCurrent() }
+        deletes(state)
+        leaving.moves(AccountLeaving.SENT)
+        runCurrent()
+
+        state.askDelete()
+        state.cancelDeletion()
+        runCurrent()
+
+        assertFalse(state.ui.deleting)
+        assertEquals(AccountLeaving.SENT, view(state).leaving)
     }
 
     @Test

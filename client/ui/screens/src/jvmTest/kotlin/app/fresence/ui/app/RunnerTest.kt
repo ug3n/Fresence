@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.AccountId
+import app.fresence.model.AccountLeaving
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
@@ -22,6 +23,7 @@ import app.fresence.model.InviteSeq
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
 import app.fresence.model.SyncBroken
+import app.fresence.ui.LeavingAgent
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.InviteShelf
@@ -110,6 +112,7 @@ private class Unreachable(private val sample: SampleAgent) : Agent by sample {
     }
 
     override suspend fun deleteAccount() = fail()
+    override suspend fun deleteAccountOnceOnline(code: String?) = fail()
     override suspend fun revokeDevice(device: DeviceId) = fail()
     override suspend fun kick(room: RoomId, account: AccountId) = fail()
     override suspend fun leave(room: RoomId) = fail()
@@ -172,6 +175,27 @@ class RunnerTest : MainClockTest() {
         state.confirmDelete()
 
         assertNamedFailureWithoutRetryAfterBack(agent, runner, state, "Account not deleted")
+    }
+
+    @Test
+    fun aWaitingDeletionOutlivesItsPageAndACancelAfterBackLeavesNoNotice() = runOnMainClock {
+        val runner = RecreatedScreen(this).runner
+        mainClock.autoAdvance = false
+        val agent = LeavingAgent(SampleAgent(clock))
+        val state = page(graph(agent, runner).settings, SettingsState::class)
+
+        state.askDelete()
+        state.confirmDelete()
+        frames()
+        agent.moves(AccountLeaving.WAITING)
+        state.close()
+        frames()
+        assertEquals(AccountLeaving.WAITING, agent.model.value.accountLeaving)
+
+        agent.cancelAccountDeletion()
+        frames()
+        assertNull(agent.model.value.accountLeaving)
+        assertNull(runner.notices.shown)
     }
 
     @Test

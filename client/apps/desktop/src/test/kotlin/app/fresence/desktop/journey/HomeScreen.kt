@@ -16,6 +16,7 @@ private val HaveAccount = hasText("Sign in") and hasClickAction()
 private val Settings = hasContentDescription("Settings") and hasClickAction()
 private val DeleteAccount = hasText("Delete account") and hasClickAction()
 private val ConfirmDelete = hasText("Delete") and hasClickAction()
+private val CancelDeletion = hasText("Cancel") and hasClickAction()
 
 internal fun Device.isCalled(name: String) = step("is called $name") {
     press(Rename)
@@ -61,6 +62,11 @@ internal fun Device.asksToDeleteItsAccount() = step("asks to delete its account"
 }
 
 internal fun Device.confirmsTheDeletion() = step("confirms the deletion") { press(ConfirmDelete) }
+
+internal fun Device.cancelsTheDeletion() = step("cancels the deletion") {
+    press(CancelDeletion)
+    sees("Leaves every room")
+}
 
 internal fun Device.hasFriend(friend: Device) = step("has $friend in its room") {
     val room = model.rooms.first().id

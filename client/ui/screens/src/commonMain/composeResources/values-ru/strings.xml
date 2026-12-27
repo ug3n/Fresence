@@ -1193,6 +1193,12 @@
     <string name="account_delete_devices">Все устройства выйдут из аккаунта</string>
     <string name="account_delete_final">Это нельзя отменить</string>
     <string name="account_delete_confirm">Удалить</string>
+    <string name="account_delete_waiting">Удалим, когда появится связь. Если закрыть приложение, отменится</string>
+    <string name="account_delete_sent">Удаляем, ждем ответ сервера</string>
+    <string name="account_leave_waiting">Ждем связь</string>
+    <string name="account_leave_waiting_hint">Перейдем, когда она появится. Если закрыть приложение, отменится</string>
+    <string name="account_leave_sent">Выходим из аккаунта</string>
+    <string name="account_leave_sent_hint">Запрос отправлен, ждем ответ сервера</string>
     <string name="account_device_named">Это устройство: %1$s</string>
     <string name="account_updates">Обновления</string>
     <string name="account_updating">Скачиваем обновление</string>

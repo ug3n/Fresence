@@ -1,29 +1,36 @@
 package app.fresence.ui.settings
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.AccountContent
+import app.fresence.model.AccountLeaving
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.IQAIR
 import app.fresence.model.UpdateDownload
 import app.fresence.model.Updater
+import app.fresence.ui.LeavingAgent
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.WithRunner
@@ -42,6 +49,7 @@ import app.fresence.uikit.assertTextsLaidOut
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -51,6 +59,7 @@ private const val UNREACHABLE = "no connection"
 private const val RETRY = "Retry"
 private const val LARGE_FONT = 1.3f
 private const val SETTLE = 12
+private const val NARROW_PHONE = 320
 
 private object AvatarFiles : PhotoSources {
     override val sources = listOf(PhotoSource.GALLERY)
@@ -89,10 +98,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
             sample.editConfig(edit)
         }
 
-        override suspend fun deleteAccount() {
-            if (failing) throw ClientError.Offline
-            sample.deleteAccount()
-        }
+        override suspend fun deleteAccountOnceOnline(code: String?): Unit = throw ClientError.Failed("refused")
 
         override suspend fun revokeDevice(device: DeviceId) {
             if (failing) throw ClientError.Offline
@@ -175,10 +181,60 @@ class SettingsFailureAnswerTest : MainClockTest() {
         }
         waitForIdle()
 
-        onNode(hasText("Delete account") and hasText(UNREACHABLE, substring = true)).assertExists()
+        onNode(hasText("Delete account") and hasText("something went wrong", substring = true)).assertExists()
         onAllNodesWithText(RETRY).assertCountEquals(0)
         onAllNodesWithText("Delete account").assertCountEquals(1)
         noPill()
+    }
+
+    @Test
+    fun theDeleteAccountRowTellsHowFarTheDeletionIsAndCancelsItWhileItWaits() = runOnMainClock {
+        val leaving = LeavingAgent(sample)
+        val state = closing(SettingsState(leaving, "0.9.0"))
+        page { ProfilePage(state, BarePlatform(), onBack = {}) }
+
+        shows(leaving, AccountLeaving.SENT)
+        onNodeWithText("Deleting, waiting for the server").assertExists()
+        onAllNodesWithText("Cancel").assertCountEquals(0)
+        onAllNodes(hasText("Delete account") and hasClickAction()).assertCountEquals(0)
+
+        shows(leaving, AccountLeaving.WAITING)
+        onNodeWithText("Deletes when you're back online. Closing the app cancels it").assertExists()
+        onAllNodes(hasText("Delete account") and hasClickAction()).assertCountEquals(0)
+        onNodeWithText("Cancel").performClick()
+        repeat(SETTLE) { mainClock.advanceTimeByFrame() }
+        waitForIdle()
+
+        onNode(hasText("Delete account") and hasText("Leaves every room", substring = true) and hasClickAction()).assertExists()
+        noPill()
+    }
+
+    private fun ComposeUiTest.shows(agent: LeavingAgent, step: AccountLeaving) {
+        runOnIdle { agent.moves(step) }
+        repeat(SETTLE) { mainClock.advanceTimeByFrame() }
+        waitForIdle()
+    }
+
+    @Test
+    fun theRussianDeletionStatesFitANarrowPhone() {
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.forLanguageTag("ru"))
+        try {
+            runOnMainClock {
+                val leaving = LeavingAgent(sample)
+                val state = closing(SettingsState(leaving, "0.9.0"))
+                page(LARGE_FONT) { Box(Modifier.width(NARROW_PHONE.dp)) { ProfilePage(state, BarePlatform(), onBack = {}) } }
+
+                AccountLeaving.entries.forEach { step ->
+                    shows(leaving, step)
+                    val text = if (step == AccountLeaving.WAITING) "Удалим, когда" else "Удаляем, ждем"
+                    onNodeWithText(text, substring = true).assertExists()
+                    assertTextsLaidOut()
+                }
+            }
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     @Test

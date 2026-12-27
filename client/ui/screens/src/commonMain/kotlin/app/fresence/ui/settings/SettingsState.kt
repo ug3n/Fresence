@@ -1,11 +1,13 @@
 package app.fresence.ui.settings
 
+import app.fresence.model.AccountLeaving
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.Avatar
 import app.fresence.model.ClientError
 import app.fresence.model.IntegrationsState
 import app.fresence.model.MediaKind
+import app.fresence.model.REASON_DELETION_CANCELLED
 import app.fresence.model.UpdateDownload
 import app.fresence.model.ownAvatar
 import app.fresence.model.toWire
@@ -51,6 +53,7 @@ data class SettingsView(
     val integrations: List<String> = emptyList(),
     val pairNewAccount: Boolean = false,
     val viewfinder: ViewfinderShape = ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED,
+    val leaving: AccountLeaving? = null,
 )
 
 data class SettingsFailure(val error: ClientError, val retry: (() -> Unit)? = null)
@@ -71,6 +74,14 @@ data class SettingsUiState(
     val avatar: AvatarEditUiState = AvatarEditUiState(),
     val server: String = "",
 )
+
+private suspend fun Agent.deleteUnlessCancelled() {
+    try {
+        deleteAccountOnceOnline()
+    } catch (e: ClientError.NotAllowed) {
+        if (e.reason != REASON_DELETION_CANCELLED) throw e
+    }
+}
 
 class SettingsState(private val agent: Agent, val version: String, private val confirmed: ConfirmedActions = InPlace) : UiViewModel() {
     val avatar = own(AvatarEditState(agent))
@@ -139,7 +150,8 @@ class SettingsState(private val agent: Agent, val version: String, private val c
     }
 
     fun askDelete() {
-        if (ui.view != null) ui = ui.copy(deleting = true)
+        val view = ui.view ?: return
+        if (view.leaving == null) ui = ui.copy(deleting = true)
     }
 
     fun cancelDelete() {
@@ -149,8 +161,10 @@ class SettingsState(private val agent: Agent, val version: String, private val c
     fun confirmDelete() {
         if (!ui.deleting) return
         ui = ui.copy(deleting = false)
-        act(SettingsRow.DELETE) { confirmed.finish(ConfirmedAct.DeleteAccount) { agent.deleteAccount() } }
+        act(SettingsRow.DELETE) { confirmed.finish(ConfirmedAct.DeleteAccount) { agent.deleteUnlessCancelled() } }
     }
+
+    fun cancelDeletion() = agent.cancelAccountDeletion()
 
     fun askPairNewAccount() {
         if (ui.view?.pairNewAccount == true) ui = ui.copy(pairing = true)
@@ -212,6 +226,7 @@ class SettingsState(private val agent: Agent, val version: String, private val c
             integrations = IntegrationProviders.map { it.id }.filter(keys::holds),
             pairNewAccount = me.syncBroken?.pairNewAccount == true,
             viewfinder = model.config.viewfinder_shape,
+            leaving = model.accountLeaving,
         )
     }
 
