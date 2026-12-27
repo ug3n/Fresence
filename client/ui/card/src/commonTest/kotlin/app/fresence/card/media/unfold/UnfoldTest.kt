@@ -6,10 +6,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 private const val FOOT = 222f
-private const val CLOSED = 261f
 
 class UnfoldTest {
-    private fun unfold(vararg aspects: Float, limit: Float = 2000f) = Unfold(CARD, FOOT, aspects.toList(), limit, Sizes)
+    private fun unfold(vararg aspects: Float, limit: Float = 2000f, room: Float = 0f) = Unfold(CARD, FOOT, posts(*aspects), limit, Sizes, room)
 
     @Test
     fun thePhotoUnfoldsUnderTheRowEdgeToEdgeAtItsOwnAspect() {
@@ -28,11 +27,21 @@ class UnfoldTest {
     }
 
     @Test
-    fun theCardGrowsFromItsClosedHeightToThePhotosBottom() {
-        val open = unfold(1f, 2f)
-        assertEquals(0f, open.extra(0f, 0f, CLOSED))
-        assertEquals(FOOT + 68f + 392f - CLOSED, open.extra(0f, 1f, CLOSED))
-        assertEquals((FOOT + 68f + 392f - CLOSED) / 2, open.extra(0f, 0.5f, CLOSED))
+    fun thePostFillsTheRoomTheClosedCardLeavesUnderItsFirstRow() {
+        val open = unfold(1f, 2f, room = 600f)
+        assertEquals(FOOT + 600f, open.bottom(0f))
+        assertEquals(FOOT + 600f, open.bottom(1f))
+        assertEquals(FOOT + 600f, unfold(2f, room = 600f).bottom(0f))
+        assertEquals(490f, unfold(0.8f, room = 300f).photo(0f).height)
+        assertEquals(300f, unfold(2f, limit = 300f, room = 900f).photo(0f).height)
+    }
+
+    @Test
+    fun theControlsStandUnderAClip() {
+        val open = Unfold(CARD, FOOT, listOf(UnfoldPost(1f), UnfoldPost(1f, bar = 56f)), 2000f, Sizes, room = 600f)
+        assertEquals(open.photo(1f).bottom, open.controls(1f).top)
+        assertEquals(open.bottom(1f), open.controls(1f).bottom)
+        assertEquals(open.bottom(0f), open.bottom(1f))
     }
 
     @Test
@@ -46,7 +55,7 @@ class UnfoldTest {
     fun anUnknownAspectCountsAsSquare() {
         val open = unfold(0f, Float.NaN, -1f, Float.POSITIVE_INFINITY)
         repeat(4) { assertEquals(CARD, open.photo(it.toFloat()).height) }
-        assertEquals(CARD, tallestPhoto(CARD, listOf(0f, 2f)))
+        assertEquals(CARD, tallestPost(CARD, posts(0f, 2f)))
     }
 
     @Test

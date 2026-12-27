@@ -48,6 +48,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import app.fresence.card.media.CLIP_GLYPH_TAG
 import app.fresence.card.media.DismissReach
@@ -55,12 +56,14 @@ import app.fresence.card.media.EdgeHeldStroke
 import app.fresence.card.media.EdgeHeldThumb
 import app.fresence.card.media.EdgeStroke
 import app.fresence.card.media.EdgeThumb
+import app.fresence.card.media.GlyphDisc
 import app.fresence.card.media.LengthBadge
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.PLAYBACK_EDGE_TAG
 import app.fresence.card.media.SWIPE_COMMITS
 import app.fresence.card.media.SeekLabelAboveFinger
 import app.fresence.card.media.SeekTapReach
+import app.fresence.card.media.StageGlyphSize
 import app.fresence.card.media.SwipeFling
 import app.fresence.card.media.WRAP_JUMP
 import app.fresence.card.sky.at
@@ -429,7 +432,7 @@ internal fun EdgeSeek(playback: SeriesPlayback, modifier: Modifier) {
 
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
-internal fun ToggleGlyph(playback: SeriesPlayback, modifier: Modifier) {
+internal fun ToggleGlyph(playback: SeriesPlayback, modifier: Modifier, disc: Dp = GlyphDisc, size: Dp = StageGlyphSize) {
     val now = playback.glyph()
     val fade = remember { Animatable(0f) }
     val effects = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
@@ -445,5 +448,7 @@ internal fun ToggleGlyph(playback: SeriesPlayback, modifier: Modifier) {
             alpha = shown
             clip = true
         }.testTag(CLIP_GLYPH_TAG),
+        disc,
+        size,
     )
 }

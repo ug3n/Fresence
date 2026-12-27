@@ -361,10 +361,11 @@ class CardMediaPanelTest {
         val late = CompletableDeferred<ImageBitmap>()
         open(squareHashedClip(), decoder = TallStill(), stills = ClipStills { late.await() })
         fun lift(): ListLift {
-            place.liftFor(rowTop = 300f, WIDTH.toFloat(), tileRow = 0f, Rect(0f, 0f, 1000f, 768f), Density(1f).unfoldSizes())
+            place.liftFor(rowTop = 300f, WIDTH.toFloat(), tileRow = 0f, Rect(0f, 0f, 1000f, 868f), Density(1f).unfoldSizes())
             return checkNotNull(place.lift)
         }
         val atOpen = lift()
+        val tallest = atOpen.photoLimit - Density(1f).unfoldSizes().controls
         waitForIdle()
         assertEquals(WIDTH.toFloat(), photo().height)
 
@@ -375,9 +376,9 @@ class CardMediaPanelTest {
             photo().height
         }
 
-        assertTrue(heights.last() >= atOpen.photoLimit - 1f, "$heights")
+        assertTrue(heights.last() >= tallest - 1f, "$heights")
         assertTrue(heights.zipWithNext().all { (before, after) -> after >= before }, "$heights")
-        assertTrue(heights.any { it > WIDTH + 5 && it < atOpen.photoLimit - 5 }, "the height jumped: $heights")
+        assertTrue(heights.any { it > WIDTH + 5 && it < tallest - 5 }, "the height jumped: $heights")
         assertEquals(atOpen.lift, lift().lift, "the late still moved the list")
     }
 
@@ -601,7 +602,7 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun shareIsAlwaysOnThePhotoBottomRightAndAnswersWithoutClosingIt() = runComposeUiTest {
+    fun shareIsAlwaysOnThePhotoTopRightAndAnswersWithoutClosingIt() = runComposeUiTest {
         val answer = Answer<ShareReply> { 1.seconds }
         val shared = mutableListOf<String>()
         open(
@@ -612,7 +613,7 @@ class CardMediaPanelTest {
             },
         )
         val share = onNodeWithTag(VIEWER_SHARE).fetchSemanticsNode().boundsInRoot
-        assertEquals(photo().bottomRight - Offset(12f, 12f), share.bottomRight)
+        assertEquals(photo().topRight + Offset(-8f, 8f), share.topRight)
 
         clickByMouse(VIEWER_SHARE)
 
@@ -664,13 +665,15 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun aClipHasItsMeterBetweenTheAgeAndShare() = runComposeUiTest {
+    fun aClipHasItsAgeAndShareOnThePictureAndItsMeterUnderIt() = runComposeUiTest {
         open(SeriesItem.Reel(ClipPost("clip", Clip(posted_at = java.time.Instant.EPOCH)), "clip.mp4"))
         val age = onNodeWithTag(POST_RING_AGE).fetchSemanticsNode().boundsInRoot
         val meter = onNodeWithTag(VIEWER_METER).fetchSemanticsNode().boundsInRoot
         val share = onNodeWithTag(VIEWER_SHARE).fetchSemanticsNode().boundsInRoot
 
-        assertTrue(age.right < meter.left && meter.right < share.left, "$age $meter $share")
+        assertTrue(photo().contains(age.center) && age.bottom < photo().center.y, "$age ${photo()}")
+        assertTrue(photo().contains(share.center) && share.bottom < photo().center.y, "$share ${photo()}")
+        assertTrue(meter.top >= photo().bottom, "$meter ${photo()}")
     }
 
     @Test

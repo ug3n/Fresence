@@ -102,6 +102,7 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.roompage_failed_other
 import app.fresence.ui.resources.settings_failed_deleted
 import app.fresence.ui.rooms.AwaitedJoin
+import app.fresence.ui.rooms.CARD_ROW_TAG
 import app.fresence.ui.rooms.FRESH_PILL_TAG
 import app.fresence.ui.rooms.FRESH_THUMB_TAG
 import app.fresence.ui.rooms.MediaFiles
@@ -110,6 +111,7 @@ import app.fresence.ui.rooms.RoomCards
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.rooms.SampleCards
 import app.fresence.ui.rooms.SamplesRoom
+import app.fresence.ui.rooms.cupCard
 import app.fresence.ui.rooms.rememberSampleTouch
 import app.fresence.ui.rooms.roomUi
 import app.fresence.uikit.FrameTrace
@@ -342,7 +344,7 @@ class ViewerEntryParityTest : MainClockTest() {
 
     @Test
     fun deletingTheLastPostOfThePillClosesTheViewerFirstWhileATileHoldsAnother() =
-        ownPill(posts = 2, layout = LayoutClass.DESKTOP, postInATile = true) { agent, post ->
+        ownPill(posts = 2, layout = LayoutClass.DESKTOP, ownCard = { withAPostInATile() }) { agent, post ->
             onNodeWithContentDescription("Delete photo").performClick()
             mainClock.advanceTimeBy(ASK_MS)
             onNodeWithText("Delete").performClick()
@@ -508,6 +510,27 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
+    fun theMediaOfAnOpenCardStandsUnderItsFirstTileRowAndCoversTheDetail() =
+        ownPill(posts = 3, layout = LayoutClass.DESKTOP, ownCard = { withDetailUnderTheRow() }) { _, _ ->
+            fun boundsOf(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            fun ownRow() = onAllNodesWithTag(CARD_ROW_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.minBy { it.top }
+            fun rowBottom() = ownRow().bottom
+            val overClosedCard = boundsOf(CARD_MEDIA_PHOTO).top - rowBottom()
+            onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            ownRow().let { row -> onRoot().performTouchInput { click(row.topCenter - Offset(0f, row.height / 4)) } }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            val pill = boundsOf(FRESH_PILL_TAG)
+            assertTrue(pill.top - rowBottom() > pill.height * 2, "the detail did not open: $pill")
+
+            onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            val overOpenCard = boundsOf(CARD_MEDIA_PHOTO)
+            assertEquals(overClosedCard, overOpenCard.top - rowBottom(), 1f)
+            assertTrue(overOpenCard.bottom >= pill.top, "the detail is seen under the photo: $overOpenCard")
+        }
+
+    @Test
     fun aSecondPressOfTheBellDoesNotNotifyAgain() {
         var notified = 0
         ownPill(posts = 1, onNotify = { notified++ }) { _, _ ->
@@ -664,7 +687,7 @@ class ViewerEntryParityTest : MainClockTest() {
         layout: LayoutClass = LayoutClass.PHONE,
         pictures: List<File>? = null,
         addButton: Boolean = false,
-        postInATile: Boolean = false,
+        ownCard: PersonUi.() -> PersonUi = { this },
         check: ComposeUiTest.(SampleAgent, () -> PostState) -> Unit,
     ) = onClockFor(pictures) {
         val clock = DemoClock()
@@ -705,7 +728,7 @@ class ViewerEntryParityTest : MainClockTest() {
                 val model by agent.model.collectAsState()
                 val room = checkNotNull(roomUi(model, Sample.weekend, clock.now()))
                 val cards = room.cards.mapNotNull { if (it is PersonUi && !it.me) it.takeIf { pictures == null }?.withoutPosts() else it }
-                    .map { if (postInATile && it is PersonUi && it.me) it.withAPostInATile() else it }
+                    .map { if (it is PersonUi && it.me) it.ownCard() else it }
                 val now = remember { mutableStateOf(clock.now()) }
                 TileTime(now, LocalRunner provides rememberRunner(scope), LocalMinute provides rememberMinute(now)) {
                     CompositionLocalProvider(*LocalCardAmbient providesWithMedia remember { CardAmbient(decoder, ClipStills()) }) {
@@ -743,6 +766,8 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     private fun PersonUi.withoutPosts() = copy(card = card.copy(posts = emptyList()))
+
+    private fun PersonUi.withDetailUnderTheRow(): PersonUi = cupCard(me, back = null).card.let { copy(card = card.copy(row = it.row, detail = it.detail)) }
 
     private fun PersonUi.withAPostInATile(): PersonUi {
         val held = card.posts.first().element
@@ -892,7 +917,8 @@ class ViewerEntryParityTest : MainClockTest() {
             val frames = closing.images.map { it.redTint() }
             val ink = frames.map { it.amount }
             popProblem("the red post", ink)?.let { fail(it) }
-            assertTrue(ink.zipWithNext().all { (from, to) -> to <= from + FADE_NOISE }, "the closing post came back: $ink")
+            val sinceShadeLeaves = ink.drop(1)
+            assertTrue(sinceShadeLeaves.zipWithNext().all { (from, to) -> to <= from + FADE_NOISE }, "the closing post came back: $ink")
             assertTrue(ink.last() < FADE_NOISE, "the post past the faces stayed on screen: $ink")
             val gone = frames.indexOfLast { it.amount >= FADE_NOISE }
             val face = Offset(closing.series.getValue("x")[gone], closing.series.getValue("y")[gone])

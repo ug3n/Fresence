@@ -2,6 +2,7 @@ package app.fresence.card.media.unfold
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -12,18 +13,21 @@ import androidx.compose.ui.layout.onPlaced
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.aspect
+import app.fresence.card.tile.SeriesItem
 import app.fresence.uikit.scroll.WheelLatch
 
 @Stable
 class CardMediaPlace {
     var viewer: MediaViewerState? by mutableStateOf(null)
     var lift: ListLift? by mutableStateOf(null)
+    var room: Float by mutableFloatStateOf(0f)
     val p: Float get() = viewer?.flight?.p ?: 0f
 
     /** Sets [lift] for the posts of the viewer holding the place. [rowTop] is where their row stands with the list not lifted. */
     fun liftFor(rowTop: Float, width: Float, tileRow: Float, viewport: Rect, sizes: UnfoldSizes) {
         val items = viewer?.tile?.opening?.items?.takeIf { it.isNotEmpty() } ?: return
-        val tallest = tallestPhoto(width, items.map { openedShapes[it.id] ?: it.aspect() ?: 1f })
+        val posts = items.map { it.unfolds(openedShapes[it.id] ?: it.aspect() ?: 1f, sizes) }
+        val tallest = tallestPost(width, posts).coerceAtLeast(sizes.postRoom(room, items.size))
         lift = listLift(rowTop, if (items.size > 1) sizes.cellHeight else 0f, tallest, tileRow, viewport, sizes)
     }
 
@@ -46,6 +50,8 @@ class CardMediaPlace {
         if (viewer === gone) viewer = null
     }
 }
+
+internal fun SeriesItem.unfolds(aspect: Float, sizes: UnfoldSizes) = UnfoldPost(aspect, bar = if (this is SeriesItem.Reel) sizes.controls else 0f)
 
 fun Modifier.holdsCardMedia(place: CardMediaPlace): Modifier = onPlaced { place.card = it }
 

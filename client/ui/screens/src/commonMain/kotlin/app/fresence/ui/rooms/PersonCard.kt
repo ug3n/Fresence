@@ -114,9 +114,9 @@ import app.fresence.ui.room.sticker.StickerOffer
 import app.fresence.ui.room.sticker.StickerRow
 import app.fresence.ui.room.sticker.rowWidth
 import app.fresence.ui.room.sticker.watchesNoteCorner
+import app.fresence.ui.rooms.unfold.MediaFoot
 import app.fresence.ui.rooms.unfold.Unfolding
 import app.fresence.ui.rooms.unfold.UnfoldingSurface
-import app.fresence.ui.rooms.unfold.footOf
 import app.fresence.ui.rooms.unfold.rememberUnfolding
 import app.fresence.ui.rooms.unfold.unfolds
 import app.fresence.ui.splash.LandingAvatar
@@ -136,6 +136,7 @@ import app.fresence.uikit.rememberSettle
 import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.cardSurface
+import app.fresence.uikit.theme.pageSurface
 import app.fresence.uikit.theme.pressSpring
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -350,7 +351,7 @@ fun PersonCard(
                 Modifier
                     .fillMaxWidth()
                     .bottomSpace { NoteOverhang * room.value }
-                    .unfolds(unfolding)
+                    .unfolds(unfolding, MaterialTheme.colorScheme.pageSurface)
                     .then(if (card.example) Modifier.sampleOutline(MaterialTheme.colorScheme.outlineVariant) else Modifier)
                     .then(if (menu == null) Modifier.pressSpring(press, enabled = taps) else Modifier)
                     .liftedWhileHeld(held, CardShape, LiftElevation)
@@ -399,10 +400,9 @@ fun PersonCard(
 
                     @Composable
                     fun Sections(grids: PersonCardView, landing: StarterArrival?) {
-                        AnimatedVisibility(grids.row.drawn(), enter = enter, exit = exit) {
-                            Tiles(grids, GridKind.ROW, landing, Modifier.testTag(CARD_ROW_TAG))
-                        }
-                        WarmSection(expanded && hasDetail, detailShown, warm = touched) { Tiles(grids, GridKind.DETAIL, landing, Modifier) }
+                        AnimatedVisibility(grids.row.drawn(), Modifier, enter, exit) { Tiles(grids, GridKind.ROW, landing, Modifier.testTag(CARD_ROW_TAG)) }
+                        if (tryOn == null) MediaFoot(unfolding)
+                        WarmSection(expanded && hasDetail, detailShown, touched) { Tiles(grids, GridKind.DETAIL, landing, unfolding.givesWay) }
                     }
                     Fold(shown) {
                         Column(Modifier.graphicsLayer { alpha = tilesAlpha.value }) {
@@ -423,7 +423,7 @@ fun PersonCard(
                                     } else {
                                         AnimatedContent(
                                             stack,
-                                            Modifier.footOf(unfolding),
+                                            unfolding.givesWay,
                                             transitionSpec = { LineSwap },
                                             contentKey = { it.items.isNotEmpty() },
                                             label = "detail_toggle",

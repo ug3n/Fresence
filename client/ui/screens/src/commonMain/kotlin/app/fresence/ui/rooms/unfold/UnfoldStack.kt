@@ -1,5 +1,7 @@
 package app.fresence.ui.rooms.unfold
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -13,9 +15,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -31,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import app.fresence.card.media.unfold.CardMediaPanel
 import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.media.unfold.holdsCardMedia
+import app.fresence.ui.platform.ListGap
 import app.fresence.uikit.theme.cardSurface
 import kotlin.math.roundToInt
 
@@ -49,6 +57,7 @@ class Unfolding internal constructor(internal val shape: Shape, internal val foo
 
     private var extra by mutableIntStateOf(0)
     private var foot by mutableIntStateOf(0)
+    val givesWay: Modifier = Modifier.graphicsLayer { alpha = footShown }
     private var footer: LayoutCoordinates? = null
     internal var stack: LayoutCoordinates? = null
         private set
@@ -65,12 +74,14 @@ class Unfolding internal constructor(internal val shape: Shape, internal val foo
         stack?.takeIf { it.isAttached }?.let { foot = it.localPositionOf(at, Offset.Zero).y.roundToInt() }
     }
 
-    internal fun footIn(closed: Int, bottomPadding: Int): Int = (if (footer?.isAttached == true) foot else closed - bottomPadding).also { stands = it }
+    internal fun footIn(closed: Int, padding: Int): Int = (if (footer?.isAttached == true) foot + padding else closed - padding).also { stands = it }
 
     internal fun grow(closed: Int, opened: Int): Int {
-        extra = ((opened - closed).coerceAtLeast(0) * place.p.coerceAtLeast(0f)).roundToInt()
+        extra = ((opened - closed) * place.p.coerceAtLeast(0f)).roundToInt()
         return closed + extra
     }
+
+    internal val overhang: Int get() = extra.coerceAtLeast(0)
 
     internal fun closed(size: IntSize) = IntSize(size.width, closed(size.height))
 
@@ -121,29 +132,40 @@ internal inline fun UnfoldStack(unfolding: Unfolding, card: @Composable () -> Un
         Modifier.onPlaced(unfolding::stackPlaced),
     ) { measurables, constraints ->
         val closed = measurables.first().measure(constraints)
-        val panel = measurables.getOrNull(1)?.measure(Constraints.fixedWidth(closed.width))
         val foot = unfolding.footIn(closed.height, unfolding.footPadding.roundToPx())
-        layout(closed.width, unfolding.grow(closed.height, foot + (panel?.height ?: 0))) {
+        unfolding.place.room = (closed.height - foot).toFloat()
+        val panel = measurables.getOrNull(1)?.measure(Constraints.fixedWidth(closed.width))
+        layout(closed.width, unfolding.grow(closed.height, panel?.let { foot + it.height } ?: closed.height)) {
             closed.place(0, 0)
             panel?.place(0, foot)
         }
     }
 }
 
-internal fun Modifier.unfolds(unfolding: Unfolding): Modifier = this
+private fun DrawScope.partsFromCardsBelow(unfolding: Unfolding, page: Color) {
+    val gap = minOf(ListGap.toPx(), unfolding.overhang.toFloat())
+    if (gap <= 0f) return
+    clipRect(-gap, size.height - unfolding.overhang, size.width + gap, size.height + gap) {
+        drawOutline(unfolding.shape.createOutline(size, layoutDirection, this), page, style = Stroke(2 * gap))
+    }
+}
+
+internal fun Modifier.unfolds(unfolding: Unfolding, page: Color): Modifier = this
     .layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         layout(placeable.width, unfolding.closed(placeable.height)) { placeable.place(0, 0) }
     }
+    .drawBehind { partsFromCardsBelow(unfolding, page) }
     .graphicsLayer {
         shape = unfolding.shape
         shadowElevation = UnfoldedElevation.toPx() * unfolding.place.p.coerceAtLeast(0f)
     }
     .holdsCardMedia(unfolding.place)
 
-internal fun Modifier.footOf(unfolding: Unfolding): Modifier = this
-    .onGloballyPositioned(unfolding::footPlaced)
-    .graphicsLayer { alpha = unfolding.footShown }
+@Composable
+internal fun MediaFoot(unfolding: Unfolding) {
+    Spacer(Modifier.fillMaxWidth().onGloballyPositioned(unfolding::footPlaced))
+}
 
 private const val FOOT_FADE_RATE = 4f
 private val UnfoldedElevation = 24.dp

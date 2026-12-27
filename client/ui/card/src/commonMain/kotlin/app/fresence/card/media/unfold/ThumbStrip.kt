@@ -165,10 +165,7 @@ internal fun Modifier.flipsPosts(strip: ThumbStripState): Modifier = stepPerWhee
 internal fun ThumbStrip(strip: ThumbStripState, viewer: MediaViewerState, items: List<SeriesItem>, place: CardMediaPlace, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .graphicsLayer {
-                alpha = (place.p * CELLS_FADE).coerceIn(0f, 1f)
-                clip = true
-            }
+            .graphicsLayer { alpha = (place.p * CELLS_FADE).coerceIn(0f, 1f) }
             .claimsHold(cardAmbient().claims),
     ) {
         items.forEachIndexed { at, item ->

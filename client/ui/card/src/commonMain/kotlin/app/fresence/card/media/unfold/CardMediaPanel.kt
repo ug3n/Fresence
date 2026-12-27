@@ -74,6 +74,7 @@ fun Density.unfoldSizes() = UnfoldSizes(
     arrow = 28.dp.toPx(),
     edge = 16.dp.toPx(),
     minPhoto = 160.dp.toPx(),
+    controls = 56.dp.toPx(),
 )
 
 private val ShapeEase = Motion.disclose(visibilityThreshold = 0.001f)
@@ -101,17 +102,19 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
             val width = constraints.maxWidth
             val limit = place.lift?.photoLimit ?: Float.POSITIVE_INFINITY
             val unfold = {
-                val aspects = viewer.items().map { eased[viewer.drawnOn(it).id]?.value ?: 1f }
-                Unfold(width.toFloat(), foot = 0f, aspects, limit, sizes)
+                val posts = viewer.items().map { item -> viewer.drawnOn(item).let { it.unfolds(eased[it.id]?.value ?: 1f, sizes) } }
+                Unfold(width.toFloat(), foot = 0f, posts, limit, sizes, place.room)
             }
             val photo = { unfold().photo(viewer.pager.position) }
-            val tallest = tallestPhoto(width.toFloat(), shapes.values.toList()).coerceAtMost(limit)
+            val tallest = tallestPost(width.toFloat(), opening.items.map { it.unfolds(shapes.getValue(it.id), sizes) })
+                .coerceAtLeast(sizes.postRoom(place.room, opening.items.size)).coerceAtMost(limit)
             val strip = if (opening.items.size > 1) rememberThumbStrip(viewer, opening.items.size, width, sizes) else null
             DisposableEffect(place, strip) {
                 place.wheel = strip?.wheel
                 onDispose { place.wheel = null }
             }
-            Box(Modifier.reaching { photo().bottom }.onPlaced { place.panel = it }.then(if (strip == null) Modifier else Modifier.flipsPosts(strip))) {
+            val flips = if (strip == null) Modifier else Modifier.flipsPosts(strip)
+            Box(Modifier.reaching { unfold().bottom(viewer.pager.position) }.onPlaced { place.panel = it }.then(flips)) {
                 if (strip != null) {
                     ThumbStrip(strip, viewer, opening.items, place, Modifier.standingAt { unfold().row ?: Rect.Zero })
                 }
@@ -122,6 +125,12 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
                         PhotoTouches(opening, playback)
                         PhotoChrome(viewer, opening, playback, pointed)
                     }
+                    ClipBar(
+                        viewer,
+                        opening,
+                        playback,
+                        Modifier.standingAt { unfold().controls(viewer.pager.position) },
+                    )
                 }
             }
         }

@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -134,8 +135,7 @@ private val SoundToggleSize = 48.dp
 internal val PhotoButtonSize = 40.dp
 private val PhotoGlyphSize = 22.dp
 private val ButtonGlyphSize = 24.dp
-private const val PHOTO_ALPHA = 0.55f
-private const val PHOTO_HOVER_ALPHA = 0.8f
+private const val PHOTO_HOVER_ALPHA = 0.5f
 
 // The player reports its position every frame, and a fill animation restarted on every report crawls far behind it.
 internal const val METER_FRAME_STEP = 0.05f
@@ -327,7 +327,14 @@ internal fun rememberDeleteAsk(id: String?): DeleteAsk {
 }
 
 @Composable
-internal fun ViewerAge(opening: TileOpening, item: SeriesItem?, screen: PagerState?, alignment: Alignment, modifier: Modifier = Modifier) {
+internal fun ViewerAge(
+    opening: TileOpening,
+    item: SeriesItem?,
+    screen: PagerState?,
+    alignment: Alignment,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelLarge,
+) {
     Box(modifier, contentAlignment = alignment) {
         (if (screen == null) listOfNotNull(item) else opening.items).forEach { post ->
             val tag = if (post.id == item?.id) Modifier.testTag(POST_RING_AGE) else Modifier.clearAndSetSemantics {}
@@ -336,7 +343,7 @@ internal fun ViewerAge(opening: TileOpening, item: SeriesItem?, screen: PagerSta
                     agoText(it),
                     tag.fadesThroughHalf(screen, opening, post.id),
                     color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = style,
                 )
             }
         }
@@ -414,7 +421,7 @@ private fun Modifier.restingFill(onPhoto: Boolean): Modifier {
     val pointed = remember { MutableInteractionSource() }
     val hovered by pointed.collectIsHoveredAsState()
     val alpha = animateFloatAsState(
-        if (hovered) PHOTO_HOVER_ALPHA else PHOTO_ALPHA,
+        if (hovered) PHOTO_HOVER_ALPHA else 0f,
         if (hovered) Motion.stateLayerIn else Motion.stateLayerOut,
     )
     return hoverable(pointed).drawBehind { drawCircle(colors.scrim, alpha = alpha.value) }
@@ -483,7 +490,7 @@ private fun PlayTime(at: Duration, color: Color) {
 }
 
 @Composable
-internal fun SoundToggle(playback: SeriesPlayback) {
+internal fun SoundToggle(playback: SeriesPlayback, color: Color = Color.White) {
     val haptics = rememberHaptics()
     val host = cardAmbient().media
     val muted = host.muted
@@ -500,7 +507,7 @@ internal fun SoundToggle(playback: SeriesPlayback) {
                 toggleableState = ToggleableState(!muted)
             },
             enabled = LocalStageReach.current,
-            colors = IconButtonDefaults.iconButtonColors(contentColor = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else Color.White),
+            colors = IconButtonDefaults.iconButtonColors(contentColor = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else color),
         ) {
             Symbol(if (muted) "volume_off" else "volume_up", contentDescription = label)
         }

@@ -9,7 +9,7 @@ private const val ROW_TOP = 504f
 private const val TILE_ROW = 94f
 
 class ListLiftTest {
-    private val tallest = tallestPhoto(CARD, listOf(0.75f, 1.5f))
+    private val tallest = tallestPost(CARD, posts(0.75f, 1.5f))
 
     private fun lift(windowHeight: Float, rowTop: Float = ROW_TOP, rowHeight: Float = 56f, tall: Float = tallest) =
         listLift(rowTop, rowHeight, tall, TILE_ROW, Rect(0f, TOP, 1440f, windowHeight), Sizes)
@@ -33,7 +33,7 @@ class ListLiftTest {
         val open = lift(620f)
         assertEquals(TOP + Sizes.gap, ROW_TOP - open.lift - TILE_ROW)
         assertEquals(382f, open.photoLimit)
-        val photo = Unfold(CARD, ROW_TOP, listOf(0.75f, 1.5f), open.photoLimit, Sizes).photo(0f)
+        val photo = Unfold(CARD, ROW_TOP, posts(0.75f, 1.5f), open.photoLimit, Sizes).photo(0f)
         assertEquals(620f - Sizes.edge, photo.bottom - open.lift)
     }
 
