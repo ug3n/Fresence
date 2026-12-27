@@ -112,6 +112,7 @@ KICK_JOURNEYS = ["*.KickAndLeaveJourneyTest"]
 OFFLINE_JOURNEYS = ["*.OfflineEditJourneyTest"]
 UNLINK_JOURNEYS = ["*.UnlinkJourneyTest"]
 OFFLINE_PHOTO_JOURNEYS = ["*.OfflinePhotoJourneyTest"]
+INCOGNITO_JOURNEYS = ["*.IncognitoJourneyTest"]
 JOURNEYS = {
     "client/ui/screens/src/commonMain/*/ui/connection/*.kt": OFFLINE_JOURNEYS,
     "client/engine/core/src/main/*/client/rpc/OutboxLoop.kt": OFFLINE_JOURNEYS + OFFLINE_PHOTO_JOURNEYS,
@@ -125,6 +126,10 @@ JOURNEYS = {
     "client/engine/core/src/main/*/client/media/*.kt": MEDIA_JOURNEYS + OFFLINE_PHOTO_JOURNEYS,
     "client/engine/core/src/main/*/client/rooms/*.kt": INVITE_JOURNEYS + KICK_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/rooms/RoomPage.kt": KICK_JOURNEYS,
+    "client/engine/model/src/commonMain/*/model/CardProjection.kt": INCOGNITO_JOURNEYS,
+    "client/engine/model/src/commonMain/*/model/CardView.kt": INCOGNITO_JOURNEYS,
+    "client/ui/screens/src/commonMain/*/ui/room/HoldMenu*.kt": INCOGNITO_JOURNEYS,
+    "client/ui/screens/src/commonMain/*/ui/status/StatusState.kt": INCOGNITO_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/onboarding/*Link*.kt": LINK_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/LeaveForLinking.kt": LINK_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/settings/DeviceLinkLayers.kt": LINK_JOURNEYS,

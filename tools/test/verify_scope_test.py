@@ -401,6 +401,12 @@ class ClassTableTest(unittest.TestCase):
             tasks, _ = verify_scope.scope([path], {path: BODY_EDIT})
             self.assertIn("*.OfflinePhotoJourneyTest", tasks)
 
+    def test_an_edit_of_the_sealed_card_or_the_hide_menu_runs_the_incognito_journey(self):
+        for path in ("client/engine/model/src/commonMain/kotlin/app/fresence/model/CardProjection.kt",
+                     "client/ui/screens/src/commonMain/kotlin/app/fresence/ui/room/HoldMenu.kt"):
+            tasks, _ = verify_scope.scope([path], {path: BODY_EDIT})
+            self.assertIn("*.IncognitoJourneyTest", tasks)
+
     def test_an_edit_of_the_device_list_or_the_signed_out_screen_runs_the_unlink_journey(self):
         for path in ("client/ui/screens/src/commonMain/kotlin/app/fresence/ui/settings/DevicesPage.kt",
                      "client/ui/screens/src/commonMain/kotlin/app/fresence/ui/app/StartScreens.kt"):

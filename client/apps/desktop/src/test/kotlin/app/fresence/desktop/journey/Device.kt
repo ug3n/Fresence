@@ -35,8 +35,10 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.unit.IntSize
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
@@ -72,6 +74,7 @@ import fresence.content.v1.DeviceKind
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.awt.image.BufferedImage
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 internal val ComputerWindow = IntSize(1280, 800)
@@ -90,7 +93,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private var mustStayQuiet = false
     private val camera = Camera()
     private val clipboard = OwnClipboard()
-    private val clock = DemoClock()
+    private val clock = object : Clock {
+        private val beforeTheFirstSync = DemoClock()
+
+        override fun now() = core.client.value?.core?.model?.value?.syncedAt ?: beforeTheFirstSync.now()
+    }
     private var chosenFile: String? = null
     private val platform = ChooserPlatform(DesktopPlatform()) { chosenFile }.let { if (spec.phone) PhonePlatform(it, camera) else it }
     var isOpen = false
@@ -179,6 +186,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         val target = button and isEnabled()
         awaitSettled(button.description, target)
         window.onNode(target).performClick()
+    }
+
+    fun rightClicks(target: SemanticsMatcher) {
+        awaitSettled(target.description, target)
+        window.onNode(target).performMouseInput { rightClick() }
     }
 
     fun type(text: String) {

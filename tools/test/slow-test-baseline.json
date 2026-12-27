@@ -279,6 +279,7 @@
   "desktopApp:FriendJoinsByInviteJourneyTest": 19.2,
   "desktopApp:HelperTest": 7.5,
   "desktopApp:HiddenWindowTest": 12.8,
+  "desktopApp:IncognitoJourneyTest": 30.7,
   "desktopApp:KickAndLeaveJourneyTest": 23.6,
   "desktopApp:LaunchRevealTest": 2.1,
   "desktopApp:MprisSourceTest": 2.1,
