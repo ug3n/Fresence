@@ -108,7 +108,8 @@ with closed, green and opened; the ones it left out stay held in red.json and do
 A cycle whose set passed but a check it did not run carries a failed verdict of its unchanged inputs (keys.json) is red.
 Held entries are not final: before its set a cycle rechecks every entry whose "checked" commit is older than FRESENCE_RED_RECHECK_HOURS
 (default 6), every entry with `master --recheck-red`, which also runs a cycle of a head that has its verdict. A class no *.kt or *.java of the
-head declares is dropped without a run; a whole-task entry whose key at head has a passing verdict is closed; the rest run once at head as
+head declares is dropped without a run, and so is, at every cycle however fresh, a method its class's module declares no longer; a
+whole-task entry whose key at head has a passing verdict is closed; the rest run once at head as
 named tasks without fail-fast (the class store answers the classes it knows). A pass closes the entry into reds.jsonl ("recheck": gone, key
 or pass), a failure keeps it and its owner clock with checked=head, and the failed key verdicts of the rechecked checks are forgotten, so
 the set runs them again with the held classes left out. Each cycle appends a "master" row to unsynced/board/build-runs.tsv
@@ -519,6 +520,25 @@ def rerun_of(entries, root):
 def declares_class(repo, commit, name):
     pattern = rf"(class|object)[[:space:]]+{re.escape(name)}([^[:alnum:]_]|$)"
     return git(repo, "grep", "-q", "-E", pattern, commit, "--", "*.kt", "*.java", check=False).returncode == 0
+
+
+NOT_A_METHOD = ("", "classMethod", "initializationError", "executionError")
+
+
+def lost_method(repo, commit, entry):
+    """The class of the entry is still declared and no source of its module declares the failed method."""
+    name = held_class(entry)
+    parts = build_digest.renamed_task(held_task(entry)).split(":")
+    module = verify_scope.MODULE_DIRS.get(parts[1]) if len(parts) > 2 else None
+    if not name or not module:
+        return False
+    case = build_digest.recorded_check(entry).partition(" ")[2]
+    method = re.sub(r"\[.*$|\(\)$", "", case).rpartition(".")[2]
+    if method in NOT_A_METHOD or method.split("$")[-1] == name or not declares_class(repo, commit, name):
+        return False
+    literal = re.sub(r"([.^$*+?()|{}\[\]\\])", r"\\\1", method)
+    pattern = rf"(fun|void)[[:space:]]+`?{literal}`?[[:space:]]*\("
+    return git(repo, "grep", "-q", "-E", pattern, commit, "--", f"{module}/*.kt", f"{module}/*.java", check=False).returncode != 0
 
 
 def describe(tasks):
@@ -1850,8 +1870,6 @@ class MasterLoop:
             if carried := self.carried_fail(head):
                 master_log(f"cycle {n}: {head[:9]} carries the failed verdict of {' '.join(carried)}, its inputs did not move")
                 status = RED
-        if status == RED:
-            self.confirm_red(head)
         self.record_cycle(cycle_id, n, head, status, started)
         if status not in (*NO_VERDICT, *CANCELLED):
             verdict = VERDICTS.get(status, f"no verdict (exit {status})")
@@ -1907,8 +1925,6 @@ class MasterLoop:
             return status
         self.update(night={"date": slot, "head": head, "status": status, "log": log_path, "time": self.clock()})
         master_log(f"cycle {n}: night run of {head[:9]} {VERDICTS.get(status, f'no verdict (exit {status})')}")
-        if status == RED:
-            self.confirm_red(head)
         if settled is not None:
             self.rendered = None
             self.close_red(head, only="snapshot")
@@ -2450,7 +2466,7 @@ class MasterLoop:
             ran_here = new + ([] if recorded_by else [entry for entry in record["entries"]
                                                       if entry not in new and any(fails_entry(f, entry) for f, _ in found)])
             for entry in ran_here:
-                entry["checked"] = head
+                entry["checked"] = entry["confirmed"] = head
             return record
 
         record = update_red(self.red_path, add)
@@ -2547,14 +2563,6 @@ class MasterLoop:
                                  self.dir / f"bisect-{sha[:9]}-{label}.log", self.on_start)
         result["runs"].append({"sha": sha, "status": status})
         return status
-
-    def confirm_red(self, head):
-        """Every entry left after a red cycle is red at head: the owner clock acts only on a head it was confirmed at."""
-        def confirm(record):
-            for entry in (record or {}).get("entries", []):
-                entry["confirmed"] = head
-            return record
-        update_red(self.red_path, confirm)
 
     def range_files(self, last_pass, head):
         """[(sha, subject, files)] of last_pass..head in commit order, head alone without last_pass."""
@@ -2656,12 +2664,15 @@ class MasterLoop:
         rechecked tasks are forgotten, so the cycle runs them again with the held classes left out. True when an entry was judged."""
         record = read_json(self.red_path)
         now = self.clock()
-        due = [entry for entry in (record or {}).get("entries", []) if entry.get("kind") != "snapshot"
-               and (held_class(entry) or re.match(r"^(:\S+|go)$", held_task(entry)))
-               and (any(same_entry(entry, wanted) for wanted in only) if only is not None else force or self.stale(entry, now))]
+        held = [entry for entry in (record or {}).get("entries", []) if entry.get("kind") != "snapshot"
+                and (held_class(entry) or re.match(r"^(:\S+|go)$", held_task(entry)))
+                and (only is None or any(same_entry(entry, wanted) for wanted in only))]
+        lost = [entry for entry in held if lost_method(self.main, head, entry)]
+        due = [entry for entry in held if entry in lost or only is not None or force or self.stale(entry, now)]
         if not due:
             return False
-        gone = [entry for entry in due if held_class(entry) and not declares_class(self.main, head, held_class(entry))]
+        gone = [entry for entry in due
+                if entry in lost or held_class(entry) and not declares_class(self.main, head, held_class(entry))]
         rest = [entry for entry in due if entry not in gone]
         whole = sorted({held_task(entry) for entry in rest if not held_class(entry)})
         keys, store = input_keys(self.main, head, whole), read_json(self.main / KEYS_FILE) or {}

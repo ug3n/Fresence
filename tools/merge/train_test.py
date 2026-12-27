@@ -2682,11 +2682,11 @@ class MasterLoopTest(LoopCase):
         (self.main / "unsynced/check/master").mkdir(parents=True, exist_ok=True)
         (self.main / "unsynced/check/master/red.json").write_text(json.dumps({"opened": 1, "first_red": checked, "entries": entries}))
 
-    def declare(self, *names):
+    def declare(self, *names, methods=("opens",)):
         for name in names:
             path = self.main / f"client/ui/screens/src/jvmTest/kotlin/{name}.kt"
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(f"class {name} {{\n}}\n")
+            path.write_text(f"class {name} {{\n" + "".join(f"    fun {method}() {{}}\n" for method in methods) + "}\n")
         sh(self.main, "git", "add", "-A")
         sh(self.main, "git", "commit", "-q", "-m", "test(ui): classes")
         return self.head()
@@ -2846,6 +2846,34 @@ class MasterLoopTest(LoopCase):
         self.assertEqual((entry["checked"], entry["owner_deadline"]), (head, 7200))
         self.assertEqual(self.closed(), [])
         self.assertEqual(self.green(), head)
+
+    def test_a_held_red_the_cycle_left_out_is_not_confirmed_by_a_red_of_another_class(self):
+        self.loop(run=self.fake()).run()
+        self.held("RoomTest", checked=self.declare("RoomTest", "FeedTest"))
+        head = self.land("next")
+        with mock.patch.object(train.verify_stamps, "skip_red_since_checked", return_value=["RoomTest"]):
+            self.assertEqual(self.loop(run=self.fake([1, 1], logs=[red_log("FeedTest")])).run(), train.RED)
+        confirmed = {entry["check"].split(".")[-2].split(" ")[-1]: entry.get("confirmed") for entry in self.red()["entries"]}
+        self.assertEqual(confirmed, {"RoomTest": None, "FeedTest": head})
+
+    def test_a_held_method_moved_out_of_its_class_is_dropped_without_waiting_for_the_recheck(self):
+        self.loop(run=self.fake()).run()
+        self.land_file("client/testing/architecture/src/test/kotlin/LogFieldsTest.kt", "class LogFieldsTest { fun opens() {} }")
+        self.held("RoomTest", checked=self.declare("RoomTest", methods=("closes",)))
+        self.land("next")
+        with mock.patch.object(train.verify_stamps, "skip_red_since_checked", return_value=["RoomTest"]):
+            self.assertEqual(self.loop(run=self.fake([0])).run(), train.LANDED)
+        self.assertEqual([r["command"] for r in self.runs[1:]], [["unused"]])
+        self.assertEqual(self.closed(), [(":screens:jvmTest RoomTest.opens", "gone")])
+
+    def test_a_held_method_its_module_still_declares_in_a_base_class_stays_held(self):
+        self.loop(run=self.fake()).run()
+        self.declare("RoomBase")
+        self.held("RoomTest", checked=self.declare("RoomTest", methods=()))
+        self.land("next")
+        with mock.patch.object(train.verify_stamps, "skip_red_since_checked", return_value=["RoomTest"]):
+            self.loop(run=self.fake([0])).run()
+        self.assertEqual([e["check"] for e in self.red()["entries"]], [":screens:jvmTest RoomTest.opens"])
 
     def test_a_new_red_over_a_held_red_class_keeps_green(self):
         self.loop(run=self.fake()).run()
