@@ -102,7 +102,7 @@ internal suspend fun composeOffScreen(
         try {
             repeat(frames) { frame ->
                 Snapshot.sendApplyNotifications()
-                scene.render((FrameStep * frame).inWholeNanoseconds)
+                scene.render((FrameStep * frame).inWholeNanoseconds).close()
                 betweenFrames()
             }
         } finally {
