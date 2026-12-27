@@ -5,6 +5,8 @@
 # It has its own runtime dir, so the single-instance socket does not hand the launch over to the running app;
 # -Dfresence.keyring-user keeps it off the owner's keyring entry. The dir sits in /tmp: a unix socket path
 # is capped at 108 bytes.
+# `up` rebuilds the app when HEAD or the uncommitted changes differ from the ones it was built from. Every display of a
+# worktree runs the same jars, so while another instance runs from them `up` starts the old build and says how old.
 # `up headless` runs the same app on its own Xvfb display (DEV_DESKTOP_DISPLAY, :0-:99) inside a private
 # session bus, so it reaches neither the owner's screen, tray nor keyring. The runtime dir and the proxy port
 # follow the display, so worktrees on different displays do not meet. shot/click/key/type only
@@ -37,7 +39,8 @@
 # request on a dead proxy, so it cannot reach production; DEV_SERVER_ORIGIN=https://... points it at a real server
 # instead, with no proxy. `open link|--flag...` hands arguments to that running app
 # through a second launch and clicks nothing; `down` keeps its storage, `wipe` drops it. It builds the image at
-# version 99.0.0 when there is none, without the AOT cache the public release trains. tools/run/paths drives it.
+# version 99.0.0 when there is none or the tree has changed since, without the AOT cache the public release trains.
+# tools/run/paths drives it.
 # `decode [dir]` times reading, parsing and the first frame of every picture in a Coil disk cache (the owner's
 # ~/.cache/fresence/images by default) with the skia of the createDistributable image.
 # `burst ms [crop] [x y]` grabs the headless display in a loop (about 30 ms a frame), optionally after a click, and
@@ -50,8 +53,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
 DIR="$ROOT/unsynced/desktop"
 APP="$DIR/app"
+APP_STAMP="$DIR/app.built"
 DIST_IMAGE="$ROOT/unsynced/app/build/desktopApp/compose/binaries/main/app/Fresence"
 DIST="$DIST_IMAGE/lib/app"
+IMAGE_STAMP="$DIST_IMAGE.built"
 JARS="$ROOT/unsynced/app/build"
 RELEASE_HOME="$DIR/release"
 RELEASE_IMAGE="$RELEASE_HOME/.local/share/fresence/desktop"
@@ -154,6 +159,22 @@ java_bin() {
 
 dev_release() { echo "99.0.0-dev+$(git -C "$ROOT" rev-parse --short HEAD)"; }
 
+# HEAD, and for a dirty tree a hash of its changes, so a dirty tree left as it was still counts as built.
+tree_stamp() {
+  local head changes
+  head="$(git -C "$ROOT" rev-parse --short HEAD)"
+  [ -n "$(git -C "$ROOT" status --porcelain)" ] || { echo "$head"; return; }
+  changes="$(cd "$ROOT" && { git diff HEAD --binary; git ls-files -o --exclude-standard -z | xargs -0r stat -c '%n %s %.Y'; } | sha1sum)"
+  echo "$head+dirty.${changes:0:8}"
+}
+
+built_app() {
+  local minutes
+  [ -f "$APP_STAMP" ] || { echo "an unknown commit"; return; }
+  minutes=$((($(date +%s) - $(stat -c %Y "$APP_STAMP")) / 60))
+  echo "$(cat "$APP_STAMP"), built $((minutes / 60))h $((minutes % 60))m ago"
+}
+
 # Every project module the distributable carries is rebuilt; it names their jars <module>[-jvm]-<hash>.jar.
 build_jars() {
   local lib="$1" module jar name modules=() tasks=() targets=()
@@ -173,10 +194,26 @@ build_jars() {
 
 # Third-party jars come from the last createDistributable, the project's own jars are rebuilt.
 build() {
+  local stamp
   [ -d "$DIST" ] || die "no distributable at $DIST; run once: tools/build/gradle :desktopApp:createDistributable"
-  rm -rf "$APP" && mkdir -p "$DIR" && cp -r "$DIST" "$APP"
+  stamp="$(tree_stamp)"
+  rm -rf "$APP" "$APP_STAMP" && mkdir -p "$DIR" && cp -r "$DIST" "$APP"
   build_jars "$APP"
-  echo "built into $APP"
+  echo "$stamp" >"$APP_STAMP"
+  echo "built $stamp into $APP"
+}
+
+app_in_use() { pgrep -f -- "-cp $APP/\* " >/dev/null; }
+
+ensure_app() {
+  [ -d "$APP" ] || { build; return; }
+  [ "$(cat "$APP_STAMP" 2>/dev/null)" != "$(tree_stamp)" ] || return 0
+  if app_in_use; then
+    echo "warning: starting a stale app from $(built_app): another instance runs from $APP, stop it and up again to rebuild" >&2
+    return
+  fi
+  echo "stale app from $(built_app), rebuilding"
+  build
 }
 
 # The launcher reads its classpath from the cfg, so the fresh jars take the names of the ones they replace.
@@ -321,8 +358,12 @@ image_java_options() {
 }
 
 build_image() {
-  [ -x "$DIST_IMAGE/bin/Fresence" ] && grep -q "fresence.release=$IMAGE_VERSION$" "$DIST/Fresence.cfg" && return
+  local stamp
+  stamp="$(tree_stamp)"
+  [ -x "$DIST_IMAGE/bin/Fresence" ] && grep -q "fresence.release=$IMAGE_VERSION$" "$DIST/Fresence.cfg" &&
+    [ "$(cat "$IMAGE_STAMP" 2>/dev/null)" = "$stamp" ] && return
   "$ROOT/tools/build/gradle" :desktopApp:createDistributable -PreleaseVersionName="$IMAGE_VERSION"
+  echo "$stamp" >"$IMAGE_STAMP"
 }
 
 up_image() {
@@ -372,7 +413,7 @@ up() {
       *) die "unknown up mode: $arg; usage: tools/run/desktop up [opengl] [headless|release] [--app-flag...]" ;;
     esac
   done
-  $release || [ -d "$APP" ] || build
+  $release || ensure_app
   mkdir -p "$RUN"
   if $headless || $cold; then
     $cold || { runtime="$HEADLESS_RUNTIME"; start_xvfb; }
@@ -725,6 +766,7 @@ cold() {
   workspace="$(cold_output_workspace)"
   [ -n "$workspace" ] || die "no virtual monitor $COLD_OUTPUT"
   mkdir -p "$COLD_DIR"
+  ensure_app
   video="$COLD_DIR/$name.mkv" sheet="$COLD_DIR/$name.png"
   wf-recorder -y -o "$COLD_OUTPUT" -r 60 -c libx264 -p qp=0 -p preset=ultrafast -f "$video" >/dev/null 2>&1 &
   recorder=$!
