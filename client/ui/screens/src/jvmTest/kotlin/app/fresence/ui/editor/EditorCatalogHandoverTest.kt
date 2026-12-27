@@ -16,7 +16,6 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onLast
@@ -26,7 +25,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import app.fresence.card.tile.gridPlace
 import app.fresence.demo.DemoClock
@@ -71,7 +69,8 @@ private const val LOOK_STEP_LIMIT = 1f
 private const val LANDED_INSET = 16f
 private const val EARLY_RELEASE_MS = 80L
 private const val EARLY_STEP_LIMIT = 2f
-private const val EARLY_JUMP_LIMIT = 30f
+private const val EARLY_JUMP_PER_PX = 30f / 555.1404f
+private const val GRAB_SHARE = 0.01f
 private const val EDGE_JUMP_LIMIT = 6f
 private const val LIFT_STEP_LIMIT = 2f
 private const val TURN_SEEN = 4f
@@ -156,8 +155,7 @@ class EditorCatalogHandoverTest : EditorCatalogScenes() {
                 override val hasHover = true
             },
         )
-        val lists = onAllNodes(hasScrollToKeyAction())
-        lists[lists.fetchSemanticsNodes().lastIndex].performScrollToKey(GalleryGroup.TIME.name)
+        showSection(GallerySection.TIME)
         mainClock.advanceTimeBy(SKY_RUN_MS)
         val home = offerThumb("Weather")
         val offer = onNodeWithText("Weather").fetchSemanticsNode().boundsInRoot
@@ -233,8 +231,9 @@ class EditorCatalogHandoverTest : EditorCatalogScenes() {
         val released = onRoot().captureToImage().toPixelMap()
         val left = (target - heldAt.center).getDistance()
         val jump = (releasedAt.center - heldAt.center).getDistance()
-        assertTrue(left > EARLY_JUMP_LIMIT * 2, "the lift had settled before the release, $left px were left")
-        assertTrue(jump < EARLY_JUMP_LIMIT, "the tile jumped by $jump px in the frame of an early release")
+        val jumpLimit = EARLY_JUMP_PER_PX * (target - home).getDistance()
+        assertTrue(left > jumpLimit * 2, "the lift had settled before the release, $left px were left")
+        assertTrue(jump < jumpLimit, "the tile jumped by $jump px in the frame of an early release")
         val step = lookStep(held.blocks(heldAt), released.blocks(releasedAt))
         assertTrue(step < EARLY_STEP_LIMIT, "the gallery look changed by $step oklab per block in the frame of an early release")
     }
@@ -520,8 +519,7 @@ class EditorCatalogHandoverTest : EditorCatalogScenes() {
             },
             customTiles = held,
         )
-        val lists = onAllNodes(hasScrollToKeyAction())
-        lists[lists.fetchSemanticsNodes().lastIndex].performScrollToKey("yours")
+        showSection(GallerySection.YOURS)
         mainClock.advanceTimeBy(FRAME_MS)
         val home = offerThumb("Water")
         val target = grids(wide = true).detail.cellCenter(col = 0, row = row, cols = 2, rows = 2)
@@ -626,10 +624,7 @@ class EditorCatalogHandoverTest : EditorCatalogScenes() {
                 override val hasHover = true
             },
         )
-        if (group != null) {
-            val lists = onAllNodes(hasScrollToKeyAction())
-            lists[lists.fetchSemanticsNodes().lastIndex].performScrollToKey(group.name)
-        }
+        if (group != null) showSection(GallerySection.valueOf(group.name))
         mainClock.advanceTimeBy(SKY_DROP_RUN_MS)
         mainClock.autoAdvance = true
         val offer = onAllNodes(hasText(title)).onLast()
@@ -657,6 +652,7 @@ class EditorCatalogHandoverTest : EditorCatalogScenes() {
         onRoot().performMouseInput {
             moveTo(home)
             press()
+            moveTo(home + (target - home) * GRAB_SHARE)
         }
         for (step in 1..MOVE_STEPS) {
             onRoot().performMouseInput { moveTo(home + (target - home) * (step / MOVE_STEPS.toFloat())) }

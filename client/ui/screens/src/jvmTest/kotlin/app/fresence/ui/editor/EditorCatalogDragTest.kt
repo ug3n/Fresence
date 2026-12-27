@@ -21,7 +21,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
@@ -59,7 +58,7 @@ private const val CARRY_FRAMES = 4
 private const val REORDER_SHEET_SHARE = 0.45f
 private const val CUT_WIDTH = 412
 private const val CUT_HEIGHT = 892
-private const val CUT_WIDE_HEIGHT = 740
+private const val CUT_WIDE_HEIGHT = 320
 private const val CUT_SEEN_MIN = 30f
 private const val PRESS_FRAMES = 50
 private const val FLICK = 60f
@@ -489,8 +488,7 @@ class EditorCatalogDragTest : EditorCatalogScenes() {
         mainClock.autoAdvance = false
         showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, startBrowsing = true)
         settle()
-        val lists = onAllNodes(hasScrollToKeyAction())
-        lists[lists.fetchSemanticsNodes().lastIndex].performScrollToKey(GalleryGroup.TIME.name)
+        showSection(GallerySection.OWN)
         val home = dateThumb()
         val offer = onNodeWithText("Date").fetchSemanticsNode().boundsInRoot
         val card = grids(wide = true).detail.cellCenter(col = 1, row = 1, cols = 2, rows = 1)
@@ -645,6 +643,10 @@ class EditorCatalogDragTest : EditorCatalogScenes() {
         mainClock.autoAdvance = false
         showCardEditor(agent, platform = DesktopSourcesPlatform, layoutClass = layout, startBrowsing = true)
         settle()
+        if (layout == LayoutClass.DESKTOP) {
+            showSection(GallerySection.OWN)
+            settle()
+        }
         block(cutOffer())
     }
 

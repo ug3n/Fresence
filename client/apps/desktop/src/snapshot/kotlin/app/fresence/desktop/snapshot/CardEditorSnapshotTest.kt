@@ -71,7 +71,7 @@ private const val COMPUTER_INDEX = 1
 private const val WEATHER_INDEX = 4
 private const val SEARCH_WAIT_MS = 10_000L
 private const val PHOTO_INDEX = 5
-private const val CENTRE_TOLERANCE_DP = 40f
+private const val ROOM_CARD_WIDTH_DP = 381f
 private const val PHONE_HEIGHT = 760
 private const val PANEL_HEIGHT = 1000
 private const val DESKTOP_WIDTH = 1440
@@ -357,29 +357,29 @@ class CardEditorSnapshotTest {
 
     @Test
     @Snapshot("client-card-editor#desktop-editor-layout/editor-at-full-hd")
-    fun desktopEditorFullHd() = desktopEditor(FULL_HD_WIDTH, FULL_HD_HEIGHT, roomLaneWidth = 463f)
+    fun desktopEditorFullHd() = desktopEditor(FULL_HD_WIDTH, FULL_HD_HEIGHT)
 
     @Test
     @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
-    fun desktopEditorLaptop() = desktopEditor(LAPTOP_WIDTH, LAPTOP_HEIGHT, roomLaneWidth = 436f)
+    fun desktopEditorLaptop() = desktopEditor(LAPTOP_WIDTH, LAPTOP_HEIGHT)
 
     @Test
     @Snapshot("client-card-editor#removing-a-tile/tile-removed-on-a-phone")
     fun phoneTileRemoved() = panelAtMiddleStop("VPN") { onNodeWithContentDescription("Remove").performClick() }
 
-    private fun desktopEditor(width: Int, height: Int, roomLaneWidth: Float) =
+    private fun desktopEditor(width: Int, height: Int) =
         rule.screen(width, height, dark = true, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
             state.select(EditorScope.Main)
             waitForIdle()
-            assertCardAtRoomSize(roomLaneWidth)
+            assertCardAtRoomSize()
             assertGalleryInColumns()
-            assertBarOnThePaneTitleLineAndCardCentred()
+            assertBarOnTheTabsLineAndOverTheCard()
         }, check = TextsLaidOut) { state -> CardEditor(state, platform, onBack = {}, layoutClass = LayoutClass.DESKTOP) }
 
-    private fun DesktopComposeUiTest.assertCardAtRoomSize(roomLaneWidth: Float) {
+    private fun DesktopComposeUiTest.assertCardAtRoomSize() {
         val tiles = onAllNodesWithTag(GRID_TILE_TAG).fetchSemanticsNodes().map { it.boundsInRoot }
         val cardWidth = (tiles.maxOf { it.right } - tiles.minOf { it.left }) / density.density
-        assertTrue(cardWidth >= roomLaneWidth - 1f, "card is $cardWidth dp wide, a room card is $roomLaneWidth dp")
+        assertTrue(cardWidth >= ROOM_CARD_WIDTH_DP, "card is $cardWidth dp wide, a room card is $ROOM_CARD_WIDTH_DP dp")
     }
 
     private fun DesktopComposeUiTest.assertGalleryInColumns() {
@@ -387,18 +387,16 @@ class CardEditorSnapshotTest {
         assertTrue(labels[1].left > labels[0].left, "the gallery lists Computer and Uptime in one column: $labels")
     }
 
-    private fun DesktopComposeUiTest.assertBarOnThePaneTitleLineAndCardCentred() {
-        val title = onNodeWithText("Add a tile").fetchSemanticsNode().boundsInRoot
-        val bar = onNodeWithText("All rooms").fetchSemanticsNode().boundsInRoot
-        val drift = abs(bar.center.y - title.center.y) / density.density
-        assertTrue(drift <= 2f, "the bar is $drift dp off the pane title line")
+    private fun DesktopComposeUiTest.assertBarOnTheTabsLineAndOverTheCard() {
+        val tab = onNodeWithText("Tiles").fetchSemanticsNode().boundsInRoot
+        val main = onNodeWithText("All rooms").fetchSemanticsNode().boundsInRoot
+        val room = onNodeWithText("Friends").fetchSemanticsNode().boundsInRoot
+        val drift = abs(main.center.y - tab.center.y) / density.density
+        assertTrue(drift <= 2f, "the bar is $drift dp off the line of the tabs")
         val tiles = onAllNodesWithTag(GRID_TILE_TAG).fetchSemanticsNodes().map { it.boundsInRoot }
-        val barEnd = tiles.maxOf { it.right } - onNodeWithText("Friends").fetchSemanticsNode().boundsInRoot.right
-        assertTrue(abs(barEnd) / density.density <= 2f, "the room switch ends $barEnd px before the right edge of the card")
-        val packs = onNodeWithText("Choose a pack").fetchSemanticsNode().boundsInRoot
-        val above = tiles.minOf { it.top } - bar.bottom
-        val below = onRoot().fetchSemanticsNode().boundsInRoot.bottom - packs.bottom
-        assertTrue(abs(above - below) / density.density <= CENTRE_TOLERANCE_DP, "$above px over the card, $below px under it")
+        val card = (tiles.minOf { it.left } + tiles.maxOf { it.right }) / 2
+        val aside = abs((main.left + room.right) / 2 - card) / density.density
+        assertTrue(aside <= 2f, "the room switch stands $aside dp aside from the middle of the card")
     }
 
     @OptIn(DelicateCoilApi::class)

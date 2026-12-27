@@ -54,8 +54,11 @@ import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.PackPreviewSheet
 import app.fresence.ui.editor.PackPreviewState
+import app.fresence.ui.editor.sets.PanelSets
 import app.fresence.ui.editor.sets.SetsPage
+import app.fresence.ui.editor.sets.SetsState
 import app.fresence.ui.energy.EnergyScreen
+import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.FactoryScreen
 import app.fresence.ui.factory.FactoryState
 import app.fresence.ui.feedback.FeedbackState
@@ -592,6 +595,7 @@ private fun HomeScreen(
         latestWarmUp()
     }
     val editorSaves = viewModelOf<EditorSaves>(graph.editorSaves)
+    val ask = if (platform.hasHover) viewModelOf<AskState>(graph.ask) else null
     EditorSavingNotice(editorSaves) { target ->
         editorSaves.reopen(target)
         if (navigator.editor == null) navigator.reopenEditor((target as? EditorScope.Room)?.room)
@@ -606,10 +610,7 @@ private fun HomeScreen(
 
     // A section beside the list has no back arrow of its own.
     fun sectionBack(): (() -> Unit)? = if (wide()) null else pages::pop
-    val stateMarks = LocalFrameMarks.current
-    LaunchedEffect(rooms, stateMarks) {
-        rooms.uiState.map { it.current }.distinctUntilChanged().collect { stateMarks.state(StatePart.ROOM, it?.bytes?.hex()) }
-    }
+    MarkRoom(rooms)
     val entries = entryProvider<HomeRoute> {
         page<HomeRoute.Home> {
             HomeAtRest(agent, platform, graph.awaitedJoin, navigator, rooms, requested = watching != null || posting != null)
@@ -658,19 +659,7 @@ private fun HomeScreen(
         page<HomeRoute.RoomPage> { route ->
             RoomPageVisit(graph, route.room, rooms.inviteShelf, platform, connection, pages::pop) { if (pages.top == route) pages.pop() }
         }
-        page<HomeRoute.Editor> {
-            editor?.let {
-                CardEditor(
-                    it,
-                    platform,
-                    onBack = pages::pop,
-                    onIntegrations = { pages.open(HomeRoute.Integrations) },
-                    onPacks = { pages.open(HomeRoute.Packs) },
-                    layoutClass = layoutClass,
-                    onFactory = { visit -> navigator.openFactory(navigator.opened.factoryTile(visit) ?: it.cardTiles.tiles.newCustomTile(), visit) },
-                )
-            }
-        }
+        page<HomeRoute.Editor> { editor?.let { EditorHost(it, ask, navigator, agent, platform, layoutClass) } }
         page<HomeRoute.Factory> { route -> FactoryHost(route, graph, navigator, editor, platform) }
         page<HomeRoute.Packs> { editor?.let { SetsPage(it, agent, platform, pages.top == HomeRoute.Packs, pages::pop, navigator::openSetCard) } }
         page<HomeRoute.Integrations> {
@@ -829,6 +818,30 @@ internal fun RoomPageVisit(
     val vanish by rememberUpdatedState(onVanish)
     LaunchedEffect(gone) { if (gone) vanish() }
     RoomPageScreen(page, platform, onBack, connection = connection)
+}
+
+@Composable
+private fun MarkRoom(rooms: RoomsState) {
+    val stateMarks = LocalFrameMarks.current
+    LaunchedEffect(rooms, stateMarks) {
+        rooms.uiState.map { it.current }.distinctUntilChanged().collect { stateMarks.state(StatePart.ROOM, it?.bytes?.hex()) }
+    }
+}
+
+@Composable
+private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavigator, agent: Agent, platform: Platform, layoutClass: LayoutClass) {
+    val pages = navigator.pages
+    CardEditor(
+        editor,
+        platform,
+        onBack = pages::pop,
+        onIntegrations = { pages.open(HomeRoute.Integrations) },
+        onPacks = { pages.open(HomeRoute.Packs) },
+        layoutClass = layoutClass,
+        onFactory = { visit -> navigator.openFactory(navigator.opened.factoryTile(visit) ?: editor.cardTiles.tiles.newCustomTile(), visit) },
+        ask = ask,
+        sets = PanelSets(remember(editor, agent) { SetsState(agent, editor) }, navigator::openSetCard),
+    )
 }
 
 @Composable

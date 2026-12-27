@@ -200,14 +200,27 @@ class EditorSheetTest : MainClockTest() {
             mainClock.autoAdvance = false
             showEditor(agent)
             val detail = grids(wide = true).detail
+            showSection(GallerySection.OWN)
+            mainClock.advanceTimeBy(HOVER_MS)
+            onNodeWithTag("$OFFER_TILE_TAG:Date", useUnmergedTree = true).assertExists()
             onRoot().performTouchInput { click(detail.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
             mainClock.advanceTimeBy(HOVER_MS)
             onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).assertDoesNotExist()
             val title = onNodeWithText("Tokyo", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            assertTrue(title.right < detail.topLeft.x, "pane title ending at ${title.right} overlaps the grid starting at ${detail.topLeft.x}")
+            val gridEnd = detail.topLeft.x + detail.step * 3 + detail.cell
+            assertTrue(title.left > gridEnd, "pane title starting at ${title.left} overlaps the grid ending at $gridEnd")
+            onNodeWithTag("$OFFER_TILE_TAG:Date", useUnmergedTree = true).assertDoesNotExist()
             onNodeWithContentDescription("Close").performClick()
             mainClock.advanceTimeBy(HOVER_MS)
             onNodeWithText("Tokyo", useUnmergedTree = true).assertDoesNotExist()
+
+            onNodeWithTag("$OFFER_TILE_TAG:Date", useUnmergedTree = true).assertExists("the gallery lost its place")
+            showSection(GallerySection.TIME)
+            mainClock.advanceTimeBy(HOVER_MS)
+            onNodeWithTag("$OFFER_TILE_TAG:Clock", useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(EDITOR_SAVE_DELAY_MS + HOVER_MS)
+            onNodeWithTag("$OFFER_TILE_TAG:Clock", useUnmergedTree = true).assertExists("adding a tile closed the gallery")
+            assertEquals(2, agent.layout().let { it.row.size + it.detail.size }, "the clicked tile is not on the card")
         }
     }
 

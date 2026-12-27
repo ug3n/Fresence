@@ -1,0 +1,159 @@
+package app.fresence.ui.editor.shell
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.fresence.ui.editor.EditorBarHeight
+import app.fresence.ui.editor.EditorPadding
+import app.fresence.ui.editor.EditorPane
+import app.fresence.ui.editor.GallerySection
+import app.fresence.ui.editor.PaneBarTop
+import app.fresence.ui.editor.SheetAnchors
+import app.fresence.ui.editor.SheetContent
+import app.fresence.ui.editor.SheetLayout
+import app.fresence.ui.editor.SheetPicture
+import app.fresence.ui.editor.TopSlot
+import app.fresence.ui.editor.UseMainButton
+import app.fresence.ui.editor.editorWidth
+import app.fresence.ui.editor.rememberThumbnailQueue
+import app.fresence.ui.editor.sets.panelSetCells
+import app.fresence.ui.editor.sets.setRows
+import app.fresence.ui.platform.LayoutClass
+import app.fresence.uikit.BackHandler
+import app.fresence.uikit.Disclosed
+
+private val CardTop = 96.dp
+private val NoSheet = SheetLayout(shown = true, height = 0f, pan = 0f)
+private val NoAnchors = SheetAnchors(0f, 0f, 0f, 0f)
+
+@Composable
+internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) {
+    val stage = work.stage
+    val drag = work.drag
+    val selection = work.selection
+    val index = work.index
+    val content = SheetContent(index == null, work.kind, index, index?.let(work.widgets::get))
+    val live = !drag.dragging && !work.frame.previewing
+    val picture = SheetPicture(work.chosenPlace, work.tileChosen, NoSheet, content, work.editing)
+    val last = stage.seen.takeUnless { live } ?: picture
+    SideEffect {
+        stage.shift.offset = 0f
+        stage.shift.peek = 0f
+        stage.composed(picture, work.frame.previewing, live, docked = false, restsOn = NoAnchors.takeIf { drag.hold == null })
+    }
+    BackHandler(index != null || selection.cell != null || selection.pending != null) { selection.select(null) }
+    BackHandler(work.galleryOpen, onBack = selection::closeGallery)
+    CarryBack(work)
+    val places = work.frame.places ?: remember { PanelPlaces() }
+    if (places.setsAsked) {
+        SideEffect {
+            selection.select(null)
+            places.showSets()
+        }
+    }
+    val view = panelView(last.content.widget?.id, places.tab)
+    val queue = rememberThumbnailQueue(work.arrival.packs, view to places.section)
+    val editing = if (live) work.editing else last.editing.inert()
+    val items = rememberPanelItems(work, last.content, editing, galleryShown = view == PanelView.Tab(PanelTab.TILES), queue, pane = true)
+    val sections = items.gallery?.sections().orEmpty()
+    val section = places.section.takeIf { it in sections } ?: sections.firstOrNull()
+    EditorRoot(work, items.samples) {
+        Column(Modifier.fillMaxSize().padding(end = panel), horizontalAlignment = Alignment.CenterHorizontally) {
+            work.frame.top?.let { Box(Modifier.padding(top = PaneBarTop)) { TopSlot(work.arrival.bar) { it(true) } } }
+            CardColumn(work, editorWidth(layoutClass), Modifier.weight(1f)) { CardZone(work) }
+            work.frame.ask?.let { AskField(it, work, Modifier.widthIn(max = AskFieldMaxWidth)) }
+        }
+        val list = remember(places, view, section) { places.list(view, section) }
+        ZonesPanel(
+            work,
+            items,
+            view,
+            list,
+            places,
+            PanelSections(sections, section) { places.section = it },
+            Modifier.align(Alignment.TopEnd).width(panel),
+        )
+    }
+}
+
+@Composable
+private fun CardZone(work: EditorWork) = Column(
+    Modifier.fillMaxHeight().verticalScroll(work.place.scroll, enabled = !work.drag.dragging).gridsPlaced(work.place),
+) {
+    val frame = work.frame
+    Spacer(Modifier.height(CardTop - PaneBarTop - EditorBarHeight))
+    frame.header?.let { Box(Modifier.padding(horizontal = EditorPadding)) { it() } }
+    AskedMiddle(frame.ask) {
+        Column(Modifier.padding(horizontal = EditorPadding)) {
+            EditorGrids(work)
+            Disclosed(frame.onUseMain.takeIf { frame.ownCard }, Modifier.align(Alignment.CenterHorizontally), gap = BelowGridsGap) {
+                UseMainButton(it)
+            }
+            ReplaceOffer(work)
+        }
+    }
+}
+
+private class PanelSections(val all: List<GallerySection>, val chosen: GallerySection?, val choose: (GallerySection) -> Unit)
+
+@Composable
+private fun ZonesPanel(
+    work: EditorWork,
+    items: EditorPanelItems,
+    view: PanelView,
+    list: LazyListState,
+    places: PanelPlaces,
+    sections: PanelSections,
+    modifier: Modifier = Modifier,
+) {
+    val sets = work.frame.sets
+    val onSets = view == PanelView.Tab(PanelTab.SETS)
+    val standing = standsIn(work.frame.ask)
+    val freeing = standing && onSets && work.frame.ask?.cardsFull == true
+    val cells = sets?.takeIf { onSets }?.let { panelSetCells(it, work.env.platform.builtinSources, freeing) }.orEmpty()
+    val selection = work.selection
+    val tiles = view == PanelView.Tab(PanelTab.TILES)
+    var placed by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val gallery = placed.takeIf { tiles }
+    SideEffect { work.stage.galleryPane = gallery }
+    EditorPane(
+        items.title.takeIf { view is PanelView.Tile },
+        view to sections.chosen.takeIf { tiles },
+        list,
+        { selection.select(null) }.takeIf { view is PanelView.Tile },
+        modifier.onPlaced { placed = it },
+        selection.pushedOut,
+        selection::undo,
+        head = { if (tiles) SectionSwitch(sections.all, sections.chosen, sections.choose) },
+        tabs = { PanelTabs(places.tab, sets != null) { places.tab = it } },
+        live = !standing || freeing,
+    ) {
+        when (view) {
+            is PanelView.Tab -> when (view.tab) {
+                PanelTab.SETS -> setRows(cells)
+                PanelTab.TILES -> with(items) { gallery(sections.chosen) }
+            }
+            is PanelView.Tile -> with(items) { tile() }
+        }
+    }
+}

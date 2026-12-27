@@ -33,6 +33,7 @@ import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.os.osCapabilities
 import app.fresence.desktop.shell.DesktopShellHost
 import app.fresence.desktop.shell.shellModuleDir
+import app.fresence.desktop.tileagent.AgentSearch
 import app.fresence.desktop.tileagent.AgentTurn
 import app.fresence.desktop.tileagent.TileAgentServer
 import app.fresence.desktop.tileagent.TileRuns
@@ -141,6 +142,7 @@ internal class DesktopCore(
     private val networkSignal: Flow<Network> = emptyFlow(),
     private val windowShown: Flow<Boolean> = emptyFlow(),
     sourcesOf: (HttpClient, CoroutineScope, Logger, Path, Helper?) -> DesktopSources = ::desktopSources,
+    private val agentSearch: AgentSearch = AgentSearch(),
 ) : Closeable {
     val coverLookup: DeviceToggle = OffMarker(dir.resolve(COVER_LOOKUP_OFF_FILE))
     val version = System.getProperty("fresence.release") ?: System.getProperty("fresence.devRelease") ?: DEV_VERSION
@@ -267,7 +269,7 @@ internal class DesktopCore(
         core.start()
         osCapabilities.localApi?.let { serve -> env.scope.launch { serve(core, version, env.scope, log) } }
         val config = { core.model.value.config }
-        val runs = TileRuns(env, core.tileBench, config, core::editConfig, cacheDir.resolve(TILE_RUN_DIR), turn = agentTurn)
+        val runs = TileRuns(env, core.tileBench, config, core::editConfig, cacheDir.resolve(TILE_RUN_DIR), agentSearch, turn = agentTurn)
         val tileAgent = TileAgentServer(env.scope, log, core.tileBench, config, core::editConfig, version, runs, model = { core.model.value })
         core.setTileAgentHost(tileAgent)
         env.scope.launch { tileAgent.start() }

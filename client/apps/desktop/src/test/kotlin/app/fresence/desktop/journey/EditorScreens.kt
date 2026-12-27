@@ -12,7 +12,7 @@ import kotlinx.datetime.toLocalDateTime
 
 private val Back = hasContentDescription("Back") and hasClickAction()
 private val EditCard = hasText("Edit card") and hasClickAction()
-private val Gallery = hasText("Make your own")
+private val ValuesTab = hasContentDescription("Values") and hasClickAction()
 private val DateSample = hasText("Date") and hasClickAction()
 private val DateOnTheCard = hasText("until ", substring = true)
 private val AddTime = hasText("Add time") and hasClickAction()
@@ -21,7 +21,8 @@ private val ConfirmTime = hasText("Done") and hasClickAction()
 internal fun Device.addsADateToItsCard() = step("adds a date to its card") {
     rightClicks(hasText(checkNotNull(model.me?.content?.main_card?.name)))
     press(EditCard)
-    pressInTheList(Gallery, DateSample)
+    press(ValuesTab)
+    press(DateSample)
     await("saved date") { ownDate()?.pickedDay != null }
 }
 

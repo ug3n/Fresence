@@ -4,12 +4,18 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,41 +23,73 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.toSize
+import app.fresence.demo.DEMO_START
 import app.fresence.demo.SampleAgent
+import app.fresence.model.Agent
+import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.CustomCard
+import app.fresence.model.scene.CustomCards
+import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.closing
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.clip.ClipCut
+import app.fresence.ui.editor.sets.PanelSets
+import app.fresence.ui.editor.sets.SetsState
+import app.fresence.ui.editor.shell.ASK_FIELD_TAG
+import app.fresence.ui.factory.AskState
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.VideoFile
 import app.fresence.uikit.SHEET_HANDLE_TAG
 import app.fresence.uikit.captureToImage
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
+import fresence.content.v1.SavedCard
 import fresence.content.v1.TextTile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 
 private const val QUICK_SLIDE_SHARE = 0.8f
 private const val QUICK_STEP_SHARE = 0.3f
 private const val QUICK_LEAVE_DP = 120
 private const val SWAP_FRAMES = 60
 private const val PANE_WIDTH = 1200
+private const val PANE_HEIGHT = 800
 private const val LOW_PANE_HEIGHT = 420
 private const val NOTE = "Back at six"
 private const val LINK = "https://example.com/cat.png"
 private const val SHARE_LINK = "https://photos.app.goo.gl/UbRo2PEzKSsNgxVw5"
 private const val SHARED_PICTURE = "https://lh3.googleusercontent.com/pw/AP1Gcz=w1080"
+
+private const val SETTLE_MS = 2_000L
+private const val MADE = "made"
+private const val MADE_NOTE = "Made by the agent"
+
+private class MadeCards(made: CustomCard, others: List<CustomCard>, private val account: Agent) : CustomCards by CustomCards.None {
+    override val cards = MutableStateFlow(others + made)
+
+    override suspend fun removeCard(card: String) {
+        account.editAccount(null) { it.copy(saved_cards = it.saved_cards - card) }
+        cards.value = cards.value.filter { it.id != card }
+    }
+}
 
 private object FilePlatform : BarePlatform() {
     override val clipMaker = object : ClipMaker {
@@ -65,6 +103,34 @@ private object FilePlatform : BarePlatform() {
 
 @OptIn(ExperimentalTestApi::class)
 class EditorPanelTest : MainClockTest() {
+    @Test
+    fun backspaceInTheAskFieldDoesNotDeleteTheSelectedTile() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val note = WireWidget(id = "note", text = TextTile(text = NOTE)).at(col = 0, row = 0)
+        runBlocking { agent.setLayout(row = emptyList(), detail = listOf(note, Clock1.at(col = 0, row = 1))) }
+        val computer = object : BarePlatform() {
+            override val hasHover = true
+        }
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            val ask = closing(AskState(agent, agent.customTiles, agent.customCards, app.fresence.demo.DemoClock()))
+            showCardEditor(agent, computer, LayoutClass.DESKTOP, openOn = "note", onFactory = {}, ask = ask)
+            waitForIdle()
+            onRoot().performKeyInput { pressKey(Key.Backspace) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            waitForIdle()
+            assertEquals(1, agent.layout().detail.size, "the key deletes a selected tile outside the field")
+
+            onRoot().performTouchInput { click(grids(wide = true).detail.cellCenter(col = 0, row = 1, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            val field = onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG)))
+            field.performClick()
+            field.performKeyInput { pressKey(Key.Backspace) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            waitForIdle()
+            assertEquals(1, agent.layout().detail.size)
+        }
+    }
+
     @Test
     fun aTilePressedOnTheHomeCardIsSelectedAndInViewWhenTheEditorOpensOnAComputer() {
         val agent = SampleAgent(app.fresence.demo.DemoClock())
@@ -173,6 +239,121 @@ class EditorPanelTest : MainClockTest() {
             mainClock.advanceTimeBy(HOVER_MS)
         }
         onNodeWithContentDescription("Link").assertExists()
+    }
+
+    @Test
+    fun aSetPickedOnTheSetsTabStandsOnTheOwnCard() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val before = agent.layout()
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, sets = { PanelSets(SetsState(agent, it)) { _, _ -> } })
+            onNodeWithText("Sets").performClick()
+            mainClock.advanceTimeBy(HOVER_MS)
+            onNodeWithContentDescription("Friends").performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            waitForIdle()
+            assertNotEquals(before, agent.layout())
+        }
+    }
+
+    @Test
+    fun aSetCannotBePickedWhileTheCardOfTheAgentIsShown() = withMadeCard { sample, cards ->
+        val before = sample.layout()
+        onNodeWithText("Sets").performClick()
+        mainClock.advanceTimeBy(HOVER_MS)
+        onNodeWithText("Keep mine").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        val friends = onNodeWithContentDescription("Friends").fetchSemanticsNode().boundsInRoot.center
+        cards.cards.value = cards.cards.value.map { it.copy(madeAt = DEMO_START + 2.hours) }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("Keep mine").assertExists()
+        onRoot().performTouchInput { click(friends) }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        waitForIdle()
+        assertEquals(before, sample.layout())
+    }
+
+    @Test
+    fun keptOwnCardStaysAndTheCardOfTheAgentLeaves() = withMadeCard { sample, _ ->
+        val before = sample.layout()
+        onNodeWithText("Keep mine").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        waitForIdle()
+        onNodeWithText("Keep mine").assertDoesNotExist()
+        assertEquals(before, sample.layout())
+    }
+
+    @Test
+    fun theUsedCardOfTheAgentBecomesTheOwnCard() = withMadeCard { sample, _ ->
+        onNodeWithText("Use").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        waitForIdle()
+        onNodeWithText("Keep mine").assertDoesNotExist()
+        assertEquals(listOf(MADE_NOTE), sample.layout().detail.mapNotNull { it.text?.text })
+    }
+
+    @Test
+    fun aCardThatCannotBeUsedBecauseCardsAreFullLeadsToTheSets() = withMadeCard(others = SAVED_CARDS_MAX - 1) { _, _ ->
+        onNodeWithText("Use").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("Open sets").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        waitForIdle()
+        onNodeWithText("Sets").assertIsSelected()
+    }
+
+    @Test
+    fun aSetThrownAwayFromTheSetsOfAFullAccountMakesRoomForTheCardOfTheAgent() = withMadeCard(others = SAVED_CARDS_MAX - 1) { sample, _ ->
+        onNodeWithText("Use").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("Open sets").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        waitForIdle()
+        val before = sample.layout()
+        onNodeWithContentDescription("Other 0").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        waitForIdle()
+        assertEquals(before, sample.layout())
+        onNodeWithText("Keep mine").assertExists()
+
+        onAllNodesWithContentDescription("More options").onFirst().performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("Ask for a change").assertDoesNotExist()
+        onNodeWithText("Throw away").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("Throw away").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        waitForIdle()
+        assertEquals(SAVED_CARDS_MAX - 1, sample.model.value.me?.content?.saved_cards?.size, "one set is thrown away")
+        onNodeWithText("Use").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        waitForIdle()
+        onNodeWithText("Keep mine").assertDoesNotExist()
+        assertEquals(listOf(MADE_NOTE), sample.layout().detail.mapNotNull { it.text?.text })
+    }
+
+    private fun withMadeCard(others: Int = 0, check: ComposeUiTest.(SampleAgent, MadeCards) -> Unit) {
+        val sample = SampleAgent(app.fresence.demo.DemoClock())
+        val layout = Layout(detail = listOf(WireWidget(id = "made-note", text = TextTile(text = MADE_NOTE)).at(col = 0, row = 0)))
+        val saved = List(others) { "other$it" to SavedCard(name = "Other $it") } + (MADE to SavedCard(name = "Made", layout = layout))
+        runBlocking { sample.editAccount(null) { it.copy(saved_cards = saved.toMap()) } }
+        val kept = List(others) { CustomCard("other$it", "Other $it", layout, CardMakeup.MIX, DEMO_START - 1.hours, null) }
+        val cards = MadeCards(CustomCard(MADE, "Made", layout, CardMakeup.MIX, DEMO_START + 1.hours, null), kept, sample)
+        val agent = object : Agent by sample {
+            override val customCards: CustomCards = cards
+        }
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            val ask = closing(AskState(agent, sample.customTiles, cards, app.fresence.demo.DemoClock()))
+            showCardEditor(
+                agent,
+                layoutClass = LayoutClass.DESKTOP,
+                onFactory = {},
+                ask = ask,
+                sets = { PanelSets(SetsState(agent, it)) { _, _ -> } },
+            )
+            waitForIdle()
+            check(sample, cards)
+        }
     }
 
     @Test

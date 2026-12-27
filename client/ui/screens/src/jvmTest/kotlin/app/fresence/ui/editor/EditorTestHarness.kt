@@ -342,15 +342,29 @@ internal fun ComposeUiTest.showCardEditor(
     openOn: String? = null,
     onState: (EditorState) -> Unit = {},
     onFactory: ((FactoryVisit) -> Unit)? = null,
+    ask: app.fresence.ui.factory.AskState? = null,
+    sets: (EditorState) -> app.fresence.ui.editor.sets.PanelSets? = { null },
     open: () -> Boolean = { true },
 ) {
     setContent {
         val scope = rememberCoroutineScope()
         val runner = rememberRunner(scope)
         val state = remember { closing(EditorState(agent, platform.builtinSources, start, tile = openOn)).also(onState) }
+        val panelSets = remember { sets(state) }
         TileTime(Instant.parse("2026-09-30T09:00:00Z"), LocalRunner provides runner) {
             MaterialTheme {
-                if (open()) CardEditor(state, platform, onBack = {}, startBrowsing = startBrowsing, layoutClass = layoutClass, onFactory = onFactory)
+                if (open()) {
+                    CardEditor(
+                        state,
+                        platform,
+                        onBack = {},
+                        startBrowsing = startBrowsing,
+                        layoutClass = layoutClass,
+                        onFactory = onFactory,
+                        ask = ask,
+                        sets = panelSets,
+                    )
+                }
                 NoticeHost(runner.notices)
             }
         }

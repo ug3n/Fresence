@@ -53,7 +53,7 @@ internal fun LazyListScope.editorSheetContent(
             layout = shown,
             shown = gallery,
             onPick = { kind, source, label, variant, at ->
-                editing.offerAt(Addition(kind, source, label, open = at == null), variant, at)
+                editing.offerAt(Addition(kind, source, label, open = at == null && room != null), variant, at)
             },
             onCreate = { name, icon, example, variant, at ->
                 val id = valueIdFor(name, platform.builtinSources + editing.commands.map { it.id })
@@ -72,7 +72,7 @@ internal fun LazyListScope.editorSheetContent(
             },
             onPickPushed = { pushed, at ->
                 val entry = pushed.entry
-                val addition = Addition(entry.kind, entry.source, pushed.name, open = at == null, shape = pushed.shape, device = pushed.device)
+                val addition = Addition(entry.kind, entry.source, pushed.name, open = at == null && room != null, shape = pushed.shape, device = pushed.device)
                 editing.offerAt(addition, entry.variant, at)
             },
             onDeleteValue = { id -> editing.editCommands(editing.commands.filterNot { it.id == id }) },

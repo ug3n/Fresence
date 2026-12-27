@@ -8,12 +8,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
@@ -23,7 +26,21 @@ import app.fresence.model.scene.CustomTiles
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.platform.Platform
 import app.fresence.uikit.SHEET_HANDLE_TAG
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.getString
 import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.showSection(section: GallerySection) {
+    val name = runBlocking { getString(section.label) }
+    val chip = onAllNodes(hasContentDescription(name))
+    if (chip.fetchSemanticsNodes().isNotEmpty()) {
+        chip.onFirst().performClick()
+    } else {
+        val lists = onAllNodes(hasScrollToKeyAction())
+        lists[lists.fetchSemanticsNodes().lastIndex].performScrollToKey(section.key)
+    }
+}
 
 @OptIn(ExperimentalTestApi::class)
 abstract class EditorCatalogScenes : MainClockTest() {
@@ -48,6 +65,8 @@ abstract class EditorCatalogScenes : MainClockTest() {
 
     protected fun ComposeUiTest.openGallery(agent: SampleAgent, platform: Platform = TestPlatform, customTiles: CustomTiles? = null) {
         showEditor(agent, platform = platform, customTiles = customTiles)
+        mainClock.advanceTimeBy(HOVER_MS)
+        if (galleryShown()) return
         onRoot().performTouchInput { click(grids().row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
         mainClock.advanceTimeBy(HOVER_MS)
         assertTrue(galleryShown(), "the gallery did not open")
@@ -81,9 +100,8 @@ abstract class EditorCatalogScenes : MainClockTest() {
     protected fun ComposeUiTest.bounds(tag: String): Rect? = onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
 
     protected fun ComposeUiTest.galleryShown(): Boolean {
-        val lists = onAllNodes(hasScrollToKeyAction()).fetchSemanticsNodes()
-        if (lists.isEmpty()) return false
-        runCatching { onAllNodes(hasScrollToKeyAction())[lists.lastIndex].performScrollToKey("own") }
+        if (onAllNodes(hasScrollToKeyAction()).fetchSemanticsNodes().isEmpty()) return false
+        runCatching { showSection(GallerySection.OWN) }
         mainClock.advanceTimeBy(FRAME_MS)
         return onAllNodes(hasText("Date")).fetchSemanticsNodes().isNotEmpty()
     }

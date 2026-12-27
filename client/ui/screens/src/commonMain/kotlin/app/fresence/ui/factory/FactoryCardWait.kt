@@ -140,7 +140,9 @@ internal fun CardPlatePage(page: FactoryPage, text: String, wide: Boolean, hando
     val waits = page.onPlate
     val tiles = if (waits && done == null) wish?.work?.tiles.orEmpty() else arrival.tiles
     val plate = CardPlate(arrival) { modifier ->
-        Plate(modifier.carriedPlate(landing, arrival, handover.leaves)) { PlateTiles(done?.card, done?.drawings.orEmpty(), tiles, arrival, handover.pictures) }
+        Plate(modifier.carriedPlate(landing, arrival, handover.leaves)) {
+            PlateTiles(done?.card, done?.drawings.orEmpty(), tiles, { arrival.value }, handover.pictures)
+        }
     }
     if (waits && wish != null) {
         CardWaitPage(wish, wide, events, plate)
@@ -273,11 +275,11 @@ private class TilePlaces(val tiles: List<WorkTile>, layout: Layout?) {
 
 /** The own tiles stand first-fit over the card and move to their places in it; what else is on the card appears once they are there. */
 @Composable
-private fun PlateTiles(card: CustomCard?, drawings: Map<String, SceneDrawing>, tiles: List<WorkTile>, arrival: CardArrival, pictures: CardPictures) =
+internal fun PlateTiles(card: CustomCard?, drawings: Map<String, SceneDrawing>, tiles: List<WorkTile>, progress: () -> Float, pictures: CardPictures) =
     BoxWithConstraints {
         val cell = cellSize(maxWidth)
         val places = remember(tiles, card?.layout) { TilePlaces(tiles, card?.layout) }
-        val landed = { if (card == null) 0f else arrival.value }
+        val landed = { if (card == null) 0f else progress() }
         val flies by remember(card == null, tiles.isEmpty()) { derivedStateOf { tiles.isNotEmpty() && landed() != 1f } }
         val rows = animateFloatAsState(places.rows.toFloat(), Motion.panel(ROW_THRESHOLD), label = "rows")
         Layout(

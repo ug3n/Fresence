@@ -6,19 +6,17 @@ import kotlin.test.Test
 class CardJourneyTest {
     @Test
     fun aCardAnAgentMadeIsUsedCorrectedAndUndone() = journey("a card by an agent", computer("ann")) { (ann) ->
+        ann.installsAnAgentThatStaysAtWork()
         ann.opensTheApp()
         ann.servesAnAgent()
         val agent = UsersAgent(ann)
-        agent.looks()
         ann.opensTheEditor()
-        ann.opensTheCardFactory()
-        val theme = "a quiet evening with tea and cats, ".repeat(20)
-        ann.type(theme)
-        ann.await("asked card") { ann.wishes().size == 1 }
+        ann.asksInTheEditor("a quiet evening with tea and cats, ".repeat(20))
         val card = ann.wishes().keys.single()
+        agent.namesACard(card)
         agent.draws(card, "main", DRAWS)
         agent.puts(card, "Tea")
-        ann.sees("Tea")
+        ann.isOfferedTheMadeCard()
         val before = ann.mainLayout()
         ann.usesTwiceInARow()
         ann.sees("Your main card now uses Tea")

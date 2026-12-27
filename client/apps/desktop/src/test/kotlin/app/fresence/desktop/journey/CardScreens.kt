@@ -1,7 +1,15 @@
 package app.fresence.desktop.journey
 
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import app.fresence.desktop.os.HostOs
+import app.fresence.desktop.tileagent.AgentLaunch
+import app.fresence.desktop.tileagent.AgentProgram
+import app.fresence.desktop.tileagent.AgentSearch
 import app.fresence.desktop.tileagent.Answer
 import app.fresence.model.scene.TileAgentState
 import kotlinx.serialization.json.JsonObject
@@ -17,12 +25,17 @@ import kotlinx.serialization.json.put
 import java.net.InetAddress
 import java.net.Socket
 import java.net.URI
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
 
 private val EditCard = hasText("Edit card") and hasClickAction()
-private val Gallery = hasText("Make your own")
-private val CardPill = hasText("Card") and hasClickAction()
 private val Use = hasText("Use") and hasClickAction()
 private val Undo = hasText("Undo") and hasClickAction()
+private val KeepMine = hasText("Keep mine") and hasClickAction()
+private val Send = hasContentDescription("Send") and hasClickAction()
+private val InAskField = hasAnyAncestor(hasTestTag("ask-field"))
+private val AskInput = hasSetTextAction() and InAskField
 private const val SOCKET_TIMEOUT_MS = 20_000
 
 internal fun Device.opensTheEditor() = step("opens the card editor") {
@@ -30,15 +43,43 @@ internal fun Device.opensTheEditor() = step("opens the card editor") {
     press(EditCard)
 }
 
-internal fun Device.opensTheCardFactory() = step("opens the card factory") {
-    pressInTheList(Gallery, Gallery)
-    press(CardPill)
-}
-
 internal fun Device.servesAnAgent() = step("serves the user's own agent") {
     engine { checkNotNull(customTiles.tileAgentHost).connect() }
     await("served endpoint") { engine { customTiles.tileAgentHost?.state?.value } is TileAgentState.Serving }
 }
+
+private const val JOURNEY_AGENT = "journey-agent"
+
+internal fun journeyAgentSearch(folder: Path) = AgentSearch(
+    listOf(AgentProgram(JOURNEY_AGENT, "Helper", AgentLaunch(setOf(HostOs.current), arguments = { _, _, _ -> emptyList() }))),
+    HostOs.current,
+    folder.resolve("home"),
+    mapOf("PATH" to folder.resolve("bin").toString()),
+)
+
+internal fun Device.installsAnAgentThatStaysAtWork() = step("installs an agent program that stays at work") {
+    val program = agentFolder.resolve("bin").createDirectories().resolve(JOURNEY_AGENT)
+    program.writeText("#!/bin/sh\ncat > /dev/null\nexec sleep 300\n")
+    program.toFile().setExecutable(true)
+}
+
+internal fun Device.asksInTheEditor(request: String) = step("sends a request in the field") {
+    typesInTheAskField(request)
+    press(Send)
+    await("asked wish") { wishes().size == 1 }
+}
+
+internal fun Device.typesInTheAskField(text: String) = step("types in the field") { replacesText(AskInput, text) }
+
+internal fun Device.seesInTheAskField(text: String) = step("sees \"$text\" in the field") {
+    await("\"$text\" in the field") { count(hasText(text, substring = true) and InAskField) > 0 }
+}
+
+internal fun Device.isOfferedTheMadeCard() = step("is offered the made card") {
+    await("offer") { shows(KeepMine) && shows(Use) }
+}
+
+internal fun Device.usesTheMadeCard() = step("uses the made card") { press(Use) }
 
 internal fun Device.usesTwiceInARow() = step("presses Use twice in a row") { clicksTwice(Use) }
 
@@ -53,7 +94,10 @@ internal fun Device.mainLayout() = model.me?.content?.main_card?.layout
 internal class UsersAgent(private val computer: Device) {
     private val serving get() = computer.engine { customTiles.tileAgentHost!!.state.value as TileAgentState.Serving }
 
-    fun looks() = call("tile_wishes") {}
+    fun namesACard(card: String) = call("request_kind") {
+        put("id", card)
+        put("kind", "card")
+    }
 
     fun draws(card: String, tile: String, code: String, source: String? = null) = call("tile_put") {
         put("id", tile)

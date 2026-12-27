@@ -14,7 +14,6 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import fresence.content.v1.Layout
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -66,6 +65,9 @@ class AskStateTest : MainClockTest() {
             Case("in work", "work t drawing", tiles = listOf(tile("t", null, TileWishView.Working("x"))), run = drawing),
             Case("run beats a result", "work t drawing", listOf(tile("t", null, waiting)), listOf(card("c", 90)), drawing),
             Case("finished tile", "done t", tiles = listOf(tile("t", 70))),
+            Case("correction of a finished tile waits", "work t", tiles = listOf(tile("t", 70, waiting))),
+            Case("correction of a finished tile is drawn", "work t drawing", listOf(tile("t", 70, TileWishView.Working("x"))), run = drawing),
+            Case("correction of a finished tile has failed", "work t", tiles = listOf(tile("t", 70, TileWishView.Failed("x")))),
             Case("finished while closed", "done c", cards = listOf(card("c", 70))),
             Case("result beats a stale request", "done c", listOf(tile("t", null, waiting)), listOf(card("c", 70))),
             Case("two results", "done b", listOf(tile("a", 70)), listOf(card("b", 80))),
@@ -88,7 +90,7 @@ class AskStateTest : MainClockTest() {
         first.type("0a", "for the room")
         first.answer(AskResult.Card(card("gone", 1), at(1)))
         first.answer(AskResult.Card(card("also", 2), at(2)))
-        advanceTimeBy(1_000)
+        runCurrent()
 
         val second = open()
         runCurrent()
@@ -103,7 +105,7 @@ class AskStateTest : MainClockTest() {
         val tiles = Refusing(agent.customTiles)
         val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
         state.type("", "a clock")
-        advanceTimeBy(1_000)
+        runCurrent()
 
         tiles.refusal = ClientError.Offline
         state.send("", null, "Mine", CardMakeup.MIX)

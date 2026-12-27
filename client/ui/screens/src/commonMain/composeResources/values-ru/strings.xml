@@ -711,9 +711,7 @@
     <string name="editor_icon_empty">Ничего не найдено</string>
     <string name="editor_nothing_to_set">Настраивать нечего</string>
     <string name="editor_nothing_to_set_hint">У этого тайла нет настроек</string>
-    <string name="editor_gallery_title">Добавить тайл</string>
-    <string name="editor_select_tile">Нажмите на тайл в карточке, чтобы изменить его настройки</string>
-    <string name="editor_select_tile_title">Выберите тайл</string>
+    <string name="editor_tab_tiles">Тайлы</string>
     <string name="editor_shape">Форма плитки</string>
     <string name="editor_time_mode">Время</string>
     <string name="editor_on_missing">Когда данных нет</string>
@@ -1658,5 +1656,12 @@
     <string name="link_leave_join">Выйти и перейти</string>
     <string name="card_editor_open_sets">Открыть наборы</string>
     <string name="card_kept_name">Моя карточка</string>
+    <string name="ask_hint">Попросить тайл или всю карточку</string>
+    <string name="ask_fix_card">Что поправить в карточке?</string>
+    <string name="ask_fix_tile">Что поправить в тайле?</string>
+    <string name="ask_keep_mine">Вернуть мою</string>
+    <string name="ask_remove_subject">Убрать из запроса</string>
+    <string name="ask_drawing_card">%1$s рисует карточку, %2$d мин</string>
+    <string name="ask_drawing_tile">%1$s рисует тайл, %2$d мин</string>
 </resources>
 

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,7 +56,11 @@ import app.fresence.model.MediaId
 import app.fresence.ui.PageLoading
 import app.fresence.ui.avatar.Avatar
 import app.fresence.ui.avatar.rememberAvatarImage
+import app.fresence.ui.editor.sets.PanelSets
+import app.fresence.ui.editor.shell.EditorAsk
+import app.fresence.ui.editor.shell.PanelPlaces
 import app.fresence.ui.factory.ApprovalSheet
+import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.EditorTiles
 import app.fresence.ui.factory.FactoryEvents
 import app.fresence.ui.factory.FactoryVisit
@@ -77,6 +83,7 @@ import app.fresence.ui.resources.card_editor_set_applied_room
 import app.fresence.ui.resources.card_editor_title
 import app.fresence.ui.resources.card_editor_unpublished
 import app.fresence.ui.resources.card_editor_unpublished_title
+import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.devices_scope_all
 import app.fresence.ui.settings.AvatarEdit
 import app.fresence.uikit.FresenceTopBar
@@ -88,6 +95,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.TextButton
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.minute
+import app.fresence.uikit.segmentedWidth
 import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Layout
@@ -111,6 +119,8 @@ fun CardEditor(
     onPacks: () -> Unit = {},
     layoutClass: LayoutClass = LayoutClass.PHONE,
     onFactory: ((FactoryVisit) -> Unit)? = null,
+    ask: AskState? = null,
+    sets: PanelSets? = null,
 ) {
     val ui = state.ui
     val mounted = rememberSpreadState(1)
@@ -123,7 +133,16 @@ fun CardEditor(
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalPageBack provides LocalPageBack.current.let { it.copy(enabled = it.enabled && !photo) }) {
             val covered = Modifier.inertUnless(shown).drawnWhile(rememberPageRecording(shown::value))
-            EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, onFactory), layoutClass, covered)
+            EditorPage(
+                state,
+                platform,
+                onBack,
+                mounted.value > 0,
+                startBrowsing,
+                EditorLinks(onIntegrations, onPacks, onFactory, ask, sets),
+                layoutClass,
+                covered,
+            )
         }
         if (photo) Spacer(Modifier.fillMaxSize().pointerInput(Unit) {})
         state.approval?.let { asked ->
@@ -135,7 +154,13 @@ fun CardEditor(
     }
 }
 
-private class EditorLinks(val onIntegrations: (() -> Unit)?, val onPacks: () -> Unit, val onFactory: ((FactoryVisit) -> Unit)?)
+private class EditorLinks(
+    val onIntegrations: (() -> Unit)?,
+    val onPacks: () -> Unit,
+    val onFactory: ((FactoryVisit) -> Unit)?,
+    val ask: AskState?,
+    val sets: PanelSets?,
+)
 
 @Composable
 private fun EditorPage(
@@ -172,14 +197,21 @@ private fun EditorPage(
             val inRoom = ui.scope is EditorScope.Room
             val avatarShown by animateFloatAsState(if (inRoom) 1f else 0f, Motion.panel(Motion.RestFraction))
             val pane = widePane(layoutClass)
-            val topBar: @Composable () -> Unit = {
+            val places = remember { PanelPlaces() }
+            val openSets = if (pane != null && links.sets != null) places::askSets else links.onPacks
+            val topBar: @Composable (Boolean) -> Unit = { acrossZone ->
                 FresenceTopBar(
                     {
                         state.leave()
                         onBack()
                     },
-                    maxWidth = if (pane != null) editorWidth(layoutClass) else ScreenColumnWidth,
+                    maxWidth = when {
+                        acrossZone -> Dp.Unspecified
+                        pane != null -> editorWidth(layoutClass)
+                        else -> ScreenColumnWidth
+                    },
                     height = EditorBarHeight,
+                    centered = acrossZone,
                     actions = {
                         ui.unpublished?.let { missing ->
                             val label = stringResource(Res.string.card_editor_unpublished_title, roomLabel(missing.name))
@@ -203,39 +235,11 @@ private fun EditorPage(
                             }
                         }
                     },
-                ) {
-                    val known = ui.offered.takeIf { ui.roomSwitch }
-                    val ownCardDot = animateFloatAsState(if (ui.line == ScopeLine.RoomOwn) 1f else 0f, Motion.swapIn)
-                    val ownCardLabel = stringResource(Res.string.card_editor_scope_own_state)
-                    val dotColor = MaterialTheme.colorScheme.let { if (ui.scope is EditorScope.Room) it.onSecondary else it.primary }
-                    if (known == null) {
-                        Text(stringResource(Res.string.card_editor_title))
-                    } else {
-                        SegmentedChoice(
-                            listOf<EditorScope>(EditorScope.Main, EditorScope.Room(known.id)),
-                            ui.scope,
-                            label = { if (it is EditorScope.Room) roomLabel(known.name) else main },
-                            modifier = Modifier.fillMaxWidth().padding(end = ScopeSwitchEnd * (1f - avatarShown).coerceIn(0f, 1f)),
-                            itemModifier = { if (it is EditorScope.Room) Modifier.ownCardDot(ownCardDot, dotColor, ownCardLabel) else Modifier },
-                            oneRow = true,
-                        ) { state.select(it) }
-                    }
-                }
+                ) { EditorScopeTitle(state, main, acrossZone, avatarShown) }
             }
-            val said = editorLine(ui, explained)
-            val noticeLine: @Composable () -> Unit = {
-                AnimatedVisibility(
-                    said != null,
-                    enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(Motion.swapIn),
-                    exit = shrinkVertically(Motion.shrinkAfterSwapOut) + fadeOut(Motion.swapOut),
-                ) {
-                    val line = lastWhile(said, said != null)
-                    Column(Modifier.padding(bottom = HeaderGap).fillMaxWidth().minimumInteractiveComponentSize()) {
-                        AnimatedContent(line, transitionSpec = { swapInPlace() }, contentAlignment = Alignment.CenterStart) { EditorLineRow(it, state, links) }
-                    }
-                }
-            }
+            val noticeLine: @Composable () -> Unit = { EditorNotice(editorLine(ui, explained), state, openSets) }
             var browsing by remember { mutableStateOf(startBrowsing) }
+            val keptName = stringResource(Res.string.card_kept_name)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (mounted) {
                     Editor(
@@ -246,7 +250,7 @@ private fun EditorPage(
                             lookups = state.lookups,
                             kept = { kept.value },
                             own = { state.own },
-                            tiles = links.onFactory?.let { EditorTiles(state.cardTiles, it) },
+                            tiles = links.onFactory?.let { EditorTiles(state.cardTiles, it, field = links.ask.takeIf { pane != null }) },
                             media = state.media,
                         ),
                         frame = EditorFrame(
@@ -257,6 +261,13 @@ private fun EditorPage(
                             onUseMain = state::useMainCard,
                             top = topBar,
                             header = noticeLine,
+                            ask = links.ask?.let { ask ->
+                                EditorAsk(ask, ui.scope.askKey(), cardsFull = ui.refusal?.cardsFull == true) { result ->
+                                    if (state.useCard(result.card.id, keptName)) ask.answer(result)
+                                }
+                            },
+                            sets = links.sets,
+                            places = places,
                         ),
                         browsing = browsing,
                         onBrowsing = { browsing = it },
@@ -268,6 +279,34 @@ private fun EditorPage(
                 }
             }
         }
+    }
+}
+
+private fun EditorScope.askKey(): String = (this as? EditorScope.Room)?.room?.bytes?.hex().orEmpty()
+
+@Composable
+private fun EditorScopeTitle(state: EditorState, main: String, acrossZone: Boolean, avatarShown: Float) {
+    val ui = state.ui
+    val known = ui.offered.takeIf { ui.roomSwitch }
+    val ownCardDot = animateFloatAsState(if (ui.line == ScopeLine.RoomOwn) 1f else 0f, Motion.swapIn)
+    val ownCardLabel = stringResource(Res.string.card_editor_scope_own_state)
+    val dotColor = MaterialTheme.colorScheme.let { if (ui.scope is EditorScope.Room) it.onSecondary else it.primary }
+    if (known == null) {
+        Text(stringResource(Res.string.card_editor_title))
+    } else {
+        val natural = segmentedWidth(listOf(main, roomLabel(known.name)))
+        SegmentedChoice(
+            listOf<EditorScope>(EditorScope.Main, EditorScope.Room(known.id)),
+            ui.scope,
+            label = { if (it is EditorScope.Room) roomLabel(known.name) else main },
+            modifier = if (acrossZone) {
+                Modifier.width(natural)
+            } else {
+                Modifier.fillMaxWidth().padding(end = ScopeSwitchEnd * (1f - avatarShown).coerceIn(0f, 1f))
+            },
+            itemModifier = { if (it is EditorScope.Room) Modifier.ownCardDot(ownCardDot, dotColor, ownCardLabel) else Modifier },
+            oneRow = true,
+        ) { state.select(it) }
     }
 }
 
@@ -314,7 +353,25 @@ private fun editorLine(ui: EditorUi, explained: Boolean): EditorLine? {
 }
 
 @Composable
-private fun EditorLineRow(line: EditorLine?, state: EditorState, links: EditorLinks) {
+private fun EditorNotice(said: EditorLine?, state: EditorState, onSets: () -> Unit) {
+    AnimatedVisibility(
+        said != null,
+        enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(Motion.swapIn),
+        exit = shrinkVertically(Motion.shrinkAfterSwapOut) + fadeOut(Motion.swapOut),
+    ) {
+        val line = lastWhile(said, said != null)
+        Column(Modifier.padding(bottom = HeaderGap).fillMaxWidth().minimumInteractiveComponentSize()) {
+            AnimatedContent(
+                targetState = line,
+                transitionSpec = { swapInPlace() },
+                contentAlignment = Alignment.CenterStart,
+            ) { EditorLineRow(it, state, onSets) }
+        }
+    }
+}
+
+@Composable
+private fun EditorLineRow(line: EditorLine?, state: EditorState, onSets: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         when (line) {
@@ -326,7 +383,7 @@ private fun EditorLineRow(line: EditorLine?, state: EditorState, links: EditorLi
             is EditorLine.Refused -> {
                 Symbol("error", size = 18.dp, tint = scheme.error)
                 Text(line.text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, color = scheme.error)
-                if (line.cardsFull) TextButton(onClick = links.onPacks) { Text(stringResource(Res.string.card_editor_open_sets)) }
+                if (line.cardsFull) TextButton(onClick = onSets) { Text(stringResource(Res.string.card_editor_open_sets)) }
             }
             is EditorLine.Unpublished -> Text(line.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             null -> Unit

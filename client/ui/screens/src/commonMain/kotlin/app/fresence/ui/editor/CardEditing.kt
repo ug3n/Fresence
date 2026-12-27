@@ -158,8 +158,8 @@ internal class CardEditing(
     val shown: Layout,
     val commands: List<Command>,
     val chessUser: String,
-    private val kind: GridKind,
-    private val selection: EditorSelection,
+    val kind: GridKind,
+    val selection: EditorSelection,
     val onEdit: (EditorEdit) -> Unit,
     val pushed: Map<String, Value> = emptyMap(),
     val weatherPlace: WeatherPlace? = null,
@@ -278,11 +278,11 @@ internal class CardEditing(
         return restyleOf(shown, offered.kind, source, variant, k, col, row)
     }
 
-    fun receive(arrival: TileArrival) {
+    fun receive(arrival: TileArrival, opens: Boolean = true) {
         val source = arrival.ref.element
         val size = GridSize(arrival.size.cols, arrival.size.rows)
         if (arrival.from != null && update(arrival.from, arrival.ref, size)) return
-        val addition = Addition(WidgetKind.SCENE, source, null, open = true, device = arrival.ref.device)
+        val addition = Addition(WidgetKind.SCENE, source, null, open = opens, device = arrival.ref.device)
         val variant = TileVariant(null, size, source)
         offer(addition, variant, if (size.rows > 1) GridKind.DETAIL else kind)
     }

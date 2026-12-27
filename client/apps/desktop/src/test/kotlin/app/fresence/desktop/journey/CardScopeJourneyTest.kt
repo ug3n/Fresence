@@ -17,7 +17,7 @@ import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
 import kotlin.test.Test
 
-private val Sets = (hasText("Choose a pack") or hasContentDescription("Choose a pack")) and hasClickAction()
+private val SetsTab = hasText("Sets") and hasClickAction()
 private val Use = hasText("Use") and hasClickAction()
 
 private fun words(text: String) = Layout(
@@ -62,7 +62,7 @@ private fun Device.hasCardsByHandAndTwoSets() = step("has cards laid out by hand
 private fun Device.editsTheCardOf(scope: String) = step("edits the card of $scope") { press(hasText(scope) and hasClickAction()) }
 
 private fun Device.usesTheSet(name: String) = step("uses the set $name") {
-    press(Sets)
+    press(SetsTab)
     press(hasContentDescription(name) and hasClickAction())
     press(Use)
 }

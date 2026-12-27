@@ -266,6 +266,7 @@
   "core:WakePushScenarioTest": 7.3,
   "design:FrameChecksTest": 4.9,
   "design:GestureOwnerTest": 1.1,
+  "desktopApp:AskCardJourneyTest": 30.3,
   "desktopApp:AvifDecoderTest": 1.9,
   "desktopApp:CardJourneyTest": 32.2,
   "desktopApp:CardScopeJourneyTest": 73.0,

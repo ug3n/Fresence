@@ -116,7 +116,7 @@ internal fun CardComposer(page: FactoryPage.CardAsk, text: String, events: Facto
                 },
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Picker(page, events) }
+                Box(Modifier.weight(1f)) { Picker(page.drawers, page.makeup, events) }
                 if (!page.needsAgent) {
                     val named = if (agent?.starts == true) stringResource(Res.string.factory_draw_with, agent.name) else stringResource(Res.string.factory_send)
                     Tooltip(named, Modifier.padding(start = 8.dp)) {
@@ -131,10 +131,9 @@ internal fun CardComposer(page: FactoryPage.CardAsk, text: String, events: Facto
 }
 
 @Composable
-private fun Picker(page: FactoryPage.CardAsk, events: FactoryEvents) {
+internal fun Picker(drawers: Drawers?, makeup: CardMakeup, events: FactoryEvents) {
     val colors = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
-    val drawers = page.drawers
     val agent = drawers?.chosen
     val offered = agent?.let { drawers.models[it.id] } ?: TileAgentModels()
     LaunchedEffect(drawers?.found) { if (drawers != null) events.onModels() }
@@ -148,7 +147,7 @@ private fun Picker(page: FactoryPage.CardAsk, events: FactoryEvents) {
     ) {
         if (agent != null) AgentIcon(agent, 18.dp)
         Text(
-            chipLabel(agent, offered, page.makeup),
+            chipLabel(agent, offered, makeup),
             Modifier.weight(1f, fill = false),
             style = MaterialTheme.typography.labelLarge,
             color = colors.onSurfaceVariant,
@@ -167,7 +166,7 @@ private fun Picker(page: FactoryPage.CardAsk, events: FactoryEvents) {
                 }
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = colors.outlineVariant)
             }
-            MakeupSwitch(page.makeup, events.onMakeup)
+            MakeupSwitch(makeup, events.onMakeup)
             if (drawers != null) {
                 TextButton(
                     onClick = {

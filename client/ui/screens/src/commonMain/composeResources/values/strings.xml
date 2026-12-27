@@ -688,9 +688,7 @@
     <string name="editor_icon_empty">Nothing found</string>
     <string name="editor_nothing_to_set">Nothing to set</string>
     <string name="editor_nothing_to_set_hint">This tile has no settings</string>
-    <string name="editor_gallery_title">Add a tile</string>
-    <string name="editor_select_tile">Click a tile on the card to change its settings</string>
-    <string name="editor_select_tile_title">Pick a tile</string>
+    <string name="editor_tab_tiles">Tiles</string>
     <string name="editor_shape">Shape</string>
     <string name="editor_time_mode">Time</string>
     <string name="editor_on_missing">When there is no data</string>
@@ -1613,5 +1611,12 @@
     <string name="link_leave_join">Leave and join</string>
     <string name="card_editor_open_sets">Open sets</string>
     <string name="card_kept_name">My card</string>
+    <string name="ask_hint">Ask for a tile or a whole card</string>
+    <string name="ask_fix_card">What to change in the card?</string>
+    <string name="ask_fix_tile">What to change in the tile?</string>
+    <string name="ask_keep_mine">Keep mine</string>
+    <string name="ask_remove_subject">Remove from the request</string>
+    <string name="ask_drawing_card">%1$s is drawing a card, %2$d min</string>
+    <string name="ask_drawing_tile">%1$s is drawing, %2$d min</string>
 </resources>
 

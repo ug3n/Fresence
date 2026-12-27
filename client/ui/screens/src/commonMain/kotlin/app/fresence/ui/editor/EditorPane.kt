@@ -3,6 +3,7 @@ package app.fresence.ui.editor
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,7 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.card.resources.action_close
+import app.fresence.ui.layer.inertUnless
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.WideMinWidth
 import app.fresence.ui.platform.desktopLaneWidth
@@ -54,11 +59,11 @@ import app.fresence.card.resources.Res as CardRes
 
 private val EditorMaxWidth = 640.dp
 private val EditorMinWidth = 360.dp
-private val SettingsMinWidth = 340.dp
 internal val PaneMargin = 12.dp
 private val PaneTop = 8.dp
 private val PaneHeader = 52.dp
 private val PaneHeadTop = 4.dp
+private const val INERT_ALPHA = 0.38f
 internal val PaneBarTop = PaneTop + (PaneHeader + PaneHeadTop - EditorBarHeight) / 2
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -67,12 +72,18 @@ internal val PaneBarTop = PaneTop + (PaneHeader + PaneHeadTop - EditorBarHeight)
 internal fun EditorPane(
     title: String?,
     contentKey: Any,
+    list: LazyListState,
     onDismiss: (() -> Unit)?,
     modifier: Modifier,
     pushedOut: PushedOut?,
     onUndoPush: () -> Unit,
+    head: @Composable () -> Unit = {},
+    tabs: @Composable () -> Unit = {},
+    live: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
+    val usable = rememberUpdatedState(live)
+    val dim by animateFloatAsState(if (live) 1f else INERT_ALPHA, Motion.disclose(), label = "editor_pane_live")
     val swapped = remember { BooleanArray(1) }
     val shown = remember(contentKey) { Animatable(if (swapped[0]) 0f else 1f).also { swapped[0] = true } }
     LaunchedEffect(shown) { shown.animateTo(1f, Motion.swapIn) }
@@ -88,7 +99,7 @@ internal fun EditorPane(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AnimatedContent(title, Modifier.weight(1f), transitionSpec = { swapInPlace() }, contentAlignment = Alignment.CenterStart) {
-                    Text(it.orEmpty(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (it == null) tabs() else Text(it, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 PushedOutUndo(pushedOut, onUndoPush)
                 AnimatedVisibility(
@@ -103,23 +114,21 @@ internal fun EditorPane(
                     }
                 }
             }
+            head()
             val still = rememberStillUnderPress()
             CompositionLocalProvider(LocalBringIntoViewSpec provides still) {
-                LazyColumn(
-                    Modifier.weight(1f).graphicsLayer { alpha = shown.value }.then(still.modifier),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(SheetItemGap),
-                    content = content,
-                )
+                key(contentKey) {
+                    LazyColumn(
+                        Modifier.weight(1f).inertUnless(usable).graphicsLayer { alpha = shown.value * dim }.then(still.modifier),
+                        list,
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(SheetItemGap),
+                        content = content,
+                    )
+                }
             }
         }
     }
-}
-
-@Composable
-internal fun settingsPaneWidth(layoutClass: LayoutClass, gallery: Dp): Dp {
-    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-    return (windowWidth - gallery - editorWidth(layoutClass)).coerceIn(SettingsMinWidth, gallery)
 }
 
 @Composable
@@ -129,10 +138,12 @@ private fun roomCardEditorWidth(): Dp {
     return desktopLaneWidth(windowWidth, density) + EditorPadding * 2
 }
 
+internal fun hasTwoZones(layoutClass: LayoutClass, windowWidth: Dp) = layoutClass == LayoutClass.DESKTOP || windowWidth >= WideMinWidth
+
 @Composable
 internal fun widePane(layoutClass: LayoutClass): Dp? {
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-    if (windowWidth < WideMinWidth) return null
+    if (!hasTwoZones(layoutClass, windowWidth)) return null
     val grid = if (layoutClass == LayoutClass.DESKTOP) roomCardEditorWidth() - EditorPadding * 2 else EditorMinWidth - EditorPadding * 2
     return grid + PaneGroupInset * 2 + PaneMargin
 }
@@ -143,7 +154,7 @@ internal fun editorWidth(layoutClass: LayoutClass): Dp {
     if (gallery != null) {
         val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
         val card = if (layoutClass == LayoutClass.DESKTOP) roomCardEditorWidth() else EditorMinWidth
-        return minOf(card, windowWidth - gallery - SettingsMinWidth)
+        return minOf(card, windowWidth - gallery)
     }
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     val byHeight = windowHeight.coerceIn(EditorMinWidth, EditorMaxWidth)

@@ -591,11 +591,11 @@ class UiRatchetsTest {
             "card/CardGrid.kt CardGrid" to 13,
             "card/OpenMediaViewer.kt rememberMediaViewing" to 11,
             "desktopApp/Main.kt ApplicationScope.AppWindow" to 10,
-            "screens/EditorScreen.kt Editor" to 12,
+            "screens/SheetEditor.kt SheetEditor" to 7,
             "screens/PageStack.kt PageHost" to 6,
             "screens/PostLayer.kt BoxScope.PostLayer" to 6,
             "screens/RoomHeader.kt RoomPanelLayer" to 6,
-            "screens/Shell.kt HomeScreen" to 9,
+            "screens/Shell.kt HomeScreen" to 8,
             "screens/StickerViewer.kt BoxScope.StickerViewer" to 9,
         )
 
@@ -684,7 +684,7 @@ class UiRatchetsTest {
                 Avatar.kt Avatar 76/0/7
                 AvatarCropScreen.kt AvatarCropScreen 115/0/8
                 AvatarEdit.kt ColumnScope.AvatarActions 50/0/8
-                CardEditor.kt EditorPage 132/0/8
+                CardEditor.kt EditorPage 118/0/8
                 ClipEditor.kt PointerInputScope.trimGestures 73/0/3
                 ClipEditor.kt TrimStrip 61/0/2
                 ClipFab.kt ClipFab 114/4/5
@@ -692,8 +692,8 @@ class UiRatchetsTest {
                 EditorDrag.kt EditorDrag.land -
                 EditorSaves.kt EditorSaves.flush 32/0/1
                 EditorSaves.kt EditorSaves.leave 66/0/2
-                EditorScreen.kt Editor 472/12/9
-                EditorScreen.kt Grid 78/0/2
+                SheetEditor.kt SheetEditor 165/7/2
+                EditorGrids.kt EditorGrid 67/0/3
                 EditorSheet.kt EditorSheet 63/1/14
                 EditorSheetContent.kt LazyListScope.editorSheetContent 108/0/13
                 Feedback.kt ColumnScope.FeedbackForm 245/3/5
@@ -724,7 +724,7 @@ class UiRatchetsTest {
                 SettingsPage.kt AccountGroup 85/0/4
                 SettingsPage.kt DeviceGroup 66/0/7
                 SettingsRows.kt SettingsRow 67/0/15
-                Shell.kt HomeScreen 256/9/18
+                Shell.kt HomeScreen 242/8/18
                 Shell.kt Shell 97/5/13
                 StickerEditor.kt AwaitPointerEventScope.draw 9/0/2
                 StickerPile.kt StickerPile.drag 15/0/2

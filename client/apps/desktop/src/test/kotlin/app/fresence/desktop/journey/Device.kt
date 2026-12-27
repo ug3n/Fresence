@@ -27,9 +27,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.TouchInjectionScope
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -41,7 +39,6 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -142,8 +139,17 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         startsTheCore()
     }
 
-    private fun newCore() = testDesktopCore(storage, scope, log, origin = origin, networkSignal = network.signal, sources = sources())
-        .also { it.coverLookup.set(false) }
+    val agentFolder get() = storage.resolve("agent")
+
+    private fun newCore() = testDesktopCore(
+        storage,
+        scope,
+        log,
+        origin = origin,
+        networkSignal = network.signal,
+        sources = sources(),
+        agentSearch = journeyAgentSearch(agentFolder),
+    ).also { it.coverLookup.set(false) }
 
     private fun sources() = DesktopSources(
         media = spec.song?.let { song -> MediaSource { _, _, _ -> Media(kind = MediaKind.MEDIA_KIND_MUSIC, playing = true, title = song) } },
@@ -264,12 +270,9 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         press(button)
     }
 
-    fun pressInTheList(list: SemanticsMatcher, button: SemanticsMatcher) {
-        val scrolled = hasScrollToNodeAction() and hasAnyDescendant(list)
-        await(list.description) { count(scrolled) == 1 }
-        val id = window.onNode(scrolled).fetchSemanticsNode().id
-        window.onNode(SemanticsMatcher("scrolled list") { it.id == id }).performScrollToNode(button)
-        press(button)
+    fun replacesText(field: SemanticsMatcher, text: String) {
+        awaitSettled(field.description, field)
+        window.onNode(field).performTextReplacement(text)
     }
 
     fun type(text: String) {

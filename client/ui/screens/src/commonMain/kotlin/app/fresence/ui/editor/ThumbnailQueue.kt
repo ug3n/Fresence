@@ -39,8 +39,8 @@ internal class ThumbnailQueue {
 }
 
 @Composable
-internal fun rememberThumbnailQueue(card: ComposeState<Boolean>): ThumbnailQueue {
-    val queue = remember { ThumbnailQueue() }
+internal fun rememberThumbnailQueue(card: ComposeState<Boolean>, shown: Any): ThumbnailQueue {
+    val queue = remember(shown) { ThumbnailQueue() }
     LaunchedEffect(queue, card) { queue.drawAfter(card) }
     return queue
 }

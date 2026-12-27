@@ -95,6 +95,7 @@ import fresence.content.v1.Layout
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 import fresence.content.v1.Place as WirePlace
@@ -139,8 +140,35 @@ class ShownGallery internal constructor(
     val cardCell: Dp?,
     val yours: YourTiles?,
     internal val queue: ThumbnailQueue?,
+    internal val section: GallerySection? = null,
 ) {
     constructor(gallery: Gallery, samples: GallerySamples) : this(gallery, samples, null, null, null, null)
+
+    internal fun narrowed(to: GallerySection?) = ShownGallery(gallery, samples, lift, cardCell, yours, queue, to)
+
+    internal fun sections(): List<GallerySection> = GallerySection.entries.filter {
+        when (it) {
+            GallerySection.YOURS -> yours != null
+            GallerySection.OWN -> gallery.values.isNotEmpty() || gallery.examples.isNotEmpty()
+            GallerySection.SCRIPTS -> gallery.pushed.isNotEmpty()
+            else -> !gallery.groups[it.group].isNullOrEmpty()
+        }
+    }
+}
+
+internal enum class GallerySection(val icon: String, val label: StringResource, val group: GalleryGroup? = null) {
+    YOURS(MADE_ICON, Res.string.editor_values),
+    SYSTEM(GalleryGroup.SYSTEM),
+    ACTIVITY(GalleryGroup.ACTIVITY),
+    TIME(GalleryGroup.TIME),
+    PHOTO(GalleryGroup.PHOTO),
+    OWN(OWN_ICON, Res.string.editor_own_values),
+    SCRIPTS(SCRIPTS_ICON, Res.string.editor_scripts),
+    ;
+
+    constructor(group: GalleryGroup) : this(group.icon, group.label, group)
+
+    val key: String get() = group?.name ?: name.lowercase()
 }
 
 private class Offer(
@@ -292,15 +320,15 @@ fun LazyListScope.widgetGallery(
 
     @Composable
     fun Group(title: String, icon: String, offers: List<Offer>, lead: List<@Composable (DpSize, Modifier) -> Unit> = emptyList()) =
-        OfferGrid(title, icon, offers, shown.samples, shown.lift, desktop, inPane, shown.cardCell, lead, shown.queue)
+        OfferGrid(title.takeIf { shown.section == null }, icon, offers, shown.samples, shown.lift, desktop, inPane, shown.cardCell, lead, shown.queue)
 
     shown.yours?.let { yours ->
-        item("yours") {
+        section(shown, GallerySection.YOURS) {
             Group(stringResource(Res.string.editor_values), MADE_ICON, yours.offers(), yours.lead())
         }
     }
     GalleryGroup.entries.forEach { group ->
-        item(group.name) {
+        section(shown, GallerySection.entries.first { it.group == group }) {
             val looks = remember(gallery, inPane) { gallery.groups[group].orEmpty().flatMap { it.looks() }.arranged() }
             val entries = looks.mapIndexedNotNull { i, look ->
                 val title = look.source?.let { s -> sourceName(s) } ?: stringResource(look.kind.galleryLabel)
@@ -311,7 +339,7 @@ fun LazyListScope.widgetGallery(
             Group(stringResource(group.label), group.icon, entries)
         }
     }
-    item("own") {
+    section(shown, GallerySection.OWN) {
         val arranged = remember(gallery, inPane) {
             (gallery.values.map { it.entry } + gallery.examples.map { GalleryEntry(WidgetKind.MEASURE, null, it.variant) }).arranged()
         }
@@ -322,10 +350,14 @@ fun LazyListScope.widgetGallery(
         val examples = gallery.examples.zip(arranged.drop(gallery.values.size)) { example, entry -> example.copy(variant = entry.variant) }
         Group(stringResource(Res.string.editor_own_values), OWN_ICON, values + examples.mapNotNull { it.offer() })
     }
-    item("scripts") {
+    section(shown, GallerySection.SCRIPTS) {
         val scripts = remember(gallery, inPane) { gallery.pushed.arrangedScripts() }.mapNotNull { it.offer() }
         Group(stringResource(Res.string.editor_scripts), SCRIPTS_ICON, scripts)
     }
+}
+
+private fun LazyListScope.section(shown: ShownGallery, of: GallerySection, content: @Composable () -> Unit) {
+    if (shown.section == null || shown.section == of) item(of.key) { content() }
 }
 
 private fun MadeTile.variant() = TileVariant(null, GridSize(look.size.cols, look.size.rows), TILE_PREFIX + look.tile)
@@ -340,7 +372,7 @@ private fun YourTiles.offers(): List<Offer> = made.mapNotNull { one ->
 
 @Composable
 private fun OfferGrid(
-    title: String,
+    title: String?,
     icon: String,
     offers: List<Offer>,
     samples: GallerySamples,
@@ -373,7 +405,7 @@ private fun OfferGrid(
                 .padding(start = GroupInset, end = GroupInset, top = 12.dp, bottom = GroupInset)
         }
         Column(plate.width(span(columns, cell))) {
-            GroupTitle(title, icon)
+            title?.let { GroupTitle(it, icon) }
             Box(Modifier.fillMaxWidth().height(track * places.maxOf { it.row + it.rows } - RowGap)) {
                 lead.zip(places).forEach { (draw, place) ->
                     draw(

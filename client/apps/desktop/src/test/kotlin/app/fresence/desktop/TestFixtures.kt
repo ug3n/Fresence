@@ -8,6 +8,7 @@ import app.fresence.client.runtime.Logger
 import app.fresence.desktop.keyring.FileKeyring
 import app.fresence.desktop.keyring.StateKeyring
 import app.fresence.desktop.linux.positionMs
+import app.fresence.desktop.tileagent.AgentSearch
 import app.fresence.protocol.Rfc3339
 import coil3.SingletonImageLoader
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -97,6 +98,7 @@ internal fun testDesktopCore(
     awaySignal: Flow<Boolean> = emptyFlow(),
     networkSignal: Flow<Network> = emptyFlow(),
     sources: DesktopSources = DesktopSources(),
+    agentSearch: AgentSearch = AgentSearch(programs = emptyList()),
 ): DesktopCore = DesktopCore(
     log,
     scope,
@@ -112,6 +114,7 @@ internal fun testDesktopCore(
     awaySignal = awaySignal,
     networkSignal = networkSignal,
     sourcesOf = { _, _, _, _, _ -> sources },
+    agentSearch = agentSearch,
 )
 
 internal suspend fun DesktopCore.awaitClient(): DesktopClient = withTimeout(CORE_AWAIT) { client.filterNotNull().first() }

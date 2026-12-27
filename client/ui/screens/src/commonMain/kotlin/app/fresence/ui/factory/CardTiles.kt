@@ -154,4 +154,4 @@ class CardTiles(
 /** What the Factory opens with: a tile of the user's or a new one, the tile of the card it takes the place of, the request already typed. */
 class FactoryVisit(val tile: String?, val size: TileSize, val from: String? = null, val request: String = "")
 
-class EditorTiles(val card: CardTiles, val onFactory: (FactoryVisit) -> Unit)
+class EditorTiles(val card: CardTiles, val onFactory: (FactoryVisit) -> Unit, val field: AskState? = null)

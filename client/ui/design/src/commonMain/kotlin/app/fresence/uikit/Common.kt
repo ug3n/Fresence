@@ -61,6 +61,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
@@ -817,23 +818,24 @@ fun FresenceTopBar(
     maxWidth: Dp = ScreenColumnWidth,
     actions: @Composable RowScope.() -> Unit = {},
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
+    centered: Boolean = false,
     title: @Composable () -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().background(colors.containerColor), contentAlignment = Alignment.TopCenter) {
-        TopAppBar(
-            title = title,
-            modifier = Modifier.widthIn(max = maxWidth),
-            expandedHeight = height,
-            navigationIcon = {
-                if (onBack == null) return@TopAppBar
+        val navigation: @Composable () -> Unit = {
+            if (onBack != null) {
                 val back = stringResource(Res.string.action_back)
                 Tooltip(back) {
                     IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) { Symbol("arrow_back", contentDescription = back) }
                 }
-            },
-            actions = actions,
-            colors = colors,
-        )
+            }
+        }
+        val width = Modifier.widthIn(max = maxWidth)
+        if (centered) {
+            CenterAlignedTopAppBar(title, width, navigation, actions, expandedHeight = height, colors = colors)
+        } else {
+            TopAppBar(title, width, navigation, actions, expandedHeight = height, colors = colors)
+        }
     }
 }
 

@@ -12,6 +12,7 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.media.LocalMediaFetch
 import app.fresence.card.tile.WidgetTile
 import app.fresence.card.tile.gridPlace
@@ -27,6 +28,7 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.scene.size
 import app.fresence.model.toWire
+import app.fresence.ui.factory.AskMiddle
 import app.fresence.ui.factory.AskedCell
 import app.fresence.ui.factory.AskedTile
 import app.fresence.ui.factory.CardTiles
@@ -38,6 +40,7 @@ import app.fresence.ui.factory.MakeTile
 import app.fresence.ui.factory.RemoveTileDialog
 import app.fresence.ui.factory.TileDrop
 import app.fresence.ui.factory.TileStandIns
+import app.fresence.ui.factory.atWork
 import app.fresence.ui.factory.rememberAskedTiles
 import app.fresence.ui.factory.rememberMadeTiles
 import app.fresence.ui.factory.rememberTileStandIns
@@ -131,7 +134,9 @@ internal fun SampleElements.withTiles(made: List<MadeTile>, now: Instant): Sampl
     sceneElement(tile.look.tile, drawings)?.let { samples.withElement(it, now) } ?: samples
 }
 
-/** The first group of the gallery: the way into the Factory, the requests that have no tile yet and the tiles that do. */
+internal fun List<AskedTile>.besides(field: AskMiddle): List<AskedTile> = filterNot { it.tile == field.atWork?.id }
+
+/** The first group of the gallery:the way into the Factory, the requests that have no tile yet and the tiles that do. */
 class YourTiles(
     val own: EditorTiles,
     val made: List<MadeTile>,
@@ -139,10 +144,12 @@ class YourTiles(
     internal val onPlace: (MadeTile, TileDrop) -> Unit,
     internal val onAdd: (MadeTile) -> Unit,
 ) {
-    internal fun lead(): List<@Composable (DpSize, Modifier) -> Unit> =
-        listOf<@Composable (DpSize, Modifier) -> Unit>({ size, modifier -> MakeTile(size, { open(null) }, modifier) }) + asked.map { one ->
+    internal fun lead(): List<@Composable (DpSize, Modifier) -> Unit> {
+        val make: @Composable (DpSize, Modifier) -> Unit = { size, modifier -> MakeTile(size, { open(null) }, modifier) }
+        return (if (own.field != null) emptyList() else listOf(make)) + asked.map { one ->
             { size, modifier -> AskedCell(one, size, { open(one.tile) }, { remove(one) }, modifier) }
         }
+    }
 
     private fun remove(asked: AskedTile) = if (asked.card) own.card.takeBack(asked.tile) else own.card.askToRemove(asked.tile, asked.wish.text)
 
@@ -161,8 +168,10 @@ internal fun rememberShownGallery(
 ): ShownGallery {
     val plain = rememberGallerySamples(gallery)
     val runner = LocalRunner.current
+    val field = tiles?.field?.let { it.middle.collectAsStateWithLifecycle().value } ?: AskMiddle.Own
     val yours = tiles?.let {
-        YourTiles(it, rememberMadeTiles(it.card.tiles), rememberAskedTiles(it.card.tiles, it.card.cards), onPlace) { one ->
+        val asked = rememberAskedTiles(it.card.tiles, it.card.cards).besides(field)
+        YourTiles(it, rememberMadeTiles(it.card.tiles), asked, onPlace) { one ->
             runner.runOnce("tile-place-${one.look.tile}", { it.card.place(one, approvedLine = null) })
         }
     }
@@ -173,11 +182,11 @@ internal fun rememberShownGallery(
 
 /** Puts the tiles the Factory hands over on the card, lets go of the removed ones and asks before a removal. */
 @Composable
-internal fun OwnTilesOnCard(card: CardTiles, editing: CardEditing) {
+internal fun OwnTilesOnCard(card: CardTiles, editing: CardEditing, opens: Boolean) {
     val arrival = card.arrival
     LaunchedEffect(arrival) {
         if (arrival == null) return@LaunchedEffect
-        editing.receive(arrival)
+        editing.receive(arrival, opens)
         card.arrived(arrival)
     }
     val removed = card.removed

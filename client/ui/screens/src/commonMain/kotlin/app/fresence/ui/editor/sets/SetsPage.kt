@@ -109,11 +109,11 @@ private const val WIDE_COLUMNS = 4
 private const val ROWS_IN_SIGHT = 3
 private val MENU_SIZE = 40.dp
 
-private class SetCell(
+internal class SetCell(
     val key: String,
     val name: String,
     val onShow: Boolean,
-    val onPick: () -> Unit,
+    val onPick: (() -> Unit)?,
     val menu: (@Composable () -> Unit)? = null,
     val picture: @Composable () -> Unit,
 )
@@ -161,17 +161,22 @@ internal fun SetsScreen(
         }
         if (cells.isEmpty()) NoSets(Modifier.weight(1f)) else SetGrid(cells, Modifier.weight(1f))
     }
+    AskedSetDialog(sets, cards)
+}
+
+@Composable
+internal fun AskedSetDialog(sets: SetsState, cards: List<CustomCard>) {
     val asked = sets.asked ?: return
     val card = cards.firstOrNull { it.id == asked.card } ?: return
     key(asked) { SetDialog(sets, card, asked) }
 }
 
-private fun ownCell(set: OwnSet, sets: SetsState, onOpen: (String, Boolean) -> Unit): SetCell {
+internal fun ownCell(set: OwnSet, sets: SetsState, onOpen: ((String, Boolean) -> Unit)?): SetCell {
     val id = set.card.id
     val menu = @Composable {
-        SetMenu(onAskChange = { onOpen(id, true) }, onRename = { sets.ask(SetAsk.Rename(id)) }, onThrow = { sets.ask(SetAsk.Remove(id)) })
+        SetMenu(onAskChange = onOpen?.let { { it(id, true) } }, onRename = { sets.ask(SetAsk.Rename(id)) }, onThrow = { sets.ask(SetAsk.Remove(id)) })
     }
-    return SetCell(id, set.card.title, set.onShow, { onOpen(id, false) }, menu) {
+    return SetCell(id, set.card.title, set.onShow, onOpen?.let { { it(id, false) } }, menu) {
         val drawings by remember(id) { sets.drawings(id) }.collectAsStateWithLifecycle(emptyMap())
         CardPreview(set.card, drawings, live = false)
     }
@@ -188,8 +193,8 @@ private fun NoSets(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().
 }
 
 @Composable
-private fun readyCell(set: ReadySet, sources: List<String>, onUse: (ReadySet) -> Unit) =
-    SetCell(set.pack.id, stringResource(set.pack.name), set.onShow, { onUse(set) }) {
+internal fun readyCell(set: ReadySet, sources: List<String>, onUse: ((ReadySet) -> Unit)?) =
+    SetCell(set.pack.id, stringResource(set.pack.name), set.onShow, onUse?.let { { it(set) } }) {
         CardGrids(set.pack.preview(sources).card, live = false)
     }
 
@@ -214,7 +219,7 @@ private fun SetGrid(cells: List<SetCell>, modifier: Modifier = Modifier) = BoxWi
 }
 
 @Composable
-private fun SetTile(cell: SetCell, drawn: Boolean, modifier: Modifier = Modifier) = Column(modifier) {
+internal fun SetTile(cell: SetCell, drawn: Boolean, modifier: Modifier = Modifier) = Column(modifier) {
     val colors = MaterialTheme.colorScheme
     val frame = RoundedCornerShape(CELL_CORNER)
     val border = if (cell.onShow) Modifier.border(2.dp, colors.primary, frame) else Modifier
@@ -223,7 +228,7 @@ private fun SetTile(cell: SetCell, drawn: Boolean, modifier: Modifier = Modifier
             if (drawn) Box(Modifier.shrunk(CARD_NATURAL, maxWidth / CARD_NATURAL)) { cell.picture() }
         }
         Box(
-            Modifier.matchParentSize().pressable(onClick = cell.onPick).semantics {
+            Modifier.matchParentSize().then(cell.onPick?.let { Modifier.pressable(onClick = it) } ?: Modifier).semantics {
                 contentDescription = cell.name
                 selected = cell.onShow
             },
@@ -243,7 +248,7 @@ private fun SetTile(cell: SetCell, drawn: Boolean, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun SetMenu(onAskChange: () -> Unit, onRename: () -> Unit, onThrow: () -> Unit, modifier: Modifier = Modifier) = Box(modifier) {
+private fun SetMenu(onAskChange: (() -> Unit)?, onRename: () -> Unit, onThrow: () -> Unit, modifier: Modifier = Modifier) = Box(modifier) {
     var open by remember { mutableStateOf(false) }
     fun picking(act: () -> Unit) = {
         open = false
@@ -256,7 +261,9 @@ private fun SetMenu(onAskChange: () -> Unit, onRename: () -> Unit, onThrow: () -
         }
     }
     DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-        DropdownMenuItem({ Text(stringResource(Res.string.sets_ask_change)) }, picking(onAskChange), leadingIcon = { Symbol("draw") })
+        if (onAskChange != null) {
+            DropdownMenuItem({ Text(stringResource(Res.string.sets_ask_change)) }, picking(onAskChange), leadingIcon = { Symbol("draw") })
+        }
         DropdownMenuItem({ Text(stringResource(Res.string.account_rename)) }, picking(onRename), leadingIcon = { Symbol("edit") })
         val danger = MaterialTheme.colorScheme.error
         DropdownMenuItem(

@@ -14,22 +14,17 @@ import app.fresence.model.scene.TileWishView
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
 import fresence.content.v1.Layout
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
-
-private val DRAFT_WRITTEN_AFTER = 300.milliseconds
 
 /** [OPEN] while the agent has not named what it will be. */
 enum class AskKind { OPEN, TILE, CARD }
@@ -64,6 +59,8 @@ sealed interface AskMiddle {
 
     data class Finished(val result: AskResult) : AskMiddle
 }
+
+val AskMiddle.atWork: AskRequest? get() = (this as? AskMiddle.InWork)?.request
 
 /** A request the agent runs comes first, then the newest result not answered, then the newest request that waits. */
 fun askMiddle(tiles: List<CustomTile>, cards: List<CustomCard>, run: TileRun?, answered: Set<String>, since: Instant): AskMiddle {
@@ -102,12 +99,13 @@ private fun requests(tiles: List<CustomTile>, cards: List<CustomCard>, run: Tile
 }
 
 /** The field where the user asks the agent for anything. A card is the room id as hex, empty for the main card. */
-class AskState(private val store: AccountEditing, private val tiles: CustomTiles, private val cards: CustomCards, private val clock: Clock) : UiViewModel() {
+class AskState(private val store: AccountEditing, val tiles: CustomTiles, private val cards: CustomCards, private val clock: Clock) : UiViewModel() {
     private val config get() = store.model.value.config
     private var drafts by mutableStateOf(config.ask_drafts)
     private val sending = mutableMapOf<String, String>()
     private val edits = MutableStateFlow(drafts)
     private val host = tiles.tileAgentHost
+    val agents = AskAgents(host, work)
 
     val middle: StateFlow<AskMiddle> = combine(
         tiles.view,
@@ -117,8 +115,7 @@ class AskState(private val store: AccountEditing, private val tiles: CustomTiles
     ) { view, all, run, (answered, since) -> middleOf(view.tiles, all, run, answered, since) }
         .stateIn(work, SharingStarted.Eagerly, middleOf(tiles.view.value.tiles, cards.cards.value, host?.run?.value, config.answered_asks, since()))
 
-    @OptIn(FlowPreview::class)
-    private fun writeWhatIsTyped() = work.launch { edits.debounce(DRAFT_WRITTEN_AFTER).collect { writeDrafts() } }
+    private fun writeWhatIsTyped() = work.launch { edits.collect { attempt { writeDrafts() } } }
 
     init {
         work.launch { store.editConfig { if (it.asks_since_ms == 0L) it.copy(asks_since_ms = clock.now().toEpochMilliseconds()) else it } }
@@ -138,15 +135,25 @@ class AskState(private val store: AccountEditing, private val tiles: CustomTiles
         edits.value = drafts
     }
 
+    fun drawings(card: String) = cards.cardDrawings(card)
+
+    fun inWork(card: String) = cards.cardInWork(card)
+
     /** `over` is the card on show, `keepAs` its name if a change has to save it; a non-null `agent` is started on the request. */
-    fun send(card: String, over: Layout?, keepAs: String, makeup: CardMakeup, agent: String? = null) {
+    fun send(card: String, over: Layout?, keepAs: String, makeup: CardMakeup, agent: String? = null, subject: AskResult? = null) {
         val text = draft(card)
         if (text.isBlank() || card in sending) return
         sending[card] = text
         drafts = drafts - card
         work.launch {
-            val id = tiles.newCustomTile()
-            val sent = attempt { tiles.ask(id, text.trim(), over, keepAs, makeup) }.isSuccess
+            val id = subject?.id ?: tiles.newCustomTile()
+            val sent = attempt {
+                when (subject) {
+                    null -> tiles.ask(id, text.trim(), over, keepAs, makeup)
+                    is AskResult.Card -> cards.askForCard(id, text.trim(), subject.card.makeup ?: makeup)
+                    is AskResult.Tile -> tiles.askForTile(id, text.trim())
+                }
+            }.isSuccess
             sending -= card
             if (!sent && card !in drafts) drafts = drafts + (card to text)
             writeDrafts()
