@@ -75,8 +75,8 @@ private const val LANDED = 0.98f
 private val WordsRise = 12.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val ThanksShapes = listOf(MaterialShapes.Heart, MaterialShapes.Cookie9Sided, MaterialShapes.Gem, MaterialShapes.Puffy)
-private val SendCircle = RoundedPolygon.circle(numVertices = 12).normalized()
+private val ThanksShapes by lazy { listOf(MaterialShapes.Heart, MaterialShapes.Cookie9Sided, MaterialShapes.Gem, MaterialShapes.Puffy) }
+private val SendCircle by lazy { RoundedPolygon.circle(numVertices = 12).normalized() }
 
 private fun thanksShape(code: String): RoundedPolygon = ThanksShapes[code.hashCode().mod(ThanksShapes.size)]
 

@@ -52,16 +52,18 @@ private val CameraSides = listOf(
     "M21,18 A2,2 0 0,1 19,20 H5",
     "M5,20 A2,2 0 0,1 3,18 V9.5",
 )
-private val CameraBody = PathParser()
-    .parsePathString(CameraSides.first() + CameraSides.drop(1).joinToString("") { " " + it.substringAfter(' ') } + " Z")
-    .toPath()
+private val CameraBody by lazy {
+    PathParser()
+        .parsePathString(CameraSides.first() + CameraSides.drop(1).joinToString("") { " " + it.substringAfter(' ') } + " Z")
+        .toPath()
+}
 
 private const val SIDE_SAMPLES = 32
 private const val FEATURES_GONE = 0.5f
 private val FEATURES_PIVOT = Offset(12f, 14f)
 private val CROSS_CENTER = Offset(12f, 12f)
 private val CROSS_TIPS = listOf(Offset(6f, 6f), Offset(18f, 6f), Offset(18f, 18f), Offset(6f, 18f))
-private val SidePoints = CameraSides.map { PathParser().parsePathString(it).toPath().samples(SIDE_SAMPLES) }
+private val SidePoints by lazy { CameraSides.map { PathParser().parsePathString(it).toPath().samples(SIDE_SAMPLES) } }
 private val CrossPoints = CROSS_TIPS.indices.map { i ->
     val from = CROSS_TIPS[i]
     val to = CROSS_TIPS[(i + 1) % CROSS_TIPS.size]

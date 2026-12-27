@@ -28,10 +28,22 @@ private const val MOSAIC_SHAPE = 0.92f
 private const val TURN_STEPS = 8
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val CoverShapes: List<Path> = listOf(
-    MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, MaterialShapes.Sunny, MaterialShapes.SoftBurst, MaterialShapes.Flower, MaterialShapes.Clover8Leaf,
-    MaterialShapes.Gem, MaterialShapes.Puffy, MaterialShapes.Cookie6Sided, MaterialShapes.Ghostish, MaterialShapes.Heart, MaterialShapes.Boom,
-).map { it.normalized().unitPath() }
+private val CoverShapes: List<Lazy<Path>> = listOf<() -> RoundedPolygon>(
+    { MaterialShapes.Cookie9Sided },
+    { MaterialShapes.Clover4Leaf },
+    { MaterialShapes.Sunny },
+    { MaterialShapes.SoftBurst },
+    { MaterialShapes.Flower },
+    { MaterialShapes.Clover8Leaf },
+    { MaterialShapes.Gem },
+    { MaterialShapes.Puffy },
+    { MaterialShapes.Cookie6Sided },
+    { MaterialShapes.Ghostish },
+    { MaterialShapes.Heart },
+    { MaterialShapes.Boom },
+).map { shape -> lazy { shape().normalized().unitPath() } }
+
+private fun threeShapes(random: Random): List<Path> = CoverShapes.shuffled(random).take(3).map { it.value }
 
 private enum class CoverStyle { COLLAGE, CHECKER, MOSAIC }
 
@@ -83,7 +95,7 @@ private fun coverPlan(key: String): CoverPlan {
 }
 
 private fun collage(random: Random, tones: CoverTones): List<Sticker> {
-    val shapes = CoverShapes.shuffled(random).take(3)
+    val shapes = threeShapes(random)
     val colors = listOf(tones.main, tones.second, tones.dot)
     return Collages[random.nextInt(Collages.size)].mapIndexed { i, spot ->
         Sticker(shapes[i], spot.x, spot.y, spot.side, random.nextInt(TURN_STEPS) * 45f, colors[i], gap = i > 0)
@@ -91,7 +103,7 @@ private fun collage(random: Random, tones: CoverTones): List<Sticker> {
 }
 
 private fun checker(random: Random, tones: CoverTones): List<Sticker> {
-    val (first, second, hero) = CoverShapes.shuffled(random).take(3)
+    val (first, second, hero) = threeShapes(random)
     val step = 1f / CHECKER_COLUMNS
     val heroCenter = Offset(step * (random.nextInt(2) * 2 + 1f), step)
     val hidden = step * (CHECKER_HERO + CHECKER_SHAPE * CHECKER_SLIVER) / 2
@@ -111,7 +123,7 @@ private fun checker(random: Random, tones: CoverTones): List<Sticker> {
 }
 
 private fun mosaic(random: Random, tones: CoverTones): List<Sticker> {
-    val shapes = CoverShapes.shuffled(random).take(3)
+    val shapes = threeShapes(random)
     val colors = listOf(tones.main, tones.second, tones.dot)
     val step = 1f / MOSAIC_COLUMNS
     return (0 until MOSAIC_COLUMNS * MOSAIC_COLUMNS).map { i ->

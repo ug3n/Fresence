@@ -99,6 +99,17 @@ class PerformanceRulesTest {
     }
 
     @Test
+    fun sharedShapesAreBuiltAtTheirFirstUse() {
+        val declared = Regex("""^(private |internal )*val \w+[^=]*= (?!lazy).*\b(RoundedPolygon\.\w+\(|PathParser\(|MaterialShapes\.)""")
+        val listed = Regex("""^    MaterialShapes\.\w+,""")
+        val eager = mainSourceFiles().flatMap { file ->
+            val lines = SourceScan.blank(file.readText()).lines()
+            lines.indices.filter { declared.containsMatchIn(lines[it]) || listed.containsMatchIn(lines[it]) }.map { "${file.name}:${it + 1}" }
+        }
+        assertEquals(emptyList(), eager, "a file's top-level shapes are all built in the frame that first touches the file: wrap each in lazy or a lambda")
+    }
+
+    @Test
     fun theAndroidCompileProfileCoversEveryOwnPackage() {
         val profile = File(moduleDir("androidApp"), "src/main/baselineProfiles/app.txt").readLines()
         val roots = mainSourceFiles().mapNotNull { file -> file.useLines { lines -> lines.firstOrNull { it.startsWith("package ") } } }

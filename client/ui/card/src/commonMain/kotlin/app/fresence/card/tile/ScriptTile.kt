@@ -765,9 +765,9 @@ private class Pen(
     // A position between two entries of DayShapes is the morph between them.
     private fun day(position: Float, x: Float, y: Float, r: Float, color: Color) {
         val rest = position.roundToInt()
-        if (abs(position - rest) < 0.001f) return draw(DayShapes[rest.coerceIn(0, DayShapes.lastIndex)], x, y, r, color, 0f)
+        if (abs(position - rest) < 0.001f) return draw(DayShapes[rest.coerceIn(0, DayShapes.lastIndex)](), x, y, r, color, 0f)
         val i = position.toInt().coerceIn(0, DayShapes.lastIndex - 1)
-        morphed(DayShapes[i], DayShapes[i + 1], position - i, x, y, r, color)
+        morphed(DayShapes[i](), DayShapes[i + 1](), position - i, x, y, r, color)
     }
 
     private fun days(reading: MeasureReading, cols: Int) {
@@ -803,7 +803,7 @@ private class Pen(
 
     private fun slot(index: Int, x: Float, y: Float, r: Float) {
         val grown = motion.slots[index].value
-        if (grown > 0.01f) shape(SlotShapes[index], x, y, r * grown, t.solid, -90f * (1f - grown))
+        if (grown > 0.01f) shape(SlotShapes[index](), x, y, r * grown, t.solid, -90f * (1f - grown))
     }
 
     private fun slots(view: ScriptView.Slots, cols: Int) {
@@ -929,17 +929,18 @@ private fun moodSymbol(mood: ValueMood): String = when (mood) {
     else -> "code"
 }
 
-internal val DayShapes = listOf(
-    MaterialShapes.Circle,
-    MaterialShapes.Cookie4Sided,
-    MaterialShapes.Clover4Leaf,
-    MaterialShapes.Cookie6Sided,
-    MaterialShapes.Cookie7Sided,
-    MaterialShapes.Cookie9Sided,
-    MaterialShapes.Sunny,
+internal val DayShapes: List<() -> RoundedPolygon> = listOf(
+    { MaterialShapes.Circle },
+    { MaterialShapes.Cookie4Sided },
+    { MaterialShapes.Clover4Leaf },
+    { MaterialShapes.Cookie6Sided },
+    { MaterialShapes.Cookie7Sided },
+    { MaterialShapes.Cookie9Sided },
+    { MaterialShapes.Sunny },
 )
 
-internal val SlotShapes = listOf(MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, MaterialShapes.Gem)
+internal val SlotShapes: List<() -> RoundedPolygon> =
+    listOf({ MaterialShapes.Cookie9Sided }, { MaterialShapes.Clover4Leaf }, { MaterialShapes.Gem })
 
 // The previous and the current value of something drawn, and the progress between them, 1 at rest.
 // A morph starts only from a named shape, so a change landing mid-way waits for the running one to end.

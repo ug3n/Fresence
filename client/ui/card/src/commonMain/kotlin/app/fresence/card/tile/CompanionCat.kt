@@ -87,9 +87,11 @@ private const val EAR_ROUNDING = 6f
 private const val INNER_EAR_ROUNDING = 3f
 private const val INNER_EAR_SHARE = 0.55f
 private const val HEAD_CORNER = 22f
-private val Body = MaterialShapes.Arch.transformed { x, y -> TransformResult(24f + x * 52f, 62f + y * (COMPANION_BASE + 1f - 62f)) }
+private val Body by lazy {
+    MaterialShapes.Arch.transformed { x, y -> TransformResult(24f + x * 52f, 62f + y * (COMPANION_BASE + 1f - 62f)) }
+}
 private val BibAt = Rect(40f, 64f, 60f, 88f)
-private val Nose = roundedTriangle(Offset(46.5f, 54f), Offset(53.5f, 54f), Offset(50f, 58f), 1.6f)
+private val Nose by lazy { roundedTriangle(Offset(46.5f, 54f), Offset(53.5f, 54f), Offset(50f, 58f), 1.6f) }
 private const val SQUASH_X = 0.07f
 private const val SQUASH_Y = 0.1f
 internal const val HEAD_TURN = 5f

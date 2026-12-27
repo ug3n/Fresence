@@ -50,6 +50,19 @@ class StickerFitTest {
         assertEquals(rims.size, rims.distinct().size, "shapes share a silhouette")
     }
 
+    @Test
+    fun theRoomInsideASilhouetteWalksItsRimOnce() {
+        val rim = stickerRim(Paper.PAPER_BLUE, perCubic = 24)
+        var reads = 0
+        val counted = object : AbstractList<Offset>() {
+            override val size = rim.size
+
+            override fun get(index: Int): Offset = rim[index].also { reads++ }
+        }
+        StickerSafe(counted)
+        assertTrue(reads <= rim.size + 1, "$reads reads of ${rim.size} rim points")
+    }
+
     private fun inside(rim: List<Offset>, p: Offset): Boolean {
         var crossings = 0
         rim.indices.forEach { k ->

@@ -47,12 +47,15 @@ private const val REST_TURN_DEG = 23f
 private const val SOFT_SCALE = 1.25f
 private const val NANOS_PER_S = 1_000_000_000f
 
-private val SoftFlake: Path = Path().apply {
-    RoundedPolygon.star(6, innerRadius = 0.42f, rounding = CornerRounding(0.16f), innerRounding = CornerRounding(0.06f)).cubics.forEachIndexed { index, cubic ->
-        if (index == 0) moveTo(cubic.anchor0X, cubic.anchor0Y)
-        cubicTo(cubic.control0X, cubic.control0Y, cubic.control1X, cubic.control1Y, cubic.anchor1X, cubic.anchor1Y)
+private val SoftFlake: Path by lazy {
+    val star = RoundedPolygon.star(6, innerRadius = 0.42f, rounding = CornerRounding(0.16f), innerRounding = CornerRounding(0.06f))
+    Path().apply {
+        star.cubics.forEachIndexed { index, cubic ->
+            if (index == 0) moveTo(cubic.anchor0X, cubic.anchor0Y)
+            cubicTo(cubic.control0X, cubic.control0Y, cubic.control1X, cubic.control1Y, cubic.anchor1X, cubic.anchor1Y)
+        }
+        close()
     }
-    close()
 }
 
 @Composable

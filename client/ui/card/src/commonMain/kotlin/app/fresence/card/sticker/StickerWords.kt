@@ -84,32 +84,35 @@ val StickerText.laidByWriter: Boolean get() = '\n' in text
 class FitLine(val topLeft: Offset, val scale: Float)
 
 class StickerSafe(rim: List<Offset>) {
-    private val left = FloatArray(SAFE_ROWS + 1)
-    private val right = FloatArray(SAFE_ROWS + 1)
+    private val left = FloatArray(SAFE_ROWS + 1) { Float.NEGATIVE_INFINITY }
+    private val right = FloatArray(SAFE_ROWS + 1) { Float.POSITIVE_INFINITY }
 
     init {
-        for (i in 0..SAFE_ROWS) {
-            val y = i / SAFE_ROWS.toFloat()
-            var l = Float.NEGATIVE_INFINITY
-            var r = Float.POSITIVE_INFINITY
-            var crossedLeft = 0
-            rim.indices.forEach { k ->
-                val a = rim[k]
-                val b = rim[(k + 1) % rim.size]
-                if ((a.y <= y) == (b.y <= y)) return@forEach
+        val crossedLeft = IntArray(SAFE_ROWS + 1)
+        var a = rim.last()
+        for (b in rim) {
+            for (i in rowsBetween(a.y, b.y)) {
+                val y = i / SAFE_ROWS.toFloat()
+                if ((a.y <= y) == (b.y <= y)) continue
                 val x = a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x)
                 if (x < 0.5f) {
-                    crossedLeft++
-                    l = maxOf(l, x)
+                    crossedLeft[i]++
+                    left[i] = maxOf(left[i], x)
                 } else {
-                    r = minOf(r, x)
+                    right[i] = minOf(right[i], x)
                 }
             }
-            val inside = crossedLeft % 2 == 1 && l.isFinite() && r.isFinite()
-            left[i] = if (inside) l else 1f
-            right[i] = if (inside) r else 0f
+            a = b
+        }
+        for (i in 0..SAFE_ROWS) {
+            if (crossedLeft[i] % 2 == 1 && right[i].isFinite()) continue
+            left[i] = 1f
+            right[i] = 0f
         }
     }
+
+    private fun rowsBetween(from: Float, to: Float): IntRange =
+        maxOf(0, floor(minOf(from, to) * SAFE_ROWS).toInt())..minOf(SAFE_ROWS, ceil(maxOf(from, to) * SAFE_ROWS).toInt())
 
     fun span(top: Float, bottom: Float): Pair<Float, Float> {
         if (top < 0f || bottom > 1f) return 1f to 0f

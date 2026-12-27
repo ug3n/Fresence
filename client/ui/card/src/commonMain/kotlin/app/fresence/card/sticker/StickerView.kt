@@ -56,36 +56,48 @@ const val STICKER_INSET = 0.13f
 const val STICKER_TEXT_SCALE = 1.1f
 val StickerGap = 2.5.dp
 
+private class StickerCut(draw: () -> RoundedPolygon) {
+    val polygon by lazy { draw().normalized() }
+    val silhouette: Shape by lazy { PolygonShape(polygon) }
+    val safe by lazy { StickerSafe(rim(SAFE_SAMPLES)) }
+
+    fun rim(perCubic: Int): List<Offset> = polygon.cubics.flatMap { c ->
+        (0 until perCubic).map {
+            val t = it / perCubic.toFloat()
+            val m = 1f - t
+            val a = m * m * m
+            val b = 3f * m * m * t
+            val d = 3f * m * t * t
+            val e = t * t * t
+            Offset(
+                a * c.anchor0X + b * c.control0X + d * c.control1X + e * c.anchor1X,
+                a * c.anchor0Y + b * c.control0Y + d * c.control1Y + e * c.anchor1Y,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val StickerPolygons: Map<StickerLook, RoundedPolygon> by lazy {
-    val papers = mapOf(
-        Paper.PAPER_YELLOW to MaterialShapes.Cookie9Sided,
-        Paper.PAPER_PINK to MaterialShapes.Clover4Leaf,
-        Paper.PAPER_BLUE to MaterialShapes.SoftBurst,
-        Paper.PAPER_GREEN to MaterialShapes.Arch,
-    ).mapKeys { StickerLook(it.key, StickerShape.STICKER_SHAPE_UNSPECIFIED) }
-    val shapes = mapOf(
-        StickerShape.STICKER_SHAPE_SNOWFLAKE to upright(6, SNOWFLAKE_INNER, CornerRounding(SNOWFLAKE_OUTER_ROUNDING), CornerRounding(SNOWFLAKE_INNER_ROUNDING)),
-        StickerShape.STICKER_SHAPE_STAR to upright(5, STAR_INNER, CornerRounding(STAR_OUTER_ROUNDING), CornerRounding(STAR_INNER_ROUNDING)),
-        StickerShape.STICKER_SHAPE_BAUBLE to bauble(),
-    ).mapKeys { StickerLook(Paper.PAPER_UNSPECIFIED, it.key) }
-    (papers + shapes).mapValues { it.value.normalized() }
-}
+private val StickerCuts: Map<StickerLook, StickerCut> = mapOf(
+    StickerLook(Paper.PAPER_YELLOW) to StickerCut { MaterialShapes.Cookie9Sided },
+    StickerLook(Paper.PAPER_PINK) to StickerCut { MaterialShapes.Clover4Leaf },
+    StickerLook(Paper.PAPER_BLUE) to StickerCut { MaterialShapes.SoftBurst },
+    StickerLook(Paper.PAPER_GREEN) to StickerCut { MaterialShapes.Arch },
+    StickerLook(shape = StickerShape.STICKER_SHAPE_SNOWFLAKE) to
+        StickerCut { upright(6, SNOWFLAKE_INNER, CornerRounding(SNOWFLAKE_OUTER_ROUNDING), CornerRounding(SNOWFLAKE_INNER_ROUNDING)) },
+    StickerLook(shape = StickerShape.STICKER_SHAPE_STAR) to
+        StickerCut { upright(5, STAR_INNER, CornerRounding(STAR_OUTER_ROUNDING), CornerRounding(STAR_INNER_ROUNDING)) },
+    StickerLook(shape = StickerShape.STICKER_SHAPE_BAUBLE) to StickerCut { bauble() },
+)
 
-private val StickerSilhouettes: Map<StickerLook, Shape> by lazy { StickerPolygons.mapValues { PolygonShape(it.value) } }
+data class StickerLook(val paper: Paper = Paper.PAPER_UNSPECIFIED, val shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED)
 
-private val StickerSafes: Map<StickerLook, StickerSafe> by lazy {
-    StickerPolygons.keys.associateWith { StickerSafe(stickerRim(it.paper, it.shape, SAFE_SAMPLES)) }
-}
-
-data class StickerLook(val paper: Paper, val shape: StickerShape)
-
-val StickerLooks: List<StickerLook> by lazy { StickerPolygons.keys.toList() }
+val StickerLooks: List<StickerLook> = StickerCuts.keys.toList()
 
 fun stickerLook(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): StickerLook =
-    StickerLook(Paper.PAPER_UNSPECIFIED, shape).takeIf { it in StickerPolygons } ?: StickerLook(paper, StickerShape.STICKER_SHAPE_UNSPECIFIED)
+    StickerLook(shape = shape).takeIf { it in StickerCuts } ?: StickerLook(paper)
 
-fun stickerSafe(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): StickerSafe? = StickerSafes[stickerLook(paper, shape)]
+fun stickerSafe(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): StickerSafe? = StickerCuts[stickerLook(paper, shape)]?.safe
 
 private fun upright(points: Int, inner: Float, outer: CornerRounding, notch: CornerRounding): RoundedPolygon {
     val vertices = FloatArray(points * 4)
@@ -108,23 +120,10 @@ private fun bauble(): RoundedPolygon {
     return RoundedPolygon((ball + cap).flatMap { listOf(it.first, it.second) }.toFloatArray(), perVertexRounding = roundings)
 }
 
-fun stickerShape(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): Shape = StickerSilhouettes.getValue(stickerLook(paper, shape))
+fun stickerShape(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): Shape = StickerCuts.getValue(stickerLook(paper, shape)).silhouette
 
 fun stickerRim(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, perCubic: Int = RIM_SAMPLES): List<Offset> =
-    StickerPolygons.getValue(stickerLook(paper, shape)).cubics.flatMap { c ->
-        (0 until perCubic).map {
-            val t = it / perCubic.toFloat()
-            val m = 1f - t
-            val a = m * m * m
-            val b = 3f * m * m * t
-            val d = 3f * m * t * t
-            val e = t * t * t
-            Offset(
-                a * c.anchor0X + b * c.control0X + d * c.control1X + e * c.anchor1X,
-                a * c.anchor0Y + b * c.control0Y + d * c.control1Y + e * c.anchor1Y,
-            )
-        }
-    }
+    StickerCuts.getValue(stickerLook(paper, shape)).rim(perCubic)
 
 val StickerTilts = listOf(-4.5f, 3.5f, -2.5f, 5f)
 
