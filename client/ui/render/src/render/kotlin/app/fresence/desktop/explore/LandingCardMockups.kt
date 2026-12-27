@@ -374,7 +374,7 @@ class LandingCardMockups {
         Notes.forEach { (name, note) ->
             ImageComposeScene(NOTE_PX, NOTE_PX, Density(STILL_SCALE)) {
                 MaterialTheme(colorScheme = scheme, typography = fresenceTypography()) {
-                    app.fresence.card.tile.StickerView(note, Modifier.fillMaxSize())
+                    app.fresence.card.sticker.StickerView(note, Modifier.fillMaxSize())
                 }
             }.use { scene -> saveMockup("landing-stills/pastel/note-$name", scene.settle(waitMs = 600)) }
         }
@@ -1255,7 +1255,7 @@ class LandingCardMockups {
         val t = progress.coerceIn(0f, 1f)
         val x = 120f + 500f * t
         val y = if (t <= 0.52f) 640f + 20f * t / 0.52f else 660f - 30f * (t - 0.52f) / 0.48f
-        val inset = app.fresence.card.tile.STICKER_INSET
+        val inset = app.fresence.card.sticker.STICKER_INSET
         return canvas + Offset(inset + x / 1000f * (1f - 2f * inset), inset + y / 1000f * (1f - 2f * inset)) * canvasSide
     }
 

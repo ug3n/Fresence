@@ -1,4 +1,4 @@
-package app.fresence.card.tile
+package app.fresence.card.sticker
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -25,26 +25,16 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.RoundedPolygon
-import app.fresence.card.media.art
-import app.fresence.card.sky.at
+import app.fresence.card.tile.PolygonShape
 import app.fresence.model.STICKER_GRID
 import app.fresence.model.Stroke
 import app.fresence.model.isValid
@@ -58,9 +48,7 @@ import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerShape
 import fresence.content.v1.StickerText
 import kotlin.math.PI
-import kotlin.math.ceil
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.sin
 import androidx.compose.ui.graphics.drawscope.Stroke as PenStroke
 
@@ -118,114 +106,6 @@ private fun bauble(): RoundedPolygon {
     val cap = listOf(-BAUBLE_CAP_HALF to BAUBLE_CAP_TOP, BAUBLE_CAP_HALF to BAUBLE_CAP_TOP)
     val roundings = ball.map { CornerRounding.Unrounded } + cap.map { CornerRounding(BAUBLE_CAP_ROUNDING) }
     return RoundedPolygon((ball + cap).flatMap { listOf(it.first, it.second) }.toFloatArray(), perVertexRounding = roundings)
-}
-
-class FitLine(val topLeft: Offset, val scale: Float)
-
-class StickerSafe(rim: List<Offset>) {
-    private val left = FloatArray(SAFE_ROWS + 1)
-    private val right = FloatArray(SAFE_ROWS + 1)
-
-    init {
-        for (i in 0..SAFE_ROWS) {
-            val y = i / SAFE_ROWS.toFloat()
-            var l = Float.NEGATIVE_INFINITY
-            var r = Float.POSITIVE_INFINITY
-            var crossedLeft = 0
-            rim.indices.forEach { k ->
-                val a = rim[k]
-                val b = rim[(k + 1) % rim.size]
-                if ((a.y <= y) == (b.y <= y)) return@forEach
-                val x = a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x)
-                if (x < 0.5f) {
-                    crossedLeft++
-                    l = maxOf(l, x)
-                } else {
-                    r = minOf(r, x)
-                }
-            }
-            val inside = crossedLeft % 2 == 1 && l.isFinite() && r.isFinite()
-            left[i] = if (inside) l else 1f
-            right[i] = if (inside) r else 0f
-        }
-    }
-
-    fun span(top: Float, bottom: Float): Pair<Float, Float> {
-        if (top < 0f || bottom > 1f) return 1f to 0f
-        val from = floor(top * SAFE_ROWS).toInt()
-        val to = ceil(bottom * SAFE_ROWS).toInt()
-        var l = 0f
-        var r = 1f
-        for (i in from..to) {
-            l = maxOf(l, left[i])
-            r = minOf(r, right[i])
-        }
-        return l to r
-    }
-
-    fun fit(at: Offset, ink: List<Rect>, tilt: Float, margin: Float): FitLine =
-        inPlace(at, ink, tilt, margin) ?: moved(at, ink, tilt, margin, FIT_SHRINK, FIT_MOVES) ?: centred(ink)
-
-    fun inPlace(at: Offset, ink: List<Rect>, tilt: Float, margin: Float): FitLine? {
-        val place = placer(at, ink, tilt, margin)
-        return scales(1f).filter { it >= FIT_SHRINK - FIT_SLACK }.firstNotNullOfOrNull { place(at.y, it) }
-    }
-
-    fun moved(at: Offset, ink: List<Rect>, tilt: Float, margin: Float, from: Float, moves: Int): FitLine? {
-        val place = placer(at, ink, tilt, margin)
-        val widest = (0..SAFE_ROWS).maxOf { right[it] - left[it] } - 2f * margin
-        val wide = ink.maxOf { it.right } - ink.minOf { it.left }
-        scales(minOf(from, widest / wide)).forEach { scale ->
-            for (step in 0..moves) {
-                for (sign in if (step == 0) intArrayOf(1) else intArrayOf(-1, 1)) {
-                    place(at.y + sign * step * FIT_MOVE, scale)?.let { return it }
-                }
-            }
-        }
-        return null
-    }
-
-    fun centred(ink: List<Rect>): FitLine {
-        val bounds = Rect(ink.minOf { it.left }, ink.minOf { it.top }, ink.maxOf { it.right }, ink.maxOf { it.bottom })
-        return FitLine(Offset(0.5f, 0.5f) - bounds.center * FIT_MIN, FIT_MIN)
-    }
-
-    private fun scales(from: Float): List<Float> {
-        val top = FIT_MIN + floor((from - FIT_MIN + FIT_SLACK) / FIT_STEP) * FIT_STEP
-        return generateSequence(top) { it - FIT_STEP }.takeWhile { it >= FIT_MIN - FIT_SLACK }.toList()
-    }
-
-    private fun placer(at: Offset, ink: List<Rect>, tilt: Float, margin: Float): (Float, Float) -> FitLine? {
-        val turn = tilt * PI / 180.0
-        val cos = cos(turn).toFloat()
-        val sin = sin(turn).toFloat()
-        val edge = ink.flatMap { box ->
-            val across = ceil(box.width / FIT_SAMPLE).toInt().coerceAtLeast(1)
-            val down = ceil(box.height / FIT_SAMPLE).toInt().coerceAtLeast(1)
-            (0..across).flatMap { i ->
-                val x = box.left + box.width * i / across
-                listOf(Offset(x, box.top), Offset(x, box.bottom))
-            } + (1 until down).flatMap { i ->
-                val y = box.top + box.height * i / down
-                listOf(Offset(box.left, y), Offset(box.right, y))
-            }
-        }
-        return place@{ y, scale ->
-            var lo = Float.NEGATIVE_INFINITY
-            var hi = Float.POSITIVE_INFINITY
-            for (point in edge) {
-                val dx = point.x * scale
-                val dy = point.y * scale
-                val px = dx * cos - dy * sin
-                val py = y + dx * sin + dy * cos
-                val (l, r) = span(py - margin, py + margin)
-                lo = maxOf(lo, l + margin - px)
-                hi = minOf(hi, r - margin - px)
-                if (lo > hi) return@place null
-            }
-            FitLine(Offset(at.x.coerceIn(lo, hi), y), scale)
-        }
-    }
 }
 
 fun stickerShape(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): Shape = StickerSilhouettes.getValue(stickerLook(paper, shape))
@@ -322,7 +202,6 @@ private const val DARK_DIM = 0.06f
 private const val LIGHT_TONE = 0.04f
 private const val MONO_CHROMA = 0.06f
 private const val TINT_CHROMA = 0.02f
-private const val LINE_HEIGHT_PER_EM = 1.25f
 private const val RIM_SAMPLES = 12
 private const val SNOWFLAKE_INNER = 0.42f
 private const val SNOWFLAKE_OUTER_ROUNDING = 0.16f
@@ -338,22 +217,6 @@ private const val BAUBLE_BALL_CENTER = 0.14f
 private const val BAUBLE_GAP_DEGREES = 16
 private const val BAUBLE_BALL_STEPS = 64
 private const val SAFE_SAMPLES = 24
-private const val SAFE_ROWS = 200
-private const val FIT_MIN = 0.4f
-private const val FIT_STEP = 0.025f
-const val FIT_SHRINK = 0.8f
-private const val FIT_SLACK = 1e-4f
-private const val FIT_SAMPLE = 0.02f
-private const val INK_ASCENT = 0.76f
-private const val INK_BASE = 0.03f
-private const val INK_DESCENT = 0.24f
-private const val DESCENDERS = "gjpqyQ,;()[]{}|/@_руфдщцДЦЩ"
-private const val FIT_MOVE = 0.005f
-private const val FIT_MOVES = 24
-private const val FIT_EDGE = 0.015f
-private const val WRAP_LINES = 3
-private const val WRAP_MOVES = 80
-private const val WRAP_GAIN = 1.15f
 
 @Composable
 fun stickerFont(): FontFamily = MaterialTheme.typography.bodyLarge.fontFamily ?: FontFamily.Default
@@ -448,13 +311,12 @@ fun stickerDescription(art: StickerArt, byline: String?): String {
 
 @Composable
 fun artMarks(art: StickerArt): DrawScope.(Rect) -> Unit {
-    val measurer = rememberTextMeasurer()
-    val font = stickerFont()
+    val pen = rememberMarkPen()
     val inks = art.marks.map { it.ink }.distinct().associateWith { paperInk(it, art.paper) }
     val drawn = art.marks.any { it is StickerMark.Lines }
     val shape = stickerShape(art.paper, art.shape)
     return { square ->
-        val draw: DrawScope.() -> Unit = { drawMarks(art.marks, square, measurer, font, stickerSafe(art.paper, art.shape)) { inks.getValue(it) } }
+        val draw: DrawScope.() -> Unit = { drawMarks(art.marks, square, pen, stickerSafe(art.paper, art.shape)) { inks.getValue(it) } }
         if (drawn) {
             val edge = Path()
             edge.addOutline(shape.createOutline(size, layoutDirection, this))
@@ -490,106 +352,18 @@ fun DrawScope.drawSilhouette(outline: Outline, fill: Color) {
 
 private const val SILHOUETTE_EDGE_PX = 1.5f
 
-fun DrawScope.drawMarks(
-    marks: List<StickerMark>,
-    square: Rect,
-    measurer: TextMeasurer,
-    font: FontFamily,
-    safe: StickerSafe? = null,
-    inkOf: (Ink) -> Color = ::inkColor,
-) {
+fun DrawScope.drawMarks(marks: List<StickerMark>, square: Rect, pen: MarkPen, safe: StickerSafe? = null, inkOf: (Ink) -> Color = ::inkColor) {
     val unit = square.width / STICKER_GRID
     marks.forEach { mark ->
         val color = inkOf(mark.ink)
         when (mark) {
             is StickerMark.Lines -> mark.strokes.forEach { drawStroke(it, color, square, unit) }
-            is StickerMark.Words -> drawWords(mark.text, color, square, unit, measurer, font, safe)
+            is StickerMark.Words -> drawWords(mark.text, color, square, pen, safe)
         }
     }
 }
 
 fun stickerCanvas(inset: Rect): Rect = inset.inflate(inset.width * STICKER_INSET / (1f - 2f * STICKER_INSET))
-
-private fun DrawScope.drawWords(text: StickerText, color: Color, square: Rect, unit: Float, measurer: TextMeasurer, font: FontFamily, safe: StickerSafe?) {
-    val at = square.topLeft + Offset(text.x * unit, text.y * unit)
-    val size = text.size * unit * STICKER_TEXT_SCALE / LINE_HEIGHT_PER_EM
-    fun style(px: Float) = TextStyle(fontFamily = font, fontWeight = FontWeight.Bold, fontSize = px.toSp(), color = color)
-    fun line(px: Float) = measurer.measure(text.text, style(px), softWrap = false, maxLines = 1)
-    val full = line(size)
-    if (safe == null) {
-        rotate(text.tilt.toFloat(), at) { drawText(full, topLeft = at) }
-        return
-    }
-    val canvas = stickerCanvas(square)
-    val side = canvas.width
-    val typed = (at - canvas.topLeft) / side
-    val margin = StickerGap.toPx() / side + FIT_EDGE
-    val tilt = text.tilt.toFloat()
-    fun ink(layout: TextLayoutResult): List<Rect> {
-        val chars = layout.layoutInput.text.text
-        return chars.indices.filterNot { chars[it].isWhitespace() }.map { i ->
-            val box = layout.getBoundingBox(i)
-            val baseline = layout.getLineBaseline(layout.getLineForOffset(i))
-            val below = if (chars[i] in DESCENDERS || chars[i].isSurrogate()) INK_DESCENT else INK_BASE
-            Rect(box.left / side, (baseline - INK_ASCENT * size) / side, box.right / side, (baseline + below * size) / side)
-        }
-    }
-    val one = ink(full)
-    if (one.isEmpty()) return
-    val kept = safe.inPlace(typed, one, tilt, margin)
-    val (lines, fit) = kept?.let { text.text to it } ?: wrapped(text.text, full, size, measurer, ::style, ::ink, safe, typed, tilt, margin)
-        ?: (text.text to safe.centred(one))
-    val layout = when {
-        lines != text.text -> block(lines, size * fit.scale, measurer, ::style)
-        fit.scale < 1f -> line(size * fit.scale)
-        else -> full
-    }
-    val topLeft = if (fit.scale == 1f && fit.topLeft == typed) at else canvas.topLeft + fit.topLeft * side
-    rotate(tilt, topLeft) { drawText(layout, topLeft = topLeft) }
-}
-
-private fun wrapped(
-    text: String,
-    full: TextLayoutResult,
-    size: Float,
-    measurer: TextMeasurer,
-    style: (Float) -> TextStyle,
-    ink: (TextLayoutResult) -> List<Rect>,
-    safe: StickerSafe,
-    typed: Offset,
-    tilt: Float,
-    margin: Float,
-): Pair<String, FitLine>? {
-    val single = safe.moved(typed, ink(full), tilt, margin, FIT_SHRINK, FIT_MOVES)?.let { text to it }
-    return (2..WRAP_LINES).fold(single) { best, count ->
-        val lines = splitLines(text, count, full) ?: return@fold best
-        val fit = safe.moved(typed, ink(block(lines, size, measurer, style)), tilt, margin, 1f, WRAP_MOVES) ?: return@fold best
-        if (best == null || fit.scale >= best.second.scale * WRAP_GAIN) lines to fit else best
-    }
-}
-
-private fun block(lines: String, px: Float, measurer: TextMeasurer, style: (Float) -> TextStyle): TextLayoutResult {
-    val left = measurer.measure(lines, style(px), softWrap = false)
-    return measurer.measure(lines, style(px).copy(textAlign = TextAlign.Center), softWrap = false, constraints = Constraints.fixedWidth(left.size.width))
-}
-
-fun splitLines(text: String, count: Int, layout: TextLayoutResult): String? {
-    val words = Regex("\\S+").findAll(text).map { it.range }.toList()
-    if (words.size < count) return null
-    fun wide(from: Int, to: Int) = layout.getBoundingBox(words[to].last).right - layout.getBoundingBox(words[from].first).left
-    fun cuts(from: Int, left: Int): Pair<Float, List<Int>> {
-        if (left == 1) return wide(from, words.lastIndex) to emptyList()
-        return (from + 1..words.size - left + 1).map { cut ->
-            val (rest, more) = cuts(cut, left - 1)
-            maxOf(wide(from, cut - 1), rest) to listOf(cut) + more
-        }.minBy { it.first }
-    }
-    val starts = listOf(0) + cuts(0, count).second
-    return starts.indices.joinToString("\n") { i ->
-        val end = if (i == starts.lastIndex) words.lastIndex else starts[i + 1] - 1
-        text.substring(words[starts[i]].first, words[end].last + 1)
-    }
-}
 
 fun DrawScope.drawStroke(stroke: Stroke, color: Color, square: Rect, unit: Float) {
     val first = stroke.points.first()

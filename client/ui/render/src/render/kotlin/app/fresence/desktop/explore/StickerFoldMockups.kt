@@ -25,11 +25,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
+import app.fresence.card.sticker.StickerPapers
+import app.fresence.card.sticker.tonedPaper
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
-import app.fresence.card.tile.StickerPapers
 import app.fresence.card.tile.providesWithMedia
-import app.fresence.card.tile.tonedPaper
 import app.fresence.demo.DEMO_START
 import app.fresence.desktop.RegionTrace
 import app.fresence.desktop.VideoFrame

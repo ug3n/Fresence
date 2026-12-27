@@ -6,11 +6,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.ExperimentalTestApi
-import app.fresence.card.tile.StickerPapers
+import app.fresence.card.sticker.StickerPapers
+import app.fresence.card.sticker.tonedPaper
 import app.fresence.card.tile.dimmedAlpha
 import app.fresence.card.tile.globeGlass
 import app.fresence.card.tile.tileColors
-import app.fresence.card.tile.tonedPaper
 import app.fresence.ui.report.add
 import app.fresence.ui.rooms.sampleSurface
 import app.fresence.uikit.oklabDistance

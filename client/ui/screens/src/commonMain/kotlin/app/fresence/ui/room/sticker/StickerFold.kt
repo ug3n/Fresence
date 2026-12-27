@@ -8,9 +8,9 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import app.fresence.card.tile.StickerLooks
-import app.fresence.card.tile.stickerLook
-import app.fresence.card.tile.stickerRim
+import app.fresence.card.sticker.StickerLooks
+import app.fresence.card.sticker.stickerLook
+import app.fresence.card.sticker.stickerRim
 import fresence.content.v1.Paper
 import fresence.content.v1.StickerShape
 import kotlinx.coroutines.Dispatchers

@@ -71,13 +71,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import app.fresence.card.sticker.STICKER_INSET
+import app.fresence.card.sticker.StickerView
+import app.fresence.card.sticker.stickerShape
+import app.fresence.card.sticker.tonedPaper
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
-import app.fresence.card.tile.STICKER_INSET
-import app.fresence.card.tile.StickerView
 import app.fresence.card.tile.providesWithMedia
-import app.fresence.card.tile.stickerShape
-import app.fresence.card.tile.tonedPaper
 import app.fresence.demo.DEMO_START
 import app.fresence.model.ClientError
 import app.fresence.model.GridPoint

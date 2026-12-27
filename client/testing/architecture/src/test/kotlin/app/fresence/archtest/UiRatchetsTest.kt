@@ -561,12 +561,12 @@ class UiRatchetsTest {
         const val QUARANTINE_LINES = 7
         const val WAIT_UNTIL = 238
         const val FRAME_WAITS = 110
-        const val LARGE_FILES = 18
+        const val LARGE_FILES = 17
         const val LARGE_FILE_LINES = 600
         const val SLOWEST_CLASS_SECONDS = 95
         const val UI_TEST_SECONDS = 2200
         val DETEKT_BASELINES = mapOf(
-            "androidApp" to 8, "card" to 61, "core" to 6, "desktopApp" to 24,
+            "androidApp" to 8, "card" to 60, "core" to 6, "desktopApp" to 24,
             "media" to 17, "model" to 17, "screens" to 117, "design" to 11, "webDemo" to 1,
         )
         const val SMALL_PART_DP = 96
@@ -620,7 +620,6 @@ class UiRatchetsTest {
                 SkyPainter.kt SkyPainter.DrawScope.drawFalls 33/0/2
                 SkyTile.kt BoxWithConstraintsScope.SkyTile 5/0/4
                 StageActions.kt androidx.compose.ui.input.pointer.PointerInputScope.stageGestures 124/0/7
-                StickerView.kt DrawScope.drawWords 37/0/7
                 Tiles.kt TileLabel 38/0/10
                 Tiles.kt WidgetTile 178/2/13
                 TimerSheet.kt BoxWithConstraintsScope.TimerSheetPage 66/0/2

@@ -1,4 +1,4 @@
-package app.fresence.card.tile
+package app.fresence.card.sticker
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect

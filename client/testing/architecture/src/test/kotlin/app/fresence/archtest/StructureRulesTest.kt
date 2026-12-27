@@ -241,6 +241,6 @@ class StructureRulesTest {
             "model:app.fresence.model" to 38,
             "design:app.fresence.uikit" to 35,
         )
-        val SUB_BASELINE = mapOf("card:app.fresence.card.tile" to 74, "screens:app.fresence.ui.editor" to 50)
+        val SUB_BASELINE = mapOf("card:app.fresence.card.tile" to 73, "screens:app.fresence.ui.editor" to 50)
     }
 }

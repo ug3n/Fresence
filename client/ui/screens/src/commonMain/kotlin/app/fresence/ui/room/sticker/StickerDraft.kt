@@ -7,8 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.LayoutCoordinates
-import app.fresence.card.tile.StickerArt
-import app.fresence.card.tile.stickerMark
+import app.fresence.card.sticker.StickerArt
+import app.fresence.card.sticker.stickerMark
 import app.fresence.model.AccountId
 import app.fresence.model.GridPoint
 import app.fresence.model.RoomId

@@ -51,8 +51,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import app.fresence.card.tile.StickerInks
-import app.fresence.card.tile.inkColor
+import app.fresence.card.sticker.StickerInks
+import app.fresence.card.sticker.inkColor
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.sticker_eraser

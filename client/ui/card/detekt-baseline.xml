@@ -24,7 +24,6 @@
     <ID>CyclomaticComplexMethod:SkyPainter.kt:SkyPainter$private fun DrawScope.drawFalls</ID>
     <ID>CyclomaticComplexMethod:SkyTile.kt:@Composable internal fun BoxWithConstraintsScope.SkyTile</ID>
     <ID>CyclomaticComplexMethod:StageActions.kt:internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGestures</ID>
-    <ID>CyclomaticComplexMethod:StickerView.kt:private fun DrawScope.drawWords</ID>
     <ID>CyclomaticComplexMethod:Tiles.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun WidgetTile</ID>
     <ID>CyclomaticComplexMethod:Tiles.kt:@Composable fun TileLabel</ID>
     <ID>CyclomaticComplexMethod:TimerSheet.kt:@Composable @Suppress("ktlint:standard:max-line-length") private fun BoxWithConstraintsScope.TimerSheetPage</ID>
