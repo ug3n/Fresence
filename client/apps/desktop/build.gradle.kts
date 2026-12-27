@@ -494,6 +494,8 @@ tasks.test {
         inputs.files(mlsLibrary).withPropertyName("mlsLibrary").withPathSensitivity(PathSensitivity.NONE)
         systemProperty("jna.library.path", mlsLibrary.parentFile.absolutePath)
         systemProperty("fresence.journeyReports", layout.buildDirectory.dir("reports/journeys").get().asFile.absolutePath)
+        // The outer runTest of runDesktopComposeUiTest takes this default and not testTimeout, as long as JOURNEY_TIMEOUT.
+        systemProperty("kotlinx.coroutines.test.default_timeout", "3m")
         systemProperty("fresence.keyringTest", providers.gradleProperty("keyringTest").isPresent)
         systemProperty("fresence.journey", providers.gradleProperty("journey").getOrElse(""))
         systemProperty("fresence.season-date", "2026-06-15")
