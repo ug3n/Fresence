@@ -1,0 +1,36 @@
+package app.fresence.desktop.journey
+
+import kotlin.test.Test
+
+class StickerJourneyTest {
+    @Test
+    fun aDrawnStickerReachesTheFriendOnce() = journey("a sticker drawn on a friend's card", computer("ann"), phone("bob")) { (ann, bob) ->
+        listOf(ann, bob).forEach(Device::opensTheApp)
+        ann.isCalled("Ann")
+        bob.isCalled("Bob")
+        ann.hasFriend(bob)
+
+        bob.holdsTheFriendsCard()
+        bob.cannotStick()
+        bob.type("   ")
+        bob.cannotStick()
+        bob.type("lunch at one")
+        bob.drawsAStroke()
+        bob.goesBack()
+        bob.stopsSeeing("Stick")
+
+        bob.holdsTheFriendsCard()
+        bob.sees("lunch at one")
+        bob.sticks()
+        ann.hasADrawnSticker("lunch at one")
+        ann.sees("lunch at one")
+
+        bob.holdsTheFriendsCard()
+        bob.type("by the old bridge")
+        bob.type("by the old bridge " + "and then we walk very far ".repeat(20))
+        bob.sticksWithTwoFastTaps()
+        ann.hasStickers("lunch at one", "by the old bridge")
+        bob.hasNoStickerLeftToSend()
+        ann.hasStickers("lunch at one", "by the old bridge")
+    }
+}

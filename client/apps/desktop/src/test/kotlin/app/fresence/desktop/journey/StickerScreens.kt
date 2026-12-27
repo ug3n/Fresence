@@ -1,0 +1,76 @@
+package app.fresence.desktop.journey
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotEnabled
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipe
+import app.fresence.model.PendingKind
+import app.fresence.model.stickerStacks
+import app.fresence.model.unpackStrokes
+import fresence.content.v1.Sticker
+
+private val FriendCard = SemanticsMatcher("friend card") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == "Sticker" }
+private val Canvas = hasTestTag("sticker-canvas")
+private val Marker = hasContentDescription("Marker") and hasClickAction()
+private val Stick = hasText("Stick") and hasClickAction()
+
+internal fun Device.holdsTheFriendsCard() = step("holds the friend's card") {
+    touches(FriendCard) { longClick() }
+    await("the sticker editor") { shows(Stick) }
+}
+
+internal fun Device.drawsAStroke() = step("draws a stroke") {
+    press(Marker)
+    touches(Canvas) { swipe(Offset(width * 0.25f, height * 0.75f), Offset(width * 0.75f, height * 0.8f)) }
+}
+
+internal fun Device.cannotStick() = step("cannot stick an empty sticker") {
+    await("a disabled Stick") { shows(Stick and isNotEnabled()) }
+    touches(Stick) { click() }
+    check(shows(Stick)) { "the editor closed on an empty sticker" }
+}
+
+internal fun Device.sticks() = step("sticks") {
+    press(Stick)
+    await("closed editor") { !shows(Stick) }
+}
+
+internal fun Device.sticksWithTwoFastTaps() = step("sticks with two fast taps") {
+    touches(Stick) {
+        click()
+        advanceEventTime(FAST_TAP_GAP_MS)
+        click()
+    }
+    await("closed editor") { !shows(Stick) }
+}
+
+private const val FAST_TAP_GAP_MS = 50L
+
+private fun Device.stickersOn(owner: Device): List<Sticker> {
+    val account = checkNotNull(owner.model.me?.account)
+    return model.stickerStacks(model.rooms.first().id)[account]?.let { it.shown + it.waiting }.orEmpty().map { it.sticker }
+}
+
+internal fun Device.hasStickers(vararg words: String) = step("has stickers ${words.toList()}") {
+    await("stickers ${words.toList()}") { stickersOn(this).map(Sticker::words).sorted() == words.sorted() }
+}
+
+internal fun Device.hasNoStickerLeftToSend() = step("has no sticker left to send") {
+    await("no waiting sticker") { model.pending.none { it.kind == PendingKind.Sticker } }
+}
+
+internal fun Device.hasADrawnSticker(words: String) = step("has a drawn sticker \"$words\"") {
+    await("a stroke under \"$words\"") { stickersOn(this).any { it.words() == words && it.strokeCount() == 1 } }
+}
+
+private fun Sticker.words() = items.mapNotNull { it.text?.text }.joinToString(" ").split(Regex("\\s+")).joinToString(" ").trim()
+
+private fun Sticker.strokeCount() = items.sumOf { item -> item.strokes?.let(::unpackStrokes)?.size ?: 0 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -40,9 +41,12 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.unit.IntSize
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.providesWithMedia
@@ -103,6 +107,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     }
     private var chosenFile: String? = null
     private val platform = ChooserPlatform(DesktopPlatform()) { chosenFile }.let { if (spec.phone) PhonePlatform(it, camera) else it }
+    private val back = DirectNavigationEventInput()
     var isOpen = false
         private set
 
@@ -138,6 +143,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     @Composable
     private fun Content(running: DesktopCore) {
         val client by running.client.collectAsState()
+        val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
+        DisposableEffect(dispatcher) {
+            dispatcher.addInput(back)
+            onDispose { dispatcher.removeInput(back) }
+        }
         client?.let {
             CompositionLocalProvider(LocalClipboard provides clipboard) {
                 if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true, clock = clock)
@@ -190,6 +200,13 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         awaitSettled(button.description, target)
         window.onNode(target).performClick()
     }
+
+    fun touches(target: SemanticsMatcher, gesture: TouchInjectionScope.() -> Unit) {
+        awaitSettled(target.description, target)
+        window.onNode(target).performTouchInput(gesture)
+    }
+
+    fun goesBack() = step("goes back") { window.runOnUiThread { back.backCompleted() } }
 
     fun rightClicks(target: SemanticsMatcher) {
         awaitSettled(target.description, target)
