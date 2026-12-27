@@ -14,6 +14,7 @@ import app.fresence.desktop.DesktopClient
 import app.fresence.desktop.displayScale
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
+import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.ui.editor.CardEditor
 import app.fresence.ui.editor.EditorState
@@ -50,6 +51,7 @@ private val FrameStep = 16.milliseconds
 internal const val WARMUP_FRAMES = 60
 private val ReadMethods = setOf("getIntegrations", "flightCallsign", "knownAirport")
 private val TileReadMethods = setOf("getView")
+private val CardReadMethods = setOf("getCards", "cardDrawings")
 
 // The first open of a page pays for loading its classes and running its code uncompiled: 280 ms in one frame for the
 // card editor. Composing the pages off screen once, a while after launch, moves that cost out of the click. The scene
@@ -132,10 +134,12 @@ internal fun PageWarmup(agent: Agent, platform: Platform, version: String, scope
 // Writes end as a cancellation, which the pages treat as a dropped action.
 internal fun readOnly(agent: Agent, model: () -> StateFlow<AppModel> = { agent.model }): Agent {
     val tiles by lazy { refusingWrites(agent.customTiles, CustomTiles::class.java, TileReadMethods, absent = "getTileAgentHost") }
+    val cards by lazy { refusingWrites(agent.customCards, CustomCards::class.java, CardReadMethods, absent = "") }
     return refusingWrites(agent, Agent::class.java, ReadMethods, absent = "getUpdater") { name ->
         when (name) {
             "getModel" -> model()
             "getCustomTiles" -> tiles
+            "getCustomCards" -> cards
             else -> null
         }
     }
