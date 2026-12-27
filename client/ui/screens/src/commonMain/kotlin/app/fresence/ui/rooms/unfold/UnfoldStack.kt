@@ -110,7 +110,7 @@ private fun UnfoldStack(unfolding: Unfolding, card: @Composable () -> Unit) {
     Layout(
         {
             card()
-            CardMediaPanel(unfolding.place)
+            unfolding.offered?.let { CardMediaPanel(it) }
         },
         Modifier.onPlaced(unfolding::stackPlaced),
     ) { measurables, constraints ->

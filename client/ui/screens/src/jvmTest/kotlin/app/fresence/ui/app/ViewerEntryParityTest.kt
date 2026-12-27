@@ -89,6 +89,7 @@ import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
+import app.fresence.ui.platform.layoutClass
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.FRESH_PILL_TAG
 import app.fresence.ui.rooms.FRESH_THUMB_TAG
@@ -1100,6 +1101,32 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
+    fun aCardViewerDoesNotStayHalfOpenWhenTheWindowShrinksToThePhoneWidth() {
+        val width = mutableStateOf(WIDE_WINDOW)
+        twoCards(lanes = 1, sharedIds = false, resized = width) { ilya, _, _ ->
+            fun nameTop() = onNodeWithText(ilya.card.name.value).fetchSemanticsNode().positionInRoot.y
+            val stood = nameTop()
+            pillOf(ilya).performClick()
+            waitForIdle()
+            assertPhotoInCardOf(ilya, "opened wide")
+            width.value = LANE_WINDOW
+            waitForIdle()
+            onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
+            width.value = WIDE_WINDOW
+            waitForIdle()
+            onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
+            assertEquals(stood, nameTop())
+            pillOf(ilya).performClick()
+            waitForIdle()
+            assertPhotoInCardOf(ilya, "opened again")
+            onRoot().performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
+            assertEquals(stood, nameTop())
+        }
+    }
+
+    @Test
     fun theListDoesNotJumpWhenTheViewerMovesFromALowCardToTheOneAbove() = twoCards(
         lanes = 1,
         sharedIds = false,
@@ -1190,6 +1217,7 @@ class ViewerEntryParityTest : MainClockTest() {
         sharedIds: Boolean,
         width: Float = WIDE_WINDOW,
         above: Float = 8f,
+        resized: MutableState<Float>? = null,
         check: ComposeUiTest.(ilya: PersonUi, friend: PersonUi, window: MutableState<Float>) -> Unit,
     ) = runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
         val clock = DemoClock()
@@ -1218,10 +1246,10 @@ class ViewerEntryParityTest : MainClockTest() {
                             room.copy(cards = listOf(ilya, friend)),
                             onUpdate = {},
                             onLeave = {},
-                            Modifier.size(width.dp, window.value.dp),
+                            Modifier.size((resized?.value ?: width).dp, window.value.dp),
                             contentPadding = PaddingValues(start = 16.dp, top = above.dp, end = 16.dp, bottom = 8.dp),
                             media = files,
-                            layout = LayoutClass.DESKTOP,
+                            layout = resized?.let { layoutClass(computer = true, it.value.dp) } ?: LayoutClass.DESKTOP,
                             maxLanes = lanes,
                         )
                     }
