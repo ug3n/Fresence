@@ -8,6 +8,7 @@ import app.fresence.uikit.describe
 import app.fresence.uikit.errorDetails
 import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.action_copy
+import app.fresence.uikit.resources.confirmed_change_role_failed
 import app.fresence.uikit.resources.confirmed_delete_account_failed
 import app.fresence.uikit.resources.confirmed_leave_room_failed
 import app.fresence.uikit.resources.confirmed_pair_new_account_failed
@@ -25,6 +26,7 @@ enum class ConfirmedAct(internal val failed: StringResource) {
     DeleteAccount(Res.string.confirmed_delete_account_failed),
     PairNewAccount(Res.string.confirmed_pair_new_account_failed),
     UnlinkDevice(Res.string.confirmed_unlink_device_failed),
+    ChangeRole(Res.string.confirmed_change_role_failed),
     RemoveMember(Res.string.confirmed_remove_member_failed),
     RevokeInvite(Res.string.confirmed_revoke_invite_failed),
     LeaveRoom(Res.string.confirmed_leave_room_failed),

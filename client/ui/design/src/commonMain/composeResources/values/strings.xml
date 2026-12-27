@@ -111,6 +111,7 @@
     <string name="confirmed_delete_account_failed">Account not deleted. %1$s</string>
     <string name="confirmed_pair_new_account_failed">New account not set up. %1$s</string>
     <string name="confirmed_unlink_device_failed">Device not unlinked. %1$s</string>
+    <string name="confirmed_change_role_failed">The role change is not finished yet. If nothing changed once connected, change it again. %1$s</string>
     <string name="confirmed_remove_member_failed">Removal is not finished yet. If the member is still there once connected, remove them again. %1$s</string>
     <string name="confirmed_revoke_invite_failed">Link not revoked. %1$s</string>
     <string name="confirmed_leave_room_failed">Leaving is not finished yet. If the room is still there once connected, leave again. %1$s</string>

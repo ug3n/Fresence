@@ -234,6 +234,16 @@ abstract class RoomAdminContract : ContractBase() {
     }
 
     @Test
+    @Covers("setAdmin")
+    fun anAdminMakesAMemberAnAdminAndTakesItBack() = sceneCase {
+        me.setAdmin(room, friend, admin = true)
+        me.awaitModel(SLOW) { m -> m.rooms.single { it.id == room }.members.single { it.account == friend }.admin }
+
+        me.setAdmin(room, friend, admin = false)
+        me.awaitModel(SLOW) { m -> !m.rooms.single { it.id == room }.members.single { it.account == friend }.admin }
+    }
+
+    @Test
     @Covers("kick")
     fun anAdminCannotKickThemselves() = sceneCase {
         val mine = checkNotNull(me.model.value.me).account

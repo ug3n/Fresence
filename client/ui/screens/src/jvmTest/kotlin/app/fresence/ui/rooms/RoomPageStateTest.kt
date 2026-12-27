@@ -186,10 +186,10 @@ class RoomPageStateTest : MainClockTest() {
         assertEquals("Friends", page.name)
         assertEquals(listOf(Sample.me, Sample.theo, Sample.maya, Sample.jonas, Sample.ilya, Sample.nora, Sample.mira), page.members.map { it.account })
         val (me, theo, maya, jonas, ilya) = page.members
-        assertEquals(MemberRow(Sample.me, Sample.ME_NAME, me = true, gone = false, MemberPresence.Online, listOf(MemberAction.Leave)), me)
-        assertEquals(listOf(MemberAction.Remove), theo.actions)
+        assertEquals(MemberRow(Sample.me, Sample.ME_NAME, me = true, gone = false, MemberPresence.Online, listOf(MemberAction.Leave), admin = true), me)
+        assertEquals(listOf(MemberAction.MakeAdmin, MemberAction.Remove), theo.actions)
         assertEquals(MemberPresence.Online, theo.presence)
-        assertEquals(listOf(MemberAction.Remove), maya.actions)
+        assertEquals(listOf(MemberAction.MakeAdmin, MemberAction.Remove), maya.actions)
         assertEquals(MemberPresence.Hidden, jonas.presence)
         assertEquals(MemberPresence.LastSeen(clock.now() - 3.hours), ilya.presence)
         val mira = page.members.last()

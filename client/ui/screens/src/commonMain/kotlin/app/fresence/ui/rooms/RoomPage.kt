@@ -113,9 +113,15 @@ import app.fresence.ui.resources.invite_people
 import app.fresence.ui.resources.leave_confirm
 import app.fresence.ui.resources.member_me
 import app.fresence.ui.resources.member_unnamed
+import app.fresence.ui.resources.members_role_body
+import app.fresence.ui.resources.members_role_title
+import app.fresence.ui.resources.members_unrole_body
+import app.fresence.ui.resources.members_unrole_title
 import app.fresence.ui.resources.room_invite
 import app.fresence.ui.resources.room_leave
 import app.fresence.ui.resources.room_rename
+import app.fresence.ui.resources.roompage_admin
+import app.fresence.ui.resources.roompage_admin_line
 import app.fresence.ui.resources.roompage_deleted
 import app.fresence.ui.resources.roompage_failed_changed
 import app.fresence.ui.resources.roompage_failed_denied
@@ -134,9 +140,11 @@ import app.fresence.ui.resources.roompage_left_fresence
 import app.fresence.ui.resources.roompage_link_by
 import app.fresence.ui.resources.roompage_link_by_you
 import app.fresence.ui.resources.roompage_link_used
+import app.fresence.ui.resources.roompage_make_admin
 import app.fresence.ui.resources.roompage_mute
 import app.fresence.ui.resources.roompage_online
 import app.fresence.ui.resources.roompage_remove
+import app.fresence.ui.resources.roompage_remove_admin
 import app.fresence.ui.resources.roompage_remove_body
 import app.fresence.ui.resources.roompage_remove_confirm
 import app.fresence.ui.resources.roompage_remove_title
@@ -299,13 +307,13 @@ fun RoomPageContent(
     }
     ui.sheetMember?.let { MemberSheet(it, actions) }
     if (ui.incognitoOpen) IncognitoSheet(page, actions, ui.incognitoClosing, platform, incognitoAnchor)
+    ui.changingRole?.let { RoleDialog(it, actions) }
     ui.removing?.let { RemoveDialog(it, page.name, actions) }
     if (ui.revoking != null) RevokeDialog(actions)
     if (ui.leaving) LeaveDialog(page.name, actions)
     ui.invite?.let { InviteLinkSheet(it, platform, onDismiss = actions::closeInvite) }
-    ui.events.firstOrNull { it.source == RoomPageSource.Page }?.let { event ->
-        val failed = event as RoomPageEvent.Failed
-        RoomFailure(event, failed.error, failed.retry, connection, owner = owner) { actions.consumed(event) }
+    ui.failure(RoomPageSource.Page)?.let { failed ->
+        RoomFailure(failed, failed.error, failed.retry, connection, owner = owner) { actions.consumed(failed) }
     }
 }
 
@@ -591,6 +599,24 @@ private fun MemberSheet(member: MemberRow, actions: RoomPageActions) {
                 member.actions.forEachIndexed { i, action ->
                     val position = groupPosition(i, member.actions.size)
                     when (action) {
+                        MemberAction.MakeAdmin -> SettingsItem(
+                            position,
+                            "add_moderator",
+                            IconTone.PRIMARY,
+                            stringResource(Res.string.roompage_make_admin),
+                            null,
+                            onClick = { actions.askRole(member.account, admin = true) },
+                            container = raised,
+                        )
+                        MemberAction.RemoveAdmin -> SettingsItem(
+                            position,
+                            "remove_moderator",
+                            IconTone.NEUTRAL,
+                            stringResource(Res.string.roompage_remove_admin),
+                            null,
+                            onClick = { actions.askRole(member.account, admin = false) },
+                            container = raised,
+                        )
                         MemberAction.Remove -> SettingsItem(
                             position,
                             "person_remove",
@@ -616,6 +642,19 @@ private fun MemberSheet(member: MemberRow, actions: RoomPageActions) {
             }
         }
     }
+}
+
+@Composable
+private fun RoleDialog(change: RoleChange, actions: RoomPageActions) {
+    val name = change.name ?: stringResource(Res.string.member_unnamed)
+    ConfirmDialog(
+        title = stringResource(if (change.admin) Res.string.members_role_title else Res.string.members_unrole_title, name),
+        body = stringResource(if (change.admin) Res.string.members_role_body else Res.string.members_unrole_body),
+        confirm = stringResource(if (change.admin) Res.string.roompage_make_admin else Res.string.roompage_remove_admin),
+        onConfirm = actions::confirmRole,
+        onDismiss = actions::cancelRole,
+        destructive = !change.admin,
+    )
 }
 
 @Composable
@@ -693,7 +732,8 @@ private fun memberLine(member: MemberRow): String? {
             MemberPresence.Unknown -> null
         }
     }
-    return presence
+    if (!member.admin) return presence
+    return presence?.let { stringResource(Res.string.roompage_admin_line, it) } ?: stringResource(Res.string.roompage_admin)
 }
 
 @Composable
@@ -725,7 +765,7 @@ private fun RoomPageEvent.Failed.line(): String {
 }
 
 private fun RoomPageAction.label() = when (this) {
-    RoomPageAction.Mute, RoomPageAction.Incognito -> Res.string.roompage_failed_changed
+    RoomPageAction.Mute, RoomPageAction.Incognito, RoomPageAction.Role -> Res.string.roompage_failed_changed
     RoomPageAction.Remove -> Res.string.roompage_failed_remove
     RoomPageAction.Leave -> Res.string.roompage_failed_leave
     RoomPageAction.Rename, RoomPageAction.Other -> null

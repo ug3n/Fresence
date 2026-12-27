@@ -23,6 +23,7 @@ import app.fresence.client.media.Media
 import app.fresence.client.media.PostArrival
 import app.fresence.client.refresh.RefreshHost
 import app.fresence.client.refresh.minutely
+import app.fresence.client.rooms.Role
 import app.fresence.client.rpc.shutDown
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.PhotoEncoder
@@ -496,6 +497,8 @@ class Core(
     override suspend fun leave(room: RoomId) = env.confirmed { rooms.leave(room) }
     override suspend fun kick(room: RoomId, account: AccountId) = env.confirmed { rooms.kick(room, account) }
     override suspend fun setRoomName(room: RoomId, name: String) = rooms.setName(room, name)
+    override suspend fun setAdmin(room: RoomId, account: AccountId, admin: Boolean) =
+        env.confirmed { rooms.setRole(room, account, if (admin) Role.ADMIN else Role.MEMBER) }
     override suspend fun dismissRemoval(room: RoomId) = rooms.dismissRemoval(room)
     override suspend fun dismissRefusal(room: RoomId) = rooms.dismissRefusal(room)
     override suspend fun markNoticeRead(id: NoticeId) = delivery.notices.markRead(id)

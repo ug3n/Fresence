@@ -86,6 +86,7 @@ interface RoomAdmin : ModelSource {
     suspend fun leave(room: RoomId)
     suspend fun kick(room: RoomId, account: AccountId)
     suspend fun setRoomName(room: RoomId, name: String)
+    suspend fun setAdmin(room: RoomId, account: AccountId, admin: Boolean)
     suspend fun dismissRemoval(room: RoomId)
     suspend fun dismissRefusal(room: RoomId)
 }

@@ -1112,6 +1112,10 @@
     <string name="roompage_hidden">Скрыт</string>
     <string name="roompage_deleted">Удаленный аккаунт</string>
     <string name="roompage_left_fresence">Ушел из Fresence</string>
+    <string name="roompage_admin">Админ</string>
+    <string name="roompage_admin_line">%1$s, админ</string>
+    <string name="roompage_make_admin">Сделать админом</string>
+    <string name="roompage_remove_admin">Снять админа</string>
     <string name="roompage_remove">Удалить из комнаты</string>
     <string name="roompage_leave_summary">Вернуться можно по новому приглашению</string>
     <string name="roompage_remove_title">Удалить %1$s из комнаты %2$s?</string>

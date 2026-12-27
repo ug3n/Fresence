@@ -42,7 +42,7 @@ import kotlin.time.Instant
 
 const val ROOM_NAME_LIMIT = 64
 
-enum class MemberAction { Remove, Leave }
+enum class MemberAction { MakeAdmin, RemoveAdmin, Remove, Leave }
 
 data class MemberRow(
     val account: AccountId,
@@ -52,6 +52,7 @@ data class MemberRow(
     val presence: MemberPresence,
     val actions: List<MemberAction>,
     val avatar: Avatar? = null,
+    val admin: Boolean = false,
 )
 
 data class InviteRow(val seq: InviteSeq, val maxUses: Int, val uses: Int, val expiresAt: Instant, val mine: Boolean, val createdBy: String?)
@@ -68,6 +69,8 @@ data class RoomPageView(
 
 data class Removal(val account: AccountId, val name: String?)
 
+data class RoleChange(val account: AccountId, val name: String?, val admin: Boolean)
+
 sealed interface RoomPageSource {
     data object Mute : RoomPageSource
     data object Incognito : RoomPageSource
@@ -77,7 +80,7 @@ sealed interface RoomPageSource {
     data object Page : RoomPageSource
 }
 
-enum class RoomPageAction { Mute, Incognito, Remove, Leave, Rename, Other }
+enum class RoomPageAction { Mute, Incognito, Role, Remove, Leave, Rename, Other }
 
 sealed interface RoomPageEvent {
     val source: RoomPageSource
@@ -95,6 +98,7 @@ data class RoomPageUiState(
     val page: RoomPageView?,
     val sheet: AccountId? = null,
     val removing: Removal? = null,
+    val changingRole: RoleChange? = null,
     val revoking: InviteSeq? = null,
     val leaving: Boolean = false,
     val leaveUnderWay: Boolean = false,
@@ -115,6 +119,9 @@ data class RoomPageUiState(
 interface RoomPageActions {
     fun openMember(account: AccountId)
     fun closeMember()
+    fun askRole(account: AccountId, admin: Boolean)
+    fun cancelRole()
+    fun confirmRole()
     fun askRemove(account: AccountId)
     fun cancelRemove()
     fun confirmRemove()
@@ -177,6 +184,23 @@ class RoomPageState(
 
     override fun closeMember() {
         ui = ui.copy(sheet = null)
+    }
+
+    override fun askRole(account: AccountId, admin: Boolean) {
+        val member = ui.page?.members?.firstOrNull { it.account == account } ?: return
+        ui = ui.copy(sheet = null, changingRole = RoleChange(account, member.name, admin))
+    }
+
+    override fun cancelRole() {
+        ui = ui.copy(changingRole = null)
+    }
+
+    override fun confirmRole() {
+        val change = ui.changingRole ?: return
+        ui = ui.copy(changingRole = null)
+        act(RoomPageSource.Member(change.account), RoomPageAction.Role) {
+            confirmed.finish(ConfirmedAct.ChangeRole, "$room-${change.account}") { agent.setAdmin(room, change.account, change.admin) }
+        }
     }
 
     override fun askRemove(account: AccountId) {
@@ -339,6 +363,7 @@ fun roomPageView(model: AppModel, room: RoomId, now: Instant): RoomPageView? {
             presence = if (member === mine) MemberPresence.Online else presenceOf(model, room, member.account, now),
             actions = actionsOn(member, mine),
             avatar = model.avatarIn(room, member.account),
+            admin = member.admin && !member.gone,
         )
     }
     return RoomPageView(
@@ -354,7 +379,8 @@ fun roomPageView(model: AppModel, room: RoomId, now: Instant): RoomPageView? {
 
 private fun actionsOn(member: MemberView, mine: MemberView): List<MemberAction> = when {
     member === mine -> listOf(MemberAction.Leave)
-    mine.admin -> listOf(MemberAction.Remove)
+    mine.admin && member.gone -> listOf(MemberAction.Remove)
+    mine.admin -> listOf(if (member.admin) MemberAction.RemoveAdmin else MemberAction.MakeAdmin, MemberAction.Remove)
     else -> emptyList()
 }
 

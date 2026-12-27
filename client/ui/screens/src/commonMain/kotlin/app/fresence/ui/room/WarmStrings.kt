@@ -39,6 +39,8 @@ import app.fresence.ui.resources.room_join
 import app.fresence.ui.resources.room_leave
 import app.fresence.ui.resources.room_new
 import app.fresence.ui.resources.room_rename
+import app.fresence.ui.resources.roompage_admin
+import app.fresence.ui.resources.roompage_admin_line
 import app.fresence.ui.resources.roompage_deleted
 import app.fresence.ui.resources.roompage_hidden
 import app.fresence.ui.resources.roompage_incognito
@@ -88,7 +90,7 @@ private val RoomPageStrings: List<StringResource> = listOf(
     KitRes.string.action_back, Res.string.room_invite, Res.string.room_new, Res.string.room_join, Res.string.room_rename, Res.string.member_me,
     Res.string.member_unnamed,
     Res.string.status_seen, Res.string.roompage_online, Res.string.roompage_hidden,
-    Res.string.roompage_deleted, Res.string.roompage_left_fresence,
+    Res.string.roompage_deleted, Res.string.roompage_left_fresence, Res.string.roompage_admin, Res.string.roompage_admin_line,
     Res.string.roompage_invites, Res.string.room_leave,
     Res.string.invite_no_limit,
     Res.string.roompage_link_by_you, Res.string.roompage_link_by, Res.string.roompage_revoke,

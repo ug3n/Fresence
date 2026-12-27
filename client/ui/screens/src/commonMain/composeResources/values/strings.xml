@@ -1085,6 +1085,10 @@
     <string name="roompage_hidden">Hidden</string>
     <string name="roompage_deleted">Deleted account</string>
     <string name="roompage_left_fresence">Left Fresence</string>
+    <string name="roompage_admin">Admin</string>
+    <string name="roompage_admin_line">%1$s, admin</string>
+    <string name="roompage_make_admin">Make admin</string>
+    <string name="roompage_remove_admin">Remove admin</string>
     <string name="roompage_remove">Remove from room</string>
     <string name="roompage_leave_summary">You can come back with a new invite</string>
     <string name="roompage_remove_title">Remove %1$s from %2$s?</string>

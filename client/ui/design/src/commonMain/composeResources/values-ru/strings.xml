@@ -117,6 +117,7 @@
     <string name="confirmed_delete_account_failed">Аккаунт не удален. %1$s</string>
     <string name="confirmed_pair_new_account_failed">Новый аккаунт не настроен. %1$s</string>
     <string name="confirmed_unlink_device_failed">Устройство не отвязано. %1$s</string>
+    <string name="confirmed_change_role_failed">Смена роли еще не завершена. Если после подключения роль не изменилась, смените ее еще раз. %1$s</string>
     <string name="confirmed_remove_member_failed">Исключение участника еще не завершено. Если после подключения участник останется, исключите его еще раз. %1$s</string>
     <string name="confirmed_revoke_invite_failed">Ссылка не отозвана. %1$s</string>
     <string name="confirmed_leave_room_failed">Выход из комнаты еще не завершен. Если после подключения комната останется, выйдите еще раз. %1$s</string>

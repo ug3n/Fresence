@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.fresence.demo.DemoClock
@@ -50,6 +51,7 @@ class RoomPageFailureTest : MainClockTest() {
         override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) = gate().also { on.editAccount(basedOn, edit) }
         override suspend fun kick(room: RoomId, account: app.fresence.model.AccountId) = gate().also { on.kick(room, account) }
         override suspend fun leave(room: RoomId) = gate().also { on.leave(room) }
+        override suspend fun setAdmin(room: RoomId, account: app.fresence.model.AccountId, admin: Boolean) = gate().also { on.setAdmin(room, account, admin) }
     }
 
     private fun state(agent: Agent) = closing(RoomPageState(agent, Sample.friends, clock))
@@ -61,7 +63,7 @@ class RoomPageFailureTest : MainClockTest() {
         val connection = closing(ConnectionState(sample, clock))
         setContent { WithRunner { TileTime(clock.now()) { RoomPageScreen(state, BarePlatform(), onBack = {}, connection = connection) } } }
 
-        onNodeWithText("You").performClick()
+        onNodeWithText("You, admin").performClick()
         onNodeWithText("You can come back with a new invite").performClick()
         onNodeWithText("Leave").performClick()
         waitForIdle()
@@ -74,6 +76,18 @@ class RoomPageFailureTest : MainClockTest() {
         onNodeWithText("Leave").performClick()
         waitForIdle()
         assertTrue(state.ui.closed)
+    }
+
+    @Test
+    fun aRefusedRoleChangeIsSaidOnTheMembersRow() = runSkikoOnMainClock(size = Size(390f, 1400f)) {
+        val state = state(Flaky(sample, failures = 1))
+        setContent { WithRunner { TileTime(clock.now()) { RoomPageScreen(state, BarePlatform(), onBack = {}) } } }
+
+        onNodeWithText("Theo").performClick()
+        onNodeWithText("Make admin").performClick()
+        onAllNodesWithText("Make admin").onLast().performClick()
+        waitForIdle()
+        onNode(hasText("Theo") and hasText("Not changed: no connection")).assertExists()
     }
 
     @Test

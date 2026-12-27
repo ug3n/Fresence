@@ -479,6 +479,13 @@ class SampleAgent(
         changeRoom(room) { it.copy(name = RoomName(trimmed)) }
     }
 
+    override suspend fun setAdmin(room: RoomId, account: AccountId, admin: Boolean) {
+        signedIn()
+        room(room)
+        if (room in roomsJoinedByInvite) throw ClientError.NotAllowed("not_admin")
+        changeRoom(room) { it.copy(members = it.members.map { m -> if (m.account == account) m.copy(admin = admin) else m }) }
+    }
+
     override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker {
         val me = signedIn()
         if (owner == me.account) throw ClientError.NotAllowed("sticker_on_self")

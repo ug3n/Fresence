@@ -15,6 +15,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -38,6 +40,7 @@ import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.room.warmRoomPageStrings
+import app.fresence.ui.rooms.MemberAction
 import app.fresence.ui.rooms.RoomPageScreen
 import app.fresence.ui.rooms.RoomPageState
 import app.fresence.ui.rooms.RoomPageView
@@ -90,6 +93,21 @@ class RoomPageTest : MainClockTest() {
         roomPage()
         onNodeWithText("Theo").performClick()
         onNodeWithText("Remove from room").assertExists()
+    }
+
+    @Test
+    fun anAdminCanChangeAMembersRoleFromTheMemberSheet() = runOnMainClock {
+        val state = roomPage()
+        fun admin() = MemberAction.RemoveAdmin in checkNotNull(state.ui.page).members.first { it.name == "Theo" }.actions
+        listOf("Make admin" to true, "Remove admin" to false).forEach { (row, becomes) ->
+            onNodeWithText("Theo").performClick()
+            onNodeWithText(row).performClick()
+            waitForIdle()
+            assertTrue(admin() != becomes, "$row changed the role before the confirmation")
+            onAllNodesWithText(row).onLast().performClick()
+            waitForIdle()
+            assertEquals(becomes, admin())
+        }
     }
 
     @Test

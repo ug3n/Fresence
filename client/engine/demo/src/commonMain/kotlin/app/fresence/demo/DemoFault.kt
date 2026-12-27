@@ -214,6 +214,8 @@ class FaultedAgent private constructor(private val sample: SampleAgent, private 
 
     override suspend fun setRoomName(room: RoomId, name: String) = serverCall { sample.setRoomName(room, name) }
 
+    override suspend fun setAdmin(room: RoomId, account: AccountId, admin: Boolean) = serverCall { sample.setAdmin(room, account, admin) }
+
     override suspend fun dismissRemoval(room: RoomId) = write { sample.dismissRemoval(room) }
 
     override suspend fun dismissRefusal(room: RoomId) = write { sample.dismissRefusal(room) }
