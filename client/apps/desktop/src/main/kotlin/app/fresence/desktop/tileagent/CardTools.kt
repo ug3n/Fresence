@@ -162,7 +162,7 @@ internal class CardTools(private val bench: TileBench, private val pictured: sus
     suspend fun put(arguments: JsonObject, session: String?, run: RunPass?): ToolResult {
         val id = arguments.string("id") ?: return failed("$CARD_PUT_TOOL needs the string `id` and the lists `row` and `detail`.")
         if (run != null && bench.asked(run.taken) == null) return failed("The user no longer asks for this card. Stop.")
-        val request = cards.request(id) ?: return noCard(id)
+        val request = cards.request(id) ?: return if (cards.withdrawn(id, session)) cardTakenBack(id, run) else noCard(id)
         val name = arguments.string("name").orEmpty()
         val layout = cardLayout(arguments, id, request.makeup)
         val sizes = request.saved.sizes() + cards.tiles(id, session).mapValues { it.value.size }

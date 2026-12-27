@@ -120,11 +120,11 @@ internal fun wishWait(arguments: JsonObject, longest: Duration?): Duration = whe
 }
 
 private fun takenBackNotice(tiles: List<String>): String = tiles.joinToString("\n") {
-    "The user took back the request for tile $it. Stop working on that request, no program is stored for it."
+    "The user took back the request for $it. Stop working on that request, no program is stored for it."
 }
 
 private fun replacedNotice(tiles: List<String>): String = tiles.joinToString("\n") {
-    "The user replaced the request for tile $it. Drop the earlier one and work on the one below."
+    "The user replaced the request for $it. Drop the earlier one and work on the one below."
 }
 
 private val CARD_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL)

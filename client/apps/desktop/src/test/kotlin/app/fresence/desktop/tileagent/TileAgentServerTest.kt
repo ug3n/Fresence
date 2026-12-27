@@ -45,7 +45,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-private const val DRAWS = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
+internal const val DRAWS = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
 
 internal class Lines : Logger {
     val all = CopyOnWriteArrayList<String>()
@@ -63,7 +63,7 @@ internal class Lines : Logger {
     }
 }
 
-private class Answer(val status: Int, val body: String, private val head: String) {
+internal class Answer(val status: Int, val body: String, private val head: String) {
     val session get() = Regex("(?i)mcp-session-id: (\\S+)").find(head)!!.groupValues[1]
     val json get() = Json.parseToJsonElement(body.substring(body.indexOf('{'), body.lastIndexOf('}') + 1)).jsonObject
     val result get() = json.getValue("result").jsonObject
@@ -75,19 +75,18 @@ private class Answer(val status: Int, val body: String, private val head: String
 
 private val TileAgentState.Serving.port get() = URI(url).port
 
-class TileAgentServerTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val log = Lines()
-    private val account = MutableStateFlow<AccountContent?>(AccountContent())
-    private val config = MutableStateFlow(Config())
-    private val time = TestCoroutineScheduler()
+internal abstract class ServedAgent {
+    protected val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    protected val log = Lines()
+    protected val account = MutableStateFlow<AccountContent?>(AccountContent())
+    protected val config = MutableStateFlow(Config())
+    protected val time = TestCoroutineScheduler()
     private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(time), log)
-    private val bench = TileBench(env, account, { emptyMap() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
-    private val runs = TileRuns(env, bench, { config.value }, { config.update(it) }, tempDir("fresence-tile-run"), AgentSearch(programs = emptyList()))
-    private val server = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs, heartbeat = 50.milliseconds)
+    protected val bench = TileBench(env, account, { emptyMap() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
+    protected val runs = TileRuns(env, bench, { config.value }, { config.update(it) }, tempDir("fresence-tile-run"), AgentSearch(programs = emptyList()))
+    protected val server = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs, heartbeat = 50.milliseconds)
 
-    private val serving get() = assertIs<TileAgentState.Serving>(server.state.value)
-    private val wishes get() = account.value!!.tile_wishes
+    protected val serving get() = assertIs<TileAgentState.Serving>(server.state.value)
 
     @AfterTest
     fun close() {
@@ -95,9 +94,9 @@ class TileAgentServerTest {
         scope.cancel()
     }
 
-    private fun connect() = runBlocking { server.connect() }
+    protected fun connect() = runBlocking { server.connect() }
 
-    private fun open(
+    protected fun open(
         body: String,
         method: String = "POST",
         port: Int = serving.port,
@@ -121,15 +120,19 @@ class TileAgentServerTest {
         return socket
     }
 
-    private fun Socket.answer(): Answer = use {
+    protected fun Socket.answer(): Answer = use {
         val raw = it.getInputStream().readBytes().decodeToString()
         Answer(raw.substringAfter(" ").take(3).toInt(), raw.substringAfter("\r\n\r\n"), raw.substringBefore("\r\n\r\n"))
     }
 
-    private fun request(method: String, params: String = "{}") = """{"jsonrpc":"2.0","id":7,"method":"$method","params":$params}"""
+    protected fun request(method: String, params: String = "{}") = """{"jsonrpc":"2.0","id":7,"method":"$method","params":$params}"""
 
-    private fun call(tool: String, arguments: String = "{}", headers: List<String> = emptyList()) =
+    protected fun call(tool: String, arguments: String = "{}", headers: List<String> = emptyList()) =
         open(request("tools/call", """{"name":"$tool","arguments":$arguments}"""), headers = headers)
+}
+
+internal class TileAgentServerTest : ServedAgent() {
+    private val wishes get() = account.value!!.tile_wishes
 
     private fun awaitTaken() = runBlocking { withTimeout(10.seconds) { account.first { it!!.tile_wishes.values.all { w -> w.taken_at != null } } } }
 
@@ -207,9 +210,9 @@ class TileAgentServerTest {
         val put = call("tile_put", """{"id":"cups","code":$code}""", session).answer()
         val next = call("tile_wishes", """{"wait":true}""", session).answer().text
 
-        assertTrue("took back the request for tile cups" in put.text, put.text)
+        assertTrue("took back the request for cups" in put.text, put.text)
         assertEquals(emptyList(), account.value!!.tileVersions("cups"))
-        assertTrue("took back the request for tile cups" in next, next)
+        assertTrue("took back the request for cups" in next, next)
     }
 
     @Test
@@ -226,7 +229,7 @@ class TileAgentServerTest {
 
         val next = call("tile_wishes", """{"wait":true}""", session).answer().text
 
-        assertTrue("replaced the request for tile cups" in next, next)
+        assertTrue("replaced the request for cups" in next, next)
         assertTrue("took back" !in next, next)
         assertTrue("count my spoons" in next, next)
     }

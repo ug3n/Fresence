@@ -78,6 +78,9 @@ class CardBench internal constructor(
         )
     }
 
+    /** What `session` or the run of `taken` works on is not asked any more. */
+    fun withdrawn(card: String, session: String?, taken: TileTaken? = null): Boolean = !bench.stillAsked(card, session, taken)
+
     /** The tiles `session` put for the card and has not stored, by the id each has in the account. */
     fun tiles(card: String, session: String?): Map<String, CardTile> = put.value[Put(requestNow(card), session)].orEmpty()
 
@@ -96,8 +99,8 @@ class CardBench internal constructor(
     ): TilePut {
         val tile = "$card-$name"
         fun refused(reason: String, findings: List<TileFinding> = emptyList()) = TilePut.Refused(tile, findings, reason)
+        if (withdrawn(card, session, taken)) return takenBack(tile)
         val request = request(card) ?: return refused("there is no card $card")
-        if (!bench.stillAsked(card, session, taken)) return takenBack(tile)
         if (!tile.matches(TileBench.tileId)) return refused("a tile id is 1-40 of a-z, 0-9, _ and - together with the card id")
         if (code.encodeUtf8().size + source.encodeUtf8().size > TILE_CODE_MAX_BYTES) {
             return refused("tile.js and source.js together are over $TILE_CODE_MAX_BYTES bytes")
@@ -153,8 +156,8 @@ class CardBench internal constructor(
     /** Stores the set whole; the custom tiles of `layout` that were not put again come from the saved card. */
     suspend fun store(card: String, name: String, plan: String, layout: Layout, session: String? = null, taken: TileTaken? = null): CardStored {
         val held = content.value ?: return CardStored.Refused("no account is signed in on this device")
+        if (withdrawn(card, session, taken)) return cardTakenBack()
         if (request(card) == null) return CardStored.Refused("there is no card $card")
-        if (!bench.stillAsked(card, session, taken)) return cardTakenBack()
         val wish = held.wishInWork(card, env.clock.now())
         val saved = held.saved_cards[card]
         val programs = programsOf(layout, saved, tiles(card, session))
@@ -169,6 +172,8 @@ class CardBench internal constructor(
         } catch (e: ClientError.Limit) {
             return CardStored.Refused("the account refuses the card: ${e.message}")
         } ?: return cardTakenBack()
+        val used = Put(request, session)
+        put.update { byRequest -> byRequest + (used to byRequest[used].orEmpty() - layout.customTiles) }
         if (before != null) corrected.update { it + (request to before) }
         if (wish != null) bench.worked(card, session, wish, answered = true)
         return CardStored.Stored(set, before)
