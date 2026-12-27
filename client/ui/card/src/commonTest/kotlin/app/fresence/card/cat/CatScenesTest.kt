@@ -77,6 +77,18 @@ class CatScenesTest {
     }
 
     @Test
+    fun aCatPressedBesideAllTheTimePlaysItsSceneToTheSameEnd() = CatAct.entries.forEach { act ->
+        val lasts = Watched(act.scene, emptySet()).frames.size * STEP
+        val visit = CatVisit(act.scene, Seats(2))
+        repeat(lasts / STEP) {
+            if (it % (TAP_EVERY / STEP) == 0) visit.noticed(Offset(200f, 100f))
+            visit.advance(STEP)
+        }
+        assertTrue(visit.over, "${act.name} is still out")
+        assertEquals(emptyList(), unrest(visit), act.name)
+    }
+
+    @Test
     fun aDisturbedCatIsGoneInAQuarterOfASecondFromAnyMoment() = CatAct.entries.forEach { act ->
         val lasts = Watched(act.scene, emptySet()).frames.size * STEP
         for (at in 0 until lasts step TAP_EVERY) {

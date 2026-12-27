@@ -12,8 +12,8 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 private val Memory = 24.hours
-private const val VISITS_A_DAY = 4
-private const val CHANGE_CHANCE = 1f / 3
+private const val VISITS_A_DAY = 6
+private const val CHANGE_CHANCE = 1f / 2
 
 private fun CatVisit.ago(now: Instant): Duration? = at?.let { now - it.toInstant() }?.takeIf { it >= Duration.ZERO && it < Memory }
 

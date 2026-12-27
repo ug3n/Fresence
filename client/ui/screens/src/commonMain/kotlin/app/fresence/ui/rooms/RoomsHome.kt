@@ -679,7 +679,7 @@ private fun SwitchableRooms(
         hintFab = ClipFabSize.takeIf { morphFab },
         swipe = swipe,
     ) {
-        CatRoom(actions.cat, selected, { swipe.movesPage || hold.holding || roomPanel.open || overlay().asking }) {
+        CatRoom(actions.cat, selected, { swipe.switching || hold.open || roomPanel.open || overlay().asking }, { swipe.scrolling }) {
             Column(Modifier.fillMaxSize()) {
                 if (bar) {
                     VisibleRoomHeader(

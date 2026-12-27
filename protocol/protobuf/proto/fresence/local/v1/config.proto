@@ -71,7 +71,7 @@ enum ViewfinderShape {
 // The cat that comes out from behind the tiles of a room. It lives on this device only.
 message RoomCat {
   bool off = 1;
-  repeated CatVisit visits = 2; // the last four, oldest first
+  repeated CatVisit visits = 2; // of the last 24 hours, oldest first
 }
 
 message CatVisit {

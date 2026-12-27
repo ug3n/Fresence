@@ -22,17 +22,17 @@ class CatVisitsTest {
     private fun visitedEvery(rest: Duration, times: Int): RoomCat = (0 until times).fold(RoomCat()) { cat, i -> cat.visited("taps", Morning + rest * i) }
 
     @Test
-    fun aQuietVisitWaitsFourHoursAndAVisitAfterAChangeOne() {
+    fun aQuietVisitWaitsAnHourAndAHalfAndAVisitAfterAChangeAnHour() {
         val cat = RoomCat().visited("taps", Morning)
         assertFalse(cat.lets(CatReason.CAME_ONLINE, Morning + 59.minutes))
         assertTrue(cat.lets(CatReason.CAME_ONLINE, Morning + 61.minutes))
-        assertFalse(cat.lets(CatReason.QUIET, Morning + 3.hours))
-        assertTrue(cat.lets(CatReason.QUIET, Morning + 4.hours))
+        assertFalse(cat.lets(CatReason.QUIET, Morning + 89.minutes))
+        assertTrue(cat.lets(CatReason.QUIET, Morning + 90.minutes))
     }
 
     @Test
-    fun aFifthVisitInADayDoesNotHappenAlsoAfterAChange() {
-        val cat = visitedEvery(5.hours, times = 4)
+    fun aSeventhVisitInADayDoesNotHappenAlsoAfterAChange() {
+        val cat = visitedEvery(3.hours, times = 6)
         assertFalse(cat.lets(CatReason.CAME_ONLINE, Morning + 20.hours))
         assertTrue(cat.lets(CatReason.CAME_ONLINE, Morning + 25.hours))
     }
@@ -65,13 +65,13 @@ class CatVisitsTest {
         repeat(DAYS) { day ->
             opened.forEach { hour ->
                 val open = Morning + day.days + hour
-                var at = open + CatPace.Rare.calm(random)
+                var at = open + CatPace.Rare.watch(random)
                 while (at < open + lasting) {
                     if (cat.lets(CatReason.QUIET, at)) {
                         cat = cat.visited("taps", at)
                         delays += at - open
                     }
-                    at += CatPace.Rare.calm(random)
+                    at += CatPace.Rare.watch(random)
                 }
             }
         }
@@ -79,21 +79,27 @@ class CatVisitsTest {
     }
 
     @Test
-    fun aRoomOpenAllDayGetsTwoOrThreeVisitsADay() {
+    fun aRoomOpenAllDayGetsFiveOrSixVisitsADay() {
         val visits = month(listOf(Duration.ZERO), lasting = 9.hours, seed = 1).size
-        assertTrue(visits in DAYS * 2..DAYS * 3, "$visits visits in $DAYS days")
+        assertTrue(visits in DAYS * 5..DAYS * 6, "$visits visits in $DAYS days")
+    }
+
+    @Test
+    fun threeMinutesADayInShortLooksBringItOnceOrTwiceADay() {
+        val visits = month(List(9) { it.hours }, lasting = 20.seconds, seed = 4).size
+        assertTrue(visits in DAYS..DAYS * 2, "$visits visits in $DAYS days")
     }
 
     @Test
     fun aMinuteEachMorningBringsItOnSomeMorningsAtADifferentSecond() {
         val delays = month(listOf(Duration.ZERO), lasting = 1.minutes, seed = 2)
-        assertTrue(delays.size in DAYS / 6..DAYS * 2 / 3, "${delays.size} mornings of $DAYS")
+        assertTrue(delays.size in DAYS / 3..DAYS * 4 / 5, "${delays.size} mornings of $DAYS")
         assertTrue(delays.max() - delays.min() > 20.seconds, "came between ${delays.min()} and ${delays.max()}")
     }
 
     @Test
     fun tenShortLooksADayStayWithinTheCap() {
         val visits = month(List(10) { it.hours }, lasting = 1.minutes, seed = 3).size
-        assertTrue(visits in DAYS..DAYS * 3, "$visits visits in $DAYS days")
+        assertTrue(visits in DAYS * 2..DAYS * 5, "$visits visits in $DAYS days")
     }
 }

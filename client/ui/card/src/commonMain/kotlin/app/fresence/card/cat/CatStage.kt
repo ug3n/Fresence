@@ -42,7 +42,7 @@ import app.fresence.uikit.eachFrame
 import kotlin.math.roundToInt
 
 const val CAT_HEAD_TAG = "cat_head"
-private val HeadShape = RoundedCornerShape((HEAD_CORNER * PEEK_SCALE).dp)
+private val HeadShape = RoundedCornerShape((HEAD_CORNER * PEEK_SCALE + HEAD_MARGIN).dp)
 
 @Composable
 fun CatColumn(takesCat: Boolean, online: Boolean, padding: Dp, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {

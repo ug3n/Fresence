@@ -11,7 +11,10 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class RoomStillnessTest {
@@ -33,17 +36,21 @@ class RoomStillnessTest {
     }
 
     @Test
-    fun aRoomIsCalmAfterThreeSecondsAndNoLongerAfterAMinute() = watched {
-        assertEquals(false to false, stillAndCalmAfter(2.seconds))
+    fun aRoomIsCalmAfterASecondStillAfterThreeAndLeftAloneAfterAMinute() = watched {
+        assertEquals(false to false, stillAndCalmAfter(500.milliseconds))
+        assertEquals(false to true, stillAndCalmAfter(1.seconds))
         assertEquals(true to true, stillAndCalmAfter(2.seconds))
         assertEquals(true to true, stillAndCalmAfter(55.seconds))
+        assertTrue(stillness.attended)
         assertEquals(true to false, stillAndCalmAfter(2.seconds))
+        assertFalse(stillness.attended)
     }
 
     @Test
     fun movementStartsTheMinuteAgain() = watched {
         assertEquals(true to false, stillAndCalmAfter(70.seconds))
-        assertEquals(false to false, stillAndCalmAfter(1.seconds) { moving = true })
+        assertEquals(false to false, stillAndCalmAfter(2.seconds) { moving = true })
+        assertTrue(stillness.attended)
         assertEquals(true to true, stillAndCalmAfter(4.seconds) { moving = false })
     }
 
@@ -51,5 +58,6 @@ class RoomStillnessTest {
     fun aRoomThatIsNotShownIsNotCalm() = watched {
         assertEquals(true to true, stillAndCalmAfter(5.seconds))
         assertEquals(false to false, stillAndCalmAfter(5.seconds) { shown = false })
+        assertFalse(stillness.attended)
     }
 }

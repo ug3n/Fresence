@@ -2,6 +2,7 @@ package app.fresence.ui.cat
 
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Offset
 import app.fresence.card.cat.CatCard
 import app.fresence.card.cat.CatHost
 import app.fresence.card.cat.CatOffer
@@ -15,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -40,9 +42,11 @@ private const val PARTICULAR_WEIGHT = 3
 internal interface CatPage {
     val room: String
     val watched: Boolean
+    val attended: Boolean
     val busy: Boolean
     val calm: Boolean
     val presses: Int
+    val pressedAt: Offset
 }
 
 private val CatPage.lets: Boolean get() = watched && calm && !busy
@@ -54,13 +58,12 @@ class CatDirector(private val agent: Agent, private val clock: Clock, private va
     internal suspend fun follow(cat: CatHost, page: CatPage, pace: CatPace = CatPace.Rare) = coroutineScope {
         val allowed = allowed()
         launch { allowed.filter { !it }.collect { cat.sendAway() } }
-        launch { snapshotFlow { page.presses - cat.headPresses }.drop(1).collect { cat.disturb() } }
+        launch { snapshotFlow { page.presses - cat.headPresses }.drop(1).collect { cat.notice(page.pressedAt) } }
         launch { snapshotFlow { page.busy }.filter { it }.collect { cat.disturb() } }
         launch {
-            combine(allowed, snapshotFlow { page.lets }) { on, lets -> on && lets }
+            combine(allowed, snapshotFlow { page.attended }) { on, attended -> on && attended }
                 .distinctUntilChanged()
-                .debounce { lets -> if (lets) pace.calm(random) else Duration.ZERO }
-                .collectLatest { if (it) come(CatReason.QUIET, cat, page, pace) }
+                .collectLatest { if (it) visitNowAndThen(cat, page, pace) }
         }
         launch {
             val connected = agent.model.map { it.connection == Connection.Connected }
@@ -68,6 +71,15 @@ class CatDirector(private val agent: Agent, private val clock: Clock, private va
                 .distinctUntilChanged()
                 .debounce { room -> if (room != null) FirstContent else Duration.ZERO }
                 .collectLatest { if (it != null) answerChanges(cat, page, pace) }
+        }
+    }
+
+    // The wait is memoryless, so starting it over when the person comes back is the same as adding up the time they watch.
+    private suspend fun visitNowAndThen(cat: CatHost, page: CatPage, pace: CatPace) {
+        while (true) {
+            delay(pace.watch(random))
+            snapshotFlow { page.lets }.first { it }
+            come(CatReason.QUIET, cat, page, pace)
         }
     }
 

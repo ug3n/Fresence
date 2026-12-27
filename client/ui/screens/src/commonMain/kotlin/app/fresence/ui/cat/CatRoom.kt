@@ -18,7 +18,7 @@ import app.fresence.uikit.LocalPageBack
 import app.fresence.uikit.keyboardInsets
 
 @Composable
-internal fun CatRoom(director: CatDirector?, room: String, busy: () -> Boolean, content: @Composable () -> Unit) {
+internal fun CatRoom(director: CatDirector?, room: String, busy: () -> Boolean, scrolling: () -> Boolean, content: @Composable () -> Unit) {
     val stillness = LocalRoomStill.current
     if (director == null || stillness == null) return content()
     val cat = LocalRoomCat.current ?: remember { RoomCat() }
@@ -29,6 +29,7 @@ internal fun CatRoom(director: CatDirector?, room: String, busy: () -> Boolean, 
     val density = LocalDensity.current
     val roomNow by rememberUpdatedState(room)
     val busyNow by rememberUpdatedState(busy)
+    val scrollingNow by rememberUpdatedState(scrolling)
     val page = remember(stillness, layers, window, shown, keyboard, density) {
         object : CatPage {
             private val covered get() = layers?.any == true
@@ -36,8 +37,10 @@ internal fun CatRoom(director: CatDirector?, room: String, busy: () -> Boolean, 
             override val room get() = roomNow
             override val watched get() = shown.value && window.isWindowFocused && !covered
             override val busy get() = covered || busyNow() || keyboard.rest.getBottom(density) > 0
-            override val calm get() = stillness.calm
+            override val attended get() = watched && stillness.attended
+            override val calm get() = stillness.calm && !scrollingNow()
             override val presses get() = stillness.presses
+            override val pressedAt get() = stillness.pressedAt
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { cat.sendAway() }

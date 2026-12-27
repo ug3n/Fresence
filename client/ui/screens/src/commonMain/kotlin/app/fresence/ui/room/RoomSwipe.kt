@@ -201,7 +201,9 @@ class RoomSwipe internal constructor(private val scope: CoroutineScope, private 
 
     internal val held: Boolean get() = pressed && !position.running
 
-    internal val movesPage: Boolean get() = travelling || dragging || scroll?.isScrollInProgress == true
+    internal val switching: Boolean get() = travelling || (pressed && leg != 0f)
+
+    internal val scrolling: Boolean get() = scroll?.isScrollInProgress == true
 
     internal val dragging: Boolean get() = pressed && (scrolledList || leg != 0f)
 

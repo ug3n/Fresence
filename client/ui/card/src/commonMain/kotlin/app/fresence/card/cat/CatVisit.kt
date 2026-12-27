@@ -160,6 +160,14 @@ internal class CatVisit(val scene: CatScene, private val place: CatPlace) {
         if (!answered && !before.goingDown && shot.pose.up > FACE_OUT) actor.flinch()
     }
 
+    fun noticed(at: Offset) {
+        val acting = phase as? CatPhase.Acting ?: return
+        val pose = shot.pose
+        if (acting.goingDown || pose.up <= FACE_OUT) return
+        actor.flinch()
+        actor.body.glance(at - Offset(pose.x, HEAD_TALL / 2 - pose.up))
+    }
+
     fun noLongerFits() = send(CatEvent.NoLongerFits)
 
     fun disturbed() = send(CatEvent.Disturbed)

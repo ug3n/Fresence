@@ -22,6 +22,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
@@ -32,6 +33,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -45,36 +48,47 @@ val LocalTilesClosing = compositionLocalOf<() -> Boolean> { { false } }
 
 val LocalRoomStill = staticCompositionLocalOf<RoomStillness?> { null }
 
+private val RoomPausedAfter = 1.seconds
 private val RoomStillAfter = 3.seconds
 private val RoomAttendedFor = 1.minutes
 
-private enum class Quiet { AWAY, IN_USE, STILL, LEFT_ALONE }
+private enum class Quiet { AWAY, IN_USE, PAUSED, STILL, LEFT_ALONE }
 
 @Stable
-class RoomStillness(private val after: Duration = RoomStillAfter) {
+class RoomStillness {
     private var touches by mutableIntStateOf(0)
 
     private var quiet by mutableStateOf(Quiet.AWAY)
 
     val still: Boolean get() = quiet == Quiet.STILL || quiet == Quiet.LEFT_ALONE
 
-    val calm: Boolean get() = quiet == Quiet.STILL && !pressed
+    val calm: Boolean get() = (quiet == Quiet.PAUSED || quiet == Quiet.STILL) && !pressed
+
+    val attended: Boolean get() = quiet != Quiet.AWAY && quiet != Quiet.LEFT_ALONE
 
     private var pressed by mutableStateOf(false)
 
     var presses by mutableIntStateOf(0)
         private set
 
+    var pressedAt by mutableStateOf(Offset.Zero)
+        private set
+
+    private var place: LayoutCoordinates? = null
+
     val watcher: Modifier = Modifier.onPreviewKeyEvent {
         touches++
         false
-    }.pointerInput(Unit) {
+    }.onPlaced { place = it }.pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
                 val changes = awaitPointerEvent(PointerEventPass.Initial).changes
                 touches++
                 pressed = changes.any { it.pressed }
-                if (changes.any { it.changedToDownIgnoreConsumed() }) presses++
+                changes.firstOrNull { it.changedToDownIgnoreConsumed() }?.let { down ->
+                    place?.takeIf { it.isAttached }?.let { pressedAt = it.localToRoot(down.position) }
+                    presses++
+                }
             }
         }
     }
@@ -83,8 +97,10 @@ class RoomStillness(private val after: Duration = RoomStillAfter) {
         snapshotFlow { Triple(touches, moving(), shown()) }.collectLatest { (_, moving, shown) ->
             quiet = if (shown) Quiet.IN_USE else Quiet.AWAY
             if (moving || !shown) return@collectLatest
-            for ((wait, next) in listOf(after to Quiet.STILL, RoomAttendedFor - after to Quiet.LEFT_ALONE)) {
-                delay(wait)
+            var since = Duration.ZERO
+            for ((after, next) in listOf(RoomPausedAfter to Quiet.PAUSED, RoomStillAfter to Quiet.STILL, RoomAttendedFor to Quiet.LEFT_ALONE)) {
+                delay(after - since)
+                since = after
                 quiet = next
             }
         }

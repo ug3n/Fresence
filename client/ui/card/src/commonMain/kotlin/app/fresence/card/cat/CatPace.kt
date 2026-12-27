@@ -7,19 +7,19 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-private val MeanCalm = 2.minutes
+private val MeanWatch = 75.seconds
 
-class CatPace private constructor(val calm: (Random) -> Duration, val rest: (CatReason) -> Duration) {
+class CatPace private constructor(val watch: (Random) -> Duration, val rest: (CatReason) -> Duration) {
     companion object {
         val Rare = CatPace(
-            calm = { MeanCalm * -ln(1 - it.nextDouble()) },
+            watch = { MeanWatch * -ln(1 - it.nextDouble()) },
             rest = { reason ->
                 when (reason) {
-                    CatReason.QUIET -> 4.hours
+                    CatReason.QUIET -> 90.minutes
                     CatReason.CAME_ONLINE -> 1.hours
                 }
             },
         )
-        val Often = CatPace(calm = { 4.seconds }, rest = { 1.minutes })
+        val Often = CatPace(watch = { 4.seconds }, rest = { 1.minutes })
     }
 }

@@ -90,6 +90,8 @@ private const val STRETCH_SPEED = 260f
 private const val BREATH = 0.6f
 private const val BREATH_MS = 460f
 private const val LONG_AGO = -10_000
+private const val GLANCE_MS = 1_100
+private const val GLANCE_FULL = 40f
 
 private val Down = Look()
 
@@ -104,6 +106,8 @@ internal class CatBody(start: Look = Look()) {
     private var drag = 0f
     private var ms = 0
     private var blinkedAt = LONG_AGO
+    private var glance: Offset? = null
+    private var glancedAt = LONG_AGO
 
     init {
         hide(start)
@@ -118,7 +122,14 @@ internal class CatBody(start: Look = Look()) {
         blinkedAt = ms
     }
 
+    fun glance(towards: Offset) {
+        glance = towards / maxOf(towards.getDistance(), GLANCE_FULL)
+        glancedAt = ms
+        aimAt(look, pace)
+    }
+
     fun hide(next: Look) {
+        glance = null
         aimAt(next, pace = 1f)
         drag = 0f
         aim.copyInto(goal)
@@ -129,14 +140,19 @@ internal class CatBody(start: Look = Look()) {
     private fun aimAt(next: Look, pace: Float) {
         look = next
         this.pace = pace
+        val seen = glance?.let { next.copy(gaze = it) } ?: next
         muscles.forEachIndexed { i, muscle ->
-            aim[i] = muscle.target(next)
+            aim[i] = muscle.target(seen)
             ease[i] = 1f - exp(-TICK * pace / muscle.lag)
         }
     }
 
     fun tick() {
         ms++
+        if (glance != null && ms - glancedAt >= GLANCE_MS) {
+            glance = null
+            aimAt(look, pace)
+        }
         muscles.forEachIndexed { i, muscle ->
             val pull = muscle.pull * pace
             goal[i] += (aim[i] - goal[i]) * ease[i]

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.rightClick
@@ -51,8 +54,13 @@ import app.fresence.demo.SampleAgent
 import app.fresence.model.AccountName
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
+import app.fresence.ui.app.AppState
+import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.FeltHaptics
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.TestShell
 import app.fresence.ui.app.TileTime
+import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.cat.CatDirector
 import app.fresence.ui.cat.CatRoom
 import app.fresence.ui.model.PersonUi
@@ -72,6 +80,8 @@ import app.fresence.uikit.runComposeUiTest
 import app.fresence.uikit.theme.fresenceTypography
 import fresence.content.v1.Place
 import fresence.content.v1.Widget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -86,6 +96,7 @@ private const val HOLD = 900L
 private const val SLIDE_FRAMES = 40
 private const val SETTLE_FRAMES = 38
 private const val NUDGE = 1f
+private const val BESIDE = 4
 private const val SWAY = 4f
 private const val BATTERY = "34%"
 private const val LOAD = "23"
@@ -97,7 +108,7 @@ private const val DUCKS = 600L
 private const val LONG_NAME = "Theodore Maximilian Featherstonehaugh the Third of Somewhere"
 
 @OptIn(ExperimentalTestApi::class)
-class CatStageTest {
+class CatStageTest : MainClockTest() {
     private val felt = FeltHaptics()
     private val menu = HoldMenu()
     private val scroll = ScrollState(0)
@@ -144,7 +155,7 @@ class CatStageTest {
                         LocalTilesShown provides pageShown,
                         *LocalCardAmbient providesWithMedia ambient,
                     ) {
-                        CatRoom(director, "friends", { scroll.isScrollInProgress }) {
+                        CatRoom(director, "friends", { menu.open }, { scroll.isScrollInProgress }) {
                             Column(stillness.watcher.width(width).height(window).verticalScroll(scroll)) {
                                 PersonCard(person, Modifier.testTag(CARD), hold = menu)
                                 neighbour?.let { PersonCard(it, hold = menu) }
@@ -195,10 +206,10 @@ class CatStageTest {
     }
 
     @Test
-    fun aTapFourDpBesideTheHeadOpensTheCard() = visit {
+    fun aTapJustBesideTheHeadOpensTheCard() = visit {
         val closed = bounds(CARD).height
         val head = bounds(CAT_HEAD_TAG)
-        press(Offset(head.left - 4 * density.density, head.center.y))
+        press(Offset(head.left - BESIDE * density.density, head.center.y))
         assertTrue(bounds(CARD).height > closed, "the card stayed closed")
     }
 
@@ -210,16 +221,16 @@ class CatStageTest {
     }
 
     @Test
-    fun holdingTheCardFourDpBesideTheHeadOpensTheMenu() = visit {
+    fun holdingTheCardJustBesideTheHeadOpensTheMenu() = visit {
         val head = bounds(CAT_HEAD_TAG)
-        press(Offset(head.left - 4 * density.density, head.center.y), HOLD)
+        press(Offset(head.left - BESIDE * density.density, head.center.y), HOLD)
         assertTrue(menu.open)
     }
 
     @Test
     fun theCatLeavesAHeldCardAndGetsNoSeatOnItWhileItIsHeld() = visit {
         val head = bounds(CAT_HEAD_TAG)
-        press(Offset(head.left - 4 * density.density, head.center.y), HOLD)
+        press(Offset(head.left - BESIDE * density.density, head.center.y), HOLD)
         assertTrue(menu.open)
         assertFalse(cat.out, "the cat stayed on the held card")
         assertFalse(runOnIdle { cat.play(CatAct.TAPS) }, "the held card gave the cat a seat")
@@ -249,15 +260,66 @@ class CatStageTest {
     }
 
     @Test
-    fun aPressBesideTheHeadSendsTheCatAwayAndATapOnItDoesNot() = visit {
+    fun aPressOnTheHeadOrBesideItDoesNotSendTheCatAway() = visit {
         press(bounds(CAT_HEAD_TAG).center)
         mainClock.advanceTimeBy(DUCKS)
         assertTrue(cat.out, "a tap on the head sent the cat away")
 
         val head = bounds(CAT_HEAD_TAG)
-        press(Offset(head.left - 4 * density.density, head.center.y))
+        press(Offset(head.left - BESIDE * density.density, head.center.y))
         mainClock.advanceTimeBy(DUCKS)
-        assertFalse(cat.out, "the cat is still out")
+        assertTrue(cat.out, "a tap beside the head sent the cat away")
+    }
+
+    private fun ComposeUiTest.scrollBy(by: Float) {
+        runOnIdle { scroll.dispatchRawDelta(by) }
+        mainClock.advanceTimeBy(FRAME * 2)
+    }
+
+    @Test
+    fun theCatRidesWithItsCardAndIsGoneOnceTheCardIsScrolledOut() = visit {
+        val seated = bounds(CAT_HEAD_TAG).bottom - bounds(CARD_ROW_TAG).top
+        scrollBy(20f)
+        assertEquals(seated, bounds(CAT_HEAD_TAG).bottom - bounds(CARD_ROW_TAG).top, 1f)
+        assertTrue(cat.out, "a short scroll sent the cat away")
+
+        scrollBy(600f)
+        assertFalse(cat.out, "the cat stayed on a card nobody sees")
+    }
+
+    @Test
+    fun atHomeTheCatStaysThroughATapAndAScrollAndLeavesAHeldCard() = runSkikoOnMainClock(Size(400f, 800f)) {
+        val actions = CoroutineScope(Dispatchers.Unconfined)
+        val clock = DemoClock()
+        val app = AppState(SampleAgent(clock), "0.30.1", actions) {}
+        setContent { CompositionLocalProvider(LocalRoomCat provides cat) { TestShell(app, BarePlatform(), actions, computer = false, clock = clock) } }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        assertTrue(runOnIdle { cat.play(CatAct.TAPS) }, "no card at home gave a seat")
+        mainClock.advanceTimeBy(LOOKING)
+        val beside = { bounds(CAT_HEAD_TAG).let { Offset(it.left - BESIDE, it.center.y) } }
+
+        onRoot().performTouchInput { down(beside()) }
+        mainClock.advanceTimeBy(FRAME * 3)
+        onRoot().performTouchInput { up() }
+        mainClock.advanceTimeBy(DUCKS)
+        assertTrue(cat.out, "a tap on the card sent the cat away")
+
+        val seated = bounds(CAT_HEAD_TAG).top
+        onRoot().performTouchInput { down(beside()) }
+        repeat(6) {
+            onRoot().performTouchInput { moveBy(Offset(0f, -8f)) }
+            mainClock.advanceTimeBy(FRAME)
+        }
+        onRoot().performTouchInput { up() }
+        mainClock.advanceTimeBy(DUCKS)
+        assertTrue(cat.out, "a scroll sent the cat away")
+        assertTrue(bounds(CAT_HEAD_TAG).top < seated - 10, "the room did not scroll")
+
+        onRoot().performTouchInput { down(beside()) }
+        mainClock.advanceTimeBy(HOLD)
+        assertFalse(cat.out, "the cat stayed under the hold menu")
+        onRoot().performTouchInput { up() }
     }
 
     @Test

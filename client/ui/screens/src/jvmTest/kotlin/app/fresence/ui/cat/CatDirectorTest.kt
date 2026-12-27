@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Offset
 import app.fresence.card.cat.CatAct
 import app.fresence.card.cat.CatCard
 import app.fresence.card.cat.CatHost
@@ -54,9 +55,11 @@ private object Eager : Random() {
 private class FakePage : CatPage {
     override var room by mutableStateOf("friends")
     override var watched by mutableStateOf(true)
+    override var attended by mutableStateOf(true)
     override var busy by mutableStateOf(false)
     override var calm by mutableStateOf(true)
     override var presses by mutableIntStateOf(0)
+    override var pressedAt by mutableStateOf(Offset.Zero)
 }
 
 private class FakeCard(online: Boolean) : CatCard {
@@ -67,6 +70,7 @@ private class FakeCat : CatHost {
     val played = mutableListOf<CatAct>()
     var playedOn: CatCard? = null
     var disturbed = 0
+    val noticed = mutableListOf<Offset>()
     var seated = true
     val friend = FakeCard(false)
 
@@ -75,6 +79,10 @@ private class FakeCat : CatHost {
     override var headPresses by mutableIntStateOf(0)
 
     override fun offers(on: CatCard?): List<CatOffer> = if (seated) CatAct.entries.map { Offer(it, on) } else emptyList()
+
+    override fun notice(press: Offset) {
+        noticed += press
+    }
 
     override fun disturb() {
         disturbed++
@@ -223,6 +231,26 @@ class CatDirectorTest : MainClockTest() {
     }
 
     @Test
+    fun touchesDoNotPutTheVisitOff() = directed(pace = CatPace.Often) {
+        page.calm = false
+        repeat(4) {
+            wait(1.seconds)
+            touches()
+            assertEquals(if (it < 3) 0 else 1, cat.played.size)
+            now { page.calm = false }
+        }
+    }
+
+    @Test
+    fun theCatStaysAwayFromARoomLeftAlone() {
+        page.attended = false
+        directed {
+            wait(LongCalm)
+            assertEquals(emptyList(), cat.played)
+        }
+    }
+
+    @Test
     fun theCatStaysAwayWhileNobodyWatches() {
         page.watched = false
         directed {
@@ -357,15 +385,19 @@ class CatDirectorTest : MainClockTest() {
     }
 
     @Test
-    fun aPressBesideTheHeadDisturbsTheCatAndAPressOnItDoesNot() = directed {
+    fun theCatNoticesAPressBesideItsHeadAndIsNotDisturbed() = directed {
         now {
             page.presses++
             cat.headPresses++
         }
-        assertEquals(0, cat.disturbed)
+        assertEquals(emptyList(), cat.noticed)
 
-        now { page.presses++ }
-        assertEquals(1, cat.disturbed)
+        now {
+            page.pressedAt = Offset(40f, 60f)
+            page.presses++
+        }
+        assertEquals(listOf(Offset(40f, 60f)), cat.noticed)
+        assertEquals(0, cat.disturbed)
     }
 
     @Test

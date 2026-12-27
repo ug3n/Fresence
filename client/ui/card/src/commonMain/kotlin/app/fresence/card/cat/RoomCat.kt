@@ -51,6 +51,8 @@ interface CatHost {
 
     fun offers(on: CatCard? = null): List<CatOffer>
 
+    fun notice(press: Offset)
+
     fun disturb()
 
     fun sendAway()
@@ -78,6 +80,8 @@ class RoomCat(val pace: CatPace = CatPace.Rare) : CatHost {
         return true
     }
 
+    override fun notice(press: Offset) = cards.forEach { it.notice(press) }
+
     override fun disturb() = cards.forEach { it.visit?.disturbed() }
 
     override fun sendAway() = cards.forEach { it.leave() }
@@ -102,6 +106,7 @@ val LocalRoomCat = staticCompositionLocalOf<RoomCat?> { null }
 
 private const val STAYS_WITHIN = 2f
 private const val TILE_IN_SIGHT = 24f
+internal const val HEAD_MARGIN = 8f
 
 internal class CatSpot(val seat: CatSeatNode, val x: Float, val prop: TilePropNode?) {
     private data class Cut(val shape: Shape, val size: IntSize, val stance: Stance, val density: Float)
@@ -158,11 +163,11 @@ internal class CardCat(private val room: RoomCat) : CatCard {
         if (spots.getOrNull(visit.seat)?.let { fits(it, visit.scene) } != true) visit.noLongerFits()
         visit.frame(nanos)
         val edge = edge(visit)
-        if (visit.over || edge == null) {
+        if (visit.over || edge == null || !inSight(edge, visit.scene)) {
             leave()
             return
         }
-        head = visit.tapTail() ?: visit.head(edge, visit.scale * density())
+        head = visit.tapTail() ?: visit.head(edge, visit.scale * density())?.easyToHit()
         frames++
     }
 
@@ -172,6 +177,13 @@ internal class CardCat(private val room: RoomCat) : CatCard {
 
     fun tapped() {
         visit?.tapped(head)
+    }
+
+    fun notice(press: Offset) {
+        val visit = visit ?: return
+        val edge = edge(visit) ?: return
+        val card = card?.coordinates ?: return
+        visit.noticed((card.localPositionOf(card.findRootCoordinates(), press) - edge) / (visit.scale * density()))
     }
 
     fun sitsOn(seat: CatSeatNode): Boolean {
@@ -213,6 +225,16 @@ internal class CardCat(private val room: RoomCat) : CatCard {
         if (!spot.seat.isAttached || spot.prop?.isAttached == false || !scene.seat.suits(spot.seat.shows)) return false
         val tile = place(spot.seat.coordinates)
         return freeSpot(tile, header(), scene.need(slack = STAYS_WITHIN), wished = tile.left + spot.x) != null
+    }
+
+    private fun Rect.easyToHit(): Rect = (HEAD_MARGIN * density()).let { Rect(left - it, top - it, right + it, bottom) }
+
+    private fun inSight(edge: Offset, scene: CatScene): Boolean {
+        val card = card?.coordinates ?: return false
+        val root = card.findRootCoordinates()
+        val seen = root.localBoundingBoxOf(card, clipBounds = true)
+        val at = root.localPositionOf(card, edge).y
+        return !seen.isEmpty && at > seen.top && at - scene.tall * density() < seen.bottom
     }
 
     private fun density() = card?.takeIf { it.isAttached }?.requireDensity()?.density ?: 1f
