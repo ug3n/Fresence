@@ -84,7 +84,6 @@ import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.resources.action_back
 import app.fresence.uikit.resources.action_copied
 import app.fresence.uikit.safeDrawingWithoutKeyboard
-import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.QrPlate
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -135,18 +134,8 @@ fun NewShowScreen(
         state.dismiss()
         onBack()
     }
-    AnimatedContent(
-        leaving.takeIf { ui == NewShowUi.Making },
-        modifier.fillMaxSize(),
-        transitionSpec = { swapInPlace() },
-        contentKey = { it != null },
-        label = "link_show_leaving",
-    ) { step ->
-        if (step != null) {
-            LinkBusy(step, onCancelLeaving, back)
-        } else {
-            NewShowContent(ui, computer, back, state::retry, done, onServer = onServer)
-        }
+    LeaveOver(ui, { "code" }, leaving, onCancelLeaving, back, modifier) { shown ->
+        NewShowContent(shown, computer, back, state::retry, done, onServer = onServer)
     }
 }
 

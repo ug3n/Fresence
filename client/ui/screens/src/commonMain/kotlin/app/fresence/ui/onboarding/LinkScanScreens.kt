@@ -93,7 +93,7 @@ fun NewScanScreen(state: NewScanState<*>, platform: Platform, onBack: () -> Unit
         state.dismiss()
         onBack()
     }
-    AnimatedContent(ui, modifier.fillMaxSize(), transitionSpec = { swapInPlace() }, contentKey = { it.step() }, label = "new_scan_step") { shown ->
+    LeaveOver(ui, NewScanUi::stepUnlessBusy, leaving, state::cancelLeaving, leave, modifier) { shown ->
         when (shown) {
             is NewScanUi.Scanning, is NewScanUi.AskLeave -> ScanStep(
                 platform,
@@ -104,13 +104,7 @@ fun NewScanScreen(state: NewScanState<*>, platform: Platform, onBack: () -> Unit
                 leave,
             )
 
-            is NewScanUi.Leaving -> if (shown.rooms.isEmpty()) {
-                LinkBusy(leaving, state::cancelLeaving, leave)
-            } else {
-                ScanStep(platform, Res.string.link_scan_new_title_new, null, state::scanned, state::paste, onBack = {})
-            }
-
-            NewScanUi.Requesting -> LinkBusy(leaving, state::cancelLeaving, leave)
+            is NewScanUi.Leaving, NewScanUi.Requesting -> Unit
             is NewScanUi.Waiting -> LinkWaiting(shown.check, LinkPeer.Other, leave)
             NewScanUi.Done -> LinkDone(if (platform.hasHover) LinkPeer.Computer else LinkPeer.Phone, thisDevice = true, onDone)
         }
@@ -127,10 +121,9 @@ fun NewScanScreen(state: NewScanState<*>, platform: Platform, onBack: () -> Unit
     }
 }
 
-private fun NewScanUi.step() = when (this) {
+private fun NewScanUi.stepUnlessBusy() = when (this) {
     is NewScanUi.Scanning, is NewScanUi.AskLeave -> "scan"
-    is NewScanUi.Leaving -> if (rooms.isEmpty()) "busy" else "scan"
-    NewScanUi.Requesting -> "busy"
+    is NewScanUi.Leaving, NewScanUi.Requesting -> null
     is NewScanUi.Waiting -> "waiting"
     NewScanUi.Done -> "done"
 }

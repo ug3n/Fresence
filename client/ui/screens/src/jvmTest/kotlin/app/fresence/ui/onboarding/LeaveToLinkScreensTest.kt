@@ -21,13 +21,17 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.height
 import app.fresence.demo.DemoClock
+import app.fresence.demo.OnboardingAgent
 import app.fresence.demo.SampleAgent
 import app.fresence.model.AccountCodeStep
 import app.fresence.model.AccountLeaving
@@ -54,6 +58,7 @@ import kotlin.test.assertIs
 private const val SETTLE = 40
 private const val SHEET = "leave_sheet"
 private const val WAITING = "Waiting for connection"
+private const val WAITING_HINT = "Continues when you're back online"
 private const val SENT = "Request sent, waiting for the server"
 private val NarrowPhone = Size(320f, 640f)
 private val LongRooms = listOf("Футбол по субботам", "Семья", "Ночная смена", "Настолки")
@@ -195,13 +200,49 @@ class LeaveToLinkScreensTest {
         onNodeWithText("Leave and join").performClick()
         settle()
         moves(AccountLeaving.WAITING)
-        onNodeWithText(WAITING).assertExists()
+        onAllNodesWithText(WAITING).assertCountEquals(2)
 
-        onNodeWithText("Cancel").performClick()
+        onAllNodesWithText("Cancel").onLast().performClick()
         settle()
 
         assertIs<NewScanUi.Scanning>(state.ui.value)
         assertEquals(null, leaving.model.value.accountLeaving)
+        onAllNodesWithText(WAITING).assertCountEquals(0)
+    }
+
+    @Test
+    fun theRoomsSheetClosedJustAsTheRequestLeavesUncoversTheLeaveNotTheScanner() = runOnMainClock {
+        scanned()
+        onNodeWithText("Leave and join").performClick()
+        settle()
+        moves(AccountLeaving.WAITING)
+
+        onAllNodesWithText(WAITING_HINT, substring = true).onLast().performTouchInput { swipeDown(endY = bottom + 2000f) }
+        settle()
+        assertEquals(1, left)
+        onAllNodesWithText("Paste your other device's code").assertCountEquals(0)
+        onNodeWithContentDescription("Back").assertIsEnabled()
+
+        moves(AccountLeaving.SENT)
+        onNodeWithContentDescription("Back").assertIsNotEnabled()
+        runOnIdle { leaving.deletes() }
+    }
+
+    @Test
+    fun aLeaveThatStartsWhileTheCodeIsShownTakesThePageOfTheCode() = runOnMainClock {
+        var step by mutableStateOf<AccountLeaving?>(null)
+        val state = closing(NewShowState(OnboardingAgent(DemoClock())))
+        page { NewShowScreen(state, computer = true, {}, {}, leaving = step) }
+        settle()
+        assertIs<NewShowUi.Showing>(state.ui.value)
+
+        step = AccountLeaving.WAITING
+        settle()
+        onNodeWithText(WAITING).assertExists()
+        onNodeWithText("Cancel").assertExists()
+
+        step = null
+        settle()
         onAllNodesWithText(WAITING).assertCountEquals(0)
     }
 

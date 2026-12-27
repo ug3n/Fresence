@@ -67,7 +67,7 @@ class NewShowState(private val agent: DeviceLinking) : UiViewModel() {
         show()
         work.launch {
             agent.model.first { it.me == null }
-            agent.model.first { it.me != null }
+            agent.model.first { it.me?.cameByCode() == true }
             state.value = NewShowUi.Arriving
             withTimeoutOrNull(LinkedCardCeiling) { agent.model.first { it.linkedAccountLoaded() } }
             state.value = NewShowUi.Done

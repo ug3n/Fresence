@@ -30,10 +30,12 @@ internal fun AppModel.canLeaveForLinking(): Boolean = (me?.devices?.size ?: 0) <
 
 internal val AppModel.gone get() = session is SessionState.Gone
 
-internal fun AppModel.keepsTheAccountItLeaves() = config.linking && !gone && me?.let { !it.cameByCode() && it.syncBroken == null } == true
+internal fun AppModel.keepsTheAccountItLeaves() =
+    config.linking && !gone && me?.let { accountLeaving != null || !it.cameByCode() && it.syncBroken == null } == true
 
-// The way back is closed: the account is gone, a request may have reached the server, or a broken account is on its way out.
-internal fun AppModel.leavesForGood() = config.linking && (gone || accountLeaving == AccountLeaving.SENT || me?.syncBroken != null)
+// The way back is closed: the account is gone, a request may have reached the server, or a broken account goes without waiting.
+internal fun AppModel.leavesForGood() = config.linking &&
+    (gone || accountLeaving == AccountLeaving.SENT || accountLeaving == null && me?.syncBroken != null)
 
 internal fun AppModel.leavingToLink(): AccountLeaving? = when {
     !config.linking -> null

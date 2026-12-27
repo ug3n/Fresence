@@ -229,7 +229,28 @@ private fun AskLeave(rooms: List<String>, onLeave: () -> Unit, onDismiss: () -> 
 }
 
 @Composable
-internal fun LinkBusy(leaving: AccountLeaving?, onCancelLeaving: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun <S> LeaveOver(
+    ui: S,
+    stepUnlessBusy: (S) -> String?,
+    leaving: AccountLeaving?,
+    onCancelLeaving: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (S) -> Unit,
+) {
+    AnimatedContent(
+        leaving to ui,
+        modifier.fillMaxSize(),
+        transitionSpec = { swapInPlace() },
+        contentKey = { (leave, shown) -> if (leave == null) stepUnlessBusy(shown) else null },
+        label = "link_step",
+    ) { (leave, shown) ->
+        if (leave != null || stepUnlessBusy(shown) == null) LinkBusy(leave, onCancelLeaving, onBack) else content(shown)
+    }
+}
+
+@Composable
+private fun LinkBusy(leaving: AccountLeaving?, onCancelLeaving: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val back = onBack.takeUnless { leaving == AccountLeaving.SENT }
     BackHandler { back?.invoke() }
     LinkPage(back, modifier) {

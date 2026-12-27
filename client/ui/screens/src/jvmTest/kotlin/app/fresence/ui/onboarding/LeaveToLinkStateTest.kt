@@ -10,6 +10,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.LinkCodeSide
 import app.fresence.model.REASON_DELETION_EXPIRED
 import app.fresence.model.RoomId
+import app.fresence.model.SyncBroken
 import app.fresence.ui.LeavingAgent
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.IncomingLink
@@ -218,6 +219,41 @@ class LeaveToLinkStateTest : MainClockTest() {
         assertFalse(true in written)
         assertFalse(state.linkShown)
         assertEquals(AccountLeaving.WAITING, leaving.model.value.accountLeaving)
+    }
+
+    @Test
+    fun backWorksWhileABrokenAccountWaitsToBeLeftAndTheLeaveStaysALeaveToLink() = endingLeaves {
+        leaving.model.update { m -> m.copy(me = m.me?.copy(syncBroken = SyncBroken("refused", pairNewAccount = true))) }
+        val state = appState()
+        launch { state.startLinking(scans = false, noLog) }
+        runCurrent()
+        leaving.moves(AccountLeaving.WAITING)
+        runCurrent()
+        assertFalse(state.leavingAccount, "Back is dead while the leave can still be cancelled")
+
+        state.stopLinking()
+        runCurrent()
+
+        assertFalse(state.linkShown)
+        assertTrue(leaving.model.value.config.linking, "the account goes as a plain deletion")
+        leaving.moves(AccountLeaving.SENT)
+        runCurrent()
+        assertTrue(state.leavingAccount)
+    }
+
+    @Test
+    fun theAccountOfTheFirstLaunchIsNotTakenForTheLinkedOne() = endingLeaves {
+        val shows = closing(NewShowState(newcomer))
+        runCurrent()
+        val me = checkNotNull(account.model.value.me)
+
+        newcomer.model.update { it.copy(me = me.copy(devices = me.devices.take(1)), session = account.model.value.session) }
+        runCurrent()
+        assertFalse(shows.ui.value.joined, "an account that is about to be left is shown as linked")
+
+        newcomer.model.update { it.copy(me = me) }
+        runCurrent()
+        assertTrue(shows.ui.value.joined)
     }
 
     @Test
