@@ -612,7 +612,7 @@ class CardMediaPanelTest {
             },
         )
         val share = onNodeWithTag(VIEWER_SHARE).fetchSemanticsNode().boundsInRoot
-        assertEquals(photo().bottomRight - Offset(16f, 16f), share.bottomRight)
+        assertEquals(photo().bottomRight - Offset(12f, 12f), share.bottomRight)
 
         clickByMouse(VIEWER_SHARE)
 

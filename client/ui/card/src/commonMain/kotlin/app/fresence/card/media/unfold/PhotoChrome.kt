@@ -59,7 +59,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 
 internal val PhotoCorner = 28.dp
-private val PhotoInset = 16.dp
+private val PhotoInset = 12.dp
 private val ChromeGap = 8.dp
 private val OwnGap = 4.dp
 private val ScrimHeight = 96.dp
