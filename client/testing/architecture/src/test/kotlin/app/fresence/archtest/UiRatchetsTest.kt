@@ -716,10 +716,7 @@ class UiRatchetsTest {
                 SettingsRows.kt SettingsRow 67/0/15
                 Shell.kt HomeScreen 257/9/18
                 Shell.kt Shell 97/5/13
-                StickerEditor.kt AwaitPointerEventScope.draw 41/0/2
-                StickerEditor.kt BoxScope.StickerEditorOverlay 171/4/5
-                StickerPad.kt BoxScope.StickerPadStage 67/4/5
-                StickerPad.kt PadSheet 43/0/4
+                StickerEditor.kt AwaitPointerEventScope.draw 40/0/2
                 StickerPile.kt StickerPile.drag 15/0/2
                 StickerPlace.kt BoxScope.StickerPlaceEditor 152/3/3
                 StickerStack.kt StickerNote 76/0/10
@@ -756,7 +753,6 @@ class UiRatchetsTest {
             "Series.kt" to Specs(tweens = 1),
             "Stage.kt" to Specs(tweens = 1),
             "StickerFlight.kt" to Specs(bare = 2),
-            "StickerPad.kt" to Specs(spatial = 2),
             "StickerStack.kt" to Specs(bare = 1),
             "Theme.kt" to Specs(spatial = 1),
         )
@@ -772,7 +768,6 @@ class UiRatchetsTest {
             "Stage.kt" to "security stage clock, linear",
         )
         val SPATIAL_PARTS = mapOf(
-            "StickerPad.kt" to Part("pad pop, early-release spring back of the pull", 76),
             "Theme.kt" to Part("press sink, edge travel", 3),
         )
         val AMBIENT_LOCALS = setOf(

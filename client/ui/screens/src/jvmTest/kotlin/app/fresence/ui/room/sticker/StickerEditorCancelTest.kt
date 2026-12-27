@@ -81,7 +81,7 @@ class StickerEditorCancelTest {
                                     }
                                 },
                             ) {
-                                if (rig.open) StickerDraftLayers(rig.draft, onStick = { _, _ -> true }, onClose = {}, warmup = {})
+                                if (rig.open) StickerDraftLayers(rig.draft, onStick = { _, _ -> true }, onClose = {})
                                 if (withNotices) NoticeHost(rig.runner.notices)
                             }
                         }

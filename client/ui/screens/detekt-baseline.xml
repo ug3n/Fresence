@@ -37,9 +37,7 @@
     <ID>CyclomaticComplexMethod:SendSheet.kt:@Composable fun BoxScope.SendStep</ID>
     <ID>CyclomaticComplexMethod:SettingsRows.kt:@Composable @Suppress("ktlint:compose:content-slot-reused") private fun SettingsRow</ID>
     <ID>CyclomaticComplexMethod:Shell.kt:@Composable private fun HomeScreen</ID>
-    <ID>CyclomaticComplexMethod:StickerEditor.kt:@Composable fun BoxScope.StickerEditorOverlay</ID>
     <ID>CyclomaticComplexMethod:StickerEditor.kt:internal suspend fun AwaitPointerEventScope.draw</ID>
-    <ID>CyclomaticComplexMethod:StickerPad.kt:@Composable private fun PadSheet</ID>
     <ID>CyclomaticComplexMethod:StickerPile.kt:StickerPile$fun drag</ID>
     <ID>CyclomaticComplexMethod:StickerPlace.kt:@Composable internal fun BoxScope.StickerPlaceEditor</ID>
     <ID>CyclomaticComplexMethod:StickerViewer.kt:@Composable fun BoxScope.StickerViewer</ID>
@@ -85,8 +83,6 @@
     <ID>LongMethod:SettingsPage.kt:@Composable private fun DeviceGroup</ID>
     <ID>LongMethod:Shell.kt:@Composable fun Shell</ID>
     <ID>LongMethod:Shell.kt:@Composable private fun HomeScreen</ID>
-    <ID>LongMethod:StickerEditor.kt:@Composable fun BoxScope.StickerEditorOverlay</ID>
-    <ID>LongMethod:StickerPad.kt:@Composable fun BoxScope.StickerPadStage</ID>
     <ID>LongMethod:StickerPlace.kt:@Composable internal fun BoxScope.StickerPlaceEditor</ID>
     <ID>LongMethod:StickerStack.kt:@Composable internal fun StickerNote</ID>
     <ID>LongMethod:StickerViewer.kt:@Composable fun BoxScope.StickerViewer</ID>

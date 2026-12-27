@@ -1229,8 +1229,6 @@
     <string name="hold_sticker_full">No room for another sticker</string>
     <string name="sticker_pen">Marker</string>
     <string name="sticker_text">Text</string>
-    <string name="sticker_text_hint">Tap the paper, then type</string>
-    <string name="sticker_text_hint_desktop">Click the paper, then type</string>
     <string name="sticker_full">The sticker is full</string>
     <string name="sticker_not_sent">Not sent</string>
     <string name="sticker_send_again">Send again</string>

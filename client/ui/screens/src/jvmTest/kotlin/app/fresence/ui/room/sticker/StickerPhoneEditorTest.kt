@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -31,17 +32,22 @@ import app.fresence.model.STICKERS_PER_ROOM
 import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.room.CountingResources
 import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.HoldTarget
+import app.fresence.ui.room.ReadLog
+import app.fresence.ui.room.coldResources
 import app.fresence.ui.room.holdMenu
 import app.fresence.ui.room.shakesWhenFull
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.runComposeUiTest
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3ExpressiveApi::class)
 class StickerPhoneEditorTest {
@@ -64,7 +70,7 @@ class StickerPhoneEditorTest {
                     Box(Modifier.size(360.dp, 760.dp)) {
                         val held = Modifier.holdMenu(menu, Haptics(null, LocalHapticFeedback.current), friend)
                         Box(Modifier.offset(20.dp, 40.dp).shakesWhenFull(menu, friend).testTag("card").size(320.dp, 200.dp).then(held))
-                        draft?.let { open -> StickerDraftLayers(open, onStick = { _, _ -> true }, onClose = { draft = null }, warmup = {}) }
+                        draft?.let { open -> StickerDraftLayers(open, onStick = { _, _ -> true }, onClose = { draft = null }) }
                     }
                 }
             }
@@ -150,4 +156,32 @@ class StickerPhoneEditorTest {
         assertEquals("coffee", kept.typed)
         assertNull(kept.place)
     }
+
+    private fun ComposeUiTest.readsOfTheMount(warm: Boolean): List<String> {
+        coldResources()
+        if (warm) runBlocking { warmStickerEditorStrings() }
+        val reads = ReadLog()
+        mainClock.autoAdvance = false
+        setContent {
+            CountingResources(reads) {
+                MaterialTheme(motionScheme = MotionScheme.expressive()) {
+                    WithRunner {
+                        Box(Modifier.size(360.dp, 760.dp)) {
+                            StickerDraftLayers(StickerDraft(Sample.friends, Sample.theo, "Theo"), onStick = { _, _ -> true }, onClose = {})
+                        }
+                    }
+                }
+            }
+        }
+        mainClock.advanceTimeBy(200)
+        waitForIdle()
+        onNodeWithText("Stick").assertExists()
+        return reads.toList()
+    }
+
+    @Test
+    fun aColdEditorReadsItsStringsWhileItMounts() = runComposeUiTest { assertTrue(readsOfTheMount(warm = false).isNotEmpty()) }
+
+    @Test
+    fun onceWarmedTheEditorReadsNoStringWhileItMounts() = runComposeUiTest { assertEquals(emptyList(), readsOfTheMount(warm = true)) }
 }

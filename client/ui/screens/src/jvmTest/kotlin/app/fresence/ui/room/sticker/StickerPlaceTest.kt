@@ -21,10 +21,12 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -138,7 +140,13 @@ class StickerPlaceTest : MainClockTest() {
                         )
                         HoldMenuOverlay(menu, status, dims = !hover, hover = hover, warmup = {}, onEditCard = {}, onSticker = { friend ->
                             draft = StickerDraft(
-                                Sample.friends, friend.account, friend.name, menu.card, null, friend.stickers, StickerStage.EDITOR, inPlace = true,
+                                Sample.friends,
+                                friend.account,
+                                friend.name,
+                                menu.card,
+                                null,
+                                friend.stickers,
+                                inPlace = true,
                                 kept = kept,
                             )
                         })
@@ -149,7 +157,7 @@ class StickerPlaceTest : MainClockTest() {
                             }, onClose = {
                                 kept = open.kept
                                 draft = null
-                            }, warmup = {}, desktop = true)
+                            })
                         }
                     }
                 }
@@ -293,7 +301,7 @@ class StickerPlaceTest : MainClockTest() {
         mainClock.autoAdvance = false
         var hovered: Offset? = null
         var pressed: Offset? = null
-        val waiting = StickerDraft(Sample.friends, Sample.theo, "Theo", stage = StickerStage.EDITOR, inPlace = true)
+        val waiting = StickerDraft(Sample.friends, Sample.theo, "Theo", inPlace = true)
         setContent {
             MaterialTheme(motionScheme = MotionScheme.expressive()) {
                 val scope = rememberCoroutineScope()
@@ -310,7 +318,7 @@ class StickerPlaceTest : MainClockTest() {
                                 }
                             },
                         )
-                        StickerDraftLayers(waiting, onStick = { _, _ -> awaitCancellation() }, onClose = {}, warmup = {}, desktop = true)
+                        StickerDraftLayers(waiting, onStick = { _, _ -> awaitCancellation() }, onClose = {})
                     }
                 }
             }
@@ -406,6 +414,16 @@ class StickerPlaceTest : MainClockTest() {
         }
         settle()
         assertTrue(draft?.items.isNullOrEmpty())
+    }
+
+    @Test
+    fun aSecondClickOnThePickedInkTakesTheNextWidthAndNamesIt() = runOnMainClock {
+        room()
+        openFromOutline()
+        repeat(2) { onNodeWithContentDescription("Red ink").performClick() }
+        settle()
+        assertEquals(MarkerWidths[2], draft?.width)
+        onNodeWithContentDescription("Red ink").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Broad marker"))
     }
 
     @Test

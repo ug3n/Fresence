@@ -2,13 +2,11 @@ package app.fresence.desktop.explore
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +32,6 @@ import app.fresence.demo.DEMO_START
 import app.fresence.desktop.RegionTrace
 import app.fresence.desktop.VideoFrame
 import app.fresence.desktop.boundsOf
-import app.fresence.desktop.boundsOfAll
 import app.fresence.desktop.checkMove
 import app.fresence.desktop.saveMockup
 import app.fresence.desktop.saveVideo
@@ -45,12 +42,7 @@ import app.fresence.desktop.useRenderImageLoader
 import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.toWire
 import app.fresence.ui.model.StickerUi
-import app.fresence.ui.onboarding.sample.Sample
-import app.fresence.ui.room.sticker.StickerDraft
-import app.fresence.ui.room.sticker.StickerDraftLayers
-import app.fresence.ui.room.sticker.StickerStage
 import app.fresence.ui.room.sticker.StickerViewer
-import app.fresence.ui.room.sticker.padSheetTag
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.theme.fallbackColorScheme
 import app.fresence.uikit.theme.fresenceTypography
@@ -97,10 +89,6 @@ private const val REST_DP = 0.5f
 private const val CURL_START_FRACTION = 0.02f
 private const val CURL_REST_FRACTION = 0.02f
 private const val OPEN_MS = 1400
-private const val PAD_TAP_MS = 1800
-private const val PAD_TOTAL_MS = 4200
-private const val TRAY_DP = 144f
-private const val REST_FRAME_MS = 100L
 private const val NANOS_PER_MS = 1_000_000L
 
 // Open, an incomplete peel, the fold back and the close on one sticker: `real.mp4` and a 3x slowed `slow.mp4`.
@@ -361,93 +349,5 @@ class StickerFoldMockups {
         recordPath(1, rows)
         recordPath(SLOWDOWN, mutableListOf())
         File(System.getProperty("render.dir"), "sticker-fold/path.txt").writeText("ms finger area dfinger darea\n" + rows.joinToString("\n"))
-    }
-
-    private fun padScene(draft: StickerDraft) = ImageComposeScene(WIDTH_PX, HEIGHT_PX, Density(SCALE)) {
-        val scheme = fallbackColorScheme(true)
-        CompositionLocalProvider(LocalNow provides remember { mutableStateOf(DEMO_START) }, *LocalCardAmbient providesWithMedia remember { CardAmbient() }) {
-            MaterialTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), typography = fresenceTypography()) {
-                Box(Modifier.fillMaxSize().background(scheme.surface)) {
-                    PadLayers(draft)
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun BoxScope.PadLayers(draft: StickerDraft) {
-        StickerDraftLayers(draft, onStick = { _, _ -> true }, onClose = {})
-    }
-
-    private fun ImageComposeScene.padSheet(): Rect? = boundsOf { it.config.getOrNull(SemanticsProperties.TestTag) == padSheetTag(0) }
-
-    private fun settleMs(rows: List<Pair<Int, Float>>, from: Int): Int? {
-        val end = rows.last().second
-        return rows.firstOrNull { (ms, v) -> ms >= from && abs(v - end) <= REST_DP }?.first?.minus(from)
-    }
-
-    private fun overshootPast(rows: List<Pair<Int, Float>>, from: Int, sign: Float): Float {
-        val end = rows.last().second
-        return rows.filter { it.first >= from }.maxOf { (_, v) -> (v - end) * sign }.coerceAtLeast(0f)
-    }
-
-    private fun recordPad(slowdown: Int, panel: MutableList<Pair<Int, Float>> = mutableListOf()): List<Pair<Int, Rect>> {
-        val rows = mutableListOf<Pair<Int, Rect>>()
-        val draft = StickerDraft(Sample.friends, Sample.theo, "Theo", stage = StickerStage.PAD)
-        padScene(draft).use { scene ->
-            var lastMs = -1
-            val name = if (slowdown == 1) "pad-real" else "pad-slow"
-            saveVideo("sticker-fold/$name", scene, PAD_TOTAL_MS, slowdown = slowdown, startNanos = 1_000_000_000L) { ms ->
-                if (ms == lastMs) return@saveVideo
-                val sheet = scene.padSheet()
-                val handle = scene.boundsOfAll { it.config.getOrNull(SemanticsProperties.TestTag) == "sticker-handle" }.minByOrNull { it.top }
-                if (slowdown == 1 && handle != null) panel += ms to handle.top / SCALE
-                if (slowdown == 1 && sheet != null && (ms < PAD_TAP_MS || draft.handoff.torn)) {
-                    rows += ms to Rect(sheet.left / SCALE, sheet.top / SCALE, sheet.right / SCALE, sheet.bottom / SCALE)
-                }
-                if (ms >= PAD_TAP_MS && lastMs < PAD_TAP_MS) {
-                    val at = (sheet ?: Rect.Zero).center
-                    scene.touch(PointerEventType.Press, at, ms)
-                    scene.touch(PointerEventType.Release, at, ms)
-                }
-                lastMs = ms
-            }
-            if (slowdown == 1) saveMockup("sticker-fold/pad-rest", scene.render(1_000_000_000L + (PAD_TOTAL_MS + REST_FRAME_MS) * NANOS_PER_MS))
-        }
-        return rows
-    }
-
-    // The pad opens (tray rises, pads pop) and a tap tears pad 0 into the editor: `pad-real.mp4`, `pad-slow.mp4`.
-    // pad.txt has the top of pad 0 (tray and pop) and the width of the sheet (flight) per frame.
-    @Test
-    fun pad() {
-        val panel = mutableListOf<Pair<Int, Float>>()
-        val rows = recordPad(1, panel)
-        recordPad(SLOWDOWN)
-        val tops = rows.filter { it.first < PAD_TAP_MS }.map { it.first to it.second.top }
-        val widths = rows.map { it.first to it.second.width }
-        val trayRest = settleMs(tops, 0)
-        val trayOvershoot = overshootPast(tops, 0, -1f)
-        val flightRest = settleMs(widths, PAD_TAP_MS)
-        val flightOvershoot = overshootPast(widths, PAD_TAP_MS, 1f)
-        val grown = panel.filter { it.first >= PAD_TAP_MS }
-        val panelRest = settleMs(grown, PAD_TAP_MS)
-        val panelOvershoot = overshootPast(grown, PAD_TAP_MS, -1f)
-        val panelDown = grown.zipWithNext().maxOf { (a, b) -> b.second - a.second }
-        val panelAt = panel.toMap()
-        fun dp(value: Float) = "%.2f".format(Locale.ROOT, value)
-        File(System.getProperty("render.dir"), "sticker-fold/pad.txt").writeText(
-            "tray rest=${trayRest}ms overshoot=${dp(trayOvershoot)}dp top=${dp(tops.last().second)}\n" +
-                "flight rest=${flightRest}ms overshoot=${dp(flightOvershoot)}dp end=${dp(widths.last().second)}\n" +
-                "panel rest=${panelRest}ms overshoot=${dp(panelOvershoot)}dp from=${dp(grown.first().second)} " +
-                "end=${dp(grown.last().second)} maxDown=${dp(panelDown)}dp\n" +
-                rows.joinToString("\n") { (ms, r) -> "$ms ${dp(r.top)} ${dp(r.width)} ${panelAt[ms]?.let(::dp)}" },
-        )
-        check(panelDown <= 0.5f) { "the panel moved down by ${dp(panelDown)} dp" }
-        check(panelOvershoot < 1f) { "the panel overshot by ${dp(panelOvershoot)} dp" }
-        val window = WIDTH_DP.toFloat() to HEIGHT_DP.toFloat()
-        val flightSide = widths.last().second
-        checkMove("sticker pad tray", sizeClass(window.first, TRAY_DP, window.first, window.second), trayOvershoot, trayRest)
-        checkMove("sticker pad flight", sizeClass(flightSide, flightSide, window.first, window.second), flightOvershoot, flightRest)
     }
 }

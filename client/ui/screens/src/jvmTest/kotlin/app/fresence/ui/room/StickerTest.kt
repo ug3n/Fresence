@@ -31,10 +31,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asSkiaPath
@@ -47,10 +45,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
@@ -65,6 +61,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -117,8 +115,8 @@ import app.fresence.ui.room.sticker.RefusedActions
 import app.fresence.ui.room.sticker.RowEnd
 import app.fresence.ui.room.sticker.SavedOrder
 import app.fresence.ui.room.sticker.StickerDraft
+import app.fresence.ui.room.sticker.StickerDraftLayers
 import app.fresence.ui.room.sticker.StickerEdges
-import app.fresence.ui.room.sticker.StickerEditorOverlay
 import app.fresence.ui.room.sticker.StickerNote
 import app.fresence.ui.room.sticker.StickerPile
 import app.fresence.ui.room.sticker.StickerRow
@@ -126,12 +124,12 @@ import app.fresence.ui.room.sticker.StickerTool
 import app.fresence.ui.room.sticker.StickerViewer
 import app.fresence.ui.room.sticker.TextDraft
 import app.fresence.ui.room.sticker.draw
-import app.fresence.ui.room.sticker.drawFolded
 import app.fresence.ui.room.sticker.reconcileOrder
 import app.fresence.ui.room.sticker.stickerEdge
 import app.fresence.ui.room.sticker.stickerTilt
 import app.fresence.ui.room.sticker.toGrid
 import app.fresence.ui.room.sticker.turned
+import app.fresence.ui.room.sticker.widthAt
 import app.fresence.ui.rooms.roomUi
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.FrameMarks
@@ -1373,32 +1371,6 @@ class StickerTest {
         assertTrue(open.first().second < open.last().second && close.first().second > close.last().second, "the note did not grow and shrink: $open $close")
     }
 
-    private class PathOpCounter(private val inner: Canvas) : Canvas by inner {
-        var clips = 0
-        var draws = 0
-
-        override fun clipPath(path: Path, clipOp: ClipOp) {
-            clips++
-            inner.clipPath(path, clipOp)
-        }
-
-        override fun drawPath(path: Path, paint: Paint) {
-            draws++
-            inner.drawPath(path, paint)
-        }
-    }
-
-    @Test
-    fun aPeeledCornerIsOneClipAndTwoPathDraws() {
-        val side = 180
-        val counter = PathOpCounter(Canvas(ImageBitmap(side, side)))
-        val corner = Offset(0f, side.toFloat())
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, counter, Size(side.toFloat(), side.toFloat())) {
-            drawFolded(corner + Offset(60f, -60f), Color.Gray, stickerShape(Paper.PAPER_YELLOW)) {}
-        }
-        assertEquals(1 to 2, counter.clips to counter.draws, "the peeled corner clips and draws paths: clips ${counter.clips}, draws ${counter.draws}")
-    }
-
     @Test
     fun tappingTheBackdropClosesOnce() = runBare {
         var closed = 0
@@ -1446,7 +1418,7 @@ class StickerTest {
                 WithRunner {
                     Box(Modifier.fillMaxSize()) {
                         Box(Modifier.size(300.dp, 150.dp).testTag("theo").onGloballyPositioned { target = it })
-                        draft?.let { StickerEditorOverlay(it, onStick = { _, sticker -> onStick(sticker) }, onClose = onClose) }
+                        draft?.let { StickerDraftLayers(it, onStick = { _, sticker -> onStick(sticker) }, onClose = onClose) }
                     }
                 }
             }
@@ -1519,7 +1491,8 @@ class StickerTest {
         val side = NoteSize.value * (abs(cos(tilt)) + abs(sin(tilt))).toFloat()
         assertEquals(side, rest.width, 0.5f, "rests at scale 1")
         val scales = after.map { it.width / rest.width }
-        assertEquals(LAND_LIFT, scales.first(), 0.01f, "lifted at contact")
+        val contactDrift = 0.5f / NoteSize.value
+        assertEquals(LAND_LIFT, scales.first(), contactDrift + 0.002f, "lifted at contact")
         assertEquals(0.98f, scales.min(), 0.006f, "one dip under the rest size")
         val dips = scales.zipWithNext().zipWithNext().count { (a, b) -> b.first < a.first && b.first < b.second && b.first < 0.995f }
         assertEquals(1, dips, "one overshoot only")
@@ -1551,57 +1524,6 @@ class StickerTest {
         pressStick()
         assertEquals(2, sent.size)
         assertEquals(sent.first(), sent.last())
-    }
-
-    @Test
-    fun swipingTheSheetDownFromTheTopClosesTheEditor() = runBare {
-        var closed = 0
-        editor(onClose = { closed++ }) { true }
-        val top = onNodeWithTag("sticker-handle").fetchSemanticsNode().boundsInRoot.center
-        onRoot().performTouchInput {
-            down(top)
-            repeat(8) { i -> moveTo(top + Offset(0f, 40f * (i + 1))) }
-            up()
-        }
-        mainClock.advanceTimeBy(3000)
-        assertEquals(1, closed)
-    }
-
-    @Test
-    fun aShortFlickDownClosesTheEditorWhereTheSameDistanceHeldStillDoesNot() = runBare {
-        var closed = 0
-        editor(onClose = { closed++ }) { true }
-        mainClock.autoAdvance = false
-        val top = onNodeWithTag("sticker-handle").fetchSemanticsNode().boundsInRoot.center
-        onRoot().performTouchInput {
-            down(top)
-            repeat(4) { moveBy(Offset(0f, 14f)) }
-        }
-        mainClock.advanceTimeBy(500)
-        onRoot().performTouchInput { up() }
-        mainClock.advanceTimeBy(3000)
-        assertEquals(0, closed)
-        onRoot().performTouchInput {
-            down(top)
-            repeat(4) { moveBy(Offset(0f, 14f)) }
-            up()
-        }
-        mainClock.advanceTimeBy(3000)
-        assertEquals(1, closed)
-    }
-
-    @Test
-    fun aShortSwipeKeepsTheEditorOpen() = runBare {
-        var closed = 0
-        editor(onClose = { closed++ }) { true }
-        val top = onNodeWithTag("sticker-handle").fetchSemanticsNode().boundsInRoot.center
-        onRoot().performTouchInput {
-            down(top)
-            repeat(3) { i -> moveTo(top + Offset(0f, 4f * (i + 1))) }
-            up()
-        }
-        mainClock.advanceTimeBy(3000)
-        assertEquals(0, closed)
     }
 
     @Test
@@ -1642,7 +1564,7 @@ class StickerTest {
             it.addStroke(listOf(GridPoint(100, 200), GridPoint(900, 200)))
             it.addStroke(listOf(GridPoint(100, 800), GridPoint(900, 800)))
         }) { true }
-        onNodeWithText("Eraser").performClick()
+        onNodeWithContentDescription("Eraser").performClick()
         strokeOnPaper(Offset(0.7f, 0.2f), Offset(0.7f, 0.35f))
         assertEquals(listOf(listOf(GridPoint(100, 800), GridPoint(900, 800))), draft.strokes().map { it.points })
         onNodeWithContentDescription("Undo").performClick()
@@ -1703,11 +1625,10 @@ class StickerTest {
     @Test
     fun eachStrokeKeepsTheMarkerWidthItWasDrawnWith() = runBare {
         val draft = editor { true }
-        onNodeWithContentDescription("Black ink").performClick()
-        onNodeWithContentDescription("Black ink").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Broad marker"))
+        onNodeWithTag("sticker-wedge").performTouchInput { swipeRight() }
         strokeOnPaper(Offset(0.2f, 0.6f), Offset(0.8f, 0.6f))
-        onNodeWithContentDescription("Black ink").performClick()
+        onNodeWithTag("sticker-wedge").performTouchInput { swipeLeft() }
         strokeOnPaper(Offset(0.2f, 0.8f), Offset(0.8f, 0.8f))
-        assertEquals(listOf(MarkerWidths[2], MarkerWidths[0]), draft.strokes().map { it.width })
+        assertEquals(listOf(widthAt(1f), widthAt(0f)), draft.strokes().map { it.width })
     }
 }

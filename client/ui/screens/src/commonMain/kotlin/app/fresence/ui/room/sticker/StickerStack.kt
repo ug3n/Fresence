@@ -33,14 +33,11 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -93,7 +90,6 @@ import org.jetbrains.compose.resources.stringResource
 
 private const val ROW_SHOWN = 3
 private const val ROW_EDGES = 2
-private const val FLAP_EDGE_ALPHA = 0.16f
 private const val FOLD_BACK_MIX = 0.3f
 private const val LIFT_SCALE = 0.06f
 private const val LIFT_SHADOW_ALPHA = 0.3f
@@ -353,34 +349,6 @@ private fun Modifier.drawnAt(side: Dp, shown: () -> Float) = layout { measurable
     }
 }
 
-private class Fold(val keptHalf: Path?, val flap: Path?)
-
-// The fold line is the perpendicular bisector between the corner and the finger; the corner's side flips over it.
-private fun fold(size: Size, finger: Offset, outline: Path, corner: Offset): Fold {
-    val reach = corner - finger
-    val length = reach.getDistance()
-    if (length < 1f) return Fold(null, null)
-    val d = reach / length
-    val mid = (corner + finger) / 2f
-    fun side(p: Offset) = (p - mid).x * d.x + (p - mid).y * d.y
-    val rect = listOf(Offset.Zero, Offset(size.width, 0f), Offset(size.width, size.height), Offset(0f, size.height))
-    val kept = clipHalf(rect) { side(it) }.takeIf { it.size >= 3 }?.path() ?: Path()
-    val flap = clipHalf(rect) { -side(it) }.takeIf { it.size >= 3 }?.let {
-        Path.combine(PathOperation.Intersect, outline, it.path()).apply { transform(reflection(d, mid)) }
-    }
-    return Fold(kept, flap)
-}
-
-internal fun DrawScope.drawFolded(finger: Offset, back: Color, shape: Shape, corner: Offset = Offset(0f, size.height), content: () -> Unit) {
-    val outline = shape.createOutline(size, layoutDirection, this)
-    val folded = fold(size, finger, Path().apply { addOutline(outline) }, corner)
-    folded.keptHalf?.let { clipPath(it) { content() } } ?: content()
-    folded.flap?.let {
-        drawPath(it, back)
-        drawPath(it, Color.Black.copy(alpha = FLAP_EDGE_ALPHA), style = Stroke(1.dp.toPx()))
-    }
-}
-
 internal fun reflection(normal: Offset, through: Offset): Matrix {
     val shift = 2 * (through.x * normal.x + through.y * normal.y)
     return Matrix().apply {
@@ -391,23 +359,4 @@ internal fun reflection(normal: Offset, through: Offset): Matrix {
         this[3, 0] = shift * normal.x
         this[3, 1] = shift * normal.y
     }
-}
-
-private fun clipHalf(poly: List<Offset>, f: (Offset) -> Float): List<Offset> {
-    val out = mutableListOf<Offset>()
-    for (i in poly.indices) {
-        val a = poly[i]
-        val b = poly[(i + 1) % poly.size]
-        val fa = f(a)
-        val fb = f(b)
-        if (fa <= 0f) out += a
-        if ((fa <= 0f) != (fb <= 0f)) out += a + (b - a) * (fa / (fa - fb))
-    }
-    return out
-}
-
-private fun List<Offset>.path() = Path().apply {
-    moveTo(first().x, first().y)
-    drop(1).forEach { lineTo(it.x, it.y) }
-    close()
 }

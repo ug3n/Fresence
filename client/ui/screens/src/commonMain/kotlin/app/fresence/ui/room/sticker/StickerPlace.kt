@@ -148,7 +148,7 @@ private class Placing(private val scope: CoroutineScope) {
     val grow = Animatable(0f)
     val press = Animatable(1f)
     val turn = Animatable(0f)
-    var picked by mutableStateOf<PadSheetSpec?>(null)
+    var picked by mutableStateOf<PaperKind?>(null)
     var home by mutableStateOf<Rect?>(null)
     private var turning: Job? = null
 
@@ -156,7 +156,7 @@ private class Placing(private val scope: CoroutineScope) {
     val sticking: Boolean get() = phase == PlacePhase.STICKING
     val toolsGone: Boolean by derivedStateOf { sticking && grow.value <= TOOLS_FROM }
 
-    fun pick(draft: StickerDraft, sheet: PadSheetSpec) {
+    fun pick(draft: StickerDraft, sheet: PaperKind) {
         if (phase != PlacePhase.OPEN || (draft.paper == sheet.paper && draft.shape == sheet.shape && picked == null)) return
         turning?.cancel()
         picked = sheet
@@ -206,7 +206,7 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
     val close by rememberUpdatedState(onClose)
     val placing = remember(draft) { Placing(scope) }
     val shapes = LocalSeason.current?.shapes.orEmpty()
-    val sheets = remember(shapes) { padSheets(shapes) }
+    val sheets = remember(shapes) { paperKinds(shapes) }
     var origin by remember { mutableStateOf(Offset.Zero) }
     var area by remember { mutableStateOf(Size.Zero) }
     var tools by remember { mutableStateOf(Size.Zero) }
@@ -396,7 +396,7 @@ private fun BoxScope.Caret(draft: StickerDraft) {
 }
 
 @Composable
-private fun KindStrip(sheets: List<PadSheetSpec>, picked: PadSheetSpec?, onPick: (PadSheetSpec) -> Unit, inks: @Composable () -> Unit) {
+private fun KindStrip(sheets: List<PaperKind>, picked: PaperKind?, onPick: (PaperKind) -> Unit, inks: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 3.dp) {
         Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {

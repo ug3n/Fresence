@@ -1270,8 +1270,6 @@
     <string name="hold_sticker_full">Места для стикера нет</string>
     <string name="sticker_pen">Маркер</string>
     <string name="sticker_text">Текст</string>
-    <string name="sticker_text_hint">Коснитесь бумаги и пишите</string>
-    <string name="sticker_text_hint_desktop">Щелкните по бумаге и пишите</string>
     <string name="sticker_full">Стикер заполнен</string>
     <string name="sticker_not_sent">Не отправлено</string>
     <string name="sticker_send_again">Отправить снова</string>

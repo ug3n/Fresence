@@ -442,7 +442,7 @@ private fun FullNote(draft: StickerDraft, modifier: Modifier = Modifier) {
 @Composable
 private fun PaperButton(draft: StickerDraft) {
     val shapes = LocalSeason.current?.shapes.orEmpty()
-    val sheets = remember(shapes) { padSheets(shapes) }
+    val sheets = remember(shapes) { paperKinds(shapes) }
     val now = sheets.indexOfFirst { it.paper == draft.paper && it.shape == draft.shape }.coerceAtLeast(0)
     val next = sheets[(now + 1) % sheets.size]
     val name = stringResource(Res.string.sticker_next_paper)

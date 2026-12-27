@@ -85,7 +85,7 @@ import app.fresence.ui.onboarding.sample.sampleStickerId
 import app.fresence.ui.onboarding.sample.weatherOf
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
-import app.fresence.ui.room.sticker.StickerStage
+import app.fresence.ui.room.sticker.StickerTool
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
@@ -1199,11 +1199,11 @@ class LandingCardMockups {
                 notes += "$ms demo clip frame visible in the viewer"
             },
         ) +
-        tap(7350, "Close") + tap(7950, "Theo", holdMs = 650) + tap(8850, "Sticker") + tap(9350, "sticker_pad_sheet_0") + listOf(
+        tap(7350, "Close") + tap(7950, "Theo", holdMs = 650) + listOf(
             Step(9900) { scene, ms ->
                 check(scene.boundsOf { it.config.getOrNull(SemanticsProperties.TestTag) == "viewer_close" } == null) { "Viewer did not close" }
                 val draft = checkNotNull(rooms.draft)
-                check(draft.handoff.stage == StickerStage.EDITOR) { "Sticker pad did not open the editor" }
+                draft.pickTool(StickerTool.PEN)
                 draft.items += checkNotNull(oldNote.content.note?.sticker).items.filter { it.text != null }
                 draft.width = 10
                 agent.model.update { app ->
@@ -1213,7 +1213,7 @@ class LandingCardMockups {
                 val bounds = scene.boundsOf { it.config.getOrNull(SemanticsProperties.TestTag) == "sticker-canvas" } ?: error("Missing sticker canvas")
                 canvas = bounds.topLeft
                 canvasSide = bounds.width
-                notes += "$ms picked yellow paper and opened the editor"
+                notes += "$ms the hold opened the editor"
             },
             Step(10300) { scene, ms -> scene.touch(PointerEventType.Press, underline(0f), ms) },
             Step(10301, 11100) { scene, ms -> scene.touch(PointerEventType.Move, underline((ms - 10300) / 800f), ms) },

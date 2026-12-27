@@ -377,7 +377,7 @@ class StickerSnapshotTest {
         Box(Modifier.fillMaxSize()) {
             RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {})
             Box(Modifier.fillMaxSize().padding(bottom = if (tool == StickerTool.TEXT) Keyboard else 0.dp)) {
-                StickerDraftLayers(draft, onStick = { _, _ -> true }, onClose = {}, warmup = {})
+                StickerDraftLayers(draft, onStick = { _, _ -> true }, onClose = {})
             }
         }
     }

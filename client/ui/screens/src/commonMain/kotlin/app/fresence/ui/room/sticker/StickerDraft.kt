@@ -61,16 +61,13 @@ class StickerDraft(
     internal val card: LayoutCoordinates? = null,
     val roomName: String? = null,
     val stack: Int = 0,
-    stage: StickerStage = StickerStage.EDITOR,
     internal val flow: List<StickerItem> = emptyList(),
     strokes: List<StickerItem> = emptyList(),
-    val textTool: Boolean = true,
     val inPlace: Boolean = false,
     kept: KeptSticker? = null,
     tool: StickerTool = StickerTool.PEN,
 ) {
     val items = mutableStateListOf<StickerItem>().apply { addAll(strokes) }
-    val handoff = StickerHandoff(stage)
     private val history = mutableStateListOf<UndoStep>()
     private var erasing = false
     var ink by mutableStateOf(Ink.INK_BLACK)

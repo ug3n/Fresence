@@ -1,46 +1,15 @@
 package app.fresence.ui.room.sticker
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -52,18 +21,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
 import app.fresence.card.sticker.STICKER_INSET
 import app.fresence.card.sticker.StickerPaper
+import app.fresence.card.sticker.StickerPapers
 import app.fresence.card.sticker.drawStroke
 import app.fresence.card.sticker.paperInk
 import app.fresence.card.sticker.paperShadow
@@ -74,7 +38,6 @@ import app.fresence.model.STICKER_GRID
 import app.fresence.model.Stroke
 import app.fresence.model.StrokeGrid
 import app.fresence.ui.input.SystemGestureExclusionLimit
-import app.fresence.ui.input.excludeSystemGestures
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.sticker_eraser
@@ -97,57 +60,25 @@ import app.fresence.ui.resources.sticker_shape_snowflake
 import app.fresence.ui.resources.sticker_shape_star
 import app.fresence.ui.resources.sticker_stick
 import app.fresence.ui.resources.sticker_text
-import app.fresence.ui.resources.sticker_text_hint
 import app.fresence.ui.resources.sticker_turn_text
 import app.fresence.ui.resources.sticker_width_broad
 import app.fresence.ui.resources.sticker_width_fine
 import app.fresence.ui.resources.sticker_width_medium
-import app.fresence.ui.room.clip.fill
-import app.fresence.ui.room.clip.flying
-import app.fresence.ui.room.clip.ink
-import app.fresence.ui.room.clip.slot
-import app.fresence.ui.season.LocalSeason
-import app.fresence.uikit.FrameAction
 import app.fresence.uikit.Haptic
-import app.fresence.uikit.LayerBack
-import app.fresence.uikit.LayerBackHandler
-import app.fresence.uikit.MarkFrames
-import app.fresence.uikit.NoticeSlot
-import app.fresence.uikit.awaitDrawn
-import app.fresence.uikit.awaitUntil
 import app.fresence.uikit.cancelledUp
 import app.fresence.uikit.dragUntilUp
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.resources.loadString
-import app.fresence.uikit.safeDrawingAboveKeyboard
-import app.fresence.uikit.safeDrawingWithoutKeyboard
-import app.fresence.uikit.theme.Motion
-import app.fresence.uikit.theme.Settle
 import fresence.content.v1.Ink
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerShape
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
 import kotlin.math.roundToInt
-import kotlin.time.Duration.Companion.milliseconds
 
-private const val SCRIM_ALPHA = 0.6f
-private const val SHEET_REST_PX = 0.5f
-private val SheetLayoutLimit = 40.milliseconds
-private const val SHEET_RISE_REST = 0.0005f
-private const val RELEASE_LEAD_SECONDS = 1f / 60f
 internal val EditorMaxWidth = 480.dp
-internal val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-private val SheetTop = 8.dp
-private val HandleZone = 24.dp
-private val HandleWidth = 32.dp
-private val HandleHeight = 4.dp
-private val DismissDistance = 96.dp
-private val TopInset: WindowInsets
-    @Composable get() = WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Top)
 
 internal val InkNames = mapOf(
     Ink.INK_BLACK to Res.string.sticker_ink_black,
@@ -171,6 +102,19 @@ internal val ShapeNames = mapOf(
 
 internal val WidthNames = listOf(Res.string.sticker_width_fine, Res.string.sticker_width_medium, Res.string.sticker_width_broad)
 
+private val ShapePapers = mapOf(
+    StickerShape.STICKER_SHAPE_SNOWFLAKE to Paper.PAPER_BLUE,
+    StickerShape.STICKER_SHAPE_STAR to Paper.PAPER_YELLOW,
+    StickerShape.STICKER_SHAPE_BAUBLE to Paper.PAPER_PINK,
+)
+
+internal class PaperKind(val paper: Paper, val shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED) {
+    val name: StringResource get() = ShapeNames[shape] ?: PaperNames.getValue(paper)
+}
+
+internal fun paperKinds(shapes: List<StickerShape>): List<PaperKind> =
+    StickerPapers.map { PaperKind(it) } + shapes.map { PaperKind(ShapePapers[it] ?: Paper.PAPER_YELLOW, it) }
+
 private val EditorStrings = listOf(
     Res.string.sticker_full,
     Res.string.action_undo,
@@ -178,7 +122,6 @@ private val EditorStrings = listOf(
     Res.string.sticker_eraser,
     Res.string.sticker_text,
     Res.string.sticker_stick,
-    Res.string.sticker_text_hint,
     Res.string.sticker_resume,
     Res.string.sticker_next_paper,
     Res.string.sticker_line_width,
@@ -200,200 +143,16 @@ internal fun Offset.toGrid(side: Float, within: IntRange = StrokeGrid): GridPoin
 }
 
 @Composable
-fun BoxScope.StickerDraftLayers(
-    draft: StickerDraft,
-    onStick: suspend (StickerDraft, Sticker) -> Boolean,
-    onClose: () -> Unit,
-    warmup: suspend () -> Unit = ::warmStickerEditorStrings,
-    desktop: Boolean = false,
-) {
+fun BoxScope.StickerDraftLayers(draft: StickerDraft, onStick: suspend (StickerDraft, Sticker) -> Boolean, onClose: () -> Unit) {
     val haptics = rememberHaptics()
     val stick: suspend (StickerDraft, Sticker) -> Boolean = { from, sticker ->
         onStick(from, sticker).also { sent -> if (!sent) haptics.play(Haptic.SEND_FAILED) }
     }
     if (draft.inPlace) {
         StickerPlaceEditor(draft, stick, onClose)
-        return
-    }
-    if (!draft.handoff.fromPad) {
+    } else {
         StickerPhoneEditor(draft, stick, onClose)
-        return
     }
-    StickerPadStage(draft, onClose, warmup = warmup, dims = !desktop)
-    if (draft.handoff.stage == StickerStage.EDITOR || draft.handoff.editorClosing) StickerEditorOverlay(draft, stick, onClose, desktop = desktop)
-}
-
-@Composable
-fun BoxScope.StickerEditorOverlay(
-    draft: StickerDraft,
-    onStick: suspend (StickerDraft, Sticker) -> Boolean,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-    desktop: Boolean = false,
-) {
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val motion = MaterialTheme.motionScheme
-    val flight = remember(draft) { Flight(scope, density, motion.fastEffectsSpec()) }
-    val haptics = rememberHaptics()
-    val stick by rememberUpdatedState(onStick)
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    var sheetHeight by remember { mutableFloatStateOf(0f) }
-    val sheetDrop = remember { Settle(0f, scope, Motion.panel(SHEET_REST_PX)) }
-    val handoff = draft.handoff
-    val rise = handoff.rise
-    val back = remember(draft) { LayerBack() }
-    fun revealed() = (back.value / sheetHeight.coerceAtLeast(1f)).coerceIn(0f, 1f)
-    fun dropped() = if (handoff.pad == null) (sheetDrop.value / sheetHeight.coerceAtLeast(1f)).coerceIn(0f, 1f) else 0f
-    LaunchedEffect(handoff.torn) { handoff.scrimShare.animateTo(if (handoff.torn) 0f else 1f, motion.defaultEffectsSpec()) }
-    DisposableEffect(back) {
-        if (handoff.fromPad) handoff.reportReveal { revealed() }
-        onDispose { handoff.reportReveal(null) }
-    }
-    var closingRise by remember { mutableFloatStateOf(1f) }
-    fun drawnRise() = if (back.closing) closingRise else rise.value
-    var leaving by remember { mutableStateOf(false) }
-    var pulling by remember { mutableStateOf(false) }
-    MarkFrames(FrameAction.EDITOR_SHEET) { pulling || sheetDrop.running || rise.isRunning }
-    val colors = MaterialTheme.colorScheme
-    val trayHeight = with(density) { padTrayHeight(LocalSeason.current?.shapes.orEmpty()).toPx() } + WindowInsets.safeDrawingWithoutKeyboard.getBottom(density)
-    fun hidden(height: Float) = (1f - drawnRise()) * (height - trayHeight).coerceAtLeast(0f)
-    fun controls() = editorShown(drawnRise())
-    SideEffect { handoff.reportLift { sheetDrop.value + hidden(sheetHeight) + back.value } }
-    LaunchedEffect(rise) {
-        if (rise.value < 1f) {
-            awaitUntil(SheetLayoutLimit) { sheetHeight > 0f }
-            awaitDrawn()
-            rise.animateTo(1f, Motion.panel(SHEET_RISE_REST))
-        }
-    }
-    fun carried() {
-        if (handoff.fromPad) handoff.closingEditor(false) else onClose()
-    }
-    fun restorePad() {
-        handoff.pad?.restore()
-        handoff.pad?.ready()
-    }
-    fun slideCommit() {
-        leaving = true
-        closingRise = rise.value
-        if (handoff.fromPad) {
-            handoff.closingEditor(true)
-            restorePad()
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { rise.snapTo(0f) }
-            handoff.backToPad()
-        }
-    }
-    fun leave(velocity: Float?) {
-        if (handoff.torn || leaving) return
-        val pad = handoff.pad
-        if (pad == null) {
-            if (velocity == null) {
-                slideCommit()
-                back.close(sheetHeight)
-            } else {
-                scope.launch {
-                    if (sheetDrop.settleTo(sheetHeight, velocity).arrived) onClose()
-                }
-            }
-            return
-        }
-        leaving = true
-        handoff.reportReveal(null)
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            if (pad.putBack() == null) restorePad()
-            if (velocity == null) sheetDrop.settle(0f) else sheetDrop.settle(0f, velocity)
-            rise.animateTo(0f, Motion.panel(SHEET_RISE_REST))
-            sheetDrop.await()
-            handoff.backToPad()
-        }
-    }
-    LayerBackHandler(
-        back,
-        open = !leaving,
-        travel = { sheetHeight },
-        action = FrameAction.EDITOR_SHEET,
-        canClose = { !handoff.torn },
-        onCommit = { _, _ -> slideCommit() },
-        closed = { carried() },
-    )
-    flight.card = { draft.card?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }?.translate(-origin) }
-    flight.stack = draft.stack
-    fun send() {
-        val sticker = draft.sticker()
-        draft.flying = true
-        flight.release(stickerTilt(draft.stack), onContact = {
-            haptics.play(Haptic.STICKER_LANDED)
-        }) { stick(draft, sticker).also { draft.flying = it } }
-    }
-    Box(
-        modifier.matchParentSize().onGloballyPositioned { origin = it.positionInRoot() }
-            .drawBehind {
-                if (!desktop) {
-                    drawRect(colors.scrim, alpha = SCRIM_ALPHA * flight.chrome.value * (1f - revealed()) * handoff.scrimShare.value * (1f - dropped()))
-                }
-            }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { leave(null) },
-    )
-    Box(
-        Modifier.matchParentSize().windowInsetsPadding(TopInset).graphicsLayer { alpha = flight.chrome.value },
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Surface(
-            Modifier.widthIn(max = EditorMaxWidth).fillMaxWidth().padding(top = SheetTop).onSizeChanged { sheetHeight = it.height.toFloat() }
-                .graphicsLayer { translationY = sheetDrop.value + hidden(size.height) + back.value }.testTag("sticker-editor-sheet"),
-            shape = SheetShape,
-            color = colors.surfaceContainerLow,
-        ) {
-            Column(
-                Modifier.drawBehind { drawRect(colors.surfaceContainer, alpha = 1f - drawnRise()) }
-                    .windowInsetsPadding(WindowInsets.safeDrawingAboveKeyboard.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
-            ) {
-                Column(
-                    Modifier.draggable(
-                        rememberDraggableState { delta -> sheetDrop.follow((sheetDrop.value + delta).coerceAtLeast(0f)) },
-                        Orientation.Vertical,
-                        onDragStarted = {
-                            sheetDrop.stop()
-                            pulling = true
-                        },
-                        onDragStopped = { velocity ->
-                            val dismiss = sheetDrop.project(velocity) > with(density) { DismissDistance.toPx() }
-                            sheetDrop.follow((sheetDrop.value + velocity * RELEASE_LEAD_SECONDS).coerceAtLeast(0f))
-                            if (dismiss) {
-                                leave(velocity)
-                            } else {
-                                sheetDrop.settle(0f, velocity)
-                            }
-                            pulling = false
-                        },
-                    ),
-                ) {
-                    DragHandle()
-                }
-                NoticeSlot(top = 0.dp, bottom = 8.dp)
-                Column(
-                    Modifier.weight(1f, fill = false).fillMaxWidth().padding(horizontal = 12.dp).graphicsLayer { alpha = controls() },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier.weight(1f, fill = false).aspectRatio(1f).onGloballyPositioned {
-                            if (rise.isRunning) return@onGloballyPositioned
-                            val lift = handoff.slotLift()
-                            val rest = Rect(it.positionInRoot(), it.size.toSize()).translate(0f, -lift)
-                            handoff.reportSlot(rest)
-                            flight.slot = rest.translate(-origin)
-                        }.testTag("sticker-canvas").excludeSystemGestures(Density::strokeBand)
-                            .drawsOn(draft),
-                    ) {
-                        if (!flight.lifted && !handoff.torn && !handoff.shelving) DraftPaper(draft, Modifier.matchParentSize().testTag("sticker-paper"))
-                    }
-                    StickStrip(draft, desktop) { if (!leaving && draft.settle()) send() }
-                }
-                Box(Modifier.fillMaxWidth().graphicsLayer { alpha = controls() }) { Toolbar(draft) }
-            }
-        }
-    }
-    if (flight.lifted) FlyingPaper(draft, flight)
 }
 
 @Composable
@@ -422,13 +181,6 @@ internal fun FlyingPaper(draft: StickerDraft, flight: Flight) {
     )
 }
 
-@Composable
-internal fun DragHandle() {
-    Box(Modifier.fillMaxWidth().height(HandleZone).testTag("sticker-handle"), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(HandleWidth, HandleHeight).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
-    }
-}
-
 internal fun Density.strokeBand(canvas: Size): Rect {
     val band = minOf(canvas.height, SystemGestureExclusionLimit.toPx())
     val top = (canvas.height - band) / 2
@@ -442,7 +194,6 @@ internal fun Modifier.drawsOn(draft: StickerDraft, open: Boolean = true): Modifi
 internal suspend fun AwaitPointerEventScope.draw(draft: StickerDraft, side: Float) {
     val down = awaitFirstDown()
     down.consume()
-    if (draft.handoff.torn) return
     when (draft.tool) {
         StickerTool.PEN -> {
             if (draft.full) return
