@@ -613,7 +613,7 @@ class UiRatchetsTest {
                 MediaViewerState.kt MediaViewerState.switchFullScreen 19/0/4
                 OpenMediaViewer.kt rememberMediaViewing 129/11/6
                 Picture.kt Picture 104/4/12
-                Resolve.kt WidgetView.backdrop 18/0/3
+                Resolve.kt WidgetView.backdrop 2/0/3
                 SeasonTiles.kt BoxScope.GlobeTile 58/0/1
                 SkyColors.kt SkyColors.bankInk 16/0/4
                 SkyHeatFrost.kt rimeFeathers 70/0/4
@@ -621,7 +621,7 @@ class UiRatchetsTest {
                 SkyTile.kt BoxWithConstraintsScope.SkyTile 5/0/4
                 StageActions.kt androidx.compose.ui.input.pointer.PointerInputScope.stageGestures 124/0/7
                 Tiles.kt TileLabel 38/0/10
-                Tiles.kt WidgetTile 161/1/13
+                Tiles.kt WidgetTile 159/1/13
                 TimerSheet.kt BoxWithConstraintsScope.TimerSheetPage 66/0/2
                 UnitCells.kt BoxWithConstraintsScope.UnitCellsForm 66/0/3
                 ValueTile.kt BoxWithConstraintsScope.ValueForms 50/0/4

@@ -50,6 +50,7 @@ import kotlin.time.Instant
 
 private const val PAUSE_FRAMES = 70
 private const val SWAP_FRAMES = 70
+private const val LEAVE_FRAMES = 150
 private const val DECK_INK = 0.0005f
 private const val STRIP_ROWS = 8
 private const val TITLE_INK = 0.01f
@@ -78,8 +79,8 @@ private const val BACKDROP_INK = 0.05f
 private const val FIRST_INK = 0.004f
 private const val SMOOTH_STEP = 0.25f
 private const val TOGETHER_FRAMES = 2
-private const val MID_LEAVE_FRAME = 11
-private const val MID_FADE_FRAME = 5
+private const val MID_LEAVE_FRAME = 62
+private const val MID_FADE_FRAME = 13
 private const val BACKDROP_X = 0.97f
 private const val SHARE_SLACK = 0.02f
 private val HALF_FADED = 0.2f..0.8f
@@ -339,7 +340,7 @@ class TrackSwapTest {
     private fun onRecord(title: String, art: String, cols: Int, rows: Int) =
         covered(title, art, tile(WidgetKind.MEDIA, Place(col = 0, row = 0, cols = cols, rows = rows), form = Form.FORM_VINYL))
 
-    private fun swapCovers(vararg shows: Pair<Int, List<WidgetView>>, check: ComposeUiTest.(FrameTrace) -> Unit) = runComposeUiTest {
+    private fun swapCovers(vararg shows: Pair<Int, List<WidgetView>>, frames: Int = SWAP_FRAMES, check: ComposeUiTest.(FrameTrace) -> Unit) = runComposeUiTest {
         SingletonImageLoader.setUnsafe { context ->
             ImageLoader.Builder(context).fetcherCoroutineContext(Dispatchers.Unconfined).decoderCoroutineContext(Dispatchers.Unconfined).build()
         }
@@ -355,7 +356,7 @@ class TrackSwapTest {
             waitForIdle()
             mainClock.autoAdvance = false
             check(
-                traceFrames(SWAP_FRAMES, pixels = true) { frame ->
+                traceFrames(frames, pixels = true) { frame ->
                     shows.drop(1).firstOrNull { it.first == frame }?.let { shown.value = it.second }
                 },
             )
@@ -455,6 +456,7 @@ class TrackSwapTest {
     fun aBackdropWhoseCoverIsGoneFadesOutInsteadOfVanishingInOneFrame() = swapCovers(
         0 to covered("Song", red),
         0 to covered("Other song", ""),
+        frames = LEAVE_FRAMES,
     ) { trace ->
         assertTrue(trace.inkOf(trace.edge()).max() > BACKDROP_INK, "the backdrop never changed")
         trace.assertNoPop("backdrop", trace.edge())
@@ -464,6 +466,7 @@ class TrackSwapTest {
     fun aBackdropFadesOutWhenTheNextCoverFailsToLoad() = swapCovers(
         0 to covered("Song", red),
         0 to covered("Other song", "/nowhere/cover.png"),
+        frames = LEAVE_FRAMES,
     ) { trace ->
         assertTrue(trace.inkOf(trace.edge()).max() > BACKDROP_INK, "the backdrop never changed")
         trace.assertNoPop("backdrop", trace.edge())
@@ -474,6 +477,7 @@ class TrackSwapTest {
         0 to covered("Song", red),
         0 to covered("Other song", ""),
         MID_LEAVE_FRAME to covered("Song", red),
+        frames = LEAVE_FRAMES,
     ) { trace ->
         val ink = trace.inkOf(trace.edge())
         assertTrue(ink.max() > FIRST_INK, "the backdrop never started to leave")
@@ -495,6 +499,7 @@ class TrackSwapTest {
     fun anotherArtistsSongOfTheSameTitleWithoutACoverDoesNotShowTheFirstOnes() = swapCovers(
         0 to covered("Intro", red),
         0 to covered("Intro", "", artist = "Somebody else"),
+        frames = LEAVE_FRAMES,
     ) { trace -> trace.assertCoverGone() }
 
     @Test
@@ -502,6 +507,7 @@ class TrackSwapTest {
         0 to covered("Intro", red),
         0 to covered("Intro", "", artist = ""),
         MID_SLIDE_FRAMES to covered("Intro", "", artist = "Somebody else"),
+        frames = LEAVE_FRAMES,
     ) { trace -> trace.assertCoverGone() }
 
     @Test
@@ -509,12 +515,14 @@ class TrackSwapTest {
         0 to covered("Intro", red),
         0 to covered("Intro", red, artist = ""),
         MID_SLIDE_FRAMES to covered("Intro", "", artist = "Somebody else"),
+        frames = LEAVE_FRAMES,
     ) { trace -> trace.assertCoverGone() }
 
     @Test
     fun aSongOfTheSameTitleAndAnotherLengthDoesNotShowTheFirstOnesCover() = swapCovers(
         0 to covered("Intro", red, seconds = 90),
         0 to covered("Intro", "", seconds = 200),
+        frames = LEAVE_FRAMES,
     ) { trace -> trace.assertCoverGone() }
 
     @Test
@@ -562,10 +570,10 @@ class TrackSwapTest {
 
     private val note = tile(WidgetKind.MEASURE, Place(col = 0, row = 0, cols = 4, rows = 1), source = "now").copy(background = backed.background)
 
-    private fun noteOver(art: String) = listOf(note).views(
+    private fun noteOver(art: String, title: String = "Song") = listOf(note).views(
         elements {
             text("now", "Hi")
-            media(Media(kind = MediaKind.MEDIA_KIND_MUSIC, title = "Song", art_url = art))
+            media(Media(kind = MediaKind.MEDIA_KIND_MUSIC, title = title, art_url = art))
         },
     )
 
@@ -580,14 +588,16 @@ class TrackSwapTest {
     fun aBackdropThatGoesAwayWhileItFadesInDoesNotBringTheFirstOneBack() = swapCovers(
         0 to noteOver(pureRed),
         0 to noteOver(pureBlue),
-        MID_FADE_FRAME to noteOver(""),
+        MID_FADE_FRAME to listOf(note).views(elements { text("now", "Hi") }),
+        frames = LEAVE_FRAMES,
     ) { trace -> trace.assertFirstBackdropNeverRises(leavesToPlate = true) }
 
     @Test
     fun aBackdropWhoseNextCoverFailsWhileItFadesInDoesNotBringTheFirstOneBack() = swapCovers(
         0 to noteOver(pureRed),
         0 to noteOver(pureBlue),
-        MID_FADE_FRAME to noteOver("/nowhere/cover.png"),
+        MID_FADE_FRAME to noteOver("/nowhere/cover.png", title = "Other song"),
+        frames = LEAVE_FRAMES,
     ) { trace -> trace.assertFirstBackdropNeverRises(leavesToPlate = true) }
 
     @Test

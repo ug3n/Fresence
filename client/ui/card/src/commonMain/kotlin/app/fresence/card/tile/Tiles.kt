@@ -21,12 +21,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +57,6 @@ import app.fresence.card.media.SeriesPager
 import app.fresence.card.media.TileStage
 import app.fresence.card.media.overLanding
 import app.fresence.card.media.rememberMediaFace
-import app.fresence.card.media.withMediaArt
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.lifetime_kind_clip
 import app.fresence.card.scene.SceneWidget
@@ -71,7 +70,6 @@ import app.fresence.uikit.FrameCount
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.derivedAtMinute
-import app.fresence.uikit.minute
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.flexFamily
 import app.fresence.uikit.theme.pressSpring
@@ -222,25 +220,24 @@ fun WidgetTile(
         },
     )
     val faded by remember { derivedStateOf { alpha < 1f } }
-    val minute = minute()
-    val mediaFace = if (kind == WidgetKind.MEDIA && !drawsFallback) rememberMediaFace(shownView) else null
-    val backdropArt = mediaFace?.let { heldValue(it.backdropArt) }
-    val backdropView = remember(shownView, backdropArt) { if (backdropArt == null) shownView else shownView.withMediaArt(backdropArt) }
-    val backdrop = remember(sampleBackdrop, backdropView, shownPhotoFile, shownClipFile, minute) {
-        derivedStateOf(structuralEqualityPolicy()) {
-            if (sampleBackdrop) widget.sampleBackdrop() else backdropView.backdrop(shownPhotoFile, shownClipFile, minute.value)
-        }
-    }.value.takeUnless { drawsFallback }
-    val backdropFront = rememberBackdropFront(backdrop, wanted = widget.usedBackground != null)
+    val background = widget.usedBackground.takeUnless { drawsFallback }
+    val backdrops = remember(background) { background?.let { BackdropStacks() } }
+    val overCover = !sampleBackdrop && background?.element?.element == MEDIA_ELEMENT
+    val mediaFace = if (kind == WidgetKind.MEDIA && !drawsFallback) rememberMediaFace(shownView, backdrops.takeIf { overCover }) else null
+    val backdropFront = when {
+        backdrops == null -> null
+        overCover && mediaFace != null -> key(backdrops) { backdrops.front(mediaFace.nextBackdrop, mediaFace.backdrop, mediaFace.strip) }
+        else -> key(backdrops) { rememberBackdropFront(backdrops, shownView.rememberBackdropOffer(shownPhotoFile, shownClipFile, sampleBackdrop)) }
+    }
     val clipSound = if (kind == WidgetKind.CLIPS && !drawsFallback) rememberClipSound() else null
-    val backdropShown = backdropFront.shown != null
+    val backdropShown = backdropFront?.shown == true
     val looksFilled = !backdropShown || backdropFront.overPlate
     val flight = if (kind == WidgetKind.FLIGHT && !drawsFallback) shownView.flightView(liveValues) else null
     val role = widget.color.takeUnless { drawsFallback || kind == WidgetKind.AIR }
     val shownRole = role.takeIf { looksFilled }
     val plated = looksFilled && !drawsFallback && kind != WidgetKind.AIR
     val (fill, tileContent) = script?.plate ?: if (plated) MaterialTheme.colorScheme.plateColors(widget, shownView.reading() != null) else tileColors(null)
-    val onPicture by animateFloatAsState(if (backdropFront.drawn) 1f else 0f)
+    val onPicture by animateFloatAsState(if (backdropFront?.drawn == true) 1f else 0f)
     val content = if (onPicture == 0f) tileContent else lerpColor(tileContent, Color.White, onPicture)
     val post = if (kind.showsSeries && !drawsFallback) shownView.newestPost() else null
     val shape = widget.shownShape
@@ -285,8 +282,7 @@ fun WidgetTile(
             Modifier.fillMaxSize().rimFrame(shape, viewer?.tileSlot) { closedInset }.then(if (kind == WidgetKind.GAME) OneLayer else Modifier).then(sourceFill),
         ) {
             val scrim = Color.Black.copy(alpha = BACKDROP_SCRIM_ALPHA).takeUnless { kind.showsSeries } ?: Color.Unspecified
-            backdropFront.Pictures(scrim)
-            if (backdropFront.shown is Backdrop.Clip) ClipBackdrop(backdropFront.shown, live, Modifier.fillMaxSize())
+            backdropFront?.Pictures(scrim, live)
             if (backdropShown && backdropFront.scrimApart && !kind.showsSeries) Box(Modifier.fillMaxSize().background(scrim))
             val reserve = cornerReserve(widget, maxWidth)
             CompositionLocalProvider(

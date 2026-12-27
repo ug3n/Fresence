@@ -22,9 +22,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -183,7 +185,7 @@ private fun BoxScope.ShownClip(clip: ClipPost, file: String?, live: Boolean, sou
         // BoxWithConstraints runs a stale content lambda when only LocalTileOpening changes, so the new series can pair with the previous clip for one pass.
         if (series.id == clip.id) key(series, file, series.restarts) { OpenedClip(clip, file, series) }
     } else {
-        ClipFace(clip, file, live, loops = true, sound, presence, Modifier.fillMaxSize())
+        ClipFace(Backdrop.Clip(clip, file), live, loops = true, sound, presence, onDraw = {}, Modifier.fillMaxSize())
         if (file == null) FetchMark(unavailable = { it.clipUnavailable }, tint = Color.White)
     }
 }
@@ -194,18 +196,29 @@ fun ClipStill(still: ImageBitmap?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ClipBackdrop(backdrop: Backdrop.Clip, live: Boolean, modifier: Modifier = Modifier) {
+fun ClipBackdrop(backdrop: Backdrop.Clip, live: Boolean, modifier: Modifier = Modifier, onDraw: () -> Unit = {}) {
     val presence = rememberScreenPresence(ON_SCREEN_FRACTION, ClipStartDwell)
-    ClipFace(backdrop.clip, backdrop.file, live, loops = false, rememberClipSound(), presence, modifier.then(presence.tracker))
+    ClipFace(backdrop, live, loops = false, rememberClipSound(), presence, onDraw, modifier.then(presence.tracker))
+}
+
+@Composable
+private fun rememberStillShown(clip: ClipPost, file: String?, side: Int, onShow: () -> Unit): ImageBitmap? {
+    val still = rememberClipStill(clip, file, side)
+    val shown by rememberUpdatedState(onShow)
+    LaunchedEffect(still != null) {
+        if (still == null) awaitFrame(withFrameMillis { it } + ADMIT_MS)
+        shown()
+    }
+    return still
 }
 
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
-private fun ClipFace(clip: ClipPost, file: String?, live: Boolean, loops: Boolean, sound: ClipSound, presence: ScreenPresence, modifier: Modifier) {
+private fun ClipFace(post: Backdrop.Clip, live: Boolean, loops: Boolean, sound: ClipSound, presence: ScreenPresence, onDraw: () -> Unit, modifier: Modifier) {
+    val (clip, file) = post
     var side by remember { mutableStateOf(0) }
-    val decoded = rememberClipStill(clip, file, side)
+    val still = rememberStillShown(clip, file, side, onDraw)
     val ambient = cardAmbient()
-    val still = decoded
     var kept by remember { mutableStateOf(false) }
     val closing = LocalTilesClosing.current
     val onScreen = rememberFed(presence, closing) { presence.visible || (closing() && kept) }
@@ -256,7 +269,7 @@ private fun ClipFace(clip: ClipPost, file: String?, live: Boolean, loops: Boolea
             .then(tap),
     ) {
         val covered = video != null && (playing || restsOnEnd) && ClipVideoCovers
-        if (!covered) ClipStill(decoded, Modifier.fillMaxSize())
+        if (!covered) ClipStill(still, Modifier.fillMaxSize())
         if (file != null && !playing) FileFrameBox(file, still, Modifier.fillMaxSize())
         if (video != null && playing) {
             ClipVideo(

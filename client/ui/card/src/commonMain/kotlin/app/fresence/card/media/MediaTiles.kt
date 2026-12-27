@@ -84,6 +84,11 @@ import app.fresence.card.tile.ArtLook
 import app.fresence.card.tile.ArtPalette
 import app.fresence.card.tile.ArtStore
 import app.fresence.card.tile.ArtlessCover
+import app.fresence.card.tile.Backdrop
+import app.fresence.card.tile.BackdropLook
+import app.fresence.card.tile.BackdropOffer
+import app.fresence.card.tile.BackdropStacks
+import app.fresence.card.tile.BackdropThing
 import app.fresence.card.tile.Exchange
 import app.fresence.card.tile.FitText
 import app.fresence.card.tile.IDLE_GLYPH_FRACTION
@@ -99,6 +104,8 @@ import app.fresence.card.tile.RuleLayout
 import app.fresence.card.tile.RuleText
 import app.fresence.card.tile.RuleTime
 import app.fresence.card.tile.Strip
+import app.fresence.card.tile.StripOf
+import app.fresence.card.tile.StripState
 import app.fresence.card.tile.YoutubeForm
 import app.fresence.card.tile.artSidePx
 import app.fresence.card.tile.awaitFrame
@@ -118,6 +125,7 @@ import app.fresence.card.tile.neutralPalette
 import app.fresence.card.tile.outline
 import app.fresence.card.tile.rememberAdmitted
 import app.fresence.card.tile.rememberArtStore
+import app.fresence.card.tile.rememberStrip
 import app.fresence.card.tile.rows
 import app.fresence.card.tile.shortArtistName
 import app.fresence.card.tile.shortTrackTitle
@@ -299,14 +307,16 @@ class MediaFace internal constructor(
     internal val media: Media,
     internal val onRecord: Boolean,
     internal val ownerAway: Boolean,
-    internal val backdropArt: String,
+    internal val backdrop: BackdropOffer,
+    internal val nextBackdrop: BackdropOffer,
     internal val art: ArtStore,
     internal val loads: List<String>,
+    internal val strip: StripState<Media>,
 )
 
 private val CoverLengthSlack = 2.seconds
 
-private class CoverOwner(private val artist: String, private val length: Duration?) {
+private data class CoverOwner(private val artist: String, private val length: Duration?) {
     fun mayBe(other: CoverOwner): Boolean {
         val mine = artist.shortArtistName().lowercase()
         val theirs = other.artist.shortArtistName().lowercase()
@@ -317,30 +327,36 @@ private class CoverOwner(private val artist: String, private val length: Duratio
     fun filledBy(other: CoverOwner) = CoverOwner(artist.ifEmpty { other.artist }, length ?: other.length)
 }
 
-private class CoveredMedia(val media: Media, val coverOwner: CoverOwner)
+private data class Song(override val key: Any, val coverOwner: CoverOwner) : BackdropThing {
+    override fun same(other: BackdropThing?) = other is Song && other.key == key && coverOwner.mayBe(other.coverOwner)
 
-private class OfferedMedia(val covered: CoveredMedia, val backdropArt: String)
+    override fun filledBy(other: BackdropThing?) = if (other is Song) copy(coverOwner = coverOwner.filledBy(other.coverOwner)) else this
+}
+
+private fun Media.songBy(artist: String) = Song(songKey, CoverOwner(artist, length?.toDuration()?.takeIf { it.isPositive() }))
+
+internal fun Media.coverOffer(): BackdropOffer? = if (title.isEmpty() && art_url.isEmpty()) null else BackdropOffer(songBy(artist), coverLook())
+
+private fun Media.coverLook() = art?.let { BackdropLook.Ready(Backdrop.Picture(it)) } ?: BackdropLook.Waiting
+
+private class CoveredMedia(val media: Media, val song: Song)
+
+private class OfferedMedia(val covered: CoveredMedia, val backdrop: BackdropOffer)
 
 private class LastShown(var covered: CoveredMedia?)
 
 private fun ArtStore.keepsCover(offer: CoveredMedia, shown: CoveredMedia?): CoveredMedia {
-    val sameSong = shown != null && offer.media.songKey == shown.media.songKey && shown.coverOwner.mayBe(offer.coverOwner)
-    if (!sameSong) return offer
+    if (shown == null || !shown.song.same(offer.song)) return offer
     val sameCover = offer.media.art_url == shown.media.art_url
     if (!sameCover && offer.media.artUrl?.let(::look) is ArtLook.Drawn) return offer
-    return CoveredMedia(offer.media.copy(art_url = shown.media.art_url), shown.coverOwner.filledBy(offer.coverOwner))
-}
-
-internal fun WidgetView.withMediaArt(url: String): WidgetView {
-    val shown = state as? WidgetState.Shown ?: return this
-    val resolved = shown.elements[MEDIA_ELEMENT] ?: return this
-    val media = resolved.element.media?.takeUnless { it.art_url == url } ?: return this
-    val element = resolved.element.copy(media = media.copy(art_url = url))
-    return copy(state = shown.copy(elements = shown.elements + (MEDIA_ELEMENT to resolved.copy(element = element))))
+    return CoveredMedia(offer.media.copy(art_url = shown.media.art_url), shown.song.filledBy(offer.song))
 }
 
 @Composable
-fun rememberMediaFace(view: WidgetView): MediaFace {
+fun rememberMediaFace(view: WidgetView): MediaFace = rememberMediaFace(view, null)
+
+@Composable
+internal fun rememberMediaFace(view: WidgetView, backdrops: BackdropStacks?): MediaFace {
     val resolved = (view.state as? WidgetState.Shown)?.elements?.get(MEDIA_ELEMENT)
     val element = resolved?.element?.media
     val ownerAway = resolved?.ownerAway == true
@@ -361,16 +377,19 @@ fun rememberMediaFace(view: WidgetView): MediaFace {
     val art = rememberArtStore()
     val last = remember { LastShown(null) }
     val reportedArtist = (real?.artist ?: played.firstOrNull()?.artist).orEmpty()
-    val owner = CoverOwner(reportedArtist, reported.length?.toDuration()?.takeIf { it.isPositive() })
-    val covered = art.keepsCover(CoveredMedia(reported, owner), last.covered)
+    val covered = art.keepsCover(CoveredMedia(reported, reported.songBy(reportedArtist)), last.covered)
     val offered = covered.media
-    val offer = OfferedMedia(covered, if (real != null) offered.art_url else element?.art_url.orEmpty())
-    val admitted = rememberAdmitted(offer, { it.covered.media.trackKey }) { it.covered.media.artUrl?.let(art::settled) != false }
+    val look = if (real != null) offered.coverLook() else element?.takeIf { it.art != null }?.coverLook() ?: BackdropLook.Gone
+    val offer = OfferedMedia(covered, BackdropOffer(covered.song, look))
+    val admitted = rememberAdmitted(offer, { it.covered.media.trackKey }) {
+        it.covered.media.artUrl?.let(art::settled) != false && backdrops?.ready(it.backdrop) != false
+    }
     val media = admitted.covered.media
     SideEffect { last.covered = admitted.covered }
     val onRecord = real != null && offered.trackKey == media.trackKey
-    return remember(media, onRecord, ownerAway, admitted.backdropArt, art, reported.artUrl) {
-        MediaFace(media, onRecord, ownerAway, admitted.backdropArt, art, listOfNotNull(media.artUrl, reported.artUrl))
+    val strip = rememberStrip(media) { it.songKey }.also { art.coverStrip = it }
+    return remember(media, onRecord, ownerAway, admitted.backdrop, offer.backdrop, art, reported.artUrl) {
+        MediaFace(media, onRecord, ownerAway, admitted.backdrop, offer.backdrop, art, listOfNotNull(media.artUrl, reported.artUrl), strip)
     }
 }
 
@@ -487,7 +506,12 @@ private fun MediaArt(
 ) {
     val coverModifier = modifier.clipUnlessRectangle(shape).clipToBounds()
     val body: @Composable (Media) -> Unit = { MediaArtBody(it, art, palette, glyph, glyphLift, artModifier, length, idleNote, idleScale) }
-    if (slides) Strip(media, { it.songKey }, coverModifier, content = body) else Layers(media, { it.songKey }, coverModifier) { body(it) }
+    val strip = art.coverStrip
+    when {
+        !slides -> Layers(media, { it.songKey }, coverModifier) { body(it) }
+        strip != null -> StripOf(strip, media, { it.songKey }, coverModifier, body)
+        else -> Strip(media, { it.songKey }, coverModifier, content = body)
+    }
 }
 
 @Composable

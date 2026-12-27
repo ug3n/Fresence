@@ -142,12 +142,24 @@ private fun Arriving(current: Boolean, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun <T> Strip(value: T, key: (T) -> Any?, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+fun <T> Strip(value: T, key: (T) -> Any?, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) =
+    StripOf(rememberStrip(value, key), value, key, modifier, content)
+
+@Composable
+internal fun <T> rememberStrip(value: T, key: (T) -> Any?): StripState<T> {
     val motion = rememberTileMoves()
     val strip = remember { StripState(value, key(value)) }
     val latest = rememberUpdatedState(value)
     val keyOf = rememberUpdatedState(key)
     LaunchedEffect(strip) { strip.run({ latest.value }, { keyOf.value(it) }, motion::moves) }
+    return strip
+}
+
+@Composable
+@NonRestartableComposable
+internal fun <T> StripOf(strip: StripState<T>, value: T, key: (T) -> Any?, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+    val motion = rememberTileMoves()
+    val latest = rememberUpdatedState(value)
     ArrivalOf { strip.progress() }
     val cells = if (strip.busy() ||
         motion.composedMoves()
@@ -289,7 +301,7 @@ private fun Modifier.addedAt(share: () -> Float): Modifier = drawWithContent {
 }
 
 @Stable
-private class TileMoves(var allowed: Boolean, var shown: State<Boolean>, var arrived: () -> Boolean) {
+internal class TileMoves(var allowed: Boolean, var shown: State<Boolean>, var arrived: () -> Boolean) {
     fun moves(): Boolean = allowed && shown.value && arrived()
 
     fun composedMoves(): Boolean = Snapshot.withoutReadObservation { moves() }
@@ -298,7 +310,7 @@ private class TileMoves(var allowed: Boolean, var shown: State<Boolean>, var arr
 private val AlwaysArrived = { true }
 
 @Composable
-private fun rememberTileMoves(arrived: () -> Boolean = AlwaysArrived): TileMoves {
+internal fun rememberTileMoves(arrived: () -> Boolean = AlwaysArrived): TileMoves {
     val allowed = LocalTileMotion.current
     val shown = LocalTilesShown.current
     return remember { TileMoves(allowed, shown, arrived) }.also {
@@ -427,9 +439,10 @@ private class Resize {
     }
 }
 
-private class StripCell<T>(val n: Int, val key: Any?, var value: T)
+internal class StripCell<T>(val n: Int, val key: Any?, var value: T)
 
-private class StripState<T>(first: T, firstKey: Any?) {
+@Stable
+internal class StripState<T>(first: T, firstKey: Any?) {
     val cells = mutableStateListOf(StripCell(0, firstKey, first))
     val offset = Animatable(0f)
     var target by mutableStateOf(cells.single())

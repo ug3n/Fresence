@@ -6,6 +6,7 @@ import app.fresence.card.geometry.Place
 import app.fresence.card.geometry.collapsedPlaces
 import app.fresence.card.geometry.fitsIn
 import app.fresence.card.media.art
+import app.fresence.card.media.coverOffer
 import app.fresence.card.resources.Res
 import app.fresence.card.sky.at
 import app.fresence.model.CLIP_PREFIX
@@ -21,6 +22,7 @@ import app.fresence.model.scene.sceneFor
 import fresence.content.v1.Background
 import fresence.content.v1.Element
 import fresence.content.v1.Form
+import fresence.content.v1.Game
 import fresence.content.v1.GameArt
 import fresence.content.v1.Scene
 import fresence.content.v1.TileShape
@@ -354,24 +356,48 @@ internal fun WidgetView.showsNumber(): Boolean {
 private fun WidgetView.liveElement(read: (Element) -> Any?): ResolvedElement? =
     (state as? WidgetState.Shown)?.elements?.values?.firstOrNull { read(it.element) != null }
 
-internal fun WidgetView.backdrop(photoFile: String?, clipFile: String?, now: Instant): Backdrop? {
-    val background = widget.usedBackground?.takeUnless { holdsMedia(now) } ?: return null
+internal fun WidgetView.backdrop(photoFile: String?, clipFile: String?, now: Instant): Backdrop? =
+    (backdropOffer(photoFile, clipFile, photoUnavailable = false, now).look as? BackdropLook.Ready)?.backdrop
+
+internal fun WidgetView.backdropOffer(photoFile: String?, clipFile: String?, photoUnavailable: Boolean, now: Instant): BackdropOffer {
+    val background = widget.usedBackground?.takeUnless { holdsMedia(now) } ?: return BackdropOffer.Gone
     val url = background.url
-    if (widget.kind.showsSeries) return url?.let(Backdrop::Picture)
     val elements = (state as? WidgetState.Shown)?.elements.orEmpty()
     return when {
-        url != null -> Backdrop.Picture(url)
-        background.live == Kind.KIND_PHOTO -> liveElement { it.photo }?.takeIf { (it.expiresAt ?: now) > now }?.let { photoFile?.let(Backdrop::Picture) }
-        background.live == Kind.KIND_CLIP -> liveElement { it.clip }?.takeIf { (it.expiresAt ?: now) > now }?.let { post ->
-            post.element.clip?.let { Backdrop.Clip(ClipPost(post.postId, it), clipFile) }
-        }
-        background.element?.element == MEDIA_ELEMENT -> elements[MEDIA_ELEMENT]?.element?.media?.art_url?.takeIf(String::isNotEmpty)?.let(Backdrop::Picture)
-        background.element?.element == GAME_ELEMENT -> elements[GAME_ELEMENT]?.element?.game?.art?.let { art ->
-            listOf(art.hero, art.header_, art.cover).firstOrNull(String::isNotEmpty)
-        }?.let(Backdrop::Picture)
+        url != null -> BackdropOffer(NamedThing(url), BackdropLook.Ready(Backdrop.Picture(url)))
+        widget.kind.showsSeries -> BackdropOffer.Gone
+        background.live == Kind.KIND_PHOTO -> liveElement { it.photo }?.takeIf { (it.expiresAt ?: now) > now }?.photoOffer(photoFile, photoUnavailable)
+        background.live == Kind.KIND_CLIP -> liveElement { it.clip }?.takeIf { (it.expiresAt ?: now) > now }?.clipOffer(clipFile)
+        background.element?.element == MEDIA_ELEMENT -> elements[MEDIA_ELEMENT]?.element?.media?.coverOffer()
+        background.element?.element == GAME_ELEMENT -> elements[GAME_ELEMENT]?.element?.game?.artOffer()
         else -> null
+    } ?: BackdropOffer.Gone
+}
+
+private fun ResolvedElement.photoOffer(file: String?, unavailable: Boolean): BackdropOffer {
+    val look = when {
+        file != null -> BackdropLook.Ready(Backdrop.Picture(file))
+        unavailable -> BackdropLook.Gone
+        else -> BackdropLook.Waiting
+    }
+    return BackdropOffer(NamedThing(postId), look)
+}
+
+private fun ResolvedElement.clipOffer(file: String?): BackdropOffer? =
+    element.clip?.let { BackdropOffer(NamedThing(postId), BackdropLook.Ready(Backdrop.Clip(ClipPost(postId, it), file))) }
+
+private fun Game.artOffer(): BackdropOffer? {
+    val pictures = listOf(art?.hero, art?.header_, art?.cover)
+    val rank = pictures.indexOfFirst { !it.isNullOrEmpty() }
+    val named = id.ifEmpty { name }
+    return when {
+        rank >= 0 -> BackdropOffer(NamedThing(named), BackdropLook.Ready(Backdrop.Picture(pictures[rank].orEmpty()), rank))
+        named.isEmpty() -> null
+        else -> BackdropOffer(NamedThing(named), BackdropLook.Waiting)
     }
 }
+
+internal fun Widget.sampleOffer(): BackdropOffer = sampleBackdrop()?.let { BackdropOffer(NamedThing("sample"), BackdropLook.Ready(it)) } ?: BackdropOffer.Gone
 
 internal fun Widget.sampleBackdrop(): Backdrop? {
     val background = usedBackground ?: return null
