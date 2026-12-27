@@ -3,9 +3,11 @@ package app.fresence.client.identity
 import app.fresence.client.crypto.KEY_SIZE
 import app.fresence.client.crypto.SigningKey
 import app.fresence.client.crypto.coSignAdd
+import app.fresence.client.crypto.instantOf
 import app.fresence.client.crypto.verifyAddDevice
 import app.fresence.client.rpc.Session
 import app.fresence.client.runtime.RandomSource
+import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.mls.MlsException
 import app.fresence.mls.ProvisionDirection
@@ -30,12 +32,14 @@ import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 private const val CHANNEL_ID_SIZE = 16
 private const val PSK_SIZE = 32
 private const val ENC_SIZE = 32
-private const val CODE_VERSION = 1
+private const val CODE_VERSION = 2
 internal val PROVISION_WINDOW = 10.minutes
+private val UNKNOWN_EXPIRY = Instant.fromEpochMilliseconds(0)
 
 // The relay has no delete, so a cancelled code says so in its own channel.
 private val WITHDRAWN = "withdrawn".encodeUtf8()
@@ -43,9 +47,19 @@ private val WITHDRAWN = "withdrawn".encodeUtf8()
 enum class Side(val id: Int) { LIVE(1), NEW(2) }
 
 // What a QR code carries. subject is the account id when the live device shows it and the device key when the new one does.
-class ProvisionCode(val server: String, val shownBy: Side, val channelId: ByteString, val hpkePk: ByteString, val psk: ByteString, val subject: ByteString) {
+// expires is server time, and only a device about to delete its account for the code reads it.
+class ProvisionCode(
+    val server: String,
+    val shownBy: Side,
+    val channelId: ByteString,
+    val hpkePk: ByteString,
+    val psk: ByteString,
+    val subject: ByteString,
+    val expires: Instant,
+) {
     fun toText(): String = Buffer().writeByte(CODE_VERSION).writeByte(shownBy.id).also {
         it.frame(server.encodeToByteArray().toByteString()).frame(channelId).frame(hpkePk).frame(psk).frame(subject)
+        it.writeLong(expires.toEpochMilliseconds())
     }.readByteString().base64Url().trimEnd('=')
 }
 
@@ -61,10 +75,11 @@ fun parseProvisionCode(text: String): ProvisionCode {
         val pk = buffer.unframe()
         val psk = buffer.unframe()
         val subject = buffer.unframe()
+        val expires = Instant.fromEpochMilliseconds(buffer.readLong())
         if (channel.size != CHANNEL_ID_SIZE || pk.size != KEY_SIZE || psk.size != PSK_SIZE || subject.size != KEY_SIZE || !buffer.exhausted()) {
             throw ClientError.InvalidCode(CODE_MALFORMED)
         }
-        return ProvisionCode(server, side, channel, pk, psk, subject)
+        return ProvisionCode(server, side, channel, pk, psk, subject, expires)
     } catch (e: java.io.EOFException) {
         throw ClientError.InvalidCode(CODE_MALFORMED)
     }
@@ -137,6 +152,7 @@ class Provisioning(
     private val accounts: AccountServiceClient,
     private val session: Session,
     private val random: RandomSource,
+    private val serverClock: ServerClock,
     private val origin: String,
     private val poll: Duration,
     private val appendAddDevice: suspend (deviceKey: ByteString, coSig: ByteString) -> Unit,
@@ -193,9 +209,26 @@ class Provisioning(
         if (read(code.channelId, after = null).messages.any { it.message == WITHDRAWN }) throw ClientError.InvalidCode(REASON_PROVISION_WITHDRAWN)
     }
 
+    private fun expired(code: ProvisionCode) = code.expires != UNKNOWN_EXPIRY && code.expires <= serverClock.now()
+
+    fun refuseExpired(code: ProvisionCode) {
+        if (serverClock.sampled.value && expired(code)) throw ClientError.InvalidCode(REASON_PROVISION_EXPIRED)
+    }
+
+    // The device that showed the code withdraws it at the expiry too, and an older server answers without its time.
+    suspend fun refuseSpent(code: ProvisionCode) {
+        val answer = read(code.channelId, after = null)
+        answer.server_time?.let { serverClock.learn(instantOf(it)) }
+        refuseExpired(code)
+        val messages = answer.messages
+        if (messages.any { it.message == WITHDRAWN }) {
+            throw ClientError.InvalidCode(if (expired(code)) REASON_PROVISION_EXPIRED else REASON_PROVISION_WITHDRAWN)
+        }
+        if (messages.isNotEmpty()) throw ClientError.InvalidCode(REASON_PROVISION_USED)
+    }
+
     internal suspend fun sendJoin(code: ProvisionCode, device: SigningKey, posting: () -> Unit) {
-        refuseWithdrawn(code)
-        if (read(code.channelId, after = null).messages.isNotEmpty()) throw ClientError.InvalidCode(REASON_PROVISION_USED)
+        refuseSpent(code)
         posting()
         val join = Join(device.publicKey, coSignAdd(AccountId(code.subject), device))
         if (sealToLive(code, code.hpkePk, join.toBytes()) != 1) throw ClientError.InvalidCode(REASON_PROVISION_USED)
@@ -237,6 +270,7 @@ class Provisioning(
                 key.publicKey().toByteString(),
                 random.bytes(PSK_SIZE).toByteString(),
                 subject,
+                expires = if (serverClock.sampled.value) serverClock.now() + PROVISION_WINDOW else UNKNOWN_EXPIRY,
             )
         return Shown(code, key)
     }

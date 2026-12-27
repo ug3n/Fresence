@@ -104,6 +104,19 @@ abstract class AccountEditingContract : ContractBase() {
     }
 
     @Test
+    @Covers("deleteAccountOnceOnline", "cancelAccountDeletion")
+    fun aWaitingDeletionEndsLikeAnyOtherAndACancelWithNoneWaitingKeepsTheAccount() = contract {
+        signUp("Ann")
+
+        cancelAccountDeletion()
+        assertEquals("Ann", model.value.me?.content?.main_card?.name)
+        deleteAccountOnceOnline()
+
+        val gone = awaitModel(SLOW) { it.session is SessionState.Gone }
+        assertEquals(SessionState.Gone(GoneReason.AccountDeletedHere), gone.session)
+    }
+
+    @Test
     @Covers("useServer")
     fun anAddressNoServerAnswersAtThrowsOfflineAndKeepsTheAccount() = contract {
         signUp("Ann")

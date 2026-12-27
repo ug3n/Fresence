@@ -11,6 +11,7 @@ import app.fresence.client.identity.Addressed
 import app.fresence.client.identity.Claimed
 import app.fresence.client.identity.Identity
 import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.LeaveGuard
 import app.fresence.client.identity.accountGroupId
 import app.fresence.client.identity.requireReady
 import app.fresence.client.identity.sendOrClear
@@ -169,32 +170,49 @@ private suspend fun MlsCrypto.owesLeave(row: GroupRow, id: ByteString): Boolean 
     return row.leaving && broken(group) == null && !row.sentLeaveIn(epoch(group))
 }
 
-// The library queues a proposal before it is sent, so only the server's answer says that it has one.
-private suspend fun Session.sendLeave(rooms: RoomServiceClient, crypto: MlsCrypto, store: MlsStore, id: ByteString) {
+// The library queues a proposal before it is sent, so only the server's answer says that it has one. False when the epoch
+// moved first.
+private suspend fun Session.sendLeave(
+    rooms: RoomServiceClient,
+    crypto: MlsCrypto,
+    store: MlsStore,
+    id: ByteString,
+    guard: LeaveGuard? = null,
+    mayBeStored: suspend () -> Unit = {},
+): Boolean {
     val group = id.toByteArray()
     fun row() = store.row(GROUP, id)?.let { GroupRow.ADAPTER.decode(it) }
-    if (row()?.sentLeaveIn(crypto.epoch(group)) != false) return
+    if (row()?.sentLeaveIn(crypto.epoch(group)) != false) return true
     val out = crypto.proposeLeave(group)
     try {
-        call { rooms.SendMessage().execute(SendMessageRequest(group_id = id, epoch = out.epoch, message = out.wire.toByteString())) }
-    } catch (e: ClientError.Failed) {
-        if (e.reason != REASON_EPOCH_MOVED) throw e
-        return
+        underGuard(guard) { rooms.SendMessage().execute(SendMessageRequest(group_id = id, epoch = out.epoch, message = out.wire.toByteString())) }
+    } catch (e: ClientError) {
+        if (e is ClientError.Failed && e.reason == REASON_EPOCH_MOVED) return false
+        if (!e.provesNotStored()) mayBeStored()
+        throw e
     }
+    mayBeStored()
     row()?.let { store.writeRows(listOf(rowOf(id, it.copy(leave_sent = out.epoch + 1)))) }
+    return true
 }
 
+private suspend fun Session.underGuard(guard: LeaveGuard?, send: suspend () -> Unit) =
+    if (guard == null) call(send) else guard.leavingRoom { callOrNotSent(send) }
+
 // A server that lacks the call or refuses it keeps the account's routes: the room still goes from this device.
-private suspend fun Session.leaveOnServer(rooms: RoomServiceClient, id: ByteString, log: Logger, forget: suspend () -> Unit) {
-    try {
-        call {
-            val served = unlessMissing { rooms.LeaveGroup().execute(LeaveGroupRequest(id)) }
-            if (!served) log.info("rooms_leave_unsupported")
-        }
+private suspend fun Session.leaveOnServer(rooms: RoomServiceClient, id: ByteString, log: Logger, guard: LeaveGuard? = null, forget: suspend () -> Unit) {
+    suspend fun send() {
+        val served = unlessMissing { rooms.LeaveGroup().execute(LeaveGroupRequest(id)) }
+        if (!served) log.info("rooms_leave_unsupported")
+    }
+    suspend fun leave() = try {
+        if (guard == null) call(::send) else callOrNotSent(::send)
     } catch (e: ClientError) {
         if (!e.commitRefused()) throw e
         log.info("rooms_leave_refused", cause = e)
     }
+    guard?.pass()
+    if (guard == null) leave() else guard.leavingRoom(::leave)
     forget()
 }
 
@@ -449,13 +467,15 @@ class Rooms(
     // The last account in the group tells the server and deletes its state.
     suspend fun leave(room: RoomId) = section(room.bytes.hex()) { leaveLocked(room.bytes) }
 
-    suspend fun leaveAll() = section(ALL_GROUPS) {
+    suspend fun leaveAll(guard: LeaveGuard?) = section(ALL_GROUPS) {
         val accountGroup = accountGroupId(identity.state.value.requireReady().account).toByteString()
         for (id in groupRows().keys + store.waitingJoins() - accountGroup) {
             try {
-                leaveLocked(id)
+                leaveLocked(id, guard)
             } catch (e: ClientError.Offline) {
                 throw e
+            } catch (_: ClientError.NotSent) {
+                throw ClientError.Offline
             } catch (e: ClientError) {
                 env.log.info("rooms_leave_failed", cause = e)
             }
@@ -586,10 +606,13 @@ class Rooms(
         }
     }
 
-    private suspend fun leaveLocked(id: ByteString) {
+    private suspend fun leaveLocked(id: ByteString, guard: LeaveGuard? = null) {
         val me = identity.state.value.requireReady().account
         val open = openJoin(id)?.takeIf { !it.withdrawn }
-        if (open != null) sink.markWithdrawn(store, id, open)
+        if (open != null) {
+            guard?.pass()
+            sink.markWithdrawn(store, id, open)
+        }
         if (groupRow(id) == null) {
             if (open == null) throw ClientError.NotFound(RoomReason.NOT_FOUND)
             return
@@ -597,29 +620,43 @@ class Rooms(
         removed -= id
         repeat(COMMIT_TRIES) {
             syncGroup(id)
-            if (groupRow(id) != null && leaveByLeaf(id, me) || takenOut(id)) return
+            if (groupRow(id) != null && leaveByLeaf(id, me, guard) || takenOut(id)) return
         }
         throw ClientError.Failed(RoomReason.BUSY)
     }
 
-    // False when the log took this device's leaf before the leave was done.
-    private suspend fun leaveByLeaf(id: ByteString, me: AccountId): Boolean {
+    // False when the log moved, or took this device's leaf, before the leave was done. A guarded leave can still be called
+    // off, so it is stored only once the server may have it.
+    private suspend fun leaveByLeaf(id: ByteString, me: AccountId, guard: LeaveGuard?): Boolean {
         val group = id.toByteArray()
         if (crypto.broken(group) != null) {
-            session.leaveOnServer(rooms, id, env.log) { forget(id, ended = true) }
+            session.leaveOnServer(rooms, id, env.log, guard) { forget(id, ended = true) }
             return true
         }
         val own = crypto.ownLeaf(group)
         fun siblingsIn(members: List<Leaf>) = members.filter { it.account.toByteString() == me.bytes && it.index != own }.map { it.index }
         return unlessLeafGone({ readLog(id).let { groupRow(id) == null } }) {
-            if (siblingsIn(crypto.members(group)).isNotEmpty()) commit(id) { _, members -> Plan(remove = siblingsIn(members)) }
+            if (siblingsIn(crypto.members(group)).isNotEmpty()) {
+                commit(id) { _, members ->
+                    guard?.pass()
+                    Plan(remove = siblingsIn(members))
+                }
+            }
             val row = groupRow(id) ?: return false
             val alone = crypto.members(group).all { it.account.toByteString() == me.bytes }
-            if (alone) return@unlessLeafGone session.leaveOnServer(rooms, id, env.log) { forget(id, ended = true) }
-            sink.left(group)
-            store.writeRows(listOf(rowOf(id, row.copy(leaving = true)), asked.ended(id)))
-            publish()
-            if (held(id)) session.sendLeave(rooms, crypto, store, id)
+            if (alone) return@unlessLeafGone session.leaveOnServer(rooms, id, env.log, guard) { forget(id, ended = true) }
+            suspend fun storeLeave() {
+                sink.left(group)
+                store.writeRows(listOf(rowOf(id, row.copy(leaving = true)), asked.ended(id)))
+                publish()
+            }
+            if (guard == null) {
+                storeLeave()
+                if (held(id)) session.sendLeave(rooms, crypto, store, id)
+            } else {
+                guard.pass()
+                if (!held(id) || !session.sendLeave(rooms, crypto, store, id, guard, ::storeLeave)) return false
+            }
         }
     }
 

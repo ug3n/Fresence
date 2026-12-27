@@ -177,7 +177,7 @@ class ServerMove(
         identity.close()
         withTimeoutOrNull(DROP_TIMEOUT) {
             catchNonCancel({ e -> env.log.info("server_old_account_left", cause = e) }) {
-                rooms.leaveAll()
+                rooms.leaveAll(guard = null)
                 identity.closeAccount()
             }
         }

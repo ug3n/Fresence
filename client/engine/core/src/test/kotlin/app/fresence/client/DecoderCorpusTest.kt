@@ -88,7 +88,7 @@ private val decoders = listOf(
     ) { parseInviteLink(it) },
     text(
         "provision code",
-        ProvisionCode("https://fresence.example", Side.LIVE, ByteArray(16).toByteString(), bytes32, bytes32, bytes32).toText(),
+        ProvisionCode("https://fresence.example", Side.LIVE, ByteArray(16).toByteString(), bytes32, bytes32, bytes32, Instant.fromEpochSeconds(0)).toText(),
         declared = { it is ClientError.InvalidCode },
     ) { parseProvisionCode(it) },
     Decoder(

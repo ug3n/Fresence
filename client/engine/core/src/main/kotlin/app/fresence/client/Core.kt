@@ -7,6 +7,7 @@ import app.fresence.client.delivery.Network
 import app.fresence.client.delivery.PushTargets
 import app.fresence.client.flights.FlightTables
 import app.fresence.client.identity.AccountCreation
+import app.fresence.client.identity.AccountDeletion
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.JoinRequest
 import app.fresence.client.identity.Offer
@@ -181,6 +182,11 @@ class Core(
         accountName = { accountData.content.value.main_card?.name.orEmpty() },
     )
 
+    private val deletion = AccountDeletion(env, base.reconnect, base.serverClock, identity::serverAnswers, identity::refuseSpentCode) { guard ->
+        rooms.leaveAll(guard)
+        identity.closeAccount(guard::pass)
+    }
+
     val stickerArrivals: SharedFlow<StickerArrival> get() = stickers.arrivals
 
     val postArrivals: SharedFlow<PostArrival> get() = publish.posts.arrivals
@@ -213,7 +219,7 @@ class Core(
         rememberedJoins = data.rememberedJoins.state, movePhase = move.phase, delivery = delivery.state, feed = feed.view,
         cards = shownCards, media = media.state, sendingOp = media.sendingOp, catalog = catalog.state,
         roomless = publisher.roomless, unpublished = publisher.unpublished, ownSections = { publisher.ownSections() },
-        network = network, pushed = pushed.values, holdsFiles = holdsFiles,
+        network = network, pushed = pushed.values, accountLeaving = deletion.step, holdsFiles = holdsFiles,
     ).model
 
     override val updater: Updater? = platform.updater
@@ -471,9 +477,13 @@ class Core(
     override suspend fun reconnectDevice(device: DeviceId) = rooms.readdToAccountGroup(device)
 
     override suspend fun deleteAccount() = env.confirmed {
-        rooms.leaveAll()
+        rooms.leaveAll(guard = null)
         identity.closeAccount()
     }
+
+    override suspend fun deleteAccountOnceOnline(code: String?) = deletion.run(code?.let(identity::scannedAccountCode))
+
+    override fun cancelAccountDeletion() = deletion.cancel()
 
     override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) {
         accountData.edit(basedOn, edit)

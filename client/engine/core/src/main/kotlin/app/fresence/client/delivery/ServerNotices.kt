@@ -23,7 +23,7 @@ import kotlin.time.Duration
 internal class ServerNotices(env: CoreEnv, private val sync: SyncStore, private val serverClock: ServerClock) {
     @OptIn(ExperimentalCoroutinesApi::class)
     val live: StateFlow<ServerNoticeView?> =
-        combine(sync.state.map(::noticeOf).distinctUntilChanged(), serverClock.offset) { notice, _ -> notice }
+        combine(sync.state.map(::noticeOf).distinctUntilChanged(), serverClock.offsets) { notice, _ -> notice }
             .transformLatest { notice ->
                 if (notice != null && timeLeft(notice).isPositive()) {
                     emit(notice)

@@ -44,6 +44,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 private const val CUT_CALLS = 3
 
@@ -230,6 +231,8 @@ class AccountCodeScenarioTest {
         posted.await()
 
         assertEquals(REASON_PROVISION_WITHDRAWN, Scan(this, phone, code).refusal())
+        val spent = runCatching { phone.identity.refuseSpentCode(parseProvisionCode(code)) }.exceptionOrNull()
+        assertEquals(ClientError.InvalidCode(REASON_PROVISION_WITHDRAWN), spent)
         phone.createAccount("Nika")
         assertNotEquals(computer.account(), phone.account())
     }
@@ -284,7 +287,7 @@ class AccountCodeScenarioTest {
 
     private fun codeOfElsewhere(side: Side): String {
         val key = ByteArray(32).toByteString()
-        return ProvisionCode("https://elsewhere.example", side, ByteArray(16).toByteString(), key, key, key).toText()
+        return ProvisionCode("https://elsewhere.example", side, ByteArray(16).toByteString(), key, key, key, Instant.fromEpochSeconds(0)).toText()
     }
 
     companion object {

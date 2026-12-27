@@ -177,6 +177,7 @@ message ProvisionMessage {
 
 message ReceiveProvisionResponse {
   repeated ProvisionMessage messages = 1;
+  google.protobuf.Timestamp server_time = 2;
 }
 
 message ChallengeRequest {}

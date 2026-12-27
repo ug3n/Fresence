@@ -75,6 +75,13 @@ class Session(
     // A write that may have reached the server fails with Offline; one whose request never left, NotSent.
     suspend fun <T> write(block: suspend () -> T): T = signedIn(ClientError.NotSent, { it.toWriteError(env.log) }, block)
 
+    // As call, but a request that never left fails with NotSent.
+    suspend fun <T> callOrNotSent(block: suspend () -> T): T = signedIn(
+        ClientError.NotSent,
+        { e -> e.toWriteError(env.log).takeIf { it == ClientError.NotSent } ?: e.toClientError() },
+        block,
+    )
+
     private suspend fun <T> signedIn(unsent: ClientError, map: (Throwable) -> ClientError, block: suspend () -> T): T = halting({ true }) {
         signIn(unsent)
         catchNonCancel({ e ->

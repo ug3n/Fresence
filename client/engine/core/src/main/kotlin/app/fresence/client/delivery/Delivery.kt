@@ -304,7 +304,7 @@ class Delivery internal constructor(
     }
 
     private suspend fun storeServerOffset() {
-        val offset = serverClock.offset.value
+        val offset = serverClock.offset
         sync.update { it.copy(server_time_offset = wireDuration(offset)) }
     }
 }

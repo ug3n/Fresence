@@ -108,17 +108,18 @@ func (p *Provision) addWithinTotal(ctx context.Context, channel []byte, seq int,
 	return nil
 }
 
-// Receive returns the live messages of the channel with a seq above after.
-func (p *Provision) Receive(ctx context.Context, networks []string, channel []byte, after int) ([]ProvisionMessage, error) {
+// Receive returns the messages of the channel with a seq above after that are live at the returned time.
+func (p *Provision) Receive(ctx context.Context, networks []string, channel []byte, after int) ([]ProvisionMessage, time.Time, error) {
 	if len(channel) != provisionChannelIDBytes {
-		return nil, ErrProvisionChannelID
+		return nil, time.Time{}, ErrProvisionChannelID
 	}
 	if wait := p.polls.Take(networks); wait > 0 {
-		return nil, ProvisionRateLimitedError{RetryAfter: wait}
+		return nil, time.Time{}, ProvisionRateLimitedError{RetryAfter: wait}
 	}
-	messages, err := p.store.ProvisionMessages(ctx, channel, after, p.clock.Now())
+	now := p.clock.Now()
+	messages, err := p.store.ProvisionMessages(ctx, channel, after, now)
 	if err != nil {
-		return nil, fmt.Errorf("read provision messages: %w", err)
+		return nil, time.Time{}, fmt.Errorf("read provision messages: %w", err)
 	}
-	return messages, nil
+	return messages, now, nil
 }

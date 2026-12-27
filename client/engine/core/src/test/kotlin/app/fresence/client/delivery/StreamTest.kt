@@ -118,7 +118,7 @@ class StreamTest {
         held.complete(Unit)
         runCurrent()
 
-        assertEquals(2.hours, server.offset.value)
+        assertEquals(2.hours, server.offset)
     }
 
     @Test

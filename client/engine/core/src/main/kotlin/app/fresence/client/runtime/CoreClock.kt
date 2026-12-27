@@ -1,9 +1,12 @@
 package app.fresence.client.runtime
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -27,10 +30,10 @@ object SystemClock : CoreClock {
 private val SAMPLE_WINDOW = 10.minutes
 private val CLOCK_STEP = 5.seconds
 
-// Server time: local monotonic time plus an offset learned from Heartbeats. The server stamps a heartbeat before it
-// travels and waits behind the messages ahead of it, so a sample only reads the server clock late: the offset is the
-// highest sample of the last SAMPLE_WINDOW, a stored offset counting as one at start. A sample lower by more than
-// CLOCK_STEP is a clock that moved, not a late heartbeat, and replaces the others.
+// Server time: local monotonic time plus an offset learned from Heartbeats and the answers of ReceiveProvision. The
+// server stamps both before they travel, and a heartbeat waits behind the messages ahead of it, so a sample only reads
+// the server clock late: the offset is the highest sample of the last SAMPLE_WINDOW, a stored offset counting as one at
+// start. A sample lower by more than CLOCK_STEP is a clock that moved, not a late answer, and replaces the others.
 class ServerClock(private val clock: CoreClock, initialOffset: Duration? = null) {
     private class Sample(val at: Duration, val offset: Duration)
 
@@ -38,30 +41,31 @@ class ServerClock(private val clock: CoreClock, initialOffset: Duration? = null)
     private val monotonicAtStart = clock.monotonic()
     private val samples = MutableStateFlow(listOfNotNull(initialOffset?.let { Sample(monotonicAtStart, it) }))
 
-    private val mutableOffset = MutableStateFlow(initialOffset ?: Duration.ZERO)
+    val offset: Duration get() = highest(samples.value)
 
-    val offset: StateFlow<Duration> = mutableOffset.asStateFlow()
+    val offsets: Flow<Duration> = samples.map(::highest).distinctUntilChanged()
 
     private val mutableSampled = MutableStateFlow(initialOffset != null)
 
     val sampled: StateFlow<Boolean> = mutableSampled.asStateFlow()
 
-    fun now(): Instant = local() + mutableOffset.value
+    fun now(): Instant = local() + offset
 
     fun at(monotonic: Duration): Instant = now() - (clock.monotonic() - monotonic)
 
     fun learn(serverTime: Instant) {
         val at = clock.monotonic()
         val sample = Sample(at, serverTime - local())
-        val kept = samples.updateAndGet { all ->
+        samples.update { all ->
             val recent = all.filter { at - it.at < SAMPLE_WINDOW }
             val best = recent.maxOfOrNull { it.offset }
             if (best != null && sample.offset < best - CLOCK_STEP) listOf(sample) else recent + sample
         }
-        mutableOffset.value = kept.maxOf { it.offset }
-        // After the offset: whoever sees it reads server time.
+        // After the sample: whoever sees it reads server time.
         mutableSampled.value = true
     }
+
+    private fun highest(all: List<Sample>): Duration = all.maxOfOrNull { it.offset } ?: Duration.ZERO
 
     private fun local(): Instant = wallAtStart + (clock.monotonic() - monotonicAtStart)
 }

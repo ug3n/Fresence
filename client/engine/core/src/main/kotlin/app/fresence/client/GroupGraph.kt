@@ -41,6 +41,7 @@ internal class GroupGraph(private val base: BaseGraph, inviterName: () -> String
         RoomsAccountGroupHost(roomsRef),
         base.test.argon2,
         base.reconnect,
+        base.serverClock,
         removed = stores.config.state.value.removed.goneReason,
     )
 

@@ -121,6 +121,29 @@ func TestProvisioningChannelIsDroppedTenMinutesAfterItsFirstMessage(t *testing.T
 	}
 }
 
+func TestProvisioningAnswersWithTheServerTimeAlsoOnAnEmptyChannel(t *testing.T) {
+	t.Parallel()
+	clock := &fakeClock{now: time.Now()}
+	w := newWorldOn(t, tuned(t, nil), clock)
+	expectServerTime := func() {
+		t.Helper()
+		res, err := w.accounts.ReceiveProvision(t.Context(), &identityv1.ReceiveProvisionRequest{ChannelId: channelID(1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.GetServerTime() == nil || !res.GetServerTime().AsTime().Equal(clock.Now()) {
+			t.Fatalf("server time %v with %d messages, want %v", res.GetServerTime(), len(res.GetMessages()), clock.Now())
+		}
+	}
+
+	expectServerTime()
+	clock.Advance(3 * time.Hour)
+	if _, err := w.sendProvision(channelID(1), []byte("join")); err != nil {
+		t.Fatal(err)
+	}
+	expectServerTime()
+}
+
 func TestProvisioningIsRateLimitedPerNetwork(t *testing.T) {
 	t.Parallel()
 	w := newWorldOn(t, limited(t, true), &fakeClock{now: time.Now()})

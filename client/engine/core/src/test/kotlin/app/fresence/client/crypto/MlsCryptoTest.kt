@@ -147,6 +147,32 @@ class MlsCryptoTest {
     }
 
     @Test
+    fun anOwnLeaveThatWasQueuedAndNeverSentHoldsMessagesOnlyUpToTheNextCommitOfAnyMember() = runTest {
+        val alice = open("alice", store())
+        val bob = open("bob", store())
+        alice.createGroup(groupId)
+        val added = alice.commit(groupId, CommitIntent(add = bob.keyPackages(1), remove = emptyList(), extensions = null, updatePath = false))
+        alice.process(groupId, 1, added.commit, AcceptAll)
+        bob.join(added.welcome!!, 0, AcceptAll)
+        val update = CommitIntent(add = emptyList(), remove = emptyList(), extensions = null, updatePath = true)
+
+        repeat(2) { bob.proposeLeave(groupId) }
+        assertFailsWith<MlsException.OpenMls> { bob.send(groupId, "held".encodeToByteArray()) }
+        val own = bob.commit(groupId, update).commit
+        assertIs<Processed.Commit>(alice.process(groupId, 2, own, AcceptAll))
+        assertIs<Processed.OwnCommitMerged>(bob.process(groupId, 2, own, AcceptAll))
+        assertEquals(emptyList(), bob.pendingProposals(groupId))
+        bob.proposeLeave(groupId)
+        val others = alice.commit(groupId, update).commit
+        assertIs<Processed.OwnCommitMerged>(alice.process(groupId, 3, others, AcceptAll))
+        assertIs<Processed.Commit>(bob.process(groupId, 3, others, AcceptAll))
+
+        assertEquals(emptyList(), bob.pendingProposals(groupId))
+        assertEquals(listOf(2, 2), listOf(alice, bob).map { it.members(groupId).size })
+        assertEquals("after", alice.receive(bob.send(groupId, "after".encodeToByteArray()).wire))
+    }
+
+    @Test
     fun aSentMessageCarriesTheEpochItWasEncryptedIn() = runTest {
         val alice = open("alice", store())
         alice.createGroup(groupId)

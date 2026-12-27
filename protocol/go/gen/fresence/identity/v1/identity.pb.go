@@ -1186,6 +1186,7 @@ func (x *ProvisionMessage) GetMessage() []byte {
 type ReceiveProvisionResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Messages      []*ProvisionMessage    `protobuf:"bytes,1,rep,name=messages,proto3" json:"messages,omitempty"`
+	ServerTime    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1223,6 +1224,13 @@ func (*ReceiveProvisionResponse) Descriptor() ([]byte, []int) {
 func (x *ReceiveProvisionResponse) GetMessages() []*ProvisionMessage {
 	if x != nil {
 		return x.Messages
+	}
+	return nil
+}
+
+func (x *ReceiveProvisionResponse) GetServerTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ServerTime
 	}
 	return nil
 }
@@ -1587,9 +1595,11 @@ const file_fresence_identity_v1_identity_proto_rawDesc = "" +
 	"_after_seq\">\n" +
 	"\x10ProvisionMessage\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\rR\x03seq\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\fR\amessage\"^\n" +
+	"\amessage\x18\x02 \x01(\fR\amessage\"\x9b\x01\n" +
 	"\x18ReceiveProvisionResponse\x12B\n" +
-	"\bmessages\x18\x01 \x03(\v2&.fresence.identity.v1.ProvisionMessageR\bmessages\"\x12\n" +
+	"\bmessages\x18\x01 \x03(\v2&.fresence.identity.v1.ProvisionMessageR\bmessages\x12;\n" +
+	"\vserver_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"serverTime\"\x12\n" +
 	"\x10ChallengeRequest\")\n" +
 	"\x11ChallengeResponse\x12\x14\n" +
 	"\x05nonce\x18\x01 \x01(\fR\x05nonce\"\x82\x01\n" +
@@ -1687,35 +1697,36 @@ var file_fresence_identity_v1_identity_proto_depIdxs = []int32{
 	29, // 6: fresence.identity.v1.DeleteStaleKeyPackagesRequest.created_before:type_name -> google.protobuf.Timestamp
 	16, // 7: fresence.identity.v1.ClaimKeyPackagesResponse.key_packages:type_name -> fresence.identity.v1.ClaimedKeyPackage
 	21, // 8: fresence.identity.v1.ReceiveProvisionResponse.messages:type_name -> fresence.identity.v1.ProvisionMessage
-	29, // 9: fresence.identity.v1.SignInResponse.expires_at:type_name -> google.protobuf.Timestamp
-	29, // 10: fresence.identity.v1.SignInResponse.server_time:type_name -> google.protobuf.Timestamp
-	1,  // 11: fresence.identity.v1.AccountService.CreateAccount:input_type -> fresence.identity.v1.CreateAccountRequest
-	4,  // 12: fresence.identity.v1.AccountService.GetRegistrationChallenge:input_type -> fresence.identity.v1.GetRegistrationChallengeRequest
-	7,  // 13: fresence.identity.v1.AccountService.AppendLink:input_type -> fresence.identity.v1.AppendLinkRequest
-	9,  // 14: fresence.identity.v1.AccountService.GetChain:input_type -> fresence.identity.v1.GetChainRequest
-	11, // 15: fresence.identity.v1.AccountService.PublishKeyPackages:input_type -> fresence.identity.v1.PublishKeyPackagesRequest
-	13, // 16: fresence.identity.v1.AccountService.DeleteStaleKeyPackages:input_type -> fresence.identity.v1.DeleteStaleKeyPackagesRequest
-	15, // 17: fresence.identity.v1.AccountService.ClaimKeyPackages:input_type -> fresence.identity.v1.ClaimKeyPackagesRequest
-	18, // 18: fresence.identity.v1.AccountService.SendProvision:input_type -> fresence.identity.v1.SendProvisionRequest
-	20, // 19: fresence.identity.v1.AccountService.ReceiveProvision:input_type -> fresence.identity.v1.ReceiveProvisionRequest
-	23, // 20: fresence.identity.v1.SessionService.Challenge:input_type -> fresence.identity.v1.ChallengeRequest
-	26, // 21: fresence.identity.v1.SessionService.SignIn:input_type -> fresence.identity.v1.SignInRequest
-	6,  // 22: fresence.identity.v1.AccountService.CreateAccount:output_type -> fresence.identity.v1.CreateAccountResponse
-	5,  // 23: fresence.identity.v1.AccountService.GetRegistrationChallenge:output_type -> fresence.identity.v1.GetRegistrationChallengeResponse
-	8,  // 24: fresence.identity.v1.AccountService.AppendLink:output_type -> fresence.identity.v1.AppendLinkResponse
-	10, // 25: fresence.identity.v1.AccountService.GetChain:output_type -> fresence.identity.v1.GetChainResponse
-	12, // 26: fresence.identity.v1.AccountService.PublishKeyPackages:output_type -> fresence.identity.v1.PublishKeyPackagesResponse
-	14, // 27: fresence.identity.v1.AccountService.DeleteStaleKeyPackages:output_type -> fresence.identity.v1.DeleteStaleKeyPackagesResponse
-	17, // 28: fresence.identity.v1.AccountService.ClaimKeyPackages:output_type -> fresence.identity.v1.ClaimKeyPackagesResponse
-	19, // 29: fresence.identity.v1.AccountService.SendProvision:output_type -> fresence.identity.v1.SendProvisionResponse
-	22, // 30: fresence.identity.v1.AccountService.ReceiveProvision:output_type -> fresence.identity.v1.ReceiveProvisionResponse
-	24, // 31: fresence.identity.v1.SessionService.Challenge:output_type -> fresence.identity.v1.ChallengeResponse
-	27, // 32: fresence.identity.v1.SessionService.SignIn:output_type -> fresence.identity.v1.SignInResponse
-	22, // [22:33] is the sub-list for method output_type
-	11, // [11:22] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	29, // 9: fresence.identity.v1.ReceiveProvisionResponse.server_time:type_name -> google.protobuf.Timestamp
+	29, // 10: fresence.identity.v1.SignInResponse.expires_at:type_name -> google.protobuf.Timestamp
+	29, // 11: fresence.identity.v1.SignInResponse.server_time:type_name -> google.protobuf.Timestamp
+	1,  // 12: fresence.identity.v1.AccountService.CreateAccount:input_type -> fresence.identity.v1.CreateAccountRequest
+	4,  // 13: fresence.identity.v1.AccountService.GetRegistrationChallenge:input_type -> fresence.identity.v1.GetRegistrationChallengeRequest
+	7,  // 14: fresence.identity.v1.AccountService.AppendLink:input_type -> fresence.identity.v1.AppendLinkRequest
+	9,  // 15: fresence.identity.v1.AccountService.GetChain:input_type -> fresence.identity.v1.GetChainRequest
+	11, // 16: fresence.identity.v1.AccountService.PublishKeyPackages:input_type -> fresence.identity.v1.PublishKeyPackagesRequest
+	13, // 17: fresence.identity.v1.AccountService.DeleteStaleKeyPackages:input_type -> fresence.identity.v1.DeleteStaleKeyPackagesRequest
+	15, // 18: fresence.identity.v1.AccountService.ClaimKeyPackages:input_type -> fresence.identity.v1.ClaimKeyPackagesRequest
+	18, // 19: fresence.identity.v1.AccountService.SendProvision:input_type -> fresence.identity.v1.SendProvisionRequest
+	20, // 20: fresence.identity.v1.AccountService.ReceiveProvision:input_type -> fresence.identity.v1.ReceiveProvisionRequest
+	23, // 21: fresence.identity.v1.SessionService.Challenge:input_type -> fresence.identity.v1.ChallengeRequest
+	26, // 22: fresence.identity.v1.SessionService.SignIn:input_type -> fresence.identity.v1.SignInRequest
+	6,  // 23: fresence.identity.v1.AccountService.CreateAccount:output_type -> fresence.identity.v1.CreateAccountResponse
+	5,  // 24: fresence.identity.v1.AccountService.GetRegistrationChallenge:output_type -> fresence.identity.v1.GetRegistrationChallengeResponse
+	8,  // 25: fresence.identity.v1.AccountService.AppendLink:output_type -> fresence.identity.v1.AppendLinkResponse
+	10, // 26: fresence.identity.v1.AccountService.GetChain:output_type -> fresence.identity.v1.GetChainResponse
+	12, // 27: fresence.identity.v1.AccountService.PublishKeyPackages:output_type -> fresence.identity.v1.PublishKeyPackagesResponse
+	14, // 28: fresence.identity.v1.AccountService.DeleteStaleKeyPackages:output_type -> fresence.identity.v1.DeleteStaleKeyPackagesResponse
+	17, // 29: fresence.identity.v1.AccountService.ClaimKeyPackages:output_type -> fresence.identity.v1.ClaimKeyPackagesResponse
+	19, // 30: fresence.identity.v1.AccountService.SendProvision:output_type -> fresence.identity.v1.SendProvisionResponse
+	22, // 31: fresence.identity.v1.AccountService.ReceiveProvision:output_type -> fresence.identity.v1.ReceiveProvisionResponse
+	24, // 32: fresence.identity.v1.SessionService.Challenge:output_type -> fresence.identity.v1.ChallengeResponse
+	27, // 33: fresence.identity.v1.SessionService.SignIn:output_type -> fresence.identity.v1.SignInResponse
+	23, // [23:34] is the sub-list for method output_type
+	12, // [12:23] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_fresence_identity_v1_identity_proto_init() }

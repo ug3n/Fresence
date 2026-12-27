@@ -19,6 +19,10 @@ typealias MediaKind = Kind
 // The element id of a value a local program pushed is this and its name.
 const val PUSHED_PREFIX = "set_"
 
+// Of a deletion that waits for the server. It can be cancelled up to SENT, and SENT falls back to WAITING while no room was
+// left and the close is known not to be stored.
+enum class AccountLeaving { CHECKING, WAITING, SENT }
+
 data class AppModel(
     val session: SessionState,
     val me: Me?,
@@ -45,6 +49,7 @@ data class AppModel(
     // Values local programs pushed on this device, by name.
     val pushed: Map<String, Value>,
     val serverNotice: ServerNoticeView? = null,
+    val accountLeaving: AccountLeaving? = null,
 ) {
     companion object {
         fun initial(config: Config) = AppModel(

@@ -288,6 +288,10 @@ class SampleAgent(
         change { AppModel.initial(it.config).copy(session = SessionState.Gone(GoneReason.AccountDeletedHere)) }
     }
 
+    override suspend fun deleteAccountOnceOnline(code: String?) = deleteAccount()
+
+    override fun cancelAccountDeletion() = Unit
+
     override suspend fun useServer(address: String): Unit = throw ClientError.Offline
 
     override suspend fun rename(name: String) {

@@ -763,7 +763,7 @@ class RoomsMembershipScenarioTest {
         val bob = harness.person("Bob")
         bob.join(link)
 
-        bob.rooms.leaveAll()
+        bob.rooms.leaveAll(guard = null)
         val back = harness.device("Ann again", home = ann.home)
         repeat(2) {
             back.core.rooms.refresh()

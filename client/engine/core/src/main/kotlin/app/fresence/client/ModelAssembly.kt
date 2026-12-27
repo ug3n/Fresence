@@ -17,6 +17,7 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.derived
 import app.fresence.client.server.MovePhase
 import app.fresence.model.AccountId
+import app.fresence.model.AccountLeaving
 import app.fresence.model.AppModel
 import app.fresence.model.CatalogState
 import app.fresence.model.ClientError
@@ -70,6 +71,7 @@ internal class ModelAssembly(
     private val ownSections: () -> Map<RoomId, SectionContent>,
     private val network: StateFlow<Network?>,
     private val pushed: StateFlow<Map<String, PushedValue>>,
+    private val accountLeaving: StateFlow<AccountLeaving?>,
     private val holdsFiles: () -> Boolean,
 ) {
     private var last: AppModel? = null
@@ -78,7 +80,7 @@ internal class ModelAssembly(
 
     private val sources: List<StateFlow<*>> = listOf(
         config, shown, halted, rooms, catalog, delivery, cards, media, feed, roomless, unpublished, network, syncedAt,
-        outbox, rememberedJoins, sync, sendingOp, movePhase, pushed, forks,
+        outbox, rememberedJoins, sync, sendingOp, movePhase, pushed, forks, accountLeaving,
     )
 
     val model: StateFlow<AppModel> = env.derived(*sources.toTypedArray(), compute = ::assemble)
@@ -139,6 +141,7 @@ internal class ModelAssembly(
             pending = pendingNow(feedView.queued),
             pushed = read(pushed).mapValues { it.value.value },
             serverNotice = ready?.let { link.notice },
+            accountLeaving = read(accountLeaving),
             server = origin,
             serverLeaving = read(movePhase) >= MovePhase.LEAVING,
             serverMoved = read(movePhase) == MovePhase.MOVED,

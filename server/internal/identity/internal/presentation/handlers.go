@@ -143,7 +143,7 @@ func (h AccountHandler) SendProvision(ctx context.Context, req *identityv1.SendP
 }
 
 func (h AccountHandler) ReceiveProvision(ctx context.Context, req *identityv1.ReceiveProvisionRequest) (*identityv1.ReceiveProvisionResponse, error) {
-	messages, err := h.provision.Receive(ctx, h.address.Networks(ctx), req.GetChannelId(), int(min(req.GetAfterSeq(), math.MaxInt32)))
+	messages, now, err := h.provision.Receive(ctx, h.address.Networks(ctx), req.GetChannelId(), int(min(req.GetAfterSeq(), math.MaxInt32)))
 	if err != nil {
 		return nil, toConnect(err)
 	}
@@ -151,7 +151,7 @@ func (h AccountHandler) ReceiveProvision(ctx context.Context, req *identityv1.Re
 	for i, m := range messages {
 		out[i] = &identityv1.ProvisionMessage{Seq: unsigned(m.Seq), Message: m.Message}
 	}
-	return &identityv1.ReceiveProvisionResponse{Messages: out}, nil
+	return &identityv1.ReceiveProvisionResponse{Messages: out, ServerTime: timestamppb.New(now)}, nil
 }
 
 type SessionHandler struct {

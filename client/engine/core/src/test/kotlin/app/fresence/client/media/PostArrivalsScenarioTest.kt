@@ -79,7 +79,7 @@ private suspend fun TestDevice.awaitNewsFrom(author: TestDevice, room: RoomId) {
 private fun TestDevice.arrivalsState(room: RoomId): String {
     val items = model.value.media.items[room].orEmpty().joinToString { "${it.ref.id.short()} notifyAt=${it.notifyAt}" }
     val notified = core.stores.sync.state.value.notified_posts.keys.map { it.take(8) }
-    return "notified=$notified firstSyncedAt=${core.feed.syncedAt.value[room]} clockOffset=${core.serverClock.offset.value} items=[$items]"
+    return "notified=$notified firstSyncedAt=${core.feed.syncedAt.value[room]} clockOffset=${core.serverClock.offset} items=[$items]"
 }
 
 private suspend fun TestDevice.post(room: RoomId, seed: Int, notify: Boolean): MediaId {

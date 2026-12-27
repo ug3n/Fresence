@@ -22,6 +22,7 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.RandomSource
 import app.fresence.client.runtime.Reconnect
 import app.fresence.client.runtime.Serial
+import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.runtime.confirmed
 import app.fresence.client.store.KeyStore
@@ -116,6 +117,7 @@ class Identity(
     private val host: AccountGroupHost,
     private val argon2: Argon2id,
     private val reconnect: Reconnect,
+    serverClock: ServerClock,
     private val removed: GoneReason?,
 ) {
     val chains = HeldChains(env, sync, ::fetchChain)
@@ -124,7 +126,7 @@ class Identity(
     private val mutableState = MutableStateFlow(initial())
     val state: StateFlow<IdentityState> = mutableState.asStateFlow()
 
-    private val provisioning = Provisioning(accounts, session, random, origin, env.linkPoll, ::appendAddDevice, env::confirmed)
+    private val provisioning = Provisioning(accounts, session, random, serverClock, origin, env.linkPoll, ::appendAddDevice, env::confirmed)
     private val bound = MutableStateFlow<Bound?>(null)
     private var watch: Job? = null
     private val forming = Serial()
@@ -246,11 +248,20 @@ class Identity(
     internal suspend fun admit(shown: Shown, join: Join, onReady: suspend () -> Unit, staying: Staying) =
         provisioning.admit(shown.code, shown.key, join, onReady, staying)
 
-    // The key is fresh each time: an account that refused one keeps its co-signature.
-    internal suspend fun requestJoin(text: String, posting: () -> Unit): JoinRequest {
+    internal fun scannedAccountCode(text: String): ProvisionCode {
         val code = parseProvisionCode(text)
         if (code.shownBy != Side.LIVE) throw ClientError.InvalidCode(REASON_PROVISION_WRONG_SIDE)
         if (code.server != origin) throw ClientError.InvalidCode("other_server")
+        val own = (state.value as? IdentityState.Ready)?.account?.bytes
+        if (code.subject == own) throw ClientError.Failed(ErrorReason.ERROR_REASON_ACCOUNT_EXISTS.wire)
+        return code
+    }
+
+    suspend fun refuseSpentCode(code: ProvisionCode) = provisioning.refuseSpent(code)
+
+    // The key is fresh each time: an account that refused one keeps its co-signature.
+    internal suspend fun requestJoin(text: String, posting: () -> Unit): JoinRequest {
+        val code = scannedAccountCode(text).also(provisioning::refuseExpired)
         val key = forming.run("join_key") {
             beginAccountAttempt()
             SigningKey.generate(random).also { fresh -> keys.edit { Keys(server = origin, device_seed = fresh.seed.toByteString()) } }
@@ -342,8 +353,18 @@ class Identity(
         appendOwn(leaving = device == keys.deviceId()) { seq, prev -> Link(seq = seq, prev = prev, revoke_device = RevokeDevice(device_id = device.bytes)) }
     }
 
-    suspend fun closeAccount() {
-        appendOwn(leaving = true) { seq, prev -> Link(seq = seq, prev = prev, close = Close()) }
+    suspend fun closeAccount(beforeEachTry: suspend () -> Unit = {}) {
+        appendOwn(leaving = true, beforeEachTry) { seq, prev -> Link(seq = seq, prev = prev, close = Close()) }
+    }
+
+    // A refusal is an answer too.
+    suspend fun serverAnswers(): Boolean {
+        val account = ready().account
+        return try {
+            chains.refresh(account) != ChainOutcome.NO_ANSWER
+        } catch (e: ClientError) {
+            e != ClientError.Offline
+        }
     }
 
     suspend fun chain(account: AccountId): ChainState? {
@@ -405,10 +426,11 @@ class Identity(
         linked.trySend(DeviceId(deviceKey))
     }
 
-    private suspend fun appendOwn(leaving: Boolean, build: (seq: Long, prev: ByteString) -> Link) {
+    private suspend fun appendOwn(leaving: Boolean, beforeEachTry: suspend () -> Unit = {}, build: (seq: Long, prev: ByteString) -> Link) {
         val account = ready().account
         retryConflicts { attempt ->
             if (attempt > 0) chains.refresh(account)
+            beforeEachTry()
             val (seq, head) = checkNotNull(chains.held(account)).head()
             append(account, build(seq + 1, head), leaving)
         }

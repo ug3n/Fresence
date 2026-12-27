@@ -104,10 +104,10 @@ func TestCleanupForgetsExpiredProvisioningMessagesAndKeyPackagesAndKeepsLiveOnes
 	if err := cleanup.Once(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := provision.Receive(t.Context(), networks, oldChannel, 0); err != nil || len(got) != 0 {
+	if got, _, err := provision.Receive(t.Context(), networks, oldChannel, 0); err != nil || len(got) != 0 {
 		t.Errorf("an expired provisioning message stayed stored: %v %v", got, err)
 	}
-	if got, err := provision.Receive(t.Context(), networks, liveChannel, 0); err != nil || len(got) != 1 {
+	if got, _, err := provision.Receive(t.Context(), networks, liveChannel, 0); err != nil || len(got) != 1 {
 		t.Errorf("a live provisioning message was swept: %v %v", got, err)
 	}
 	relayCounts(t, store, len("live")+256)

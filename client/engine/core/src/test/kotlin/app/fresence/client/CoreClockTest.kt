@@ -26,7 +26,7 @@ class CoreClockTest {
         advanceTimeBy(10.seconds)
 
         server.learn(TestEpoch + 10.seconds + 2.hours)
-        assertEquals(2.hours, server.offset.value)
+        assertEquals(2.hours, server.offset)
         assertEquals(TestEpoch + 10.seconds + 2.hours, server.now())
 
         advanceTimeBy(1.minutes)
@@ -37,7 +37,7 @@ class CoreClockTest {
     fun `a learned offset can start a new clock`() = runTest {
         val server = ServerClock(TestClock(testScheduler), initialOffset = (-3).minutes)
         assertEquals(TestEpoch - 3.minutes, server.now())
-        assertEquals(Duration.ZERO, ServerClock(TestClock(testScheduler)).offset.value)
+        assertEquals(Duration.ZERO, ServerClock(TestClock(testScheduler)).offset)
     }
 
     @Test
@@ -59,7 +59,7 @@ class CoreClockTest {
 
         server.learn(TestEpoch + 3.seconds + 2.hours - 1700.milliseconds)
 
-        assertEquals(2.hours, server.offset.value)
+        assertEquals(2.hours, server.offset)
     }
 
     @Test
@@ -69,7 +69,7 @@ class CoreClockTest {
 
         server.learn(TestEpoch + 10.seconds + 1.hours)
 
-        assertEquals(1.hours, server.offset.value)
+        assertEquals(1.hours, server.offset)
     }
 
     @Test
@@ -80,7 +80,7 @@ class CoreClockTest {
         advanceTimeBy(11.minutes)
         server.learn(TestEpoch + 11.minutes + 2.hours - 1.seconds)
 
-        assertEquals(2.hours - 1.seconds, server.offset.value)
+        assertEquals(2.hours - 1.seconds, server.offset)
     }
 
     @Test
@@ -90,6 +90,6 @@ class CoreClockTest {
 
         server.learn(TestEpoch + 10.seconds + 2.hours + 3.seconds)
 
-        assertEquals(2.hours + 3.seconds, server.offset.value)
+        assertEquals(2.hours + 3.seconds, server.offset)
     }
 }
