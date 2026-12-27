@@ -640,7 +640,8 @@ join_dialog_point() {
 }
 
 # A second launch forwards its arguments over the single-instance socket and exits.
-signed_in() { grep -q delivery_reset "$CORE_HOME/state/fresence/logs/fresence.log" 2>/dev/null; }
+# mls.db holds an account's groups: the first one creates it, erasing the account deletes it.
+signed_in() { [ -f "$CORE_HOME/state/fresence/mls.db" ]; }
 
 # A headless instance has no way to click, so an offer is accepted here: the one-command path to a linked instance.
 # A fresh instance walks first run: Join on the invite, Done on the starter set, then Join on the offer it reopens.
