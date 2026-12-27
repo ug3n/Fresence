@@ -9,7 +9,7 @@ import app.fresence.model.InviteSeq
 import app.fresence.model.MemberView
 import app.fresence.model.RoomId
 import app.fresence.model.RoomView
-import app.fresence.model.avatarIn
+import app.fresence.model.avatarsIn
 import app.fresence.model.cardFor
 import app.fresence.model.mutes
 import app.fresence.model.roomIncognitoInEffect
@@ -353,6 +353,7 @@ fun roomPageView(model: AppModel, room: RoomId, now: Instant): RoomPageView? {
     val me = model.me ?: return null
     val mine = view.members.firstOrNull { it.account == me.account } ?: MemberView(me.account, gone = false).takeIf { view.joining } ?: return null
     val names = Names(model, room)
+    val avatars = model.avatarsIn(room)
     val ordered = listOf(mine) + view.members.filter { it.account != me.account && !it.gone } + view.members.filter { it.gone }
     val rows = ordered.map { member ->
         MemberRow(
@@ -362,7 +363,7 @@ fun roomPageView(model: AppModel, room: RoomId, now: Instant): RoomPageView? {
             gone = member.gone,
             presence = if (member === mine) MemberPresence.Online else presenceOf(model, room, member.account, now),
             actions = actionsOn(member, mine),
-            avatar = model.avatarIn(room, member.account),
+            avatar = avatars[member.account],
             admin = member.admin && !member.gone,
         )
     }

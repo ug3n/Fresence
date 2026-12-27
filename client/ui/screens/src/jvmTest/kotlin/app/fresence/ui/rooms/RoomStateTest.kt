@@ -6,6 +6,8 @@ import app.fresence.model.AccountId
 import app.fresence.model.AppModel
 import app.fresence.model.Connection
 import app.fresence.model.FeedEntry
+import app.fresence.model.ModelSource
+import app.fresence.model.RoomId
 import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.WidgetState
 import app.fresence.ui.app.MainClockTest
@@ -25,6 +27,10 @@ import fresence.content.v1.Incognito
 import fresence.content.v1.Note
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
+import fresence.content.v1.Value
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import okio.ByteString.Companion.toByteString
@@ -35,14 +41,15 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 class RoomStateTest : MainClockTest() {
     private val clock = DemoClock()
     private val agent = SampleAgent(clock)
 
-    private fun TestScope.room(id: app.fresence.model.RoomId = Sample.friends, on: SampleAgent = agent) =
-        closing(RoomState(on, id, clock)).also { runCurrent() }
+    private fun TestScope.room(id: RoomId = Sample.friends, on: SampleAgent = agent) = closing(RoomState(on, id, clock)).also { runCurrent() }
 
     @Test
     fun myCardComesFirstAndADeletedMemberHasNoCard() = runTestOnMain {
@@ -221,6 +228,82 @@ class RoomStateTest : MainClockTest() {
         runCurrent()
 
         assertNull(state.ui)
+    }
+
+    private class CountedClock(private val clock: Clock) : Clock {
+        var reads = 0
+
+        override fun now(): Instant = clock.now().also { reads++ }
+    }
+
+    private class Models(first: AppModel) : ModelSource {
+        override val model = MutableStateFlow(first)
+    }
+
+    private fun AppModel.renamed(room: RoomId, account: AccountId, name: String): AppModel {
+        val here = cards.getValue(room)
+        val card = here.getValue(account)
+        return copy(cards = cards + (room to (here + (account to card.copy(card = card.card.copy(name = name))))))
+    }
+
+    @Test
+    fun aRoomOnScreenIsNotDrawnAgainForAChangeInAnotherRoom() = runTestOnMain {
+        val source = Models(agent.model.value)
+        val counted = CountedClock(clock)
+        val state = closing(RoomState(source, Sample.friends, counted))
+        backgroundScope.launch { state.uiState.collect {} }
+        runCurrent()
+        counted.reads = 0
+
+        repeat(5) { n ->
+            source.model.update { it.renamed(Sample.office, Sample.anton, "Anton $n").copy(syncedAt = clock.now(), pushed = mapOf("n$n" to Value())) }
+            runCurrent()
+        }
+        assertEquals(0, counted.reads)
+
+        source.model.update { it.renamed(Sample.friends, Sample.theo, "Theodor") }
+        runCurrent()
+        assertEquals(1, counted.reads)
+        assertEquals("Theodor", (state.uiState.value?.cards?.single { it.account == Sample.theo } as PersonUi).card.name.value)
+    }
+
+    @Test
+    fun aRoomNobodyLooksAtFollowsNothingAndIsPresentWhenItIsBack() = runTestOnMain {
+        val source = Models(agent.model.value)
+        val counted = CountedClock(clock)
+        val state = closing(RoomState(source, Sample.friends, counted))
+        val shown = backgroundScope.launch { state.uiState.collect {} }
+        runCurrent()
+        shown.cancel()
+        runCurrent()
+        counted.reads = 0
+
+        repeat(5) { n ->
+            source.model.update { it.renamed(Sample.friends, Sample.theo, "Theo $n") }
+            testScheduler.advanceTimeBy(60_000L)
+            runCurrent()
+        }
+        assertEquals(0, counted.reads)
+
+        state.catchUp()
+        assertEquals("Theo 4", (state.uiState.value?.cards?.single { it.account == Sample.theo } as PersonUi).card.name.value)
+    }
+
+    @Test
+    fun aRoomReadsNothingOfTheModelBesideWhatItFollows() {
+        val model = agent.model.value
+        val friends = model.cards.getValue(Sample.friends)
+        val variants = listOf(
+            model,
+            model.copy(cards = model.cards + (Sample.friends to friends - Sample.theo)),
+            model.copy(cards = model.cards + (Sample.friends to friends - Sample.me)),
+            model.copy(cards = emptyMap()),
+            model.copy(connection = Connection.ServerDown(clock.now())),
+            model.copy(me = null),
+        )
+        for (each in variants) {
+            for (room in each.rooms) assertEquals(roomUi(each, room.id, clock.now()), roomUi(each.about(room.id), room.id, clock.now()), room.name.value)
+        }
     }
 
     @Test

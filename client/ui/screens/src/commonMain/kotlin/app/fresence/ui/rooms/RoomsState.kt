@@ -371,7 +371,7 @@ class RoomsState(
         shown.done(miss)
     }
 
-    fun roomState(room: RoomId): RoomState = roomStates.getOrPut(room) { own(RoomState(agent, room, clock)) }
+    fun roomState(room: RoomId): RoomState = roomStates.getOrPut(room) { own(RoomState(agent, room, clock)) }.also(RoomState::catchUp)
 
     override fun leave(room: RoomId) {
         work.launch {

@@ -40,12 +40,10 @@ data class Stroke(val width: Int, val points: List<GridPoint>)
 
 fun stickerKey(room: RoomId, id: ByteString): String = "${room.bytes.hex()}/${id.hex()}"
 
-fun AppModel.canTearSticker(room: RoomId, owner: AccountId): Boolean {
-    val account = me?.account ?: return false
-    val stack = stickerStacks(room)[owner] ?: return false
-    val top = stack.shown.lastOrNull()
-    if (owner == account) return top != null
-    return top?.author == account || stack.waiting.any { it.author == account }
+fun StickerStack.canTear(viewer: AccountId, owner: AccountId): Boolean {
+    val top = shown.lastOrNull()
+    if (owner == viewer) return top != null
+    return top?.author == viewer || waiting.any { it.author == viewer }
 }
 
 fun stickerSize(sticker: Sticker): Int = Sticker.ADAPTER.encodedSize(sticker)

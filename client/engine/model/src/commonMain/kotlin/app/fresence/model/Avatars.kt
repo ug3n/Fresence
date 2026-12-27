@@ -27,5 +27,7 @@ fun foldAvatars(entries: List<FeedEntry>, members: Set<AccountId>): Map<AccountI
             avatarOf(newest.content.avatar!!.image)?.let { author to it }
         }.toMap()
 
-fun AppModel.avatarIn(room: RoomId, account: AccountId): Avatar? =
-    foldAvatars(feed[room].orEmpty(), rooms.firstOrNull { it.id == room }?.members?.filterNot { it.gone }?.map { it.account }?.toSet().orEmpty())[account]
+fun AppModel.avatarsIn(room: RoomId): Map<AccountId, Avatar> =
+    foldAvatars(feed[room].orEmpty(), rooms.firstOrNull { it.id == room }?.members?.filterNot { it.gone }?.map { it.account }?.toSet().orEmpty())
+
+fun AppModel.avatarIn(room: RoomId, account: AccountId): Avatar? = avatarsIn(room)[account]

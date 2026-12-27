@@ -27,6 +27,8 @@ internal fun sticker(id: Int, items: List<StickerItem> = listOf(StickerItem(ink 
 )
 
 class StickersTest {
+    private fun AppModel.canTearSticker(room: RoomId, owner: AccountId): Boolean = me?.let { stickerStacks(room)[owner]?.canTear(it.account, owner) } == true
+
     @Test
     fun `only the owner or author of the top sticker may tear it`() {
         val room = RoomId("room".encodeUtf8())

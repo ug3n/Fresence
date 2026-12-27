@@ -4,6 +4,7 @@ import app.fresence.card.tile.LiveValues
 import app.fresence.card.tile.RefreshedBy
 import app.fresence.model.AccountId
 import app.fresence.model.AppModel
+import app.fresence.model.Avatar
 import app.fresence.model.Connection
 import app.fresence.model.DeviceId
 import app.fresence.model.MemberCard
@@ -21,7 +22,8 @@ import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.avatarIn
 import app.fresence.model.avatarOf
-import app.fresence.model.canTearSticker
+import app.fresence.model.avatarsIn
+import app.fresence.model.canTear
 import app.fresence.model.cardFor
 import app.fresence.model.resolveCard
 import app.fresence.model.stickerStacks
@@ -36,13 +38,16 @@ import app.fresence.ui.model.ownElements
 import app.fresence.ui.model.presenceOf
 import app.fresence.ui.viewmodel.UiViewModel
 import fresence.content.v1.Sticker
+import fresence.local.v1.Config
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okio.ByteString
 import kotlin.time.Clock
@@ -68,13 +73,13 @@ data class RoomUiState(
 class RoomState(agent: ModelSource, val room: RoomId, private val clock: Clock) : UiViewModel() {
     private val source = agent.model
 
-    private val flow = MutableStateFlow(project(source.value, clock.now()))
+    private val flow = MutableStateFlow(roomUi(source.value.about(room), room, clock.now()))
     val uiState: StateFlow<RoomUiState?> = flow.asStateFlow()
 
-    var ui: RoomUiState?
-        get() = flow.value
-        private set(value) {
-            flow.value = value
+    val ui: RoomUiState?
+        get() {
+            catchUp()
+            return flow.value
         }
 
     init {
@@ -85,11 +90,43 @@ class RoomState(agent: ModelSource, val room: RoomId, private val clock: Clock) 
                     delay(TICK)
                 }
             }
-            combine(source, ticks) { model, _ -> project(model, clock.now()) }.distinctUntilChanged().collect { ui = it }
+            flow.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { followed ->
+                if (followed) combine(source.map { it.about(room) }.distinctUntilChanged(), ticks) { seen, _ -> seen }.collect(::show)
+            }
         }
     }
 
-    private fun project(model: AppModel, now: Instant): RoomUiState? = roomUi(model, room, now)
+    fun catchUp() {
+        if (flow.subscriptionCount.value == 0) show(source.value.about(room))
+    }
+
+    private fun show(seen: AppModel) {
+        flow.value = roomUi(seen, room, clock.now())
+    }
+}
+
+// A field of the model that roomUi starts to read is added here.
+internal fun AppModel.about(room: RoomId): AppModel {
+    val view = rooms.firstOrNull { it.id == room }
+    val here = cards[room].orEmpty()
+    val accounts = buildSet {
+        view?.members?.forEach { add(it.account) }
+        view?.inviter?.let { add(it.account) }
+        for (card in here.values) card.refreshed.values.forEach { add(it.account) }
+    }
+    val named = cards.filterKeys { it != room }.mapValues { (_, others) ->
+        others.filterKeys { it in accounts && it !in here }.mapValues { (_, entry) -> MemberCard(entry.card, seq = 0, elements = emptyMap()) }
+    }
+    return AppModel.initial(Config()).copy(
+        me = me?.copy(presence = emptyMap()),
+        rooms = listOfNotNull(view),
+        people = people.filterKeys { it in accounts },
+        cards = mapOf(room to here) + named,
+        feed = mapOf(room to feed[room].orEmpty()),
+        roomlessReadings = if (me == null) emptyMap() else ownElements(this, room),
+        connection = connection,
+        pending = pending.filter { it.kind == PendingKind.Sticker && it.state is PendingState.Failed },
+    )
 }
 
 fun roomUi(model: AppModel, room: RoomId, now: Instant): RoomUiState? {
@@ -98,6 +135,7 @@ fun roomUi(model: AppModel, room: RoomId, now: Instant): RoomUiState? {
     val names = Names(model, room)
     val cards = model.cards[room].orEmpty()
     val stacks = model.stickerStacks(room)
+    val avatars = model.avatarsIn(room)
     val mine = ownCardUi(model, room, now, names, stacks)
     val inviter = view.inviter?.account
     val others = when {
@@ -105,7 +143,11 @@ fun roomUi(model: AppModel, room: RoomId, now: Instant): RoomUiState? {
         view.joining -> listOfNotNull(inviter?.let { waitingRow(model, room, it, names, now, joining = true) })
         else -> view.members.filter { it.account != me.account && !it.gone }.map { member ->
             val entry = cards[member.account]
-            if (entry == null) waitingRow(model, room, member.account, names, now) else otherCardUi(model, room, member.account, entry, names, stacks, now)
+            if (entry == null) {
+                waitingRow(model, room, member.account, names, now)
+            } else {
+                otherCardUi(model, room, member.account, entry, names, stacks, avatars, now)
+            }
         }
     }
     return RoomUiState(
@@ -145,7 +187,7 @@ internal fun ownCardUi(
         presence = presence,
         devices = me.devices,
         stickers = stickers,
-        canTear = model.canTearSticker(room, me.account),
+        canTear = stacks[me.account]?.canTear(me.account, me.account) == true,
         live = model.cards[room]?.get(me.account)?.liveValues(names) ?: LiveValues(),
     )
 }
@@ -179,11 +221,12 @@ private fun otherCardUi(
     entry: MemberCard,
     names: Names,
     stacks: Map<AccountId, StickerStack>,
+    avatars: Map<AccountId, Avatar>,
     now: Instant,
 ): RoomCardUi {
     if (entry.sealed) return waitingRow(model, room, account, names, now)
     val active: Set<DeviceId> = model.people[account]?.devices.orEmpty().mapTo(HashSet()) { it.id }
-    val card = resolveCard(entry.card, active, entry.elements, now, avatar = model.avatarIn(room, account))
+    val card = resolveCard(entry.card, active, entry.elements, now, avatar = avatars[account])
     card.sealed?.let { return SealedUi(account, card.name.value.ifBlank { null }, SealedWhy.Hidden(it.note)) }
     val devices = model.people[account]?.devices.orEmpty()
     val stickers = stickersOf(model, account, names, stacks)
@@ -195,7 +238,7 @@ private fun otherCardUi(
         presence = presence,
         devices = devices,
         stickers = stickers,
-        canTear = model.canTearSticker(room, account),
+        canTear = model.me?.let { stacks[account]?.canTear(it.account, account) } == true,
         live = entry.liveValues(names),
     )
 }
