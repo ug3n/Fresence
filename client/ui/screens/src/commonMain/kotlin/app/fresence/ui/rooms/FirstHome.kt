@@ -20,6 +20,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -472,9 +474,14 @@ internal fun Modifier.launchEntry(entry: LaunchEntry?, part: Int): Modifier = if
 internal class FirstFriend(val card: PersonUi?, val hadRow: Boolean)
 
 @Composable
-internal fun rememberFirstFriend(cards: List<RoomCardUi>, handoff: AccountId?): FirstFriend {
+internal fun rememberFirstFriend(handoff: AccountId?, room: RoomId?, pages: @Composable (RoomId) -> State<RoomUiState?>?): FirstFriend {
+    val page = room?.let { pages(it) }
     val waited = remember { HashSet<AccountId>() }
-    SideEffect { cards.forEach { if ((it as? SealedUi)?.why is SealedWhy.KeyMissing) waited += it.account } }
+    val waiting by remember(page) {
+        derivedStateOf { page?.value?.cards.orEmpty().filter { (it as? SealedUi)?.why is SealedWhy.KeyMissing }.map { it.account } }
+    }
+    SideEffect { waited += waiting }
     val hadRow = handoff in waited
-    return FirstFriend(cards.firstOrNull { it.account == handoff }.takeUnless { hadRow } as? PersonUi, hadRow)
+    val card by remember(page, handoff) { derivedStateOf { page?.value?.cards.orEmpty().firstOrNull { it.account == handoff } as? PersonUi } }
+    return FirstFriend(card.takeUnless { hadRow }, hadRow)
 }

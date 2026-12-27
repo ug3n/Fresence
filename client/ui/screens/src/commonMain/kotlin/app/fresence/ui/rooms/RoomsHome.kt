@@ -55,6 +55,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -286,7 +287,7 @@ fun RoomsScreen(
     val overlay = state.overlayState.collectAsStateWithLifecycle()
     SideEffect { state.media.share = platform.mediaShare }
     val pages = remember(state) {
-        @Composable { room: RoomId -> remember(room) { state.roomState(room) }.uiState.collectAsStateWithLifecycle().value }
+        @Composable { room: RoomId -> remember(room) { state.roomState(room) }.uiState.collectAsStateWithLifecycle() }
     }
     val haptics = rememberHaptics()
     LaunchedEffect(state, haptics) {
@@ -307,7 +308,7 @@ fun RoomsContent(
     sampleCards: List<RoomCardUi>,
     overlay: () -> RoomsOverlayState,
     actions: HomeActions,
-    pages: @Composable (RoomId) -> RoomUiState?,
+    pages: @Composable (RoomId) -> State<RoomUiState?>?,
     media: MediaFiles?,
     connection: ConnectionPanelHost?,
     platform: Platform,
@@ -371,7 +372,7 @@ fun RoomsContent(
             val cap = homeWidthCap(layout, current != null, samples.isNotEmpty())
             val lane = homeLane(layout, maxWidth, cap, wide)
             var freed by remember { mutableIntStateOf(0) }
-            val friend = rememberFirstFriend(current?.let { pages(it.id)?.cards }.orEmpty(), ui.handoff)
+            val friend = rememberFirstFriend(ui.handoff, current?.id, pages)
             // The page of the last room that was left fades out without its invite.
             val mode = homeMode(current, samples.isNotEmpty() && shown != null, wide, friend.card, handedOff = freed > 0)
             Column(Modifier.graphicsLayer { alpha = if (swappedOut) 0f else 1f }.behindPanel(maxWidth, layout, beside.lag).homeWidth(cap)) {
@@ -513,11 +514,11 @@ private fun BoxScope.StickerLayer(
     overlay: () -> RoomsOverlayState,
     sampleCards: List<RoomCardUi>,
     stickers: StickerActions,
-    pages: @Composable (RoomId) -> RoomUiState?,
+    pages: @Composable (RoomId) -> State<RoomUiState?>?,
     underThumb: Boolean,
 ) {
     overlay().stickers?.let { open ->
-        val roomUi = if (open.room == SamplesRoom) null else pages(open.room)
+        val roomUi = if (open.room == SamplesRoom) null else pages(open.room)?.value
         val card = personCardOf(open.room, open.owner, roomUi, sampleCards)
         key(open) {
             StickerViewer(
@@ -571,7 +572,7 @@ private fun SwitchedRoomPage(
     overlay: () -> RoomsOverlayState,
     actions: RoomsActions,
     stickers: StickerActions,
-    pages: @Composable (RoomId) -> RoomUiState?,
+    pages: @Composable (RoomId) -> State<RoomUiState?>?,
     media: MediaFiles?,
     item: RoomItem,
     page: PagerSlot,
@@ -602,7 +603,7 @@ private fun SwitchedRoomPage(
         scroll.scrollTo(target)
     }
     val left = remember(item.id) { LeftRoom() }
-    val roomUi = pages(item.id)
+    val roomUi = pages(item.id)?.value
     val cards = roomUi?.also { left.ui = it } ?: left.ui ?: return
     if (page.shown) NotSentNotice(cards.notSentCount)
     val viewingStickers by remember(item.id, overlay) { derivedStateOf { overlay().viewingStickers(item.id) } }
@@ -642,7 +643,7 @@ private fun SwitchableRooms(
     actions: RoomsActions,
     invites: InviteActions,
     stickers: StickerActions,
-    pages: @Composable (RoomId) -> RoomUiState?,
+    pages: @Composable (RoomId) -> State<RoomUiState?>?,
     media: MediaFiles?,
     connection: ConnectionPanelHost?,
     rooms: List<RoomItem>,

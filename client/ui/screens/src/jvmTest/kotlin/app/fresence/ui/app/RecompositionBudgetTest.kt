@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private const val SETTLE_MS = 1_500L
@@ -54,7 +55,7 @@ private const val CONNECTION_CHANGE = 87
 private const val CARD_OPEN = 380
 private const val CARD_IDLE = 12
 private const val CARD_FINGER = 77
-private const val FRIEND_BATTERY = 157
+private const val FRIEND_BATTERY = 134
 private const val HIDDEN_ROOM_BATTERY = 9
 private const val EDITOR_OPEN = 1210
 private const val EDITOR_IDLE = 0
@@ -226,6 +227,8 @@ class RecompositionBudgetTest : MainClockTest() {
         val agent = ReadingAgent(SampleAgent(DemoClock()))
         shell(agent)
         measure("friend battery", FRIEND_BATTERY) { agent.changeBattery(agent.roomsWithBattery.first()) }
+        assertEquals(1, counts.composed("ui.rooms.PersonCard"), "only the friend's own card is composed")
+        assertEquals(0, counts.composed("ui.rooms.SwitchableRooms"), "the home around the card is left alone")
     }
 
     @Test
