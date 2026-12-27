@@ -134,8 +134,8 @@ class JoinSheetMotionTest {
 
     @Test
     fun aFailedJoinShowsTwoTextLinesUnderTheHandleNotThree() = runComposeUiTest {
-        sheet(JoinUiState(PREVIEW, joining = true))
-        ui.value = JoinUiState(PREVIEW, problem = JoinProblem.Failed)
+        sheet(JoinUiState(PREVIEW, JoinPhase.Joining))
+        ui.value = JoinUiState(PREVIEW, JoinPhase.Failed(JoinProblem.Failed))
         frames((SETTLED_MS / FRAME_MS).toInt())
 
         val buttonTop = onNodeWithText("Retry").fetchSemanticsNode().boundsInRoot.top
@@ -150,7 +150,7 @@ class JoinSheetMotionTest {
     fun aOneLineErrorOnAWideSheetTakesTheInviterLineWithoutMovingTheButtons() = runComposeUiTest {
         sheet(JoinUiState(PREVIEW), WIDE_SHEET)
         val heights = mutableListOf(hostHeight())
-        ui.value = JoinUiState(PREVIEW, problem = JoinProblem.Failed)
+        ui.value = JoinUiState(PREVIEW, JoinPhase.Failed(JoinProblem.Failed))
         frames((SETTLED_MS / FRAME_MS).toInt()) { heights += hostHeight() }
 
         assertTrue(heights.max() - heights.min() < 1f, "the sheet moved for a one-line error: $heights")
@@ -160,7 +160,7 @@ class JoinSheetMotionTest {
     fun aWrappingErrorGrowsTheSheetInsteadOfPushingTheButtonsDownInOneFrame() = runComposeUiTest {
         sheet(JoinUiState(PREVIEW))
         val heights = mutableListOf(hostHeight())
-        ui.value = JoinUiState(PREVIEW, problem = JoinProblem.Gone)
+        ui.value = JoinUiState(PREVIEW, JoinPhase.Failed(JoinProblem.Gone))
         frames((SETTLED_MS / FRAME_MS).toInt()) { heights += hostHeight() }
 
         assertGlides("error in", heights)
@@ -172,7 +172,7 @@ class JoinSheetMotionTest {
         val heights = mutableListOf(hostHeight())
         val buttons = onNodeWithTag(HOST_TAG).fetchSemanticsNode().boundsInRoot.bottom -
             onNode(hasText("Join") and hasClickAction()).fetchSemanticsNode().boundsInRoot.top
-        ui.value = JoinUiState(PREVIEW, problem = JoinProblem.Gone)
+        ui.value = JoinUiState(PREVIEW, JoinPhase.Failed(JoinProblem.Gone))
         frames((SETTLED_MS / FRAME_MS).toInt()) { heights += hostHeight() }
 
         assertTrue(count("Join") == 0, "the join button stayed")
@@ -194,7 +194,7 @@ class JoinSheetMotionTest {
     fun theJoinLabelStaysForTheFadeOutInsteadOfBecomingTheSpinnerAtOnce() = runComposeUiTest {
         sheet(JoinUiState(PREVIEW))
         assertTrue(count("Join") > 0, "no join label to start from")
-        ui.value = JoinUiState(PREVIEW, joining = true)
+        ui.value = JoinUiState(PREVIEW, JoinPhase.Joining)
         frames(1)
         frames(SWAP_PEEK_FRAMES)
 
@@ -205,8 +205,8 @@ class JoinSheetMotionTest {
 
     @Test
     fun theRetryLabelFadesInAfterAFailureWithoutAJump() = runComposeUiTest {
-        sheet(JoinUiState(PREVIEW, joining = true))
-        ui.value = JoinUiState(PREVIEW, problem = JoinProblem.Failed)
+        sheet(JoinUiState(PREVIEW, JoinPhase.Joining))
+        ui.value = JoinUiState(PREVIEW, JoinPhase.Failed(JoinProblem.Failed))
         frames(1)
         frames(SWAP_PEEK_FRAMES)
         val midInk = peakOf("Retry", LABEL_CLEAR_OF_SPINNER)
@@ -227,7 +227,7 @@ class JoinSheetMotionTest {
     @Test
     fun theNotNowLabelStaysForTheFadeOutWhenTheInviteTurnsOutExpired() = runComposeUiTest {
         sheet(JoinUiState(PREVIEW))
-        ui.value = JoinUiState(PREVIEW, problem = JoinProblem.Gone)
+        ui.value = JoinUiState(PREVIEW, JoinPhase.Failed(JoinProblem.Gone))
         frames(1)
         frames(SWAP_PEEK_FRAMES)
 
@@ -245,7 +245,7 @@ class JoinSheetMotionTest {
                 WithRunner {
                     Box(Modifier.fillMaxSize())
                     FresenceSheet(onDismiss = { dismisses++ }, dialog = true) {
-                        JoinSheetContent(JoinUiState(PREVIEW, problem = JoinProblem.Gone), monoTint(), onJoin = {}, onDismiss = { dismisses++ })
+                        JoinSheetContent(JoinUiState(PREVIEW, JoinPhase.Failed(JoinProblem.Gone)), monoTint(), onJoin = {}, onDismiss = { dismisses++ })
                     }
                 }
             }
@@ -275,13 +275,13 @@ class JoinSheetLineTest {
 
     @Test
     fun aSuccessfulJoinKeepsTheSpinnerWhileTheSheetClosesInsteadOfShowingJoinAgain() = runComposeUiTest {
-        val ui = mutableStateOf(JoinUiState(PREVIEW, joining = true))
+        val ui = mutableStateOf(JoinUiState(PREVIEW, JoinPhase.Joining))
         setContent {
             MaterialTheme {
                 Column { JoinSheetContent(ui.value, monoTint(), onJoin = {}, onDismiss = {}) }
             }
         }
-        ui.value = JoinUiState(PREVIEW, joined = RoomId(ByteString.EMPTY))
+        ui.value = JoinUiState(PREVIEW, JoinPhase.Joined(RoomId(ByteString.EMPTY)))
         waitForIdle()
         onAllNodesWithText("Join", useUnmergedTree = true).assertCountEquals(0)
     }

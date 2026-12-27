@@ -20,16 +20,24 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// joined: the room the link led into; the host opens it. remembered: the server has not answered, the join is queued.
+sealed interface JoinPhase {
+    data object Offered : JoinPhase
+    data object Joining : JoinPhase
+    data class Joined(val room: RoomId) : JoinPhase
+    data object QueuedOffline : JoinPhase
+    data class Failed(val problem: JoinProblem) : JoinPhase
+}
+
 data class JoinUiState(
     val preview: InvitePreviewView?,
-    val problem: JoinProblem? = null,
-    val joining: Boolean = false,
-    val joined: RoomId? = null,
-    val remembered: Boolean = false,
+    val phase: JoinPhase = JoinPhase.Offered,
     val refused: Boolean = false,
     val serverLeaving: Boolean = false,
 ) {
+    val problem: JoinProblem? get() = (phase as? JoinPhase.Failed)?.problem
+    val joining: Boolean get() = phase == JoinPhase.Joining
+    val joined: RoomId? get() = (phase as? JoinPhase.Joined)?.room
+    val remembered: Boolean get() = phase == JoinPhase.QueuedOffline
     val leaving: Boolean get() = joined != null || remembered || refused
     val dismissible: Boolean get() = !serverLeaving
 }
@@ -54,16 +62,18 @@ class JoinState(private val agent: RoomAdmin, val link: String) : UiViewModel() 
 
     fun join() {
         if (ui.preview == null || ui.joining || ui.leaving) return
-        ui = ui.copy(joining = true, problem = null)
+        ui = ui.copy(phase = JoinPhase.Joining)
         work.launch {
-            attempt { agent.join(link) }
-                .onSuccess { result ->
-                    ui = when (result) {
-                        is JoinResult.Joined -> ui.copy(joining = false, joined = result.room)
-                        JoinResult.Remembered -> ui.copy(joining = false, remembered = true)
+            val phase = attempt { agent.join(link) }.fold(
+                { result ->
+                    when (result) {
+                        is JoinResult.Joined -> JoinPhase.Joined(result.room)
+                        JoinResult.Remembered -> JoinPhase.QueuedOffline
                     }
-                }
-                .onFailure { ui = ui.copy(joining = false, problem = joinProblem(it.asClientError())) }
+                },
+                { JoinPhase.Failed(joinProblem(it.asClientError())) },
+            )
+            ui = ui.copy(phase = phase)
         }
     }
 
@@ -79,7 +89,7 @@ class JoinState(private val agent: RoomAdmin, val link: String) : UiViewModel() 
     private fun preview(): JoinUiState = try {
         JoinUiState(agent.previewInvite(link))
     } catch (e: ClientError) {
-        JoinUiState(null, joinProblem(e))
+        JoinUiState(null, JoinPhase.Failed(joinProblem(e)))
     }
 }
 
