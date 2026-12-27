@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +76,7 @@ internal fun MediaViewerState.unfold(width: Float, photoLimit: Float, sizes: Unf
 @Composable
 fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
     val screen = LocalMediaScreen.current ?: return
+    DisposableEffect(place) { onDispose { place.viewer?.takeIf { it.showing }?.showFullScreen(false) } }
     val viewer = place.viewer?.takeIf { it.phase.fullScreen } ?: return
     val opening = viewer.tile.opening ?: return
     val playback = opening.series ?: return
@@ -87,7 +89,7 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
             val photo = { unfold().photo(viewer.pager.position) }
             val tallest = tallestPhoto(width.toFloat(), opening.items.map { it.aspect() ?: 1f }).coerceAtMost(limit)
             val strip = if (opening.items.size > 1) rememberThumbStrip(viewer, opening.items.size, width, sizes) else null
-            Box(Modifier.reaching { photo().bottom }.then(if (strip == null) Modifier else Modifier.flipsPosts(strip))) {
+            Box(Modifier.reaching { photo().bottom }.onPlaced { place.panel = it }.then(if (strip == null) Modifier else Modifier.flipsPosts(strip))) {
                 CompositionLocalProvider(LocalViewerDecodeSize provides IntSize(width, tallest.roundToInt().coerceAtLeast(1))) {
                     val pointed = remember { MutableInteractionSource() }
                     Box(Modifier.standingAt(photo).hoverable(pointed).testTag(CARD_MEDIA_PHOTO)) {

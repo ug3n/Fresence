@@ -1,17 +1,21 @@
 package app.fresence.card.media.unfold
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -19,10 +23,15 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInput
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaScreenLayout
@@ -64,6 +73,8 @@ private const val FRAME = 16L
 private const val SLIDE_FRAMES = 40
 private const val SCREEN = "screen"
 private const val DWELL_PASSED = 100L
+private const val NEIGHBOUR_LEFT = 600
+private const val NEIGHBOUR = "neighbour"
 
 @OptIn(ExperimentalTestApi::class)
 class CardMediaPanelTest {
@@ -74,6 +85,82 @@ class CardMediaPanelTest {
     private var asked by mutableStateOf(true)
     private var viewing: MediaViewing? = null
     private var screen: MediaScreen? = null
+    private var panelComposed by mutableStateOf(true)
+    private var neighbourClicks = 0
+    private val back = Back()
+
+    private class Back : NavigationEventInput() {
+        fun press() = dispatchOnBackCompleted()
+    }
+
+    private fun ComposeUiTest.press(key: Key) {
+        onRoot().performKeyInput { pressKey(key) }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.clickAt(at: Offset) {
+        onNodeWithTag(SCREEN).performMouseInput { click(at) }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.assertClosed() {
+        onNodeWithTag(CARD_MEDIA_PHOTO).assertDoesNotExist()
+        assertNull(place.viewer)
+    }
+
+    @Test
+    fun arrowKeysFlipAndEscClosesAfterAThumbnailClick() = runComposeUiTest {
+        open(square, tall, wide)
+        thumb("tall").performClick()
+        waitForIdle()
+
+        press(Key.Spacebar)
+        press(Key.DirectionRight)
+        assertEquals(2, shown)
+        press(Key.Escape)
+
+        assertClosed()
+    }
+
+    @Test
+    fun backClosesTheViewer() = runComposeUiTest {
+        open(wide)
+
+        back.press()
+        waitForIdle()
+
+        assertClosed()
+    }
+
+    @Test
+    fun aClickInsideTheCardOrOnAnotherControlDoesNotCloseTheViewer() = runComposeUiTest {
+        open(square, wide)
+
+        clickAt(Offset(WIDTH / 2f, PILL / 2f))
+        clickAt(Offset(NEIGHBOUR_LEFT + PILL / 2f, PILL / 2f))
+
+        assertEquals(1, neighbourClicks)
+        onNodeWithTag(CARD_MEDIA_PHOTO).assertExists()
+    }
+
+    @Test
+    fun aClickOnEmptySpaceOutsideTheCardClosesTheViewer() = runComposeUiTest {
+        open(wide)
+
+        clickAt(Offset(900f, 700f))
+
+        assertClosed()
+    }
+
+    @Test
+    fun aPanelLeavingTheCardClosesTheViewer() = runComposeUiTest {
+        open(wide)
+
+        panelComposed = false
+        waitForIdle()
+
+        assertNull(place.viewer)
+    }
 
     private fun shot(id: String, width: Int, height: Int) = SeriesItem.Shot(id, Photo(width = width, height = height), "$id.jpg")
 
@@ -86,10 +173,16 @@ class CardMediaPanelTest {
                         screen = LocalMediaScreen.current
                         viewing = if (asked) rememberMediaViewing(series, 0, DpSize(PILL.dp, PILL.dp), onDismiss = { asked = false }) else null
                         viewing?.Registers()
-                        Column(Modifier.width(WIDTH.dp)) {
-                            Box(Modifier.size(PILL.dp)) { viewing?.ThumbPicture(posts.first().id) }
-                            CardMediaPanel(place)
+                        val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
+                        DisposableEffect(dispatcher) {
+                            dispatcher.addInput(back)
+                            onDispose { dispatcher.removeInput(back) }
                         }
+                        Column(Modifier.width(WIDTH.dp).holdsCardMedia(place)) {
+                            Box(Modifier.size(PILL.dp)) { viewing?.ThumbPicture(posts.first().id) }
+                            if (panelComposed) CardMediaPanel(place)
+                        }
+                        Box(Modifier.offset(x = NEIGHBOUR_LEFT.dp).size(PILL.dp).testTag(NEIGHBOUR).clickable { neighbourClicks++ })
                     }
                 }
             }

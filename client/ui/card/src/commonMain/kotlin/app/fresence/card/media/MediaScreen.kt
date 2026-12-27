@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.toSize
 import app.fresence.card.sky.at
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.LocalTileOpening
+import app.fresence.card.tile.StageActions
 import app.fresence.card.tile.TileOpening
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.placed
@@ -67,6 +68,10 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
         },
         fliesBack = { tileless += viewer },
     )
+
+    internal var keys: StageActions? = null
+    internal var laid: LayoutCoordinates? = null
+    internal val carded: MediaViewerState? get() = shown?.takeIf { it.place != null && it.showing }
 
     internal var window by mutableStateOf(Size.Zero)
     internal val motion = object : MotionProgress {
@@ -139,11 +144,12 @@ internal fun DrawScope.drawLifted(viewer: MediaViewerState, over: LayoutCoordina
 @Composable
 fun MediaScreenLayout(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val screen = rememberMediaScreen()
-    Box(modifier.onSizeChanged { screen.window = it.toSize() }) {
+    Box(modifier.onSizeChanged { screen.window = it.toSize() }.cardViewerInput(screen)) {
         MarkFrames(FrameAction.MEDIA_FLIGHT, screen.motion) { screen.flying }
         CompositionLocalProvider(LocalMediaScreen provides screen, *LocalCardAmbient providesWithMedia cardAmbient()) {
             content()
             MediaScreenHost(screen)
+            CardViewerKeys(screen)
         }
     }
 }

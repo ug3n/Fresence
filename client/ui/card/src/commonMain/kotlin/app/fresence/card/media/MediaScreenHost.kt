@@ -1,6 +1,7 @@
 
 package app.fresence.card.media
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -22,11 +24,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
@@ -63,6 +69,8 @@ import app.fresence.media.MediaPlayers
 import app.fresence.media.SlotShape
 import app.fresence.media.mediaSlot
 import app.fresence.uikit.BackHandler
+import app.fresence.uikit.rememberFocusOnShow
+import app.fresence.uikit.rememberHaptics
 import fresence.content.v1.TileShape
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -94,6 +102,35 @@ internal fun MediaScreenHost(screen: MediaScreen) {
 private fun MediaScreenHost(screen: MediaScreen, viewer: MediaViewerState) {
     if (screen.overlaid(viewer)) ViewerOverlay(screen, viewer)
 }
+
+@Composable
+internal fun CardViewerKeys(screen: MediaScreen) {
+    screen.carded?.let { key(it) { CardViewerKeys(screen, it) } }
+}
+
+@Composable
+private fun CardViewerKeys(screen: MediaScreen, viewer: MediaViewerState) {
+    val opening = viewer.tile.opening ?: return
+    val playback = opening.series ?: return
+    val actions = rememberStageActions(opening, playback, fullscreen = true, rememberHaptics())
+    DisposableEffect(screen, actions) {
+        screen.keys = actions
+        onDispose { if (screen.keys === actions) screen.keys = null }
+    }
+    BackHandler { viewer.showFullScreen(false) }
+    Box(Modifier.focusRequester(rememberFocusOnShow()).focusable())
+}
+
+internal fun Modifier.cardViewerInput(screen: MediaScreen): Modifier = onPlaced { screen.laid = it }
+    .onKeyEvent { event -> screen.keys?.let { it.keyEvent(event) || event.key == Key.Escape } == true }
+    .closesOnTapOutside(
+        key = screen,
+        inside = { at -> screen.carded?.place?.let { place -> screen.laid?.let { place.holds(it, at) } } != false },
+        close = { screen.carded?.showFullScreen(false) },
+    )
+
+private fun Modifier.closesOnTapOutside(key: Any, inside: (Offset) -> Boolean, close: () -> Unit): Modifier =
+    pointerInput(key) { closeOnTapOutside(inside, close) }
 
 // The current page flies between its origin and the screen on the viewer's one flight; neighbours and the backdrop fade with it.
 @Composable
@@ -185,7 +222,7 @@ private fun ViewerBackdrop(viewer: MediaViewerState, stage: IntRect?, close: () 
     val kept = { 1f - dismissFraction(flight.pulledAway) }
     Box(
         Modifier.fillMaxSize()
-            .then(if (viewer.showing && stage != null) Modifier.pointerInput(stage) { closeOnTapOutside(stage) { close() } } else Modifier)
+            .then(if (viewer.showing && stage != null) Modifier.closesOnTapOutside(stage, { stage.contains(it.round()) }, close) else Modifier)
             .drawBehind {
                 val backdrop = kept() * flight.p.coerceIn(0f, 1f)
                 if (stage == null) {
@@ -294,14 +331,14 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.swallow
     while (true) awaitPointerEvent()
 }
 
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.closeOnTapOutside(lightbox: IntRect, close: () -> Unit) = awaitEachGesture {
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.closeOnTapOutside(inside: (Offset) -> Boolean, close: () -> Unit) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
-    if (lightbox.contains(down.position.round())) return@awaitEachGesture
+    if (inside(down.position)) return@awaitEachGesture
     while (true) {
         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
         if (change.isConsumed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
         if (change.changedToUp()) {
-            if (!lightbox.contains(change.position.round())) close()
+            if (!inside(change.position)) close()
             return@awaitEachGesture
         }
     }

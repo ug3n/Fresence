@@ -24,6 +24,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -168,6 +169,7 @@ private fun Thumb(strip: ThumbStripState, item: SeriesItem, at: Int, current: Bo
         Modifier.standingAt { strip.row.cell(at, strip.scroll.value) }
             .testTag(cardMediaThumbTag(item.id))
             .clip(shape)
+            .focusProperties { canFocus = false }
             .selectable(selected = current, interactionSource = null, indication = null) { strip.pick(at) },
         contentAlignment = Alignment.Center,
     ) {
