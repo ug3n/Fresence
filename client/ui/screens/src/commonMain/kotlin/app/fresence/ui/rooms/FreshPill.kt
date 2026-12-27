@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.ThumbPicture
+import app.fresence.card.media.unfold.cardMediaFace
 import app.fresence.card.tile.ClipGlyph
 import app.fresence.card.tile.ClipStill
 import app.fresence.card.tile.Picture
@@ -125,7 +126,7 @@ internal fun FreshPill(
                         }
                         val glyph = animateFloatAsState(if (hosting?.overlayShows == true) 0f else 1f, Motion.handoffFade, label = "pill_glyph")
                         key(hosting?.generation) {
-                            FreshThumb(item, ring, hosting, { glyph.value }, Modifier.thumbSlot { presence.value })
+                            FreshThumb(item, ring, hosting, { glyph.value }, Modifier.thumbSlot { presence.value }.cardMediaFace(viewing, item.id))
                         }
                     }
                 }

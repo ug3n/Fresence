@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import app.fresence.card.media.MediaViewerState
+import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.aspect
 
 @Stable
@@ -27,6 +28,13 @@ class CardMediaPlace {
 
     internal var card: LayoutCoordinates? = null
     internal var panel: LayoutCoordinates? = null
+    internal val faces = HashMap<String, LayoutCoordinates>()
+
+    internal fun face(id: String): Rect? {
+        val row = panel?.takeIf { it.isAttached } ?: return null
+        val face = faces[id]?.takeIf { it.isAttached } ?: return null
+        return row.localBoundingBoxOf(face, clipBounds = false)
+    }
 
     internal fun holds(screen: LayoutCoordinates, at: Offset): Boolean =
         listOfNotNull(card, panel).any { it.isAttached && screen.localBoundingBoxOf(it).contains(at) }
@@ -37,3 +45,8 @@ class CardMediaPlace {
 }
 
 fun Modifier.holdsCardMedia(place: CardMediaPlace): Modifier = onPlaced { place.card = it }
+
+fun Modifier.cardMediaFace(viewing: MediaViewing?, itemId: String): Modifier {
+    val place = viewing?.viewer?.place ?: return this
+    return onPlaced { place.faces[itemId] = it }
+}

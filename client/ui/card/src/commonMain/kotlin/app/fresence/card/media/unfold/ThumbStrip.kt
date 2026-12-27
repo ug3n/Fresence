@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -26,12 +27,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.fresence.card.media.LandingSpring
@@ -51,6 +55,7 @@ import app.fresence.uikit.scroll.stepPerWheelNotch
 import app.fresence.uikit.theme.LocalDarkColorScheme
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 const val CARD_MEDIA_BACK = "card_media_back"
@@ -60,6 +65,11 @@ fun cardMediaThumbTag(id: String) = "card_media_thumb_$id"
 
 private val HoverSlop = 6.dp
 private val CellCorner = 16.dp
+private val CellShape = RoundedCornerShape(
+    object : CornerSize {
+        override fun toPx(shapeSize: Size, density: Density) = with(density) { min(CellCorner.toPx(), shapeSize.width / 3) }
+    },
+)
 private val RingWidth = 3.dp
 private val ArrowInset = 4.dp
 private val ArrowSide = 28.dp
@@ -142,33 +152,36 @@ internal fun Modifier.flipsPosts(strip: ThumbStripState): Modifier = stepPerWhee
     .onMouseHover(strip, strip::moved)
 
 @Composable
-internal fun ThumbStrip(strip: ThumbStripState, viewer: MediaViewerState, items: List<SeriesItem>, p: () -> Float, modifier: Modifier = Modifier) {
+internal fun ThumbStrip(strip: ThumbStripState, viewer: MediaViewerState, items: List<SeriesItem>, place: CardMediaPlace, modifier: Modifier = Modifier) {
     Box(
         modifier
             .graphicsLayer {
-                alpha = (p() * CELLS_FADE).coerceIn(0f, 1f)
+                alpha = (place.p * CELLS_FADE).coerceIn(0f, 1f)
                 clip = true
             }
             .claimsHold(cardAmbient().claims),
     ) {
         items.forEachIndexed { at, item ->
-            key(item.id) { Thumb(strip, item, at, current = at == viewer.heading) }
+            key(item.id) {
+                Thumb(strip, item, at, current = at == viewer.heading) {
+                    strip.row.travelling(at, strip.scroll.value, place.face(item.id), place.p)
+                }
+            }
         }
-        val arrives = Modifier.graphicsLayer { alpha = chromeWindow(p()) }.padding(horizontal = ArrowInset)
+        val arrives = Modifier.graphicsLayer { alpha = chromeWindow(place.p) }.padding(horizontal = ArrowInset)
         Arrow(strip.ends.back, "chevron_left", stringResource(Res.string.media_previous), CARD_MEDIA_BACK, Alignment.CenterStart, { strip.shift(-1) }, arrives)
         Arrow(strip.ends.ahead, "chevron_right", stringResource(Res.string.media_next), CARD_MEDIA_AHEAD, Alignment.CenterEnd, { strip.shift(1) }, arrives)
     }
 }
 
 @Composable
-private fun Thumb(strip: ThumbStripState, item: SeriesItem, at: Int, current: Boolean) {
+private fun Thumb(strip: ThumbStripState, item: SeriesItem, at: Int, current: Boolean, stands: () -> Rect) {
     val chosen by animateFloatAsState(if (current) 1f else 0f, Motion.swapInOverlap)
-    val shape = RoundedCornerShape(CellCorner)
     val side = strip.row.cell(at, 0f).width.roundToInt()
     Box(
-        Modifier.standingAt { strip.row.cell(at, strip.scroll.value) }
+        Modifier.standingAt(stands)
             .testTag(cardMediaThumbTag(item.id))
-            .clip(shape)
+            .clip(CellShape)
             .focusProperties { canFocus = false }
             .selectable(selected = current, interactionSource = null, indication = null) { strip.pick(at) },
         contentAlignment = Alignment.Center,
@@ -177,7 +190,7 @@ private fun Thumb(strip: ThumbStripState, item: SeriesItem, at: Int, current: Bo
             Modifier.fillMaxSize().graphicsLayer { alpha = lerp(DIMMED, 1f, chosen) }
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) { SeriesStill(item, cropped = true, side, Modifier.fillMaxSize(), live = false) }
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = chosen }.border(RingWidth, MaterialTheme.colorScheme.primary, shape))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = chosen }.border(RingWidth, MaterialTheme.colorScheme.primary, CellShape))
         if (item is SeriesItem.Reel) Symbol("play_arrow", size = ClipMark, tint = Color.White)
     }
 }

@@ -1,5 +1,8 @@
 package app.fresence.card.media.unfold
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,6 +23,22 @@ class ThumbRowTest {
         assertEquals(CARD - 12f, row.cell(3, 0f).right)
         repeat(3) { assertEquals(8f, row.cell(it + 1, 0f).left - row.cell(it, 0f).right) }
         assertFalse(row.more(0f).back || row.more(0f).ahead)
+    }
+
+    @Test
+    fun aThumbnailTravelsFromItsFaceInThePillToItsSlot() {
+        val row = ThumbRow(3, CARD, Sizes)
+        val face = Rect(Offset(150f, 4f), Size(20f, 20f))
+        val slot = row.cell(2, 0f)
+
+        assertEquals(face, row.travelling(2, 0f, face, 0f))
+        val half = row.travelling(2, 0f, face, 0.5f)
+        assertEquals((face.left + slot.left) / 2, half.left)
+        assertEquals(2f, half.top)
+        assertEquals(275f, half.right, 0.001f)
+        assertEquals(40f, half.bottom)
+        assertEquals(slot, row.travelling(2, 0f, face, 1f))
+        assertEquals(slot, row.travelling(2, 0f, face = null, p = 0f))
     }
 
     @Test

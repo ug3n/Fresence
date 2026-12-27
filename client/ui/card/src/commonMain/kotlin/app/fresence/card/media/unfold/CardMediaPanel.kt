@@ -90,6 +90,9 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
             val tallest = tallestPhoto(width.toFloat(), opening.items.map { it.aspect() ?: 1f }).coerceAtMost(limit)
             val strip = if (opening.items.size > 1) rememberThumbStrip(viewer, opening.items.size, width, sizes) else null
             Box(Modifier.reaching { photo().bottom }.onPlaced { place.panel = it }.then(if (strip == null) Modifier else Modifier.flipsPosts(strip))) {
+                if (strip != null) {
+                    ThumbStrip(strip, viewer, opening.items, place, Modifier.standingAt { unfold().row ?: Rect.Zero })
+                }
                 CompositionLocalProvider(LocalViewerDecodeSize provides IntSize(width, tallest.roundToInt().coerceAtLeast(1))) {
                     val pointed = remember { MutableInteractionSource() }
                     Box(Modifier.standingAt(photo).hoverable(pointed).testTag(CARD_MEDIA_PHOTO)) {
@@ -97,9 +100,6 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
                         PhotoTouches(viewer, opening, playback)
                         PhotoChrome(viewer, opening, playback, pointed)
                     }
-                }
-                if (strip != null) {
-                    ThumbStrip(strip, viewer, opening.items, { place.p }, Modifier.standingAt { unfold().row ?: Rect.Zero })
                 }
             }
         }

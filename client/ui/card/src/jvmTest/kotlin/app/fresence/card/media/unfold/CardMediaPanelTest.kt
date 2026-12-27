@@ -22,6 +22,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -123,6 +124,27 @@ class CardMediaPanelTest {
     }
 
     @Test
+    fun aThumbnailLeavesItsFaceInThePillAndReturnsToIt() = runComposeUiTest {
+        asked = false
+        open(square, wide)
+        mainClock.autoAdvance = false
+        fun thumbWidth() = thumb("square").fetchSemanticsNode().boundsInRoot.width
+        fun widths() = List(SLIDE_FRAMES) {
+            mainClock.advanceTimeBy(FRAME)
+            onAllNodesWithTag(cardMediaThumbTag("square")).fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.width
+        }.filterNotNull()
+
+        asked = true
+        val out = widths()
+        val rest = thumbWidth()
+        checkNotNull(place.viewer).showFullScreen(false)
+        val home = widths()
+
+        assertTrue(out.min() < rest / 2, "$out to $rest")
+        assertTrue(home.last() < rest / 2, "$home from $rest")
+    }
+
+    @Test
     fun backClosesTheViewer() = runComposeUiTest {
         open(wide)
 
@@ -179,7 +201,7 @@ class CardMediaPanelTest {
                             onDispose { dispatcher.removeInput(back) }
                         }
                         Column(Modifier.width(WIDTH.dp).holdsCardMedia(place)) {
-                            Box(Modifier.size(PILL.dp)) { viewing?.ThumbPicture(posts.first().id) }
+                            Box(Modifier.size(PILL.dp).cardMediaFace(viewing, posts.first().id)) { viewing?.ThumbPicture(posts.first().id) }
                             if (panelComposed) CardMediaPanel(place)
                         }
                         Box(Modifier.offset(x = NEIGHBOUR_LEFT.dp).size(PILL.dp).testTag(NEIGHBOUR).clickable { neighbourClicks++ })

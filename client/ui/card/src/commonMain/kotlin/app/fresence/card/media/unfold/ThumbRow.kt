@@ -3,6 +3,7 @@ package app.fresence.card.media.unfold
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -27,6 +28,8 @@ internal class ThumbRow(private val count: Int, private val width: Float, privat
     private val lastFirst = (count - wholeCells).coerceAtLeast(0)
 
     fun cell(at: Int, scroll: Float): Rect = Rect(Offset(sizes.inset + at * step - scroll, 0f), Size(cellWidth, sizes.cellHeight))
+
+    fun travelling(at: Int, scroll: Float, face: Rect?, p: Float): Rect = cell(at, scroll).let { if (face == null) it else lerp(face, it, p) }
 
     fun under(x: Float, scroll: Float): Int? {
         val ends = more(scroll)
