@@ -613,7 +613,6 @@
     <string name="hide_apps_search">Search apps</string>
     <string name="hide_apps_select_all">Select all</string>
     <string name="hide_apps_clear_all">Clear all</string>
-    <string name="hide_packs">Packs</string>
     <string name="hide_category_all">All</string>
     <string name="hide_category_social">Social</string>
     <string name="hide_category_games">Games</string>
@@ -635,18 +634,6 @@
     <plurals name="hide_apps_summary">
         <item quantity="one">%1$d app</item>
         <item quantity="other">%1$d apps</item>
-    </plurals>
-    <string name="hide_pack_sussy">Sussy</string>
-    <string name="hide_pack_sussy_about">18+</string>
-    <string name="hide_pack_dating">Dating</string>
-    <string name="hide_pack_dating_about">dating</string>
-    <string name="hide_pack_social">Social</string>
-    <string name="hide_pack_social_about">feeds</string>
-    <string name="hide_pack_rules_hint">Tap a rule to stop hiding it or hide it again</string>
-    <string name="hide_pack_rules_hint_desktop">Click a rule to stop hiding it or hide it again</string>
-    <plurals name="hide_pack_summary">
-        <item quantity="one">%1$s · %2$d rule</item>
-        <item quantity="other">%1$s · %2$d rules</item>
     </plurals>
 
     <string name="link_new_code">New code</string>

@@ -2,10 +2,8 @@ package proto_test
 
 import (
 	"encoding/json"
-	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -14,13 +12,9 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/dynamicpb"
-
-	protocol "github.com/ug3n/Fresence/protocol/go"
 )
 
 const casesDir = "../../tests/cases"
-
-var hidePackID = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
 var ruleTypeKinds = map[string]string{"value": "measure", "photo": "photos"}
 
@@ -142,35 +136,5 @@ func TestRuleSchemaEnumsAreProtoNames(t *testing.T) {
 		if kinds.ByName(protoreflect.Name(kind)) == nil {
 			t.Errorf("rule type %q has no Widget kind %q", typ, kind)
 		}
-	}
-}
-
-func TestHidePacksFitHideSettings(t *testing.T) {
-	t.Parallel()
-	files := buildFiles(t, buildImage(t))
-	hide := dynamicpb.NewMessage(findMessage(t, files, "fresence.content.v1.HideSettings"))
-	fields := hide.Descriptor().Fields()
-	for _, id := range slices.Sorted(maps.Keys(protocol.HidePacks)) {
-		if !hidePackID.MatchString(id) {
-			t.Errorf("pack id %q does not match %s", id, hidePackID)
-		}
-		hide.Mutable(fields.ByName("packs")).List().Append(protoreflect.ValueOfString(id))
-		for _, rule := range protocol.HidePacks[id] {
-			if rule == "" {
-				t.Errorf("pack %s has an empty rule", id)
-			}
-			hide.Mutable(fields.ByName("rules")).List().Append(protoreflect.ValueOfString(rule))
-		}
-	}
-	raw, err := protojson.Marshal(hide)
-	if err != nil {
-		t.Fatal(err)
-	}
-	back := dynamicpb.NewMessage(hide.Descriptor())
-	if err := protojson.Unmarshal(raw, back); err != nil {
-		t.Fatal(err)
-	}
-	if back.Get(fields.ByName("packs")).List().Len() != len(protocol.HidePacks) {
-		t.Fatal("packs lost in a round trip")
 	}
 }

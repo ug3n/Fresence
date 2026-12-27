@@ -391,28 +391,20 @@ class SettingsFailureAnswerTest : MainClockTest() {
     }
 
     @Test
-    fun aFailedHiddenPackTurnsOnlyThatPackRowRed() = runOnMainClock {
+    fun aFailedAppsReasonFitsTheWindowAtTheLargestFontScale() = runOnMainClock {
         val state = closing(HideState(offline))
-        page { HidePage(state, BarePlatform(), onBack = {}) }
-        runOnIdle { state.setPack("dating", true) }
+        val installed = object : BarePlatform() {
+            override val installedApps = object : InstalledApps {
+                override suspend fun list() = listOf(InstalledApp("slack", "Slack", null))
+            }
+        }
+        page(LARGE_FONT) { HidePage(state, installed, onBack = {}) }
+        runOnIdle { state.setApps(listOf("slack"), true) }
         repeat(SETTLE) { mainClock.advanceTimeByFrame() }
         waitForIdle()
 
-        onNode(hasText("Dating") and hasText(UNREACHABLE, substring = true)).assertExists()
-        onAllNodesWithText(UNREACHABLE, substring = true).assertCountEquals(1)
-        noPill()
-    }
-
-    @Test
-    fun aFailedPackReasonFitsTheWindowAtTheLargestFontScale() = runOnMainClock {
-        val state = closing(HideState(offline))
-        page(LARGE_FONT) { HidePage(state, BarePlatform(), onBack = {}) }
-        runOnIdle { state.setPack("dating", true) }
-        repeat(SETTLE) { mainClock.advanceTimeByFrame() }
-        waitForIdle()
-
-        assertInsideWindow(hasText(UNREACHABLE, substring = true))
-        assertTextsLaidOut(hasText(UNREACHABLE, substring = true))
+        assertInsideWindow(hasText("No connection to the server"))
+        assertTextsLaidOut(hasText("No connection to the server"))
     }
 
     @Test
@@ -475,24 +467,6 @@ class SettingsFailureAnswerTest : MainClockTest() {
         assertEquals(false, sample.model.value.config.detect_dnd)
         onAllNodesWithText(RETRY).assertCountEquals(0)
         noPill()
-    }
-
-    @Test
-    fun aFailedHiddenPackSwitchOffersRetryThatTogglesTheSamePack() = runOnMainClock {
-        val state = closing(HideState(offline))
-        page { HidePage(state, BarePlatform(), onBack = {}) }
-        runOnIdle { state.setPack("dating", true) }
-        repeat(SETTLE) { mainClock.advanceTimeByFrame() }
-        waitForIdle()
-
-        onNode(hasText("Dating") and hasText(UNREACHABLE, substring = true)).assertExists()
-        onAllNodesWithText(RETRY).assertCountEquals(1)
-        failing = false
-        onNodeWithText(RETRY).performClick()
-        waitForIdle()
-
-        assertEquals(true, "dating" in state.ui.view.packs)
-        onAllNodesWithText(RETRY).assertCountEquals(0)
     }
 
     @Test

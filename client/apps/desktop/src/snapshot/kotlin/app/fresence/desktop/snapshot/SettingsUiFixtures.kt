@@ -24,7 +24,6 @@ import app.fresence.ui.settings.DevicesUiState
 import app.fresence.ui.settings.DevicesView
 import app.fresence.ui.settings.HideFailure
 import app.fresence.ui.settings.HideRow
-import app.fresence.ui.settings.HideTarget
 import app.fresence.ui.settings.HideUiState
 import app.fresence.ui.settings.HideView
 import app.fresence.ui.settings.IntegrationsUiState
@@ -112,8 +111,6 @@ private const val STRAVA = "com.strava"
 
 private val HideBase = HideView(
     rules = emptyList(),
-    packs = emptyList(),
-    packOff = emptySet(),
     apps = listOf("Settings"),
     detectDnd = true,
     players = listOf("spotify"),
@@ -123,8 +120,6 @@ private val HideBase = HideView(
 
 val HideUi = HideUiState(HideBase)
 
-val HideUiPayrollAndDating = HideUiState(HideBase.copy(rules = listOf("payroll"), packs = listOf("dating")))
-
 val HideUiPayroll = HideUiState(HideBase.copy(rules = listOf("payroll")))
 
 val HideUiSharing = HideUiState(HideBase.copy(rules = listOf("payroll"), playersOff = setOf(SPOTIFY), shownApps = listOf(MAPS, STRAVA)))
@@ -133,7 +128,7 @@ fun hideUiLongNames(apps: List<String>) = HideUiState(
     HideBase.copy(rules = listOf("payroll", "interview", "therapy", "a rather long hidden phrase"), shownApps = apps),
 )
 
-fun HideUiState.failed(row: HideRow, pack: String? = null) = copy(failed = mapOf(HideTarget(row, pack) to HideFailure(ClientError.Offline, Retry)))
+fun HideUiState.failed(row: HideRow) = copy(failed = mapOf(row to HideFailure(ClientError.Offline, Retry)))
 
 val ViewUi = ViewUiState(ViewView(season = true, cat = true))
 

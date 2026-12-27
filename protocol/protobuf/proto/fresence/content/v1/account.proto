@@ -154,7 +154,7 @@ message IntegrationKey {
 
 message HideSettings {
   repeated string rules = 1;
-  repeated string packs = 2;
-  repeated string pack_off = 3;
+  reserved 2, 3;
+  reserved "packs", "pack_off";
   repeated string apps = 4;
 }

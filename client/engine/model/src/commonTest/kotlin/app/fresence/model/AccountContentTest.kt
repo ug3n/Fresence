@@ -32,7 +32,7 @@ class AccountContentTest {
         devices = listOf(Device(device_id = "phone".encodeUtf8(), name = "Phone", kind = DeviceKind.DEVICE_KIND_PHONE)),
         incognito = Incognito(note = "away", until = at),
         settings = PersonSettings(weather_place = WeatherPlace(name = "Oslo"), chess_user = "ann"),
-        hide = HideSettings(rules = listOf("r"), packs = listOf("p"), pack_off = listOf("o"), apps = listOf("a")),
+        hide = HideSettings(rules = listOf("r"), apps = listOf("a")),
         slot_secret = ByteArray(32) { 1 }.toByteString(),
         name_secret = ByteArray(32) { 2 }.toByteString(),
         feedback_devices = mapOf("f1" to "phone"),

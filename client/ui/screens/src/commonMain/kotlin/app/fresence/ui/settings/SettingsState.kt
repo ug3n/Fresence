@@ -198,7 +198,7 @@ class SettingsState(private val agent: Agent, val version: String, private val c
             tag = accountTag(me.account).orEmpty(),
             rooms = model.rooms.size,
             deviceNames = devices.map { it.name.value },
-            hidden = hide?.let { it.rules.size + it.packs.size + it.apps.size } ?: 0,
+            hidden = hide?.let { it.rules.size + it.apps.size } ?: 0,
             photo = lifetimeOf(settings, MediaKind.KIND_PHOTO),
             clip = lifetimeOf(settings, MediaKind.KIND_CLIP),
             deviceName = own?.name?.value.orEmpty(),

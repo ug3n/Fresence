@@ -34,7 +34,6 @@ class HideStateTest : MainClockTest() {
 
         assertEquals(listOf("Settings"), view.apps)
         assertEquals(emptyList(), view.rules)
-        assertEquals(emptyList(), view.packs)
     }
 
     @Test
@@ -76,23 +75,6 @@ class HideStateTest : MainClockTest() {
 
         assertNull(content.hide)
         assertEquals(emptyList(), state.ui.view.apps)
-    }
-
-    @Test
-    fun aPackAndItsSwitchedOffRulesAreKeptApart() = runTestOnMain {
-        val state = state()
-
-        hide(state) { setPack("dating", true) }
-        hide(state) { setPackRule("tinder.com", false) }
-
-        assertEquals(listOf("dating"), state.ui.view.packs)
-        assertEquals(setOf("tinder.com"), state.ui.view.packOff)
-
-        hide(state) { setPackRule("tinder.com", true) }
-        hide(state) { setPack("dating", false) }
-
-        assertEquals(emptyList(), state.ui.view.packs)
-        assertTrue(state.ui.view.packOff.isEmpty())
     }
 
     @Test

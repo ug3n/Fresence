@@ -7,7 +7,6 @@ import app.fresence.model.detectsDnd
 import app.fresence.model.isKnownPlayer
 import app.fresence.model.withPlayer
 import app.fresence.model.withShownApp
-import app.fresence.protocol.HIDE_PACKS
 import app.fresence.ui.platform.InstalledApp
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
@@ -23,8 +22,6 @@ import kotlinx.coroutines.launch
 
 data class HideView(
     val rules: List<String>,
-    val packs: List<String>,
-    val packOff: Set<String>,
     val apps: List<String>,
     val detectDnd: Boolean,
     val players: List<String> = emptyList(),
@@ -34,16 +31,14 @@ data class HideView(
     fun sharesPlayer(app: InstalledApp): Boolean = if (isKnownPlayer(app.id)) app.id !in playersOff else app.id in players
 }
 
-enum class HideRow { MUSIC, APPS, DND, WORDS, WORD_REMOVE, HIDDEN_APPS, PACK }
-
-data class HideTarget(val row: HideRow, val pack: String? = null)
+enum class HideRow { MUSIC, APPS, DND, WORDS, WORD_REMOVE, HIDDEN_APPS }
 
 data class HideFailure(val error: ClientError, val retry: (() -> Unit)? = null)
 
-data class HideUiState(val view: HideView, val failed: Map<HideTarget, HideFailure> = emptyMap()) {
-    fun failure(row: HideRow, pack: String? = null): ClientError? = failed[HideTarget(row, pack)]?.error
+data class HideUiState(val view: HideView, val failed: Map<HideRow, HideFailure> = emptyMap()) {
+    fun failure(row: HideRow): ClientError? = failed[row]?.error
 
-    fun retry(row: HideRow, pack: String? = null): (() -> Unit)? = failed[HideTarget(row, pack)]?.retry
+    fun retry(row: HideRow): (() -> Unit)? = failed[row]?.retry
 }
 
 class HideState(private val agent: AccountEditing) : UiViewModel() {
@@ -65,42 +60,37 @@ class HideState(private val agent: AccountEditing) : UiViewModel() {
 
     fun removeRule(rule: String) = editHide(HideRow.WORD_REMOVE) { it.copy(rules = it.rules - rule) }
 
-    fun setPack(id: String, on: Boolean) = editHide(HideRow.PACK, id) { it.copy(packs = it.packs.toggled(id, on)) }
-
-    fun setPackRule(rule: String, on: Boolean) =
-        editHide(HideRow.PACK, HIDE_PACKS.entries.firstOrNull { rule in it.value }?.key) { it.copy(pack_off = it.pack_off.toggled(rule, !on)) }
-
     fun setApps(ids: List<String>, on: Boolean) = editHide(HideRow.HIDDEN_APPS) { hide ->
         hide.copy(apps = ids.fold(hide.apps) { apps, id -> apps.toggled(id, on) })
     }
 
     fun setPlayers(ids: List<String>, on: Boolean) {
-        act(HideTarget(HideRow.MUSIC)) { agent.editConfig { config -> ids.fold(config) { c, id -> c.withPlayer(id, on, isKnownPlayer(id)) } } }
+        act(HideRow.MUSIC) { agent.editConfig { config -> ids.fold(config) { c, id -> c.withPlayer(id, on, isKnownPlayer(id)) } } }
     }
 
     fun setShownApps(ids: List<String>, on: Boolean) {
-        act(HideTarget(HideRow.APPS)) { agent.editConfig { config -> ids.fold(config) { c, id -> c.withShownApp(id, on) } } }
+        act(HideRow.APPS) { agent.editConfig { config -> ids.fold(config) { c, id -> c.withShownApp(id, on) } } }
     }
 
     fun setDetectDnd(on: Boolean) {
-        act(HideTarget(HideRow.DND)) { agent.editConfig { it.copy(detect_dnd = on) } }
+        act(HideRow.DND) { agent.editConfig { it.copy(detect_dnd = on) } }
     }
 
     fun leave() {
         if (ui.failed.isNotEmpty()) ui = ui.copy(failed = emptyMap())
     }
 
-    private fun editHide(row: HideRow, pack: String? = null, edit: (HideSettings) -> HideSettings) {
-        act(HideTarget(row, pack)) {
+    private fun editHide(row: HideRow, edit: (HideSettings) -> HideSettings) {
+        act(row) {
             agent.editAccount(null) { content -> content.copy(hide = edit(content.hide ?: HideSettings()).takeUnless { it == HideSettings() }) }
         }
     }
 
-    private fun act(target: HideTarget, action: suspend () -> Unit) {
-        ui = ui.copy(failed = ui.failed - target)
+    private fun act(row: HideRow, action: suspend () -> Unit) {
+        ui = ui.copy(failed = ui.failed - row)
         work.launch {
             val thrown = attempt(action).exceptionOrNull() ?: return@launch
-            ui = ui.copy(failed = ui.failed + (target to HideFailure(thrown.asClientError(), retryOn(thrown) { act(target, action) })))
+            ui = ui.copy(failed = ui.failed + (row to HideFailure(thrown.asClientError(), retryOn(thrown) { act(row, action) })))
         }
     }
 
@@ -108,8 +98,6 @@ class HideState(private val agent: AccountEditing) : UiViewModel() {
         val hide = model.me?.content?.hide
         return HideView(
             rules = hide?.rules.orEmpty(),
-            packs = hide?.packs.orEmpty(),
-            packOff = hide?.pack_off.orEmpty().toSet(),
             apps = hide?.apps.orEmpty(),
             detectDnd = model.config.detectsDnd,
             players = model.config.players,

@@ -6,7 +6,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,12 +47,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -61,7 +58,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.model.ClientError
-import app.fresence.protocol.HIDE_PACKS
 import app.fresence.ui.GroupPosition
 import app.fresence.ui.IconTone
 import app.fresence.ui.PageLoading
@@ -99,16 +95,6 @@ import app.fresence.ui.resources.hide_category_productivity
 import app.fresence.ui.resources.hide_category_social
 import app.fresence.ui.resources.hide_category_video
 import app.fresence.ui.resources.hide_how_title
-import app.fresence.ui.resources.hide_pack_dating
-import app.fresence.ui.resources.hide_pack_dating_about
-import app.fresence.ui.resources.hide_pack_rules_hint
-import app.fresence.ui.resources.hide_pack_rules_hint_desktop
-import app.fresence.ui.resources.hide_pack_social
-import app.fresence.ui.resources.hide_pack_social_about
-import app.fresence.ui.resources.hide_pack_summary
-import app.fresence.ui.resources.hide_pack_sussy
-import app.fresence.ui.resources.hide_pack_sussy_about
-import app.fresence.ui.resources.hide_packs
 import app.fresence.ui.resources.hide_remove
 import app.fresence.ui.resources.hide_rules
 import app.fresence.ui.resources.hide_title
@@ -127,7 +113,6 @@ import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.FresenceTopBar
 import app.fresence.uikit.IconButton
 import app.fresence.uikit.InputChip
-import app.fresence.uikit.PressSurface
 import app.fresence.uikit.SectionTitle
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.TextButton
@@ -144,20 +129,11 @@ import org.jetbrains.compose.resources.stringResource
 internal val ChipCorner = 8.dp
 internal const val CHIP_ALPHA = 0.12f
 internal const val HIDE_SELECT_ALL_TAG = "hide_select_all"
-private const val SWITCHED_OFF_ALPHA = 0.7f
 private const val ROW_ICONS = 2
 private const val ROW_NAMES = 2
 private val RowIconsBox = 40.dp
 private val RowIcon = 28.dp
 private val RowIconStep = 12.dp
-
-class HidePackLabel(val icon: String, val name: StringResource, val about: StringResource)
-
-val HidePackLabels: Map<String, HidePackLabel> = mapOf(
-    "sussy" to HidePackLabel("local_fire_department", Res.string.hide_pack_sussy, Res.string.hide_pack_sussy_about),
-    "dating" to HidePackLabel("favorite", Res.string.hide_pack_dating, Res.string.hide_pack_dating_about),
-    "social" to HidePackLabel("groups", Res.string.hide_pack_social, Res.string.hide_pack_social_about),
-)
 
 private val CategoryLabels: Map<AppCategory, StringResource> = mapOf(
     AppCategory.SOCIAL to Res.string.hide_category_social,
@@ -171,17 +147,10 @@ private val CategoryLabels: Map<AppCategory, StringResource> = mapOf(
     AppCategory.OTHER to Res.string.hide_category_other,
 )
 
-private sealed interface HideSheet {
-    data object Apps : HideSheet
-    data class Pack(val id: String) : HideSheet
-}
-
 @Stable
 class HideEvents(
     val addRule: (String) -> Unit = {},
     val removeRule: (String) -> Unit = {},
-    val setPack: (String, Boolean) -> Unit = { _, _ -> },
-    val setPackRule: (String, Boolean) -> Unit = { _, _ -> },
     val setApps: (List<String>, Boolean) -> Unit = { _, _ -> },
     val setDetectDnd: (Boolean) -> Unit = {},
     val setPlayers: (List<String>, Boolean) -> Unit = { _, _ -> },
@@ -189,7 +158,7 @@ class HideEvents(
     val leave: () -> Unit = {},
 )
 
-private fun HideState.events() = HideEvents(::addRule, ::removeRule, ::setPack, ::setPackRule, ::setApps, ::setDetectDnd, ::setPlayers, ::setShownApps, ::leave)
+private fun HideState.events() = HideEvents(::addRule, ::removeRule, ::setApps, ::setDetectDnd, ::setPlayers, ::setShownApps, ::leave)
 
 @Composable
 fun HidePage(state: HideState, platform: Platform, onBack: () -> Unit) {
@@ -200,7 +169,7 @@ fun HidePage(state: HideState, platform: Platform, onBack: () -> Unit) {
 @Composable
 fun HideContent(ui: HideUiState, events: HideEvents, platform: Platform, onBack: () -> Unit) {
     val view = ui.view
-    HideBody(view.rules, view.packs, view.packOff, view.apps, ui, platform, events, onBack) { DetectDnd(ui, events, platform) }
+    HideBody(view.rules, view.apps, ui, platform, events, onBack) { DetectDnd(ui, events, platform) }
     LeaveEffect(events.leave)
 }
 
@@ -355,8 +324,6 @@ private fun SharedAppsRow(
 @Suppress("ktlint:standard:max-line-length")
 private fun HideBody(
     rules: List<String>,
-    packs: List<String>,
-    packOff: Set<String>,
     chosen: List<String>,
     ui: HideUiState,
     platform: Platform,
@@ -366,12 +333,8 @@ private fun HideBody(
 ) {
     val loaded by produceState<List<InstalledApp>?>(null) { value = platform.installedApps?.list().orEmpty() }
     val installed = loaded.orEmpty()
-    var open by remember { mutableStateOf<HideSheet?>(null) }
+    var picking by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    fun show(sheet: HideSheet) {
-        focus.clearFocus()
-        open = sheet
-    }
     Scaffold(
         topBar = {
             FresenceTopBar(onBack) { Text(stringResource(Res.string.hide_title)) }
@@ -384,10 +347,12 @@ private fun HideBody(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
-            Packs(packs, ui, onOpen = { show(HideSheet.Pack(it)) }, onToggle = edits.setPack)
             val reveal = rememberDisclosure()
             AnimatedVisibility(chosen.isNotEmpty() || loaded?.isEmpty() != true, enter = reveal.enter, exit = reveal.exit) {
-                HiddenApps(chosen, ui.failure(HideRow.HIDDEN_APPS), ui.retry(HideRow.HIDDEN_APPS)) { show(HideSheet.Apps) }
+                HiddenApps(chosen, ui.failure(HideRow.HIDDEN_APPS), ui.retry(HideRow.HIDDEN_APPS)) {
+                    focus.clearFocus()
+                    picking = true
+                }
             }
             Words(
                 rules,
@@ -400,92 +365,12 @@ private fun HideBody(
             extra()
         }
     }
-    val close = { open = null }
-    when (val shown = open) {
-        null -> {}
-        HideSheet.Apps -> AppPicker(pickable(installed, chosen), chosen.toSet(), ui.failure(HideRow.HIDDEN_APPS), close, edits.setApps)
-        is HideSheet.Pack -> HidePackLabels[shown.id]?.let {
-            PackRules(it, HIDE_PACKS[shown.id].orEmpty(), packOff, ui.failure(HideRow.PACK, shown.id), platform.hasHover, close, edits.setPackRule)
-        }
-    }
+    if (picking) AppPicker(pickable(installed, chosen), chosen.toSet(), ui.failure(HideRow.HIDDEN_APPS), { picking = false }, edits.setApps)
 }
 
 private fun pickable(installed: List<InstalledApp>, chosen: List<String>): List<InstalledApp> {
     val known = installed.mapTo(HashSet()) { it.id }
     return installed + chosen.filterNot { it in known }.map { InstalledApp(it, it, icon = null) }
-}
-
-@Composable
-private fun Packs(on: List<String>, ui: HideUiState, onOpen: (String) -> Unit, onToggle: (String, Boolean) -> Unit) =
-    SettingsGroup(stringResource(Res.string.hide_packs)) {
-        HidePackLabels.entries.forEachIndexed { i, (id, label) ->
-            val enabled = id in on
-            val rules = HIDE_PACKS[id].orEmpty()
-            val failure = ui.failure(HideRow.PACK, id)
-            SwitchItem(
-                groupPosition(i, HidePackLabels.size),
-                label.icon,
-                if (enabled) IconTone.TERTIARY else IconTone.NEUTRAL,
-                stringResource(label.name),
-                failure.reasonOr(
-                    pluralStringResource(Res.plurals.hide_pack_summary, rules.size, stringResource(label.about), rules.size),
-                    Res.string.settings_failed_changed,
-                ),
-                enabled,
-                onCheckedChange = { onToggle(id, it) },
-                onClick = { onOpen(id) },
-                failed = failure != null,
-                retry = ui.retry(HideRow.PACK, id),
-            )
-        }
-    }
-
-@Composable
-@Suppress("ktlint:standard:max-line-length")
-private fun PackRules(
-    label: HidePackLabel,
-    rules: List<String>,
-    off: Set<String>,
-    failure: ClientError?,
-    desktop: Boolean,
-    onDismiss: () -> Unit,
-    onToggle: (String, Boolean) -> Unit,
-) = FresenceSheet(onDismiss) {
-    val colors = MaterialTheme.colorScheme
-    Text(stringResource(label.name), style = MaterialTheme.typography.titleLarge)
-    Text(
-        failure?.let {
-            roomErrorText(it)
-        } ?: stringResource(if (desktop) Res.string.hide_pack_rules_hint_desktop else Res.string.hide_pack_rules_hint),
-        style = MaterialTheme.typography.bodyMedium,
-        color = if (failure !=
-            null
-        ) {
-            colors.error
-        } else {
-            colors.onSurfaceVariant
-        },
-        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-    )
-    FlowRow(Modifier.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        rules.forEach { rule ->
-            val hidden = rule !in off
-            PressSurface(
-                onClick = { onToggle(rule, !hidden) },
-                shape = RoundedCornerShape(ChipCorner),
-                color = if (hidden) colors.onSurface.copy(alpha = CHIP_ALPHA) else Color.Transparent,
-                border = if (hidden) null else BorderStroke(1.dp, colors.outlineVariant),
-            ) {
-                Text(
-                    rule,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (hidden) colors.onSurface else colors.onSurfaceVariant.copy(alpha = SWITCHED_OFF_ALPHA),
-                    textDecoration = if (hidden) null else TextDecoration.LineThrough,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
-    }
 }
 
 @Composable

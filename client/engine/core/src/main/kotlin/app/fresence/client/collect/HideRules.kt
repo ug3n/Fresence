@@ -1,6 +1,5 @@
 package app.fresence.client.collect
 
-import app.fresence.protocol.HIDE_PACKS
 import fresence.content.v1.HideSettings
 import fresence.content.v1.Media
 
@@ -54,8 +53,4 @@ class HideRules(val ruleTexts: List<String>, val apps: Set<String> = emptySet())
     fun hidesGame(name: String, id: String?): Boolean = hidesApp(id) || hides(name, id)
 }
 
-fun hideRulesOf(hide: HideSettings?, apps: Set<String> = hide?.apps.orEmpty().toSet()): HideRules {
-    val settings = hide ?: HideSettings()
-    val off = settings.pack_off.toSet()
-    return HideRules(settings.rules + settings.packs.flatMap { HIDE_PACKS[it].orEmpty() - off }, apps)
-}
+fun hideRulesOf(hide: HideSettings?, apps: Set<String> = hide?.apps.orEmpty().toSet()) = HideRules(hide?.rules.orEmpty(), apps)

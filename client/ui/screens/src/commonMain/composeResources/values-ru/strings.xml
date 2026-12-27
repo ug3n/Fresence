@@ -630,7 +630,6 @@
     <string name="hide_apps_search">Поиск приложений</string>
     <string name="hide_apps_select_all">Выбрать все</string>
     <string name="hide_apps_clear_all">Снять все</string>
-    <string name="hide_packs">Наборы</string>
     <string name="hide_category_all">Все</string>
     <string name="hide_category_social">Соцсети</string>
     <string name="hide_category_games">Игры</string>
@@ -656,20 +655,6 @@
         <item quantity="few">%1$d приложения</item>
         <item quantity="many">%1$d приложений</item>
         <item quantity="other">%1$d приложения</item>
-    </plurals>
-    <string name="hide_pack_sussy">Sussy</string>
-    <string name="hide_pack_sussy_about">18+</string>
-    <string name="hide_pack_dating">Знакомства</string>
-    <string name="hide_pack_dating_about">дейтинг</string>
-    <string name="hide_pack_social">Соцсети</string>
-    <string name="hide_pack_social_about">ленты</string>
-    <string name="hide_pack_rules_hint">Нажмите на правило, чтобы не скрывать его или скрыть снова</string>
-    <string name="hide_pack_rules_hint_desktop">Щелкните по правилу, чтобы не скрывать его или скрыть снова</string>
-    <plurals name="hide_pack_summary">
-        <item quantity="one">%1$s · %2$d правило</item>
-        <item quantity="few">%1$s · %2$d правила</item>
-        <item quantity="many">%1$s · %2$d правил</item>
-        <item quantity="other">%1$s · %2$d правила</item>
     </plurals>
 
     <string name="link_new_code">Новый код</string>

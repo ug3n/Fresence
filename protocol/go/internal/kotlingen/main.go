@@ -30,7 +30,6 @@ const (
 	rulesGlob           = "../tests/cases/rules/*.json"
 
 	generatedGoTypes = "types.go"
-	hidePacksFile    = "hide_packs.json"
 	appCatalogFile   = "apps.json"
 )
 
@@ -60,10 +59,6 @@ func generate(protocolDir string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	hidePacks, err := hidePacksDecl(filepath.Join(protocolDir, hidePacksFile))
-	if err != nil {
-		return nil, err
-	}
 	appCatalog, err := appCatalogDecl(filepath.Join(protocolDir, appCatalogFile))
 	if err != nil {
 		return nil, err
@@ -83,34 +78,11 @@ func generate(protocolDir string) ([]byte, error) {
 	for _, c := range consts {
 		b.WriteString("\n" + c)
 	}
-	b.WriteString("\n" + hidePacks)
 	b.WriteString("\n" + appCatalog)
 	for _, name := range slices.Sorted(maps.Keys(g.decls)) {
 		b.WriteString("\n" + g.decls[name])
 	}
 	return b.Bytes(), nil
-}
-
-func hidePacksDecl(path string) (string, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	var packs map[string][]string
-	if err := json.Unmarshal(raw, &packs); err != nil {
-		return "", fmt.Errorf("%s: %w", path, err)
-	}
-	var b strings.Builder
-	b.WriteString("val HIDE_PACKS: Map<String, List<String>> = mapOf(\n")
-	for _, id := range slices.Sorted(maps.Keys(packs)) {
-		fmt.Fprintf(&b, "    %s to listOf(\n", kotlinString(id))
-		for _, rule := range packs[id] {
-			fmt.Fprintf(&b, "        %s,\n", kotlinString(rule))
-		}
-		b.WriteString("    ),\n")
-	}
-	b.WriteString(")\n")
-	return b.String(), nil
 }
 
 type schema = map[string]any

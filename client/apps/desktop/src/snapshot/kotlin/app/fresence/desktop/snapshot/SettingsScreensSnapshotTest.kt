@@ -151,11 +151,11 @@ class SettingsScreensSnapshotTest {
 
     @Test
     @Snapshot(REQUIREMENT)
-    fun hidePage() = phone(HideUiPayrollAndDating) { HideContent(it, HideEvents(), platform, onBack = {}) }
+    fun hidePage() = phone(HideUiPayroll) { HideContent(it, HideEvents(), platform, onBack = {}) }
 
     @Test
     @Snapshot(REQUIREMENT)
-    fun hidePageWordsExplained() = rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark = true, make = { HideUiPayrollAndDating }, act = {
+    fun hidePageWordsExplained() = rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark = true, make = { HideUiPayroll }, act = {
         onNodeWithContentDescription("How words work").performScrollTo().performClick()
         waitForIdle()
         onNodeWithText("tind").performScrollTo()

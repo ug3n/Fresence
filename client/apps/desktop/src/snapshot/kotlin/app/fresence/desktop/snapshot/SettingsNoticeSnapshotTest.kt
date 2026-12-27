@@ -136,18 +136,18 @@ class SettingsNoticeSnapshotTest {
 
     @Test
     @Snapshot(REQUIREMENT)
-    fun hidePackFailed() = rule.screen(W, TALL, dark = true, make = { HideUi.failed(HideRow.PACK, "dating") }, check = TextsLaidOut) {
+    fun hideAppsFailed() = rule.screen(W, TALL, dark = true, make = { HideUi.failed(HideRow.HIDDEN_APPS) }, check = TextsLaidOut) {
         HideContent(it, HideEvents(), platform, onBack = {})
     }
 
     @Test
     @Snapshot(REQUIREMENT)
-    fun hidePackFailedLargeFont() = rule.screen(
+    fun hideAppsFailedLargeFont() = rule.screen(
         W,
         TALL,
         dark = true,
         fontScale = LARGE_FONT,
-        make = { HideUi.failed(HideRow.PACK, "dating") },
+        make = { HideUi.failed(HideRow.HIDDEN_APPS) },
         check = TextsLaidOut,
     ) { HideContent(it, HideEvents(), platform, onBack = {}) }
 
