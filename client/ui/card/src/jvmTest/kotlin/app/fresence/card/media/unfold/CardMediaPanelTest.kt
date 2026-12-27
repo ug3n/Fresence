@@ -78,11 +78,10 @@ import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runComposeUiTest
 import fresence.content.v1.Clip
 import fresence.content.v1.Photo
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.StateFlow
 import okio.ByteString.Companion.toByteString
-import java.util.concurrent.CountDownLatch
-import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -103,7 +102,8 @@ private const val FIRST_PLACE = 44f
 private const val NEIGHBOUR_LEFT = 600
 private const val NEIGHBOUR = "neighbour"
 private const val OTHER_TILE_TOP = 100
-private const val DECODE_WAIT = 10_000L
+
+private fun tallFrame() = ImageBitmap(90, 160)
 
 @OptIn(ExperimentalTestApi::class)
 class CardMediaPanelTest {
@@ -222,9 +222,9 @@ class CardMediaPanelTest {
 
     @Test
     fun anEndedClipSlidesToAShorterPostInsteadOfCuttingTheHeight() = runComposeUiTest {
-        open(squareHashedClip(), wide, decoder = TallStill())
-        waitUntil(timeoutMillis = DECODE_WAIT) { photo().height > WIDTH * 1.7f }
+        open(squareHashedClip(), wide, decoder = TallStill(), stills = decodedTallStill())
         val clip = photo().height
+        assertTrue(clip > WIDTH * 1.7f, "$clip")
         mainClock.autoAdvance = false
 
         runOnIdle { checkNotNull(place.viewer).playbacks.getValue("clip").finish() }
@@ -252,11 +252,8 @@ class CardMediaPanelTest {
 
     private fun shot(id: String, width: Int, height: Int) = SeriesItem.Shot(id, Photo(width = width, height = height), "$id.jpg")
 
-    private class TallStill(private val gate: CountDownLatch = CountDownLatch(0)) : ClipDecoder {
-        override fun firstFrame(file: String): ImageBitmap {
-            gate.await()
-            return ImageBitmap(90, 160)
-        }
+    private class TallStill : ClipDecoder {
+        override fun firstFrame(file: String): ImageBitmap = tallFrame()
 
         override suspend fun play(
             file: String,
@@ -272,10 +269,18 @@ class CardMediaPanelTest {
         return SeriesItem.Reel(ClipPost("clip", Clip(posted_at = java.time.Instant.EPOCH, thumbhash = hash)), "clip.mp4")
     }
 
-    private fun ComposeUiTest.open(vararg posts: SeriesItem, own: OwnPostActions? = null, share: (SeriesItem) -> Unit = {}, decoder: ClipDecoder? = null) {
+    private fun decodedTallStill() = ClipStills().apply { frames.put("clip:clip.mp4", Int.MAX_VALUE, tallFrame()) }
+
+    private fun ComposeUiTest.open(
+        vararg posts: SeriesItem,
+        own: OwnPostActions? = null,
+        share: (SeriesItem) -> Unit = {},
+        decoder: ClipDecoder? = null,
+        stills: ClipStills = ClipStills(),
+    ) {
         val series = TileSeries(posts.toList(), emptySet(), onShare = share, ownActions = own, place = place)
         setContent {
-            val ambient = remember { CardAmbient(decoder, ClipStills()) }
+            val ambient = remember { CardAmbient(decoder, stills) }
             CompositionLocalProvider(LocalNow provides mutableStateOf(Instant.fromEpochSeconds(0)), *LocalCardAmbient providesWithMedia ambient) {
                 MaterialTheme {
                     MediaScreenLayout(Modifier.size(1000.dp, 1200.dp).testTag(SCREEN)) {
@@ -344,20 +349,17 @@ class CardMediaPanelTest {
 
     @Test
     fun aTallClipWithASquareThumbhashDoesNotOpenInASquareBox() = runComposeUiTest {
-        open(squareHashedClip(), decoder = TallStill())
+        open(squareHashedClip(), decoder = TallStill(), stills = decodedTallStill())
 
-        fun shape() = onNodeWithTag(CARD_MEDIA_PHOTO).fetchSemanticsNode().size.let { it.width.toFloat() / it.height }
+        val shape = onNodeWithTag(CARD_MEDIA_PHOTO).fetchSemanticsNode().size.let { it.width.toFloat() / it.height }
 
-        waitUntil(timeoutMillis = DECODE_WAIT) {
-            mainClock.advanceTimeByFrame()
-            abs(shape() - 9f / 16f) <= 0.01f
-        }
+        assertEquals(9f / 16f, shape, 0.01f)
     }
 
     @Test
     fun aLateClipStillEasesTheHeightAndDoesNotMoveTheList() = runComposeUiTest {
-        val gate = CountDownLatch(1)
-        open(squareHashedClip(), decoder = TallStill(gate))
+        val late = CompletableDeferred<ImageBitmap>()
+        open(squareHashedClip(), decoder = TallStill(), stills = ClipStills { late.await() })
         fun lift(): ListLift {
             place.liftFor(rowTop = 300f, WIDTH.toFloat(), tileRow = 0f, Rect(0f, 0f, 1000f, 768f), Density(1f).unfoldSizes())
             return checkNotNull(place.lift)
@@ -367,14 +369,13 @@ class CardMediaPanelTest {
         assertEquals(WIDTH.toFloat(), photo().height)
 
         mainClock.autoAdvance = false
-        gate.countDown()
-        val heights = mutableListOf<Float>()
-        waitUntil(timeoutMillis = DECODE_WAIT) {
-            mainClock.advanceTimeByFrame()
-            heights += photo().height
-            heights.last() >= atOpen.photoLimit - 1f
+        runOnIdle { late.complete(tallFrame()) }
+        val heights = List(SLIDE_FRAMES) {
+            mainClock.advanceTimeBy(FRAME)
+            photo().height
         }
 
+        assertTrue(heights.last() >= atOpen.photoLimit - 1f, "$heights")
         assertTrue(heights.zipWithNext().all { (before, after) -> after >= before }, "$heights")
         assertTrue(heights.any { it > WIDTH + 5 && it < atOpen.photoLimit - 5 }, "the height jumped: $heights")
         assertEquals(atOpen.lift, lift().lift, "the late still moved the list")

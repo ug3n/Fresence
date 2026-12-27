@@ -414,7 +414,7 @@ private val ClipPreviews = RecentCache<ByteString, ImageBitmap>(CLIP_PREVIEW_CAC
 private suspend fun cachedClipHasSound(file: String, decoder: ClipDecoder?): Boolean =
     ClipSounds[file] ?: clipHasSound(file, decoder).also { ClipSounds[file] = it }
 
-class ClipStills {
+class ClipStills(internal val offMain: suspend (suspend () -> ImageBitmap?) -> ImageBitmap? = { decode -> withContext(Dispatchers.Default) { decode() } }) {
     internal val frames = FrameCache<ImageBitmap>(CLIP_FRAME_CACHE_SIZE)
 
     // All tiles of a new clip miss the cache at once; decoding their frames in parallel cost hundreds of MB on the desktop.
@@ -436,7 +436,7 @@ fun clipFrameKey(clip: ClipPost, file: String) = "${clip.id}:$file"
 
 suspend fun cachedClipFrame(key: String, file: String, side: Int, decoder: ClipDecoder? = null, stills: ClipStills = ClipStills.Shared): ImageBitmap? {
     stills.frames.get(key, side)?.let { return it }
-    val frame = withContext(Dispatchers.Default) {
+    val frame = stills.offMain {
         stills.turn.withLock {
             val turnKey = "$key@$side"
             val decoded = stills.decodedInTurn

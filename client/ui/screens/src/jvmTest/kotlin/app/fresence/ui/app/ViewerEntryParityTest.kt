@@ -107,6 +107,8 @@ import app.fresence.uikit.popProblem
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.traceFrames
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -544,7 +546,8 @@ class ViewerEntryParityTest : MainClockTest() {
             val opened = if (layout == LayoutClass.DESKTOP) CARD_MEDIA_PHOTO else VIEWER_CLOSE
             onAllNodesWithTag(opened, useUnmergedTree = true).assertCountEquals(1)
         } else {
-            waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { captureWindowLayers().shareOf(pictureColor(posts - 1)) > 0f }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            assertTrue(captureWindowLayers().shareOf(pictureColor(posts - 1)) > 0f, "the newest picture is not drawn")
         }
         check(agent) { post }
     }
@@ -554,7 +557,14 @@ class ViewerEntryParityTest : MainClockTest() {
     private fun onClockFor(pictures: List<File>?, block: suspend ComposeUiTest.() -> Unit) = if (pictures == null) {
         runEagerOnMainClock(block = block)
     } else {
-        runSkikoOnMainClock(Size(WINDOW_WIDTH.toFloat(), WINDOW_HEIGHT.toFloat()), block = block)
+        SingletonImageLoader.setUnsafe { context ->
+            ImageLoader.Builder(context).fetcherCoroutineContext(Dispatchers.Unconfined).decoderCoroutineContext(Dispatchers.Unconfined).build()
+        }
+        try {
+            runSkikoOnMainClock(Size(WINDOW_WIDTH.toFloat(), WINDOW_HEIGHT.toFloat()), block = block)
+        } finally {
+            SingletonImageLoader.reset()
+        }
     }
 
     private fun solidPictures(count: Int): List<File> {
