@@ -32,7 +32,6 @@ internal class AppRestarts(
         val updates = updates ?: return
         coroutineScope {
             launch { updates.restarts.collect { restart(!app.visible) } }
-            if (!updates.restartsWhenHidden) return@coroutineScope
             val memory = MemoryRestart(ProcessLog, { facts(updates).blocker() }, { withContext(NonCancellable) { restartNow(true) } })
             memory.run(snapshotFlow { UiShown(app.visible, app.flyoutOpen) })
         }

@@ -30,8 +30,11 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -99,6 +102,22 @@ private val HANDOVER_POLL = 50.milliseconds
 
 // Never released by the app: the data folder stays in use after close(), and the OS frees the lock of a process that ended.
 private val heldLocks = CopyOnWriteArrayList<FileLock>()
+
+private const val AFTER_EXIT_OPTION = "--after="
+private val EXIT_PATIENCE = 30.seconds
+
+internal fun afterExitArg(pid: Long): String = "$AFTER_EXIT_OPTION$pid"
+
+// A restarted app waits for the one it replaces, which would otherwise take its launch and leave no app running.
+internal fun awaitReplaced(args: Array<String>, patience: Duration = EXIT_PATIENCE) {
+    val pid = args.firstNotNullOfOrNull { it.removePrefix(AFTER_EXIT_OPTION).takeIf { rest -> rest != it }?.toLongOrNull() } ?: return
+    val replaced = ProcessHandle.of(pid).orElse(null) ?: return
+    try {
+        replaced.onExit().get(patience.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+    } catch (_: TimeoutException) {
+        ProcessLog.warn("desktop_restart_predecessor_alive", "pid" to pid)
+    }
+}
 
 internal class LaunchRequests(private val first: Launch) {
     private val received = Channel<Launch>(Channel.UNLIMITED).apply { trySend(first) }

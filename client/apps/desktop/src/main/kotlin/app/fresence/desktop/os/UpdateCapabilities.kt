@@ -9,13 +9,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.nio.file.Path
 
 internal interface AppInstall {
-    val restartsWhenHidden: Boolean
-
     fun appDir(launcher: Path): Path
 
     fun configDir(appDir: Path): Path
 
     fun owner(outsideHome: Boolean): UpdateOwner
+
+    // The command that starts `launcher` again once this process is gone, whose single-instance claim would otherwise take it.
+    fun restartCommand(launcher: Path, args: List<String>): List<String>
 
     fun releaseAsset(arch: String): ReleaseAsset
 

@@ -370,15 +370,18 @@ class DesktopUpdateTest {
     }
 
     @Test
-    fun aWindowsInstallIsNotRestartedWithoutAnUpdate(): Unit = runBlocking {
+    fun aWindowsInstallIsStartedAgainIntoTheTrayOnceThisProcessIsGone(): Unit = runBlocking {
+        val launcher = root.resolve("Fresence/Fresence.exe")
+        Files.createDirectories(launcher.parent)
+        launcher.writeText("launcher")
+        launcher.toFile().setExecutable(true)
         val spawned = mutableListOf<List<String>>()
         val updates = windowsUpdates { command ->
             spawned += command
-            error("nothing is spawned")
+            ProcessBuilder("true").start()
         }
-        assertFalse(updates.restartsWhenHidden)
-        assertFalse(updates.relaunch(tray = true))
-        assertTrue(spawned.isEmpty())
+        assertTrue(updates.relaunch(tray = true))
+        assertEquals(listOf(launcher.toString(), "--after=${ProcessHandle.current().pid()}", "--tray"), spawned.single())
     }
 
     @Test

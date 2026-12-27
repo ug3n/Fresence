@@ -57,6 +57,16 @@ class SingleInstanceTest {
     private val socket = tempDir("fresence-instance").resolve("desktop.sock")
 
     @Test
+    fun aRestartedAppStartsOnlyAfterTheOneItReplacesIsGone() {
+        val replaced = ProcessBuilder("sleep", "1").start()
+
+        awaitReplaced(arrayOf(afterExitArg(replaced.pid()), "--tray"))
+
+        assertFalse(replaced.isAlive)
+        assertEquals(Launch(LaunchRequest.TRAY), Launch.of(arrayOf(afterExitArg(replaced.pid()), "--tray")))
+    }
+
+    @Test
     fun twoLaunchesAtOneInstantStartOneApp() {
         val racers = List(2) {
             ProcessBuilder(

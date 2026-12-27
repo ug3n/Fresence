@@ -98,13 +98,16 @@ private fun Path.real(): Path = try {
 
 // Keep the asset names in agreement with .github/workflows/public-release.yml.
 internal object ArchiveInstall : AppInstall {
-    override val restartsWhenHidden = true
-
     override fun appDir(launcher: Path): Path = launcher.parent.parent
 
     override fun configDir(appDir: Path): Path = appDir.resolve("lib").resolve("app")
 
     override fun owner(outsideHome: Boolean): UpdateOwner = if (outsideHome) UpdateOwner.SYSTEM else UpdateOwner.APP
+
+    override fun restartCommand(launcher: Path, args: List<String>): List<String> {
+        val waitForParentExit = "cat >/dev/null; exec \"\$@\" </dev/null"
+        return listOf("/bin/sh", "-c", waitForParentExit, "sh", launcher.toString()) + args
+    }
 
     override fun releaseAsset(arch: String): ReleaseAsset {
         val goArch = if (arch == "aarch64") "arm64" else arch
@@ -115,14 +118,15 @@ internal object ArchiveInstall : AppInstall {
 }
 
 internal object SetupInstall : AppInstall {
-    // A tray start here holds more memory than a hidden window.
-    override val restartsWhenHidden = false
-
     override fun appDir(launcher: Path): Path = launcher.parent
 
     override fun configDir(appDir: Path): Path = appDir.resolve("app")
 
     override fun owner(outsideHome: Boolean): UpdateOwner = UpdateOwner.APP
+
+    // The jpackage launcher's job lets what the app starts break away, so the new process outlives this one.
+    override fun restartCommand(launcher: Path, args: List<String>): List<String> =
+        listOf(launcher.toString(), afterExitArg(ProcessHandle.current().pid())) + args
 
     override fun releaseAsset(arch: String): ReleaseAsset =
         ReleaseAsset("fresence-windows-amd64$SETUP_SUFFIX", MIN_ASSET_BYTES, MAX_ASSET_BYTES) { "fresence-$it$SETUP_SUFFIX" }
@@ -134,8 +138,7 @@ internal fun relaunchCommand(image: AppImage, setup: Path?, tray: Boolean): List
     // Keep in agreement with LaunchRequest in packaging/windows/fresence.iss.
     listOf(setup.toString(), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LAUNCH=${if (tray) "tray" else "window"}")
 } else {
-    val waitForParentExit = "cat >/dev/null; exec \"\$@\" </dev/null"
-    listOf("/bin/sh", "-c", waitForParentExit, "sh", image.launcher.toString()) + listOfNotNull(LaunchRequest.TRAY.flag.takeIf { tray })
+    image.install.restartCommand(image.launcher, listOfNotNull(LaunchRequest.TRAY.flag.takeIf { tray }))
 }
 
 private fun spawnDetached(command: List<String>): Process = ProcessBuilder(command).apply { environment().remove(JPACKAGE_LAUNCHER_ENV) }
@@ -238,10 +241,8 @@ class DesktopUpdates internal constructor(
         return true
     }
 
-    val restartsWhenHidden: Boolean get() = image.install.restartsWhenHidden
-
     private suspend fun restartSameBuild(tray: Boolean): Boolean {
-        if (!restartsWhenHidden || !Files.isExecutable(image.launcher)) return false
+        if (!Files.isExecutable(image.launcher)) return false
         relauncher = spawnRetrying(relaunchCommand(image, null, tray), image.version) ?: return false
         log.info("desktop_restarting", "tray" to tray)
         return true
