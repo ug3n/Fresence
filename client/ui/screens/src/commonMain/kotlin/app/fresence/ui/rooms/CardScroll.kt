@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import app.fresence.ui.room.clip.FabDipGap
 import app.fresence.ui.room.sticker.NoteOverhang
+import app.fresence.uikit.frameStepSeconds
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +23,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 private const val FOLLOW_TIMEOUT_S = 1.5f
-private const val NANOS_PER_SECOND = 1_000_000_000f
 
 @Stable
 internal class CardScroll(private val detail: Section, private val phase: () -> CardPhase, private val send: (CardEvent) -> Unit) {
@@ -82,7 +82,7 @@ internal class CardScroll(private val detail: Section, private val phase: () -> 
         try {
             do {
                 val now = withFrameNanos { it }
-                val seconds = (now - previous) / NANOS_PER_SECOND
+                val seconds = frameStepSeconds(previous, now)
                 previous = now
                 elapsed += seconds
                 val growth = detail.growth(seconds)

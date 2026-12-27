@@ -109,6 +109,7 @@ import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalZone
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.NoticeAnchor
+import app.fresence.uikit.frameStepSeconds
 import app.fresence.uikit.onTap
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.rememberSettle
@@ -667,7 +668,7 @@ internal suspend fun scrollAtEdges(scroll: ScrollState, edge: Float, speed: Floa
     var previous = withFrameNanos { it }
     while (true) {
         val frame = withFrameNanos { it }
-        val seconds = (frame - previous) / 1e9f
+        val seconds = frameStepSeconds(previous, frame)
         previous = frame
         val y = pointerY() ?: continue
         val height = area()

@@ -60,6 +60,11 @@ fun Modifier.raisesWhenLaidOut(signal: Signal): Modifier = onGloballyPositioned 
     if (it.size.width > 0 && it.size.height > 0) signal.raise()
 }
 
+private const val MAX_FRAME_STEP_S = 0.1f
+private const val NANOS_PER_SECOND = 1_000_000_000f
+
+fun frameStepSeconds(fromNanos: Long, toNanos: Long): Float = ((toNanos - fromNanos) / NANOS_PER_SECOND).coerceIn(0f, MAX_FRAME_STEP_S)
+
 private suspend fun <T> nextFrame(step: (nanos: Long) -> T): T = withFrameNanos(step)
 
 private suspend fun nextFrame(): Long = nextFrame { it }
