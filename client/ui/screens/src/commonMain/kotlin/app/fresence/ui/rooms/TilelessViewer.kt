@@ -28,6 +28,22 @@ internal class TilelessViewer(private val send: (CardEvent) -> Unit, private val
         val tileless: MediaReveal? get() = reveal.takeIf { grid == null }
     }
 
+    private class OpenedSeries(item: SeriesItem) {
+        private val members = hashSetOf(item.id)
+        private var last = listOf(item)
+        var allGone = false
+            private set
+
+        fun pages(offered: List<SeriesItem>, posted: List<SeriesItem>): List<SeriesItem> {
+            offered.mapTo(members) { it.id }
+            val remaining = posted.filter { it.id in members }
+            allGone = remaining.isEmpty()
+            if (!allGone) last = remaining
+            return last
+        }
+    }
+
+    private var opened: OpenedSeries? = null
     private val picks = MutableStateFlow<Pick?>(null)
     private val watches = MutableStateFlow<Watch?>(null)
     private var drawn: MediaViewing? = null
@@ -47,11 +63,18 @@ internal class TilelessViewer(private val send: (CardEvent) -> Unit, private val
         send(CardEvent.PillPicked(item.id))
     }
 
-    fun pages(viewing: TilelessPhase.Viewing, offered: List<SeriesItem>): List<SeriesItem> =
-        offered.takeIf { viewing.paged && it.any { post -> post.id == viewing.item.id } } ?: listOf(viewing.item)
+    fun pages(viewing: TilelessPhase.Viewing, offered: List<SeriesItem>, posted: List<SeriesItem>): List<SeriesItem> {
+        if (!viewing.paged) {
+            opened = null
+            return listOf(viewing.item)
+        }
+        val series = opened ?: OpenedSeries(viewing.item).also { opened = it }
+        return series.pages(offered, posted)
+    }
 
     fun picked(post: String?, pending: SeriesItem?, posts: OwnCardPosts?, viewing: MediaViewing?) {
         drawn = viewing
+        if (opened?.allGone == true) viewing?.close()
         picks.value = Pick(post, pending, posts)
     }
 
@@ -90,6 +113,7 @@ internal class TilelessViewer(private val send: (CardEvent) -> Unit, private val
     }
 
     private fun release() {
+        opened = null
         viewed?.closeViewer()
         viewed = null
     }

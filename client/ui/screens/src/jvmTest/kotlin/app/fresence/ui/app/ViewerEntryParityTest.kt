@@ -346,6 +346,65 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
+    fun thePostThatOpenedTheCardViewerExpiringUnderAnotherKeepsTheThumbnailRow() = ownPill(posts = 4, layout = LayoutClass.DESKTOP) { agent, _ ->
+        val oldestFirst = agent.ownPostsByAge()
+        onNodeWithTag(thumbOf(oldestFirst[1]), useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        goneFromTheRoom(agent, oldestFirst[3])
+        assertThumbnails(oldestFirst.take(3), current = oldestFirst[1])
+    }
+
+    @Test
+    fun theShownPostExpiringMovesTheCardViewerToItsNeighbourAndTheLastOneClosesIt() = ownPill(posts = 4, layout = LayoutClass.DESKTOP) { agent, _ ->
+        val oldestFirst = agent.ownPostsByAge()
+        goneFromTheRoom(agent, oldestFirst[3])
+        assertThumbnails(oldestFirst.take(3), current = oldestFirst[2])
+        onNodeWithTag(thumbOf(oldestFirst[0]), useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        goneFromTheRoom(agent, oldestFirst[0])
+        assertThumbnails(oldestFirst.subList(1, 3), current = oldestFirst[1])
+        goneFromTheRoom(agent, oldestFirst[1])
+        onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(1)
+        goneFromTheRoom(agent, oldestFirst[2])
+        onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun thePostThatOpenedTheFullScreenViewerExpiringUnderAnotherKeepsTheOthers() = ownPill(posts = 3) { agent, _ ->
+        val oldestFirst = agent.ownPostsByAge()
+        onRoot().performTouchInput { swipeRight() }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        goneFromTheRoom(agent, oldestFirst[2])
+        deleteShown()
+        assertEquals(oldestFirst.take(1), agent.ownPostsByAge())
+        onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun newPostsPushingTheOpenedOneOffThePillDoNotMoveTheFullScreenViewer() = ownPill(posts = 3) { agent, _ ->
+        val opened = agent.ownPostsByAge()
+        runBlocking { repeat(3) { agent.post(LocalFile("late-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), 2.hours, notify = false) } }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onRoot().performTouchInput { swipeRight() }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        deleteShown()
+        assertEquals(listOf(opened[0], opened[2]), agent.ownPostsByAge().take(2))
+    }
+
+    private fun thumbOf(post: MediaId) = cardMediaThumbTag(post.bytes.hex())
+
+    private fun ComposeUiTest.goneFromTheRoom(agent: SampleAgent, post: MediaId) {
+        runBlocking { agent.deleteMedia(post) }
+        mainClock.advanceTimeBy(SETTLE_MS)
+    }
+
+    private fun ComposeUiTest.assertThumbnails(posts: List<MediaId>, current: MediaId) {
+        posts.forEach { onNodeWithTag(thumbOf(it), useUnmergedTree = true).assertExists() }
+        onNodeWithTag(thumbOf(current), useUnmergedTree = true).assertIsSelected()
+    }
+
+    @Test
     fun aDeleteThatFailsKeepsThePostInThePill() = ownPill(posts = 1, deleteFails = true) { agent, post ->
         deleteShown()
         assertEquals(1, agent.ownPosts().size)
@@ -458,12 +517,13 @@ class ViewerEntryParityTest : MainClockTest() {
                 post = remember { closing(PostState(posting, Sample.weekend, clock, null)) }
                 val model by agent.model.collectAsState()
                 val room = checkNotNull(roomUi(model, Sample.weekend, clock.now()))
+                val cards = room.cards.mapNotNull { if (it is PersonUi && !it.me) it.takeIf { pictures == null }?.withoutPosts() else it }
                 val now = remember { mutableStateOf(clock.now()) }
                 TileTime(now, LocalRunner provides rememberRunner(scope), LocalMinute provides rememberMinute(now)) {
                     CompositionLocalProvider(*LocalCardAmbient providesWithMedia remember { CardAmbient(decoder, ClipStills()) }) {
                         MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
                             RoomCards(
-                                room.copy(cards = room.cards.mapNotNull { if (it is PersonUi && !it.me) it.takeIf { pictures == null }?.withoutPosts() else it }),
+                                room.copy(cards = cards),
                                 onUpdate = {},
                                 onLeave = {},
                                 Modifier.fillMaxSize(),

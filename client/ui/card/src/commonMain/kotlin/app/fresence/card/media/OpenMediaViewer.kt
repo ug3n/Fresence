@@ -127,6 +127,7 @@ fun rememberMediaViewing(
     onDismiss: () -> Unit,
     onFullscreen: (Boolean) -> Unit = {},
     onClosing: (SeriesItem) -> Unit = {},
+    opened: String = series.items[start].id,
 ): MediaViewing? {
     val screen = LocalMediaScreen.current ?: return null
     val items = series.items
@@ -136,11 +137,10 @@ fun rememberMediaViewing(
     val closing by rememberUpdatedState(onClosing)
     val latestItems by rememberUpdatedState(items)
     val latestSettle by rememberUpdatedState(series.onOpened)
-    val first = items[start]
-    val viewer = rememberSeriesViewer(first.id, start, { ViewerPhase.Closed }, series.place) { latestItems }
+    val viewer = rememberSeriesViewer(opened, start, { ViewerPhase.Closed }, series.place) { latestItems }
     val pagedId by remember(viewer) { derivedStateOf(structuralEqualityPolicy()) { viewer.shown?.id } }
     val landedId by remember(viewer) { derivedStateOf(structuralEqualityPolicy()) { viewer.landed?.id } }
-    val current = currentItem(viewer, items, pagedId, first)
+    val current = currentItem(viewer, items, pagedId, opened) ?: items[start]
     val neighbour = remember(viewer) { NeighbourClip() }
     DisposableEffect(neighbour) { onDispose { neighbour.release() } }
     neighbour.player?.let { key(it) { PreparedClip(it) } }
@@ -158,7 +158,7 @@ fun rememberMediaViewing(
     val playback = viewer.playbacks.getOrPut(current.id) {
         val id = current.id
         val media = ambient.media.store.open(id, current.file)
-        if (id != first.id && media.length == Duration.ZERO && media.phase is ClipPhase.Playing) {
+        if (id != opened && media.length == Duration.ZERO && media.phase is ClipPhase.Playing) {
             val latest = ambient.latestOf(current)
             latest?.let { media.position = it }
         }
@@ -252,11 +252,11 @@ fun rememberMediaViewing(
 
 // Also a diagnostic for feedback reports: the shown item may move only while the viewer is at rest open, where a swipe moves it.
 @Composable
-private fun currentItem(viewer: MediaViewerState, items: List<SeriesItem>, pagedId: String?, first: SeriesItem): SeriesItem {
-    val item = items.firstOrNull { it.id == pagedId } ?: first
+private fun currentItem(viewer: MediaViewerState, items: List<SeriesItem>, pagedId: String?, opened: String): SeriesItem? {
+    val item = items.firstOrNull { it.id == pagedId } ?: return null
     val current = item.id
     val logWarn = LocalLogWarn.current
-    val watch = remember(viewer) { FlightSwapWatch(first.id) }
+    val watch = remember(viewer) { FlightSwapWatch(opened) }
     SideEffect {
         val phase = viewer.phase
         if (phase.settledOnScreen) watch.expected = current

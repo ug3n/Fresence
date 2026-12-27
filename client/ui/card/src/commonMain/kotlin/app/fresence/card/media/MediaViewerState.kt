@@ -118,7 +118,9 @@ class MediaViewerState internal constructor(
 
     // The pager finds a page by key only when it is measured, so right after an item before it expires the page
     // number still points one item further; the measured key does not.
-    private fun itemAt(key: Any?, page: Int): SeriesItem? = items().let { all -> all.firstOrNull { it.id == key } ?: all.getOrNull(page) }
+    private fun itemAt(key: Any?, page: Int): SeriesItem? = items().let { all ->
+        all.firstOrNull { it.id == key } ?: all.getOrNull(page) ?: all.lastOrNull()
+    }
 
     internal val shown: SeriesItem? get() = itemAt(shownKey, heading)
 

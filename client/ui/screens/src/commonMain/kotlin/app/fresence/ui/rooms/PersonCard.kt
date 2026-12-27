@@ -286,7 +286,7 @@ fun PersonCard(
     val pillSeen = seen?.keys.takeUnless { card.me }
     val stack = pillStack(pillItems, pillSeen)
     val mediaViewing = (tileless as? TilelessPhase.Viewing)?.let { viewing ->
-        val paged = viewer.pages(viewing, stack.series(unfolding.offered != null))
+        val paged = viewer.pages(viewing, stack.series(unfolding.offered != null), allPosts)
         val pagedSeries = TileSeries(
             paged,
             seen?.keys ?: paged.mapTo(HashSet()) { it.id },
@@ -299,9 +299,10 @@ fun PersonCard(
         )
         rememberMediaViewing(
             pagedSeries,
-            paged.indexOfFirst { it.id == viewing.item.id },
+            paged.indexOfFirst { it.id == viewing.item.id }.coerceAtLeast(0),
             DpSize(ThumbSize - ThumbRing * 2, ThumbSize - ThumbRing * 2),
             viewer.close,
+            opened = viewing.item.id,
         )
     }
     mediaViewing?.Registers()
