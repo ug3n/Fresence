@@ -31,7 +31,6 @@ import fresence.content.v1.Card
 import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.Fraction
-import fresence.content.v1.GameArt
 import fresence.content.v1.Layout
 import fresence.content.v1.Sleep
 import fresence.content.v1.TextValue
@@ -49,7 +48,6 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
-import app.fresence.card.resources.Res as CardRes
 import fresence.content.v1.TimeZone as ZoneBody
 
 internal class SampleElements(val elements: Map<String, Element>, val live: LiveValues = LiveValues(), val pushedFrom: ByteString? = null)
@@ -79,10 +77,6 @@ private val WidgetKind.preview: Preview
     }
 
 private const val SAMPLE_GAME = "Mossmail"
-private val SampleGameArt = GameArt(
-    header_ = CardRes.getUri("drawable/demo_game_header.png"),
-    cover = CardRes.getUri("drawable/demo_game_cover.png"),
-)
 private val SampleLaterRatings = listOf(
     1254, 1263, 1255, 1264, 1272, 1264, 1258, 1266, 1258, 1266, 1258, 1266, 1259, 1253, 1236, 1215, 1238, 1219, 1202, 1225,
 )
@@ -161,8 +155,8 @@ internal fun sampleElements(now: Instant): SampleElements {
         Element(id = "app", value_ = text("Telegram")),
         Element(id = "alarm", value_ = time(now + 7.hours)),
         Element(id = TIME_ZONE_ELEMENT, time_zone = ZoneBody(utc_offset_s = TimeZone.currentSystemDefault().offsetAt(now).totalSeconds)),
-        Element(id = MEDIA_ELEMENT, media = track(now).copy(art_url = CardRes.getUri("drawable/demo_music_cover.png"))),
-        Element(id = GAME_ELEMENT, game = game(now, title = SAMPLE_GAME, id = "mossmail", art = SampleGameArt)),
+        Element(id = MEDIA_ELEMENT, media = track(now)),
+        Element(id = GAME_ELEMENT, game = game(now, title = SAMPLE_GAME, id = "mossmail")),
         Element(id = WEATHER_ELEMENT, weather = sampleWeather(now)),
         Element(id = CHESS_ELEMENT, chess = chess(now, ratingHistory + SampleLaterRatings)),
         Element(id = AIR_ELEMENT, air = AirQuality(us_aqi = 42, main_pollutant = "p2", city = "London")),

@@ -7,6 +7,7 @@ import fresence.media.v1.Kind
 import okio.ByteString
 import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.toByteString
+import app.fresence.card.resources.Res as CardRes
 
 class SampleImage(val file: String, val width: Int, val height: Int) {
     val uri: String get() = Res.getUri("files/$file")
@@ -16,16 +17,19 @@ object SampleImages {
     val mountains = SampleImage("demo_mountains.jpg", 960, 540)
     val ferrisWheel = SampleImage("demo_ferris_wheel.jpg", 960, 540)
     val cat = SampleImage("demo_cat.jpg", 440, 440)
-    val albumArt = SampleImage("onboarding_last_tram_aquarium.jpg", 300, 300)
-    val trackArt = SampleImage("onboarding_thirteen_umbrellas.jpg", 300, 300)
-    val mothwickHeader = SampleImage("demo_mothwick_header.jpg", 920, 430)
-    val mothwickHero = SampleImage("demo_mothwick_hero.jpg", 1920, 620)
-    val mothwickLogo = SampleImage("demo_mothwick_logo.png", 966, 459)
-    val mothwickCover = SampleImage("demo_mothwick_cover.jpg", 600, 900)
     val clip = SampleImage("demo_clip.mp4", 0, 0)
 
     val photos = listOf(mountains, ferrisWheel, cat)
     val clips = listOf(clip)
+}
+
+object SampleCovers {
+    val gameHeader: String get() = drawable("demo_game_header")
+    val game: String get() = drawable("demo_game_cover")
+    val music: String get() = drawable("demo_music_cover")
+    val secondMusic: String get() = drawable("demo_second_music_cover")
+
+    private fun drawable(name: String) = CardRes.getUri("drawable/$name.png")
 }
 
 private const val MEDIA_ID_SIZE = 16

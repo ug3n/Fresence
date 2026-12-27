@@ -16,7 +16,7 @@ import app.fresence.demo.SwapKind
 import app.fresence.demo.TileSwapFixtures
 import app.fresence.model.WidgetView
 import app.fresence.ui.editor.preferredSizes
-import app.fresence.ui.onboarding.sample.SampleImages
+import app.fresence.ui.onboarding.sample.SampleCovers
 import app.fresence.ui.viewmodel.UiViewModel
 import fresence.content.v1.OnMissing
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -146,7 +146,7 @@ interface TileStudioEvents {
 class TileStudioState(start: StudioPick? = null, now: Instant = Clock.System.now()) :
     UiViewModel(),
     TileStudioEvents {
-    private val kinds = TileSwapFixtures.kinds(now, SampleImages.albumArt.uri)
+    private val kinds = TileSwapFixtures.kinds(now, SampleCovers.music)
     private val state = MutableStateFlow(valid(start).let { project(it ?: firstPick(kinds.first()), playing = it == null, take = 0) })
     val uiState: StateFlow<TileStudioUiState> = state.asStateFlow()
 

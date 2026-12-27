@@ -76,6 +76,7 @@ import app.fresence.model.withFallback
 import app.fresence.ui.editor.looksOffered
 import app.fresence.ui.editor.withOfferedShape
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.SampleCovers
 import app.fresence.ui.onboarding.sample.SampleImages
 import app.fresence.ui.onboarding.sample.game
 import app.fresence.ui.onboarding.sample.sampleMediaFile
@@ -183,10 +184,10 @@ private val MadeTileStates = listOf("gpu" to "Hot", "water" to null, "trip" to n
 private data class Moment(val title: String, val artist: String, val art: String, val app: String)
 
 private val Day = listOf(
-    Moment("Thirteen Umbrellas", "Cobalt Teaspoon", SampleImages.trackArt.uri, "Figmo"),
-    Moment("Last Tram Aquarium", "Glasswing Depot", SampleImages.albumArt.uri, "Figmo"),
-    Moment("Last Tram Aquarium", "Glasswing Depot", SampleImages.albumArt.uri, "Telegrom"),
-    Moment("Thirteen Umbrellas", "Cobalt Teaspoon", SampleImages.trackArt.uri, "Telegrom"),
+    Moment("Thirteen Umbrellas", "Cobalt Teaspoon", SampleCovers.secondMusic, "Figmo"),
+    Moment("Last Tram Aquarium", "Glasswing Depot", SampleCovers.music, "Figmo"),
+    Moment("Last Tram Aquarium", "Glasswing Depot", SampleCovers.music, "Telegrom"),
+    Moment("Thirteen Umbrellas", "Cobalt Teaspoon", SampleCovers.secondMusic, "Telegrom"),
 )
 
 class LandingCardMockups {
@@ -451,7 +452,7 @@ class LandingCardMockups {
             )
         }
         .persona(Sample.jonas) { card ->
-            card.with(Sample.jonasPhone, playing("Thirteen Umbrellas", "Cobalt Teaspoon", SampleImages.trackArt.uri, 95.seconds)).relaid(
+            card.with(Sample.jonasPhone, playing("Thirteen Umbrellas", "Cobalt Teaspoon", SampleCovers.secondMusic, 95.seconds)).relaid(
                 row = listOf(
                     Widget(media = MediaTile(ref = ref("media"))).at(0, 0, 3, 1, Form.FORM_PLAYER),
                     Widget(battery = BatteryTile(devices = listOf(Sample.jonasPhone.bytes))).at(3, 0, 1, 1, Form.FORM_RING, TileColor.COLOR_PRIMARY),
@@ -836,7 +837,7 @@ class LandingCardMockups {
                         playing = true,
                         title = "Let It Unfold",
                         artist = "Calm Impala",
-                        art_url = SampleImages.albumArt.uri,
+                        art_url = SampleCovers.music,
                         length = 243.seconds.toWire(),
                         position = 81.seconds.toWire(),
                         position_at = DEMO_START.toWire(),
@@ -926,7 +927,7 @@ class LandingCardMockups {
     private fun storyIlya(card: MemberCard): MemberCard {
         val flight = card.card.layout!!.detail.first { it.flight != null }.let { it.copy(flight = it.flight!!.copy(destination = "QIN")) }
         return card
-            .with(Sample.ilyaPhone, playing("Thirteen Umbrellas", "Cobalt Teaspoon", SampleImages.trackArt.uri, 95.seconds))
+            .with(Sample.ilyaPhone, playing("Thirteen Umbrellas", "Cobalt Teaspoon", SampleCovers.secondMusic, 95.seconds))
             .with(Sample.ilyaPhone, reading("battery", Element(battery = Battery(level = 0.23f))))
             .copy(flights = mapOf(ElementId("flight") to inAir))
             .relaid(
@@ -940,7 +941,7 @@ class LandingCardMockups {
 
     private fun storyMaya(card: MemberCard) = card
         .with(Sample.mayaLaptop, reading("weather", Element(weather = weatherOf(DEMO_START, "Lisbonne", 21f, WeatherCondition.WEATHER_CONDITION_CLEAR))))
-        .with(Sample.mayaLaptop, playing("Last Tram Aquarium", "Glasswing Depot", SampleImages.albumArt.uri, 81.seconds))
+        .with(Sample.mayaLaptop, playing("Last Tram Aquarium", "Glasswing Depot", SampleCovers.music, 81.seconds))
         .relaid(
             row = listOf(
                 Widget(media = MediaTile(ref = ref("media"))).at(0, 0, 3, 1, Form.FORM_VINYL),
@@ -999,7 +1000,7 @@ class LandingCardMockups {
     private fun openCardSteps() = listOf(
         at(
             2000,
-            desk("media") { it.copy(media = it.media!!.copy(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleImages.trackArt.uri)) },
+            desk("media") { it.copy(media = it.media!!.copy(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleCovers.secondMusic)) },
             desk("cpu") { it.copy(load = it.load!!.copy(fraction = 0.71f)) },
         ),
         at(4000, phone("steps") { it.copy(steps = it.steps!!.copy(count = 8120)) }, phone("battery") { it.copy(battery = it.battery!!.copy(level = 0.64f)) }),
@@ -1013,7 +1014,7 @@ class LandingCardMockups {
         ),
         at(
             8000,
-            desk("media") { it.copy(media = it.media!!.copy(title = "Let It Unfold", artist = "Calm Impala", art_url = SampleImages.albumArt.uri)) },
+            desk("media") { it.copy(media = it.media!!.copy(title = "Let It Unfold", artist = "Calm Impala", art_url = SampleCovers.music)) },
             phone("steps") { it.copy(steps = it.steps!!.copy(count = 9960)) },
             phone("battery") { it.copy(battery = it.battery!!.copy(level = 0.41f)) },
         ),
@@ -1023,7 +1024,7 @@ class LandingCardMockups {
     private fun roomSteps() = listOf(
         Step(900) { _, _ ->
             agent.edit(Sample.me, Sample.desktop, ElementId("media")) {
-                it.copy(media = it.media!!.copy(title = "Last Tram Aquarium", artist = "Glasswing Depot", art_url = SampleImages.albumArt.uri))
+                it.copy(media = it.media!!.copy(title = "Last Tram Aquarium", artist = "Glasswing Depot", art_url = SampleCovers.music))
             }
             agent.edit(Sample.me, Sample.desktop, ElementId("cpu")) { it.copy(load = it.load!!.copy(fraction = 0.88f)) }
         },
@@ -1036,7 +1037,7 @@ class LandingCardMockups {
         Step(4500) { _, _ ->
             agent.edit(Sample.me, Sample.desktop, ElementId("cpu")) { it.copy(load = it.load!!.copy(fraction = 0.34f)) }
             agent.edit(Sample.me, Sample.desktop, ElementId("media")) {
-                it.copy(media = it.media!!.copy(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleImages.trackArt.uri))
+                it.copy(media = it.media!!.copy(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleCovers.secondMusic))
             }
         },
         Step(5700) { _, _ ->
@@ -1171,7 +1172,7 @@ class LandingCardMockups {
     private fun castSteps() = listOf(
         Step(650) { _, _ ->
             agent.edit(Sample.me, Sample.desktop, ElementId("media")) {
-                it.copy(media = it.media!!.copy(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleImages.trackArt.uri))
+                it.copy(media = it.media!!.copy(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleCovers.secondMusic))
             }
         },
         Step(1350) { _, _ ->

@@ -57,7 +57,7 @@ import app.fresence.model.WidgetView
 import app.fresence.model.toWire
 import app.fresence.ui.editor.preferredSizes
 import app.fresence.ui.editor.retired
-import app.fresence.ui.resources.Res
+import app.fresence.ui.onboarding.sample.SampleCovers
 import app.fresence.uikit.LocalNow
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Chess
@@ -123,7 +123,6 @@ private const val EXTREME = "extreme"
 private const val ART = "art"
 private const val YOUTUBE = "youtube"
 private const val LONG_CITY = "Llanfairpwllgwyngyll"
-private const val UMBRELLAS_ART = "drawable/onboarding_thirteen_umbrellas.jpg"
 private const val WHEEL_ART = "drawable/demo_ferris_wheel.jpg"
 private const val GAME_ART = "drawable/demo_game_header.png"
 private const val CLIP_FILE = "audit-clip.mp4"
@@ -227,7 +226,7 @@ private fun passed(filled: AuditSnapshot) = filled.copy(
     media(
         Media(
             recent = listOf(
-                recentOf("Thirteen Umbrellas", "Cobalt Teaspoon", filled.now - 20.minutes, Res.getUri(UMBRELLAS_ART)),
+                recentOf("Thirteen Umbrellas", "Cobalt Teaspoon", filled.now - 20.minutes, SampleCovers.secondMusic),
                 recentOf("Last Tram Aquarium", "Glasswing Depot", filled.now - 26.minutes),
                 recentOf("Let It Happen", "Tame Impala", filled.now - 2.hours),
             ),
@@ -256,7 +255,7 @@ private fun playingWithArt(base: AuditSnapshot) = base.copy(name = ART).adding {
     media(
         Media(
             kind = MediaKind.MEDIA_KIND_MUSIC, playing = true, title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", album = "Forecast of One",
-            art_url = Res.getUri(UMBRELLAS_ART), length = 369.seconds.toWire(), position = 132.seconds.toWire(), position_at = base.now.toWire(),
+            art_url = SampleCovers.secondMusic, length = 369.seconds.toWire(), position = 132.seconds.toWire(), position_at = base.now.toWire(),
             player = "spotify",
         ),
     )

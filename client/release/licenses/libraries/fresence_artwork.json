@@ -12,14 +12,9 @@
     "client/ui/card/src/commonMain/composeResources/drawable/demo_*_cover.png",
     "client/ui/card/src/commonMain/composeResources/drawable/demo_game_header.png",
     "client/ui/screens/src/commonMain/composeResources/drawable/ic_presence.xml",
-    "client/ui/screens/src/commonMain/composeResources/drawable/onboarding_thirteen_umbrellas.jpg",
     "client/ui/screens/src/commonMain/composeResources/drawable/pack_preview_friends.jpg",
     "client/ui/screens/src/commonMain/composeResources/files/demo_avatar.webp",
     "client/ui/screens/src/commonMain/composeResources/files/demo_clip.mp4",
-    "client/ui/screens/src/commonMain/composeResources/files/demo_mothwick_*.jpg",
-    "client/ui/screens/src/commonMain/composeResources/files/demo_mothwick_*.png",
-    "client/ui/screens/src/commonMain/composeResources/files/onboarding_thirteen_umbrellas.jpg",
-    "client/ui/screens/src/commonMain/composeResources/files/onboarding_last_tram_aquarium.jpg",
     "client/apps/web/src/wasmJsMain/resources/index.html"
   ]
 }

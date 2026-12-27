@@ -142,9 +142,6 @@ private val GpPhotos: List<ImageBitmap> by lazy {
         "../../ui/screens/src/commonMain/composeResources/files/demo_ferris_wheel.jpg",
         "../../ui/screens/src/commonMain/composeResources/files/demo_mountains.jpg",
         "../../ui/screens/src/commonMain/composeResources/files/demo_cat.jpg",
-        "../../ui/screens/src/commonMain/composeResources/files/onboarding_last_tram_aquarium.jpg",
-        "../../ui/screens/src/commonMain/composeResources/files/onboarding_thirteen_umbrellas.jpg",
-        "../../ui/screens/src/commonMain/composeResources/files/demo_mothwick_hero.jpg",
     ).map(::File).map { SkiaImage.makeFromEncoded(it.readBytes()).toComposeImageBitmap() }
 }
 

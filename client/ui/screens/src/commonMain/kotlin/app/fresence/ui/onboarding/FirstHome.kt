@@ -13,6 +13,7 @@ import app.fresence.model.withFallback
 import app.fresence.ui.onboarding.sample.Look
 import app.fresence.ui.onboarding.sample.Member
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.SampleCovers
 import app.fresence.ui.onboarding.sample.SampleImage
 import app.fresence.ui.onboarding.sample.SampleImages
 import app.fresence.ui.onboarding.sample.Stamp
@@ -33,7 +34,6 @@ import app.fresence.ui.onboarding.sample.mediaTile
 import app.fresence.ui.onboarding.sample.photoElement
 import app.fresence.ui.onboarding.sample.photosTile
 import app.fresence.ui.onboarding.sample.place
-import app.fresence.ui.onboarding.sample.ref
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.onboarding.sample.track
 import app.fresence.ui.onboarding.sample.weatherOf
@@ -41,7 +41,6 @@ import app.fresence.ui.onboarding.sample.weatherTile
 import app.fresence.ui.onboarding.sample.wire
 import fresence.content.v1.AirQuality
 import fresence.content.v1.App
-import fresence.content.v1.Background
 import fresence.content.v1.Battery
 import fresence.content.v1.Card
 import fresence.content.v1.Color
@@ -56,14 +55,11 @@ import fresence.content.v1.Place
 import fresence.content.v1.Storage
 import fresence.content.v1.TimeZone
 import fresence.content.v1.WeatherCondition
-import fresence.content.v1.Widget
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-
-private fun Widget.over(background: Background) = copy(background = background)
 
 private fun ilyaFlight(now: Instant, at: Place) =
     flightTile(at, dateOf(now)).let { it.copy(flight = it.flight?.copy(flight_number = "ZZ1951", origin = "QVO", destination = "QOJ")) }
@@ -288,7 +284,7 @@ fun firstMaya(now: Instant, time: SampleTimeline = SampleTimeline.Still): Member
     val playing = if (time.mayaSecondTrack) {
         track(now).copy(length = wire(SECOND_TRACK_LENGTH), position = wire(time.mayaPosition))
     } else {
-        track(now).copy(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleImages.trackArt.uri, position = wire(time.mayaPosition))
+        track(now).copy(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleCovers.secondMusic, position = wire(time.mayaPosition))
     }
     return Member(
         account = Sample.maya,
@@ -296,7 +292,7 @@ fun firstMaya(now: Instant, time: SampleTimeline = SampleTimeline.Still): Member
         devices = listOf(deviceEntry(Sample.mayaLaptop, "MacBook", DeviceKind.DEVICE_KIND_LAPTOP)),
         active = listOf(Sample.mayaLaptop),
         row = listOf(
-            mediaTile(place(0, 0, 2, 1), Look(form = Form.FORM_COVER)).over(Background(element = ref("media"))),
+            mediaTile(place(0, 0, 2, 1), Look(form = Form.FORM_COVER)),
             airTile(place(2, 0, 2, 1)),
         ),
         detail = listOf(

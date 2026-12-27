@@ -200,27 +200,25 @@ fun track(now: Instant) = Media(
     title = "Last Tram Aquarium",
     artist = "Glasswing Depot",
     album = "Night Timetable",
-    art_url = SampleImages.albumArt.uri,
+    art_url = SampleCovers.music,
     player = "spotify",
     length = wire(243.seconds),
     position = wire(81.seconds),
     position_at = wire(now),
     recent = listOf(
-        RecentTrack(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleImages.trackArt.uri, ended_at = wire(now - 6.minutes)),
+        RecentTrack(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleCovers.secondMusic, ended_at = wire(now - 6.minutes)),
         RecentTrack(title = "Fogged Window", artist = "Glasswing Depot", ended_at = wire(now - 14.minutes)),
     ),
 )
 
 private const val MOTHWICK = "Mothwick"
 
-private val MothwickArt = GameArt(
-    header_ = SampleImages.mothwickHeader.uri,
-    hero = SampleImages.mothwickHero.uri,
-    logo = SampleImages.mothwickLogo.uri,
-    cover = SampleImages.mothwickCover.uri,
+private val SampleGameArt = GameArt(
+    header_ = SampleCovers.gameHeader,
+    cover = SampleCovers.game,
 )
 
-fun game(now: Instant, playing: Duration = 67.minutes, title: String = MOTHWICK, id: String = "mothwick", art: GameArt = MothwickArt) = Game(
+fun game(now: Instant, playing: Duration = 67.minutes, title: String = MOTHWICK, id: String = "mothwick", art: GameArt = SampleGameArt) = Game(
     name = title,
     source = GameSource.GAME_SOURCE_STEAM,
     id = id,
@@ -350,7 +348,7 @@ fun maya(now: Instant, small: Boolean = false): Member {
                 s.element(
                     "media",
                     3.seconds,
-                    Element(media = track(now).copy(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleImages.trackArt.uri)),
+                    Element(media = track(now).copy(title = "Thirteen Umbrellas", artist = "Cobalt Teaspoon", art_url = SampleCovers.secondMusic)),
                 ),
                 s.element("app", 20.seconds, Element(app = App(name = "Figmo"))),
                 s.element("weather", 5.minutes, Element(weather = weatherOf(now, "Reykjanik", -7f, WeatherCondition.WEATHER_CONDITION_SNOW))),

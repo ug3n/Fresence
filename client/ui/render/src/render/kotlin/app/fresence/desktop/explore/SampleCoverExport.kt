@@ -34,6 +34,7 @@ private const val SYMBOL_OF_SHAPE = 0.56f
 class SampleCoverExport {
     private val game = Subject("sports_esports", Color(0xFF5B5BD6), MaterialShapes.Cookie9Sided)
     private val music = Subject("music_note", Color(0xFFE0526E), MaterialShapes.Cookie12Sided)
+    private val secondMusic = Subject("music_note", Color(0xFF2E8B8B), MaterialShapes.Cookie12Sided)
     private val photo = Subject("photo_camera", Color(0xFF3F8F5B), MaterialShapes.Sunny)
     private val video = Subject("videocam", Color(0xFFD9822B), MaterialShapes.Cookie6Sided)
 
@@ -42,6 +43,7 @@ class SampleCoverExport {
         export("demo_game_header", 920, 432, game)
         export("demo_game_cover", 600, 900, game)
         export("demo_music_cover", 360, 360, music)
+        export("demo_second_music_cover", 360, 360, secondMusic)
         export("demo_photo_cover", 920, 432, photo)
         export("demo_video_cover", 920, 432, video)
     }
