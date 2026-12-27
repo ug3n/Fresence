@@ -86,6 +86,30 @@ class DraftWordsTest {
     }
 
     @Test
+    fun redoPutsTheMovedTextWhereTheGestureLeftItAndANewMoveDropsIt() {
+        draft.write("hi")
+        move(Offset(80f, 0f))
+        val placed = laid()
+        draft.undo()
+        draft.redo()
+        assertEquals(placed, laid())
+        assertFalse(draft.canRedo)
+        draft.undo()
+        move(Offset(0f, 40f))
+        assertFalse(draft.canRedo)
+    }
+
+    @Test
+    fun undoAndRedoOfRemovedWordsBringThemBackAndTakeThemAway() {
+        draft.write("hi")
+        draft.removeWords()
+        draft.undo()
+        assertEquals("hi", draft.words.typed)
+        draft.redo()
+        assertEquals("", draft.words.typed)
+    }
+
+    @Test
     fun aCancelledGesturePutsTheTextBackAndLeavesNoUndoStep() {
         draft.write("hi")
         move(Offset(80f, 0f))

@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -85,6 +86,8 @@ import app.fresence.card.sticker.StickerPaper
 import app.fresence.card.sticker.StickerPapers
 import app.fresence.card.sticker.rememberWordsLayout
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_redo
+import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.sticker_eraser
 import app.fresence.ui.resources.sticker_pen
 import app.fresence.ui.room.clip.fill
@@ -123,6 +126,7 @@ private const val TURN_CAMERA = 12f
 private const val TOOLS_FROM = 0.6f
 private const val CARET_ON_MS = 530
 private const val ACTION_FROM = 0.9f
+private const val TOOL_OFF_ALPHA = 0.38f
 private val PlacePaper = 180.dp
 private val PaperLeft = 120.dp
 private val PaperUp = 216.dp
@@ -262,7 +266,8 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
             val down = event.type == KeyEventType.KeyDown && event.isCtrlPressed
             when {
                 down && event.key == Key.Enter -> true.also { send() }
-                down && event.key == Key.Z && (draft.tool != StickerTool.TEXT || words.typed.isEmpty() || words.picked) -> true.also { draft.undo() }
+                down && (event.key == Key.Y || event.key == Key.Z && event.isShiftPressed) -> true.also { draft.redo() }
+                down && event.key == Key.Z -> true.also { draft.undo() }
                 else -> false
             }
         },
@@ -327,14 +332,7 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
                 KindStrip(sheets, placing.picked ?: sheets.firstOrNull { it.paper == draft.paper && it.shape == draft.shape }, { placing.pick(draft, it) }) {
                     InkStrip(draft)
                 }
-                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    fun toggle(tool: StickerTool) = draft.pickTool(if (draft.tool == tool) StickerTool.TEXT else tool)
-                    ToolButton("draw", Res.string.sticker_pen, draft.tool == StickerTool.PEN) { toggle(StickerTool.PEN) }
-                    Spacer(Modifier.width(8.dp))
-                    ToolButton("ink_eraser", Res.string.sticker_eraser, draft.tool == StickerTool.ERASER) { toggle(StickerTool.ERASER) }
-                    Spacer(Modifier.width(12.dp))
-                    StickSlot(draft, { send() }, draft::restoreKept)
-                }
+                PlaceTools(draft) { send() }
             }
         }
     }
@@ -344,6 +342,22 @@ private fun Modifier.dismisses(live: Boolean, onDismiss: () -> Unit): Modifier =
     clickable(interactionSource = null, indication = null, onClick = onDismiss)
 } else {
     this
+}
+
+@Composable
+private fun PlaceTools(draft: StickerDraft, onStick: () -> Unit) {
+    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        fun toggle(tool: StickerTool) = draft.pickTool(if (draft.tool == tool) StickerTool.TEXT else tool)
+        ToolButton("undo", Res.string.action_undo, enabled = draft.canUndo, onClick = draft::undo)
+        Spacer(Modifier.width(8.dp))
+        ToolButton("redo", Res.string.action_redo, enabled = draft.canRedo, onClick = draft::redo)
+        Spacer(Modifier.width(12.dp))
+        ToolButton("draw", Res.string.sticker_pen, draft.tool == StickerTool.PEN) { toggle(StickerTool.PEN) }
+        Spacer(Modifier.width(8.dp))
+        ToolButton("ink_eraser", Res.string.sticker_eraser, draft.tool == StickerTool.ERASER) { toggle(StickerTool.ERASER) }
+        Spacer(Modifier.width(12.dp))
+        StickSlot(draft, onStick, draft::restoreKept)
+    }
 }
 
 @Composable
@@ -427,20 +441,23 @@ private fun InkStrip(draft: StickerDraft) {
 }
 
 @Composable
-private fun ToolButton(symbol: String, label: StringResource, on: Boolean, onClick: () -> Unit) {
+private fun ToolButton(symbol: String, label: StringResource, on: Boolean? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val name = stringResource(label)
     Tooltip(name) {
         Surface(
             onClick = onClick,
             modifier = Modifier.size(48.dp).semantics {
-                role = Role.Checkbox
-                selected = on
+                role = if (on == null) Role.Button else Role.Checkbox
+                if (on != null) selected = on
             },
+            enabled = enabled,
             shape = CircleShape,
-            color = if (on) colors.primaryContainer else colors.surfaceContainerHighest,
+            color = if (on == true) colors.primaryContainer else colors.surfaceContainerHighest,
         ) {
-            Box(contentAlignment = Alignment.Center) { Symbol(symbol, size = 24.dp, contentDescription = name) }
+            Box(contentAlignment = Alignment.Center) {
+                Symbol(symbol, Modifier.alpha(if (enabled) 1f else TOOL_OFF_ALPHA), size = 24.dp, contentDescription = name)
+            }
         }
     }
 }

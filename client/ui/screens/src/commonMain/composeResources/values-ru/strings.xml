@@ -355,6 +355,7 @@
     </plurals>
     <string name="series_evicted">Самое старое из серии убрано</string>
     <string name="action_undo">Отменить</string>
+    <string name="action_redo">Повторить</string>
     <string name="tile_undo_description">Отменить: %1$s</string>
     <string name="photo_audience">Увидят все твои комнаты</string>
     <string name="photo_source_camera">Камера</string>

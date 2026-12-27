@@ -364,6 +364,7 @@
     </plurals>
     <string name="series_evicted">Oldest in your series removed</string>
     <string name="action_undo">Undo</string>
+    <string name="action_redo">Redo</string>
     <string name="tile_undo_description">Undo: %1$s</string>
     <string name="clip_fab_hold">Hold for a clip</string>
     <string name="clip_resume_short">Record more</string>

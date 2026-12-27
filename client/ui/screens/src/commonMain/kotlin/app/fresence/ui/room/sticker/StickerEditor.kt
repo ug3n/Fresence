@@ -217,7 +217,7 @@ internal suspend fun AwaitPointerEventScope.draw(draft: StickerDraft, side: Floa
             } finally {
                 draft.endErase()
             }
-            if (cancelled && erased) draft.undo()
+            if (cancelled && erased) draft.takeBackErase()
         }
         StickerTool.TEXT -> Unit
     }

@@ -44,7 +44,7 @@ private sealed interface UndoStep {
 
     class Moved(val from: WordsPlace?) : UndoStep
 
-    class Removed(val typed: String, val place: WordsPlace?) : UndoStep
+    class Words(val typed: String, val place: WordsPlace?) : UndoStep
 }
 
 // stack: how many stickers the owner's card holds now, so the flight ends at the tilt the new note gets in the row.
@@ -64,6 +64,8 @@ class StickerDraft(
 ) {
     val items = mutableStateListOf<StickerItem>().apply { addAll(strokes) }
     private val history = mutableStateListOf<UndoStep>()
+    private val undone = mutableStateListOf<UndoStep>()
+    private var typingRun: UndoStep? = null
     private var erasing = false
     var ink by mutableStateOf(Ink.INK_BLACK)
     var paper by mutableStateOf(Paper.PAPER_YELLOW)
@@ -91,6 +93,8 @@ class StickerDraft(
 
     val canUndo: Boolean get() = history.isNotEmpty()
 
+    val canRedo: Boolean get() = undone.isNotEmpty()
+
     val hasContent: Boolean get() = items.isNotEmpty() || words.item != null || flow.isNotEmpty()
 
     fun sticker(with: List<StickerItem> = items): Sticker {
@@ -106,7 +110,7 @@ class StickerDraft(
     }
 
     private fun commit(next: List<StickerItem>) {
-        history += UndoStep.Marks(items.toList())
+        record(UndoStep.Marks(items.toList()))
         replace(next)
         kept = null
     }
@@ -148,7 +152,7 @@ class StickerDraft(
     fun erase(at: GridPoint): Boolean {
         val next = items.mapNotNull { it.erasedAt(at) }
         if (next == items.toList()) return false
-        if (!erasing) history += UndoStep.Marks(items.toList())
+        if (!erasing) record(UndoStep.Marks(items.toList()))
         erasing = true
         replace(next)
         full = false
@@ -165,6 +169,7 @@ class StickerDraft(
         items.clear()
         words.write("", null)
         history.clear()
+        undone.clear()
         full = false
     }
 
@@ -184,13 +189,37 @@ class StickerDraft(
         shape = back.shape
     }
 
+    private fun record(step: UndoStep) {
+        history += step
+        undone.clear()
+    }
+
+    private fun recordTyping(before: String, place: WordsPlace?) {
+        val nextWord = before.lastOrNull()?.isWhitespace() == true && words.typed.length > before.length
+        if (history.isNotEmpty() && history.last() === typingRun && !nextWord) return undone.clear()
+        record(UndoStep.Words(before, place).also { typingRun = it })
+    }
+
     fun undo() {
-        when (val step = history.removeLastOrNull() ?: return) {
-            is UndoStep.Marks -> replace(step.items)
-            is UndoStep.Moved -> words.place = step.from.takeIf { words.typed.isNotBlank() }
-            is UndoStep.Removed -> words.write(step.typed, step.place)
-        }
+        undone += play(history.removeLastOrNull() ?: return)
+    }
+
+    fun redo() {
+        history += play(undone.removeLastOrNull() ?: return)
+    }
+
+    internal fun takeBackErase() {
+        undo()
+        undone.clear()
+    }
+
+    private fun play(step: UndoStep): UndoStep {
         full = false
+        return when (step) {
+            is UndoStep.Marks -> UndoStep.Marks(items.toList()).also { replace(step.items) }
+            is UndoStep.Moved -> UndoStep.Moved(words.place).also { words.place = step.from.takeIf { words.typed.isNotBlank() } }
+            is UndoStep.Words -> UndoStep.Words(words.typed, words.place).also { words.write(step.typed, step.place) }
+        }
     }
 
     fun write(text: String): Boolean {
@@ -200,14 +229,15 @@ class StickerDraft(
         if (room) words.write(text, place)
         full = !room || stickerSize(sticker()) > STICKER_MAX_BYTES
         if (full && room && text.length >= before.length) words.write(before, place)
+        if (inPlace && words.typed != before) recordTyping(before, place)
         return words.typed == text
     }
 
-    fun carryWords(): WordsCarry? = words.standing()?.let { start -> WordsCarry(words, { history += UndoStep.Moved(it) }, start) }
+    fun carryWords(): WordsCarry? = words.standing()?.let { start -> WordsCarry(words, { record(UndoStep.Moved(it)) }, start) }
 
     fun removeWords() {
         if (words.typed.isBlank()) return
-        history += UndoStep.Removed(words.typed, words.place)
+        record(UndoStep.Words(words.typed, words.place))
         words.write("", null)
         full = false
     }

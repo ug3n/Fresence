@@ -468,6 +468,42 @@ class StickerPlaceTest : MainClockTest() {
     }
 
     @Test
+    fun undoAndRedoWalkThroughWordsAndStrokes() = runOnMainClock {
+        room()
+        openFromOutline()
+        onNodeWithContentDescription("Undo").assertIsNotEnabled()
+        onNodeWithContentDescription("Redo").assertIsNotEnabled()
+        "see you".forEach { onNodeWithTag("sticker-place-field").performTextInput(it.toString()) }
+        settle(100)
+        onNodeWithContentDescription("Marker").performClick()
+        onNodeWithTag(PLACE_PAPER_TAG).performMouseInput {
+            moveTo(center)
+            press()
+            moveBy(Offset(30f, 20f))
+            release()
+        }
+        settle(100)
+        fun state() = draft!!.words.typed to draft!!.items.size
+        assertEquals("see you" to 1, state())
+        val back = List(3) {
+            onNodeWithContentDescription("Undo").performClick()
+            settle(100)
+            state()
+        }
+        assertEquals(listOf("see you" to 0, "see " to 0, "" to 0), back)
+        onNodeWithContentDescription("Undo").assertIsNotEnabled()
+        onNodeWithContentDescription("Redo").performClick()
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Y) } }
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Z) } } }
+        settle(100)
+        assertEquals("see you" to 1, state())
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+        onNodeWithTag("sticker-place-field").performTextInput("!")
+        settle(100)
+        onNodeWithContentDescription("Redo").assertIsNotEnabled()
+    }
+
+    @Test
     fun theMouseCarriesTheWordsOfTheInPlacePaper() = runOnMainClock {
         room()
         openFromOutline()
