@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
@@ -68,6 +69,7 @@ import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.media.ClipDecoder
 import app.fresence.media.MEDIA_ZOOM_TAG
+import app.fresence.model.AccountId
 import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
@@ -118,6 +120,7 @@ import fresence.media.v1.Kind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
@@ -470,6 +473,96 @@ class ViewerEntryParityTest : MainClockTest() {
         onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
     }
 
+    @Test
+    fun theAddButtonHidesWhileAViewerIsOpenInACardAndComesBackAfterClose() = ownPill(posts = 1, layout = LayoutClass.DESKTOP, addButton = true) { _, _ ->
+        onAllNodesWithContentDescription(FAB_LABEL).assertCountEquals(0)
+        onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onAllNodesWithContentDescription(FAB_LABEL).assertCountEquals(1)
+    }
+
+    @Test
+    fun aThumbnailMovingUnderAStillMouseFlipsNothing() = ownPill(posts = 8, layout = LayoutClass.DESKTOP) { agent, _ ->
+        val oldestFirst = agent.ownPostsByAge()
+        fun thumb(post: Int) = onNodeWithTag(thumbOf(oldestFirst[post]), useUnmergedTree = true)
+        fun place() = thumb(HOVERED).fetchSemanticsNode().positionInRoot
+        val rest = thumb(HOVERED).fetchSemanticsNode().boundsInRoot.center
+        onRoot().performMouseInput {
+            moveTo(rest - Offset(HOVER_TRAVEL, 0f))
+            moveTo(rest)
+        }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        thumb(HOVERED).assertIsSelected()
+        val stood = place()
+
+        repeat(HOVERED) {
+            onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+            mainClock.advanceTimeBy(SETTLE_MS)
+        }
+        assertTrue(place() != stood, "the arrow keys did not scroll the row under the mouse")
+        thumb(0).assertIsSelected()
+
+        val scrolled = place()
+        repeat(oldestFirst.lastIndex) {
+            onRoot().performMouseInput { scroll(WHEEL_NOTCHES, ScrollWheel.Vertical) }
+            mainClock.advanceTimeBy(SETTLE_MS)
+        }
+        assertTrue(place() != scrolled, "the wheel did not scroll the row under the mouse")
+        thumb(oldestFirst.lastIndex).assertIsSelected()
+    }
+
+    @Test
+    fun aClipEndingDuringAFlipInACardLeavesTheViewerOnThePickedPost() {
+        val ends = Channel<Unit>(Channel.UNLIMITED)
+        val decoder = FakeClipDecoder(mutedShows = true, playing = { _, _, _ -> ends.receive() })
+        ownPill(posts = 3, kind = Kind.KIND_CLIP, decoder = decoder, layout = LayoutClass.DESKTOP) { agent, _ ->
+            val oldestFirst = agent.ownPostsByAge()
+            fun thumb(post: Int) = onNodeWithTag(thumbOf(oldestFirst[post]), useUnmergedTree = true)
+            thumb(0).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            ends.trySend(Unit)
+            mainClock.advanceTimeBy(SETTLE_MS)
+            thumb(1).assertIsSelected()
+
+            thumb(0).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            thumb(2).performClick()
+            mainClock.advanceTimeBy(MID_FLIP_MS)
+            ends.trySend(Unit)
+            mainClock.advanceTimeBy(SETTLE_MS)
+            thumb(2).assertIsSelected()
+        }
+    }
+
+    @Test
+    fun aTileOpensItsViewerInItsOwnCardAndTheNextCardTakesItOver() = twoCards(
+        lanes = 2,
+        sharedIds = false,
+        firstAccount = Sample.maya,
+        secondAccount = Sample.nora,
+        wholeCast = true,
+    ) { maya, nora, _ ->
+        listOf(maya, nora).forEach {
+            onNodeWithText(it.card.name.value).performClick()
+            waitForIdle()
+        }
+        tileOf(maya).performClick()
+        waitForIdle()
+        assertPhotoInCardOf(maya, "opened from the first tile")
+        tileOf(nora).performClick()
+        waitForIdle()
+        assertPhotoInCardOf(nora, "opened from the second tile")
+    }
+
+    private fun ComposeUiTest.tileOf(person: PersonUi): SemanticsNodeInteraction {
+        val name = nameOf(person)
+        val tiles = onAllNodesWithContentDescription("Photo", useUnmergedTree = true)
+        val below = tiles.fetchSemanticsNodes().map { it.boundsInRoot }.withIndex()
+            .filter { (_, at) -> at.top > name.top && (at.center.x < WIDE_WINDOW / 2) == (name.left < WIDE_WINDOW / 2) }
+        assertTrue(below.isNotEmpty(), "no photo tile under $name among ${tiles.fetchSemanticsNodes().map { it.boundsInRoot }}")
+        return tiles[below.maxBy { it.value.top }.index]
+    }
+
     private fun SampleAgent.ownPosts() = model.value.media.items.values.flatten().filter { it.owner == Sample.me }.map { it.ref.id }.toSet()
 
     private fun SampleAgent.ownPostsByAge() =
@@ -516,6 +609,7 @@ class ViewerEntryParityTest : MainClockTest() {
         decoder: ClipDecoder? = null,
         layout: LayoutClass = LayoutClass.PHONE,
         pictures: List<File>? = null,
+        addButton: Boolean = false,
         check: ComposeUiTest.(SampleAgent, () -> PostState) -> Unit,
     ) = onClockFor(pictures) {
         val clock = DemoClock()
@@ -560,15 +654,18 @@ class ViewerEntryParityTest : MainClockTest() {
                 TileTime(now, LocalRunner provides rememberRunner(scope), LocalMinute provides rememberMinute(now)) {
                     CompositionLocalProvider(*LocalCardAmbient providesWithMedia remember { CardAmbient(decoder, ClipStills()) }) {
                         MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
-                            RoomCards(
-                                room.copy(cards = cards),
-                                onUpdate = {},
-                                onLeave = {},
-                                Modifier.fillMaxSize(),
-                                media = files,
-                                own = remember { OwnCard(null, null, null, post) },
-                                layout = layout,
-                            )
+                            Box(Modifier.fillMaxSize()) {
+                                RoomCards(
+                                    room.copy(cards = cards),
+                                    onUpdate = {},
+                                    onLeave = {},
+                                    Modifier.fillMaxSize(),
+                                    media = files,
+                                    own = remember { OwnCard(null, null, null, post) },
+                                    layout = layout,
+                                )
+                                if (addButton) PostLayer(post, remember { closing(OutboxState(agent)) }, null, BarePlatform(), desktop = true)
+                            }
                         }
                     }
                 }
@@ -1218,21 +1315,24 @@ class ViewerEntryParityTest : MainClockTest() {
         width: Float = WIDE_WINDOW,
         above: Float = 8f,
         resized: MutableState<Float>? = null,
+        firstAccount: AccountId = Sample.ilya,
+        secondAccount: AccountId? = null,
+        wholeCast: Boolean = false,
         check: ComposeUiTest.(ilya: PersonUi, friend: PersonUi, window: MutableState<Float>) -> Unit,
     ) = runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
         val clock = DemoClock()
-        val first = firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
+        val first = if (wholeCast) sampleModel(clock.now()) else firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
         val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
         val people = room.cards.filterIsInstance<PersonUi>()
-        val ilya = people.single { it.account == Sample.ilya }
-        val other = people.first { !it.me && it.account != Sample.ilya }
+        val ilya = people.single { it.account == firstAccount }
+        val other = people.first { if (secondAccount == null) !it.me && it.account != Sample.ilya else it.account == secondAccount }
         val posts = if (sharedIds) {
             ilya.card.posts
         } else {
             ilya.card.posts.map { it.reposted() }
         }
-        val friend = other.copy(card = other.card.copy(posts = posts))
-        val items = postsOf(ilya, clock) + postsOf(friend, clock)
+        val friend = if (wholeCast) other else other.copy(card = other.card.copy(posts = posts))
+        val items = if (wholeCast) first.media.items.getValue(Sample.friends) else postsOf(ilya, clock) + postsOf(friend, clock)
         val agent = SampleAgent(clock, first.copy(media = first.media.copy(items = mapOf(Sample.friends to items))))
         val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
         val window = mutableStateOf(TALL_WINDOW_HEIGHT)
@@ -1292,5 +1392,8 @@ class ViewerEntryParityTest : MainClockTest() {
         const val FAINTEST_TINT = 0.08f
         const val FADE_NOISE = 0.00005f
         const val FAB_LABEL = "Photos and clips"
+        const val HOVERED = 5
+        const val HOVER_TRAVEL = 12f
+        const val MID_FLIP_MS = 48L
     }
 }
