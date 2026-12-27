@@ -355,7 +355,7 @@ private fun PaperArea(draft: StickerDraft, live: Boolean, onPlaced: (LayoutCoord
 private fun PaperCanvas(draft: StickerDraft, live: Boolean, modifier: Modifier = Modifier, caret: @Composable BoxScope.() -> Unit) {
     val writing = draft.tool == StickerTool.TEXT
     val side = animateDpAsState(if (writing) WrittenPaper else DrawnPaper, Motion.panel(Dp.VisibilityThreshold))
-    val drawing = if (live && !writing) Modifier.drawsOn(draft) else Modifier
+    val drawing = if (live && !writing) Modifier.drawsOn(draft, rememberHaptics()) else Modifier
     Box(Modifier.square(side).then(modifier).testTag("sticker-canvas").excludeSystemGestures(Density::strokeBand).then(drawing)) {
         if (!draft.flying) DraftPaper(draft, Modifier.matchParentSize().testTag("sticker-paper"))
         caret()

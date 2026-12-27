@@ -302,7 +302,7 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
                     val dip = 1f - TURN_DIP * sin(PI.toFloat() * t)
                     scaleX = dip
                     scaleY = dip
-                }.then(if (placing.sticking || writing) Modifier else Modifier.drawsOn(draft, open)),
+                }.then(if (placing.sticking || writing) Modifier else Modifier.drawsOn(draft, haptics, open)),
             ) {
                 DraftPaper(draft, Modifier.matchParentSize())
                 if (open && writing && !words.picked) PaperCaret(draft, field.typed.selection.end)

@@ -65,6 +65,7 @@ import app.fresence.ui.resources.sticker_width_broad
 import app.fresence.ui.resources.sticker_width_fine
 import app.fresence.ui.resources.sticker_width_medium
 import app.fresence.uikit.Haptic
+import app.fresence.uikit.Haptics
 import app.fresence.uikit.dragUntilUp
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.resources.loadString
@@ -132,13 +133,14 @@ suspend fun warmStickerEditorStrings() = withContext(Dispatchers.Default) {
     EditorStrings.forEach { loadString(it) }
 }
 
-internal fun Offset.toGrid(side: Float, within: IntRange = StrokeGrid): GridPoint {
+internal fun Offset.toInk(side: Float): Offset {
     val inset = side * STICKER_INSET
-    val span = side - 2 * inset
-    return GridPoint(
-        ((x - inset) / span * STICKER_GRID).roundToInt().coerceIn(within),
-        ((y - inset) / span * STICKER_GRID).roundToInt().coerceIn(within),
-    )
+    return (this - Offset(inset, inset)) / (side - 2 * inset) * STICKER_GRID.toFloat()
+}
+
+internal fun Offset.toGrid(side: Float, within: IntRange = StrokeGrid): GridPoint {
+    val at = toInk(side)
+    return GridPoint(at.x.roundToInt().coerceIn(within), at.y.roundToInt().coerceIn(within))
 }
 
 @Composable
@@ -186,29 +188,16 @@ internal fun Density.strokeBand(canvas: Size): Rect {
     return Rect(0f, top, canvas.width, top + band)
 }
 
-internal fun Modifier.drawsOn(draft: StickerDraft, open: Boolean = true): Modifier = pointerInput(draft, open) {
-    if (open) awaitEachGesture { draw(draft, size.width.toFloat()) }
+internal fun Modifier.drawsOn(draft: StickerDraft, haptics: Haptics, open: Boolean = true): Modifier = pointerInput(draft, open) {
+    if (open) awaitEachGesture { draw(draft, haptics) }
 }
 
-internal suspend fun AwaitPointerEventScope.draw(draft: StickerDraft, side: Float) {
+internal suspend fun AwaitPointerEventScope.draw(draft: StickerDraft, haptics: Haptics) {
+    val side = size.width.toFloat()
     val down = awaitFirstDown()
     down.consume()
     when (draft.tool) {
-        StickerTool.PEN -> {
-            if (draft.full) return
-            val points = mutableListOf(down.position.toGrid(side))
-            var cancelled = false
-            draft.line = points.toList()
-            try {
-                cancelled = dragUntilUp(down) { change ->
-                    points += change.position.toGrid(side)
-                    draft.line = points.toList()
-                }
-            } finally {
-                draft.line = null
-            }
-            if (!cancelled) draft.addStroke(points)
-        }
+        StickerTool.PEN -> if (!draft.full) penStroke(down, draft, haptics)
         StickerTool.ERASER -> {
             var erased = draft.erase(down.position.toGrid(side))
             var cancelled = false

@@ -47,6 +47,11 @@ import app.fresence.uikit.twitchySeed
 import app.fresence.uikit.twitchyTimeout
 import app.fresence.uikit.twitchyTouches
 import org.jetbrains.compose.resources.Font
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -185,6 +190,90 @@ class StickerEditorCancelTest {
         assertEquals(0, rig.draft.strokeCount())
     }
 
+    private fun ComposeUiTest.drag(points: List<Offset>) {
+        onNodeWithTag(CANVAS).performTouchInput {
+            down(Offset(width * points.first().x, height * points.first().y))
+            points.drop(1).forEach { moveTo(Offset(width * it.x, height * it.y)) }
+        }
+    }
+
+    private fun ComposeUiTest.release(rig: Rig, cancelled: Boolean = false) {
+        rig.pilfered = cancelled
+        onNodeWithTag(CANVAS).performTouchInput { up() }
+        rig.pilfered = false
+        repeat(3) { frame() }
+    }
+
+    private fun ComposeUiTest.holdRoughCircle(rig: Rig) {
+        val random = Random(CHAOS_SEED)
+        drag(
+            List(CIRCLE_MOVES + 1) {
+                val turn = 2 * PI * it / CIRCLE_MOVES
+                val radius = 0.25 * (1 + CIRCLE_JITTER * (2 * random.nextDouble() - 1))
+                Offset((0.5 + radius * cos(turn)).toFloat(), (0.5 + radius * sin(turn)).toFloat())
+            },
+        )
+        mainClock.advanceTimeBy(HOLD_WAIT)
+        waitForIdle()
+        assertRound(checkNotNull(rig.draft.line))
+    }
+
+    private fun assertRound(points: List<GridPoint>) {
+        val x = (points.minOf { it.x } + points.maxOf { it.x }) / 2.0
+        val y = (points.minOf { it.y } + points.maxOf { it.y }) / 2.0
+        val radii = points.map { hypot(it.x - x, it.y - y) }
+        val spread = (radii.max() - radii.min()) / radii.average()
+        assertTrue(spread < ROUND_SPREAD, "not a circle, radius spread $spread over ${points.size} points")
+    }
+
+    private fun StickerDraft.onlyStroke(): List<GridPoint> = checkNotNull(unpackStrokes(checkNotNull(items.single().strokes))).single().points
+
+    @Test
+    fun aJitteryPenLineComesOutSmootherAndEndsAtTheReleasePoint() = runComposeUiTest {
+        val rig = host()
+        drag(List(LINE_MOVES + 1) { Offset(0.2f + 0.6f * it / LINE_MOVES, if (it % 2 == 0) 0.5f - LINE_JITTER else 0.5f + LINE_JITTER) })
+        var side = 0f
+        onNodeWithTag(CANVAS).performTouchInput { side = width.toFloat() }
+        release(rig)
+        val drawn = rig.draft.onlyStroke()
+        val middle = Offset(side * 0.5f, side * 0.5f).toGrid(side).y
+        val amplitude = Offset(side * 0.5f, side * (0.5f + LINE_JITTER)).toGrid(side).y - middle
+        val worst = drawn.drop(drawn.size / 4).dropLast(drawn.size / 4).maxOf { abs(it.y - middle) }
+        assertTrue(worst < amplitude * 0.7, "jitter $amplitude came out as $worst")
+        val end = Offset(side * 0.8f, side * (0.5f - LINE_JITTER)).toGrid(side)
+        assertTrue(hypot((drawn.last().x - end.x).toDouble(), (drawn.last().y - end.y).toDouble()) <= 2.0, "ends at ${drawn.last()}, released at $end")
+    }
+
+    @Test
+    fun aHeldRoughCircleIsStoredAsACircle() = runComposeUiTest {
+        val rig = host()
+        holdRoughCircle(rig)
+        onNodeWithTag(CANVAS).performTouchInput { moveBy(Offset(3f, 2f)) }
+        release(rig)
+        assertRound(rig.draft.onlyStroke())
+    }
+
+    @Test
+    fun aHeldShapeThatIsCancelledStoresNothing() = runComposeUiTest {
+        val rig = host()
+        holdRoughCircle(rig)
+        release(rig, cancelled = true)
+        assertEquals(0, rig.draft.strokeCount())
+        assertNull(rig.draft.line)
+        assertTrue(!rig.draft.canUndo)
+    }
+
+    @Test
+    fun oneUndoRemovesTheSnappedShape() = runComposeUiTest {
+        val rig = host()
+        holdRoughCircle(rig)
+        release(rig)
+        assertRound(rig.draft.onlyStroke())
+        rig.draft.undo()
+        assertEquals(0, rig.draft.strokeCount())
+        assertTrue(!rig.draft.canUndo)
+    }
+
     @Test
     fun twitchyCancelledAndReleasedPenTouchesDrawExactlyTheReleasedOnes() {
         val touches = twitchyTouches(CHAOS_TOUCHES)
@@ -221,5 +310,11 @@ class StickerEditorCancelTest {
         const val CHAOS_TOUCHES = 120
         const val CHAOS_REACH = 150f
         const val CHAOS_WAIT_FRAMES = 6
+        const val LINE_MOVES = 40
+        const val LINE_JITTER = 0.015f
+        const val CIRCLE_MOVES = 48
+        const val CIRCLE_JITTER = 0.06
+        const val ROUND_SPREAD = 0.03
+        const val HOLD_WAIT = 700L
     }
 }
