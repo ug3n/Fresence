@@ -551,7 +551,7 @@ private val testWaitsToday = mapOf(
     "desktopApp" to """
         AnimatedImageTest.kt: Thread.sleep=1
         ApiSocketTest.kt: delay=1
-        ClipFrameTest.kt: delay=5
+        ClipFrameTest.kt: delay=2
         CommandValuesTest.kt: delay=2 Thread.sleep=1
         DesktopReadingsTest.kt: delay=1
         DesktopUpdateTest.kt: delay=1
