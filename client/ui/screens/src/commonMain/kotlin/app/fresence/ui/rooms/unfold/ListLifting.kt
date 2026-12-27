@@ -20,18 +20,23 @@ import kotlin.math.roundToInt
 /** Moves a room list up while a card opened low in it shows its media. A placement offset, so the scroll stays where it was. */
 @Stable
 internal class ListLifting(val viewport: () -> Rect) {
-    private val places = mutableStateListOf<CardMediaPlace>()
+    private val cards = mutableStateListOf<Unfolding>()
     private var rest: LayoutCoordinates? = null
     private var moved: LayoutCoordinates? = null
     private val shift = RetargetedShift()
-    val raised: Boolean by derivedStateOf { places.any { it.viewer?.phase?.fullScreen == true } }
+    val raised: Boolean by derivedStateOf { cards.any { it.raised } }
 
-    fun add(place: CardMediaPlace) {
-        places += place
+    fun add(card: Unfolding) {
+        cards += card
     }
 
-    fun remove(place: CardMediaPlace) {
-        places -= place
+    fun remove(card: Unfolding) {
+        cards -= card
+    }
+
+    fun raisedBelow(card: Unfolding): Int {
+        val top = card.top ?: return 0
+        return cards.count { it.raised && (it.top ?: top) > top }
     }
 
     fun count(unfolding: Unfolding, density: Density) {
@@ -49,7 +54,7 @@ internal class ListLifting(val viewport: () -> Rect) {
         .onPlaced { rest = it }
         .layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
-            layout(placeable.width, placeable.height) { placeable.place(0, -shift.over(places).roundToInt()) }
+            layout(placeable.width, placeable.height) { placeable.place(0, -shift.over(cards).roundToInt()) }
         }
         .onPlaced { moved = it }
 }
@@ -66,9 +71,9 @@ private class RetargetedShift {
     private var drawn = 0f
     private var drawnP = 0f
 
-    fun over(places: List<CardMediaPlace>): Float {
-        val showing = places.firstOrNull { it.viewer?.phase?.showing == true }
-        val place = showing ?: lead?.takeIf { it in places }
+    fun over(cards: List<Unfolding>): Float {
+        val showing = cards.firstOrNull { it.open }?.place
+        val place = showing ?: lead?.takeIf { led -> cards.any { it.place === led } }
         if (place == null) {
             lead = null
             drawn = 0f
@@ -98,7 +103,9 @@ private class RetargetedShift {
 
 internal fun Modifier.liftedBy(lifting: ListLifting): Modifier = lifting.moves(this)
 
-internal fun Modifier.raisedBy(lifting: ListLifting): Modifier = layout { measurable, constraints ->
+internal fun Modifier.raisedBy(lifting: ListLifting): Modifier = layered { if (lifting.raised) 1f else 0f }
+
+internal fun Modifier.layered(layer: () -> Float): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
-    layout(placeable.width, placeable.height) { placeable.place(0, 0, zIndex = if (lifting.raised) 1f else 0f) }
+    layout(placeable.width, placeable.height) { placeable.place(0, 0, zIndex = layer()) }
 }

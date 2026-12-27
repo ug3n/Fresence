@@ -8,8 +8,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -1290,7 +1292,63 @@ class ViewerEntryParityTest : MainClockTest() {
         assertEquals(stood, nameTop())
     }
 
+    @Test
+    fun theCardViewerStaysOpenWhenTheRoomUnderTheListChanges() {
+        val below = mutableFloatStateOf(8f)
+        twoCards(lanes = 1, sharedIds = false, width = LANE_WINDOW, below = below) { ilya, friend, _ ->
+            pillOf(ilya).performClick()
+            waitForIdle()
+            below.floatValue += RESIZED_BY
+            waitForIdle()
+            assertPhotoInCardOf(ilya, "after the bottom padding grew", above = friend)
+        }
+    }
+
+    @Test
+    fun theUpperCardStaysOverTheLowerOneWhileTheViewerMovesUp() = moveBetweenOverlappingCards(upwards = true)
+
+    @Test
+    fun theUpperCardStaysOverTheLowerOneWhileTheViewerMovesDown() = moveBetweenOverlappingCards(upwards = false)
+
+    private fun moveBetweenOverlappingCards(upwards: Boolean) =
+        twoCards(lanes = 1, sharedIds = false, width = LANE_WINDOW, posted = ::withAFlatPost) { ilya, friend, _ ->
+            val (from, to) = if (upwards) friend to ilya else ilya to friend
+            val surface = nameTextOf(ilya).let { captureWindowLayers()[it.left.toInt() - BESIDE_THE_NAME, it.center.y.toInt()] }
+            pillOf(from).performClick()
+            waitForIdle()
+            val name = nameTextOf(friend)
+            fun nameCovered() = onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+                .any { it.top < name.top && it.bottom > name.bottom && it.left < name.left && it.right > name.right }
+            mainClock.autoAdvance = false
+            val trace = traceFrames(
+                TAKEOVER_FRAMES,
+                pixels = true,
+                probes = mapOf("covered" to { if (nameCovered()) 1f else 0f }),
+                drive = { if (it == 0) pillOf(to).performClick() },
+            )
+            mainClock.autoAdvance = true
+            waitForIdle()
+            val covered = trace.series.getValue("covered").withIndex().filter { it.value == 1f }.map { it.index }
+            assertTrue(covered.size > 1, "the upper photo never lay over the name of the lower card")
+            val shown = covered.associateWith { trace.images[it].shareOf(surface, name) }.filterValues { it > COVERED_SHARE }
+            assertTrue(shown.isEmpty(), "the lower card stands over the upper photo, share of its surface by frame: $shown")
+        }
+
+    private fun withAFlatPost(person: PersonUi): PersonUi {
+        val post = person.card.posts.single()
+        val flat = post.copy(element = post.element.copy(photo = post.element.photo?.let { it.copy(height = it.width / 3) }))
+        return person.copy(card = person.card.copy(posts = listOf(flat)))
+    }
+
+    private fun PixelMap.shareOf(color: Color, area: Rect): Float {
+        val columns = area.left.toInt() until area.right.toInt()
+        val rows = area.top.toInt() until area.bottom.toInt()
+        return rows.sumOf { y -> columns.count { x -> isColor(x, y, color) } }.toFloat() / (rows.count() * columns.count())
+    }
+
     private fun ComposeUiTest.nameOf(person: PersonUi) = onNodeWithText(person.card.name.value).fetchSemanticsNode().boundsInRoot
+
+    private fun ComposeUiTest.nameTextOf(person: PersonUi) = onNodeWithText(person.card.name.value, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
     private fun ComposeUiTest.assertPhotoInCardOf(person: PersonUi, step: String, above: PersonUi? = null) {
         onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(1)
@@ -1318,13 +1376,15 @@ class ViewerEntryParityTest : MainClockTest() {
         firstAccount: AccountId = Sample.ilya,
         secondAccount: AccountId? = null,
         wholeCast: Boolean = false,
+        below: State<Float> = mutableFloatStateOf(8f),
+        posted: (PersonUi) -> PersonUi = { it },
         check: ComposeUiTest.(ilya: PersonUi, friend: PersonUi, window: MutableState<Float>) -> Unit,
     ) = runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
         val clock = DemoClock()
         val first = if (wholeCast) sampleModel(clock.now()) else firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
         val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
         val people = room.cards.filterIsInstance<PersonUi>()
-        val ilya = people.single { it.account == firstAccount }
+        val ilya = posted(people.single { it.account == firstAccount })
         val other = people.first { if (secondAccount == null) !it.me && it.account != Sample.ilya else it.account == secondAccount }
         val posts = if (sharedIds) {
             ilya.card.posts
@@ -1347,7 +1407,7 @@ class ViewerEntryParityTest : MainClockTest() {
                             onUpdate = {},
                             onLeave = {},
                             Modifier.size((resized?.value ?: width).dp, window.value.dp),
-                            contentPadding = PaddingValues(start = 16.dp, top = above.dp, end = 16.dp, bottom = 8.dp),
+                            contentPadding = PaddingValues(start = 16.dp, top = above.dp, end = 16.dp, bottom = below.value.dp),
                             media = files,
                             layout = resized?.let { layoutClass(computer = true, it.value.dp) } ?: LayoutClass.DESKTOP,
                             maxLanes = lanes,
@@ -1367,11 +1427,14 @@ class ViewerEntryParityTest : MainClockTest() {
         const val WIDE_WINDOW = 900f
         const val LANE_WINDOW = 420f
         const val BELOW_THE_PILL = 40f
+        const val BESIDE_THE_NAME = 3
+        const val COVERED_SHARE = 0.5f
         const val CLICK_AFTER_ESC_MS = 100L
         const val RESIZED_BY = 60f
         const val ABOVE_THE_CARD = 20f
         const val WHEEL_NOTCHES = 1f
         const val FLIGHT_FRAMES = 60
+        const val TAKEOVER_FRAMES = 26
         const val LARGEST_STEP = 0.25f
         const val MID_FLIGHT_FRAME = 8
         const val FLIGHT_SLACK_FRAMES = 3

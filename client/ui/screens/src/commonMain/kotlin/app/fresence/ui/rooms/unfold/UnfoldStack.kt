@@ -22,12 +22,12 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import app.fresence.card.media.unfold.CardMediaPanel
 import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.media.unfold.holdsCardMedia
@@ -38,9 +38,11 @@ import kotlin.math.roundToInt
 class Unfolding internal constructor(internal val shape: Shape, internal val footPadding: Dp) {
     internal val place = CardMediaPlace()
     internal var takesMedia by mutableStateOf(false)
+    internal var list by mutableStateOf<ListLifting?>(null)
     internal val offered: CardMediaPlace? get() = place.takeIf { takesMedia }
 
     internal val raised: Boolean get() = place.viewer?.phase?.fullScreen == true
+    internal val layer: Float get() = if (raised) 1f + (list?.raisedBelow(this) ?: 0) else 0f
     internal val open: Boolean get() = place.viewer?.phase?.showing == true
     internal val footShown: Float get() = (1f - FOOT_FADE_RATE * place.p).coerceIn(0f, 1f)
     internal val footGone: Boolean by derivedStateOf { footShown == 0f }
@@ -50,6 +52,7 @@ class Unfolding internal constructor(internal val shape: Shape, internal val foo
     private var footer: LayoutCoordinates? = null
     internal var stack: LayoutCoordinates? = null
         private set
+    internal val top: Float? get() = stack?.takeIf { it.isAttached }?.positionInRoot()?.y
     internal var stands = 0
         private set
 
@@ -74,11 +77,14 @@ class Unfolding internal constructor(internal val shape: Shape, internal val foo
     internal fun closed(height: Int): Int = height - extra
 }
 
-internal fun Modifier.raisedBy(unfolding: Unfolding): Modifier = zIndex(if (unfolding.raised) 1f else 0f)
+internal fun Modifier.raisedBy(unfolding: Unfolding): Modifier = layered { unfolding.layer }
 
 @Composable
 internal fun rememberUnfolding(takesMedia: Boolean, shape: Shape, footPadding: Dp, list: ListLifting? = null): Unfolding {
-    val unfolding = remember(shape, footPadding) { Unfolding(shape, footPadding) }.also { it.takesMedia = takesMedia }
+    val unfolding = remember(shape, footPadding) { Unfolding(shape, footPadding) }.also {
+        it.takesMedia = takesMedia
+        it.list = list
+    }
     if (takesMedia && list != null) LiftsList(unfolding, list)
     return unfolding
 }
@@ -86,8 +92,8 @@ internal fun rememberUnfolding(takesMedia: Boolean, shape: Shape, footPadding: D
 @Composable
 private fun LiftsList(unfolding: Unfolding, list: ListLifting) {
     DisposableEffect(list, unfolding) {
-        list.add(unfolding.place)
-        onDispose { list.remove(unfolding.place) }
+        list.add(unfolding)
+        onDispose { list.remove(unfolding) }
     }
     val viewer = unfolding.place.viewer?.takeIf { it.phase.fullScreen } ?: return
     val window = list.viewport().size
