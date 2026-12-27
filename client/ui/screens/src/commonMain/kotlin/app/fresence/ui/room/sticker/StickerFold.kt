@@ -27,8 +27,8 @@ private const val FOLD_WIDE = 0.028f
 private const val CHORD_REST = 0.17f
 private const val FOLD_SHADOW_ALPHA = 0.24f
 private const val FOLD_EDGE_ALPHA = 0.16f
-private const val QUADRANT_FROM = 0.52f
-private const val QUADRANT_TO = 1.05f
+private const val QUADRANT_FROM = -1.05f
+private const val QUADRANT_TO = -0.52f
 private const val BISECTIONS = 24
 private const val FLAT_PX = 0.5f
 private const val SHADE_SPAN = 0.25f
@@ -49,7 +49,7 @@ internal class StickerEdge(private val rim: List<Offset>) {
 
     init {
         val quadrant = rim.filter { atan2(Centre.y - it.y, it.x - Centre.x) in QUADRANT_FROM..QUADRANT_TO }
-        val tip = (quadrant.maxByOrNull { (it - Centre).getDistance() } ?: (Centre + Offset(0.35f, -0.35f))) - Centre
+        val tip = (quadrant.maxByOrNull { (it - Centre).getDistance() } ?: (Centre + Offset(0.35f, 0.35f))) - Centre
         dir = tip / tip.getDistance()
         reach = rim.maxOf { dot(it - Centre, dir) }
         var shallow = FOLD_MIN

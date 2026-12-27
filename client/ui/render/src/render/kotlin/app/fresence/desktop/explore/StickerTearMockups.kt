@@ -109,7 +109,7 @@ class StickerTearMockups {
         val (from, to) = PULL_KEYS.zipWithNext().first { (_, b) -> at <= b.first }
         val t = (at - from.first).toFloat() / (to.first - from.first)
         val eased = t * t * (3f - 2f * t)
-        return Offset(-DIAG, DIAG) * ((from.second + (to.second - from.second) * eased) * K)
+        return Offset(-DIAG, -DIAG) * ((from.second + (to.second - from.second) * eased) * K)
     }
 
     private fun record(slowdown: Int) = scene().use { scene ->
@@ -121,7 +121,7 @@ class StickerTearMockups {
             if (ms == lastMs) return@saveVideo
             if (ms < PRESS) {
                 scene.boundsOf { it.config.getOrNull(SemanticsProperties.TestTag) == "pile-top" }?.let {
-                    grab = Offset(it.right - GRAB_DP * K, it.top + GRAB_DP * K)
+                    grab = Offset(it.right - GRAB_DP * K, it.bottom - GRAB_DP * K)
                 }
             }
             val into = ms - PRESS

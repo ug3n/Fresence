@@ -153,6 +153,7 @@ import fresence.content.v1.Ink
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
+import fresence.content.v1.StickerShape
 import fresence.content.v1.StickerText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -161,6 +162,7 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -516,8 +518,8 @@ class StickerTest {
         val plain = render(false)
         val differing = (0 until plain.width).flatMap { x -> (0 until plain.height).map { y -> x to y } }.filter { (x, y) -> plain[x, y] != tearable[x, y] }
         assertTrue(differing.size > 20, "the dog-ear is not drawn: ${differing.size} pixels differ")
-        val outside = differing.count { (x, y) -> !(x > plain.width / 2 && y < plain.height / 2) }
-        assertTrue(outside < plain.width * plain.height / 30, "the render differs outside the top-right quarter in $outside pixels")
+        val outside = differing.count { (x, y) -> !(x > plain.width / 2 && y > plain.height / 2) }
+        assertTrue(outside < plain.width * plain.height / 30, "the render differs outside the bottom-right quarter in $outside pixels")
     }
 
     @Test
@@ -638,34 +640,40 @@ class StickerTest {
     }
 
     @Test
-    fun aStickerHeldPastTheThresholdStretchesTowardTheFingerAndIsItselfAgainAtHome() = runComposeUiTest {
-        val torn = mutableListOf<StickerId>()
-        viewer(onTear = {
-            torn += it
-            true
-        })
-        mainClock.advanceTimeBy(2000)
-        val paper = onNodeWithTag("pile-top").fetchSemanticsNode().boundsInRoot
-        fun colorsBelow() = onRoot().captureToImage().toPixelMap().let { image ->
-            val y = (paper.bottom + paper.height * 0.12f).toInt()
-            (paper.left.toInt() until paper.right.toInt()).map { image[it, y] }
+    fun aStickerPulledAnyWayFoldsInFromItsLowerCornerNoDeeperThanItsShare() = runBare {
+        mainClock.autoAdvance = false
+        lateinit var pile: StickerPile
+        lateinit var scope: CoroutineScope
+        val ids = (1..3).map { "s$it".encodeUtf8() }
+        setContent {
+            scope = rememberCoroutineScope()
+            val motion = MaterialTheme.motionScheme
+            pile = remember { StickerPile(scope, motion, 1f, ids = { ids }, canTear = { true }, onTear = { true }, initialOrder = ids) }
         }
-        val flat = colorsBelow()
-        val down = Offset(0f, 420f)
-        pullTip(down, hold = true, settle = false)
-        mainClock.advanceTimeBy(600)
-        val covered = colorsBelow().zip(flat).count { (now, before) -> now != before }
-        assertTrue(covered > paper.width * 0.2f, "the pulled sticker covers only $covered px of the line under its place")
-        onRoot().performTouchInput { repeat(10) { moveBy(-down / 10f) } }
+        pile.grid = PileGrid(390f, 844f, 1f)
+        val front = ids.map { pile.note(it, 0f, Paper.PAPER_YELLOW) }.last()
+        scope.launch { pile.open() }
         mainClock.advanceTimeBy(2000)
-        assertEquals(flat, colorsBelow())
-        onRoot().performTouchInput { up() }
-        mainClock.advanceTimeBy(500)
-        assertEquals(emptyList(), torn)
+        val side = pile.pose(front).size
+        val inward = -front.edge.dir
+        assertTrue(inward.x < 0f && inward.y < 0f, "the corner to pull is not the lower right one: $inward")
+        listOf(Offset(-300f, 0f), Offset(0f, -300f), Offset(0f, 600f), Offset(600f, 600f), Offset(-600f, -600f)).forEach { pull ->
+            val touch = pile.touch(pile.tipStage(front))
+            pile.drag(touch, pull)
+            mainClock.advanceTimeBy(1000)
+            val fold = front.peel()
+            val depth = fold.getDistance()
+            assertTrue(depth in side * 0.3f..side * 0.69f, "a pull of $pull folds $depth px of $side")
+            val along = (fold.x * inward.x + fold.y * inward.y) / depth
+            assertTrue(along > cos(39f * PI.toFloat() / 180f), "a pull of $pull turns the fold away from the corner: $fold")
+            pile.release(touch, Offset.Zero, cancelled = true)
+            mainClock.advanceTimeBy(1500)
+            assertTrue(front.peel().getDistance() < 1f, "the let go sticker stays folded by ${front.peel()}")
+        }
     }
 
     @Test
-    fun aTornStickerKeepsItsFoldWhenTheCardDropsItAtOnce() {
+    fun aTornStickerFliesTheSameWhenTheCardDropsItAtOnce() {
         fun flight(dropOnTear: Boolean): List<androidx.compose.ui.graphics.PixelMap> {
             val frames = mutableListOf<androidx.compose.ui.graphics.PixelMap>()
             runComposeUiTest {
@@ -738,7 +746,7 @@ class StickerTest {
     }
 
     @Test
-    fun afterATearTheNextRisesWhileTheTornOneIsStillLeavingAndSeatsWithAThud() = runBare {
+    fun afterATearTheNextRisesWhileTheTornOneIsStillLeavingAndLandsWithAThud() = runBare {
         viewer(shown = { many(10) })
         mainClock.advanceTimeBy(2000)
         val cell = boundsOf("n9x").center
@@ -776,7 +784,7 @@ class StickerTest {
             if (landed != null) narrowest = minOf(narrowest, next.width)
         }
         assertTrue(checkNotNull(landed) < 3f, "the thud played while the next note was $landed px from the front")
-        assertTrue(narrowest < side - 3f, "the next note did not bump: narrowest $narrowest of $side")
+        assertTrue(narrowest > side - 3f, "the next note shrank after it arrived: narrowest $narrowest of $side")
     }
 
     @Test
@@ -939,9 +947,9 @@ class StickerTest {
             val edge = stickerEdge(paper)
             assertTrue(edge.chord(edge.fold) <= 0.171f, "$paper chord ${edge.chord(edge.fold)} at ${edge.fold}")
         }
-        val arch = stickerEdge(Paper.PAPER_GREEN)
-        assertEquals(0.028f, arch.fold, 1e-4f, "the arch corner is faint")
-        assertTrue(arch.chord(0.012f) > 0.17f, "the arch would fit the chord, it needs no deeper fold")
+        val bauble = stickerEdge(Paper.PAPER_UNSPECIFIED, StickerShape.STICKER_SHAPE_BAUBLE)
+        assertEquals(0.028f, bauble.fold, 1e-4f, "the bauble corner is faint")
+        assertTrue(bauble.chord(0.012f) > 0.17f, "the bauble would fit the chord, it needs no deeper fold")
     }
 
     @Test
@@ -1035,7 +1043,7 @@ class StickerTest {
     }
 
     @Test
-    fun aTornStickerFliesOffWithItsFoldNotFlat() = runBare {
+    fun aTornStickerUnfoldsInFlightAndFliesOffFaceUp() = runBare {
         mainClock.autoAdvance = false
         lateinit var pile: StickerPile
         lateinit var scope: CoroutineScope
@@ -1051,15 +1059,23 @@ class StickerTest {
         mainClock.advanceTimeBy(2000)
         pile.tearOff(front)
         assertTrue(front.free, "the pull did not tear the front")
-        val fold = front.peel.value
-        repeat(20) {
+        assertUnfolds(front)
+    }
+
+    private fun ComposeUiTest.assertUnfolds(note: PileNote) {
+        var fold = note.peel().getDistance()
+        assertTrue(fold > 0f, "the torn sticker was never folded")
+        repeat(30) {
             mainClock.advanceTimeByFrame()
-            assertEquals(fold, front.peel.value, "the fold changed $it frames after the tear")
+            val now = note.peel().getDistance()
+            assertTrue(now <= fold + 0.5f, "the fold grew from $fold to $now $it frames after the tear")
+            fold = now
         }
+        assertTrue(fold < 1f, "the torn sticker still flies folded by $fold px")
     }
 
     @Test
-    fun theLastTornStickerKeepsItsFoldWhileThePileClosesUnderIt() = runBare {
+    fun theLastTornStickerGoesOnUnfoldingWhileThePileClosesUnderIt() = runBare {
         mainClock.autoAdvance = false
         lateinit var pile: StickerPile
         lateinit var scope: CoroutineScope
@@ -1076,14 +1092,10 @@ class StickerTest {
         mainClock.advanceTimeBy(2000)
         pile.tearOff(front)
         assertTrue(front.free, "the pull did not tear the front")
-        val fold = front.peel.value
         listed = emptyList()
         scope.launch { pile.close() }
-        repeat(20) {
-            mainClock.advanceTimeByFrame()
-            assertEquals(fold, front.peel.value, "the fold changed $it frames into the close")
-            assertEquals(1f, pile.folded(front), "the fold flattened $it frames into the close")
-        }
+        assertUnfolds(front)
+        assertEquals(1f, pile.folded(front), "the close took the torn sticker back to the row")
     }
 
     @Test

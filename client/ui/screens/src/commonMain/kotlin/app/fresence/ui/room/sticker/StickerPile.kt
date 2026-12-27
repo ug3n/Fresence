@@ -43,13 +43,15 @@ private const val HIT_SHARE = 0.95f
 private const val FLING_FRICTION = 1.6f
 private const val GRAB_DP = 44f
 private const val TEAR_DP = 260f
-private const val RESIST = 0.55f
-private const val GLUE = 0.3f
+private const val PEEL_TRAVEL = 0.62f
+private const val PEEL_ARMED_POP = 0.1f
+private const val PEEL_SWAY = 38f
+private const val PEEL_SWAY_FROM_DP = 60f
 private const val TICK_DP = 12f
 private const val MIN_FLING = 400f
 private const val FLY_REACH = 0.9f
 private const val THROW_LEAD_SECONDS = 1f / 120f
-private const val FLY_TURN = 30f
+private const val FLY_TURN = 7.5f
 private const val FLY_SPIN_BASE = 0.6f
 private const val FLY_FLOOR_DP = 1200f
 private const val FLY_CAP_DP = 2400f
@@ -61,8 +63,6 @@ private const val DISARM_SHARE = 0.8f
 private const val HOMEWARD_COS = 0.7f
 private const val SCATTER_AFTER_MS = 500
 private const val GATHER_TAP_MS = 300
-private const val SEAT = 0.5f
-private const val SEAT_DAMPING = 0.5f
 private const val LIFT_REST = 0.001f
 
 internal fun CoroutineScope.launchAfter(millis: Int, block: suspend CoroutineScope.() -> Unit): Job = launch {
@@ -108,7 +108,9 @@ internal class PileNote(
     val listed = Animatable(listed)
     val t = Animatable(if (revealed) 1f else 0f)
     val drag = Animatable(Offset.Zero, Offset.VectorConverter)
-    val peel = Animatable(Offset.Zero, Offset.VectorConverter)
+    val depth = Animatable(0f)
+    val sway = Animatable(0f)
+    val pop = Animatable(0f)
     val bump = Animatable(0f)
     val pos = Animatable(Offset.Zero, Offset.VectorConverter)
     val turn = Animatable(0f)
@@ -116,7 +118,6 @@ internal class PileNote(
     val lift = Animatable(0f)
     val squash = Animatable(0f)
     val squeeze = Animatable(1f)
-    val rubber = NoteRubber()
     val body = DeskBody()
     val home = DeskReturn()
     var riseAlpha by mutableStateOf<Float?>(null)
@@ -125,6 +126,20 @@ internal class PileNote(
     var freeRot = 0f
     var row by mutableStateOf(Pose(Offset.Zero, 1f, 0f))
     var flight: Job? = null
+
+    fun peel(): Offset = turned(edge.dir * -(depth.value * (1f + PEEL_ARMED_POP * pop.value)), sway.value)
+
+    fun CoroutineScope.unfold() {
+        launch { depth.animateTo(0f, pileArrive(PILE_REST_PX)) }
+        launch { sway.animateTo(0f, pileArrive(PILE_REST_DEG)) }
+        launch { pop.animateTo(0f, pileArrive()) }
+    }
+
+    suspend fun flatten() {
+        depth.snapTo(0f)
+        sway.snapTo(0f)
+        pop.snapTo(0f)
+    }
 }
 
 @Stable
@@ -379,9 +394,11 @@ internal class StickerPile(
     private fun tearsOnLift(touch: PileTouch, velocity: Offset) = touch.armed && takesTouches() && !thrownBack(touch.last, velocity)
 
     private fun springBack(touch: PileTouch, note: PileNote) {
-        if (touch.armed) note.rubber.slacken(scope)
         if (touch.mode == PileMode.RUBBER || touch.mode == PileMode.PEEL) scope.launch { note.drag.animateTo(Offset.Zero, pileArrive()) }
-        if (touch.mode == PileMode.PEEL) scope.launch { note.peel.animateTo(Offset.Zero, pileArrive(Offset(PILE_REST_PX, PILE_REST_PX))) }
+        if (touch.mode == PileMode.PEEL) {
+            scope.launch { note.lift.animateTo(0f, pileArrive(LIFT_REST)) }
+            with(note) { scope.unfold() }
+        }
     }
 
     fun toFront(note: PileNote) {
@@ -395,22 +412,27 @@ internal class StickerPile(
 
     fun tipStage(note: PileNote): Offset {
         val p = pose(note)
-        return p.centre + turned(note.edge.restTip(p.size) + note.peel.value, p.rotation)
+        return p.centre + turned(note.edge.restTip(p.size) + note.peel(), p.rotation)
     }
 
     private fun peelTo(touch: PileTouch, note: PileNote, pull: Offset) {
         val length = pull.getDistance()
         val limit = TEAR_DP * d
         val share = (length / limit).coerceIn(0f, 1f)
-        val give = RESIST * (1f - GLUE * share * share)
-        val held = if (length > limit) pull * (limit / length) else pull
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { note.peel.snapTo(turned(held * give, -pose(note).rotation)) }
+        val pose = pose(note)
+        val inward = -note.edge.dir
+        val local = turned(pull, -pose.rotation)
+        val aside = if (length == 0f) 0f else (inward.x * local.y - inward.y * local.x) / length
+        val sway = PEEL_SWAY * aside * (length / (PEEL_SWAY_FROM_DP * d)).coerceAtMost(1f)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { note.depth.snapTo(PEEL_TRAVEL * pose.size * (1f - (1f - share) * (1f - share))) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { note.sway.animateTo(sway, Motion.peelSway) }
         scope.launch(start = CoroutineStart.UNDISPATCHED) { note.drag.snapTo(tug(pull)) }
         val armed = length >= if (touch.armed) limit * DISARM_SHARE else limit
-        note.rubber.follow(pull)
         if (armed != touch.armed) {
             haptics()?.play(if (armed) Haptic.SWIPE_ARMED else Haptic.SWIPE_DISARMED)
-            if (armed) note.rubber.tighten(scope) else note.rubber.slacken(scope)
+            val held = if (armed) 1f else 0f
+            scope.launch { note.pop.animateTo(held, Motion.peelArm) }
+            scope.launch { note.lift.animateTo(held, pileArrive(LIFT_REST)) }
         }
         touch.armed = armed
         touch.travelled += (pull - touch.last).getDistance()
@@ -448,7 +470,6 @@ internal class StickerPile(
             note.alpha.snapTo(1f)
             note.drag.snapTo(Offset.Zero)
         }
-        note.rubber.slacken(scope)
         send(PileEvent.TearStarted(note.id))
         haptics()?.play(Haptic.STICKER_TORN)
         val spin = FLY_TURN * (if (heading.x == 0f) 1f else heading.x.sign) * (FLY_SPIN_BASE + (speed / (FLY_CAP_DP * d)).coerceAtMost(1f))
@@ -456,6 +477,7 @@ internal class StickerPile(
             launch { note.lift.animateTo(1f, Motion.arrive(LIFT_REST)) }
             launch { throwOff(note, p.centre, heading, pace, reach) }
             launch { note.turn.animateTo(spin, Motion.flyOff()) }
+            with(note) { unfold() }
             launchAfter(FADE_DELAY_MS) {
                 note.alpha.animateTo(0f, motion.slowEffectsSpec())
                 send(PileEvent.TearFaded(note.id))
@@ -475,10 +497,6 @@ internal class StickerPile(
                     settle(next.id)
                     next.riseAlpha = null
                     haptics()?.play(Haptic.STICKER_LANDED)
-                    scope.launch {
-                        next.bump.animateTo(-SEAT, Motion.arrive())
-                        next.bump.animateTo(0f, Motion.pendulum(SEAT_DAMPING))
-                    }
                 }
             }
             send(PileEvent.TearSequenced)
@@ -495,7 +513,7 @@ internal class StickerPile(
     private fun restore(note: PileNote) {
         note.flight?.cancel()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            note.peel.snapTo(Offset.Zero)
+            note.flatten()
             note.lift.snapTo(0f)
         }
     }
@@ -557,7 +575,7 @@ internal class StickerPile(
         coroutineScope {
             notes.values.filterNot { it.free }.forEach { note ->
                 launch { note.squeeze.animateTo(1f, Motion.pokeRelease) }
-                launch { note.peel.animateTo(Offset.Zero, pileArrive()) }
+                with(note) { unfold() }
                 launch { note.drag.animateTo(Offset.Zero, pileArrive()) }
             }
             ids.forEachIndexed { pos, id ->

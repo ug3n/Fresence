@@ -11,7 +11,6 @@ import androidx.compose.animation.core.EaseOutQuad
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.InfiniteRepeatableSpec
 import androidx.compose.animation.core.KeyframesSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -21,7 +20,6 @@ import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VectorizedFiniteAnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -185,11 +183,9 @@ object Motion {
 
     val pokeRelease: SpringSpec<Float> = spring(dampingRatio = 0.28f, stiffness = PokeOmega * PokeOmega, visibilityThreshold = 0.0005f)
 
-    val rubberTaut: SpringSpec<Float> = spring(dampingRatio = 0.6f, stiffness = 420f, visibilityThreshold = 0.001f)
+    val peelSway: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 200f, visibilityThreshold = 0.1f)
 
-    val rubberBack: SpringSpec<Float> = spring(dampingRatio = 0.3f, stiffness = 600f, visibilityThreshold = 0.001f)
-
-    val rubberShiver: InfiniteRepeatableSpec<Float> = infiniteRepeatable(tween(66, easing = LinearEasing))
+    val peelArm: SpringSpec<Float> = spring(dampingRatio = 0.7f, stiffness = 400f, visibilityThreshold = 0.001f)
 
     fun <T> deskReturn(rest: T? = null): SpringSpec<T> = spring(dampingRatio = 0.95f, stiffness = 300f, visibilityThreshold = rest)
 
