@@ -59,6 +59,7 @@ private val FilesThatFollowTheKeyboard = mapOf(
     "FactoryScreen.kt" to "the ask field sits at the foot of the page above the keyboard, the tile over it takes what is left",
     "HoldMenuFrame.kt" to "the menu lifts by the keyboard overlap, the layout behind keeps its size",
     "StickerEditor.kt" to "the editor sheet lifts above the keyboard with its text field",
+    "StickerPhoneEditor.kt" to "the paper takes the room left above the keyboard, the buttons ride on it",
 )
 
 @OptIn(ExperimentalTestApi::class)

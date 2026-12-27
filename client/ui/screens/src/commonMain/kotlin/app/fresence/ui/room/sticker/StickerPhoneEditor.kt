@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -74,6 +76,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -106,6 +109,7 @@ import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.NoticeSlot
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.awaitDrawn
+import app.fresence.uikit.leaveOnDone
 import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.safeDrawingAboveKeyboard
@@ -118,6 +122,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 const val PHONE_FIELD_TAG = "sticker-field"
+internal const val CARET_TAG = "sticker-caret"
 const val PHONE_KNOB_TAG = "sticker-knob"
 
 private const val DIM = 0.6f
@@ -300,6 +305,7 @@ private fun tapped(draft: StickerDraft, spot: PaperSpot): Boolean {
 @Stable
 private class PaperField(private val draft: StickerDraft) {
     private var value by mutableStateOf(atEnd())
+    var focused by mutableStateOf(false)
 
     val typed: TextFieldValue get() = value.takeIf { it.text == draft.words.typed } ?: atEnd()
 
@@ -325,7 +331,9 @@ private fun PaperArea(draft: StickerDraft, live: Boolean, onPlaced: (LayoutCoord
             value = field.typed,
             onValueChange = field::change,
             singleLine = true,
-            modifier = Modifier.size(1.dp).alpha(0f).focusRequester(draft.field).testTag(PHONE_FIELD_TAG),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = leaveOnDone(),
+            modifier = Modifier.size(1.dp).alpha(0f).focusRequester(draft.field).onFocusChanged { field.focused = it.isFocused }.testTag(PHONE_FIELD_TAG),
         )
         Box(
             Modifier.matchParentSize().onSizeChanged { room = it.toSize() }.testTag("sticker-area").pointerInput(draft, live) {
@@ -334,7 +342,7 @@ private fun PaperArea(draft: StickerDraft, live: Boolean, onPlaced: (LayoutCoord
             contentAlignment = Alignment.Center,
         ) {
             PaperCanvas(draft, live, Modifier.onSizeChanged { side = it.width.toFloat() }.onGloballyPositioned(onPlaced)) {
-                if (writing && !words.picked) PaperCaret(draft, field.typed.selection.end)
+                if (writing && field.focused && !words.picked) PaperCaret(draft, field.typed.selection.end)
             }
             if (writing && words.picked && side > 0f) PickedFrame(draft, PaperTouch(room, side, density))
         }
@@ -366,7 +374,7 @@ private fun BoxScope.PaperCaret(draft: StickerDraft, at: Int) {
     val color = paperInk(Ink.INK_BLUE, draft.paper)
     val blink = caretBlink()
     Box(
-        Modifier.matchParentSize().drawWithContent {
+        Modifier.matchParentSize().testTag(CARET_TAG).drawWithContent {
             val caret = draft.words.caret(at) ?: return@drawWithContent
             val inset = size.width * STICKER_INSET
             val unit = paperUnit(size.width)

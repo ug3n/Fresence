@@ -13,9 +13,11 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import app.fresence.card.sticker.rememberWordsLayout
 import app.fresence.desktop.RoomsHomeHolders
@@ -36,6 +38,7 @@ import app.fresence.model.StickerId
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.room.sticker.MarkerWidths
+import app.fresence.ui.room.sticker.PHONE_FIELD_TAG
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.StickerDraftLayers
 import app.fresence.ui.room.sticker.StickerTool
@@ -362,6 +365,7 @@ class StickerSnapshotTest {
         make = roomsHome(Sample.friends) { it.onlyTheo() },
         scheme = schemeOf(dark, dynamic),
         check = if (width == NARROW_WIDTH) ({}) else TextsLaidOut,
+        act = { if (tool == StickerTool.TEXT) onNodeWithTag(PHONE_FIELD_TAG).requestFocus() },
     ) { home ->
         val layout = rememberWordsLayout()
         val draft = remember {

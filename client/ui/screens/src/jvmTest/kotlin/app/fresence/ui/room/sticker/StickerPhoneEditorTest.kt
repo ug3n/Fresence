@@ -18,8 +18,11 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -85,6 +88,25 @@ class StickerPhoneEditorTest {
         onNodeWithTag(PHONE_FIELD_TAG).assertIsFocused()
         onNodeWithTag(PHONE_FIELD_TAG).performTextInput("hi")
         assertEquals("hi", draft?.words?.typed)
+    }
+
+    @Test
+    fun doneOnTheKeyboardLeavesTheTextAndATapOnThePaperTypesAgain() = runComposeUiTest {
+        card(stickers = 0)
+        hold()
+        onNodeWithTag("card").performTouchInput { up() }
+        mainClock.advanceTimeBy(1000)
+        onNodeWithTag(PHONE_FIELD_TAG).performTextInput("hi")
+        onAllNodesWithTag(CARET_TAG).assertCountEquals(1)
+        onNodeWithTag(PHONE_FIELD_TAG).performImeAction()
+        mainClock.advanceTimeBy(500)
+        onNodeWithTag(PHONE_FIELD_TAG).assertIsNotFocused()
+        onAllNodesWithTag(CARET_TAG).assertCountEquals(0)
+        assertEquals("hi", draft?.words?.typed)
+        onNodeWithTag("sticker-canvas").performTouchInput { click(Offset(center.x, height * 0.85f)) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithTag(PHONE_FIELD_TAG).assertIsFocused()
+        onAllNodesWithTag(CARET_TAG).assertCountEquals(1)
     }
 
     @Test
