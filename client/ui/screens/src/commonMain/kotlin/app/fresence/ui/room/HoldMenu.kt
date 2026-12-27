@@ -31,7 +31,6 @@ import app.fresence.model.AccountId
 import app.fresence.model.STICKERS_PER_ROOM
 import app.fresence.ui.layer.lastWhile
 import app.fresence.ui.model.IncognitoChoice
-import app.fresence.ui.room.sticker.warmStickerEditorStrings
 import app.fresence.ui.status.StatusState
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Haptic
@@ -42,7 +41,6 @@ import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.SettleValue
 import fresence.local.v1.QuickActions
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 
 sealed interface HoldItem {
@@ -322,7 +320,6 @@ fun BoxScope.HoldMenuOverlay(
     menu: HoldMenu,
     state: StatusState,
     onSticker: (HoldTarget.Friend) -> Unit = {},
-    warmup: suspend () -> Unit = ::warmHoldMenuStrings,
     dims: Boolean = true,
     hover: Boolean = false,
     onChangePhoto: () -> Unit = {},
@@ -347,11 +344,7 @@ fun BoxScope.HoldMenuOverlay(
         val actions = HoldActions(onEditCard, onChangePhoto, onRename)
         menu.onPick = { item -> pickHoldItem(menu, state, item, note, actions) { haptics.play(it) } }
     }
-    val currentWarmup by rememberUpdatedState(warmup)
     BackHandler(menu.open) { menu.back(ui.hidden != null) }
-    LaunchedEffect(menu) {
-        snapshotFlow { menu.open || menu.preparing || menu.chargingTarget is HoldTarget.Friend }.filter { it }.collect { currentWarmup() }
-    }
     LaunchedEffect(menu) { menu.reopen() }
     LaunchedEffect(menu, menu.holder.takeIf { menu.open }) { menu.keepHeldInView() }
     HoldMenuFrame(remember(menu, motion) { HeldFrame(menu, motion) }, dims) { steps ->
@@ -367,11 +360,6 @@ fun BoxScope.HoldMenuOverlay(
         }
         HoldHandles(menu, ui, steps)
     }
-}
-
-private suspend fun warmHoldMenuStrings() {
-    warmEditorStrings()
-    warmStickerEditorStrings()
 }
 
 private class HoldActions(val onEditCard: (tile: String?) -> Unit, val onChangePhoto: () -> Unit, val onRename: () -> Unit)

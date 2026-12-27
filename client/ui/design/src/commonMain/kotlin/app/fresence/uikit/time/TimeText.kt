@@ -11,7 +11,6 @@ import app.fresence.uikit.resources.date_short_year
 import app.fresence.uikit.resources.date_with_weekday
 import app.fresence.uikit.resources.decimal_separator
 import app.fresence.uikit.resources.duration_hours_minutes
-import app.fresence.uikit.resources.loadPluralString
 import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.resources.months_short
 import app.fresence.uikit.resources.span_days_ago
@@ -31,8 +30,6 @@ import app.fresence.uikit.resources.span_unit_hours
 import app.fresence.uikit.resources.span_unit_minutes
 import app.fresence.uikit.resources.stopwatch_days
 import app.fresence.uikit.resources.weekdays_short
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.number
@@ -46,12 +43,6 @@ import kotlin.time.Instant
 
 @Composable
 fun agoText(at: Instant): String = spanAgo(derivedAtMinute(at) { ago(at, it) })
-
-suspend fun warmAgoAndLeftTexts() = withContext(Dispatchers.Default) {
-    listOf(Res.string.span_now, Res.string.span_minutes_ago, Res.string.span_hours_ago, Res.string.span_left_minutes, Res.string.span_left_hours)
-        .forEach { loadString(it) }
-    listOf(Res.plurals.span_days_ago, Res.plurals.span_left_days).forEach { loadPluralString(it, 1) }
-}
 
 @Composable
 fun spanAgo(span: Span): String {

@@ -38,6 +38,7 @@ import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.CommandShell
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.warmStrings
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeHost
 import app.fresence.uikit.Runner
@@ -416,7 +417,7 @@ class SettingsPageTest : MainClockTest() {
     private fun readsOfTheFirstFrames(warm: Boolean): List<String> {
         val reads = mutableListOf<String>()
         ResourceCaches.clearBlocking()
-        if (warm) runBlocking { warmSettingsStrings() }
+        if (warm) runBlocking { warmStrings() }
         runSkikoOnMainClock {
             mainClock.autoAdvance = false
             val state = closing(SettingsState(SampleAgent(DemoClock()), "0.9.0"))

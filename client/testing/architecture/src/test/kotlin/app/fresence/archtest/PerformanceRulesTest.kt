@@ -99,6 +99,12 @@ class PerformanceRulesTest {
     }
 
     @Test
+    fun theStringTablesAreStoredInTheApkUncompressed() {
+        val build = File(moduleDir("androidApp"), "build.gradle.kts").readText()
+        assertTrue("noCompress += \"cvr\"" in build, "every string is read at its offset: Android inflates a compressed table up to it each time")
+    }
+
+    @Test
     fun sharedShapesAreBuiltAtTheirFirstUse() {
         val declared = Regex("""^(private |internal )*val \w+[^=]*= (?!lazy).*\b(RoundedPolygon\.\w+\(|PathParser\(|MaterialShapes\.)""")
         val listed = Regex("""^    MaterialShapes\.\w+,""")

@@ -85,7 +85,6 @@ import app.fresence.ui.resources.account_pair_new_confirm
 import app.fresence.ui.resources.account_pair_new_leaves
 import app.fresence.ui.resources.account_pair_new_rooms
 import app.fresence.ui.resources.account_pair_new_title
-import app.fresence.ui.resources.account_rename
 import app.fresence.ui.resources.account_sync_refused
 import app.fresence.ui.resources.account_updates
 import app.fresence.ui.resources.account_updating
@@ -134,15 +133,10 @@ import app.fresence.uikit.PressSurface
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.rememberAnswer
 import app.fresence.uikit.rememberDisclosure
-import app.fresence.uikit.resources.action_back
 import app.fresence.uikit.resources.action_copied
 import app.fresence.uikit.resources.action_copy
-import app.fresence.uikit.resources.loadPluralString
-import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.theme.MonoFamily
 import fresence.local.v1.ViewfinderShape
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -534,25 +528,6 @@ private fun NoAccountPage(title: StringResource, version: String, onAbout: () ->
 
 @Composable
 internal fun SettingsNotices(events: SettingsEvents) = LeaveEffect(events.leave)
-
-private val PageStrings = listOf(
-    Res.string.settings_advanced, Res.string.settings_advanced_hint, Res.string.profile_title, Res.string.profile_tag, Res.string.account_delete,
-    Res.string.account_delete_hint, Res.string.settings_notifications, Res.string.settings_wake_friends, Res.string.settings_wake_friends_hint,
-    Res.string.settings, Res.string.avatar_title, Res.string.account_rename, KitRes.string.action_copy, KitRes.string.action_back,
-    Res.string.settings_rooms, Res.string.settings_devices, Res.string.device_unnamed, Res.string.hide_title, Res.string.hide_nothing,
-    Res.string.settings_media, Res.string.account_media_same, Res.string.account_media_split, Res.string.settings_integrations,
-    Res.string.account_device_named, Res.string.settings_view, Res.string.settings_view_hint, Res.string.integrations_none,
-    Res.string.settings_widgets, Res.string.settings_widgets_hint, Res.string.connect_shell_title, Res.string.connect_shell_heading,
-    Res.string.settings_shortcuts, Res.string.settings_shortcuts_hint, Res.string.account_updates, Res.string.account_updating,
-    Res.string.settings_update_available, Res.string.about_latest, Res.string.about_title, Res.string.about_summary,
-) + Lifetime.entries.map { it.label }
-
-private val PagePlurals = listOf(Res.plurals.settings_rooms_count, Res.plurals.account_hidden_count)
-
-suspend fun warmSettingsStrings() = withContext(Dispatchers.Default) {
-    PageStrings.forEach { loadString(it) }
-    PagePlurals.forEach { loadPluralString(it, 1) }
-}
 
 @Composable
 private fun AccountGroup(level: SettingsLevel, view: SettingsView, spread: RowSpread, actions: SettingsActions) {

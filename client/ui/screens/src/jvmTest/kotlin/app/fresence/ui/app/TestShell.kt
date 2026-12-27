@@ -12,7 +12,7 @@ import app.fresence.model.RoomId
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.platform.Platform
-import app.fresence.ui.room.warmEditorStrings
+import app.fresence.ui.warmStrings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -32,7 +32,7 @@ fun TestShell(
     links: Flow<IncomingLink> = emptyFlow(),
     postRequests: Flow<PostRequest> = emptyFlow(),
     onDemo: (() -> Unit)? = null,
-    warmEditor: suspend () -> Unit = ::warmEditorStrings,
+    warmUp: suspend () -> Unit = ::warmStrings,
 ) {
     val owner = retain {
         val store = clearingAtEnd(ViewModelStore())
@@ -41,6 +41,6 @@ fun TestShell(
         }
     }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-        Shell(state, platform, actions, computer, modifier, mediaWatches, roomOpens, editCards, clock, links, postRequests, onDemo, warmEditor)
+        Shell(state, platform, actions, computer, modifier, mediaWatches, roomOpens, editCards, clock, links, postRequests, onDemo, warmUp)
     }
 }

@@ -39,6 +39,7 @@ import app.fresence.ui.room.ReadLog
 import app.fresence.ui.room.coldResources
 import app.fresence.ui.room.holdMenu
 import app.fresence.ui.room.shakesWhenFull
+import app.fresence.ui.warmStrings
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.runComposeUiTest
 import kotlinx.coroutines.runBlocking
@@ -159,7 +160,7 @@ class StickerPhoneEditorTest {
 
     private fun ComposeUiTest.readsOfTheMount(warm: Boolean): List<String> {
         coldResources()
-        if (warm) runBlocking { warmStickerEditorStrings() }
+        if (warm) runBlocking { warmStrings() }
         val reads = ReadLog()
         mainClock.autoAdvance = false
         setContent {

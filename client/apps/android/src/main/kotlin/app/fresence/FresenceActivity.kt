@@ -42,6 +42,7 @@ import app.fresence.ui.splash.SplashFlightHost
 import app.fresence.ui.splash.SplashLanding
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
+import app.fresence.uikit.theme.warmFonts
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import kotlinx.coroutines.channels.Channel
@@ -113,6 +114,7 @@ class FresenceActivity : ComponentActivity() {
     private var demo by mutableStateOf<AppState?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        lifecycleScope.launch { warmFonts(applicationContext) }
         super.onCreate(savedInstanceState)
         DevReport.install(this) { runningDemo.takeIf { demo != null } }
         val platform = AndroidPlatform(app, this, SlowFrames(this, app.log)).demoFaulted(intent)

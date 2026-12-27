@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Composer
@@ -118,7 +117,6 @@ import app.fresence.ui.layer.endsRenameOnTouchOutside
 import app.fresence.ui.model.IncognitoChoice
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.onboarding.sample.Sample
-import app.fresence.ui.room.sticker.InkNames
 import app.fresence.ui.room.sticker.draw
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.rooms.OwnName
@@ -150,7 +148,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
-import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -893,7 +890,6 @@ class HoldMenuTest : MainClockTest() {
                                 menu,
                                 status,
                                 onSticker = onSticker,
-                                warmup = reads::warmup,
                                 onChangePhoto = onChangePhoto,
                                 onRename = onRename,
                                 onEditCard = {},
@@ -1131,23 +1127,6 @@ class HoldMenuTest : MainClockTest() {
         hold("theo")
         assertEquals(theo, picked)
         assertFalse(menu.open)
-    }
-
-    @Test
-    fun aHoldOnAFriendsCardReadsTheEditorStringsOffTheMainThreadBeforeTheEditorNeedsThem() = runOnMainClock {
-        coldResources()
-        val reads = ReadLog()
-        var editor by mutableStateOf(false)
-        val warmed = reads.warmups.get()
-        friendAndOwnCards(reads = reads) {
-            if (editor) InkNames.values.forEach { Text(stringResource(it)) }
-        }
-        hold("theo")
-        waitUntil(timeoutMillis = WARMUP_WAIT_MS) { reads.warmups.get() > warmed }
-        reads.clear()
-        editor = true
-        mainClock.advanceTimeBy(100)
-        assertEquals(emptyList(), reads.toList(), "the editor read its ink names itself")
     }
 
     @Test

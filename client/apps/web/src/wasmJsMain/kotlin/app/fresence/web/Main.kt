@@ -28,6 +28,7 @@ import app.fresence.protocol.ProtocolJson
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.Shell
 import app.fresence.ui.onboarding.sample.regularModel
+import app.fresence.ui.warmTileStrings
 import app.fresence.uikit.LocalSymbolFamily
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.bundledFontsLoaded
@@ -122,7 +123,7 @@ private fun DemoApp(agent: SampleAgent) {
     if (!filming) LeaveWarning()
     CompositionLocalProvider(LocalSymbolFamily provides preloadedSymbols(), LocalAnimationLimit provides null, LocalRoomCat provides cat) {
         Box(Modifier.fillMaxSize()) {
-            Shell(state, platform, scope, computer = computerScreen(), editCards = rehearsal?.editCards ?: emptyFlow())
+            Shell(state, platform, scope, computer = computerScreen(), editCards = rehearsal?.editCards ?: emptyFlow(), warmUp = ::warmTileStrings)
         }
     }
 }

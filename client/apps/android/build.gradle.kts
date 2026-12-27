@@ -93,6 +93,8 @@ android {
     androidResources {
         // Android maps a stored font; a compressed one is inflated whole on the main thread for every weight and width used.
         noCompress += "ttf"
+        // A string is read at its offset in this file; in a compressed one Android inflates everything before it, for every string.
+        noCompress += "cvr"
         generateLocaleConfig = true
         localeFilters += "en"
         localeFilters += file("src/main/res").listFiles().orEmpty()

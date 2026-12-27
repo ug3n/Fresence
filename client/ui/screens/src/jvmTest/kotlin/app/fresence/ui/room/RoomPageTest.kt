@@ -39,11 +39,11 @@ import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
-import app.fresence.ui.room.warmRoomPageStrings
 import app.fresence.ui.rooms.MemberAction
 import app.fresence.ui.rooms.RoomPageScreen
 import app.fresence.ui.rooms.RoomPageState
 import app.fresence.ui.rooms.RoomPageView
+import app.fresence.ui.warmStrings
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -270,7 +270,7 @@ class RoomPageTest : MainClockTest() {
     private fun readsOfTheFirstFrames(warm: Boolean): List<String> {
         val reads = mutableListOf<String>()
         ResourceCaches.clearBlocking()
-        if (warm) runBlocking { warmRoomPageStrings() }
+        if (warm) runBlocking { warmStrings() }
         runSkikoOnMainClock(size = TALL_WINDOW) {
             mainClock.autoAdvance = false
             roomPage { page ->
@@ -319,7 +319,8 @@ class RoomPageTest : MainClockTest() {
             "shown" to 1,
             "RowAction" to 1,
             "Tooltip" to 2,
-            "Symbol" to 2,
+            // Two icons, each through the overload that takes a colour.
+            "Symbol" to 4,
             "IconButton" to 2,
             "orRemember" to 2,
             "forHover" to 2,

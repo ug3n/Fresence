@@ -91,7 +91,6 @@ import app.fresence.ui.resources.joining_admitted_open
 import app.fresence.ui.resources.onboarding_random_names
 import app.fresence.ui.resources.room_refused_notice
 import app.fresence.ui.resources.room_removed_notice
-import app.fresence.ui.room.warmEditorStrings
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.HomeStart
 import app.fresence.ui.rooms.InviteShelf
@@ -136,10 +135,10 @@ import app.fresence.ui.settings.ViewState
 import app.fresence.ui.settings.WidgetsPage
 import app.fresence.ui.settings.WidgetsState
 import app.fresence.ui.settings.readyUpdate
-import app.fresence.ui.settings.warmSettingsStrings
 import app.fresence.ui.status.StatusState
 import app.fresence.ui.viewmodel.viewModelOf
 import app.fresence.ui.viewmodel.viewModelOfOrNull
+import app.fresence.ui.warmStrings
 import app.fresence.uikit.FrameMarks
 import app.fresence.uikit.LocalFrameMarks
 import app.fresence.uikit.LocalMinute
@@ -155,6 +154,7 @@ import app.fresence.uikit.OpenLayers
 import app.fresence.uikit.PageBack
 import app.fresence.uikit.StatePart
 import app.fresence.uikit.attempt
+import app.fresence.uikit.awaitSteadyFrames
 import app.fresence.uikit.confirm.confirmed
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
@@ -181,6 +181,7 @@ import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.random.Random
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 val LocalRoutePush = compositionLocalOf<FiniteAnimationSpec<Float>> { Motion.route(PAGE_POSITION_THRESHOLD) }
@@ -188,6 +189,9 @@ val LocalRoutePush = compositionLocalOf<FiniteAnimationSpec<Float>> { Motion.rou
 internal const val MEDIA_WATCH_NOT_OPENED = "media_watch_not_opened"
 private val BlockWidth = 480.dp
 private val ButtonHeight = 48.dp
+private const val START_STEADY_FRAMES = 4
+private val StartSteadyFrame = 25.milliseconds
+private val StartSteadyWait = 1200.milliseconds
 
 // The app on protocol 3.
 @Composable
@@ -204,7 +208,7 @@ fun Shell(
     links: Flow<IncomingLink> = emptyFlow(),
     postRequests: Flow<PostRequest> = emptyFlow(),
     onDemo: (() -> Unit)? = null,
-    warmEditor: suspend () -> Unit = ::warmEditorStrings,
+    warmUp: suspend () -> Unit = ::warmStrings,
 ) {
     LaunchedEffect(state, mediaWatches) { mediaWatches.collect(state::watch) }
     LaunchedEffect(state, links) { links.collect(state::open) }
@@ -268,7 +272,7 @@ fun Shell(
                                         LinkThisDevice(state, platform, graph, computer)
                                     } else {
                                         HomeStage(
-                                            state, platform, graph, computer, clock, roomOpens, editCards, feedback, reportsRequests, onDemo, warmEditor,
+                                            state, platform, graph, computer, clock, roomOpens, editCards, feedback, reportsRequests, onDemo, warmUp,
                                         )
                                     }
                                 }
@@ -359,7 +363,7 @@ private fun HomeStage(
     feedback: FeedbackState,
     reportsRequests: Flow<Unit>,
     onDemo: (() -> Unit)?,
-    warmEditor: suspend () -> Unit,
+    warmUp: suspend () -> Unit,
 ) {
     val start = rememberHomeStart(state, platform, graph, onDemo)
     LeaveToLink(state, platform)
@@ -377,7 +381,7 @@ private fun HomeStage(
         feedback,
         reportsRequests,
         state.posting,
-        warmEditor = warmEditor,
+        warmUp = warmUp,
         onPostHandle = state::postHandled,
         onWatchEnd = state::watched,
         onUpdate = state::update,
@@ -516,7 +520,7 @@ private fun HomeScreen(
     onPickServer: () -> Unit,
     start: HomeStart?,
     onLink: (String, (String) -> Unit) -> Unit,
-    warmEditor: suspend () -> Unit,
+    warmUp: suspend () -> Unit,
 ) {
     val runner = LocalRunner.current
     val layoutClass by rememberUpdatedState(rememberLayoutClass(computer))
@@ -540,11 +544,11 @@ private fun HomeScreen(
             latestWatchEnd()
         }
     }
-    val latestWarmEditor by rememberUpdatedState(warmEditor)
+    val latestWarmUp by rememberUpdatedState(warmUp)
     LaunchedEffect(Unit) {
         launch { platform.homeWidgets?.warm() }
-        warmSettingsStrings()
-        latestWarmEditor()
+        awaitSteadyFrames(START_STEADY_FRAMES, StartSteadyFrame, StartSteadyWait)
+        latestWarmUp()
     }
     val editorSaves = viewModelOf<EditorSaves>(graph.editorSaves)
     EditorSavingNotice(editorSaves) { target ->

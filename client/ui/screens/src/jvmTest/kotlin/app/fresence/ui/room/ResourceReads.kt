@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.MotionDurationScale
-import app.fresence.ui.room.sticker.warmStickerEditorStrings
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.InternalResourceApi
 import org.jetbrains.compose.resources.LocalResourceReader
@@ -14,7 +13,6 @@ import org.jetbrains.compose.resources.ResourceCaches
 import org.jetbrains.compose.resources.ResourceReader
 import org.jetbrains.compose.resources.clearBlocking
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 
 internal object NoMotion : MotionDurationScale {
     override val scaleFactor = 0f
@@ -22,14 +20,7 @@ internal object NoMotion : MotionDurationScale {
 
 internal fun coldResources() = ResourceCaches.clearBlocking()
 
-internal class ReadLog : CopyOnWriteArrayList<String>() {
-    val warmups = AtomicInteger()
-
-    suspend fun warmup() {
-        warmStickerEditorStrings()
-        warmups.incrementAndGet()
-    }
-}
+internal class ReadLog : CopyOnWriteArrayList<String>()
 
 internal const val WARMUP_WAIT_MS = 5_000L
 

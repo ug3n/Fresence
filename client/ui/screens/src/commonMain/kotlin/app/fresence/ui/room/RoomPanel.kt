@@ -29,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -131,7 +130,6 @@ internal fun RoomTitle(title: String, expanded: Boolean, onClick: () -> Unit, mo
 internal fun RoomPanel(menu: RoomMenu, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val others = menu.rooms.filter { it.id != menu.current }
-    LaunchedEffect(Unit) { warmRoomPageStrings() }
     fun closing(action: () -> Unit) = {
         onClose()
         action()

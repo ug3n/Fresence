@@ -20,7 +20,7 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.platform.LayoutClass
-import app.fresence.ui.room.warmEditorStrings
+import app.fresence.ui.warmStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -75,7 +75,7 @@ class EditorDesktopOpenFramesTest : MainClockTest() {
     private fun opening(): Opening {
         val scheduler = TestCoroutineScheduler()
         Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
-        runBlocking { warmEditorStrings() }
+        runBlocking { warmStrings() }
         val clock = DemoClock()
         val states = mutableListOf<EditorState>()
         val tracer = OpeningTracer()

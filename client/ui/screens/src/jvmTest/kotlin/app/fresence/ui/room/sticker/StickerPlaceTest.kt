@@ -145,7 +145,7 @@ class StickerPlaceTest : MainClockTest() {
                             hold = menu,
                             incomingSticker = draft?.takeIf { it.flying || it.inPlace }?.owner,
                         )
-                        HoldMenuOverlay(menu, status, dims = !hover, hover = hover, warmup = {}, onEditCard = {}, onSticker = { friend ->
+                        HoldMenuOverlay(menu, status, dims = !hover, hover = hover, onEditCard = {}, onSticker = { friend ->
                             draft = StickerDraft(
                                 Sample.friends,
                                 friend.account,

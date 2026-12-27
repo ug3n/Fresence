@@ -37,7 +37,7 @@ import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.onboarding.sample.Sample
-import app.fresence.ui.room.warmEditorStrings
+import app.fresence.ui.warmStrings
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.rememberRunner
 import kotlinx.coroutines.runBlocking
@@ -157,7 +157,7 @@ class EditorMountTest : MainClockTest() {
     private fun readsOfTheMount(warm: Boolean): List<String> {
         val reads = mutableListOf<String>()
         ResourceCaches.clearBlocking()
-        if (warm) runBlocking { warmEditorStrings() }
+        if (warm) runBlocking { warmStrings() }
         runSkikoOnMainClock(PhoneWindow) {
             mainClock.autoAdvance = false
             setContent {

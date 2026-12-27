@@ -38,41 +38,27 @@ import app.fresence.model.Stroke
 import app.fresence.model.StrokeGrid
 import app.fresence.ui.input.SystemGestureExclusionLimit
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.action_undo
-import app.fresence.ui.resources.sticker_eraser
-import app.fresence.ui.resources.sticker_full
 import app.fresence.ui.resources.sticker_ink_black
 import app.fresence.ui.resources.sticker_ink_blue
 import app.fresence.ui.resources.sticker_ink_green
 import app.fresence.ui.resources.sticker_ink_red
-import app.fresence.ui.resources.sticker_line_width
-import app.fresence.ui.resources.sticker_next_paper
 import app.fresence.ui.resources.sticker_paper_blue
 import app.fresence.ui.resources.sticker_paper_green
 import app.fresence.ui.resources.sticker_paper_pink
 import app.fresence.ui.resources.sticker_paper_yellow
-import app.fresence.ui.resources.sticker_pen
-import app.fresence.ui.resources.sticker_remove_text
-import app.fresence.ui.resources.sticker_resume
 import app.fresence.ui.resources.sticker_shape_bauble
 import app.fresence.ui.resources.sticker_shape_snowflake
 import app.fresence.ui.resources.sticker_shape_star
-import app.fresence.ui.resources.sticker_stick
-import app.fresence.ui.resources.sticker_text
-import app.fresence.ui.resources.sticker_turn_text
 import app.fresence.ui.resources.sticker_width_broad
 import app.fresence.ui.resources.sticker_width_fine
 import app.fresence.ui.resources.sticker_width_medium
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.rememberHaptics
-import app.fresence.uikit.resources.loadString
 import fresence.content.v1.Ink
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerShape
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.StringResource
 import kotlin.math.roundToInt
 
@@ -112,24 +98,6 @@ internal class PaperKind(val paper: Paper, val shape: StickerShape = StickerShap
 
 internal fun paperKinds(shapes: List<StickerShape>): List<PaperKind> =
     StickerPapers.map { PaperKind(it) } + shapes.map { PaperKind(ShapePapers[it] ?: Paper.PAPER_YELLOW, it) }
-
-private val EditorStrings = listOf(
-    Res.string.sticker_full,
-    Res.string.action_undo,
-    Res.string.sticker_pen,
-    Res.string.sticker_eraser,
-    Res.string.sticker_text,
-    Res.string.sticker_stick,
-    Res.string.sticker_resume,
-    Res.string.sticker_next_paper,
-    Res.string.sticker_line_width,
-    Res.string.sticker_remove_text,
-    Res.string.sticker_turn_text,
-) + WidthNames + InkNames.values + PaperNames.values + ShapeNames.values
-
-suspend fun warmStickerEditorStrings() = withContext(Dispatchers.Default) {
-    EditorStrings.forEach { loadString(it) }
-}
 
 internal fun Offset.toInk(side: Float): Offset {
     val inset = side * STICKER_INSET

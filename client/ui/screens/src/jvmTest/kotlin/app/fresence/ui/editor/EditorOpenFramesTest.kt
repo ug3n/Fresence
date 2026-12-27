@@ -21,7 +21,7 @@ import app.fresence.ui.app.PageHost
 import app.fresence.ui.app.PageStack
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.WithRunner
-import app.fresence.ui.room.warmEditorStrings
+import app.fresence.ui.warmStrings
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -72,7 +72,7 @@ class EditorOpenFramesTest : MainClockTest() {
 
     private fun pushOnFrames(period: Long): List<Frame> {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        runBlocking { warmEditorStrings() }
+        runBlocking { warmStrings() }
         val clock = DemoClock()
         val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
         val tracer = Composed()
