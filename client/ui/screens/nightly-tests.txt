@@ -21,8 +21,6 @@ GlobeTouchChaosTest.aSystemCancelMidDragOnTheGlobeNeverTogglesTheCardAndLeavesTh
 MediaFlickerFlightTest
 # red on master since bc4c179383bc, the 2 h owner clock ran out with no single commit to revert
 GameSwapTest
-# red on master since c4c1b2f32b6d, the 2 h owner clock ran out with no single commit to revert
-SubcompositionTest
 # red on master since 955c8e40c3e2, the 2 h owner clock ran out with no single commit to revert
 TileTextFitTest
 # red on master since 534144d45f6e, the 2 h owner clock ran out with no single commit to revert
@@ -31,5 +29,3 @@ TileTextFitCanaryTest
 RecompositionBudgetTest
 # red on master since 23f4eb3dee84, the 2 h owner clock ran out with no single commit to revert
 TileKindsStressTest
-# red on master since 79fb84a0e98b, the 2 h owner clock ran out with no single commit to revert
-DesktopPointerRulesTest
