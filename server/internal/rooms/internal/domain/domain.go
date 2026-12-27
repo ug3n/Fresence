@@ -72,6 +72,7 @@ const (
 var (
 	ErrMalformed       = errors.New("malformed request")
 	ErrEpochMoved      = errors.New("the group epoch moved")
+	ErrLogMoved        = errors.New("another device wrote after what the sender has read")
 	ErrGroupNotFound   = errors.New("group not found")
 	ErrGroupExists     = errors.New("group already exists")
 	ErrTooLarge        = errors.New("payload too large")

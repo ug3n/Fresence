@@ -51,7 +51,7 @@ func (h RoomHandler) SendMessage(ctx context.Context, req *roomsv1.SendMessageRe
 	if err != nil {
 		return nil, err
 	}
-	seq, err := h.rooms.SendMessage(ctx, caller, req.GetGroupId(), req.GetEpoch(), req.GetMessage(), req.GetSlot())
+	seq, err := h.rooms.SendMessage(ctx, caller, req.GetGroupId(), req.GetEpoch(), req.GetMessage(), req.GetSlot(), req.ReadSeq)
 	if err != nil {
 		return nil, toConnect(err)
 	}

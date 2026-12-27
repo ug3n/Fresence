@@ -79,6 +79,8 @@ enum ErrorReason {
   ERROR_REASON_INVITE_NOT_FOUND = 43;
   // A bug of the client: do not resend. Also a chain link that does not decode.
   ERROR_REASON_MALFORMED = 44;
+  // Read the room log, make the message again over what it brought, then send it.
+  ERROR_REASON_LOG_MOVED = 45;
 
   // Fetch the chain and sign again on the new head.
   ERROR_REASON_CHAIN_HEAD_MOVED = 60;

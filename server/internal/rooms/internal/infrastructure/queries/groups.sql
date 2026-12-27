@@ -83,6 +83,11 @@ ORDER BY seq;
 -- name: CountProposals :one
 SELECT count(*) FROM rooms.log WHERE group_id = $1 AND epoch = $2 AND sender_device = $3 AND kind = 2;
 
+-- name: HasMessageOfOthersAfter :one
+SELECT EXISTS (
+    SELECT 1 FROM rooms.log WHERE group_id = sqlc.arg(group_id) AND seq > sqlc.arg(after_seq) AND sender_device <> sqlc.arg(sender_device) AND kind = 1
+);
+
 -- name: CommitAt :one
 SELECT seq, sender_device, message FROM rooms.log WHERE group_id = $1 AND epoch = $2 AND kind = 3;
 

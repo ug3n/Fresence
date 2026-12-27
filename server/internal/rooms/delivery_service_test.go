@@ -141,6 +141,95 @@ func TestRaceOfTwoCommitsForOneEpochHasOneWinner(t *testing.T) {
 	}
 }
 
+func (w *world) sendHavingRead(p *person, group []byte, epoch, readSeq uint64) (*roomsv1.SendMessageResponse, error) {
+	w.t.Helper()
+	return w.rooms.SendMessage(w.as(p), &roomsv1.SendMessageRequest{
+		GroupId: group, Epoch: epoch, Message: privateMessage(group, epoch, mls.ContentApplication), ReadSeq: &readSeq,
+	})
+}
+
+func (w *world) accountGroupOfTwo(desktop, phone *person) ([]byte, uint64) {
+	w.t.Helper()
+	group := w.createAccountGroup(desktop)
+	w.mustCommit(desktop, group, 0, []*person{phone}, nil)
+	return group, w.mustLog(phone, group).GetHeadSeq()
+}
+
+func TestAnEditDoesNotOverwriteTheEditOfASiblingItHasNotRead(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	desktop := w.register("alice")
+	phone := w.sibling(desktop, "phone")
+	group, read := w.accountGroupOfTwo(desktop, phone)
+	sibling, err := w.sendHavingRead(desktop, group, 1, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = w.sendHavingRead(phone, group, 1, read)
+
+	platformtest.Expect(t, err, connect.CodeAborted, "log_moved")
+	if head := w.mustLog(phone, group).GetHeadSeq(); head != sibling.GetSeq() {
+		t.Fatalf("the log head is %d after the refusal, want %d", head, sibling.GetSeq())
+	}
+	if _, err := w.sendHavingRead(phone, group, 1, sibling.GetSeq()); err != nil {
+		t.Fatalf("the edit made again over the sibling's is refused: %v", err)
+	}
+}
+
+func TestRaceOfTwoEditsOverOneReadHasOneWinner(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	desktop := w.register("alice")
+	phone := w.sibling(desktop, "phone")
+	group, read := w.accountGroupOfTwo(desktop, phone)
+
+	errs := make(chan error, 2)
+	for _, p := range []*person{desktop, phone} {
+		go func() {
+			_, err := w.sendHavingRead(p, group, 1, read)
+			errs <- err
+		}()
+	}
+	var refused int
+	for range 2 {
+		if err := <-errs; err != nil {
+			platformtest.Expect(t, err, connect.CodeAborted, "log_moved")
+			refused++
+		}
+	}
+	if refused != 1 {
+		t.Fatalf("%d of 2 racing edits were refused, want exactly 1", refused)
+	}
+}
+
+func TestOnlyUnreadMessagesOfOtherDevicesRefuseAnEdit(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	desktop := w.register("alice")
+	phone, tablet := w.sibling(desktop, "phone"), w.sibling(desktop, "tablet")
+	group, read := w.accountGroupOfTwo(desktop, phone)
+
+	if _, err := w.sendHavingRead(phone, group, 1, read); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.sendHavingRead(phone, group, 1, read); err != nil {
+		t.Fatalf("the device's own message refuses its next one: %v", err)
+	}
+	if _, err := w.send(desktop, group, 1, mls.ContentProposal); err != nil {
+		t.Fatal(err)
+	}
+	w.mustCommit(desktop, group, 1, []*person{tablet}, nil)
+	if _, err := w.sendHavingRead(phone, group, 2, read); err != nil {
+		t.Fatalf("a proposal and a commit of a sibling refuse an edit: %v", err)
+	}
+	if _, err := w.send(desktop, group, 2, mls.ContentApplication); err != nil {
+		t.Fatalf("a message that names no read position is refused: %v", err)
+	}
+	_, err := w.sendHavingRead(phone, group, 1, read)
+	platformtest.Expect(t, err, connect.CodeAborted, "epoch_moved")
+}
+
 func TestMemberCannotRouteAnOutsiderWithoutAWelcomeForThem(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

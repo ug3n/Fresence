@@ -177,6 +177,11 @@ func (s *Store) CountProposals(ctx context.Context, id []byte, epoch uint64, dev
 	return n, wrap("count proposals", err)
 }
 
+func (s *Store) HasMessageOfOthersAfter(ctx context.Context, id []byte, after uint64, device []byte) (bool, error) {
+	found, err := s.q(ctx).HasMessageOfOthersAfter(ctx, db.HasMessageOfOthersAfterParams{GroupID: id, AfterSeq: dbSeq(after), SenderDevice: device})
+	return found, wrap("messages of others", err)
+}
+
 func (s *Store) CommitAt(ctx context.Context, id []byte, epoch uint64) (application.CommitEntry, bool, error) {
 	row, err := s.q(ctx).CommitAt(ctx, db.CommitAtParams{GroupID: id, Epoch: dbSeq(epoch)})
 	if errors.Is(err, pgx.ErrNoRows) {

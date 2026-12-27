@@ -112,6 +112,8 @@ type LogStore interface {
 	LogPageBytes(ctx context.Context, id []byte, after uint64, limit, maxBytes int) (int, error)
 	LogAfter(ctx context.Context, id []byte, after uint64, limit, maxBytes int) ([]Entry, error)
 	CountProposals(ctx context.Context, id []byte, epoch uint64, device []byte) (int64, error)
+	// HasMessageOfOthersAfter tells whether a device other than the given one has an application message above after.
+	HasMessageOfOthersAfter(ctx context.Context, id []byte, after uint64, device []byte) (bool, error)
 	// CommitAt is the commit stored at the epoch; false when the log holds none.
 	CommitAt(ctx context.Context, id []byte, epoch uint64) (CommitEntry, bool, error)
 	// DeviceLogBytes is what the entries of one sender device hold in the group.

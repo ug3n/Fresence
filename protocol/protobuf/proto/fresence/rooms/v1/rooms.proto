@@ -19,7 +19,8 @@ service RoomService {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
   // Appends an application message or a by-reference proposal at the group's current epoch; any other epoch is aborted
-  // with epoch_moved. A resend is appended again unless it has a slot.
+  // with epoch_moved. A resend is appended again unless it has a slot. With read_seq it is refused with log_moved when
+  // another device wrote after what the sender has read.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
@@ -138,6 +139,9 @@ message SendMessageRequest {
   bytes message = 3;
   // Empty or 16 bytes, application messages only: replaces the entry this device sent to the group with the same slot.
   bytes slot = 4;
+  // The seq up to which the sender has read the log. When set, the message is aborted with log_moved if the log holds
+  // an application message of another device above it. Commits, proposals and the sender's own messages do not count.
+  optional uint64 read_seq = 5;
 }
 
 message SendMessageResponse {

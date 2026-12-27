@@ -727,6 +727,25 @@ func (q *Queries) GroupHead(ctx context.Context, id []byte) (GroupHeadRow, error
 	return i, err
 }
 
+const hasMessageOfOthersAfter = `-- name: HasMessageOfOthersAfter :one
+SELECT EXISTS (
+    SELECT 1 FROM rooms.log WHERE group_id = $1 AND seq > $2 AND sender_device <> $3 AND kind = 1
+)
+`
+
+type HasMessageOfOthersAfterParams struct {
+	GroupID      []byte
+	AfterSeq     int64
+	SenderDevice []byte
+}
+
+func (q *Queries) HasMessageOfOthersAfter(ctx context.Context, arg HasMessageOfOthersAfterParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasMessageOfOthersAfter, arg.GroupID, arg.AfterSeq, arg.SenderDevice)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hasRoute = `-- name: HasRoute :one
 SELECT EXISTS (SELECT 1 FROM rooms.routes WHERE group_id = $1 AND account_id = $2)
 `

@@ -25,6 +25,7 @@ type refusal struct {
 
 var refusals = []refusal{
 	{domain.ErrEpochMoved, connect.CodeAborted, "the group epoch moved, process the log and try again", errorsv1.ErrorReason_ERROR_REASON_EPOCH_MOVED},
+	{domain.ErrLogMoved, connect.CodeAborted, "another device wrote to the group, read the log and try again", errorsv1.ErrorReason_ERROR_REASON_LOG_MOVED},
 	{domain.ErrGroupNotFound, connect.CodeNotFound, "group not found", errorsv1.ErrorReason_ERROR_REASON_GROUP_NOT_FOUND},
 	{domain.ErrRemoved, connect.CodePermissionDenied, "the device was removed from the group, it needs a new invite", errorsv1.ErrorReason_ERROR_REASON_DEVICE_REMOVED},
 	{domain.ErrGroupExists, connect.CodeAlreadyExists, "group already exists", errorsv1.ErrorReason_ERROR_REASON_GROUP_EXISTS},

@@ -91,6 +91,8 @@ const (
 	ErrorReason_ERROR_REASON_INVITE_NOT_FOUND ErrorReason = 43
 	// A bug of the client: do not resend. Also a chain link that does not decode.
 	ErrorReason_ERROR_REASON_MALFORMED ErrorReason = 44
+	// Read the room log, make the message again over what it brought, then send it.
+	ErrorReason_ERROR_REASON_LOG_MOVED ErrorReason = 45
 	// Fetch the chain and sign again on the new head.
 	ErrorReason_ERROR_REASON_CHAIN_HEAD_MOVED ErrorReason = 60
 	// The account takes no links any more.
@@ -257,6 +259,7 @@ var (
 		42:  "ERROR_REASON_JOIN_REQUEST_QUOTA",
 		43:  "ERROR_REASON_INVITE_NOT_FOUND",
 		44:  "ERROR_REASON_MALFORMED",
+		45:  "ERROR_REASON_LOG_MOVED",
 		60:  "ERROR_REASON_CHAIN_HEAD_MOVED",
 		61:  "ERROR_REASON_ACCOUNT_CLOSED",
 		62:  "ERROR_REASON_ACCOUNT_ERASED",
@@ -355,6 +358,7 @@ var (
 		"ERROR_REASON_JOIN_REQUEST_QUOTA":                 42,
 		"ERROR_REASON_INVITE_NOT_FOUND":                   43,
 		"ERROR_REASON_MALFORMED":                          44,
+		"ERROR_REASON_LOG_MOVED":                          45,
 		"ERROR_REASON_CHAIN_HEAD_MOVED":                   60,
 		"ERROR_REASON_ACCOUNT_CLOSED":                     61,
 		"ERROR_REASON_ACCOUNT_ERASED":                     62,
@@ -473,7 +477,7 @@ var File_fresence_errors_v1_reason_proto protoreflect.FileDescriptor
 
 const file_fresence_errors_v1_reason_proto_rawDesc = "" +
 	"\n" +
-	"\x1ffresence/errors/v1/reason.proto\x12\x12fresence.errors.v1\x1a google/protobuf/descriptor.proto*\xae\x1c\n" +
+	"\x1ffresence/errors/v1/reason.proto\x12\x12fresence.errors.v1\x1a google/protobuf/descriptor.proto*\xca\x1c\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12'\n" +
 	"\x1dERROR_REASON_ACCOUNT_UNLINKED\x10\x01\x1a\x04\x88\xb5\x18\x01\x12!\n" +
@@ -506,7 +510,8 @@ const file_fresence_errors_v1_reason_proto_rawDesc = "" +
 	"\x19ERROR_REASON_INVITE_QUOTA\x10)\x1a\x04\x88\xb5\x18\x01\x12)\n" +
 	"\x1fERROR_REASON_JOIN_REQUEST_QUOTA\x10*\x1a\x04\x88\xb5\x18\x01\x12!\n" +
 	"\x1dERROR_REASON_INVITE_NOT_FOUND\x10+\x12\x1a\n" +
-	"\x16ERROR_REASON_MALFORMED\x10,\x12!\n" +
+	"\x16ERROR_REASON_MALFORMED\x10,\x12\x1a\n" +
+	"\x16ERROR_REASON_LOG_MOVED\x10-\x12!\n" +
 	"\x1dERROR_REASON_CHAIN_HEAD_MOVED\x10<\x12\x1f\n" +
 	"\x1bERROR_REASON_ACCOUNT_CLOSED\x10=\x12\x1f\n" +
 	"\x1bERROR_REASON_ACCOUNT_ERASED\x10>\x12\"\n" +

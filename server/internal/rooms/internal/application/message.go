@@ -11,8 +11,8 @@ import (
 )
 
 // SendMessage appends an application message or a by-reference proposal at the stored epoch. A message with a slot
-// takes the place of the entry the device sent with it before.
-func (r *Rooms) SendMessage(ctx context.Context, caller domain.Device, group []byte, epoch uint64, message, slot []byte) (uint64, error) {
+// takes the place of the entry the device sent with it before. A nil readSeq asks for no check of what others wrote.
+func (r *Rooms) SendMessage(ctx context.Context, caller domain.Device, group []byte, epoch uint64, message, slot []byte, readSeq *uint64) (uint64, error) {
 	entry, err := domain.CheckMessage(group, message, mls.SendMessage)
 	if err != nil {
 		return 0, fmt.Errorf("check message: %w", err)
@@ -36,8 +36,8 @@ func (r *Rooms) SendMessage(ctx context.Context, caller domain.Device, group []b
 		if err != nil {
 			return err
 		}
-		if head.Epoch != epoch {
-			return domain.ErrEpochMoved
+		if err := r.checkPosition(ctx, caller, group, head, epoch, readSeq); err != nil {
+			return err
 		}
 		// Before the caps, so that a rewrite is measured against the log without the entry it replaces.
 		if err := r.dropSlot(ctx, caller, group, slot, &head); err != nil {
@@ -99,6 +99,23 @@ func (r *Rooms) checkSender(ctx context.Context, caller domain.Device) error {
 	}
 	if !active {
 		return platform.ErrSessionEnded
+	}
+	return nil
+}
+
+func (r *Rooms) checkPosition(ctx context.Context, caller domain.Device, group []byte, head Head, epoch uint64, readSeq *uint64) error {
+	if head.Epoch != epoch {
+		return domain.ErrEpochMoved
+	}
+	if readSeq == nil || *readSeq >= head.HeadSeq {
+		return nil
+	}
+	unread, err := r.store.HasMessageOfOthersAfter(ctx, group, *readSeq, caller.Device)
+	if err != nil {
+		return fmt.Errorf("check read position: %w", err)
+	}
+	if unread {
+		return domain.ErrLogMoved
 	}
 	return nil
 }

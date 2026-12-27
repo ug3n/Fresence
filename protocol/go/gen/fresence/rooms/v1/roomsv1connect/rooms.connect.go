@@ -156,7 +156,8 @@ type RoomServiceClient interface {
 	// exactly the devices of meta.added.
 	SendCommit(context.Context, *v1.SendCommitRequest) (*v1.SendCommitResponse, error)
 	// Appends an application message or a by-reference proposal at the group's current epoch; any other epoch is aborted
-	// with epoch_moved. A resend is appended again unless it has a slot.
+	// with epoch_moved. A resend is appended again unless it has a slot. With read_seq it is refused with log_moved when
+	// another device wrote after what the sender has read.
 	SendMessage(context.Context, *v1.SendMessageRequest) (*v1.SendMessageResponse, error)
 	// One page of entries after after_seq, in seq order: at most 100 entries and 4 MiB of messages. A reader asks again
 	// after the last seq until a page is empty or ends at head_seq or above; a short page alone is not the end. An
@@ -205,7 +206,8 @@ type RoomServiceHandler interface {
 	// exactly the devices of meta.added.
 	SendCommit(context.Context, *v1.SendCommitRequest) (*v1.SendCommitResponse, error)
 	// Appends an application message or a by-reference proposal at the group's current epoch; any other epoch is aborted
-	// with epoch_moved. A resend is appended again unless it has a slot.
+	// with epoch_moved. A resend is appended again unless it has a slot. With read_seq it is refused with log_moved when
+	// another device wrote after what the sender has read.
 	SendMessage(context.Context, *v1.SendMessageRequest) (*v1.SendMessageResponse, error)
 	// One page of entries after after_seq, in seq order: at most 100 entries and 4 MiB of messages. A reader asks again
 	// after the last seq until a page is empty or ends at head_seq or above; a short page alone is not the end. An
