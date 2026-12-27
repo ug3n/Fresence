@@ -195,7 +195,7 @@ fun SwitchItem(
 internal fun ClientError?.reasonOr(summary: String?, what: StringResource): String? =
     this?.let { stringResource(what, stringResource(it.shortReason())) } ?: summary
 
-private fun ClientError.shortReason() = when (this) {
+internal fun ClientError.shortReason() = when (this) {
     ClientError.Offline, ClientError.NotSent -> Res.string.roompage_failed_offline
     is ClientError.NotAllowed -> Res.string.roompage_failed_denied
     else -> Res.string.roompage_failed_other

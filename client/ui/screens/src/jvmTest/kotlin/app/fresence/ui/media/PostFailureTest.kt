@@ -82,6 +82,31 @@ class PostFailureTest : MainClockTest() {
     }
 
     @Test
+    fun aDeleteThatFailsInTheOpenMenuTurnsItToYourPosts() = runTestOnMain {
+        val (post, media) = postWithOwnPhoto()
+        post.on(PostEvent.MenuToggled)
+        post.open(media)
+        post.delete(media)
+        runCurrent()
+        assertTrue(post.ui.postsOpen)
+        assertTrue(post.ui.events.isEmpty(), "the failure is told twice")
+    }
+
+    @Test
+    fun aDeleteThatFailsInAViewerIsToldAndLeavesTheMenuPageAlone() = runTestOnMain {
+        for (menuOpen in listOf(false, true)) {
+            val (post, media) = postWithOwnPhoto()
+            if (menuOpen) post.on(PostEvent.MenuToggled)
+            post.view(media)
+            post.delete(media)
+            runCurrent()
+            val told = post.ui.events.filterIsInstance<MediaEvent.DeleteFailed>()
+            assertEquals(listOf(media to ClientError.Offline), told.map { it.media to it.error }, "menu open: $menuOpen")
+            assertTrue(!post.ui.postsOpen, "menu open: $menuOpen")
+        }
+    }
+
+    @Test
     fun leavingYourPostsClearsTheirFailures() = runTestOnMain {
         val (post, media) = postWithOwnPhoto()
         post.openPosts()

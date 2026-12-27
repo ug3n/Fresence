@@ -522,8 +522,8 @@ class PostState(
             withContext(NonCancellable) {
                 attempt { agent.deleteMedia(media) }.onFailure {
                     deleting -= media
-                    move(ScreenEvent.DeleteFailed)
                     failed(media, PostFailure(PostAct.DELETE, it.asClientError()))
+                    if (ui.menuUncovered) move(ScreenEvent.DeleteFailed) else events += MediaEvent.DeleteFailed(media, it.asClientError())
                 }
             }
         }

@@ -98,6 +98,9 @@ import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.platform.layoutClass
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.roompage_failed_other
+import app.fresence.ui.resources.settings_failed_deleted
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.FRESH_PILL_TAG
 import app.fresence.ui.rooms.FRESH_THUMB_TAG
@@ -112,6 +115,7 @@ import app.fresence.ui.rooms.roomUi
 import app.fresence.uikit.FrameTrace
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.NoticeHost
 import app.fresence.uikit.blinkProblem
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.captureWindowLayers
@@ -119,6 +123,8 @@ import app.fresence.uikit.now
 import app.fresence.uikit.popProblem
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
+import app.fresence.uikit.resources.action_retry
+import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.traceFrames
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -144,6 +150,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import app.fresence.uikit.resources.Res as KitRes
 
 @OptIn(ExperimentalTestApi::class)
 class ViewerEntryParityTest : MainClockTest() {
@@ -473,12 +480,31 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun aDeleteThatFailsKeepsThePostInThePill() = ownPill(posts = 1, deleteFails = true) { agent, post ->
+    fun aDeleteThatFailsKeepsThePostInThePill() = ownPill(posts = 1, deleteFails = { true }, addButton = true) { agent, post ->
         deleteShown()
         assertEquals(1, agent.ownPosts().size)
         assertEquals(listOf(PostAct.DELETE), post().ui.failures.values.map { it.act })
+        onNodeWithText("Not deleted, something went wrong").assertExists()
         onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(0)
         onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun aDeleteThatFailsInAViewerSaysSoOverItAndRetryDeletesThePost() = listOf(LayoutClass.PHONE, LayoutClass.DESKTOP).forEach { layout ->
+        var fails = true
+        ownPill(posts = 3, deleteFails = { fails }, layout = layout, addButton = true) { agent, post ->
+            val opened = agent.ownPostsByAge().last()
+            deleteShown()
+            onNodeWithText("Not deleted, something went wrong").assertExists("$layout: the failed delete is silent")
+            onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
+            assertEquals(false, post().ui.postsOpen, "$layout: the menu nobody opened moved to Your posts")
+
+            fails = false
+            onNodeWithText("Retry").performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            assertEquals(false, opened in agent.ownPosts(), "$layout: Retry did not delete the post")
+            assertEquals(2, agent.ownPosts().size)
+        }
     }
 
     @Test
@@ -596,6 +622,7 @@ class ViewerEntryParityTest : MainClockTest() {
         model.value.media.items.values.flatten().filter { it.owner == Sample.me }.sortedBy { it.expiresAt }.map { it.ref.id }.distinct()
 
     private fun ComposeUiTest.deleteShown() {
+        runBlocking { FailedDeleteStrings.forEach { loadString(it) } }
         onNodeWithContentDescription("Delete photo").performClick()
         mainClock.advanceTimeBy(ASK_MS)
         onNodeWithText("Delete").performClick()
@@ -629,7 +656,7 @@ class ViewerEntryParityTest : MainClockTest() {
 
     private fun ownPill(
         posts: Int,
-        deleteFails: Boolean = false,
+        deleteFails: () -> Boolean = { false },
         onNotify: () -> Unit = {},
         back: TestBack = TestBack(),
         kind: Kind = Kind.KIND_PHOTO,
@@ -651,7 +678,7 @@ class ViewerEntryParityTest : MainClockTest() {
         }
         val posting = object : MediaPosting by agent {
             override suspend fun deleteMedia(media: MediaId) {
-                if (deleteFails) throw ClientError.Failed("offline")
+                if (deleteFails()) throw ClientError.Failed("offline")
                 agent.deleteMedia(media)
             }
 
@@ -696,6 +723,7 @@ class ViewerEntryParityTest : MainClockTest() {
                                 if (addButton) PostLayer(post, remember { closing(OutboxState(agent)) }, null, BarePlatform(), desktop = true)
                             }
                         }
+                        if (addButton) NoticeHost(LocalRunner.current.notices)
                     }
                 }
             }
@@ -1478,6 +1506,7 @@ class ViewerEntryParityTest : MainClockTest() {
         const val DECODE_WAIT_MS = 10_000L
         val TALL_CLIP = IntSize(90, 160)
         const val ASK_MS = 500L
+        val FailedDeleteStrings = listOf(Res.string.settings_failed_deleted, Res.string.roompage_failed_other, KitRes.string.action_retry)
         const val BACK_AFTER_MS = 100L
         const val CENTRE_PX = 20
         const val PLAIN_COLORS = 8

@@ -54,6 +54,8 @@ import app.fresence.ui.model.PersonUi
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.Platform
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.settings_failed_deleted
 import app.fresence.ui.room.ClipFabLift
 import app.fresence.ui.room.FabOutboxMark
 import app.fresence.ui.room.LocalRoomSwipe
@@ -69,6 +71,7 @@ import app.fresence.ui.room.clip.FabMargin
 import app.fresence.ui.room.hiddenWhileHinting
 import app.fresence.ui.rooms.rememberMediaShare
 import app.fresence.ui.rooms.rememberOwnerEntry
+import app.fresence.ui.shortReason
 import app.fresence.uikit.Answer
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Haptic
@@ -77,13 +80,16 @@ import app.fresence.uikit.LocalPageBack
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeAnchor
 import app.fresence.uikit.NoticeKind
+import app.fresence.uikit.Runner
 import app.fresence.uikit.describe
+import app.fresence.uikit.resources.action_retry
 import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import fresence.media.v1.Kind
 import okio.ByteString.Companion.decodeHex
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
+import app.fresence.uikit.resources.Res as KitRes
 
 private object SamePending : SnapshotMutationPolicy<PostUiState> {
     override fun equivalent(a: PostUiState, b: PostUiState) = a.pending === b.pending && a == b
@@ -299,12 +305,20 @@ private fun PostEvents(post: PostState, clips: ClipRecorderState?, fabAnswer: An
                 MediaEvent.PickFailed -> say(ClipAnswer.PICK_FAILED)
                 is MediaEvent.Refused -> say(event.answer)
                 is MediaEvent.SendFailed -> runner.tell(describe(event.error), NoticeKind.ERROR, 6.seconds)
+                is MediaEvent.DeleteFailed -> runner.offerDelete(post, event)
                 is MediaEvent.Sent -> Unit
             }
             post.consumed(event)
         }
     }
     if (clips != null) ClipEvents(post, clips)
+}
+
+private suspend fun Runner.offerDelete(post: PostState, failed: MediaEvent.DeleteFailed) {
+    val text = loadString(Res.string.settings_failed_deleted, loadString(failed.error.shortReason()))
+    offer(text, loadString(KitRes.string.action_retry), NoticeKind.ERROR) {
+        if (post.ui.posts.any { it.media == failed.media }) post.delete(failed.media)
+    }
 }
 
 @Composable

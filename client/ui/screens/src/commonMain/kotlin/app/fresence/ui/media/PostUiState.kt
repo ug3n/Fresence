@@ -23,6 +23,8 @@ sealed interface MediaEvent {
 
     class SendFailed(val error: ClientError) : MediaEvent
 
+    class DeleteFailed(val media: MediaId, val error: ClientError) : MediaEvent
+
     data class Sent(val media: PendingMedia, val rooms: List<RoomChoice>, val notify: Boolean, val upload: UploadId, val cover: ImageBitmap? = null) :
         MediaEvent
 }
@@ -66,6 +68,7 @@ data class PostUiState(
 ) : SendChoice {
     val committed: Boolean get() = submitting || (sentCut != null && flow.post.cutting === sentCut) || (send as? SendPhase.Open)?.committed == true
     val postsOpen: Boolean get() = screen.page.inPosts
+    val menuUncovered: Boolean get() = flow.post.menuOpen && screen.viewer == null
     val askingDelete: MediaId? get() = screen.detail?.takeIf { it.asking }?.media
     val lastRoom: LastRoom? get() = (screen.cover as? PostCover.LastRoomAsked)?.request
     val viewing: MediaId? get() = screen.viewer?.takeUnless { it.onCard }?.media
