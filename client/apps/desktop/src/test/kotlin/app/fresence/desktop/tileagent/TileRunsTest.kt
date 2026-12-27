@@ -7,6 +7,7 @@ import app.fresence.client.tiles.TileBench
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.tempDir
 import app.fresence.model.AccountContent
+import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileRun
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonPrimitive
 import okio.ByteString.Companion.encodeUtf8
 import org.junit.Assume.assumeTrue
 import java.net.URI
@@ -263,6 +266,68 @@ class TileRunsTest {
         assertEquals(TileRun.Failed("cups", "Helper", outOfTime = true), ended())
         assertGone(process)
         assertGivenBack()
+    }
+
+    private fun wishCardAndStart(): ProcessHandle? {
+        runBlocking { bench.cards.ask("c1", WISH, CardMakeup.MIX) }
+        assertTrue(start("c1"))
+        return up()
+    }
+
+    private fun putOwnTile(card: String, name: String, size: String) =
+        call("tile_put", """{"id":"$name","card":"$card","size":"$size","code":${JsonPrimitive(DRAWS)}}""")
+
+    private fun putCard(card: String): String {
+        val strip = """{"kind":"own","id":"strip","col":0,"row":0,"cols":4,"rows":1}"""
+        val main = """{"kind":"own","id":"main","col":0,"row":0,"cols":4,"rows":2}"""
+        return call("card_put", """{"id":"$card","name":"Tea","plan":"cups","row":[$strip],"detail":[$main]}""")
+    }
+
+    @Test
+    fun aRunOfACardIsToldToStoreACardAndEndsOnceItIsStored() {
+        helperThatWaits()
+        wishCardAndStart()
+
+        assertTrue("card_put" in dir.resolve("prompt").readText())
+        putOwnTile("c1", "strip", "4x1")
+        putOwnTile("c1", "main", "4x2")
+        val put = putCard("c1")
+        assertTrue("Stored card c1" in put, put)
+        go()
+
+        assertNull(ended())
+        assertEquals(setOf("c1-strip", "c1-main"), account.value!!.saved_cards.getValue("c1").tiles.keys)
+    }
+
+    @Test
+    fun theRunOfACardOpensNoOtherCard() {
+        runBlocking { bench.cards.ask("c2", WISH, CardMakeup.MIX) }
+        helperThatWaits()
+        wishCardAndStart()
+
+        val refused = listOf(
+            call("card_guide", """{"id":"c2"}"""),
+            call("tile_list", """{"id":"c2"}"""),
+            putOwnTile("c2", "main", "4x2"),
+            putCard("c2"),
+        )
+
+        refused.forEach { assertTrue("Only card c1" in it, it) }
+        assertNull(account.value!!.saved_cards["c2"])
+        assertNull(account.value!!.tile_wishes.getValue("c2").taken_at)
+    }
+
+    @Test
+    fun aRunOfACardGetsLongerThanOneOfATile() {
+        helperThatWaits()
+        val process = wishCardAndStart()
+
+        scheduler.advanceTimeBy(11.minutes)
+        assertNull(runBlocking { withTimeoutOrNull(1.seconds) { server.run.first { it !is TileRun.Drawing } } })
+        scheduler.advanceTimeBy(20.minutes)
+
+        assertEquals(TileRun.Failed("c1", "Helper", outOfTime = true), ended())
+        assertGone(process)
     }
 
     @Test
