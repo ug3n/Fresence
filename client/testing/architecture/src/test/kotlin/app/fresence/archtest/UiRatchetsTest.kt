@@ -691,7 +691,7 @@ class UiRatchetsTest {
                 FirstAccount.kt FirstAccount.make 41/0/0
                 FirstHome.kt SamplesHandoff 56/1/4
                 FreshPill.kt FreshPill 64/1/6
-                GridEditor.kt GridEditor 243/4/5
+                GridEditor.kt GridEditor 241/4/5
                 GridEdits.kt List.pushedAside 29/0/5
                 HoldGesture.kt Modifier.holdMenu 15/0/4
                 HoldMenuFrame.kt BoxScope.HoldMenuFrame 25/1/3
