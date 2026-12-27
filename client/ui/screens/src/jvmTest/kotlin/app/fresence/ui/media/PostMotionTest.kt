@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.media.VIEWER_DELETE
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
@@ -142,6 +143,7 @@ private const val SETTLE_FRAMES = (SETTLED_MS * 2 / FRAME_MS).toInt()
 private const val SCRIM_TAP_PX = 10f
 private const val POSTS_LABEL = "Your posts"
 private const val OPEN_FULL_LABEL = "Open full size"
+private const val DELETE_CLIP_LABEL = "Delete clip"
 private const val SEND_LABEL = "Send"
 private const val RING_TAG = "ring"
 private const val RING_TOLERANCE = 0.05f
@@ -707,6 +709,36 @@ class PostMotionTest : MainClockTest() {
         val closing = closeViewerByItsButton()
         assertTrue(closing.all { (_, paged) -> paged > 0 }, "(opened, paged) pixels per frame: $closing")
         assertTrue(closing.last().second > THUMB_PIXELS, "the paged clip's row is not shown: ${closing.last()}")
+    }
+
+    @Test
+    fun deletingThePagedPostFromTheSheetViewerClosesIntoThePostsListWithoutABlankFrame() = runEagerOnMainClock {
+        assertDistinctPictures()
+        menuOpen(screen = true, room = Color.White)
+        val kept = postOwnClip(WINDOW_CLIP)
+        val paged = postOwnClip(FACE_CLIP, ttl = 3.hours)
+        runOnIdle { layerPost.openPosts() }
+        playing(SETTLE_FRAMES)
+        runOnIdle { layerPost.open(kept) }
+        playing(SETTLE_FRAMES)
+        onNodeWithContentDescription(OPEN_FULL_LABEL).performClick()
+        playing(SETTLE_FRAMES)
+        onRoot().performTouchInput { swipeLeft() }
+        playing(SETTLE_FRAMES)
+        onNodeWithContentDescription(DELETE_CLIP_LABEL).performClick()
+        playing(SETTLE_FRAMES)
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        playing(SETTLE_FRAMES)
+        val panel = mutableListOf<Float>()
+        val closing = closeViewerByItsButton { panelOverRoom()?.let(panel::add) }
+        assertTrue(closing.all { (shown, deleted) -> shown > 0 && deleted <= STRAY_BLEND_PX }, "(kept, deleted) pixels per frame: $closing")
+        val left = layerPost.ui.posts.map { it.media }
+        assertTrue(kept in left && paged !in left, "the paged post $paged is not the one deleted: $left")
+        assertEquals(null, layerPost.ui.sheet)
+        assertTrue(layerPost.ui.postsOpen, "the posts list is not shown after the delete")
+        val rest = panel.last()
+        assertTrue(rest > 1.5f && panel.all { it > (1 + rest) / 2 }, "panel over room, per frame the room shows: $panel")
+        assertTrue(pixelsOf(WINDOW_CLIP) > THUMB_PIXELS, "the kept clip's row is not shown")
     }
 
     // How much lighter the panel's right edge is than the room beside it: 1 when only the room is drawn there.
