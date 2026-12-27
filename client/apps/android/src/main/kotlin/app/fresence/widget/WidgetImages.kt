@@ -73,6 +73,13 @@ fun SymbolImage(name: String, size: Dp, tint: ColorProvider, fill: Float = 1f, m
 }
 
 @Composable
+internal fun MoonImage(size: Dp, tint: ColorProvider) {
+    val side = px(size)
+    val bitmap = remember(side) { Glyphs.moon(side) }
+    Image(ImageProvider(bitmap), null, GlanceModifier.size(size), colorFilter = ColorFilter.tint(tint))
+}
+
+@Composable
 internal fun MaskImage(bitmap: Bitmap, size: DpSize, tint: ColorProvider) {
     Image(ImageProvider(bitmap), null, GlanceModifier.size(size.width, size.height), colorFilter = ColorFilter.tint(tint))
 }

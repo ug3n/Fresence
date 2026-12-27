@@ -6,7 +6,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import app.fresence.card.tile.crescent
 import app.fresence.media.LocalLogWarn
 import app.fresence.media.RecentCache
 import app.fresence.ui.model.Presence
@@ -38,9 +38,7 @@ import okio.ByteString.Companion.toByteString
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
 private val BadgeBorder = 2.dp
-const val DndBadgeScale = 0.425f
-const val DndBadgeOverhang = 0.05f
-const val DndMoonScale = 0.25f
+const val DND_MOON_SHARE = 0.34f
 private const val INITIAL_MAX_SHARE = 0.67f
 private const val OFFLINE_IMAGE_ALPHA = 0.4f
 private const val AVATAR_CACHE_SIZE = 64
@@ -113,6 +111,7 @@ fun Avatar(
     val fade = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
     val away = animateFloatAsState(if (offline) 1f else 0f, fade)
     val dotShown = !offline && presence != Presence.Unknown
+    val moon = dnd && presence == Presence.Online
     val badge = animateFloatAsState(if (dotShown) 1f else 0f, fade)
     val badgeMounted by remember { derivedStateOf { badge.value > 0f } }
     val hasImage = image != null && !sealed && presence !is Presence.Incognito
@@ -156,18 +155,7 @@ fun Avatar(
                 }
             }
         }
-        if (presenceBadge && dnd && presence == Presence.Online) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(size * DndBadgeOverhang, size * DndBadgeOverhang)
-                    .size(size * DndBadgeScale)
-                    .background(colors.surfaceContainer, CircleShape)
-                    .padding(BadgeBorder)
-                    .background(colors.tertiaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { Symbol("bedtime", size = size * DndMoonScale, tint = colors.onTertiaryContainer) }
-        } else if (presenceBadge && badgeMounted) {
+        if (presenceBadge && badgeMounted) {
             val (fill, edge) = when (presence) {
                 is Presence.Incognito -> colors.secondary to colors.surfaceContainer
                 else -> colors.primary to colors.surfaceContainer
@@ -179,7 +167,8 @@ fun Avatar(
                     .size(size * 0.33f)
                     .background(edge, CircleShape)
                     .padding(BadgeBorder)
-                    .background(fill, CircleShape),
+                    .background(fill, CircleShape)
+                    .drawBehind { if (moon) drawPath(crescent(center, this.size.minDimension * DND_MOON_SHARE), colors.onPrimary) },
             )
         }
     }

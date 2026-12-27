@@ -301,7 +301,7 @@ internal fun BoxWithConstraintsScope.SleepForm(widget: Widget, value: MeasureRea
     }
 }
 
-private fun crescent(center: Offset, radius: Float): Path {
+fun crescent(center: Offset, radius: Float): Path {
     val disc = Path().apply { addOval(Rect(center, radius)) }
     val bite = Path().apply { addOval(Rect(center + Offset(radius * BITE_OFFSET_X, radius * BITE_OFFSET_Y), radius * BITE_SHARE)) }
     return Path.combine(PathOperation.Difference, disc, bite)

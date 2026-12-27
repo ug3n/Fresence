@@ -126,18 +126,21 @@ class AvatarTest {
     }
 
     @Test
-    fun dndBadgeStaysAboveTheImage() = runComposeUiTest {
+    fun doNotDisturbIsADarkMoonInsideTheOnlineDot() = runComposeUiTest {
         val image = redImage()
-        var badge = Color.Unspecified
+        var dot = Color.Unspecified
+        var moon = Color.Unspecified
         setContent {
             MaterialTheme {
-                badge = MaterialTheme.colorScheme.tertiaryContainer
+                dot = MaterialTheme.colorScheme.primary
+                moon = MaterialTheme.colorScheme.onPrimary
                 Box(Modifier.size(64.dp).testTag("avatar")) { Avatar("Nika", Presence.Online, size = 64.dp, dnd = true, image = image) }
             }
         }
         val pixels = onNodeWithTag("avatar").captureToImage().toPixelMap()
         assertEquals(Color.Red, pixels[pixels.width / 2, pixels.height / 2])
-        assertEquals(badge, pixels[(pixels.width * 0.84f).toInt(), (pixels.height * 0.69f).toInt()])
+        assertEquals(dot, pixels[(pixels.width * 0.9f).toInt(), (pixels.height * 0.76f).toInt()])
+        assertEquals(moon, pixels[(pixels.width * 0.78f).toInt(), (pixels.height * 0.88f).toInt()])
     }
 
     @Test

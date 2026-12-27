@@ -27,8 +27,6 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import app.fresence.FresenceActivity
 import app.fresence.card.tile.OFFLINE_ALPHA
-import app.fresence.ui.avatar.DndBadgeScale
-import app.fresence.ui.avatar.DndMoonScale
 import app.fresence.ui.avatar.initial
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.incognito_active_until
@@ -49,6 +47,8 @@ import org.jetbrains.compose.resources.stringResource
 val SurfacePadding = 12.dp
 val AvatarSize = 40.dp
 private val WidgetRadius = 24.dp
+private const val ACTIVITY_BADGE_SHARE = 0.425f
+private const val ACTIVITY_GLYPH_SHARE = 0.25f
 
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check")
@@ -149,12 +149,12 @@ internal fun Avatar(member: WidgetMember, size: Dp = AvatarSize, activity: Boole
             }
         }
         when {
-            member.dnd && presence == WidgetPresence.Online ->
-                AvatarBadge(size, "bedtime", palette.of { it.tertiaryContainer }, palette.of { it.onTertiaryContainer })
-            glyph != null -> AvatarBadge(size, glyph, palette.of { it.primary }, palette.of { it.onPrimary })
+            glyph != null && !member.moon -> AvatarBadge(size, glyph, palette.of { it.primary }, palette.of { it.onPrimary })
             !offline -> Box(GlanceModifier.size(dot).cornerRadius(dot / 2).background(palette.card.fill).padding(2.dp)) {
                 val fill = if (presence is WidgetPresence.Hidden) palette.of { it.secondary } else palette.of { it.primary }
-                Spacer(GlanceModifier.fillMaxSize().cornerRadius(dot / 2).background(fill))
+                Box(GlanceModifier.fillMaxSize().cornerRadius(dot / 2).background(fill)) {
+                    if (member.moon) MoonImage(dot - 4.dp, palette.of { it.onPrimary })
+                }
             }
         }
     }
@@ -162,10 +162,10 @@ internal fun Avatar(member: WidgetMember, size: Dp = AvatarSize, activity: Boole
 
 @Composable
 private fun AvatarBadge(avatar: Dp, glyph: String, fill: ColorProvider, tint: ColorProvider) {
-    val badge = avatar * DndBadgeScale
+    val badge = avatar * ACTIVITY_BADGE_SHARE
     Box(GlanceModifier.size(badge).cornerRadius(badge / 2).background(LocalPalette.current.card.fill).padding(2.dp)) {
         Box(GlanceModifier.fillMaxSize().cornerRadius(badge / 2).background(fill), contentAlignment = Alignment.Center) {
-            SymbolImage(glyph, avatar * DndMoonScale, tint)
+            SymbolImage(glyph, avatar * ACTIVITY_GLYPH_SHARE, tint)
         }
     }
 }

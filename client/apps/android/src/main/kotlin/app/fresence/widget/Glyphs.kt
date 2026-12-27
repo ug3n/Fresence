@@ -8,7 +8,11 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.LruCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidPath
 import app.fresence.card.tile.TRACK_ALPHA
+import app.fresence.card.tile.crescent
+import app.fresence.ui.avatar.DND_MOON_SHARE
 import fresence.content.v1.TileShape
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -46,6 +50,7 @@ object Glyphs {
     private data class SymbolKey(val name: String, val px: Int, val fill: Float)
     private data class RingKey(val px: Int, val strokePx: Float, val fraction: Float)
     private data class PlayKey(val px: Int)
+    private data class MoonKey(val px: Int)
     private data class OutlineKey(val shape: TileShape, val px: Int, val strokePx: Float)
 
     private fun symbolFont(context: Context): Typeface = symbols ?: Typeface.createFromAsset(
@@ -64,6 +69,14 @@ object Glyphs {
         }
         val metrics = paint.fontMetrics
         canvas.drawText(name, px / 2f, px / 2f - (metrics.ascent + metrics.descent) / 2, paint)
+        return bitmap.also { cache.put(key, it) }
+    }
+
+    fun moon(px: Int): Bitmap {
+        val key = MoonKey(px)
+        cache.get(key)?.let { return it }
+        val (bitmap, canvas) = canvasOf(px, px)
+        canvas.drawPath(crescent(Offset(px / 2f, px / 2f), px * DND_MOON_SHARE).asAndroidPath(), paint())
         return bitmap.also { cache.put(key, it) }
     }
 

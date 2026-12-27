@@ -48,7 +48,9 @@ internal data class WidgetMember(
     val post: WidgetPost?,
     val clipShape: fresence.content.v1.TileShape,
     val avatar: Avatar? = null,
-)
+) {
+    val moon: Boolean get() = dnd && presence == WidgetPresence.Online
+}
 
 internal data class WidgetRoom(val id: RoomId, val name: String, val members: List<WidgetMember>) {
     val others: List<WidgetMember> = members.filterNot { it.isMe }
