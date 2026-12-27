@@ -24,6 +24,7 @@ import app.fresence.card.media.LocalViewerDecodeSize
 import app.fresence.card.motion.LocalAnimationLimit
 import app.fresence.card.motion.ON_SCREEN_FRACTION
 import app.fresence.card.motion.RunGated
+import app.fresence.card.motion.ShownTimeEffect
 import app.fresence.card.motion.rememberRunning
 import app.fresence.card.motion.rememberScreenPresence
 import app.fresence.card.motion.tileMotion
@@ -221,7 +222,7 @@ fun Picture(
     val fade = remember(data) { Animatable(0f) }
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val arrived by rememberUpdatedState(onArrive)
-    LaunchedEffect(load.arrival) {
+    ShownTimeEffect(load.arrival) {
         if (load.arrival == PictureArrival.LATE) fade.animateTo(1f, effects)
         if (load.arrival != PictureArrival.LOADING) arrived()
     }

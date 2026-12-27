@@ -609,7 +609,7 @@ class UiRatchetsTest {
                 WidgetModel.kt AppModel.widgetMember 43/0/3
             """,
             "card" to """
-                BatteryWidget.kt Modifier.batteryFill 49/1/5
+                BatteryWidget.kt Modifier.batteryFill 49/0/5
                 CardGrid.kt CardGrid 213/14/19
                 Clip.kt ClipFace 73/5/7
                 Clock.kt clockLayout 15/0/3
@@ -623,7 +623,7 @@ class UiRatchetsTest {
                 MediaStage.kt BoxScope.MediaStage 124/3/4
                 MediaViewerState.kt MediaViewerState.switchFullScreen 19/0/4
                 OpenMediaViewer.kt rememberMediaViewing 129/11/6
-                Picture.kt Picture 104/4/12
+                Picture.kt Picture 104/3/12
                 Resolve.kt WidgetView.backdrop 2/0/3
                 SeasonTiles.kt BoxScope.GlobeTile 58/0/1
                 SkyColors.kt SkyColors.bankInk 16/0/4

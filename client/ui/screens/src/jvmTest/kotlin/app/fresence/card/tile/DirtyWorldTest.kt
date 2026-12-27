@@ -1,0 +1,438 @@
+package app.fresence.card.tile
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import app.fresence.card.geometry.cellSize
+import app.fresence.card.geometry.span
+import app.fresence.model.DeviceId
+import app.fresence.model.ElementId
+import app.fresence.model.WidgetView
+import app.fresence.model.resolveCard
+import app.fresence.model.toWire
+import app.fresence.ui.app.ColdCache
+import app.fresence.uikit.ddmin
+import fresence.content.v1.Background
+import fresence.content.v1.Card
+import fresence.content.v1.Device
+import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Form
+import fresence.content.v1.Layout
+import fresence.content.v1.Media
+import fresence.content.v1.MediaKind
+import fresence.content.v1.MediaTile
+import fresence.content.v1.Weather
+import fresence.content.v1.WeatherCondition
+import fresence.content.v1.WeatherHour
+import fresence.content.v1.WeatherTile
+import fresence.content.v1.Widget
+import okio.ByteString.Companion.encodeUtf8
+import java.io.File
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import fresence.content.v1.Place as WirePlace
+
+private const val BENCH_DENSITY = 1f
+private const val PHONE_WIDTH_DP = 360
+private const val SETTLE_MS = 1600L
+private const val AWAY_MS = 300_000L
+private const val HALF_HOUR_MS = 1_800_000L
+private const val CLOCK_STOPS_MS = 3000L
+private const val LATER_FRAMES = 45
+private const val CUT_STEP = 0.12f
+private const val JERK_STEP = 0.02f
+private const val SPINNING_JERK_STEP = 0.085f
+private const val JERK_RATIO = 4f
+private const val JERK_FRAMES = 6
+private const val STALL_SHARE = 0.8f
+private const val OFF_SHARE = 200
+private const val OFF_CHANNEL = 24
+private const val FULL_CHANNEL = 255f
+private const val EVENTS = 5
+private const val MEDIA_REF = "media"
+private const val WEATHER_REF = "weather"
+
+private const val NO_CUT = "no frame replaces the tile at once"
+private const val NO_JERK = "no single frame moves far more than the frames around it"
+private const val STALL = "a late frame does not end a change at once"
+private const val STILL = "what did not change for the user stays as it is"
+private val Rules = listOf(NO_CUT, NO_JERK, STALL, STILL)
+
+private val Seeds = 1..(System.getProperty("fresence.chaos.seeds")?.toInt() ?: 2)
+
+private sealed interface Dirt {
+    val wait: Long
+
+    data class Change(override val wait: Long, val to: Int, val coverLate: Long) : Dirt
+
+    data class Again(override val wait: Long) : Dirt
+
+    data class Readdressed(override val wait: Long) : Dirt
+
+    data class Lost(override val wait: Long, val back: Long) : Dirt
+
+    data class Twin(override val wait: Long, val bare: Boolean) : Dirt
+
+    data class Wind(override val wait: Long, val kmh: Int) : Dirt
+
+    data class Stall(override val wait: Long, val ms: Long) : Dirt
+
+    data class Away(override val wait: Long, val to: Int, val after: Int, val motionOff: Boolean) : Dirt
+}
+
+private typealias Readings = Map<DeviceId, Map<ElementId, Element>>
+
+private class Script(
+    val steps: List<StressStep<Readings>>,
+    val control: List<Readings>,
+    val changes: List<Long>,
+    val stalls: Map<Long, Long>,
+    val hidden: List<LongRange>,
+) {
+    val lateFrames = stalls.keys.map { it + STRESS_FRAME_MS }.toSet()
+
+    fun seen(t: Long) = hidden.none { t in it }
+
+    fun end(settleMs: Long) = maxOf(steps.last().t, changes.last(), stalls.keys.maxOrNull() ?: 0L) + settleMs + LATER_FRAMES * STRESS_FRAME_MS
+}
+
+private class ScriptBuilder(first: Readings) {
+    private val steps = mutableListOf(StressStep(0L, "cached", first))
+    private val control = mutableListOf(first)
+    private val changes = mutableListOf(0L)
+    private val stalls = mutableMapOf<Long, Long>()
+    private val hidden = mutableListOf<LongRange>()
+    private var t = 0L
+
+    fun pass(ms: Long) {
+        t += ms / STRESS_FRAME_MS * STRESS_FRAME_MS
+    }
+
+    fun change(label: String, readings: Readings, clean: Readings = readings) {
+        steps += StressStep(t, label, readings)
+        control += clean
+        changes += t
+    }
+
+    fun noise(label: String, readings: Readings) {
+        steps += StressStep(t, label, readings, still = true)
+        control += control.last()
+    }
+
+    fun stall(ms: Long) {
+        stalls[t] = ms
+        pass(STRESS_FRAME_MS)
+    }
+
+    fun away(event: Dirt.Away) {
+        val from = t
+        if (event.motionOff) pass(CLOCK_STOPS_MS)
+        if (event.motionOff) hidden += from..t
+        stall(HALF_HOUR_MS)
+        pass(event.after * STRESS_FRAME_MS)
+    }
+
+    fun build() = Script(steps, control, changes, stalls, hidden)
+}
+
+private class World(
+    val name: String,
+    val size: Pair<Int, Int>,
+    val widget: Widget,
+    val event: (Random) -> Dirt,
+    val script: (List<Dirt>) -> Script,
+    val spins: Boolean = false,
+)
+
+class DirtyWorldTest {
+    private val now = stressNow()
+    private val pc = DeviceId("pc".encodeUtf8())
+    private val phone = DeviceId("phone".encodeUtf8())
+    private val art = File(repoRoot(), "unsynced/tile-stress/art")
+    private val covers = listOf(
+        Color(0xFF6A123A) to Color(0xFF2A0A55),
+        Color(0xFF0D2A6A) to Color(0xFF084A7A),
+        Color(0xFF1B4D2A) to Color(0xFF0E3014),
+        Color(0xFF8A3B00) to Color(0xFF5A2805),
+    )
+    private val titles = listOf("Neon Highway", "Blue Lagoon", "A Long Song Title That Takes Two Lines", "ur fake")
+    private val skies = listOf(
+        WeatherCondition.WEATHER_CONDITION_CLEAR to 7f,
+        WeatherCondition.WEATHER_CONDITION_CLOUDS to 12f,
+        WeatherCondition.WEATHER_CONDITION_CLOUDS to 14f,
+        WeatherCondition.WEATHER_CONDITION_RAIN to 8f,
+        WeatherCondition.WEATHER_CONDITION_SNOW to -3f,
+    )
+
+    private val music = MediaTile(ref = ElementRef(element = MEDIA_REF))
+    private val worlds = listOf(
+        World("player", 2 to 2, Widget(media = music), ::songEvent, ::songs),
+        World("backdrop", 4 to 1, Widget(media = music, background = Background(element = ElementRef(element = MEDIA_REF))), ::songEvent, ::songs),
+        World("vinyl", 2 to 2, Widget(media = music, forms = listOf(Form.FORM_VINYL)), ::songEvent, ::songs, spins = true),
+        World("sky", 2 to 2, Widget(weather = WeatherTile(ref = ElementRef(element = WEATHER_REF)), forms = listOf(Form.FORM_SKY)), ::skyEvent, ::forecasts),
+    )
+
+    private fun cover(song: Int, copy: Int) = covers[song].let { (dark, light) -> checker(File(art, "dirty-$song-$copy.png"), dark, light) }
+
+    private fun waits(random: Random) = listOf(16L, 64L, 112L, 160L, 400L, 900L, 2000L).random(random)
+
+    private fun stall(random: Random) = Dirt.Stall(waits(random), if (random.nextInt(3) == 0) AWAY_MS else random.nextLong(300L, 900L))
+
+    private fun away(random: Random, kinds: Int) = Dirt.Away(waits(random), random.nextInt(kinds), listOf(0, 1, 3, 12).random(random), random.nextInt(3) > 0)
+
+    private fun songEvent(random: Random): Dirt = when (random.nextInt(10)) {
+        0, 1 -> Dirt.Change(waits(random), random.nextInt(covers.size), listOf(0L, 0L, 96L, 400L, 900L).random(random))
+        2 -> Dirt.Again(waits(random))
+        3 -> Dirt.Readdressed(waits(random))
+        4 -> Dirt.Lost(waits(random), listOf(48L, 96L, 500L, 1500L).random(random))
+        5 -> Dirt.Twin(waits(random), random.nextBoolean())
+        6, 7 -> away(random, covers.size)
+        else -> stall(random)
+    }
+
+    private fun skyEvent(random: Random): Dirt = when (random.nextInt(10)) {
+        0, 1 -> Dirt.Change(waits(random), random.nextInt(skies.size), 0L)
+        2 -> Dirt.Again(waits(random))
+        3, 4 -> Dirt.Wind(waits(random), listOf(3, 12, 30, 55).random(random))
+        5 -> Dirt.Twin(waits(random), bare = false)
+        6, 7 -> away(random, skies.size)
+        else -> stall(random)
+    }
+
+    private fun reading(id: String, fill: Element.() -> Element) =
+        ElementId(id) to Element(id = id, observed_at = now.toWire(), valid_for = 1.hours.toWire()).fill()
+
+    private fun song(song: Int, art: String, artist: String = "Band $song", startedAgo: Int = 30) = mapOf(
+        reading(MEDIA_REF) {
+            copy(
+                media = Media(
+                    kind = MediaKind.MEDIA_KIND_MUSIC,
+                    playing = true,
+                    title = titles[song],
+                    artist = artist,
+                    art_url = art,
+                    length = 200.seconds.toWire(),
+                    position = (90 - startedAgo).seconds.toWire(),
+                    position_at = (now - startedAgo.seconds).toWire(),
+                ),
+            )
+        },
+    )
+
+    private fun forecast(sky: Int, wind: Int) = mapOf(
+        reading(WEATHER_REF) {
+            val (condition, temp) = skies[sky]
+            val hours = (0..3).map {
+                WeatherHour(at = (now - 10.minutes + it.hours).toWire(), temp_c = temp + it, condition = condition, wind_kmh = wind, wind_dir_deg = 270)
+            }
+            copy(weather = Weather(place = "Oslo", hours = hours))
+        },
+    )
+
+    private fun songs(events: List<Dirt>): Script {
+        var at = 0
+        var copy = 0
+        fun played(art: String = cover(at, copy)): Readings = mapOf(phone to song(at, art))
+        return ScriptBuilder(played()).apply {
+            events.forEach { event ->
+                pass(event.wait)
+                when (event) {
+                    is Dirt.Change if event.to != at -> {
+                        at = event.to
+                        copy = 0
+                        if (event.coverLate > 0L) {
+                            change("song $at without its cover", played(""), played())
+                            pass(event.coverLate)
+                        }
+                        change("song $at", played())
+                    }
+
+                    is Dirt.Away if event.to != at -> {
+                        away(event)
+                        at = event.to
+                        copy = 0
+                        change("half an hour later song $at", played())
+                    }
+
+                    is Dirt.Away -> {
+                        away(event)
+                        noise("half an hour later the same song", played())
+                    }
+
+                    is Dirt.Readdressed -> {
+                        copy = 1 - copy
+                        noise("the same cover at another address", played())
+                    }
+
+                    is Dirt.Lost -> {
+                        noise("the cover is lost", played(""))
+                        pass(event.back)
+                        noise("the cover is back", played())
+                    }
+
+                    is Dirt.Twin -> {
+                        val mirrored = if (event.bare) song(at, "", artist = "", startedAgo = 1) else song(at, cover(at, 1), startedAgo = 1)
+                        noise("the computer mirrors the song", played() + (pc to mirrored))
+                    }
+
+                    is Dirt.Stall -> stall(event.ms)
+                    is Dirt.Change, is Dirt.Again, is Dirt.Wind -> noise("the same song again", played())
+                }
+            }
+        }.build()
+    }
+
+    private fun forecasts(events: List<Dirt>): Script {
+        var sky = 1
+        var wind = 12
+        fun seen(): Readings = mapOf(phone to forecast(sky, wind))
+        return ScriptBuilder(seen()).apply {
+            events.forEach { event ->
+                pass(event.wait)
+                when (event) {
+                    is Dirt.Change -> {
+                        sky = event.to
+                        change("sky $sky", seen())
+                    }
+
+                    is Dirt.Away -> {
+                        away(event)
+                        sky = event.to
+                        change("half an hour later sky $sky", seen())
+                    }
+
+                    is Dirt.Wind -> {
+                        wind = event.kmh
+                        change("wind $wind", seen())
+                    }
+
+                    is Dirt.Stall -> stall(event.ms)
+                    is Dirt.Twin -> noise("the computer tells the same", seen() + (pc to forecast(sky, wind)))
+                    is Dirt.Again, is Dirt.Readdressed, is Dirt.Lost -> noise("the same weather again", seen())
+                }
+            }
+        }.build()
+    }
+
+    private fun World.view(readings: Readings): WidgetView {
+        val devices = listOf(pc, phone)
+        val placed = widget.copy(place = WirePlace(cols = size.first, rows = size.second))
+        val card = Card(devices = devices.map { Device(device_id = it.bytes, name = it.bytes.utf8()) }, layout = Layout(detail = listOf(placed)))
+        return resolveCard(card, devices.toSet(), readings, now).detail.single()
+    }
+
+    private fun World.problem(events: List<Dirt>, decodeFrames: Long, frames: File? = null): String? {
+        val script = script(events)
+        val settleMs = SETTLE_MS + decodeFrames * STRESS_FRAME_MS
+        val cell = cellSize(PHONE_WIDTH_DP.dp)
+        val tile = DpSize(span(size.first, cell), span(size.second, cell))
+        val stage = StressStage<Readings>(tile, ColdCache(decodeFrames), BENCH_DENSITY, live = true) {
+            WidgetTile(view(it), null, null, false, Modifier.fillMaxSize())
+        }
+        val contract = Contract(Rules)
+        val moves = mutableListOf<Pair<Long, Float>>()
+        val late = mutableListOf<Pair<Shot, Shot>>()
+        var last: Shot? = null
+        stage.play(script.steps, script.end(settleMs), frames, script.control, script.stalls, script.hidden) { shot ->
+            last?.let { before ->
+                val move = meanGap(before, shot)
+                moves += shot.t to move
+                if (shot.t in script.lateFrames) {
+                    late += before to shot
+                } else if (move > CUT_STEP && script.seen(shot.t)) {
+                    contract.fail(NO_CUT, shot.t, "a step of $move")
+                }
+            }
+            late.filter { (_, first) -> shot.t == first.t + LATER_FRAMES * STRESS_FRAME_MS }.forEach { (before, first) ->
+                val step = meanGap(before, first)
+                val whole = meanGap(before, shot)
+                if (step > CUT_STEP && step > whole * STALL_SHARE) contract.fail(STALL, first.t, "$step of a change of $whole")
+            }
+            if (!spins && shot.t - script.changes.last { it <= shot.t } > settleMs) {
+                val off = pixelsApart(shot)
+                if (off > shot.area() / OFF_SHARE) contract.fail(STILL, shot.t, "$off of ${shot.area()} pixels differ")
+            }
+            last = shot
+        }
+        moves.forEachIndexed { i, (t, move) ->
+            val around = (i - JERK_FRAMES..i + JERK_FRAMES).filter { it != i }.mapNotNull { moves.getOrNull(it)?.second }.max()
+            if (script.seen(t) && t !in script.lateFrames && move > (if (spins) SPINNING_JERK_STEP else JERK_STEP) &&
+                move > around * JERK_RATIO
+            ) {
+                contract.fail(NO_JERK, t, "a step of $move among $around")
+            }
+        }
+        if (contract.passed) return null
+        val told = script.steps.map { it.t to it.label } + script.stalls.map { (t, ms) -> t to "a frame $ms ms late" }
+        return contract.report("$name, a picture takes $decodeFrames frames: ${told.sortedBy { it.first }}")
+    }
+
+    private fun Shot.area() = (subject.bounds.width * subject.bounds.height).toInt()
+
+    private fun meanGap(a: Shot, b: Shot): Float {
+        var sum = 0L
+        b.subject.bounds.forEachPixel(b.px) { x, y -> sum += channelGap(a.px.argb(x, y), b.px.argb(x, y)) }
+        return sum / (b.area() * FULL_CHANNEL)
+    }
+
+    private fun pixelsApart(shot: Shot): Int {
+        val shift = shot.lanes[1].bounds.ix - shot.subject.bounds.ix
+        val px: PixelMap = shot.px
+        var off = 0
+        shot.subject.bounds.forEachPixel(px) { x, y -> if (channelGap(px.argb(x, y), px.argb(x + shift, y)) > OFF_CHANNEL) off++ }
+        return off
+    }
+
+    private fun hunt(name: String) {
+        val world = worlds.single { it.name == name }
+        val found = Seeds.mapNotNull { seed ->
+            val random = Random(seed)
+            val events = List(EVENTS) { world.event(random) }
+            val decodeFrames = listOf(0L, 6L, 45L).random(random)
+            world.problem(events, decodeFrames)?.let {
+                val shortest = ddmin(events) { kept -> world.problem(kept, decodeFrames) != null }
+                "seed $seed, shortest $shortest\n" + world.problem(shortest, decodeFrames, stressOut()?.let { File(it, "$name-$seed") })
+            }
+        }
+        if (found.isNotEmpty()) fail("${found.size} of ${Seeds.count()} seeds\n" + found.joinToString("\n\n"))
+    }
+
+    private fun holds(name: String, decodeFrames: Long, vararg events: Dirt) {
+        worlds.single { it.name == name }.problem(events.toList(), decodeFrames)?.let { fail(it) }
+    }
+
+    @Test
+    fun aBackdropDecodedAfterTheFirstFramesOfAColdStartFadesIn() = holds("backdrop", 45L)
+
+    @Test
+    fun aLateFrameOfAColdStartDoesNotCutTheFadeOfTheBackdrop() = holds("backdrop", 0L, Dirt.Stall(16L, 471L))
+
+    @Test
+    fun aReturnAfterMinutesAwayDoesNotCutTheTurnOfTheRecord() = holds("vinyl", 45L, Dirt.Change(112L, 3, 96L), Dirt.Stall(64L, AWAY_MS))
+
+    @Test
+    fun aWindowBackFromAnotherWorkspaceTakesTheNextSongAndSkyWithoutAJerk() {
+        val away = Dirt.Away(112L, to = 3, after = 1, motionOff = true)
+        listOf("player", "backdrop", "vinyl", "sky").forEach { holds(it, 6L, away) }
+    }
+
+    @Test
+    fun aPlayerInADirtyWorldDoesNotJerk() = hunt("player")
+
+    @Test
+    fun aCoverBackdropInADirtyWorldDoesNotJerk() = hunt("backdrop")
+
+    @Test
+    fun aVinylInADirtyWorldDoesNotJerk() = hunt("vinyl")
+
+    @Test
+    fun aSkyInADirtyWorldDoesNotJerk() = hunt("sky")
+}

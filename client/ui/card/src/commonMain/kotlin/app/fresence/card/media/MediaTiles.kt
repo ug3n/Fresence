@@ -260,7 +260,7 @@ fun Art(
     artModifier: Modifier = Modifier,
     fallbacks: List<String> = emptyList(),
     colorFilter: ColorFilter? = null,
-    fadeAfterBlank: Boolean = false,
+    fadeAfterBlank: Boolean = true,
     artless: (@Composable () -> Unit)? = null,
 ) {
     val urls = remember(url, fallbacks) { listOfNotNull(url) + fallbacks }

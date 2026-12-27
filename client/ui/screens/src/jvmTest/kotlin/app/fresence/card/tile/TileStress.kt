@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.fresence.card.motion.LocalLivePaused
 import app.fresence.card.motion.LocalTileMotion
+import app.fresence.media.LocalWindowVisible
 import app.fresence.ui.app.ColdCache
 import app.fresence.ui.app.TileTime
 import app.fresence.uikit.captureToImage
@@ -75,17 +78,23 @@ internal fun <V> List<StressStep<V>>.restPoints(endMs: Long, settleMs: Long): Li
     zipWithNext().filter { (a, b) -> b.t - a.t >= settleMs }.map { (a, b) -> b.t - STRESS_FRAME_MS to a.value } + ((endMs - STRESS_FRAME_MS) to last().value)
 
 @OptIn(ExperimentalTestApi::class)
-internal class StressStage<V>(private val tile: DpSize, private val cold: ColdCache, private val content: @Composable (V) -> Unit) {
+internal class StressStage<V>(
+    private val tile: DpSize,
+    private val cold: ColdCache,
+    private val density: Float = STRESS_DENSITY,
+    private val live: Boolean = false,
+    private val content: @Composable (V) -> Unit,
+) {
     private fun window(lanes: Int) = Size(
-        ((tile.width.value * lanes) + LaneGap.value * (lanes + 1)) * STRESS_DENSITY,
-        (tile.height.value + LaneGap.value * 2) * STRESS_DENSITY,
+        ((tile.width.value * lanes) + LaneGap.value * (lanes + 1)) * density,
+        (tile.height.value + LaneGap.value * 2) * density,
     )
 
     @Composable
-    private fun Lanes(values: List<V>) {
+    private fun Lanes(values: List<V>, moves: Boolean = true) {
         TileTime(StressNow) {
             MaterialTheme(fallbackColorScheme(true), typography = fresenceTypography()) {
-                CompositionLocalProvider(LocalTileMotion provides true, LocalLivePaused provides { true }) {
+                CompositionLocalProvider(LocalTileMotion provides moves, LocalLivePaused provides { !live }) {
                     Row(Modifier.fillMaxSize().background(Backdrop).padding(LaneGap), Arrangement.spacedBy(LaneGap)) {
                         values.forEach { Box(Modifier.size(tile)) { content(it) } }
                     }
@@ -95,10 +104,10 @@ internal class StressStage<V>(private val tile: DpSize, private val cold: ColdCa
     }
 
     private fun laneBounds(index: Int): Rect {
-        val step = (tile.width.value + LaneGap.value) * STRESS_DENSITY
-        val left = LaneGap.value * STRESS_DENSITY + index * step
-        val top = LaneGap.value * STRESS_DENSITY
-        return Rect(left, top, left + tile.width.value * STRESS_DENSITY, top + tile.height.value * STRESS_DENSITY)
+        val step = (tile.width.value + LaneGap.value) * density
+        val left = LaneGap.value * density + index * step
+        val top = LaneGap.value * density
+        return Rect(left, top, left + tile.width.value * density, top + tile.height.value * density)
     }
 
     private fun ComposeUiTest.shot(t: Long, lanes: Int, image: ImageBitmap): Shot {
@@ -125,7 +134,7 @@ internal class StressStage<V>(private val tile: DpSize, private val cold: ColdCa
     fun rest(values: List<V>, out: File? = null): Shot {
         cold.install()
         lateinit var shot: Shot
-        runSkikoComposeUiTest(window(values.size), Density(STRESS_DENSITY), testTimeout = StressTimeout) {
+        runSkikoComposeUiTest(window(values.size), Density(density), testTimeout = StressTimeout) {
             mainClock.autoAdvance = false
             setContent { Lanes(values) }
             advance(REST_MS)
@@ -147,17 +156,35 @@ internal class StressStage<V>(private val tile: DpSize, private val cold: ColdCa
     }
 
     // Plays the steps in a subject lane and a control lane that skips the still steps, one 16 ms frame at a time; `frames` gets the subject lane of every frame as png.
-    fun play(steps: List<StressStep<V>>, endMs: Long, frames: File?, check: (Shot) -> Unit) {
+    // `stalls` maps the time of a frame to how many ms late it comes, as after a freeze or a stay in the background.
+    // In `hidden` the window is out of sight: tile motion is off, as on another workspace.
+    fun play(
+        steps: List<StressStep<V>>,
+        endMs: Long,
+        frames: File?,
+        control: List<V> = steps.controlValues(),
+        stalls: Map<Long, Long> = emptyMap(),
+        hidden: List<LongRange> = emptyList(),
+        check: (Shot) -> Unit,
+    ) {
         cold.install()
-        val control = steps.controlValues()
         frames?.apply {
             deleteRecursively()
             mkdirs()
         }
-        runSkikoComposeUiTest(window(2), Density(STRESS_DENSITY), testTimeout = StressTimeout) {
+        runSkikoComposeUiTest(window(2), Density(density), testTimeout = StressTimeout) {
             val shown = mutableStateOf(listOf(steps.first().value, control.first()))
             mainClock.autoAdvance = false
-            setContent { Lanes(shown.value) }
+            val lateBy = mutableLongStateOf(0L)
+            val seen = mutableStateOf(true)
+            setContent {
+                val late = lateBy.longValue
+                SideEffect {
+                    if (late > 0L) mainClock.scheduler.advanceTimeBy(late)
+                    lateBy.longValue = 0L
+                }
+                CompositionLocalProvider(LocalWindowVisible provides seen.value) { Lanes(shown.value, seen.value) }
+            }
             var next = 1
             var t = 0L
             var index = 0
@@ -166,6 +193,8 @@ internal class StressStage<V>(private val tile: DpSize, private val cold: ColdCa
                     shown.value = listOf(steps[next].value, control[next])
                     next++
                 }
+                seen.value = hidden.none { t in it }
+                stalls[t]?.let { lateBy.longValue = it }
                 cold.frames.value += 1
                 mainClock.advanceTimeBy(STRESS_FRAME_MS)
                 val image = onRoot().captureToImage()

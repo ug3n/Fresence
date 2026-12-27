@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.fresence.card.motion.ShownTimeKeeper
 import app.fresence.card.tile.ArtPalette
 import app.fresence.card.tile.ArtStore
 import app.fresence.card.tile.Exchange
@@ -59,10 +60,11 @@ internal class RecordSwap(private val scope: CoroutineScope) {
     var titles by mutableFloatStateOf(1f)
         private set
     private var turn: Job? = null
+    private val time = ShownTimeKeeper()
 
     fun turnTo(next: Media?, kick: Animatable<Float, AnimationVector1D>) {
         turn?.cancel()
-        turn = scope.launch { spin(next, kick) }
+        turn = scope.launch { time.run { spin(next, kick) } }
     }
 
     private suspend fun spin(next: Media?, kick: Animatable<Float, AnimationVector1D>) = coroutineScope {

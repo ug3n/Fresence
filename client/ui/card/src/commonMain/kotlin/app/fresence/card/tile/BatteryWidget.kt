@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.motion.LocalTileValue
+import app.fresence.card.motion.ShownTimeEffect
 import app.fresence.card.sky.at
 import app.fresence.model.BatteryRow
 import app.fresence.model.DeviceId
@@ -261,7 +262,7 @@ private fun Modifier.batteryFill(row: BatteryRow, charge: Charge?, ink: FlatInk,
     val charging = charge?.charging == true
     val sweep = remember { Animatable(1f) }
     val opened = remember { booleanArrayOf(false) }
-    LaunchedEffect(charging) {
+    ShownTimeEffect(charging) {
         if (opened[0] && charging) {
             sweep.snapTo(0f)
             sweep.animateTo(1f, Motion.vinylSwap())

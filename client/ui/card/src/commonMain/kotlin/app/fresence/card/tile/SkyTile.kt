@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -42,6 +41,7 @@ import app.fresence.card.geometry.spanLayout
 import app.fresence.card.motion.LocalEntering
 import app.fresence.card.motion.LocalTileValue
 import app.fresence.card.motion.ON_SCREEN_FRACTION
+import app.fresence.card.motion.ShownTimeEffect
 import app.fresence.card.motion.rememberScreenPresence
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.weather_from
@@ -150,7 +150,7 @@ internal fun WeatherSky(
     val ready by remember(admitted, painter, sprites, scene.showsClouds) {
         derivedStateOf { !scene.showsClouds || reveal.size.minDimension > 0f && painter.value.cloudsBaked(sprites, reveal.size) }
     }
-    LaunchedEffect(ready) {
+    ShownTimeEffect(ready) {
         if (ready) reveal.fadeIn()
     }
     val unread = remember { mutableStateOf<Pair<SkyPainter, SkyColors>?>(null) }

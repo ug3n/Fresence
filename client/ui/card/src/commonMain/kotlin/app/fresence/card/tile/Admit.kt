@@ -501,6 +501,7 @@ internal class BackdropFront(
                 backdrop.data,
                 onError = { stack.fail(layer) },
                 modifier,
+                fadeAfterBlank = layer.first,
                 scrim = scrim,
                 onDraw = { layer.drawn = true },
                 onArrive = layer::arrive,

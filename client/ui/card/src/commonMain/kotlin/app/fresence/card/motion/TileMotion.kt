@@ -52,6 +52,7 @@ val LocalTileValue = compositionLocalOf<() -> Float> { { 1f } }
 val LocalEntering = staticCompositionLocalOf { false }
 
 private const val MAX_STEP_MS = 100L
+private const val STEP_AFTER_GAP_MS = 33L
 private const val NANOS_PER_MS = 1_000_000L
 
 @Stable
@@ -74,7 +75,8 @@ private class ShownTime(private val frames: MonotonicFrameClock) : MonotonicFram
     fun runsOn(other: MonotonicFrameClock): Boolean = frames === other
 
     override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = frames.withFrameNanos { now ->
-        shown += (now - (frame ?: now)).coerceIn(0L, MAX_STEP_MS * NANOS_PER_MS)
+        val step = (now - (frame ?: now)).coerceAtLeast(0L)
+        shown += if (step > MAX_STEP_MS * NANOS_PER_MS) STEP_AFTER_GAP_MS * NANOS_PER_MS else step
         frame = now
         onFrame(shown)
     }

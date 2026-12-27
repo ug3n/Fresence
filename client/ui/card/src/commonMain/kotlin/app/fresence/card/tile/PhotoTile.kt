@@ -72,13 +72,13 @@ fun BoxWithConstraintsScope.PhotoTile(view: WidgetView, photoFile: String?) {
     }
     val opened = LocalTileOpening.current?.takeIf { it.opened }
     if (opened == null || photo.width <= 0 || photo.height <= 0) {
-        Art(photoFile, "photo_camera", Modifier.fillMaxSize().opensTile(stringResource(Res.string.lifetime_kind_photo)), fadeAfterBlank = true)
+        Art(photoFile, "photo_camera", Modifier.fillMaxSize().opensTile(stringResource(Res.string.lifetime_kind_photo)))
         return
     }
     val aspect = photo.width.toFloat() / photo.height
     val viewer = opened.viewer
     Box(Modifier.fillMaxSize().onPage(viewer?.pager, opened, post.postId) { viewer?.fullscreen == true }) {
-        OriginMedia(post.postId, aspect, picture = photoFile) { Art(photoFile, "photo_camera", Modifier.fillMaxSize()) }
+        OriginMedia(post.postId, aspect, picture = photoFile) { Art(photoFile, "photo_camera", Modifier.fillMaxSize(), fadeAfterBlank = false) }
     }
 }
 
