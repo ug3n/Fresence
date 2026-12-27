@@ -1,12 +1,15 @@
 package app.fresence.client.identity
 
 import app.fresence.client.NextHarness
+import app.fresence.client.RecordingLogger
 import app.fresence.client.TestDevice
 import app.fresence.client.awaitModel
 import app.fresence.client.awaitPasses
 import app.fresence.client.awaitWelcomeCommits
 import app.fresence.client.awaitWhere
+import app.fresence.client.delivery.ContentStore
 import app.fresence.client.delivery.Network
+import app.fresence.client.delivery.writtenBeforeTheAdd
 import app.fresence.client.joinAndWait
 import app.fresence.client.rooms.ROOM_POLICY_KIND
 import app.fresence.client.scenario
@@ -50,6 +53,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
@@ -98,6 +103,23 @@ private suspend fun TestDevice.awaitQueueSent() {
     core.stores.outbox.state.awaitWhere(60.seconds, "the queued rows are sent", { "${it.writes.size} rows" }) { it.writes.isEmpty() }
 }
 
+// The repeats for an added device are queued one at a time, so an empty queue alone can fall between two of them.
+private suspend fun TestDevice.awaitRepeatsSent() {
+    val me = checkNotNull(awaitModel { it.me != null }.me)
+    val group = accountGroupId(me.account).toByteString()
+    val store = ContentStore(core.stores.mls, RecordingLogger())
+    val sent = awaitPasses(
+        timeout = 60.seconds,
+        pass = {},
+        probe = {
+            val added = core.rooms.state.value.accountGroupAddSeq
+            added > 0 && writtenBeforeTheAdd(store.all(group), me.account, me.device, added).isEmpty() && core.stores.outbox.state.value.writes.isEmpty()
+        },
+        done = { it },
+    )
+    assertTrue(sent, "the repeats for the added device are sent")
+}
+
 // The first send after arming waits, with its request already built, until another device has been let through.
 private class GatedPost(private val loseAnswer: Boolean) {
     val armed = AtomicBoolean(false)
@@ -124,16 +146,24 @@ private class GatedPost(private val loseAnswer: Boolean) {
     }
 }
 
+// A refused send is not the one to hold: the client reads the log before it sends again.
 private fun RoomServiceClient.holdingAnAnswerAndTheLog(armed: AtomicBoolean, release: CompletableDeferred<Unit>): RoomServiceClient {
-    val logHeld = AtomicBoolean()
+    val logHeld = MutableStateFlow(false)
     return object : RoomServiceClient by this {
         override fun SendMessage(): GrpcCall<SendMessageRequest, SendMessageResponse> {
             val call = this@holdingAnAnswerAndTheLog.SendMessage()
             return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
                 override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
-                    val held = armed.getAndSet(false)
-                    if (held) logHeld.set(true)
-                    return call.execute(request).also { if (held) release.await() }
+                    if (!armed.getAndSet(false)) return call.execute(request)
+                    logHeld.value = true
+                    try {
+                        return call.execute(request).also { release.await() }
+                    } catch (e: GrpcException) {
+                        armed.set(true)
+                        throw e
+                    } finally {
+                        logHeld.value = false
+                    }
                 }
             }
         }
@@ -142,7 +172,7 @@ private fun RoomServiceClient.holdingAnAnswerAndTheLog(armed: AtomicBoolean, rel
             val call = this@holdingAnAnswerAndTheLog.GetLog()
             return object : GrpcCall<GetLogRequest, GetLogResponse> by call {
                 override suspend fun execute(request: GetLogRequest): GetLogResponse {
-                    if (logHeld.get()) release.await()
+                    logHeld.first { held -> !held }
                     return call.execute(request)
                 }
             }
@@ -244,7 +274,7 @@ class AccountGroupScenarioTest {
         val laptop = harness.device("laptop")
         laptop.joinAccountOf(phone)
         laptop.awaitName("Ann")
-        phone.awaitQueueSent()
+        phone.awaitRepeatsSent()
         armed.set(true)
         val edit = async { phone.core.rename("Anna") }
         laptop.awaitName("Anna")
@@ -446,7 +476,7 @@ class AccountGroupScenarioTest {
         val desktop = harness.device("desktop")
         desktop.joinAccountOf(phone)
         desktop.awaitModel("the first card", 30.seconds) { it.me?.content?.main_card?.layout?.detail?.size == 2 }
-        phone.awaitQueueSent()
+        phone.awaitRepeatsSent()
 
         gated.armed.set(true)
         val renaming = async { phone.editCard { it.copy(name = "Anna") } }
