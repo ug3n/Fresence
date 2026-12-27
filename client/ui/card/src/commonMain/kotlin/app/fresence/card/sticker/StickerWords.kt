@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.Density
 import app.fresence.model.STICKER_GRID
 import fresence.content.v1.StickerText
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
@@ -52,9 +54,29 @@ fun rememberMarkPen(): MarkPen {
     return remember(measurer, font) { MarkPen(measurer, font) }
 }
 
+fun Offset.turned(degrees: Float): Offset {
+    val turn = degrees * PI / 180.0
+    val cos = cos(turn).toFloat()
+    val sin = sin(turn).toFloat()
+    return Offset(x * cos - y * sin, x * sin + y * cos)
+}
+
+class MarkFrame(val center: Offset, val size: Size, val tilt: Float) {
+    fun local(at: Offset): Offset = (at - center).turned(-tilt)
+
+    fun contains(at: Offset, reach: Float): Boolean = local(at).let { abs(it.x) <= size.width / 2 + reach && abs(it.y) <= size.height / 2 + reach }
+}
+
 class PlacedWords(internal val layout: TextLayoutResult, val topLeft: Offset, val tilt: Float, val scale: Float) {
     val lines: Int get() = layout.lineCount
+    val frame: MarkFrame
+        get() {
+            val size = Size(layout.size.width.toFloat(), layout.size.height.toFloat())
+            return MarkFrame(topLeft + Offset(size.width / 2, size.height / 2).turned(tilt), size, tilt)
+        }
 }
+
+val StickerText.laidByWriter: Boolean get() = '\n' in text
 
 class FitLine(val topLeft: Offset, val scale: Float)
 
@@ -171,6 +193,7 @@ fun Density.placeWords(text: StickerText, square: Rect, pen: MarkPen, safe: Stic
     val size = text.size * unit * STICKER_TEXT_SCALE / LINE_HEIGHT_PER_EM
     val tilt = text.tilt.toFloat()
     fun style(px: Float) = TextStyle(fontFamily = pen.font, fontWeight = FontWeight.Bold, fontSize = px.toSp())
+    if (text.laidByWriter) return PlacedWords(block(text.text.trimEnd('\n'), size, measurer, ::style), at, tilt, 1f)
     fun line(px: Float) = measurer.measure(text.text, style(px), softWrap = false, maxLines = 1)
     val full = line(size)
     if (safe == null) return PlacedWords(full, at, tilt, 1f)

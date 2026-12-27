@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.LayoutCoordinates
 import app.fresence.card.sticker.StickerArt
+import app.fresence.card.sticker.stickerLook
 import app.fresence.card.sticker.stickerMark
 import app.fresence.model.AccountId
 import app.fresence.model.GridPoint
@@ -41,6 +42,14 @@ enum class StickerTool { PEN, ERASER, TEXT }
 
 class TextDraft(val at: GridPoint, val text: String)
 
+private sealed interface UndoStep {
+    class Marks(val items: List<StickerItem>) : UndoStep
+
+    class Moved(val from: WordsPlace?) : UndoStep
+
+    class Removed(val typed: String, val place: WordsPlace?) : UndoStep
+}
+
 // stack: how many stickers the owner's card holds now, so the flight ends at the tilt the new note gets in the row.
 @Stable
 class StickerDraft(
@@ -59,7 +68,7 @@ class StickerDraft(
 ) {
     val items = mutableStateListOf<StickerItem>().apply { addAll(strokes) }
     val handoff = StickerHandoff(stage)
-    private val history = mutableStateListOf<List<StickerItem>>()
+    private val history = mutableStateListOf<UndoStep>()
     private var erasing = false
     var ink by mutableStateOf(Ink.INK_BLACK)
     var paper by mutableStateOf(Paper.PAPER_YELLOW)
@@ -71,6 +80,7 @@ class StickerDraft(
     var line by mutableStateOf<List<GridPoint>?>(null)
         internal set
     var typing by mutableStateOf<TextDraft?>(null)
+    val words = DraftWords { stickerLook(paper, shape) }
     internal val field = FocusRequester()
     var flying by mutableStateOf(false)
         internal set
@@ -79,13 +89,16 @@ class StickerDraft(
 
     val size: Int get() = stickerSize(sticker())
 
-    val empty: Boolean get() = items.isEmpty()
+    val empty: Boolean get() = items.isEmpty() && words.typed.isBlank()
 
     val canUndo: Boolean get() = history.isNotEmpty()
 
-    val hasContent: Boolean get() = !empty || flow.isNotEmpty() || typing?.text?.isNotBlank() == true
+    val hasContent: Boolean get() = items.isNotEmpty() || words.item != null || flow.isNotEmpty() || typing?.text?.isNotBlank() == true
 
-    fun sticker(with: List<StickerItem> = items): Sticker = Sticker(id = DraftId, made_at = DraftMadeAt, paper = paper, shape = shape, items = flow + with)
+    fun sticker(with: List<StickerItem> = items): Sticker {
+        val marks = flow + with + listOfNotNull(words.item)
+        return Sticker(id = DraftId, made_at = DraftMadeAt, paper = paper, shape = shape, items = marks)
+    }
 
     private fun fits(next: List<StickerItem>): Boolean = (stickerSize(sticker(next)) <= STICKER_MAX_BYTES).also { full = !it }
 
@@ -95,7 +108,7 @@ class StickerDraft(
     }
 
     private fun commit(next: List<StickerItem>) {
-        history += items.toList()
+        history += UndoStep.Marks(items.toList())
         replace(next)
         kept = emptyList()
     }
@@ -145,7 +158,7 @@ class StickerDraft(
     fun erase(at: GridPoint): Boolean {
         val next = items.mapNotNull { it.erasedAt(at) }
         if (next == items.toList()) return false
-        if (!erasing) history += items.toList()
+        if (!erasing) history += UndoStep.Marks(items.toList())
         erasing = true
         replace(next)
         full = false
@@ -172,13 +185,35 @@ class StickerDraft(
     }
 
     fun undo() {
-        val previous = history.removeLastOrNull() ?: return
-        replace(previous)
+        when (val step = history.removeLastOrNull() ?: return) {
+            is UndoStep.Marks -> replace(step.items)
+            is UndoStep.Moved -> words.place = step.from.takeIf { words.typed.isNotBlank() }
+            is UndoStep.Removed -> words.write(step.typed, step.place)
+        }
+        full = false
+    }
+
+    fun write(text: String): Boolean {
+        val before = words.typed
+        val place = words.place
+        val room = words.hasRoomFor(text)
+        if (room) words.write(text, place)
+        full = !room || stickerSize(sticker()) > STICKER_MAX_BYTES
+        if (full && room && text.length >= before.length) words.write(before, place)
+        return words.typed == text
+    }
+
+    fun carryWords(): WordsCarry? = words.standing()?.let { start -> WordsCarry(words, { history += UndoStep.Moved(it) }, start) }
+
+    fun removeWords() {
+        if (words.typed.isBlank()) return
+        history += UndoStep.Removed(words.typed, words.place)
+        words.write("", null)
         full = false
     }
 
     internal fun art(): StickerArt {
         val typed = typing?.takeIf { it.text.isNotBlank() }?.let { StickerItem(ink = ink, text = StickerText(it.text, it.at.x, it.at.y, TEXT_LINE, 0)) }
-        return StickerArt(paper, (flow + items + listOfNotNull(typed)).mapNotNull(::stickerMark), shape)
+        return StickerArt(paper, (flow + items + listOfNotNull(typed, words.item)).mapNotNull(::stickerMark), shape)
     }
 }

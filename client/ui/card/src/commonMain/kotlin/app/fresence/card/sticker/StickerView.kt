@@ -305,7 +305,7 @@ fun Modifier.paperShadow(shape: Shape, alpha: () -> Float): Modifier = drawWithC
 }
 
 fun stickerDescription(art: StickerArt, byline: String?): String {
-    val words = art.marks.mapNotNull { (it as? StickerMark.Words)?.text?.text }.joinToString(" ")
+    val words = art.marks.mapNotNull { (it as? StickerMark.Words)?.text?.text?.trimEnd()?.replace('\n', ' ') }.joinToString(" ")
     return listOfNotNull(words.ifBlank { null }, byline).joinToString(", ")
 }
 
@@ -313,11 +313,11 @@ fun stickerDescription(art: StickerArt, byline: String?): String {
 fun artMarks(art: StickerArt): DrawScope.(Rect) -> Unit {
     val pen = rememberMarkPen()
     val inks = art.marks.map { it.ink }.distinct().associateWith { paperInk(it, art.paper) }
-    val drawn = art.marks.any { it is StickerMark.Lines }
+    val cut = art.marks.any { it is StickerMark.Lines || it is StickerMark.Words && it.text.laidByWriter }
     val shape = stickerShape(art.paper, art.shape)
     return { square ->
         val draw: DrawScope.() -> Unit = { drawMarks(art.marks, square, pen, stickerSafe(art.paper, art.shape)) { inks.getValue(it) } }
-        if (drawn) {
+        if (cut) {
             val edge = Path()
             edge.addOutline(shape.createOutline(size, layoutDirection, this))
             clipPath(edge, block = draw)
