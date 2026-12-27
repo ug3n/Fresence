@@ -24,6 +24,7 @@ import app.fresence.ui.factory.FactoryVisit
 import app.fresence.ui.factory.MadeTileSize
 import app.fresence.ui.factory.Refusal
 import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.room.EditorVisit
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.settings.SettingsPane
 import app.fresence.ui.settings.SettingsSection
@@ -45,6 +46,8 @@ internal sealed interface HomeRoute : NavKey {
     val name: String get() = pageName()
     val holdsCards: Boolean get() = false
 
+    fun fadesOn(layout: LayoutClass): Boolean = false
+
     @Serializable data object Home : HomeRoute {
         override val holdsCards get() = true
     }
@@ -59,7 +62,9 @@ internal sealed interface HomeRoute : NavKey {
 
     @Serializable data object Profile : HomeRoute
 
-    @Serializable data object Editor : HomeRoute
+    @Serializable data object Editor : HomeRoute {
+        override fun fadesOn(layout: LayoutClass) = layout == LayoutClass.DESKTOP
+    }
 
     @Serializable data object Packs : HomeRoute {
         override val holdsCards get() = true
@@ -147,12 +152,24 @@ private val HomeBackStackSaver = Saver<NavBackStack<HomeRoute>, SavedState>(
 
 // What the home screen has open that its back stack does not hold.
 @Stable
-internal class HomeOpened(panel: String? = null, editorFrom: String = "", factoryDraft: FactoryDraft? = null, corrections: Map<String, String> = emptyMap()) {
+internal class HomeOpened(
+    panel: String? = null,
+    editorFrom: String = "",
+    editorOnRoom: Boolean = false,
+    editorTile: String? = null,
+    factoryDraft: FactoryDraft? = null,
+    corrections: Map<String, String> = emptyMap(),
+) {
     // The room page a computer shows beside the cards, as hex.
     var panel by mutableStateOf(panel)
 
     // The room the editor was opened from as hex, empty for Main.
     var editorFrom by mutableStateOf(editorFrom)
+
+    // Whether the editor opens on the card of that room, not on Main.
+    var editorOnRoom by mutableStateOf(editorOnRoom)
+
+    var editorTile by mutableStateOf(editorTile)
 
     var factoryDraft by mutableStateOf(factoryDraft)
         private set
@@ -185,17 +202,18 @@ internal class HomeOpened(panel: String? = null, editorFrom: String = "", factor
                 val refused = draft?.refusal?.standing
                 val pastedTask = (draft?.refusal is Refusal.Task).toString()
                 val factory = listOf(draft?.tile, draft?.text, draft?.handed.toString(), draft?.fresh.toString(), pastedTask, refused?.words, refused?.answer)
-                listOf(it.panel, it.editorFrom) + factory + it.corrections.flatMap { (card, words) -> listOf(card, words) }
+                listOf(it.panel, it.editorFrom, it.editorOnRoom.toString(), it.editorTile) + factory +
+                    it.corrections.flatMap { (card, words) -> listOf(card, words) }
             },
             restore = { saved ->
-                val (panel, editorFrom) = saved
-                val (tile, text, handed, fresh, pastedTask) = saved.drop(2)
-                val (words, answer) = saved.drop(7)
-                val corrections = saved.drop(9).chunked(2).associate { (card, typed) -> card.orEmpty() to typed.orEmpty() }
+                val (panel, editorFrom, editorOnRoom, editorTile) = saved
+                val (tile, text, handed, fresh, pastedTask) = saved.drop(4)
+                val (words, answer) = saved.drop(9)
+                val corrections = saved.drop(11).chunked(2).associate { (card, typed) -> card.orEmpty() to typed.orEmpty() }
                 val standing = words?.let { Refusal.Answer.of(it, answer.orEmpty()) }
                 val refusal = if (pastedTask.toBoolean()) Refusal.Task(standing) else standing
                 val draft = tile?.let { FactoryDraft(it, text.orEmpty(), handed.toBoolean(), fresh.toBoolean(), refusal) }
-                HomeOpened(panel, editorFrom.orEmpty(), draft, corrections)
+                HomeOpened(panel, editorFrom.orEmpty(), editorOnRoom.toBoolean(), editorTile, draft, corrections)
             },
         )
     }
@@ -228,9 +246,11 @@ internal class HomeNavigator(
 
     val atBareHome: Boolean get() = pages.top == HomeRoute.Home && panel == null
 
-    val editorStart: RoomId? get() = opened.editorFrom.takeIf { it.isNotEmpty() }?.let { RoomId(it.decodeHex()) }
+    val editorVisit: EditorVisit get() = EditorVisit(opened.editorFrom.takeIf { it.isNotEmpty() }?.let { RoomId(it.decodeHex()) }, opened.editorTile)
 
-    val editorKey: String? get() = opened.editorFrom.takeIf { HomeRoute.Editor in pages.layers }
+    val editorStart: RoomId? get() = editorVisit.room.takeIf { opened.editorOnRoom }
+
+    val editorKey: String? get() = (opened.editorFrom + opened.editorTile.orEmpty()).takeIf { HomeRoute.Editor in pages.layers }
 
     fun home() {
         pages.reset(HomePath)
@@ -256,9 +276,17 @@ internal class HomeNavigator(
         panel = null
     }
 
-    fun openEditor(room: RoomId?) {
-        opened.editorFrom = room?.bytes?.hex().orEmpty()
+    fun openEditor(visit: EditorVisit = EditorVisit(), onRoom: Boolean = rooms.hasOwnCardIn(visit.room)) {
+        aimEditor(visit, onRoom)
         pages.open(HomeRoute.Editor)
+    }
+
+    fun reopenEditor(room: RoomId?) = openEditor(EditorVisit(room ?: rooms.ui.current), onRoom = room != null)
+
+    private fun aimEditor(visit: EditorVisit, onRoom: Boolean) {
+        opened.editorFrom = visit.room?.bytes?.hex().orEmpty()
+        opened.editorOnRoom = onRoom
+        opened.editorTile = visit.tile
     }
 
     fun openFactory(tile: String, visit: FactoryVisit) = pages.open(HomeRoute.Factory(tile, visit.size.cols, visit.size.rows, visit.from, visit.request))
@@ -268,7 +296,7 @@ internal class HomeNavigator(
     // A request from outside the app: an editor already on top keeps its room.
     fun showEditor(room: RoomId?) {
         if (pages.top == HomeRoute.Editor) return
-        opened.editorFrom = room?.bytes?.hex().orEmpty()
+        aimEditor(EditorVisit(room), rooms.hasOwnCardIn(room))
         pages.reset(EditorPath)
     }
 

@@ -149,8 +149,6 @@ private fun EditorPage(
 ) {
     val ui = state.ui
     var explained by remember(ui.scope) { mutableStateOf(false) }
-    val scoped = ui.rooms.firstOrNull { (ui.scope as? EditorScope.Room)?.room == it.id }
-    val room = lastWhile(scoped, scoped != null)
     val main = stringResource(Res.string.devices_scope_all)
     var previewing by remember { mutableStateOf<Layout?>(null) }
     val quick = remember<@Composable () -> QuickPacks?>(state) {
@@ -205,7 +203,7 @@ private fun EditorPage(
                         }
                     },
                 ) {
-                    val known = room.takeIf { ui.roomSwitch }
+                    val known = ui.offered.takeIf { ui.roomSwitch }
                     val ownCardDot = animateFloatAsState(if (ui.line == ScopeLine.RoomOwn) 1f else 0f, Motion.swapIn)
                     val ownCardLabel = stringResource(Res.string.card_editor_scope_own_state)
                     val dotColor = MaterialTheme.colorScheme.let { if (ui.scope is EditorScope.Room) it.onSecondary else it.primary }
@@ -264,6 +262,7 @@ private fun EditorPage(
                         onEdit = state::submit,
                         layoutClass = layoutClass,
                         scope = ui.scope,
+                        opening = state.opening,
                     )
                 }
             }

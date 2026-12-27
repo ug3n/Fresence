@@ -83,6 +83,28 @@ class EditorStateTest : MainClockTest() {
     }
 
     @Test
+    fun aVisitFromARoomOnTheMainCardEditsMainAndOffersACardForThatRoom() = runTestOnMain {
+        val editor = closing(EditorState(agent, SOURCES, start = null, from = Sample.friends)).also { runCurrent() }
+        assertEquals(EditorScope.Main, editor.ui.scope)
+        assertEquals(Sample.friends, editor.ui.offered?.id)
+        val rooms = content.room_cards
+        val shown = editor.ui.layout
+
+        editor.editBy { it.dropRowTile() }
+        pause()
+
+        assertEquals(shown.row.size - 1, content.main_card?.layout?.row?.size)
+        assertEquals(rooms, content.room_cards)
+
+        editor.select(EditorScope.Room(Sample.friends))
+        editor.editBy { it.dropRowTile() }
+        pause()
+
+        assertEquals(ScopeLine.RoomOwn, editor.ui.line)
+        assertEquals(shown.row.size - 1, content.main_card?.layout?.row?.size)
+    }
+
+    @Test
     fun settingARoomAvatarLeavesCardsAndContentSequenceUnchanged() = runTestOnMain {
         val editor = state(Sample.friends)
         val before = content

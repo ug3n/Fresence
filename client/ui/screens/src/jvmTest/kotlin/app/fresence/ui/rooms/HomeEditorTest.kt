@@ -3,6 +3,10 @@ package app.fresence.ui.rooms
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -42,6 +46,7 @@ import kotlin.test.assertTrue
 
 private const val NOTICE_SETTLE_MS = 1_000L
 private const val PHOTO_WAIT_MS = 10_000L
+private const val NOTE = "Back at six"
 
 private class RefusingAgent(sample: SampleAgent) : Agent by sample {
     override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent): Unit = throw ClientError.Offline
@@ -135,12 +140,12 @@ class HomeEditorTest : MainClockTest() {
     }
 
     @Test
-    fun editCardInTheHoldMenuOpensTheEditorOnTheCurrentRoomAndBackReturnsHome() = runSkikoOnMainClock {
+    fun editCardInARoomOnTheMainCardOpensTheMainCardWithThatRoomBesideItAndBackReturnsHome() = runSkikoOnMainClock {
         home()
 
         editOwnCard()
 
-        onNodeWithText("All rooms").assertExists()
+        onNodeWithText("All rooms").assertIsSelected()
         onAllNodesWithText("Friends").onFirst().assertExists()
 
         onNodeWithContentDescription("Back").performClick()
@@ -182,15 +187,35 @@ class HomeEditorTest : MainClockTest() {
     }
 
     @Test
-    fun theEditorStartsOnTheRoomTheHomeShowsNotTheFirstOne() = runSkikoOnMainClock {
+    fun aRoomWithItsOwnCardOpensTheEditorOnThatCard() = runSkikoOnMainClock {
         home()
         nextRoom()
         onAllNodesWithText("Weekend").onFirst().assertExists()
 
         editOwnCard()
 
-        onNodeWithText("All rooms").assertExists()
-        onAllNodesWithText("Weekend").onFirst().assertExists()
+        onNodeWithText("All rooms").assertIsNotSelected()
+        onNode(hasText("Weekend") and isSelectable()).assertIsSelected()
+    }
+
+    @Test
+    fun editCardOverATileOpensTheEditorWithThatTileSelected() = runSkikoOnMainClock {
+        val agent = SampleAgent(DemoClock())
+        home(agent)
+        fun tiles() = checkNotNull(agent.model.value.me?.content?.main_card?.layout).detail
+        val before = tiles()
+        onAllNodesWithText("Online", useUnmergedTree = true).onFirst().performClick()
+        waitForIdle()
+
+        onNodeWithText(NOTE, useUnmergedTree = true).performMouseInput { rightClick() }
+        waitForIdle()
+        onNodeWithText("Edit card").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Remove").performClick()
+        mainClock.advanceTimeBy(EDITOR_SAVE_DELAY_MS)
+        waitForIdle()
+
+        assertEquals(before.filterNot { it.text?.text == NOTE }, tiles())
     }
 
     private fun ComposeUiTest.editorThatCannotSave(screen: Recreation) {

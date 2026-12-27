@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import app.fresence.card.geometry.GridKind
+import app.fresence.card.grid.ShownTiles
 import app.fresence.card.tile.HoldClaims
 import app.fresence.card.tile.cardAmbient
 import kotlin.math.roundToInt
@@ -58,12 +60,14 @@ class NameEdit {
 
 internal class HeldCard(val menu: HoldMenu?, private val claims: HoldClaims, val nameEdit: NameEdit = NameEdit()) : RememberObserver {
     val requester = BringIntoViewRequester()
+    val tiles = GridKind.entries.associateWith { ShownTiles() }
     val pointer = MutableInteractionSource()
     var coordinates: LayoutCoordinates? = null
     var target: HoldTarget = HoldTarget.Own
     private var viewport: () -> Float = { 0f }
     private var roomBelow = 0f
     private var header = 0f
+    private var density = Density(1f)
     private var reach = 0f
 
     // Written whenever the slot moves, so that what follows it is laid out and drawn again.
@@ -149,11 +153,14 @@ internal class HeldCard(val menu: HoldMenu?, private val claims: HoldClaims, val
         roomBelow = with(density) { area.roomBelow.toPx() }
         header = with(density) { HeldHeader.toPx() }
         reach = with(density) { FooterReach.toPx() }
+        this.density = density
     }
 
     fun claims(point: Offset): Boolean = coordinates?.let { claims.covers(it, point) } == true
 
     fun rootOf(point: Offset): Offset? = coordinates?.takeIf { it.isAttached }?.localToRoot(point)
+
+    fun tileUnder(press: Offset): String? = tiles.values.firstNotNullOfOrNull { it.under(press, density) }
 
     // The card scrolls into view whole, with the room below it, or by its header when it is taller than the list.
     // `grown` is what the card is still to grow by.

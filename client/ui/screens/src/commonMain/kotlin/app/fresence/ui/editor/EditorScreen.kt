@@ -120,18 +120,15 @@ import fresence.content.v1.Value
 import fresence.content.v1.WeatherPlace
 import fresence.content.v1.Widget
 import fresence.local.v1.Command
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.toLocalDateTime
 import okio.ByteString
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
-import kotlin.time.Duration.Companion.seconds
 
 private val DetailGap = 8.dp
 private val BelowGridsGap = 8.dp
-private val PushUndoWindow = 6.seconds
-private val SheetGap = 8.dp
+internal val SheetGap = 8.dp
 private val SheetPeekMin = 160.dp
 private val SheetDragClearance = 40.dp
 private val AutoScrollEdge = 72.dp
@@ -190,6 +187,7 @@ internal fun Editor(
     onEdit: (EditorEdit) -> Unit,
     layoutClass: LayoutClass = LayoutClass.PHONE,
     scope: Any = Unit,
+    opening: EditorOpening = remember { EditorOpening() },
 ) {
     val (layout, commands, chessUser, stepsSource, pushed, device, problems, refusal) = card
     val (platform, keys, _, kept, own) = env
@@ -202,18 +200,15 @@ internal fun Editor(
     val sampled = remember(openedAt, pushed, device) { sampleElements(openedAt).withPushed(pushed, device, openedAt) }
     val drawn = rememberDrawnSamples(sampled, env, layout, card.placing, openedAt)
     val latestOnBrowsing by rememberUpdatedState(onBrowsing)
-    val selection by rememberUpdatedState(remember(scope) { EditorSelection(shown.firstGridWithRoom()) { latestOnBrowsing(it) } })
+    val selection by rememberUpdatedState(remember(scope, opening) { opening.selectionIn(shown) { latestOnBrowsing(it) } })
     val animations = rememberCoroutineScope()
     val stage = rememberEditorStage()
     val sheetState = stage.sheetState
-    val drag by rememberUpdatedState(remember(scope) { EditorDrag(selection, animations, stage) })
+    val drag by rememberUpdatedState(remember(scope, opening) { EditorDrag(selection, animations, stage) })
     var gridWidth by remember { mutableStateOf<Int?>(null) }
     val pushedOut = selection.pushedOut
     if (pushedOut != null) {
-        LaunchedEffect(pushedOut) {
-            delay(PushUndoWindow)
-            selection.closeUndo()
-        }
+        LaunchedEffect(pushedOut) { selection.closeUndoInTime() }
     }
     val kind = selection.tab
     val widgets = shown.widgets(kind)
@@ -225,7 +220,6 @@ internal fun Editor(
     val gridsLocal = remember { mutableStateMapOf<GridKind, Rect>() }
     var gridsHeight by remember { mutableFloatStateOf(0f) }
     val gridsScroll = rememberScrollState()
-    LaunchedEffect(scope) { gridsScroll.scrollTo(0) }
     val haptics = rememberHaptics()
     val plan = remember { GridSpreadPlan(GridKind.entries.map { shown.widgets(it).size }, lead = BAR_STEPS) }
     val shownParts = rememberSpreadState(plan.total + PACKS_STEPS)
@@ -237,6 +231,8 @@ internal fun Editor(
     val wide = widePane(layoutClass)
     val latestShown by rememberUpdatedState(shown)
     val density = LocalDensity.current
+
+    LaunchedEffect(scope, opening) { opening.show(shown, gridsScroll, gridsLocal.takeIf { wide != null }, { stage.area }, density) }
 
     LaunchedEffect(drag) { drag.carryAcrossOnHover(haptics) }
 

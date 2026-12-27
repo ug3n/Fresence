@@ -10,7 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,11 +101,11 @@ import app.fresence.ui.room.clickMovedAway
 import app.fresence.ui.room.clickOnlyOnTap
 import app.fresence.ui.room.foldedWhileHeld
 import app.fresence.ui.room.holdAnchor
-import app.fresence.ui.room.holdMenu
 import app.fresence.ui.room.holdRing
 import app.fresence.ui.room.holdSlot
 import app.fresence.ui.room.liftedWhileHeld
 import app.fresence.ui.room.notesCopiedWhileHeld
+import app.fresence.ui.room.opensHoldMenu
 import app.fresence.ui.room.rememberHeldCard
 import app.fresence.ui.room.shakesWhenFull
 import app.fresence.ui.room.sticker.NoteOverhang
@@ -258,8 +257,7 @@ fun PersonCard(
     val tappable = shown && hasDetail
     val taps = tappable && !unfolding.open
     val hiddenFriend = !card.me && !shown
-    val menu = hold.takeUnless { hiddenFriend }
-    val held = rememberHeldCard(menu, HeldArea(follow?.clearance ?: 0.dp) { follow?.viewport?.invoke()?.height ?: 0f })
+    val held = rememberHeldCard(hold.takeUnless { hiddenFriend }, HeldArea(follow?.clearance ?: 0.dp) { follow?.viewport?.invoke()?.height ?: 0f })
     val heldStep = held.step
     val stickers = lastWhile(card.stickers, !hiddenFriend)
     // The footer of the held own card takes the whole width, so the notes on its corner step aside.
@@ -370,7 +368,7 @@ fun PersonCard(
                     .bottomSpace { NoteOverhang * room.value }
                     .unfolds(unfolding, MaterialTheme.colorScheme.pageSurface)
                     .then(if (card.example) Modifier.sampleOutline(MaterialTheme.colorScheme.outlineVariant) else Modifier)
-                    .then(if (menu == null) Modifier.pressSpring(press, enabled = taps) else Modifier.shakesWhenFull(menu, target))
+                    .then(if (held.menu == null) Modifier.pressSpring(press, enabled = taps) else Modifier.shakesWhenFull(held.menu, target))
                     .liftedWhileHeld(held, CardShape, LiftElevation)
                     .bringIntoViewRequester(scroll.bringIntoView)
                     .onSizeChanged { scroll.size = unfolding.closed(it) }
@@ -382,13 +380,12 @@ fun PersonCard(
                     .clickMovedAway(enabled = taps) { toggle(!expanded) }
                     .clickable(press, indication = FocusLayer(CardShape), enabled = taps, onClickLabel = detailLabel) { toggle(!expanded) }
                     .clickOnlyOnTap()
-                    .then(if (menu?.pointerHover == true && card.me) Modifier.hoverable(held.pointer) else Modifier)
-                    .then(if (menu?.opensOn(target) == true && !unfolding.open) Modifier.holdMenu(menu, haptics, target, held) else Modifier),
+                    .opensHoldMenu(held, haptics, target, enabled = !unfolding.open),
                 color = if (card.example) MaterialTheme.colorScheme.sampleSurface else MaterialTheme.colorScheme.cardSurface,
             ) {
                 val dimmed = if (card.example) Modifier.alpha(SAMPLE_CONTENT_ALPHA) else Modifier
                 CatColumn(shown && tryOn == null && !card.example && heldStep == null, card.friendOnline, CardPadding, dimmed) {
-                    val chargeRing = (if (menu != null) Modifier.holdRing(menu, target) else Modifier).keepsClearOfCat()
+                    val chargeRing = (if (held.menu != null) Modifier.holdRing(held.menu, target) else Modifier).keepsClearOfCat()
                     CardHeader(card, target, held, named.view, own?.name, onExampleTap) {
                         LandingAvatar(card, card.presence.toPresence(), avatarImage, chargeRing.holdAnchor(held, HoldAnchor.AVATAR))
                     }
@@ -415,6 +412,7 @@ fun PersonCard(
                             liveValues = card.live,
                             access = access,
                             opening = opening,
+                            shownTiles = held.tiles.getValue(kind).takeIf { target is HoldTarget.Own && tryOn == null },
                         )
                     }
 
@@ -471,7 +469,7 @@ fun PersonCard(
                     AnimatedVisibility(!tappable && pillItems.isEmpty(), enter = enter, exit = exit) {
                         Spacer(Modifier.fixedHeight { NoteClearance * room.value * (1f - held.docking) })
                     }
-                    if (menu != null) {
+                    if (held.menu != null) {
                         // The own footer takes the whole width; a floating one does so over the notes.
                         val beside = { if (held.floats) 0.dp else (notesFootprint - CardPadding).coerceAtLeast(0.dp) }
                         Box(Modifier.fillMaxWidth().endInset(beside).holdSlot(held, SectionGap))

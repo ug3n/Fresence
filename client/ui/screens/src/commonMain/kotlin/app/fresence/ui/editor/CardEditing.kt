@@ -32,6 +32,8 @@ import fresence.content.v1.Value
 import fresence.content.v1.WeatherPlace
 import fresence.content.v1.Widget
 import fresence.local.v1.Command
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
 
 internal class Addition(
     val kind: WidgetKind,
@@ -69,11 +71,13 @@ private fun Widget.drawnBy(program: ElementRef): Widget {
 
 internal class PendingAddition(val kind: GridKind, val addition: Addition, val variant: TileVariant)
 
+private val PushUndoWindow = 6.seconds
+
 @Stable
-internal class EditorSelection(firstTab: GridKind, private val onBrowsing: (Boolean) -> Unit) {
+internal class EditorSelection(firstTab: GridKind, first: String? = null, private val onBrowsing: (Boolean) -> Unit) {
     var tab by mutableStateOf(firstTab)
         private set
-    var selected by mutableStateOf<String?>(null)
+    var selected by mutableStateOf(first)
         private set
     var cell by mutableStateOf<Pair<Int, Int>?>(null)
         private set
@@ -130,6 +134,11 @@ internal class EditorSelection(firstTab: GridKind, private val onBrowsing: (Bool
 
     fun closeUndo() {
         pushedOut = null
+    }
+
+    suspend fun closeUndoInTime() {
+        delay(PushUndoWindow)
+        closeUndo()
     }
 
     fun undo() {

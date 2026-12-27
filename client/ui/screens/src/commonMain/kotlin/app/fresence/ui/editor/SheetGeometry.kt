@@ -28,6 +28,13 @@ internal class SheetGeometry(
     }
 }
 
+/** How far a list has to scroll for `top..bottom` of it to stand `gap` inside a window of `area`. */
+internal fun scrollToShow(top: Float, bottom: Float, area: Float, gap: Float): Float = when {
+    top < gap || bottom - top > area - 2 * gap -> top - gap
+    bottom > area - gap -> bottom + gap - area
+    else -> 0f
+}
+
 internal enum class SheetStop { Collapsed, Open, Tall, Carry }
 
 private const val TALL_FRACTION = 0.7f

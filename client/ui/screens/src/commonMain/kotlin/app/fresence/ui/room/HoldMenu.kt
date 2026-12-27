@@ -85,6 +85,7 @@ private data class Holding(
     val step: HoldStep = HoldStep.MAIN,
     val open: Boolean = false,
     val pressAt: Offset? = null,
+    val tile: String? = null,
     val floats: Boolean = false,
     val preparing: HoldTarget? = null,
 )
@@ -109,6 +110,8 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
         }
     internal val holder: HeldCard? get() = session.card
     internal val pressAt: Offset? get() = session.pressAt
+
+    internal val pressedTile: String? get() = session.tile
 
     // Answered once per opening, for the card and the footer both.
     internal val floats: Boolean get() = session.floats
@@ -176,7 +179,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
         // A card still turned keeps the answer it opened with, or its slot would jump.
         val floats = if (held === holder && reveal > 0f) session.floats else at != null && held.slotIsFarBelow(at)
         hold(held)
-        session = session.copy(target = held.target, floats = floats)
+        session = session.copy(target = held.target, floats = floats, tile = at?.let(held::tileUnder))
         show(step, at)
     }
 
@@ -263,7 +266,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
 
     fun dismiss() {
         reopening = null
-        session = session.copy(open = false)
+        session = session.copy(open = false, tile = null)
         hovered = null
     }
 
@@ -325,7 +328,7 @@ fun BoxScope.HoldMenuOverlay(
     onChangePhoto: () -> Unit = {},
     onRename: () -> Unit = {},
     onFull: () -> Unit = {},
-    onEditCard: () -> Unit,
+    onEditCard: (tile: String?) -> Unit,
 ) {
     val haptics = rememberHaptics()
     val ui = lastWhile(state.ui.collectAsStateWithLifecycle().value, menu.open)
@@ -371,7 +374,7 @@ private suspend fun warmHoldMenuStrings() {
     warmStickerEditorStrings()
 }
 
-private class HoldActions(val onEditCard: () -> Unit, val onChangePhoto: () -> Unit, val onRename: () -> Unit)
+private class HoldActions(val onEditCard: (tile: String?) -> Unit, val onChangePhoto: () -> Unit, val onRename: () -> Unit)
 
 private fun pickHoldItem(menu: HoldMenu, state: StatusState, item: HoldItem, note: String, actions: HoldActions, play: (Haptic) -> Unit) {
     when (item) {
@@ -385,7 +388,7 @@ private fun pickHoldItem(menu: HoldMenu, state: StatusState, item: HoldItem, not
         }
         HoldItem.EditCard -> {
             play(Haptic.MENU_PICKED)
-            actions.onEditCard()
+            actions.onEditCard(menu.pressedTile)
         }
         HoldItem.ChangePhoto -> {
             play(Haptic.MENU_PICKED)

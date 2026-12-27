@@ -577,7 +577,7 @@ class UiRatchetsTest {
 
         // Every composable over EFFECTS_PER_COMPOSABLE, at its count. A number only falls.
         val EFFECTS_TODAY = mapOf(
-            "card/CardGrid.kt CardGrid" to 15,
+            "card/CardGrid.kt CardGrid" to 14,
             "card/OpenMediaViewer.kt rememberMediaViewing" to 11,
             "desktopApp/Main.kt ApplicationScope.AppWindow" to 10,
             "screens/EditorScreen.kt Editor" to 12,
@@ -599,7 +599,7 @@ class UiRatchetsTest {
             """,
             "card" to """
                 BatteryWidget.kt Modifier.batteryFill 49/1/5
-                CardGrid.kt CardGrid 213/15/18
+                CardGrid.kt CardGrid 213/14/19
                 Clip.kt ClipFace 73/5/7
                 Clock.kt clockLayout 15/0/3
                 ComputerTile.kt ComputerTile 68/0/4
@@ -673,7 +673,7 @@ class UiRatchetsTest {
                 Avatar.kt Avatar 76/0/7
                 AvatarCropScreen.kt AvatarCropScreen 115/0/8
                 AvatarEdit.kt ColumnScope.AvatarActions 50/0/8
-                CardEditor.kt EditorPage 133/0/8
+                CardEditor.kt EditorPage 132/0/8
                 ClipEditor.kt PointerInputScope.trimGestures 73/0/3
                 ClipEditor.kt TrimStrip 61/0/2
                 ClipFab.kt ClipFab 114/4/5
@@ -681,7 +681,7 @@ class UiRatchetsTest {
                 EditorDrag.kt EditorDrag.land -
                 EditorSaves.kt EditorSaves.flush 32/0/1
                 EditorSaves.kt EditorSaves.leave 66/0/2
-                EditorScreen.kt Editor 473/12/8
+                EditorScreen.kt Editor 472/12/9
                 EditorScreen.kt Grid 78/0/2
                 EditorSheet.kt EditorSheet 63/1/14
                 EditorSheetContent.kt LazyListScope.editorSheetContent 108/0/13
@@ -690,14 +690,14 @@ class UiRatchetsTest {
                 FirstAccount.kt FirstAccount.make 41/0/0
                 FirstHome.kt SamplesHandoff 56/1/4
                 FreshPill.kt FreshPill 64/1/6
-                GridEditor.kt GridEditor 241/4/5
+                GridEditor.kt GridEditor 237/3/5
                 GridEdits.kt List.pushedAside 29/0/5
                 HoldGesture.kt Modifier.holdMenu 9/0/4
                 HoldMenuFrame.kt BoxScope.HoldMenuFrame 25/1/3
                 JoinSheet.kt ColumnScope.JoinSheetContent 55/0/5
                 OfferTicket.kt OfferTicket 102/1/10
                 PageStack.kt PageStack.go 32/0/1
-                PageStack.kt PageStack.tick 29/0/3
+                PageStack.kt PageStack.tick 22/0/3
                 PersonCard.kt PersonCard 272/3/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6
                 PostLayer.kt BoxScope.PostLayer 126/6/10

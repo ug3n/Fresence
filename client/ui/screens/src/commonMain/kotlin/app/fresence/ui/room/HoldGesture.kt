@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -193,6 +194,13 @@ internal fun Modifier.holdMenu(menu: HoldMenu, haptics: Haptics, target: HoldTar
     }.pointerInput(menu) {
         awaitEachGesture { awaitHold(menu, card) { currentHaptics } }
     }
+}
+
+@Composable
+internal fun Modifier.opensHoldMenu(card: HeldCard, haptics: Haptics, target: HoldTarget, enabled: Boolean): Modifier {
+    val menu = card.menu ?: return this
+    val pointed = if (menu.pointerHover && target is HoldTarget.Own) hoverable(card.pointer) else this
+    return if (enabled && menu.opensOn(target)) pointed.holdMenu(menu, haptics, target, card) else pointed
 }
 
 @Composable

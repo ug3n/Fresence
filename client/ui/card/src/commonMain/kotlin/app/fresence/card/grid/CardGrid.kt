@@ -138,6 +138,7 @@ fun CardGrid(
     liveValues: LiveValues? = null,
     stageRims: StageRims = remember { StageRims() },
     opening: TileOpenState = rememberTileOpenState(kind),
+    shownTiles: ShownTiles? = null,
 ) {
     val ticker = LocalNow.current
     val isLive = rememberUpdatedState(live)
@@ -215,7 +216,6 @@ fun CardGrid(
         LaunchedEffect(it) { it.followPages() }
         LaunchedEffect(it) { opening.watch(it) }
     }
-    SideEffect { viewer?.tile?.owner = activeSeries?.owner }
     val media = cardAmbient().media
     val playback = if (viewer != null && shownItem != null) {
         val id = shownItem.id
@@ -280,7 +280,7 @@ fun CardGrid(
         val scheme = MaterialTheme.colorScheme
         val plates = remember(waiting, cell, scheme) { waiting.map { it.waitingPlate(cell, scheme) } }
         Box(
-            Modifier.fillMaxWidth()
+            Modifier.fillMaxWidth().shownBy(shownTiles, visible, cell)
                 .keepsStagedTapFromCard { stagedId != null }
                 .heightOf { (if (gliding) glided.value else gridHeight).also { drawn[0] = it } }
                 .waitingPlates(plates),

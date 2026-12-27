@@ -121,6 +121,7 @@ import app.fresence.ui.resources.room_no_internet
 import app.fresence.ui.resources.scan_failed
 import app.fresence.ui.room.BelowBar
 import app.fresence.ui.room.ClipFabLift
+import app.fresence.ui.room.EditorVisit
 import app.fresence.ui.room.HeaderSlot
 import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.HoldMenuOverlay
@@ -234,7 +235,7 @@ fun RoomsWithPanel(
     onSettings: () -> Unit,
     onRoomPage: (RoomId) -> Unit,
     status: StatusState,
-    onEditCard: (RoomId?) -> Unit,
+    onEditCard: (EditorVisit) -> Unit,
     onClosePage: () -> Unit,
     onUpdate: () -> Unit,
     modifier: Modifier = Modifier,
@@ -270,7 +271,7 @@ fun RoomsScreen(
     onSettings: () -> Unit,
     onRoomPage: (RoomId) -> Unit,
     status: StatusState,
-    onEditCard: (RoomId?) -> Unit,
+    onEditCard: (EditorVisit) -> Unit,
     onUpdate: () -> Unit,
     modifier: Modifier = Modifier,
     beside: BesidePanel = BesidePanel(),
@@ -314,7 +315,7 @@ fun RoomsContent(
     onSettings: () -> Unit,
     onRoomPage: (RoomId) -> Unit,
     status: StatusState,
-    onEditCard: (RoomId?) -> Unit,
+    onEditCard: (EditorVisit) -> Unit,
     onUpdate: () -> Unit,
     modifier: Modifier = Modifier,
     beside: BesidePanel = BesidePanel(),
@@ -478,7 +479,7 @@ fun RoomsContent(
             hover = platform.hasHover,
             onChangePhoto = { onChangePhoto(current?.id) },
             onRename = { hold.holder?.nameEdit?.open = true },
-            onEditCard = { onEditCard(current?.id) },
+            onEditCard = { tile -> onEditCard(EditorVisit(current?.id, tile)) },
             onSticker = { friend ->
                 stickerPlaceOf(ui, sampleCards, friend.account)?.let { (room, name) ->
                     actions.openDraft(

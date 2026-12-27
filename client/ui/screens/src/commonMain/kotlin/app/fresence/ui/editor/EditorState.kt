@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
 import app.fresence.card.geometry.GridKind
+import app.fresence.card.geometry.Place
+import app.fresence.card.tile.gridPlace
 import app.fresence.media.LogError
 import app.fresence.model.AccountContent
 import app.fresence.model.Agent
@@ -143,6 +145,7 @@ sealed interface EditorEdit {
 }
 
 // scope: whose card is edited; Main is "All rooms". roomSwitch: false while the only room shows the main card and avatar, so the editor stays on Main.
+// offered: the room whose card the switch offers beside Main.
 // layout: that card's tiles. line: what the line under the switch says.
 data class EditorUi(
     val avatar: Avatar? = null,
@@ -150,6 +153,7 @@ data class EditorUi(
     val scope: EditorScope = EditorScope.Main,
     val rooms: List<EditorRoom> = emptyList(),
     val roomSwitch: Boolean = false,
+    val offered: EditorRoom? = null,
     val layout: Layout = Layout(),
     val commands: List<Command> = emptyList(),
     val chessUser: String = "",
@@ -178,6 +182,8 @@ class EditorState(
     logWarn: LogError = { _, _, _ -> },
     files: MediaFiles? = null,
     private val clock: Clock = Clock.System,
+    from: RoomId? = start,
+    tile: String? = null,
 ) : UiViewModel() {
     val saves: EditorSaves = shared ?: own(EditorSaves(agent))
     val avatar = own(AvatarEditState(agent))
@@ -194,6 +200,9 @@ class EditorState(
     // Apart from ui: the starter packs land on Dispatchers.Default at any frame, and a ui write there recomposes the whole editor mid-mount.
     private var fixed by mutableStateOf(emptyList<EditorSet>())
     private var requested by mutableStateOf(start?.let(EditorScope::Room) ?: EditorScope.Main)
+    private var offered by mutableStateOf(from)
+
+    internal val opening = EditorOpening(tile)
     private var keys by mutableStateOf(agent.integrations.value.held)
     private var undoable by mutableStateOf<SetUndo?>(null)
     private var used by mutableStateOf<CardUse?>(null)
@@ -261,6 +270,7 @@ class EditorState(
         if (scope != ui.scope) saves.leave(ui.scope, inEditor = true)
         saves.enter(scope)
         requested = scope
+        if (scope is EditorScope.Room) offered = scope.room
         undoable = null
         keepScope()
     }
@@ -365,6 +375,7 @@ class EditorState(
             scope = scope,
             rooms = rooms,
             roomSwitch = roomSwitch,
+            offered = rooms.firstOrNull { it.id == offered },
             layout = saves.layout(scope),
             problems = saves.problems(scope),
             refusal = saves.refusal(scope),
@@ -410,6 +421,10 @@ internal fun Layout.widgets(kind: GridKind): List<Widget> = when (kind) {
     GridKind.ROW -> row
     GridKind.DETAIL -> detail
 }
+
+internal fun Layout.placeOf(tile: String): Pair<GridKind, Place>? = gridOf(tile)?.let { kind -> kind to widgets(kind).first { it.id == tile }.gridPlace }
+
+internal fun Layout.gridOf(tile: String): GridKind? = GridKind.entries.firstOrNull { kind -> widgets(kind).any { it.id == tile } }
 
 internal fun Layout.withWidgets(kind: GridKind, widgets: List<Widget>): Layout = when (kind) {
     GridKind.ROW -> copy(row = widgets)

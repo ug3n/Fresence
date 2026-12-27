@@ -1,5 +1,6 @@
 package app.fresence.ui.editor
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -18,12 +19,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.toSize
 import app.fresence.demo.SampleAgent
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.platform.ClipMaker
+import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.VideoFile
 import app.fresence.uikit.SHEET_HANDLE_TAG
 import app.fresence.uikit.captureToImage
@@ -43,6 +46,8 @@ private const val QUICK_SLIDE_SHARE = 0.8f
 private const val QUICK_STEP_SHARE = 0.3f
 private const val QUICK_LEAVE_DP = 120
 private const val SWAP_FRAMES = 60
+private const val PANE_WIDTH = 1200
+private const val LOW_PANE_HEIGHT = 420
 private const val NOTE = "Back at six"
 private const val LINK = "https://example.com/cat.png"
 private const val SHARE_LINK = "https://photos.app.goo.gl/UbRo2PEzKSsNgxVw5"
@@ -60,6 +65,21 @@ private object FilePlatform : BarePlatform() {
 
 @OptIn(ExperimentalTestApi::class)
 class EditorPanelTest : MainClockTest() {
+    @Test
+    fun aTilePressedOnTheHomeCardIsSelectedAndInViewWhenTheEditorOpensOnAComputer() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val note = WireWidget(id = "note", text = TextTile(text = NOTE)).at(col = 0, row = 3)
+        runBlocking { agent.setLayout(row = listOf(Clock1), detail = List(3) { Clock1.at(col = 0, row = it) } + note) }
+        runDesktopOnMainClock(PANE_WIDTH, LOW_PANE_HEIGHT) {
+            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, openOn = "note")
+            waitForIdle()
+            onNode(hasSetTextAction() and hasText(NOTE)).assertExists()
+            val tile = onNode(SemanticsMatcher.expectValue(RememberedTileId, "note"), useUnmergedTree = true)
+            val whole = tile.fetchSemanticsNode().let { Rect(it.positionInRoot, it.size.toSize()) }
+            assertTrue(whole.top >= 0f && whole.bottom <= LOW_PANE_HEIGHT, "the selected tile is at $whole of $LOW_PANE_HEIGHT")
+        }
+    }
+
     @Test
     fun backgroundLinkOfOneTileIsNotOfferedToAnother() {
         val agent = SampleAgent(app.fresence.demo.DemoClock())

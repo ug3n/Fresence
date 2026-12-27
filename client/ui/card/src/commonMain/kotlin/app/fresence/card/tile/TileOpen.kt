@@ -81,6 +81,7 @@ class TileOpenState internal constructor(private val scope: CoroutineScope, init
     internal fun itemOn(tile: String): String? = staged?.takeIf { it.tile == tile }?.item ?: stage.closedOn[tile]
 
     internal fun attach(viewer: MediaViewerState?, series: TileSeries?) {
+        viewer?.tile?.owner = series?.owner
         val current = stage as? Stage.Staged ?: return
         current.opening.viewer = viewer
         current.opening.series = series

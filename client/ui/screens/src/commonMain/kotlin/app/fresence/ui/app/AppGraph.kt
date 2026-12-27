@@ -25,6 +25,7 @@ import app.fresence.ui.onboarding.NewShowState
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.report.SentReports
+import app.fresence.ui.room.EditorVisit
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.InviteShelf
 import app.fresence.ui.rooms.JoinState
@@ -91,8 +92,8 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
 
     val editorSaves = factory { EditorSaves(agent) }
 
-    fun editor(start: RoomId?, sources: List<String>, saves: EditorSaves, files: MediaFiles, logWarn: LogError) =
-        factory { EditorState(agent, sources, start, saves, logWarn, files, clock) }
+    fun editor(visit: EditorVisit, start: RoomId?, sources: List<String>, saves: EditorSaves, files: MediaFiles, logWarn: LogError) =
+        factory { EditorState(agent, sources, start, saves, logWarn, files, clock, visit.room, visit.tile) }
 
     fun factory(tile: String, size: TileSize, request: String, draft: FactoryDraft?, correction: String) =
         factory { FactoryState(agent.customTiles, tile, size, clock, request, draft, agent.customCards, correction) }

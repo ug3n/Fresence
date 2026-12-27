@@ -17,6 +17,14 @@ private fun geometry(gridsHeight: Float = 600f, tile: Rect? = null) =
 
 class SheetGeometryTest {
     @Test
+    fun aListScrollsOnlyAsFarAsATileOutOfItsWindowNeeds() {
+        assertEquals(0f, scrollToShow(100f, 200f, AREA, GAP))
+        assertEquals(1100f + GAP - AREA, scrollToShow(1000f, 1100f, AREA, GAP))
+        assertEquals(-50f - GAP, scrollToShow(-50f, 50f, AREA, GAP))
+        assertEquals(300f - GAP, scrollToShow(300f, 300f + AREA, AREA, GAP))
+    }
+
+    @Test
     fun aTileUnderTheSheetIsBroughtAboveItByThePan() {
         val sheet = geometry(gridsHeight = 1200f, tile = LowTile)
         val open = sheet.anchors.open

@@ -227,6 +227,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         window.onNode(target).performMouseInput { rightClick() }
     }
 
+    fun rightClicksWithin(part: SemanticsMatcher) {
+        awaitSettled(part.description, part)
+        window.onNode(part, useUnmergedTree = true).performMouseInput { rightClick() }
+    }
+
     fun pressInTheList(list: SemanticsMatcher, button: SemanticsMatcher) {
         val scrolled = hasScrollToNodeAction() and hasAnyDescendant(list)
         await(list.description) { count(scrolled) == 1 }

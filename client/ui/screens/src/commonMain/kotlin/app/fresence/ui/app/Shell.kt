@@ -549,10 +549,10 @@ private fun HomeScreen(
     val editorSaves = viewModelOf<EditorSaves>(graph.editorSaves)
     EditorSavingNotice(editorSaves) { target ->
         editorSaves.reopen(target)
-        if (HomeRoute.Editor !in pages.layers) navigator.openEditor((target as? EditorScope.Room)?.room)
+        if (HomeRoute.Editor !in pages.layers) navigator.reopenEditor((target as? EditorScope.Room)?.room)
     }
     val editor = viewModelOfOrNull<EditorState>(
-        graph.editor(navigator.editorStart, platform.builtinSources, editorSaves, rooms.media, platform::logWarn),
+        graph.editor(navigator.editorVisit, navigator.editorStart, platform.builtinSources, editorSaves, rooms.media, platform::logWarn),
         navigator.editorKey,
     )
     RefusalNotices(agent, platform, navigator.roomsOnScreen, navigator::showRoom)
@@ -663,7 +663,7 @@ private fun HomeScreen(
             SecurityScreen(
                 security,
                 onBack = pages::pop,
-                onEditCard = { navigator.openEditor(null) },
+                onEditCard = { navigator.openEditor() },
                 onDevices = { pages.open(HomeRoute.Devices) },
             )
         }
@@ -713,7 +713,7 @@ private fun HomeScreen(
                     feedback,
                     onClose = pages::pop,
                     roomPage = { room, back, gone -> RoomPageVisit(graph, room, rooms.inviteShelf, platform, connection, back, gone) },
-                    onEditCard = { navigator.openEditor(null) },
+                    onEditCard = { navigator.openEditor() },
                     onServer = onPickServer,
                     onConnectShell = { pages.open(HomeRoute.ConnectShell) },
                     onHaveAccount = onHaveAccount,
@@ -753,13 +753,7 @@ private fun HomeScreen(
             )
         }
     }
-    PageHost(
-        pages,
-        LocalRoutePush.current,
-        entries,
-        color = { pageColor(it) },
-        fades = { it == HomeRoute.Editor && layoutClass == LayoutClass.DESKTOP },
-    )
+    PageHost(pages, LocalRoutePush.current, entries, color = { pageColor(it) }, fades = { it.fadesOn(layoutClass) })
 }
 
 @Composable

@@ -215,6 +215,8 @@ class RoomsState(
 
     val ui: RoomsUiState get() = flow.value
 
+    fun hasOwnCardIn(room: RoomId?): Boolean = room != null && agent.model.value.me?.content?.room_cards?.containsKey(room.bytes.hex()) == true
+
     private fun keep(change: OwnState.() -> OwnState) {
         ownState = ownState.change()
         flow.value = ui.with(ownState)
