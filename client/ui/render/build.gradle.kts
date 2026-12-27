@@ -1,6 +1,7 @@
 plugins {
     id("fresence.jvm-library")
     id("fresence.compose")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 val desktopJava: JavaLanguageVersion = JavaLanguageVersion.of(25)
@@ -14,6 +15,7 @@ kotlin {
     sourceSets.getByName("main").kotlin.srcDir("../../ui/screens/src/caseFixtures/kotlin")
     // Recorded back gestures (back-gestures/), one copy for the :screens replay tests and BackSwipeMockups.
     sourceSets.getByName("main").resources.srcDir("../../ui/screens/src/jvmTest/resources")
+    sourceSets.getByName("main").resources.srcDir("src/render/resources")
     providers.gradleProperty("skipExplore").orNull?.split(',')?.let { files ->
         sourceSets.getByName("main").kotlin.exclude(files.map { "**/explore/$it" })
     }
@@ -32,6 +34,7 @@ dependencies {
     implementation(libs.quickjs.kt)
     implementation(libs.kotlin.test.junit)
     implementation(libs.kotlinx.coroutines.test)
+    implementation(libs.kotlinx.serialization.json)
     runtimeOnly("${libs.ffmpeg.get()}:$javacppPlatform")
     runtimeOnly("${libs.javacpp.get()}:$javacppPlatform")
 }
@@ -45,6 +48,20 @@ tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileKotlin") {
 
 val exploreDir = rootProject.layout.projectDirectory.dir("../unsynced/app/explore")
 val explore = sourceSets.main.get()
+
+// Every run spends the quota of the agents it names.
+tasks.register<JavaExec>("tileBench") {
+    description = "Runs requests of tile-bench/requests.json on real agents: -PtileBench=<label>:<agents>:<tag>, -PtileBenchOut"
+    group = "verification"
+    classpath = explore.runtimeClasspath
+    mainClass = "app.fresence.desktop.tileagent.TileRequestBenchKt"
+    javaLauncher = javaToolchains.launcherFor { languageVersion = desktopJava }
+    systemProperty("java.awt.headless", "true")
+    systemProperty("fresence.tileBenchOut", rootProject.layout.projectDirectory.dir("../unsynced/design/tile-bench").asFile.absolutePath)
+    listOf("tileBench", "tileBenchOut").forEach { name ->
+        providers.gradleProperty(name).orNull?.let { systemProperty("fresence.$name", it) }
+    }
+}
 
 tasks.register<Test>("renderExplore") {
     description = "Renders the explore mockups and tile audit sheets into unsynced/app/explore, they have no approved images and stay off the board"
