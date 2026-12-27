@@ -50,7 +50,7 @@ class FlightTablesTest {
     @Test
     fun duplicateAirlineCodeKeepsTheFirstRow() {
         val airlines = "AB\tAAA\nAB\tBBB\nCD\tCCC\n"
-        val small = FlightTables(airlines, "")
+        val small = FlightTables({ airlines }, { "" })
         assertEquals("AAA", small.airlineIcao("AB"))
         assertEquals("CCC", small.airlineIcao("CD"))
     }
@@ -60,6 +60,19 @@ class FlightTablesTest {
         val codes = bundled("airlines.tsv").lines().filter { it.isNotEmpty() }.map { it.substringBefore('\t') }
         assertEquals(codes.size, codes.toSet().size)
         assertTrue(codes.size > 500)
+    }
+
+    @Test
+    fun everyBundledAirportResolves() {
+        val codes = bundled("airports.tsv").lines().filter { it.isNotEmpty() }.map { it.substringBefore('\t') }
+        assertEquals(emptyList(), codes.filter { tables.airport(it) == null })
+        assertEquals(codes.size, codes.toSet().size)
+    }
+
+    @Test
+    fun theStartOfTheEngineReadsNoTable() {
+        val unread = { error("a table was read before a lookup") }
+        FlightTables(unread, unread)
     }
 
     private fun bundled(name: String) = checkNotNull(FlightTables::class.java.getResourceAsStream("/app/fresence/client/flights/$name"))

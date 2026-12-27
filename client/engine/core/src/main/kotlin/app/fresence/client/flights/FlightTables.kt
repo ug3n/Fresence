@@ -2,42 +2,35 @@ package app.fresence.client.flights
 
 class Airport(val iata: String, val latitude: Double, val longitude: Double, val icao: String?, val zoneId: String)
 
-class FlightTables(airlinesTsv: String, airportsTsv: String) {
-    private val icaoByIata: Map<String, String> = buildMap {
-        for (line in airlinesTsv.lineSequence()) {
-            val cells = line.split('\t')
-            if (cells.size >= AIRLINE_COLUMNS) putIfAbsent(cells[0], cells[1])
-        }
+class FlightTables(airlinesTsv: () -> String, airportsTsv: () -> String) {
+    private val airlineRows by lazy { rowsByIata(airlinesTsv()) }
+    private val airportRows by lazy { rowsByIata(airportsTsv()) }
+
+    fun airlineIcao(iata: String): String? = airlineRows[iata.trim().uppercase()]?.split('\t')?.getOrNull(1)
+
+    fun airport(iata: String): Airport? {
+        val cells = airportRows[iata.trim().uppercase()]?.split('\t') ?: return null
+        if (cells.size < AIRPORT_COLUMNS) return null
+        val latitude = cells[1].toDoubleOrNull() ?: return null
+        val longitude = cells[2].toDoubleOrNull() ?: return null
+        return Airport(cells[0], latitude, longitude, cells[3].ifEmpty { null }, cells[4])
     }
-
-    private val airportsByIata: Map<String, Airport> = buildMap {
-        for (line in airportsTsv.lineSequence()) {
-            val cells = line.split('\t')
-            if (cells.size < AIRPORT_COLUMNS) continue
-            val latitude = cells[1].toDoubleOrNull() ?: continue
-            val longitude = cells[2].toDoubleOrNull() ?: continue
-            putIfAbsent(cells[0], Airport(cells[0], latitude, longitude, cells[3].ifEmpty { null }, cells[4]))
-        }
-    }
-
-    fun airlineIcao(iata: String): String? = icaoByIata[iata.trim().uppercase()]
-
-    fun airport(iata: String): Airport? = airportsByIata[iata.trim().uppercase()]
 
     fun callsign(flightNumber: String): String? {
         val match = FLIGHT_NUMBER.matchEntire(flightNumber.trim().uppercase()) ?: return null
-        val icao = icaoByIata[match.groupValues[1]] ?: return null
+        val icao = airlineIcao(match.groupValues[1]) ?: return null
         return icao + match.groupValues[2].trimStart('0').ifEmpty { "0" }
     }
 
+    private fun rowsByIata(tsv: String): Map<String, String> = buildMap {
+        for (line in tsv.lineSequence()) putIfAbsent(line.substringBefore('\t'), line)
+    }
+
     companion object {
-        private const val AIRLINE_COLUMNS = 2
         private const val AIRPORT_COLUMNS = 5
         private val FLIGHT_NUMBER = Regex("([A-Z0-9]{2}) ?(\\d{1,4}[A-Z]?)")
 
-        val Bundled: FlightTables by lazy {
-            FlightTables(resource("airlines.tsv"), resource("airports.tsv"))
-        }
+        val Bundled = FlightTables({ resource("airlines.tsv") }, { resource("airports.tsv") })
 
         private fun resource(name: String): String {
             val stream = FlightTables::class.java.getResourceAsStream("/app/fresence/client/flights/$name")
