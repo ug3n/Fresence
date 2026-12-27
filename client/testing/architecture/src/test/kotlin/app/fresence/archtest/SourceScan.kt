@@ -54,6 +54,132 @@ internal object SourceScan {
             """copyTo|copyRecursively|renameTo|createNewFile|mkdirs?)(?=\s*[({])""",
     )
 
+    private val SHEET_CALL = Regex("""(?<!fun )\bFresenceSheet\s*(?=[({])""")
+    private val OWN_WINDOW = Regex("""(?<![\w.])(?:FresenceSheet|FresenceDialog|DatePickerDialog|AlertDialog|BasicAlertDialog|Dialog)\s*(?=[({])""")
+    private val TEXT_FIELD = Regex("""\b(?:OutlinedTextField|TextField|BasicTextField)\s*\(""")
+    private val CALL_OR_REFERENCE = Regex("""\b(\w+)\s*(?:<[^<>(){}]*>)?\s*(?=[({])|::(\w+)""")
+    private val SLOT_PARAMETER = Regex("""\b(\w+)\s*:\s*\(?\s*@Composable\b""")
+    private val PRIVATE = Regex("""\bprivate\b""")
+
+    private data class Body(val path: String, val span: IntRange, val private: Boolean)
+
+    data class Sheet(val path: String, val line: Int, val function: String, val followsKeyboard: Boolean, val hasField: Boolean)
+
+    fun sheets(sources: Map<String, String>): List<Sheet> {
+        val index = SheetIndex(sources)
+        return index.texts.flatMap { (path, text) ->
+            SHEET_CALL.findAll(text).map { match ->
+                val call = callExtent(text, match.range)
+                val arguments = text.substring(match.range.last + 1).let { if (it.startsWith('(')) it.substring(0, matching(it, 0)) else "" }
+                Sheet(
+                    path = path,
+                    line = lineOf(text, match.range.first),
+                    function = index.ownerOf(path, match.range.first),
+                    followsKeyboard = "withKeyboard = true" in arguments,
+                    hasField = index.hasField(path, call),
+                )
+            }.toList()
+        }
+    }
+
+    private class SheetIndex(sources: Map<String, String>) {
+        val texts = sources.mapValues { blank(it.value) }
+        private val functions = texts.mapValues { functionSpans(it.value).toList() }
+        private val byName = functions
+            .flatMap { (path, functions) -> functions.map { it.name.substringAfterLast('.') to (path to it) } }
+            .filterNot { OWN_WINDOW.matches("${it.first}(") }
+            .groupBy({ it.first }, { it.second })
+        private val composables = mutableMapOf<String, List<Body>>()
+
+        private fun composables(name: String): List<Body> = composables.getOrPut(name) {
+            byName[name].orEmpty().mapNotNull { composing(it.first, it.second) }
+        }
+
+        // Only a composable, a builder on a Scope or a holder of composable lambdas can put a field on screen.
+        private fun composing(path: String, function: Spanned): Body? {
+            val text = texts.getValue(path)
+            var from = function.span.first
+            while (from > 0 && text[from - 1] !in "{}=") from--
+            val head = text.substring(from, function.span.first)
+            val composes = "@Composable" in head || "@Composable" in text.substring(function.span) ||
+                function.name.substringBeforeLast('.', "").endsWith("Scope")
+            return if (composes) Body(path, function.span, PRIVATE.containsMatchIn(head)) else null
+        }
+
+        private fun enclosing(path: String, at: Int) = functions.getValue(path).filter { at in it.span }
+
+        fun ownerOf(path: String, at: Int): String {
+            val innermost = enclosing(path, at).minByOrNull { it.span.last - it.span.first }
+            return innermost?.name?.substringAfterLast('.') ?: "top"
+        }
+
+        private fun visible(name: String, from: String): List<Body> {
+            val all = composables(name)
+            val own = all.filter { it.path == from }
+            return if (own.any { it.private }) own else all.filterNot { it.private }
+        }
+
+        fun hasField(path: String, sheet: IntRange): Boolean {
+            val seen = mutableSetOf<String>()
+            val queue = ArrayDeque<Pair<String, IntRange>>()
+
+            fun visit(path: String, range: IntRange) {
+                queue.add(path to range)
+                val body = texts.getValue(path).substring(range)
+                enclosing(path, range.first).forEach { outer ->
+                    val name = outer.name.substringAfterLast('.')
+                    if (slotsUsed(path, outer, body) && seen.add("slot $path $name")) {
+                        val private = composables(name).any { it.path == path && it.private }
+                        callsOf(name).filter { !private || it.first == path }.forEach { visit(it.first, it.second) }
+                    }
+                }
+            }
+            visit(path, sheet)
+            while (queue.isNotEmpty()) {
+                val (at, range) = queue.removeFirst()
+                val body = ownContent(texts.getValue(at), range)
+                if (TEXT_FIELD.containsMatchIn(body)) return true
+                CALL_OR_REFERENCE.findAll(body).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+                    .flatMap { visible(it, at) }
+                    .filter { seen.add("${it.path} ${it.span.first}") }
+                    .forEach { queue.add(it.path to it.span) }
+            }
+            return false
+        }
+
+        private fun slotsUsed(path: String, function: Spanned, body: String): Boolean {
+            val text = texts.getValue(path)
+            return SLOT_PARAMETER.findAll(text.substring(function.open, matching(text, function.open)))
+                .any { Regex("""(?<![\w.])${it.groupValues[1]}\b(?!\s*=[^=])""").containsMatchIn(body) }
+        }
+
+        private fun callsOf(name: String): List<Pair<String, IntRange>> {
+            val call = Regex("""(?<!fun )\b$name\s*(?=[({])""")
+            return texts.flatMap { (path, text) -> call.findAll(text).map { path to callExtent(text, it.range) }.toList() }
+        }
+
+        // The sheet call keeps itself; a window opened inside takes its fields with it.
+        private fun ownContent(text: String, range: IntRange): String {
+            val body = StringBuilder(text.substring(range))
+            OWN_WINDOW.findAll(body.toString()).filter { it.range.first > 0 }.forEach { window ->
+                val inner = callExtent(body, window.range)
+                for (i in inner) if (body[i] != '\n') body.setCharAt(i, ' ')
+            }
+            return body.toString()
+        }
+    }
+
+    private fun callExtent(text: CharSequence, name: IntRange): IntRange {
+        var end = name.last
+        var next = name.last + 1
+        if (text.getOrNull(next) == '(') {
+            end = matching(text, next)
+            next = (end + 1 until text.length).firstOrNull { !text[it].isWhitespace() } ?: text.length
+        }
+        if (text.getOrNull(next) == '{') end = matching(text, next)
+        return name.first..end
+    }
+
     data class Use(val line: Int, val name: String)
 
     data class Declared(val name: String, val span: IntRange, val lines: Int, val effects: Int, val parameters: Int)
@@ -74,18 +200,22 @@ internal object SourceScan {
             val parameters = parameterCount(text.substring(open + 1, matching(text, open)))
             return Declared(name, start..end, written, effects, parameters)
         }
-        val functions = FUNCTION.findAll(text).mapNotNull { keyword ->
-            val open = parameterList(text, keyword.range.last + 1) ?: return@mapNotNull null
-            val name = declaredName(text.substring(keyword.range.last + 1, open)).ifEmpty { return@mapNotNull null }
-            val lineStart = text.lastIndexOf('\n', keyword.range.first) + 1
-            val indent = (lineStart until text.length).first { text[it] != ' ' } - lineStart
-            declaration(name, keyword.range.first, open, bodyEnd(text, matching(text, open), indent))
-        }
+        val functions = functionSpans(text).map { declaration(it.name, it.span.first, it.open, it.span.last) }
         val constructors = CONSTRUCTOR.findAll(text).map { match ->
             val open = match.range.last + 1
             declaration(match.groupValues[1], match.range.first, open, matching(text, open))
         }
         return (functions + constructors).toList()
+    }
+
+    private data class Spanned(val name: String, val span: IntRange, val open: Int)
+
+    private fun functionSpans(text: String): Sequence<Spanned> = FUNCTION.findAll(text).mapNotNull { keyword ->
+        val open = parameterList(text, keyword.range.last + 1) ?: return@mapNotNull null
+        val name = declaredName(text.substring(keyword.range.last + 1, open)).ifEmpty { return@mapNotNull null }
+        val lineStart = text.lastIndexOf('\n', keyword.range.first) + 1
+        val indent = (lineStart until text.length).first { text[it] != ' ' } - lineStart
+        Spanned(name, keyword.range.first..bodyEnd(text, matching(text, open), indent), open)
     }
 
     fun localReferences(source: String): List<Use> {
@@ -282,7 +412,7 @@ internal object SourceScan {
         return POOLED.findAll(text).map { lineOf(text, it.range.first) }.toList()
     }
 
-    private fun matching(text: String, open: Int): Int {
+    private fun matching(text: CharSequence, open: Int): Int {
         val close = when (text[open]) {
             '{' -> '}'
             '(' -> ')'

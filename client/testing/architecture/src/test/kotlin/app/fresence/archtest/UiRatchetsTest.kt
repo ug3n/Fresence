@@ -52,6 +52,17 @@ class UiRatchetsTest {
     }
 
     @Test
+    fun aSheetWithAFieldFollowsTheKeyboardAndOthersStayPut() {
+        val sheets = SourceScan.sheets(sources.associate { it.path to it.readText() })
+        check(sheets.isNotEmpty()) { "the scan found no sheet" }
+        val wrong = sheets.filter { it.hasField != it.followsKeyboard }.map {
+            val fix = if (it.hasField) "has a field, pass withKeyboard = true" else "has no field, drop withKeyboard: it rides up under a dialog"
+            "${it.path}:${it.line} in ${it.function} $fix"
+        }
+        assertEquals(emptyList(), wrong)
+    }
+
+    @Test
     fun detektBaselinesDoNotGrow() {
         val counts = DETEKT_BASELINES.keys.associateWith { module ->
             Regex("<ID>").findAll(File(moduleDir(module), "detekt-baseline.xml").readText()).count()

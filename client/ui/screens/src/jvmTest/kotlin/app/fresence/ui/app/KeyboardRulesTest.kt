@@ -40,22 +40,10 @@ private val FieldsWithoutFocus = mapOf(
     "KeyField" to "the steps of the key sheet are read first, the keyboard would cover them",
 )
 
-private val SheetCall = Regex("""\bFresenceSheet\(""")
 private val BareFocusRequest = Regex("""LaunchedEffect\([^)]*\)\s*\{\s*\w+\.requestFocus\(\)""")
 private val RawKeyboardInsets =
     Regex("""\bsafeDrawing\b|\bsafeDrawingPadding\(|\bsafeContent|\bimePadding\(|\bWindowInsets\.ime\b|BottomSheetDefaults\.windowInsets""")
 private val FollowsTheKeyboard = Regex("""\bsteadyKeyboard\(|\bsafeDrawingAboveKeyboard\b|\bkeyboardInsets\(""")
-
-private val SheetsWithFieldElsewhere = setOf(
-    "CitySheet",
-    "DeviceSheetLayer",
-    "FeedbackSheet",
-    "JoinSheet",
-    "KeySheetHost",
-    "ListsCreateSheet",
-    "ListsOpenSheet",
-    "TimeForm",
-)
 
 private val FilesThatFollowTheKeyboard = mapOf(
     "CatRoom.kt" to "asks only whether the keyboard is out, inside a snapshotFlow; nothing is laid out by it",
@@ -115,25 +103,6 @@ class KeyboardRulesTest {
     }
 
     private fun sources(): List<File> = ui.flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" } }
-
-    @Test
-    @Suppress("ktlint:standard:max-line-length")
-    fun aSheetWithAFieldFollowsTheKeyboardAndOthersStayPut() {
-        val fieldHolders = calls(TextFieldCall).map { it.file to it.function }.toSet()
-        val missing = calls(SheetCall)
-            .filter { (it.file to it.function) in fieldHolders || it.function in SheetsWithFieldElsewhere }
-            .filterNot { "withKeyboard = true" in it.text }
-        assertEquals(emptyList(), missing.map { it.toString() }, "a sheet with its own field passes withKeyboard = true, else the keyboard hides the field")
-        val unneeded = calls(SheetCall).filter { "withKeyboard = true" in it.text }
-            .filterNot { (it.file to it.function) in fieldHolders || it.function in SheetsWithFieldElsewhere }
-        assertEquals(
-            emptyList(),
-            unneeded.map {
-                it.toString()
-            },
-            "a sheet without a field must not follow the keyboard: it rides up under the dialog that opens one",
-        )
-    }
 
     @Test
     @Suppress("ktlint:standard:max-line-length")

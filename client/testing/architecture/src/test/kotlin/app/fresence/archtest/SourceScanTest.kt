@@ -240,6 +240,82 @@ class SourceScanTest {
         )
     }
 
+    private fun sheetHasField(vararg files: String): List<Boolean> =
+        SourceScan.sheets(files.withIndex().associate { "F${it.index}.kt" to it.value }).map { it.hasField }
+
+    @Test
+    fun aFieldInTheSheetIsItsField() {
+        val source = """
+            fun Page() {
+                FresenceSheet(onDismiss, withKeyboard = true) { OutlinedTextField(value) }
+                FresenceSheet(onDismiss) { Text("TextField(") }
+                TextField(value)
+            }
+        """.trimIndent()
+        assertEquals(
+            listOf(SourceScan.Sheet("A.kt", 2, "Page", true, true), SourceScan.Sheet("A.kt", 3, "Page", false, false)),
+            SourceScan.sheets(mapOf("A.kt" to source)),
+        )
+    }
+
+    @Test
+    fun aFieldIsFollowedThroughCallsOfOtherFiles() {
+        val sheet = "fun Page() = FresenceSheet(onDismiss) { One() }"
+        val field = "@Composable\nfun ColumnScope.Name() = BasicTextField(value)"
+        val two = "@Composable\nfun Two(x: () -> Unit) {\n    items.map(::Name)\n}"
+        assertEquals(listOf(true), sheetHasField(sheet, "@Composable fun One() = Name()", field))
+        assertEquals(listOf(true), sheetHasField(sheet, "@Composable fun One() {\n    Two {}\n}", two, field))
+        assertEquals(listOf(false), sheetHasField(sheet, "@Composable fun One() = Unit", field))
+    }
+
+    @Test
+    fun onlyWhatCanComposeAndIsVisibleIsFollowed() {
+        val sheet = "fun Page() = FresenceSheet(onDismiss) { rows() }"
+        val field = "@Composable fun Name() = TextField(value)"
+        assertEquals(listOf(true), sheetHasField(sheet, "fun LazyListScope.rows() {\n    item { Name() }\n}", field))
+        assertEquals(listOf(false), sheetHasField(sheet, "fun rows() {\n    Name()\n}", field))
+        assertEquals(listOf(false), sheetHasField("$sheet\n@Composable private fun rows() = Unit", "@Composable fun rows() = TextField(value)"))
+        assertEquals(listOf(false), sheetHasField(sheet, "@Composable private fun rows() = TextField(value)"))
+    }
+
+    @Test
+    fun aRecursivePairEndsAndAnyFunctionOfTheNameCounts() {
+        val sheet = "fun Page() = FresenceSheet(onDismiss) { Ping() }"
+        val pair = "@Composable fun Ping() {\n    Pong()\n}\n@Composable fun Pong() {\n    Ping()\n}"
+        assertEquals(listOf(false), sheetHasField(sheet, pair))
+        assertEquals(listOf(true), sheetHasField(sheet, pair, "@Composable fun Pong() = TextField(value)"))
+    }
+
+    @Test
+    fun aFieldOfANestedDialogOrSheetBelongsToThatWindow() {
+        val source = """
+            fun Page() {
+                FresenceSheet(onDismiss) {
+                    Rename()
+                    FresenceDialog(onDismiss, text = { OutlinedTextField(value) }) {}
+                    FresenceSheet(onDismiss) { TextField(value) }
+                }
+            }
+            @Composable fun Rename() {
+                AlertDialog(onDismiss, content = { TextField(value) })
+            }
+        """.trimIndent()
+        assertEquals(listOf(false, true), sheetHasField(source))
+    }
+
+    @Test
+    fun aSlotOfASheetWrapperTakesTheFieldFromItsCallers() {
+        val wrapper = """
+            fun Menu(onDone: () -> Unit, content: @Composable () -> Unit) {
+                FresenceSheet(onDone) { content() }
+            }
+        """.trimIndent()
+        val outer = "fun Titled(body: @Composable () -> Unit) {\n    Menu(done) { body() }\n}"
+        assertEquals(listOf(false), sheetHasField(wrapper, "fun A() {\n    Menu(done) { Text(name) }\n}"))
+        assertEquals(listOf(true), sheetHasField(wrapper, "fun A() {\n    Menu(done) { TextField(value) }\n}"))
+        assertEquals(listOf(true), sheetHasField(wrapper, outer, "fun A() {\n    Titled { TextField(value) }\n}"))
+    }
+
     @Test
     fun anExpressionBodyAndAPlainVariableAreNotFound() {
         assertEquals(emptyList(), SourceScan.stateWritesInComposition("@Composable fun A() = Box {}"))
