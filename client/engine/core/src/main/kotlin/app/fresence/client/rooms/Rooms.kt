@@ -371,8 +371,8 @@ class Rooms(
     fun mayBeHeld(room: RoomId, requestId: JoinRequestId): Boolean = openJoin(room.bytes)?.takeIf { !it.refused }?.request_id == requestId.bytes
 
     // The request may have reached the server: the row stays, so that the Welcome is taken and the own leaf leaves.
-    suspend fun withdrawJoin(room: RoomId, requestId: JoinRequestId) = section(room.bytes.hex()) {
-        openJoin(room.bytes)?.takeIf { it.request_id == requestId.bytes }?.let { sink.markWithdrawn(store, room.bytes, it) }
+    suspend fun withdrawJoin(room: RoomId, requestId: JoinRequestId, stillCancelled: () -> Boolean) = section(room.bytes.hex()) {
+        openJoin(room.bytes)?.takeIf { it.request_id == requestId.bytes && stillCancelled() }?.let { sink.markWithdrawn(store, room.bytes, it) }
     }
 
     // Own siblings leave inline first, then the own leaf is proposed; every epoch proposes it again until a commit removes it.

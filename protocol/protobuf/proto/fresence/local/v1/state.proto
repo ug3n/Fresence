@@ -135,6 +135,7 @@ message RememberedJoin {
   google.protobuf.Timestamp asked_at = 4;
   Refusal refused = 5; // set once the server refused the join; kept until the person cancels it
   bytes request_id = 6; // of the join request, the same on every resend
+  bool cancelled = 7; // by the person: never sent, and kept until its open request is withdrawn
 }
 
 // The server's final answer to a write of this device.

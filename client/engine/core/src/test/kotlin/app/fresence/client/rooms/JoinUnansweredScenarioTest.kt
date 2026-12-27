@@ -26,11 +26,13 @@ import fresence.rooms.v1.RevokeInviteResponse
 import fresence.rooms.v1.RoomServiceClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
 import okio.ByteString
@@ -106,6 +108,52 @@ private class LateWelcome(private val onceRefused: Boolean = false) {
             }
         }
     }
+}
+
+// While `silent` is set GetWelcomes does not answer, so the pass that asks holds the rooms section until the link is back.
+private class HeldWelcomes {
+    val silent = AtomicBoolean()
+    val reached = CompletableDeferred<Unit>()
+    val back = CompletableDeferred<Unit>()
+
+    fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
+        override fun GetWelcomes(): GrpcCall<GetWelcomesRequest, GetWelcomesResponse> {
+            val call = client.GetWelcomes()
+            return object : GrpcCall<GetWelcomesRequest, GetWelcomesResponse> by call {
+                override suspend fun execute(request: GetWelcomesRequest): GetWelcomesResponse {
+                    if (silent.get()) {
+                        reached.complete(Unit)
+                        back.await()
+                    }
+                    return call.execute(request)
+                }
+            }
+        }
+    }
+}
+
+// Bob's join is in doubt and his cancel waits for the rooms section. Both calls run on his own scope and die with him.
+private class CancelWaiting(val bob: TestDevice, val room: RoomId, val den: RoomId, val link: String, val welcomes: HeldWelcomes, val cancel: Job)
+
+private suspend fun CoroutineScope.cancelWaitingForTheRooms(): CancelWaiting {
+    val harness = JoinUnansweredScenarioTest.harness
+    val ann = harness.device("Ann").also { it.createAccount("Ann") }
+    val room = ann.createRoom("Flat")
+    val link = ann.invite(room, maxUses = 1, ttl = TTL)
+    ann.kill()
+    val lost = LostAnswer { IOException("link lost") }
+    val welcomes = HeldWelcomes()
+    val bob = harness.device("Bob", wrapRoomService = { welcomes.wrap(lost.wrap(it)) }, joinAnswerWait = LET_GO_AFTER)
+        .also { it.createAccount("Bob") }
+    val den = bob.createRoom("Den")
+    assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { bob.join(link) })
+
+    welcomes.silent.set(true)
+    bob.scope.launch { bob.core.rooms.refresh() }
+    welcomes.reached.await()
+    val cancel = bob.scope.launch { bob.cancelJoin(link) }
+    bob.awaitModel("the join cancelled") { it.queuedJoins() == 0 }
+    return CancelWaiting(bob, room, den, link, welcomes, cancel)
 }
 
 private class Retirement {
@@ -479,6 +527,30 @@ class JoinUnansweredScenarioTest {
 
         spent.ann.members(spent.room, 1)
         spent.bob.awaitModel("no trace") { m -> m.queuedJoins() == 0 && m.rooms.none { it.id == spent.room } }
+        Unit
+    }
+
+    @Test
+    fun aJoinCancelledWhileTheRoomsAreBusyIsNotJoiningAfterARestart() = unanswered {
+        val waiting = cancelWaitingForTheRooms()
+
+        waiting.bob.kill()
+        val again = harness.device("Bob again", home = waiting.bob.home)
+
+        again.awaitModel("no joining room") { m -> m.rooms.any { it.id == waiting.den } && m.rooms.none { it.id == waiting.room } }
+        Unit
+    }
+
+    @Test
+    fun aJoinAskedAgainWhileItsCancelStillWaitsStaysQueued() = unanswered {
+        val waiting = cancelWaitingForTheRooms()
+
+        assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { waiting.bob.join(waiting.link) })
+        waiting.welcomes.back.complete(Unit)
+        waiting.cancel.join()
+        waiting.bob.core.rooms.refresh()
+
+        waiting.bob.awaitModel("the join still listed") { it.queuedJoins() == 1 }
         Unit
     }
 

@@ -66,16 +66,17 @@ class RememberedJoins(
         reconnect = reconnect,
         first = RETRY_FIRST,
         cap = RETRY_CAP,
-        next = { if (online.value) listOfNotNull(outbox.state.value.joins.firstOrNull { it.refused == null }) else emptyList() },
+        next = { if (online.value) listOfNotNull(outbox.state.value.joins.firstOrNull { !it.cancelled && it.refused == null }) else emptyList() },
         send = ::attempt,
         classify = ::failed,
     )
 
-    val state: StateFlow<List<PendingWrite>> = outbox.state.map { it.joins.map(::viewOf) }
-        .stateIn(env.scope, SharingStarted.Eagerly, outbox.state.value.joins.map(::viewOf))
+    val state: StateFlow<List<PendingWrite>> = outbox.state.map { viewsOf(it.joins) }
+        .stateIn(env.scope, SharingStarted.Eagerly, viewsOf(outbox.state.value.joins))
 
     fun start(online: Flow<Boolean>) {
         env.scope.launch(jobs + env.dispatchers.default) { queue.run() }
+        env.scope.launch(jobs + env.dispatchers.default) { takeBackCancelled() }
         env.scope.launch(jobs + env.dispatchers.default) {
             rooms.state.map { it.heldRooms() }.distinctUntilChanged().collect(::settle)
         }
@@ -123,21 +124,37 @@ class RememberedJoins(
         }
     }
 
+    // The cancel is written first: taking the request back waits for the rooms section, and a kill leaves it to the next start.
     suspend fun cancel(link: String) {
-        val dropped = drop(link) ?: return
-        rooms.withdrawJoin(RoomId(dropped.room_id), JoinRequestId(dropped.request_id))
+        outbox.edit { box -> box.copy(joins = box.joins.map { if (it.link == link) it.copy(cancelled = true) else it }) }
+        env.scope.async(jobs + env.dispatchers.default) { takeBack(link) }.await()
     }
 
-    private suspend fun drop(link: String): RememberedJoin? {
-        val dropped = outbox.state.value.joins.firstOrNull { it.link == link }
+    private suspend fun takeBack(link: String) {
+        val cancelled = outbox.state.value.joins.firstOrNull { it.link == link && it.cancelled } ?: return
+        stopSending(link)
+        rooms.withdrawJoin(RoomId(cancelled.room_id), JoinRequestId(cancelled.request_id)) { isCancelled(link) }
+        outbox.edit { box -> box.copy(joins = box.joins.filterNot { it.link == link && it.cancelled }) }
+    }
+
+    private suspend fun takeBackCancelled() = outbox.state.value.joins.filter { it.cancelled }.forEach { join ->
+        catchNonCancel({ e -> env.log.warn("rooms_join_cancel_failed", "room_id" to join.room_id.hex(), cause = e) }) {
+            takeBack(join.link)
+        }
+    }
+
+    private suspend fun drop(link: String) {
         outbox.edit { it.copy(joins = it.joins.filterNot { join -> join.link == link }) }
+        stopSending(link)
+    }
+
+    private suspend fun stopSending(link: String) {
         sending.getAndUpdate { it - link }[link]?.cancelAndJoin()
-        return dropped
     }
 
     // A waiting join is sent again and not dropped: a device removed while offline still lists the room it asks back into.
     private suspend fun settle(held: Set<RoomId>) {
-        val (refused, waiting) = outbox.state.value.joins.filter { RoomId(it.room_id) in held }.partition { it.refused != null }
+        val (refused, waiting) = outbox.state.value.joins.filter { !it.cancelled && RoomId(it.room_id) in held }.partition { it.refused != null }
         if (refused.isNotEmpty()) outbox.edit { box -> box.copy(joins = box.joins.filterNot { it in refused }) }
         if (waiting.isNotEmpty()) queue.retryNow()
     }
@@ -148,7 +165,7 @@ class RememberedJoins(
     }
 
     private suspend fun forget(room: RoomId) {
-        outbox.edit { it.copy(joins = it.joins.filterNot { join -> join.room_id == room.bytes }) }
+        outbox.edit { it.copy(joins = it.joins.filterNot { join -> join.room_id == room.bytes && !join.cancelled }) }
     }
 
     internal suspend fun remember(link: String) {
@@ -161,7 +178,7 @@ class RememberedJoins(
         val name = rooms.preview(link).roomName.value
         outbox.edit { box ->
             if (box.joins.any { it.link == link }) {
-                box.copy(joins = box.joins.map { if (it.link == link) it.copy(refused = null) else it })
+                box.copy(joins = box.joins.map { if (it.link == link) it.copy(refused = null, cancelled = false) else it })
             } else {
                 val new = RememberedJoin(
                     link = link,
@@ -185,9 +202,9 @@ class RememberedJoins(
     // answer: the caller drops the join by that answer. Null when the join is no longer queued. The row is read after the
     // send is listed, so a drop either finds the send or the send finds no row.
     private fun send(link: String, ownAsks: Int = 0): Deferred<Result<RoomId>>? {
-        if (outbox.state.value.joins.none { it.link == link }) return null
+        if (queuedJoin(link) == null) return null
         val new = env.scope.async(jobs + env.dispatchers.default, CoroutineStart.LAZY) {
-            val queued = outbox.state.value.joins.firstOrNull { it.link == link } ?: throw CancellationException("join dropped")
+            val queued = queuedJoin(link) ?: throw CancellationException("join dropped")
             catchNonCancel({ Result.failure(it) }) {
                 val room = rooms.join(link, JoinRequestId(queued.request_id), ::forget)
                 joined(room)
@@ -202,6 +219,10 @@ class RememberedJoins(
         listed.start()
         return listed
     }
+
+    private fun isCancelled(link: String): Boolean = outbox.state.value.joins.any { it.link == link && it.cancelled }
+
+    private fun queuedJoin(link: String): RememberedJoin? = outbox.state.value.joins.firstOrNull { it.link == link && !it.cancelled }
 
     private suspend fun attempt(join: RememberedJoin) {
         val sent = send(join.link) ?: return
@@ -248,6 +269,8 @@ internal fun RoomsState.withoutQueued(joins: List<PendingWrite>): RoomsState {
     val queued = joins.mapNotNull { (it.target as? PendingTarget.Join)?.room }.toSet()
     return copy(rooms = rooms.filterNot { (id, entry) -> entry.joining && id in queued })
 }
+
+private fun viewsOf(joins: List<RememberedJoin>): List<PendingWrite> = joins.filterNot { it.cancelled }.map(::viewOf)
 
 private fun viewOf(join: RememberedJoin) = PendingWrite(
     PendingKind.Join,
