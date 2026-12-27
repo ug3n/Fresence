@@ -74,7 +74,6 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
             Box(Modifier.matchParentSize().then(arrives)) {
                 NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.matchParentSize())
                 BottomBar(viewer, opening, playback, item)
-                OwnActions(opening, item)
                 Cross(playback, pointed)
             }
         }
@@ -116,17 +115,17 @@ private fun BoxScope.BottomBar(viewer: MediaViewerState, opening: TileOpening, p
                 }
             }
         }
+        OwnActions(opening, item)
         opening.share?.let { ViewerShare(it, item, ChromeButton) }
     }
 }
 
 @Composable
-private fun BoxScope.OwnActions(opening: TileOpening, item: SeriesItem?) {
+private fun OwnActions(opening: TileOpening, item: SeriesItem?) {
     val own = opening.ownActions ?: return
     if (item == null) return
     val delete = rememberDeleteAsk(item.id)
     Row(
-        Modifier.align(Alignment.TopStart).padding(PhotoInset),
         horizontalArrangement = Arrangement.spacedBy(OwnGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
