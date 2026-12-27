@@ -11,10 +11,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -29,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInput
@@ -47,23 +50,35 @@ import app.fresence.card.media.VIEWER_NOTIFY
 import app.fresence.card.media.VIEWER_SHARE
 import app.fresence.card.media.VIEWER_SHARE_ANSWER
 import app.fresence.card.media.rememberMediaViewing
+import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.ClipPost
+import app.fresence.card.tile.ClipStills
+import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.OwnPostActions
 import app.fresence.card.tile.POST_RING_AGE
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.ShareAction
 import app.fresence.card.tile.ShareReply
 import app.fresence.card.tile.TileSeries
+import app.fresence.card.tile.providesWithMedia
+import app.fresence.media.ClipDecoder
+import app.fresence.thumbhash.argbToThumbHash
 import app.fresence.uikit.Answer
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runComposeUiTest
 import fresence.content.v1.Clip
 import fresence.content.v1.Photo
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.StateFlow
+import okio.ByteString.Companion.toByteString
+import java.util.concurrent.CountDownLatch
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -78,6 +93,7 @@ private const val ARROW_ZONE = 36f
 private const val FIRST_PLACE = 44f
 private const val NEIGHBOUR_LEFT = 600
 private const val NEIGHBOUR = "neighbour"
+private const val DECODE_WAIT = 10_000L
 
 @OptIn(ExperimentalTestApi::class)
 class CardMediaPanelTest {
@@ -188,10 +204,31 @@ class CardMediaPanelTest {
 
     private fun shot(id: String, width: Int, height: Int) = SeriesItem.Shot(id, Photo(width = width, height = height), "$id.jpg")
 
-    private fun ComposeUiTest.open(vararg posts: SeriesItem, own: OwnPostActions? = null, share: (SeriesItem) -> Unit = {}) {
+    private class TallStill(private val gate: CountDownLatch = CountDownLatch(0)) : ClipDecoder {
+        override fun firstFrame(file: String): ImageBitmap {
+            gate.await()
+            return ImageBitmap(90, 160)
+        }
+
+        override suspend fun play(
+            file: String,
+            sound: Boolean,
+            limit: Duration?,
+            pausedAt: StateFlow<Duration?>,
+            show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
+        ) = awaitCancellation()
+    }
+
+    private fun squareHashedClip(): SeriesItem {
+        val hash = argbToThumbHash(32, 32, IntArray(32 * 32) { 0xFF808080.toInt() }).toByteString()
+        return SeriesItem.Reel(ClipPost("clip", Clip(posted_at = java.time.Instant.EPOCH, thumbhash = hash)), "clip.mp4")
+    }
+
+    private fun ComposeUiTest.open(vararg posts: SeriesItem, own: OwnPostActions? = null, share: (SeriesItem) -> Unit = {}, decoder: ClipDecoder? = null) {
         val series = TileSeries(posts.toList(), emptySet(), onShare = share, ownActions = own, place = place)
         setContent {
-            CompositionLocalProvider(LocalNow provides mutableStateOf(Instant.fromEpochSeconds(0))) {
+            val ambient = remember { CardAmbient(decoder, ClipStills()) }
+            CompositionLocalProvider(LocalNow provides mutableStateOf(Instant.fromEpochSeconds(0)), *LocalCardAmbient providesWithMedia ambient) {
                 MaterialTheme {
                     MediaScreenLayout(Modifier.size(1000.dp, 1200.dp).testTag(SCREEN)) {
                         screen = LocalMediaScreen.current
@@ -249,6 +286,44 @@ class CardMediaPanelTest {
         place.lift = ListLift(lift = 0f, photoLimit = 300f)
         open(tall)
         assertEquals(300f, photo().height)
+    }
+
+    @Test
+    fun aTallClipWithASquareThumbhashDoesNotOpenInASquareBox() = runComposeUiTest {
+        open(squareHashedClip(), decoder = TallStill())
+
+        fun shape() = onNodeWithTag(CARD_MEDIA_PHOTO).fetchSemanticsNode().size.let { it.width.toFloat() / it.height }
+
+        waitUntil(timeoutMillis = DECODE_WAIT) {
+            mainClock.advanceTimeByFrame()
+            abs(shape() - 9f / 16f) <= 0.01f
+        }
+    }
+
+    @Test
+    fun aLateClipStillEasesTheHeightAndDoesNotMoveTheList() = runComposeUiTest {
+        val gate = CountDownLatch(1)
+        open(squareHashedClip(), decoder = TallStill(gate))
+        fun lift(): ListLift {
+            place.liftFor(rowTop = 300f, WIDTH.toFloat(), tileRow = 0f, Rect(0f, 0f, 1000f, 768f), Density(1f).unfoldSizes())
+            return checkNotNull(place.lift)
+        }
+        val atOpen = lift()
+        waitForIdle()
+        assertEquals(WIDTH.toFloat(), photo().height)
+
+        mainClock.autoAdvance = false
+        gate.countDown()
+        val heights = mutableListOf<Float>()
+        waitUntil(timeoutMillis = DECODE_WAIT) {
+            mainClock.advanceTimeByFrame()
+            heights += photo().height
+            heights.last() >= atOpen.photoLimit - 1f
+        }
+
+        assertTrue(heights.zipWithNext().all { (before, after) -> after >= before }, "$heights")
+        assertTrue(heights.any { it > WIDTH + 5 && it < atOpen.photoLimit - 5 }, "the height jumped: $heights")
+        assertEquals(atOpen.lift, lift().lift, "the late still moved the list")
     }
 
     private fun many() = Array(8) { shot("post$it", 400, 400) }

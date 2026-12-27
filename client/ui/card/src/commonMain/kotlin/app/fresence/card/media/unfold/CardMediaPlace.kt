@@ -22,10 +22,11 @@ class CardMediaPlace {
     /** Sets [lift] for the posts of the viewer holding the place. [rowTop] is where their row stands with the list not lifted. */
     fun liftFor(rowTop: Float, width: Float, tileRow: Float, viewport: Rect, sizes: UnfoldSizes) {
         val items = viewer?.tile?.opening?.items?.takeIf { it.isNotEmpty() } ?: return
-        val tallest = tallestPhoto(width, items.map { it.aspect() ?: 1f })
+        val tallest = tallestPhoto(width, items.map { openedShapes[it.id] ?: it.aspect() ?: 1f })
         lift = listLift(rowTop, if (items.size > 1) sizes.cellHeight else 0f, tallest, tileRow, viewport, sizes)
     }
 
+    internal var openedShapes: Map<String, Float> = emptyMap()
     internal var card: LayoutCoordinates? = null
     internal var panel: LayoutCoordinates? = null
     internal val faces = HashMap<String, LayoutCoordinates>()

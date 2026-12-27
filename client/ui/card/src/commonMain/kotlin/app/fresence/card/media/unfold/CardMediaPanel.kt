@@ -1,5 +1,6 @@
 package app.fresence.card.media.unfold
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -48,13 +49,18 @@ import app.fresence.card.media.pageStill
 import app.fresence.card.media.rememberFlightClip
 import app.fresence.card.media.rememberStageActions
 import app.fresence.card.media.stageTouches
+import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.TileOpening
+import app.fresence.card.tile.aspect
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.claimsHold
+import app.fresence.card.tile.rememberClipStill
+import app.fresence.card.tile.stillSide
 import app.fresence.uikit.position
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.theme.Armed
+import app.fresence.uikit.theme.Motion
 import kotlin.math.roundToInt
 
 const val CARD_MEDIA_PHOTO = "card_media_photo"
@@ -70,8 +76,13 @@ fun Density.unfoldSizes() = UnfoldSizes(
     minPhoto = 160.dp.toPx(),
 )
 
-internal fun MediaViewerState.unfold(width: Float, photoLimit: Float, sizes: UnfoldSizes) =
-    Unfold(width, foot = 0f, items().map { drawnOn(it).aspect() ?: 1f }, photoLimit, sizes)
+private val ShapeEase = Motion.disclose(visibilityThreshold = 0.001f)
+
+@Composable
+private fun SeriesItem.shownAspect(stillSide: Int): Float = when (this) {
+    is SeriesItem.Reel -> post.aspect(rememberClipStill(post, file, stillSide))
+    is SeriesItem.Shot -> aspect() ?: 1f
+}
 
 @Composable
 fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
@@ -81,13 +92,20 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
     val opening = viewer.tile.opening ?: return
     val playback = opening.series ?: return
     val sizes = with(LocalDensity.current) { unfoldSizes() }
+    val stillSide = opening.stillSide()
     key(viewer) {
+        val shapes = opening.items.associate { item -> key(item.id) { item.id to item.shownAspect(stillSide) } }
+        remember { shapes.also { place.openedShapes = it } }
+        val eased = shapes.mapValues { (id, aspect) -> key(id) { animateFloatAsState(aspect, ShapeEase) } }
         BoxWithConstraints(modifier.fillMaxWidth()) {
             val width = constraints.maxWidth
             val limit = place.lift?.photoLimit ?: Float.POSITIVE_INFINITY
-            val unfold = { viewer.unfold(width.toFloat(), limit, sizes) }
+            val unfold = {
+                val aspects = viewer.items().map { eased[viewer.drawnOn(it).id]?.value ?: 1f }
+                Unfold(width.toFloat(), foot = 0f, aspects, limit, sizes)
+            }
             val photo = { unfold().photo(viewer.pager.position) }
-            val tallest = tallestPhoto(width.toFloat(), opening.items.map { it.aspect() ?: 1f }).coerceAtMost(limit)
+            val tallest = tallestPhoto(width.toFloat(), shapes.values.toList()).coerceAtMost(limit)
             val strip = if (opening.items.size > 1) rememberThumbStrip(viewer, opening.items.size, width, sizes) else null
             Box(Modifier.reaching { photo().bottom }.onPlaced { place.panel = it }.then(if (strip == null) Modifier else Modifier.flipsPosts(strip))) {
                 if (strip != null) {
