@@ -295,11 +295,7 @@ fun LazyListScope.widgetGallery(
             val entries = looks.mapIndexedNotNull { i, look ->
                 val title = look.source?.let { s -> sourceName(s) } ?: stringResource(look.kind.galleryLabel)
                 val another = i > 0 && looks[i - 1].let { it.kind == look.kind && it.source == look.source }
-                val caption = when {
-                    !another -> title
-                    inPane -> look.variant.form?.let { stringResource(it.label) } ?: title
-                    else -> ""
-                }
+                val caption = look.variant.form?.takeIf { another }?.let { stringResource(it.label) } ?: title
                 look.offer(caption, label = title.takeIf { look.kind.fallbackIcon != null })
             }
             Group(stringResource(group.label), group.icon, entries)

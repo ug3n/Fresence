@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isRoot
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -357,6 +359,21 @@ class EditorSheetTest : MainClockTest() {
             onAllNodes(hasSetTextAction())[0].performClick()
             mainClock.advanceTimeBy(HOVER_MS)
             assertCardRevealedByLoweredSheet()
+        }
+    }
+
+    @Test
+    fun anExtraLookInThePhoneGalleryIsNotLeftWithoutACaption() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        runBlocking { agent.setLayout(row = emptyList(), detail = emptyList(), commands = emptyList()) }
+        runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent)
+            onRoot().performTouchInput { click(grids().row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            onNode(hasScrollToKeyAction()).performScrollToKey(GalleryGroup.TIME.name)
+            mainClock.advanceTimeBy(HOVER_MS)
+            onNodeWithText("Hands").assertExists()
         }
     }
 

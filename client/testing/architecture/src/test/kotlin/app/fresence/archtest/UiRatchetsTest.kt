@@ -730,7 +730,7 @@ class UiRatchetsTest {
                 TileDragState.kt TileDragState.pressedOut 25/0/3
                 Variants.kt formSizes 21/0/2
                 WidgetFactory.kt WireWidget.withKind 26/0/3
-                WidgetGallery.kt LazyListScope.widgetGallery 80/0/9
+                WidgetGallery.kt LazyListScope.widgetGallery 76/0/9
                 WidgetPanel.kt BackgroundField -
                 WidgetPanel.kt PanelFields 132/1/5
             """,
