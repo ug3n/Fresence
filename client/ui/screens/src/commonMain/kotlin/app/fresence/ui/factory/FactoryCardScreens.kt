@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,21 +26,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -47,36 +46,49 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.card_example_deadline_dark
+import app.fresence.ui.resources.card_example_deadline_light
+import app.fresence.ui.resources.card_example_marathon_dark
+import app.fresence.ui.resources.card_example_marathon_light
+import app.fresence.ui.resources.card_example_tokyo_dark
+import app.fresence.ui.resources.card_example_tokyo_light
+import app.fresence.ui.resources.factory_card_ask_title
 import app.fresence.ui.resources.factory_card_fix_hint
-import app.fresence.ui.resources.factory_card_mix
 import app.fresence.ui.resources.factory_card_needs_agent
-import app.fresence.ui.resources.factory_card_own
 import app.fresence.ui.resources.factory_card_send_fix
-import app.fresence.ui.resources.factory_card_theme_hint
 import app.fresence.ui.resources.factory_card_throw
 import app.fresence.ui.resources.factory_card_throw_note
 import app.fresence.ui.resources.factory_card_throw_title
 import app.fresence.ui.resources.factory_card_use
 import app.fresence.ui.resources.factory_connect
 import app.fresence.ui.resources.factory_draw_with
+import app.fresence.ui.resources.factory_example_deadline
+import app.fresence.ui.resources.factory_example_marathon
+import app.fresence.ui.resources.factory_example_tokyo
 import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.factory_switch_card
 import app.fresence.ui.resources.factory_switch_tile
 import app.fresence.uikit.ConfirmDialog
-import app.fresence.uikit.Symbol
+import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.sheetSurface
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
-private val EXAMPLES_WIDTH = 720.dp
+private val CARD_ASK_WIDTH = 640.dp
+private val EXAMPLE_WIDTH = 176.dp
+private val NARROW = 520.dp
+private val SWITCH_SPACE = 48.dp
 private val MINI_NATURAL = 320.dp
 internal val FULL_CARD_WIDTH = 392.dp
-private const val EXAMPLES_WIDE = 3
-private const val EXAMPLES_NARROW = 2
+private const val EXAMPLES = 3
+private const val ASK_BIAS = -0.6f
+private const val DARK_LUMINANCE = 0.5f
 
 @Composable
 internal fun ModeSwitch(card: Boolean, onCard: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
@@ -110,19 +122,76 @@ internal fun PillSwitch(labels: List<String>, selected: Int, onSelect: (Int) -> 
 }
 
 @Composable
-internal fun CardAskPage(page: FactoryPage.CardAsk, text: String, wide: Boolean, events: FactoryEvents, pictures: CardPictures) {
+internal fun CardAskPage(page: FactoryPage.CardAsk, text: String, events: FactoryEvents, pictures: CardPictures) {
     Column(Modifier.fillMaxSize()) {
         FactoryBar(events.onBack, onConnection = events.onConnection, onTour = events.onTour)
         Magnified(Modifier.fillMaxWidth().weight(1f)) {
             BoxWithConstraints {
                 Column(
-                    Modifier.verticalScroll(rememberScrollState()).fillMaxWidth().heightIn(min = maxHeight).padding(16.dp),
-                    Arrangement.SpaceBetween,
-                    Alignment.CenterHorizontally,
+                    Modifier.verticalScroll(rememberScrollState()).fillMaxWidth().heightIn(min = maxHeight).padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box { events.onCard?.let { ModeSwitch(card = true, it) } }
-                    Examples(page, wide, pictures)
-                    AskControls(page, text, events)
+                    Box(Modifier.fillMaxWidth().heightIn(min = this@BoxWithConstraints.maxHeight - SWITCH_SPACE), BiasAlignment(0f, ASK_BIAS)) {
+                        Column(Modifier.widthIn(max = CARD_ASK_WIDTH).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                stringResource(Res.string.factory_card_ask_title),
+                                style = MaterialTheme.typography.headlineSmall,
+                                textAlign = TextAlign.Center,
+                            )
+                            Examples(page, pictures, events.onText)
+                            if (page.needsAgent) NeedsAgent()
+                            Box(Modifier.padding(top = 24.dp, bottom = 16.dp)) { CardComposer(page, text, events) }
+                            if (page.needsAgent) {
+                                Button(events.onAsk, Modifier.padding(bottom = 16.dp).heightIn(min = 56.dp)) {
+                                    Text(stringResource(Res.string.factory_connect), style = MaterialTheme.typography.titleMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class Example(val theme: StringResource, val dark: DrawableResource, val light: DrawableResource)
+
+private val DRAWN_EXAMPLES = listOf(
+    Example(Res.string.factory_example_tokyo, Res.drawable.card_example_tokyo_dark, Res.drawable.card_example_tokyo_light),
+    Example(Res.string.factory_example_marathon, Res.drawable.card_example_marathon_dark, Res.drawable.card_example_marathon_light),
+    Example(Res.string.factory_example_deadline, Res.drawable.card_example_deadline_dark, Res.drawable.card_example_deadline_light),
+)
+
+/** The user's own cards, else ones an agent drew, each with the theme that a tap puts into the field. */
+@Composable
+private fun Examples(page: FactoryPage.CardAsk, pictures: CardPictures, onTheme: (String) -> Unit) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < DARK_LUMINANCE
+    BoxWithConstraints(Modifier.padding(top = 24.dp).fillMaxWidth(), Alignment.TopCenter) {
+        val gap = if (maxWidth < NARROW) 12.dp else 16.dp
+        val width = minOf(EXAMPLE_WIDTH, (maxWidth - gap * 2) / EXAMPLES)
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            if (page.made.isNotEmpty()) {
+                for (made in page.made.take(EXAMPLES)) {
+                    ThemedCard(made.card.theme, width, onTheme) {
+                        Box(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(8.dp)) {
+                            Box(Modifier.shrunk(MINI_NATURAL, (width - 16.dp) / MINI_NATURAL)) {
+                                pictures.Card(made.card, made.drawings, Modifier, live = false)
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (example in DRAWN_EXAMPLES) {
+                    val theme = stringResource(example.theme)
+                    ThemedCard(theme, width, onTheme) {
+                        Image(
+                            painterResource(if (dark) example.dark else example.light),
+                            theme,
+                            Modifier.fillMaxWidth(),
+                            contentScale = ContentScale.FillWidth,
+                        )
+                    }
                 }
             }
         }
@@ -130,38 +199,21 @@ internal fun CardAskPage(page: FactoryPage.CardAsk, text: String, wide: Boolean,
 }
 
 @Composable
-private fun Examples(page: FactoryPage.CardAsk, wide: Boolean, pictures: CardPictures) {
-    val shown = if (wide) EXAMPLES_WIDE else EXAMPLES_NARROW
-    Row(Modifier.widthIn(max = EXAMPLES_WIDTH).fillMaxWidth().padding(vertical = 16.dp), Arrangement.spacedBy(12.dp)) {
-        if (page.made.isNotEmpty()) {
-            for (made in page.made.take(shown)) {
-                MiniCard(made.card.title, Modifier.weight(1f)) { pictures.Card(made.card, made.drawings, Modifier, live = false) }
-            }
-        } else {
-            for (example in pictures.builtins.take(shown)) {
-                MiniCard(stringResource(example.name), Modifier.weight(1f)) { example.picture() }
-            }
+private fun ThemedCard(theme: String, width: Dp, onTheme: (String) -> Unit, card: @Composable () -> Unit) =
+    Column(Modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))) {
+            card()
+            Box(Modifier.matchParentSize().pressable(onClickLabel = theme) { onTheme(theme) })
         }
-    }
-}
-
-@Composable
-private fun MiniCard(name: String, modifier: Modifier = Modifier, card: @Composable () -> Unit) {
-    Column(modifier, Arrangement.spacedBy(6.dp)) {
         Text(
-            name,
-            Modifier.padding(start = 4.dp),
-            style = MaterialTheme.typography.labelLarge,
+            theme,
+            Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(8.dp),
-        ) {
-            Box(Modifier.shrunk(MINI_NATURAL, maxWidth / MINI_NATURAL)) { card() }
-        }
     }
-}
 
 internal fun Modifier.shrunk(natural: Dp, scale: Float) = layout { measurable, _ ->
     val placeable = measurable.measure(Constraints.fixedWidth(natural.roundToPx()))
@@ -175,24 +227,6 @@ internal fun Modifier.shrunk(natural: Dp, scale: Float) = layout { measurable, _
 }
 
 @Composable
-private fun AskControls(page: FactoryPage.CardAsk, text: String, events: FactoryEvents) {
-    val drawers = page.drawers
-    Column(Modifier.widthIn(max = ASK_WIDTH), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-        if (page.needsAgent) NeedsAgent()
-        AskField(text, stringResource(Res.string.factory_card_theme_hint), events, sends = drawers == null && !page.needsAgent)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Makeup(page.makeup, events.onMakeup)
-            if (page.needsAgent) {
-                Button(events.onAsk, Modifier.heightIn(min = 56.dp)) {
-                    Text(stringResource(Res.string.factory_connect), style = MaterialTheme.typography.titleMedium)
-                }
-            }
-            drawers?.let { DrawSteps(it, events, Modifier.weight(1f, fill = false), enabled = text.isNotBlank(), onUnpick = events.onAsk) }
-        }
-    }
-}
-
-@Composable
 private fun NeedsAgent() {
     Text(
         stringResource(Res.string.factory_card_needs_agent),
@@ -201,36 +235,6 @@ private fun NeedsAgent() {
         textAlign = TextAlign.Center,
     )
 }
-
-@Composable
-private fun Makeup(makeup: CardMakeup, onMakeup: (CardMakeup) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        FilledTonalButton({ open = true }, Modifier.heightIn(min = 56.dp)) {
-            Text(makeup.label(), style = MaterialTheme.typography.titleMedium)
-            Symbol("keyboard_arrow_down", Modifier.padding(start = 4.dp), size = 20.dp)
-        }
-        DropdownMenu(open, { open = false }) {
-            for (one in CardMakeup.entries) {
-                DropdownMenuItem(
-                    text = { Text(one.label()) },
-                    onClick = {
-                        open = false
-                        onMakeup(one)
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CardMakeup.label(): String = stringResource(
-    when (this) {
-        CardMakeup.MIX -> Res.string.factory_card_mix
-        CardMakeup.OWN -> Res.string.factory_card_own
-    },
-)
 
 @Composable
 internal fun CardDonePage(page: FactoryPage.CardDone, text: String, wide: Boolean, events: FactoryEvents, plate: CardPlate, correcting: Boolean = false) {

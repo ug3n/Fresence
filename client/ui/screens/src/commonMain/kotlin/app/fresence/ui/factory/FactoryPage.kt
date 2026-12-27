@@ -5,6 +5,7 @@ import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileAgentStatus
@@ -63,9 +64,14 @@ data class Drawers(
     val choosing: Boolean = false,
     /** The last words of an agent, while they are open. */
     val said: String? = null,
+    /** What each of [found] offers, by its id; empty until a page asks. */
+    val models: Map<String, TileAgentModels> = emptyMap(),
 ) {
     /** Null before the first choice and when the chosen one is gone. */
     val picked: TileAgentProgram? get() = found.firstOrNull { it.picked && it.starts }
+
+    /** Who a card is asked from, so that nobody is asked who draws it. */
+    val chosen: TileAgentProgram? get() = found.firstOrNull { it.picked } ?: found.firstOrNull { it.starts } ?: found.firstOrNull()
 }
 
 sealed interface FactoryPage {
@@ -84,6 +90,8 @@ sealed interface FactoryPage {
         val examples: List<Scene> = emptyList(),
         val connected: Boolean = false,
         val program: AgentProgram = programOf(null),
+        /** What the lines that start [program] name. */
+        val models: TileAgentModels = TileAgentModels(),
     ) : FactoryPage
 
     /** With `begun` the request is already typed for the user, so no ready ideas are offered in its place. */
@@ -218,7 +226,17 @@ internal data class FactoryDrawing(
 }
 
 /** Full minutes: `silent` since the last call of the run, `minutes` since its start. */
-internal class OwnAgents(val found: List<TileAgentProgram> = emptyList(), val run: TileRun? = null, val silent: Int = 0, val minutes: Int = 0)
+internal class OwnAgents(
+    val found: List<TileAgentProgram> = emptyList(),
+    val run: TileRun? = null,
+    val silent: Int = 0,
+    val minutes: Int = 0,
+    val models: Map<String, TileAgentModels> = emptyMap(),
+) {
+    fun offering(offered: Map<String, TileAgentModels>) = OwnAgents(found, run, silent, minutes, offered)
+
+    fun modelsOf(program: AgentProgram): TileAgentModels = found.firstOrNull { it.name == program.name }?.let { models[it.id] } ?: TileAgentModels()
+}
 
 /** A null `own` is a device that cannot serve an agent. */
 internal class FactoryWorld(
@@ -235,7 +253,7 @@ internal class FactoryWorld(
     val listened: Boolean
         get() = own?.run !is TileRun.Drawing && view.agent?.here.let { it == TileAgentStatus.LISTENING || it == TileAgentStatus.WORKING }
 
-    fun drawers(choices: FactoryChoices): Drawers? = own?.takeUnless { listened }?.let { Drawers(it.found, choices.choosing, choices.said) }
+    fun drawers(choices: FactoryChoices): Drawers? = own?.takeUnless { listened }?.let { Drawers(it.found, choices.choosing, choices.said, it.models) }
 
     fun nameOf(wish: String): String = view.tiles.firstOrNull { it.id == wish }?.name ?: cards.firstOrNull { it.id == wish }?.title.orEmpty()
 }
@@ -266,7 +284,7 @@ internal fun factoryPage(id: String, world: FactoryWorld, drawing: FactoryDrawin
     val program = choices.program ?: programOf(agent?.client)
     return when {
         choices.chat -> FactoryPage.Chat(choices.refusal?.standing?.words, examples.takeIf { unmade }.orEmpty(), choices.checking)
-        choices.connecting -> FactoryPage.Connecting(world.host, examples, world.listened, program)
+        choices.connecting -> FactoryPage.Connecting(world.host, examples, world.listened, program, world.own?.modelsOf(program) ?: TileAgentModels())
         choices.handed -> FactoryPage.Handoff(examples, true, choices.refusal, choices.checking)
         choices.card != null -> cardPage(choices.card, world, drawing, choices)
         unmade -> unmadePage(id, tile, world, choices, examples)

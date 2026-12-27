@@ -3,6 +3,7 @@ package app.fresence.desktop.tileagent
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileTaken
+import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileRun
 import fresence.local.v1.Config
@@ -85,6 +86,27 @@ internal class TileRuns(
         }
     }
 
+    suspend fun models(agent: String): TileAgentModels = withContext(env.dispatchers.io) {
+        search.find().firstOrNull { it.program.id == agent }?.let(::chosen) ?: TileAgentModels()
+    }
+
+    /** A pick of a model that left the catalog falls back to the default. */
+    private fun chosen(found: FoundAgent): TileAgentModels {
+        val offered = found.program.models(found.file)
+        val model = config().tile_agent_models[found.program.id]?.takeIf { id -> offered.models.any { it.id == id } } ?: offered.model
+        val efforts = offered.models.firstOrNull { it.id == model }?.efforts
+        val effort = config().tile_agent_efforts[found.program.id]?.takeIf { efforts == null || it in efforts } ?: offered.effort
+        return offered.copy(model = model, effort = effort)
+    }
+
+    suspend fun pick(agent: String, model: String?, effort: String?) = editConfig { config ->
+        config.copy(
+            tile_agent_program = agent,
+            tile_agent_models = if (model == null) config.tile_agent_models else config.tile_agent_models + (agent to model),
+            tile_agent_efforts = if (effort == null) config.tile_agent_efforts else config.tile_agent_efforts + (agent to effort),
+        )
+    }
+
     /** Ends what the last start of the app left when it was killed. */
     suspend fun recover() = mutex.withLock {
         val left = withContext(env.dispatchers.io) { files.left()?.also { it.kill() } } ?: return@withLock
@@ -152,7 +174,8 @@ internal class TileRuns(
     private fun open(found: FoundAgent, given: RunPass, url: String, prompt: String) {
         val launch = checkNotNull(found.program.launch)
         files.prepare()
-        val command = listOf(found.file.toString()) + launch.arguments(url, launch.model(found.file, files.work))
+        val taken = chosen(found)
+        val command = listOf(found.file.toString()) + launch.arguments(url, taken.model, taken.effort)
         val environment = launch.environment(url, files.settings) + (SECRET_ENV to given.secret)
         val started = AgentProcess.start(command, environment, files.work, prompt, checkNotNull(words))
         process = started

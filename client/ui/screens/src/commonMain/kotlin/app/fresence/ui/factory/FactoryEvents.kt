@@ -41,6 +41,11 @@ data class FactoryEvents(
     /** Turns a tile's first page into a card's and back; null where the page is about one of them for good. */
     val onCard: ((Boolean) -> Unit)? = null,
     val onMakeup: (CardMakeup) -> Unit = {},
+    val onModels: () -> Unit = {},
+    /** A null model or effort stays as it was. */
+    val onPick: (TileAgentProgram, String?, String?) -> Unit = { _, _, _ -> },
+    /** Sends what is typed and shows the lines that start `agent`, or any other one for null. */
+    val onDrawByHand: (TileAgentProgram?) -> Unit = {},
     val onSaid: () -> Unit = {},
     val onCloseSaid: () -> Unit = {},
     val onChat: () -> Unit = {},
@@ -79,6 +84,9 @@ fun FactoryState.events(onBack: () -> Unit, onPlace: FactoryState.() -> Unit): F
     onDrawByChat = ::drawByChat,
     onCard = (::makeCard).takeIf { switches },
     onMakeup = ::choose,
+    onModels = ::loadModels,
+    onPick = ::pick,
+    onDrawByHand = ::drawTypedByHand,
     onSaid = ::openSaid,
     onCloseSaid = ::closeSaid,
     onChat = ::openChat,

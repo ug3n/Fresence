@@ -14,8 +14,6 @@ import app.fresence.model.PersonCardView
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.toWire
-import app.fresence.ui.Packs
-import app.fresence.ui.factory.CardExample
 import app.fresence.ui.factory.CardPictures
 import app.fresence.uikit.now
 import fresence.content.v1.SceneDrawing
@@ -47,6 +45,4 @@ internal fun CardGrids(view: PersonCardView, modifier: Modifier = Modifier, live
 object EditorCardPictures : CardPictures {
     @Composable
     override fun Card(card: CustomCard, drawings: Map<String, SceneDrawing>, modifier: Modifier, live: Boolean) = CardPreview(card, drawings, modifier, live)
-
-    override val builtins: List<CardExample> = Packs.map { pack -> CardExample(pack.name) { CardGrids(pack.preview(emptyList()).card, live = false) } }
 }

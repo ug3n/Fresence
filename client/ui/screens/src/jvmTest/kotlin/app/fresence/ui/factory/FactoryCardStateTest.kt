@@ -156,6 +156,24 @@ class FactoryCardStateTest : MainClockTest() {
     }
 
     @Test
+    fun theArrowOfAnAgentTheAppCannotStartSendsTheThemeAndShowsItsLines() = runTestOnMain {
+        val byHand = TileAgentProgram("gemini", "Gemini CLI", starts = false, picked = true)
+        val host = Host().also { it.found = listOf(byHand) }
+        val cards = Cards()
+        val state = factory(Tiles(host), cards)
+        state.makeCard(true)
+        state.text = THEME
+        runCurrent()
+
+        state.drawTypedByHand(byHand)
+        runCurrent()
+
+        assertEquals(listOf(THEME), cards.asked.map { it.second })
+        assertIs<FactoryPage.Connecting>(state.page.value)
+        assertEquals(emptyList(), host.started)
+    }
+
+    @Test
     fun aPhoneWithNoAgentAnywhereOffersTheConnectionAndAsksNothing() = runTestOnMain {
         val cards = Cards()
         val state = factory(Tiles(tileAgentHost = null), cards)

@@ -1,6 +1,7 @@
 package app.fresence.desktop.tileagent
 
 import app.fresence.desktop.os.HostOs
+import app.fresence.model.scene.TileAgentModels
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
@@ -19,15 +20,20 @@ private const val OPENCODE_SETTINGS = """{"mcp":{"fresence":{"type":"remote","ur
 /** How an agent runs once with our tools and nothing else; `provenOn` is where that was seen to hold. The prompt comes on stdin. */
 internal class AgentLaunch(
     val provenOn: Set<HostOs>,
-    val arguments: (url: String, model: String?) -> List<String>,
+    /** A null model or effort is left to the program. */
+    val arguments: (url: String, model: String?, effort: String?) -> List<String>,
     /** `settings` is an empty directory of the run. */
     val environment: (url: String, settings: Path) -> Map<String, String> = { _, _ -> emptyMap() },
-    /** Which model a run takes; null leaves it to the program. */
-    val model: (program: Path, directory: Path) -> String? = { _, _ -> null },
 )
 
 /** An agent with no `launch` is started by the user in a terminal. */
-internal class AgentProgram(val id: String, val name: String, val launch: AgentLaunch? = null)
+internal class AgentProgram(
+    val id: String,
+    val name: String,
+    val launch: AgentLaunch? = null,
+    /** The models it offers with the ones a run takes when the user picked nothing. */
+    val models: (program: Path) -> TileAgentModels = { TileAgentModels() },
+)
 
 internal class FoundAgent(val program: AgentProgram, val file: Path)
 
@@ -40,7 +46,7 @@ internal val agentPrograms = listOf(
         "OpenCode",
         AgentLaunch(
             provenOn = setOf(HostOs.LINUX),
-            arguments = { _, _ -> listOf("run", "--standalone", "--archived") },
+            arguments = { _, _, _ -> listOf("run", "--standalone", "--archived") },
             environment = { url, settings ->
                 mapOf("OPENCODE_CONFIG_CONTENT" to OPENCODE_SETTINGS.format(url), "XDG_CONFIG_HOME" to settings.toString())
             },
@@ -51,10 +57,9 @@ internal val agentPrograms = listOf(
         "Codex",
         AgentLaunch(
             provenOn = setOf(HostOs.LINUX),
-            arguments = { url, model ->
+            arguments = { url, model, effort ->
                 val off = listOf("shell_tool", "view_image", "hooks", "plugins", "apps", "multi_agent", "goals", "image_generation")
-                val settings = listOf(
-                    "model_reasoning_effort=\"high\"",
+                val settings = listOfNotNull(effort?.let { "model_reasoning_effort=\"$it\"" }) + listOf(
                     "approval_policy=\"never\"",
                     "web_search=\"disabled\"",
                     "default_permissions=\"tile\"",
@@ -66,10 +71,10 @@ internal val agentPrograms = listOf(
                 listOf("exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--color", "never") +
                     flags("--model", listOfNotNull(model)) + flags("--disable", off) + flags("-c", settings) + "-"
             },
-            model = ::codexModel,
         ),
+        models = ::codexModels,
     ),
-    AgentProgram("claude", "Claude Code"),
+    AgentProgram("claude", "Claude Code", models = { claudeModels }),
 )
 
 /** Finds the agents by their files, in `PATH` and where their installers put them. */

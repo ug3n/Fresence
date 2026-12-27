@@ -156,7 +156,7 @@ private fun ServingPage(page: FactoryPage.Connecting, host: TileAgentState.Servi
         Programs(page.program, events.onProgram)
         Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainerHighest) {
             Text(
-                setup(AgentTask(host.url, HIDDEN_TOKEN, request)),
+                setup(AgentTask(host.url, HIDDEN_TOKEN, request, page.models.model, page.models.effort)),
                 Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = MonoFamily,
@@ -165,7 +165,7 @@ private fun ServingPage(page: FactoryPage.Connecting, host: TileAgentState.Servi
         BigButton(
             stringResource(if (known) Res.string.factory_copy_command else Res.string.factory_copy_settings),
             {
-                copy(setup(AgentTask(host.url, host.token, request)), true)
+                copy(setup(AgentTask(host.url, host.token, request, page.models.model, page.models.effort)), true)
                 copied.show(Copied.SETUP)
             },
             copied = copied.value == Copied.SETUP,

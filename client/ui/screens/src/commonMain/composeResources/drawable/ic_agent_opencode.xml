@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon from T3 Code, Copyright (c) 2026 T3 Tools Inc., MIT License: https://github.com/pingdotgg/t3code/blob/main/LICENSE -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="40dp"
+    android:viewportWidth="32"
+    android:viewportHeight="40">
+    <path
+        android:fillColor="#F1ECEC"
+        android:pathData="M24 8H8V32H24V8ZM32 40H0V0H32V40Z" />
+</vector>

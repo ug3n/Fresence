@@ -10,6 +10,7 @@ import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileAgentStatus
@@ -130,6 +131,7 @@ class FactoryState(
     private val examples = MutableStateFlow(emptyList<Scene>())
     private val found = MutableStateFlow(emptyList<TileAgentProgram>())
     private val host = tiles.tileAgentHost
+    private val models = MutableStateFlow(emptyMap<String, TileAgentModels>())
     private var drawing: Job? = null
     val serves: Boolean = host != null
 
@@ -175,7 +177,30 @@ class FactoryState(
     private fun own(): Flow<OwnAgents?> {
         val run = host?.run ?: return flowOf(null)
         val drawing = run.map { it as? TileRun.Drawing }
-        return combine(found, run, drawing.map { it?.calledAt ?: it?.startedAt }.minutes(), drawing.map { it?.startedAt }.minutes(), ::OwnAgents)
+        val own = combine(found, run, drawing.map { it?.calledAt ?: it?.startedAt }.minutes(), drawing.map { it?.startedAt }.minutes(), ::OwnAgents)
+        return combine(own, models) { agents, offered -> agents.offering(offered) }
+    }
+
+    fun loadModels() {
+        work.launch { findModels() }
+    }
+
+    /** A pick is remembered on this computer and taken by the next run. */
+    fun pick(agent: TileAgentProgram, model: String?, effort: String?) {
+        work.launch {
+            host?.pick(agent.id, model, effort)
+            findAgents()
+            findModels()
+        }
+    }
+
+    private suspend fun findModels() {
+        for (agent in found.value) host?.let { asked -> models.update { it + (agent.id to asked.models(agent.id)) } }
+    }
+
+    fun drawTypedByHand(agent: TileAgentProgram?) {
+        if (text.isNotBlank()) sendTyped()
+        startByHand(agent)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -427,6 +452,7 @@ class FactoryState(
     /** A null `agent` is one the app does not know. */
     fun startByHand(agent: TileAgentProgram?) {
         choose { it.copy(choosing = false, program = AGENTS.firstOrNull { known -> known.name == agent?.name } ?: AGENTS.last()) }
+        loadModels()
         connect()
     }
 

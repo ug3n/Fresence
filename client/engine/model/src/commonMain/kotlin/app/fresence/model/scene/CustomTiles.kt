@@ -162,6 +162,12 @@ sealed interface TileRun {
     data class Failed(override val tile: String, override val agent: String, val outOfTime: Boolean) : TileRun
 }
 
+/** `more` keeps a model off the short list. */
+data class TileAgentModel(val id: String, val name: String, val efforts: List<String>, val more: Boolean = false)
+
+/** What one agent offers and what its next run takes; no models means the program picks its own. */
+data class TileAgentModels(val models: List<TileAgentModel> = emptyList(), val model: String? = null, val effort: String? = null)
+
 /** The endpoint on this computer through which the user's own agent connects, and the one agent the app runs itself. */
 interface TileAgentHost {
     val state: StateFlow<TileAgentState>
@@ -174,6 +180,12 @@ interface TileAgentHost {
 
     /** Looks on the disk each time and runs nothing. */
     suspend fun agents(): List<TileAgentProgram>
+
+    /** May run the program to read its catalog. */
+    suspend fun models(agent: String): TileAgentModels = TileAgentModels()
+
+    /** Remembered on this computer and taken by the next run; a null model or effort stays as it was. */
+    suspend fun pick(agent: String, model: String?, effort: String?) {}
 
     /** Only for a tap that names the agent. False when nothing started: a run is on, or the wish, the program or the endpoint is not there. */
     suspend fun start(tile: String, agent: String): Boolean

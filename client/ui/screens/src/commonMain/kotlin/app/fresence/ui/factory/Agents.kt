@@ -1,7 +1,14 @@
 package app.fresence.ui.factory
 
 /** Where the tiles are served and what the agent is told to do there. */
-internal class AgentTask(val url: String, val token: String, val request: String) {
+internal class AgentTask(
+    val url: String,
+    val token: String,
+    val request: String,
+    /** Null leaves it to the program's line. */
+    val model: String? = null,
+    val effort: String? = null,
+) {
     /** For a program that cuts a call off after a short while. */
     fun url(waitSeconds: Int) = "$url?wait=$waitSeconds"
 }
@@ -21,16 +28,17 @@ private val CLAUDE_CODE = AgentProgram("Claude Code", "claude") {
     """
     claude mcp remove --scope user fresence
     claude mcp add --transport http --scope user fresence ${it.url} --header "Authorization: Bearer ${it.token}"
-    claude --model sonnet --effort high "${it.request}"
+    claude --model ${it.model ?: "sonnet"} --effort ${it.effort ?: "high"} "${it.request}"
     """.trimIndent()
 }
 
 private val CODEX = AgentProgram("Codex", "codex") {
-    listOf(
+    listOfNotNull(
         "codex -c \"mcp_servers.fresence.url=${it.url}\"",
+        it.model?.let { model -> "-m $model" },
         "-c \"mcp_servers.fresence.http_headers.Authorization=Bearer ${it.token}\"",
         "-c \"mcp_servers.fresence.tool_timeout_sec=900\"",
-        "-c model_reasoning_effort=high",
+        "-c model_reasoning_effort=${it.effort ?: "high"}",
         "\"${it.request}\"",
     ).joinToString(" ")
 }

@@ -8,6 +8,8 @@ import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.tempDir
 import app.fresence.model.AccountContent
 import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.TileAgentModel
+import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileRun
@@ -66,7 +68,7 @@ class TileRunsTest {
     private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(scheduler), log)
     private val bench = TileBench(env, account, { emptyMap() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
     private val programs = listOf(
-        AgentProgram("helper", "Helper", AgentLaunch(setOf(HostOs.current), arguments = { url, _ -> listOf("--url", url) })),
+        AgentProgram("helper", "Helper", AgentLaunch(setOf(HostOs.current), arguments = { url, _, _ -> listOf("--url", url) })),
         AgentProgram("talker", "Talker"),
     )
     private val search = AgentSearch(programs, HostOs.current, dir.resolve("home"), mapOf("PATH" to bin.toString()))
@@ -239,6 +241,32 @@ class TileRunsTest {
 
         assertFalse(start("steps"))
         assertNull(account.value!!.tile_wishes.getValue("steps").taken_at)
+    }
+
+    @Test
+    fun aPickedModelAndEffortReachTheArgumentsOfTheRun() {
+        val offered = TileAgentModels(
+            listOf(TileAgentModel("small", "Small", listOf("low", "high")), TileAgentModel("big", "Big", listOf("low", "high"))),
+            model = "small",
+            effort = "high",
+        )
+        val helper = AgentProgram(
+            "helper",
+            "Helper",
+            AgentLaunch(setOf(HostOs.current), arguments = { _, model, effort -> listOf("--model", "$model", "--effort", "$effort") }),
+            models = { offered },
+        )
+        helperThatWaits()
+        val found = AgentSearch(listOf(helper), HostOs.current, dir.resolve("home"), mapOf("PATH" to bin.toString()))
+        val picking = TileRuns(env, bench, { config.value }, { config.update(it) }, runDir, found)
+
+        runBlocking {
+            picking.pick("helper", "big", "low")
+
+            assertEquals("big" to "low", picking.models("helper").let { it.model to it.effort })
+            config.update { it.copy(tile_agent_models = mapOf("helper" to "retired")) }
+            assertEquals("small", picking.models("helper").model)
+        }
     }
 
     @Test
@@ -447,6 +475,9 @@ class AgentSearchTest {
         assertEquals(emptyList(), foundHere().filter(search(HostOs.WINDOWS)::starts))
     }
 
+    private fun codexArguments(program: AgentProgram, taken: TileAgentModels) =
+        checkNotNull(program.launch).arguments("http://127.0.0.1:1/mcp", taken.model, taken.effort)
+
     @Test
     fun codexRunsOnTheNewestListedSolModelOfItsCatalogAtHighEffort() {
         val codex = install(path, "codex")
@@ -457,9 +488,9 @@ class AgentSearchTest {
             echo '{"slug":"old-sol","priority":9,"visibility":"list"},{"slug":"mid-sol","priority":3,"visibility":"list","extra":1}]}'
             """.trimIndent() + "\n",
         )
-        val launch = checkNotNull(agentPrograms.single { it.id == "codex" }.launch)
+        val program = agentPrograms.single { it.id == "codex" }
 
-        val given = launch.arguments("http://127.0.0.1:1/mcp", launch.model(codex, home))
+        val given = codexArguments(program, program.models(codex))
 
         assertEquals("mid-sol", given[given.indexOf("--model") + 1])
         assertTrue("model_reasoning_effort=\"high\"" in given, "$given")
@@ -469,9 +500,9 @@ class AgentSearchTest {
     fun codexWithNoReadableCatalogGetsOnlyTheEffort() {
         val codex = install(path, "codex")
         codex.writeText("#!/bin/sh\necho 'unknown command'\nexit 2\n")
-        val launch = checkNotNull(agentPrograms.single { it.id == "codex" }.launch)
+        val program = agentPrograms.single { it.id == "codex" }
 
-        val given = launch.arguments("http://127.0.0.1:1/mcp", launch.model(codex, home))
+        val given = codexArguments(program, program.models(codex))
 
         assertTrue("--model" !in given, "$given")
         assertTrue("model_reasoning_effort=\"high\"" in given, "$given")
@@ -480,7 +511,7 @@ class AgentSearchTest {
     @Test
     fun noLaunchCarriesTheSecretItself() {
         agentPrograms.mapNotNull { it.launch }.forEach { launch ->
-            val given = launch.arguments("http://127.0.0.1:1/mcp", null) + launch.environment("http://127.0.0.1:1/mcp", home).values
+            val given = launch.arguments("http://127.0.0.1:1/mcp", null, null) + launch.environment("http://127.0.0.1:1/mcp", home).values
             assertTrue(given.any { SECRET_ENV in it })
             assertTrue(given.any { "http://127.0.0.1:1/mcp" in it })
         }

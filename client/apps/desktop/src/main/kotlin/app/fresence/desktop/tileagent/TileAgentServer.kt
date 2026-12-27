@@ -4,6 +4,7 @@ import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileWishHeld
 import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileRun
@@ -157,6 +158,10 @@ internal class TileAgentServer(
     }
 
     override suspend fun agents(): List<TileAgentProgram> = runs.agents()
+
+    override suspend fun models(agent: String): TileAgentModels = runs.models(agent)
+
+    override suspend fun pick(agent: String, model: String?, effort: String?) = runs.pick(agent, model, effort)
 
     override suspend fun start(tile: String, agent: String): Boolean = mutex.withLock {
         if (state.value !is TileAgentState.Serving) link()

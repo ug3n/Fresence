@@ -160,7 +160,7 @@ private fun CardAsked(page: FactoryPage.CardAsk, text: String, wide: Boolean, ha
     if (page.onPlate) {
         CardPlatePage(page, text, wide, handover, events.forCard())
     } else if (wish == null) {
-        CardAskPage(page, text, wide, events, handover.pictures)
+        CardAskPage(page, text, events, handover.pictures)
     } else {
         val request = FactoryPage.FirstRequest(page.away, begun = true, wish = wish, drawers = page.drawers)
         FirstRequestPage(request, text, wide, handover.landing, events.forCard(), handover.leaves)
