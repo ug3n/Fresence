@@ -109,7 +109,11 @@ LINK_JOURNEYS = ["*.PhoneJoinsComputerJourneyTest", "*.ComputerJoinsPhoneJourney
 INVITE_JOURNEYS = ["*.FriendJoinsByInviteJourneyTest"]
 MEDIA_JOURNEYS = ["*.PhotoAndStickerJourneyTest"]
 KICK_JOURNEYS = ["*.KickAndLeaveJourneyTest"]
+OFFLINE_JOURNEYS = ["*.OfflineEditJourneyTest"]
 JOURNEYS = {
+    "client/ui/screens/src/commonMain/*/ui/connection/*.kt": OFFLINE_JOURNEYS,
+    "client/engine/core/src/main/*/client/rpc/OutboxLoop.kt": OFFLINE_JOURNEYS,
+    "client/engine/core/src/main/*/client/delivery/Stream.kt": OFFLINE_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/rooms/Invite*.kt": INVITE_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/rooms/Join*.kt": INVITE_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/offer/*.kt": INVITE_JOURNEYS,

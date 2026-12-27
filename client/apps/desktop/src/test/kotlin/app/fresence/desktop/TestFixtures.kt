@@ -2,6 +2,7 @@ package app.fresence.desktop
 
 import androidx.compose.ui.ImageComposeScene
 import app.fresence.client.RecordingLog
+import app.fresence.client.delivery.Network
 import app.fresence.client.runtime.CoreDispatchers
 import app.fresence.client.runtime.Logger
 import app.fresence.desktop.keyring.FileKeyring
@@ -94,6 +95,7 @@ internal fun testDesktopCore(
     openKeyring: (keyFile: Path) -> StateKeyring = { FileKeyring(it) },
     origin: String = "http://127.0.0.1:1",
     awaySignal: Flow<Boolean> = emptyFlow(),
+    networkSignal: Flow<Network> = emptyFlow(),
 ): DesktopCore = DesktopCore(
     log,
     scope,
@@ -107,6 +109,7 @@ internal fun testDesktopCore(
     retryFirst = retryFirst,
     openKeyring = openKeyring,
     awaySignal = awaySignal,
+    networkSignal = networkSignal,
 )
 
 internal suspend fun DesktopCore.awaitClient(): DesktopClient = withTimeout(CORE_AWAIT) { client.filterNotNull().first() }

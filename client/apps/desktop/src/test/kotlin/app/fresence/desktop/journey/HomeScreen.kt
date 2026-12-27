@@ -6,6 +6,8 @@ import androidx.compose.ui.test.hasText
 import kotlin.time.Duration.Companion.days
 
 private val Rename = hasContentDescription("Change name")
+private val NameSetting = hasText("Name") and hasClickAction()
+private val Back = hasContentDescription("Back") and hasClickAction()
 private val HaveAccount = hasText("I already use Fresence") and hasClickAction()
 private val Settings = hasContentDescription("Settings") and hasClickAction()
 
@@ -13,6 +15,14 @@ internal fun Device.isCalled(name: String) = step("is called $name") {
     press(Rename)
     type(name)
     await("name $name") { model.me?.content?.main_card?.name == name }
+}
+
+internal fun Device.renamesInTheSettings(name: String) = step("renames itself $name in the settings") {
+    opensSettings()
+    press(NameSetting)
+    type(name)
+    await("name $name") { model.me?.content?.main_card?.name == name }
+    press(Back)
 }
 
 internal fun Device.saysIAlreadyUseFresence() = step("says it already uses Fresence") { press(HaveAccount) }

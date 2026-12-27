@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ClipEntry
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
@@ -46,12 +48,14 @@ import app.fresence.desktop.tempDir
 import app.fresence.desktop.testDesktopCore
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
+import app.fresence.model.Connection
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.Shell
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.QrScanner
 import app.fresence.ui.platform.TakenMedia
+import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.captureWindow
 import app.fresence.uikit.clipEntryOf
 import app.fresence.uikit.plainText
@@ -69,12 +73,15 @@ import kotlin.time.Duration.Companion.seconds
 internal val ComputerWindow = IntSize(1280, 800)
 internal val PhoneWindow = IntSize(411, 891)
 private val ENGINE_TIMEOUT = 30.seconds
+private const val SETTLED_FRAMES = 20
 
 @OptIn(ExperimentalTestApi::class)
 internal class Device(private val spec: DeviceSpec, private val journey: Journey, private val window: SkikoComposeUiTest, origin: String) {
     val log = RecordingLog(spec.name)
     private val scope = CheckedScope()
-    private val core = testDesktopCore(tempDir("fresence-journey"), scope, log, origin = origin)
+    private val network = DeviceNetwork()
+    private val core = testDesktopCore(tempDir("fresence-journey"), scope, log, origin = origin, networkSignal = network.signal)
+    private var mustStayQuiet = false
     private val camera = Camera()
     private val clipboard = OwnClipboard()
     private val clock = DemoClock()
@@ -87,33 +94,54 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     val model: AppModel get() = agent.model.value
 
     fun opensTheApp() = step("opens the app") {
-        core.start()
-        window.setContent {
-            val client by core.client.collectAsState()
-            client?.let {
-                CompositionLocalProvider(LocalClipboard provides clipboard) {
-                    if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true, clock = clock)
+        network.carries {
+            core.start()
+            window.setContent {
+                val client by core.client.collectAsState()
+                client?.let {
+                    CompositionLocalProvider(LocalClipboard provides clipboard) {
+                        if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true, clock = clock)
+                    }
                 }
             }
+            isOpen = true
+            await("engine") { core.client.value != null }
+            await("account") { model.me?.content?.main_card != null }
+            await("first room") { model.rooms.isNotEmpty() }
         }
-        isOpen = true
-        await("engine") { core.client.value != null }
-        await("account") { model.me?.content?.main_card != null }
-        await("first room") { model.rooms.isNotEmpty() }
+    }
+
+    fun losesTheNetwork() = step("loses the network") {
+        network.cut()
+        await("lost connection") { model.connection != Connection.Connected }
+    }
+
+    fun getsTheNetworkBack() = step("gets the network back") {
+        network.restore()
+        await("connection") { model.connection == Connection.Connected }
+    }
+
+    fun showsNoNoticeWhile(action: () -> Unit) = onFrames {
+        mustStayQuiet = true
+        try {
+            action()
+        } finally {
+            mustStayQuiet = false
+        }
     }
 
     fun sees(text: String) = step("sees \"$text\"") { await("\"$text\"") { count(showing(text)) > 0 } }
 
+    fun seesPassing(text: String) = step("sees \"$text\" pass") { onFrames { await("\"$text\"") { count(showing(text)) > 0 } } }
+
     // A query with auto-advance runs the clock until idle, which outlasts anything on a timer.
-    fun seesPassing(text: String) = step("sees \"$text\" pass") {
+    private fun onFrames(action: () -> Unit) {
+        val before = window.mainClock.autoAdvance
         window.mainClock.autoAdvance = false
         try {
-            await("\"$text\"") {
-                window.mainClock.advanceTimeByFrame()
-                count(showing(text)) > 0
-            }
+            action()
         } finally {
-            window.mainClock.autoAdvance = true
+            window.mainClock.autoAdvance = before
         }
     }
 
@@ -124,14 +152,28 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     fun await(what: String, check: () -> Boolean) = journey.await("$what on $this", window, check)
 
     fun press(button: SemanticsMatcher) {
-        await(button.description) { count(button and isEnabled()) == 1 }
-        window.onNode(button and isEnabled()).performClick()
+        val target = button and isEnabled()
+        awaitSettled(button.description, target)
+        window.onNode(target).performClick()
     }
 
     fun type(text: String) {
-        await("text field") { count(hasSetTextAction()) == 1 }
+        awaitSettled("text field", hasSetTextAction())
         window.onNode(hasSetTextAction()).performTextReplacement(text)
+        awaitSettled("typed text field", hasSetTextAction())
         window.onNode(hasSetTextAction()).performImeAction()
+    }
+
+    // With the clock frozen a node may still be on its way, where a click is lost and an action sees the frame before.
+    private fun awaitSettled(what: String, target: SemanticsMatcher) {
+        var last: Rect? = null
+        var still = 0
+        await(what) {
+            val at = window.onAllNodes(target).fetchSemanticsNodes().singleOrNull()?.boundsInWindow
+            still = if (at != null && at == last) still + 1 else 0
+            last = at
+            still >= SETTLED_FRAMES
+        }
     }
 
     fun tags(prefix: String): List<String> = window.onAllNodes(SemanticsMatcher("tag $prefix*") { it.tag().startsWith(prefix) }, useUnmergedTree = true)
@@ -170,7 +212,9 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     fun <T> engine(action: suspend Agent.() -> T): T = runBlocking { withTimeout(ENGINE_TIMEOUT) { agent.action() } }
 
     fun drawsNextTo(waiting: ComposeUiTest) {
-        if (window !== waiting) window.mainClock.advanceTimeByFrame()
+        if (window === waiting && window.mainClock.autoAdvance) return
+        window.mainClock.advanceTimeByFrame()
+        if (mustStayQuiet && count(hasTestTag(NOTICE_TAG)) > 0) throw AssertionError("$this shows a notice: ${texts()}")
     }
 
     fun picture(): BufferedImage = window.captureWindow().toAwtImage()
@@ -182,6 +226,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     fun close() {
         core.close()
         scope.finish()
+        network.close()
     }
 
     override fun toString() = spec.name
