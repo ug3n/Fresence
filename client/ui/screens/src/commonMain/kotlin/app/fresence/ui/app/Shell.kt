@@ -417,7 +417,7 @@ private fun IncomingSheets(state: AppState, graph: AppGraph, platform: Platform,
         IncomingInvite(state, graph, platform)
         IncomingDevice(state, graph, platform)
     }
-    IncomingPackPreview(state, graph, layout)
+    IncomingPackPreview(state, graph, platform, layout)
 }
 
 @Composable
@@ -489,9 +489,9 @@ private fun IncomingDevice(state: AppState, graph: AppGraph, platform: Platform)
 }
 
 @Composable
-private fun IncomingPackPreview(state: AppState, graph: AppGraph, layout: LayoutClass) {
+private fun IncomingPackPreview(state: AppState, graph: AppGraph, platform: Platform, layout: LayoutClass) {
     val link = state.incoming as? IncomingLink.Pack
-    val preview = viewModelOfOrNull<PackPreviewState>(graph.packPreview(link?.text.orEmpty()), link) ?: return
+    val preview = viewModelOfOrNull<PackPreviewState>(graph.packPreview(link?.text.orEmpty(), platform.builtinSources), link) ?: return
     PackPreviewSheet(preview, onDismiss = state::opened, layout = layout)
     val previewUi by preview.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(previewUi.applied) { if (previewUi.applied) state.opened() }

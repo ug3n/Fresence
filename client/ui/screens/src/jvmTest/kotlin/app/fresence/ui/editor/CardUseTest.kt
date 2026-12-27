@@ -23,6 +23,7 @@ import app.fresence.ui.onboarding.sample.Sample
 import fresence.content.v1.Card
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
+import fresence.content.v1.MeasureTile
 import fresence.content.v1.Pack
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneTile
@@ -246,6 +247,19 @@ class CardUseTest : MainClockTest() {
     }
 
     @Test
+    fun undoBringsBackACardWithACommandTileOfAnotherComputer() = runTestOnMain {
+        val elsewhere = Layout(
+            detail = listOf(WireWidget(id = "wload", measure = MeasureTile(ref = ElementRef(element = "cmd_load"))).at(0, 0, 2, 1)),
+        )
+        val rig = rig({ showing(elsewhere, emptyMap(), emptyMap()).withReadySets() })
+        rig.editor.applySet("first")
+        saved()
+        rig.editor.undo()
+        saved()
+        assertTrue(rig.shown.looksLike(elsewhere))
+    }
+
+    @Test
     fun withTwentyFourSetsAReadySetChangesNothing() = runTestOnMain {
         val rig = rig({ byHand().withReadySets().full() })
         val before = rig.content
@@ -320,5 +334,30 @@ class CardUseTest : MainClockTest() {
         saved()
         assertEquals(listOf("tower" to "uptime"), tiles.approved)
         assertNull(rig.editor.approval)
+    }
+
+    private val unfinished = SavedCard(name = "Words", layout = words(""))
+    private val commanded = SavedCard(
+        name = "Load",
+        layout = Layout(row = listOf(WireWidget(id = "wload", measure = MeasureTile(ref = ElementRef(element = "cmd_load"))).at(0, 0, 1, 1))),
+    )
+
+    @Test
+    fun aSetWithATileTheEditorWouldNotSaveIsPutOnShowAndKeepsTheCardByHand() = runTestOnMain {
+        for (set in listOf(unfinished, commanded)) {
+            for (room in listOf(false, true)) {
+                val rig = rig({
+                    byHand().let { it.copy(saved_cards = mapOf("set" to set), room_cards = mapOf(Sample.weekend.bytes.hex() to it.main_card!!)) }
+                }, room)
+                assertTrue(rig.use("set"))
+                saved()
+                rig.editor.leave()
+                saved()
+                val shown = if (room) rig.content.room_cards.values.single().layout!! else rig.shown
+                assertTrue(shown.looksLike(set.layout!!), "${set.name} room=$room shows $shown")
+                assertTrue(rig.editor.ui.layout.looksLike(set.layout!!))
+                assertTrue(rig.content.saved_cards.filterKeys { it != "set" }.values.single().layout!!.looksLike(shows("cups")))
+            }
+        }
     }
 }

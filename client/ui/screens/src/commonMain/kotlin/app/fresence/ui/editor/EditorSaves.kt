@@ -368,7 +368,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         val baseLayout = identified(previous?.draft?.permitted?.layout ?: shown.layoutOf(scope))
         val nextLayout = identified(next?.layout ?: inherited.layout ?: Layout())
         val baseline = nextLayout.byId().filterValues { tile ->
-            next == null || change?.movesTiles == true || tile in (baseLayout.row + baseLayout.detail)
+            next == null || change != null && (!change.takesBack || tile.problems().isEmpty()) || tile in (baseLayout.row + baseLayout.detail)
         }
         val held = LayoutSave(
             Draft(before, previous?.draft?.permitted ?: shown.slot(scope), previous?.draft?.latest),

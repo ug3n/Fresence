@@ -97,7 +97,7 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
     fun factory(tile: String, size: TileSize, request: String, draft: FactoryDraft?) =
         factory { FactoryState(agent.customTiles, tile, size, clock, request, draft, agent.customCards) }
 
-    fun packPreview(link: String) = linkSheet { PackPreviewState(agent, link, clock) }
+    fun packPreview(link: String, sources: List<String>) = linkSheet { PackPreviewState(agent, link, clock, sources) }
 
     private inline fun <reified T : UiViewModel> linkSheet(crossinline create: () -> T): GraphFactory =
         factory { create().also { awaitedJoin.linkSheetOpened() } }

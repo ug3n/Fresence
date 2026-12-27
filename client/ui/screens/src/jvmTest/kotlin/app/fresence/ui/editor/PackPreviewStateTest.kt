@@ -6,6 +6,7 @@ import app.fresence.demo.demoPackCode
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.WidgetState
+import app.fresence.model.looksLike
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -98,6 +99,17 @@ class PackPreviewStateTest : MainClockTest() {
         assertEquals(Night.layout!!.unbound(agent.model.value.me!!.device.bytes), main?.withoutIds())
         assertEquals(0, main!!.detail.single().measure!!.ref!!.device.size)
         assertFalse(state.ui.canUse)
+    }
+
+    @Test
+    fun usingAPackKeepsTheCardLaidOutByHand() = runTestOnMain {
+        val byHand = checkNotNull(main)
+        val state = preview(WEB + demoPackCode(Night))
+        state.use()
+        runCurrent()
+        assertTrue(state.ui.applied)
+        val kept = agent.model.value.me!!.content.saved_cards.values.filter { it.layout?.looksLike(byHand) == true }
+        assertEquals(listOf("My card"), kept.map { it.name })
     }
 
     @Test

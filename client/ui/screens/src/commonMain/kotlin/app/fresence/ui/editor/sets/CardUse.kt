@@ -21,8 +21,8 @@ import kotlin.time.Instant
 
 /** What the edit that writes a card does to the rest of the account. */
 internal interface AccountChange {
-    /** Programs come or go with the card, so it is written whole, problems and all. */
-    val movesTiles: Boolean
+    /** Puts an earlier card back, whose tiles with problems stay held back like any other. */
+    val takesBack: Boolean get() = false
 
     fun on(content: AccountContent, slot: Card?): Changed
 
@@ -70,13 +70,7 @@ internal class CardUse(
 
     val inAccount: Boolean get() = back != null
 
-    override var movesTiles = false
-        private set
-
-    fun plan(content: AccountContent): BroughtCard = bring(content).also {
-        planned = it.layout
-        movesTiles = it.content.tiles != content.tiles
-    }
+    fun plan(content: AccountContent): BroughtCard = bring(content).also { planned = it.layout }
 
     private fun bring(content: AccountContent): BroughtCard {
         val onShow = if (shown.edited) shown.layout else content.slot(scope)?.layout
@@ -109,7 +103,7 @@ internal class CardUse(
     }
 
     fun takenBack(withoutRemoved: (AccountContent) -> AccountContent) = object : AccountChange {
-        override val movesTiles = this@CardUse.movesTiles
+        override val takesBack = true
 
         override fun on(content: AccountContent, slot: Card?) = Changed(back?.invoke(content)?.let(withoutRemoved) ?: content, slot)
     }

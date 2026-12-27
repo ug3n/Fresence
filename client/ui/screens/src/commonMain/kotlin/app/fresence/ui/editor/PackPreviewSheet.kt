@@ -67,6 +67,7 @@ import app.fresence.uikit.TextButton
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.resources.error_failed
 import app.fresence.uikit.resources.error_unreachable
+import app.fresence.uikit.resources.limit_saved_cards
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.cardSurface
 import app.fresence.uikit.theme.lightEdge
@@ -190,6 +191,7 @@ private fun problemText(problem: PackProblem): String = stringResource(
         PackProblem.NotFound -> Res.string.pack_preview_gone
         PackProblem.Offline -> KitRes.string.error_unreachable
         PackProblem.UpdateNeeded -> Res.string.pack_link_newer
+        PackProblem.SetsFull -> KitRes.string.limit_saved_cards
         PackProblem.Failed -> KitRes.string.error_failed
     },
 )
@@ -200,5 +202,6 @@ private fun problemFace(problem: PackProblem, onRetry: (() -> Unit)?): TicketPro
     PackProblem.NotFound -> TicketProblem(stringResource(Res.string.pack_title_gone), stringResource(Res.string.pack_preview_gone), onRetry, "search_off")
     PackProblem.Offline -> TicketProblem(stringResource(Res.string.invite_offline), stringResource(Res.string.invite_offline_hint), onRetry)
     PackProblem.UpdateNeeded -> TicketProblem(stringResource(Res.string.pack_title_newer), stringResource(Res.string.pack_link_newer), onRetry, "system_update")
+    PackProblem.SetsFull -> TicketProblem(problemText(problem), null, onRetry, icon = "error")
     PackProblem.Failed -> TicketProblem(stringResource(Res.string.pack_title_failed), null, onRetry, icon = "error")
 }
