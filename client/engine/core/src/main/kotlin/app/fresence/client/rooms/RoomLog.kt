@@ -6,6 +6,7 @@ import app.fresence.client.crypto.instantOf
 import app.fresence.client.identity.LeafFacts
 import app.fresence.client.runtime.CoreClock
 import app.fresence.client.runtime.SystemClock
+import app.fresence.client.store.MlsStoreUnreadable
 import app.fresence.client.store.RowWrite
 import app.fresence.mls.CommitView
 import app.fresence.mls.GroupExtension
@@ -18,6 +19,7 @@ import app.fresence.mls.Settled
 import app.fresence.mls.Verdict
 import app.fresence.model.AccountId
 import fresence.rooms.v1.LogEntry
+import kotlinx.coroutines.CancellationException
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import kotlin.time.Duration
@@ -71,6 +73,8 @@ interface LogSink {
     }
 }
 
+internal const val ROWS_FAILED = "rows_failed"
+
 private val HELD_WINDOW = 10.minutes
 
 private sealed interface Step {
@@ -121,7 +125,7 @@ class RoomLog(
     private val stalls: StallWatch = StallWatch(),
     private val clock: CoreClock = SystemClock,
     private val onHeld: (seq: Long) -> Unit = {},
-    private val skipped: (seq: Long, reason: String?, cause: MlsException?) -> Unit = { _, _, _ -> },
+    private val skipped: (seq: Long, reason: String?, cause: Exception?) -> Unit = { _, _, _ -> },
     private val refused: (seq: Long, code: Refusal, diverged: Boolean) -> Unit = { _, _, _ -> },
     private val account: ByteString? = null,
 ) {
@@ -218,12 +222,17 @@ class RoomLog(
                 onWelcome = { Verdict.Refuse(Refusal.GROUP_KIND_MISMATCH) },
                 onApplication = { sender -> applicationVerdict(leafFacts, sender) },
             )
+            var rowsFailure: Exception? = null
             try {
                 val rows = { processed: Processed, leaves: () -> List<Leaf> ->
-                    val holders = if (processed.keepsGroupAfterCommit()) leaves().mapTo(HashSet()) { it.account.toByteString() } else null
-                    sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, addsLeaf, kickedFrom, holders))
+                    rowsOrNone({ rowsFailure = it }) {
+                        val holders = if (processed.keepsGroupAfterCommit()) leaves().mapTo(HashSet()) { it.account.toByteString() } else null
+                        sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, addsLeaf, kickedFrom, holders))
+                    }
                 }
-                return Step.Done(crypto.process(groupId, entry.seq, entry.message.toByteArray(), rules, rows))
+                val processed = crypto.process(groupId, entry.seq, entry.message.toByteArray(), rules, rows)
+                rowsFailure?.let { skipped(entry.seq, ROWS_FAILED, it) }
+                return Step.Done(processed)
             } catch (e: MlsException.Retry) {
                 if (!fresh && !refreshChains(leafFacts.missed())) return null
             } catch (e: MlsException.CommitUnprocessable) {
@@ -243,6 +252,19 @@ class RoomLog(
 
     private fun policyOf(extensions: List<GroupExtension>): RoomPolicy? =
         extensions.firstOrNull { it.kind == ROOM_POLICY_KIND }?.let { RoomPolicy.decode(it.data, emptyList()) }
+}
+
+// An entry whose rows cannot be computed fails the same way on every read, so the cursor passes it without them. A store
+// that cannot be read says nothing about the entry: that failure goes on and the entry comes again.
+internal fun rowsOrNone(onFailure: (Exception) -> Unit, compute: () -> List<RowWrite>): List<RowWrite> = try {
+    compute()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: MlsStoreUnreadable) {
+    throw e
+} catch (e: Exception) {
+    onFailure(e)
+    emptyList()
 }
 
 private fun Processed.keepsGroupAfterCommit(): Boolean = this is Processed.OwnCommitMerged ||

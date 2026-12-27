@@ -707,8 +707,12 @@ class Rooms(
     private val countingSink = object : LogSink by sink {
         override fun rows(group: ByteArray, event: LogEvent): List<RowWrite> {
             val id = group.toByteString()
-            val roomRows = unstageRows(group, event) + groupStampRows(group, event) + removals.rows(id, groupRow(id), event)
-            return sink.rows(group, event) + inviteUseRows(event, invites()) + roomRows
+            val failed = { e: Exception -> env.log.error("rooms_rows_failed", "group" to id.hex(), "seq" to event.seq, cause = e) }
+            return rowsOrNone(failed) { sink.rows(group, event) } +
+                rowsOrNone(failed) { inviteUseRows(event, ::invites) } +
+                rowsOrNone(failed) { unstageRows(group, event) } +
+                rowsOrNone(failed) { groupStampRows(group, event) } +
+                rowsOrNone(failed) { removals.rows(id, groupRow(id), event) }
         }
 
         override suspend fun broken(group: ByteArray): List<RowWrite> {

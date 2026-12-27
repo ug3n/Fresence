@@ -53,7 +53,14 @@ internal class RoomLogs(
             stalls,
             env.clock,
             { seq -> env.log.warn("room_commit_held", "group" to groupHex, "seq" to seq) },
-            skipped = { seq, reason, cause -> env.log.warn("rooms_entry_skipped", "group" to groupHex, "seq" to seq, "reason" to reason, cause = cause) },
+            skipped = { seq, reason, cause ->
+                val fields = arrayOf("group" to groupHex, "seq" to seq, "reason" to reason)
+                if (reason == ROWS_FAILED) {
+                    env.log.error("rooms_entry_skipped", *fields, cause = cause)
+                } else {
+                    env.log.warn("rooms_entry_skipped", *fields, cause = cause)
+                }
+            },
             refused = { seq, code, isDiverged ->
                 val name = RefusalNames.of(code)
                 env.log.warn("room_commit_refused", "group" to groupHex, "seq" to seq, "reason" to name, "diverged" to isDiverged)

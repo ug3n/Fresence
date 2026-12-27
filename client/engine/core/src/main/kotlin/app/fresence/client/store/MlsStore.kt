@@ -8,6 +8,7 @@ import androidx.sqlite.execSQL
 import app.fresence.client.runtime.Logger
 import app.fresence.mls.Changes
 import app.fresence.mls.Record
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import okio.Buffer
@@ -23,6 +24,8 @@ import kotlin.concurrent.withLock
 
 // A row put (value) or removed (null) in the same write as the crypto changes it belongs to.
 class RowWrite(val kind: String, val id: ByteString, val value: ByteString?)
+
+class MlsStoreUnreadable(cause: Exception) : IllegalStateException("mls.db cannot be read: ${cause.message}", cause)
 
 // mls.db: every record of the MLS library for this device and the rows of the rooms code (cursors, invites, open joins).
 // Each value is sealed on its own with the data key of the file, bound to its table and key so a moved value does not
@@ -200,7 +203,13 @@ class MlsStore(
 
     override fun close() = turns.withLock { closed.value = true }
 
-    private fun <T> read(whenMissing: T, block: (SQLiteConnection) -> T): T = if (file.exists()) inTurn(block) else whenMissing
+    private fun <T> read(whenMissing: T, block: (SQLiteConnection) -> T): T = try {
+        if (file.exists()) inTurn(block) else whenMissing
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw MlsStoreUnreadable(e)
+    }
 
     private fun <T> inTurn(block: (SQLiteConnection) -> T): T = turns.withLock { connection().use(block) }
 

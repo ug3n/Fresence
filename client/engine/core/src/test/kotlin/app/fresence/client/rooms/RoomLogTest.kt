@@ -1,8 +1,13 @@
 package app.fresence.client.rooms
 
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.SQLiteException
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import app.fresence.client.RecordingLogger
 import app.fresence.client.aesKey
 import app.fresence.client.crypto.MlsCrypto
+import app.fresence.client.crypto.MlsStateLost
 import app.fresence.client.crypto.SecureRandomSource
 import app.fresence.client.crypto.SigningDeviceKey
 import app.fresence.client.crypto.SigningKey
@@ -13,6 +18,7 @@ import app.fresence.client.identity.LeafFacts
 import app.fresence.client.runtime.CoreClock
 import app.fresence.client.store.AesGcmCipher
 import app.fresence.client.store.MlsStore
+import app.fresence.client.store.RowWrite
 import app.fresence.client.tempDir
 import app.fresence.mls.CommitIntent
 import app.fresence.mls.CommitView
@@ -33,6 +39,7 @@ import okio.ByteString.Companion.toByteString
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
@@ -135,6 +142,79 @@ class RoomLogTest {
         assertEquals(3L, bob.cursor(groupId))
         assertEquals(listOf("warn:content_unreadable", "warn:content_unreadable"), log.events)
         assertEquals("next", content.all(groupId.toByteString()).single().content.card?.name)
+    }
+
+    @Test
+    fun aMessageWhoseRowsFailStopsNeitherItsRoomNorTheOtherRooms() = runTest {
+        val bobStore = store()
+        val alice = open("alice", store())
+        val bob = open("bob", bobStore)
+        val otherRoom = ByteArray(32) { 8 }
+        val content = ContentStore(bobStore, RecordingLogger())
+        val intake = ContentIntake(RecordingLogger(), content, { true }, { false })
+        val sink = object : LogSink by intake {
+            override fun rows(group: ByteArray, event: LogEvent) = if (event.seq == 1L) error("a bug in the content code") else intake.rows(group, event)
+        }
+        val skips = mutableListOf<Pair<Long, String?>>()
+        val log = RoomLog(bob, { NoFacts }, { true }, skipped = { seq, reason, _ -> skips += seq to reason })
+        val entries = listOf(groupId, otherRoom).associateWith { room ->
+            alice.createGroup(room)
+            val added = alice.commit(room, CommitIntent(add = bob.keyPackages(1), remove = emptyList(), extensions = null, updatePath = false))
+            alice.process(room, 1, added.commit, AcceptAll)
+            bob.join(added.welcome!!, 0, AcceptAll)
+            listOf("first", "second").mapIndexed { index, name ->
+                val sent = alice.send(room, Content(card = Card(name = name)).encode())
+                LogEntry(seq = index + 1L, epoch = sent.epoch, at = STAMP, message = sent.wire.toByteString())
+            }
+        }
+
+        for ((room, written) in entries) assertEquals(LogEnding.Done, log.run(room, written, sink).ending)
+
+        assertEquals(listOf<Pair<Long, String?>>(1L to "rows_failed", 1L to "rows_failed"), skips)
+        assertEquals(0, bob.reloads.value)
+        for (room in entries.keys) {
+            assertEquals(2L, bob.cursor(room))
+            assertEquals("second", content.all(room.toByteString()).single().content.card?.name)
+        }
+    }
+
+    @Test
+    fun aMessageReadWhileTheStoreFailsIsKeptAndReadAgain() = runTest {
+        var failing = false
+        val bundled = BundledSQLiteDriver()
+        val driver = object : SQLiteDriver {
+            override fun open(fileName: String): SQLiteConnection = if (failing) throw SQLiteException("disk I/O error") else bundled.open(fileName)
+        }
+        val bobStore = MlsStore(File(tempDir(), "mls.db"), AesGcmCipher("fresence/mls/v1".encodeToByteArray()) { key }, RecordingLogger(), driver = driver)
+        val alice = open("alice", store())
+        val bob = open("bob", bobStore)
+        alice.createGroup(groupId)
+        val added = alice.commit(groupId, CommitIntent(add = bob.keyPackages(1), remove = emptyList(), extensions = null, updatePath = false))
+        alice.process(groupId, 1, added.commit, AcceptAll)
+        bob.join(added.welcome!!, 0, AcceptAll)
+        val content = ContentStore(bobStore, RecordingLogger())
+        val intake = ContentIntake(RecordingLogger(), content, { true }, { false })
+        val onFailingDisk = object : LogSink by intake {
+            override fun rows(group: ByteArray, event: LogEvent): List<RowWrite> {
+                failing = true
+                return try {
+                    intake.rows(group, event)
+                } finally {
+                    failing = false
+                }
+            }
+        }
+        val skips = mutableListOf<Long>()
+        val log = RoomLog(bob, { NoFacts }, { true }, skipped = { seq, _, _ -> skips += seq })
+        val sent = alice.send(groupId, Content(card = Card(name = "kept")).encode())
+        val entries = listOf(LogEntry(seq = 1, epoch = sent.epoch, at = STAMP, message = sent.wire.toByteString()))
+
+        assertFailsWith<MlsStateLost> { log.run(groupId, entries, onFailingDisk) }
+        val run = log.run(groupId, entries, intake)
+
+        assertEquals(LogEnding.Done, run.ending)
+        assertEquals(emptyList(), skips)
+        assertEquals("kept", content.all(groupId.toByteString()).single().content.card?.name)
     }
 
     @Test

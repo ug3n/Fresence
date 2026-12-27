@@ -15,6 +15,7 @@ import app.fresence.client.crypto.MlsStateLost
 import app.fresence.client.scenario
 import app.fresence.client.stickerTexts
 import app.fresence.client.store.MlsStore
+import app.fresence.client.store.RowWrite
 import app.fresence.client.sweepCrashPoints
 import app.fresence.mls.CommitIntent
 import app.fresence.mls.GroupExtension
@@ -66,6 +67,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okio.ByteString.Companion.decodeHex
+import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
 import java.io.File
@@ -795,6 +798,20 @@ class RoomsRecoveryScenarioTest {
         ann.settled(room)
         assertTrue(ann.identity.crypto.epoch(group) > before)
         assertNull(ann.settled(room).broken)
+    }
+
+    @Test
+    fun aStoredInviteThatDoesNotDecodeLosesNoMessageOfTheRooms() = recoveryScenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val bob = harness.joined(ann, "Bob", room)
+        val damaged = RowWrite(INVITE, "damaged".encodeUtf8(), "ffff".decodeHex())
+        ann.identity.crypto.createGroup(ByteArray(32) { 9 }, rows = listOf(damaged))
+
+        bob.stickText(room, ann.account(), "Milk")
+
+        val me = ann.account()
+        ann.awaitModel(30.seconds) { "Milk" in it.stickerTexts(room, me) }
     }
 
     @Test

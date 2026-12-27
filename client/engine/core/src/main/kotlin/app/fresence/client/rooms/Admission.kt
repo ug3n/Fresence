@@ -41,11 +41,11 @@ internal fun replacedByAdmitting(request: JoinRequest, invite: InviteRow, policy
     return replaced.takeIf { live && allowed }
 }
 
-internal fun inviteUseRows(event: LogEvent, invites: List<InviteRow>): List<RowWrite> {
+internal fun inviteUseRows(event: LogEvent, invites: () -> List<InviteRow>): List<RowWrite> {
     val tag = (event.processed as? Processed.OwnCommitMerged)?.tag?.takeIf { it.isNotEmpty() } ?: return emptyList()
     val intent = CommitTag.ADAPTER.decode(tag)
     if (intent.kind != ANSWER) return emptyList()
-    val invite = invites.firstOrNull { it.invite_id == intent.invite_id } ?: return emptyList()
+    val invite = invites().firstOrNull { it.invite_id == intent.invite_id } ?: return emptyList()
     val counted = invite.copy(uses = invite.uses + 1, answered = invite.answered + intent.request_id)
     return listOf(RowWrite(INVITE, invite.invite_id, InviteRow.ADAPTER.encodeByteString(counted)))
 }

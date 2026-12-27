@@ -263,10 +263,13 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
     fun touchesKeys(group: ByteString): Set<String> = tiles(group).mapNotNullTo(HashSet()) { written -> written.key.takeIf { it.startsWith(TOUCHES_KEY) } }
 
     // Removed rather than filtered by the current members: a rejoin makes the author a member again.
-    fun stageDropsOfLeft(group: ByteString, holders: Set<ByteString>): List<RowWrite> = store.rows(OBJECT, group) { id ->
-        val parts = id.substring(group.size).utf8().split('/', limit = 4)
-        parts.size == 4 && endsWithMembership(parts[3]) && parts[1].decodeHex() !in holders
-    }.keys.map { RowWrite(OBJECT, it, null) }
+    fun stageDropsOfLeft(group: ByteString, holders: Set<ByteString>): List<RowWrite> {
+        val held = holders.mapTo(HashSet()) { it.hex() }
+        return store.rows(OBJECT, group) { id ->
+            val parts = id.substring(group.size).utf8().split('/', limit = 4)
+            parts.size == 4 && endsWithMembership(parts[3]) && parts[1] !in held
+        }.keys.map { RowWrite(OBJECT, it, null) }
+    }
 
     private fun endsWithMembership(key: String): Boolean = key.startsWith(NOTE_KEY) || drawnKey(key) || tileKey(key)
 
