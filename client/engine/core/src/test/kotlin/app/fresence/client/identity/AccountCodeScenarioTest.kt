@@ -313,7 +313,7 @@ class AccountCodeScenarioTest {
 
     @Test
     fun aCodeIsShownWithinSecondsWhenTheRelayNeverAnswers() = scenario {
-        withTimeout(10.seconds) { showsACodeByTheTimeKnownSoFar(harness) { awaitCancellation() } }
+        showsACodeByTheTimeKnownSoFar(harness) { awaitCancellation() }
     }
 
     private suspend fun showsACodeByTheTimeKnownSoFar(harness: NextHarness, relay: suspend () -> Nothing) {
@@ -326,7 +326,7 @@ class AccountCodeScenarioTest {
         clock.learn(clock.now())
         val before = clock.now()
 
-        val expires = computer.identity.showAccountCode().code.expires
+        val expires = withTimeout(10.seconds) { computer.identity.showAccountCode().code.expires }
 
         assertTrue(expires in before + PROVISION_WINDOW..clock.now() + PROVISION_WINDOW, "expires $expires, shown at $before")
     }
