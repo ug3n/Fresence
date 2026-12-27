@@ -46,7 +46,13 @@ internal fun packLanes(
         val lane = held[key]?.takeIf { it < laneCount } ?: (if (key in aside) besideFirst else bottoms.indices).minBy { bottoms[it] }
         LaneSpot(lane, bottoms[lane]).also { bottoms[lane] += heights[i] + gap }
     }
-    return LanePacking(spots, (bottoms.max() - gap).coerceAtLeast(0))
+    return LanePacking(closeVacated(spots, held.values), (bottoms.max() - gap).coerceAtLeast(0))
+}
+
+private fun closeVacated(spots: List<LaneSpot>, heldLanes: Collection<Int>): List<LaneSpot> {
+    val taken = spots.map { it.lane }.toSet()
+    val vacated = heldLanes.toSet() - taken
+    return spots.map { spot -> spot.copy(lane = spot.lane - vacated.count { it < spot.lane }) }
 }
 
 internal fun keptOrder(before: List<Key>, now: List<Key>): Boolean {

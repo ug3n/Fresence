@@ -22,6 +22,7 @@ import app.fresence.ui.platform.desktopLaneWidth
 import app.fresence.ui.platform.laneCount
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runComposeUiTest
+import app.fresence.uikit.traceFrames
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -62,6 +63,54 @@ class CardLanesTest {
     fun heldLaneBeyondTheLaneCountIsRepacked() {
         val held = keys.zip(lanes(collapsed, count = 3)).toMap()
         assertEquals(listOf(0, 0, 0, 0, 0), lanes(collapsed, held, count = 1))
+    }
+
+    private fun afterLeaving(before: List<Int>, vararg gone: String, count: Int = 3): List<Int> {
+        val held = keys.take(before.size).zip(before).toMap()
+        val left = held.keys.filter { it !in gone }
+        return lanes(List(left.size) { 180 }, held, left, count)
+    }
+
+    @Test
+    fun aMiddleLaneThatLosesItsLastCardLeavesNoEmptyColumn() {
+        assertEquals(listOf(0, 1), afterLeaving(listOf(0, 1, 2), "jonas"))
+    }
+
+    @Test
+    fun theFirstLaneThatLosesItsLastCardLeavesNoEmptyColumn() {
+        assertEquals(listOf(0, 1), afterLeaving(listOf(0, 1, 2), "nika"))
+    }
+
+    @Test
+    fun twoLanesEmptiedAtOnceLeaveNoEmptyColumn() {
+        assertEquals(listOf(0, 1), afterLeaving(listOf(0, 1, 2, 3), "nika", "maya", count = 4))
+    }
+
+    @Test
+    fun theOnlyCardLeftMovesToTheFirstLane() {
+        assertEquals(listOf(0), afterLeaving(listOf(0, 1, 2), "nika", "jonas"))
+    }
+
+    @Test
+    fun fewerCardsThanLanesLeaveNoEmptyColumn() {
+        assertEquals(listOf(0, 1), afterLeaving(listOf(0, 1, 2), "jonas", count = 4))
+    }
+
+    @Test
+    fun aLaneEmptiedBelowAnOpenCardClosesAndTheOthersKeepTheirStacks() {
+        val held = keys.zip(listOf(0, 1, 2, 0, 2)).toMap()
+        assertEquals(listOf(0, 1, 0, 1), lanes(listOf(330, 180, 180, 180), held, keys - "jonas", count = 3))
+    }
+
+    @Test
+    fun aCardThatLeavesALaneWithOtherCardsMovesNothingSideways() {
+        assertEquals(listOf(0, 2, 1), afterLeaving(listOf(0, 1, 2, 1), "jonas"))
+    }
+
+    @Test
+    fun aCardThatArrivesAsAnotherLeavesTakesItsLaneAndTheOthersStay() {
+        val held = keys.take(3).zip(listOf(0, 1, 2)).toMap()
+        assertEquals(listOf(0, 2, 1), lanes(listOf(180, 180, 180), held, listOf("nika", "maya", "anna"), count = 3))
     }
 
     @Test
@@ -250,6 +299,17 @@ class CardLanesEnterTest {
             }
         }
         assertEquals(place, bounds("friend"))
+    }
+
+    @Test
+    fun theCardRightOfAnEmptiedLaneTravelsOverInsteadOfLeavingTheHole() = runComposeUiTest {
+        items.value = listOf("nika", "jonas", "maya")
+        lanes(leave = { true }, width = 924.dp)
+        rest()
+        val hole = bounds("jonas").left
+        val trace = traceFrames(60, tags = listOf("nika", "maya")) { if (it == 0) runOnIdle { items.value = listOf("nika", "maya") } }
+        trace.assertContinuous("maya", bystanders = listOf("nika"))
+        assertEquals(hole, bounds("maya").left, 0.5f)
     }
 
     @Test
