@@ -123,12 +123,12 @@ class HomeEditorTest : MainClockTest() {
         holdOwnCard()
 
         onNodeWithContentDescription("Change photo").performClick()
-        waitUntil(timeoutMillis = PHOTO_WAIT_MS) { onAllNodesWithText("Crop photo").fetchSemanticsNodes().isNotEmpty() }
+        mainClock.advanceTimeUntil(PHOTO_WAIT_MS) { onAllNodesWithText("Crop photo").fetchSemanticsNodes().isNotEmpty() }
 
         assertEquals(1, platform.picks)
         onNodeWithText("Profile photo").assertDoesNotExist()
         onNodeWithText("Save").performClick()
-        waitUntil(timeoutMillis = PHOTO_WAIT_MS) { onAllNodesWithText("Crop photo").fetchSemanticsNodes().isEmpty() }
+        mainClock.advanceTimeUntil(PHOTO_WAIT_MS) { onAllNodesWithText("Crop photo").fetchSemanticsNodes().isEmpty() }
 
         assertTrue(checkNotNull(agent.model.value.me).content.ownAvatar().size > 0)
         onNodeWithContentDescription("Settings").assertExists()

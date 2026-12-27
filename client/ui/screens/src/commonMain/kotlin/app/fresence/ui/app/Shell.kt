@@ -58,7 +58,6 @@ import app.fresence.ui.factory.FactoryState
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.feedback.ReportLayer
 import app.fresence.ui.layer.OverlayLayers
-import app.fresence.ui.layer.inertUnless
 import app.fresence.ui.media.ClipRecorderState
 import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostLayer
@@ -111,7 +110,7 @@ import app.fresence.ui.security.SecurityState
 import app.fresence.ui.settings.AboutPage
 import app.fresence.ui.settings.AdvancedPage
 import app.fresence.ui.settings.AvatarEditState
-import app.fresence.ui.settings.CardPhotoLayer
+import app.fresence.ui.settings.CardPhotoHost
 import app.fresence.ui.settings.ConnectShellPage
 import app.fresence.ui.settings.DevicesPage
 import app.fresence.ui.settings.DevicesState
@@ -586,29 +585,26 @@ private fun HomeScreen(
                 } else {
                     null
                 }
-            val photo = viewModelOf<AvatarEditState>(graph.cardPhoto)
-            val photoUi = photo.uiState.collectAsStateWithLifecycle()
-            val cardsOnTop = remember(photoUi) { derivedStateOf { photoUi.value.preview == null } }
-            RoomsWithPanel(
-                rooms,
-                panel,
-                platform,
-                onSettings = { pages.open(HomeRoute.Settings) },
-                onRoomPage = navigator::openRoomPage,
-                status = status,
-                onEditCard = navigator::openEditor,
-                onChangePhoto = { room -> platform.photoSources?.let { photo.replace(room, it) } },
-                onClosePage = navigator::closePanel,
-                onUpdate = onUpdate,
-                modifier = Modifier.inertUnless(cardsOnTop),
-                postLayer = postLayer,
-                start = start,
-                onLink = { onLink(it, rooms::openLink) },
-                layout = layoutClass,
-                connection = connectionHost,
-            )
-            ConnectionPanelLayer(connectionHost)
-            CardPhotoLayer(photo, rooms)
+            CardPhotoHost(viewModelOf<AvatarEditState>(graph.cardPhoto), rooms) { photo ->
+                RoomsWithPanel(
+                    rooms,
+                    panel,
+                    platform,
+                    onSettings = { pages.open(HomeRoute.Settings) },
+                    onRoomPage = navigator::openRoomPage,
+                    status = status,
+                    onEditCard = navigator::openEditor,
+                    onChangePhoto = { room -> platform.photoSources?.let { photo.replace(room, it) } },
+                    onClosePage = navigator::closePanel,
+                    onUpdate = onUpdate,
+                    postLayer = postLayer,
+                    start = start,
+                    onLink = { onLink(it, rooms::openLink) },
+                    layout = layoutClass,
+                    connection = connectionHost,
+                )
+                ConnectionPanelLayer(connectionHost)
+            }
         }
         page<HomeRoute.RoomPage> { route ->
             RoomPageVisit(graph, route.room, rooms.inviteShelf, platform, connection, pages::pop) { if (pages.top == route) pages.pop() }

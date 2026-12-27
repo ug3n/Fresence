@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -49,6 +50,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.CropRect
 import app.fresence.ui.avatar.initial
 import app.fresence.ui.avatar.rememberAvatarImage
+import app.fresence.ui.layer.inertUnless
 import app.fresence.ui.layer.lastWhile
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.PhotoSource
@@ -135,8 +137,10 @@ fun AvatarEditContent(
 }
 
 @Composable
-internal fun CardPhotoLayer(state: AvatarEditState, rooms: RoomsState) {
+internal fun CardPhotoHost(state: AvatarEditState, rooms: RoomsState, cards: @Composable (AvatarEditState) -> Unit) {
     val ui by state.uiState.collectAsStateWithLifecycle()
+    val cardsOnTop = remember { derivedStateOf { ui.preview == null } }
+    Box(Modifier.fillMaxSize().inertUnless(cardsOnTop)) { cards(state) }
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val preview = lastWhile(ui.preview, keep = ui.preview != null)
     AnimatedVisibility(ui.preview != null, enter = fadeIn(effects), exit = fadeOut(effects), label = "card_photo") {
