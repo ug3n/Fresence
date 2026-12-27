@@ -395,6 +395,12 @@ class ClassTableTest(unittest.TestCase):
         tasks, _ = verify_scope.scope([path], {path: BODY_EDIT})
         self.assertIn("*.OfflineEditJourneyTest", tasks)
 
+    def test_an_edit_of_the_queued_posts_runs_the_offline_photo_journey(self):
+        for path in ("client/engine/core/src/main/kotlin/app/fresence/client/store/OutboxStore.kt",
+                     "client/engine/core/src/main/kotlin/app/fresence/client/media/Media.kt"):
+            tasks, _ = verify_scope.scope([path], {path: BODY_EDIT})
+            self.assertIn("*.OfflinePhotoJourneyTest", tasks)
+
     def test_an_edit_of_the_device_list_or_the_signed_out_screen_runs_the_unlink_journey(self):
         for path in ("client/ui/screens/src/commonMain/kotlin/app/fresence/ui/settings/DevicesPage.kt",
                      "client/ui/screens/src/commonMain/kotlin/app/fresence/ui/app/StartScreens.kt"):

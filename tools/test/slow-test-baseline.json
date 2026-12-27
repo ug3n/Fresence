@@ -283,6 +283,7 @@
   "desktopApp:LaunchRevealTest": 2.1,
   "desktopApp:MprisSourceTest": 2.1,
   "desktopApp:OfflineEditJourneyTest": 16.8,
+  "desktopApp:OfflinePhotoJourneyTest": 25.5,
   "desktopApp:PageWarmupTest": 2.1,
   "desktopApp:PhoneJoinsComputerJourneyTest": 17.7,
   "desktopApp:PhotoAndStickerJourneyTest": 18.5,

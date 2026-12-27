@@ -111,16 +111,18 @@ MEDIA_JOURNEYS = ["*.PhotoAndStickerJourneyTest"]
 KICK_JOURNEYS = ["*.KickAndLeaveJourneyTest"]
 OFFLINE_JOURNEYS = ["*.OfflineEditJourneyTest"]
 UNLINK_JOURNEYS = ["*.UnlinkJourneyTest"]
+OFFLINE_PHOTO_JOURNEYS = ["*.OfflinePhotoJourneyTest"]
 JOURNEYS = {
     "client/ui/screens/src/commonMain/*/ui/connection/*.kt": OFFLINE_JOURNEYS,
-    "client/engine/core/src/main/*/client/rpc/OutboxLoop.kt": OFFLINE_JOURNEYS,
+    "client/engine/core/src/main/*/client/rpc/OutboxLoop.kt": OFFLINE_JOURNEYS + OFFLINE_PHOTO_JOURNEYS,
+    "client/engine/core/src/main/*/client/store/OutboxStore.kt": OFFLINE_PHOTO_JOURNEYS,
     "client/engine/core/src/main/*/client/delivery/Stream.kt": OFFLINE_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/rooms/Invite*.kt": INVITE_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/rooms/Join*.kt": INVITE_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/offer/*.kt": INVITE_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/media/*.kt": MEDIA_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/room/sticker/*.kt": MEDIA_JOURNEYS,
-    "client/engine/core/src/main/*/client/media/*.kt": MEDIA_JOURNEYS,
+    "client/engine/core/src/main/*/client/media/*.kt": MEDIA_JOURNEYS + OFFLINE_PHOTO_JOURNEYS,
     "client/engine/core/src/main/*/client/rooms/*.kt": INVITE_JOURNEYS + KICK_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/rooms/RoomPage.kt": KICK_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/onboarding/*Link*.kt": LINK_JOURNEYS,

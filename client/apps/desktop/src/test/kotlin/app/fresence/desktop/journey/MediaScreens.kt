@@ -4,6 +4,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import app.fresence.desktop.tempDir
+import app.fresence.model.PHOTO_PREFIX
+import app.fresence.model.PendingKind
 import fresence.local.v1.QuickActions
 import java.awt.Color
 import java.awt.image.BufferedImage
@@ -17,6 +19,8 @@ private val Sticker = hasContentDescription("Sticker") and hasClickAction()
 private val CloseViewer = hasContentDescription("Close") and hasClickAction()
 private val Stick = hasText("Stick") and hasClickAction()
 private val NewPhoto = hasText("New photo") and hasClickAction()
+private val SendingQueue = hasContentDescription("Connection and sending") and hasClickAction()
+private val WaitsForTheNetwork = hasText("Waits for the network")
 private val PhotoColor = Color.ORANGE
 private const val COLOR_SLACK = 40
 private const val PHOTO_SHARE = 0.05
@@ -43,6 +47,29 @@ internal fun Device.sticksANote(words: String) = step("sticks a note") {
     press(Sticker)
     type(words)
     press(Stick)
+}
+
+internal fun Device.keepsOnePhotoWaiting() = step("keeps one photo waiting for the network") {
+    press(SendingQueue)
+    await("one waiting photo") { count(WaitsForTheNetwork) == 1 }
+}
+
+internal fun Device.hasNothingLeftToSend() = step("has nothing left to send") {
+    await("empty outbox") { model.pending.none { it.kind == PendingKind.Photo } }
+}
+
+internal fun Device.hasNoPhotoOf(friend: Device) = step("has no photo of $friend") {
+    check(photosOf(friend).isEmpty()) { "${photosOf(friend)} arrived from a device without network" }
+}
+
+internal fun Device.hasOnePhotoOf(friend: Device) = step("has one photo of $friend") {
+    await("one photo of $friend") { photosOf(friend).size == 1 }
+}
+
+private fun Device.photosOf(friend: Device): Set<String> {
+    val author = friend.model.me?.account
+    return model.cards.values.flatMap { room -> room[author]?.elements?.values.orEmpty() }
+        .flatMap { it.keys }.map { it.value }.filter { it.startsWith(PHOTO_PREFIX) }.toSet()
 }
 
 private fun somePhoto(): String {
