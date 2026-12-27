@@ -78,7 +78,6 @@ private const val SETTLE_ONE_IN = 3
 private const val AIM_SHARE = 0.6f
 private const val TIP_AIM_DP = 30f
 private const val TIP_GRAB_DP = 44f
-private const val SURE_TEAR_DP = 300f
 private const val SHORT_PULL_DP = 210f
 private const val FRONT_TILT_SHARE = 0.25f
 private const val BAND_SHARE = 0.7f
@@ -171,7 +170,8 @@ class StickerChaosTest {
         }
         if (shifts.isEmpty()) return
         assertTrue(shifts.all { abs(it - shifts.first()) <= REST_PX * density.density }, "$what: the cells are not one grid, shifts $shifts")
-        assertTrue(shifts.first() in -REST_PX..(grid.maxScroll(listed.size) + REST_PX), "$what: the grid is scrolled to ${shifts.first()}, past its ends")
+        val range = grid.scrollRange(listed.size)
+        assertTrue(shifts.first() in range.start - REST_PX..range.endInclusive + REST_PX, "$what: the grid is scrolled to ${shifts.first()}, past its ends")
     }
 
     private fun ComposeUiTest.pileHost(): PileRig {
@@ -361,11 +361,12 @@ class StickerChaosTest {
                 assertGrid(look(), what)
             }
             if (settled && !caught && !doubled && (gesture.start - tip).getDistance() <= TIP_AIM_DP * dp) {
-                if (gesture.farthest >= SURE_TEAR_DP * dp) {
+                val lifted = gesture.net.getDistance()
+                if (gesture.cancelled || lifted <= SHORT_PULL_DP * dp) {
+                    assertEquals(tornBefore, rig.torn, "$what let the tip go near its place and the sticker tore")
+                } else if (rig.torn > tornBefore) {
                     played("torn")
-                    assertEquals(tornBefore + 1, rig.torn, "$what pulled the tip far and the sticker did not tear exactly once")
-                } else if (gesture.farthest <= SHORT_PULL_DP * dp) {
-                    assertEquals(tornBefore, rig.torn, "$what pulled the tip a short way and the sticker tore")
+                    assertEquals(tornBefore + 1, rig.torn, "$what tore more than one sticker")
                 }
             }
             if (settled && !caught && !doubled && gesture.farthest <= TAP_REACH_PX * dp) {

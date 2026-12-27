@@ -723,7 +723,7 @@ class UiRatchetsTest {
                 StickerEditor.kt BoxScope.StickerEditorOverlay 194/4/5
                 StickerPad.kt BoxScope.StickerPadStage 67/4/5
                 StickerPad.kt PadSheet 43/0/4
-                StickerPile.kt StickerPile.drag 17/0/3
+                StickerPile.kt StickerPile.drag 17/0/2
                 StickerPlace.kt BoxScope.StickerPlaceEditor 152/3/3
                 StickerStack.kt StickerNote 76/0/10
                 StickerViewer.kt BoxScope.StickerViewer 175/9/13

@@ -87,8 +87,8 @@ private fun StickerPile.scrimHandlers(): GestureHandlers {
     fun GestureTouch.speed() = velocity().let { Offset(it.x, it.y) }
     return GestureHandlers(
         onPress = { grabbed = touch(it.down) },
-        onDragStart = { touch -> grabbed?.let { drag(it, touch.travel, touch.speed()) } },
-        onDrag = { touch -> grabbed?.let { drag(it, touch.travel, touch.speed()) } },
+        onDragStart = { touch -> grabbed?.let { drag(it, touch.travel) } },
+        onDrag = { touch -> grabbed?.let { drag(it, touch.travel) } },
         onEnd = { effect, touch -> grabbed?.let { release(it, touch.speed(), cancelled = effect == GestureEffect.Cancelled) } },
     )
 }
@@ -99,7 +99,7 @@ const val BACK_REACH = 0.4f
 
 @Composable
 private fun rememberStickerPile(
-    ids: List<ByteString>,
+    stickers: List<StickerUi>,
     initialOrder: () -> List<ByteString>,
     canTear: (StickerId) -> Boolean,
     onTear: suspend (StickerId) -> Boolean,
@@ -109,7 +109,8 @@ private fun rememberStickerPile(
     val scope = rememberCoroutineScope()
     val motion = MaterialTheme.motionScheme
     val density = LocalDensity.current.density
-    val listed by rememberUpdatedState(ids)
+    val ids = stickers.map { it.sticker.id }
+    val listed by rememberUpdatedState(stickers)
     val tearable by rememberUpdatedState(canTear)
     val tearing by rememberUpdatedState(onTear)
     val limited by rememberUpdatedState(limit)
@@ -120,11 +121,12 @@ private fun rememberStickerPile(
             scope,
             motion,
             density,
-            ids = { listed },
+            ids = { listed.map { it.sticker.id } },
             canTear = { tearable(StickerId(it)) },
             onTear = { tearing(StickerId(it)) },
             haptics = { haptics },
             limit = { limited() },
+            refused = { id -> listed.any { it.sticker.id == id && it.refused != null } },
             onMove = { event, old, new -> moving?.invoke(event, old, new) },
             initialOrder = initialOrder(),
         )
@@ -132,6 +134,8 @@ private fun rememberStickerPile(
     LaunchedEffect(ids) { pile.order = reconcileOrder(pile.order, ids) }
     return pile
 }
+
+class SavedOrder(val ids: List<ByteString> = emptyList(), val save: (List<ByteString>) -> Unit = {})
 
 @Composable
 fun BoxScope.StickerViewer(
@@ -142,16 +146,16 @@ fun BoxScope.StickerViewer(
     onTear: suspend (StickerId) -> Boolean,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    initialOrder: List<ByteString> = emptyList(),
-    onOrder: (List<ByteString>) -> Unit = {},
+    savedOrder: SavedOrder = SavedOrder(),
     onNotesMount: () -> Unit = {},
     backReach: Float = BACK_REACH,
+    underThumb: Boolean = true,
     onMove: ((event: PileEvent, old: PileState, new: PileState) -> Unit)? = null,
     refusedActions: @Composable (PendingWrite) -> Unit = {},
 ) {
     val ids = stickers.map { it.sticker.id }
-    val entry = remember { reconcileOrder(initialOrder, ids) }
-    val saveOrder by rememberUpdatedState(onOrder)
+    val entry = remember { reconcileOrder(savedOrder.ids, ids) }
+    val saveOrder by rememberUpdatedState(savedOrder.save)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val motion = MaterialTheme.motionScheme
@@ -160,7 +164,7 @@ fun BoxScope.StickerViewer(
         LayerBack.scrub(value = { progress.value }, velocity = { progress.velocity }, take = { progress.stop() }, pose = { 1f - backReach * it })
     }
     val pile = rememberStickerPile(
-        ids,
+        stickers,
         initialOrder = { entry.filter { it != ids.getOrNull(start) } + listOfNotNull(ids.getOrNull(start)) },
         canTear,
         onTear,
@@ -225,7 +229,7 @@ fun BoxScope.StickerViewer(
     val closeLabel = stringResource(CardRes.string.action_close)
     Box(
         modifier.matchParentSize().onGloballyPositioned { origin = it.positionInRoot() }
-            .onSizeChanged { pile.grid = PileGrid(it.width.toFloat(), it.height.toFloat(), density.density) }
+            .onSizeChanged { pile.grid = PileGrid(it.width.toFloat(), it.height.toFloat(), density.density, underThumb) }
             .ignoreSecondFinger(),
     ) {
         val row = rowBounds.translate(-origin).let { Rect(it.right - with(density) { rowWidth(shown.size).toPx() }, it.top, it.right, it.bottom) }

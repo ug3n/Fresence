@@ -56,7 +56,7 @@ class StickerViewerBackTest {
         var closed = 0
         var pageBacks = 0
         var pilfered = false
-        var restY = 0f
+        var restWidth = 0f
     }
 
     private fun note(seed: Int, text: String) = StickerUi(
@@ -110,7 +110,7 @@ class StickerViewerBackTest {
         }
         mainClock.advanceTimeBy(1500)
         waitForIdle()
-        rig.restY = topY()
+        rig.restWidth = topWidth()
         if (opening) {
             runOnIdle { rig.shown.value = false }
             frame()
@@ -120,10 +120,13 @@ class StickerViewerBackTest {
         return rig
     }
 
-    private fun ComposeUiTest.topY() = onNodeWithTag("pile-top").fetchSemanticsNode().boundsInRoot.top
+    private fun ComposeUiTest.topWidth() = onNodeWithTag("pile-top").fetchSemanticsNode().size.width.toFloat()
 
-    private fun ComposeUiTest.pose(rig: Rig): Float? =
-        if (onAllNodesWithTag("pile-top").fetchSemanticsNodes().isEmpty()) null else (topY() - SLOT_Y) / (rig.restY - SLOT_Y)
+    private fun ComposeUiTest.pose(rig: Rig): Float? {
+        if (onAllNodesWithTag("pile-top").fetchSemanticsNodes().isEmpty()) return null
+        val inRow = with(density) { NoteSize.toPx() }
+        return (topWidth() - inRow) / (rig.restWidth - inRow)
+    }
 
     private fun ComposeUiTest.frame() {
         mainClock.advanceTimeByFrame()
@@ -346,8 +349,8 @@ class StickerViewerBackTest {
         val rig = host()
         val random = Random(CANCEL_SEED)
         val size = onRoot().fetchSemanticsNode().size
-        val front = topY()
-        val frontX = onNodeWithTag("pile-top").fetchSemanticsNode().boundsInRoot.center.x
+        fun frontCentre() = onNodeWithTag("pile-top").fetchSemanticsNode().boundsInRoot.center
+        val front = frontCentre()
         repeat(CANCEL_TOUCHES) { touch ->
             val at = Offset(random.nextFloat() * size.width, random.nextFloat() * size.height)
             val pulled = Offset(random.nextFloat() * CANCEL_PULL_PX, random.nextFloat() * CANCEL_PULL_PX)
@@ -365,8 +368,7 @@ class StickerViewerBackTest {
             assertEquals(0, rig.closed, "touch $touch at $at closed the pile")
         }
         repeat(90) { frame() }
-        assertEquals(front, topY(), 0.5f)
-        assertEquals(frontX, onNodeWithTag("pile-top").fetchSemanticsNode().boundsInRoot.center.x, 0.5f)
+        assertTrue((frontCentre() - front).getDistance() <= 0.5f, "the front rests at ${frontCentre()}, not $front")
     }
 
     private companion object {

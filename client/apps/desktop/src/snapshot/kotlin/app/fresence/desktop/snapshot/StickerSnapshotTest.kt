@@ -166,7 +166,7 @@ class StickerSnapshotTest {
             mainClock.advanceTimeBy(2000)
         },
         check = TextsLaidOut,
-    ) { home -> RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {}) }
+    ) { home -> RoomsScreen(home.rooms, phonePlatform, {}, {}, home.status, {}, {}) }
 
     @Test
     @Snapshot("stickers#entry-from-the-hold-menu/card-with-stickers")

@@ -139,6 +139,7 @@ import app.fresence.ui.room.clip.FabMargin
 import app.fresence.ui.room.rememberHoldMenu
 import app.fresence.ui.room.rememberRoomSwipe
 import app.fresence.ui.room.sticker.RefusedActions
+import app.fresence.ui.room.sticker.SavedOrder
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.StickerDraftLayers
 import app.fresence.ui.room.sticker.StickerStage
@@ -484,7 +485,7 @@ fun RoomsContent(
                 }
             },
         )
-        StickerLayer(overlay, sampleCards, actions, pages)
+        StickerLayer(overlay, sampleCards, actions, pages, underThumb = !platform.hasHover)
         draft?.let { open ->
             StickerDraftLayers(open, onStick = actions::stickDraft, onClose = { actions.closeSticker(open) }, desktop = platform.hasHover)
         }
@@ -505,6 +506,7 @@ private fun BoxScope.StickerLayer(
     sampleCards: List<RoomCardUi>,
     stickers: StickerActions,
     pages: @Composable (RoomId) -> RoomUiState?,
+    underThumb: Boolean,
 ) {
     overlay().stickers?.let { open ->
         val roomUi = if (open.room == SamplesRoom) null else pages(open.room)
@@ -520,9 +522,9 @@ private fun BoxScope.StickerLayer(
                 },
                 onTear = { id -> card != null && stickers.tear(open.room, card, id) },
                 onClose = stickers::closeStickers,
-                initialOrder = stickers.stickerOrder(open.room, open.owner),
-                onOrder = { stickers.orderStickers(open.room, open.owner, it) },
+                savedOrder = SavedOrder(stickers.stickerOrder(open.room, open.owner)) { stickers.orderStickers(open.room, open.owner, it) },
                 onNotesMount = stickers::stickerNotesDrawn,
+                underThumb = underThumb,
                 refusedActions = { RefusedActions(onResend = { stickers.resendSticker(it) }, onDiscard = { stickers.discardSticker(it) }) },
             )
         }

@@ -112,8 +112,10 @@ import app.fresence.ui.room.sticker.MarkerWidths
 import app.fresence.ui.room.sticker.NoteOverhang
 import app.fresence.ui.room.sticker.NoteSize
 import app.fresence.ui.room.sticker.PileGrid
+import app.fresence.ui.room.sticker.PileNote
 import app.fresence.ui.room.sticker.RefusedActions
 import app.fresence.ui.room.sticker.RowEnd
+import app.fresence.ui.room.sticker.SavedOrder
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.StickerEdges
 import app.fresence.ui.room.sticker.StickerEditorOverlay
@@ -507,7 +509,7 @@ class StickerTest {
     }
 
     @Test
-    fun pullingPastTheThresholdTearsTheFrontOnceWhileTheFingerIsStillDown() = runBare {
+    fun theFrontTearsOnceWhenTheFingerLiftsPastTheThresholdAndNotBefore() = runBare {
         val torn = mutableListOf<StickerId>()
         viewer(onTear = {
             torn += it
@@ -515,16 +517,40 @@ class StickerTest {
         })
         mainClock.advanceTimeBy(2000)
         pullTip(Offset(-170f, 240f), hold = true)
-        assertEquals(listOf(StickerId(note(2).id)), torn)
-        assertEquals(1, felt(Haptic.STICKER_TORN))
+        assertEquals(emptyList(), torn, "the sticker tore under a finger that is still down")
+        assertEquals(1, felt(Haptic.SWIPE_ARMED))
         assertTrue(felt(Haptic.STICKER_PEEL_TICK) > 1, "the peel did not tick as it moved")
-        onNodeWithTag("pile-top").performTouchInput { moveBy(Offset(-30f, 30f)) }
         onRoot().performTouchInput { up() }
         mainClock.advanceTimeBy(2000)
-        assertEquals(1, torn.size)
+        assertEquals(listOf(StickerId(note(2).id)), torn)
         assertEquals(1, felt(Haptic.STICKER_TORN))
         onNodeWithContentDescription("top", substring = true).assertDoesNotExist()
         topText("first")
+    }
+
+    @Test
+    fun aStickerPulledFarAndBroughtBackWithoutLiftingStaysInItsPlace() = runComposeUiTest {
+        val torn = mutableListOf<StickerId>()
+        viewer(onTear = {
+            torn += it
+            true
+        })
+        mainClock.advanceTimeBy(2000)
+        val rest = frontImage()
+        val far = Offset(-190f, 340f)
+        pullTip(far, hold = true)
+        onRoot().performTouchInput {
+            repeat(10) { moveBy(-far / 10f) }
+            up()
+        }
+        mainClock.advanceTimeBy(2000)
+        assertEquals(emptyList(), torn)
+        assertEquals(1, felt(Haptic.SWIPE_ARMED))
+        assertEquals(1, felt(Haptic.SWIPE_DISARMED))
+        assertEquals(0, felt(Haptic.STICKER_TORN))
+        topText("top")
+        val back = frontImage()
+        assertTrue((0 until rest.width).all { x -> (0 until rest.height).all { y -> rest[x, y] == back[x, y] } }, "the sticker did not return to rest")
     }
 
     @Test
@@ -543,12 +569,11 @@ class StickerTest {
                     },
                 )
                 mainClock.advanceTimeBy(2000)
-                pullTip(Offset(-170f, 240f), hold = true, settle = false)
+                pullTip(Offset(-170f, 240f), settle = false)
                 repeat(4) {
                     mainClock.advanceTimeByFrame()
                     frames += onRoot().captureToImage().toPixelMap()
                 }
-                onRoot().performTouchInput { up() }
             }
             return frames
         }
@@ -608,7 +633,7 @@ class StickerTest {
         val cell = boundsOf("n9x").center
         val slot = boundsOf("n10x").center
         mainClock.autoAdvance = false
-        pullTip(Offset(-170f, 240f), original = 9, hold = true, settle = false)
+        pullTip(Offset(-170f, 240f), original = 9, settle = false)
         val at = mainClock.currentTime
         val moved = mutableListOf<Pair<Long, Float>>()
         repeat(90) {
@@ -630,7 +655,7 @@ class StickerTest {
         val slot = boundsOf("n10x").center
         val side = boundsOf("n10x").width
         mainClock.autoAdvance = false
-        pullTip(Offset(-170f, 240f), original = 9, hold = true, settle = false)
+        pullTip(Offset(-170f, 240f), original = 9, settle = false)
         var landed: Float? = null
         var narrowest = Float.MAX_VALUE
         repeat(120) {
@@ -649,7 +674,7 @@ class StickerTest {
         viewer(shown = { many(1) }, onClose = { closed = mainClock.currentTime })
         mainClock.advanceTimeBy(2000)
         mainClock.autoAdvance = false
-        pullTip(Offset(-170f, 240f), original = 0, hold = true, settle = false)
+        pullTip(Offset(-170f, 240f), original = 0, settle = false)
         val at = mainClock.currentTime
         repeat(120) { if (closed < 0) mainClock.advanceTimeByFrame() }
         assertTrue(closed >= 0, "the pile never closed")
@@ -738,10 +763,14 @@ class StickerTest {
                     val now = shown()
                     if (open()) {
                         StickerViewer(
-                            now, start = now.lastIndex,
+                            now,
+                            start = now.lastIndex,
                             rowBounds = Rect(262f, 366f, 328f, 410f),
-                            canTear = mayTear, onTear = onTear, onClose = onClose,
-                            initialOrder = initialOrder, onOrder = onOrder, onNotesMount = onNotesMount,
+                            canTear = mayTear,
+                            onTear = onTear,
+                            onClose = onClose,
+                            savedOrder = SavedOrder(initialOrder, onOrder),
+                            onNotesMount = onNotesMount,
                         )
                     }
                 }
@@ -774,7 +803,7 @@ class StickerTest {
         val cells = (1..9).map { boundsOf("n${it}x") }
         assertTrue(front.width > cells.maxOf { it.width } * 1.8f, "the front is not large: ${front.width} against ${cells.first().width}")
         assertEquals(3, cells.map { (it.center.x / 10f).roundToInt() }.distinct().size, "the rest is not in three columns")
-        assertTrue(cells.all { it.top > front.bottom }, "a cell sits beside the front")
+        assertTrue(cells.all { it.bottom < front.top }, "a cell sits beside the front")
     }
 
     @Test
@@ -870,7 +899,7 @@ class StickerTest {
         val front = ids.map { pile.note(it, 0f, Paper.PAPER_YELLOW) }.last()
         scope.launch { pile.open() }
         mainClock.advanceTimeBy(2000)
-        fun tear() = pile.drag(pile.touch(pile.tipStage(front)), Offset(-300f, 0f), Offset.Zero)
+        fun tear() = pile.tearOff(front)
         tear()
         mainClock.advanceTimeBy(100)
         tear()
@@ -909,8 +938,7 @@ class StickerTest {
         val front = ids.map { pile.note(it, 0f, Paper.PAPER_YELLOW) }.last()
         scope.launch { pile.open() }
         mainClock.advanceTimeBy(2000)
-        val touch = pile.touch(pile.tipStage(front))
-        pile.drag(touch, Offset(-300f, 0f), Offset.Zero)
+        pile.tearOff(front)
         assertTrue(front.free, "the pull did not tear the front")
         val fold = front.peel.value
         repeat(20) {
@@ -935,8 +963,7 @@ class StickerTest {
         val front = pile.note(id, 0f, Paper.PAPER_YELLOW)
         scope.launch { pile.open() }
         mainClock.advanceTimeBy(2000)
-        val touch = pile.touch(pile.tipStage(front))
-        pile.drag(touch, Offset(-300f, 0f), Offset.Zero)
+        pile.tearOff(front)
         assertTrue(front.free, "the pull did not tear the front")
         val fold = front.peel.value
         listed = emptyList()
@@ -954,6 +981,12 @@ class StickerTest {
     @Test
     fun aFlungStickerIsThrownNoFasterThanTheCap() = assertEvenThrow(20_000f)
 
+    private fun StickerPile.tearOff(note: PileNote, velocity: Offset = Offset.Zero) {
+        val touch = touch(tipStage(note))
+        drag(touch, Offset(-300f, 0f))
+        release(touch, velocity)
+    }
+
     private fun assertEvenThrow(finger: Float) = runBare {
         mainClock.autoAdvance = false
         lateinit var pile: StickerPile
@@ -968,8 +1001,7 @@ class StickerTest {
         val front = ids.map { pile.note(it, 0f, Paper.PAPER_YELLOW) }.last()
         scope.launch { pile.open() }
         mainClock.advanceTimeBy(2000)
-        val touch = pile.touch(pile.tipStage(front))
-        pile.drag(touch, Offset(-300f, 0f), Offset(-finger, 0f))
+        pile.tearOff(front, Offset(-finger, 0f))
         assertTrue(front.free, "the pull did not tear the front")
         val frame = 16f / 1000f
         var last = front.pos.value
@@ -994,16 +1026,48 @@ class StickerTest {
     }
 
     @Test
-    fun tenStickersFitTheGridAndTheBackgroundScrollsIt() = runBare {
+    fun theFrontStickerSitsAtTheBottomUnderTheThumbAndTenFitAboveIt() = runBare {
         val grid = PileGrid(390f, 844f, 1f)
-        assertTrue(grid.maxScroll(9) in 1f..120f, "ten stickers leave ${grid.maxScroll(9)} to scroll")
-        assertEquals(0f, grid.maxScroll(3))
+        assertEquals(0f..0f, grid.scrollRange(9), "ten stickers do not fit a phone")
         viewer(shown = { many(10) })
         mainClock.advanceTimeBy(2000)
-        val last = boundsOf("n9x").top
-        onRoot().performTouchInput { swipe(Offset(8f, 700f), Offset(8f, 300f), 200) }
-        mainClock.advanceTimeBy(2000)
-        assertTrue(boundsOf("n9x").top < last - 5f, "the grid did not scroll: $last then ${boundsOf("n9x").top}")
+        val front = boundsOf("n10x")
+        val screen = onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue(front.center.y > screen.center.y, "the front sticker is at ${front.center}, in the upper half")
+        (1..9).forEach { assertTrue(boundsOf("n${it}x").center.y < front.top, "sticker $it is not above the front one") }
+    }
+
+    @Test
+    fun aRefusedFrontStickerRisesToLeaveRoomForItsButtons() = runBare {
+        lateinit var pile: StickerPile
+        val ids = listOf("sent".encodeUtf8(), "refused".encodeUtf8())
+        setContent {
+            val scope = rememberCoroutineScope()
+            val motion = MaterialTheme.motionScheme
+            pile = remember { StickerPile(scope, motion, 1f, ids = { ids }, refused = { it == ids[1] }, initialOrder = ids) }
+        }
+        pile.grid = PileGrid(390f, 844f, 1f)
+        val raised = pile.grid.labelY
+        pile.order = ids.reversed()
+        assertTrue(raised + 72f <= pile.grid.labelY, "the byline of a refused sticker is at $raised, of a sent one at ${pile.grid.labelY}")
+    }
+
+    @Test
+    fun aGridTallerThanTheScreenScrollsDownToItsTopRow() = runBare {
+        mainClock.autoAdvance = false
+        lateinit var pile: StickerPile
+        val ids = (1..10).map { "s$it".encodeUtf8() }
+        setContent {
+            val scope = rememberCoroutineScope()
+            val motion = MaterialTheme.motionScheme
+            pile = remember { StickerPile(scope, motion, 1f, ids = { ids }, initialOrder = ids) }
+        }
+        pile.grid = PileGrid(390f, 560f, 1f)
+        val end = pile.grid.scrollRange(9).start
+        assertTrue(end < 0f, "the short screen has nothing to scroll")
+        pile.drag(pile.touch(Offset(2f, 10f)), Offset(0f, 2000f))
+        assertEquals(end, pile.scroll.value)
+        assertEquals(0f, PileGrid(1280f, 900f, 1f, upward = false).scrollRange(3).endInclusive)
     }
 
     @Test
