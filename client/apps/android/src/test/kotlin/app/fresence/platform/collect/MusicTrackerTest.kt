@@ -81,6 +81,23 @@ class SelectSessionTest {
     }
 
     @Test
+    fun `a player buffering between tracks stays over a paused one`() {
+        val pick = PlayerPick()
+        assertEquals(SPOTIFY, pick.select(track(SPOTIFY, playing = true), track(POCKET_CASTS, playing = false)))
+
+        assertEquals(SPOTIFY, pick.select(track(POCKET_CASTS, playing = false), track(SPOTIFY, playing = false)))
+    }
+
+    @Test
+    fun `a player without a title between tracks does not hand the tile to a paused one`() {
+        val pick = PlayerPick()
+        assertEquals(SPOTIFY, pick.select(track(SPOTIFY, playing = true), track(POCKET_CASTS, playing = false)))
+
+        assertNull(pick.select(track(POCKET_CASTS, playing = false)))
+        assertEquals(SPOTIFY, pick.select(track(POCKET_CASTS, playing = false), track(SPOTIFY, playing = true)))
+    }
+
+    @Test
     fun `of two playing players the one that started last wins and stays until it stops`() {
         val pick = PlayerPick()
         assertEquals(SPOTIFY, pick.select(track(SPOTIFY, playing = true), track(POCKET_CASTS, playing = false)))
