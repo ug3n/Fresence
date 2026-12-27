@@ -13,7 +13,6 @@ import androidx.compose.ui.layout.onPlaced
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.aspect
-import app.fresence.card.tile.SeriesItem
 import app.fresence.uikit.scroll.WheelLatch
 
 @Stable
@@ -27,9 +26,9 @@ class CardMediaPlace {
     fun liftFor(rowTop: Float, width: Float, tileRow: Float, viewport: Rect, sizes: UnfoldSizes) {
         val opening = viewer?.tile?.opening ?: return
         val items = opening.items.takeIf { it.isNotEmpty() } ?: return
-        val posts = items.map { it.unfolds(openedShapes[it.id] ?: it.aspect() ?: 1f, sizes) }
-        val actions = sizes.actionsHeight(own = opening.ownActions != null)
-        val tallest = (tallestPost(width, posts) + actions).coerceAtLeast(sizes.postRoom(room, items.size))
+        val posts = items.map { UnfoldPost(openedShapes[it.id] ?: it.aspect() ?: 1f) }
+        val under = sizes.underPhoto(own = opening.ownActions != null)
+        val tallest = (tallestPost(sizes.photoWidth(width), posts) + under).coerceAtLeast(sizes.postRoom(room, items.size))
         lift = listLift(rowTop, if (items.size > 1) sizes.cellHeight else 0f, tallest, tileRow, viewport, sizes)
     }
 
@@ -52,8 +51,6 @@ class CardMediaPlace {
         if (viewer === gone) viewer = null
     }
 }
-
-internal fun SeriesItem.unfolds(aspect: Float, sizes: UnfoldSizes) = UnfoldPost(aspect, bar = if (this is SeriesItem.Reel) sizes.controls else 0f)
 
 fun Modifier.holdsCardMedia(place: CardMediaPlace): Modifier = onPlaced { place.card = it }
 

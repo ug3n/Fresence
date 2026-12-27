@@ -11,20 +11,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -75,14 +72,14 @@ const val CARD_MEDIA_PHOTO = "card_media_photo"
 
 fun Density.unfoldSizes() = UnfoldSizes(
     cell = 72.dp.toPx(),
-    cellHeight = 56.dp.toPx(),
+    cellHeight = 72.dp.toPx(),
     cellGap = 8.dp.toPx(),
     gap = 12.dp.toPx(),
     inset = 12.dp.toPx(),
     arrow = 28.dp.toPx(),
     edge = 16.dp.toPx(),
     minPhoto = 160.dp.toPx(),
-    controls = 56.dp.toPx(),
+    actions = 56.dp.toPx(),
 )
 
 private const val FILLS_WITHIN = 0.02f
@@ -110,13 +107,14 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
         BoxWithConstraints(modifier.fillMaxWidth()) {
             val width = constraints.maxWidth
             val limit = place.lift?.photoLimit ?: Float.POSITIVE_INFINITY
-            val actions = sizes.actionsHeight(own = opening.ownActions != null)
-            val tallest = tallestPost(width.toFloat(), opening.items.map { it.unfolds(shapes.getValue(it.id), sizes) })
-                .coerceAtLeast(sizes.postRoom(place.room, opening.items.size) - actions).coerceAtMost(limit - actions)
-            val settling = rememberRoomSettling(opening.items.map { it.id }, UnfoldRoom(sizes.rowRoom(opening.items.size), tallest))
+            val under = sizes.underPhoto(own = opening.ownActions != null)
+            val mediaWidth = sizes.photoWidth(width.toFloat())
+            val tallest = tallestPost(mediaWidth, opening.items.map { UnfoldPost(shapes.getValue(it.id)) }).coerceAtMost(limit - under)
+            val drawn = remember { DrawnRoom() }
+            val settling = rememberRoomSettling(opening.items.map { it.id }, drawn)
             val unfold = {
-                val posts = viewer.items().map { item -> viewer.drawnOn(item).let { it.unfolds(eased[it.id]?.value ?: 1f, sizes) } }
-                Unfold(width.toFloat(), foot = 0f, posts, limit, sizes, place.room, actions, settling.left())
+                val posts = viewer.items().map { item -> UnfoldPost(eased[viewer.drawnOn(item).id]?.value ?: 1f) }
+                Unfold(width.toFloat(), foot = 0f, posts, limit, sizes, place.room, under, settling.now())
             }
             val pictures = UnfoldedPictures(viewer, unfold) { eased[it]?.value ?: 1f }
             val strip = if (opening.items.size > 1) rememberThumbStrip(viewer, opening.items.size, width, sizes) else null
@@ -125,43 +123,48 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
                 onDispose { place.wheel = null }
             }
             val flips = if (strip == null) Modifier else Modifier.flipsPosts(strip)
-            Box(Modifier.reaching { unfold().bottom }.onPlaced { place.panel = it }.then(flips)) {
+            val reach = {
+                val shown = unfold()
+                drawn.room = shown.taken(viewer.pager.position)
+                shown.bottom(viewer.pager.position)
+            }
+            // Takes every press on the card under the post, where the closed card's faded tiles still stand.
+            Box(Modifier.reaching(reach).onPlaced { place.panel = it }.pointerInput(Unit) {}.then(flips)) {
                 if (strip != null) {
                     ThumbStrip(strip, viewer, opening.items, place, Modifier.standingAt { unfold().row ?: Rect.Zero })
                 }
-                CompositionLocalProvider(LocalViewerDecodeSize provides IntSize(width, tallest.roundToInt().coerceAtLeast(1))) {
-                    UnfoldedBar(viewer, opening, playback, pictures)
+                val decode = IntSize(mediaWidth.roundToInt().coerceAtLeast(1), tallest.roundToInt().coerceAtLeast(1))
+                CompositionLocalProvider(LocalViewerDecodeSize provides decode) {
                     UnfoldedPhoto(screen, viewer, opening, playback, pictures)
-                    OwnRow(viewer, opening, playback, Modifier.standingAt { pictures.unfold().actions })
+                    OwnRow(viewer, opening, playback, Modifier.standingAt { pictures.unfold().actions(viewer.pager.position) })
                 }
             }
         }
     }
 }
 
-private class RoomSettling(private val from: UnfoldRoom, private val part: SettleValue) {
+private class RoomSettling(private val from: UnfoldRoom?, private val part: SettleValue) {
     private var started by mutableStateOf(false)
 
-    fun left(): UnfoldRoom = if (started) from * part.value else from
+    fun now(): UnfoldSettling? = from?.let { UnfoldSettling(it, if (started) part.value else 1f) }
 
     suspend fun settle() {
-        if (from == UnfoldRoom.None) return
+        if (from == null) return
         part.follow(1f)
         started = true
         part.settleTo(0f)
     }
 }
 
-private class RoomTaken(var room: UnfoldRoom, var settling: RoomSettling)
+/** What the last layout gave the thumbnails and the post. */
+private class DrawnRoom {
+    var room: UnfoldRoom? = null
+}
 
 @Composable
-private fun rememberRoomSettling(posts: List<String>, room: UnfoldRoom): RoomSettling {
+private fun rememberRoomSettling(posts: List<String>, drawn: DrawnRoom): RoomSettling {
     val part = rememberSettle(0f, Motion.panel(Motion.RestFraction))
-    val taken = remember { RoomTaken(room, RoomSettling(UnfoldRoom.None, part)) }
-    val settling = remember(posts) {
-        RoomSettling(Snapshot.withoutReadObservation { taken.room + taken.settling.left() - room }, part).also { taken.settling = it }
-    }
-    SideEffect { taken.room = room }
+    val settling = remember(posts) { RoomSettling(drawn.room, part) }
     LaunchedEffect(settling) { settling.settle() }
     return settling
 }
@@ -175,24 +178,14 @@ private class UnfoldedPictures(private val viewer: MediaViewerState, val unfold:
         val fills = id != null && picture(id).let { abs(it.width / it.height / aspect(id) - 1f) < FILLS_WITHIN }
         return if (fills) PhotoCorner else 0.dp
     }
-
-    fun barShown(): Boolean = unfold().controlsShown(viewer.pager.position) > 0f
-}
-
-@Composable
-private fun UnfoldedBar(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, pictures: UnfoldedPictures) {
-    val latest by rememberUpdatedState(pictures)
-    val shown by remember { derivedStateOf { latest.barShown() } }
-    if (shown) ClipBar(viewer, opening, playback, Modifier.standingAt { pictures.unfold().controls })
 }
 
 @Composable
 private fun UnfoldedPhoto(screen: MediaScreen, viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, pictures: UnfoldedPictures) {
     Box(Modifier.standingAt(pictures::frame).testTag(CARD_MEDIA_PHOTO)) {
-        Backdrops(viewer, opening)
         FlyingPhoto(screen, viewer, opening, pictures::picture, pictures.corner(viewer.shown?.id))
         PhotoTouches(opening, playback)
-        PhotoChrome(viewer, opening, playback) { pictures.unfold().clipPicture }
+        PhotoChrome(viewer, opening, playback)
     }
 }
 

@@ -7,19 +7,15 @@ import androidx.compose.ui.geometry.lerp
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-private const val EVEN_UP_TO = 4
 private const val ARROW_SHIFT = 3
 
 internal class Ends(val back: Boolean, val ahead: Boolean)
 
 /** The thumbnails: x in the card's coordinates, y from the row's top. */
 internal class ThumbRow(private val count: Int, private val width: Float, private val sizes: UnfoldSizes) {
-    val even: Boolean = count <= EVEN_UP_TO
+    private val step = sizes.cell + sizes.cellGap
 
-    private val cellWidth = if (even) (width - 2 * sizes.inset - sizes.cellGap * (count - 1)) / count else sizes.cell
-    private val step = cellWidth + sizes.cellGap
-
-    val maxScroll: Float = if (even) 0f else (2 * sizes.inset + count * step - sizes.cellGap - width).coerceAtLeast(0f)
+    val maxScroll: Float = (2 * sizes.inset + count * step - sizes.cellGap - width).coerceAtLeast(0f)
 
     private val arrowZone = sizes.arrow + sizes.cellGap
 
@@ -27,7 +23,7 @@ internal class ThumbRow(private val count: Int, private val width: Float, privat
     private val centringMargin = (width - wholeCells * step + sizes.cellGap) / 2
     private val lastFirst = (count - wholeCells).coerceAtLeast(0)
 
-    fun cell(at: Int, scroll: Float): Rect = Rect(Offset(sizes.inset + at * step - scroll, 0f), Size(cellWidth, sizes.cellHeight))
+    fun cell(at: Int, scroll: Float): Rect = Rect(Offset(sizes.inset + at * step - scroll, 0f), Size(sizes.cell, sizes.cellHeight))
 
     fun travelling(at: Int, scroll: Float, face: Rect?, p: Float): Rect = cell(at, scroll).let { if (face == null) it else lerp(face, it, p) }
 

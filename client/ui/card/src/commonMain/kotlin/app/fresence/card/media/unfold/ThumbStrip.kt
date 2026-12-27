@@ -30,7 +30,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
@@ -48,10 +47,10 @@ import app.fresence.card.media.chromeWindow
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.media_next
 import app.fresence.card.resources.media_previous
+import app.fresence.card.tile.RoundedTileRadius
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.claimsHold
-import app.fresence.uikit.Symbol
 import app.fresence.uikit.onMouseHover
 import app.fresence.uikit.scroll.WheelLatch
 import app.fresence.uikit.scroll.stepPerWheelNotch
@@ -68,7 +67,7 @@ const val CARD_MEDIA_AHEAD = "card_media_ahead"
 fun cardMediaThumbTag(id: String) = "card_media_thumb_$id"
 
 private val HoverSlop = 6.dp
-private val CellCorner = 16.dp
+private val CellCorner = RoundedTileRadius
 private val CellShape = RoundedCornerShape(
     object : CornerSize {
         override fun toPx(shapeSize: Size, density: Density) = with(density) { min(CellCorner.toPx(), shapeSize.width / 3) }
@@ -77,7 +76,6 @@ private val CellShape = RoundedCornerShape(
 private val RingWidth = 3.dp
 private val ArrowInset = 4.dp
 private val ArrowSide = 28.dp
-private val ClipMark = 24.dp
 private const val DIMMED = 0.6f
 private const val CELLS_FADE = 3f
 
@@ -199,7 +197,6 @@ private fun Thumb(strip: ThumbStripState, item: SeriesItem, at: Int, current: Bo
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) { SeriesStill(item, cropped = true, side, Modifier.fillMaxSize(), live = false) }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = chosen }.border(RingWidth, MaterialTheme.colorScheme.primary, CellShape))
-        if (item is SeriesItem.Reel) Symbol("play_arrow", size = ClipMark, tint = Color.White)
     }
 }
 
