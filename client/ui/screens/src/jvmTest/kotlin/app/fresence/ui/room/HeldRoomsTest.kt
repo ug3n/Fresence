@@ -121,6 +121,7 @@ private const val SEEN_FRACTION = 0.1f
 private const val NOT_YET_VISIBLE = 0.4f
 private const val JUST_VISIBLE = 0.6f
 private const val HOLD_MS = 500L
+private const val LANDING_FRAMES = 200
 private val CUT_CARD_HEIGHT = 700.dp
 private const val PULL_FRAMES = 6
 private const val PULL_STEP = 0.05f
@@ -259,7 +260,7 @@ class HeldRoomsTest : MainClockTest() {
         show(state, warm = false)
         val scrolling = state.scope.launch { state.scrolls.getValue(state[0]).scroll { awaitCancellation() } }
         settle()
-        assertEquals(0, state.mounted(1))
+        assertEquals(setOf(state[0]), state.alive)
         scrolling.cancel()
         settle()
         assertEquals(CARDS, state.mounted(1))
@@ -323,6 +324,41 @@ class HeldRoomsTest : MainClockTest() {
         state.selected = state[2]
         settle()
         assertEquals(setOf(state[1], state[2], state[3]), state.alive)
+    }
+
+    private fun ComposeUiTest.land(state: Rooms, on: RoomKey) {
+        mainClock.autoAdvance = false
+        state.selected = on
+        mainClock.advanceTimeByFrame()
+        var frames = 0
+        while (!(state.swipe.settled && state.swipe.visible == on)) {
+            check(frames++ < LANDING_FRAMES) { "the pager did not land" }
+            mainClock.advanceTimeByFrame()
+        }
+        repeat(2) { mainClock.advanceTimeByFrame() }
+    }
+
+    @Test
+    fun aLandingNeitherBuildsNorDropsARoomUntilThePagerRests() = runOnMainClock {
+        val state = Rooms(5)
+        show(state)
+        val before = state.alive.toSet()
+        assertEquals(setOf(state[0], state[1], state[4]), before)
+        land(state, state[1])
+        assertEquals(before, state.alive)
+        mainClock.advanceTimeBy(SETTLE_MS)
+        assertEquals(setOf(state[0], state[1], state[2]), state.alive)
+    }
+
+    @Test
+    fun aFingerRightAfterALandingGetsTheNextRoom() = runOnMainClock {
+        val state = Rooms(5)
+        show(state)
+        land(state, state[1])
+        state.swipe.pressed(true)
+        repeat(2) { mainClock.advanceTimeByFrame() }
+        assertTrue(state[2] in state.alive, "the next room is not there under the finger")
+        state.swipe.pressed(false)
     }
 
     @Test

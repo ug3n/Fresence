@@ -180,6 +180,7 @@ private const val PULL_FRAMES = 12
 private const val RING_CHECKED_FROM = 0.3f
 private const val RING_CHECKED_TO = 0.99f
 private const val SETTLE_FRAMES = 30
+private const val LANDING_FRAMES = 10
 private const val TWITCHY_SEED = 20261126
 private const val TWITCHY_TOUCHES = 100
 private val FLICK_LENGTHS = listOf(2, 5, 9)
@@ -2372,10 +2373,11 @@ class RoomSwipePanelTest : RoomSwipeScenes() {
         val state = Rooms(count = 4, tracked = true)
         show(state)
         mainClock.autoAdvance = false
-        val step = traced(state, SETTLE_FRAMES * 2) { if (it == 0) runOnIdle { state.swipe.step(1) } }
+        val step = traced(state, SETTLE_FRAMES * 3) { if (it == 0) runOnIdle { state.swipe.step(1) } }
         val crossing = step.movingFrames.map { step.count("RoomScroll", listOf(it)) }
         assertTrue(crossing.all { it <= 2 }, "a moving frame recomposes the scaffolding of the two pages trading places, not the window: $crossing")
         val rest = step.moving.indices.filter { it > step.movingFrames.last() }
+        assertEquals(0, step.count("RoomScroll", rest.take(LANDING_FRAMES)), "the landing composes no page")
         assertEquals(1, step.count("RoomScroll", rest), "at rest only the page joining the window composes")
     }
 

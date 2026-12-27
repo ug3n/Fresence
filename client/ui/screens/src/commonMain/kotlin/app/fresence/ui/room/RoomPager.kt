@@ -80,6 +80,7 @@ import kotlin.time.Duration.Companion.milliseconds
 private const val ALL_CARDS = Int.MAX_VALUE
 private const val UNKNOWN_CARDS = -1
 private val WarmAfter = 500.milliseconds
+private const val PARTING_ROOMS = 3
 
 @Stable
 internal class PagerSlot(private val shownState: State<Boolean>, mounted: Int) {
@@ -216,7 +217,7 @@ internal fun RoomPager(
     val selectedNow = rememberUpdatedState(selected)
     val orderNow = rememberUpdatedState(order)
     val window = remember(swipe) { derivedStateOf { orderNow.value.windowOf(swipe, selectedNow.value()) } }
-    val rooms = rememberRoomPages(swipe, selected)
+    val rooms = rememberRoomPages(swipe, { window.value }, selected)
     val holder = rememberSaveableStateHolder()
     val seam = with(LocalDensity.current) { RoomSeam.roundToPx() }
     val barHeight = with(LocalDensity.current) { bar.roundToPx() }
@@ -252,8 +253,10 @@ private fun WindowPages(
     val focused = remember { mutableStateMapOf<Key, Boolean>() }
     val composed by remember {
         derivedStateOf(structuralEqualityPolicy()) {
-            val pages = window().sortedBy { order().indexOf(it) }
-            pages + focused.keys.filter { it !in pages && it in order() }
+            val destination = swipe?.destination ?: selected()
+            val pages = rooms.due(window(), destination)
+            val kept = (focused.keys + rooms.parting()).filter { it in order() }
+            (pages + kept).distinct().sortedBy { order().indexOf(it) }
         }
     }
     for (room in composed) {
@@ -295,6 +298,27 @@ internal class RoomPages(private val swipe: RoomSwipe?) {
     private val building = Mutex()
     val tiles = TileMounts()
     var warm by mutableStateOf(false)
+        private set
+    private var rested by mutableStateOf<Key?>(null)
+
+    suspend fun rest(room: Key, window: () -> List<Key>) {
+        delay(WarmAfter)
+        rested = room
+        snapshotFlow { window().all { it in slots } }.first { it }
+        warm = true
+    }
+
+    fun stir() {
+        warm = false
+        rested = null
+    }
+
+    fun due(window: List<Key>, destination: Key): List<Key> {
+        val needed = rested == destination || swipe?.reaching == true
+        return if (needed) window else window.filter { it == destination || it in slots }
+    }
+
+    fun parting(): List<Key> = if (warm) emptyList() else slots.keys.take(PARTING_ROOMS)
 
     private fun fills(room: Key): Boolean {
         val swipe = swipe ?: return warm
@@ -371,7 +395,9 @@ internal class RoomPages(private val swipe: RoomSwipe?) {
 }
 
 @Composable
-private fun rememberRoomPages(swipe: RoomSwipe?, selected: () -> Key): RoomPages {
+private fun rememberRoomPages(swipe: RoomSwipe?, window: () -> List<Key>, selected: () -> Key): RoomPages {
+    val windowNow = rememberUpdatedState(window)
+    val selectedNow = rememberUpdatedState(selected)
     val rooms = remember(swipe) { RoomPages(swipe) }
     DisposableEffect(swipe, rooms) {
         swipe?.arrives = rooms::covers
@@ -380,10 +406,8 @@ private fun rememberRoomPages(swipe: RoomSwipe?, selected: () -> Key): RoomPages
     LaunchedEffect(rooms) { rooms.tiles.run() }
     LaunchedEffect(swipe, if (swipe == null) selected() else null) {
         snapshotFlow { (swipe?.settled != false) to swipe?.visible }.collectLatest { (settled, _) ->
-            rooms.warm = false
-            if (!settled) return@collectLatest
-            delay(WarmAfter)
-            rooms.warm = true
+            rooms.stir()
+            if (settled) rooms.rest(swipe?.destination ?: selectedNow.value()) { windowNow.value() }
         }
     }
     return rooms

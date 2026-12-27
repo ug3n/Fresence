@@ -168,6 +168,8 @@ class RoomSwipe internal constructor(private val scope: CoroutineScope, private 
 
     internal val visible: Key? by derivedStateOf { if (jumping) wanted else lane.around(anchor, visibleStep) ?: anchor }
 
+    internal val destination: Key? get() = if (jumping) wanted else lane.around(anchor, target) ?: anchor
+
     private val center: Key? get() = if (jumping) wanted else anchor
 
     private val reachable: IntRange get() = if (jumping) -1..1 else minOf(from - 1, target)..maxOf(from + 1, target)
@@ -198,6 +200,8 @@ class RoomSwipe internal constructor(private val scope: CoroutineScope, private 
     internal val leg: Float get() = (position.value - from).coerceIn(-1f, 1f)
 
     internal val settled: Boolean get() = !pressed && !position.running && position.value == 0f && scroll?.isScrollInProgress != true
+
+    internal val reaching: Boolean get() = pressed || position.running || picking != null
 
     internal val held: Boolean get() = pressed && !position.running
 
