@@ -2,11 +2,14 @@ package app.fresence.platform.clip
 
 import androidx.camera.video.VideoRecordEvent
 import app.fresence.ui.platform.ClipTake
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -39,6 +42,27 @@ class ClipPartsTest {
 
     private fun part(error: Int? = VideoRecordEvent.Finalize.ERROR_NONE): Part = Part(file().apply { writeText("frames") }, SilentLog).also { part ->
         part.recording = AutoCloseable { if (error != null) part.finalized(PartEnd(error, 1.seconds)) }
+    }
+
+    @Test
+    fun aStopRightAfterAFlipWaitsForTheNewCameraToWrite() = runTest {
+        var closed = false
+        val part = Part(file(), SilentLog)
+        part.recording = AutoCloseable {
+            closed = true
+            part.finalized(PartEnd(VideoRecordEvent.Finalize.ERROR_NONE, 1.seconds))
+        }
+        part.status(bytes = 1, nanos = 1, streaming = true)
+        part.switchCamera()
+
+        val stop = launch { part.stop() }
+        part.status(bytes = 2, nanos = 1, streaming = true)
+        runCurrent()
+        assertFalse(closed)
+
+        part.status(bytes = 3, nanos = 2, streaming = true)
+        stop.join()
+        assertTrue(closed)
     }
 
     @Test
