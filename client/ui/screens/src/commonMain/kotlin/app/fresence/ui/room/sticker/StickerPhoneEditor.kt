@@ -55,7 +55,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -111,6 +110,7 @@ import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.safeDrawingAboveKeyboard
 import app.fresence.uikit.theme.Motion
+import app.fresence.uikit.theme.PaperKnob
 import fresence.content.v1.Ink
 import fresence.content.v1.Sticker
 import org.jetbrains.compose.resources.StringResource
@@ -130,7 +130,6 @@ private val FrameLine = 1.5.dp
 private val FrameCorner = 12.dp
 private val FrameDash = 6.dp
 private val FrameGap = 4.dp
-private val KnobColor = Color.White.copy(alpha = 0.95f)
 
 private class EditorFocus(private val field: FocusRequester, private val focus: FocusManager, private val keyboard: SoftwareKeyboardController?) {
     fun type() {
@@ -409,7 +408,7 @@ private fun Knob(symbol: String, label: StringResource, at: Offset, modifier: Mo
         modifier.absoluteOffset {
             val half = KnobSide.toPx() / 2
             IntOffset((at.x - half).roundToInt(), (at.y - half).roundToInt())
-        }.size(KnobSide).background(KnobColor, CircleShape).semantics {
+        }.size(KnobSide).background(PaperKnob, CircleShape).semantics {
             contentDescription = name
             if (onPress != null) {
                 onClick {
