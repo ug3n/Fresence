@@ -1,0 +1,8 @@
+module qs.modules.ii.background.widgets.fresence
+
+singleton FresenceEntries 1.0 FresenceEntries.qml
+FresenceWidget 1.0 FresenceWidget.qml
+FresenceBuiltIn 1.0 FresenceBuiltIn.qml
+FresenceReadings 1.0 FresenceReadings.qml
+FresenceMedia 1.0 FresenceMedia.qml
+FresenceNotes 1.0 FresenceNotes.qml

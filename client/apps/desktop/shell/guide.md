@@ -20,6 +20,10 @@ cannot run QML needs its own painter: [surface.md](surface.md). What a scene mea
 
 ## Steps
 
+A shell with ready wiring comes first: each `<module>/ready/*/shell.json` names one by `name` and `author`, its
+directory under `~/.config` (`config`) and paths that tell it apart (`has`). If all of them are in the user's shell,
+follow the `ready.md` beside it instead of steps 1 and 3; the Rules hold, so name the plan and wait.
+
 1. Read the shell: how it lists desktop widgets, the component they are built on, its theme, its settings, and
    how it knows that widgets are covered or the screen is locked.
 2. Tell the user your plan and what a tile there will not do that other widgets do. Wait.

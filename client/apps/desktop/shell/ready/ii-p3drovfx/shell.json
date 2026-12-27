@@ -1,0 +1,13 @@
+{
+    "name": "ii",
+    "author": "P3DROVFX",
+    "config": "quickshell/ii",
+    "has": [
+        "modules/ii/background/widgets/WidgetsRegistry.qml",
+        "modules/ii/background/widgets/ExpressiveCardWidget.qml",
+        "modules/ii/editMode/EditModeDrawer.qml",
+        "modules/settings/configs/widgets/DesktopWidgetVisualOptions.qml",
+        "services/WidgetColorScheme.qml"
+    ],
+    "tested": "22d550005b8ff648b60650072a92e36fd70c5dcb"
+}
