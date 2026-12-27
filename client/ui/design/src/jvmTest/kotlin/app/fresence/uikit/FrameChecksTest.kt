@@ -427,6 +427,15 @@ class FrameChecksTest {
         assertTrue("drawn at" in cut.orEmpty(), "$cut")
     }
 
+    @Test
+    fun aSliverOfARoundedPageIsShorterByItsCornerAndNoMore() {
+        val rounded = Rect(0f, 204f, 6f, 596f)
+        assertNull(pageDrawnProblem("sliver", pictureAtRest, -394f, rounded, pageWindow, corner = 16f))
+        assertTrue(pageDrawnProblem("sliver", pictureAtRest, -394f, rounded, pageWindow) != null)
+        assertTrue(pageDrawnProblem("sliver", pictureAtRest, -394f, Rect(0f, 220f, 6f, 580f), pageWindow, corner = 16f) != null)
+        assertTrue(pageDrawnProblem("page", pictureAtRest, -150f, Rect(0f, 204f, 250f, 596f), pageWindow, corner = 16f) != null)
+    }
+
     private companion object {
         const val CALIBRATION_WIDTH_DP = 200
         const val CALIBRATION_HEIGHT_DP = 120

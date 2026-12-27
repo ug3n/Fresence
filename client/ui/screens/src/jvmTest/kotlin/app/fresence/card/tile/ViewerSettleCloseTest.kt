@@ -247,6 +247,7 @@ class ViewerSettleCloseTest : MediaFlickerRig() {
         settle()
         restOf(items[1])
         val window = onRoot().fetchSemanticsNode().size.let { Rect(0f, 0f, it.width.toFloat(), it.height.toFloat()) }
+        val corner = with(density) { RoundedTileRadius.toPx() }
         val problems = mutableListOf<String>()
         var shot = 0
         val shoot = {
@@ -255,7 +256,8 @@ class ViewerSettleCloseTest : MediaFlickerRig() {
             for (page in pager.layoutInfo.visiblePagesInfo) {
                 val item = items.first { it.id == page.key }
                 val drawn = map.boundsOf(colorsOf(item))?.toRect()
-                pageDrawnProblem("frame $shot ${item.id}", rest.getValue(item.id), page.offset.toFloat(), drawn, window)?.let { problems += it }
+                pageDrawnProblem("frame $shot ${item.id}", rest.getValue(item.id), page.offset.toFloat(), drawn, window, corner = corner)
+                    ?.let { problems += it }
             }
             shot++
         }

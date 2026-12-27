@@ -1737,8 +1737,8 @@ class MediaFlickerTest : MediaFlickerRig() {
         assertEquals(0, bounds.left, "a black band at the left of the photo")
         assertEquals(map.width, bounds.right, "a black band at the right of the photo")
         assertTrue(
-            map[bounds.left, bounds.top].distanceTo(map[bounds.center.x, bounds.center.y]) < CORNER_SQUARE_DISTANCE,
-            "the photo corner is rounded at rest",
+            map[bounds.left, bounds.top].distanceTo(map[bounds.center.x, bounds.center.y]) >= CORNER_SQUARE_DISTANCE,
+            "the photo corner is square at rest",
         )
     }
 

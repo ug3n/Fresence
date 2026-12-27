@@ -18,6 +18,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.test.fail
 
 private const val POP_SHARE = 0.6f
@@ -376,15 +377,31 @@ internal fun ghostProblem(
     return "$name: $wrong px outside the flying page differ from the card by more than its dim (${"%.2f".format(share)}), in x $left..$right y $top..$bottom"
 }
 
-internal fun pageDrawnProblem(name: String, rest: Rect, pageOffset: Float, drawn: Rect?, window: Rect, slack: Float = PAGE_SLACK_PX): String? {
+internal fun pageDrawnProblem(
+    name: String,
+    rest: Rect,
+    pageOffset: Float,
+    drawn: Rect?,
+    window: Rect,
+    slack: Float = PAGE_SLACK_PX,
+    corner: Float = 0f,
+): String? {
     val placed = rest.translate(pageOffset, 0f)
     if (!placed.overlaps(window)) return null
     val expected = placed.intersect(window)
     if (expected.width <= slack || expected.height <= slack) return null
     if (drawn == null) return "$name: blank, its page puts it at $expected"
-    val off = listOf(drawn.left - expected.left, drawn.top - expected.top, drawn.right - expected.right, drawn.bottom - expected.bottom)
-    if (off.all { abs(it) <= slack }) return null
+    val rounded = cornerInset(corner, expected.width)
+    val sides = listOf(drawn.left - expected.left, drawn.right - expected.right)
+    val ends = listOf(drawn.top - expected.top, expected.bottom - drawn.bottom)
+    if (sides.all { abs(it) <= slack } && ends.all { it >= -slack && it <= rounded + slack }) return null
     return "$name: drawn at $drawn, its page puts it at $expected"
+}
+
+private fun cornerInset(corner: Float, shown: Float): Float {
+    if (shown >= corner) return 0f
+    val short = corner - shown
+    return corner - sqrt(corner * corner - short * short)
 }
 
 @OptIn(ExperimentalTestApi::class)
