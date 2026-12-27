@@ -3,6 +3,8 @@ package app.fresence.ui.media
 import androidx.compose.runtime.Immutable
 import app.fresence.model.MediaId
 import app.fresence.model.RoomId
+import app.fresence.ui.rooms.CardViewer
+import okio.ByteString.Companion.decodeHex
 
 @Immutable
 data class PostScreen(val page: PostPage = PostPage.Menu, val cover: PostCover = PostCover.None) {
@@ -69,6 +71,11 @@ internal sealed interface ScreenEvent {
 
 internal fun List<PostRow>.seriesOf(opened: MediaId, room: RoomId): Set<MediaId> =
     filter { row -> row.media == opened || row.rooms.any { it.id == room } }.mapTo(mutableSetOf()) { it.media }
+
+internal fun PostCover.Viewer.showsOnly(media: MediaId, posts: List<PostRow>, card: CardViewer?): Boolean {
+    val shown = card?.takeIf { onCard }?.shown?.invoke()?.mapTo(mutableSetOf()) { MediaId(it.decodeHex()) } ?: series
+    return posts.singleOrNull { it.media in shown }?.media == media
+}
 
 internal fun PostScreen.on(event: ScreenEvent): PostScreen = when (event) {
     is ScreenEvent.Page -> copy(page = page.on(event))

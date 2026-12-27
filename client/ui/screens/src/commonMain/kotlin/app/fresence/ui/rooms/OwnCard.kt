@@ -29,14 +29,16 @@ class OwnCard internal constructor(
     constructor(name: OwnNameSlot? = null, tryOn: CardTryOn? = null) : this(name, tryOn, null)
 }
 
-// The room's posts as the own card's pill viewer needs them: they hold a delete of the shown post until [close] has run.
+// The room's posts as the own card's pill viewer needs them: they hold a delete of the last shown post until the viewer has closed.
 interface OwnCardPosts {
     val cardActions: StateFlow<OwnPostActions>
 
-    fun viewOnCard(post: String, close: () -> Unit)
+    fun viewOnCard(post: String, viewer: CardViewer)
 
     fun closeViewer()
 }
+
+class CardViewer(val shown: () -> Set<String>, val close: () -> Unit)
 
 @Immutable
 data class RoomPosts(val own: OwnCardPosts? = null, val layer: @Composable BoxScope.() -> Unit)

@@ -134,6 +134,23 @@ class PostsOnDesktopTest : MainClockTest() {
     }
 
     @Test
+    fun deletingTheOpenedPostInTheViewerOfYourPostsKeepsItOnTheOthers() = runEagerOnMainClock {
+        runBlocking { ownPosts().forEach { agent.deleteMedia(it) } }
+        val posted = List(3) { postOwnPhoto() }
+        desktopRoom()
+        runOnIdle { post.view(posted[1]) }
+        waitForIdle()
+
+        onNodeWithContentDescription(DELETE_PHOTO).performClick()
+        waitForIdle()
+        onNodeWithText(DELETE_CONFIRM).performClick()
+        waitForIdle()
+
+        assertEquals(setOf(posted[0], posted[2]), ownPosts().toSet())
+        onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
     fun deletingTheLastPostLeftInTheViewerOfYourPostsAfterTheOpenedOneWentDeletesItOnceTheViewerClosed() = runEagerOnMainClock {
         runBlocking { ownPosts().forEach { agent.deleteMedia(it) } }
         val posted = List(2) { postOwnPhoto() }

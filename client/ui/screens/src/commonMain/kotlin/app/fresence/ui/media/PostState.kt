@@ -27,6 +27,7 @@ import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.platform.VideoFile
 import app.fresence.ui.room.ClipSender
 import app.fresence.ui.room.lifetimeOf
+import app.fresence.ui.rooms.CardViewer
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.rooms.OwnCardPosts
 import app.fresence.ui.viewmodel.UiViewModel
@@ -113,7 +114,7 @@ class PostState(
 
     private val state = MutableStateFlow(derive())
     override val uiState: StateFlow<PostUiState> = state.asStateFlow()
-    private var closeOnCard: (() -> Unit)? = null
+    private var cardViewer: CardViewer? = null
     override val cardActions = state.map { ownActions(it.posts) }.stateIn(work, SharingStarted.Eagerly, ownActions(state.value.posts))
 
     val ui: PostUiState get() = state.value
@@ -471,13 +472,13 @@ class PostState(
         move(ScreenEvent.Viewed(media, ui.posts.seriesOf(media, room), onCard))
     }
 
-    override fun viewOnCard(post: String, close: () -> Unit) {
+    override fun viewOnCard(post: String, viewer: CardViewer) {
         view(MediaId(post.decodeHex()), onCard = true)
-        closeOnCard = close
+        cardViewer = viewer
     }
 
     override fun closeViewer() {
-        closeOnCard = null
+        cardViewer = null
         val waiting = screen.pendingDelete
         move(ScreenEvent.ViewerClosed)
         waiting?.let(::delete)
@@ -507,10 +508,9 @@ class PostState(
 
     fun delete(media: MediaId) {
         if (media in deleting || screen.pendingDelete == media) return
-        val viewer = screen.viewer
-        if (viewer != null && (viewer.media == media || ui.posts.singleOrNull { it.media in viewer.series }?.media == media)) {
+        if (screen.viewer?.showsOnly(media, ui.posts, cardViewer) == true) {
             move(ScreenEvent.DeleteLeftForClose(media))
-            closeOnCard?.invoke()
+            cardViewer?.close()
             return
         }
         deleting += media

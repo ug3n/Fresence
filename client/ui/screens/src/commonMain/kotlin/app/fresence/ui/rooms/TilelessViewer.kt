@@ -30,7 +30,8 @@ internal class TilelessViewer(private val send: (CardEvent) -> Unit, private val
 
     private class OpenedSeries(item: SeriesItem) {
         private val members = hashSetOf(item.id)
-        private var last = listOf(item)
+        var last = listOf(item)
+            private set
         var allGone = false
             private set
 
@@ -107,7 +108,8 @@ internal class TilelessViewer(private val send: (CardEvent) -> Unit, private val
             pending.file != null -> {
                 send(CardEvent.PillOpened(pending))
                 viewed = pick.posts
-                viewed?.viewOnCard(pending.id) { drawn?.close() }
+                val shown = { opened?.last.orEmpty().mapTo(HashSet()) { it.id } }
+                viewed?.viewOnCard(pending.id, CardViewer(shown, close = { drawn?.close() }))
             }
         }
     }

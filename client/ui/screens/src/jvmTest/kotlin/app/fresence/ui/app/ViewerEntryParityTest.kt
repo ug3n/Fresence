@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import app.fresence.card.geometry.Place
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_NOTIFY
@@ -65,8 +66,11 @@ import app.fresence.card.tile.ClipStills
 import app.fresence.card.tile.FakeClipDecoder
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.POST_RING_NAME
+import app.fresence.card.tile.WidgetKind
 import app.fresence.card.tile.postId
 import app.fresence.card.tile.providesWithMedia
+import app.fresence.card.tile.shown
+import app.fresence.card.tile.tile
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.media.ClipDecoder
@@ -315,12 +319,33 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun deletingTheNewestPostOfThePillClosesTheViewerAndKeepsThePill() = ownPill(posts = 3) { agent, _ ->
-        deleteShown()
-        assertEquals(2, agent.ownPosts().size)
-        onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(0)
-        onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).assertCountEquals(1)
+    fun deletingThePostThePillOpenedKeepsTheViewerOnTheOthers() {
+        for ((layout, viewer) in listOf(LayoutClass.PHONE to VIEWER_CLOSE, LayoutClass.DESKTOP to CARD_MEDIA_PHOTO)) {
+            ownPill(posts = 3, layout = layout) { agent, _ ->
+                deleteShown()
+                assertEquals(2, agent.ownPosts().size)
+                onAllNodesWithTag(viewer, useUnmergedTree = true).assertCountEquals(1)
+                deleteShown()
+                deleteShown()
+                assertEquals(0, agent.ownPosts().size)
+                onAllNodesWithTag(viewer, useUnmergedTree = true).assertCountEquals(0)
+            }
+        }
     }
+
+    @Test
+    fun deletingTheLastPostOfThePillClosesTheViewerFirstWhileATileHoldsAnother() =
+        ownPill(posts = 2, layout = LayoutClass.DESKTOP, postInATile = true) { agent, post ->
+            onNodeWithContentDescription("Delete photo").performClick()
+            mainClock.advanceTimeBy(ASK_MS)
+            onNodeWithText("Delete").performClick()
+            mainClock.advanceTimeByFrame()
+            assertEquals(2, agent.ownPosts().size, "the post left before the viewer closed")
+            assertTrue(post().ui.deleteAfterViewer != null, "the delete does not wait for the viewer")
+            mainClock.advanceTimeBy(SETTLE_MS)
+            assertEquals(1, agent.ownPosts().size)
+            onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
+        }
 
     @Test
     fun deletingAPagedToPostOfThePillKeepsTheViewerOnTheOthers() = ownPill(posts = 3) { agent, _ ->
@@ -612,6 +637,7 @@ class ViewerEntryParityTest : MainClockTest() {
         layout: LayoutClass = LayoutClass.PHONE,
         pictures: List<File>? = null,
         addButton: Boolean = false,
+        postInATile: Boolean = false,
         check: ComposeUiTest.(SampleAgent, () -> PostState) -> Unit,
     ) = onClockFor(pictures) {
         val clock = DemoClock()
@@ -652,6 +678,7 @@ class ViewerEntryParityTest : MainClockTest() {
                 val model by agent.model.collectAsState()
                 val room = checkNotNull(roomUi(model, Sample.weekend, clock.now()))
                 val cards = room.cards.mapNotNull { if (it is PersonUi && !it.me) it.takeIf { pictures == null }?.withoutPosts() else it }
+                    .map { if (postInATile && it is PersonUi && it.me) it.withAPostInATile() else it }
                 val now = remember { mutableStateOf(clock.now()) }
                 TileTime(now, LocalRunner provides rememberRunner(scope), LocalMinute provides rememberMinute(now)) {
                     CompositionLocalProvider(*LocalCardAmbient providesWithMedia remember { CardAmbient(decoder, ClipStills()) }) {
@@ -688,6 +715,12 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     private fun PersonUi.withoutPosts() = copy(card = card.copy(posts = emptyList()))
+
+    private fun PersonUi.withAPostInATile(): PersonUi {
+        val held = card.posts.first().element
+        val photos = tile(WidgetKind.PHOTOS, Place(col = 0, row = 0, cols = 4, rows = 2))
+        return copy(card = card.copy(row = listOf(shown(photos, mapOf(held.id to held)))))
+    }
 
     private fun onClockFor(pictures: List<File>?, block: suspend ComposeUiTest.() -> Unit) = if (pictures == null) {
         runEagerOnMainClock(block = block)

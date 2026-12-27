@@ -861,14 +861,15 @@ class MediaStatesTest : MainClockTest() {
     @Test
     fun theNextViewerStaysOpenAfterAPostVanishedWhileItsViewerWaitedToDeleteIt() = runTestOnMain {
         val state = post()
-        val first = state.ui.posts.first()
-        val second = singleRoomPost(state)
+        state.ui.posts.drop(1).forEach { state.delete(it.media) }
+        val first = state.ui.posts.single()
         state.view(first.media)
         state.delete(first.media)
         assertEquals(first.media, state.ui.deleteAfterViewer)
 
         agent.deleteMedia(first.media)
         runCurrent()
+        val second = singleRoomPost(state)
         state.view(second.media)
 
         assertEquals(second.media, state.ui.viewing)
@@ -878,7 +879,8 @@ class MediaStatesTest : MainClockTest() {
     @Test
     fun aSecondDeleteWhileTheViewerClosesDoesNotRemoveThePostUnderIt() = runTestOnMain {
         val state = post()
-        val row = state.ui.posts.first()
+        state.ui.posts.drop(1).forEach { state.delete(it.media) }
+        val row = state.ui.posts.single()
         state.view(row.media)
 
         state.delete(row.media)

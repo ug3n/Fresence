@@ -353,6 +353,8 @@ class PostDustTest : MainClockTest() {
     @Test
     fun aPostDeletedFromTheViewerDoesNotStayWhenTheLayerLeavesBeforeTheViewerLands() = runEagerOnMainClock {
         listOpen()
+        runOnIdle { post.ui.posts.drop(1).forEach { post.delete(it.media) } }
+        frames(SETTLED_MS)
         val deleted = post.ui.posts.first().media
         tapRow(0)
         frames(FRAME_MS * OPEN_FRAMES)
