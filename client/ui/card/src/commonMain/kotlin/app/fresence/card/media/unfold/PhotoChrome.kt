@@ -1,0 +1,146 @@
+package app.fresence.card.media.unfold
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import app.fresence.card.media.LocalStageReach
+import app.fresence.card.media.MediaViewerState
+import app.fresence.card.media.NotDownloadedSlot
+import app.fresence.card.media.OwnBell
+import app.fresence.card.media.OwnDelete
+import app.fresence.card.media.PlaybackFailedPill
+import app.fresence.card.media.SeekMeter
+import app.fresence.card.media.SoundToggle
+import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.media.ViewerAge
+import app.fresence.card.media.ViewerButton
+import app.fresence.card.media.ViewerShare
+import app.fresence.card.media.chromeWindow
+import app.fresence.card.media.fadesOffPage
+import app.fresence.card.media.onPage
+import app.fresence.card.media.rememberDeleteAsk
+import app.fresence.card.resources.Res
+import app.fresence.card.resources.action_close
+import app.fresence.card.tile.SeriesItem
+import app.fresence.card.tile.SeriesPlayback
+import app.fresence.card.tile.TileOpening
+import app.fresence.card.tile.ToggleGlyph
+import app.fresence.uikit.theme.LocalDarkColorScheme
+import app.fresence.uikit.theme.Motion
+import org.jetbrains.compose.resources.stringResource
+
+internal val PhotoCorner = 28.dp
+private val PhotoInset = 16.dp
+private val ChromeButton = 48.dp
+private val ChromeGap = 8.dp
+private val OwnGap = 4.dp
+private val ScrimHeight = 96.dp
+private const val SCRIM_ALPHA = 0.6f
+private const val CHIP_ALPHA = 0.55f
+
+@Composable
+internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, pointed: InteractionSource) {
+    val item = viewer.shown ?: opening.items.firstOrNull { it.id == playback.id }
+    val arrives = Modifier.graphicsLayer { alpha = chromeWindow(viewer.flight.p) }
+    val onPage = Modifier.align(Alignment.Center).onPage(viewer.pager, opening, playback.id).then(arrives)
+    key(playback) { ToggleGlyph(playback, onPage) }
+    PlaybackFailedPill(playback.failed, onPage)
+    CompositionLocalProvider(LocalStageReach provides viewer.showing) {
+        MaterialTheme(colorScheme = LocalDarkColorScheme.current) {
+            Box(Modifier.matchParentSize().then(arrives)) {
+                NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.matchParentSize())
+                BottomBar(viewer, opening, playback, item)
+                OwnActions(opening, item)
+                Cross(playback, pointed)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.BottomBar(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, item: SeriesItem?) {
+    val clip = (opening.items.firstOrNull { it.id == playback.id } as? SeriesItem.Reel)?.takeIf { it.file != null }
+    val ofClip = Modifier.fadesOffPage(viewer.pager, opening, playback.id)
+    if (clip != null) {
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(ScrimHeight).then(ofClip)
+                .clip(RoundedCornerShape(bottomStart = PhotoCorner, bottomEnd = PhotoCorner))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.scrim.copy(alpha = SCRIM_ALPHA)))),
+        )
+    }
+    Row(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(PhotoInset),
+        horizontalArrangement = Arrangement.spacedBy(ChromeGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (item?.postedAt != null) {
+            ViewerAge(
+                opening,
+                item,
+                viewer.screenPager,
+                Alignment.Center,
+                Modifier.background(MaterialTheme.colorScheme.scrim.copy(alpha = CHIP_ALPHA), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+        Box(Modifier.weight(1f).height(ChromeButton)) {
+            if (clip != null) {
+                key(playback) {
+                    Row(Modifier.fillMaxSize().then(ofClip), verticalAlignment = Alignment.CenterVertically) {
+                        if (playback.hasSound) SoundToggle(playback)
+                        SeekMeter(playback, MaterialTheme.colorScheme.primary, Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+        }
+        opening.share?.let { ViewerShare(it, item, ChromeButton) }
+    }
+}
+
+@Composable
+private fun BoxScope.OwnActions(opening: TileOpening, item: SeriesItem?) {
+    val own = opening.ownActions ?: return
+    if (item == null) return
+    val delete = rememberDeleteAsk(item.id)
+    Row(
+        Modifier.align(Alignment.TopStart).padding(PhotoInset),
+        horizontalArrangement = Arrangement.spacedBy(OwnGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OwnBell(own, item)
+        OwnDelete(own, item, delete.asking) { delete.asking = it }
+    }
+}
+
+@Composable
+private fun BoxScope.Cross(playback: SeriesPlayback, pointed: InteractionSource) {
+    val hovered by pointed.collectIsHoveredAsState()
+    val fade by animateFloatAsState(if (hovered) 1f else 0f, if (hovered) Motion.swapInOverlap else Motion.swapOut)
+    if (!hovered && fade == 0f) return
+    Box(Modifier.align(Alignment.TopEnd).padding(PhotoInset).graphicsLayer { alpha = fade }) {
+        ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, ChromeButton) { playback.fullscreen = false }
+    }
+}

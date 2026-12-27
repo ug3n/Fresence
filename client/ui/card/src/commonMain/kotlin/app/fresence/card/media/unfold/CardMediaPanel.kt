@@ -1,11 +1,12 @@
 package app.fresence.card.media.unfold
 
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,7 +15,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -39,36 +39,24 @@ import app.fresence.card.media.MediaRest
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.PageStills
-import app.fresence.card.media.PlaybackFailedPill
-import app.fresence.card.media.SeekMeter
 import app.fresence.card.media.SeriesPager
 import app.fresence.card.media.ViewerShownMedia
 import app.fresence.card.media.aspect
-import app.fresence.card.media.chromeWindow
-import app.fresence.card.media.fadesOffPage
 import app.fresence.card.media.fadesWithItsTile
-import app.fresence.card.media.onPage
 import app.fresence.card.media.pageStill
 import app.fresence.card.media.rememberFlightClip
 import app.fresence.card.media.rememberStageActions
 import app.fresence.card.media.stageTouches
-import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.TileOpening
-import app.fresence.card.tile.ToggleGlyph
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.claimsHold
 import app.fresence.uikit.position
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.theme.Armed
-import app.fresence.uikit.theme.LocalDarkColorScheme
 import kotlin.math.roundToInt
 
 const val CARD_MEDIA_PHOTO = "card_media_photo"
-
-private val PhotoCorner = 28.dp
-private val PhotoInset = 16.dp
-private val MeterHeight = 48.dp
 
 fun Density.unfoldSizes() = UnfoldSizes(
     cell = 72.dp.toPx(),
@@ -101,10 +89,11 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
             val strip = if (opening.items.size > 1) rememberThumbStrip(viewer, opening.items.size, width, sizes) else null
             Box(Modifier.reaching { photo().bottom }.then(if (strip == null) Modifier else Modifier.flipsPosts(strip))) {
                 CompositionLocalProvider(LocalViewerDecodeSize provides IntSize(width, tallest.roundToInt().coerceAtLeast(1))) {
-                    Box(Modifier.standingAt(photo).testTag(CARD_MEDIA_PHOTO)) {
+                    val pointed = remember { MutableInteractionSource() }
+                    Box(Modifier.standingAt(photo).hoverable(pointed).testTag(CARD_MEDIA_PHOTO)) {
                         FlyingPhoto(screen, viewer, opening)
                         PhotoTouches(viewer, opening, playback)
-                        ClipControls(viewer, opening, playback)
+                        PhotoChrome(viewer, opening, playback, pointed)
                     }
                 }
                 if (strip != null) {
@@ -158,24 +147,6 @@ private fun BoxScope.PhotoTouches(viewer: MediaViewerState, opening: TileOpening
             .claimsHold(cardAmbient().claims)
             .stageTouches(actions, dismiss = null, armed, haptics) { null },
     )
-}
-
-@Composable
-private fun BoxScope.ClipControls(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback) {
-    val arrives = Modifier.graphicsLayer { alpha = chromeWindow(viewer.flight.p) }
-    val onPage = Modifier.align(Alignment.Center).onPage(viewer.pager, opening, playback.id).then(arrives)
-    key(playback) { ToggleGlyph(playback, onPage) }
-    PlaybackFailedPill(playback.failed, onPage)
-    val clip = opening.items.firstOrNull { it.id == playback.id } as? SeriesItem.Reel
-    if (clip?.file == null) return
-    key(playback) {
-        SeekMeter(
-            playback,
-            LocalDarkColorScheme.current.primary,
-            Modifier.align(Alignment.BottomCenter).fadesOffPage(viewer.pager, opening, playback.id).then(arrives)
-                .padding(horizontal = PhotoInset).fillMaxWidth().height(MeterHeight),
-        )
-    }
 }
 
 private fun Modifier.reaching(bottom: () -> Float) = layout { measurable, constraints ->

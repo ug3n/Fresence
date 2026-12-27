@@ -627,7 +627,7 @@ class UiRatchetsTest {
                 UnitCells.kt BoxWithConstraintsScope.UnitCellsForm 66/0/3
                 ValueTile.kt BoxWithConstraintsScope.ValueForms 50/0/4
                 ValueTile.kt Element.reading 10/0/0
-                ViewerChrome.kt ViewerChrome 155/2/5
+                ViewerChrome.kt ViewerChrome 116/1/5
                 WeatherSky.kt WeatherSky 91/2/7
                 WeatherTile.kt BoxWithConstraintsScope.WindowTemp 77/0/4
                 WeatherTile.kt WeatherCondition.word 18/0/0

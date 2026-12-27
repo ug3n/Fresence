@@ -193,13 +193,7 @@ internal fun ViewerChrome(
     val playback = opening.series ?: return
     val colors = MaterialTheme.colorScheme
     val item = opening.viewer?.shown ?: opening.items.firstOrNull { it.id == playback.id }
-    var asking by remember(item?.id) { mutableStateOf(false) }
-    LaunchedEffect(asking, item?.id) {
-        if (asking) {
-            delay(DELETE_ASK_MS)
-            asking = false
-        }
-    }
+    val delete = rememberDeleteAsk(item?.id)
     val at = { opening.items.indexOfFirst { it.id == (opening.viewer?.shown?.id ?: playback.id) }.coerceAtLeast(0) }
     Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard).padding(top = 16.dp, bottom = 32.dp)) {
         Row(
@@ -228,21 +222,7 @@ internal fun ViewerChrome(
                     )
                 }
             }
-            val screen = opening.viewer?.screenPager
-            Box(contentAlignment = Alignment.CenterEnd) {
-                (if (screen == null) listOfNotNull(item) else opening.items).forEach { post ->
-                    val shown = post.id == item?.id
-                    val tag = if (shown) Modifier.testTag(POST_RING_AGE) else Modifier.clearAndSetSemantics {}
-                    post.postedAt?.let {
-                        Text(
-                            agoText(it),
-                            tag.fadesThroughHalf(screen, opening, post.id),
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
+            ViewerAge(opening, item, opening.viewer?.screenPager, Alignment.CenterEnd)
         }
         NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.weight(1f))
         Box(Modifier.fillMaxWidth().height(MeterRowHeight)) {
@@ -279,7 +259,7 @@ internal fun ViewerChrome(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OwnBell(own, item)
-                OwnDelete(own, item, asking) { asking = it }
+                OwnDelete(own, item, delete.asking) { delete.asking = it }
             }
             Spacer(Modifier.height(OwnBarGap))
         }
@@ -293,32 +273,13 @@ internal fun ViewerChrome(
             if (share == null) {
                 Spacer(Modifier.size(buttonSize))
             } else {
-                val reply = (share as? ShareAction)?.reply?.value
-                AnimatedContent(
-                    reply,
-                    Modifier.semantics {
-                        liveRegion = LiveRegionMode.Polite
-                    },
-                    transitionSpec = { swapInPlace(clip = false) },
-                    contentAlignment = Alignment.Center,
-                ) { face ->
-                    if (face == null) {
-                        ViewerButton("share", stringResource(Res.string.media_share), VIEWER_SHARE, buttonSize, enabled = item?.file != null) {
-                            item?.let(share)
-                        }
-                    } else {
-                        ViewerAnswer(
-                            stringResource(if (face == ShareReply.COPIED) Res.string.media_share_copied else Res.string.media_share_saved),
-                            buttonSize,
-                        ) { item?.let(share) }
-                    }
-                }
+                ViewerShare(share, item, buttonSize)
             }
             if (own != null && item != null && ownInline) OwnBell(own, item)
             val viewer = opening.viewer
             Box {
                 androidx.compose.animation.AnimatedVisibility(
-                    !(asking && ownInline),
+                    !(delete.asking && ownInline),
                     enter = fadeIn() + expandHorizontally(),
                     exit = fadeOut() + shrinkHorizontally(),
                 ) {
@@ -333,8 +294,65 @@ internal fun ViewerChrome(
                     )
                 }
             }
-            if (own != null && item != null && ownInline) OwnDelete(own, item, asking) { asking = it }
+            if (own != null && item != null && ownInline) OwnDelete(own, item, delete.asking) { delete.asking = it }
             ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, buttonSize) { playback.fullscreen = false }
+        }
+    }
+}
+
+internal class DeleteAsk {
+    var asking by mutableStateOf(false)
+}
+
+@Composable
+internal fun rememberDeleteAsk(id: String?): DeleteAsk {
+    val ask = remember(id) { DeleteAsk() }
+    LaunchedEffect(ask, ask.asking) {
+        if (ask.asking) {
+            delay(DELETE_ASK_MS)
+            ask.asking = false
+        }
+    }
+    return ask
+}
+
+@Composable
+internal fun ViewerAge(opening: TileOpening, item: SeriesItem?, screen: PagerState?, alignment: Alignment, modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = alignment) {
+        (if (screen == null) listOfNotNull(item) else opening.items).forEach { post ->
+            val tag = if (post.id == item?.id) Modifier.testTag(POST_RING_AGE) else Modifier.clearAndSetSemantics {}
+            post.postedAt?.let {
+                Text(
+                    agoText(it),
+                    tag.fadesThroughHalf(screen, opening, post.id),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ViewerShare(share: (SeriesItem) -> Unit, item: SeriesItem?, size: Dp) {
+    val reply = (share as? ShareAction)?.reply?.value
+    AnimatedContent(
+        reply,
+        Modifier.semantics {
+            liveRegion = LiveRegionMode.Polite
+        },
+        transitionSpec = { swapInPlace(clip = false) },
+        contentAlignment = Alignment.Center,
+    ) { face ->
+        if (face == null) {
+            ViewerButton("share", stringResource(Res.string.media_share), VIEWER_SHARE, size, enabled = item?.file != null) {
+                item?.let(share)
+            }
+        } else {
+            ViewerAnswer(
+                stringResource(if (face == ShareReply.COPIED) Res.string.media_share_copied else Res.string.media_share_saved),
+                size,
+            ) { item?.let(share) }
         }
     }
 }
@@ -354,7 +372,7 @@ internal fun SeekMeter(playback: SeriesPlayback, color: Color, modifier: Modifie
 }
 
 @Composable
-private fun OwnBell(own: OwnPostActions, item: SeriesItem) {
+internal fun OwnBell(own: OwnPostActions, item: SeriesItem) {
     val colors = MaterialTheme.colorScheme
     val notified = own.notified(item)
     val bell = stringResource(if (notified) Res.string.viewer_notified else Res.string.viewer_notify)
@@ -376,7 +394,7 @@ private fun OwnBell(own: OwnPostActions, item: SeriesItem) {
 }
 
 @Composable
-private fun OwnDelete(own: OwnPostActions, item: SeriesItem, asking: Boolean, onAsking: (Boolean) -> Unit) {
+internal fun OwnDelete(own: OwnPostActions, item: SeriesItem, asking: Boolean, onAsking: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     AnimatedContent(
         asking,
@@ -426,7 +444,7 @@ private fun Modifier.fadesThroughHalf(pager: PagerState?, opening: TileOpening, 
     }
 
 @Composable
-private fun NotDownloadedSlot(missing: Boolean, unavailable: Boolean, modifier: Modifier = Modifier) {
+internal fun NotDownloadedSlot(missing: Boolean, unavailable: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         AnimatedVisibility(missing, enter = EnterTransition.None, exit = fadeOut(Motion.handoffFade)) {
             NotDownloadedPill(unavailable, Modifier.testTag(NOT_DOWNLOADED_TAG))
@@ -441,7 +459,7 @@ private fun PlayTime(at: Duration, color: Color) {
 }
 
 @Composable
-private fun SoundToggle(playback: SeriesPlayback) {
+internal fun SoundToggle(playback: SeriesPlayback) {
     val haptics = rememberHaptics()
     val host = cardAmbient().media
     val muted = host.muted

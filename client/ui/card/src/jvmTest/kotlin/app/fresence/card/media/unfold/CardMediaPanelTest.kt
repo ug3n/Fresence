@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,7 +15,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
@@ -24,18 +27,35 @@ import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.MediaViewing
+import app.fresence.card.media.NOT_DOWNLOADED_TAG
 import app.fresence.card.media.Registers
 import app.fresence.card.media.ThumbPicture
+import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.media.VIEWER_DELETE
+import app.fresence.card.media.VIEWER_METER
+import app.fresence.card.media.VIEWER_NOTIFY
+import app.fresence.card.media.VIEWER_SHARE
+import app.fresence.card.media.VIEWER_SHARE_ANSWER
 import app.fresence.card.media.rememberMediaViewing
+import app.fresence.card.tile.ClipPost
+import app.fresence.card.tile.OwnPostActions
+import app.fresence.card.tile.POST_RING_AGE
 import app.fresence.card.tile.SeriesItem
+import app.fresence.card.tile.ShareAction
+import app.fresence.card.tile.ShareReply
 import app.fresence.card.tile.TileSeries
+import app.fresence.uikit.Answer
+import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runComposeUiTest
+import fresence.content.v1.Clip
 import fresence.content.v1.Photo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 private const val WIDTH = 400
 private const val PILL = 28
@@ -57,17 +77,19 @@ class CardMediaPanelTest {
 
     private fun shot(id: String, width: Int, height: Int) = SeriesItem.Shot(id, Photo(width = width, height = height), "$id.jpg")
 
-    private fun ComposeUiTest.open(vararg posts: SeriesItem) {
-        val series = TileSeries(posts.toList(), emptySet(), place = place)
+    private fun ComposeUiTest.open(vararg posts: SeriesItem, own: OwnPostActions? = null, share: (SeriesItem) -> Unit = {}) {
+        val series = TileSeries(posts.toList(), emptySet(), onShare = share, ownActions = own, place = place)
         setContent {
-            MaterialTheme {
-                MediaScreenLayout(Modifier.size(1000.dp, 1200.dp).testTag(SCREEN)) {
-                    screen = LocalMediaScreen.current
-                    viewing = if (asked) rememberMediaViewing(series, 0, DpSize(PILL.dp, PILL.dp), onDismiss = { asked = false }) else null
-                    viewing?.Registers()
-                    Column(Modifier.width(WIDTH.dp)) {
-                        Box(Modifier.size(PILL.dp)) { viewing?.ThumbPicture(posts.first().id) }
-                        CardMediaPanel(place)
+            CompositionLocalProvider(LocalNow provides mutableStateOf(Instant.fromEpochSeconds(0))) {
+                MaterialTheme {
+                    MediaScreenLayout(Modifier.size(1000.dp, 1200.dp).testTag(SCREEN)) {
+                        screen = LocalMediaScreen.current
+                        viewing = if (asked) rememberMediaViewing(series, 0, DpSize(PILL.dp, PILL.dp), onDismiss = { asked = false }) else null
+                        viewing?.Registers()
+                        Column(Modifier.width(WIDTH.dp)) {
+                            Box(Modifier.size(PILL.dp)) { viewing?.ThumbPicture(posts.first().id) }
+                            CardMediaPanel(place)
+                        }
                     }
                 }
             }
@@ -216,5 +238,93 @@ class CardMediaPanelTest {
         assertTrue(heights.all { it <= WIDTH }, "a post in between showed its height: $heights")
         assertTrue(heights.any { it in 220f..380f }, "the height cut to the next post: $heights")
         assertEquals(200f, photo().height)
+    }
+
+    private fun ComposeUiTest.clickByMouse(tag: String) {
+        onNodeWithTag(tag).performMouseInput {
+            moveTo(center)
+            click()
+        }
+        waitForIdle()
+    }
+
+    @Test
+    fun theCrossShowsOnlyUnderTheMouseAndClosesThePhoto() = runComposeUiTest {
+        open(wide)
+        onNodeWithTag(VIEWER_CLOSE).assertDoesNotExist()
+
+        mouseTo(photo().center)
+        onNodeWithTag(VIEWER_CLOSE).assertExists()
+
+        mouseTo(Offset(900f, 1100f))
+        onNodeWithTag(VIEWER_CLOSE).assertDoesNotExist()
+
+        mouseTo(photo().center)
+        clickByMouse(VIEWER_CLOSE)
+
+        onNodeWithTag(CARD_MEDIA_PHOTO).assertDoesNotExist()
+        assertNull(place.viewer)
+    }
+
+    @Test
+    fun shareIsAlwaysOnThePhotoBottomRightAndAnswersWithoutClosingIt() = runComposeUiTest {
+        val answer = Answer<ShareReply> { 1.seconds }
+        val shared = mutableListOf<String>()
+        open(
+            wide,
+            share = ShareAction(answer) {
+                shared += it.id
+                answer.show(ShareReply.COPIED)
+            },
+        )
+        val share = onNodeWithTag(VIEWER_SHARE).fetchSemanticsNode().boundsInRoot
+        assertEquals(photo().bottomRight - Offset(16f, 16f), share.bottomRight)
+
+        clickByMouse(VIEWER_SHARE)
+
+        assertEquals(listOf("wide"), shared)
+        onNodeWithTag(VIEWER_SHARE_ANSWER).assertExists()
+        onNodeWithTag(CARD_MEDIA_PHOTO).assertExists()
+    }
+
+    @Test
+    fun aFriendsPostHasNoDeleteAndNoNotify() = runComposeUiTest {
+        open(wide)
+        mouseTo(photo().center)
+
+        onNodeWithTag(VIEWER_DELETE).assertDoesNotExist()
+        onNodeWithTag(VIEWER_NOTIFY).assertDoesNotExist()
+    }
+
+    @Test
+    fun anOwnPostIsNotifiedAndDeletedOnlyAfterAskingFromThePhoto() = runComposeUiTest {
+        val done = mutableListOf<String>()
+        open(wide, own = OwnPostActions({ false }, { done += "notify ${it.id}" }, { done += "delete ${it.id}" }))
+
+        clickByMouse(VIEWER_NOTIFY)
+        clickByMouse(VIEWER_DELETE)
+        assertEquals(listOf("notify wide"), done)
+        clickByMouse(VIEWER_DELETE)
+
+        assertEquals(listOf("notify wide", "delete wide"), done)
+        onNodeWithTag(CARD_MEDIA_PHOTO).assertExists()
+    }
+
+    @Test
+    fun aPostThatIsNotDownloadedSaysSoAndCannotBeShared() = runComposeUiTest {
+        open(wide.copy(file = null))
+
+        onNodeWithTag(NOT_DOWNLOADED_TAG).assertExists()
+        onNodeWithTag(VIEWER_SHARE).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aClipHasItsMeterBetweenTheAgeAndShare() = runComposeUiTest {
+        open(SeriesItem.Reel(ClipPost("clip", Clip(posted_at = java.time.Instant.EPOCH)), "clip.mp4"))
+        val age = onNodeWithTag(POST_RING_AGE).fetchSemanticsNode().boundsInRoot
+        val meter = onNodeWithTag(VIEWER_METER).fetchSemanticsNode().boundsInRoot
+        val share = onNodeWithTag(VIEWER_SHARE).fetchSemanticsNode().boundsInRoot
+
+        assertTrue(age.right < meter.left && meter.right < share.left, "$age $meter $share")
     }
 }
