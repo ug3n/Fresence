@@ -947,8 +947,8 @@ internal class ContentWriter(
         throw e
     }
 
-    // Stale when the log has moved past a derived row, a post of a section is no longer meant for the room or the row
-    // has left the queue, checked before every attempt: nothing left. LogMoved when a card edit has to be merged again.
+    // Stale when the log has moved past a derived row, a post of a section is no longer meant for the room, the row
+    // has left the queue or the device is out of the room: nothing left. LogMoved when a card edit has to be merged again.
     private suspend fun post(row: ContentWrite, tries: Tries): Posting {
         val slot = slot(row)
         while (true) {
@@ -972,8 +972,17 @@ internal class ContentWriter(
             } catch (e: ClientError.Failed) {
                 if (e.reason !in REREAD_REASONS || !tries.another()) throw e
                 catchUp(listOf(row.group))
+            } catch (e: ClientError) {
+                if (e.putsOutOf(row.group) && readsItsRemoval(row.group)) return Posting.Stale
+                throw e
             }
         }
+    }
+
+    // The server refuses a removed device before the device has read its removal.
+    private suspend fun readsItsRemoval(group: ByteString): Boolean {
+        readBack(group)
+        return hasLeft(group.toByteArray())
     }
 
     // Asked on the outbox writer, where `discard` decides too: a row is either taken back or sent.

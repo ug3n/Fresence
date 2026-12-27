@@ -1,5 +1,6 @@
 package app.fresence.client.delivery.publish
 
+import app.fresence.client.RecordingLogger
 import app.fresence.client.SeededRunner
 import app.fresence.client.TestClock
 import app.fresence.client.TestEpoch
@@ -104,16 +105,17 @@ private val drawing = Scene(
     nodes = listOf(SceneNode(id = "load", text = SceneText(text = "55%", size = Num(value_ = 20f)))),
 )
 
-private fun refused(reason: String): GrpcException {
-    val status = GrpcStatus.RESOURCE_EXHAUSTED
+private fun refused(reason: String, status: GrpcStatus): GrpcException {
     val info = AnyMessage.pack(ErrorInfo(reason = reason, domain = "fresence"))
     return GrpcException(status, reason, Status(code = status.code, details = listOf(info)).encode(), null)
 }
 
 private class Rig(scope: TestScope) {
-    val env = scope.testEnv()
+    val problems = RecordingLogger()
+    val env = scope.testEnv(problems)
     val log = mutableListOf<String>()
     var refusal: String? = null
+    var refusalStatus = GrpcStatus.RESOURCE_EXHAUSTED
     var refusedContent: (Content) -> Boolean = { true }
     private var lastSent: ContentWrite? = null
     private var seq = 0L
@@ -136,7 +138,7 @@ private class Rig(scope: TestScope) {
                 delay(SEND_TIME)
                 refusal?.takeIf { refusedContent(Content.ADAPTER.decode(checkNotNull(lastSent).content)) }?.let {
                     lastSent = null
-                    throw refused(it)
+                    throw refused(it, refusalStatus)
                 }
                 return SendMessageResponse()
             }
@@ -162,6 +164,7 @@ private class Rig(scope: TestScope) {
     )
 
     private val echo: suspend (Collection<ByteString>) -> Unit = {
+        if (unreadRemoval && "sent" in log) crypto.deleteGroup(groupId)
         lastSent?.let { row ->
             val written = Content.ADAPTER.decode(row.content)
             val name = checkNotNull(objectKey(written))
@@ -187,7 +190,7 @@ private class Rig(scope: TestScope) {
     val publisher = Publisher(
         env,
         content,
-        ContentWriter(env, gated, session, { crypto }, stores.outbox, echo, Reconnect(), content, { ByteString.of(1) }, { null }, serverClock),
+        ContentWriter(env, gated, session, { crypto }, stores.outbox, echo, Reconnect(), content, { ByteString.of(1) }, { ByteString.of(2) }, serverClock),
         echo,
         identity,
         rooms,
@@ -209,6 +212,17 @@ private class Rig(scope: TestScope) {
     )
 
     private var atPlanned: suspend () -> Unit = {}
+    private var unreadRemoval = false
+
+    fun takeOutOnceItIsPlanned() {
+        atPlanned = { crypto.deleteGroup(groupId) }
+    }
+
+    fun takeOutOnTheServer() {
+        refusal = "device_removed"
+        refusalStatus = GrpcStatus.PERMISSION_DENIED
+        unreadRemoval = true
+    }
 
     private val post = Element(id = "${PHOTO_PREFIX}one", photo = Photo(), observed_at = wireOf(serverClock.now()), valid_for = wireDuration(1.hours))
 
@@ -267,6 +281,29 @@ class PublisherResendTest {
         advanceTimeBy(1.hours)
 
         assertEquals(listOf("sent"), rig.log.distinct(), "nothing went out after the room got space")
+        rig.publisher.close()
+    }
+
+    @Test
+    fun beingTakenOutOfARoomWhileItsPublishIsPlannedLogsNoFailure() = runTest {
+        val rig = Rig(this)
+        rig.takeOutOnceItIsPlanned()
+        rig.start()
+        advanceTimeBy(1.minutes)
+
+        assertEquals(emptyList(), rig.problems.problems())
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aPublishRefusedAsRemovedBeforeTheRemovalIsReadLogsNoFailure() = runTest {
+        val rig = Rig(this)
+        rig.takeOutOnTheServer()
+        rig.start()
+        advanceTimeBy(30.minutes)
+
+        assertEquals(emptyList(), rig.problems.problems())
+        assertEquals(listOf("sent"), rig.log)
         rig.publisher.close()
     }
 

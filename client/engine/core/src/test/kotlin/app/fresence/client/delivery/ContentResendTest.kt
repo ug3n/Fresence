@@ -102,6 +102,12 @@ private fun notSent(id: String) = id to ClientError.NotFound(RoomReason.NOT_FOUN
 
 private suspend fun Rig.leaveRoom(writer: ContentWriter) = intake(writer).gone(group) { crypto.deleteGroup(group) }
 
+private fun Rig.takeOutOnTheNextSend(writer: ContentWriter) {
+    val sendsBefore = sends
+    sendFailure[0] = refusedWith(GrpcStatus.PERMISSION_DENIED, "device_removed")
+    catchUps = { if (sends > sendsBefore) leaveRoom(writer) }
+}
+
 @RunWith(SeededRunner::class)
 class ContentResendTest {
     @Test
@@ -262,6 +268,32 @@ class ContentResendTest {
         rig.hold.complete(Unit)
 
         assertFalse(written.await())
+    }
+
+    @Test
+    fun aQueuedCardRefusedAsRemovedBeforeTheRemovalIsReadLogsNoFailure() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.waiting(named("Bob"))
+        rig.takeOutOnTheNextSend(writer)
+
+        resend(writer)
+
+        assertEquals(2, rig.sends)
+        assertEquals(emptyList(), rig.problems.problems())
+        assertEquals(emptyList(), rig.rows())
+    }
+
+    @Test
+    fun aQueuedStickerRefusedAsRemovedBeforeTheRemovalIsReadShowsNotSentLikeAnyDeparture() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.waiting(sticker("a"))
+        rig.takeOutOnTheNextSend(writer)
+
+        resend(writer)
+
+        assertEquals(2, rig.sends)
+        assertEquals(emptyList(), rig.problems.problems())
+        assertEquals(listOf(notSent("a")), rig.outbox.rows())
     }
 
     @Test

@@ -105,14 +105,12 @@ private val ownAccount = AccountId("me".encodeUtf8())
 
 private fun epochMoved(): GrpcException = aborted(REASON_EPOCH_MOVED)
 
-private fun aborted(reason: String): GrpcException {
-    val info = AnyMessage.pack(ErrorInfo(reason = reason, domain = "fresence"))
-    return GrpcException(GrpcStatus.ABORTED, "x", Status(code = GrpcStatus.ABORTED.code, details = listOf(info)).encode(), null)
-}
+private fun aborted(reason: String): GrpcException = refusedWith(GrpcStatus.ABORTED, reason)
 
-private fun roomFull(): GrpcException {
-    val info = AnyMessage.pack(ErrorInfo(reason = "room_log_quota", domain = "fresence"))
-    val status = GrpcStatus.RESOURCE_EXHAUSTED
+private fun roomFull(): GrpcException = refusedWith(GrpcStatus.RESOURCE_EXHAUSTED, "room_log_quota")
+
+internal fun refusedWith(status: GrpcStatus, reason: String): GrpcException {
+    val info = AnyMessage.pack(ErrorInfo(reason = reason, domain = "fresence"))
     return GrpcException(status, "x", Status(code = status.code, details = listOf(info)).encode(), null)
 }
 
@@ -139,7 +137,8 @@ internal object AcceptAll : GroupRules {
 internal class Rig(scope: TestScope) {
     val group = groupId
     private val dispatcher = scope.testDispatcher()
-    val env = scope.testEnv()
+    val problems = RecordingLogger()
+    val env = scope.testEnv(problems)
     val sendFailure = arrayOfNulls<Throwable>(1)
     var failOnce: Throwable? = null
     var sends = 0
@@ -656,8 +655,7 @@ class ContentWriterTest {
 
     private suspend fun TestScope.aWriteTheServerPutsOutOfItsRoom(status: GrpcStatus, reason: String) {
         val rig = Rig(this).also { it.start() }
-        val info = AnyMessage.pack(ErrorInfo(reason = reason, domain = "fresence"))
-        rig.sendFailure[0] = GrpcException(status, "x", Status(code = status.code, details = listOf(info)).encode(), null)
+        rig.sendFailure[0] = refusedWith(status, reason)
         val thrown = assertFailsWith<ClientError.NotFound> { rig.writer().write(groupId, card("A")) }
         assertEquals(REASON_ROOM_NOT_FOUND, thrown.reason)
         assertEquals(1, rig.sends)
