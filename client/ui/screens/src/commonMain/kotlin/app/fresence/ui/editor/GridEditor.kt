@@ -518,13 +518,11 @@ internal fun CarryOverlay(drag: EditorDrag, offers: SampleElements, layout: Layo
     drag.overhangPx = with(density) { HandleOverhang.toPx() }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Box(modifier.fillMaxSize().onPlaced { coords = it }) {
-        CompositionLocalProvider(LocalAnimationLimit provides null) {
-            for (carry in listOfNotNull(drag.fetch) + drag.flights) {
-                carry.cellPx = cell
-                carry.gapPx = gap
-                key(carry) {
-                    CarriedTile(carry, drag, offers, layout) { coords }
-                }
+        for (carry in listOfNotNull(drag.fetch) + drag.flights) {
+            carry.cellPx = cell
+            carry.gapPx = gap
+            key(carry) {
+                CompositionLocalProvider(LocalAnimationLimit provides null) { CarriedTile(carry, drag, offers, layout) { coords } }
             }
         }
     }
