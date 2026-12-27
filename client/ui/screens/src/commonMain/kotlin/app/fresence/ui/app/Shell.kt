@@ -53,7 +53,6 @@ import app.fresence.ui.editor.PackPreviewSheet
 import app.fresence.ui.editor.PackPreviewState
 import app.fresence.ui.editor.PacksPage
 import app.fresence.ui.energy.EnergyScreen
-import app.fresence.ui.factory.CardTiles
 import app.fresence.ui.factory.FactoryScreen
 import app.fresence.ui.factory.FactoryState
 import app.fresence.ui.feedback.FeedbackState
@@ -84,6 +83,7 @@ import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.layoutClass
 import app.fresence.ui.platform.rememberLayoutClass
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.home_default_room
 import app.fresence.ui.resources.join_invalid
 import app.fresence.ui.resources.join_waits_account
@@ -619,7 +619,7 @@ private fun HomeScreen(
                 )
             }
         }
-        page<HomeRoute.Factory> { route -> FactoryHost(route, graph, navigator, editor?.cardTiles, platform) }
+        page<HomeRoute.Factory> { route -> FactoryHost(route, graph, navigator, editor, platform) }
         page<HomeRoute.Packs> { editor?.let { PacksPage(it, platform, onTop = pages.top == HomeRoute.Packs, onBack = pages::pop) } }
         page<HomeRoute.Integrations> {
             val keys = viewModelOf<IntegrationKeysState>(graph.integrationKeys)
@@ -774,7 +774,7 @@ internal fun RoomPageVisit(
 }
 
 @Composable
-private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: HomeNavigator, card: CardTiles?, platform: Platform) {
+private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: HomeNavigator, editor: EditorState?, platform: Platform) {
     val pages = navigator.pages
     val opened = navigator.opened
     val opening = rememberSaveable(route.tile) { Random.nextLong().toString() }
@@ -785,12 +785,21 @@ private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: Ho
     SideEffect { opened.keepFactoryDraft(route.tile, draft) }
     val leave = { if (pages.top == route) pages.pop() }
     val runner = LocalRunner.current
+    val card = editor?.cardTiles
+    val keptName = stringResource(Res.string.card_kept_name)
     FactoryScreen(
         factory,
         share = platform.sharing?.let { it::share },
         hover = platform.hasHover,
         pictures = EditorCardPictures,
         onBack = pages::pop,
+        onUse = { id ->
+            if (pages.top == route && editor != null) {
+                editor.useCard(id, keptName)
+                pages.pop()
+                if (pages.top == HomeRoute.Packs) pages.pop()
+            }
+        },
         onPlace = { tile, line ->
             if (pages.top == route && card != null) {
                 runner.runOnce("tile-place-${tile.look.tile}", { card.place(tile, line, from = route.from) }) { leave() }
