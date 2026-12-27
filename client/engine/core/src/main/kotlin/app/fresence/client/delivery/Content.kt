@@ -180,17 +180,21 @@ private fun avatarKey(avatar: fresence.content.v1.Avatar): String = if (avatar.n
 
 private fun attemptKey(content: ByteString): String = objectKey(Content.ADAPTER.decode(content)).orEmpty()
 
+// The rows of a room as last read. A write only names the ones to read again, so a write that failed leaves no trace.
 // Not a data class: a fill is kept by compareAndSet, so a write must leave an instance that equals no earlier one.
-private class TileList(val read: List<Written>?)
+private class HeldRows(val rows: Map<ByteString, Written>?, val stale: Set<ByteString> = emptySet()) {
+    val all by lazy { rows.orEmpty().entries.sortedBy { it.key }.map { it.value } }
+    val tiles by lazy { all.filter { tileKey(it.key) } }
+}
 
 // Plaintext of the encrypted state, one row per object: the last write in log order wins, a deletion marker is a write, a
 // repeat counts at the place of the write it repeats.
 // Rows live next to the MLS records in MlsStore, so one file write covers both.
 class ContentStore(internal val store: MlsStore, private val log: Logger) {
-    private val tileLists = MutableStateFlow(emptyMap<ByteString, TileList>())
+    private val heldRows = MutableStateFlow(emptyMap<ByteString, HeldRows>())
 
     init {
-        store.onWrite(::dropWritten)
+        store.onWrite(::markStale)
         store.moveUnversionedRows(OBJECT, log)
     }
 
@@ -250,14 +254,19 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
         all(group).filter { it.author.bytes == author && it.key == key && (device.size == 0 || it.device.bytes == device) }
             .maxOfOrNull { it.seq } ?: 0L
 
-    fun all(group: ByteString): List<Written> = store.rows(OBJECT, group).mapNotNull { (id, row) -> read(group, id, row) }
+    fun all(group: ByteString): List<Written> = held(group) { true }.all
 
-    fun tiles(group: ByteString): List<Written> {
-        val before = tileLists.updateAndGet { if (group in it) it else it + (group to TileList(null)) }.getValue(group)
-        before.read?.let { return it }
-        val read = store.rows(OBJECT, group) { isTileRow(group, it) }.mapNotNull { (id, row) -> read(group, id, row) }
-        tileLists.update { if (it[group] === before) it + (group to TileList(read)) else it }
-        return read
+    fun tiles(group: ByteString): List<Written> = held(group) { isTileRow(group, it) }.tiles
+
+    private fun held(group: ByteString, wanted: (ByteString) -> Boolean): HeldRows {
+        val before = heldRows.updateAndGet { if (group in it) it else it + (group to HeldRows(null)) }.getValue(group)
+        val known = before.rows
+        if (known != null && before.stale.none(wanted)) return before
+        val read = store.rows(OBJECT, group) { known == null || it in before.stale }
+            .mapNotNull { (id, row) -> read(group, id, row)?.let { id to it } }
+        val now = HeldRows(known.orEmpty() - before.stale + read)
+        heldRows.update { if (it[group] === before) it + (group to now) else it }
+        return now
     }
 
     fun touchesKeys(group: ByteString): Set<String> = tiles(group).mapNotNullTo(HashSet()) { written -> written.key.takeIf { it.startsWith(TOUCHES_KEY) } }
@@ -273,10 +282,15 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
 
     private fun endsWithMembership(key: String): Boolean = key.startsWith(NOTE_KEY) || drawnKey(key) || tileKey(key)
 
-    private fun dropWritten(rows: List<RowWrite>) {
+    private fun markStale(rows: List<RowWrite>) {
         val ids = rows.filter { it.kind == OBJECT }.map { it.id }
         if (ids.isEmpty()) return
-        tileLists.update { lists -> lists.mapValues { (group, list) -> if (ids.any { isTileRow(group, it) }) TileList(null) else list } }
+        heldRows.update { rooms ->
+            rooms.mapValues { (group, held) ->
+                val own = ids.filter { it.startsWith(group) }
+                if (own.isEmpty()) held else HeldRows(held.rows, held.stale + own)
+            }
+        }
     }
 
     private fun isTileRow(group: ByteString, id: ByteString): Boolean = id.startsWith(group) && keyIn(group, id)?.let(::tileKey) == true
@@ -287,7 +301,7 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
         store.removeRows(OBJECT, store.rows(OBJECT, group).keys.toList())
         store.removeRows(ECHO, store.rows(ECHO, group).keys.toList())
         store.removeRows(ATTEMPT, store.rows(ATTEMPT, group).keys.toList())
-        tileLists.update { it - group }
+        heldRows.update { it - group }
         mutableChanged.tryEmit(group)
     }
 

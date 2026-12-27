@@ -2,6 +2,8 @@ package app.fresence.client.delivery
 
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.SQLiteException
+import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import app.fresence.client.RecordingLogger
 import app.fresence.client.aesKey
@@ -34,8 +36,10 @@ import okio.ByteString.Companion.toByteString
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 
@@ -70,12 +74,24 @@ private class CountingDriver : SQLiteDriver {
     private val real = BundledSQLiteDriver()
     var opened = 0
         private set
+    var valuesRead = 0
+        private set
+    var refuseCommits = false
     var afterNextClose: (() -> Unit)? = null
 
     override fun open(fileName: String): SQLiteConnection {
         opened++
         val connection = real.open(fileName)
         return object : SQLiteConnection by connection {
+            override fun prepare(sql: String): SQLiteStatement {
+                if (refuseCommits && sql == "COMMIT") throw SQLiteException("disk full")
+                val statement = connection.prepare(sql)
+                if (!sql.startsWith("SELECT id, v FROM rows")) return statement
+                return object : SQLiteStatement by statement {
+                    override fun getBlob(index: Int): ByteArray = statement.getBlob(index).also { if (index == 1) valuesRead++ }
+                }
+            }
+
             override fun close() {
                 connection.close()
                 afterNextClose?.also { afterNextClose = null }?.invoke()
@@ -115,6 +131,39 @@ class ContentTest {
         assertEquals(setOf("pet"), content.viewsIn())
         assertEquals(setOf(touchesKey(me, "pet")), content.touchesKeys(room))
         assertEquals(opened, driver.opened)
+    }
+
+    @Test
+    fun `a write to a room reads only the written row again`() {
+        val driver = CountingDriver()
+        val content = ContentStore(counted(driver), log)
+        repeat(5) { content.putView("tile $it", seq = it + 1L) }
+        content.putView("dog", seq = 6, into = otherRoom)
+        assertEquals(5, content.all(room).size)
+        assertEquals(1, content.all(otherRoom).size)
+        val read = driver.valuesRead
+
+        content.put(room, me, myDevice, "card", 7, T0, card("new"))
+
+        assertEquals(6, content.all(room).size)
+        assertEquals(1, content.all(otherRoom).size)
+        assertEquals(read + 1, driver.valuesRead)
+        assertSame(content.all(room), content.all(room))
+    }
+
+    @Test
+    fun `a write that failed leaves the room as it was`() {
+        val driver = CountingDriver()
+        val content = ContentStore(counted(driver), log)
+        content.putView("pet")
+        assertEquals(setOf("pet"), content.viewsIn())
+        driver.refuseCommits = true
+
+        assertFails { content.putView("cat", seq = 2) }
+
+        driver.refuseCommits = false
+        assertEquals(setOf("pet"), content.viewsIn())
+        assertEquals(1, content.all(room).size)
     }
 
     @Test
