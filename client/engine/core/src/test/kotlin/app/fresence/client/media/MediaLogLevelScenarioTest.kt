@@ -1,8 +1,10 @@
 package app.fresence.client.media
 
+import app.fresence.client.AWAIT_CEILING
 import app.fresence.client.NextHarness
 import app.fresence.client.TestDevice
 import app.fresence.client.awaitModel
+import app.fresence.client.awaitWhere
 import app.fresence.client.joinAndWait
 import app.fresence.client.scenario
 import app.fresence.model.ClientError
@@ -20,8 +22,10 @@ import fresence.media.v1.DeleteMediaResponse
 import fresence.media.v1.GetMediaRequest
 import fresence.media.v1.GetMediaResponse
 import fresence.media.v1.MediaServiceClient
+import okio.ByteString
 import org.junit.ClassRule
 import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 import kotlin.test.Test
@@ -50,6 +54,7 @@ private fun serverAnswer(status: GrpcStatus, reason: String): GrpcException {
 private class FaultyMedia {
     val fetch = AtomicReference<((GetMediaResponse) -> GetMediaResponse)?>(null)
     val delete = AtomicReference<Exception?>(null)
+    val deletesAsked = ConcurrentLinkedQueue<ByteString>()
 
     fun wrap(real: MediaServiceClient): MediaServiceClient = object : MediaServiceClient by real {
         override fun GetMedia(): GrpcCall<GetMediaRequest, GetMediaResponse> {
@@ -66,6 +71,7 @@ private class FaultyMedia {
             val call = real.DeleteMedia()
             return object : GrpcCall<DeleteMediaRequest, DeleteMediaResponse> by call {
                 override suspend fun execute(request: DeleteMediaRequest): DeleteMediaResponse {
+                    deletesAsked += request.media_id
                     delete.get()?.let { throw it }
                     return call.execute(request)
                 }
@@ -134,16 +140,24 @@ class MediaLogLevelScenarioTest {
     }
 
     @Test
-    fun aDeleteTheServerRefusesIsAnError() = scenario {
+    fun aRefusedDeleteIsAnErrorIsNotSentAgainAndThePostStaysDeleted() = scenario {
         val faults = FaultyMedia()
         val home = harness.home(owner = faults)
         home.post()
-        val item = home.posted()
+        home.post()
+        val (first, second) = home.viewer.awaitModel { it.media.items[home.room].orEmpty().size == 2 }.media.items.getValue(home.room)
         faults.delete.set(serverAnswer(GrpcStatus.PERMISSION_DENIED, "denied"))
 
-        runCatching { home.owner.deleteMedia(item.ref.id) }
-
+        home.owner.deleteMedia(first.ref.id)
         home.owner.log.awaitCount(1, "error:media_operation_refused")
+        faults.delete.set(null)
+        home.owner.deleteMedia(second.ref.id)
+
+        home.viewer.awaitModel { it.media.items[home.room].orEmpty().isEmpty() }
+        home.owner.core.stores.outbox.state.awaitWhere(AWAIT_CEILING, "the media ops to drain", { "media_ops ${it.media_ops}" }) {
+            it.media_ops.isEmpty()
+        }
+        assertEquals(listOf(first.ref.id.bytes, second.ref.id.bytes), faults.deletesAsked.toList())
     }
 
     @Test
