@@ -3,6 +3,9 @@ package app.fresence.desktop.snapshot
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SAMPLE_REJECTED_KEY
@@ -23,6 +26,7 @@ import kotlin.test.Test
 
 private const val PHONE_WIDTH = 360
 private const val PAGE_HEIGHT = 1100
+private const val HEIGHT_ABOVE_KEYBOARD = 340
 private const val GALLERY_HEIGHT = 2000
 
 @OptIn(ExperimentalTestApi::class)
@@ -64,6 +68,33 @@ class IntegrationsSnapshotTest {
         },
         act = { waitUntil { it.ui.entry?.problem != null } },
         check = TextsLaidOut,
+    ) { IntegrationsPage(it, onBack = {}) }
+
+    @Test
+    @Snapshot("integrations#key-is-checked-when-added")
+    fun keyEntry() = rule.screen(
+        PHONE_WIDTH,
+        PAGE_HEIGHT,
+        dark = true,
+        make = { _ -> IntegrationKeysState(agent(own = false)).also { it.connect(IQAIR) } },
+        check = TextsLaidOut,
+    ) { IntegrationsPage(it, onBack = {}) }
+
+    @Test
+    @Snapshot("integrations#key-is-checked-when-added")
+    fun rejectedKeyAboveTheKeyboard() = rule.screen(
+        PHONE_WIDTH,
+        HEIGHT_ABOVE_KEYBOARD,
+        dark = true,
+        make = { _ ->
+            IntegrationKeysState(agent(own = false)).also {
+                it.connect(IQAIR)
+                it.typed(SAMPLE_REJECTED_KEY)
+                it.save()
+            }
+        },
+        act = { waitUntil { it.ui.entry?.problem != null } },
+        check = { onNodeWithText("Open IQAir").assertHeightIsAtLeast(56.dp) },
     ) { IntegrationsPage(it, onBack = {}) }
 
     @Test

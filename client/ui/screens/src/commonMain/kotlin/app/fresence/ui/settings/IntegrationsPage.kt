@@ -1,20 +1,11 @@
 package app.fresence.ui.settings
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,9 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.ui.AppOnlyItem
@@ -37,12 +25,6 @@ import app.fresence.ui.SettingsItem
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_remove
 import app.fresence.ui.resources.integrations_connect
-import app.fresence.ui.resources.integrations_connect_named
-import app.fresence.ui.resources.integrations_key_field
-import app.fresence.ui.resources.integrations_key_get
-import app.fresence.ui.resources.integrations_key_invalid
-import app.fresence.ui.resources.integrations_key_rejected
-import app.fresence.ui.resources.integrations_key_save
 import app.fresence.ui.resources.integrations_key_saved
 import app.fresence.ui.resources.integrations_key_tail
 import app.fresence.ui.resources.integrations_remove
@@ -50,16 +32,10 @@ import app.fresence.ui.resources.integrations_remove_body
 import app.fresence.ui.resources.integrations_remove_title
 import app.fresence.ui.resources.settings_failed_removed
 import app.fresence.ui.resources.settings_integrations
-import app.fresence.ui.viewmodel.roomErrorText
-import app.fresence.uikit.CancelButton
 import app.fresence.uikit.ConfirmDialog
 import app.fresence.uikit.DestructiveButton
 import app.fresence.uikit.Disclosed
-import app.fresence.uikit.FieldShape
-import app.fresence.uikit.FresenceDialog
 import app.fresence.uikit.FresenceTopBar
-import app.fresence.uikit.TextButton
-import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.swapInPlace
 import org.jetbrains.compose.resources.stringResource
 
@@ -67,6 +43,7 @@ import org.jetbrains.compose.resources.stringResource
 class IntegrationKeysEvents(
     val connect: (String) -> Unit = {},
     val typed: (String) -> Unit = {},
+    val pasted: (String) -> Unit = {},
     val cancelEntry: () -> Unit = {},
     val save: () -> Unit = {},
     val askRemove: (String) -> Unit = {},
@@ -78,6 +55,7 @@ class IntegrationKeysEvents(
 private fun IntegrationKeysState.events() = IntegrationKeysEvents(
     ::connect,
     ::typed,
+    ::pasted,
     ::cancelEntry,
     ::save,
     ::askRemove,
@@ -87,20 +65,27 @@ private fun IntegrationKeysState.events() = IntegrationKeysEvents(
 )
 
 @Composable
-fun IntegrationsPage(state: IntegrationKeysState, onBack: () -> Unit, modifier: Modifier = Modifier, locked: Boolean = false) {
+fun IntegrationsPage(state: IntegrationKeysState, onBack: () -> Unit, modifier: Modifier = Modifier, locked: Boolean = false, asDialog: Boolean = false) {
     val ui by state.uiState.collectAsStateWithLifecycle()
-    IntegrationsContent(ui, remember(state) { state.events() }, onBack, modifier, locked)
+    IntegrationsContent(ui, remember(state) { state.events() }, onBack, modifier, locked, asDialog)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IntegrationsContent(ui: IntegrationsUiState, events: IntegrationKeysEvents, onBack: () -> Unit, modifier: Modifier = Modifier, locked: Boolean = false) {
+fun IntegrationsContent(
+    ui: IntegrationsUiState,
+    events: IntegrationKeysEvents,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    locked: Boolean = false,
+    asDialog: Boolean = false,
+) {
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.settings_integrations)) } }) { padding ->
         SettingsColumn(Modifier.padding(padding)) {
             ui.view.providers.forEach { row -> ProviderBlock(row, ui, events, locked) }
         }
     }
-    ui.entry?.let { KeyDialog(it, events) }
+    KeySheetHost(ui.entry, events, asDialog)
     ui.removing?.let { provider -> ui.view.providers.firstOrNull { it.provider == provider }?.let { RemoveKeyDialog(it, events) } }
     LeaveEffect(events.leave)
 }
@@ -181,53 +166,3 @@ private fun RemoveKeyDialog(row: ProviderRow, events: IntegrationKeysEvents) {
         onDismiss = events.cancelRemove,
     )
 }
-
-@Composable
-private fun KeyDialog(entry: KeyEntry, events: IntegrationKeysEvents) {
-    val provider = integrationProvider(entry.provider) ?: return
-    val uri = LocalUriHandler.current
-    FresenceDialog(
-        onDismissRequest = events.cancelEntry,
-        title = { Text(stringResource(Res.string.integrations_connect_named, provider.name)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = entry.text,
-                    onValueChange = events.typed,
-                    label = { Text(stringResource(Res.string.integrations_key_field)) },
-                    isError = entry.problem != null || entry.failure != null,
-                    supportingText = (entry.problem?.let { problemText(it) } ?: entry.failure?.let { roomErrorText(it) })?.let { { Text(it) } },
-                    enabled = !entry.checking,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { events.save() }),
-                    shape = FieldShape,
-                    modifier = Modifier.focusRequester(rememberFocusOnShow()),
-                )
-                TextButton(onClick = { uri.openUri(provider.keyUrl) }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(Res.string.integrations_key_get))
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = events.save, enabled = !entry.checking && entry.text.isNotEmpty(), shapes = ButtonDefaults.shapes()) {
-                AnimatedContent(entry.checking, transitionSpec = { swapInPlace() }, contentAlignment = Alignment.Center) { checking ->
-                    if (checking) {
-                        LoadingIndicator(Modifier.size(24.dp), color = LocalContentColor.current)
-                    } else {
-                        Text(stringResource(Res.string.integrations_key_save))
-                    }
-                }
-            }
-        },
-        dismissButton = { CancelButton(events.cancelEntry, enabled = !entry.checking) },
-    )
-}
-
-@Composable
-private fun problemText(problem: KeyProblem): String = stringResource(
-    when (problem) {
-        KeyProblem.Rejected -> Res.string.integrations_key_rejected
-        KeyProblem.Invalid -> Res.string.integrations_key_invalid
-    },
-)

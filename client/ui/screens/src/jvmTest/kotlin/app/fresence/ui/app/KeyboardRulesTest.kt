@@ -37,6 +37,7 @@ private val FieldsWithoutFocus = mapOf(
     "PollsOptionTile" to "poll option fields, the title field above takes focus",
     "AskField" to "the tile and the ready ideas are the content of the Tile Factory, the keyboard would cover them",
     "AddEntry" to "inline add field of an opened list, focus would raise the keyboard on every open",
+    "KeyField" to "the steps of the key sheet are read first, the keyboard would cover them",
 )
 
 private val SheetCall = Regex("""\bFresenceSheet\(""")
@@ -45,7 +46,7 @@ private val RawKeyboardInsets =
     Regex("""\bsafeDrawing\b|\bsafeDrawingPadding\(|\bsafeContent|\bimePadding\(|\bWindowInsets\.ime\b|BottomSheetDefaults\.windowInsets""")
 private val FollowsTheKeyboard = Regex("""\bsteadyKeyboard\(|\bsafeDrawingAboveKeyboard\b|\bkeyboardInsets\(""")
 
-private val SheetsWithFieldElsewhere = setOf("CitySheet", "DeviceSheetLayer", "FeedbackSheet", "ListsCreateSheet", "ListsOpenSheet", "TimeForm")
+private val SheetsWithFieldElsewhere = setOf("CitySheet", "DeviceSheetLayer", "FeedbackSheet", "KeySheetHost", "ListsCreateSheet", "ListsOpenSheet", "TimeForm")
 
 private val FilesThatFollowTheKeyboard = mapOf(
     "CatRoom.kt" to "asks only whether the keyboard is out, inside a snapshotFlow; nothing is laid out by it",

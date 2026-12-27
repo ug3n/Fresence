@@ -42,7 +42,9 @@ import androidx.navigation3.runtime.NavKey
 import app.fresence.ui.energy.EnergyScreen
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.platform.AppOnly
+import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.Platform
+import app.fresence.ui.platform.rememberLayoutClass
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.about_title
 import app.fresence.ui.resources.profile_title
@@ -325,6 +327,7 @@ private fun SubPage(
             viewModelOf<IntegrationKeysState>(graph.integrationKeys),
             onBack = pane::back,
             locked = AppOnly.INTEGRATION_KEY in platform.appOnly,
+            asDialog = rememberLayoutClass(platform.hasHover) == LayoutClass.DESKTOP,
         )
         SettingsSubpage.Shortcuts -> ShortcutsScreen(onBack = pane::back)
         SettingsSubpage.Security -> SecurityScreen(

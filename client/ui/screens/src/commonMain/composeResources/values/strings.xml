@@ -1304,9 +1304,13 @@
     <string name="integrations_air_hint">Air quality tile</string>
     <string name="integrations_connect">Connect</string>
     <string name="integrations_key_field">API key</string>
-    <string name="integrations_key_get">Get a free key</string>
+    <string name="integrations_air_step_sign_in">Sign in at IQAir, it's free</string>
+    <string name="integrations_air_step_create">Press "+ Create an API key", pick Community</string>
+    <string name="integrations_step_copy">Copy the key and paste it here</string>
+    <string name="integrations_air_rejected">IQAir rejected it. Free keys last a year</string>
+    <string name="integrations_open">Open %1$s</string>
+    <string name="integrations_key_paste">Paste</string>
     <string name="integrations_key_save">Save</string>
-    <string name="integrations_key_rejected">The provider rejected this key</string>
     <string name="integrations_key_invalid">This does not look like a key</string>
     <string name="integrations_key_tail">Key ending in %1$s</string>
     <string name="integrations_key_saved">Key saved</string>

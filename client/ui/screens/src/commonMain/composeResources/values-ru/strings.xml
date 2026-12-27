@@ -1345,9 +1345,13 @@
     <string name="integrations_air_hint">Плитка качества воздуха</string>
     <string name="integrations_connect">Подключить</string>
     <string name="integrations_key_field">API-ключ</string>
-    <string name="integrations_key_get">Получить бесплатный ключ</string>
+    <string name="integrations_air_step_sign_in">Войдите в IQAir, это бесплатно</string>
+    <string name="integrations_air_step_create">Нажмите "+ Create an API key" и выберите Community</string>
+    <string name="integrations_step_copy">Скопируйте ключ и вставьте сюда</string>
+    <string name="integrations_air_rejected">IQAir отклонил ключ. Бесплатный действует год</string>
+    <string name="integrations_open">Открыть %1$s</string>
+    <string name="integrations_key_paste">Вставить</string>
     <string name="integrations_key_save">Сохранить</string>
-    <string name="integrations_key_rejected">Провайдер отклонил этот ключ</string>
     <string name="integrations_key_invalid">Это не похоже на ключ</string>
     <string name="integrations_key_tail">Ключ оканчивается на %1$s</string>
     <string name="integrations_key_saved">Ключ сохранен</string>

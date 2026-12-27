@@ -96,6 +96,25 @@ class IntegrationKeysStateTest : MainClockTest() {
     }
 
     @Test
+    fun aPastedKeyIsCheckedAndSavedWithoutAnotherTap() = runTestOnMain {
+        var saved: String? = null
+        val recording = object : Agent by agent {
+            override suspend fun addIntegrationKey(provider: String, key: String) {
+                saved = key
+            }
+        }
+        val state = state(recording)
+
+        act(state) {
+            connect(IQAIR)
+            pasted("ab cd\n")
+        }
+
+        assertEquals("abcd", saved)
+        assertNull(state.ui.entry)
+    }
+
+    @Test
     fun typingClearsTheProblemAndDropsWhitespace() = runTestOnMain {
         val state = state()
         act(state) {

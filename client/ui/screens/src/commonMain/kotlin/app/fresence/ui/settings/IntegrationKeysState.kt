@@ -68,6 +68,11 @@ class IntegrationKeysState(private val agent: IntegrationKeyring, private val co
         ui = ui.copy(entry = entry.copy(text = text.filterNot { it.isWhitespace() }, problem = null, failure = null))
     }
 
+    fun pasted(text: String) {
+        typed(text)
+        save()
+    }
+
     fun cancelEntry() {
         if (ui.entry?.checking == false) ui = ui.copy(entry = null)
     }
