@@ -261,7 +261,7 @@ class Identity(
 
     // The key is fresh each time: an account that refused one keeps its co-signature.
     internal suspend fun requestJoin(text: String, posting: () -> Unit): JoinRequest {
-        val code = scannedAccountCode(text).also(provisioning::refuseExpired)
+        val code = scannedAccountCode(text)
         val key = forming.run("join_key") {
             beginAccountAttempt()
             SigningKey.generate(random).also { fresh -> keys.edit { Keys(server = origin, device_seed = fresh.seed.toByteString()) } }

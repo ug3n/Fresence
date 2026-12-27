@@ -32,7 +32,9 @@ import fresence.identity.v1.SendProvisionResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
 import java.io.IOException
@@ -44,6 +46,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private const val CUT_CALLS = 3
@@ -283,6 +286,66 @@ class AccountCodeScenarioTest {
         assertEquals(LinkCodeSide.NewDevice, phone.linkCodeSide(codeOfElsewhere(Side.NEW)))
         val refused = runCatching { phone.linkCodeSide(codeOfElsewhere(Side.LIVE)) }.exceptionOrNull()
         assertEquals("other_server", (refused as? ClientError.InvalidCode)?.reason)
+    }
+
+    @Test
+    fun aCodeShownRightAfterALongSleepIsAliveForWhoeverScansIt() = scenario {
+        val computer = harness.device("computer").also { it.createAccount("Ann") }
+        val phone = harness.device("phone")
+        val clock = computer.core.serverClock
+        val asleep = PROVISION_WINDOW * 2
+        clock.learn(clock.now() - asleep)
+
+        val screen = AccountScreen(this, computer)
+        val scan = Scan(this, phone, screen.code())
+        scan.check()
+        screen.request().confirm()
+        scan.result.await().getOrThrow()
+        screen.result.await().getOrThrow()
+
+        assertEquals(computer.account(), phone.account())
+    }
+
+    @Test
+    fun aCodeIsShownByTheTimeKnownSoFarWhenTheRelayIsUnreachable() = scenario {
+        showsACodeByTheTimeKnownSoFar(harness) { throw IOException("unreachable") }
+    }
+
+    @Test
+    fun aCodeIsShownWithinSecondsWhenTheRelayNeverAnswers() = scenario {
+        withTimeout(10.seconds) { showsACodeByTheTimeKnownSoFar(harness) { awaitCancellation() } }
+    }
+
+    private suspend fun showsACodeByTheTimeKnownSoFar(harness: NextHarness, relay: suspend () -> Nothing) {
+        val computer = harness.device("computer", wrapAccountService = { real ->
+            object : AccountServiceClient by real {
+                override fun ReceiveProvision(): GrpcCall<ReceiveProvisionRequest, ReceiveProvisionResponse> = real.ReceiveProvision().then { _, _ -> relay() }
+            }
+        }).also { it.createAccount("Ann") }
+        val clock = computer.core.serverClock
+        clock.learn(clock.now())
+        val before = clock.now()
+
+        val expires = computer.identity.showAccountCode().code.expires
+
+        assertTrue(expires in before + PROVISION_WINDOW..clock.now() + PROVISION_WINDOW, "expires $expires, shown at $before")
+    }
+
+    @Test
+    fun aPhoneWhoseClockRunsAheadStillJoinsByALiveCode() = scenario {
+        val computer = harness.device("computer").also { it.createAccount("Ann") }
+        val phone = harness.device("phone")
+        val screen = AccountScreen(this, computer)
+        val code = screen.code()
+        phone.core.serverClock.learn(computer.core.serverClock.now() + PROVISION_WINDOW * 2)
+
+        val scan = Scan(this, phone, code)
+        scan.check()
+        screen.request().confirm()
+        scan.result.await().getOrThrow()
+        screen.result.await().getOrThrow()
+
+        assertEquals(computer.account(), phone.account())
     }
 
     private fun codeOfElsewhere(side: Side): String {

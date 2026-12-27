@@ -21,6 +21,7 @@ import app.fresence.model.REASON_PROVISION_EXPIRED
 import app.fresence.model.REASON_PROVISION_USED
 import app.fresence.model.REASON_PROVISION_WITHDRAWN
 import fresence.identity.v1.AccountServiceClient
+import fresence.identity.v1.ProvisionMessage
 import fresence.identity.v1.ReceiveProvisionRequest
 import fresence.identity.v1.SendProvisionRequest
 import kotlinx.coroutines.delay
@@ -32,6 +33,7 @@ import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private const val CHANNEL_ID_SIZE = 16
@@ -39,6 +41,7 @@ private const val PSK_SIZE = 32
 private const val ENC_SIZE = 32
 private const val CODE_VERSION = 2
 internal val PROVISION_WINDOW = 10.minutes
+private val SERVER_TIME_WAIT = 3.seconds
 private val UNKNOWN_EXPIRY = Instant.fromEpochMilliseconds(0)
 
 // The relay has no delete, so a cancelled code says so in its own channel.
@@ -47,7 +50,7 @@ private val WITHDRAWN = "withdrawn".encodeUtf8()
 enum class Side(val id: Int) { LIVE(1), NEW(2) }
 
 // What a QR code carries. subject is the account id when the live device shows it and the device key when the new one does.
-// expires is server time, and only a device about to delete its account for the code reads it.
+// expires is server time.
 class ProvisionCode(
     val server: String,
     val shownBy: Side,
@@ -160,7 +163,12 @@ class Provisioning(
 ) {
     suspend fun showNew(deviceKey: ByteString): Shown = show(Side.NEW, deviceKey)
 
-    suspend fun showLive(account: AccountId): Shown = show(Side.LIVE, account.bytes)
+    suspend fun showLive(account: AccountId): Shown {
+        catchNonCancel({}) { withTimeoutOrNull(SERVER_TIME_WAIT) { readWithServerTime(newChannel()) } }
+        return show(Side.LIVE, account.bytes)
+    }
+
+    private fun newChannel(): ByteString = random.bytes(CHANNEL_ID_SIZE).toByteString()
 
     // The live device scans the new device's QR, offers its own key, waits for the Join, appends the link and stays on the
     // channel until the new device reports Ready (active, KeyPackages published); then onReady adds the leaves.
@@ -211,16 +219,17 @@ class Provisioning(
 
     private fun expired(code: ProvisionCode) = code.expires != UNKNOWN_EXPIRY && code.expires <= serverClock.now()
 
-    fun refuseExpired(code: ProvisionCode) {
-        if (serverClock.sampled.value && expired(code)) throw ClientError.InvalidCode(REASON_PROVISION_EXPIRED)
+    // An older server answers without its time.
+    private suspend fun readWithServerTime(channel: ByteString): List<ProvisionMessage> {
+        val answer = read(channel, after = null)
+        answer.server_time?.let { serverClock.learn(instantOf(it)) }
+        return answer.messages
     }
 
-    // The device that showed the code withdraws it at the expiry too, and an older server answers without its time.
+    // The device that showed the code withdraws it at the expiry too.
     suspend fun refuseSpent(code: ProvisionCode) {
-        val answer = read(code.channelId, after = null)
-        answer.server_time?.let { serverClock.learn(instantOf(it)) }
-        refuseExpired(code)
-        val messages = answer.messages
+        val messages = readWithServerTime(code.channelId)
+        if (serverClock.sampled.value && expired(code)) throw ClientError.InvalidCode(REASON_PROVISION_EXPIRED)
         if (messages.any { it.message == WITHDRAWN }) {
             throw ClientError.InvalidCode(if (expired(code)) REASON_PROVISION_EXPIRED else REASON_PROVISION_WITHDRAWN)
         }
@@ -266,7 +275,7 @@ class Provisioning(
             ProvisionCode(
                 origin,
                 side,
-                random.bytes(CHANNEL_ID_SIZE).toByteString(),
+                newChannel(),
                 key.publicKey().toByteString(),
                 random.bytes(PSK_SIZE).toByteString(),
                 subject,

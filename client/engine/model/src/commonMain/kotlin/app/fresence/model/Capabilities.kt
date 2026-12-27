@@ -20,10 +20,10 @@ interface AccountEditing : ModelSource {
     // never stored: an app closed before SENT forgets it. One closed after SENT and before the account is closed starts
     // with the account, without the rooms whose leave may have reached the server; a leave that never did is forgotten.
     // Throws NotAllowed(deletion_cancelled) once cancelled. `code` is the code of the account this device joins next: the
-    // account stays, with NotAllowed(deletion_expired), InvalidCode(provision_withdrawn) or InvalidCode(provision_used),
-    // when the code is dead before SENT, and with Failed(account_exists) for a code of this very account. With a code the
-    // deletion also waits for server time newer than the call. A call without a code joins a deletion that waits, one with
-    // a code is refused with NotAllowed(deletion_waiting).
+    // account stays when the code is dead before SENT, with NotAllowed(deletion_expired) in its last minute and
+    // InvalidCode(provision_expired | provision_withdrawn | provision_used) after, and with Failed(account_exists) for a
+    // code of this very account. With a code the deletion also waits for server time newer than the call. A call without a
+    // code joins a deletion that waits, one with a code is refused with NotAllowed(deletion_waiting).
     suspend fun deleteAccountOnceOnline(code: String? = null)
 
     // Does nothing from AccountLeaving.SENT on.
