@@ -23,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 // MaxMessageBytes of the server.
@@ -227,6 +228,29 @@ class SavedCardsTest {
         val left = onMain.showing(shown).copy(saved_cards = onMain.saved_cards + ("noodles" to noodles)).use("noodles", brought.layout, room)
         assertEquals(setOf("tokyo", "noodles"), left.saved_cards.keys)
         assertEquals(setOf("tower", "ramen"), left.tiles.keys)
+    }
+
+    @Test
+    fun aTileThatComesInAsACopyRemembersWhatItsOriginDid() {
+        val counted = TileState(acted_at = now.toWire())
+        val before = account(tokyo.layout!!, mapOf("tower" to tower), "tokyo" to corrected).copy(tile_states = mapOf("tower" to counted))
+        val brought = before.bringing("tokyo", room, null, kept, now)
+        val copy = brought.layout.customTiles.single()
+
+        assertEquals(mapOf("tower" to counted, copy to counted), brought.content.tile_states)
+
+        val since = TileState(acted_at = (now + 1.minutes).toWire())
+        val again = brought.content.copy(tile_states = brought.content.tile_states + (copy to since)).bringing("tokyo", room, null, kept, now)
+        assertEquals(since, again.content.tile_states.getValue(copy))
+    }
+
+    @Test
+    fun aSettingChangedOnOneDeviceKeepsTheCorrectionOfAnother() {
+        val tuned = tokyo.copy(tiles = mapOf("tower" to tower.copy(tone = "blue")))
+        val expected = corrected.copy(tiles = mapOf("tower" to taller.copy(tone = "blue")))
+
+        assertEquals(expected, mergeSavedCard(tokyo, tuned, corrected))
+        assertEquals(expected, mergeSavedCard(tokyo, corrected, tuned))
     }
 
     @Test

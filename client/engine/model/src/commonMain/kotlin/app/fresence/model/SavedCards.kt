@@ -96,7 +96,12 @@ fun AccountContent.bringing(
     val left = keeping.tiles.filterKeys { it in beside || !keeping.heldBySet(it) }
     val after = left + incoming
     val touched = (tiles.keys + after.keys).filter { tiles[it] != after[it] }.toSet()
-    val content = keeping.copy(tiles = after, saved_cards = keeping.saved_cards + (card to saved.copy(used = layout)))
+    val remembered = renamed.mapNotNull { (tile, id) -> keeping.tile_states[tile]?.takeIf { id !in keeping.tile_states }?.let { id to it } }
+    val content = keeping.copy(
+        tiles = after,
+        tile_states = keeping.tile_states + remembered,
+        saved_cards = keeping.saved_cards + (card to saved.copy(used = layout)),
+    )
     return BroughtCard(content, layout, ReplacedTiles(touched, tiles.filterKeys { it in touched }))
 }
 
@@ -170,12 +175,26 @@ fun AccountContent.withoutSavedCard(card: String): AccountContent {
     return left.copy(tile_states = tile_states - forgotten.toSet())
 }
 
-/** How a saved card one device changed merges over what another wrote since `base`: the body of the card moves as one. */
+private fun TileProgram.setLike(other: TileProgram) = knobs == other.knobs && living == other.living && tone == other.tone
+
+private fun TileProgram.setAs(other: TileProgram) = copy(knobs = other.knobs, living = other.living, tone = other.tone)
+
+private fun SavedCard.body() = listOf(layout, tiles.mapValues { it.value.setAs(TileProgram()) }, plan, makeup, made_at)
+
+/**
+ * How a saved card one device changed merges over what another wrote since `base`: the body of the card moves as one, what
+ * the user set on each of its tiles goes apart from it.
+ */
 fun mergeSavedCard(base: SavedCard, mine: SavedCard, newest: SavedCard): SavedCard {
-    fun body(card: SavedCard) = listOf(card.layout, card.tiles, card.plan, card.makeup, card.made_at)
-    val made = if (body(mine) == body(base)) newest else mine
+    val made = if (mine.body() == base.body()) newest else mine
+    val tiles = made.tiles.mapValues { (tile, program) ->
+        val before = base.tiles[tile]
+        val set = mine.tiles[tile]?.takeIf { before == null || !it.setLike(before) } ?: newest.tiles[tile]
+        if (set == null) program else program.setAs(set)
+    }
     return made.copy(
         name = if (mine.name == base.name) newest.name else mine.name,
+        tiles = tiles,
         used = if (mine.used == base.used) newest.used else mine.used,
     )
 }
