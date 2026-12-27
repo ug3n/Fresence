@@ -340,7 +340,6 @@ fun RoomsContent(
         val wide = homeLanes(maxWidth, layout) > 1
         val inviteFirst = homeMode(current, samples.isNotEmpty(), wide) as? HomeMode.InviteFirst
         swipe.fabHidden = inviteFirst != null
-        val onJoin = rememberJoinByLink(actions, platform.hasHover)
         val ownCard = rememberOwnCard(ui, actions, start, platform, nameField, arrival, postLayer?.own)
         val cardsHeight = with(LocalDensity.current) { aloneCards.of(current?.id).toDp() }
         val actionsFit = cardsHeight + AloneActionsHeight <= maxHeight - HeaderSlot - CardsPadding.calculateTopPadding() * 2
@@ -375,7 +374,7 @@ fun RoomsContent(
                     HomeMode.NoRoom -> {
                         NoRoomBar(onSettings, connection, start?.account, start?.onShowCode, Modifier.topInset().padding(horizontal = lane.inset))
                         Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom))) {
-                            ZeroRooms(ui, actions, media, platform, hold, start, samples, ownCard, onLink, onJoin, arrival, touch, lane)
+                            ZeroRooms(ui, actions, media, platform, hold, start, samples, ownCard, onLink, arrival, touch, lane)
                         }
                     }
 
@@ -384,7 +383,7 @@ fun RoomsContent(
                         var dockHeight by remember { mutableIntStateOf(0) }
                         val fadingDock = mode is HomeMode.Handoff && dockHeight > 0
                         val inviteActions: @Composable () -> Unit = {
-                            ZeroActions(platform, onInvite = { actions.inviteTo(mode.room.id) }, enabled = !working, onLink, onJoin)
+                            ZeroActions(platform, { actions.inviteTo(mode.room.id) }, !working, onLink, rememberJoinByLink(actions, platform.hasHover))
                         }
                         val undockedInvite: @Composable () -> Unit = {
                             ArrivingInvite(mode is HomeMode.InviteFirst && !dockBottom && accountReady, arrival.invite, motion.enter, motion.exit) {
@@ -429,10 +428,8 @@ fun RoomsContent(
                                 SwitchableRooms(
                                     ui, overlay, actions, invites = actions, stickers = actions, pages, media, connection, rooms, mode.room, !beside.open, hold,
                                     swipe, roomPanel, onSettings, onRoomPage, onUpdate, postLayer != null && inviteFirst == null,
-                                    platform.clipRecorder != null, platform.hasHover,
-                                    onSignIn = start?.onShowCode.takeIf { mode is HomeMode.InviteFirst && accountReady },
-                                    ownCard = ownCard,
-                                    samples = place,
+                                    platform.clipRecorder != null, platform.hasHover, ownCard = ownCard,
+                                    samples = place, onSignIn = start?.onShowCode.takeIf { mode is HomeMode.InviteFirst && accountReady },
                                     lane = lane,
                                     under = if (docked) with(LocalDensity.current) { dockHeight.toDp() } else 0.dp,
                                     restoredScroll = platform.scrollRestore?.let { it::take } ?: { null },
@@ -445,7 +442,7 @@ fun RoomsContent(
                                     LaunchedEffect(Unit) { fade.animateTo(0f, effects) }
                                     val fading = Modifier.height(with(LocalDensity.current) { dockHeight.toDp() }).graphicsLayer { alpha = fade.value }
                                     Box(fading.then(dock).padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
-                                        ZeroActions(platform, onInvite = {}, enabled = false, onLink, onJoin)
+                                        ZeroActions(platform, onInvite = {}, enabled = false, onLink, rememberJoinByLink(actions, platform.hasHover))
                                     }
                                 } else {
                                     ArrivingDock(dockBottom && accountReady, arrival.invite, motion.enter, motion.exit) {
@@ -762,7 +759,6 @@ private fun ZeroRooms(
     samples: List<RoomCardUi>,
     ownCard: OwnCard,
     onLink: (String) -> Unit,
-    onJoin: () -> Unit,
     arrival: HomeArrival,
     touch: SampleTouch,
     lane: HomeLane,
@@ -794,7 +790,7 @@ private fun ZeroRooms(
     val onInvite = { if (real != null) actions.inviteFriend(roomName) }
     val actionsRow: @Composable () -> Unit = {
         NoticeAnchor {
-            ZeroActions(platform, onInvite, enabled = !ui.working, onLink, onJoin, firstUi?.wait)
+            ZeroActions(platform, onInvite, enabled = !ui.working, onLink, rememberJoinByLink(actions, platform.hasHover), firstUi?.wait)
         }
     }
     val joins: @Composable () -> Unit = {
