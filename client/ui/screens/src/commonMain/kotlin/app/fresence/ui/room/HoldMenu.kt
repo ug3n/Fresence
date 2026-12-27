@@ -42,6 +42,7 @@ import app.fresence.uikit.rememberSettle
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.SettleValue
 import fresence.local.v1.QuickActions
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 
 sealed interface HoldItem {
@@ -354,8 +355,9 @@ fun BoxScope.HoldMenuOverlay(
     }
     val currentWarmup by rememberUpdatedState(warmup)
     BackHandler(menu.open) { menu.back(ui.hidden != null) }
-    val warming = menu.open || menu.preparing || menu.chargingTarget is HoldTarget.Friend
-    LaunchedEffect(warming) { if (warming) currentWarmup() }
+    LaunchedEffect(menu) {
+        snapshotFlow { menu.open || menu.preparing || menu.chargingTarget is HoldTarget.Friend }.filter { it }.collect { currentWarmup() }
+    }
     LaunchedEffect(menu) { menu.reopen() }
     LaunchedEffect(menu, menu.holder.takeIf { menu.open }) { menu.keepHeldInView() }
     HoldMenuFrame(remember(menu, motion) { HeldFrame(menu, motion) }, dims) { steps ->

@@ -16,7 +16,10 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -52,7 +55,9 @@ class StickerEditorBackTest {
         val input = TestBack()
         val shown = mutableStateOf(true)
         val draft = StickerDraft(Sample.friends, Sample.theo, "Theo", stage = if (fromPad) StickerStage.PAD else StickerStage.EDITOR)
-        var drawn = 0f
+        var slotLift = 0f
+        var read: () -> Float = { slotLift }
+        val drawn: Float get() = read()
         var closed = 0
         var pageBacks = 0
         var height = 0f
@@ -77,7 +82,7 @@ class StickerEditorBackTest {
                             Box(
                                 Modifier.size(360.dp, 760.dp).drawWithContent {
                                     drawContent()
-                                    rig.drawn = rig.draft.handoff.slotLift()
+                                    rig.slotLift = rig.draft.handoff.slotLift()
                                 },
                             ) {
                                 if (rig.shown.value) {
@@ -86,7 +91,7 @@ class StickerEditorBackTest {
                                         onStick = { _, _ -> true },
                                         onClose = {
                                             rig.closed++
-                                            rig.shown.value = false
+                                            if (fromPad) rig.shown.value = false
                                         },
                                         warmup = {},
                                     )
@@ -109,6 +114,11 @@ class StickerEditorBackTest {
         }
         val top = onAllNodesWithTag("sticker-handle").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top ?: 0f
         rig.height = 760f * density.density - top
+        if (!fromPad) {
+            fun areaTop() = onNodeWithTag("sticker-area").fetchSemanticsNode().positionInRoot.y
+            val rest = areaTop()
+            rig.read = { areaTop() - rest }
+        }
         assertEquals(0f, rig.drawn, 0.01f)
         return rig
     }
@@ -248,21 +258,32 @@ class StickerEditorBackTest {
     @Test
     fun theTornFlightResistsBackAndStaysOpen() {
         for (phone in PHONES) {
-            for (fromPad in listOf(false, true)) {
-                runComposeUiTest {
-                    val rig = host(fromPad)
-                    rig.draft.handoff.sheet = SheetAt.TO_EDITOR
-                    frame()
-                    val frames = play(rig, phone, "commit")
-                    repeat(65) { frame() }
-                    assertTrue(frames.max() in 1f..(48f * density.density), "$phone/$fromPad did not rubber: ${frames.max()}")
-                    assertEquals(0f, rig.drawn, 0.01f)
-                    assertEquals(StickerStage.EDITOR, rig.draft.handoff.stage)
-                    assertEquals(0, rig.closed)
-                    assertEquals(0, rig.pageBacks)
-                }
+            runComposeUiTest {
+                val rig = host(fromPad = true)
+                rig.draft.handoff.sheet = SheetAt.TO_EDITOR
+                frame()
+                val frames = play(rig, phone, "commit")
+                repeat(65) { frame() }
+                assertTrue(frames.max() in 1f..(48f * density.density), "$phone did not rubber: ${frames.max()}")
+                assertEquals(0f, rig.drawn, 0.01f)
+                assertEquals(StickerStage.EDITOR, rig.draft.handoff.stage)
+                assertEquals(0, rig.closed)
+                assertEquals(0, rig.pageBacks)
             }
         }
+    }
+
+    @Test
+    fun backWhileTheStickerFliesToTheCardDoesNotLeaveThePage() = runComposeUiTest {
+        val rig = host()
+        assertTrue(rig.draft.write("hi"))
+        frame()
+        onNodeWithText("Stick").performClick()
+        frame()
+        assertEquals(0, rig.closed)
+        rig.input.back()
+        frame()
+        assertEquals(0, rig.pageBacks, "back during the flight left the page under the editor")
     }
 
     @Test

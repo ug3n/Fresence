@@ -98,6 +98,7 @@ import app.fresence.ui.resources.sticker_remove_text
 import app.fresence.ui.resources.sticker_text
 import app.fresence.ui.resources.sticker_turn_text
 import app.fresence.ui.season.LocalSeason
+import app.fresence.uikit.BackHandler
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.LayerBack
@@ -259,6 +260,7 @@ private fun StageMotion(draft: StickerDraft, stage: PhoneStage, focus: EditorFoc
             close()
         },
     )
+    BackHandler(stage.flight.lifted) {}
 }
 
 @Composable
