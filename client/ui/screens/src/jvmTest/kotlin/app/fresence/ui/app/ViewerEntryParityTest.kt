@@ -557,6 +557,47 @@ class ViewerEntryParityTest : MainClockTest() {
         }
     }
 
+    private fun assertSlidesStraight(trace: FrameTrace, from: Int, to: Int) {
+        val chrome = CHROME_REACH * trace.density
+        val shown = trace.images.zip(trace.bounds.getValue(CARD_MEDIA_PHOTO)).mapIndexed { frame, (image, bounds) ->
+            val photo = checkNotNull(bounds) { "no photo on frame $frame" }
+            val rows = listOf(photo.top + chrome, photo.center.y, photo.bottom - chrome).map { it.toInt() }
+            rows.flatMap { y ->
+                (photo.left.toInt() + 1 until photo.right.toInt() - 1).map { x ->
+                    checkNotNull(listOf(from, to).firstOrNull { image.isColor(x, y, pictureColor(it)) }) {
+                        "frame $frame draws ${image[x, y]} at ($x, $y), neither picture $from nor $to"
+                    }
+                }
+            }.toSet()
+        }
+        assertTrue(shown.any { it.size == 2 }, "$to replaced $from without sliding: $shown")
+    }
+
+    @Test
+    fun aFlipInTheCardViewerSlidesOnlyTheTwoPicturesAndAFarJumpSkipsTheOnesBetween() {
+        ownPill(posts = 8, layout = LayoutClass.DESKTOP, pictures = solidPictures(8)) { agent, _ ->
+            val oldestFirst = agent.ownPostsByAge().map { cardMediaThumbTag(it.bytes.hex()) }
+            onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            val first = shownPost(8)
+            val next = if (first == 7) 6 else first + 1
+            fun flip(from: Int, to: Int) {
+                val trace = traceFrames(FLIGHT_FRAMES, tags = listOf(CARD_MEDIA_PHOTO), pixels = true, drive = {
+                    if (it == 0) onNodeWithTag(oldestFirst[to], useUnmergedTree = true).performClick()
+                })
+                assertSlidesStraight(trace, from, to)
+                assertEquals(to, shownPost(8))
+            }
+            flip(first, next)
+            val far = if (next > 3) 0 else 7
+            repeat(2) {
+                onNodeWithTag(if (far == 0) CARD_MEDIA_BACK else CARD_MEDIA_AHEAD, useUnmergedTree = true).performClick()
+                mainClock.advanceTimeBy(SETTLE_MS)
+            }
+            flip(next, far)
+        }
+    }
+
     @Test
     fun aSampleFriendOpensAndClosesTheViewerLikeARealMember() {
         val real = walkFromPillAndTile(sample = false)
@@ -945,6 +986,7 @@ class ViewerEntryParityTest : MainClockTest() {
         const val PICTURE_SIDE = 400
         const val SAME_CHANNEL = 0.1f
         val PICTURE_COLORS = listOf(0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0xFF8000, 0x008000)
+        const val CHROME_REACH = 72
         const val FAB_LABEL = "Photos and clips"
     }
 }
