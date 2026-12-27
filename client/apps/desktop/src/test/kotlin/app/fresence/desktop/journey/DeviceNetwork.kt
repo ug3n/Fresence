@@ -4,8 +4,13 @@ import app.fresence.client.Relay
 import app.fresence.client.delivery.Network
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import okio.Buffer
+import okio.BufferedSink
+import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -14,7 +19,9 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketAddress
 import java.net.URI
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+import kotlin.text.Charsets.ISO_8859_1
 
 internal class DeviceNetwork : AutoCloseable {
     private val tunnels = ConnectProxy()
@@ -32,6 +39,11 @@ internal class DeviceNetwork : AutoCloseable {
             ProxySelector.setDefault(before)
         }
     }
+
+    val waitsToCut: Boolean get() = tunnels.trap.get() != null
+
+    // The device writes the request and the server never gets it, as when the network goes in the middle of a call.
+    fun cutWhenItSends(path: String) = tunnels.trap.set(Trap(onTheWire(path), ::cut))
 
     fun cut() {
         check(tunnels.used) { "nothing went through this network, so cutting it cuts nothing" }
@@ -56,7 +68,19 @@ private class Through(private val proxy: SocketAddress) : ProxySelector() {
     override fun connectFailed(uri: URI, address: SocketAddress, failure: IOException) = Unit
 }
 
+private class Trap(val bytes: String, val spring: () -> Unit)
+
+// HPACK sends a path Huffman coded, and OkHttp keeps its coder internal.
+private fun onTheWire(path: String): String {
+    val huffman = Class.forName("okhttp3.internal.http2.Huffman")
+    val coded = Buffer()
+    huffman.getMethod("encode", ByteString::class.java, BufferedSink::class.java)
+        .invoke(huffman.getField("INSTANCE").get(null), path.encodeUtf8(), coded)
+    return coded.readByteString().string(ISO_8859_1)
+}
+
 private class ConnectProxy : AutoCloseable {
+    val trap = AtomicReference<Trap?>()
     private val listener = ServerSocket(0, 0, InetAddress.getLoopbackAddress())
     val port: Int = listener.localPort
 
@@ -82,7 +106,22 @@ private class ConnectProxy : AutoCloseable {
                 runCatching { server.getInputStream().copyTo(client.getOutputStream()) }
                 runCatching { client.close() }
             }
-            client.getInputStream().copyTo(server.getOutputStream())
+            forward(client.getInputStream(), server.getOutputStream())
+        }
+    }
+
+    private fun forward(from: InputStream, to: OutputStream) {
+        val chunk = ByteArray(DEFAULT_BUFFER_SIZE)
+        var recent = ""
+        while (true) {
+            val size = from.read(chunk)
+            if (size < 0) return
+            val armed = trap.get()
+            if (armed != null) {
+                recent = recent.takeLast(armed.bytes.length - 1) + String(chunk, 0, size, ISO_8859_1)
+                if (armed.bytes in recent && trap.compareAndSet(armed, null)) return armed.spring()
+            }
+            to.write(chunk, 0, size)
         }
     }
 

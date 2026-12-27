@@ -14,6 +14,8 @@ private val NameSetting = hasText("Name") and hasClickAction()
 private val Back = hasContentDescription("Back") and hasClickAction()
 private val HaveAccount = hasText("I already use Fresence") and hasClickAction()
 private val Settings = hasContentDescription("Settings") and hasClickAction()
+private val DeleteAccount = hasText("Delete account") and hasClickAction()
+private val ConfirmDelete = hasText("Delete") and hasClickAction()
 
 internal fun Device.isCalled(name: String) = step("is called $name") {
     press(Rename)
@@ -52,6 +54,13 @@ internal fun Device.seesThePhotoOfPerson(friend: Device) = step("sees the profil
 internal fun Device.saysIAlreadyUseFresence() = step("says it already uses Fresence") { press(HaveAccount) }
 
 internal fun Device.opensSettings() = step("opens the settings") { press(Settings) }
+
+internal fun Device.asksToDeleteItsAccount() = step("asks to delete its account") {
+    opensSettings()
+    press(DeleteAccount)
+}
+
+internal fun Device.confirmsTheDeletion() = step("confirms the deletion") { press(ConfirmDelete) }
 
 internal fun Device.hasFriend(friend: Device) = step("has $friend in its room") {
     val room = model.rooms.first().id

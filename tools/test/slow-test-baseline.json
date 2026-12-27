@@ -270,6 +270,7 @@
   "desktopApp:CardScopeJourneyTest": 73.0,
   "desktopApp:ClipFrameTest": 6.3,
   "desktopApp:ComputerJoinsPhoneJourneyTest": 35.0,
+  "desktopApp:DeleteAccountJourneyTest": 19.2,
   "desktopApp:DesktopCoreTest": 1.7,
   "desktopApp:DesktopUpdateTest": 1.2,
   "desktopApp:FfmpegClipDecoderTest": 2.8,

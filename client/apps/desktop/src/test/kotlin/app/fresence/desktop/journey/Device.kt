@@ -162,6 +162,13 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         await("connection") { model.connection == Connection.Connected }
     }
 
+    fun losesTheNetworkForAMomentAsItSends(path: String, action: () -> Unit) = step("loses the network as it sends $path") {
+        network.cutWhenItSends(path)
+        action()
+        await("lost request") { !network.waitsToCut && model.connection != Connection.Connected }
+        network.restore()
+    }
+
     fun showsNoNoticeWhile(action: () -> Unit) = onFrames {
         mustStayQuiet = true
         try {
