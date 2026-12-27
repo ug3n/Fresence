@@ -4,6 +4,7 @@ import app.fresence.demo.DemoClock
 import app.fresence.demo.OnboardingAgent
 import app.fresence.demo.SampleAgent
 import app.fresence.demo.demoInviteLink
+import app.fresence.media.LogError
 import app.fresence.model.AccountContent
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
@@ -61,6 +62,8 @@ import app.fresence.uikit.resources.Res as KitRes
 private val SETTLE_LIMIT = 10.seconds
 private const val SETTLE_STEP = 5L
 private const val QUIET_WAIT = 300L
+
+private val noLog: LogError = { _, _, _ -> }
 
 private class FlakyAgent(private val inner: OnboardingAgent) : Agent by inner {
     override var model: StateFlow<AppModel> = inner.model
@@ -124,7 +127,7 @@ class FirstAccountTest : MainClockTest() {
     private val online = MutableStateFlow(true)
     private val set = starterSets(Packs, emptyList()).first()
 
-    private suspend fun TestScope.first() = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online)).also { first ->
+    private suspend fun TestScope.first() = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online, LinkCarry(), noLog)).also { first ->
         settle { first.ui.value.done || first.ui.value.problem != null || agent.model.value.config.linking }
     }
 
@@ -180,7 +183,7 @@ class FirstAccountTest : MainClockTest() {
     @Test
     fun aMoveToAnotherServerShowsNoAccountFailure() = runTestOnMain {
         agent.moving = true
-        val first = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online))
+        val first = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online, LinkCarry(), noLog))
         runCurrent()
 
         assertEquals(1, agent.creates)
@@ -420,7 +423,7 @@ class FirstAccountTest : MainClockTest() {
         first().rename("Nika")
         runCurrent()
 
-        val restarted = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online))
+        val restarted = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online, LinkCarry(), noLog))
         runCurrent()
 
         assertEquals("Nika", restarted.ui.value.name)
@@ -429,7 +432,7 @@ class FirstAccountTest : MainClockTest() {
     private fun TestScope.whileTheAccountIsBeingMade(): Pair<FirstAccount, CompletableDeferred<Unit>> {
         val answer = CompletableDeferred<Unit>()
         agent.createAnswer = answer
-        val first = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online))
+        val first = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online, LinkCarry(), noLog))
         runCurrent()
         assertEquals(1, agent.creates)
         assertNull(agent.model.value.me)
@@ -555,7 +558,7 @@ class FirstAccountTest : MainClockTest() {
     fun theButtonDoesNotNameAMissingInternetBeforeTheDeviceSaidSo() = runTestOnMain {
         agent.offline = true
         val answer = MutableSharedFlow<Boolean>()
-        val first = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", answer))
+        val first = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", answer, LinkCarry(), noLog))
         settle { first.ui.value.problem == AccountProblem.Offline }
         assertNull(first.ui.value.wait)
 

@@ -10,11 +10,14 @@ import app.fresence.model.ClientError
 import app.fresence.model.DeviceLinking
 import app.fresence.model.LinkCodeSide
 import app.fresence.model.REASON_ACCOUNT_SHARED
+import app.fresence.model.REASON_DELETION_CANCELLED
+import app.fresence.model.REASON_DELETION_WAITING
 import app.fresence.model.RoomName
 import app.fresence.model.SessionState
 import app.fresence.ui.LinkedCardCeiling
 import app.fresence.ui.cameByCode
 import app.fresence.ui.canLeaveForLinking
+import app.fresence.ui.gone
 import app.fresence.ui.isDeletionCancelled
 import app.fresence.ui.leaveForLinking
 import app.fresence.ui.leaveRefused
@@ -26,12 +29,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -111,38 +116,75 @@ sealed interface NewScanUi {
 
 val NewScanUi.dismissible: Boolean get() = this !is NewScanUi.Leaving
 
-class LinkLeave(val rooms: List<RoomName>) {
+// code: empty while this device shows its own.
+class LinkLeave(val rooms: List<RoomName> = emptyList(), val code: String = "") {
     internal val end = CompletableDeferred<Unit>()
 }
 
+// The one owner of a leave to link, whoever asked for it; `config.linking` is its shadow on disk for the next agent.
+// arrived: a code from outside the scanner, held until it is settled.
 class LinkCarry {
     var code: String = ""
+        internal set
     var open: Boolean by mutableStateOf(false)
     var brought: Boolean by mutableStateOf(false)
     val arrived = MutableStateFlow<String?>(null)
-    var leave: LinkLeave? = null
-        private set
+    internal val leaves = MutableStateFlow<LinkLeave?>(null)
+    val leave: LinkLeave? get() = leaves.value
     private var unsaid: LinkProblem? = null
 
     internal fun takeUnsaid() = unsaid.also { unsaid = null }
 
-    // Outlives the scanner that started it: a scanner opened later awaits the same end.
-    internal suspend fun leaving(leave: LinkLeave, action: suspend () -> Unit) {
-        this.leave = leave
-        var stays = false
+    internal suspend fun leaving(agent: AccountEditing, leave: LinkLeave, logWarn: LogError): Result<Unit> {
+        if (this.leave != null) {
+            val refused = ClientError.NotAllowed(REASON_DELETION_WAITING)
+            leave.end.completeExceptionally(refused)
+            return Result.failure(refused)
+        }
+        leaves.value = leave
+        code = leave.code
+        var end = Result.success(Unit)
         try {
-            attempt { action() }
-                .onSuccess { leave.end.complete(Unit) }
-                .onFailure {
-                    stays = true
-                    code = ""
-                    unsaid = if (it.isDeletionCancelled()) null else it.toLinkProblem()
-                    leave.end.completeExceptionally(it)
-                }
+            val tried = withContext(NonCancellable) { attempt { agent.leaveForLinking(leave.code, logWarn) } }
+            if (!agent.model.value.gone) end = tried
         } finally {
-            if (!stays) open = true
-            leave.end.cancel()
-            if (this.leave === leave) this.leave = null
+            end.onSuccess { left(agent.model.value.gone) }.onFailure(::stayed)
+            leaves.value = null
+            end.fold(leave.end::complete, leave.end::completeExceptionally)
+        }
+        return end
+    }
+
+    private fun left(gone: Boolean) {
+        open = true
+        if (gone && arrived.value != null) {
+            arrived.value = null
+            brought = code.isNotEmpty()
+        }
+    }
+
+    private fun stayed(error: Throwable) {
+        if (code.isEmpty() && arrived.value == null) open = false
+        unsaid = if (code.isEmpty() || error.isDeletionCancelled()) null else error.toLinkProblem()
+        code = ""
+    }
+
+    // False: the account is gone for the older code. A leave that has not started yet cannot be cancelled, so each change tries again.
+    internal suspend fun givesWay(agent: AccountEditing, older: LinkLeave): Boolean = coroutineScope {
+        val cancelling = launch { agent.model.collect { if (leave === older) agent.cancelAccountDeletion() } }
+        val stayed = attempt { older.end.await() }.isFailure
+        cancelling.cancel()
+        stayed
+    }
+
+    internal suspend fun settled() {
+        while (true) {
+            val running = leave
+            when {
+                running != null -> running.end.join()
+                arrived.value != null -> arrived.first { it == null }
+                else -> return
+            }
         }
     }
 
@@ -167,15 +209,41 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
         val leave = carry.leave
         when {
             model.config.linking && model.me?.cameByCode() == true -> arrive()
-            leave != null && model.me != null -> follow(carry.code, leave)
+            leave != null && (model.me != null || leave.code.isNotEmpty()) -> follow(leave.code, leave)
             else -> paste(carry.code.ifEmpty { link })
         }
         work.launch {
-            carry.arrived.filterNotNull().collect {
-                carry.arrived.value = null
-                paste(it)
+            carry.arrived.collectLatest { text ->
+                if (text == null) return@collectLatest
+                settle(text.trim())
+                carry.arrived.compareAndSet(text, null)
             }
         }
+    }
+
+    private suspend fun settle(code: String) {
+        combine(state, carry.leaves) { now, leave -> now != NewScanUi.Requesting || leave != null }.first { it }
+        val older = carry.leave
+        if (older != null) {
+            if (code == older.code || refusalOf(code) != null || !carry.givesWay(agent, older)) return
+            joining?.cancel()
+            carry.takeUnsaid()
+            state.value = NewScanUi.Scanning()
+        }
+        val asked = state.value as? NewScanUi.AskLeave
+        if (asked != null && asked.code != code && refusalOf(code) == null) state.value = NewScanUi.Scanning()
+        paste(code)
+        asking?.join()
+    }
+
+    private fun refusalOf(code: String): LinkProblem? {
+        val side = try {
+            agent.linkCodeSide(code)
+        } catch (e: ClientError.InvalidCode) {
+            return e.toLinkProblem()
+        }
+        return LinkProblem.CodeFromNewDevice.takeIf { side == LinkCodeSide.NewDevice }
+            ?: LinkProblem.CodeForNewDevice.takeUnless { agent.model.value.canLeaveForLinking() }
     }
 
     fun scanned(text: String) {
@@ -186,16 +254,12 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
     fun paste(text: String) {
         val code = text.trim()
         if (code.isEmpty() || state.value !is NewScanUi.Scanning) return
-        asking?.cancel()
-        val side = try {
-            agent.linkCodeSide(code)
-        } catch (e: ClientError.InvalidCode) {
-            state.value = NewScanUi.Scanning(code, e.toLinkProblem())
+        if (carry.leave != null) {
+            carry.arrived.value = code
             return
         }
-        val model = agent.model.value
-        val refusal = LinkProblem.CodeFromNewDevice.takeIf { side == LinkCodeSide.NewDevice }
-            ?: LinkProblem.CodeForNewDevice.takeUnless { model.canLeaveForLinking() }
+        asking?.cancel()
+        val refusal = refusalOf(code)
         if (refusal != null) {
             if (refusal == LinkProblem.CodeForNewDevice) logWarn.leaveRefused(REASON_ACCOUNT_SHARED)
             state.value = NewScanUi.Scanning(code, refusal)
@@ -219,16 +283,15 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
     }
 
     fun cancelLeaving() {
-        val ended = agent.cancelAccountDeletion()
-        val firstLaunchLeaves = state.value == NewScanUi.Requesting
-        if (ended && firstLaunchLeaves) dismiss()
+        agent.cancelAccountDeletion()
     }
 
     fun dismiss() {
-        if (!state.value.dismissible) return
+        if (!state.value.dismissible || carry.leave != null) return
         asking?.cancel()
         joining?.cancel()
         joining = null
+        carry.arrived.value = null
         carry.code = ""
         if (state.value != NewScanUi.Done) state.value = NewScanUi.Scanning()
     }
@@ -242,12 +305,9 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
     }
 
     private fun join(code: String, lost: List<RoomName>) {
-        carry.code = code
-        val leave = LinkLeave(lost)
+        val leave = LinkLeave(lost, code)
         follow(code, leave)
-        work.launch(start = CoroutineStart.UNDISPATCHED) {
-            withContext(NonCancellable) { carry.leaving(leave) { agent.leaveForLinking(code, logWarn) } }
-        }
+        work.launch(start = CoroutineStart.UNDISPATCHED) { carry.leaving(agent, leave, logWarn) }
     }
 
     private fun follow(code: String, leave: LinkLeave) {
@@ -255,19 +315,38 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
         joining = work.launch {
             attempt {
                 leave.end.await()
-                // An agent that left its account stays Gone: the next one joins with the carried code.
-                agent.model.first { it.me == null && it.session !is SessionState.Gone }
-                state.value = NewScanUi.Requesting
-                agent.joinByCode(code).collect { state.value = NewScanUi.Waiting(it) }
+                request(code)
                 withTimeoutOrNull(LinkedCardCeiling) { agent.model.first { it.linkedAccountLoaded() } }
             }
                 .onSuccess { state.value = NewScanUi.Done }
                 .onFailure {
                     ensureActive()
-                    carry.takeUnsaid()
-                    state.value = NewScanUi.Scanning(code, if (it.isDeletionCancelled()) null else it.toLinkProblem())
+                    val unsaid = carry.takeUnsaid()
+                    state.value = NewScanUi.Scanning(code, if (it.isDeletionCancelled()) unsaid else it.toLinkProblem())
                 }
-            carry.code = ""
+            if (carry.leave == null) carry.code = ""
         }
+    }
+
+    private suspend fun request(code: String) {
+        while (true) {
+            // An agent that left its account stays Gone: the next one joins with the carried code.
+            agent.model.first { it.me == null && !it.gone }
+            state.value = NewScanUi.Requesting
+            try {
+                return agent.joinByCode(code).collect { state.value = NewScanUi.Waiting(it) }
+            } catch (e: ClientError.Failed) {
+                val madeMeanwhile = e.toLinkProblem() == LinkProblem.OwnCode && agent.model.value.config.linking
+                if (!madeMeanwhile) throw e
+            }
+            leaveOfTheFirstLaunch().end.await()
+        }
+    }
+
+    private suspend fun leaveOfTheFirstLaunch(): LinkLeave {
+        val leave = combine(carry.leaves, agent.model) { leave, model -> leave to model.config.linking }
+            .first { (leave, linking) -> leave != null || !linking }.first ?: throw ClientError.NotAllowed(REASON_DELETION_CANCELLED)
+        state.value = NewScanUi.Leaving(leave.rooms)
+        return leave
     }
 }

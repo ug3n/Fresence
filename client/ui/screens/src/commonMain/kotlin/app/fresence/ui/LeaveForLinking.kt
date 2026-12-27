@@ -9,12 +9,17 @@ import app.fresence.model.ClientError
 import app.fresence.model.Me
 import app.fresence.model.REASON_ACCOUNT_SHARED
 import app.fresence.model.REASON_DELETION_CANCELLED
+import app.fresence.model.REASON_DELETION_WAITING
 import app.fresence.model.SessionState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
 internal const val REASON_ROOMS_UNREAD = "rooms_unread"
 
 internal val LinkedCardCeiling = 30.seconds
+
+private val ModelLag = 5.seconds
 
 // The account being left has this device alone, or is broken.
 internal fun Me.cameByCode() = devices.size > 1 && syncBroken == null
@@ -23,7 +28,7 @@ internal fun AppModel.linkedAccountLoaded() = me?.let { it.cameByCode() && it.co
 
 internal fun AppModel.canLeaveForLinking(): Boolean = (me?.devices?.size ?: 0) <= 1
 
-private val AppModel.gone get() = session is SessionState.Gone
+internal val AppModel.gone get() = session is SessionState.Gone
 
 internal fun AppModel.keepsTheAccountItLeaves() = config.linking && !gone && me?.let { !it.cameByCode() && it.syncBroken == null } == true
 
@@ -37,6 +42,7 @@ internal fun AppModel.leavingToLink(): AccountLeaving? = when {
 }
 
 private fun AppModel.leaveRefusal(): String? = when {
+    accountLeaving != null -> REASON_DELETION_WAITING
     !canLeaveForLinking() -> REASON_ACCOUNT_SHARED
     !roomsLoaded -> REASON_ROOMS_UNREAD
     else -> null
@@ -51,7 +57,7 @@ internal suspend fun AccountEditing.leaveForLinking(code: String? = null, logWar
         logWarn.leaveRefused(reason)
         throw ClientError.NotAllowed(reason)
     }
-    linkingAfter { if (model.value.me != null) deleteAccountOnceOnline(code) }
+    linkingAfter { if (model.value.me != null) deleteAccountOnceOnline(code?.ifEmpty { null }) }
 }
 
 internal suspend fun Agent.leaveBrokenAccount() = linkingAfter {
@@ -60,12 +66,24 @@ internal suspend fun Agent.leaveBrokenAccount() = linkingAfter {
 }
 
 private suspend fun AccountEditing.linkingAfter(leave: suspend () -> Unit) {
-    editConfig { it.copy(linking = true) }
+    var before = false
+    editConfig {
+        before = it.linking
+        it.copy(linking = true)
+    }
     try {
         leave()
     } catch (e: Exception) {
-        val accountLeft = model.value.session is SessionState.Gone
-        if (!accountLeft) editConfig { it.copy(linking = false) }
+        if (!model.value.gone) {
+            val joinedAnother = e is ClientError.NotAllowed && e.reason == REASON_DELETION_WAITING
+            editConfig { it.copy(linking = it.linking && before && joinedAnother) }
+            if (!joinedAnother) awaitTheEndInTheModel()
+        }
         throw e
     }
+}
+
+// The model follows the engine: whoever acts on the end of a leave would still read the ended one.
+private suspend fun AccountEditing.awaitTheEndInTheModel() {
+    withTimeoutOrNull(ModelLag) { model.first { it.gone || !it.config.linking && it.accountLeaving == null } }
 }

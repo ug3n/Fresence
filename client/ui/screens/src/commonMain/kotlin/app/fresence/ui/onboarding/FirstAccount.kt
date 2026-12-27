@@ -1,5 +1,6 @@
 package app.fresence.ui.onboarding
 
+import app.fresence.media.LogError
 import app.fresence.model.AccountEditing
 import app.fresence.model.AccountId
 import app.fresence.model.Agent
@@ -10,7 +11,7 @@ import app.fresence.model.REASON_REGISTRATION_RATE_LIMITED
 import app.fresence.model.REASON_SERVER_MOVING
 import app.fresence.model.RoomView
 import app.fresence.ui.connection.AccountProblem
-import app.fresence.ui.isDeletionCancelled
+import app.fresence.ui.gone
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
 import kotlinx.coroutines.async
@@ -116,8 +117,15 @@ data class FirstAccountUi(
 // is retried without making the account or a second room. Nothing is made while the device shows a code to join an
 // account, and a device that joined one that way is done as it is. `first_room_made` is written once, when a room exists.
 // The room it made goes away when the person is in a friend's room and has not used their own: judged once, when the join is through.
-class FirstAccount(private val agent: Agent, val set: StarterSet?, val generated: String, private val roomName: String, private val online: Flow<Boolean>) :
-    UiViewModel() {
+class FirstAccount(
+    private val agent: Agent,
+    val set: StarterSet?,
+    val generated: String,
+    private val roomName: String,
+    private val online: Flow<Boolean>,
+    private val carry: LinkCarry,
+    private val logWarn: LogError,
+) : UiViewModel() {
     private val state = MutableStateFlow(FirstAccountUi(nameIn(agent.model.value), done = agent.model.value.me != null))
     val ui: StateFlow<FirstAccountUi> = state.asStateFlow()
 
@@ -185,22 +193,27 @@ class FirstAccount(private val agent: Agent, val set: StarterSet?, val generated
     }
 
     private suspend fun leftToLink(): Boolean {
-        if (!agent.model.value.config.linking) return false
-        try {
-            agent.deleteAccountOnceOnline()
-        } catch (e: ClientError.NotAllowed) {
-            if (!e.isDeletionCancelled()) throw e
-            agent.editConfig { it.copy(linking = false) }
-            return false
+        while (true) {
+            agent.model.first { !it.config.linking || it.gone || it.me != null && it.roomsLoaded }
+            carry.settled()
+            val model = agent.model.value
+            if (!model.config.linking) return false
+            if (model.gone) return true
+            val refused = carry.leaving(agent, LinkLeave(code = carry.code), logWarn).exceptionOrNull() ?: return true
+            if (agent.model.value.config.linking) throw refused
         }
-        return true
+    }
+
+    private suspend fun awaitsMaking(): Boolean {
+        carry.settled()
+        val model = agent.model.first { !it.config.linking || it.me != null || it.gone }
+        val left = model.gone && model.config.linking
+        return !left && (model.me == null || made || roomOwed(model))
     }
 
     private suspend fun make() {
         var wait = FIRST_WAIT
-        while (true) {
-            val model = agent.model.first { !it.config.linking || it.me != null }
-            if (model.me != null && !made && !roomOwed(model)) break
+        while (awaitsMaking()) {
             state.update { it.copy(trying = true) }
             val outcome = attempt {
                 if (!made && agent.model.value.me == null) {

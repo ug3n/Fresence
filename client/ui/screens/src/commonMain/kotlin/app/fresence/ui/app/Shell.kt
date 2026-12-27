@@ -440,7 +440,7 @@ private fun rememberHomeStart(state: AppState, platform: Platform, graph: AppGra
     val account = viewModelOf<FirstAccount>(
         graph.factory {
             val generated = state.agent.model.value.config.generated_name.ifEmpty { names.random() }
-            FirstAccount(state.agent, set, generated, roomName, platform.deviceOnline)
+            FirstAccount(state.agent, set, generated, roomName, platform.deviceOnline, state.linkCarry, platform::logWarn)
         },
     )
     val scans = platform.qrScanner != null

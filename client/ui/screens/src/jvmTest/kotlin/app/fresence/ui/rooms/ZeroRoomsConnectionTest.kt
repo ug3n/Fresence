@@ -43,6 +43,7 @@ import app.fresence.ui.connection.ConnectionPanelHost
 import app.fresence.ui.connection.ConnectionPanelLayer
 import app.fresence.ui.connection.ConnectionState
 import app.fresence.ui.onboarding.FirstAccount
+import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LocalSeenMedia
@@ -209,9 +210,12 @@ class ZeroRoomsConnectionTest : MainClockTest() {
         assertEquals(0, icons())
     }
 
+    private fun firstLaunch(agent: Agent) =
+        FirstAccount(agent, set = null, generated = "Quiet Otter", roomName = "Home", online = flowOf(false), carry = LinkCarry(), logWarn = { _, _, _ -> })
+
     private fun ComposeUiTest.newcomer(agent: Agent, fontScale: Float = 1f) {
         stage.state.update { it.copy(me = null, connection = Connection.Connected) }
-        val account = closing(FirstAccount(agent, set = null, generated = "Quiet Otter", roomName = "Home", online = flowOf(false)))
+        val account = closing(firstLaunch(agent))
         home(agent, closing(RoomsState(agent, clock, awaitedJoin = AwaitedJoin())), HomeStart(account, onDemo = null, onShowCode = null), fontScale)
     }
 
@@ -249,7 +253,7 @@ class ZeroRoomsConnectionTest : MainClockTest() {
         stage.state.update { model ->
             model.copy(me = model.me?.let { it.copy(content = it.content.copy(main_card = null)) }, connection = Connection.Connected)
         }
-        val account = closing(FirstAccount(stage, set = null, generated = "Quiet Otter", roomName = "Home", online = flowOf(false)))
+        val account = closing(firstLaunch(stage))
         home(stage, start = HomeStart(account, onDemo = null, onShowCode = null))
 
         assertTrue(showsText("Fresence"))

@@ -238,7 +238,8 @@ class AppStateTest {
         state.cancelLeaving()
         state.stopLinking()
         assertTrue(state.linkShown)
-        click.cancel()
+        agent.deletes()
+        click.join()
     }
 
     @Test

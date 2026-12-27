@@ -25,13 +25,13 @@ import app.fresence.ui.connection.TroubleGrace
 import app.fresence.ui.editor.isPackLink
 import app.fresence.ui.isDeletionCancelled
 import app.fresence.ui.keepsTheAccountItLeaves
-import app.fresence.ui.leaveForLinking
 import app.fresence.ui.leavesForGood
 import app.fresence.ui.leavingToLink
 import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.onboarding.LinkCarry
+import app.fresence.ui.onboarding.LinkLeave
 import app.fresence.ui.onboarding.roomsLostByLeaving
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.SeenMedia
@@ -257,6 +257,7 @@ class AppState(
         awaitedJoin.end()
         if (link is IncomingLink.Device && !addsNewDevice(link.text)) {
             incoming = null
+            leaveAsked = emptyList()
             linkCarry.bring(link.text)
         } else {
             incoming = link
@@ -306,29 +307,28 @@ class AppState(
         private set
 
     suspend fun startLinking(scans: Boolean, logWarn: LogError) {
-        if (scans || linkCarry.leave != null) return openLink()
+        val running = linkCarry.leave
+        if (running != null && running.code.isEmpty() && running.rooms.isNotEmpty()) {
+            leaveAsked = running.rooms
+            return
+        }
+        if (scans || running != null) return openLink()
         val rooms = agent.roomsLostByLeaving()
-        when {
-            rooms.isNotEmpty() -> leaveAsked = rooms.map { it.name }
-
-            agent.model.value.leavingToLink() != null -> openLink()
-
-            else -> {
-                openLink()
-                leaveAndLink(logWarn)
-            }
+        if (rooms.isNotEmpty()) {
+            leaveAsked = rooms.map { it.name }
+        } else {
+            openLink()
+            leaveAndLink(logWarn)
         }
     }
 
     // A device that made its account at launch closes it before it shows a code to join another account.
     suspend fun leaveAndLink(logWarn: LogError) {
+        if (linkCarry.leave != null) return
         try {
-            agent.leaveForLinking(logWarn = logWarn)
-        } catch (e: ClientError.NotAllowed) {
-            if (!e.isDeletionCancelled()) throw e
+            linkCarry.leaving(agent, LinkLeave(leaveAsked), logWarn).onFailure { if (!it.isDeletionCancelled()) throw it }
         } finally {
             leaveAsked = emptyList()
-            linkCarry.open = agent.model.value.me == null
         }
     }
 
@@ -353,7 +353,7 @@ class AppState(
         if (model.leavesForGood()) return
         linkCarry.open = false
         linkCarry.arrived.value = null
-        if (!model.keepsTheAccountItLeaves()) endLinking()
+        if (linkCarry.leave == null || !model.keepsTheAccountItLeaves()) endLinking()
     }
 
     private suspend fun endLinking() {
