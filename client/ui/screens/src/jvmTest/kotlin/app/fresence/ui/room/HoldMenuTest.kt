@@ -63,10 +63,12 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -98,7 +100,6 @@ import app.fresence.card.tile.claimsHold
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
-import app.fresence.model.STICKERS_PER_ROOM
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.FeltHaptics
@@ -116,7 +117,7 @@ import app.fresence.ui.layer.endsRenameOnTouchOutside
 import app.fresence.ui.model.IncognitoChoice
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.onboarding.sample.Sample
-import app.fresence.ui.room.sticker.PaperNames
+import app.fresence.ui.room.sticker.InkNames
 import app.fresence.ui.room.sticker.draw
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.rooms.OwnName
@@ -650,16 +651,16 @@ class HoldMenuTest : MainClockTest() {
     @Test
     fun aTapOnAnotherCardAfterTheRingStartedKeepsTheRingAndTheUnseenFooter() = runOnMainClock {
         val (onTheo, onOwn) = twoFingerTargets()
-        onRoot().performTouchInput { down(0, onTheo) }
+        onRoot().performTouchInput { down(0, onOwn) }
         mainClock.advanceTimeBy(250)
-        onRoot().performTouchInput { down(1, onOwn) }
+        onRoot().performTouchInput { down(1, onTheo) }
         mainClock.advanceTimeBy(30)
-        assertEquals(theo, menu.chargingTarget, "a finger landing on the own card dropped the ring of Theo")
+        assertEquals(HoldTarget.Own, menu.chargingTarget, "a finger landing on Theo dropped the ring of the own card")
         onRoot().performTouchInput { up(1) }
         mainClock.advanceTimeByFrame()
-        assertEquals(theo, menu.chargingTarget, "the tap on the own card dropped the ring of Theo")
-        assertTrue(menu.preparing, "the tap on the own card dropped the footer composed for Theo")
-        assertEquals(theo, menu.shownTarget)
+        assertEquals(HoldTarget.Own, menu.chargingTarget, "the tap on Theo dropped the ring of the own card")
+        assertTrue(menu.preparing, "the tap on Theo dropped the footer composed for the own card")
+        assertEquals(HoldTarget.Own, menu.shownTarget)
     }
 
     @Test
@@ -859,7 +860,6 @@ class HoldMenuTest : MainClockTest() {
     private fun ComposeUiTest.friendAndOwnCards(
         onSticker: (HoldTarget.Friend) -> Unit = {},
         reads: ReadLog = ReadLog(),
-        friend: HoldTarget.Friend = theo,
         onChangePhoto: () -> Unit = {},
         onRename: () -> Unit = {},
         engine: HapticEngine? = null,
@@ -880,7 +880,7 @@ class HoldMenuTest : MainClockTest() {
                             val scope = rememberCoroutineScope()
                             status = remember { closing(StatusState(agent, clock, TimeZone.UTC)) }
                             Column {
-                                Box(Modifier.size(200.dp).testTag("theo").holdMenu(menu, haptics, friend))
+                                Box(Modifier.size(200.dp).testTag("theo").holdMenu(menu, haptics, theo))
                                 val own = rememberHeldCard(menu)
                                 Column(Modifier.size(200.dp).testTag("own").holdMenu(menu, haptics, card = own)) {
                                     Box(Modifier.size(48.dp).holdAnchor(own, HoldAnchor.AVATAR))
@@ -1060,9 +1060,6 @@ class HoldMenuTest : MainClockTest() {
         assertEquals(1, rename)
         assertEquals(listOf(Haptic.MENU_PICKED, Haptic.MENU_PICKED), felt.played)
         assertEquals(1, photo)
-        hold("theo")
-        onNodeWithContentDescription("Change photo").assertDoesNotExist()
-        onNodeWithContentDescription("Rename").assertDoesNotExist()
     }
 
     @Test
@@ -1128,55 +1125,37 @@ class HoldMenuTest : MainClockTest() {
     }
 
     @Test
-    fun aStillHoldOnAFriendsCardOffersASticker() = runOnMainClock {
+    fun aStillHoldOnAFriendsCardOpensTheEditorAndNoMenu() = runOnMainClock {
         var picked: HoldTarget.Friend? = null
         friendAndOwnCards(onSticker = { picked = it })
         hold("theo")
-        assertTrue(menu.open)
-        onNodeWithText("Sticker").performClick()
         assertEquals(theo, picked)
-        onNodeWithText("Hide").assertDoesNotExist()
+        assertFalse(menu.open)
     }
 
     @Test
-    fun aSlideOntoTheDisabledStickerRowOfAFullFriendLightsNothingAndTheLiftLeavesTheMenuOpen() = runOnMainClock {
-        var picked: HoldTarget.Friend? = null
-        friendAndOwnCards(onSticker = { picked = it }, friend = theo.copy(stickers = STICKERS_PER_ROOM))
-        hold("theo")
-        val card = onNodeWithTag("theo").fetchSemanticsNode().boundsInRoot.topLeft
-        val row = onNodeWithText("No room for another sticker").fetchSemanticsNode().boundsInRoot.center - card
-        onNodeWithTag("theo").performTouchInput { moveTo(row) }
-        waitForIdle()
-        assertNull(menu.hovered)
-        onNodeWithTag("theo").performTouchInput { up() }
-        waitForIdle()
-        assertTrue(menu.open)
-        assertNull(picked)
-    }
-
-    @Test
-    fun theMenuOnAFriendReadsTheStickerStringsOffTheMainThreadBeforeTheTrayNeedsThem() = runOnMainClock {
+    fun aHoldOnAFriendsCardReadsTheEditorStringsOffTheMainThreadBeforeTheEditorNeedsThem() = runOnMainClock {
         coldResources()
         val reads = ReadLog()
-        var tray by mutableStateOf(false)
+        var editor by mutableStateOf(false)
         val warmed = reads.warmups.get()
         friendAndOwnCards(reads = reads) {
-            if (tray) PaperNames.values.forEach { Text(stringResource(it)) }
+            if (editor) InkNames.values.forEach { Text(stringResource(it)) }
         }
         hold("theo")
         waitUntil(timeoutMillis = WARMUP_WAIT_MS) { reads.warmups.get() > warmed }
         reads.clear()
-        tray = true
+        editor = true
         mainClock.advanceTimeBy(100)
-        assertEquals(emptyList(), reads.toList(), "the tray read its paper names itself")
+        assertEquals(emptyList(), reads.toList(), "the editor read its ink names itself")
     }
 
     @Test
     fun aHoldThatMovesBeforeTheMenuOpensLeavesItClosed() = runOnMainClock {
         friendAndOwnCards()
-        onNodeWithTag("theo").performTouchInput { down(center) }
+        onNodeWithTag("own").performTouchInput { down(center) }
         mainClock.advanceTimeBy(300)
-        onNodeWithTag("theo").performTouchInput { moveBy(Offset(0f, 60f)) }
+        onNodeWithTag("own").performTouchInput { moveBy(Offset(0f, 60f)) }
         mainClock.advanceTimeBy(1000)
         assertFalse(menu.open)
     }
@@ -1481,28 +1460,6 @@ class HoldMenuTest : MainClockTest() {
         assertEquals(emptyList(), footerFramesPastTheCard(own))
     }
 
-    @Test
-    fun aHeldFriendsCardStaysWhereAndAsItWasBeforeTheStickerButton() = runSkikoOnMainClock(size = TWO_CARDS) {
-        val friend = roomCards {}.first { !it.me }
-        fun cardAndChevrons() = cardOf(friend.card.name.value) to
-            onAllNodesWithContentDescription("Details").fetchSemanticsNodes().map { it.boundsInRoot }
-        val rest = cardAndChevrons()
-        val seen = mutableListOf(rest)
-        fun frames() = repeat(REVEAL_FRAMES) {
-            mainClock.advanceTimeBy(FRAME_MS)
-            seen += cardAndChevrons()
-        }
-        mainClock.autoAdvance = false
-        onRoot().performTouchInput { down(rest.first.centerLeft) }
-        frames()
-        onNodeWithText("Sticker").assertIsDisplayed()
-        assertEquals(1f, menu.reveal, 0.01f)
-        onRoot().performTouchInput { up() }
-        runOnIdle { menu.dismiss() }
-        frames()
-        assertEquals(listOf(rest), seen.distinct(), "the card moved, grew or folded its chevron for the sticker button")
-    }
-
     private fun ComposeUiTest.rightClickInTheHeaderOfAnExpandedCard(name: String) {
         val header = onAllNodesWithText(name).onFirst().fetchSemanticsNode().boundsInRoot
         onAllNodesWithText(name).onFirst().performTouchInput { click() }
@@ -1543,13 +1500,6 @@ class HoldMenuTest : MainClockTest() {
         mainClock.advanceTimeBy(SETTLED_MS)
         mainClock.autoAdvance = false
         assertTheHeldCardOnlyLifts(rest, onNodeWithContentDescription("1 hour"))
-    }
-
-    @Test
-    fun aTallFriendsCardKeepsItsHeightAndChevronUnderAFloatingFooter() = runSkikoOnMainClock(size = TWO_CARDS) {
-        val friend = roomCards {}.first { !it.me }
-        rightClickInTheHeaderOfAnExpandedCard(friend.card.name.value)
-        assertTheHeldCardOnlyLifts(heldSizeAndChevron(), onNodeWithText("Sticker"))
     }
 
     // Pixels under the held card's bottom edge, where its notes hang, that are dimmed less than the bare screen.
@@ -1612,9 +1562,9 @@ class HoldMenuTest : MainClockTest() {
     @Test
     fun aButtonLyingOverTheHeldCardIsNotSeenWhileTheMenuIsOpen() = runSkikoOnMainClock(size = TALL_ROOM) {
         var covered by mutableStateOf(false)
-        val friend = roomCards(floating = { Box(Modifier.matchParentSize().drawBehind { if (covered) drawRect(Color.Magenta) }) }) {}
-            .first { !it.me && it.stickers.isNotEmpty() }
-        holdFriend(friend.card.name.value)
+        val own = roomCards(floating = { Box(Modifier.matchParentSize().drawBehind { if (covered) drawRect(Color.Magenta) }) }) {}
+            .first { it.me }
+        holdOwnName(own.card.name.value)
         waitForIdle()
         val clear = heldCardPixels()
 
@@ -1625,9 +1575,10 @@ class HoldMenuTest : MainClockTest() {
     }
 
     @Test
-    fun theNotesOfTheHeldFriendCardStayOnTopOfIt() = runSkikoOnMainClock(size = TALL_ROOM) {
-        val friend = roomCards {}.first { !it.me && it.stickers.isNotEmpty() }
-        holdFriend(friend.card.name.value)
+    fun theNotesOfAHeldCardWithAFloatingFooterStayOnTopOfIt() = runSkikoOnMainClock(size = TALL_ROOM) {
+        val own = roomCards {}.first { it.me && it.stickers.isNotEmpty() }
+        rightClickInTheHeaderOfAnExpandedCard(own.card.name.value)
+        mainClock.autoAdvance = true
         waitForIdle()
         val held = notesOverTheCard()
 
@@ -1647,9 +1598,9 @@ class HoldMenuTest : MainClockTest() {
     fun theCopyOfTheHeldCardFollowsATileThatMoves() = runSkikoOnMainClock(size = TALL_ROOM) {
         var covered by mutableStateOf(false)
         val ticker = mutableStateOf(now)
-        val friend = roomCards(ticker = ticker, floating = { Box(Modifier.matchParentSize().drawBehind { if (covered) drawRect(Color.Magenta) }) }) {}
-            .first { !it.me }
-        holdFriend(friend.card.name.value)
+        val own = roomCards(ticker = ticker, floating = { Box(Modifier.matchParentSize().drawBehind { if (covered) drawRect(Color.Magenta) }) }) {}
+            .first { it.me }
+        holdOwnName(own.card.name.value)
         covered = true
         waitForIdle()
         val before = heldCardPixels()
@@ -1661,23 +1612,20 @@ class HoldMenuTest : MainClockTest() {
     }
 
     @Test
-    fun thePageBesideTheNotesOfAHeldFriendCardIsDimmed() = runSkikoOnMainClock(size = TALL_ROOM) {
-        val friend = roomCards {}.first { !it.me && it.stickers.isNotEmpty() }
-        holdFriend(friend.card.name.value)
+    fun thePageBesideTheNotesOfAHeldCardWithAFloatingFooterIsDimmed() = runSkikoOnMainClock(size = TALL_ROOM) {
+        val own = roomCards {}.first { it.me && it.stickers.isNotEmpty() }
+        rightClickInTheHeaderOfAnExpandedCard(own.card.name.value)
+        mainClock.autoAdvance = true
         waitForIdle()
 
         assertEquals(0, litUnderTheCard(), "a box around the notes is left undimmed")
     }
 
     @Test
-    fun theNotesBelowAHeldFriendCardStayBrightWhileThePageDims() = runSkikoOnMainClock(size = TALL_ROOM) {
-        val friend = roomCards {}.first { !it.me && it.stickers.isNotEmpty() }
-        mainClock.autoAdvance = false
-        val name = onAllNodesWithText(friend.card.name.value).onFirst().fetchSemanticsNode().boundsInRoot
-        onRoot().performTouchInput { down(Offset(name.left, name.center.y)) }
+    fun theNotesBelowAHeldCardWithAFloatingFooterStayBrightWhileThePageDims() = runSkikoOnMainClock(size = TALL_ROOM) {
+        val own = roomCards {}.first { it.me && it.stickers.isNotEmpty() }
+        rightClickInTheHeaderOfAnExpandedCard(own.card.name.value)
         val opening = List(REVEAL_FRAMES) { dimmedNotePixels() }
-        onRoot().performTouchInput { up() }
-        assertTrue(menu.open, "the friend card is not held")
         runOnUiThread { menu.dismiss() }
         val closing = List(REVEAL_FRAMES) { dimmedNotePixels() }
 
@@ -1772,28 +1720,23 @@ class HoldMenuTest : MainClockTest() {
         }
     }
 
-    private fun ComposeUiTest.holdInHeader(name: String, across: Float): Boolean {
+    private fun ComposeUiTest.holdInHeader(name: String, across: Float) {
         pressInHeader(name, across)
-        val opened = menu.open
         onRoot().performTouchInput { up() }
         waitForIdle()
-        menu.dismiss()
-        waitForIdle()
-        return opened
     }
 
     @Test
-    fun aStillHoldOnTheHeaderOfAnOfflineFriendWithDetailOffersASticker() = runSkikoOnMainClock(size = TALL_ROOM) {
+    fun aStillHoldOnTheHeaderOfAnOfflineFriendWithDetailOpensTheEditor() = runSkikoOnMainClock(size = TALL_ROOM) {
         var picked: HoldTarget.Friend? = null
         roomCards { picked = it }
         pressInHeader("Ilya", 0.77f)
-        assertTrue(menu.open)
-        onNodeWithText("Sticker").performClick()
         assertEquals(Sample.ilya, picked?.account)
+        assertFalse(menu.open)
     }
 
     @Test
-    fun aStillHoldOnTheHeaderOfIlyaInTheShellOffersASticker() = runSkikoOnMainClock(size = Size(411f, 891f)) {
+    fun aStillHoldOnTheHeaderOfIlyaInTheShellOpensTheEditor() = runSkikoOnMainClock(size = Size(411f, 891f)) {
         setContent {
             val actions = rememberCoroutineScope()
             val state = remember { AppState(agent, "test", actions) {} }
@@ -1806,7 +1749,7 @@ class HoldMenuTest : MainClockTest() {
         val at = Offset(card.left + card.width * 0.77f, card.top + 30f)
         onRoot().performTouchInput { down(at) }
         mainClock.advanceTimeBy(HEADER_HOLD_MS)
-        onNodeWithText("Sticker").assertExists()
+        onNodeWithTag("sticker-area").assertExists()
     }
 
     private var window by mutableStateOf(PORTRAIT)
@@ -1938,11 +1881,6 @@ class HoldMenuTest : MainClockTest() {
     fun theFloatingFooterOfATallOwnCardStartsBelowItsHeader() = runSkikoOnMainClock(size = TALL_ROOM) {
         runBlocking { agent.deleteOwnPosts() }
         assertFooterStartsBelowTheHeaderOfATallCard("Nika", "Edit card")
-    }
-
-    @Test
-    fun theFloatingFooterOfAFriendsTallCardStartsBelowItsHeader() = runSkikoOnMainClock(size = TALL_ROOM) {
-        assertFooterStartsBelowTheHeaderOfATallCard("Theo", "Sticker")
     }
 
     private fun ComposeUiTest.holdOwnCard(keyboard: SlidingKeyboard) {
@@ -2077,18 +2015,19 @@ class HoldMenuTest : MainClockTest() {
         assertEquals(HoldItem.EditCard, menu.hovered)
     }
 
-    private fun ComposeUiTest.cardOf(name: String) = onAllNodesWithText(name).onFirst().fetchSemanticsNode().boundsInRoot
+    private fun ComposeUiTest.ownCard() =
+        onAllNodes(hasClickAction() and hasAnyDescendant(hasText(Sample.ME_NAME)), useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
 
-    private fun ComposeUiTest.holdFriend(name: String) {
-        onAllNodesWithText(name).onFirst().performTouchInput { longClick(Offset(width * 0.77f, HEADER_DEPTH.toPx()), HEADER_HOLD_MS) }
-        onNodeWithText("Sticker").assertExists()
+    private fun ComposeUiTest.holdOwnName(name: String = Sample.ME_NAME) {
+        onAllNodesWithText(name).onFirst().performTouchInput { longClick(durationMillis = HEADER_HOLD_MS) }
+        onNodeWithText("Hide").assertExists()
     }
 
-    private fun ComposeUiTest.assertMenuOnCard(name: String) {
-        val card = cardOf(name)
-        assertFalse(card.isEmpty, "$name's card is out of view")
-        val row = onNodeWithText("Sticker").fetchSemanticsNode().let { Rect(it.positionInRoot, it.size.toSize()) }
-        assertTrue(row.fitsIn(card), "the menu row leaves $name's card: card $card, row $row")
+    private fun ComposeUiTest.assertMenuOnOwnCard() {
+        val card = ownCard()
+        assertFalse(card.isEmpty, "the own card is out of view")
+        val row = onNodeWithText("Hide").fetchSemanticsNode().let { Rect(it.positionInRoot, it.size.toSize()) }
+        assertTrue(row.fitsIn(card), "the menu row leaves the own card: card $card, row $row")
         assertTrue(row.fitsIn(Rect(0f, 0f, window.width.value, window.height.value)), "the menu row leaves the window $window: $row")
     }
 
@@ -2107,61 +2046,36 @@ class HoldMenuTest : MainClockTest() {
     }
 
     @Test
-    fun theOpenHoldMenuFollowsItsFriendsCardToItsNewPlaceWhenTheScreenRotates() = runRecreation {
+    fun theOpenHoldMenuFollowsItsCardToItsNewPlaceWhenTheScreenRotates() = runRecreation {
         val activity = recreatableHome()
-        holdFriend("Theo")
-        val upright = cardOf("Theo")
+        holdOwnName()
+        val upright = ownCard()
 
         activity.recreate(this) { window = LANDSCAPE }
 
-        assertNotEquals(upright.topLeft, cardOf("Theo").topLeft)
-        assertMenuOnCard("Theo")
-    }
-
-    @Test
-    fun theHoldMenuOfACardLeftBelowTheFoldOpensOnItWithTheCardInView() = runRecreation {
-        val activity = recreatableHome()
-        holdFriend("Maya")
-        assertTrue(cardOf("Maya").top > SHORT.height.value, "Maya's card has to be below the fold of the short window")
-
-        activity.recreate(this) { window = SHORT }
-
-        assertMenuOnCard("Maya")
-        val postButton = onNodeWithContentDescription("Photos and clips").fetchSemanticsNode().boundsInRoot
-        assertTrue(cardOf("Maya").bottom <= postButton.top, "the post button covers Maya's card: card ${cardOf("Maya")}, button $postButton")
+        assertNotEquals(upright, ownCard())
+        assertMenuOnOwnCard()
     }
 
     @Test
     fun theHoldMenuStaysClosedWhenTheRecreatedWindowCannotShowItsCard() = runRecreation {
         val activity = recreatableHome()
-        holdFriend("Maya")
+        holdOwnName()
         activity.recreate(this)
-        onNodeWithText("Sticker").assertExists()
+        onNodeWithText("Hide").assertExists()
 
         activity.recreate(this) { window = NO_LIST }
-        onNodeWithText("Sticker").assertDoesNotExist()
+        onNodeWithText("Hide").assertDoesNotExist()
         window = PORTRAIT
         waitForIdle()
 
-        onNodeWithText("Sticker").assertDoesNotExist()
-    }
-
-    @Test
-    fun theHoldMenuStaysClosedWhenItsFriendIsGoneAfterARecreation() = runRecreation {
-        val activity = recreatableHome()
-        holdFriend("Theo")
-        activity.recreate(this)
-        onNodeWithText("Sticker").assertExists()
-
-        activity.recreate(this) { runBlocking { agent.kick(Sample.friends, Sample.theo) } }
-
-        onNodeWithText("Sticker").assertDoesNotExist()
+        onNodeWithText("Hide").assertDoesNotExist()
     }
 
     @Test
     fun theRoomStaysDimmedWhileARecreationBringsTheHoldMenuBack() = runRecreation {
         val activity = recreatableHome()
-        holdFriend("Maya")
+        holdOwnName()
         fun corner() = onRoot().captureToImage().toPixelMap()[SCRIM_PROBE, SCRIM_PROBE]
         val dimmed = corner()
         val frames = mutableListOf<Color>()
@@ -2175,14 +2089,14 @@ class HoldMenuTest : MainClockTest() {
             mainClock.autoAdvance = true
         }
 
-        onNodeWithText("Sticker").assertExists()
+        onNodeWithText("Hide").assertExists()
         assertEquals(List(SCRIM_FRAMES) { dimmed }, frames)
     }
 
     @Test
     fun theRestoredHoldMenuIsAtRestInItsFirstFrame() = runRecreation {
         val activity = recreatableHome()
-        holdFriend("Maya")
+        holdOwnName()
         val frames = mutableListOf<PixelMap>()
         val shown = mutableListOf<Boolean>()
 
@@ -2191,20 +2105,20 @@ class HoldMenuTest : MainClockTest() {
             repeat(RESTORE_FRAMES) {
                 mainClock.advanceTimeByFrame()
                 frames += onRoot().captureToImage().toPixelMap()
-                shown += onAllNodesWithText("Sticker").fetchSemanticsNodes().any { !it.boundsInRoot.isEmpty }
+                shown += onAllNodesWithText("Hide").fetchSemanticsNodes().any { !it.boundsInRoot.isEmpty }
             }
             mainClock.autoAdvance = true
         }
 
         val rest = onRoot().captureToImage().toPixelMap()
-        val row = onNodeWithText("Sticker").fetchSemanticsNode().boundsInRoot
+        val row = onNodeWithText("Hide").fetchSemanticsNode().boundsInRoot
         val slab = IntOffset(row.left.toInt() + SCRIM_PROBE, row.center.y.toInt())
         val probes = listOf(
             IntOffset(SCRIM_PROBE, SCRIM_PROBE),
             slab,
             IntOffset(row.center.x.toInt(), row.top.toInt() + SCRIM_PROBE),
             IntOffset(row.center.x.toInt(), row.bottom.toInt() - SCRIM_PROBE),
-            IntOffset(row.center.x.toInt(), cardOf("Maya").top.toInt() + SCRIM_PROBE),
+            IntOffset(row.center.x.toInt(), ownCard().top.toInt() + SCRIM_PROBE),
         )
         fun PixelMap.menu() = probes.map { this[it.x, it.y] }
         val drawn = shown.indexOf(true)
@@ -2213,10 +2127,15 @@ class HoldMenuTest : MainClockTest() {
     }
 
     @Test
-    fun aStillHoldAcrossTheHeaderOfEveryFriendCardOpensTheMenu() = runSkikoOnMainClock(size = TALL_ROOM) {
-        val friends = roomCards {}.filter { !it.me }
+    fun aStillHoldAcrossTheHeaderOfEveryFriendCardOpensTheEditor() = runSkikoOnMainClock(size = TALL_ROOM) {
+        var picked: HoldTarget.Friend? = null
+        val friends = roomCards { picked = it }.filter { !it.me }
         val swallowed = friends.flatMap { friend ->
-            HEADER_POINTS.filterNot { holdInHeader(friend.card.name.value, it) }.map { "${friend.card.name.value} at $it" }
+            HEADER_POINTS.filterNot {
+                picked = null
+                holdInHeader(friend.card.name.value, it)
+                picked?.account == friend.account
+            }.map { "${friend.card.name.value} at $it" }
         }
         assertTrue(friends.size > 1)
         assertEquals(emptyList(), swallowed, "holds a friend card swallowed in the header")
@@ -2245,7 +2164,7 @@ class HoldMenuTest : MainClockTest() {
                         val scope = rememberCoroutineScope()
                         status = remember { closing(StatusState(agent, clock, TimeZone.UTC)) }
                         Column(Modifier.size(200.dp, 400.dp).verticalScroll(rememberScrollState())) {
-                            repeat(count) { Box(Modifier.size(200.dp).testTag("card$it").holdMenu(menu, haptics, theo)) }
+                            repeat(count) { Box(Modifier.size(200.dp).testTag("card$it").holdMenu(menu, haptics)) }
                         }
                         HoldMenuOverlay(menu, status, onEditCard = {})
                     }
@@ -2267,7 +2186,7 @@ class HoldMenuTest : MainClockTest() {
         cardsInAList(2)
         driftThenRest()
         assertTrue(menu.open, "the drift cancelled the hold for good")
-        onNodeWithText("Sticker").assertExists()
+        onNodeWithText("Hide").assertExists()
     }
 
     @OptIn(InternalComposeTracingApi::class)

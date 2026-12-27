@@ -137,6 +137,11 @@ class CatStageTest : MainClockTest() {
 
     private fun me() = sample { it.me }
 
+    private fun visitOwn(block: ComposeUiTest.() -> Unit) {
+        person = theo().copy(me = true)
+        visit(block = block)
+    }
+
     private fun visit(window: Dp = 300.dp, neighbour: PersonUi? = null, act: CatAct = CatAct.TAPS, looking: Long = LOOKING, block: ComposeUiTest.() -> Unit) =
         runComposeUiTest {
             mainClock.autoAdvance = false
@@ -214,21 +219,21 @@ class CatStageTest : MainClockTest() {
     }
 
     @Test
-    fun holdingTheHeadOpensNoMenu() = visit {
+    fun holdingTheHeadOpensNoMenu() = visitOwn {
         val nudge = press(bounds(CAT_HEAD_TAG).center, HOLD)
         assertTrue(nudge > NUDGE, "the cat did not answer the hold")
         assertFalse(menu.open)
     }
 
     @Test
-    fun holdingTheCardJustBesideTheHeadOpensTheMenu() = visit {
+    fun holdingTheCardJustBesideTheHeadOpensTheMenu() = visitOwn {
         val head = bounds(CAT_HEAD_TAG)
         press(Offset(head.left - BESIDE * density.density, head.center.y), HOLD)
         assertTrue(menu.open)
     }
 
     @Test
-    fun theCatLeavesAHeldCardAndGetsNoSeatOnItWhileItIsHeld() = visit {
+    fun theCatLeavesAHeldCardAndGetsNoSeatOnItWhileItIsHeld() = visitOwn {
         val head = bounds(CAT_HEAD_TAG)
         press(Offset(head.left - BESIDE * density.density, head.center.y), HOLD)
         assertTrue(menu.open)
@@ -240,7 +245,7 @@ class CatStageTest : MainClockTest() {
     }
 
     @Test
-    fun aRightClickOnTheHeadOpensNoMenu() = visit {
+    fun aRightClickOnTheHeadOpensNoMenu() = visitOwn {
         val at = bounds(CAT_HEAD_TAG).center - bounds(CARD).topLeft
         onNodeWithTag(CARD).performMouseInput { rightClick(at) }
         mainClock.advanceTimeBy(600)

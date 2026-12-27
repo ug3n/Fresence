@@ -231,9 +231,9 @@ class StickerSnapshotTest {
 
     @Test
     @Snapshot("stickers#sticker-editor/drawn-sticker")
-    fun editorTyping() = editor(dark = false) {
-        drawn(it)
-        it.typing = TextDraft(GridPoint(120, 300), "see you at eight by the corner cafe, bring the book")
+    fun editorTyping() = editor(dark = false, tool = StickerTool.TEXT) {
+        sketched(it)
+        check(it.write("see you at eight by the corner cafe, bring the book"))
     }
 
     @Test
@@ -252,6 +252,12 @@ class StickerSnapshotTest {
     fun editorFullLight() = editor(dark = false, fill = ::filled)
 
     private fun drawn(draft: StickerDraft) {
+        sketched(draft)
+        draft.typing = TextDraft(GridPoint(150, 700), "see you at 8?")
+        draft.commitText()
+    }
+
+    private fun sketched(draft: StickerDraft) {
         draft.ink = Ink.INK_BLUE
         draft.width = MarkerWidths[2]
         draft.addStroke(
@@ -268,8 +274,6 @@ class StickerSnapshotTest {
         draft.ink = Ink.INK_BLACK
         draft.width = MarkerWidths[1]
         draft.addStroke(listOf(GridPoint(260, 520), GridPoint(370, 620), GridPoint(530, 640), GridPoint(680, 560)))
-        draft.typing = TextDraft(GridPoint(150, 700), "see you at 8?")
-        draft.commitText()
     }
 
     private fun filled(draft: StickerDraft) {
