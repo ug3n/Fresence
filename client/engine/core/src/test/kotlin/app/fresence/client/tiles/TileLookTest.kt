@@ -21,6 +21,10 @@ private fun text(id: String, x: Int, value: String = "12", y: Int = 44, fill: St
 private fun square(id: String, x: Int, size: Int, more: String = "") =
     """{"k":"shape","id":"$id","shape":"square","x":$x,"y":36,"w":$size,"h":$size,"fill":"#202020"$more}"""
 
+private val hex = TilePalette { java.lang.Long.parseLong(it.drop(1), 16).toInt() or (0xFF shl 24) }
+
+private val bubble = square("bubble", 44, 60).replace("#202020", "#ffffff")
+
 private fun faults(nodes: String, more: String = "") = lookAtScene(scene(nodes, more), one = false).filter { it.fault }
 
 private inline fun <reified T : TileLook> assertFault(nodes: String, node: String, more: String = "") {
@@ -101,6 +105,45 @@ class TileLookTest {
 
         assertEquals("lava", edge.halfOn)
         assertEquals(false, "apart(" in edge.describe(), edge.describe())
+    }
+
+    @Test
+    fun aTextHalfOffItsBubbleIsNamedWithTheSideAndOneInsideItIsNot() {
+        fun found(x: Int) = lookAtColours(scene(bubble + "," + text("say", x, "MM", fill = "#000000")), "light", hex)
+
+        val off = assertIs<LowContrast>(found(58).single())
+
+        assertEquals("right", off.off?.side)
+        assertEquals(
+            "text `say` \"MM\" runs off its ground by the right side, it cannot be read there in the light scheme: " +
+                "size the shape under it to the text or shorten it",
+            off.describe(),
+        )
+        assertEquals(emptyList(), found(24))
+    }
+
+    @Test
+    fun stripesUnderATextAreNotATextRunningOff() {
+        val stripes = (0..4).joinToString(",") { square("s$it", 20 + it * 12, 4).replace("#202020", "#000000") }
+        val plate = square("back", 40, 72).replace("#202020", "#ffffff")
+
+        val found = lookAtColours(scene("$plate,$stripes," + text("say", 16, "MMMM", fill = "#000000")), "light", hex)
+
+        assertEquals(emptyList(), found.filterIsInstance<LowContrast>().filter { it.off != null })
+    }
+
+    @Test
+    fun theMangaBubbleThatCutsTheFirstLetterIsNoted() = runTest {
+        val code = """tile({ sample: {}, render: () => ({ plate: "#101014", nodes: [
+            shape("oval", 55, 55, [106, 90], { fill: "#101014" }), shape("oval", 55, 55, [101, 85], { fill: "#fffefa" }),
+            text("Ещё одну", 54, 44, 17, { fill: "#101014", align: "center", base: "mid", face: "hero" })] }) });"""
+
+        val put = assertIs<TilePut.Added>(Workbench(this).bench.put("manga", code, schemes = mapOf("light" to hex, "dark" to hex)))
+
+        val told = put.findings.map { it.problem }.filterIsInstance<LowContrast>().single()
+        assertEquals("left", told.off?.side)
+        assertEquals("light and dark", told.scheme)
+        assertEquals(true, told.describe().startsWith("text \"Ещё одну\" runs off"), told.describe())
     }
 
     @Test

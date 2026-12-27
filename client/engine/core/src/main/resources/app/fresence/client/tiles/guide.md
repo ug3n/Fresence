@@ -139,7 +139,7 @@ Units are the grid's. A cell is 72, a gap 8.
 | 4x1 | 312 x 72 | a line: value left, picture right |
 | 4x2 | 312 x 152 | everything |
 
-`render` runs for every size, so branch on `one`, `rows === 1` and `cols === 4`. The app rounds the tile's corners by about 22, so keep corners free. Text starts 16 from the edge, nothing important is closer than 4. No text under 11. A part that carries meaning is at least 12 across; a stroke or a dot of a larger drawing may be from 3. A text's box is its size high and `measure(...)` wide: check that it ends before the next thing starts.
+`render` runs for every size, so branch on `one`, `rows === 1` and `cols === 4`. The tile is cut with a corner radius of about 16 units, so keep corners free. A frame or panel near the edge repeats that corner: at distance `d` from the edge its radius is `16 - d`, never a sharp corner inside a round one. Text starts 16 from the edge, nothing important is closer than 4. No text under 11. A part that carries meaning is at least 12 across; a stroke or a dot of a larger drawing may be from 3. A text's box is its size high and `measure(...)` wide: check that it ends before the next thing starts. A bubble or a panel under a text is sized to it, with at least 6 units around the text on every side.
 
 ## Nodes
 

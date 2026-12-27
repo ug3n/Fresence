@@ -3,6 +3,7 @@ package app.fresence.client.tiles
 import app.fresence.model.scene.TILE_TEXT_MARGIN
 import fresence.content.v1.Scene
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -14,6 +15,11 @@ private const val COVERED = 0.15f
 private const val HIDING = 0.35f
 private const val READABLE = 3f
 private const val UNREADABLE = 0.25f
+private const val GONE = 2f
+private const val OFF_STEP = 1f
+private const val OFF_ROWS = 8
+private const val OFF_REACH = 2f / 3
+private const val OFF_SHARE = 0.02f
 private const val TOLD_APART = 1.4f
 private const val LIES_ON = 0.2f
 private const val SOLID = 0.5f
@@ -49,7 +55,8 @@ sealed interface TileLook : TileProblem {
 
     data class Covered(override val node: String, val by: String, override val amount: Float) : TileLook
 
-    data class LowContrast(override val node: String, val ratio: Float, val scheme: String, val halfOn: String? = null) : OfContrast {
+    data class LowContrast(override val node: String, val ratio: Float, val scheme: String, val halfOn: String? = null, val off: OffGround? = null) :
+        OfContrast {
         override val amount get() = -ratio
     }
 
@@ -99,6 +106,9 @@ sealed interface TileLook : TileProblem {
     }
 }
 
+/** A text that reads except where it leaves the form under it by one side. */
+data class OffGround(val words: String, val side: String)
+
 private fun Float.whole() = roundToInt().toString()
 
 private fun Float.tenth() = ((this * 10).roundToInt() / 10f).toString()
@@ -144,16 +154,23 @@ private fun TileLook.OffPlate.placeLine(): String = when {
 }
 
 private fun TileLook.OfContrast.contrastLine(): String = when (this) {
-    is TileLook.LowContrast ->
-        "`$node` has contrast ${ratio.tenth()}:1 in the $scheme scheme, at least 3:1: " + if (halfOn == null) {
-            "use `on` or apart(ink, back, 0.42)"
-        } else {
-            "it lies half on `$halfOn` and half off it, and no one colour reads on both. " +
-                "Keep `$halfOn` clear of the text, or fill it close to the plate with `soft` as its lightest tone"
-        }
+    is TileLook.LowContrast -> off?.let { offLine(it) } ?: faintLine()
 
     is TileLook.Merged ->
         "`$node` melts into `$other`, ${ratio.tenth()}:1 in the $scheme scheme: set its fill apart from that form, apart(fill, fill of `$other`, 0.25)"
+}
+
+private fun TileLook.LowContrast.faintLine(): String = "`$node` has contrast ${ratio.tenth()}:1 in the $scheme scheme, at least 3:1: " + if (halfOn == null) {
+    "use `on` or apart(ink, back, 0.42)"
+} else {
+    "it lies half on `$halfOn` and half off it, and no one colour reads on both. " +
+        "Keep `$halfOn` clear of the text, or fill it close to the plate with `soft` as its lightest tone"
+}
+
+private fun TileLook.LowContrast.offLine(off: OffGround): String {
+    val id = if (node.startsWith("/")) "" else "`$node` "
+    return "text $id\"${off.words}\" runs off its ground by the ${off.side} side, it cannot be read there " +
+        "in the $scheme scheme: size the shape under it to the text or shorten it"
 }
 
 private fun TileLook.OfTargets.targetLine(): String = when (this) {
@@ -306,13 +323,45 @@ fun lookAtColours(scene: Scene, name: String, palette: TilePalette, text: Float 
         if (item.isForm) return@mapIndexedNotNull merged(item, items.take(index), name, palette)
         val under = items.take(index).filter { it.isForm }
         val samples = item.samples()
-        val ratios = samples.map { (x, y) ->
+        fun ratio(point: Pair<Float, Float>): Float {
+            val (x, y) = point
             val back = under.filter { it.covers(x, y) }.fold(plate) { back, form -> Rgb.of(palette.argb(form.fill), back, form.alpha) }
-            contrast(Rgb.of(palette.argb(item.fill.ifEmpty { "#000000" }), back, item.alpha), back)
-        }.sorted()
+            return contrast(Rgb.of(palette.argb(item.fill.ifEmpty { "#000000" }), back, item.alpha), back)
+        }
+        val ratios = samples.map(::ratio).sorted()
         val bad = ratios[(ratios.size * UNREADABLE).toInt()]
         val edge = under.lastOrNull { form -> samples.count { (x, y) -> form.covers(x, y) } in 1 until samples.size }
+        runsOff(item, if (item.isText) text else READABLE, ::ratio)?.let { (side, worst) ->
+            return@mapIndexedNotNull TileLook.LowContrast(item.name, worst, name, edge?.name, OffGround(shownText(item.written), side))
+        }
         if (bad < if (item.isText) text else READABLE) TileLook.LowContrast(item.name, bad, name, edge?.name) else null
+    }
+}
+
+/** The side by which a text leaves its ground, and the worst ratio there. */
+private fun runsOff(item: Item, readable: Float, ratio: (Pair<Float, Float>) -> Float): Pair<String, Float>? {
+    if (!item.isText || item.clipped || item.alpha < SOLID) return null
+    val columns = ceil(item.own.width / OFF_STEP).toInt().coerceAtLeast(1)
+    val ratios = item.samples(columns, OFF_ROWS).map(ratio)
+    val gone = ratios.indices.filter { ratios[it] < GONE }
+    if (gone.size < ratios.size * OFF_SHARE) return null
+    val rest = ratios.filter { it >= GONE }.sorted()
+    if (rest.isEmpty() || rest[rest.size / 2] < readable) return null
+    val across = Ends.of(gone.map { it / OFF_ROWS }.toSet(), columns, "left", "right")
+    val along = Ends.of(gone.map { it % OFF_ROWS }.toSet(), OFF_ROWS, "top", "bottom")
+    val ends = listOfNotNull(across, along).minByOrNull { it.share } ?: return null
+    return ends.side to ratios.min()
+}
+
+private class Ends(val side: String, val share: Float) {
+    companion object {
+        /** The lines holding unreadable points, when all of them are runs from the two ends of an axis. */
+        fun of(lines: Set<Int>, count: Int, first: String, last: String): Ends? {
+            val head = (0 until count).takeWhile { it in lines }.size
+            val tail = (0 until count).reversed().takeWhile { it in lines }.size
+            if (lines.size != head + tail || lines.size > count * OFF_REACH) return null
+            return Ends(if (head >= tail) first else last, lines.size / count.toFloat())
+        }
     }
 }
 

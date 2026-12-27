@@ -611,7 +611,17 @@ class TileBench(
             val worse = kept == null || (problem is TileLook && kept is TileLook && problem.amount > kept.amount)
             val seen = known?.second ?: LinkedHashSet()
             place?.let(seen::add)
-            held[key] = (if (worse) problem else kept) to seen
+            val told = if (worse) problem else kept
+            held[key] = (inBothSchemes(problem, kept) ?: told) to seen
+        }
+
+        /** A text that runs off its ground is told once, with every scheme it happens in. */
+        private fun inBothSchemes(one: TileProblem, other: TileProblem?): TileLook.LowContrast? {
+            val told = listOfNotNull(one, other).filterIsInstance<TileLook.LowContrast>()
+            val off = told.filter { it.off != null }
+            if (off.isEmpty() || told.size < 2) return null
+            val schemes = off.reversed().flatMap { it.scheme.split(" and ") }.distinct()
+            return off.minBy { it.ratio }.copy(scheme = schemes.joinToString(" and "))
         }
 
         fun list(): List<TileFinding> = held.values.map { (problem, seen) -> TileFinding(problem, seen.toList()) }

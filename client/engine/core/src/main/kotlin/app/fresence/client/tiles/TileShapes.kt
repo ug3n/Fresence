@@ -19,6 +19,10 @@ internal const val CAP = 0.7f
 private const val GLYPH = 0.8f
 private const val SEEN = 0.05f
 
+// the half axes of MaterialShapes.Oval, tilted 45 degrees, in halves of its box, times the root of two
+private const val OVAL_LONG = 1.685f
+private const val OVAL_SHORT = 1.078f
+
 internal class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     val width get() = right - left
     val height get() = bottom - top
@@ -81,6 +85,8 @@ internal class Item(
     val grouped: Boolean,
 ) {
     val box = at.bounds(own)
+
+    val clipped get() = clips.isNotEmpty()
 
     val fill: String get() = if (kind == Drawn.SHAPE && node.fill.invisible()) node.shape?.stroke.orEmpty() else node.fill
 
@@ -237,7 +243,9 @@ private fun outline(shape: SceneShape, hollow: Boolean): Outline {
     val square = parts[0] == "round" || parts[0] == "square" || parts[0] == "pixelcircle" || parts[0].startsWith("M")
     val line = shape.width?.rest(2f) ?: 2f
     return box to { x, y ->
-        val reach = hypot(x / max(halfW, 0.1f), y / max(halfH, 0.1f))
+        val u = x / max(halfW, 0.1f)
+        val v = y / max(halfH, 0.1f)
+        val reach = if (parts[0] == "oval") hypot((u - v) / OVAL_LONG, (u + v) / OVAL_SHORT) else hypot(u, v)
         val filled = if (square) box.contains(x, y) else reach <= 1f
         if (!hollow) filled else abs(reach - 1f) * min(halfW, halfH) <= line / 2
     }
