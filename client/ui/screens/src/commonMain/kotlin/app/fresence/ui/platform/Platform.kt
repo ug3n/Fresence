@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
+import okio.BufferedSource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlin.time.Duration
@@ -193,7 +194,13 @@ interface PhotoSources {
 
     suspend fun pick(source: PhotoSource): String?
 
-    fun decode(bytes: ByteArray): ImageBitmap = bytes.decodeToImageBitmap()
+    suspend fun decode(source: BufferedSource): ImageBitmap = source.readByteArray().decodeToImageBitmap()
+
+    object None : PhotoSources {
+        override val sources = emptyList<PhotoSource>()
+
+        override suspend fun pick(source: PhotoSource): String? = null
+    }
 }
 
 interface MediaPicker {

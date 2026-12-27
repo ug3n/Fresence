@@ -57,7 +57,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString.Companion.decodeHex
 import okio.buffer
 import okio.use
-import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -84,12 +83,13 @@ class PostState(
     private val agent: MediaPosting,
     val room: RoomId,
     private val clock: Clock,
-    private val sources: PhotoSources?,
+    sources: PhotoSources?,
     shared: MediaFiles? = null,
     private val logWarn: LogError = { _, _, _ -> },
 ) : UiViewModel(),
     ClipSender,
     OwnCardPosts {
+    private val sources = sources ?: PhotoSources.None
     private var chosen by published(setOf(room))
     private var screen by published(PostScreen())
     private var events by published(emptyList<MediaEvent>())
@@ -160,7 +160,7 @@ class PostState(
 
     private fun chosenTargets() = projected.targets.filter { it.id in chosen && it.ready }
 
-    val photoSources: List<PhotoSource> get() = sources?.sources.orEmpty()
+    val photoSources: List<PhotoSource> get() = sources.sources
 
     private fun PostUiState.withoutDeleting(): PostUiState {
         val gone = posts.count { it.media in removals.hidden }
@@ -185,7 +185,6 @@ class PostState(
     }
 
     fun pick(source: PhotoSource) {
-        val sources = sources ?: return
         if (!ui.canCapture) return
         expect(Kind.KIND_PHOTO)
         work.launch {
@@ -543,10 +542,7 @@ class PostState(
         if (ref.kind != Kind.KIND_PHOTO) return null
         thumbnails[ref]?.let { return it }
         val bitmap = attempt {
-            agent.openMedia(ref).source.use { source ->
-                val bytes = source.buffer().readByteArray()
-                sources?.decode(bytes) ?: bytes.decodeToImageBitmap()
-            }
+            agent.openMedia(ref).source.use { sources.decode(it.buffer()) }
         }.getOrNull()
         if (bitmap != null) thumbnails = (thumbnails + (ref to bitmap)).entries.toList().takeLast(THUMBNAILS_KEPT).associate { it.key to it.value }
         return bitmap

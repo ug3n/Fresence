@@ -94,6 +94,8 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okio.BufferedSource
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import app.fresence.platform.settings.DeviceSettings as AndroidDeviceSettings
@@ -161,6 +163,8 @@ class AndroidPlatform(
                 PhotoSource.GALLERY -> picker.pickFromGallery()
                 PhotoSource.FILE -> null
             }?.path
+
+            override suspend fun decode(source: BufferedSource): ImageBitmap = withContext(app.dispatchers.io) { source.readByteArray().decodeToImageBitmap() }
         }
     }
 

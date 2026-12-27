@@ -98,6 +98,7 @@ import kotlinx.datetime.todayIn
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okio.BufferedSource
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.SamplingMode
@@ -222,7 +223,8 @@ class DesktopPlatform(
 
         override suspend fun pick(source: PhotoSource): String? = withContext(Dispatchers.IO) { chooseFile("Choose a photo", PHOTO_EXTENSIONS)?.absolutePath }
 
-        override fun decode(bytes: ByteArray): ImageBitmap = requireNotNull(decodedImage(bytes)) { "photo_unreadable" }
+        override suspend fun decode(source: BufferedSource): ImageBitmap =
+            withContext(Dispatchers.IO) { requireNotNull(decodedImage(source.readByteArray())) { "photo_unreadable" } }
     }
     override val clipRecorder: ClipRecorder? = null
     override val clipMaker: ClipMaker = FfmpegClipMaker

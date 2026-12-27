@@ -17,9 +17,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okio.Buffer
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
-import org.jetbrains.compose.resources.decodeToImageBitmap
 
 private const val PHOTO_UNREADABLE = "photo_unreadable"
 
@@ -85,7 +85,7 @@ class AvatarEditState(private val agent: AvatarEditing) : UiViewModel() {
         ui = ui.copy(working = true, pickFailure = null)
         val job = work.launch(start = CoroutineStart.LAZY) {
             val result = attempt {
-                sources.pick(source)?.let { path -> AvatarPreview(path, decodePreview(agent.avatarPreview(path))) }
+                sources.pick(source)?.let { previewOf(sources, it) }
             }
             val failure = result.exceptionOrNull()?.asClientError()?.let {
                 AvatarPickFailure(source, unreadable = (it as? ClientError.Failed)?.reason == PHOTO_UNREADABLE)
@@ -125,6 +125,12 @@ class AvatarEditState(private val agent: AvatarEditing) : UiViewModel() {
         ui = ui.copy(failures = ui.failures - error)
     }
 
+    private suspend fun previewOf(sources: PhotoSources, path: String): AvatarPreview {
+        val bytes = agent.avatarPreview(path)
+        val image = attempt { sources.decode(Buffer().write(bytes)) }.getOrElse { throw ClientError.Failed(PHOTO_UNREADABLE) }
+        return AvatarPreview(path, image)
+    }
+
     private fun write(
         saving: Boolean = false,
         done: AvatarEditUiState.() -> AvatarEditUiState = { this },
@@ -142,10 +148,4 @@ class AvatarEditState(private val agent: AvatarEditing) : UiViewModel() {
             ui = if (failure == null) settled.done() else settled.failed()
         }
     }
-}
-
-private fun decodePreview(bytes: ByteArray): ImageBitmap = try {
-    bytes.decodeToImageBitmap()
-} catch (_: Exception) {
-    throw ClientError.Failed(PHOTO_UNREADABLE)
 }
