@@ -126,6 +126,11 @@ SHIPPED_LIBRARY_TEST =":core:mlsShippedLibraryTest"
 SHIPPED_LIBRARY_INPUTS = (f"{MODULE_DIRS['core']}/native/", f"{MODULE_DIRS['core']}/build.gradle.kts")
 # Not a gradle task: tools/test/verify runs cargo_deny.py for it.
 CARGO_DENY = ":core:cargoDeny"
+LIMITS_TEST = "app.fresence.client.rpc.LimitsTest"
+LIMIT_TEXTS_TEST = "app.fresence.uikit.LimitTextsTest"
+LIMITS_TABLE = "client/engine/model/src/commonMain/kotlin/app/fresence/model/Limits.kt"
+# Has to cover every refusal form LimitsTest.kt reads from the Go sources.
+LIMIT_REFUSAL = re.compile(r"CodeResourceExhausted|StatusTooManyRequests|StatusRequestEntityTooLarge|(?i:reason)")
 EDITORCONFIG = "client/.editorconfig"
 ANDROID_LINTED = {"design", "media", "card", "screens", "androidApp"}
 LINT_NOTE = "Android lint and the debug APK left to the nightly set (tools/test/verify --nightly)"
@@ -219,9 +224,9 @@ def git_lines(root, *args):
 
 
 def removed_lines(paths, base=None, head=None, root=ROOT):
-    """{path: the lines the change removed} of the Kotlin paths; a new file has none, and so has a path with no change against a base that is not HEAD; with the base at HEAD
+    """{path: the lines the change removed} of the Kotlin and Go paths; a new file has none, and so has a path with no change against a base that is not HEAD; with the base at HEAD
     (a commit on master, no revisions given) an unchanged path is left out, its change may sit in HEAD."""
-    paths = [p for p in paths if p.endswith(".kt")]
+    paths = [p for p in paths if p.endswith((".kt", ".go"))]
     if not paths:
         return {}
     given = bool(base or head)
@@ -285,6 +290,22 @@ def classify(paths, removed=None):
     return next((c for c in CLASSES if c in found), DOCS)
 
 
+def server_source(path):
+    return path.startswith("server/") and path.endswith(".go") and not path.endswith("_test.go")
+
+
+def names_a_limit_refusal(path, removed, root=ROOT):
+    source = root / path
+    text = [source.read_text(errors="replace")] if source.is_file() else []
+    return any(LIMIT_REFUSAL.search(t) for t in text + (removed or {}).get(path, []))
+
+
+def limit_tasks(paths, touched, removed):
+    wanted = (("core", LIMITS_TEST, any(server_source(p) and names_a_limit_refusal(p, removed) for p in paths)),
+              ("design", LIMIT_TEXTS_TEST, LIMITS_TABLE in paths))
+    return [arg for module, test, hit in wanted if hit and module not in touched for arg in (*OWN[module], "--tests", test)]
+
+
 def scope(paths, removed=None):
     """(tasks, notes) for the paths, or (["--full"], []) for the whole set."""
     touched, lint_only = set(), set()
@@ -303,7 +324,7 @@ def scope(paths, removed=None):
         if module:
             touched.add(module)
     if not touched and not build:
-        return [f":{m}:ktlintCheck" for m in ORDER if m in lint_only], []
+        return limit_tasks(paths, touched, removed) + [f":{m}:ktlintCheck" for m in ORDER if m in lint_only], []
     production = set(touched)
     for module in touched:
         own = [p for p in paths if module_of(p.rstrip("/")) == module and p not in build]
@@ -332,6 +353,7 @@ def scope(paths, removed=None):
     journeys = list(dict.fromkeys(t for glob, tests in JOURNEYS.items() if any(fnmatch.fnmatch(p, glob) for p in paths) for t in tests))
     if journeys and "desktopApp" not in touched:
         tasks += OWN["desktopApp"] + [a for t in journeys for a in ("--tests", t)]
+    tasks += limit_tasks(paths, touched, removed)
     tasks += [f":{m}:ktlintCheck" for m in ORDER if m in touched | lint_only]
     notes = []
     if touched & ANDROID_LINTED:
@@ -566,7 +588,8 @@ def main(argv):
             options[flag[2:]] = argv[at + 1]
             del argv[at:at + 2]
     ui_sources = [p for p in argv if module_of(p.rstrip("/")) in UI_MODULES and not p.startswith(TEST_PREFIXES)]
-    removed = removed_lines(ui_sources, options.get("base"), options.get("head")) if ui_sources else None
+    diffed = ui_sources + [p for p in argv if server_source(p)]
+    removed = removed_lines(diffed, options.get("base"), options.get("head")) if diffed else None
     tasks, notes = scope(argv, removed)
     if build_paths(argv):
         notes.append(BUILD_NOTE)

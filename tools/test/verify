@@ -339,7 +339,7 @@ for t in "${tasks[@]}"; do
   if [[ "$t" == go ]]; then go_asked=true; else gradle_tasks+=("$t"); fi
 done
 tasks=("${gradle_tasks[@]}")
-if ! $tasks_given && ((${#scope_paths[@]})) && { $no_gradle || ! grep -qvE '^(server|cli|packaging|docs)/|^go\.(mod|sum)$' < <(printf '%s\n' "${scope_paths[@]}"); }; then
+if ! $tasks_given && ((${#scope_paths[@]})) && { $no_gradle || { [[ "${scope_label:-}" != "scoped set" ]] && ! grep -qvE '^(server|cli|packaging|docs)/|^go\.(mod|sum)$' < <(printf '%s\n' "${scope_paths[@]}"); }; }; then
   tasks=() go_asked=true
   [[ "$scope_class" != docs ]] && ! $no_go || go_asked=false
 fi

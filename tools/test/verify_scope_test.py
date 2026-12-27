@@ -4,6 +4,7 @@
 import contextlib
 import io
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -445,12 +446,12 @@ class ClassTableTest(unittest.TestCase):
     def test_a_gradle_task_never_comes_with_no_go(self):
         self.assertNotIn("! no-go", self.run_main([CORE_FILE, "tools/test/verify"]))
 
-    def verify_checks(self, paths):
+    def verify_checks(self, paths, tasks=(":core:test",), label="full set"):
         """The checks tools/test/verify picks for paths, by its own lines between the scoped tasks and the list of checks."""
         lines = (verify_scope.ROOT / "tools" / "test" / "verify").read_text().splitlines()
         start = next(i for i, l in enumerate(lines) if l.startswith("if ! $tasks_given && ((${#scope_paths[@]})) && {"))
         end = next(i for i, l in enumerate(lines) if l.startswith("$go_runs && checks+=(go)"))
-        script = "\n".join(["set -euo pipefail", "mapfile -t scope_paths", "tasks=(:core:test) tasks_given=false no_gradle=false",
+        script = "\n".join(["set -euo pipefail", "mapfile -t scope_paths", f"tasks=({shlex.join(tasks)}) tasks_given=false no_gradle=false scope_label='{label}'",
                             "no_go=false go_asked=false scope_class=storage-sync-e2ee", *lines[start:end + 1], 'echo "${checks[*]}"'])
         done = subprocess.run(["bash", "-c", script], input="".join(p + "\n" for p in paths), capture_output=True, text=True)
         return done.stdout.split()
@@ -461,6 +462,18 @@ class ClassTableTest(unittest.TestCase):
         self.assertEqual(self.verify_checks(["protocol/go/chain/a.go", *client]), [":core:test", "go"])
         self.assertEqual(self.verify_checks(client), [":core:test"])
         self.assertEqual(self.verify_checks([f"server/internal/stats/a{i}.go" for i in range(8000)]), ["go"])
+
+    def test_a_server_refusal_change_runs_the_limit_table_test(self):
+        tasks = verify_scope.scope(["server/internal/platform/rpcbody.go"])[0]
+        self.assertEqual(tasks, [":core:test", "--tests", verify_scope.LIMITS_TEST])
+        self.assertEqual(self.verify_checks(["server/internal/platform/rpcbody.go"], tasks, "scoped set"), [*tasks, "go"])
+        self.assertEqual(verify_scope.scope(["server/internal/platform/rpcbody_test.go"])[0], [])
+        self.assertNotIn(verify_scope.LIMITS_TEST, verify_scope.scope(["server/internal/platform/rpcbody.go", CORE_FILE])[0])
+
+    def test_a_change_of_the_limit_table_runs_the_text_test(self):
+        tasks = verify_scope.scope([verify_scope.LIMITS_TABLE])[0]
+        self.assertIn(verify_scope.LIMIT_TEXTS_TEST, tasks)
+        self.assertEqual(tasks[tasks.index(verify_scope.LIMIT_TEXTS_TEST) - 2], ":design:jvmTest")
 
     def test_no_script_under_pipefail_pipes_into_a_grep_that_stops_at_the_first_match(self):
         for script in ("test/verify", "build/gradle"):
