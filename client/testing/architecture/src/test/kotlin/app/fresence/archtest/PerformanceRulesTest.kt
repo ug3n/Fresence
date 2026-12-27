@@ -3,6 +3,7 @@ package app.fresence.archtest
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class PerformanceRulesTest {
     @Test
@@ -86,6 +87,15 @@ class PerformanceRulesTest {
     fun theDeviceKeyIsDerivedInNativeCode() {
         val inJava = mainSourceFiles().filter { "com.google.crypto.tink.subtle.Ed25519" in it.readText() }.map { it.name }
         assertEquals(emptyList(), inJava, "Tink builds its curve table with BigInteger, 0.4 s of a cold start on a phone: call app.fresence.mls.ed25519*")
+    }
+
+    @Test
+    fun everyFontIsStoredInTheApkUncompressed() {
+        val build = File(moduleDir("androidApp"), "build.gradle.kts").readText()
+        val fonts = moduleNames.map { File(moduleDir(it), "src/commonMain/composeResources/font") }.flatMap { it.listFiles().orEmpty().toList() }
+        val packed = fonts.filterNot { "noCompress += \"${it.extension}\"" in build }.map { it.name }
+        assertTrue(fonts.isNotEmpty())
+        assertEquals(emptyList(), packed, "Android inflates a compressed font on the main thread for every weight and width the app asks for")
     }
 
     @Test

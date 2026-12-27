@@ -32,6 +32,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.fresence.BuildConfig
+import app.fresence.app
 import app.fresence.card.tile.Access
 import app.fresence.card.tile.AccessState
 import app.fresence.platform.collect.MediaNotificationListenerService
@@ -39,6 +40,7 @@ import app.fresence.platform.collect.SleepPermission
 import app.fresence.platform.collect.StepsPermission
 import app.fresence.platform.collect.healthClient
 import app.fresence.platform.collect.isHealthFailure
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val HEALTH_PROVIDER = "com.google.android.apps.healthdata"
@@ -89,7 +91,7 @@ fun rememberAccess(): AccessState {
     var healthChecks by remember { mutableIntStateOf(0) }
     var sleepRationaleBefore by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current
-    LaunchedEffect(healthChecks) { health = healthState(context) }
+    LaunchedEffect(healthChecks) { health = withContext(context.app.dispatchers.default) { healthState(context) } }
     val askHealth = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         context.openHealthConnectIfBlocked(activity, sleepRationaleBefore)
         healthChecks++
