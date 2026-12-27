@@ -72,8 +72,12 @@ private class StageAgent(start: AppModel, override val updater: Updater? = null)
     }
 }
 
-private class LinkingAgent(start: AppModel, private val offline: Boolean = false, private val server: CompletableDeferred<Unit>? = null) :
-    Agent by unused() {
+private class LinkingAgent(
+    start: AppModel,
+    private val offline: Boolean = false,
+    private val server: CompletableDeferred<Unit>? = null,
+    private val savedAfterGone: CompletableDeferred<Unit>? = null,
+) : Agent by unused() {
     override val model = MutableStateFlow(start)
     override val updater: Updater? = null
     var deletes = 0
@@ -87,6 +91,7 @@ private class LinkingAgent(start: AppModel, private val offline: Boolean = false
         server?.await()
         deletes++
         model.value = AppModel.initial(model.value.config).copy(session = SessionState.Gone(GoneReason.AccountClosed))
+        savedAfterGone?.await()
     }
 }
 
@@ -156,6 +161,19 @@ class AppStateTest {
         assertEquals(1, agent.deletes)
         assertEquals(AppStage.Linking, state.ui)
         assertEquals(1, startedOver)
+    }
+
+    @Test
+    fun aStartOverThatCutsTheEndOfTheLeaveKeepsTheDeviceLinkingInsteadOfMakingANewAccount() = runTest {
+        val saved = CompletableDeferred<Unit>()
+        val agent = LinkingAgent(ready("Quiet Otter"), savedAfterGone = saved)
+        val state = appState(agent) { saved.cancel() }
+
+        val click = launch { state.linkThisDevice(noLog) }
+        runCurrent()
+
+        assertTrue(click.isCancelled, "the closed engine did not cut the leave")
+        assertTrue(agent.model.value.config.linking, "the next agent would make an account of its own")
     }
 
     @Test

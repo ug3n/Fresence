@@ -7,6 +7,7 @@ import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.Me
 import app.fresence.model.REASON_ACCOUNT_SHARED
+import app.fresence.model.SessionState
 import kotlin.time.Duration.Companion.seconds
 
 internal const val REASON_ROOMS_UNREAD = "rooms_unread"
@@ -46,7 +47,8 @@ private suspend fun AccountEditing.linkingAfter(leave: suspend () -> Unit) {
     try {
         leave()
     } catch (e: Exception) {
-        editConfig { it.copy(linking = false) }
+        val accountLeft = model.value.session is SessionState.Gone
+        if (!accountLeft) editConfig { it.copy(linking = false) }
         throw e
     }
 }
