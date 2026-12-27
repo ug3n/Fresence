@@ -388,6 +388,7 @@ class ClassTableTest(unittest.TestCase):
             tasks, _ = verify_scope.scope([path], {path: BODY_EDIT})
             at = tasks.index(":desktopApp:test")
             self.assertEqual(tasks[at + 1:at + 3], ["--tests", "*.FriendJoinsByInviteJourneyTest"])
+        self.assertIn("*.KickAndLeaveJourneyTest", tasks)
 
     def test_a_private_edit_beside_a_public_one_in_the_module_compiles_the_consumers(self):
         other = "client/ui/screens/src/commonMain/kotlin/app/fresence/ui/Other.kt"

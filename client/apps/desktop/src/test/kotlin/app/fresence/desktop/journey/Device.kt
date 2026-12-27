@@ -104,6 +104,19 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     fun sees(text: String) = step("sees \"$text\"") { await("\"$text\"") { count(showing(text)) > 0 } }
 
+    // A query with auto-advance runs the clock until idle, which outlasts anything on a timer.
+    fun seesPassing(text: String) = step("sees \"$text\" pass") {
+        window.mainClock.autoAdvance = false
+        try {
+            await("\"$text\"") {
+                window.mainClock.advanceTimeByFrame()
+                count(showing(text)) > 0
+            }
+        } finally {
+            window.mainClock.autoAdvance = true
+        }
+    }
+
     fun stopsSeeing(text: String) = step("stops seeing \"$text\"") { await("screen without \"$text\"") { count(showing(text)) == 0 } }
 
     fun <T> step(name: String, action: () -> T): T = journey.step("$this $name", action)

@@ -1,0 +1,46 @@
+package app.fresence.desktop.journey
+
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+
+private val RoomTitle = hasTestTag("room_title")
+private val Members = hasText("Members") and hasClickAction()
+private val RemoveFromRoom = hasText("Remove from room") and hasClickAction()
+private val ConfirmRemove = hasText("Remove") and hasClickAction()
+private val LeaveRoom = hasText("Leave room") and hasClickAction()
+private val ConfirmLeave = hasText("Leave") and hasClickAction()
+private const val CARD_ONLY_LINE = "Nothing playing"
+
+internal fun Device.removesFromTheRoom(friend: Device) = step("removes $friend from the room") {
+    opensTheMembers()
+    press(hasText(friend.cardName()) and hasClickAction() and !hasText(CARD_ONLY_LINE))
+    press(RemoveFromRoom)
+    press(ConfirmRemove)
+    stopsSeeing(friend.cardName())
+}
+
+internal fun Device.leavesTheRoom() = step("leaves the room") {
+    opensTheMembers()
+    press(LeaveRoom)
+    press(ConfirmLeave)
+}
+
+internal fun Device.isToldOfTheRemovalBy(owner: Device) = step("is told of the removal") {
+    seesPassing("You were removed from ${owner.model.rooms.first().name.value}")
+}
+
+internal fun Device.isNoLongerWith(other: Device) = step("is no longer in a room with $other") {
+    await("rooms without $other") {
+        val theirs = other.model.me?.account
+        model.rooms.none { room -> room.members.any { it.account == theirs } }
+    }
+    stopsSeeing(other.cardName())
+}
+
+private fun Device.opensTheMembers() {
+    press(RoomTitle)
+    press(Members)
+}
+
+private fun Device.cardName(): String = checkNotNull(model.me?.content?.main_card?.name)
