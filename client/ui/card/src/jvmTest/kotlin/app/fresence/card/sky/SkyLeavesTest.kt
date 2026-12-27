@@ -15,6 +15,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -89,11 +90,9 @@ class SkyLeavesTest {
     fun leavesTravelWithTheWind() {
         fun moved(dirDeg: Double): List<Float> {
             val scene = sceneOf(dirDeg = dirDeg)
-            return leafSpecs(scene).mapNotNull { leaf ->
-                val a = leaf.poseAt(5000, 0.1f)
-                val b = leaf.poseAt(5100, 0.1f)
-                (b.x - a.x).takeIf { b.progress > a.progress }
-            }
+            val travel = SkyTravel()
+            fun posesAt(t: Long) = travel.at(t, scene).let { leafSpecs(scene).map { leaf -> leaf.poseAt(it.leaves, 0.1f, it.blown, it.lean) } }
+            return posesAt(5000).zip(posesAt(5100)).mapNotNull { (a, b) -> (b.x - a.x).takeIf { abs(it) < 0.5f } }
         }
         val westerly = moved(270.0)
         val easterly = moved(90.0)
@@ -135,9 +134,10 @@ class SkyLeavesTest {
 
     @Test
     fun strongerWindCarriesLeavesAcrossFaster() {
-        val calm = leafSpecs(sceneOf(wind = 25.0)).sumOf { it.crossings }
-        val gale = leafSpecs(sceneOf(wind = 50.0)).sumOf { it.crossings }
-        assertTrue(gale > calm, "gale $gale vs calm $calm crossings")
+        fun blown(wind: Double) = SkyTravel().at(SKY_LOOP_MS, sceneOf(wind = wind)).blown
+        val calm = blown(25.0)
+        val gale = blown(50.0)
+        assertTrue(gale > calm, "gale $gale vs calm $calm travel")
     }
 
     @Test

@@ -247,10 +247,11 @@ internal class SkyPainter(
     private val hazeLook = scene.haze.pow(HAZE_LOOK_GAMMA)
     private val wind = SkyWind(scene, banks)
     private val windCalm: DrawScope.(Offset) -> Float = { calmAt(it) }
-    private val windBoost = deckWindBoost(scene.windKmph)
     private val tear = cloudTear(scene.windKmph, scene.windTilt >= 0)
 
     private fun phase(t: Long): Float = (t % SKY_LOOP_MS).toFloat() / SKY_LOOP_MS
+
+    private fun loopsOf(travel: Double): Float = (travel.mod(SKY_LOOP_MS.toDouble()) / SKY_LOOP_MS).toFloat()
 
     private val DrawScope.sceneStart: Float get() = if (wide) size.width * textShare else 0f
 
@@ -388,12 +389,13 @@ internal class SkyPainter(
 
     private fun DrawScope.drawHeat(colors: SkyColors, t: Long) = paintHeat(colors, scene.hazeLevel, !scene.isDay, t, heatCache, calmOfText())
 
-    fun DrawScope.drawLeaves(colors: SkyColors, t: Long) {
+    fun DrawScope.drawLeaves(colors: SkyColors, travel: SkyTravel) {
         val rects = if (wide) textBlocks() else cellTextBlocks()
         val reach = LeafReach.toPx()
         val feather = LeafFeather.toPx()
-        val drift = scene.gusts?.warp(t) ?: t
-        drawLeafFall(leaves, leafSprites, colors.darkTheme, scene.isDay, drift) { at -> calmWeight(rects, feather, at, floor = 0f, reach = reach) }
+        drawLeafFall(leaves, leafSprites, colors.darkTheme, scene.isDay, travel.leaves, travel.blown, travel.lean) { at ->
+            calmWeight(rects, feather, at, floor = 0f, reach = reach)
+        }
     }
 
     fun DrawScope.drawFog(colors: SkyColors, t: Long) {
@@ -453,7 +455,7 @@ internal class SkyPainter(
         val ph = phase(t)
         val half = banks.cells.halfWidth * SHOWER_SPAN
         return (0..1).flatMap { k ->
-            val x = showerCellX(banks, k, ph, scene.windTilt >= 0)
+            val x = showerCellX(banks, k, loopsOf(travelled.drift))
             val burst = BURST_FLOOR + (1 - BURST_FLOOR) * (0.5f + 0.5f * sin(2 * PI * (ph * (5 + 2 * k) + 0.3f * k)).toFloat())
             listOf(x, if (x > 0.5f) x - 1 else x + 1).map { c -> Fall(top, (c - half) * size.width..(c + half) * size.width, burst, tapered = true) }
         }
@@ -463,6 +465,8 @@ internal class SkyPainter(
         get() = banks != null && (scene.showsRain || scene.showsDrizzle || scene.showsSnow || scene.showsGrains || scene.showsHail || scene.showsSleet)
 
     private var ahead = false
+
+    private var travelled = SkyTravel()
 
     private fun aheadOfClouds(seed: Int, nearest: Boolean): Boolean = nearest && hash(seed + 77) < AHEAD_SHARE
 
@@ -475,17 +479,19 @@ internal class SkyPainter(
         }
     }
 
-    fun DrawScope.drawPrecipitationAhead(colors: SkyColors, t: Long) {
+    fun DrawScope.drawPrecipitationAhead(colors: SkyColors, t: Long, travel: SkyTravel) {
         ahead = true
+        travelled = travel
         drawFalls(colors, t)
         ahead = false
     }
 
-    fun DrawScope.drawPrecipitation(colors: SkyColors, t: Long) {
+    fun DrawScope.drawPrecipitation(colors: SkyColors, t: Long, travel: SkyTravel = SkyTravel().at(t, scene)) {
+        travelled = travel
         drawFalls(colors, t)
         if (scene.gusts != null) drawWind(colors, t)
         if (scene.showsHaze) drawHeat(colors, t)
-        if (scene.showsLeaves) drawLeaves(colors, t)
+        if (scene.showsLeaves) drawLeaves(colors, travel)
     }
 
     private fun DrawScope.drawFalls(colors: SkyColors, t: Long) {
@@ -495,7 +501,7 @@ internal class SkyPainter(
         calm = textBlocks()
         if (!ahead) {
             if (scene.showsSnow) drawRect(colors.fog, alpha = snowVeil(scene.intensity))
-            drawUnderHaze(colors, deck, t)
+            drawUnderHaze(colors, deck)
             if (scene.showsRain || scene.showsDrizzle) {
                 drawShafts(
                     if (scene.showsFreezing) {
@@ -539,17 +545,17 @@ internal class SkyPainter(
         return bankLayers(deck, wet).map { sprites.get(sprites.key(it, size, tear)) != null }.all { it }
     }
 
-    fun DrawScope.drawClouds(sprites: CloudSprites, colors: SkyColors, t: Long) {
+    fun DrawScope.drawClouds(sprites: CloudSprites, colors: SkyColors, travel: SkyTravel) {
         val deck = banks ?: return
-        drawSpriteBanks(sprites, deck, scene.gusts?.warp(t) ?: t, colors, scene.windTilt >= 0, windBoost, tear, scene.twilight, wet)
+        drawSpriteBanks(sprites, deck, travel.deck, colors, tear, scene.twilight, wet)
     }
 
-    private fun DrawScope.drawUnderHaze(colors: SkyColors, deck: BankDeck, t: Long) {
+    private fun DrawScope.drawUnderHaze(colors: SkyColors, deck: BankDeck) {
         val color = colors.bankTone(near = false, lit = false, heavy = deck.heavy, night = scene.twilight.cloudNight)
         val deckTop = deck.fallTop * size.height
         val pad = size.width * 0.3f
         val span = size.width + 2 * pad
-        val drift = (t % SKY_LOOP_MS).toFloat() / SKY_LOOP_MS * span * if (scene.windTilt >= 0) 1 else -1
+        val drift = loopsOf(travelled.drift) * span
         val lean = scene.windTilt * 0.7f
         val peak = deck.near.fadeEnd.coerceIn(0.3f, 0.8f)
         fun veilAt(y: Float): Float {

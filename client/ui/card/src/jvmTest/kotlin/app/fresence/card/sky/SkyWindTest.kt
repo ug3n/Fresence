@@ -15,15 +15,34 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 private const val SIDE = 176
+private val NOW = Instant.fromEpochSeconds(1_700_000_000)
+private const val MAX_SURGE = 2.5
+private const val MAX_PACE = 1.8
+private val PARTLY = WeatherCondition.WEATHER_CONDITION_PARTLY
 private val Colors = SkyColors(Color.White, Color(0xFFB0C4FF), Color(0xFF3050B0), Color.Black, 0.4f)
 
 class SkyWindTest {
-    private fun sceneOf(wind: Double, gust: Double? = null, condition: WeatherCondition = WeatherCondition.WEATHER_CONDITION_PARTLY) = SkyScene(
-        WeatherNow(place = "", tempC = 14.0, condition = condition, windKmh = wind, gustKmh = gust),
-        Instant.fromEpochSeconds(1_700_000_000),
+    private fun sceneOf(wind: Double, gust: Double? = null, condition: WeatherCondition = PARTLY, from: Double = 270.0, daylight: Boolean = false) = SkyScene(
+        WeatherNow(
+            place = "",
+            tempC = 14.0,
+            condition = condition,
+            windKmh = wind,
+            windDirDeg = from,
+            gustKmh = gust,
+            sunrise = (NOW - 4.hours).takeIf {
+                daylight
+            },
+            sunset = (
+                NOW +
+                    7.hours
+                ).takeIf { daylight },
+        ),
+        NOW,
     )
 
     private fun ink(scene: SkyScene, times: List<Long>): Float {
@@ -78,14 +97,74 @@ class SkyWindTest {
         val at = 6_000L
         val unit = bankUnit(Size(SIDE.toFloat(), SIDE.toFloat()))
         fun travel(wind: Float): Float {
-            val boost = deckWindBoost(wind)
-            return abs(bankShiftPx(layer, unit, at, boost, rightward = true) - bankShiftPx(layer, unit, 0, boost, rightward = true))
+            val boost = deckWindBoost(wind).toDouble()
+            return abs(bankShiftPx(layer, unit, at * boost) - bankShiftPx(layer, unit, 0.0))
         }
         assertTrue(travel(50f) > travel(10f), "50 km/h against 10")
         assertTrue(travel(80f) > travel(50f), "80 km/h against 50")
         assertTrue(deckWindBoost(STRONG_WIND_KMPH) > deckWindBoost(STRONG_WIND_KMPH - 0.1f) * 1.1f, "the strong wind push shows right at the threshold")
         assertEquals(1 + 20f / 60f, deckWindBoost(20f), "a breezy hour keeps the master pace")
     }
+
+    @Test
+    fun aNewWindReadingMovesNothingFurtherThanOneFrame() {
+        val frame = 80L
+        val at = 600_000L
+        val winds = listOf(
+            Triple(10.0, null, 270.0),
+            Triple(60.0, null, 270.0),
+            Triple(50.0, 85.0, 270.0),
+            Triple(30.0, 60.0, 270.0),
+            Triple(30.0, null, 90.0),
+        )
+        fun SkyTravel.follow(t: Long, reading: Triple<Double, Double?, Double>) =
+            at(t, sceneOf(wind = reading.first, gust = reading.second, from = reading.third))
+        fun leavesOf(reading: Triple<Double, Double?, Double>) = leafSpecs(
+            sceneOf(
+                wind = reading.first,
+                gust = reading.second,
+                from = reading.third,
+                condition = WeatherCondition.WEATHER_CONDITION_CLEAR,
+                daylight = true,
+            ),
+        )
+        val unit = bankUnit(Size(SIDE.toFloat(), SIDE.toFloat()))
+        val period = SPRITE_CELLS * layer.cell * unit
+        val showers = assertNotNull(bankDeck(WeatherCondition.WEATHER_CONDITION_SHOWERS))
+        val margin = 0.1f
+        val surge = frame * MAX_SURGE
+        var leavesCompared = 0
+        winds.forEach { old ->
+            winds.forEach { new ->
+                val reading = "$old to $new"
+                val travel = SkyTravel().follow(at, old)
+                fun shift() = bankShiftPx(layer, unit, travel.deck)
+                fun cell() = showerCellX(showers, 0, (travel.drift.mod(SKY_LOOP_MS.toDouble()) / SKY_LOOP_MS).toFloat())
+                fun poses(of: Triple<Double, Double?, Double>) = leavesOf(of).map { it to it.poseAt(travel.leaves, margin, travel.blown, travel.lean) }
+                val shift = shift()
+                val cell = cell()
+                val leaves = poses(old)
+                travel.follow(at + frame, new)
+
+                val deckStep = (surge * deckWindBoost(new.first.toFloat()) * layer.loopsPerUnit * unit / SKY_LOOP_MS).toFloat()
+                assertTrue(around(shift() - shift, period) <= deckStep, "clouds jumped, $reading")
+                assertTrue(around(cell() - cell, 1f) <= frame.toFloat() / SKY_LOOP_MS + 1e-4f, "showers jumped, $reading")
+                leaves.zip(poses(new)).forEach { (before, after) ->
+                    val (leaf, was) = before
+                    val now = after.second
+                    val step = (leaf.crossings * MAX_PACE * surge / SKY_LOOP_MS).toFloat()
+                    val span = 1 + 2 * margin
+                    assertTrue(around(now.x - was.x, span) <= step * span, "a ${leaf.depth} leaf jumped from x ${was.x} to ${now.x}, $reading")
+                    val sameCrossing = abs(now.progress - was.progress) < 0.5f
+                    if (sameCrossing) assertTrue(abs(now.y - was.y) <= 0.05f, "a ${leaf.depth} leaf jumped from y ${was.y} to ${now.y}, $reading")
+                    leavesCompared++
+                }
+            }
+        }
+        assertTrue(leavesCompared > 0, "no reading showed leaves")
+    }
+
+    private fun around(delta: Float, period: Float): Float = delta.mod(period).let { minOf(it, period - it) }
 
     @Test
     fun aGustSurgePushesTheDeckBeyondTheSteadyWind() {

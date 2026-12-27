@@ -54,6 +54,7 @@ import app.fresence.card.sky.SkyLayers
 import app.fresence.card.sky.SkyPainter
 import app.fresence.card.sky.SkyReveal
 import app.fresence.card.sky.SkyScene
+import app.fresence.card.sky.SkyTravel
 import app.fresence.card.sky.SunnyConditions
 import app.fresence.card.sky.WEATHER_TEXT_FRACTION
 import app.fresence.card.sky.WeatherNow
@@ -142,6 +143,7 @@ internal fun WeatherSky(
     val colors = rememberSkyColors(scene.warmth)
     val presence = rememberScreenPresence(ON_SCREEN_FRACTION)
     val clock = rememberSkyClock { presence.visible }
+    val travel = remember { SkyTravel() }
     val sky = skyArea(groundHeight)
     val arrived = LocalTileValue.current
     val entering = LocalEntering.current
@@ -162,7 +164,7 @@ internal fun WeatherSky(
             Box(sky.onSizeChanged { reveal.measured(it.toSize(), entering) { ready } })
             Dissolve(admitted, { SkyScene(it, minute.value).look() }, Modifier.fillMaxSize()) { shown ->
                 val face = remember(shown, wide, textShare, minute, sprites, seed) { derivedStateOf { painterOf(shown, minute.value) } }
-                SkyContent(shown, { face.value }, groundHeight, { clock.value })
+                SkyContent(shown, { face.value }, groundHeight, { clock.value }) { travel.at(clock.value, painter.value.scene) }
             }
         }
     }

@@ -41,7 +41,6 @@ internal class LeafSpec(
     val depth: LeafDepth,
     val shape: LeafShape,
     val tone: Int,
-    val direction: Int,
     val crossings: Int,
     val phase: Float,
     val lane: Float,
@@ -105,8 +104,6 @@ private fun flipRange(depth: LeafDepth): IntRange = when (depth) {
 
 internal fun leafSpecs(scene: SkyScene, seed: Int = 0): List<LeafSpec> {
     if (!scene.showsLeaves) return emptyList()
-    val direction = if (scene.windTilt < 0) -1 else 1
-    val pace = (scene.windKmph / REFERENCE_WIND_KMPH).coerceIn(MIN_WIND_PACE, MAX_WIND_PACE)
     val depths = List(FAR_LEAVES) { LeafDepth.FAR } + List(MID_LEAVES) { LeafDepth.MID } + List(NEAR_LEAVES) { LeafDepth.NEAR }
     return depths.mapIndexed { i, depth ->
         fun roll(k: Int) = hash(i * 17 + k + 300)
@@ -116,8 +113,7 @@ internal fun leafSpecs(scene: SkyScene, seed: Int = 0): List<LeafSpec> {
             depth = depth,
             shape = LeafShape.entries[(i + (tileRoll(1) * 2).toInt()) % LeafShape.entries.size],
             tone = (i * 5 + (tileRoll(2) * 2).toInt()) % LeafTones.size,
-            direction = direction,
-            crossings = (crossingsPerLoop(depth) * (0.85f + 0.5f * roll(3)) * pace).roundToInt().coerceAtLeast(1),
+            crossings = (crossingsPerLoop(depth) * (0.85f + 0.5f * roll(3))).roundToInt().coerceAtLeast(1),
             phase = tileRoll(4),
             lane = 0.06f + 0.5f * tileRoll(5),
             fall = 0.18f + 0.22f * roll(6),
@@ -136,27 +132,38 @@ internal fun leafSpecs(scene: SkyScene, seed: Int = 0): List<LeafSpec> {
     }
 }
 
-internal fun LeafSpec.poseAt(driftMs: Long, margin: Float): LeafPose {
+internal fun leafPace(windKmph: Float): Float = (windKmph / REFERENCE_WIND_KMPH).coerceIn(MIN_WIND_PACE, MAX_WIND_PACE)
+
+internal fun LeafSpec.poseAt(driftMs: Long, margin: Float, blownMs: Double = driftMs.toDouble(), lean: Float = 1f): LeafPose {
     val turns = driftMs.toFloat() / SKY_LOOP_MS
-    val progress = frac(turns * crossings + phase)
+    val progress = (blownMs / SKY_LOOP_MS * crossings + phase).mod(1.0).toFloat()
     val along = -margin + (1 + 2 * margin) * progress
     val flip = cos(TAU * (flipCycles * turns + flipPhase))
     val width = abs(flip).pow(FLIP_CURVE)
     return LeafPose(
         progress = progress,
-        x = if (direction > 0) along else 1 - along,
-        y = lane + fall * progress + bobAmp * sin(TAU * (bobCycles * turns + bobPhase)),
-        angleDeg = baseAngle + direction * spinTurns * 360f * progress + wobbleDeg * sin(TAU * (wobbleCycles * turns + wobblePhase)),
+        x = along,
+        y = lane + fall * (0.5f + lean * (progress - 0.5f)) + bobAmp * sin(TAU * (bobCycles * turns + bobPhase)),
+        angleDeg = baseAngle + spinTurns * 360f * progress + wobbleDeg * sin(TAU * (wobbleCycles * turns + wobblePhase)),
         squash = if (tumbles) MIN_FLIP + (1 - MIN_FLIP) * width else 1 - FLUTTER_DEPTH * (1 - width),
         back = tumbles && flip < 0,
     )
 }
 
-internal fun DrawScope.drawLeafFall(leaves: List<LeafSpec>, sprites: LeafSprites, darkTheme: Boolean, day: Boolean, driftMs: Long, calm: (Offset) -> Float) {
+internal fun DrawScope.drawLeafFall(
+    leaves: List<LeafSpec>,
+    sprites: LeafSprites,
+    darkTheme: Boolean,
+    day: Boolean,
+    driftMs: Long,
+    blownMs: Double = driftMs.toDouble(),
+    lean: Float = 1f,
+    calm: (Offset) -> Float,
+) {
     val unit = maxOf(size.minDimension, size.maxDimension * WIDE_UNIT_SHARE)
     leaves.forEach { leaf ->
         val length = unit * leaf.depth.length
-        val pose = leaf.poseAt(driftMs, length / size.width)
+        val pose = leaf.poseAt(driftMs, length / size.width, blownMs, lean)
         val center = Offset(pose.x * size.width, pose.y * size.height)
         val alpha = (if (darkTheme) leaf.depth.alpha else leaf.depth.lightAlpha) * (if (day) 1f else NIGHT_ALPHA) * calm(center)
         if (alpha < MIN_VISIBLE_ALPHA) return@forEach

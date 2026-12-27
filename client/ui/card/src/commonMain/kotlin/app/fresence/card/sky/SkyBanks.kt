@@ -154,10 +154,10 @@ internal fun bankUnit(size: Size): Float = maxOf(size.height, size.width * BANK_
 
 private const val BANK_WIDE_UNIT = 0.4f
 
-internal fun showerCellX(deck: BankDeck, index: Int, phase: Float, rightward: Boolean): Float {
+internal fun showerCellX(deck: BankDeck, index: Int, drifted: Float): Float {
     val cells = deck.cells ?: return 0.5f
     val at = if (index == 0) cells.first else cells.second
-    val x = at + if (rightward) phase else -phase
+    val x = at + drifted
     return x - floor(x)
 }
 
@@ -199,11 +199,38 @@ class CloudSprites internal constructor(
     internal fun brush(image: ImageBitmap): ShaderBrush = brushes.getOrPut(image) { ShaderBrush(tiles(image)) }
 }
 
-internal fun bankShiftPx(layer: BankLayer, unit: Float, elapsedMs: Long, windBoost: Float, rightward: Boolean): Float {
+private const val LEAN_TURN_MS = 2_000f
+
+internal class SkyTravel {
+    private var lastMs = 0L
+    var deck = 0.0
+        private set
+    var drift = 0.0
+        private set
+    var leaves = 0L
+        private set
+    var blown = 0.0
+        private set
+    var lean = Float.NaN
+        private set
+
+    fun at(t: Long, scene: SkyScene): SkyTravel {
+        val sign = if (scene.windTilt >= 0) 1 else -1
+        val surged = scene.gusts?.let { it.warp(t) - it.warp(lastMs) } ?: (t - lastMs)
+        leaves += surged
+        blown += sign * leafPace(scene.windKmph).toDouble() * surged
+        lean = if (lean.isNaN()) sign.toFloat() else (lean + sign * (t - lastMs) / LEAN_TURN_MS).coerceIn(-1f, 1f)
+        deck += sign * deckWindBoost(scene.windKmph).toDouble() * surged
+        drift += sign * (t - lastMs).toDouble()
+        lastMs = t
+        return this
+    }
+}
+
+internal fun bankShiftPx(layer: BankLayer, unit: Float, travel: Double): Float {
     val cellPx = layer.cell * unit
     val periodPx = SPRITE_CELLS * cellPx
-    val cellsPerMs = layer.loopsPerUnit * windBoost / layer.cell / SKY_LOOP_MS
-    return ((elapsedMs * cellsPerMs * cellPx) % periodPx).let { if (rightward) it - periodPx else -it }
+    return (travel * layer.loopsPerUnit * unit / SKY_LOOP_MS).mod(periodPx.toDouble()).toFloat() - periodPx
 }
 
 internal fun bankLayers(deck: BankDeck, wet: Boolean) = if (wet) deck.layers.map { it.copy(ragged = true) } + scudLayer(deck) else deck.layers
@@ -212,10 +239,8 @@ internal fun bankLayers(deck: BankDeck, wet: Boolean) = if (wet) deck.layers.map
 internal fun DrawScope.drawSpriteBanks(
     sprites: CloudSprites,
     deck: BankDeck,
-    elapsedMs: Long,
+    travel: Double,
     colors: SkyColors,
-    rightward: Boolean,
-    windBoost: Float,
     tear: Float = 0f,
     dusk: Twilight = Twilight.None,
     wet: Boolean = false,
@@ -227,7 +252,7 @@ internal fun DrawScope.drawSpriteBanks(
         val cellPx = layer.cell * unit
         val k = cellPx / SPRITE_PX_PER_CELL
         val periodPx = SPRITE_CELLS * cellPx
-        val shift = bankShiftPx(layer, unit, elapsedMs, windBoost, rightward)
+        val shift = bankShiftPx(layer, unit, travel)
         val palette = duskPalette(colors.darkTheme)
         val lit = lerpColor(colors.bankTone(layer.near, lit = true, heavy = deck.heavy, night = dusk.cloudNight), palette.topside, dusk.cloudLit * TOP_GLOW)
         val shade = lerpColor(

@@ -141,7 +141,7 @@ internal fun rememberSkyColors(warmth: Float): SkyColors {
 @Composable
 @Suppress("ktlint:standard:max-line-length")
 @NonRestartableComposable
-internal fun BoxScope.SkyContent(weather: WeatherNow?, painter: () -> SkyPainter, groundHeight: Dp, clock: () -> Long) {
+internal fun BoxScope.SkyContent(weather: WeatherNow?, painter: () -> SkyPainter, groundHeight: Dp, clock: () -> Long, travel: () -> SkyTravel) {
     val sky = skyArea(groundHeight)
     val scene = derivedAtMinute(weather) { at -> SkyLayers(SkyScene(weather, at)) }
     val colors = rememberSkyColors(scene.warmth)
@@ -150,8 +150,8 @@ internal fun BoxScope.SkyContent(weather: WeatherNow?, painter: () -> SkyPainter
     if (scene.night) Canvas(Modifier.matchParentSize()) { drawRect(colors.nightWash, alpha = painter().scene.twilight.washIn(colors.darkTheme)) }
     Box(sky) {
         if (scene.dusk) Canvas(Modifier.fillMaxSize()) { with(painter()) { drawDuskGlare(colors) } }
-        if (scene.precipitation) SkyPrecipitation(scene, colors, painter, clock)
-        SkyOverlays(scene, colors, painter, clock)
+        if (scene.precipitation) SkyPrecipitation(scene, colors, painter, clock, travel)
+        SkyOverlays(scene, colors, painter, clock, travel)
     }
 }
 
@@ -178,18 +178,18 @@ private fun BoxScope.SkyBehindClouds(scene: SkyLayers, colors: SkyColors, painte
 
 @Composable
 @NonRestartableComposable
-private fun BoxScope.SkyPrecipitation(scene: SkyLayers, colors: SkyColors, painter: () -> SkyPainter, clock: () -> Long) {
+private fun BoxScope.SkyPrecipitation(scene: SkyLayers, colors: SkyColors, painter: () -> SkyPainter, clock: () -> Long, travel: () -> SkyTravel) {
     val sprites = LocalCloudSprites.current
-    Canvas(Modifier.matchParentSize()) { with(painter()) { drawPrecipitation(colors, clock() % SKY_LOOP_MS) } }
+    Canvas(Modifier.matchParentSize()) { with(painter()) { drawPrecipitation(colors, clock() % SKY_LOOP_MS, travel()) } }
     if (!scene.showsClouds) return
-    Canvas(Modifier.matchParentSize()) { with(painter()) { drawClouds(sprites, colors, clock()) } }
-    if (painter().wet) Canvas(Modifier.matchParentSize()) { with(painter()) { drawPrecipitationAhead(colors, clock() % SKY_LOOP_MS) } }
+    Canvas(Modifier.matchParentSize()) { with(painter()) { drawClouds(sprites, colors, travel()) } }
+    if (painter().wet) Canvas(Modifier.matchParentSize()) { with(painter()) { drawPrecipitationAhead(colors, clock() % SKY_LOOP_MS, travel()) } }
 }
 
 @Composable
 @NonRestartableComposable
-private fun BoxScope.SkyOverlays(scene: SkyLayers, colors: SkyColors, painter: () -> SkyPainter, clock: () -> Long) {
-    if (scene.showsLeaves) Canvas(Modifier.matchParentSize()) { with(painter()) { drawLeaves(colors, clock() % SKY_LOOP_MS) } }
+private fun BoxScope.SkyOverlays(scene: SkyLayers, colors: SkyColors, painter: () -> SkyPainter, clock: () -> Long, travel: () -> SkyTravel) {
+    if (scene.showsLeaves) Canvas(Modifier.matchParentSize()) { with(painter()) { drawLeaves(colors, travel()) } }
     if (scene.mist) Canvas(Modifier.matchParentSize()) { with(painter()) { drawMist(colors, clock() % SKY_LOOP_MS) } }
     if (scene.showsFlash) Canvas(Modifier.matchParentSize()) { with(painter()) { drawFlash(colors, clock() % SKY_LOOP_MS) } }
     if (scene.showsFrost) Canvas(Modifier.matchParentSize()) { with(painter()) { drawFrost(colors) } }
