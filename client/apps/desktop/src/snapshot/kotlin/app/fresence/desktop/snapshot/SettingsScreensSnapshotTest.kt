@@ -158,7 +158,7 @@ class SettingsScreensSnapshotTest {
     fun hidePageWordsExplained() = rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark = true, make = { HideUiPayrollAndDating }, act = {
         onNodeWithContentDescription("How words work").performScrollTo().performClick()
         waitForIdle()
-        onNodeWithText("tinder.com").performScrollTo()
+        onNodeWithText("tind").performScrollTo()
         waitForIdle()
     }, check = TextsLaidOut) { HideContent(it, HideEvents(), platform, onBack = {}) }
 

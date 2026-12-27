@@ -615,13 +615,13 @@
     <string name="health_case_huawei_body">Huawei Health не передает данные в Health Connect. Шаги посчитает телефон, сна не будет.</string>
     <string name="hide_title">Скрытое</string>
     <string name="hide_nothing">Ничего не скрыто</string>
-    <string name="hide_how">Слова ищутся в заголовке окна, названии приложения и в том, что играет. Какой сайт открыт, Fresence не видит: сайт скрывается, только если его имя есть в заголовке.</string>
-    <string name="hide_example_window">Окно "%1$s"</string>
+    <string name="hide_window_title">Друзья видят название приложения, заголовок окна им не уходит</string>
+    <string name="hide_how">Слова ищутся в названии приложения, игры и в том, что играет.</string>
+    <string name="hide_example_video">Видео "%1$s"</string>
     <string name="hide_example_hidden">скроется</string>
-    <string name="hide_example_no_address">адреса в заголовке нет</string>
     <string name="hide_example_whole_word">нужно целое слово или *</string>
     <string name="hide_how_title">Как работают слова</string>
-    <string name="hide_add_placeholder">Слово, сайт или программа</string>
+    <string name="hide_add_placeholder">Слово или программа</string>
     <string name="hide_add">Добавить</string>
     <string name="hide_remove">Убрать</string>
     <string name="hide_rules">Слова</string>

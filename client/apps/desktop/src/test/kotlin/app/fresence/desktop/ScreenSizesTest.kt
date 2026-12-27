@@ -79,7 +79,7 @@ private const val MAX_CONTROL_WIDTH_DP = 560f
 
 // An entry that no longer breaks fails the run.
 private val KnownWideControls = mapOf(
-    "hidden" to "Word, site or app",
+    "hidden" to "Word or app",
 )
 
 private val Now = Instant.parse("2026-09-30T14:00:00Z")

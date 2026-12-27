@@ -155,11 +155,11 @@ internal class DesktopCollector(
         seen.read(SeenKind.WINDOWS, guard.failing("window"))
         if (focused != null) lastWindow = focused
         val window = lastWindow?.takeUnless {
-            hidden.hides(it.title, appCatalog.windowNameByPrefix(it.windowClass)) ||
+            hidden.hides(appCatalog.windowNameByPrefix(it.windowClass)) ||
                 hidden.hidesPackage(it.app, it.windowClass) ||
                 hiddenApps.hidesWindow(it.appId, it.exe)
         } ?: return null
-        seen.see(SeenKind.WINDOWS, listOf(window.windowClass.ifEmpty { window.appId }, window.exe), window.app, window.title)
+        seen.see(SeenKind.WINDOWS, listOf(window.windowClass.ifEmpty { window.appId }, window.exe), window.app)
         return window.takeIf { it.app.isNotEmpty() }
     }
 

@@ -75,7 +75,7 @@ class DesktopCollectorTest {
             media = { _, hidden, _ -> Media(kind = MediaKind.MEDIA_KIND_MUSIC, playing = true, title = "Song").takeUnless { hidden.hides(it.title) } },
             games = listOf(GameSource { Game(name = "Secret Game", started_at = noon.toJavaInstant()) }),
         )
-        val config = CollectRequest(Config(), HideSettings(rules = listOf("payroll", "secret")), true, setOf("app", "cpu", "game", "media"))
+        val config = CollectRequest(Config(), HideSettings(rules = listOf("libreoffice", "secret")), true, setOf("app", "cpu", "game", "media"))
 
         val state = collector(sources).collect(config)
 
@@ -145,6 +145,16 @@ class DesktopCollectorTest {
         assertEquals(docs, collector.collect(config)["app"]?.app?.name)
         window = ForegroundWindow("", "")
         assertEquals(docs, collector.collect(config)["app"]?.app?.name)
+    }
+
+    @Test
+    fun `a word in the window title does not hide the open app`() = runTest {
+        val window = ForegroundWindow("Tinder | Dating - Google Chrome", "Google Chrome")
+        val request = CollectRequest(Config(), HideSettings(rules = listOf("tinder")), true, setOf("app"))
+
+        val state = collector(DesktopSources(window = { window })).collect(request)
+
+        assertEquals("Google Chrome", state["app"]?.app?.name)
     }
 
     @Test

@@ -44,7 +44,7 @@ internal class DoctorReport(
             desktop = desktop?.takeIf { it.isNotEmpty() },
             localApps = localApps(),
             windows = source(SeenKind.WINDOWS, ::window) { thing ->
-                rules.hides(thing.title, thing.name, catalog().windowNameByPrefix(thing.ids.first()), *thing.ids.toTypedArray()) ||
+                rules.hides(thing.name, catalog().windowNameByPrefix(thing.ids.first()), *thing.ids.toTypedArray()) ||
                     thing.ids.any { hiddenApps.hidesWindow(it, it) || rules.hidesApp(it) }
             },
             players = source(SeenKind.PLAYERS, ::player) { thing ->

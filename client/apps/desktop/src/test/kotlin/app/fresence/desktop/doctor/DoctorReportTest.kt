@@ -119,7 +119,7 @@ class DoctorReportTest {
         collector.focus(ForegroundWindow("moves", "Chess", windowClass = "org.example.Chess"))
         assertEquals(listOf(4, 1, 1), report().run { listOf(windows, players, games) }.map { it.items?.size })
 
-        val report = report(HideSettings(rules = listOf("salary", "vs code", "tunes", "go"), apps = listOf("org.example.Mail")))
+        val report = report(HideSettings(rules = listOf("notes", "vs code", "tunes", "go"), apps = listOf("org.example.Mail")))
 
         assertEquals(listOf(listOf("org.example.Chess")), report.windowIds())
         assertEquals(emptyList(), report.players.items)
@@ -128,7 +128,7 @@ class DoctorReportTest {
 
     @Test
     fun `a window hidden from the start is never kept`() = runBlocking {
-        collector().focus(ForegroundWindow("salary review", "Notes", windowClass = "org.example.Notes"), HideSettings(rules = listOf("salary")))
+        collector().focus(ForegroundWindow("salary review", "Notes", windowClass = "org.example.Notes"), HideSettings(rules = listOf("notes")))
 
         assertEquals(emptyList(), report().windows.items)
     }

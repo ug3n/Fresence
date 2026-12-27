@@ -598,13 +598,13 @@
     <string name="health_case_huawei_body">Huawei Health does not pass data to Health Connect. The phone will count steps, sleep will not come through.</string>
     <string name="hide_title">Hidden</string>
     <string name="hide_nothing">Nothing is hidden</string>
-    <string name="hide_how">Words are matched against the window title, the app name and what is playing. Fresence does not see which site is open: a site is hidden only when its name is in the title.</string>
-    <string name="hide_example_window">Window "%1$s"</string>
+    <string name="hide_window_title">Friends see the app name, never the window title</string>
+    <string name="hide_how">Words are matched against the app name, the game and what is playing.</string>
+    <string name="hide_example_video">Video "%1$s"</string>
     <string name="hide_example_hidden">hidden</string>
-    <string name="hide_example_no_address">the title has no address</string>
     <string name="hide_example_whole_word">needs a whole word or *</string>
     <string name="hide_how_title">How words work</string>
-    <string name="hide_add_placeholder">Word, site or app</string>
+    <string name="hide_add_placeholder">Word or app</string>
     <string name="hide_add">Add</string>
     <string name="hide_remove">Remove</string>
     <string name="hide_rules">Words</string>

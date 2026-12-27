@@ -112,6 +112,7 @@ import app.fresence.ui.resources.hide_packs
 import app.fresence.ui.resources.hide_remove
 import app.fresence.ui.resources.hide_rules
 import app.fresence.ui.resources.hide_title
+import app.fresence.ui.resources.hide_window_title
 import app.fresence.ui.resources.settings_background_sharing
 import app.fresence.ui.resources.settings_background_sharing_hint
 import app.fresence.ui.resources.settings_detect_dnd
@@ -377,6 +378,12 @@ private fun HideBody(
         },
     ) { padding ->
         SettingsColumn(Modifier.padding(padding).consumeWindowInsets(padding).windowInsetsPadding(steadyKeyboard()), gap = 24.dp) {
+            Text(
+                stringResource(Res.string.hide_window_title),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
             Packs(packs, ui, onOpen = { show(HideSheet.Pack(it)) }, onToggle = edits.setPack)
             val reveal = rememberDisclosure()
             AnimatedVisibility(chosen.isNotEmpty() || loaded?.isEmpty() != true, enter = reveal.enter, exit = reveal.exit) {

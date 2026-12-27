@@ -5,8 +5,7 @@ import kotlinx.coroutines.flow.update
 
 internal enum class SeenKind { WINDOWS, PLAYERS, GAMES }
 
-// The title is held only to apply hide rules again, it is never reported.
-internal data class SeenThing(val ids: List<String>, val name: String? = null, val title: String = "")
+internal data class SeenThing(val ids: List<String>, val name: String? = null)
 
 // things is null until the source was read once.
 internal data class SeenSource(
@@ -26,10 +25,10 @@ internal class SeenThings {
 
     fun read(kind: SeenKind, failing: Boolean) = change(kind) { it.copy(failing = failing, things = it.things.orEmpty()) }
 
-    fun see(kind: SeenKind, ids: List<String?>, name: String? = null, title: String = "") {
+    fun see(kind: SeenKind, ids: List<String?>, name: String? = null) {
         val given = ids.filterNotNull().filter { it.isNotEmpty() }.distinct()
         if (given.isEmpty()) return
-        change(kind) { it.copy(things = it.things.orEmpty() + (given to SeenThing(given, name?.takeIf(String::isNotEmpty), title))) }
+        change(kind) { it.copy(things = it.things.orEmpty() + (given to SeenThing(given, name?.takeIf(String::isNotEmpty)))) }
     }
 
     private fun change(kind: SeenKind, how: (SeenSource) -> SeenSource) {
