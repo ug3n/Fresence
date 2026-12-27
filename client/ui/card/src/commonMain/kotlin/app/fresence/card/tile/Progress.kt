@@ -17,7 +17,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -102,40 +101,32 @@ fun animatedFill(
     // A leap eases from where the fill was onto the live value, so a value that keeps moving is met instead of chased.
     val catchUp = remember { Animatable(1f) }
     var from by remember { mutableFloatStateOf(0f) }
-    var frozen by remember { mutableStateOf<Float?>(null) }
-    val fill = remember { derivedStateOf { frozen ?: lerp(from, live(), catchUp.value) } }
+    var last by remember { mutableFloatStateOf(Snapshot.withoutReadObservation { live() }) }
+    val follow = { to: Float -> following() || to - last in 0f..step * TICK_SNAP_STEPS }
+    val fill = remember { derivedStateOf { lerp(from, live().let { if (follow(it)) it else last }, catchUp.value) } }
     ShownTimeEffect(catchUp) {
-        var last = Snapshot.withoutReadObservation { live() }
         var holding: Job? = null
         suspend fun leap(to: Float) {
-            from = frozen ?: lerp(from, last, catchUp.value)
-            last = to
+            val drawn = lerp(from, last, catchUp.value)
             catchUp.snapTo(0f)
-            frozen = null
-            launch { catchUp.animateTo(1f, leapSpec) }
-        }
-        fun settle(to: Float) {
-            holding?.cancel()
-            holding = null
-            frozen = null
+            from = drawn
             last = to
+            launch { catchUp.animateTo(1f, leapSpec) }
         }
         snapshotFlow(live).collect { to ->
             when {
-                following() -> {
-                    settle(to)
-                    catchUp.snapTo(1f)
+                follow(to) -> {
+                    holding?.cancel()
+                    holding = null
+                    last = to
+                    if (following()) catchUp.snapTo(1f)
                 }
-                to - last in 0f..step * TICK_SNAP_STEPS -> settle(to)
                 holding != null -> Unit
                 holdMs <= 0L -> leap(to)
-                else -> {
-                    frozen = fill.value
-                    holding = launch {
-                        awaitFrame(withFrameMillis { it } + holdMs)
-                        holding = null
-                        leap(live())
-                    }
+                else -> holding = launch {
+                    awaitFrame(withFrameMillis { it } + holdMs)
+                    holding = null
+                    leap(live())
                 }
             }
         }

@@ -1,5 +1,6 @@
 package app.fresence.card.tile
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,7 @@ import app.fresence.card.grid.CardGrid
 import app.fresence.ui.app.TileTime
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runComposeUiTest
+import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Form
 import kotlin.math.abs
 import kotlin.test.Test
@@ -73,6 +75,24 @@ class TickTest {
         fraction = 0.1f
         repeat(2) { mainClock.advanceTimeByFrame() }
         assertTrue(fill.value > 0.1f && fill.value < 0.8f, "a jump back animates, got ${fill.value}")
+    }
+
+    @Test
+    fun theBarOfTheNextSongLeavesFromWhereItWasInsteadOfJumping() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        var fraction by mutableFloatStateOf(0.6f)
+        val drawn = mutableListOf<Float>()
+        setContent {
+            val fill = animatedFill({ fraction }, tickStep = 0.01f, holdMs = Motion.ChangeHoldMs)
+            Canvas(Modifier.size(1.dp)) { drawn += fill.value }
+        }
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        fraction = 0.1f
+        repeat(60) { mainClock.advanceTimeByFrame() }
+
+        assertEquals(0.1f, drawn.last())
+        val steps = drawn.zipWithNext { a, b -> abs(b - a) }
+        assertTrue(steps.max() < 0.1f, "the bar moved by ${steps.max()} of its width in one frame: $drawn")
     }
 
     @Test
