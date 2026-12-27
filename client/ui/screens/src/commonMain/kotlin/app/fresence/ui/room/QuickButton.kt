@@ -4,8 +4,11 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -52,14 +55,16 @@ internal fun QuickButton(target: HoldTarget, hidden: Boolean, held: HeldCard, co
     val spot = remember { GlyphPlace() }
     val label = stringResource(action.label)
     val pointer = remember { MutableInteractionSource() }
-    val hovered by pointer.collectIsHoveredAsState()
-    val ink = animateFloatAsState(if (hovered && shown) 1f else QUICK_ALPHA, MaterialTheme.motionScheme.fastEffectsSpec())
+    val engaged = pointer.isEngaged()
+    val ink = animateFloatAsState(if (shown && engaged) 1f else QUICK_ALPHA, MaterialTheme.motionScheme.fastEffectsSpec())
     val touch = if (shown) {
         Modifier
             .claimsHold(cardAmbient().claims)
             .hoverable(pointer)
             .clip(CircleShape)
-            .pressable(hover = false) { if (settled.value == 1f) menu.runQuick(action, target, held, spot.center) }
+            .pressable(interactionSource = pointer, hover = false, indication = null) {
+                if (settled.value == 1f) menu.runQuick(action, target, held, spot.center)
+            }
             .semantics { contentDescription = label }
     } else {
         Modifier
@@ -80,6 +85,14 @@ internal fun QuickButton(target: HoldTarget, hidden: Boolean, held: HeldCard, co
             Symbol(symbol, size = QuickGlyph, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+@Composable
+private fun InteractionSource.isEngaged(): Boolean {
+    val hovered by collectIsHoveredAsState()
+    val pressed by collectIsPressedAsState()
+    val focused by collectIsFocusedAsState()
+    return hovered || pressed || focused
 }
 
 private fun Modifier.hangsAroundGlyph() = layout { measurable, _ ->

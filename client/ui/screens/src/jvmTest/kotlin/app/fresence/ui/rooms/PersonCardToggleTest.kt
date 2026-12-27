@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -202,6 +203,7 @@ private const val DETAIL_TEXT = "Back at six"
 private const val LOWEST_DETAIL_TEXT = "ZZ1234"
 private const val PILL_TEXT = "New photo and clip"
 private const val PILL_LEAVES_MS = 200L
+private const val QUICK_ANSWER_MS = 300L
 private const val FRESH_PHOTO_TEXT = "New photo"
 private const val TALL_CARD = "Ilya"
 private const val WAITING = "Getting the weather"
@@ -603,18 +605,24 @@ class PersonCardToggleTest {
     }
 
     @Test
-    fun aPointerOverTheQuickButtonOnlyBrightensItsIcon() = runBare {
+    fun aPointerOverTheQuickButtonOnlyBrightensItsIcon() = quickButtonAnswersWithItsIconOnly { performMouseInput { moveTo(center) } }
+
+    @Test
+    fun aPressOnTheQuickButtonDrawsNoCircleAroundItsIcon() = quickButtonAnswersWithItsIconOnly { performTouchInput { down(center) } }
+
+    private fun quickButtonAnswersWithItsIconOnly(act: SemanticsNodeInteraction.() -> Unit) = runBare {
         ownCardWithUndo(FakeTiles(placedTile("cup")), quickMenu(OwnQuickAction.OWN_QUICK_ACTION_EDIT))
         waitForIdle()
         val button = onNodeWithContentDescription("Edit card")
         val rest = button.captureToImage().toPixelMap()
 
-        button.performMouseInput { moveTo(center) }
+        button.act()
+        mainClock.advanceTimeBy(QUICK_ANSWER_MS)
         waitForIdle()
 
-        val hovered = button.captureToImage().toPixelMap()
-        val changed = (0 until rest.height).flatMap { y -> (0 until rest.width).map { x -> x to y } }.filter { (x, y) -> rest[x, y] != hovered[x, y] }
-        assertTrue(changed.isNotEmpty(), "the icon answers the pointer")
+        val answered = button.captureToImage().toPixelMap()
+        val changed = (0 until rest.height).flatMap { y -> (0 until rest.width).map { x -> x to y } }.filter { (x, y) -> rest[x, y] != answered[x, y] }
+        assertTrue(changed.isNotEmpty(), "the icon answers")
         val glyph = with(density) { 18.dp.toPx() } / 2 + 1
         val away = changed.filter { (x, y) -> abs(x - rest.width / 2f) > glyph || abs(y - rest.height / 2f) > glyph }
         assertEquals(emptyList(), away, "something is drawn around the icon")
