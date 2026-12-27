@@ -1172,6 +1172,15 @@ class PersonCardToggleTest {
         onNodeWithText(PILL_TEXT, useUnmergedTree = true).assertExists()
     }
 
+    @Test
+    fun aPhotoNotDownloadedYetIsNotABlankSpotInTheFreshPill() = runBare {
+        cards(this, only = Sample.ilya)
+        val image = onRoot().captureToImage().toPixelMap()
+        val thumb = newestThumbCentre()
+        val marked = image.countIn(thumb) { it != image[thumb.left, thumb.top] }
+        assertTrue(marked > 0, "the thumb of an unfetched photo is one flat colour")
+    }
+
     private suspend fun SampleAgent.postOwn(kind: Kind, path: String) {
         post(LocalFile(path), kind, setOf(Sample.friends), 1.hours, notify = false)
     }

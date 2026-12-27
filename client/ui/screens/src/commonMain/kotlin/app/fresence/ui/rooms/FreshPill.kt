@@ -30,7 +30,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -174,6 +176,13 @@ private fun FreshThumb(item: SeriesItem, ring: Color, viewing: MediaViewing?, gl
             .background(colors.surfaceContainerHighest),
     ) {
         val picture = Modifier.matchParentSize()
+        val waited = remember { item.file == null }
+        var drawn by remember(item.file) { mutableStateOf(false) }
+        if (item is SeriesItem.Shot && (item.file == null || viewing == null && waited && !drawn)) {
+            Box(picture.background(colors.outlineVariant), contentAlignment = Alignment.Center) {
+                Symbol(UNFETCHED_PHOTO_SYMBOL, size = UnfetchedSymbolSize, tint = colors.onSurfaceVariant)
+            }
+        }
         if (viewing != null) {
             viewing.ThumbPicture(item.id, picture)
         } else if (item is SeriesItem.Reel) {
@@ -183,8 +192,8 @@ private fun FreshThumb(item: SeriesItem, ring: Color, viewing: MediaViewing?, gl
             val still = item.file?.let { rememberClipStill(item.post, it, viewerSide) } ?: preview
             val file = item.file
             if (file != null) FileFrameBox(file, still, picture) else ClipStill(still, picture)
-        } else if (item.file != null) {
-            Picture(checkNotNull(item.file), onError = {}, picture)
+        } else {
+            item.file?.let { Picture(it, onError = {}, picture, onDraw = { drawn = true }) }
         }
         if (item is SeriesItem.Reel) {
             Symbol(
@@ -259,6 +268,7 @@ private val LabelRoll = ContentTransform(
 internal const val FRESH_PILL_TAG = "fresh_pill"
 internal const val FRESH_THUMB_TAG = "fresh_thumb"
 internal const val FRESH_ARROW_TAG = "fresh_arrow"
+private const val UNFETCHED_PHOTO_SYMBOL = "image"
 private const val MAX_THUMBS = 3
 private val PillHeight = 28.dp
 private val PillInset = 4.dp
@@ -269,3 +279,4 @@ internal val ThumbOverlap = 6.dp
 internal val ThumbRing = 1.5.dp
 private val ArrowSize = 18.dp
 private val PlaySize = 14.dp
+private val UnfetchedSymbolSize = 12.dp
