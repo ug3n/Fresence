@@ -1,6 +1,10 @@
 package app.fresence.card.media.unfold
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -20,7 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,8 +47,8 @@ import app.fresence.card.media.ViewerAge
 import app.fresence.card.media.ViewerButton
 import app.fresence.card.media.ViewerShare
 import app.fresence.card.media.chromeWindow
-import app.fresence.card.media.fadesOffPage
 import app.fresence.card.media.onPage
+import app.fresence.card.media.pagesAway
 import app.fresence.card.media.rememberDeleteAsk
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
@@ -55,6 +59,7 @@ import app.fresence.card.tile.ToggleGlyph
 import app.fresence.uikit.theme.LocalDarkColorScheme
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
 
 internal val PhotoCorner = 28.dp
 private val PhotoInset = 16.dp
@@ -69,13 +74,16 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
     val item = viewer.shown ?: opening.items.firstOrNull { it.id == playback.id }
     val arrives = Modifier.graphicsLayer { alpha = chromeWindow(viewer.flight.p) }
     val onPage = Modifier.align(Alignment.Center).onPage(viewer.pager, opening, playback.id).then(arrives)
-    key(playback) { ToggleGlyph(playback, onPage) }
+    val clip = playback.takeIf { opening.items.any { it.id == playback.id && it is SeriesItem.Reel && it.file != null } }
+    ClipChrome(clip, Modifier.matchParentSize()) { of ->
+        ToggleGlyph(of, Modifier.align(Alignment.Center).onPage(viewer.pager, opening, of.id).then(arrives))
+    }
     PlaybackFailedPill(playback.failed, onPage)
     CompositionLocalProvider(LocalStageReach provides viewer.showing, LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         MaterialTheme(colorScheme = LocalDarkColorScheme.current) {
             Box(Modifier.matchParentSize().then(arrives)) {
                 NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.matchParentSize())
-                BottomBar(viewer, opening, playback, item)
+                BottomBar(viewer, opening, clip, item)
                 Cross(playback, pointed)
             }
         }
@@ -83,12 +91,10 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
 }
 
 @Composable
-private fun BoxScope.BottomBar(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, item: SeriesItem?) {
-    val clip = (opening.items.firstOrNull { it.id == playback.id } as? SeriesItem.Reel)?.takeIf { it.file != null }
-    val ofClip = Modifier.fadesOffPage(viewer.pager, opening, playback.id)
-    if (clip != null) {
+private fun BoxScope.BottomBar(viewer: MediaViewerState, opening: TileOpening, clip: SeriesPlayback?, item: SeriesItem?) {
+    ClipChrome(clip, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(ScrimHeight)) { of ->
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(ScrimHeight).then(ofClip)
+            Modifier.fillMaxSize().followsPageUntilLeft(viewer, opening, of.id)
                 .clip(RoundedCornerShape(bottomStart = PhotoCorner, bottomEnd = PhotoCorner))
                 .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.scrim.copy(alpha = SCRIM_ALPHA)))),
         )
@@ -108,17 +114,36 @@ private fun BoxScope.BottomBar(viewer: MediaViewerState, opening: TileOpening, p
             )
         }
         Box(Modifier.weight(1f).height(PhotoButtonSize)) {
-            if (clip != null) {
-                key(playback) {
-                    Row(Modifier.fillMaxSize().then(ofClip), verticalAlignment = Alignment.CenterVertically) {
-                        if (playback.hasSound) SoundToggle(playback)
-                        SeekMeter(playback, MaterialTheme.colorScheme.primary, Modifier.weight(1f).fillMaxHeight())
-                    }
+            ClipChrome(clip, Modifier.fillMaxSize()) { of ->
+                Row(Modifier.fillMaxSize().followsPageUntilLeft(viewer, opening, of.id), verticalAlignment = Alignment.CenterVertically) {
+                    if (of.hasSound) SoundToggle(of)
+                    SeekMeter(of, MaterialTheme.colorScheme.primary, Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }
         OwnActions(opening, item)
         opening.share?.let { ViewerShare(it, item, PhotoButtonSize, onPhoto = true) }
+    }
+}
+
+@Composable
+private fun ClipChrome(clip: SeriesPlayback?, modifier: Modifier = Modifier, content: @Composable BoxScope.(SeriesPlayback) -> Unit) {
+    AnimatedContent(
+        clip,
+        modifier,
+        transitionSpec = { EnterTransition.None togetherWith fadeOut(Motion.swapOut) using null },
+        contentKey = { it?.id },
+    ) { of ->
+        Box(Modifier.fillMaxSize()) { if (of != null) content(of) }
+    }
+}
+
+@Composable
+private fun Modifier.followsPageUntilLeft(viewer: MediaViewerState, opening: TileOpening, id: String): Modifier {
+    val lastAlpha = remember { floatArrayOf(0f) }
+    return graphicsLayer {
+        if (viewer.shown?.id == id) lastAlpha[0] = 1f - abs(viewer.pager.pagesAway(opening, id) ?: 1f).coerceAtMost(1f)
+        alpha = lastAlpha[0]
     }
 }
 

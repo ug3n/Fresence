@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import app.fresence.card.media.CLIP_GLYPH_TAG
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaScreenLayout
@@ -592,5 +593,24 @@ class CardMediaPanelTest {
         val share = onNodeWithTag(VIEWER_SHARE).fetchSemanticsNode().boundsInRoot
 
         assertTrue(age.right < meter.left && meter.right < share.left, "$age $meter $share")
+    }
+
+    @Test
+    fun theMeterAndGlyphOfAClipFlippedAwayFromDoNotVanishInOneFrame() = runComposeUiTest {
+        open(squareHashedClip(), square, decoder = TallStill())
+        onNodeWithTag(CARD_MEDIA_PHOTO).performClick()
+        waitForIdle()
+        onNodeWithTag(CLIP_GLYPH_TAG).assertExists()
+        mainClock.autoAdvance = false
+
+        checkNotNull(place.viewer).flipTo(1)
+        repeat(2) { mainClock.advanceTimeByFrame() }
+        onNodeWithTag(VIEWER_METER).assertExists()
+        onNodeWithTag(CLIP_GLYPH_TAG).assertExists()
+
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNodeWithTag(VIEWER_METER).assertDoesNotExist()
+        onNodeWithTag(CLIP_GLYPH_TAG).assertDoesNotExist()
     }
 }
