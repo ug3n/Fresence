@@ -195,5 +195,31 @@ class SlowFramesTest(unittest.TestCase):
         self.assertEqual(perf_report.mark_of(marks, BASE + 400 * MS), "-")
 
 
+def runs(step, metric, *values):
+    return {step: [{"trace": f"new-{step}-r{i}", "p99": "20.0", metric: str(value)} for i, value in enumerate(values, 1)]}
+
+
+class VerdictTest(unittest.TestCase):
+    def test_a_step_slower_in_every_run_is_worse(self):
+        worse, _ = perf_report.verdict(runs("scroll", "p90", 24.1, 25.0, 23.8), runs("scroll", "p90", 18.0, 19.2, 18.4))
+        self.assertEqual(worse, [("scroll", "p90", 18.4, 24.1, "new-scroll-r1")])
+
+    def test_one_fast_run_among_the_new_ones_is_noise(self):
+        self.assertEqual(perf_report.verdict(runs("scroll", "p90", 24.1, 25.0, 18.9), runs("scroll", "p90", 18.0, 19.2, 18.4)), ([], []))
+
+    def test_a_growth_under_a_tenth_is_noise(self):
+        self.assertEqual(perf_report.verdict(runs("scroll", "p90", 19.4, 19.5, 19.6), runs("scroll", "p90", 18.0, 18.2, 18.4)), ([], []))
+
+    def test_a_hitch_in_every_run_where_there_was_none_is_worse(self):
+        worse, _ = perf_report.verdict(runs("drag", "hitches", 1, 2, 1), runs("drag", "hitches", 0, 0, 0))
+        self.assertEqual([row[:4] for row in worse], [("drag", "hitches", 0.0, 1.0)])
+
+    def test_two_runs_are_too_few_to_judge(self):
+        self.assertEqual(perf_report.verdict(runs("idle", "p90", 40, 41), runs("idle", "p90", 10, 11, 12)), ([], ["idle"]))
+
+    def test_a_run_without_the_metric_is_not_judged_by_it(self):
+        self.assertEqual(perf_report.verdict(runs("idle", "UI", "-", 9.0, 9.1), runs("idle", "UI", 1.0, 1.1, 1.2)), ([], []))
+
+
 if __name__ == "__main__":
     unittest.main()

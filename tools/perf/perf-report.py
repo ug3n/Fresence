@@ -27,6 +27,7 @@ import glob
 import json
 import os
 import re
+import statistics
 import subprocess
 import sys
 from collections import Counter, defaultdict, namedtuple
@@ -86,6 +87,12 @@ NS_PER_SECOND = 1_000_000_000
 SPLIT_SELF_ROWS = 2
 SLOW_FRAME_ROWS = 24
 SLOW_FRAME_SELF_ROWS = 3
+VERDICT_METRICS = ("p90", "p99", "hitches", "UI", "RT")
+VERDICT_RUNS = 3
+VERDICT_GROWTH = 1.1
+VERDICT_FLOOR = 0.5
+VERDICT_SLOW_MS = 25
+VERDICT_FRAMES = 3
 MARK_LEAD_MS = 60
 SPLIT_NAME_CHARS = 40
 SPLIT_COMPOSE_SLICES = ("Recomposer:recompose", "Compose:recompose")
@@ -870,11 +877,68 @@ def headline_table(names):
           TABLE_COLUMNS, [[row.get(c, "-") for c in TABLE_COLUMNS] for row in rows] or [["no reports; a label needs unsynced/perf/<label>-*.json"] + [""] * 10])
 
 
+def step_runs(label):
+    runs = defaultdict(list)
+    for f in sorted(glob.glob(str(PERF_DIR / f"{label}-*.json"))):
+        row = json.loads(Path(f).read_text())
+        runs[re.sub(r"-r\d+$", "", row["trace"].removeprefix(f"{label}-"))].append(row)
+    return runs
+
+
+def grown(now, base):
+    middle = statistics.median(now), statistics.median(base)
+    return min(now) > max(base) and middle[0] >= middle[1] * VERDICT_GROWTH and middle[0] - middle[1] >= VERDICT_FLOOR
+
+
+def verdict(now, base):
+    """The steps both labels have, as rows (step, metric, base median, median, traces by p99), and the steps with too few runs to judge."""
+    worse, thin = [], []
+    for step in sorted(now.keys() & base.keys()):
+        if min(len(now[step]), len(base[step])) < VERDICT_RUNS:
+            thin.append(step)
+            continue
+        slowest = max(now[step], key=lambda row: float(row["p99"]))["trace"]
+        for metric in VERDICT_METRICS:
+            values = [[float(row[metric]) for row in side[step] if re.fullmatch(r"[\d.]+", str(row.get(metric, "")))] for side in (now, base)]
+            if all(len(side) >= VERDICT_RUNS for side in values) and grown(*values):
+                worse.append((step, metric, statistics.median(values[1]), statistics.median(values[0]), slowest))
+    return worse, thin
+
+
+def verdict_report(label, base_label):
+    now, base = step_runs(label), step_runs(base_label)
+    worse, thin = verdict(now, base)
+    judged = len(now.keys() & base.keys()) - len(thin)
+    for step in thin:
+        print(f"perf_verdict step={step} not_judged runs={len(now[step])} base_runs={len(base[step])} needed={VERDICT_RUNS}")
+    if not judged:
+        print(f"perf_verdict nothing_judged label={label} base={base_label}")
+        return 2
+    for step, metric, was, became, _ in worse:
+        print(f"perf_verdict step={step} metric={metric} was={was:g} now={became:g}")
+    for trace in dict.fromkeys(row[-1] for row in worse):
+        longest_frames(PERF_DIR / f"{trace}.perfetto-trace")
+    print(f"perf_verdict {'worse' if worse else 'same'} label={label} base={base_label} steps={judged}")
+    return 1 if worse else 0
+
+
+def longest_frames(path):
+    tp = open_trace(str(path))
+    upid, main = app_process(tp, str(path))
+    if upid is not None:
+        render = next((r.utid for r in query(tp, f"select utid from thread where upid = {upid} and name = 'RenderThread'")), None)
+        _, rows = slow_frame_rows(tp, upid, main, render, VERDICT_SLOW_MS)
+        table(f"the longest frames of {path}", ["at s", "mark", "frame", "main largest self", "RT largest self"],
+              [[row[0], row[1], row[2], row[5], row[7]] for row in sorted(rows, key=lambda r: -float(r[2]))[:VERDICT_FRAMES]])
+    tp.close()
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("traces", nargs="*", metavar="trace", help="perfetto trace or simpleperf data to report; with --slices, the traces to sum over")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--table", nargs="+", metavar="label|json", help="one row per trace from the <trace>.json files, a label expands to unsynced/perf/<label>-*.json")
+    mode.add_argument("--verdict", nargs=2, metavar=("label", "base"), help="which steps of a bench label are slower than in the base label, with their longest frames; exit 1 when one is")
     mode.add_argument("--slices", metavar="name,name", help="sum the outermost main-thread slices of those names over the traces and split them by perf samples")
     mode.add_argument("--actions", action="store_true", help="only the per-action table and the sf_dropped line (tools/run/android motion)")
     mode.add_argument("--split", action="store_true", help="split the first frames of each action mark into phases, RenderThread and shader compiles")
@@ -892,6 +956,8 @@ def main():
     args = parse_args()
     if args.table:
         headline_table(args.table)
+    elif args.verdict:
+        sys.exit(verdict_report(*args.verdict))
     elif args.slices:
         slices_report(args.slices.split(","), args.traces)
     elif args.actions:
