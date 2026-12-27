@@ -14,12 +14,16 @@ import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.protocol.TILE_CODE_MAX_BYTES
 import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
+import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileWish
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.time.Instant
@@ -28,7 +32,7 @@ import kotlin.time.toKotlinInstant
 import fresence.content.v1.CardMakeup as WireMakeup
 
 /** A custom tile as it was last put for a card that is not stored yet. */
-data class CardTile(val program: TileProgram, val size: TileSize)
+data class CardTile(val program: TileProgram, val size: TileSize, val scene: Scene? = null)
 
 /** What is known of a card: the set that is saved and the request that stands for it, either of them may be missing. */
 data class CardRequest(val card: String, val makeup: CardMakeup, val theme: String, val wish: TileWishHeld?, val saved: SavedCard?)
@@ -90,6 +94,11 @@ class CardBench internal constructor(
 
     /** The tiles `session` put for the card and has not stored, by the id each has in the account. */
     fun tiles(card: String, session: String?): Map<String, CardTile> = put.value[Put(requestNow(card), session)].orEmpty()
+
+    /** The tiles whoever works on the card now has put and not stored, in the order they were first put. */
+    fun inWork(card: String): Flow<Map<String, CardTile>> = combine(put, content, bench.holders) { put, _, holders ->
+        if (card in holders) put[Put(requestNow(card), holders[card])].orEmpty() else emptyMap()
+    }.distinctUntilChanged()
 
     fun now(): Instant = env.clock.now()
 
@@ -164,7 +173,7 @@ class CardBench internal constructor(
             source = declared.kept(source),
         )
         val key = Put(requestNow(card), session)
-        put.update { held -> held + (key to held[key].orEmpty() + (tile to CardTile(program, size))) }
+        put.update { held -> held + (key to held[key].orEmpty() + (tile to CardTile(program, size, check.drawings.first().scene))) }
         if (wish != null) renew(card, wish, session)
         val approval = declared.shell?.takeIf { approvedLines()[tile] != it }
         return TilePut.Added(tile, 0, check.findings, approval, printed?.let { runner.read(it, declared.keys, now) }, check.drawings)

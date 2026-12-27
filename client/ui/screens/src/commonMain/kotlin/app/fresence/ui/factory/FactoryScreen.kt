@@ -1,6 +1,9 @@
 package app.fresence.ui.factory
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,10 +108,11 @@ fun FactoryPages(
         AnimatedContent(
             page,
             Modifier.fillMaxSize(),
-            transitionSpec = { fadeIn(Motion.disclose()) togetherWith fadeOut(Motion.disclose()) },
+            transitionSpec = { crossing(initialState, targetState) },
             contentKey = ::contentOf,
             label = "page",
         ) { shown ->
+            val handover = CardHandover(landing, transition.targetState == EnterExitState.PostExit && shown.handsOverTo(page), pictures)
             when (shown) {
                 is FactoryPage.Connecting -> ConnectingPage(shown, wide, events)
 
@@ -122,11 +127,12 @@ fun FactoryPages(
                     shown.approving?.let { ApprovalSheet(it, events) }
                 }
 
-                is FactoryPage.CardAsk -> CardAsked(shown, text, wide, landing, events, pictures)
+                is FactoryPage.CardAsk -> CardAsked(shown, text, wide, handover, events)
 
-                is FactoryPage.CardDone -> CardDonePage(shown, text, wide, events.forCard(), pictures, correcting)
+                is FactoryPage.CardDone -> CardPlatePage(shown, text, wide, handover, events.forCard(), correcting)
             }
         }
+        SideEffect { landing.last = page }
         page.drawers?.let { drawers ->
             if (drawers.choosing) WhoDrawsSheet(drawers.found, events.on(page))
             drawers.said?.let { SaidSheet(it, events.onCloseSaid) }
@@ -134,22 +140,30 @@ fun FactoryPages(
     }
 }
 
+private fun crossing(from: FactoryPage, to: FactoryPage): ContentTransform {
+    val enter = if (from.handsOverTo(to)) EnterTransition.None else fadeIn(Motion.disclose())
+    return enter togetherWith fadeOut(Motion.disclose())
+}
+
 /** Pages with the same key change in place; a new key crosses over. */
 private fun contentOf(page: FactoryPage): Any = when (page) {
     is FactoryPage.Handoff -> listOf(page.handed, page.refusal != null)
-    is FactoryPage.CardAsk -> page.wish != null
-    is FactoryPage.Connecting, is FactoryPage.FirstRequest, is FactoryPage.Chat, is FactoryPage.Stage, is FactoryPage.CardDone -> page::class
+    is FactoryPage.CardAsk -> listOf(page.wish != null, page.onPlate)
+    is FactoryPage.CardDone -> listOf(page::class, page.onPlate)
+    is FactoryPage.Connecting, is FactoryPage.FirstRequest, is FactoryPage.Chat, is FactoryPage.Stage -> page::class
 }
 
 /** A card that was asked for waits on the page a tile's first request waits on. */
 @Composable
-private fun CardAsked(page: FactoryPage.CardAsk, text: String, wide: Boolean, landing: Landing, events: FactoryEvents, pictures: CardPictures) {
+private fun CardAsked(page: FactoryPage.CardAsk, text: String, wide: Boolean, handover: CardHandover, events: FactoryEvents) {
     val wish = page.wish
-    if (wish == null) {
-        CardAskPage(page, text, wide, events, pictures)
+    if (page.onPlate) {
+        CardPlatePage(page, text, wide, handover, events.forCard())
+    } else if (wish == null) {
+        CardAskPage(page, text, wide, events, handover.pictures)
     } else {
         val request = FactoryPage.FirstRequest(page.away, begun = true, wish = wish, drawers = page.drawers)
-        FirstRequestPage(request, text, wide, landing, events.forCard())
+        FirstRequestPage(request, text, wide, handover.landing, events.forCard(), handover.leaves)
     }
 }
 

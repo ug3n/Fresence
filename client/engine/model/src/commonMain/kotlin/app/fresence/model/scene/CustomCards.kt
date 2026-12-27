@@ -27,6 +27,9 @@ data class CustomCard(
     val usedOrCorrected: Boolean = false,
 )
 
+/** A custom tile the agent has put for a card that is not stored yet. */
+data class WorkTile(val id: String, val size: TileSize, val drawing: SceneDrawing)
+
 /** The whole cards of the user. A request for one is taken back by [CustomTiles.stopAsking] and drawn by [TileAgentHost.start] under its id. */
 interface CustomCards {
     /** Newest first, before them those with no layout yet. */
@@ -39,6 +42,9 @@ interface CustomCards {
 
     /** The custom tiles of the card by tile id, drawn on this device from the programs the card holds. */
     fun cardDrawings(card: String): Flow<Map<String, SceneDrawing>>
+
+    /** In the order they were put; they live in the process the agent talks to, so another device has none. */
+    fun cardInWork(card: String): Flow<List<WorkTile>> = flowOf(emptyList())
 
     suspend fun renameCard(card: String, name: String)
 

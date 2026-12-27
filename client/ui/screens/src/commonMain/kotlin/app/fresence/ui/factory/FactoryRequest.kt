@@ -101,8 +101,9 @@ import kotlin.math.roundToInt
 private const val AT_REST = 0.01f
 private const val SHUT_BY = 0.4f
 private const val WORDS_FROM = 0.75f
-private const val FIGURE_SHARE = 0.76f
-private const val ICON_SHARE = 0.33f
+internal const val FIGURE_SHARE = 0.76f
+internal const val ICON_SHARE = 0.33f
+internal const val FIGURE_OVER_SIDE = 1.15f
 private val EDGE = 16.dp
 private val GAP = 24.dp
 private val DOT = 64.dp
@@ -120,7 +121,14 @@ private val IDEAS = listOf(
 
 /** The request typed in the field; once sent, the field itself closes into the figure the tile later comes out of. */
 @Composable
-internal fun FirstRequestPage(page: FactoryPage.FirstRequest, text: String, wide: Boolean, landing: Landing, events: FactoryEvents) {
+internal fun FirstRequestPage(
+    page: FactoryPage.FirstRequest,
+    text: String,
+    wide: Boolean,
+    landing: Landing,
+    events: FactoryEvents,
+    handsOver: Boolean = false,
+) {
     Column(Modifier.fillMaxSize()) {
         FactoryBar(events.onBack, onConnection = events.onConnection, onTour = events.onTour)
         events.onCard?.let { onCard ->
@@ -130,13 +138,15 @@ internal fun FirstRequestPage(page: FactoryPage.FirstRequest, text: String, wide
             BoxWithConstraints {
                 val left = maxHeight - WORDS_ROOM - GAP * 2 - DOT - EDGE * 2
                 val hero = minOf(HERO * if (wide) WIDE_GROWTH else 1f, maxWidth - EDGE * 2, left).coerceAtLeast(LEAST_HERO)
-                RequestParts(page, text, landing, events, RequestRoom(constraints.maxHeight, hero, wide))
+                RequestParts(page, text, landing, events, RequestRoom(constraints.maxHeight, hero, wide, handsOver))
             }
         }
     }
 }
 
-private class RequestRoom(val viewport: Int, val hero: Dp, val wide: Boolean)
+private class RequestRoom(val viewport: Int, val hero: Dp, val wide: Boolean, handsOver: Boolean) {
+    val figureAlpha = if (handsOver) 0f else 1f
+}
 
 @Composable
 private fun RequestParts(page: FactoryPage.FirstRequest, text: String, landing: Landing, events: FactoryEvents, room: RequestRoom) {
@@ -167,7 +177,8 @@ private fun RequestParts(page: FactoryPage.FirstRequest, text: String, landing: 
             {
                 if (shown != null) {
                     SentField(shown.text, risen)
-                    Figure(shown.line, risen, room.hero, Modifier.takesOffFrom(landing, wish != null))
+                    val here = Modifier.graphicsLayer { alpha = room.figureAlpha }
+                    Figure(shown.line, risen, room.hero, here.takesOffFrom(landing, wish != null))
                 }
             },
             { if (shown != null) WishWords(shown, drawers, onAsked, Modifier.graphicsLayer { alpha = late(risen()) }) },
@@ -180,7 +191,7 @@ private fun RequestParts(page: FactoryPage.FirstRequest, text: String, landing: 
 
 private fun Modifier.leavesWith(risen: () -> Float) = graphicsLayer { alpha = (1f - risen() / SHUT_BY).coerceIn(0f, 1f) }
 
-private fun late(risen: Float) = ((risen - WORDS_FROM) / (1f - WORDS_FROM)).coerceIn(0f, 1f)
+internal fun late(risen: Float) = ((risen - WORDS_FROM) / (1f - WORDS_FROM)).coerceIn(0f, 1f)
 
 @Composable
 private fun TypedParts(page: FactoryPage.FirstRequest, risen: () -> Float, events: FactoryEvents) {
@@ -312,7 +323,7 @@ private fun Figure(line: FactoryLine, risen: () -> Float, hero: Dp, modifier: Mo
         },
         Alignment.Center,
     ) {
-        WorkShape(working, side * 1.15f)
+        WorkShape(working, side * FIGURE_OVER_SIDE)
         val icon = when (line) {
             FactoryLine.Working, is FactoryLine.Improving, is FactoryLine.Drawing -> "draw"
             FactoryLine.Failed, is FactoryLine.GaveUp -> "error"
@@ -334,9 +345,10 @@ private fun Figure(line: FactoryLine, risen: () -> Float, hero: Dp, modifier: Mo
 /** Never more than two texts: how the request goes, and the request itself until there is something to say about it. */
 @Composable
 internal fun WishWords(wish: FirstWish, drawers: Drawers?, events: FactoryEvents, modifier: Modifier = Modifier) {
-    val under = if (wish.line == FactoryLine.Failed) stringResource(Res.string.factory_first_refused_why) else wish.line.why() ?: wish.text
+    val refused = if (wish.line == FactoryLine.Failed) stringResource(Res.string.factory_first_refused_why) else null
+    val under = refused ?: wish.work?.leave() ?: wish.line.why() ?: wish.text
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        Swapped(wish.line.said(), "wish") { Text(it, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center) }
+        Swapped(wish.said(), "wish") { Text(it, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center) }
         Swapped(under, "wishNote") {
             Text(
                 it,
@@ -353,15 +365,16 @@ internal fun WishWords(wish: FirstWish, drawers: Drawers?, events: FactoryEvents
 }
 
 @Composable
-private fun <T> Swapped(value: T, label: String, content: @Composable (T) -> Unit) = AnimatedContent(
+internal fun <T> Swapped(value: T, label: String, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) = AnimatedContent(
     value,
+    modifier,
     transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using null },
     contentAlignment = Alignment.TopCenter,
     label = label,
 ) { content(it) }
 
 @Composable
-private fun FactoryLine.said(): String = when (this) {
+internal fun FactoryLine.said(): String = when (this) {
     FactoryLine.Working, is FactoryLine.Improving -> stringResource(Res.string.factory_drawing)
     is FactoryLine.Drawing -> stringResource(Res.string.factory_agent_draws, agent)
     FactoryLine.Away -> stringResource(Res.string.factory_on_your_computer)
@@ -412,7 +425,7 @@ private fun StepButton(text: String, onClick: () -> Unit) {
 
 /** An agent the app runs is stopped first, and the request stays to be drawn by another one. */
 @Composable
-private fun TakeBack(line: FactoryLine, events: FactoryEvents, modifier: Modifier = Modifier) {
+internal fun TakeBack(line: FactoryLine, events: FactoryEvents, modifier: Modifier = Modifier) {
     val runs = line is FactoryLine.Drawing
     FilledTonalButton(if (runs) events.onHalt else events.onStop, modifier.heightIn(min = 56.dp)) {
         Symbol(if (runs) "stop" else "close", Modifier.padding(end = 8.dp), size = 20.dp)

@@ -20,6 +20,7 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.WorkTile
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 
@@ -54,7 +55,7 @@ sealed interface FactoryLine {
 enum class FactoryButton { PLACE, STOP, TAKE_BACK }
 
 /** The request a new tile starts from. */
-data class FirstWish(val text: String, val line: FactoryLine)
+data class FirstWish(val text: String, val line: FactoryLine, val work: CardWork? = null)
 
 /** The agents of this computer the app can start by a tap. */
 data class Drawers(
@@ -202,9 +203,22 @@ internal data class FactoryDrawing(
     val tones: Map<TileTone, Scene> = emptyMap(),
     /** The custom tiles of the cards on the page, by card id. */
     val cards: Map<String, Map<String, SceneDrawing>> = emptyMap(),
-)
+    val work: List<WorkTile> = emptyList(),
+    /** The last tiles in work, until the stored card is drawn. */
+    val held: Map<String, SceneDrawing> = emptyMap(),
+) {
+    fun after(last: FactoryDrawing): FactoryDrawing = copy(
+        scenes = last.scenes + scenes,
+        held = when {
+            work.isNotEmpty() -> work.associate { it.id to it.drawing }
+            cards != last.cards && cards.values.any { it.isNotEmpty() } -> emptyMap()
+            else -> last.held
+        },
+    )
+}
 
-internal class OwnAgents(val found: List<TileAgentProgram> = emptyList(), val run: TileRun? = null, val silent: Boolean = false)
+/** Full minutes: `silent` since the last call of the run, `minutes` since its start. */
+internal class OwnAgents(val found: List<TileAgentProgram> = emptyList(), val run: TileRun? = null, val silent: Int = 0, val minutes: Int = 0)
 
 /** A null `own` is a device that cannot serve an agent. */
 internal class FactoryWorld(
@@ -331,7 +345,7 @@ private fun ownLine(id: String, wish: TileWishView?, world: FactoryWorld): Facto
     val run = own.run
     return when (wish) {
         null, is TileWishView.Improving -> null
-        is TileWishView.Working -> (run as? TileRun.Drawing)?.takeIf { it.tile == id }?.let { FactoryLine.Drawing(it.agent, own.silent) }
+        is TileWishView.Working -> (run as? TileRun.Drawing)?.takeIf { it.tile == id }?.let { FactoryLine.Drawing(it.agent, own.silent > 0) }
         is TileWishView.Failed -> gaveUp(id, run)
         is TileWishView.Waiting -> gaveUp(id, run) ?: waitingLine(id, run, world)
     }

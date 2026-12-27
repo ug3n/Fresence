@@ -59,6 +59,7 @@ import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.TileWishView
 import app.fresence.model.scene.TourTile
+import app.fresence.model.scene.WorkTile
 import app.fresence.ui.Packs
 import app.fresence.ui.editor.CardEditor
 import app.fresence.ui.editor.EditorCardPictures
@@ -68,6 +69,8 @@ import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.GRID_TILE_TAG
 import app.fresence.ui.editor.fittedInto
 import app.fresence.ui.editor.sets.SetsPage
+import app.fresence.ui.factory.CardStage
+import app.fresence.ui.factory.CardWork
 import app.fresence.ui.factory.Drawers
 import app.fresence.ui.factory.FactoryButton
 import app.fresence.ui.factory.FactoryEvents
@@ -87,6 +90,7 @@ import app.fresence.ui.resources.action_more
 import com.materialkolor.material3.dynamicColorScheme
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Scene
+import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneGroup
 import fresence.content.v1.SceneNode
 import fresence.content.v1.SceneTile
@@ -709,6 +713,28 @@ class TileFactorySnapshotTest {
     fun cardBeingCorrected() = card({ done(FactoryLine.Working) })
 
     @Test
+    fun cardReadsTheRules() = card({ ask(FactoryLine.Drawing("OpenCode"), CardWork(CardStage.Reading)) })
+
+    @Test
+    fun cardDrawsItsTiles() = card({ ask(FactoryLine.Drawing("OpenCode"), CardWork(CardStage.Drawing(3), 3, inWork)) })
+
+    @Test
+    fun cardOfASilentAgent() = card({ ask(FactoryLine.Drawing("OpenCode", silent = true), CardWork(CardStage.Silent("OpenCode", 2), 5, inWork.take(2))) })
+
+    @Test
+    fun cardDrawsItsTilesLightInTheWindow() =
+        card({ ask(FactoryLine.Drawing("OpenCode"), CardWork(CardStage.Drawing(3), 3, inWork)) }, dark = false, width = 1440)
+
+    @Test
+    fun cardCorrectedByItsOwnRun() = card({ done(FactoryLine.Drawing("OpenCode"), CardWork(CardStage.Reading, 1)) })
+
+    private val inWork by lazy {
+        List(3) { TileSize(2, 2) }.mapIndexed { at, size ->
+            WorkTile("t$at", size, SceneDrawing(tile = "t$at", scene = scenes[at % scenes.size], cols = size.cols, rows = size.rows))
+        }
+    }
+
+    @Test
     fun setsOfTheUser() = rule.screen(412, 892, true, make = account(emptyList())) {
         SetsPage(it, SampleAgent(DemoClock()), rule.platform, onTop = true, onBack = {}, onOpen = { _, _ -> })
     }
@@ -740,16 +766,16 @@ class TileFactorySnapshotTest {
         }
     }
 
-    private fun ask(line: FactoryLine? = null) = FactoryPage.CardAsk(
+    private fun ask(line: FactoryLine? = null, work: CardWork? = null) = FactoryPage.CardAsk(
         makeup = CardMakeup.MIX,
         away = false,
-        wish = line?.let { FirstWish("A card about the sea", it) },
+        wish = line?.let { FirstWish("A card about the sea", it, work) },
     )
 
-    private fun done(line: FactoryLine? = null) = FactoryPage.CardDone(
+    private fun done(line: FactoryLine? = null, work: CardWork? = null) = FactoryPage.CardDone(
         card = CustomCard("sea", "Sea", runBlocking { Packs.first().layoutFor(emptyList()).layout(ByteString.EMPTY) }, CardMakeup.MIX, rule.now, null),
         drawings = emptyMap(),
-        wish = line?.let { FirstWish("", it) },
+        wish = line?.let { FirstWish("", it, work) },
         working = line == FactoryLine.Working,
         button = if (line == FactoryLine.Working) FactoryButton.STOP else FactoryButton.PLACE,
     )

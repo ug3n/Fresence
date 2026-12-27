@@ -9,6 +9,7 @@ import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.WorkTile
 import app.fresence.ui.app.HomeOpened
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,6 +35,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 private val ASKED_AT = Instant.parse("2026-01-15T12:00:00Z")
@@ -61,7 +65,11 @@ private class Cards(vararg held: CustomCard) : CustomCards {
         listOf(held.copy(wish = wish)) + all.filter { it.id != card }
     }
 
+    val inWork = MutableStateFlow(emptyList<WorkTile>())
+
     override fun cardDrawings(card: String): Flow<Map<String, SceneDrawing>> = flowOf(emptyMap())
+
+    override fun cardInWork(card: String): Flow<List<WorkTile>> = inWork
 
     override suspend fun renameCard(card: String, name: String) = Unit
 
@@ -81,7 +89,7 @@ class FactoryCardStateTest : MainClockTest() {
             id,
             TileSize(2, 2),
             object : Clock {
-                override fun now() = ASKED_AT
+                override fun now() = ASKED_AT + currentTime.milliseconds
             },
             draft = draft,
             cards = cards,
@@ -180,6 +188,37 @@ class FactoryCardStateTest : MainClockTest() {
         runCurrent()
         assertEquals(listOf(CARD), tiles.stopped)
         assertEquals(THEME, state.text)
+    }
+
+    @Test
+    fun theStatusLineTellsTheCallsOfTheRunAndItsSilence() = runTestOnMain {
+        val host = Host().also { it.found = listOf(AGENT) }
+        val cards = Cards().also { it.hold(CARD, TileWishView.Working(THEME)) }
+        val state = factory(Tiles(host), cards, id = CARD)
+        fun work() = asking(state).wish?.work
+        host.run.value = TileRun.Drawing(CARD, AGENT.name, ASKED_AT)
+        runCurrent()
+        assertEquals(CardWork(CardStage.Started), work())
+
+        host.run.value = TileRun.Drawing(CARD, AGENT.name, ASKED_AT, calledAt = ASKED_AT)
+        runCurrent()
+        assertEquals(CardWork(CardStage.Reading), work())
+
+        val tile = WorkTile("c01-sea", TileSize(2, 1), SceneDrawing(tile = "c01-sea"))
+        cards.inWork.value = listOf(tile)
+        advanceTimeBy(59_000)
+        runCurrent()
+        assertEquals(CardWork(CardStage.Drawing(1), minutes = 0, listOf(tile)), work())
+        assertEquals(FactoryLine.Drawing(AGENT.name), asking(state).wish?.line)
+
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertEquals(CardWork(CardStage.Silent(AGENT.name, 1), minutes = 1, listOf(tile)), work())
+        assertEquals(FactoryLine.Drawing(AGENT.name, silent = true), asking(state).wish?.line)
+
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(CardWork(CardStage.Silent(AGENT.name, 2), minutes = 2, listOf(tile)), work())
     }
 
     @Test

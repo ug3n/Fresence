@@ -20,6 +20,7 @@ import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.WorkTile
 import app.fresence.model.scene.declaresTile
 import app.fresence.ui.viewmodel.UiViewModel
 import fresence.content.v1.Scene
@@ -58,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private val UNSEEN_AFTER = 15.seconds
-private val SILENT_AFTER = 1.minutes
+private const val LONGER_THAN_ANY_RUN_MINUTES = 60
 private val HELD_WITHIN = 5.seconds
 private const val IDEA_CHARS = 2000
 private const val WISH_CHARS = 1000
@@ -173,14 +174,20 @@ class FactoryState(
 
     private fun own(): Flow<OwnAgents?> {
         val run = host?.run ?: return flowOf(null)
-        return combine(found, run, silence(run), ::OwnAgents)
+        val drawing = run.map { it as? TileRun.Drawing }
+        return combine(found, run, drawing.map { it?.calledAt ?: it?.startedAt }.minutes(), drawing.map { it?.startedAt }.minutes(), ::OwnAgents)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun silence(run: Flow<TileRun?>): Flow<Boolean> = run
-        .map { (it as? TileRun.Drawing)?.let { drawing -> drawing.calledAt ?: drawing.startedAt } }
-        .distinctUntilChanged()
-        .transformLatest { since -> passed(since, SILENT_AFTER) }
+    private fun Flow<Instant?>.minutes(): Flow<Int> = distinctUntilChanged().transformLatest { since ->
+        var told = if (since == null) 0 else (clock.now() - since).inWholeMinutes.toInt().coerceAtLeast(0)
+        emit(told)
+        while (since != null && told < LONGER_THAN_ANY_RUN_MINUTES) {
+            told++
+            delay(since + told.minutes - clock.now())
+            emit(told)
+        }
+    }
 
     private suspend fun findAgents() {
         found.value = host?.agents().orEmpty()
@@ -236,11 +243,19 @@ class FactoryState(
             }
             .onStart { emit(emptyMap()) }
 
-    private fun drawing(): Flow<FactoryDrawing> =
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun inWork(): Flow<List<WorkTile>> = choices.map { it.card }
+        .distinctUntilChanged()
+        .flatMapLatest { card -> if (card == null) flowOf(emptyList()) else cards.cardInWork(card).onStart { emit(emptyList()) } }
+
+    private fun drawing(): Flow<FactoryDrawing> = combine(drawn(), inWork()) { drawn, work -> drawn.copy(work = work) }
+        .runningFold(FactoryDrawing()) { last, next -> next.after(last) }
+
+    private fun drawn(): Flow<FactoryDrawing> =
         combine(shown(), beside(-1), beside(1), tones(), cardTiles()) { (version, preview), before, after, tones, drawnCards ->
             val drawn = version?.let { number -> preview.scene?.let { mapOf(number to it) } }.orEmpty()
             FactoryDrawing(preview, before + after + drawn, tones, drawnCards)
-        }.runningFold(FactoryDrawing()) { held, next -> next.copy(scenes = held.scenes + next.scenes) }
+        }
 
     private fun choose(change: (FactoryChoices) -> FactoryChoices) = choices.update(change)
 

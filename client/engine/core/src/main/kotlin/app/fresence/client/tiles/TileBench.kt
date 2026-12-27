@@ -23,11 +23,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -126,6 +129,9 @@ class TileBench(
     )
 
     private val calls = MutableStateFlow(Calls())
+
+    /** By tile or card in work, the session that works on it. */
+    internal val holders: Flow<Map<String, String?>> = calls.map { it.takenBy }.distinctUntilChanged()
 
     val status: StateFlow<TileAgentStatus> = combine(calls, content) { calls, content -> calls to content }
         .transformLatest { (calls, content) ->

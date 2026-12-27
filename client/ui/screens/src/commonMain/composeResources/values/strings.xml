@@ -1398,6 +1398,11 @@
     <string name="factory_busy_with">%1$s is drawing the tile "%2$s" now</string>
     <string name="factory_busy_card">%1$s is drawing the card "%2$s" now</string>
     <string name="factory_agent_draws">%1$s is drawing</string>
+    <string name="factory_card_reads">Reading the rules</string>
+    <string name="factory_card_draws">Drawing tiles, %1$d ready</string>
+    <string name="factory_card_silent">%1$s has been silent for %2$d min</string>
+    <string name="factory_card_leave">You can close this, the agent goes on</string>
+    <string name="factory_card_leave_after">%1$d min. You can close this, the agent goes on</string>
     <string name="factory_agent_failed">%1$s could not make it</string>
     <string name="factory_agent_failed_note">The request is kept, you can try again</string>
     <string name="factory_out_of_time">It did not finish in 10 minutes. The request is kept</string>

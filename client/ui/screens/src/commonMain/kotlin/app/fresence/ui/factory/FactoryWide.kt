@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -62,7 +63,7 @@ internal fun Magnified(modifier: Modifier = Modifier, content: @Composable () ->
 
 /** The stage and the card of its tools as one group in the middle of the window. */
 @Composable
-internal fun WideFrame(bar: @Composable () -> Unit, card: @Composable () -> Unit, stage: @Composable (Modifier) -> Unit) {
+internal fun WideFrame(bar: @Composable () -> Unit, card: @Composable () -> Unit, shown: () -> Float = { 1f }, stage: @Composable (Modifier) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         bar()
         Magnified(Modifier.fillMaxWidth().weight(1f)) {
@@ -73,7 +74,7 @@ internal fun WideFrame(bar: @Composable () -> Unit, card: @Composable () -> Unit
             ) {
                 stage(Modifier.weight(1f, fill = false).widthIn(max = STAGE_WIDTH))
                 Surface(
-                    Modifier.width(CARD_WIDTH).animateContentSize(Motion.panel(IntSize.VisibilityThreshold)),
+                    Modifier.graphicsLayer { alpha = shown() }.width(CARD_WIDTH).animateContentSize(Motion.panel(IntSize.VisibilityThreshold)),
                     RoundedCornerShape(28.dp),
                     MaterialTheme.colorScheme.surfaceContainerLow,
                 ) { card() }

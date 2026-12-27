@@ -118,6 +118,25 @@ class CardBenchTest {
     }
 
     @Test
+    fun theTilesPutForACardAreSeenInTheirOrderUntilItIsStored() = runTest {
+        val work = CardWork(this)
+        work.ask("c1")
+        assertEquals(emptyList(), work.screen.cardInWork("c1").first())
+        work.held.bench.wishes(ZERO, RUN)
+        work.put("c1", "cups")
+        work.put("c1", "mugs")
+        work.put("c1", "cups", MORE_CUPS)
+
+        val seen = work.screen.cardInWork("c1").first()
+        assertEquals(listOf("c1-cups", "c1-mugs"), seen.map { it.id })
+        assertEquals(listOf("#111111", "#000000"), seen.map { it.drawing.scene?.plate })
+        assertEquals(emptyList(), work.screen.cardInWork("c2").first())
+
+        work.store("c1", "c1-cups", "c1-mugs")
+        assertEquals(emptyList(), work.screen.cardInWork("c1").first())
+    }
+
+    @Test
     fun aCorrectionKeepsTheThemeTheSettingsAndTheCardAsItWasWhenAsked() = runTest {
         val work = CardWork(this)
         work.made("c1", "cups", "mugs")

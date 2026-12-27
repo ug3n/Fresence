@@ -1,10 +1,12 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.crypto.wireOf
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.AccountContent
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomCards
+import app.fresence.model.scene.WorkTile
 import app.fresence.model.withCardRenamed
 import app.fresence.model.withoutSavedCard
 import fresence.content.v1.SavedCard
@@ -68,6 +70,14 @@ internal class OwnCards(
     override fun cardDrawings(card: String): Flow<Map<String, SceneDrawing>> = content.map { it?.saved_cards?.get(card) }
         .distinctUntilChanged()
         .map { saved -> saved?.layout?.let { bench.drawings(it, saved.tiles) }.orEmpty() }
+
+    override fun cardInWork(card: String): Flow<List<WorkTile>> = bench.inWork(card).map { tiles ->
+        tiles.mapNotNull { (id, tile) ->
+            val scene = tile.scene ?: return@mapNotNull null
+            val size = tile.size
+            WorkTile(id, size, SceneDrawing(tile = id, scene = scene, observed_at = wireOf(bench.now()), cols = size.cols, rows = size.rows))
+        }
+    }
 
     override suspend fun renameCard(card: String, name: String) = editAccount { it.withCardRenamed(card, name) }
 

@@ -73,7 +73,7 @@ import kotlin.math.roundToInt
 
 private val EXAMPLES_WIDTH = 720.dp
 private val MINI_NATURAL = 320.dp
-private val FULL_CARD_WIDTH = 392.dp
+internal val FULL_CARD_WIDTH = 392.dp
 private const val EXAMPLES_WIDE = 3
 private const val EXAMPLES_NARROW = 2
 
@@ -232,15 +232,8 @@ private fun CardMakeup.label(): String = stringResource(
 )
 
 @Composable
-internal fun CardDonePage(
-    page: FactoryPage.CardDone,
-    text: String,
-    wide: Boolean,
-    events: FactoryEvents,
-    pictures: CardPictures,
-    correcting: Boolean = false,
-) {
-    val bar = @Composable { FactoryBar(events.onBack, onConnection = events.onConnection, onRemove = events.onRemove) }
+internal fun CardDonePage(page: FactoryPage.CardDone, text: String, wide: Boolean, events: FactoryEvents, plate: CardPlate, correcting: Boolean = false) {
+    val bar = @Composable { FactoryBar(events.onBack, Modifier.fadesInWith(plate.arrival), onConnection = events.onConnection, onRemove = events.onRemove) }
     val use = stringResource(Res.string.factory_card_use)
     val send = stringResource(Res.string.factory_card_send_fix)
     val corrects = page.button == FactoryButton.PLACE && text.isNotBlank()
@@ -255,9 +248,10 @@ internal fun CardDonePage(
                     WideButton(page.button, if (corrects) events.copy(onPlace = events.onAsk) else events, if (corrects) send else use)
                 }
             },
+            shown = { plate.arrival.shown },
         ) { room ->
             Box(room.verticalScroll(rememberScrollState()), Alignment.Center) {
-                Plate(Modifier.width(FULL_CARD_WIDTH)) { pictures.Card(page.card, page.drawings, Modifier, live = true) }
+                plate.Stand(Modifier.width(FULL_CARD_WIDTH))
             }
         }
         return
@@ -271,13 +265,13 @@ internal fun CardDonePage(
                 Alignment.CenterHorizontally,
             ) {
                 Column(Modifier.widthIn(max = ASK_WIDTH), Arrangement.spacedBy(12.dp)) {
-                    Named(page.card)
-                    Plate { pictures.Card(page.card, page.drawings, Modifier, live = true) }
-                    Correction(page, events)
+                    Box(Modifier.fadesInWith(plate.arrival)) { Named(page.card) }
+                    plate.Stand()
+                    Box(Modifier.fadesInWith(plate.arrival)) { Correction(page, events) }
                 }
             }
         }
-        Row(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
+        Row(Modifier.fadesInWith(plate.arrival).padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
             FixField(page, text, events, Modifier.weight(1f), send = send, focused = correcting)
             if (!corrects) SquareButton(page.button, events, use)
         }
@@ -285,7 +279,7 @@ internal fun CardDonePage(
 }
 
 @Composable
-private fun Plate(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun Plate(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.clip(RoundedCornerShape(28.dp)).background(colors.sheetSurface).padding(16.dp), content = content)
 }
