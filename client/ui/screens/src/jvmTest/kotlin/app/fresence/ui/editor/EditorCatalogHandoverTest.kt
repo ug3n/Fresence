@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasTestTag
@@ -369,7 +370,51 @@ class EditorCatalogHandoverTest : EditorCatalogScenes() {
     fun aTileCarriedPastTheAnimationLimitDoesNotStandStill() = runDesktopOnMainClock(WIDE_WIDTH, WIDE_HEIGHT) {
         liftYours(CompletableDeferred(Unit))
         mainClock.advanceTimeBy(DefaultAnimationLimit.inWholeMilliseconds)
-        val area = checkNotNull(bounds(LIFTED_TILE_TAG)).deflate(LANDED_INSET)
+        assertKeepsMoving(checkNotNull(bounds(LIFTED_TILE_TAG)))
+    }
+
+    @Test
+    fun aTileHeldInItsOwnGridPastTheAnimationLimitDoesNotStandStill() = runDesktopOnMainClock(WIDE_WIDTH, WIDE_HEIGHT) {
+        liftYours(CompletableDeferred(Unit))
+        drop()
+        settleAndSave()
+        mainClock.advanceTimeBy(DefaultAnimationLimit.inWholeMilliseconds)
+        val from = tileBounds().single().center
+        onRoot().performMouseInput {
+            moveTo(from)
+            press()
+            moveBy(Offset(grids(wide = true).detail.step * 2, 0f))
+        }
+        mainClock.advanceTimeBy(CATALOG_HOLD_MS)
+        val held = checkNotNull(bounds(GRID_TILE_TAG))
+        assertTrue(held.center.x > from.x + held.width / 2, "the tile was not carried along its grid")
+        assertKeepsMoving(held)
+    }
+
+    @Test
+    fun anUnselectedTileResizedPastTheAnimationLimitDoesNotStandStill() = runDesktopOnMainClock(WIDE_WIDTH, WIDE_HEIGHT) {
+        liftYours(CompletableDeferred(Unit), detail = listOf(Clock1.at(col = 3, row = 0)))
+        drop()
+        settleAndSave()
+        onRoot().performMouseInput { click(grids(wide = true).detail.cellCenter(col = 3, row = 0, cols = 1, rows = 1)) }
+        settleAndSave()
+        mainClock.advanceTimeBy(DefaultAnimationLimit.inWholeMilliseconds)
+        fun water() = tileBounds().maxBy { it.width }
+        val before = water()
+        onRoot().performMouseInput { moveTo(before.center) }
+        mainClock.advanceTimeBy(CATALOG_HOLD_MS)
+        onRoot().performMouseInput {
+            moveTo(before.bottomCenter)
+            press()
+            moveBy(Offset(0f, grids(wide = true).detail.step))
+        }
+        mainClock.advanceTimeBy(CATALOG_HOLD_MS)
+        assertTrue(water().height > before.height + before.height / 4, "the tile was not stretched by its handle: $before to ${water()}")
+        assertKeepsMoving(before)
+    }
+
+    private fun ComposeUiTest.assertKeepsMoving(tile: Rect) {
+        val area = tile.deflate(LANDED_INSET)
         val looks = List(CARRIED_LOOKS) {
             mainClock.advanceTimeBy(CARRIED_LOOKS_APART_MS)
             val pixels = onRoot().captureToImage().toPixelMap()
@@ -377,7 +422,7 @@ class EditorCatalogHandoverTest : EditorCatalogScenes() {
                 (area.top.toInt() until area.bottom.toInt()).map { y -> pixels[x, y] }
             }
         }
-        assertTrue(looks.distinct().size > 1, "the carried tile stood still once the animation limit had passed")
+        assertTrue(looks.distinct().size > 1, "the held tile stood still once the animation limit had passed")
     }
 
     @Test

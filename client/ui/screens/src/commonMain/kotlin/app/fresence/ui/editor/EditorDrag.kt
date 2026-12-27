@@ -118,11 +118,11 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
 
     private val acrossSource = derivedStateOf { (phase as? EditorPhase.Carrying)?.takeIf { it.across }?.source as? DragSource.Placed }
 
-    private val heldSource = derivedStateOf { phaseSource.value as? DragSource.Placed }
+    private val heldTile = derivedStateOf { (phaseSource.value as? DragSource.Placed)?.id ?: (phase as? EditorPhase.Resizing)?.id }
 
     val across: DragSource.Placed? get() = acrossSource.value
 
-    val heldId: String? get() = heldSource.value?.id
+    val heldId: String? get() = heldTile.value
 
     fun holds(id: String) = (phase.source as? DragSource.Placed)?.id == id
 
@@ -147,9 +147,9 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         }
     }
 
-    fun resized(edge: TileEdge?, id: String?) {
+    fun resized(edge: TileEdge?, id: String) {
         resizing = edge
-        if (edge != null) phase = phase.on(PhaseEvent.ResizeStart(id.orEmpty(), host.resting())) else end(PhaseEvent.ResizeEnd, HoldEnd.Kept)
+        if (edge != null) phase = phase.on(PhaseEvent.ResizeStart(id, host.resting())) else end(PhaseEvent.ResizeEnd, HoldEnd.Kept)
     }
 
     fun over(grid: GridKind, place: Place?, plan: DropPlan?, made: Layout) {

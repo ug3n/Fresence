@@ -323,7 +323,7 @@ internal fun Editor(
                     if (on) selection.activate(k)
                     drag.moved(id, k, drag.pointer.value, on)
                 },
-                onResizing = { drag.resized(it, selection.selected) },
+                onResizing = { id, edge -> drag.resized(edge, id) },
                 releasedOverSheet = drag::releasedOverSheet,
                 onCarryTarget = { place, plan, made -> drag.over(k, place, plan, made) },
             ),

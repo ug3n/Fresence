@@ -177,7 +177,7 @@ internal data class GridEvents(
     val onRemove: (Int) -> Unit,
     val onEmptyCell: (col: Int, row: Int) -> Unit,
     val onMoving: (String, Boolean) -> Unit,
-    val onResizing: (TileEdge?) -> Unit,
+    val onResizing: (String, TileEdge?) -> Unit,
     val onCarryTarget: (Place?, DropPlan?, Layout) -> Unit,
     val onRestore: (List<Widget>) -> Unit = { onChange(it) },
     val onPushedOut: (PushedOut) -> Unit = {},
@@ -260,7 +260,10 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
                 val arrive = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                 if (arrives) LaunchedEffect(arrival) { arrival.animateTo(1f, arrive) }
                 val fade = if (arrives) Modifier.graphicsLayer { alpha = arrival.value } else Modifier
-                OnCardTile(placed, samples, { minute.value }, selected, Modifier.fillMaxSize().then(fade))
+                val limit = LocalAnimationLimit.current.takeUnless { widget.id == held || widget === carriedWidget }
+                CompositionLocalProvider(LocalAnimationLimit provides limit) {
+                    OnCardTile(placed, samples, { minute.value }, selected, Modifier.fillMaxSize().then(fade))
+                }
             }
         }
         val cellsShown by remember(spread) { derivedStateOf { spread.cells } }
@@ -377,7 +380,7 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
                                 onPushing = { pushing = it },
                                 onPushedOut = { edge, result -> keepPushed(index, edge, result) },
                                 onMoving = { on -> onMoving(widget.id, on) },
-                                onResizing = onResizing,
+                                onResizing = { edge -> onResizing(widget.id, edge) },
                                 onRemove = { onRemove(index) },
                                 releasedOverSheet = events.releasedOverSheet,
                             ),
@@ -420,7 +423,7 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
                             }
                             .clip(widget.shownShape.outline()),
                     ) {
-                        CompositionLocalProvider(LocalAnimationLimit provides null) { tile(widget, widget.gridPlace, selected = false) }
+                        tile(widget, widget.gridPlace, selected = false)
                     }
                 }
                 if (targetPlace != null) DropOutline(widget, plan?.lands ?: targetPlace, valid = plan != null, step, cell)
