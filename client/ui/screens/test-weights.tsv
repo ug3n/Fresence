@@ -196,7 +196,6 @@ app.fresence.ui.editor.EditorOpenFramesTest	0.5
 app.fresence.ui.editor.PackPreviewSheetTest	0.5
 app.fresence.ui.media.ViewerNoticeTest	0.5
 app.fresence.ui.rooms.RoomPanelClosesOnLeaveTest	0.5
-app.fresence.ui.settings.LinkDeviceTest	0.5
 app.fresence.ui.settings.SettingsMotionTest	0.5
 app.fresence.card.tile.GameTileViewTest	0.4
 app.fresence.card.tile.ValueTileViewTest	0.4
@@ -315,7 +314,6 @@ app.fresence.ui.media.SendPhaseTest	0.0
 app.fresence.ui.room.RoomTogglesTest	0.0
 app.fresence.ui.model.AccountTagTest	0.0
 app.fresence.ui.onboarding.JoinBackTest	0.0
-app.fresence.ui.onboarding.LinkDeviceStateTest	0.0
 app.fresence.ui.room.CardLanesTest	0.0
 app.fresence.ui.room.clip.ClipBudgetTest	0.0
 app.fresence.ui.room.clip.ClipEditBarTest	0.0
