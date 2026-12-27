@@ -89,12 +89,18 @@ private fun enterFade(from: Float, to: Float, gapNanos: Long, animatorScale: Flo
 private fun FiniteAnimationSpec<Float>.durationNanos(): Long =
     vectorize(Float.VectorConverter).getDurationNanos(AnimationVector1D(GONE), AnimationVector1D(AT_REST), AnimationVector1D(AT_REST))
 
-internal val LocalPageLoad = compositionLocalOf<PageLoad?> { null }
+/**
+ * What a page gives the content drawn on it. [relayouts] counts how many times the pages were laid out anew: a field
+ * moved by that loses focus without the user leaving it.
+ */
+internal data class PageContext(val load: PageLoad? = null, val relayouts: () -> Int = { 0 })
+
+internal val LocalPageContext = compositionLocalOf { PageContext() }
 
 // While loading is true, a pushed page is its empty surface.
 @Composable
 internal fun PageLoading(loading: Boolean) {
-    val load = LocalPageLoad.current ?: return
+    val load = LocalPageContext.current.load ?: return
     DisposableEffect(load, loading) {
         if (loading) load.loading++
         onDispose { if (loading) load.loading-- }

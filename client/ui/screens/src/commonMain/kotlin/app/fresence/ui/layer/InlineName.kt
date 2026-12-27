@@ -11,6 +11,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.toSize
+import app.fresence.ui.LocalPageContext
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_done
 import app.fresence.uikit.BackHandler
@@ -161,14 +163,32 @@ internal fun NameInput(
     }
     BackHandler(onBack = cancel)
     OnKeyboardClose { focus.clearFocus() }
+    val requester = rememberFocusOnShow()
+    val relayouts = LocalPageContext.current.relayouts
+    var focusedIn by remember { mutableIntStateOf(0) }
+    var moves by remember { mutableIntStateOf(0) }
+    LaunchedEffect(moves) { if (moves > 0) requester.requestFocus() }
+    var holdsFocus by remember { mutableStateOf(false) }
+    // A field that kept its focus was not moved, so its next loss is the user leaving it.
+    LaunchedEffect(relayouts()) { if (holdsFocus) focusedIn = relayouts() }
     BasicTextField(
         text,
         onValueChange = { text = it.copy(text = it.text.replace('\n', ' ').take(limit)) },
         modifier = modifier
-            .focusRequester(rememberFocusOnShow())
+            .focusRequester(requester)
             .onGloballyPositioned { place.field = it }
             .nameKeys(onEnter = { focus.clearFocus() }, onEscape = cancel)
-            .onFocusChanged { if (it.isFocused) place.focused = true else place.finish() },
+            .onFocusChanged {
+                holdsFocus = it.isFocused
+                when {
+                    it.isFocused -> {
+                        place.focused = true
+                        focusedIn = relayouts()
+                    }
+                    place.focused && focusedIn != relayouts() -> moves++
+                    else -> place.finish()
+                }
+            },
         textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
         singleLine = lines == 1,
         maxLines = lines,

@@ -37,7 +37,6 @@ import app.fresence.ui.settings.DevicesState
 import app.fresence.ui.settings.HideState
 import app.fresence.ui.settings.IntegrationKeysState
 import app.fresence.ui.settings.RoomsListState
-import app.fresence.ui.settings.SettingsGraph
 import app.fresence.ui.settings.SettingsState
 import app.fresence.ui.settings.ViewState
 import app.fresence.ui.settings.WidgetsState
@@ -51,20 +50,19 @@ import kotlinx.datetime.TimeZone
 import kotlin.random.Random
 import kotlin.time.Clock
 
-class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val version: String, val confirmed: ConfirmedActions, val awaitedJoin: AwaitedJoin) :
-    SettingsGraph {
+class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val version: String, val confirmed: ConfirmedActions, val awaitedJoin: AwaitedJoin) {
     val id = Random.nextLong()
     val widgets = factory { WidgetsState(agent) }
-    override val view = factory { ViewState(agent) }
-    override val hide = factory { HideState(agent) }
-    override val integrationKeys = factory { IntegrationKeysState(agent, confirmed) }
-    override val devices = factory { DevicesState(agent, confirmed) }
+    val view = factory { ViewState(agent) }
+    val hide = factory { HideState(agent) }
+    val integrationKeys = factory { IntegrationKeysState(agent, confirmed) }
+    val devices = factory { DevicesState(agent, confirmed) }
     val settings = factory { SettingsState(agent, version, confirmed) }
     val cardPhoto = factory { AvatarEditState(agent) }
     val connection = factory { ConnectionState(agent, clock, notice = NoticeState(agent)) }
     val server = factory { ServerState(agent) }
     val status = factory { StatusState(agent, clock, zone) }
-    override val security = factory { SecurityState(agent) }
+    val security = factory { SecurityState(agent) }
     val showNewDevice = factory { NewShowState(agent) }
 
     fun scanNewDevice(carry: LinkCarry, logWarn: LogError) = factory { NewScanState(agent, carry = carry, logWarn = logWarn) }
@@ -73,7 +71,7 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
 
     val outbox = factory { OutboxState(agent) }
 
-    override val roomsList = factory { RoomsListState(agent, clock) }
+    val roomsList = factory { RoomsListState(agent, clock) }
 
     fun feedback(sent: SentReports?) = factory { FeedbackState(agent, sent, version) }
 

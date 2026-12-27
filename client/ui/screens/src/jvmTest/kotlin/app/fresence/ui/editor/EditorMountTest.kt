@@ -30,7 +30,8 @@ import app.fresence.card.tile.PhoneWindow
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.RoomId
-import app.fresence.ui.LocalPageLoad
+import app.fresence.ui.LocalPageContext
+import app.fresence.ui.PageContext
 import app.fresence.ui.PageLoad
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TileTime
@@ -108,7 +109,7 @@ class EditorMountTest : MainClockTest() {
                 val state = remember { closing(EditorState(SampleAgent(DemoClock()), TestPlatform.builtinSources, room)).also(onState) }
                 TileTime(Instant.parse("2026-09-30T09:00:00Z"), app.fresence.uikit.LocalRunner provides runner) {
                     MaterialTheme {
-                        CompositionLocalProvider(LocalPageLoad provides load) {
+                        CompositionLocalProvider(LocalPageContext provides PageContext(load)) {
                             CardEditor(state, TestPlatform, onBack = {})
                         }
                     }

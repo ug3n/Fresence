@@ -26,10 +26,7 @@ import app.fresence.ui.factory.Refusal
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.room.EditorVisit
 import app.fresence.ui.rooms.RoomsState
-import app.fresence.ui.settings.SettingsPane
 import app.fresence.ui.settings.SettingsSection
-import app.fresence.ui.settings.SettingsSubpage
-import app.fresence.ui.settings.rememberSettingsPane
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.pageSurface
 import kotlinx.coroutines.flow.Flow
@@ -108,6 +105,73 @@ internal sealed interface HomeRoute : PageKey {
     @Serializable data object Reports : HomeRoute
 
     @Serializable data class Report(val code: String) : HomeRoute
+}
+
+// The pages a wide window draws beside the settings list; a narrow one gives each a page of its own.
+internal val HomeRoute.inSettingsPane: Boolean
+    get() = when (this) {
+        HomeRoute.Profile, HomeRoute.Rooms, is HomeRoute.RoomPage, HomeRoute.Devices, HomeRoute.Lifetimes -> true
+        HomeRoute.Advanced, HomeRoute.View, HomeRoute.Hide, HomeRoute.Integrations, HomeRoute.Shortcuts -> true
+        HomeRoute.About, HomeRoute.Security, HomeRoute.Energy, HomeRoute.Licenses -> true
+        HomeRoute.Reports, is HomeRoute.Report, HomeRoute.Widgets -> true
+        HomeRoute.Home, HomeRoute.Settings, is HomeRoute.Editor, HomeRoute.Packs -> false
+        is HomeRoute.Factory, HomeRoute.ConnectShell -> false
+    }
+
+internal fun settingsPaneRun(path: List<HomeRoute>): List<HomeRoute> {
+    val at = path.indexOf(HomeRoute.Settings)
+    return if (at < 0) emptyList() else path.drop(at + 1).takeWhile { it.inSettingsPane }
+}
+
+/** What the wide settings page draws beside its list, read from the page stack. */
+internal class SettingsPaneState(private val pages: PageStack<HomeRoute>) {
+    // Kept while Settings leaves: the stack has dropped its run by then.
+    private var kept: HomeRoute = HomeRoute.Profile
+
+    private val run: List<HomeRoute> get() = settingsPaneRun(pages.entries)
+
+    val shown: HomeRoute
+        get() {
+            if (HomeRoute.Settings in pages.entries) kept = run.lastOrNull() ?: HomeRoute.Profile
+            return kept
+        }
+
+    val section: SettingsSection?
+        get() {
+            val first = run.firstOrNull() ?: shown
+            return SettingsSection.entries.find { it.route() == first }
+        }
+
+    val nested: Boolean get() = run.size > 1
+
+    fun select(section: SettingsSection) = pages.reset(SettingsPath + section.route())
+
+    fun close() = pages.popPage()
+
+    /** Puts the default section into the stack once the user works in it. */
+    fun keep() {
+        if (pages.top == HomeRoute.Settings) pages.reset(SettingsPath + HomeRoute.Profile)
+    }
+}
+
+internal val ListDetailPages: (List<HomeRoute>) -> List<HomeRoute> = { path ->
+    val run = settingsPaneRun(path).size
+    if (run == 0) path else path.take(path.indexOf(HomeRoute.Settings) + 1) + path.drop(path.indexOf(HomeRoute.Settings) + 1 + run)
+}
+
+internal val ProfileBesideTheList: (List<HomeRoute>) -> HomeRoute? = { path ->
+    HomeRoute.Profile.takeIf { HomeRoute.Settings in path && settingsPaneRun(path).isEmpty() }
+}
+
+internal val NothingBeside: (List<HomeRoute>) -> HomeRoute? = { null }
+
+internal fun SettingsSection.route(): HomeRoute = when (this) {
+    SettingsSection.Profile -> HomeRoute.Profile
+    SettingsSection.Rooms -> HomeRoute.Rooms
+    SettingsSection.Devices -> HomeRoute.Devices
+    SettingsSection.Media -> HomeRoute.Lifetimes
+    SettingsSection.Advanced -> HomeRoute.Advanced
+    SettingsSection.About -> HomeRoute.About
 }
 
 internal fun ColorScheme.pageColor(route: HomeRoute): Color = if (route.holdsCards) pageSurface else surface
@@ -211,13 +275,7 @@ internal class HomeOpened(panel: String? = null, factoryDraft: FactoryDraft? = n
 
 // Moves the home screen: the back stack and what is open beside it.
 @Stable
-internal class HomeNavigator(
-    val pages: PageStack<HomeRoute>,
-    val settingsPane: SettingsPane,
-    val opened: HomeOpened,
-    private val rooms: RoomsState,
-    private val computer: Boolean,
-) {
+internal class HomeNavigator(val pages: PageStack<HomeRoute>, val opened: HomeOpened, private val rooms: RoomsState, private val computer: Boolean) {
     var panel: String?
         get() = opened.panel
         private set(room) {
@@ -229,8 +287,7 @@ internal class HomeNavigator(
             if (top == HomeRoute.Home) {
                 setOfNotNull(current, beside?.let { RoomId(it.decodeHex()) })
             } else {
-                val inSettings = settingsPane.shown?.takeIf { top == HomeRoute.Settings && it.page == SettingsSubpage.Room }?.arg
-                setOfNotNull(((top as? HomeRoute.RoomPage)?.room ?: inSettings)?.let { RoomId(it.decodeHex()) })
+                setOfNotNull((top as? HomeRoute.RoomPage)?.room?.let { RoomId(it.decodeHex()) })
             }
         }
 
@@ -276,20 +333,12 @@ internal class HomeNavigator(
         if (pages.top !is HomeRoute.Editor) pages.reset(HomePath + HomeRoute.Editor(EditorVisit(room), rooms.hasOwnCardIn(room)))
     }
 
-    fun showReports(layout: LayoutClass) {
-        if (layout == LayoutClass.DESKTOP) {
-            settingsPane.show(SettingsSection.About, SettingsSubpage.Reports)
-            pages.reset(SettingsPath)
-        } else {
-            pages.reset(ReportsPath)
-        }
-    }
+    fun showReports() = pages.reset(ReportsPath)
 }
 
 @Composable
 internal fun rememberHomeNavigator(rooms: RoomsState, computer: Boolean): HomeNavigator {
     val pages = rememberPageStack(rememberHomeBackStack())
-    val settingsPane = rememberSettingsPane()
     val opened = rememberSaveable(saver = HomeOpened.Saver) { HomeOpened() }
-    return remember(pages, settingsPane, opened, rooms, computer) { HomeNavigator(pages, settingsPane, opened, rooms, computer) }
+    return remember(pages, opened, rooms, computer) { HomeNavigator(pages, opened, rooms, computer) }
 }

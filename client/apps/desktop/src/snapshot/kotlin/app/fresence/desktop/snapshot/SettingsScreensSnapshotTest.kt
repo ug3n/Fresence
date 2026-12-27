@@ -48,29 +48,36 @@ import app.fresence.ui.rooms.RoomPageScreen
 import app.fresence.ui.rooms.RoomPageState
 import app.fresence.ui.settings.AboutContent
 import app.fresence.ui.settings.AboutLinks
+import app.fresence.ui.settings.AboutPage
 import app.fresence.ui.settings.AdvancedContent
+import app.fresence.ui.settings.AdvancedPage
+import app.fresence.ui.settings.DevicesPage
+import app.fresence.ui.settings.DevicesState
 import app.fresence.ui.settings.FriendsSeeContent
 import app.fresence.ui.settings.HideContent
 import app.fresence.ui.settings.HideEvents
+import app.fresence.ui.settings.HidePage
 import app.fresence.ui.settings.HideRow
+import app.fresence.ui.settings.HideState
 import app.fresence.ui.settings.HideUiState
 import app.fresence.ui.settings.HomeWidgetSheet
 import app.fresence.ui.settings.LifetimesContent
+import app.fresence.ui.settings.ProfilePage
 import app.fresence.ui.settings.RoomsContent
+import app.fresence.ui.settings.RoomsListState
+import app.fresence.ui.settings.RoomsPage
 import app.fresence.ui.settings.SettingsDesktop
 import app.fresence.ui.settings.SettingsEvents
-import app.fresence.ui.settings.SettingsOpen
-import app.fresence.ui.settings.SettingsPane
 import app.fresence.ui.settings.SettingsSection
 import app.fresence.ui.settings.SettingsState
-import app.fresence.ui.settings.SettingsSubpage
 import app.fresence.ui.settings.SettingsUiState
 import app.fresence.ui.settings.ShortcutsScreen
 import app.fresence.ui.settings.ViewContent
 import app.fresence.ui.settings.ViewEdits
+import app.fresence.ui.settings.ViewState
 import app.fresence.ui.settings.WidgetsContent
+import app.fresence.ui.viewmodel.viewModelOf
 import app.fresence.uikit.confirm.InPlace
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.datetime.TimeZone
 import org.junit.Rule
@@ -305,67 +312,75 @@ class SettingsScreensSnapshotTest {
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
-    fun desktopDevices() = desktop(FULL_HD_WIDTH, FULL_HD_HEIGHT, SettingsPane(SettingsSection.Devices))
+    fun desktopDevices() = desktop(FULL_HD_WIDTH, FULL_HD_HEIGHT, SettingsSection.Devices) { host ->
+        DevicesPage(viewModelOf<DevicesState>(host.graph.devices), reporting, asDialog = true, onBack = null)
+    }
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/short-section")
-    fun desktopAdvanced() = desktop(FULL_HD_WIDTH, FULL_HD_HEIGHT, SettingsPane(SettingsSection.Advanced))
+    fun desktopAdvanced() = desktop(FULL_HD_WIDTH, FULL_HD_HEIGHT, SettingsSection.Advanced) { host ->
+        AdvancedPage(
+            host.settings,
+            reporting,
+            onBack = null,
+            onHide = {},
+            onIntegrations = {},
+            onShortcuts = {}.takeIf { reporting.hasShortcuts },
+            foldedView = viewModelOf<ViewState>(host.graph.view),
+        )
+    }
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
-    fun desktopRooms() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsPane(SettingsSection.Rooms))
+    fun desktopRooms() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Rooms) { host ->
+        RoomsPage(viewModelOf<RoomsListState>(host.graph.roomsList), onBack = null, onOpen = {})
+    }
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
-    fun desktopProfile() = desktop(FULL_HD_WIDTH, FULL_HD_HEIGHT, SettingsPane(SettingsSection.Profile))
+    fun desktopProfile() = desktop(FULL_HD_WIDTH, FULL_HD_HEIGHT, SettingsSection.Profile) { host ->
+        ProfilePage(host.settings, reporting, onBack = null)
+    }
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/nested-page")
-    fun desktopHiddenInAdvanced() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsPane(SettingsSection.Advanced, listOf(SettingsOpen(SettingsSubpage.Hidden))))
+    fun desktopHiddenInAdvanced() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Advanced) { host ->
+        HidePage(viewModelOf<HideState>(host.graph.hide), reporting, onBack = {})
+    }
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
-    fun desktopAbout() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsPane(SettingsSection.About))
+    fun desktopAbout() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.About) { host ->
+        AboutPage(host.settings, host.feedback, reporting, onSecurity = {}, onEnergy = {}, onLicenses = {}, onReports = {}, onBack = null)
+    }
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/nested-page")
-    fun desktopRoomInRooms() = desktop(
-        LAPTOP_WIDTH,
-        LAPTOP_HEIGHT,
-        SettingsPane(SettingsSection.Rooms, listOf(SettingsOpen(SettingsSubpage.Room, Sample.friends.bytes.hex()))),
-    )
+    fun desktopRoomInRooms() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Rooms) { host ->
+        RoomPageScreen(host.room, reporting, {})
+    }
 
-    private class DesktopHost(
-        val pane: SettingsPane,
-        val graph: AppGraph,
-        val scope: CoroutineScope,
-        val settings: SettingsState,
-        val feedback: FeedbackState,
-        val room: RoomPageState,
-    ) : AutoCloseable {
+    private class DesktopHost(val graph: AppGraph, val settings: SettingsState, val feedback: FeedbackState, val room: RoomPageState) : AutoCloseable {
         override fun close() {
             settings.close()
             room.close()
         }
     }
 
-    private fun desktop(width: Int, height: Int, pane: SettingsPane) = rule.screen(
+    private fun desktop(width: Int, height: Int, section: SettingsSection, page: @Composable (DesktopHost) -> Unit) = rule.screen(
         width,
         height,
         dark = true,
-        make = { scope ->
+        make = { _ ->
             val agent = SampleAgent(DemoClock())
             val settings = SettingsState(agent, SETTINGS_VERSION)
             val graph = AppGraph(agent, DemoClock(), TimeZone.UTC, SETTINGS_VERSION, InPlace, AwaitedJoin())
             val feedback = FeedbackState(agent, reporting.sentReports, settings.version)
-            DesktopHost(pane, graph, scope, settings, feedback, RoomPageState(agent, Sample.friends, DemoClock()))
+            DesktopHost(graph, settings, feedback, RoomPageState(agent, Sample.friends, DemoClock()))
         },
         check = TextsLaidOut,
     ) { host ->
-        SettingsDesktop(
-            host.pane, host.graph, reporting, host.scope, host.settings, host.feedback,
-            onClose = {}, roomPage = { _, back, _ -> RoomPageScreen(host.room, reporting, back) }, onEditCard = {},
-        )
+        SettingsDesktop(section, host, emptySet(), onSelect = {}, onClose = {}) { page(it) }
     }
 
     private fun <T> phone(state: T, content: @Composable (T) -> Unit) =

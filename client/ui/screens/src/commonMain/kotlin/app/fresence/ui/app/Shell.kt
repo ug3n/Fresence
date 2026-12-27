@@ -20,6 +20,7 @@ import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
@@ -134,11 +135,13 @@ import app.fresence.ui.settings.ViewPage
 import app.fresence.ui.settings.ViewState
 import app.fresence.ui.settings.WidgetsPage
 import app.fresence.ui.settings.WidgetsState
+import app.fresence.ui.settings.newsSections
 import app.fresence.ui.settings.readyUpdate
 import app.fresence.ui.status.StatusState
 import app.fresence.ui.viewmodel.viewModelOf
 import app.fresence.ui.viewmodel.viewModelOfOrNull
 import app.fresence.ui.warmStrings
+import app.fresence.uikit.BackHandler
 import app.fresence.uikit.FrameMarks
 import app.fresence.uikit.LocalFrameMarks
 import app.fresence.uikit.LocalMinute
@@ -156,6 +159,7 @@ import app.fresence.uikit.StatePart
 import app.fresence.uikit.attempt
 import app.fresence.uikit.awaitSteadyFrames
 import app.fresence.uikit.confirm.confirmed
+import app.fresence.uikit.onPressAt
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.rememberTicker
@@ -532,7 +536,7 @@ private fun HomeScreen(
     val pages = navigator.pages
     val onHaveAccount = start?.showCodeFrom(navigator::home)
     LaunchedEffect(posting) { if (posting != null && posting.refused == null) navigator.home() }
-    LaunchedEffect(navigator, reportsRequests) { reportsRequests.collect { navigator.showReports(layoutClass) } }
+    LaunchedEffect(navigator, reportsRequests) { reportsRequests.collect { navigator.showReports() } }
     LaunchedEffect(navigator, roomOpens) { roomOpens.collect(navigator::showRoom) }
     LaunchedEffect(navigator, editCards) { editCards.collect { navigator.showEditor(rooms.ui.current) } }
     val latestWatchEnd by rememberUpdatedState(onWatchEnd)
@@ -560,7 +564,11 @@ private fun HomeScreen(
         navigator.editor,
     )
     RefusalNotices(agent, platform, navigator.roomsOnScreen, navigator::showRoom)
-    MarkScreen(pages.top.frameName())
+    MarkScreen(pages.topPage.frameName())
+    fun wide() = layoutClass == LayoutClass.DESKTOP
+
+    // A section beside the list has no back arrow of its own.
+    fun sectionBack(): (() -> Unit)? = if (wide()) null else pages::pop
     val stateMarks = LocalFrameMarks.current
     LaunchedEffect(rooms, stateMarks) {
         rooms.uiState.map { it.current }.distinctUntilChanged().collect { stateMarks.state(StatePart.ROOM, it?.bytes?.hex()) }
@@ -630,15 +638,17 @@ private fun HomeScreen(
         page<HomeRoute.Packs> { editor?.let { SetsPage(it, agent, platform, pages.top == HomeRoute.Packs, pages::pop, navigator::openSetCard) } }
         page<HomeRoute.Integrations> {
             val keys = viewModelOf<IntegrationKeysState>(graph.integrationKeys)
-            IntegrationsPage(keys, onBack = pages::pop, locked = AppOnly.INTEGRATION_KEY in platform.appOnly)
+            IntegrationsPage(keys, onBack = pages::pop, locked = AppOnly.INTEGRATION_KEY in platform.appOnly, asDialog = wide())
         }
         page<HomeRoute.Devices> {
             val devices = viewModelOf<DevicesState>(graph.devices)
-            DevicesPage(devices, platform, asDialog = computer, onBack = pages::pop, onHaveAccount = onHaveAccount)
+            val besideTheList = wide() && settingsPaneRun(pages.entries).indexOf(HomeRoute.Devices) <= 0
+            val back: (() -> Unit)? = if (besideTheList) null else pages::pop
+            DevicesPage(devices, platform, asDialog = computer || wide(), onBack = back, onHaveAccount = onHaveAccount)
         }
         page<HomeRoute.Hide> {
             val hide = viewModelOf<HideState>(graph.hide)
-            if (computer) HidePage(hide, platform, onBack = pages::pop) else FriendsSeePage(hide, platform, onBack = pages::pop)
+            if (computer || wide()) HidePage(hide, platform, onBack = pages::pop) else FriendsSeePage(hide, platform, onBack = pages::pop)
         }
         page<HomeRoute.View> {
             val view = viewModelOf<ViewState>(graph.view)
@@ -646,7 +656,7 @@ private fun HomeScreen(
         }
         page<HomeRoute.Lifetimes> {
             val settings = viewModelOf<SettingsState>(graph.settings)
-            LifetimesPage(settings, onBack = pages::pop)
+            LifetimesPage(settings, onBack = sectionBack())
         }
         page<HomeRoute.About> {
             val settings = viewModelOf<SettingsState>(graph.settings)
@@ -658,7 +668,7 @@ private fun HomeScreen(
                 onEnergy = { pages.open(HomeRoute.Energy) },
                 onLicenses = { pages.open(HomeRoute.Licenses) },
                 onReports = { pages.open(HomeRoute.Reports) },
-                onBack = pages::pop,
+                onBack = sectionBack(),
                 onServer = onPickServer,
             )
         }
@@ -668,7 +678,7 @@ private fun HomeScreen(
                 security,
                 onBack = pages::pop,
                 onEditCard = { navigator.openEditor() },
-                onDevices = { pages.open(HomeRoute.Devices) },
+                onDevices = { if (wide()) pages.reset(SettingsPath + HomeRoute.Devices) else pages.open(HomeRoute.Devices) },
             )
         }
         page<HomeRoute.Reports> {
@@ -702,26 +712,13 @@ private fun HomeScreen(
         desktopPages(platform, pages)
         page<HomeRoute.Rooms> {
             val list = viewModelOf<RoomsListState>(graph.roomsList)
-            RoomsPage(list, onBack = pages::pop, onOpen = navigator::openListedRoom)
+            RoomsPage(list, onBack = sectionBack(), onOpen = navigator::openListedRoom)
         }
         page<HomeRoute.Settings> {
             val feedbackUi by feedback.ui.collectAsStateWithLifecycle()
             val settings = viewModelOf<SettingsState>(graph.settings)
-            if (layoutClass == LayoutClass.DESKTOP) {
-                SettingsDesktop(
-                    navigator.settingsPane,
-                    graph,
-                    platform,
-                    runner.actions,
-                    settings,
-                    feedback,
-                    onClose = pages::pop,
-                    roomPage = { room, back, gone -> RoomPageVisit(graph, room, rooms.inviteShelf, platform, connection, back, gone) },
-                    onEditCard = { navigator.openEditor() },
-                    onServer = onPickServer,
-                    onConnectShell = { pages.open(HomeRoute.ConnectShell) },
-                    onHaveAccount = onHaveAccount,
-                )
+            if (wide()) {
+                SettingsBesideList(pages, settings, feedbackUi.news > 0)
             } else {
                 SettingsPage(
                     settings,
@@ -739,25 +736,45 @@ private fun HomeScreen(
             }
         }
         page<HomeRoute.Profile> {
-            val settings = viewModelOf<SettingsState>(graph.settings)
-            ProfilePage(settings, platform, onBack = pages::pop)
+            ProfilePage(viewModelOf<SettingsState>(graph.settings), platform, onBack = sectionBack())
         }
         page<HomeRoute.Advanced> {
             val settings = viewModelOf<SettingsState>(graph.settings)
             AdvancedPage(
                 settings,
                 platform,
-                onBack = pages::pop,
+                onBack = sectionBack(),
                 onHide = { pages.open(HomeRoute.Hide) },
                 onIntegrations = { pages.open(HomeRoute.Integrations) },
-                onView = { pages.open(HomeRoute.View) },
+                onView = if (wide()) null else ({ pages.open(HomeRoute.View) }),
                 onShortcuts = { pages.open(HomeRoute.Shortcuts) }.takeIf { platform.hasShortcuts },
                 onConnectShell = { pages.open(HomeRoute.ConnectShell) },
-                hideIsFriendsSee = !computer,
+                hideIsFriendsSee = !computer && !wide(),
+                foldedView = if (wide()) viewModelOf<ViewState>(graph.view) else null,
             )
         }
     }
-    PageHost(pages, LocalRoutePush.current, entries, color = { pageColor(it) }, fades = { it.fadesOn(layoutClass) })
+    PageHost(
+        pages,
+        LocalRoutePush.current,
+        entries,
+        color = { pageColor(it) },
+        fades = { it.fadesOn(layoutClass) },
+        folds = { it.inSettingsPane },
+        layout = if (wide()) ListDetailPages else pages.asPushed,
+        beside = if (wide()) ProfileBesideTheList else NothingBeside,
+    )
+}
+
+@Composable
+private fun SettingsBesideList(pages: PageStack<HomeRoute>, settings: SettingsState, reportNews: Boolean) {
+    val pane = remember(pages) { SettingsPaneState(pages) }
+    val shown = pane.shown
+    BackHandler(enabled = pane.nested, onBack = pages::pop)
+    val update = settings.uiState.collectAsStateWithLifecycle().value.view?.updateOffer
+    SettingsDesktop(pane.section, shown, newsSections(update, reportNews), onSelect = pane::select, onClose = pane::close) { route ->
+        Box(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) pane.keep() }.onPressAt { pane.keep() }) { pages.stackEntry(route) }
+    }
 }
 
 @Composable

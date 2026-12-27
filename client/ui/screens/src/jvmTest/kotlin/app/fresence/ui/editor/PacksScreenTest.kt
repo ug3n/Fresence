@@ -37,8 +37,9 @@ import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileVersion
-import app.fresence.ui.LocalPageLoad
+import app.fresence.ui.LocalPageContext
 import app.fresence.ui.Packs
+import app.fresence.ui.PageContext
 import app.fresence.ui.PageLoad
 import app.fresence.ui.app.HomeRoute
 import app.fresence.ui.app.LocalRoutePush
@@ -114,7 +115,7 @@ class PacksScreenTest : MainClockTest() {
             state = remember { closing(EditorState(agent, listOf("battery", "cpu"), null)) }
             TileTime(Instant.parse("2026-09-30T09:00:00Z"), LocalRunner provides runner) {
                 MaterialTheme {
-                    CompositionLocalProvider(LocalPageLoad provides load) {
+                    CompositionLocalProvider(LocalPageContext provides PageContext(load)) {
                         if (pushed) SetsPage(state, agent, TestPlatform, onTop = true, onBack = {}, onOpen = { _, _ -> })
                     }
                 }
