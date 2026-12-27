@@ -44,6 +44,7 @@ import app.fresence.ui.connection.ConnectionState
 import app.fresence.ui.connection.ServerDialog
 import app.fresence.ui.connection.ServerState
 import app.fresence.ui.editor.CardEditor
+import app.fresence.ui.editor.EditorCardPictures
 import app.fresence.ui.editor.EditorSaves
 import app.fresence.ui.editor.EditorSavingNotice
 import app.fresence.ui.editor.EditorScope
@@ -788,6 +789,7 @@ private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: Ho
         factory,
         share = platform.sharing?.let { it::share },
         hover = platform.hasHover,
+        pictures = EditorCardPictures,
         onBack = pages::pop,
         onPlace = { tile, line ->
             if (pages.top == route && card != null) {

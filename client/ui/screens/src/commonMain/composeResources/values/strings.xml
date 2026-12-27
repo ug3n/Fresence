@@ -1343,6 +1343,17 @@
     <string name="card_editor_save_too_large">This card is too large to save</string>
     <string name="card_editor_save_offline">Connect once before saving this card</string>
     <string name="factory_title">Tile Factory</string>
+    <string name="factory_switch_tile">Tile</string>
+    <string name="factory_switch_card">Card</string>
+    <string name="factory_card_theme_hint">Your theme</string>
+    <string name="factory_card_mix">Mix</string>
+    <string name="factory_card_own">All tiles my own</string>
+    <string name="factory_card_fix_hint">What to fix?</string>
+    <string name="factory_card_use">Use</string>
+    <string name="factory_card_needs_agent">A card is put together by an agent on your computer</string>
+    <string name="factory_card_throw">Throw away</string>
+    <string name="factory_card_throw_title">Throw away %1$s?</string>
+    <string name="factory_card_throw_note">The set goes with all its tiles. This cannot be undone.</string>
     <string name="factory_working">The agent is working</string>
     <string name="factory_improving">The agent is still at work</string>
     <string name="factory_waiting">Waiting for the agent</string>

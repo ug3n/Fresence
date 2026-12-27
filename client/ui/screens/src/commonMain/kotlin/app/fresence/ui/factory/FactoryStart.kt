@@ -267,11 +267,13 @@ internal fun StartFrame(
     hero: @Composable (Modifier) -> Unit,
     lead: Lead? = null,
     gathered: Boolean = false,
+    onCard: ((Boolean) -> Unit)? = null,
     actions: @Composable ColumnScope.() -> Unit,
 ) {
     if (lead == null) {
         Column(Modifier.fillMaxSize()) {
             FactoryBar(onBack, onTour = onTour)
+            onCard?.let { ModeSwitch(card = false, it, Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp)) }
             Magnified(Modifier.fillMaxWidth().weight(1f)) {
                 Steps(title, note, hero, Modifier.fillMaxSize(), gathered) {
                     Column(Modifier.widthIn(max = ASK_WIDTH).padding(16.dp), Arrangement.spacedBy(8.dp), content = actions)

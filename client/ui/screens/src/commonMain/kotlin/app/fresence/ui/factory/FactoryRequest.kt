@@ -122,6 +122,9 @@ private val IDEAS = listOf(
 internal fun FirstRequestPage(page: FactoryPage.FirstRequest, text: String, wide: Boolean, landing: Landing, events: FactoryEvents) {
     Column(Modifier.fillMaxSize()) {
         FactoryBar(events.onBack, onConnection = events.onConnection, onTour = events.onTour)
+        events.onCard?.let { onCard ->
+            ModeSwitch(card = false, onCard, Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp), enabled = page.wish == null)
+        }
         Magnified(Modifier.fillMaxWidth().weight(1f)) {
             BoxWithConstraints {
                 val left = maxHeight - WORDS_ROOM - GAP * 2 - DOT - EDGE * 2
@@ -329,7 +332,7 @@ private fun Figure(line: FactoryLine, risen: () -> Float, hero: Dp, modifier: Mo
 
 /** Never more than two texts: how the request goes, and the request itself until there is something to say about it. */
 @Composable
-private fun WishWords(wish: FirstWish, drawers: Drawers?, events: FactoryEvents, modifier: Modifier = Modifier) {
+internal fun WishWords(wish: FirstWish, drawers: Drawers?, events: FactoryEvents, modifier: Modifier = Modifier) {
     val under = if (wish.line == FactoryLine.Failed) stringResource(Res.string.factory_first_refused_why) else wish.line.why() ?: wish.text
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Swapped(wish.line.said(), "wish") { Text(it, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center) }
@@ -387,7 +390,7 @@ private fun WishSteps(line: FactoryLine, drawers: Drawers?, events: FactoryEvent
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         when (line) {
             FactoryLine.Failed -> StepButton(stringResource(Res.string.factory_try_again), events.onRetry)
-            FactoryLine.Away -> TextButton(events.onDrawByChat) { Text(stringResource(Res.string.factory_draw_by_chat)) }
+            FactoryLine.Away -> events.onDrawByChat?.let { TextButton(it) { Text(stringResource(Res.string.factory_draw_by_chat)) } }
             FactoryLine.Unclaimed, is FactoryLine.GaveUp -> drawers?.let { DrawSteps(it, events, Modifier.padding(top = 10.dp)) }
             is FactoryLine.Busy, is FactoryLine.Drawing, is FactoryLine.Improving, is FactoryLine.Note, FactoryLine.Waiting, FactoryLine.Working -> Unit
         }

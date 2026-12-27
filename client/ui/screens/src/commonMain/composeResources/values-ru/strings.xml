@@ -1388,6 +1388,17 @@
     <string name="card_editor_save_too_large">Карточка слишком большая для сохранения</string>
     <string name="card_editor_save_offline">Для сохранения сначала подключитесь к серверу</string>
     <string name="factory_title">Фабрика тайлов</string>
+    <string name="factory_switch_tile">Тайл</string>
+    <string name="factory_switch_card">Карточка</string>
+    <string name="factory_card_theme_hint">Своя тема</string>
+    <string name="factory_card_mix">Микс</string>
+    <string name="factory_card_own">Все тайлы свои</string>
+    <string name="factory_card_fix_hint">Что поправить?</string>
+    <string name="factory_card_use">Использовать</string>
+    <string name="factory_card_needs_agent">Карточку собирает агент на твоем компьютере</string>
+    <string name="factory_card_throw">Выбросить</string>
+    <string name="factory_card_throw_title">Выбросить %1$s?</string>
+    <string name="factory_card_throw_note">Набор пропадет вместе со всеми тайлами. Вернуть будет нельзя.</string>
     <string name="factory_working">Агент работает</string>
     <string name="factory_improving">Агент еще работает</string>
     <string name="factory_waiting">Жду агента</string>

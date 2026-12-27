@@ -140,11 +140,11 @@ private fun Section(title: StringResource, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun WideButton(button: FactoryButton, events: FactoryEvents) {
+internal fun WideButton(button: FactoryButton, events: FactoryEvents, place: String = stringResource(Res.string.factory_place)) {
     val words = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 64.dp)
     when (button) {
         FactoryButton.PLACE ->
-            Button(events.onPlace, words) { Text(stringResource(Res.string.factory_place), style = MaterialTheme.typography.titleMedium) }
+            Button(events.onPlace, words) { Text(place, style = MaterialTheme.typography.titleMedium) }
 
         FactoryButton.STOP -> StopButton("stop", stringResource(Res.string.factory_stop), events, words)
 

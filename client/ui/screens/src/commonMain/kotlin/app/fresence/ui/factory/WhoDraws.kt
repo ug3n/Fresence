@@ -100,7 +100,7 @@ internal fun WhoDrawsSheet(found: List<TileAgentProgram>, events: FactoryEvents)
     FresenceSheet(events.onCloseChoice, padding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 16.dp), spacing = 8.dp) {
         Text(stringResource(Res.string.factory_who_draws), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.headlineSmall)
         for (agent in starting) Drawer("computer", agent.name, stringResource(Res.string.factory_draw_once)) { events.onDraw(agent) }
-        Drawer("chat", stringResource(Res.string.factory_any_chat), stringResource(Res.string.factory_any_chat_note), events.onDrawByChat)
+        events.onDrawByChat?.let { Drawer("chat", stringResource(Res.string.factory_any_chat), stringResource(Res.string.factory_any_chat_note), it) }
         for (agent in byHand) Drawer("terminal", agent.name, stringResource(Res.string.factory_by_hand_note)) { events.onByHand(agent) }
         Drawer("terminal", stringResource(Res.string.factory_another_agent), stringResource(Res.string.factory_by_hand_note)) { events.onByHand(null) }
         TextButton(events.onCloseChoice, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.factory_cancel)) }

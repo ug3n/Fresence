@@ -116,7 +116,7 @@ private fun Tool(label: String, icon: String?, on: Boolean, enabled: Boolean, on
 }
 
 @Composable
-internal fun SquareButton(button: FactoryButton, events: FactoryEvents) {
+internal fun SquareButton(button: FactoryButton, events: FactoryEvents, place: String = stringResource(Res.string.factory_place)) {
     val colors = MaterialTheme.colorScheme
     val stops = button != FactoryButton.PLACE
     val corner by animateDpAsState(if (stops) 32.dp else 20.dp, Motion.panel(Dp.VisibilityThreshold), label = "squareCorner")
@@ -137,13 +137,11 @@ internal fun SquareButton(button: FactoryButton, events: FactoryEvents) {
                         FactoryButton.TAKE_BACK -> "close"
                     },
                     size = 28.dp,
-                    contentDescription = stringResource(
-                        when (it) {
-                            FactoryButton.PLACE -> Res.string.factory_place
-                            FactoryButton.STOP -> Res.string.factory_stop
-                            FactoryButton.TAKE_BACK -> Res.string.factory_take_back
-                        },
-                    ),
+                    contentDescription = when (it) {
+                        FactoryButton.PLACE -> place
+                        FactoryButton.STOP -> stringResource(Res.string.factory_stop)
+                        FactoryButton.TAKE_BACK -> stringResource(Res.string.factory_take_back)
+                    },
                 )
             }
         }

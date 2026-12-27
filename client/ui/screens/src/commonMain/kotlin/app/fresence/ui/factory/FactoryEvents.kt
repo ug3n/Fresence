@@ -1,5 +1,6 @@
 package app.fresence.ui.factory
 
+import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileSize
@@ -35,7 +36,11 @@ data class FactoryEvents(
     val onCloseChoice: () -> Unit = {},
     /** Null is an agent the app does not know. */
     val onByHand: (TileAgentProgram?) -> Unit = {},
-    val onDrawByChat: () -> Unit = {},
+    /** Null where the request has no way through a chat. */
+    val onDrawByChat: (() -> Unit)? = {},
+    /** Turns a tile's first page into a card's and back; null where the page is about one of them for good. */
+    val onCard: ((Boolean) -> Unit)? = null,
+    val onMakeup: (CardMakeup) -> Unit = {},
     val onSaid: () -> Unit = {},
     val onCloseSaid: () -> Unit = {},
     val onChat: () -> Unit = {},
@@ -72,6 +77,8 @@ fun FactoryState.events(onBack: () -> Unit, onPlace: FactoryState.() -> Unit): F
     onCloseChoice = ::closeChoice,
     onByHand = ::startByHand,
     onDrawByChat = ::drawByChat,
+    onCard = (::makeCard).takeIf { switches },
+    onMakeup = ::choose,
     onSaid = ::openSaid,
     onCloseSaid = ::closeSaid,
     onChat = ::openChat,

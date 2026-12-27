@@ -45,6 +45,7 @@ private fun IdeaStep(page: FactoryPage.Handoff, text: String, wide: Boolean, eve
     stringResource(Res.string.factory_handoff_note),
     hero = { Examples(page.examples, it) },
     gathered = wide,
+    onCard = events.onCard,
 ) {
     AskField(text, stringResource(Res.string.factory_first_hint), events, sends = false)
     BigButton(

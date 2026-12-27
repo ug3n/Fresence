@@ -34,15 +34,30 @@ fun FactoryScreen(
     onRemove: () -> Unit,
     hover: Boolean,
     modifier: Modifier = Modifier,
+    onUse: (card: String) -> Unit = {},
+    pictures: CardPictures = CardPictures.None,
 ) {
-    val page by state.page.collectAsStateWithLifecycle()
+    val live by state.page.collectAsStateWithLifecycle()
+    var thrown by remember { mutableStateOf<FactoryPage?>(null) }
+    val page = thrown ?: live
     val runner = LocalRunner.current
     val copy = rememberCopy()
     var removing by remember { mutableStateOf(false) }
     var touring by rememberSaveable { mutableStateOf(false) }
     val sendOut = share ?: { copy(it, false) }
-    val events = state.events(onBack) { place(onPlace) }.copy(
-        onRemove = { removing = true },
+    val throwAway = {
+        val shown = state.page.value
+        state.throwAway()?.let { removal ->
+            thrown = shown
+            runner.run("factory-throw", { removal.await() }) { onBack() }
+        }
+        Unit
+    }
+    val events = state.events(onBack) {
+        val shown = this.page.value
+        if (shown is FactoryPage.CardDone) onUse(shown.card.id) else place(onPlace)
+    }.copy(
+        onRemove = { if (state.page.value is FactoryPage.CardDone) throwAway() else removing = true },
         onCopyTask = { runner.run("factory-task", { state.task() }) { copy(it, false) } },
         onAsk = {
             if (state.page.value.handsOut) {
@@ -58,18 +73,19 @@ fun FactoryScreen(
         shares = share != null,
     )
     if (removing) RemoveTileDialog(state.name, onRemove, { removing = false })
+    AskedThrowAway(page, thrown != null, throwAway, state::keepCard)
     val back = state.backWithin(page)
     BackHandler(enabled = touring || back != null) { if (touring) touring = false else back?.invoke() }
     val surface = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawingAboveKeyboard)
     AnimatedContent(touring, surface, transitionSpec = { fadeIn(Motion.disclose()) togetherWith fadeOut(Motion.disclose()) }, label = "tour") { open ->
         val tour = state.tour
-        if (open && tour != null) TourPage(tour, { touring = false }, hover) else FactoryPages(page, state.text, events, Modifier.fillMaxSize())
+        if (open && tour != null) TourPage(tour, { touring = false }, hover) else FactoryPages(page, state.text, events, Modifier.fillMaxSize(), pictures)
     }
 }
 
 /** The page as a value. */
 @Composable
-fun FactoryPages(page: FactoryPage, text: String, events: FactoryEvents, modifier: Modifier = Modifier) {
+fun FactoryPages(page: FactoryPage, text: String, events: FactoryEvents, modifier: Modifier = Modifier, pictures: CardPictures = CardPictures.None) {
     BoxWithConstraints(modifier) {
         val wide = maxWidth >= WideMinWidth
         val landing = remember { Landing() }
@@ -77,7 +93,7 @@ fun FactoryPages(page: FactoryPage, text: String, events: FactoryEvents, modifie
             page,
             Modifier.fillMaxSize(),
             transitionSpec = { fadeIn(Motion.disclose()) togetherWith fadeOut(Motion.disclose()) },
-            contentKey = { if (it is FactoryPage.Handoff) listOf(it.handed, it.refusal != null) else it::class },
+            contentKey = ::contentOf,
             label = "page",
         ) { shown ->
             when (shown) {
@@ -94,12 +110,44 @@ fun FactoryPages(page: FactoryPage, text: String, events: FactoryEvents, modifie
                     shown.approving?.let { ApprovalSheet(it, events) }
                 }
 
-                is FactoryPage.CardAsk, is FactoryPage.CardDone -> Unit
+                is FactoryPage.CardAsk -> CardAsked(shown, text, wide, landing, events, pictures)
+
+                is FactoryPage.CardDone -> CardDonePage(shown, text, wide, events.forCard(), pictures)
             }
         }
         page.drawers?.let { drawers ->
-            if (drawers.choosing) WhoDrawsSheet(drawers.found, events)
+            if (drawers.choosing) WhoDrawsSheet(drawers.found, events.on(page))
             drawers.said?.let { SaidSheet(it, events.onCloseSaid) }
         }
     }
 }
+
+/** Pages with the same key change in place; a new key crosses over. */
+private fun contentOf(page: FactoryPage): Any = when (page) {
+    is FactoryPage.Handoff -> listOf(page.handed, page.refusal != null)
+    is FactoryPage.CardAsk -> page.wish != null
+    is FactoryPage.Connecting, is FactoryPage.FirstRequest, is FactoryPage.Chat, is FactoryPage.Stage, is FactoryPage.CardDone -> page::class
+}
+
+/** A card that was asked for waits on the page a tile's first request waits on. */
+@Composable
+private fun CardAsked(page: FactoryPage.CardAsk, text: String, wide: Boolean, landing: Landing, events: FactoryEvents, pictures: CardPictures) {
+    val wish = page.wish
+    if (wish == null) {
+        CardAskPage(page, text, wide, events, pictures)
+    } else {
+        val request = FactoryPage.FirstRequest(page.away, begun = true, wish = wish, drawers = page.drawers)
+        FirstRequestPage(request, text, wide, landing, events.forCard())
+    }
+}
+
+@Composable
+private fun AskedThrowAway(page: FactoryPage, gone: Boolean, onThrow: () -> Unit, onKeep: () -> Unit) {
+    val name = (page as? FactoryPage.CardDone)?.throwing?.takeUnless { gone } ?: return
+    ThrowAwayDialog(name, onThrow, onKeep)
+}
+
+private fun FactoryEvents.on(page: FactoryPage): FactoryEvents = if (page is FactoryPage.CardAsk || page is FactoryPage.CardDone) forCard() else this
+
+/** A card has no way through a chat, and its pages have no switch once something is asked. */
+private fun FactoryEvents.forCard(): FactoryEvents = copy(onDrawByChat = null, onCard = null)
