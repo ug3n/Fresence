@@ -93,7 +93,7 @@ var Module = fx.Module("platform",
 		fx.Annotate(NewRawGuard, fx.ParamTags(``, `optional:"true"`, ``)),
 		fx.Annotate(
 			func(server *connect.Server, bodies *RPCBodies, tp trace.TracerProvider, registry *prometheus.Registry, routes []Route) http.Handler {
-				return NewMux(server, bodies, tp, registry, routes)
+				return refuseProtocolTwo(NewMux(server, bodies, tp, registry, routes))
 			},
 			fx.ParamTags(``, ``, ``, ``, `group:"http"`),
 		),
