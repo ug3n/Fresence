@@ -10,6 +10,7 @@ tile({
     const { data, knobs } = t, over = data.cups > knobs.limit;
     return {
       ...widget(t, {
+        layout: "split",
         look: data.cups ? "bold" : "soft",
         color: over ? "red" : "orange",
         icon: data.cups ? "local_cafe" : "bedtime",

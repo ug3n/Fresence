@@ -11,6 +11,7 @@ import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.tileVersions
 import fresence.content.v1.TileAgentLink
+import fresence.content.v1.TileProgram
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -235,6 +236,24 @@ internal class TileAgentServerTest : ServedAgent() {
     }
 
     private fun awaitAway() = runBlocking { withTimeout(10.seconds) { bench.status.first { it == TileAgentStatus.AWAY } } }
+
+    @Test
+    fun theListOfTilesNamesTheLayoutsOnTheCardAndTheFreeOnes() {
+        connect()
+        val programs = mapOf(
+            "clock" to "widget(t, { value: 1 })",
+            "cups" to "widget(t, { layout: \"poster\" })",
+            "drawn" to DRAWS,
+            "mood" to "widget(t, { layout: wet ? \"cut\" : \"split\" })",
+        )
+        account.update { held -> held!!.copy(tiles = programs.mapValues { TileProgram(name = it.key, code = it.value) }) }
+
+        val listed = call("tile_list").answer().text
+
+        val layouts = "Layouts on the card:\n- clock: side\n- cups: poster\n- drawn: own drawing\n- mood: varies\n" +
+            "Free layouts: split, center, cut"
+        assertTrue(listed.endsWith(layouts), listed)
+    }
 
     @Test
     fun aClosedAgentIsAwayAtOnceAndItsWishWaitsAgain() {

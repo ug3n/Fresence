@@ -40,6 +40,11 @@ internal const val WISHES_TOOL = "tile_wishes"
 internal const val KIND_TOOL = "request_kind"
 private const val CALL_AGAIN = "and tell the user they can call you again when they have asked for something in the app."
 
+internal const val OWN_DRAWING = "own drawing"
+private val LAYOUTS = listOf("side", "poster", "split", "center", "cut")
+private val WIDGET = Regex("""\bwidget\(""")
+private val LAYOUT_GIVEN = Regex("""\blayout\s*:\s*(?:["'](\w+)["'](?=\s*[,}]))?|[{,]\s*layout\s*(?=[,}])""")
+
 internal class ToolResult(val text: String, val failed: Boolean = false, val image: ByteArray? = null)
 
 internal val toolList: JsonArray = buildJsonArray {
@@ -124,6 +129,16 @@ internal fun JsonObjectBuilder.field(name: String, type: String, description: St
 internal fun JsonObject.string(name: String): String? = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 internal fun JsonObject.waits(): Boolean = (get("wait") as? JsonPrimitive)?.booleanOrNull == true
+
+internal fun layoutOf(code: String): String {
+    if (!WIDGET.containsMatchIn(code)) return OWN_DRAWING
+    val given = LAYOUT_GIVEN.findAll(code).map { it.groupValues[1] }.toSet()
+    return when (given.size) {
+        0 -> LAYOUTS.first()
+        1 -> given.single().ifEmpty { "varies" }
+        else -> "varies"
+    }
+}
 
 /** `longest` is what the agent's program lets a call last, by the address it was given. */
 internal fun wishWait(arguments: JsonObject, longest: Duration?): Duration = when {
@@ -245,7 +260,7 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         }
         val known = bench.list().firstOrNull { it.tile == wish.tile }
         val words = "The user asks for ${wish.line(known)}\nNext: tile_guide if you have not read it, then tile_put."
-        if (known == null) return ToolResult(words)
+        if (known == null) return ToolResult(words + layouts(bench.list()))
         val held = list(wish.tile, session, version)
         return ToolResult("$words\n\n${held.text}", held.failed, held.image)
     }
@@ -291,7 +306,7 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         val tiles = bench.list()
         if (id == null) {
             if (tiles.isEmpty()) return ToolResult("There are no tiles yet.\nNext: call $WISHES_TOOL.")
-            return ToolResult(tiles.joinToString("\n") { it.line() })
+            return ToolResult(tiles.joinToString("\n") { it.line() } + layouts(tiles))
         }
         bench.unnamed(id)?.let { return ToolResult("Request $id: $it.\nNext: ${kindNext(id)}") }
         val tile = tiles.firstOrNull { it.tile == id } ?: return cardOrNothing(id, session)
@@ -310,6 +325,14 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
     private fun TileSummary.line(): String {
         val held = versions.joinToString("; ") { "${it.number}" + if (it.note.isEmpty()) "" else " (${it.note})" }
         return "$tile: $name, ${if (placed) "on the card" else "not on the card"}, versions: ${held.ifEmpty { "none" }}"
+    }
+
+    private fun layouts(tiles: List<TileSummary>): String {
+        val used = tiles.filter { it.placed }.mapNotNull { tile -> bench.program(tile.tile)?.let { tile.tile to layoutOf(it.code) } }
+        if (used.isEmpty()) return ""
+        val free = LAYOUTS - used.map { it.second }.toSet()
+        val lines = used.joinToString("") { (tile, layout) -> "\n- $tile: $layout" }
+        return "\nLayouts on the card:$lines\nFree layouts: ${free.joinToString().ifEmpty { "none" }}"
     }
 
     private suspend fun put(arguments: JsonObject, session: String?, run: RunPass?): ToolResult {

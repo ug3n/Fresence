@@ -22,7 +22,7 @@ First the one number or word the tile is about. Then `look`, by what the data do
 
 - `"grow"`: something comes closer, gets stronger or hotter: days to a trip, load, noise. The sign grows with `share` from 0 to 1 until the tile's edge cuts it.
 - `"fill"`: something fills up or runs out: water, a disk, a goal, a battery. The tile itself is filled to `share`.
-- `"stack"`: things that wait or were collected, 0 to about 12: reviews, cups, books. Copies of the sign's shape stand behind it, `count` in all.
+- `"stack"`: a queue that waits for the user, 0 to about 12. Copies of the sign's shape stand behind it, `count` in all. Not for what the user drank, ran or read: a count of that is `poster` or `fill`, or it draws itself, see 2.
 - `"bold"`: a fact to notice: weather, a price, what plays. The sign in a white shape on a strong colour.
 - `"band"`: a date or an event. A stripe below with `foot` says which one.
 - `"soft"`: something quiet: a pet, home, sleep. A pale tile, the sign in a strong shape.
@@ -39,9 +39,32 @@ The rest:
 
 Let the state change the sign and not only the number: another `icon` (`"battery_full"`, `"bolt"`), another `shape` (calm `"cookie9"`, loud `"burst"`: it morphs), another `color` when it is a different mood. Two or three such states are what makes the tile alive.
 
+`layout` places it. `tile_list` names the layouts of the tiles on the card: take one that none of them has:
+
+- `"side"` (default): text left, sign right, when `foot` carries a second fact.
+- `"poster"`: the number is the whole point.
+- `"split"`: the thing and its value are equal.
+- `"center"`: a badge, a score, one word.
+- `"cut"`: the thing matters more than the number.
+
+`"stack"` and `"band"` need `side`, `split` takes only `bold` and `soft`, `cut` has no `fill`.
+
 More goes beside it: `return { ...widget(t, { ... }), tap: "cup" }`.
 
-## 2. When the user describes a scene
+## 2. When the data draws the tile
+
+Not for a level, a temperature, a price, a date, a status, a pet, a queue or what plays: those are a `widget`, and so is nearly everything else.
+
+Only for what the user does again and again and counts, and only if each time leaves a mark in the real world. Name that mark in a few words before you draw: it belongs to this subject and to no other. No such mark: use `widget`.
+
+- One thing is one mark. Without the data there is no picture.
+- Repeat one mark. One thing changes with the amount: they overlap, lean or crowd.
+- A mark is one circle, ring, bar or rounded block, fat, in two or three tones of one hue. If the mark of this subject has any other outline, the tile is a `widget`: do not draw it, and do not build it from these four.
+- The value and its word stand apart, on the calm side. In 1x1 the value or the marks.
+- Draw 0, 1, a usual day and the most. Past the most only the number grows.
+- One such tile on a card, the main one.
+
+## 3. When the user describes a scene
 
 "A snail with a backpack walks to a village, further with every step." Do not illustrate it. Small drawn parts look crooked and cheap beside the rest of the card. Take the one hero and the one thing the data does to it, and say it with a `widget`: the sign is the snail, the tile fills to the share of the way, at the goal the shape bursts and the colour changes.
 
@@ -57,7 +80,7 @@ A ghost:
 
 `picture: c => [path("M-36 42 L-36 -8 Q-36 -44 0 -44 Q36 -44 36 -8 L36 42 L18 30 L0 42 L-18 30 Z", 0, 0, { id: "body", fill: c.on }), shape("circle", -13, -8, [11, 16], { id: "eye1", fill: c.accent }), shape("circle", 13, -8, [11, 16], { id: "eye2", fill: c.accent })]`
 
-## 3. When the tile itself is the thing
+## 4. When the tile itself is the thing
 
 A matter, a place or an effect, and not an object: lava, water, a galaxy, a black hole, fire, a sky. Then the tile is the inside of it. No vessel, no window, no frame and no ground: a lava lamp is only its liquid, from edge to edge. One effect fills the tile or is cut by its edges, made of a few smooth big forms in two or three tones, and the text stands where it is calm. Read the example `gpu`.
 
@@ -67,7 +90,7 @@ This, a grid of days, a game board or a style the user named (pixels, terminal, 
 
 - One form, big. A Material shape, a liquid or a fat ribbon, at least 70% of the tile's height, or cut by the tile's edge on purpose. At most four more shapes, and only inside it or behind it as its shadow (a face, a paler ring, copies queued behind). The exception is a grid of equal marks where each mark is a datum.
 - Parts of one colour melt into one blob, so a bent head or a folded arm is lost. A part that hangs in front lies on a copy of itself in a darker tone, 6 larger, and what is behind it is darker: `mix(fill, "#000000", 0.25)`. A pose has to be readable from the outline alone: air between the head and the body.
-- Fat, not drawn. Filled forms, no pictures made of outlines, no dashes, axes, ticks or frames. A ribbon is 8 or wider. An icon sits inside a form, never alone.
+- Fat, not drawn. Filled forms, no pictures made of outlines, no dashes, axes or ticks. A ribbon is 8 or wider. An icon sits inside a form, never alone.
 - One block of text: the value, two to three times larger than anything else, a label of one or two words above or below it on the same left edge, and at most one quiet note on the value's line (a unit, a change). `title(...)` does exactly that. No status word that the form or the colour already says, no second block in another corner.
 - Two or three tones of one role or hue: the plate, the form, its shadow. A second one only for a thing that has its own colour (a sun over a blue plate) or when the state changes.
 - Even margins. The form is as far from the top as from the bottom and the right, or it is cut by the edge. An empty quarter means the form is too small.
@@ -141,7 +164,7 @@ Units are the grid's. A cell is 72, a gap 8.
 | 4x1 | 312 x 72 | a line: value left, picture right |
 | 4x2 | 312 x 152 | everything |
 
-`render` runs for every size, so branch on `one`, `rows === 1` and `cols === 4`. The tile is cut with a corner radius of about 16 units, so keep corners free. A frame or panel near the edge repeats that corner: at distance `d` from the edge its radius is `16 - d`, never a sharp corner inside a round one. Text starts 16 from the edge, nothing important is closer than 4. No text under 11. A part that carries meaning is at least 12 across; a stroke or a dot of a larger drawing may be from 3. A text's box is its size high and `measure(...)` wide: check that it ends before the next thing starts. A bubble or a panel under a text is sized to it, with at least 6 units around the text on every side.
+`render` runs for every size, so branch on `one`, `rows === 1` and `cols === 4`. The tile is cut with a corner radius of about 16 units, so keep corners free. For a frame use `border(width, fill)`; a panel `d` from the edge has radius `16 - d`. Text starts 16 from the edge, nothing important is closer than 4. No text under 11. A part that carries meaning is at least 12 across; a stroke or a dot of a larger drawing may be from 3. A text's box is its size high and `measure(...)` wide: check that it ends before the next thing starts. A bubble or a panel under a text is sized to it, with at least 6 units around the text on every side.
 
 ## Nodes
 
@@ -151,7 +174,7 @@ Every node takes `id`, `x`, `y`, `fill`, `alpha`, `rotate` (degrees, clockwise) 
 - `rect(x, y, w, h, r)`: by its top left corner.
 - `outline(name, x, y, size, width, colour, share)`: a stroke along a shape, `share` from 0 to 1.
 - `path(d, x, y, {fill})`: filled SVG path data in units around `x, y`, for anything the shapes do not cover.
-- `line(points, {fill, width, width2, floor})`: points as `[x, y]`; `plot(values, x, y, w, h)` makes them from numbers. `width2` is the width at the last point; with `floor` the area down to that `y` is filled instead, `fill` at the top to `fill2` at the bottom. `fill` is the colour of the stroke.
+- `line(points, {fill, width, width2, floor})`: points as `[x, y]`; `plot(values, x, y, w, h)` makes them from numbers; a chart is `graph(values, x, y, w, h, {fill})`. `width2` is the width at the last point; with `floor` the area down to that `y` is filled instead, `fill` at the top to `fill2` at the bottom. `fill` is the colour of the stroke.
 - `goo(blobs, {floor, fill, fill2, inset, blend})`: liquid blobs `[x, y, r]` that melt into each other and into the liquid below the `y` of `floor`; `fill2` is a core drawn `inset` inside.
 - `liquid(level, {fill, fill2, amp, length, speed})`: the tile filled from the `y` of `level` down, with a wave; `fill2` is a second wave behind.
 - `group(x, y, children, {rotate, scale})`: children around its own zero.

@@ -11,6 +11,7 @@ tile({
   render(t) {
     const { data, knobs, now } = t, days = data.days ?? Math.max(0, Math.ceil((FLIGHT - now) / 86400000));
     return widget(t, {
+      layout: "cut",
       look: "grow",
       color: "orange",
       icon: days > 1 ? "beach_access" : "flight",

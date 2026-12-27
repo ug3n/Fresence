@@ -27,6 +27,8 @@ private const val FORM_SAMPLES = 12
 private const val MIN_TARGET = 48f
 private const val MAX_TARGETS = 4
 private const val BIG = 0.6f
+private const val WIDE_TEXT = 0.3f
+private const val NOTE_GAP = 10f
 private const val THIN = 6f
 private const val MAX_FORMS = 6
 private const val MAX_TEXTS = 3
@@ -197,8 +199,7 @@ fun lookAtScene(scene: Scene, one: Boolean, own: Boolean = false): List<TileLook
         offPlate(item, scene)?.let(found::add)
         if (!item.isText) continue
         if (missing.containsMatchIn(item.written)) found += TileLook.BrokenText(item.name, item.written)
-        val scaled = item.at.bounds(Box(0f, 0f, 0f, item.own.height / CAP))
-        val size = max(scaled.width, scaled.height)
+        val size = item.fontSize()
         if (size < SMALL_TEXT) found += TileLook.SmallText(item.name, size)
     }
     written.forEachIndexed { index, first ->
@@ -270,7 +271,8 @@ private fun composition(scene: Scene, items: List<Item>, one: Boolean): List<Til
     val texts = items.filter { it.isText }
     val forms = items.filter { it.isForm }
     val most = if (one) 1 else MAX_TEXTS
-    if (texts.size > most) found += TileLook.Busy("", texts.size, most)
+    val read = texts.count { text -> texts.none { text.isNoteOf(it) } }
+    if (read > most) found += TileLook.Busy("", read, most)
     if (forms.size > MAX_FORMS && !grid(forms)) found += TileLook.Crowded("", forms.size)
     for (form in forms) {
         val thick = form.thickness() ?: continue
@@ -292,6 +294,7 @@ private fun nearMisses(scene: Scene, items: List<Item>): List<TileLook> = items.
     items.drop(index + 1).mapNotNull { second ->
         val whole = first.box.width >= scene.width || second.box.width >= scene.width
         val (line, off) = when {
+            first.isText && second.isText && abs(first.box.centreX - second.box.centreX) <= NEAR_FROM -> return@mapNotNull null
             first.isText && second.isText -> "left edges" to abs(first.box.left - second.box.left)
             whole || (!first.isText && !second.isText) -> return@mapNotNull null
             else -> "vertical centres" to abs(first.box.centreY - second.box.centreY)
@@ -300,11 +303,31 @@ private fun nearMisses(scene: Scene, items: List<Item>): List<TileLook> = items.
     }
 }
 
-/** The share of the tile's height its largest form takes; 1 for a liquid, a ribbon or a grid, which have no single form. */
+private fun Item.fontSize(): Float {
+    val scaled = at.bounds(Box(0f, 0f, 0f, own.height / CAP))
+    return max(scaled.width, scaled.height)
+}
+
+private fun Item.isNoteOf(value: Item) = fontSize() < value.fontSize() &&
+    box.left - value.box.right in -TOUCH..NOTE_GAP && box.overlapY(value.box) > 0f
+
+private fun Item.fills(scene: Scene): Boolean {
+    if (isForm) return box.overlapX(scene.box) * box.overlapY(scene.box) >= scene.width * scene.height / 2f
+    val tall = fontSize() / scene.height
+    return isText && (tall >= BIG || (box.width >= scene.width * BIG && tall >= WIDE_TEXT))
+}
+
+private val Scene.box get() = Box(0f, 0f, width, height)
+
+/**
+ * The share of the tile's height its largest form takes; 1 for a liquid, a ribbon or a grid, which have no single form,
+ * for a field over half of the tile and for a value that fills it.
+ */
 internal fun largestForm(scene: Scene): Float {
-    val forms = scene.items().filter { it.isForm }
+    val items = scene.items()
+    val forms = items.filter { it.isForm }
     val spread = forms.any { it.kind == Drawn.GOO || it.kind == Drawn.LIQUID || (it.kind == Drawn.LINE && (it.thickness() ?: THIN) >= THIN) }
-    if (spread || grid(forms)) return 1f
+    if (spread || grid(forms) || items.any { it.fills(scene) }) return 1f
     return forms.maxOfOrNull { it.box.height / scene.height } ?: 0f
 }
 

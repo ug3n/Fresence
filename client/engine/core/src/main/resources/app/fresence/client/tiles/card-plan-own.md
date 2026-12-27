@@ -11,7 +11,7 @@ The card is one picture with one story, not a set of good tiles. Tiles made one 
 
 ## Rules of a good card
 
-- All tiles are one family: the same `look` or the same way of drawing, the same family of shapes, the same place for the label and the value. Only the main tile may be drawn differently.
+- All tiles are one family: the same `look` or way of drawing, the same family of shapes. Their `layout` varies: none more than twice, neighbours differ.
 - The main tile is loud, the others are pale: for them `look: "soft"` or a plate in a pale tone of the leading colour. Two loud tiles side by side fight.
 - `row` is the headline: who and what now, one or two tiles. `detail` tells the rest and never repeats the row: not the same source, not the same number in another form.
 - At least two tiles read what the app knows about the user, so the card lives by itself.

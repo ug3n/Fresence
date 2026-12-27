@@ -57,6 +57,20 @@ const plot = (values, x, y, w, h) => {
   return values.map((v, i) => [x + w * i / Math.max(1, values.length - 1), y + h - h * (v - lo) / span]);
 };
 
+// A line with its area under it; give it the tile's own edges and bottom for the area to reach them.
+const graph = (values, x, y, w, h, { fill = "primary", area = fade(fill, 0.34), area2 = fade(fill, 0.08), width = 4, id = "graph" } = {}) => {
+  const points = plot(values, x, y, w, h);
+  return [line(points, { id: `${id}-area`, fill: area, fill2: area2, floor: y + h }), line(points, { id, fill, width })];
+};
+
+var __w = 312, __h = 152;
+const __CORNER = 16;
+// A frame along the tile's edge, its inner corners concentric with the tile's own.
+const border = (width, fill, more = {}) => {
+  const a = width, r = __w - width, b = __h - width, k = Math.max(0, __CORNER - width), t = k * 0.448;
+  return path(`M-2 -2 L${__w + 2} -2 L${__w + 2} ${__h + 2} L-2 ${__h + 2} Z M${a + k} ${a} C${a + t} ${a} ${a} ${a + t} ${a} ${a + k} L${a} ${b - k} C${a} ${b - t} ${a + t} ${b} ${a + k} ${b} L${r - k} ${b} C${r - t} ${b} ${r} ${b - t} ${r} ${b - k} L${r} ${a + k} C${r} ${a + t} ${r - t} ${a} ${r - k} ${a} Z`, 0, 0, { id: "border", fill, ...more });
+};
+
 // The house text block: a small label over one big value, with an optional quiet note on the value's line.
 const title = (at, { label, value, note, ink = "onSurface", face = "hero" }) => {
   const { x, y, w, size, labelSize = 13, align = "start" } = at;
@@ -91,10 +105,116 @@ const __PETS = {
   ],
 };
 
+const __water = (p, share, w, h) =>
+  liquid(lerp(h + 6, -8, share), { id: "level", fill: mix(p.accent, "#000000", 0.32), fill2: mix(p.accent, "#000000", 0.16), amp: 3, length: Math.max(90, w / 2) });
+
+// The sign alone, about `size` across.
+const __emblem = ({ c, sign, picture }, x, y, size, fill = c.on, accent = c.accent) => picture
+  ? group(x, y, typeof picture === "function" ? picture({ ...c, on: fill, accent }) : picture, { id: "picture", scale: size / 88 })
+  : icon(sign, x, y, size, { id: "sign", fill, align: "center", base: "mid" });
+
+const __words = (id, words, x, y, room, size, fill, more = {}) => {
+  const s = fit(words ?? "", room, size, more.face);
+  return words !== undefined && words !== "" && s >= 11 && text(words, x, y, s, { id, base: "mid", fill, ...more });
+};
+
+const __value = (value, x, y, room, size, fill, more = {}) =>
+  text(value, x, y, fit(value, room, size, "hero"), { id: "value", face: "hero", base: "mid", fill, ...more });
+
+// The border of a split tile from `from` to `to`: `at` is where it runs, `point` turns (along, across) into x y.
+const __edge = (kind, from, to, at, deep, point) => {
+  const long = to - from;
+  if (kind === "slant") return `L${point(to, at - deep * 2)}`;
+  const n = Math.max(2, Math.round(long / (kind === "scallop" ? 30 : 70))), step = long / n;
+  return range(n, i => {
+    const a = from + i * step;
+    if (kind === "scallop") return `Q${point(a + step / 2, at - deep * 2)} ${point(a + step, at)}`;
+    const side = i % 2 ? 1 : -1;
+    return `C${point(a + step * 0.36, at + side * deep)} ${point(a + step * 0.64, at + side * deep)} ${point(a + step, at)}`;
+  }).join(" ");
+};
+
+const __LAYOUTS = {
+  poster: k => {
+    const { cols, rows, one, w, h, c, p, kind, full, label, value, unit, foot, name, number, value: v } = k;
+    const water = kind === "fill" && __water(p, full, w, h), ink = c.ink;
+    const grown = kind === "grow" ? lerp(0.75, 1.25, full) : 1;
+    const mark = (x, y, size) => [shape(name, x, y, size * grown, { id: "badge", fill: c.accent }), __emblem(k, x, y, size * grown * 0.56)];
+    const note = unit || foot;
+    if (one) return [water, __value(v, 36, 37, 60, 46, number, { align: "center" })];
+    if (cols === 4 && rows === 2) {
+      const s = fit(value, 250, 132, "hero"), end = 20 + measure(value, s, "hero");
+      return [water, __words("label", label, 20, 28, 200, 17, ink), mark(274, 38, 48), __value(v, 20, 92, 250, 132, number),
+        end + 16 + measure(note ?? "", 18) <= 292 && __words("unit", note, 292, 126, 140, 18, ink, { align: "end" })];
+    }
+    if (cols === 4) {
+      const s = fit(value, 170, 60, "hero"), at = 16 + measure(value, s, "hero") + 14;
+      return [water, __value(v, 16, 36, 170, 60, number), __words("label", label, at, unit ? 27 : 36, 240 - at, 17, ink), unit && __words("unit", unit, at, 49, 240 - at, 15, ink), mark(276, 36, 44)];
+    }
+    if (rows === 2) return [water, __words("label", label, 16, 30, 84, 16, ink), mark(118, 34, 40), __value(v, 76, 90, 120, 96, number, { align: "center" }), __words("unit", note, 76, 134, 120, 16, ink, { align: "center" })];
+    return [water, __value(v, 76, 36, 124, 56, number, { align: "center" })];
+  },
+  cut: k => {
+    const { cols, rows, one, w, c, kind, full, label, value, unit, name, number, value: v } = k;
+    const grown = kind === "grow" ? lerp(0.86, 1.08, full) : 1;
+    const form = (x, y, size) => shape(name, x, y, size * grown, { id: "badge", fill: c.accent });
+    if (one) return [form(50, 50, 88), __value(v, 39, 39, 46, 32, c.on, { align: "center" })];
+    if (cols === 4 && rows === 2) return [form(252, 92, 224), __emblem(k, 236, 82, 96), __words("label", label, 20, 28, 120, 17, c.ink),
+      __value(v, 20, 84, 116, 92, number), __words("unit", unit || k.foot, 20, 132, 116, 17, c.ink)];
+    if (cols === 4) {
+      const s = fit(value, 100, 58, "hero"), at = 16 + measure(value, s, "hero") + 12;
+      return [form(272, 36, 132), __emblem(k, 262, 36, 46), __value(v, 16, 37, 100, 58, number), __words("label", unit || label, at, 37, 196 - at, 16, c.ink)];
+    }
+    if (rows === 2) return [form(122, 22, 132), __emblem(k, 116, 40, 46), __value(v, 16, 108, 120, 58, number), __words("label", unit || label, 16, 138, 120, 14, c.ink)];
+    return [form(132, 36, 98), __emblem(k, 122, 36, 34), __value(v, 14, 28, 66, 36, number), __words("label", unit || label, 14, 56, 66, 14, c.ink)];
+  },
+  center: k => {
+    const { cols, rows, one, w, h, c, p, kind, full, label, value, unit, foot, name, value: v } = k;
+    const water = kind === "fill" && __water(p, full, w, h), grown = kind === "grow" ? lerp(0.82, 1, full) : 1;
+    const heart = (x, y, size, signed) => {
+      const s = size * grown;
+      return [shape(name, x, y, s, { id: "badge", fill: c.accent }), signed && __emblem(k, x, y - s * 0.24, s * 0.22),
+        __value(v, x, y + (signed ? s * 0.11 : 0), s * 0.62, s * (signed ? 0.34 : 0.46), c.on, { align: "center" })];
+    };
+    const under = [unit, label].filter(Boolean)[0];
+    if (one) return [water, heart(36, 36, 68)];
+    if (cols === 4 && rows === 2) return [water, shape(name, 156, 76, 232 * grown, { id: "badge", fill: c.accent }), __emblem(k, 156, 28, 34),
+      __value(v, 156, 80, 150, 72, c.on, { align: "center" }), __words("label", unit || label, 156, 126, 130, 17, c.on, { align: "center" })];
+    if (rows === 2) return [water, __words("label", label, 76, 20, 112, 16, c.ink, { align: "center" }), heart(76, 89, 114, true)];
+    if (cols === 4) return [water, heart(156, 36, 68), __words("label", label, 62, 36, 100, 18, c.ink, { align: "center" }), __words("unit", unit || foot, 250, 36, 100, 16, c.ink, { align: "center" })];
+    return [water, heart(76, 36, 68), under === undefined && false];
+  },
+  split: k => {
+    const { cols, rows, one, w, h, c, label, unit, value: v, name, number } = k;
+    const kind = /cookie|flower|clover/.test(name) ? "scallop" : /burst|sunny|gem/.test(name) ? "slant" : "wave";
+    const across = one || (cols === 2 && rows === 2);
+    const at = one ? 34 : across ? 70 : cols === 2 ? 94 : rows === 1 ? 226 : 192, deep = one ? 4 : rows === 1 ? 6 : 10;
+    const slant = kind === "slant" ? deep : 0, pt = across ? (u, t) => `${u} ${t}` : (u, t) => `${w - t} ${u}`;
+    const long = across ? w : h, far = across ? -4 : w + 4, start = at + slant;
+    const d = `M${pt(-4, far)} L${pt(-4, start)} ${__edge(kind, -4, long + 4, start, deep, pt)} L${pt(long + 4, far)} Z`;
+    const field = path(d, 0, 0, { id: "field", fill: c.accent });
+    if (one) return [field, __emblem(k, 36, 17, 26), __value(v, 36, 53, 56, 28, number, { align: "center" })];
+    if (across) return [field, __emblem(k, 76, 32, 46), __value(v, 76, 103, 124, 58, number, { align: "center" }), __words("label", unit || label, 76, 137, 124, 15, c.ink, { align: "center" })];
+    if (cols === 4 && rows === 2) return [field, __emblem(k, 56, 76, 80), __words("label", label, 150, 28, 144, 17, c.ink),
+      __value(v, 150, 84, 144, 92, number), __words("unit", unit || k.foot, 150, 132, 144, 17, c.ink)];
+    if (cols === 4) {
+      const s = fit(v, 100, 58, "hero"), x = 110 + measure(v, s, "hero") + 12;
+      return [field, __emblem(k, 42, 36, 40), __value(v, 110, 37, 100, 58, number), __words("label", unit || label, x, 37, 296 - x, 16, c.ink)];
+    }
+    return [field, __emblem(k, 28, 36, 32), __value(v, 74, 28, 66, 36, number), __words("label", unit || label, 74, 56, 66, 14, c.ink)];
+  },
+};
+
+// Which looks a layout can carry; another one is drawn as bold.
+const __CARRIES = { poster: ["bold", "soft", "grow", "fill"], cut: ["bold", "soft", "grow"], center: ["bold", "soft", "grow", "fill"], split: ["bold", "soft"] };
+
 // One Material widget in every size: a hue, a sign in a big shape, one value. The sign is an icon, "cat", "dog" or a picture in a box from -46 to 46.
-const widget = ({ cols, rows, one }, { color = "primary", look, icon: sign, picture = __PETS[sign], shape: name = "cookie9", label, value, unit, foot, share = 1, count = 1 }) => {
-  const kind = look === "band" && !foot ? "bold" : look ?? (picture ? "soft" : "bold"), bold = ["bold", "grow", "fill"].includes(kind), p = paints(color);
-  const c = bold ? { ...p, plate: p.accent, accent: p.on, ink: p.on, on: p.accent, field: p.on } : p;
+const widget = ({ cols, rows, one }, { color = "primary", layout = "side", look, icon: sign, picture = __PETS[sign], shape: name = "cookie9", label, value, unit, foot, share = 1, count = 1 }) => {
+  const asked = look === "band" && !foot ? "bold" : look ?? (picture ? "soft" : "bold");
+  const kind = layout === "side" || __CARRIES[layout]?.includes(asked) ? asked : "bold";
+  const bold = ["bold", "grow", "fill"].includes(kind), p = paints(color);
+  const paired = layout === "cut" || layout === "split";
+  const c = bold ? { ...p, plate: p.accent, accent: paired ? mix(p.accent, "#000000", 0.26) : p.on, ink: p.on, on: paired ? p.on : p.accent, field: p.on } : p;
   const number = bold ? c.ink : apart(c.accent, c.plate, 0.42);
   const say = (id, words, x, y, room, size, more = {}) => {
     const s = fit(words ?? "", room, size, more.face);
@@ -119,6 +239,10 @@ const widget = ({ cols, rows, one }, { color = "primary", look, icon: sign, pict
   const shown = nodes => ({ plate: c.plate, nodes });
   const full = clamp(share), w = cols * 80 - 8, h = rows * 80 - 8;
   const line = (words, x, y, room, size) => say("foot", words, x, y, room, size, { fill: fade(c.ink, 0.85) });
+  if (layout !== "side") {
+    if (!__LAYOUTS[layout]) throw new Error(`widget: no layout "${layout}", it takes side, ${Object.keys(__LAYOUTS).join(", ")}`);
+    return shown(__LAYOUTS[layout]({ cols, rows, one, w, h, c, p, kind, full, sign, picture, name, label, value: value ?? "", unit, foot, number }));
+  }
   const queue = (x, y, size, step) => {
     const shownCount = clamp(Math.round(count), 1, Math.max(1, Math.floor((w + size / 2 - x) / step)));
     return [
@@ -141,7 +265,7 @@ const widget = ({ cols, rows, one }, { color = "primary", look, icon: sign, pict
       const wide = cols === 4, room = 72;
       return shown([water, form(wide ? kind === "stack" ? 208 : 268 : kind === "stack" ? 108 : 118, 36, wide ? 48 : 42, wide ? 88 : 64, wide ? 16 : 11),
         wide ? hero(18, 36, kind === "stack" ? 140 : 190, 48, 130)
-          : [text(value, 16, unit || label ? 28 : 36, fit(value, room, 36, "hero"), { id: "value", face: "hero", base: "mid", fill: number }), say("label", unit ?? label, 16, 54, room, 14)]]);
+          : [text(value, 16, unit || label ? 28 : 36, fit(value, room, 36, "hero"), { id: "value", face: "hero", base: "mid", fill: number }), say("label", unit || label, 16, 54, room, 14)]]);
     }
     if (cols === 2) return shown([water, form(kind === "stack" ? 92 : 112, 42, 52, 92, 15), say("label", label, 16, 92, 120, 14), hero(16, 120, 124, 46, 100)]);
     return shown([water, form(kind === "stack" ? 206 : 244, 76, 84, 160, 24), say("label", label, 20, 28, 150, 16), hero(20, 74, kind === "stack" ? 124 : 150, 72, kind === "stack" ? 96 : 150), line(foot, 20, 126, 150, 16)]);
@@ -153,7 +277,7 @@ const widget = ({ cols, rows, one }, { color = "primary", look, icon: sign, pict
   ]);
   if (rows === 1) {
     const room = cols === 2 ? 68 : 96;
-    return shown([badge(38, 36, 54), text(value, 74, 28, fit(value, room, 32, "hero"), { id: "value", face: "hero", base: "mid", fill: number }), say("label", unit ?? label, 74, 54, room, 14), cols === 4 && pill(178, 16, 120, 40)]);
+    return shown([badge(38, 36, 54), text(value, 74, 28, fit(value, room, 32, "hero"), { id: "value", face: "hero", base: "mid", fill: number }), say("label", unit || label, 74, 54, room, 14), cols === 4 && pill(178, 16, 120, 40)]);
   }
   if (cols === 2) return shown(kind === "band"
     ? [rect(0, 100, 152, 52, 0, { id: "band", fill: c.accent }), say("foot", foot, 76, 126, 128, 17, { align: "center", fill: c.on }), say("label", label, 16, 24, 76, 14), badge(118, 36, 48), hero(16, 66, 120, 58, 76)]
@@ -163,7 +287,9 @@ const widget = ({ cols, rows, one }, { color = "primary", look, icon: sign, pict
     say("label", label, 20, 28, 150, 16), hero(20, 68, 156, 62),
     shape(name, 246, 76, 132, { id: "halo", fill: c.plate }), badge(246, 76, 112),
   ]);
-  return shown([say("label", label, 20, 30, 150, 16), hero(20, 72, 156, 62), pill(16, 106, 158, 34), badge(240, 76, 124)]);
+  // The label's cap line and the foot's or the value's bottom meet the shape's top and bottom, 14 from the edges.
+  const footed = pill(16, 104, 158, 34);
+  return shown([say("label", label, 20, 20, 150, 16), hero(20, footed ? 66 : 138 - fit(value, 156, 62, "hero") * 0.36, 156, 62), footed, badge(240, 76, 124)]);
 };
 
 const plural = (n, one, few, many) => {
@@ -277,6 +403,7 @@ function __render(input) {
   __today = __day(now, zone) * 86400000;
   const time = { hour: local.getUTCHours(), minute: local.getUTCMinutes(), weekday: (local.getUTCDay() + 6) % 7, day: local.getUTCDate(), month: local.getUTCMonth() + 1 };
   const w = cols * 72 + (cols - 1) * 8, h = rows * 72 + (rows - 1) * 8;
+  __w = w, __h = h;
   const seen = { ...(data || __sample()), ...(memory && __remembered(memory, now, zone)) };
   const set = { ...Object.fromEntries(Object.entries(__def.knobs || {}).map(([k, v]) => [k, v.value])), ...knobs };
   __living = living ?? !!(typeof __def.living === "function" ? __def.living(seen, set) : __def.living);
