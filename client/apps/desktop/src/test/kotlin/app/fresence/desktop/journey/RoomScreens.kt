@@ -1,5 +1,6 @@
 package app.fresence.desktop.journey
 
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -11,11 +12,11 @@ private val ConfirmRemove = hasText("Remove") and hasClickAction()
 private val LeaveRoom = hasText("Leave room") and hasClickAction()
 private val ConfirmLeave = hasText("Leave") and hasClickAction()
 private val JoinARoom = hasText("Join a room") and hasClickAction()
-private const val CARD_ONLY_LINE = "Nothing playing"
+private val MemberRow = hasTestTag("member_row")
 
 internal fun Device.removesFromTheRoom(friend: Device) = step("removes $friend from the room") {
     opensTheMembers()
-    press(hasText(friend.cardName()) and hasClickAction() and !hasText(CARD_ONLY_LINE))
+    press(hasText(friend.cardName()) and hasClickAction() and hasAnyAncestor(MemberRow))
     press(RemoveFromRoom)
     press(ConfirmRemove)
     stopsSeeing(friend.cardName())

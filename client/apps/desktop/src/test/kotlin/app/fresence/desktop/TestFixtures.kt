@@ -96,6 +96,7 @@ internal fun testDesktopCore(
     origin: String = "http://127.0.0.1:1",
     awaySignal: Flow<Boolean> = emptyFlow(),
     networkSignal: Flow<Network> = emptyFlow(),
+    sources: DesktopSources = DesktopSources(),
 ): DesktopCore = DesktopCore(
     log,
     scope,
@@ -110,6 +111,7 @@ internal fun testDesktopCore(
     openKeyring = openKeyring,
     awaySignal = awaySignal,
     networkSignal = networkSignal,
+    sourcesOf = { _, _, _, _, _ -> sources },
 )
 
 internal suspend fun DesktopCore.awaitClient(): DesktopClient = withTimeout(CORE_AWAIT) { client.filterNotNull().first() }

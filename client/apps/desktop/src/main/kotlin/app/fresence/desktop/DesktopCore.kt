@@ -140,6 +140,7 @@ internal class DesktopCore(
     awaySignal: Flow<Boolean> = emptyFlow(),
     private val networkSignal: Flow<Network> = emptyFlow(),
     private val windowShown: Flow<Boolean> = emptyFlow(),
+    sourcesOf: (HttpClient, CoroutineScope, Logger, Path, Helper?) -> DesktopSources = ::desktopSources,
 ) : Closeable {
     val coverLookup: DeviceToggle = OffMarker(dir.resolve(COVER_LOOKUP_OFF_FILE))
     val version = System.getProperty("fresence.release") ?: System.getProperty("fresence.devRelease") ?: DEV_VERSION
@@ -147,7 +148,7 @@ internal class DesktopCore(
     private val http = HttpClient(OkHttp) { engine { preconfigured = restClient } }
     private val hostScope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + dispatchers.io)
     private val helper = helperCommand?.let { Helper(it, log) }
-    private val sources = desktopSources(http, hostScope, log, cacheDir, helper)
+    private val sources = sourcesOf(http, hostScope, log, cacheDir, helper)
     private val commandPushes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val keyFile = dir.resolve(STATE_KEY_FILE)
     private val published = MutableStateFlow<DesktopClient?>(null)

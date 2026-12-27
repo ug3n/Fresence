@@ -517,7 +517,7 @@ private fun LazyListScope.memberItems(
             rows.takeOrElse { MaterialTheme.colorScheme.surfaceContainer }.let { if (failure != null) MaterialTheme.colorScheme.failedTint(it) else it },
             MaterialTheme.motionScheme.defaultEffectsSpec(),
         )
-        Box(place.padding(top = if (i == 0) SectionGap else SettingsRowGap).onSecondaryClick { onOpen(member.account) }) {
+        Box(place.padding(top = if (i == 0) SectionGap else SettingsRowGap).onSecondaryClick { onOpen(member.account) }.testTag("member_row")) {
             SettingsItem(
                 groupPosition(i, count),
                 leading = { MemberAvatar(member) },

@@ -17,11 +17,11 @@ private val JOURNEY_TIMEOUT = 3.minutes
 private const val STEP_TIMEOUT_MS = 30_000L
 private const val LOG_TAIL = 60
 
-internal class DeviceSpec(val name: String, val phone: Boolean)
+internal class DeviceSpec(val name: String, val phone: Boolean, val song: String?)
 
-internal fun computer(name: String) = DeviceSpec(name, phone = false)
+internal fun computer(name: String) = DeviceSpec(name, phone = false, song = null)
 
-internal fun phone(name: String) = DeviceSpec(name, phone = true)
+internal fun phone(name: String, song: String? = null) = DeviceSpec(name, phone = true, song)
 
 internal class JourneyFailure(message: String, cause: Throwable) : AssertionError(message, cause)
 

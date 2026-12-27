@@ -58,7 +58,9 @@ import app.fresence.demo.DemoClock
 import app.fresence.desktop.CheckedScope
 import app.fresence.desktop.DesktopCore
 import app.fresence.desktop.DesktopPlatform
+import app.fresence.desktop.DesktopSources
 import app.fresence.desktop.MainContent
+import app.fresence.desktop.MediaSource
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
 import app.fresence.desktop.tempDir
 import app.fresence.desktop.testDesktopCore
@@ -79,6 +81,8 @@ import app.fresence.uikit.captureWindow
 import app.fresence.uikit.clipEntryOf
 import app.fresence.uikit.plainText
 import fresence.content.v1.DeviceKind
+import fresence.content.v1.Media
+import fresence.content.v1.MediaKind
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.awt.image.BufferedImage
@@ -132,7 +136,12 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         startsTheCore()
     }
 
-    private fun newCore() = testDesktopCore(storage, scope, log, origin = origin, networkSignal = network.signal)
+    private fun newCore() = testDesktopCore(storage, scope, log, origin = origin, networkSignal = network.signal, sources = sources())
+        .also { it.coverLookup.set(false) }
+
+    private fun sources() = DesktopSources(
+        media = spec.song?.let { song -> MediaSource { _, _, _ -> Media(kind = MediaKind.MEDIA_KIND_MUSIC, playing = true, title = song) } },
+    )
 
     private fun startsTheCore() = network.carries {
         core.start()
