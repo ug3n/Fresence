@@ -165,7 +165,6 @@ class DesktopPointerRulesTest : MainClockTest() {
     private val tooltipWindow = 2
 
     private val tooltipAllowlist = mapOf(
-        "editor/WeatherDemo.kt" to "developer tool",
         "app/fresence/uikit/Buttons.kt" to "the IconButton wrappers themselves; callers carry the tooltip",
     )
 

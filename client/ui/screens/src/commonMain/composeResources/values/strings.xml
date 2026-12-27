@@ -777,20 +777,6 @@
     <string name="form_globe">Snow globe</string>
     <string name="form_tangerine">Tangerine</string>
 
-    <string name="editor_demo_weather">Weather in every state</string>
-    <string name="demo_dawn">sunrise</string>
-    <string name="demo_dusk">sunset</string>
-    <string name="demo_twilight">twilight</string>
-    <string name="demo_autumn">autumn</string>
-    <string name="demo_night">night</string>
-    <string name="demo_precip">%1$s mm</string>
-    <string name="demo_snow">%1$s cm</string>
-    <string name="demo_cloud">clouds %1$s</string>
-    <string name="demo_cloud_low">low %1$s</string>
-    <string name="demo_visibility">visibility %1$s km</string>
-    <string name="demo_wind">wind %1$s km/h</string>
-    <string name="demo_gust">gusts %1$s km/h</string>
-    <string name="demo_feels">feels like %1$s°</string>
 
     <string name="color_default">Default</string>
     <string name="editor_no_color">No color</string>

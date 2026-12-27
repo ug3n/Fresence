@@ -802,20 +802,6 @@
     <string name="form_globe">Снежный шар</string>
     <string name="form_tangerine">Мандарин</string>
 
-    <string name="editor_demo_weather">Погода в разных состояниях</string>
-    <string name="demo_dawn">рассвет</string>
-    <string name="demo_dusk">закат</string>
-    <string name="demo_twilight">сумерки</string>
-    <string name="demo_autumn">осень</string>
-    <string name="demo_night">ночь</string>
-    <string name="demo_precip">%1$s мм</string>
-    <string name="demo_snow">%1$s см</string>
-    <string name="demo_cloud">облака %1$s</string>
-    <string name="demo_cloud_low">низкие %1$s</string>
-    <string name="demo_visibility">видимость %1$s км</string>
-    <string name="demo_wind">ветер %1$s км/ч</string>
-    <string name="demo_gust">порывы %1$s км/ч</string>
-    <string name="demo_feels">ощущается как %1$s°</string>
 
     <string name="color_default">Обычный</string>
     <string name="editor_no_color">Без цвета</string>

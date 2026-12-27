@@ -77,7 +77,6 @@ app.fresence.ui.app.RecompositionBaseTest	8.5
 app.fresence.card.tile.ClipSoundTest	7.9
 app.fresence.card.tile.ClipOpenTest	7.7
 app.fresence.ui.room.RoomPanelChaosTest	7.6
-app.fresence.ui.editor.WeatherDemoSheetTest	7.5
 app.fresence.card.media.MediaStageTileSeedChaosTest	5.9
 app.fresence.ui.editor.IncomingPackShellTest	7.1
 app.fresence.card.tile.ClipCardClipCloseFrom650HitTest	6.4

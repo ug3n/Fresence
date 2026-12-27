@@ -19,8 +19,6 @@
 # `net off` cuts this instance from the stand by stopping its proxy: open connections drop, new ones are refused,
 # the stand and other instances are untouched. It holds over `down` and `up` until `net on` or `wipe`.
 # DEV_DESKTOP_IQAIR=1 points the app at tools/run/fake-iqair.py instead of api.airvisual.com (-Dfresence.iqair-api).
-# DEV_DESKTOP_WEATHER_ROW=N opens the editor's weather demo sheet on row N (1-based) and DEV_DESKTOP_WEATHER_HOLD=1 stops its
-# 3 s auto-step (-Dfresence.weather-demo-row, -Dfresence.weather-demo-hold); the chevrons still step it.
 # DEV_DESKTOP_SEASON_DATE=2026-12-25 makes the editor offer the season tiles of that date (-Dfresence.season-date).
 # DEV_DESKTOP_DARK=1 forces the dark scheme whatever the system says (-Dfresence.dark) and DEV_DESKTOP_LANG=ru sets the
 # UI language (-Duser.language). DEV_DESKTOP_DEMO=regular|edge opens that demo scenario at launch (-Dfresence.demo, regular when only a fault is set) and
@@ -436,8 +434,6 @@ up() {
     start_proxy
     mode+=("$DEV_KEYRING_USER" "$LOG_COLLECTED" "$DEV_ORIGIN" -Dfresence.devRelease="$(dev_release)" -Djpackage.app-path="$APP/Fresence" -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort="$PROXY_PORT")
     env+=("${CORE_ENV[@]}")
-    [ -z "${DEV_DESKTOP_WEATHER_ROW:-}" ] || mode+=(-Dfresence.weather-demo-row="$DEV_DESKTOP_WEATHER_ROW")
-    [ "${DEV_DESKTOP_WEATHER_HOLD:-}" != 1 ] || mode+=(-Dfresence.weather-demo-hold=true)
     [ -z "${DEV_DESKTOP_SEASON_DATE:-}" ] || mode+=(-Dfresence.season-date="$DEV_DESKTOP_SEASON_DATE")
     [ "${DEV_DESKTOP_DARK:-}" != 1 ] || mode+=(-Dfresence.dark=true)
     [ -z "${DEV_DESKTOP_DEMO:-${DEV_DESKTOP_DEMO_FAULT:+regular}}" ] || mode+=(-Dfresence.demo="${DEV_DESKTOP_DEMO:-regular}")
