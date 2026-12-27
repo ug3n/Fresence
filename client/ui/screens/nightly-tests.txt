@@ -29,3 +29,5 @@ TileTextFitCanaryTest
 RecompositionBudgetTest
 # red on master since 23f4eb3dee84, the 2 h owner clock ran out with no single commit to revert
 TileKindsStressTest
+# red on master since d2c9a3ca8583, the 2 h owner clock ran out with no single commit to revert
+TileTextFitSlotTest
