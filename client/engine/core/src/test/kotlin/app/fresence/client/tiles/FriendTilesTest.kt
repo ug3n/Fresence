@@ -112,6 +112,10 @@ private class FriendRoom(val log: SimRoom, val me: SimDevice, val account: Accou
         me.send()
         tick.update { it + 1 }
     }
+
+    override suspend fun restate(room: RoomId, content: Content) = write(room, content)
+
+    override fun unsent(room: RoomId, tile: String) = false
 }
 
 private class TileOwner(private val log: SimRoom, val thread: CoroutineDispatcher) {

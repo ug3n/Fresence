@@ -6,6 +6,7 @@ import app.fresence.client.delivery.HeldTile
 import app.fresence.client.delivery.heldTile
 import app.fresence.client.delivery.objectKey
 import app.fresence.client.delivery.publish.memberRooms
+import app.fresence.client.delivery.tileStateKey
 import app.fresence.client.delivery.tileViewKey
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.PrivacyFlow
@@ -96,4 +97,9 @@ internal class OwnTileRooms(
     }
 
     override suspend fun write(room: RoomId, content: Content) = writer.write(room.bytes.toByteArray(), content)
+
+    override suspend fun restate(room: RoomId, content: Content) = writer.write(room.bytes.toByteArray(), content, restating = account())
+
+    override fun unsent(room: RoomId, tile: String): Boolean =
+        writer.queuedKeys(room.bytes.toByteArray()).let { tileViewKey(tile) in it || tileStateKey(tile) in it }
 }

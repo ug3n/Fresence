@@ -87,7 +87,14 @@ internal interface TileRooms {
     /** Reads the room to its head; null when that is not possible now. */
     suspend fun head(room: RoomId): LogHead?
 
+    /** A user edit: it goes out whenever it can. */
     suspend fun write(room: RoomId, content: Content)
+
+    /** Content made from what the device holds: dropped when another device of the account wrote the object first. */
+    suspend fun restate(room: RoomId, content: Content)
+
+    /** Whether a write of the tile's view or state has not left yet. */
+    fun unsent(room: RoomId, tile: String): Boolean
 }
 
 /** By the id an act gets as `who`, which is empty for the owner of the tile. */
@@ -144,7 +151,7 @@ internal class SharedTiles(
         readHead = rooms::head,
         own = { room -> rooms.published(room).mapNotNull { rooms.held(room, it) } },
         replay = ::replay,
-        write = rooms::write,
+        write = rooms::restate,
     )
 
     private val changed: Flow<Unit> = merge(rooms.changes, offered.map { }, queue.changes).onStart { emit(Unit) }
@@ -274,11 +281,11 @@ internal class SharedTiles(
         val old = held.view
         if (old == null || news && old != view) {
             if (old != null && (old.rev != view.rev || old.runtime != view.runtime)) fold(room, held)
-            rooms.write(room, Content(tile_view = view))
+            rooms.restate(room, Content(tile_view = view))
             held = rooms.held(room, tile) ?: return
         }
-        stateDue(held, view, data, news)?.let { rooms.write(room, Content(tile_snapshot = it)) }
-        said[key] = mine
+        stateDue(held, view, data, news)?.let { rooms.restate(room, Content(tile_snapshot = it)) }
+        if (!rooms.unsent(room, tile)) said[key] = mine
     }
 
     // A state made from a room this device has not read would outrank the one there.
@@ -318,7 +325,7 @@ internal class SharedTiles(
         val head = rooms.head(room) ?: return
         val read = rooms.held(room, held.tile) ?: return
         val folded = read.folded(head, replay(read)) ?: return
-        rooms.write(room, Content(tile_snapshot = folded))
+        rooms.restate(room, Content(tile_snapshot = folded))
     }
 
     private suspend fun withdraw(room: RoomId, tile: String) {

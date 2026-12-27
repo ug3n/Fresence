@@ -104,11 +104,35 @@ private class Rooms(val places: Map<RoomId, Place>) : TileRooms {
         return places.getValue(room).log.headOf()
     }
 
-    override suspend fun write(room: RoomId, content: Content) {
-        check(!refuses(content)) { "refused" }
-        wrote += room to content
-        mine(room).queue(content)
-        mine(room).send()
+    private class Queued(val room: RoomId, val content: Content, val restated: Boolean)
+
+    var offline = false
+    private val queued = mutableListOf<Queued>()
+
+    override suspend fun write(room: RoomId, content: Content) = post(Queued(room, content, restated = false))
+
+    override suspend fun restate(room: RoomId, content: Content) = post(Queued(room, content, restated = true))
+
+    override fun unsent(room: RoomId, tile: String) = queued.any { it.room == room }
+
+    private fun post(write: Queued) {
+        check(!refuses(write.content)) { "refused" }
+        if (offline) queued += write else send(write)
+    }
+
+    private fun send(write: Queued) {
+        wrote += write.room to write.content
+        mine(write.room).queue(write.content)
+        mine(write.room).send()
+        tick.update { it + 1 }
+    }
+
+    // Another device of the account wrote the same objects meanwhile, so what was only restated is dropped.
+    fun reconnectAfterAnotherDeviceWrote() {
+        offline = false
+        val edits = queued.filterNot { it.restated }
+        queued.clear()
+        edits.forEach(::send)
         tick.update { it + 1 }
     }
 }
@@ -235,6 +259,33 @@ class SharedTilesTest {
         assertEquals(listOf("view", "state", "state"), owner.kinds())
         assertEquals("hungry", owner.state!!.data_?.get("mood"))
         assertEquals(before.round to before.upto, owner.state!!.round to owner.state!!.upto)
+    }
+
+    @Test
+    fun aQueuedReadingIsNotPostedOverAnotherDevicesWrite() = runTest {
+        val owner = owner()
+        owner.offer(program(mood = "calm"))
+        owner.rooms.offline = true
+        owner.offer(program(mood = "hungry"))
+
+        owner.rooms.carded = mapOf(HOME to emptySet())
+        owner.rooms.reconnectAfterAnotherDeviceWrote()
+        runCurrent()
+
+        assertEquals(emptyList(), owner.rooms.wrote.filter { it.second.tile_snapshot?.data_?.get("mood") == "hungry" })
+    }
+
+    @Test
+    fun aDroppedReadingIsMadeAgainWhileTheTileStaysOnTheCard() = runTest {
+        val owner = owner()
+        owner.offer(program(mood = "calm"))
+        owner.rooms.offline = true
+        owner.offer(program(mood = "hungry"))
+
+        owner.rooms.reconnectAfterAnotherDeviceWrote()
+        runCurrent()
+
+        assertEquals("hungry", owner.state!!.data_?.get("mood"))
     }
 
     @Test
