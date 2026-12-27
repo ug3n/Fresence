@@ -74,11 +74,6 @@ import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.captureWindow
 import app.fresence.uikit.clipEntryOf
 import app.fresence.uikit.plainText
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.RGBLuminanceSource
-import com.google.zxing.ReaderException
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeReader
 import fresence.content.v1.DeviceKind
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -246,9 +241,10 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         .fetchSemanticsNodes().map { it.tag().removePrefix(prefix) }
 
     fun readsTheCodeOf(other: Device): String {
+        val held = HeldCamera()
         var code: String? = null
         await("code to read from $other") {
-            code = other.picture().readCode()
+            code = held.look(other.picture())
             code != null
         }
         return checkNotNull(code)
@@ -288,6 +284,10 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     fun texts(): List<String> = window.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes().flatMap { node ->
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
     }.filter(String::isNotBlank)
+
+    fun engineState(): String = core.client.value?.core?.model?.value?.let {
+        "session=${it.session}, account=${it.me != null}, linking=${it.config.linking}, erasing=${it.erasing}, connection=${it.connection}"
+    } ?: "no engine"
 
     fun close() {
         core.close()
@@ -352,11 +352,4 @@ private class Camera : QrScanner {
         }
         Box(modifier)
     }
-}
-
-private fun BufferedImage.readCode(): String? = try {
-    val pixels = RGBLuminanceSource(width, height, getRGB(0, 0, width, height, null, 0, width))
-    QRCodeReader().decode(BinaryBitmap(HybridBinarizer(pixels))).text
-} catch (_: ReaderException) {
-    null
 }

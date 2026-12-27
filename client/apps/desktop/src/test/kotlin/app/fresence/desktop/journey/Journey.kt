@@ -75,8 +75,12 @@ internal class Journey(private val title: String) : AutoCloseable {
             "$device shows: ${runCatching { device.texts() }.getOrElse { it.toString() }}"
         }
         val message = "$title: step \"$step\" failed: ${error.message}\n$shown\npictures and logs: $dir"
-        val logs = opened.joinToString("\n") { "== $it\n${it.log.lines.takeLast(LOG_TAIL).joinToString("\n")}" }
-        Files.writeString(dir.resolve("failure.txt"), "$message\n\ndone before it:\n${done.joinToString("\n")}\n\n$logs\n")
+        val logs = opened.joinToString("\n") { "== $it\n${it.engineState()}\n${it.log.lines.takeLast(LOG_TAIL).joinToString("\n")}" }
+        Files.writeString(dir.resolve("failure.txt"), "$message\n\ndone before it:\n${done.joinToString("\n")}\n\n$logs\n\n== threads\n${threads()}\n")
         return JourneyFailure(message, error)
+    }
+
+    private fun threads() = Thread.getAllStackTraces().filterValues { it.isNotEmpty() }.entries.joinToString("\n\n") { (thread, stack) ->
+        "${thread.name} ${thread.state}\n${stack.joinToString("\n") { "    at $it" }}"
     }
 }
