@@ -606,7 +606,7 @@ class UiRatchetsTest {
                 DayBar.kt DayBarPart 26/0/5
                 FlightTile.kt flightCopy 17/0/2
                 FlightTile.kt flightStub 23/0/2
-                GameTiles.kt BoxWithConstraintsScope.GameLook 49/0/6
+                GameTiles.kt BoxWithConstraintsScope.GameLook 39/0/6
                 Gauges.kt BoxWithConstraintsScope.FigureForm 46/0/5
                 MediaScreenHost.kt MediaScreenHost 13/0/2
                 MediaStage.kt BoxScope.MediaStage 124/3/4

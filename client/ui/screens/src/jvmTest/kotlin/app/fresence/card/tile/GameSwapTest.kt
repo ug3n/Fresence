@@ -43,6 +43,7 @@ import app.fresence.uikit.traceFrames
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
+import coil3.intercept.Interceptor
 import fresence.content.v1.Card
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
@@ -54,6 +55,7 @@ import fresence.content.v1.GameArt
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.Widget
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import okio.ByteString.Companion.encodeUtf8
 import org.jetbrains.skia.EncodedImageFormat
@@ -78,6 +80,7 @@ private val Green = Color(0xFF43A047)
 private val Red = Color(0xFFE53935)
 private val Blue = Color(0xFF1E88E5)
 private const val MID_SWITCH = 8
+private const val LIT = 0.7f
 private const val LATE_SWITCH = 30
 
 @OptIn(ExperimentalTestApi::class, DelicateCoilApi::class)
@@ -87,6 +90,8 @@ class GameSwapTest {
     private lateinit var greenArt: String
     private lateinit var redArt: String
     private lateinit var blueArt: String
+    private var heldArt: String? = null
+    private val gate = CompletableDeferred<Unit>()
 
     @BeforeTest
     fun setUp() {
@@ -96,7 +101,18 @@ class GameSwapTest {
         redArt = solid(File(dir, "red.png"), Red)
         blueArt = solid(File(dir, "blue.png"), Blue)
         SingletonImageLoader.setUnsafe { context ->
-            ImageLoader.Builder(context).fetcherCoroutineContext(Dispatchers.Unconfined).decoderCoroutineContext(Dispatchers.Unconfined).build()
+            ImageLoader.Builder(context)
+                .fetcherCoroutineContext(Dispatchers.Unconfined)
+                .decoderCoroutineContext(Dispatchers.Unconfined)
+                .components {
+                    add(
+                        Interceptor { chain ->
+                            if (chain.request.data == heldArt) gate.await()
+                            chain.proceed()
+                        },
+                    )
+                }
+                .build()
         }
     }
 
@@ -119,6 +135,41 @@ class GameSwapTest {
         started_at = (now - 65.minutes).toWire(),
         art = art?.let { GameArt(cover = it, header_ = it, hero = it) },
     )
+
+    private fun ComposeUiTest.readdress(to: String?, releaseAt: Int = -1): FrameTrace {
+        val shown = mutableStateOf(cover(game("Hades", greenArt)))
+        show(shown)
+        waitForIdle()
+        mainClock.autoAdvance = false
+        return traceFrames(UNVEIL_FRAMES, pixels = true) {
+            if (it == 0) shown.value = cover(game("Hades", to))
+            if (it == releaseAt) gate.complete(Unit)
+        }
+    }
+
+    private fun FrameTrace.assertKeptGreen(what: String) {
+        val far = far()
+        val shots = images.map { it[far.x, far.y] }
+        assertTrue(shots.all { it.distance(Green) < SAME }, "$what: the picture of the game changed: $shots")
+    }
+
+    @Test
+    fun anotherAddressOfTheSameGameFadesOverTheShownPicture() = runComposeUiTest {
+        heldArt = redArt
+        val trace = readdress(redArt, releaseAt = LATE_SWITCH)
+        val far = trace.far()
+        val shots = trace.images.map { it[far.x, far.y] }
+        assertTrue(shots.all { it.red + it.green > LIT }, "the picture of the game went blank: $shots")
+        assertTrue(shots.take(LATE_SWITCH).all { it.distance(Green) < SAME }, "the shown picture left before the new one had drawn: $shots")
+        assertTrue(shots.last().distance(Red) < SAME, "the new picture never came: $shots")
+        trace.assertNoPopInTile("another address")
+    }
+
+    @Test
+    fun aGameThatLosesItsAddressKeepsThePicture() = runComposeUiTest { readdress(null).assertKeptGreen("lost address") }
+
+    @Test
+    fun aGameWhoseNewAddressFailsKeepsThePicture() = runComposeUiTest { readdress("/nowhere/art.png").assertKeptGreen("failed address") }
 
     private fun view(game: Game?, form: Form, cols: Int, rows: Int): WidgetView {
         val widget = Widget(place = Place(cols = cols, rows = rows), forms = listOf(form), game = GameWidget(ref = ElementRef(element = "game")))

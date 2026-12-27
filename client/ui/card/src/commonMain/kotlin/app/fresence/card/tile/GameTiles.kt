@@ -3,6 +3,7 @@ package app.fresence.card.tile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -137,47 +139,59 @@ private fun BoxWithConstraintsScope.GameLook(game: Game, form: Form?, cols: Int,
     val urls = remember(art, form, wide) { gamePictures(art, form == Form.FORM_COVER, wide) }
     var tried by remember(urls) { mutableIntStateOf(0) }
     val picture = urls.getOrNull(tried)
-    val logo = art?.logo?.takeIf { wide && picture != null && picture == art.hero && it.isNotEmpty() }
-    var logoFailed by remember(logo) { mutableStateOf(false) }
+    var kept by remember { mutableStateOf<String?>(null) }
+    val drawable = picture != null || kept != null
     val shape = LocalTileShape.current
     val pad = if (shape == TileShape.TILE_SHAPE_ROUNDED) PillMargin else inset()
-    if (picture == null) {
+    if (!drawable) {
         ArtlessCover(null, game.name, Modifier.fillMaxSize())
     } else {
-        Picture(picture, onError = { tried += 1 }, Modifier.fillMaxSize())
-        if (logo != null && !logoFailed) {
-            val tall = rows >= TALL_ROWS
-            Picture(
-                logo,
-                onError = { logoFailed = true },
-                Modifier.align(if (tall) Alignment.BottomStart else Alignment.CenterStart).padding(LogoMargin)
-                    .fillMaxWidth(LOGO_WIDTH).fillMaxHeight(if (tall) LOGO_HEIGHT_TALL else LOGO_HEIGHT_ROW),
-                ContentScale.Fit,
-                Alignment.CenterStart,
-            )
-        }
+        val logo = art?.logo?.takeIf { wide && picture != null && picture == art.hero && it.isNotEmpty() }
+        GameArtwork(picture, logo, rows >= TALL_ROWS, kept, onKeep = { kept = it }, onError = { tried += 1 })
     }
-    val named = picture == null && cols > 1
+    val named = !drawable && cols > 1
     val conditions = setOf(TileCondition.READING)
     val layout = remember(form, cols, rows, shape) { GameRule.layoutFor(Target(form, null, GridSize(cols, rows), shape), conditions) }
-    if (picture != null) {
+    if (drawable) {
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SCRIM_HEIGHT)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = SCRIM_ALPHA)))),
         )
     }
     val tileHeight = maxHeight
-    RuleLayout(layout, conditions, listOf(game.name, time, picture != null, cols, shape), Modifier.fillMaxSize()) {
+    RuleLayout(layout, conditions, listOf(game.name, time, drawable, cols, shape), Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(pad)) {
             Box(Modifier.weight(1f)) {
                 if (named && shows("name")) NamePill(game.name, Modifier.align(Alignment.TopStart))
             }
-            if (picture != null) {
+            if (drawable) {
                 PlayNumerals(if (cols == 1) shortTime else time, tileHeight, Modifier.align(Alignment.End).slot("time"))
             } else {
                 TimePill(time, shortTime, cols == 1, Modifier.align(Alignment.End))
             }
         }
+    }
+}
+
+@Composable
+private fun BoxScope.GameArtwork(picture: String?, logo: String?, tall: Boolean, kept: String?, onKeep: (String) -> Unit, onError: () -> Unit) {
+    var logoFailed by remember(logo) { mutableStateOf(false) }
+    var keptLogo by remember { mutableStateOf<String?>(null) }
+    val arrived = picture != null && picture == kept
+    val shownLogo = logo?.takeUnless { logoFailed } ?: keptLogo?.takeUnless { arrived }
+    SideEffect { if (arrived && logo == null) keptLogo = null }
+    KeptPicture(picture, kept, onKeep, onError, Modifier.fillMaxSize())
+    if (shownLogo != null) {
+        KeptPicture(
+            shownLogo,
+            keptLogo,
+            onKeep = { keptLogo = it },
+            onError = { logoFailed = true },
+            Modifier.align(if (tall) Alignment.BottomStart else Alignment.CenterStart).padding(LogoMargin)
+                .fillMaxWidth(LOGO_WIDTH).fillMaxHeight(if (tall) LOGO_HEIGHT_TALL else LOGO_HEIGHT_ROW),
+            ContentScale.Fit,
+            Alignment.CenterStart,
+        )
     }
 }
 

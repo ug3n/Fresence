@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -96,15 +97,16 @@ private fun VideoFrame(media: Media, modifier: Modifier) {
     var failed by remember(media.art) { mutableStateOf(false) }
     val url = media.art?.takeUnless { failed }
     Box(modifier.background(YoutubeScreen), contentAlignment = Alignment.Center) {
-        if (url != null) {
-            Picture(
-                url,
-                onError = { failed = true },
-                Modifier.fillMaxSize().fadedAlpha(if (media.playing) 1f else PAUSED_ART_ALPHA),
-                colorFilter = if (media.playing) null else PausedFilter,
-            )
-        } else {
-            Box(Modifier.fillMaxSize().background(media.platform.accent.copy(alpha = BARE_TINT)))
+        key(media.songKey) {
+            var kept by remember { mutableStateOf<String?>(null) }
+            if (url != null || kept != null) {
+                Box(Modifier.fillMaxSize().fadedAlpha(if (media.playing) 1f else PAUSED_ART_ALPHA)) {
+                    val filter = if (media.playing) null else PausedFilter
+                    KeptPicture(url, kept, onKeep = { kept = it }, onError = { failed = true }, Modifier.fillMaxSize(), colorFilter = filter)
+                }
+            } else {
+                Box(Modifier.fillMaxSize().background(media.platform.accent.copy(alpha = BARE_TINT)))
+            }
         }
     }
 }

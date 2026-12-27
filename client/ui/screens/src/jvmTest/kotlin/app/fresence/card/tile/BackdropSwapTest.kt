@@ -294,6 +294,44 @@ class BackdropSwapTest {
         0 to clockOver("chess", GameArt(header_ = blue)),
     ) { trace -> trace.assertKept() }
 
+    private val screen = tile(WidgetKind.MEDIA, Place(col = 0, row = 0, cols = 2, rows = 2))
+
+    private fun watches(title: String, art: String) = listOf(screen).views(
+        elements { media(Media(kind = MediaKind.MEDIA_KIND_VIDEO, playing = true, title = title, artist = "Channel", art_url = art, player = "youtube")) },
+    )
+
+    private fun ComposeUiTest.frame(): Rect = onNode(SemanticsMatcher.expectValue(TileSlot, "frame"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    private fun FrameTrace.middle(frame: Rect): List<Color> = images.map { it[frame.center.x.toInt(), frame.center.y.toInt()] }
+
+    private fun FrameTrace.assertFrameKeptRed(frame: Rect) {
+        val shots = middle(frame)
+        assertTrue(shots.all { it.red > DONE && it.blue < NO_PLATE }, "the picture of the video changed: $shots")
+    }
+
+    private fun FrameTrace.assertFrameFadedToBlue(frame: Rect) {
+        val shots = middle(frame)
+        assertTrue(shots.all { it.red + it.blue > DONE }, "the picture of the video went blank: $shots")
+        assertTrue(shots.last().blue > DONE, "the new picture never came: $shots")
+        assertNoPop("video", frame)
+    }
+
+    @Test
+    fun anotherAddressOfTheSameVideoFadesOverTheShownPicture() =
+        swap(0 to watches("One", red), 0 to watches("One", blue), heldBackdrop = blue, heldUntil = LATE) { trace -> trace.assertFrameFadedToBlue(frame()) }
+
+    @Test
+    fun aVideoThatLosesItsAddressKeepsThePicture() = swap(0 to watches("One", red), 0 to watches("One", "")) { trace -> trace.assertFrameKeptRed(frame()) }
+
+    @Test
+    fun aVideoWhoseNewAddressFailsKeepsThePicture() =
+        swap(0 to watches("One", red), 0 to watches("One", "/nowhere/cover.png")) { trace -> trace.assertFrameKeptRed(frame()) }
+
+    @Test
+    fun anotherVideoStillChangesThePicture() = swap(0 to watches("One", red), 0 to watches("Two", blue)) { trace ->
+        assertTrue(trace.middle(frame()).last().blue > DONE, "the picture of the next video never came")
+    }
+
     private fun clockOverPhoto(id: String) = listOf(photoClock).views(clockElements { photo(photoOf(id, now + 1.hours)) })
 
     private fun clockOverClip(id: String, hash: ByteString) = listOf(clipClock).views(clockElements { clip(clipOf(id, now + 1.hours).copy(thumbhash = hash)) })
