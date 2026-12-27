@@ -140,6 +140,29 @@ abstract class AccountEditingContract : ContractBase() {
     }
 
     @Test
+    @Covers("rename")
+    fun renamingShowsInTheModelAndInTheRoomsOwnCard() = contract {
+        signUp()
+        val room = roomNamed("Home")
+
+        rename("Nika")
+
+        val model = awaitModel(SLOW) { m -> m.cards[room]?.get(m.me?.account)?.card?.name == "Nika" }
+        assertEquals("Nika", model.me?.content?.main_card?.name)
+    }
+
+    @Test
+    @Covers("rename")
+    fun aNameSetBeforeTheAccountExistsGoesOnItsCard() = contract {
+        rename("Nika")
+
+        createAccount("Ann")
+
+        val me = awaitModel(SLOW) { it.me?.content?.main_card != null }.me
+        assertEquals("Nika", me?.content?.main_card?.name)
+    }
+
+    @Test
     @Covers("editConfig")
     fun aConfigEditShowsInTheModelAndTheNextEditSeesIt() = contract {
         editConfig { it.copy(launch_shown = true) }
