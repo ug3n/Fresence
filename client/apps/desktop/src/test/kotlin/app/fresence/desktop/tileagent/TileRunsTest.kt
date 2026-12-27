@@ -14,6 +14,11 @@ import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileRun
 import app.fresence.model.tileVersions
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
+import fresence.content.v1.Place
+import fresence.content.v1.SceneTile
+import fresence.content.v1.Widget
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -356,6 +361,80 @@ class TileRunsTest {
 
         assertEquals(TileRun.Failed("c1", "Helper", outOfTime = true), ended())
         assertGone(process)
+    }
+
+    private fun askAndStart(over: Layout? = null): ProcessHandle? {
+        runBlocking { bench.open.ask("r1", WISH, over, "My card", CardMakeup.MIX) }
+        assertTrue(start("r1"))
+        return up()
+    }
+
+    private fun kind(kind: String, id: String = "r1") = call("request_kind", """{"id":"$id","kind":"$kind"}""")
+
+    @Test
+    fun aRunOfARequestWithNoKindIsToldThatUnclearWordsFallToThePlace() {
+        helperThatWaits()
+        askAndStart()
+
+        val prompt = dir.resolve("prompt").readText()
+        assertTrue("request_kind" in prompt && "the place they were typed at" in prompt, prompt)
+        val listed = call("tile_list")
+        assertTrue("words that do not say which mean tile" in listed, listed)
+        assertTrue("request_kind" in ask("tools/list").body())
+    }
+
+    @Test
+    fun aRunOpensNothingElseBeforeTheKindAndOnlyThatOneAfter() {
+        helperThatWaits()
+        askAndStart()
+
+        val early = listOf(
+            call("tile_put", PUT.replace("cups", "r1")),
+            call("card_guide", """{"id":"r1"}"""),
+            call("card_put", """{"id":"r1","row":[],"detail":[]}"""),
+            call("tile_list", """{"id":"steps"}"""),
+        )
+        early.forEach { assertTrue("request_kind" in it, it) }
+        assertTrue(account.value!!.tile_drafts.isEmpty())
+
+        val named = kind("tile")
+        assertTrue("put it under id r1" in named, named)
+        val again = kind("card")
+        assertTrue("named already" in again, again)
+        assertTrue("Only tile r1" in call("tile_put", PUT))
+        val put = call("tile_put", PUT.replace("cups", "r1"))
+        assertTrue("Added version 1" in put, put)
+    }
+
+    @Test
+    fun aRequestNamedACardGetsTheTimeOfACard() {
+        helperThatWaits()
+        askAndStart()
+        kind("card")
+
+        scheduler.advanceTimeBy(11.minutes)
+        assertNull(runBlocking { withTimeoutOrNull(1.seconds) { server.run.first { it !is TileRun.Drawing } } })
+        scheduler.advanceTimeBy(20.minutes)
+
+        assertEquals(TileRun.Failed("r1", "Helper", outOfTime = true), ended())
+    }
+
+    @Test
+    fun aRunFollowsAChangeToTheIdOfItsCard() {
+        val widget = Widget(id = "w", place = Place(cols = 1, rows = 1), scene = SceneTile(ref = ElementRef(element = "clock")))
+        helperThatWaits()
+        askAndStart(Layout(detail = listOf(widget)))
+
+        val named = kind("change")
+        val card = account.value!!.saved_cards.keys.single()
+        assertTrue("a change to card $card" in named, named)
+        assertEquals(card, assertIs<TileRun.Drawing>(server.run.value).tile)
+        assertTrue("Only card $card" in call("tile_list", """{"id":"r1"}"""))
+        assertTrue("This card is `$card`" in call("card_guide", """{"id":"$card"}"""))
+        scheduler.advanceTimeBy(31.minutes)
+
+        assertEquals(TileRun.Failed(card, "Helper", outOfTime = true), ended())
+        assertNull(account.value!!.tile_wishes.getValue(card).taken_at)
     }
 
     @Test

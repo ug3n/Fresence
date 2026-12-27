@@ -3,6 +3,7 @@ package app.fresence.desktop.tileagent
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileTaken
+import app.fresence.client.tiles.TileWishHeld
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileRun
@@ -26,7 +27,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.file.Path
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -38,14 +38,27 @@ private const val CARD_PROMPT = "Make the card the user asked for with the frese
     "card_guide with the card id what a card is made of, tile_guide how a tile is written, tile_put with card and size stores each tile of your own, " +
     "card_put stores the card. Ask nothing, nobody reads your answer. Stop when the card is stored.\n"
 
-private enum class Making(val prompt: String, val runsFor: Duration) {
-    TILE(PROMPT, 10.minutes),
-    CARD(CARD_PROMPT, 30.minutes),
+private const val OPEN_PROMPT = "Do what the user asked for with the fresence tools. The request has no kind yet: tile_list tells what they want, " +
+    "then call request_kind once, with tile for a new tile, card for a new card or change for a change of the card they were looking at. " +
+    "Words that do not say which mean the kind of the place they were typed at, a tile when the place says nothing. " +
+    "Then go on as its answer says: tile_guide before writing a tile, card_guide before making a card, tile_put stores a tile, card_put a card. " +
+    "Ask nothing, nobody reads your answer. Stop when it is stored without problems.\n"
+
+private val TILE_RUNS_FOR = 10.minutes
+private val CARD_RUNS_FOR = 30.minutes
+
+private fun TileWishHeld.prompt() = when {
+    open -> OPEN_PROMPT
+    card != null -> CARD_PROMPT
+    else -> PROMPT
 }
 
 /** What the secret of one run opens: the wish it took. Calls run in `work`, which ends with the run. */
 internal class RunPass(val taken: TileTaken, val secret: String, val work: CoroutineScope) {
     @Volatile var made = false
+
+    /** The id the wish stood at when last seen: a change moves it, and it is gone once stored. */
+    @Volatile var tile = taken.tile
 }
 
 /** The one agent the app runs itself, from a tap to the end of its process. */
@@ -140,7 +153,7 @@ internal class TileRuns(
     }
 
     fun called(pass: RunPass) = mutableState.update { run ->
-        if (run is TileRun.Drawing && this.pass === pass) run.copy(calledAt = env.clock.now()) else run
+        if (run is TileRun.Drawing && this.pass === pass) run.copy(tile = pass.tile, calledAt = env.clock.now()) else run
     }
 
     private suspend fun run(found: FoundAgent, taken: TileTaken, url: String) {
@@ -151,10 +164,10 @@ internal class TileRuns(
         mutableState.value = TileRun.Drawing(taken.tile, found.program.name, startedAt)
         pass = given
         env.log.info("tile_run_started", "agent" to found.program.id)
-        val making = if (bench.asked(taken)?.card == null) Making.TILE else Making.CARD
+        val prompt = bench.asked(taken)?.prompt() ?: PROMPT
         try {
-            withContext(env.dispatchers.io + NonCancellable) { open(found, given, url, making.prompt) }
-            end = watch(taken, until = startedAt + making.runsFor)
+            withContext(env.dispatchers.io + NonCancellable) { open(found, given, url, prompt) }
+            end = watch(taken, startedAt)
         } catch (e: IOException) {
             env.log.warn("tile_run_not_started", "agent" to found.program.id, cause = e)
             words?.add(e.message.orEmpty())
@@ -177,10 +190,11 @@ internal class TileRuns(
     }
 
     /** The deadline is a time of day, so the hours a computer slept count too. */
-    private suspend fun watch(taken: TileTaken, until: Instant): End {
+    private suspend fun watch(taken: TileTaken, startedAt: Instant): End {
         while (process?.isAlive() == true) {
-            if (bench.asked(taken) == null) return End.NOT_ASKED
-            if (env.clock.now() >= until) return End.OUT_OF_TIME
+            val wish = bench.asked(taken) ?: return End.NOT_ASKED
+            val runsFor = if (wish.card == null) TILE_RUNS_FOR else CARD_RUNS_FOR
+            if (env.clock.now() >= startedAt + runsFor) return End.OUT_OF_TIME
             delay(LOOKS_EVERY)
         }
         return End.EXITED
@@ -198,7 +212,7 @@ internal class TileRuns(
         env.log.info("tile_run_ended", "agent" to found.program.id, "reason" to (end?.name ?: "STOPPED"), "saved" to given.made)
         mutableState.value = when (end) {
             End.EXITED, End.OUT_OF_TIME ->
-                TileRun.Failed(given.taken.tile, found.program.name, outOfTime = end == End.OUT_OF_TIME).takeUnless { given.made }
+                TileRun.Failed(given.tile, found.program.name, outOfTime = end == End.OUT_OF_TIME).takeUnless { given.made }
             End.NOT_ASKED, null -> null
         }
     }

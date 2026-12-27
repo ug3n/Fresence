@@ -90,6 +90,21 @@ internal class TileAgentCardTest : ServedAgent() {
     }
 
     @Test
+    fun anAgentConnectedByHandNamesTheKindOfARequest() {
+        runBlocking { bench.open.ask("r1", "tea", null, "My card", CardMakeup.MIX) }
+
+        val wishes = answer("tile_wishes", "{}").text
+        val early = listOf(answer("card_guide", """{"id":"r1"}"""), answer("tile_list", """{"id":"r1"}""")).map { it.text }
+        val named = answer("request_kind", """{"id":"r1","kind":"card"}""").text
+        val again = answer("request_kind", """{"id":"r1","kind":"tile"}""").text
+
+        (early + wishes).forEach { assertTrue("request_kind with id r1" in it || "call request_kind" in it, it) }
+        assertTrue("a new card r1" in named && "card_put with id r1" in named, named)
+        assertTrue("named already" in again, again)
+        assertTrue("This card is `r1`" in answer("card_guide", """{"id":"r1"}""").text)
+    }
+
+    @Test
     fun theIdOfACardTakesNoTileOfItsOwn() {
         val put = answer("tile_put", """{"id":"c1","code":$code}""")
 

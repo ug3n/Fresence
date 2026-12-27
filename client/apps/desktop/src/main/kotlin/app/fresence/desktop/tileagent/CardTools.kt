@@ -64,8 +64,6 @@ private fun JsonObjectBuilder.tiles(name: String, description: String) {
 
 private fun failed(text: String) = ToolResult(text, failed = true)
 
-private fun noCard(card: String) = failed("No card `$card`.\nNext: call $WISHES_TOOL.")
-
 private fun cardTakenBack(card: String, run: RunPass?) = failed(
     "Not stored.\nThe user took back the request for card $card. Stop working on that request.\n" +
         "Next: ${if (run == null) "call $WISHES_TOOL" else "stop"}.",
@@ -134,6 +132,9 @@ private fun ratio(value: Float) = String.format(Locale.ROOT, "%.1f", floor(value
 
 internal class CardTools(private val bench: TileBench, private val log: Logger, private val pictured: suspend (ToolResult, List<TileDrawing>) -> ToolResult) {
     private val cards get() = bench.cards
+
+    private fun noCard(card: String) = bench.unnamed(card)?.let { failed("$it.\nNext: call $KIND_TOOL with id $card.") }
+        ?: failed("No card `$card`.\nNext: call $WISHES_TOOL.")
 
     fun line(wish: TileWishHeld): String {
         val saved = cards.request(wish.tile)?.saved

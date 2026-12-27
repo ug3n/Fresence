@@ -323,7 +323,8 @@ internal class TileAgentServer(
             put(
                 "instructions",
                 "Makes the live tiles on the user's card, and whole cards of them. " +
-                    "Start with $first, tile_guide before writing a tile and $CARD_GUIDE_TOOL before making a card.",
+                    "Start with $first, tile_guide before writing a tile and $CARD_GUIDE_TOOL before making a card. " +
+                    "A request with no kind takes $KIND_TOOL first.",
             )
         }
     }

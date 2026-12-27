@@ -1,6 +1,8 @@
 package app.fresence.desktop.tileagent
 
 import app.fresence.client.runtime.Logger
+import app.fresence.client.tiles.KindNamed
+import app.fresence.client.tiles.RequestKind
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileDrawing
 import app.fresence.client.tiles.TileFinding
@@ -34,6 +36,7 @@ private val PATIENCE = 12.minutes
 private val SHORTEST_WAIT = 5.seconds
 
 internal const val WISHES_TOOL = "tile_wishes"
+internal const val KIND_TOOL = "request_kind"
 private const val CALL_AGAIN = "and tell the user they can call you again when they have asked for something in the app."
 
 internal class ToolResult(val text: String, val failed: Boolean = false, val image: ByteArray? = null)
@@ -74,6 +77,14 @@ internal val toolList: JsonArray = buildJsonArray {
         field("version", "integer", "Version whose code to return; without it the one on the card")
     }
     cardTools()
+    tool(
+        KIND_TOOL,
+        "Name what a request with no kind is for, once and before anything else is done with it.",
+        required = listOf("id", "kind"),
+    ) {
+        field("id", "string", "The id a wish gave")
+        field("kind", "string", "\"tile\" for a new tile, \"card\" for a new card, \"change\" for a change of the card the user was looking at")
+    }
     tool(
         WISHES_TOOL,
         "What the user asked for in the app: new tiles, whole cards and changes to existing ones. " +
@@ -127,6 +138,9 @@ private fun replacedNotice(tiles: List<String>): String = tiles.joinToString("\n
     "The user replaced the request for $it. Drop the earlier one and work on the one below."
 }
 
+private fun kindNext(id: String) = "$KIND_TOOL with id $id and kind tile (a new tile), card (a new card) or change (the card " +
+    "the user was looking at). It was typed where tiles are added, so words that do not say which mean tile."
+
 private val CARD_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL)
 
 internal class TileAgentTools(private val bench: TileBench, private val log: Logger, private val painter: TilePainter) {
@@ -140,12 +154,11 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         return when {
             name == "tile_guide" -> guide(arguments.string("example"))
 
-            name != "tile_list" && name != "tile_put" && name !in CARD_TOOLS -> null
+            name != "tile_list" && name != "tile_put" && name != KIND_TOOL && name !in CARD_TOOLS -> null
 
-            run != null && !opens(run, name, id, card) -> ToolResult(
-                "Only ${if (forCard(run)) "card" else "tile"} ${run.taken.tile} can be read and changed here.",
-                failed = true,
-            )
+            run != null && !opens(run, name, id, card) -> closed(run)
+
+            name == KIND_TOOL -> name(arguments, session, run)
 
             name == CARD_GUIDE_TOOL -> cards.guide(arguments, session)
 
@@ -163,16 +176,61 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
 
     /** Whether a run may call `name` with these ids: what it took, and the tiles of a card it took. */
     private fun opens(run: RunPass, name: String, id: String?, card: String?): Boolean {
-        val own = run.taken.tile
+        val wish = bench.asked(run.taken)
+        val own = wish?.tile ?: run.tile
         return when {
+            name == KIND_TOOL -> id == null || id == own || id == run.taken.tile
+            wish?.open == true && name != "tile_list" -> false
             name == "tile_put" && card != null -> card == own
             name == "tile_list" && id != null && id.startsWith("$own-") -> forCard(run)
             else -> id == null || id == own
         }
     }
 
+    private fun closed(run: RunPass): ToolResult {
+        val wish = bench.asked(run.taken)
+        val own = wish?.tile ?: run.tile
+        val why = if (wish?.open == true) {
+            "The kind of $own is not named yet: only tile_list, tile_guide and $KIND_TOOL work until then.\nNext: ${kindNext(own)}"
+        } else {
+            "Only ${if (forCard(run)) "card" else "tile"} $own can be read and changed here."
+        }
+        return ToolResult(why, failed = true)
+    }
+
+    private suspend fun name(arguments: JsonObject, session: String?, run: RunPass?): ToolResult {
+        val id = arguments.string("id")
+        val kind = arguments.string("kind")?.let { asked -> RequestKind.entries.firstOrNull { it.name.lowercase() == asked } }
+        if (id == null || kind == null) {
+            return ToolResult("$KIND_TOOL needs the strings `id` and `kind`, which is tile, card or change.", failed = true)
+        }
+        return when (val named = bench.open.name(id, kind, session, run?.taken)) {
+            is KindNamed.Named -> {
+                run?.tile = named.wish.tile
+                ToolResult(named(named.wish))
+            }
+
+            is KindNamed.Refused -> if (named.takenBack) {
+                val next = if (run == null) "call $WISHES_TOOL" else "stop"
+                ToolResult("${takenBackNotice(listOf(id))}\nNext: $next.", failed = true)
+            } else {
+                val next = bench.unnamed(id)?.let { "call $KIND_TOOL with another kind, or leave the request." } ?: "go on with the kind it has."
+                ToolResult("Not named: ${named.reason}.\nNext: $next", failed = true)
+            }
+        }
+    }
+
+    private fun named(wish: TileWishHeld): String = if (wish.card == null) {
+        "The user asks for ${wish.line(null)}\nNext: tile_guide if you have not read it, then tile_put with id ${wish.tile}."
+    } else {
+        "The user asks for ${cards.line(wish)}\nNext: ${cards.next(wish.tile)}"
+    }
+
+    private fun TileWishHeld.openLine() = "a request with no kind yet, id $tile: $text"
+
     private suspend fun asked(run: RunPass, session: String?, version: Int?): ToolResult {
         val wish = bench.asked(run.taken) ?: return ToolResult("The user no longer asks for this tile. Stop.", failed = true)
+        if (wish.open) return ToolResult("The user asks for ${wish.openLine()}\nNext: ${kindNext(wish.tile)}")
         if (wish.card != null) {
             val view = cards.view(wish.tile, session)?.text.orEmpty()
             return ToolResult("The user asks for ${cards.line(wish)}\n\n$view")
@@ -195,10 +253,14 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         if (taken.isEmpty()) return ToolResult(notice + noWishes(waited))
         val known = bench.list().associateBy { it.tile }
         val lines = taken.joinToString("\n") {
-            "- " + if (it.card == null) it.line(known[it.tile]) else "${cards.line(it)}\n  Next: ${cards.next(it.tile)}"
+            "- " + when {
+                it.open -> "${it.openLine()}\n  Next: ${kindNext(it.tile)}"
+                it.card != null -> "${cards.line(it)}\n  Next: ${cards.next(it.tile)}"
+                else -> it.line(known[it.tile])
+            }
         }
         val next = "Next: tile_guide if you have not read it, tile_list with the id for the code of a change, then tile_put."
-        return ToolResult("$notice${taken.size} waiting:\n$lines" + if (taken.any { it.card == null }) "\n$next" else "")
+        return ToolResult("$notice${taken.size} waiting:\n$lines" + if (taken.any { it.card == null && !it.open }) "\n$next" else "")
     }
 
     private fun noWishes(waited: Duration): String = when {
@@ -223,6 +285,7 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
             if (tiles.isEmpty()) return ToolResult("There are no tiles yet.\nNext: call $WISHES_TOOL.")
             return ToolResult(tiles.joinToString("\n") { it.line() })
         }
+        bench.unnamed(id)?.let { return ToolResult("Request $id: $it.\nNext: ${kindNext(id)}") }
         val tile = tiles.firstOrNull { it.tile == id } ?: return cardOrNothing(id, session)
         val program = bench.program(id, version) ?: return ToolResult("Tile $id has no version $version.\n${tile.line()}", failed = true)
         val which = version?.let { "Version $it" } ?: "Current code"
