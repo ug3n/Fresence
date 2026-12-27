@@ -708,6 +708,81 @@ class ViewerEntryParityTest : MainClockTest() {
         return Walk(states, flights)
     }
 
+    @Test
+    fun aPillClickedInASecondCardMovesTheViewerThereInsteadOfClosingBoth() {
+        for (lanes in listOf(2, 1)) {
+            for (shared in listOf(false, true)) twoCards(lanes, shared)
+        }
+    }
+
+    private fun twoCards(lanes: Int, sharedIds: Boolean) = runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
+        val clock = DemoClock()
+        val first = firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
+        val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
+        val people = room.cards.filterIsInstance<PersonUi>()
+        val ilya = people.single { it.account == Sample.ilya }
+        val other = people.first { !it.me && it.account != Sample.ilya }
+        val posts = if (sharedIds) {
+            ilya.card.posts
+        } else {
+            ilya.card.posts.map { post ->
+                val element = post.element
+                val renamed = element.copy(
+                    photo = element.photo?.let { it.copy(media_id = it.media_id.sha256()) },
+                    clip = element.clip?.let { it.copy(media_id = it.media_id.sha256()) },
+                )
+                post.copy(element = renamed)
+            }
+        }
+        val friend = other.copy(card = other.card.copy(posts = posts))
+        val items = postsOf(ilya, clock) + postsOf(friend, clock)
+        val agent = SampleAgent(clock, first.copy(media = first.media.copy(items = mapOf(Sample.friends to items))))
+        val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        setContent {
+            MaterialTheme {
+                val now = remember { mutableStateOf(clock.now()) }
+                val runner = LocalRunner provides rememberRunner(rememberCoroutineScope())
+                TileTime(now, runner, LocalMinute provides rememberMinute(now), LocalSeenMedia provides MemorySeenMedia()) {
+                    MediaScreenLayout {
+                        RoomCards(
+                            room.copy(cards = listOf(ilya, friend)),
+                            onUpdate = {},
+                            onLeave = {},
+                            Modifier.fillMaxSize(),
+                            media = files,
+                            layout = LayoutClass.DESKTOP,
+                            maxLanes = lanes,
+                        )
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        awaitFetched(files, ilya)
+        awaitFetched(files, friend)
+        fun boundsOf(person: PersonUi) = onNodeWithText(person.card.name.value).fetchSemanticsNode().boundsInRoot
+        fun openOn(person: PersonUi, click: String) {
+            onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(1)
+            val photo = onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val name = boundsOf(person)
+            val own = photo.top > name.top && name.left >= photo.left && name.left < photo.right
+            assertTrue(own, "lanes=$lanes shared=$sharedIds, $click: the photo at $photo is not in the card named at $name")
+        }
+        fun clickPillOf(person: PersonUi) {
+            val name = boundsOf(person)
+            val pills = onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true)
+            val below = pills.fetchSemanticsNodes().map { it.boundsInRoot }.withIndex()
+                .filter { (_, at) -> at.top > name.top && at.left >= name.left && at.left < name.right }
+            pills[below.minBy { it.value.top }.index].performClick()
+            waitForIdle()
+        }
+        val clicks = if (lanes == 1) listOf(friend, ilya) else listOf(ilya, friend, ilya)
+        clicks.forEachIndexed { step, person ->
+            clickPillOf(person)
+            openOn(person, "click $step")
+        }
+    }
+
     private companion object {
         const val TALL_WINDOW_HEIGHT = 1800f
         const val WIDE_WINDOW = 900f
