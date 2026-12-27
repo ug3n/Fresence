@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.media.LocalMediaScreen
+import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.Registers
 import app.fresence.card.media.rememberMediaViewing
@@ -57,6 +59,7 @@ import app.fresence.ui.room.FabOutboxMark
 import app.fresence.ui.room.LocalRoomSwipe
 import app.fresence.ui.room.MediaMenuShell
 import app.fresence.ui.room.PhotoFab
+import app.fresence.ui.room.RoomSwipe
 import app.fresence.ui.room.clip.ClipFab
 import app.fresence.ui.room.clip.ClipFabSize
 import app.fresence.ui.room.clip.ClipFromVideoScreen
@@ -141,7 +144,7 @@ fun BoxScope.PostLayer(
     if (dip != null) SideEffect { dip.room = dipRoom }
     Box(modifier.align(Alignment.BottomCenter).offset { IntOffset(0, dip?.value?.roundToInt() ?: 0) }.padding(bottom = bottom + FabMargin + lift)) {
         NoticeAnchor {
-            AnimatedVisibility(LocalRoomSwipe.current?.fabHidden != true, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+            AnimatedVisibility(!hidesFab(LocalRoomSwipe.current, LocalMediaScreen.current), enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
                 val hinting = LocalRoomSwipe.current?.takeIf { clips != null }
                 val hidden = (if (hinting != null) Modifier.hiddenWhileHinting(hinting) else Modifier).alpha(if (phase.cutting != null) 0f else 1f)
                 if (hinting != null && clips != null) SideEffect { hinting.fabCamera = clips.control.camera }
@@ -316,16 +319,19 @@ private fun ClipEvents(post: PostState, clips: ClipRecorderState) {
     }
 }
 
+private fun hidesFab(swipe: RoomSwipe?, screen: MediaScreen?): Boolean = swipe?.fabHidden == true || screen?.unfolded == true
+
 @Composable
 private fun rememberSay(post: PostState, button: Answer<ClipAnswer>): suspend (ClipAnswer) -> Unit {
     val runner = LocalRunner.current
     val swipe = LocalRoomSwipe.current
+    val screen = LocalMediaScreen.current
     val page = LocalPageBack.current
     val layers = page.layers
     val pageCovered = !page.enabled
-    return remember(post, button, runner, swipe, layers, pageCovered) {
+    return remember(post, button, runner, swipe, screen, layers, pageCovered) {
         { answer ->
-            val covered = pageCovered || swipe?.fabHidden == true || layers?.any == true
+            val covered = pageCovered || hidesFab(swipe, screen) || layers?.any == true
             if (covered || post.ui.flow.post.cutting != null || post.ui.send.pending != null) {
                 runner.tell(loadString(answer.text), NoticeKind.ERROR, answer.hold)
             } else {

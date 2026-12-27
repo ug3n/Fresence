@@ -20,13 +20,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +58,7 @@ import app.fresence.card.cat.CatColumn
 import app.fresence.card.cat.keepsClearOfCat
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.grid.CardGrid
+import app.fresence.card.grid.rememberTileOpenState
 import app.fresence.card.media.LocalDrawnAlpha
 import app.fresence.card.media.LocalMediaFetch
 import app.fresence.card.media.Registers
@@ -113,6 +114,11 @@ import app.fresence.ui.room.sticker.StickerOffer
 import app.fresence.ui.room.sticker.StickerRow
 import app.fresence.ui.room.sticker.rowWidth
 import app.fresence.ui.room.sticker.watchesNoteCorner
+import app.fresence.ui.rooms.unfold.Unfolding
+import app.fresence.ui.rooms.unfold.UnfoldingSurface
+import app.fresence.ui.rooms.unfold.footOf
+import app.fresence.ui.rooms.unfold.rememberUnfolding
+import app.fresence.ui.rooms.unfold.unfolds
 import app.fresence.ui.splash.LandingAvatar
 import app.fresence.uikit.ExpandChevron
 import app.fresence.uikit.FrameAction
@@ -202,8 +208,8 @@ fun PersonCard(
     follow: ExpandFollow? = null,
     own: OwnCard? = null,
     onExampleTap: (() -> Unit)? = null,
-    starter: Boolean = false,
     openAtStart: Boolean = false,
+    unfolding: Unfolding = rememberUnfolding(takesMedia = false, CardShape, CardPadding),
 ) {
     val view = card.card
     val tryOn = own?.tryOn
@@ -218,20 +224,15 @@ fun PersonCard(
     val tileless = phase.tileless
     val currentPhase by rememberUpdatedState { phase }
     val send by rememberUpdatedState { event: CardEvent -> phase = phase.on(event) }
-    var namedComputer by remember(account) { mutableStateOf<WidgetView?>(null) }
-    LaunchedEffect(namedComputer) {
-        if (namedComputer != null) {
-            delay(NAMED_COMPUTER_MS)
-            namedComputer = null
-        }
-    }
+    val named = rememberNamedComputer(account)
     val shown = view.sealed == null
     val body = lastWhile(view, shown)
     val computers = remember(body) { (body.row + body.detail).mapNotNull { it.widget.computer?.device }.distinct() }
-    val computerGroups = remember(computers, namedComputer) { ComputerGroups(computers, namedComputer?.widget?.computer?.device) { namedComputer = it } }
+    val computerGroups = remember(computers, named.view) { ComputerGroups(computers, named.view?.widget?.computer?.device) { named.view = it } }
     val hasRow = body.row.drawn()
     val hasDetail = body.detail.drawn()
     val tappable = shown && hasDetail
+    val taps = tappable && !unfolding.open
     val hiddenFriend = !card.me && !shown
     val menu = hold.takeUnless { hiddenFriend }
     val held = rememberHeldCard(menu, HeldArea(follow?.clearance ?: 0.dp) { follow?.viewport?.invoke()?.height ?: 0f })
@@ -272,6 +273,7 @@ fun PersonCard(
             owner = owner,
             drawnRims = media?.drawnRims ?: cardRims,
             cover = remember(items.map { it.id }) { items.cover(seenIds).id },
+            place = unfolding.offered,
         )
     }
     val fraction = rememberSettle(if (expanded && hasDetail) 1f else 0f, Motion.panel(ROOM_THRESHOLD))
@@ -293,6 +295,7 @@ fun PersonCard(
             onShare = share,
             ownActions = own?.posts?.takeIf { viewing.paged }?.cardActions?.collectAsStateWithLifecycle()?.value,
             owner = owner,
+            place = unfolding.offered,
         )
         rememberMediaViewing(
             pagedSeries,
@@ -342,31 +345,32 @@ fun PersonCard(
     var overCorner by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalMediaFetch provides fetch, *cardLocals(card)) {
         Box(modifier.fillMaxWidth().watchesNoteCorner(card.stickers.size) { overCorner = it }) {
-            Surface(
+            UnfoldingSurface(
+                unfolding,
                 Modifier
                     .fillMaxWidth()
                     .bottomSpace { NoteOverhang * room.value }
+                    .unfolds(unfolding)
                     .then(if (card.example) Modifier.sampleOutline(MaterialTheme.colorScheme.outlineVariant) else Modifier)
-                    .then(if (menu == null) Modifier.pressSpring(press, enabled = tappable) else Modifier)
+                    .then(if (menu == null) Modifier.pressSpring(press, enabled = taps) else Modifier)
                     .liftedWhileHeld(held, CardShape, LiftElevation)
                     .bringIntoViewRequester(scroll.bringIntoView)
-                    .onSizeChanged { scroll.size = it }
+                    .onSizeChanged { scroll.size = unfolding.closed(it) }
                     .onGloballyPositioned {
                         held.coordinates = it
-                        scroll.frame = Rect(it.positionInRoot(), it.size.toSize())
+                        scroll.frame = Rect(it.positionInRoot(), unfolding.closed(it.size).toSize())
                     }
-                    .then(if (tappable) Modifier.onTouch { touched = it } else Modifier)
-                    .clickMovedAway(enabled = tappable) { toggle(!expanded) }
-                    .clickable(press, indication = FocusLayer(CardShape), enabled = tappable, onClickLabel = detailLabel) { toggle(!expanded) }
+                    .then(if (taps) Modifier.onTouch { touched = it } else Modifier)
+                    .clickMovedAway(enabled = taps) { toggle(!expanded) }
+                    .clickable(press, indication = FocusLayer(CardShape), enabled = taps, onClickLabel = detailLabel) { toggle(!expanded) }
                     .clickOnlyOnTap()
-                    .then(if (menu?.opensOn(target) == true) Modifier.holdMenu(menu, haptics, target, held) else Modifier),
-                shape = CardShape,
+                    .then(if (menu?.opensOn(target) == true && !unfolding.open) Modifier.holdMenu(menu, haptics, target, held) else Modifier),
                 color = if (card.example) MaterialTheme.colorScheme.sampleSurface else MaterialTheme.colorScheme.cardSurface,
             ) {
                 val dimmed = if (card.example) Modifier.alpha(SAMPLE_CONTENT_ALPHA) else Modifier
                 CatColumn(shown && tryOn == null && !card.example && heldStep == null, card.friendOnline, CardPadding, dimmed) {
                     val chargeRing = (if (menu != null) Modifier.holdRing(menu, target) else Modifier).keepsClearOfCat()
-                    CardHeader(card, target, held, namedComputer, own?.name, onExampleTap) {
+                    CardHeader(card, target, held, named.view, own?.name, onExampleTap) {
                         LandingAvatar(card, card.presence.toPresence(), avatarImage, chargeRing.holdAnchor(held, HoldAnchor.AVATAR))
                     }
                     val enter = sectionEnter()
@@ -389,6 +393,7 @@ fun PersonCard(
                             computers = computerGroups,
                             liveValues = card.live,
                             access = access,
+                            opening = rememberTileOpenState(kind, unfolding.offered),
                         )
                     }
 
@@ -418,6 +423,7 @@ fun PersonCard(
                                     } else {
                                         AnimatedContent(
                                             stack,
+                                            Modifier.footOf(unfolding),
                                             transitionSpec = { LineSwap },
                                             contentKey = { it.items.isNotEmpty() },
                                             label = "detail_toggle",
@@ -452,21 +458,38 @@ fun PersonCard(
                     }
                 }
             }
-            if (stickers.isNotEmpty() && (card.stickers.isNotEmpty() || stickersFade.value > 0f)) {
+            if (stickers.isNotEmpty() && !unfolding.footGone && (card.stickers.isNotEmpty() || stickersFade.value > 0f)) {
                 StickerRow(
                     stickers,
                     Modifier.align(Alignment.BottomEnd).padding(end = RowEnd).onGloballyPositioned { notes = it.boundsInRoot() }
                         .notesCopiedWhileHeld(held)
-                        .graphicsLayer { alpha = if (showStickers) room.value.coerceIn(0f, 1f) * stickersFade.value else 0f },
+                        .graphicsLayer { alpha = if (showStickers) room.value.coerceIn(0f, 1f) * stickersFade.value * unfolding.footShown else 0f },
                     order = stickerOrder,
                     incoming = incomingSticker,
                     onScreen = showStickers,
                     onOpen = { index -> notes?.let { onOpenSticker?.invoke(index, scroll.frame, it) } },
                 )
             }
-            StickerOffer(target, held, pointed = overCorner && !incomingSticker && showStickers) { room.value }
+            StickerOffer(target, held, pointed = overCorner && !incomingSticker && showStickers && !unfolding.raised) { room.value }
         }
     }
+}
+
+@Stable
+private class NamedComputer {
+    var view by mutableStateOf<WidgetView?>(null)
+}
+
+@Composable
+private fun rememberNamedComputer(account: String): NamedComputer {
+    val named = remember(account) { NamedComputer() }
+    LaunchedEffect(named.view) {
+        if (named.view != null) {
+            delay(NAMED_COMPUTER_MS)
+            named.view = null
+        }
+    }
+    return named
 }
 
 private val LiftElevation = 6.dp

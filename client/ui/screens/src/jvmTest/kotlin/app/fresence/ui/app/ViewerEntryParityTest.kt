@@ -40,6 +40,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_NOTIFY
+import app.fresence.card.media.unfold.CARD_MEDIA_PHOTO
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.ClipStills
 import app.fresence.card.tile.FakeClipDecoder
@@ -68,6 +69,7 @@ import app.fresence.ui.onboarding.firstHomeModel
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleConfig
 import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.rooms.AwaitedJoin
@@ -458,6 +460,64 @@ class ViewerEntryParityTest : MainClockTest() {
         assertEquals(round(sample = false), round(sample = true))
     }
 
+    private fun postsOf(person: PersonUi, clock: DemoClock) = person.card.posts.mapNotNull { post ->
+        val photo = post.element.photo
+        val clip = post.element.clip
+        val ref = when {
+            photo != null -> MediaRef(MediaId(photo.media_id), Kind.KIND_PHOTO, photo.key)
+            clip != null -> MediaRef(MediaId(clip.media_id), Kind.KIND_CLIP, clip.key)
+            else -> null
+        }
+        ref?.let { MediaItem(it, person.account, null, clock.now() + 1.days, null) }
+    }
+
+    @Test
+    fun aPillOnAWideWindowOpensInItsCardOverTheNeighbourAndMovesNothing() = runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
+        val clock = DemoClock()
+        val first = firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
+        val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
+        val people = room.cards.filterIsInstance<PersonUi>()
+        val ilya = people.single { it.account == Sample.ilya }
+        val neighbour = people.first { !it.me && it.account != Sample.ilya }.let { it.copy(card = it.card.copy(posts = emptyList())) }
+        val agent = SampleAgent(clock, first.copy(media = first.media.copy(items = mapOf(Sample.friends to postsOf(ilya, clock)))))
+        val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        setContent {
+            MaterialTheme {
+                val now = remember { mutableStateOf(clock.now()) }
+                val runner = LocalRunner provides rememberRunner(rememberCoroutineScope())
+                TileTime(now, runner, LocalMinute provides rememberMinute(now), LocalSeenMedia provides MemorySeenMedia()) {
+                    MediaScreenLayout {
+                        RoomCards(
+                            room.copy(cards = listOf(ilya, neighbour)),
+                            onUpdate = {},
+                            onLeave = {},
+                            media = files,
+                            layout = LayoutClass.DESKTOP,
+                            maxLanes = 1,
+                        )
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { ilya.card.posts.all { files.file(it.postId) != null } }
+        fun topOf(person: PersonUi) = onNodeWithText(person.card.name.value).fetchSemanticsNode().boundsInRoot.top
+        val stood = topOf(ilya) to topOf(neighbour)
+
+        onNodeWithText("New photo").performClick()
+        waitForIdle()
+        val photo = onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        onAllNodesWithTag(POST_RING_NAME, useUnmergedTree = true).assertCountEquals(0)
+        assertTrue(photo.top > stood.first && photo.top < stood.second, "the photo starts at ${photo.top}, outside the card between $stood")
+        assertTrue(photo.center.y > stood.second, "the photo at $photo does not reach over the neighbour at ${stood.second}")
+        assertEquals(stood, topOf(ilya) to topOf(neighbour))
+
+        onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick()
+        waitForIdle()
+        onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
+        assertEquals(stood, topOf(ilya) to topOf(neighbour))
+    }
+
     private fun walkFromPillAndTile(sample: Boolean): Walk {
         val states = mutableListOf<String>()
         val flights = mutableListOf<Int>()
@@ -465,16 +525,7 @@ class ViewerEntryParityTest : MainClockTest() {
             val clock = DemoClock()
             val first = firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
             val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
-            val posted = room.cards.filterIsInstance<PersonUi>().single { it.account == Sample.ilya }.card.posts.mapNotNull { post ->
-                val photo = post.element.photo
-                val clip = post.element.clip
-                val ref = when {
-                    photo != null -> MediaRef(MediaId(photo.media_id), Kind.KIND_PHOTO, photo.key)
-                    clip != null -> MediaRef(MediaId(clip.media_id), Kind.KIND_CLIP, clip.key)
-                    else -> null
-                }
-                ref?.let { MediaItem(it, Sample.ilya, null, clock.now() + 1.days, null) }
-            }
+            val posted = postsOf(room.cards.filterIsInstance<PersonUi>().single { it.account == Sample.ilya }, clock)
             val model = if (sample) {
                 first.copy(rooms = emptyList(), cards = emptyMap(), people = emptyMap(), config = first.config.copy(samples_gone = false, launch_shown = true))
             } else {
@@ -545,6 +596,7 @@ class ViewerEntryParityTest : MainClockTest() {
 
     private companion object {
         const val TALL_WINDOW_HEIGHT = 1800f
+        const val WIDE_WINDOW = 900f
         const val FLIGHT_FRAMES = 60
         const val FLIGHT_SLACK_FRAMES = 3
         const val WINDOW_WIDTH = 400

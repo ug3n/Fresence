@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import app.fresence.model.AccountId
 import app.fresence.model.RoomId
 import app.fresence.ui.model.PersonUi
@@ -54,6 +55,7 @@ import app.fresence.ui.resources.update_now
 import app.fresence.ui.room.CardLanes
 import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.clip.FabDip
+import app.fresence.ui.rooms.unfold.rememberUnfolding
 import app.fresence.uikit.Button
 import app.fresence.uikit.ConfirmDialog
 import app.fresence.uikit.DestructiveButton
@@ -115,14 +117,14 @@ fun RoomCards(
         Column(Modifier.fillMaxWidth().padding(contentPadding), verticalArrangement = Arrangement.spacedBy(ListGap)) {
             if (ui.broken) BrokenHint()
             Disclosed(Unit.takeIf { ui.updateNeeded }) { UpdateBanner(onUpdate) }
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().zIndex(1f)) {
                 Disclosed(ui.takeIf { ui.refused }) { RefusedCard(it.inviterName, Modifier.padding(bottom = ListGap)) }
                 CardLanes(
                     ui.cards.take(mounted).filter { it.account.bytes.hex() != outside } + aside,
                     keyOf = RoomCardUi::laneKey,
                     minLaneWidth = minLaneWidthOf(layout),
                     maxLanes = maxLanes,
-                    gap = ListGap, animateMoves = false,
+                    gap = ListGap, animateMoves = false, modifier = Modifier.zIndex(1f),
                     enter = { key -> cardsEnter() && key !in handedOver && aside.none { it.account.bytes.hex() == key } },
                     leave = { key -> cardsEnter() && key !in handedOver },
                     aside = { it.example },
@@ -130,7 +132,7 @@ fun RoomCards(
                     @Composable
                     fun LaneCard() = CardItem(
                         lane, follow, hold, reveal, onReveal, media, incomingSticker, onOpenSticker, viewingStickers, stickerOrder,
-                        modifier = lane.launchEntry(own).then(rings.on(lane.account)), own = ownHere, ownOpens = ownOpens,
+                        modifier = lane.launchEntry(own).then(rings.on(lane.account)), own = ownHere, ownOpens = ownOpens, layout = layout,
                     )
                     if (beside != null && lane.example) {
                         beside.sample(lane, follow)
@@ -156,7 +158,7 @@ private val RoomCardUi.isMe get() = (this as? PersonUi)?.me == true
 @Composable
 private inline fun WithUnder(beside: SamplesPlace.Beside?, card: @Composable () -> Unit) {
     Column {
-        Box(Modifier.onSizeChanged { beside?.run { onCardHeight(room, it.height) } }) { card() }
+        Box(Modifier.zIndex(1f).onSizeChanged { beside?.run { onCardHeight(room, it.height) } }) { card() }
         beside?.under?.invoke()
     }
 }
@@ -213,8 +215,10 @@ internal fun CardItem(
     own: OwnCard? = null,
     ownOpens: Boolean = false,
     onExampleTap: (() -> Unit)? = null,
+    layout: LayoutClass = LayoutClass.PHONE,
 ) {
-    SwappingCard(lane, modifier) { card ->
+    val unfolding = rememberUnfolding(takesMedia = layout == LayoutClass.DESKTOP, CardShape, CardPadding)
+    SwappingCard(lane, modifier.zIndex(if (unfolding.raised) 1f else 0f)) { card ->
         when (card) {
             is PersonUi -> PersonCard(
                 card,
@@ -230,6 +234,7 @@ internal fun CardItem(
                 own = own.takeIf { card.me },
                 onExampleTap = onExampleTap,
                 openAtStart = card.me && ownOpens,
+                unfolding = unfolding,
             )
             is SealedUi -> SealedRow(card)
         }
