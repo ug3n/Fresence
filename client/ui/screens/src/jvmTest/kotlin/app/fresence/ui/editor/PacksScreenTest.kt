@@ -34,6 +34,9 @@ import app.fresence.model.Agent
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomCards
+import app.fresence.model.scene.TilePreview
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileVersion
 import app.fresence.ui.LocalPageLoad
 import app.fresence.ui.Packs
 import app.fresence.ui.PageLoad
@@ -49,6 +52,7 @@ import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.editor.sets.SetsPage
 import app.fresence.ui.factory.FactoryButton
 import app.fresence.ui.factory.FactoryEvents
+import app.fresence.ui.factory.FactoryLine
 import app.fresence.ui.factory.FactoryPage
 import app.fresence.ui.factory.FactoryPages
 import app.fresence.ui.resources.Res
@@ -57,6 +61,8 @@ import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.card_editor_title
 import app.fresence.ui.resources.factory_card_send_fix
 import app.fresence.ui.resources.factory_card_use
+import app.fresence.ui.resources.factory_place
+import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.packs_open
 import app.fresence.ui.resources.packs_title
 import app.fresence.ui.resources.sets_ask_change
@@ -66,6 +72,7 @@ import app.fresence.uikit.rememberRunner
 import fresence.content.v1.Layout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -140,6 +147,16 @@ class PacksScreenTest : MainClockTest() {
     @Test
     fun aCorrectionInTheFieldOfAComputerLeavesOneButtonThatSendsIt() = runDesktopOnMainClock(COMPUTER_WIDTH, COMPUTER_HEIGHT) {
         assertAFilledFieldOnlySends()
+    }
+
+    @Test
+    fun wordsInTheFieldOfATileOnAPhoneLeaveOneButtonThatSendsThem() = runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
+        assertAFilledFieldOnlySends(madeTile(), Res.string.factory_place, Res.string.factory_send)
+    }
+
+    @Test
+    fun wordsInTheFieldOfATileOnAComputerLeaveOneButtonThatSendsThem() = runDesktopOnMainClock(COMPUTER_WIDTH, COMPUTER_HEIGHT) {
+        assertAFilledFieldOnlySends(madeTile(), Res.string.factory_place, Res.string.factory_send)
     }
 
     @Test
@@ -276,14 +293,36 @@ private fun finishedCard() = FactoryPage.CardDone(
     drawers = null,
 )
 
-private fun ComposeUiTest.assertAFilledFieldOnlySends() {
+private fun madeTile() = FactoryPage.Stage(
+    versions = listOf(TileVersion(1, "", Instant.parse("2026-09-30T09:00:00Z"))),
+    shown = 1,
+    line = FactoryLine.Note("Tea"),
+    preview = TilePreview(),
+    scenes = emptyMap(),
+    size = TileSize(2, 2),
+    state = null,
+    tone = null,
+    living = null,
+    knobs = emptyList(),
+    tools = emptyList(),
+    tool = null,
+    working = false,
+    button = FactoryButton.PLACE,
+    linked = true,
+    approving = null,
+)
+
+private fun ComposeUiTest.assertAFilledFieldOnlySends(
+    page: FactoryPage = finishedCard(),
+    place: StringResource = Res.string.factory_card_use,
+    sends: StringResource = Res.string.factory_card_send_fix,
+) {
     var sent = 0
     var used = 0
     var text by mutableStateOf("")
-    val page = finishedCard()
     setContent { MaterialTheme { FactoryPages(page, text, FactoryEvents(onAsk = { sent++ }, onPlace = { used++ })) } }
-    val use = runBlocking { getString(Res.string.factory_card_use) }
-    val send = runBlocking { getString(Res.string.factory_card_send_fix) }
+    val use = runBlocking { getString(place) }
+    val send = runBlocking { getString(sends) }
     fun named(label: String) = hasText(label) or hasContentDescription(label)
     fun offered(label: String) = onAllNodes(named(label) and isEnabled()).fetchSemanticsNodes().size
 

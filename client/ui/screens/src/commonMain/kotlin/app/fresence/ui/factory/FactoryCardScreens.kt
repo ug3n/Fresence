@@ -61,6 +61,7 @@ import app.fresence.ui.resources.factory_card_throw_note
 import app.fresence.ui.resources.factory_card_throw_title
 import app.fresence.ui.resources.factory_card_use
 import app.fresence.ui.resources.factory_connect
+import app.fresence.ui.resources.factory_draw_with
 import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.factory_switch_card
 import app.fresence.ui.resources.factory_switch_tile
@@ -235,7 +236,8 @@ private fun CardMakeup.label(): String = stringResource(
 internal fun CardDonePage(page: FactoryPage.CardDone, text: String, wide: Boolean, events: FactoryEvents, plate: CardPlate, correcting: Boolean = false) {
     val bar = @Composable { FactoryBar(events.onBack, Modifier.fadesInWith(plate.arrival), onConnection = events.onConnection, onRemove = events.onRemove) }
     val use = stringResource(Res.string.factory_card_use)
-    val send = stringResource(Res.string.factory_card_send_fix)
+    val send = page.drawers?.picked?.let { stringResource(Res.string.factory_draw_with, it.name) }
+        ?: stringResource(Res.string.factory_card_send_fix)
     val corrects = page.button == FactoryButton.PLACE && text.isNotBlank()
     if (wide) {
         WideFrame(

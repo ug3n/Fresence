@@ -78,16 +78,19 @@ internal fun FactoryStagePage(page: FactoryPage.Stage, text: String, landing: La
                 ToolRow(page, events)
                 Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
                     ChangeField(page, text, events, Modifier.weight(1f))
-                    SquareButton(page.button, events)
+                    if (!page.corrects(text)) SquareButton(page.button, events)
                 }
             }
         }
     }
 }
 
+/** Words in the field turn the page's one main button into sending them. */
+internal fun FactoryPage.Stage.corrects(text: String): Boolean = button == FactoryButton.PLACE && text.isNotBlank()
+
 @Composable
-internal fun ChangeField(page: FactoryPage.Stage, text: String, events: FactoryEvents, modifier: Modifier = Modifier) =
-    AskField(text, stringResource(Res.string.factory_what_to_change), events, modifier.dimmed(page.working), enabled = !page.working)
+internal fun ChangeField(page: FactoryPage.Stage, text: String, events: FactoryEvents, modifier: Modifier = Modifier, sends: Boolean = true) =
+    AskField(text, stringResource(Res.string.factory_what_to_change), events, modifier.dimmed(page.working), sends, enabled = !page.working)
 
 @Composable
 internal fun PastedFindings(page: FactoryPage.Stage, events: FactoryEvents, modifier: Modifier = Modifier) {

@@ -315,12 +315,16 @@ class FactoryState(
         send((listOf(task()) + answer + "## What was wrong with it" + refused.words).joinToString("\n\n"))
     }
 
-    /** A finished card and the words the field holds for it, empty once it is thrown away; null elsewhere. */
+    /** A finished card or a made tile and the words the field holds for it, empty once it is thrown away; null elsewhere. */
     fun correction(): Pair<String, String>? {
-        val card = choices.value.card ?: return null
-        if (removed) return card to ""
-        val words = text.ifBlank { choices.value.sent.orEmpty() }
-        return if (cards.cards.value.any { it.id == card && it.layout != null }) card to words else null
+        if (removed) return subject to ""
+        val card = choices.value.card
+        val made = if (card != null) {
+            cards.cards.value.any { it.id == card && it.layout != null }
+        } else {
+            tiles.view.value.tiles.any { it.id == id && it.versions.isNotEmpty() }
+        }
+        return (subject to text.ifBlank { choices.value.sent.orEmpty() }).takeIf { made }
     }
 
     /** Null when `page` holds nothing a user would lose by leaving. */
@@ -367,16 +371,20 @@ class FactoryState(
 
     fun move(living: Boolean) = choose { it.copy(living = living) }
 
-    /** Fails when the account refuses the request, with the words back in the field. Starts no agent: with none chosen yet it asks who draws. */
+    /**
+     * Fails when the account refuses the request, with the words back in the field. A correction of a finished card starts the
+     * chosen agent; elsewhere it starts none, and with none chosen yet it asks who draws.
+     */
     fun ask(): Deferred<Unit>? {
         if (page.value.needsAgent) {
             connect()
             return null
         }
         val drawers = page.value.drawers
+        val remembered = drawers?.picked?.takeIf { page.value is FactoryPage.CardDone }
         val sending = sendTyped() ?: return null
         if (drawers != null && drawers.picked == null) openChoice()
-        return sending
+        return if (remembered != null) drawWith(remembered, sending) else sending
     }
 
     fun openChoice() {
@@ -386,15 +394,15 @@ class FactoryState(
 
     fun closeChoice() = choose { it.copy(choosing = false) }
 
-    /** Only for a tap on a control that names `agent`; a request still in the field is sent first. */
-    fun drawWith(agent: TileAgentProgram): Deferred<Unit>? {
-        if (choices.value.starting != null) return null
+    /** Only for a tap on a control that names `agent`; a request still in the field or on its way is sent first. */
+    fun drawWith(agent: TileAgentProgram, sent: Deferred<Unit>? = null): Deferred<Unit>? {
+        if (choices.value.starting != null) return sent
         choose { it.copy(choosing = false, starting = agent.name) }
         val wanted = subject
         return work.async {
             try {
-                if (wish() == null) {
-                    sendTyped()?.await()
+                if (sent != null || text.isNotBlank() || wish() == null) {
+                    (sent ?: sendTyped())?.await()
                     awaitHeld()
                 }
                 val started = host?.start(wanted, agent.id) == true

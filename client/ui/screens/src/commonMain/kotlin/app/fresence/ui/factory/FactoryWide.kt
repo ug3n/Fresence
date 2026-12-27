@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.factory_place
+import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.factory_stop
 import app.fresence.ui.resources.factory_take_back
 import app.fresence.ui.resources.factory_tool_details
@@ -94,12 +95,16 @@ internal fun WideStagePage(page: FactoryPage.Stage, text: String, landing: Landi
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).then(asleep)) {
                     ToolSections(page, if (page.working) FactoryEvents() else events)
                 }
-                WideButton(page.button, events)
+                if (page.corrects(text)) {
+                    WideButton(page.button, events.copy(onPlace = events.onAsk), stringResource(Res.string.factory_send))
+                } else {
+                    WideButton(page.button, events)
+                }
             }
         },
     ) { room ->
         TileStage(page, landing, events, room, wide = true) {
-            ChangeField(page, text, events, Modifier.padding(top = 12.dp))
+            ChangeField(page, text, events, Modifier.padding(top = 12.dp), sends = !page.corrects(text))
             PastedFindings(page, events, Modifier.widthIn(max = ASK_WIDTH).padding(top = 12.dp))
         }
     }

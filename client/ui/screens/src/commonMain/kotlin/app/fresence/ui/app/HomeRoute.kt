@@ -165,7 +165,7 @@ internal class HomeOpened(panel: String? = null, factoryDraft: FactoryDraft? = n
     var factoryDraft by mutableStateOf(factoryDraft)
         private set
 
-    /** The unsent correction of each finished card, by card id. */
+    /** The unsent correction of each finished card and made tile, by its id. */
     var corrections by mutableStateOf(corrections)
         private set
 

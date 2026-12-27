@@ -97,7 +97,7 @@ class FactoryCardStateTest : MainClockTest() {
         ),
     ).also { runCurrent() }
 
-    private fun computer() = Tiles(Host().also { it.found = listOf(AGENT) })
+    private fun computer(picked: Boolean = true) = Tiles(Host().also { it.found = listOf(AGENT.copy(picked = picked)) })
 
     private fun asking(state: FactoryState) = assertIs<FactoryPage.CardAsk>(state.page.value)
 
@@ -222,9 +222,51 @@ class FactoryCardStateTest : MainClockTest() {
     }
 
     @Test
+    fun aSentCorrectionStartsTheRememberedAgentWithNoSecondTap() = runTestOnMain {
+        val host = Host().also { it.found = listOf(AGENT) }
+        val cards = Cards(made())
+        val state = factory(Tiles(host), cards, id = CARD)
+        state.text = "no clock"
+
+        state.ask()?.await()
+        runCurrent()
+
+        assertEquals(listOf(CARD to "no clock"), cards.asked.map { it.first to it.second })
+        assertEquals(listOf(CARD to AGENT.id), host.started)
+    }
+
+    @Test
+    fun aCorrectionThatReplacesAFailedOneIsSentBeforeTheAgentStarts() = runTestOnMain {
+        val host = Host().also { it.found = listOf(AGENT) }
+        val cards = Cards(made())
+        cards.hold(CARD, TileWishView.Failed("bigger"))
+        val state = factory(Tiles(host), cards, id = CARD)
+        state.text = "no clock"
+
+        state.ask()?.await()
+        runCurrent()
+
+        assertEquals(listOf("no clock"), cards.asked.map { it.second })
+        assertEquals(listOf(CARD to AGENT.id), host.started)
+    }
+
+    @Test
+    fun wordsTypedForAMadeTileAreThereOnTheNextVisit() = runTestOnMain {
+        val tiles = computer().also { it.hold("first") }
+        val opened = HomeOpened()
+        val before = factory(tiles, Cards())
+        before.text = "bigger digits"
+        opened.keep(before, NEW_TILE)
+
+        val after = factory(tiles, Cards(), correction = opened.corrections[NEW_TILE].orEmpty())
+
+        assertEquals("bigger digits", after.text)
+    }
+
+    @Test
     fun aCorrectionGoesUnderTheSameCard() = runTestOnMain {
         val cards = Cards(made())
-        val state = factory(computer(), cards, id = CARD)
+        val state = factory(computer(picked = false), cards, id = CARD)
         assertNull(done(state).wish)
         state.text = "no clock"
 
@@ -241,7 +283,7 @@ class FactoryCardStateTest : MainClockTest() {
     fun useIsNotOfferedWhileASentCorrectionIsOnItsWay() = runTestOnMain {
         val cards = Cards(made())
         cards.gate = CompletableDeferred()
-        val state = factory(computer(), cards, id = CARD)
+        val state = factory(computer(picked = false), cards, id = CARD)
         state.text = "no clock"
 
         state.ask()
@@ -261,7 +303,7 @@ class FactoryCardStateTest : MainClockTest() {
         val cards = Cards(made())
         cards.hold(CARD, TileWishView.Failed("bigger"))
         cards.gate = CompletableDeferred()
-        val state = factory(computer(), cards, id = CARD)
+        val state = factory(computer(picked = false), cards, id = CARD)
         state.text = "no clock"
 
         state.ask()
@@ -356,7 +398,7 @@ class FactoryCardStateTest : MainClockTest() {
         val cards = Cards(made())
         val first = CompletableDeferred<Unit>()
         cards.gate = first
-        val state = factory(computer(), cards, id = CARD)
+        val state = factory(computer(picked = false), cards, id = CARD)
         state.text = "no clock"
         state.ask()
         runCurrent()
