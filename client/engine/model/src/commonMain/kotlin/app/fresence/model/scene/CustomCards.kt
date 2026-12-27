@@ -21,6 +21,10 @@ data class CustomCard(
     val makeup: CardMakeup?,
     val madeAt: Instant?,
     val wish: TileWishView?,
+    /** What it was asked for, kept through corrections. */
+    val theme: String = "",
+    /** Throwing it away loses more than the last drawing. */
+    val usedOrCorrected: Boolean = false,
 )
 
 /** The whole cards of the user. A request for one is taken back by [CustomTiles.stopAsking] and drawn by [TileAgentHost.start] under its id. */
