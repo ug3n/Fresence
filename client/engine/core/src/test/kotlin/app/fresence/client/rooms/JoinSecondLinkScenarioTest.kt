@@ -444,6 +444,63 @@ class JoinSecondLinkScenarioTest {
     }
 
     @Test
+    fun aNewLinkWhileTheLeaveIsStillUnsentIsNotSwallowed() = secondLink {
+        val two = twoLinks(catRole = Role.MEMBER)
+        two.bob.join(two.first)
+        two.admit()
+        two.bobIsIn(two.ann)
+        two.mail.sendDown.set(true)
+        assertFailsWith<ClientError.Offline> { two.bob.rooms.leave(two.room) }
+        two.mail.sendDown.set(false)
+
+        assertIs<JoinResult.Joined>(two.bob.join(two.second))
+        two.cat.core.rooms.refresh()
+        two.bob.core.rooms.refresh()
+        two.cat.core.rooms.refresh()
+
+        two.bobIsIn(two.cat)
+        two.annSeesMembers(3)
+    }
+
+    @Test
+    fun aNewLinkBeforeAnyoneCommitsTheLeaveIsNotSwallowed() = secondLink {
+        val two = twoLinks()
+        two.bob.join(two.first)
+        two.admit()
+        two.bobIsIn(two.ann)
+        two.annSeesMembers(3)
+        two.ann.kill()
+        two.cat.kill()
+        two.bob.rooms.leave(two.room)
+
+        assertIs<JoinResult.Joined>(two.bob.join(two.second))
+        val cat = harness.device("Cat again", home = two.cat.home)
+        cat.core.rooms.refresh()
+        two.bob.core.rooms.refresh()
+        cat.core.rooms.refresh()
+
+        two.bobIsIn(two.cat)
+        cat.awaitModel("Cat sees 3 members", WITHIN) { m -> m.rooms.single { it.id == two.room }.members.size == 3 }
+    }
+
+    @Test
+    fun aSecondJoinBeforeTheFirstWelcomeIsReadEndsAsAMember() = secondLink {
+        val two = twoLinks()
+        two.mail.shut.set(true)
+        two.bob.join(two.first)
+        two.admit()
+        two.awaitMail(1)
+
+        two.bob.join(two.second)
+        two.cat.core.rooms.refresh()
+        two.awaitMail(2)
+        two.takeWelcomes()
+
+        two.bobIsIn(two.cat)
+        two.annSeesMembers(3)
+    }
+
+    @Test
     fun aWelcomeFromAnInviterNeverAskedIsRefused() = secondLink {
         val two = twoLinks()
         two.bob.join(two.first)

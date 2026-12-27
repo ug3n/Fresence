@@ -231,6 +231,8 @@ private fun openJoinOf(link: InviteLink, requestId: JoinRequestId, askedAt: com.
     askedAt,
 )
 
+private fun MlsStore.waitingJoins(): Set<ByteString> = rows(JOIN).filterValues { !OpenJoin.ADAPTER.decode(it).withdrawn }.keys
+
 private fun joinedRow(open: OpenJoin?, asked: List<AskedInviter>, signer: ByteString?, me: ByteString): GroupRow {
     val answered = asked.firstOrNull { it.account == signer && signer != me }
     val withdrawn = answered?.ended ?: (open?.withdrawn == true)
@@ -433,7 +435,7 @@ class Rooms(
     private suspend fun admittedByEarlierRequest(group: ByteString): Boolean {
         if (openJoin(group)?.takeIf { !it.refused && !it.withdrawn } == null) return false
         acceptWelcomes()
-        return held(group) && groupRow(group)?.withdrawn == false
+        return held(group) && groupRow(group)?.leaving == false
     }
 
     fun mayBeHeld(room: RoomId, requestId: JoinRequestId): Boolean = openJoin(room.bytes)?.takeIf { !it.refused }?.request_id == requestId.bytes
@@ -449,7 +451,7 @@ class Rooms(
 
     suspend fun leaveAll() = section(ALL_GROUPS) {
         val accountGroup = accountGroupId(identity.state.value.requireReady().account).toByteString()
-        for (id in groupRows().keys - accountGroup) {
+        for (id in groupRows().keys + store.waitingJoins() - accountGroup) {
             try {
                 leaveLocked(id)
             } catch (e: ClientError.Offline) {
@@ -771,7 +773,7 @@ class Rooms(
 
     private suspend fun stillHeld(id: ByteString): Boolean {
         readLog(id)
-        if (groupRow(id)?.withdrawn != false) return false
+        if (groupRow(id)?.leaving != false) return false
         val cursor = crypto.cursor(id.toByteArray()) ?: return false
         val gone = session.removedFromLog(rooms, id, cursor)
         if (gone) forgetRemoved(id)

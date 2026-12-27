@@ -754,6 +754,28 @@ class RoomsMembershipScenarioTest {
     }
 
     @Test
+    fun leavingEveryRoomTakesBackAJoinThatStillWaits() = membershipScenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        val before = ann.identity.crypto.epoch(room.bytes.toByteArray())
+        ann.kill()
+        val bob = harness.person("Bob")
+        bob.join(link)
+
+        bob.rooms.leaveAll()
+        val back = harness.device("Ann again", home = ann.home)
+        repeat(2) {
+            back.core.rooms.refresh()
+            bob.core.rooms.refresh()
+        }
+
+        back.settled(room) { it.members.size == 1 }
+        assertTrue(back.identity.crypto.epoch(room.bytes.toByteArray()) > before, "Ann never answered the request")
+        bob.noRoom(room)
+    }
+
+    @Test
     fun leavingOnALinkedDeviceLeavesNoRemoval() = membershipScenario {
         val phone = harness.person("Ann")
         val tablet = harness.device("tablet")
