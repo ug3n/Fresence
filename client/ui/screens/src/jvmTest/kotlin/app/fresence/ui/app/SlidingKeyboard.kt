@@ -9,10 +9,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import app.fresence.uikit.KeyboardInsets
 import app.fresence.uikit.StoodHeight
 
-internal class SlidingKeyboard {
+internal class SlidingKeyboard(comesOnFocus: Boolean = true) {
     var height by mutableIntStateOf(0)
     var rest by mutableIntStateOf(0)
-    val insets = KeyboardInsets(now = Bottom { height }, rest = Bottom { rest }, stood = StoodHeight())
+    val insets = KeyboardInsets(now = Bottom { height }, rest = Bottom { rest }, stood = StoodHeight(), comesOnFocus)
 
     fun stand(height: Int) {
         rest = height

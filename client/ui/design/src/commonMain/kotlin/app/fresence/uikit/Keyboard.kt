@@ -12,6 +12,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlin.math.abs
@@ -35,8 +37,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** [now] is the height the system reports in this frame, [rest] the one the keyboard stands at when its slide ends. */
-data class KeyboardInsets(val now: WindowInsets, val rest: WindowInsets, val stood: StoodHeight)
+/**
+ * [now] is the height the system reports in this frame, [rest] the one the keyboard stands at when its slide ends.
+ * [comesOnFocus]: a field that takes focus brings the keyboard up, and these insets report it.
+ */
+data class KeyboardInsets(val now: WindowInsets, val rest: WindowInsets, val stood: StoodHeight, val comesOnFocus: Boolean)
 
 /** The height the keyboard had when it last started to close, shared by every window that follows it. */
 class StoodHeight {
@@ -56,6 +61,27 @@ fun keyboardInsets(): KeyboardInsets = LocalKeyboardInsets.current ?: systemKeyb
 // so the form changes together with the keyboard both ways.
 @Composable
 fun keyboardIsOpen(): Boolean = keyboardInsets().rest.getBottom(LocalDensity.current) > 0
+
+private const val KEYBOARD_ARRIVAL_MS = 1_000L
+
+/**
+ * For a form whose field takes focus as it shows: true from the first frame, so it is not laid out twice while the keyboard rises.
+ * A keyboard not reported within [KEYBOARD_ARRIVAL_MS] is no longer awaited: it floats, misses this window or stays hidden.
+ */
+@Composable
+fun keyboardIsOpenOrComing(): Boolean {
+    val open = keyboardIsOpen()
+    val comesOnFocus = keyboardInsets().comesOnFocus
+    var coming by remember { mutableStateOf(comesOnFocus) }
+    if (open) coming = false
+    if (coming) {
+        LaunchedEffect(Unit) {
+            delay(KEYBOARD_ARRIVAL_MS)
+            coming = false
+        }
+    }
+    return open || coming
+}
 
 /** The keyboard height a layout stands on: follows the slide frame by frame and never jumps. */
 @Composable

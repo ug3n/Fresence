@@ -158,7 +158,7 @@ import app.fresence.uikit.TextButton
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.fadedAlpha
 import app.fresence.uikit.isSendKey
-import app.fresence.uikit.keyboardIsOpen
+import app.fresence.uikit.keyboardIsOpenOrComing
 import app.fresence.uikit.now
 import app.fresence.uikit.position
 import app.fresence.uikit.rememberDisclosure
@@ -277,7 +277,7 @@ fun ColumnScope.FeedbackForm(state: FeedbackState, platform: Platform, request: 
     MarkFrames(FrameAction.FEEDBACK_SEND) { leave.running }
     LaunchedEffect(busy) { leave.settle(if (busy) 1f else 0f) }
     val reveal = rememberDisclosure()
-    val keyboardOpen = keyboardIsOpen()
+    val keyboardOpen = keyboardIsOpenOrComing()
     var chipsShown by remember { mutableStateOf(keyboardOpen) }
     if (!busy) chipsShown = keyboardOpen
     var formTop by remember { mutableIntStateOf(0) }

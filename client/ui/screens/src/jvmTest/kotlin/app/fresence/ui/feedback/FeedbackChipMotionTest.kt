@@ -5,6 +5,8 @@ package app.fresence.ui.feedback
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -12,11 +14,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -29,6 +33,7 @@ import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.platform.LogSharing
+import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.ScreenshotSource
 import app.fresence.ui.report.FeedbackRequest
 import app.fresence.uikit.LocalKeyboardInsets
@@ -46,6 +51,10 @@ private const val CHIP_MID_PX = 16
 private const val FORM_WIDTH_DP = 300
 private const val PICKED_SIDE = 16
 private const val KEYBOARD_PX = 1
+private const val KEYBOARD_SHARE = 3
+private const val KEYBOARD_FRAMES = 18
+private const val FRAMES_BEFORE_KEYBOARD = 6
+private const val TITLE = "Report a problem"
 private const val MIN_CHANGE = 1f
 private const val FIELD_PLACEHOLDER = "What happened? What were you doing?"
 private const val ADD_SCREENSHOT = "Add a screenshot"
@@ -67,22 +76,24 @@ class FeedbackChipMotionTest : MainClockTest() {
         }
     }
 
-    private fun ComposeUiTest.form(request: State<FeedbackRequest> = mutableStateOf(FeedbackRequest())) = setContent {
+    private fun ComposeUiTest.feedback(keyboard: SlidingKeyboard, content: @Composable (FeedbackState, Platform) -> Unit) = setContent {
         val agent = remember { SampleAgent(DemoClock()) }
         val platform = remember { ChipPlatform() }
         val state = remember(agent) { FeedbackState(agent, platform.sentReports, "test") }
         DisposableEffect(state) { onDispose { state.close() } }
-        val keyboard = remember { SlidingKeyboard().apply { stand(KEYBOARD_PX) } }
         WithRunner {
             TileTime(Instant.parse("2026-10-06T10:00:00Z"), LocalKeyboardInsets provides keyboard.insets) {
-                MaterialTheme {
-                    Column(Modifier.width(FORM_WIDTH_DP.dp)) {
-                        FeedbackForm(state, platform, request.value, onDone = {})
-                    }
-                }
+                MaterialTheme(motionScheme = MotionScheme.expressive()) { content(state, platform) }
             }
         }
     }
+
+    private fun ComposeUiTest.form(request: State<FeedbackRequest> = mutableStateOf(FeedbackRequest())) =
+        feedback(SlidingKeyboard().apply { stand(KEYBOARD_PX) }) { state, platform ->
+            Column(Modifier.width(FORM_WIDTH_DP.dp)) {
+                FeedbackForm(state, platform, request.value, onDone = {})
+            }
+        }
 
     private fun ComposeUiTest.chip(vararg texts: String): SemanticsNodeInteraction =
         onNode(hasClickAction() and texts.map { hasText(it) }.reduce { a, b -> a or b })
@@ -159,6 +170,29 @@ class FeedbackChipMotionTest : MainClockTest() {
         val fills = frames { chip(LOG).fill() }
 
         assertGradual("the log chip fill", fills)
+    }
+
+    @Test
+    fun theSheetTitleDoesNotOvershootWhenTheKeyboardRisesWithTheSheet() = runOnMainClock {
+        val keyboard = SlidingKeyboard()
+        var window = 0
+        mainClock.autoAdvance = false
+        feedback(keyboard) { state, platform ->
+            window = LocalWindowInfo.current.containerSize.height
+            FeedbackSheet(state, platform, FeedbackRequest(), onReports = {}, onDismiss = {})
+        }
+        val tops = mutableListOf<Float>()
+        fun sample() {
+            mainClock.advanceTimeByFrame()
+            onAllNodesWithText(TITLE).fetchSemanticsNodes().firstOrNull()?.let { tops += it.boundsInWindow.top }
+        }
+        repeat(FRAMES_BEFORE_KEYBOARD) { sample() }
+
+        keyboard.slideTo(window / KEYBOARD_SHARE, KEYBOARD_FRAMES) { sample() }
+        repeat((SETTLED_MS / FRAME_MS).toInt()) { sample() }
+
+        val overshoot = tops.last() - tops.filter { it > 0f }.min()
+        assertTrue(overshoot <= MIN_CHANGE, "the title rose $overshoot px above its place: $tops")
     }
 
     @Test

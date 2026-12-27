@@ -101,7 +101,7 @@ class FeedbackChipsMockups {
             val state = remember { FeedbackState(SampleAgent(DemoClock()), platform.sentReports, "render") }
             DisposableEffect(state) { onDispose { state.close() } }
             CompositionLocalProvider(
-                LocalKeyboardInsets provides KeyboardInsets(WindowInsets(bottom = 1), WindowInsets(bottom = 1), StoodHeight()),
+                LocalKeyboardInsets provides KeyboardInsets(WindowInsets(bottom = 1), WindowInsets(bottom = 1), StoodHeight(), comesOnFocus = false),
                 LocalNow provides remember { mutableStateOf(DEMO_START) },
                 LocalRunner provides rememberRunner(scope),
                 LocalContentColor provides scheme.onSurface,

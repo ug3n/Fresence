@@ -77,6 +77,7 @@ private const val SHOT_WIDTH = 200
 private const val SHOT_HEIGHT = 100
 private const val SWAP_SETTLED_MS = 1000L
 private const val SEND_FRAMES = 20
+private const val SHORT_OF_THE_WAIT_MS = 800L
 private const val KEYBOARD_PX = 1
 
 private fun openKeyboard() = SlidingKeyboard().apply { stand(KEYBOARD_PX) }
@@ -158,7 +159,7 @@ class FeedbackFormTest : MainClockTest() {
         onReports: () -> Unit = {},
         onDone: () -> Unit = {},
         height: Dp = Dp.Unspecified,
-        keyboard: SlidingKeyboard = SlidingKeyboard(),
+        keyboard: SlidingKeyboard = SlidingKeyboard(comesOnFocus = false),
         agent: SampleAgent = SampleAgent(DemoClock()),
         request: FeedbackRequest = FeedbackRequest(),
         host: @Composable (@Composable () -> Unit) -> Unit = { it() },
@@ -392,7 +393,7 @@ class FeedbackFormTest : MainClockTest() {
 
     @Test
     fun theRowsTurnIntoChipsGraduallyWhileTheKeyboardMoves() = runOnMainClock {
-        val keyboard = SlidingKeyboard()
+        val keyboard = SlidingKeyboard(comesOnFocus = false)
         form(SendingPlatform(canShareLogs = true), mutableStateOf(true), keyboard = keyboard)
         mainClock.autoAdvance = false
 
@@ -425,6 +426,33 @@ class FeedbackFormTest : MainClockTest() {
             assertEquals(0, onAllNodesWithText("Without titles, tracks or names").fetchSemanticsNodes().size)
         }
         gate.complete(Unit)
+    }
+
+    @Test
+    fun theRowsComeBackOnceTheAwaitedKeyboardCloses() = runOnMainClock {
+        val keyboard = SlidingKeyboard()
+        form(SendingPlatform(canShareLogs = true), keyboard = keyboard)
+        assertEquals(0, onAllNodesWithText("Without titles, tracks or names").fetchSemanticsNodes().size)
+
+        keyboard.stand(KEYBOARD_PX)
+        waitForIdle()
+        keyboard.stand(0)
+        waitForIdle()
+
+        onNodeWithText("Without titles, tracks or names").assertExists()
+    }
+
+    @Test
+    fun theRowsUnfoldWhenTheAwaitedKeyboardNeverShows() = runOnMainClock {
+        mainClock.autoAdvance = false
+        form(SendingPlatform(canShareLogs = true), keyboard = SlidingKeyboard())
+        mainClock.advanceTimeBy(SHORT_OF_THE_WAIT_MS)
+        onNodeWithText("Without titles, tracks or names").assertDoesNotExist()
+
+        mainClock.advanceTimeBy(SWAP_SETTLED_MS)
+
+        onNodeWithText("Without titles, tracks or names").assertExists()
+        assertEquals(1, onAllNodesWithText("Last day of logs").fetchSemanticsNodes().size)
     }
 
     @Test

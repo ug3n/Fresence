@@ -7,4 +7,4 @@ import androidx.compose.runtime.Composable
 private val Stood = StoodHeight()
 
 @Composable
-internal actual fun systemKeyboardInsets() = KeyboardInsets(now = WindowInsets.ime, rest = WindowInsets.ime, stood = Stood)
+internal actual fun systemKeyboardInsets() = KeyboardInsets(now = WindowInsets.ime, rest = WindowInsets.ime, stood = Stood, comesOnFocus = false)

@@ -560,7 +560,7 @@ class UiRatchetsTest {
         const val SUPPRESSIONS = 420
         const val QUARANTINE_LINES = 7
         const val WAIT_UNTIL = 238
-        const val FRAME_WAITS = 109
+        const val FRAME_WAITS = 110
         const val LARGE_FILES = 18
         const val LARGE_FILE_LINES = 600
         const val SLOWEST_CLASS_SECONDS = 95
@@ -687,7 +687,7 @@ class UiRatchetsTest {
                 EditorScreen.kt Grid 78/0/2
                 EditorSheet.kt EditorSheet 63/1/14
                 EditorSheetContent.kt LazyListScope.editorSheetContent 108/0/13
-                Feedback.kt ColumnScope.FeedbackForm 251/3/6
+                Feedback.kt ColumnScope.FeedbackForm 245/3/5
                 FeedbackSent.kt Sent 77/1/5
                 FirstAccount.kt FirstAccount.make 41/0/0
                 FirstHome.kt SamplesHandoff 56/1/4
