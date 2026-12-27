@@ -9,19 +9,27 @@ internal fun requireNoThrowableFields(event: String, fields: Array<out Pair<Stri
     require(thrown.isEmpty()) { "$event passes an exception as a field $thrown, pass it as cause" }
 }
 
-private class RecordedLine(val level: String, val event: String, val fields: Map<String, Any?>, val cause: Throwable?)
+private class RecordedLine(val level: String, val event: String, val fields: Map<String, Any?>, val cause: Throwable?) {
+    override fun toString(): String {
+        val values = fields.entries.joinToString { "${it.key}=${it.value}" }
+        val causes = generateSequence(cause) { it.cause }.joinToString("") { " <- $it" }
+        return "$level $event $values$causes"
+    }
+}
 
 class RecordingLog(private val name: String) : Logger {
     private val recorded = MutableStateFlow<List<RecordedLine>>(emptyList())
 
     val events: List<String> get() = recorded.value.map { it.event }
     val errors: List<String> get() = recorded.value.filter { it.level == "ERROR" }.map { it.event }
+    val lines: List<String> get() = recorded.value.map { it.toString() }
 
     private fun record(level: String, event: String, fields: Array<out Pair<String, Any?>>, cause: Throwable?) {
         requireNoThrowableFields(event, fields)
-        recorded.update { it + RecordedLine(level, event, fields.toMap(), cause) }
+        val line = RecordedLine(level, event, fields.toMap(), cause)
+        recorded.update { it + line }
         if (level == "DEBUG" || level == "INFO") return
-        println("$name $level $event ${fields.joinToString { "${it.first}=${it.second}" }} ${cause?.toString().orEmpty()}")
+        println("$name $line")
     }
 
     override fun debug(event: String, vararg fields: Pair<String, Any?>, cause: Throwable?) = record("DEBUG", event, fields, cause)

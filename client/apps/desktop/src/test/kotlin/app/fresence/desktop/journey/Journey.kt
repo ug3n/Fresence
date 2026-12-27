@@ -75,7 +75,7 @@ internal class Journey(private val title: String) : AutoCloseable {
             "$device shows: ${runCatching { device.texts() }.getOrElse { it.toString() }}"
         }
         val message = "$title: step \"$step\" failed: ${error.message}\n$shown\npictures and logs: $dir"
-        val logs = opened.joinToString("\n") { "== $it\n${it.log.events.takeLast(LOG_TAIL).joinToString("\n")}" }
+        val logs = opened.joinToString("\n") { "== $it\n${it.log.lines.takeLast(LOG_TAIL).joinToString("\n")}" }
         Files.writeString(dir.resolve("failure.txt"), "$message\n\ndone before it:\n${done.joinToString("\n")}\n\n$logs\n")
         return JourneyFailure(message, error)
     }
