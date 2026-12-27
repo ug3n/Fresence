@@ -17,7 +17,17 @@ import app.fresence.model.AccountContent
 import app.fresence.model.AccountEditing
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
+import app.fresence.model.KeptCard
+import app.fresence.model.customTiles
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.tileRefusal
+import app.fresence.protocol.SAVED_CARDS_MAX
+import app.fresence.ui.editor.sets.AccountChange
+import app.fresence.ui.editor.sets.AccountChanges
+import app.fresence.ui.editor.sets.CardUse
+import app.fresence.ui.editor.sets.ShownCard
+import app.fresence.ui.editor.sets.freeCardName
+import app.fresence.ui.editor.sets.readerFor
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.TileDrop
 import app.fresence.ui.viewmodel.UiViewModel
@@ -36,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okio.ByteString
+import kotlin.time.Instant
 
 internal const val EDITOR_SAVE_DELAY_MS = 700L
 
@@ -83,6 +94,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         var draft by mutableStateOf(draft)
         var baseline by mutableStateOf(baseline)
         var drops by mutableStateOf<Drops?>(null)
+        var changes by mutableStateOf(emptyList<AccountChange>())
 
         fun next(layout: Layout): Card = (draft.latest ?: inherited).copy(layout = layout)
     }
@@ -119,7 +131,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
     internal fun see() {
         agent.model.value.takeIf { it.me != null }?.let { seen = it }
     }
-    val working: Boolean get() = layouts.values.any { it.draft.dirty } ||
+    val working: Boolean get() = layouts.values.any { it.draft.dirty || it.changes.isNotEmpty() } ||
         commandDraft?.dirty == true || chessSetting.draft?.dirty == true || citySetting.draft?.dirty == true
 
     init {
@@ -148,8 +160,10 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         return identities[raw] ?: keyed.also { identities[raw] = it }
     }
 
-    fun refusal(scope: EditorScope): ClientError? = layouts[scope]?.draft?.refusal ?: placeFailures[scope]
+    fun refusal(scope: EditorScope): ClientError? = layouts[scope]?.draft?.refusal ?: placeFailures[scope]?.takeUnless(::roomMade)
         ?: commandDraft?.refusal ?: chessSetting.draft?.refusal ?: citySetting.draft?.refusal
+
+    private fun roomMade(failure: ClientError) = failure.cardsFull && content.let { it == null || it.saved_cards.size < SAVED_CARDS_MAX }
 
     fun placing(scope: EditorScope): List<MadeTile> = layouts[scope]?.drops?.log?.placing.orEmpty()
 
@@ -311,7 +325,38 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
 
     fun permittedSlot(scope: EditorScope): Card? = if (layouts.containsKey(scope)) layouts.getValue(scope).draft.permitted else content?.slot(scope)
 
-    fun replace(scope: EditorScope, slot: Card?) {
+    /** Puts saved card `card` on show, the one it replaces kept as `keepAs` when it is in no set; null when nothing changed. */
+    internal fun use(scope: EditorScope, card: String, keepAs: String, now: Instant): CardUse? {
+        see()
+        val me = seen.me ?: return null
+        val account = me.content
+        if (account.saved_cards[card]?.layout == null) return null
+        val held = layouts[scope]
+        val permitted = permittedSlot(scope)
+        val shown = ShownCard(permitted?.layout?.let(::surviving), edited = held != null && permitted != held.draft.base)
+        val ahead = AccountChanges(held?.changes.orEmpty()).on(account, null).content
+        val kept = KeptCard(newTileId(), ahead.freeCardName(keepAs))
+        val use = CardUse(card, scope, shown, kept, now) { account.readerFor(it, me.device.bytes) }
+        val brought = use.plan(ahead)
+        tileRefusal(account, brought.content)?.let {
+            placeFailures[scope] = ClientError.Limit(it, null)
+            return null
+        }
+        brought.layout.customTiles.forEach(::tileWritten)
+        replace(scope, account.withLayout(scope, brought.layout).slot(scope), use) { it + use }
+        return use
+    }
+
+    internal fun undo(scope: EditorScope, slot: Card?, use: CardUse) {
+        val back = use.takenBack { content ->
+            content.copy(tiles = content.tiles.filterKeys { TILE_PREFIX + it !in removedElements })
+        }
+        replace(scope, slot, back) { it - use + back }
+    }
+
+    fun replace(scope: EditorScope, slot: Card?) = replace(scope, slot, null) { it }
+
+    private fun replace(scope: EditorScope, slot: Card?, change: AccountChange?, changes: (List<AccountChange>) -> List<AccountChange>) {
         timer?.cancel()
         val shown = content ?: return
         placeFailures.remove(scope)
@@ -322,7 +367,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         val baseLayout = identified(previous?.draft?.permitted?.layout ?: shown.layoutOf(scope))
         val nextLayout = identified(next?.layout ?: inherited.layout ?: Layout())
         val baseline = nextLayout.byId().filterValues { tile ->
-            next == null || tile in (baseLayout.row + baseLayout.detail)
+            next == null || change != null || tile in (baseLayout.row + baseLayout.detail)
         }
         val held = LayoutSave(
             Draft(before, previous?.draft?.permitted ?: shown.slot(scope), previous?.draft?.latest),
@@ -331,6 +376,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
             baseLayout.byId().toMutableMap(),
         )
         held.drops = previous?.drops
+        held.changes = changes(previous?.changes.orEmpty())
         held.show(next)
         if (gate(held, nextLayout).isEmpty()) {
             held.draft = Draft(before, next, next)
@@ -488,7 +534,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
                 val held = layouts[scope] ?: return@withLock
                 val pending = held.draft
                 if (pending.refusal != null || held.drops != null) return@withLock
-                if (pending.permitted == pending.base) {
+                if (pending.permitted == pending.base && held.changes.isEmpty()) {
                     if (!pending.dirty) layouts.remove(scope)
                     return@withLock
                 }
@@ -496,19 +542,40 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
                 if (needsCommands(pending.permitted?.layout ?: Layout())) return@withLock
                 val basedOn = content?.withSlot(scope, pending.base) ?: return@withLock
                 held.draft = pending.writing()
-                val result = attempt { agent.editAccount(basedOn) { it.withSlot(scope, pending.permitted) } }
+                val writing = held.changes
+                val result = attempt { write(scope, basedOn, pending.permitted, writing) }
                 see()
-                result.fold({ held.draft = held.draft.copy(state = SlotState.Open) }, { refuse(scope, held, it.asClientError()) })
-                if (result.isSuccess) {
-                    val now = layouts[scope] ?: return@withLock
-                    if (now.draft.latest == pending.permitted && now.drops == null) {
-                        layouts.remove(scope)
-                    } else {
-                        now.draft = now.draft.copy(base = pending.permitted)
-                        now.baseline = identified(pending.permitted?.layout ?: held.inherited.layout ?: Layout()).byId()
-                    }
-                }
+                result.fold(
+                    { written ->
+                        held.draft = held.draft.copy(state = SlotState.Open)
+                        landed(scope, pending.permitted, written, writing)
+                    },
+                    { refuse(scope, held, it.asClientError()) },
+                )
             }
+        }
+    }
+
+    private suspend fun write(scope: EditorScope, basedOn: AccountContent, slot: Card?, writing: List<AccountChange>): Card? {
+        val changes = AccountChanges(writing)
+        var written = slot
+        agent.editAccount(basedOn) { content ->
+            val changed = changes.on(content, slot)
+            written = changed.slot
+            changed.content.withSlot(scope, changed.slot)
+        }
+        changes.written()
+        return written
+    }
+
+    private fun landed(scope: EditorScope, sent: Card?, written: Card?, changes: List<AccountChange>) {
+        val now = layouts[scope] ?: return
+        now.changes -= changes.toSet()
+        if (now.draft.latest == sent && now.drops == null && now.changes.isEmpty()) {
+            layouts.remove(scope)
+        } else {
+            now.draft = now.draft.copy(base = written)
+            now.baseline = identified(written?.layout ?: now.inherited.layout ?: Layout()).byId()
         }
     }
 
@@ -556,6 +623,8 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
 }
 
 private const val IDENTIFIED_LAYOUTS = 32
+
+internal val ClientError.cardsFull: Boolean get() = this is ClientError.Limit && reason == "cards_full"
 
 private fun Layout.byId(): Map<String, Widget> = (row + detail).associateBy { it.id }
 
@@ -644,7 +713,7 @@ internal fun Layout.dropping(
 
 internal fun Layout.without(ids: Set<String>): Layout = copy(row = row.filterNot { it.id in ids }, detail = detail.filterNot { it.id in ids })
 
-private fun Layout.elements(): List<String> = (row + detail).mapNotNull { it.scene?.ref?.element }
+internal fun Layout.elements(): List<String> = (row + detail).mapNotNull { it.scene?.ref?.element }
 
 private fun Card.withoutElement(element: String): Card = copy(layout = layout?.withoutElement(element))
 

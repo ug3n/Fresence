@@ -1589,5 +1589,7 @@
         <item quantity="other">Выйти из %1$d комнаты?</item>
     </plurals>
     <string name="link_leave_join">Выйти и перейти</string>
+    <string name="card_editor_open_sets">Открыть наборы</string>
+    <string name="card_kept_name">Моя карточка</string>
 </resources>
 

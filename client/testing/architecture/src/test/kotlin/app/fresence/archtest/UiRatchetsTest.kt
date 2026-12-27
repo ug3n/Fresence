@@ -680,7 +680,7 @@ class UiRatchetsTest {
                 ClipFab.kt ClipFab 114/4/5
                 EditableTile.kt EditableTile 226/4/5
                 EditorDrag.kt EditorDrag.land -
-                EditorSaves.kt EditorSaves.flush 34/0/1
+                EditorSaves.kt EditorSaves.flush 32/0/1
                 EditorSaves.kt EditorSaves.leave 66/0/2
                 EditorScreen.kt Editor 485/12/8
                 EditorScreen.kt Grid 78/0/2

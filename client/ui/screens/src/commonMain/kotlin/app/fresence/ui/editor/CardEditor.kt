@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -53,7 +54,9 @@ import app.fresence.model.MediaId
 import app.fresence.ui.PageLoading
 import app.fresence.ui.avatar.Avatar
 import app.fresence.ui.avatar.rememberAvatarImage
+import app.fresence.ui.factory.ApprovalSheet
 import app.fresence.ui.factory.EditorTiles
+import app.fresence.ui.factory.FactoryEvents
 import app.fresence.ui.factory.FactoryVisit
 import app.fresence.ui.layer.drawnWhile
 import app.fresence.ui.layer.inertUnless
@@ -66,6 +69,7 @@ import app.fresence.ui.rememberSpreadState
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.avatar_title
+import app.fresence.ui.resources.card_editor_open_sets
 import app.fresence.ui.resources.card_editor_scope_own_state
 import app.fresence.ui.resources.card_editor_set_applied_main
 import app.fresence.ui.resources.card_editor_set_applied_room
@@ -106,6 +110,7 @@ fun CardEditor(
     onPacks: () -> Unit = {},
     layoutClass: LayoutClass = LayoutClass.PHONE,
     onFactory: ((FactoryVisit) -> Unit)? = null,
+    onSets: (() -> Unit)? = null,
 ) {
     val ui = state.ui
     val mounted = rememberSpreadState(1)
@@ -118,14 +123,19 @@ fun CardEditor(
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalPageBack provides LocalPageBack.current.let { it.copy(enabled = it.enabled && !photo) }) {
             val covered = Modifier.inertUnless(shown).drawnWhile(shown)
-            EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, onFactory), layoutClass, covered)
+            EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, onFactory, onSets), layoutClass, covered)
         }
         if (photo) Spacer(Modifier.fillMaxSize().pointerInput(Unit) {})
+        state.approval?.let { asked ->
+            key(asked) {
+                ApprovalSheet(asked.line, FactoryEvents(onPlace = { state.approveLine(asked) }, onDismissApproval = { state.leaveLine(asked) }))
+            }
+        }
         AvatarEdit(state.avatar, platform, ui.accountName.orEmpty(), ui.avatar?.bytes?.toByteArray(), ui.ownAvatar, followsAccount = true)
     }
 }
 
-private class EditorLinks(val onIntegrations: (() -> Unit)?, val onPacks: () -> Unit, val onFactory: ((FactoryVisit) -> Unit)?)
+private class EditorLinks(val onIntegrations: (() -> Unit)?, val onPacks: () -> Unit, val onFactory: ((FactoryVisit) -> Unit)?, val onSets: (() -> Unit)?)
 
 @Composable
 private fun EditorPage(
@@ -223,7 +233,9 @@ private fun EditorPage(
                 ) {
                     val line = lastWhile(said, said != null)
                     Column(Modifier.padding(bottom = HeaderGap).fillMaxWidth().minimumInteractiveComponentSize()) {
-                        AnimatedContent(line, transitionSpec = { swapInPlace() }, contentAlignment = Alignment.CenterStart) { EditorLineRow(it, state) }
+                        AnimatedContent(line, transitionSpec = { swapInPlace() }, contentAlignment = Alignment.CenterStart) {
+                            EditorLineRow(it, state, links.onSets)
+                        }
                     }
                 }
             }
@@ -284,7 +296,7 @@ private fun Modifier.ownCardDot(alpha: State<Float>, color: Color, label: String
 private sealed interface EditorLine {
     data class SetApplied(val text: String) : EditorLine
 
-    data class Refused(val text: String) : EditorLine
+    data class Refused(val text: String, val cardsFull: Boolean) : EditorLine
 
     data class Unpublished(val text: String) : EditorLine
 }
@@ -294,7 +306,7 @@ private fun editorLine(ui: EditorUi, explained: Boolean): EditorLine? {
     val refusal = ui.refusal
     val undo = ui.undo
     return when {
-        refusal != null -> EditorLine.Refused(saveRefusalText(refusal))
+        refusal != null -> EditorLine.Refused(saveRefusalText(refusal), refusal.cardsFull)
         explained && ui.unpublished != null -> EditorLine.Unpublished(stringResource(Res.string.card_editor_unpublished))
         undo != null -> EditorLine.SetApplied(
             undo.roomName?.let { stringResource(Res.string.card_editor_set_applied_room, roomLabel(it), undo.set.title()) }
@@ -305,7 +317,7 @@ private fun editorLine(ui: EditorUi, explained: Boolean): EditorLine? {
 }
 
 @Composable
-private fun EditorLineRow(line: EditorLine?, state: EditorState) {
+private fun EditorLineRow(line: EditorLine?, state: EditorState, onSets: (() -> Unit)?) {
     val scheme = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         when (line) {
@@ -317,6 +329,7 @@ private fun EditorLineRow(line: EditorLine?, state: EditorState) {
             is EditorLine.Refused -> {
                 Symbol("error", size = 18.dp, tint = scheme.error)
                 Text(line.text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, color = scheme.error)
+                if (line.cardsFull && onSets != null) TextButton(onClick = onSets) { Text(stringResource(Res.string.card_editor_open_sets)) }
             }
             is EditorLine.Unpublished -> Text(line.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             null -> Unit

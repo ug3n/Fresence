@@ -1542,5 +1542,7 @@
         <item quantity="other">Leave %1$d rooms?</item>
     </plurals>
     <string name="link_leave_join">Leave and join</string>
+    <string name="card_editor_open_sets">Open sets</string>
+    <string name="card_kept_name">My card</string>
 </resources>
 

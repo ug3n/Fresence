@@ -1,0 +1,271 @@
+package app.fresence.ui.editor
+
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.model.AccountContent
+import app.fresence.model.Agent
+import app.fresence.model.ClientError
+import app.fresence.model.looksLike
+import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.CustomTilesView
+import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileTrouble
+import app.fresence.model.tileRefusal
+import app.fresence.model.withoutLeftovers
+import app.fresence.protocol.SAVED_CARDS_MAX
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.closing
+import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.editor.sets.LineApproval
+import app.fresence.ui.onboarding.sample.Sample
+import fresence.content.v1.Card
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
+import fresence.content.v1.SavedCard
+import fresence.content.v1.SceneTile
+import fresence.content.v1.TextTile
+import fresence.content.v1.TileProgram
+import fresence.content.v1.TileState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private const val MINE = "My card"
+private val weekend = EditorScope.Room(Sample.weekend)
+private val cups = TileProgram(name = "Cups", code = "cups")
+private val tower = TileProgram(name = "Tower", code = "tower")
+private val pinkTower = tower.copy(code = "pink tower")
+
+private fun shows(tile: String) = Layout(
+    detail = listOf(WireWidget(id = "w$tile", scene = SceneTile(ref = ElementRef(element = TILE_PREFIX + tile))).at(0, 0, 2, 1)),
+)
+
+private val tokyo = SavedCard(name = "Tokyo", layout = shows("tower"), tiles = mapOf("tower" to tower))
+
+/** The rules of the account around the sample: an edit may run again over what it was based on, and has limits. */
+private class RuledAgent(val sample: SampleAgent, override val customTiles: CustomTiles = sample.customTiles) : Agent by sample {
+    override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) {
+        val before = sample.content()
+        val after = edit(before).withoutLeftovers(before)
+        basedOn?.let { edit(it.copy(tiles = emptyMap())) }
+        tileRefusal(before, after)?.let { throw ClientError.Limit(it, null) }
+        sample.editAccount(null) { after }
+    }
+}
+
+private class WaitingTiles(inner: CustomTiles, tile: String, line: String) : CustomTiles by inner {
+    override val view = MutableStateFlow(
+        CustomTilesView(listOf(CustomTile(tile, "Tower", TileSetup(), emptyList(), null, TileTrouble.AwaitsApproval(line)))),
+    )
+    val approved = mutableListOf<Pair<String, String>>()
+
+    override suspend fun approveTileLine(tile: String, line: String) {
+        approved += tile to line
+        view.update { CustomTilesView(it.tiles.map { shown -> shown.copy(trouble = null) }) }
+    }
+}
+
+private fun Agent.content() = model.value.me!!.content
+
+class CardUseTest : MainClockTest() {
+    private class Rig(val agent: HeldAgent, val editor: EditorState) {
+        val content get() = agent.content()
+        val shown get() = content.main_card?.layout ?: Layout()
+        fun use(card: String) = editor.useCard(card, MINE)
+    }
+
+    private suspend fun TestScope.rig(content: AccountContent.() -> AccountContent, room: Boolean = false, tiles: (CustomTiles) -> CustomTiles = { it }): Rig {
+        val sample = SampleAgent(DemoClock())
+        sample.editAccount(null) { it.content() }
+        val agent = HeldAgent(RuledAgent(sample, tiles(sample.customTiles)))
+        val editor = closing(EditorState(agent, emptyList(), if (room) Sample.weekend else null, closing(EditorSaves(agent))))
+        runCurrent()
+        return Rig(agent, editor)
+    }
+
+    private fun AccountContent.showing(layout: Layout, tiles: Map<String, TileProgram>, saved: Map<String, SavedCard>) =
+        copy(main_card = (main_card ?: Card()).copy(layout = layout), room_cards = emptyMap(), tiles = tiles, saved_cards = saved)
+
+    private fun AccountContent.byHand() = showing(shows("cups"), mapOf("cups" to cups), mapOf("tokyo" to tokyo))
+
+    private fun AccountContent.corrected() =
+        showing(shows("tower"), mapOf("tower" to tower), mapOf("tokyo" to tokyo.copy(tiles = mapOf("tower" to pinkTower), used = tokyo.layout)))
+
+    private fun TestScope.saved() {
+        advanceTimeBy(EDITOR_SAVE_DELAY_MS)
+        runCurrent()
+    }
+
+    @Test
+    fun aCardLaidOutByHandComesBackWithItsCountedCups() = runTestOnMain {
+        val counted = TileState()
+        val rig = rig({ byHand().copy(tile_states = mapOf("cups" to counted)) })
+        assertTrue(rig.use("tokyo"))
+        saved()
+        assertTrue(rig.shown.looksLike(shows("tower")))
+        assertEquals(mapOf("tower" to tower), rig.content.tiles)
+
+        val (mine, kept) = rig.content.saved_cards.entries.single { it.key != "tokyo" }
+        assertEquals(MINE, kept.name)
+        assertTrue(rig.use(mine))
+        saved()
+        assertTrue(rig.shown.looksLike(shows("cups")))
+        assertEquals(mapOf("cups" to cups), rig.content.tiles)
+        assertEquals(mapOf("cups" to counted), rig.content.tile_states)
+        assertEquals(2, rig.content.saved_cards.size)
+    }
+
+    @Test
+    fun anEditNotSavedYetIsInTheKeptCard() = runTestOnMain {
+        val rig = rig({ byHand() })
+        rig.editor.changeDetail(0) { it.copy(label = "Coffee") }
+        rig.use("tokyo")
+        saved()
+        assertEquals("Coffee", rig.content.saved_cards.entries.single { it.key != "tokyo" }.value.layout!!.detail.single().label)
+        assertFalse(rig.editor.saves.working)
+    }
+
+    @Test
+    fun aSecondSetUsedWhileTheFirstIsBeingWrittenStillKeepsTheCardByHand() = runTestOnMain {
+        val lamp = SavedCard(name = "Lamp", layout = shows("lamp"), tiles = mapOf("lamp" to TileProgram(name = "Lamp", code = "lamp")))
+        val rig = rig({ byHand().let { it.copy(saved_cards = it.saved_cards + ("lamp" to lamp)) } })
+        rig.agent.hold()
+        rig.use("tokyo")
+        rig.use("lamp")
+        runCurrent()
+        rig.agent.release()
+        saved()
+        assertTrue(rig.shown.looksLike(shows("lamp")))
+        assertEquals(setOf("lamp"), rig.content.tiles.keys)
+        assertEquals(listOf(MINE), rig.content.saved_cards.filterKeys { it != "tokyo" && it != "lamp" }.map { it.value.name })
+    }
+
+    @Test
+    fun aCorrectedSetUsedAgainLeavesNoCopyAndUndoBringsTheOldLookBack() = runTestOnMain {
+        val rig = rig({ corrected() })
+        assertEquals(tower, rig.content.tiles["tower"])
+        repeat(2) {
+            rig.use("tokyo")
+            saved()
+            assertEquals(mapOf("tower" to pinkTower), rig.content.tiles)
+            assertEquals(setOf("tokyo"), rig.content.saved_cards.keys)
+
+            rig.editor.undo()
+            saved()
+            assertEquals(mapOf("tower" to tower), rig.content.tiles)
+            assertEquals(setOf("tokyo"), rig.content.saved_cards.keys)
+            assertEquals(pinkTower, rig.content.saved_cards.getValue("tokyo").tiles["tower"])
+        }
+    }
+
+    @Test
+    fun undoWhileTheSetIsBeingWrittenBringsTheOldCardBack() = runTestOnMain {
+        val rig = rig({ byHand() })
+        rig.agent.hold()
+        rig.use("tokyo")
+        runCurrent()
+        rig.editor.undo()
+        rig.agent.release()
+        saved()
+        assertTrue(rig.shown.looksLike(shows("cups")))
+        assertEquals(mapOf("cups" to cups), rig.content.tiles)
+        assertFalse(rig.editor.saves.working)
+    }
+
+    @Test
+    fun aCorrectedSetUsedInOneRoomLeavesTheMainCardAsItWas() = runTestOnMain {
+        val rig = rig({ corrected() }, room = true)
+        assertEquals(weekend, rig.editor.ui.scope)
+        rig.use("tokyo")
+        saved()
+        val inRoom = rig.content.room_cards.values.single().layout!!
+        val copy = inRoom.elements().single().removePrefix(TILE_PREFIX)
+        assertEquals(pinkTower, rig.content.tiles[copy])
+        assertEquals(tower, rig.content.tiles["tower"])
+        assertEquals(shows("tower").elements(), rig.shown.elements())
+        assertEquals(setOf("tokyo"), rig.content.saved_cards.keys)
+
+        rig.editor.undo()
+        saved()
+        assertEquals(emptyMap(), rig.content.room_cards)
+        assertEquals(mapOf("tower" to tower), rig.content.tiles)
+    }
+
+    @Test
+    fun withTwentyFourSetsNothingChangesUntilOneIsDeleted() = runTestOnMain {
+        val more = (2..SAVED_CARDS_MAX).associate {
+            "c$it" to SavedCard(name = "Set $it", layout = Layout(row = listOf(WireWidget(text = TextTile(text = "$it")))))
+        }
+        val rig = rig({ byHand().let { it.copy(saved_cards = it.saved_cards + more) } })
+        val before = rig.content
+        assertFalse(rig.use("tokyo"))
+        saved()
+        assertEquals(before, rig.content)
+        assertEquals(before.main_card!!.layout, rig.editor.ui.layout)
+        assertEquals(ClientError.Limit("cards_full", null), rig.editor.ui.refusal)
+        assertNull(rig.editor.ui.undo)
+
+        rig.agent.editAccount(null) { it.copy(saved_cards = it.saved_cards - "c2") }
+        runCurrent()
+        assertNull(rig.editor.ui.refusal)
+        assertTrue(rig.use("tokyo"))
+    }
+
+    @Test
+    fun aTileTheUserRemovedEarlierComesBackWithItsSet() = runTestOnMain {
+        val rig = rig({ corrected() })
+        rig.editor.saves.dropTile("tower", EditorScope.Main)
+        saved()
+        assertEquals(emptyList(), rig.shown.elements())
+        rig.use("tokyo")
+        saved()
+        assertEquals(shows("tower").elements(), rig.shown.elements())
+    }
+
+    @Test
+    fun undoDoesNotReturnATileTheUserRemovedSince() = runTestOnMain {
+        val rig = rig({ corrected() })
+        rig.use("tokyo")
+        saved()
+        rig.agent.editAccount(null) { it.copy(tiles = it.tiles - "tower") }
+        rig.editor.saves.dropTile("tower", EditorScope.Main)
+        saved()
+        rig.editor.undo()
+        saved()
+        assertEquals(emptyMap(), rig.content.tiles)
+        assertEquals(emptyList(), rig.shown.elements())
+    }
+
+    @Test
+    fun aLineIsAskedAboutOnceTheSetIsOnShowAndRunsOnlyWhenAllowed() = runTestOnMain {
+        lateinit var tiles: WaitingTiles
+        val rig = rig({ byHand() }) { inner -> WaitingTiles(inner, "tower", "uptime").also { tiles = it } }
+        assertNull(rig.editor.approval)
+        rig.use("tokyo")
+        saved()
+        val asked = LineApproval("tower", "uptime")
+        assertEquals(asked, rig.editor.approval)
+
+        rig.editor.leaveLine(asked)
+        saved()
+        assertNull(rig.editor.approval)
+        assertEquals(emptyList(), tiles.approved)
+        assertTrue(rig.shown.looksLike(shows("tower")))
+
+        rig.use("tokyo")
+        saved()
+        rig.editor.approveLine(checkNotNull(rig.editor.approval))
+        saved()
+        assertEquals(listOf("tower" to "uptime"), tiles.approved)
+        assertNull(rig.editor.approval)
+    }
+}

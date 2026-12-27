@@ -20,9 +20,13 @@ import app.fresence.model.RoomId
 import app.fresence.model.avatarIn
 import app.fresence.model.avatarOf
 import app.fresence.model.cardFor
+import app.fresence.model.customTiles
 import app.fresence.model.ownAvatar
 import app.fresence.model.resolveCard
+import app.fresence.model.scene.TileTrouble
 import app.fresence.ui.Packs
+import app.fresence.ui.editor.sets.CardUse
+import app.fresence.ui.editor.sets.LineApproval
 import app.fresence.ui.factory.CardTiles
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.TileDrop
@@ -31,6 +35,7 @@ import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.settings.AvatarEditState
 import app.fresence.ui.viewmodel.UiViewModel
+import app.fresence.uikit.attempt
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.Device
@@ -51,6 +56,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okio.ByteString
 import org.jetbrains.compose.resources.StringResource
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 sealed interface EditorScope {
@@ -167,6 +173,7 @@ class EditorState(
     shared: EditorSaves? = null,
     logWarn: LogError = { _, _, _ -> },
     files: MediaFiles? = null,
+    private val clock: Clock = Clock.System,
 ) : UiViewModel() {
     val saves: EditorSaves = shared ?: own(EditorSaves(agent))
     val avatar = own(AvatarEditState(agent))
@@ -185,6 +192,17 @@ class EditorState(
     private var requested by mutableStateOf(start?.let(EditorScope::Room) ?: EditorScope.Main)
     private var keys by mutableStateOf(agent.integrations.value.held)
     private var undoable by mutableStateOf<SetUndo?>(null)
+    private var used by mutableStateOf<CardUse?>(null)
+    private var ownTiles by mutableStateOf(agent.customTiles.view.value.tiles)
+    private var answered by mutableStateOf(emptySet<LineApproval>())
+
+    /** The next shell line of the set just used that the user of this computer has not been asked about. */
+    val approval: LineApproval? by derivedStateOf {
+        val brought = used?.takeIf { it.inAccount }?.planned?.customTiles.orEmpty()
+        ownTiles.filter { it.id in brought }
+            .mapNotNull { tile -> (tile.trouble as? TileTrouble.AwaitsApproval)?.let { LineApproval(tile.id, it.line) } }
+            .firstOrNull { it !in answered }
+    }
     val ui: EditorUi by derivedStateOf(structuralEqualityPolicy()) { project(saves.model) }
 
     var own by mutableStateOf(ownReadings(ui.scope, agent.model.value))
@@ -200,6 +218,9 @@ class EditorState(
         work.launch {
             val device = agent.model.first { it.me != null }.me!!.device
             fixed = withContext(Dispatchers.Default) { starterSets(Packs, sources).map { EditorSet(it.id, null, it.pack.name, it.layout(device)) } }
+        }
+        work.launch {
+            agent.customTiles.view.collect { ownTiles = it.tiles }
         }
         work.launch {
             agent.integrations.map { it.held }.distinctUntilChanged().collect { keys = it }
@@ -287,12 +308,40 @@ class EditorState(
         val next = content.withLayout(target, chosen.layout.withNewIds()).slot(target)
         val roomName = ui.roomName
         saves.replace(target, next)
+        used = null
         undoable = SetUndo(target, snapshot, chosen, roomName)
+    }
+
+    /**
+     * "Use": puts the user's own set `card` on show in the open scope. A card on show that is in no set is kept among them
+     * first, named `keepAs`. False when nothing changed, with the reason in [EditorUi.refusal].
+     */
+    fun useCard(card: String, keepAs: String): Boolean {
+        val target = ui.scope
+        val snapshot = saves.permittedSlot(target)
+        val roomName = ui.roomName
+        val name = agent.model.value.me?.content?.saved_cards?.get(card)?.name.orEmpty()
+        val use = saves.use(target, card, keepAs, clock.now()) ?: return false
+        used = use
+        answered = emptySet()
+        undoable = SetUndo(target, snapshot, EditorSet(card, name, null, use.planned), roomName)
+        return true
+    }
+
+    fun approveLine(asked: LineApproval) {
+        answered += asked
+        work.launch { attempt { agent.customTiles.approveTileLine(asked.tile, asked.line) }.onFailure(saves::tuneRefused) }
+    }
+
+    fun leaveLine(asked: LineApproval) {
+        answered += asked
     }
 
     fun undo() {
         val undo = ui.undo ?: return
-        saves.replace(undo.scope, undo.slot)
+        val use = used
+        if (use == null) saves.replace(undo.scope, undo.slot) else saves.undo(undo.scope, undo.slot, use)
+        used = null
         undoable = null
     }
 

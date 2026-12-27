@@ -141,7 +141,7 @@ internal fun EditorSaves.placeOwn(
     return place(scope, addition, variant, TileDrop(GridKind.DETAIL, col, row, id), made) { write.await() }
 }
 
-internal class HeldAgent(private val inner: app.fresence.demo.SampleAgent) : app.fresence.model.Agent by inner {
+internal class HeldAgent(private val inner: app.fresence.model.Agent) : app.fresence.model.Agent by inner {
     var offline = false
         set(value) {
             field = value
@@ -234,7 +234,7 @@ internal class HeldAgent(private val inner: app.fresence.demo.SampleAgent) : app
                 waiting += gate
                 gate.await()
             }
-            inner.editAccount(null, edit)
+            inner.editAccount(basedOn, edit)
             pendingAccount = offline
             publish()
             landed++

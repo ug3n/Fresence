@@ -90,7 +90,7 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
     val editorSaves = factory { EditorSaves(agent) }
 
     fun editor(start: RoomId?, sources: List<String>, saves: EditorSaves, files: MediaFiles, logWarn: LogError) =
-        factory { EditorState(agent, sources, start, saves, logWarn, files) }
+        factory { EditorState(agent, sources, start, saves, logWarn, files, clock) }
 
     fun factory(tile: String, size: TileSize, request: String, draft: FactoryDraft?) =
         factory { FactoryState(agent.customTiles, tile, size, clock, request, draft) }
