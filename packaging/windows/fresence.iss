@@ -31,6 +31,8 @@ OutputDir={#OutputDir}
 OutputBaseFilename=fresence-windows-amd64-setup
 Compression=lzma2
 SolidCompression=yes
+; The JVM rejects the AOT cache when a jar's modification time differs from the one it was trained with.
+TimeStampRounding=0
 WizardStyle=modern
 UninstallDisplayIcon={app}\desktop\{#DesktopExeName}
 
