@@ -131,7 +131,7 @@ fun CardEditor(
                 ApprovalSheet(asked.line, FactoryEvents(onPlace = { state.approveLine(asked) }, onDismissApproval = { state.leaveLine(asked) }))
             }
         }
-        AvatarEdit(state.avatar, platform, ui.accountName.orEmpty(), ui.avatar?.bytes?.toByteArray(), ui.ownAvatar, followsAccount = true)
+        AvatarEdit(state.avatar, platform, ui.accountName.orEmpty(), ui.avatar?.bytes, ui.ownAvatar, followsAccount = true)
     }
 }
 
@@ -199,7 +199,7 @@ private fun EditorPage(
                             val label = stringResource(Res.string.avatar_title)
                             Tooltip(label, Modifier.padding(end = AvatarButtonEnd)) {
                                 IconButton(onClick = state::editAvatar, modifier = Modifier.semantics { contentDescription = label }) {
-                                    val image = rememberAvatarImage(ui.avatar?.bytes?.toByteArray())
+                                    val image = rememberAvatarImage(ui.avatar?.bytes)
                                     Avatar(ui.accountName, Presence.Unknown, size = TopBarAvatarSize, image = image)
                                 }
                             }

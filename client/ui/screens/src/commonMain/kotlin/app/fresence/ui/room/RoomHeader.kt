@@ -318,9 +318,10 @@ private fun RoomTitleDrum(menu: RoomMenu, focus: FocusRequester, onClick: () -> 
 @Composable
 internal fun HeaderAvatar(person: PersonUi, size: Dp, modifier: Modifier = Modifier, fill: Color? = null) {
     val colors = MaterialTheme.colorScheme
-    MaterialTheme(colorScheme = colors.copy(surfaceContainer = fill ?: colors.secondaryContainer, outline = colors.onSecondaryContainer)) {
+    val tinted = remember(colors, fill) { colors.copy(surfaceContainer = fill ?: colors.secondaryContainer, outline = colors.onSecondaryContainer) }
+    MaterialTheme(colorScheme = tinted) {
         Box(modifier.requiredSize(size)) {
-            Avatar(person.card.name.value, Presence.Offline(null), size, image = rememberAvatarImage(person.card.avatar?.bytes?.toByteArray()))
+            Avatar(person.card.name.value, Presence.Offline(null), size, image = rememberAvatarImage(person.card.avatar?.bytes))
         }
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -84,9 +85,12 @@ private fun rememberSkyClock(onScreen: () -> Boolean): State<Long> {
     return time.elapsed
 }
 
-private fun Modifier.fadeOutBottom(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-    drawContent()
-    drawRect(Brush.verticalGradient(0f to Color.Black, 1f - GROUND_FADE_FRACTION to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+private fun Modifier.fadeOutBottom(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
+    val fade = Brush.verticalGradient(0f to Color.Black, 1f - GROUND_FADE_FRACTION to Color.Black, 1f to Color.Transparent)
+    onDrawWithContent {
+        drawContent()
+        drawRect(fade, blendMode = BlendMode.DstIn)
+    }
 }
 
 internal fun Modifier.blurBy(layer: GraphicsLayer, radiusOf: (Size) -> Float): Modifier = drawWithContent {

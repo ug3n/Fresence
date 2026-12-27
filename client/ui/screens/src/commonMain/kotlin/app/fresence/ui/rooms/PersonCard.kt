@@ -267,7 +267,7 @@ fun PersonCard(
     val spot = remember(reveal?.post, body) { reveal?.let { body.mediaSpot(it.post) } }
     val posts = remember(body) { body.posts() }
     val postsWithRemoved = remember(card.card) { card.card.posts() + card.card.posts }
-    val avatarImage = rememberAvatarImage(view.avatar?.bytes?.toByteArray())
+    val avatarImage = rememberAvatarImage(view.avatar?.bytes)
     val tilelessReveal = reveal?.takeIf { spot == null }
     val tilelessPost = tileless.view?.id ?: tilelessReveal?.post ?: tileless.picked
     val cardMedia = rememberCardMedia(media, account, postsWithRemoved, tilelessPost)

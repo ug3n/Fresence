@@ -31,7 +31,9 @@ import app.fresence.ui.editor.GRID_TILE_TAG
 import app.fresence.uikit.Recompositions
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -52,6 +54,8 @@ private const val CONNECTION_CHANGE = 87
 private const val CARD_OPEN = 380
 private const val CARD_IDLE = 12
 private const val CARD_FINGER = 77
+private const val FRIEND_BATTERY = 157
+private const val HIDDEN_ROOM_BATTERY = 9
 private const val EDITOR_OPEN = 1210
 private const val EDITOR_IDLE = 0
 private const val EDITOR_FINGER = 5
@@ -196,6 +200,39 @@ class RecompositionBudgetTest : MainClockTest() {
     fun cardIdle() = runBare {
         openCard()
         measure("card idle", CARD_IDLE, IDLE_MS) {}
+    }
+
+    private class ReadingAgent(sample: SampleAgent) : Agent by sample {
+        override val model = MutableStateFlow(sample.model.value)
+
+        val roomsWithBattery get() = model.value.rooms.map { it.id }.filter { batteryOwner(it) != null }
+
+        private fun batteryOwner(room: RoomId) = model.value.cards[room].orEmpty().entries.firstOrNull { (account, card) ->
+            account != model.value.me?.account && card.elements.values.any { byId -> byId.values.any { it.battery != null } }
+        }
+
+        fun changeBattery(room: RoomId) = model.update { model ->
+            val members = model.cards.getValue(room)
+            val (friend, card) = checkNotNull(batteryOwner(room))
+            val elements = card.elements.mapValues { (_, byId) ->
+                byId.mapValues { (_, element) -> element.copy(battery = element.battery?.let { it.copy(level = it.level / 2) }) }
+            }
+            model.copy(cards = model.cards + (room to members + (friend to card.copy(elements = elements))))
+        }
+    }
+
+    @Test
+    fun aFriendsBatteryChanges() = runBare {
+        val agent = ReadingAgent(SampleAgent(DemoClock()))
+        shell(agent)
+        measure("friend battery", FRIEND_BATTERY) { agent.changeBattery(agent.roomsWithBattery.first()) }
+    }
+
+    @Test
+    fun aBatteryChangesInARoomOutOfSight() = runBare {
+        val agent = ReadingAgent(SampleAgent(DemoClock()))
+        shell(agent)
+        measure("hidden room battery", HIDDEN_ROOM_BATTERY) { agent.changeBattery(agent.roomsWithBattery.last()) }
     }
 
     @Test

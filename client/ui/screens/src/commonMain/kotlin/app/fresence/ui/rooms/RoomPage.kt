@@ -704,7 +704,7 @@ internal fun MemberAvatar(member: MemberRow, size: Dp = 40.dp) {
         return
     }
     val presence = if (member.me) Presence.Online else member.presence.toPresence()
-    val image = rememberAvatarImage(member.avatar?.bytes?.toByteArray())
+    val image = rememberAvatarImage(member.avatar?.bytes)
     if (presence is Presence.Offline) {
         Box(Modifier.background(MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(OfflineRing)) {
             Avatar(member.name, presence, size - OfflineRing * 2, image = image)

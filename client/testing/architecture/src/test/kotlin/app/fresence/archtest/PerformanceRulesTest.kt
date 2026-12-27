@@ -1,0 +1,152 @@
+package app.fresence.archtest
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class PerformanceRulesTest {
+    @Test
+    fun aFrameRepeatsNoWork() = assertRules(
+        "two arrays with the same content are never equal, so each run draws and decodes again: pass okio.ByteString or a list" to arrays.over(),
+        "a new ColorScheme is never equal to the last one, so everything below MaterialTheme runs again: put the copy into remember" to schemes.over(),
+        "an animated value read in composition runs the function on every frame: read it in a lambda of layout, graphicsLayer or draw" to animated.over(),
+        "a read or a decode on the main thread drops frames: the platform does both on its own thread, call PhotoSources.decode" to decodes.over(),
+    )
+
+    @Test
+    fun aPinIsDeletedWithItsUse() =
+        assertEquals(emptyList(), listOf(arrays, schemes, animated, decodes).flatMap { it.under() }, "the use is gone, lower or delete its pin")
+
+    @Test
+    fun findsAnArrayParameterOfAComposableOnly() {
+        val source = """
+            @Composable
+            private fun Photo(name: String, bytes: ByteArray?) {
+                Text(name)
+            }
+
+            @Composable
+            fun Name(name: String, onPick: (Int) -> Unit) {
+                val sizes = IntArray(2)
+            }
+
+            fun decode(bytes: ByteArray) = bytes.size
+        """.trimIndent()
+        assertEquals(listOf(SourceScan.Use(2, "Photo.ByteArray")), SourceScan.composableArrayParameters(source))
+    }
+
+    @Test
+    fun findsASchemeCopyOutsideRememberOnly() {
+        val source = """
+            @Composable
+            fun Plain(colors: ColorScheme) {
+                val kept = remember(colors) { colors.copy(primary = colors.surface) }
+                MaterialTheme(colorScheme = colors.copy(onSurface = colors.primary)) { Text("", color = colors.primary.copy(alpha = 0.5f)) }
+            }
+
+            fun mixed(colors: ColorScheme) = colors.copy(primary = colors.surface)
+        """.trimIndent()
+        assertEquals(listOf(SourceScan.Use(4, "Plain.copy")), SourceScan.schemeCopiesOutsideRemember(source))
+    }
+
+    @Test
+    fun findsADecodeOutsideABackgroundBlockOnly() {
+        val source = """
+            import org.jetbrains.compose.resources.decodeToImageBitmap
+
+            suspend fun photo(source: Source) = withContext(Dispatchers.Default) {
+                source.readByteArray().decodeToImageBitmap()
+            }
+
+            fun still(bytes: ByteArray) = bytes.decodeToImageBitmap()
+        """.trimIndent()
+        assertEquals(listOf(SourceScan.Use(7, "still.decodeToImageBitmap")), SourceScan.decodesOutsideABackgroundBlock(source))
+    }
+
+    @Test
+    fun findsAnAnimatedReadInCompositionOnly() {
+        val source = """
+            @Composable
+            fun Row(open: Boolean) {
+                val shown by animateFloatAsState(if (open) 1f else 0f)
+                val gap by animateDpAsState(if (open) 8.dp else 0.dp)
+                Box(Modifier.graphicsLayer { alpha = shown }.heightOf { gap })
+            }
+
+            @Composable
+            fun Column(open: Boolean) {
+                val gap by animateDpAsState(if (open) 8.dp else 0.dp)
+                Box { Spacer(Modifier.height(gap)) }
+            }
+        """.trimIndent()
+        assertEquals(listOf(SourceScan.Use(11, "Column.gap")), SourceScan.animatedReadsInComposition(source))
+    }
+
+    @Test
+    fun theAndroidCompileProfileCoversEveryOwnPackage() {
+        val profile = File(moduleDir("androidApp"), "src/main/baselineProfiles/app.txt").readLines()
+        val roots = mainSourceFiles().mapNotNull { file -> file.useLines { lines -> lines.firstOrNull { it.startsWith("package ") } } }
+            .map { it.removePrefix("package ").split('.').take(2).joinToString("/") }
+            .toSet() + "fresence"
+        val missing = roots.filterNot { "L$it/**;" in profile && "HSPL$it/**;->**(**)**" in profile }
+        assertEquals(emptyList(), missing, "code outside the compile profile is interpreted after an install and drops frames on the first open")
+    }
+}
+
+private val mainSources by lazy { moduleSources { it == "main" || it.endsWith("Main") } }
+
+private val arrays by lazy { PinnedUses(mainSources, SourceScan::composableArrayParameters, emptyMap()) }
+
+private val schemes by lazy { PinnedUses(mainSources, SourceScan::schemeCopiesOutsideRemember, emptyMap()) }
+
+private val animated by lazy { PinnedUses(mainSources, SourceScan::animatedReadsInComposition, animatedReadsToday) }
+
+private val decodes by lazy { PinnedUses(mainSources.filter { "/commonMain/" in it.path }, SourceScan::decodesOutsideABackgroundBlock, decodesToday) }
+
+// Animated values still read in composition. A count only falls.
+private val animatedReadsToday = mapOf(
+    "card" to """
+        BatteryWidget.kt: batteryFill.alpha=1 BatteryValue.color=1
+        MediaStage.kt: PlaybackFailedPill.fade=1
+        ThumbStrip.kt: Arrow.seen=1
+        Tiles.kt: WidgetTile.closedInset=1 WidgetTile.onPicture=1
+        ViewerChrome.kt: ViewerChrome.meterRow=1 ViewerMediaSpace.below=1
+    """,
+    "screens" to """
+        AvatarCropScreen.kt: AvatarCropScreen.plate=1
+        CameraGlyph.kt: CameraGlyph.back=1 CameraGlyph.crossed=1
+        ClipControls.kt: FlashButton.fill=1 RecordButton.glyph=1 SwipeHint.tint=1
+        ClipFab.kt: ClipFab.end=1 ClipFab.fill=1 ClipFab.ink=1 ClipFab.start=1
+        ClipHalo.kt: ClipHalo.enter=1
+        ClipLevel.kt: ClipTopRow.timerColor=1
+        ClipRecording.kt: ClipOverlay.litAmount=1
+        ConnectionIcon.kt: ConnectionIconContent.disc=1
+        FactoryPanels.kt: SizePanel.corner=1
+        FactoryRequest.kt: Figure.taken=1
+        FactoryStage.kt: TileBox.height=1 TileBox.width=1 TileStage.gap=1
+        FactoryTools.kt: SquareButton.corner=1 SquareButton.fill=1 Tool.fill=1
+        Feedback.kt: AttachChip.container=1 AttachChip.content=1 AttachChip.edge=1
+        FreshPill.kt: FreshPill.content=1 FreshPill.ring=1 FreshPill.surface=1
+        HoldMenuRows.kt: Segment.background=1 Slab.fill=1
+        MediaMenu.kt: PhotoFab.end=1 PhotoFab.fill=1 PhotoFab.ink=1 PhotoFab.start=1
+        OfferTicket.kt: AnswerButton.containerColor=1
+        PostArrival.kt: ArrivalFab.shown=1
+        Preferences.kt: AppIconChoice.card=1 AppIconChoice.label=1
+        RoomPage.kt: inviteItems.container=1 leaveItem.container=1 memberItems.container=1 Tile.fill=1
+        RoomPanel.kt: MuteButton.disc=1
+        SecurityScreen.kt: CardView.sealing=1
+        ServerNotice.kt: BellButton.disc=1
+        Stage.kt: Packet.background=1 Packet.foreground=1
+        StickerToolbar.kt: StickButton.container=1 StickButton.content=1
+        Tones.kt: ToneCell.ring=1
+    """,
+)
+
+// An avatar is at most 12 KB and is decoded once; the default of PhotoSources.decode is for the web and for tests, the demo has no main thread to spare.
+private val decodesToday = mapOf(
+    "demo" to "SampleAgent.kt: withPicture.decodeToImageBitmap=1",
+    "screens" to """
+        Avatar.kt: rememberAvatarImage.decodeToImageBitmap=1
+        Platform.kt: decode.decodeToImageBitmap=1 decode.readByteArray=1
+    """,
+)

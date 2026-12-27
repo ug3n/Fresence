@@ -433,7 +433,7 @@ private fun FriendList(friends: List<FlyoutPerson>, onOpen: () -> Unit) {
 @Suppress("ktlint:compose:modifier-without-default-check")
 private fun FriendRow(friend: FlyoutPerson, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Avatar(friend.name, friend.presence, dnd = friend.dnd, image = rememberAvatarImage(friend.avatar?.bytes?.toByteArray()))
+        Avatar(friend.name, friend.presence, dnd = friend.dnd, image = rememberAvatarImage(friend.avatar?.bytes))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 friend.name ?: stringResource(Res.string.member_unnamed),

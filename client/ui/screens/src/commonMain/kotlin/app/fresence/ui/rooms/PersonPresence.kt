@@ -54,7 +54,7 @@ private fun presenceWord(presence: MemberPresence): String? = when (presence) {
 }
 
 @Composable
-fun rememberOwnerEntry(card: PersonUi, avatar: ImageBitmap? = rememberAvatarImage(card.card.avatar?.bytes?.toByteArray())): PostRingEntry {
+fun rememberOwnerEntry(card: PersonUi, avatar: ImageBitmap? = rememberAvatarImage(card.card.avatar?.bytes)): PostRingEntry {
     val latestCard by rememberUpdatedState(card)
     val latestPresence by rememberUpdatedState(headerLine(card))
     val latestAvatar by rememberUpdatedState(avatar)

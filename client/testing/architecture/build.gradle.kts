@@ -26,7 +26,7 @@ tasks.withType<Test>().configureEach {
     ).withPropertyName("mockup-references").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(
         rootProject.layout.projectDirectory.asFileTree.matching {
-            include("**/detekt-baseline.xml", "engine/model/src/**/*.kt", "apps/web/src/**/*.kt")
+            include("**/detekt-baseline.xml", "**/baselineProfiles/*.txt", "engine/model/src/**/*.kt", "apps/web/src/**/*.kt")
         },
     ).withPropertyName("baselined-functions").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.property("today", LocalDate.now().toString())

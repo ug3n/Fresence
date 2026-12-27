@@ -25,6 +25,7 @@ import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.uikit.captureToImage
 import kotlinx.coroutines.runBlocking
+import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -80,7 +81,7 @@ private fun ImageBitmap.circleProbe(photo: Color): Pair<Int, Int> {
 
 @OptIn(ExperimentalTestApi::class)
 class AvatarEditMotionTest : MainClockTest() {
-    private var avatar by mutableStateOf<ByteArray?>(null)
+    private var avatar by mutableStateOf<ByteString?>(null)
     private var removable by mutableStateOf(false)
 
     private fun ComposeUiTest.open() {
@@ -101,7 +102,7 @@ class AvatarEditMotionTest : MainClockTest() {
 
     private fun ComposeUiTest.photoCircleProbe(color: AwtColor): Pair<Int, Int> {
         val change = avatar
-        avatar = solidPhoto(color)
+        avatar = solidPhoto(color).toByteString()
         mainClock.advanceTimeBy(SETTLED_MS)
         val probe = picture().circleProbe(Color(color.rgb or 0xFF000000.toInt()))
         avatar = change
@@ -124,7 +125,7 @@ class AvatarEditMotionTest : MainClockTest() {
         open()
         val probe = photoCircleProbe(Orange)
         val from = pixelAt(probe)
-        avatar = solidPhoto(Orange)
+        avatar = solidPhoto(Orange).toByteString()
         val frames = List(WATCH_FRAMES) {
             frame()
             pixelAt(probe)
@@ -135,11 +136,11 @@ class AvatarEditMotionTest : MainClockTest() {
     @Test
     fun aReplacedPhotoFadesIntoTheNewOneInsteadOfSwappingInOneFrame() = runOnMainClock {
         open()
-        avatar = solidPhoto(Orange)
+        avatar = solidPhoto(Orange).toByteString()
         mainClock.advanceTimeBy(SETTLED_MS)
         val probe = picture().circleProbe(Color(Orange.rgb or 0xFF000000.toInt()))
         val from = pixelAt(probe)
-        avatar = solidPhoto(Teal)
+        avatar = solidPhoto(Teal).toByteString()
         val frames = List(WATCH_FRAMES) {
             frame()
             pixelAt(probe)
@@ -182,7 +183,7 @@ class AvatarEditMotionTest : MainClockTest() {
         runBlocking { agent.setAvatar(null, agent.avatar("sample", CropRect(0, 0, PHOTO_SIDE)).toByteString()) }
         val state = closing(AvatarEditState(agent))
         setContent {
-            MaterialTheme { WithRunner { AvatarEdit(state, FilePlatform(), "Alice", solidPhoto(Orange), removable = true) } }
+            MaterialTheme { WithRunner { AvatarEdit(state, FilePlatform(), "Alice", solidPhoto(Orange).toByteString(), removable = true) } }
         }
         runOnIdle { state.start() }
         mainClock.advanceTimeBy(SETTLED_MS)

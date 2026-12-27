@@ -471,12 +471,12 @@ private val platformBlockingCallbacks = listOf(
 
 private val testSupportSets = setOf("snapshot", "audit", "frameProbe", "twitchy", "caseFixtures", "fakes")
 
-private fun isTestSet(name: String) = name.contains("test", ignoreCase = true) || name in testSupportSets
+internal fun isTestSet(name: String) = name.contains("test", ignoreCase = true) || name in testSupportSets
 
 private fun filesOfSets(module: String, sets: (String) -> Boolean): List<File> =
     sourceSets(module).filter { sets(it.name) }.flatMap { set -> set.walk().filter { it.extension == "kt" }.toList() }
 
-private fun moduleSources(sets: (String) -> Boolean): List<ModuleSource> = moduleNames
+internal fun moduleSources(sets: (String) -> Boolean): List<ModuleSource> = moduleNames
     .flatMap { module -> filesOfSets(module, sets).map { ModuleSource(module, it.unixPath(), it.readText()) } }
     .also { check(it.isNotEmpty()) { "no module has a source set to scan" } }
 
@@ -583,7 +583,7 @@ private val testWaitsToday = mapOf(
     """,
 )
 
-private fun assertRules(vararg checks: Pair<String, List<String>>) {
+internal fun assertRules(vararg checks: Pair<String, List<String>>) {
     val failed = checks.filter { it.second.isNotEmpty() }
     assertTrue(failed.isEmpty(), failed.joinToString("\n") { (rule, lines) -> rule + lines.joinToString("") { "\n  $it" } })
 }
@@ -596,7 +596,7 @@ private fun newCode(): List<File> = ktFiles(clientDir, modelDir)
 
 private fun ownerFiles(): List<File> = ktFiles(clientDir).filter { it.nameWithoutExtension in ownerNames }
 
-private fun mainSourceFiles(): List<File> = moduleNames
+internal fun mainSourceFiles(): List<File> = moduleNames
     .flatMap { module -> filesOfSets(module) { it == "main" || it.endsWith("Main") } }
     .also { check(it.isNotEmpty()) { "no main sources to scan" } }
 

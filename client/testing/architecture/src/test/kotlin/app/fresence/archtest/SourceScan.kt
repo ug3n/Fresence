@@ -39,6 +39,12 @@ internal object SourceScan {
     )
     private val COMPOSABLE_HEAD = Regex("""@Composable(?:\s+(?:@\w+(?:\([^()]*\))?|private|internal|public|inline|override))*\s*$""")
     private val REFERENCE = Regex("""(?<![\w.?>)\]}])(?<!\.(?:let|also|map|forEach|filter|any|all)\()::(\w+)\b""")
+    private val ARRAY_TYPE = Regex("""\b(?:Byte|Short|Int|Long|Float|Double|Boolean|Char)Array\b|\bArray(?=<)""")
+    private val ANIMATED = Regex("""\bval (\w+) by animate\w+AsState\b""")
+    private val DECODE = Regex("""\b(decodeToImageBitmap|readByteArray)(?=\()""")
+    private val BACKGROUND = Regex("""\bwithContext\b""")
+    private val SCHEME_COPY = Regex("""\.(copy)\((?=\s*(?:on|inverse)?(?:[Pp]rimary|[Ss]econdary|[Tt]ertiary|[Ss]urface|outline)\w* = )""")
+    private val REMEMBER = Regex("""\bremember\b(?=\s*[({])""")
     private val TYPE_ARGUMENTS = Regex("""<[^<>]*>""")
 
     // send(SomeEvent.X) is a state machine's input, not a delivery.
@@ -94,6 +100,65 @@ internal object SourceScan {
         }.distinct()
     }
 
+    // A use is named "function.variable" after a `val x by animate*AsState` whose x is read in composition.
+    fun animatedReadsInComposition(source: String): List<Use> {
+        if ("AsState" !in source) return emptyList()
+        val text = blank(source)
+        val functions = declared(source)
+        return ANIMATED.findAll(text).toList().mapNotNull { match ->
+            val name = match.groupValues[1]
+            compositionRead(text, match.range.last + 1, name)?.let { Use(lineOf(text, it), "${ownerOf(functions, match.range.first)}.$name") }
+        }
+    }
+
+    private fun compositionRead(text: String, from: Int, name: String): Int? {
+        val reads = Regex("""(?<![\w.])$name\b(?!\s*=[^=])""").findAll(text, from).map { it.range.first }.toSet()
+        val stack = ArrayDeque<Char>()
+        for (i in from until text.length) {
+            if (text[i] == '{') {
+                val argument = text.substring(from, i).trimEnd().lastOrNull() in setOf('(', ',')
+                val valueOnly = text.substring(i + 1, matching(text, i)).trim() == name
+                stack.addLast(if (argument || valueOnly) EVENT else blockKind(text, i, stack.lastOrNull()))
+            }
+            if (text[i] == '}') stack.removeLastOrNull() ?: return null
+            if (i in reads && stack.none { it == EVENT }) return i
+        }
+        return null
+    }
+
+    // A use is named "function.call".
+    fun decodesOutsideABackgroundBlock(source: String): List<Use> = usesOutside(source, DECODE, BACKGROUND) { true }
+
+    // A use is named "function.copy": a new ColorScheme is never equal to the last one, so MaterialTheme reruns everything below it.
+    fun schemeCopiesOutsideRemember(source: String): List<Use> {
+        if ("@Composable" !in source) return emptyList()
+        val text = blank(source)
+        return usesOutside(source, SCHEME_COPY, REMEMBER) { COMPOSABLE_HEAD.containsMatchIn(text.substring(0, it.span.first)) }
+    }
+
+    private fun usesOutside(source: String, use: Regex, wrapper: Regex, within: (Declared) -> Boolean): List<Use> {
+        val text = IMPORT.replace(blank(source)) { match -> " ".repeat(match.value.length) }
+        val found = use.findAll(text).toList().ifEmpty { return emptyList() }
+        val wrapped = wrapper.findAll(text).mapNotNull { trailingBlock(text, it.range.last + 1) }.toList()
+        val functions = declared(source)
+        return found.filter { match -> wrapped.none { match.range.first in it } && functions.innermost(match.range.first)?.let(within) != false }
+            .map { Use(lineOf(text, it.range.first), "${ownerOf(functions, it.range.first)}.${it.groupValues[1]}") }
+    }
+
+    private fun List<Declared>.innermost(at: Int): Declared? = filter { at in it.span }.minByOrNull { it.span.last - it.span.first }
+
+    private fun ownerOf(functions: List<Declared>, at: Int): String = functions.innermost(at)?.name?.substringAfterLast('.') ?: "top"
+
+    // A use is named "function.array type".
+    fun composableArrayParameters(source: String): List<Use> {
+        if (!ARRAY_TYPE.containsMatchIn(source) || "@Composable" !in source) return emptyList()
+        val text = blank(source)
+        return declared(source).filter { COMPOSABLE_HEAD.containsMatchIn(text.substring(0, it.span.first)) }.mapNotNull { function ->
+            val open = parameterList(text, function.span.first) ?: return@mapNotNull null
+            ARRAY_TYPE.find(text.substring(open, matching(text, open)))?.let { Use(lineOf(text, function.span.first), "${function.name}.${it.value}") }
+        }
+    }
+
     fun declaredName(header: String): String {
         var plain = header
         while (TYPE_ARGUMENTS.containsMatchIn(plain)) plain = TYPE_ARGUMENTS.replace(plain, "")
@@ -109,8 +174,7 @@ internal object SourceScan {
             val body = trailingBlock(text, effect.range.last + 1) ?: return@flatMap emptyList()
             DELIVERY_OR_WRITE.findAll(text.substring(body)).map { call ->
                 val at = body.first + call.range.first
-                val owner = functions.filter { at in it.span }.minByOrNull { it.span.last - it.span.first }
-                Use(lineOf(text, at), "${owner?.name?.substringAfterLast('.') ?: "top"}.${call.value}")
+                Use(lineOf(text, at), "${ownerOf(functions, at)}.${call.value}")
             }.toList()
         }
     }

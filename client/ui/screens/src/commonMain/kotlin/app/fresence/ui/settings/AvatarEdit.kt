@@ -74,6 +74,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.describe
 import app.fresence.uikit.fadedAlpha
 import app.fresence.uikit.swapInPlace
+import okio.ByteString
 import org.jetbrains.compose.resources.stringResource
 
 private const val WORKING_ALPHA = 0.4f
@@ -95,7 +96,7 @@ internal fun AvatarEdit(
     state: AvatarEditState,
     platform: Platform,
     name: String,
-    avatar: ByteArray?,
+    avatar: ByteString?,
     removable: Boolean,
     modifier: Modifier = Modifier,
     followsAccount: Boolean = false,
@@ -111,7 +112,7 @@ fun AvatarEditContent(
     events: AvatarEditEvents,
     platform: Platform,
     name: String,
-    avatar: ByteArray?,
+    avatar: ByteString?,
     removable: Boolean,
     modifier: Modifier = Modifier,
     followsAccount: Boolean = false,
@@ -144,7 +145,7 @@ private fun AvatarSourcePage(
     events: AvatarEditEvents,
     platform: Platform,
     name: String,
-    avatar: ByteArray?,
+    avatar: ByteString?,
     removable: Boolean,
     followsAccount: Boolean,
     modifier: Modifier = Modifier,
@@ -187,7 +188,7 @@ private fun AvatarSourcePage(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AvatarPhoto(avatar: ByteArray?, name: String, working: Boolean, modifier: Modifier = Modifier, circleModifier: Modifier = Modifier) {
+private fun AvatarPhoto(avatar: ByteString?, name: String, working: Boolean, modifier: Modifier = Modifier, circleModifier: Modifier = Modifier) {
     val circle = circleModifier
     Box(modifier, Alignment.Center) {
         val image = rememberAvatarImage(avatar)

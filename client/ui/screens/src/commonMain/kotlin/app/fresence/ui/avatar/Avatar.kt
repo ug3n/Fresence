@@ -34,7 +34,6 @@ import app.fresence.media.RecentCache
 import app.fresence.ui.model.Presence
 import app.fresence.uikit.Symbol
 import okio.ByteString
-import okio.ByteString.Companion.toByteString
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
 private val BadgeBorder = 2.dp
@@ -45,18 +44,14 @@ private const val AVATAR_CACHE_SIZE = 64
 private val AvatarImages = RecentCache<ByteString, Result<ImageBitmap>>(AVATAR_CACHE_SIZE)
 
 @Composable
-fun rememberAvatarImage(bytes: ByteArray?): ImageBitmap? {
+fun rememberAvatarImage(bytes: ByteString?): ImageBitmap? {
     val logWarn = LocalLogWarn.current
     return remember(bytes) {
-        if (bytes == null) {
-            null
-        } else {
-            val hash = bytes.toByteString().sha256()
-            (
-                AvatarImages[hash] ?: runCatching { bytes.decodeToImageBitmap() }
-                    .onFailure { logWarn("avatar_decode_failed", emptyArray(), it) }
-                    .also { AvatarImages[hash] = it }
-                ).getOrNull()
+        bytes?.let {
+            val image = AvatarImages[bytes] ?: runCatching { bytes.toByteArray().decodeToImageBitmap() }
+                .onFailure { logWarn("avatar_decode_failed", emptyArray(), it) }
+                .also { AvatarImages[bytes] = it }
+            image.getOrNull()
         }
     }
 }

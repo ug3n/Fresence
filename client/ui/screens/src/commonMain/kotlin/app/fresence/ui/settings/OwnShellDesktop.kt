@@ -217,16 +217,19 @@ private fun RestyledTile(scene: Scene) {
             measurer.measure(text, TextStyle(fontFamily = family, fontWeight = FontWeight(weight), fontSize = 100.sp)).size.width.toFloat()
         scene.inShell { text -> minOf(1f, width(text, drawn, 800) / width(text, mono, 600)) }
     }
-    val colors = MaterialTheme.colorScheme.copy(
-        primary = Night.orange,
-        onPrimary = Night.panel,
-        primaryContainer = Night.panel,
-        onPrimaryContainer = Night.text,
-        secondary = Night.blue,
-        onSecondary = Night.panel,
-        secondaryContainer = Night.panel,
-        onSecondaryContainer = Night.text,
-    )
+    val scheme = MaterialTheme.colorScheme
+    val colors = remember(scheme) {
+        scheme.copy(
+            primary = Night.orange,
+            onPrimary = Night.panel,
+            primaryContainer = Night.panel,
+            onPrimaryContainer = Night.text,
+            secondary = Night.blue,
+            onSecondary = Night.panel,
+            secondaryContainer = Night.panel,
+            onSecondaryContainer = Night.text,
+        )
+    }
     val native = sceneSpan(2).dp
     Box(Modifier.size(TileSide).background(Night.panel), Alignment.Center) {
         MaterialTheme(colorScheme = colors) {

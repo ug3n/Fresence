@@ -198,7 +198,7 @@ private fun FriendChoices(friends: List<WidgetFriend>, selected: String?, onSele
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Box(Modifier.size(52.dp).then(if (chosen) Modifier.border(2.dp, accent, CircleShape) else Modifier).padding(4.dp)) {
-                    Avatar(friend.name, Presence.Online, 44.dp, image = rememberAvatarImage(friend.avatar?.bytes?.toByteArray()))
+                    Avatar(friend.name, Presence.Online, 44.dp, image = rememberAvatarImage(friend.avatar?.bytes))
                 }
                 Text(friend.name, style = MaterialTheme.typography.labelMedium, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

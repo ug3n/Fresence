@@ -16,6 +16,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -112,10 +113,12 @@ internal fun BoxWithConstraintsScope.AppBoard(widget: Widget, reading: MeasureRe
 @Composable
 private fun Board(widget: Widget, reading: MeasureReading?, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val colors = scheme.boardColors(widget)
+    val colors = remember(scheme, widget) { scheme.boardColors(widget) }
+    val cat = remember(scheme, colors) {
+        scheme.copy(primary = colors.fur, primaryContainer = colors.ears, onPrimary = if (scheme.isDark) scheme.onPrimary else colors.back)
+    }
     val kind = appKindOf(reading?.text)
     Box(modifier.fillMaxSize()) {
-        val cat = scheme.copy(primary = colors.fur, primaryContainer = colors.ears, onPrimary = if (scheme.isDark) scheme.onPrimary else colors.back)
         MaterialTheme(cat, typography = MaterialTheme.typography) {
             Exchange(kind, { it.dress }, Modifier.align(Alignment.TopCenter).offset(y = BoardCatLift)) { shown -> PeekingCat(shown.dress, colors) }
         }

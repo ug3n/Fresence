@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -275,13 +274,13 @@ fun CardGrid(
         val gridHeight = span(rows, cell)
         val drawn = remember { arrayOf(gridHeight, gridHeight) }
         val gliding = moves || drawn[0] != drawn[1]
-        val glided by animateDpAsState(gridHeight, if (gliding) Motion.panel(Dp.VisibilityThreshold) else snap())
-        val height = if (gliding) glided else gridHeight
+        val glided = animateDpAsState(gridHeight, if (gliding) Motion.panel(Dp.VisibilityThreshold) else snap())
+        val up = remember(gliding, gridHeight) { derivedStateOf { gridHeight > 0.dp || gliding && glided.value > 0.dp } }.value
         SideEffect {
-            drawn[0] = height
+            if (!gliding) drawn[0] = gridHeight
             drawn[1] = gridHeight
+            gridUp = up
         }
-        SideEffect { gridUp = rows > 0 || height > 0.dp }
         val open = openItem?.let { item ->
             OpenTile(
                 place = Place(col = 0, row = 0, cols = GRID_COLUMNS, rows = rowsSpanning(width, cell)),
@@ -297,7 +296,7 @@ fun CardGrid(
         Box(
             Modifier.fillMaxWidth()
                 .keepsStagedTapFromCard { stagedId != null }
-                .heightOf { height },
+                .heightOf { (if (gliding) glided.value else gridHeight).also { drawn[0] = it } },
         ) {
             CompositionLocalProvider(
                 LocalTileMotion provides (LocalTileMotion.current && live),

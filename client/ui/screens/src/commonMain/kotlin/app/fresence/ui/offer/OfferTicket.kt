@@ -336,12 +336,10 @@ private fun TicketColors(platform: Platform, content: @Composable (TicketPaint) 
         return
     }
     @Suppress("ktlint:standard:max-line-length")
-    val tinted = MaterialTheme.colorScheme.copy(
-        primary = tint.content,
-        onSurface = tint.content,
-        onSurfaceVariant = tint.detail,
-        outlineVariant = tint.perforation,
-    )
+    val scheme = MaterialTheme.colorScheme
+    val tinted = remember(scheme, tint) {
+        scheme.copy(primary = tint.content, onSurface = tint.content, onSurfaceVariant = tint.detail, outlineVariant = tint.perforation)
+    }
     MaterialTheme(colorScheme = tinted, typography = MaterialTheme.typography) {
         CompositionLocalProvider(LocalContentColor provides tint.content, LocalTicketColor provides tint.fill) {
             content(TicketPaint(tint.fill, outline = null))
@@ -349,7 +347,7 @@ private fun TicketColors(platform: Platform, content: @Composable (TicketPaint) 
     }
 }
 
-class TicketTint(val fill: Color, val content: Color, val detail: Color, val perforation: Color, val outline: Color?)
+data class TicketTint(val fill: Color, val content: Color, val detail: Color, val perforation: Color, val outline: Color?)
 
 @Composable
 fun ticketTint(platform: Platform): TicketTint {

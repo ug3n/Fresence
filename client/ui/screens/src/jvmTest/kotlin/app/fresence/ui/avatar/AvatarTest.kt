@@ -30,6 +30,7 @@ import app.fresence.media.LocalLogWarn
 import app.fresence.ui.model.Presence
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runComposeUiTest
+import okio.ByteString.Companion.toByteString
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Surface
 import kotlin.math.abs
@@ -67,7 +68,7 @@ class AvatarTest {
     fun undecodableBytesShowTheInitial() = runComposeUiTest {
         setContent {
             MaterialTheme {
-                Avatar("Nika", Presence.Online, image = rememberAvatarImage(byteArrayOf(1, 2, 3, 4)))
+                Avatar("Nika", Presence.Online, image = rememberAvatarImage(byteArrayOf(1, 2, 3, 4).toByteString()))
             }
         }
         onNodeWithText("N").assertIsDisplayed()
@@ -176,7 +177,7 @@ class AvatarTest {
         var republish by mutableStateOf(false)
         var decoded: ImageBitmap? = null
         setContent {
-            key(republish) { decoded = rememberAvatarImage(bytes.copyOf()) }
+            key(republish) { decoded = rememberAvatarImage(bytes.toByteString()) }
         }
         waitForIdle()
         val first = assertNotNull(decoded)
@@ -193,7 +194,7 @@ class AvatarTest {
         var shown: ImageBitmap? = null
         setContent {
             CompositionLocalProvider(LocalLogWarn provides { event, _, _ -> failures += event }) {
-                key(republish) { shown = rememberAvatarImage(broken.copyOf()) }
+                key(republish) { shown = rememberAvatarImage(broken.toByteString()) }
             }
         }
         waitForIdle()

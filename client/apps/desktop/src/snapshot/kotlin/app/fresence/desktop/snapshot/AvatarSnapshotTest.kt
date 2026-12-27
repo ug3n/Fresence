@@ -60,7 +60,7 @@ class AvatarSnapshotTest {
     @Snapshot("member-avatar#viewers-draw-the-avatar")
     fun presenceOnPictures() = rule.screen(360, 400, dark = true, make = { sampleModel(DemoClock().now()) }, check = TextsLaidOut) { model ->
         val bytes = SampleAvatar.toByteArray()
-        val image = rememberAvatarImage(bytes)
+        val image = rememberAvatarImage(SampleAvatar)
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             for ((label, presence, dnd) in listOf(
                 Triple("Online", Presence.Online, false),

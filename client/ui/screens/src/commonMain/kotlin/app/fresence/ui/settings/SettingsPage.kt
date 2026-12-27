@@ -438,7 +438,7 @@ private fun SettingsLevelPage(
     Box(modifier.endsRenameOnTouchOutside(name, LocalFocusManager.current)) {
         val page = remember { MutableTransitionState(!ui.avatar.open) }
         page.targetState = !ui.avatar.open
-        if (profile) AvatarEditContent(ui.avatar, events.avatar, platform, view.name, view.avatar?.bytes?.toByteArray(), view.hasAvatar, keep = !page.isIdle)
+        if (profile) AvatarEditContent(ui.avatar, events.avatar, platform, view.name, view.avatar?.bytes, view.hasAvatar, keep = !page.isIdle)
         AnimatedVisibility(page, enter = fadeIn(effects), exit = fadeOut(effects)) {
             Scaffold(topBar = { FresenceTopBar(onBack) { Text(stringResource(level.title)) } }) { padding ->
                 val missing = actions.missing() + listOfNotNull(
@@ -648,7 +648,7 @@ private fun ProfileAvatar(view: SettingsView, size: Dp, badge: Dp = 0.dp, onClic
     val shape = MaterialShapes.Cookie9Sided.toShape()
     Box(Modifier.semantics(mergeDescendants = true) { contentDescription = label }) {
         Box(Modifier.size(size).clip(shape).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
-            Avatar(view.name, Presence.Unknown, size, image = rememberAvatarImage(view.avatar?.bytes?.toByteArray()))
+            Avatar(view.name, Presence.Unknown, size, image = rememberAvatarImage(view.avatar?.bytes))
         }
         if (badge > 0.dp) PhotoBadge(Modifier.align(Alignment.BottomEnd), badge)
     }
@@ -659,7 +659,7 @@ private fun ProfileCard(view: SettingsView, onProfile: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     PressSurface(onClick = onProfile, shape = RoundedCornerShape(48.dp), color = colors.primaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            MaterialTheme(colorScheme = colors.copy(secondaryContainer = colors.primary, onSecondaryContainer = colors.onPrimary)) {
+            MaterialTheme(colorScheme = remember(colors) { colors.copy(secondaryContainer = colors.primary, onSecondaryContainer = colors.onPrimary) }) {
                 ProfileAvatar(view, ProfileCardAvatarSize)
             }
             Column(Modifier.weight(1f)) {

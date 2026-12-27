@@ -37,9 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -79,7 +79,7 @@ private const val EXAMPLES_NARROW = 2
 internal fun ModeSwitch(card: Boolean, onCard: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     val shown by animateFloatAsState(if (enabled) 1f else 0f, Motion.disclose(), label = "switch")
-    Row(modifier.alpha(shown).clip(CircleShape).background(colors.surfaceContainerHigh).padding(4.dp).selectableGroup()) {
+    Row(modifier.graphicsLayer { alpha = shown }.clip(CircleShape).background(colors.surfaceContainerHigh).padding(4.dp).selectableGroup()) {
         for (one in listOf(false, true)) {
             val on = one == card
             Box(
