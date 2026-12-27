@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 private object Scopes {
     private val byModule: Map<String, KoScope> by lazy {
-        listOf("model", "core", "demo", "design", "media", "card", "screens", "androidApp", "desktopApp").associateWith { module ->
+        listOf("design", "media", "card", "screens", "androidApp", "desktopApp").associateWith { module ->
             Konsist.scopeFromExternalDirectory(File(moduleDir(module), "src").canonicalPath)
                 .also { check(it.files.isNotEmpty()) { "no Kotlin sources in module $module" } }
         }
@@ -19,8 +19,13 @@ private object Scopes {
         .map { byModule.getValue(it) }
         .reduce { all, next -> all + next }
 
+    // Read as text: only the text rules look at these modules, and a Konsist parse of them costs seconds.
+    private val engine by lazy {
+        listOf("model", "core", "demo").flatMap { ktFiles(File(moduleDir(it), "src")) }.map { it.canonicalPath to it.readText() }
+    }
+
     val ui by lazy { scope("design", "media", "card", "screens") }
-    val all by lazy { scope("model", "core", "demo", "design", "media", "card", "screens", "androidApp", "desktopApp") }
+    val all by lazy { engine + client.files.map { it.path to it.text } }
     val dispatcherModules by lazy { scope("card", "screens", "androidApp") }
     val client by lazy { scope("design", "media", "card", "screens", "androidApp", "desktopApp") }
 }
@@ -138,7 +143,7 @@ class ArchRulesTest {
 
     @Test
     fun noElseBranchOverASealedType() {
-        val sealed = SourceScan.sealedFamily(Scopes.all.files.map { it.text })
+        val sealed = SourceScan.sealedFamily(Scopes.all.map { it.second })
         val violations = uiScope.files.filter { isMainSource(it.path) }
             .flatMap { file -> SourceScan.elseOverSealed(file.text, sealed).map { "${file.path}:$it" } }
         ratchet("no_else_branch_over_a_sealed_type", violations, SEALED_ELSE_CEILING, "list every case so a new one fails to compile")
@@ -191,9 +196,9 @@ class ArchRulesTest {
 
     @Test
     fun runCatchingDoesNotGrow() {
-        val sites = Scopes.all.files.filter { isMainSource(it.path) }.flatMap { file ->
-            val text = SourceScan.blank(file.text)
-            RUN_CATCHING.findAll(text).map { "${file.path}:${SourceScan.lineOf(text, it.range.first)}" }.toList()
+        val sites = Scopes.all.filter { isMainSource(it.first) }.flatMap { (path, source) ->
+            val text = SourceScan.blank(source)
+            RUN_CATCHING.findAll(text).map { "$path:${SourceScan.lineOf(text, it.range.first)}" }.toList()
         }
         ratchet("run_catching_outside_attempt", sites, RUN_CATCHING_CEILING, "use attempt or catchNonCancel")
     }
