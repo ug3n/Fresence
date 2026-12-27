@@ -233,9 +233,7 @@ private fun EditorPage(
                 ) {
                     val line = lastWhile(said, said != null)
                     Column(Modifier.padding(bottom = HeaderGap).fillMaxWidth().minimumInteractiveComponentSize()) {
-                        AnimatedContent(line, transitionSpec = { swapInPlace() }, contentAlignment = Alignment.CenterStart) {
-                            EditorLineRow(it, state, links.onSets)
-                        }
+                        AnimatedContent(line, transitionSpec = { swapInPlace() }, contentAlignment = Alignment.CenterStart) { EditorLineRow(it, state, links) }
                     }
                 }
             }
@@ -317,7 +315,7 @@ private fun editorLine(ui: EditorUi, explained: Boolean): EditorLine? {
 }
 
 @Composable
-private fun EditorLineRow(line: EditorLine?, state: EditorState, onSets: (() -> Unit)?) {
+private fun EditorLineRow(line: EditorLine?, state: EditorState, links: EditorLinks) {
     val scheme = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         when (line) {
@@ -329,6 +327,7 @@ private fun EditorLineRow(line: EditorLine?, state: EditorState, onSets: (() -> 
             is EditorLine.Refused -> {
                 Symbol("error", size = 18.dp, tint = scheme.error)
                 Text(line.text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, color = scheme.error)
+                val onSets = links.onSets
                 if (line.cardsFull && onSets != null) TextButton(onClick = onSets) { Text(stringResource(Res.string.card_editor_open_sets)) }
             }
             is EditorLine.Unpublished -> Text(line.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
