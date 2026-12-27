@@ -284,6 +284,24 @@ class IdentityUpkeepScenarioTest {
     }
 
     @Test
+    fun aDeviceRevokedWhileItWasOffStartsUpWithoutReportingAnError() = scenario {
+        val phone = harness.device("phone").also { it.createAccount("Ann") }
+        phone.createRoom("Home")
+        val laptop = harness.device("laptop")
+        laptop.joinAccountOf(phone)
+        val me = phone.me()
+        phone.stop()
+        laptop.revokeDevice(me.device)
+
+        val restarted = harness.device("phone again", home = phone.home)
+        restarted.awaitModel(30.seconds) { it.session == SessionState.Gone(GoneReason.DeviceRevoked) }
+        restarted.log.awaitCount(1, "warn:identity_server_refused")
+        restarted.stop()
+
+        assertEquals(emptyList(), restarted.log.events.filter { it.startsWith("error:") })
+    }
+
+    @Test
     fun keyPackagesLeftByAStartWithoutTheServerArePublishedOnceItAnswers() = scenario {
         val first = harness.device("Bob").also { it.createAccount("Bob") }
         first.stop()
