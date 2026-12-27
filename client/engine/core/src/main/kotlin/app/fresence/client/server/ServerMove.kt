@@ -3,6 +3,7 @@ package app.fresence.client.server
 import app.fresence.client.delivery.Delivery
 import app.fresence.client.identity.Identity
 import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.Staying
 import app.fresence.client.identity.parseProvisionCode
 import app.fresence.client.rooms.RememberedJoins
 import app.fresence.client.rooms.RoomEntry
@@ -109,7 +110,7 @@ class ServerMove(
         if (choice.device_code.isNotEmpty() && parseProvisionCode(choice.device_code).server == origin) {
             env.scope.launch(env.dispatchers.default) {
                 catchNonCancel({ e -> env.log.info("server_device_link_failed", cause = e) }) {
-                    identity.addByNewCode(choice.device_code) { rooms.refresh() }
+                    identity.addByNewCode(choice.device_code, Staying { staying(it) }) { rooms.refresh() }
                 }
             }
         }

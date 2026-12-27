@@ -13,6 +13,7 @@ import app.fresence.client.identity.Offer
 import app.fresence.client.identity.ProvisionCode
 import app.fresence.client.identity.Shown
 import app.fresence.client.identity.Side
+import app.fresence.client.identity.Staying
 import app.fresence.client.identity.goneReason
 import app.fresence.client.identity.linkCheck
 import app.fresence.client.identity.parseProvisionCode
@@ -245,6 +246,7 @@ class Core(
             catchNonCancel({ e -> env.log.info("identity_start_failed", cause = e) }) { identity.start() }
         }
         env.scope.launch(env.dispatchers.default) { recordRemoval() }
+        env.scope.launch(env.dispatchers.default) { identity.placeLinkedDevices(::roomGroups, rooms::retend) }
         pushTargets.start()
         delivery.start(passive = true)
         if (identity.state.value == IdentityState.NoAccount) {
@@ -275,6 +277,8 @@ class Core(
         catalog.follow(model.map { it.session })
         launchOwnCardBack()
     }
+
+    private fun roomGroups() = rooms.state.value.rooms.filterValues { !it.leaving }.keys.map { it.bytes }
 
     private suspend fun recordRemoval() {
         val why = combine(identity.state, stores.config.state, move.phase) { id, config, phase ->
@@ -390,7 +394,9 @@ class Core(
         try {
             send(AccountCodeStep.Code(shown.code.toText()))
             val join = identity.awaitJoin(shown)
-            val admit = env.scope.async(env.dispatchers.default, start = CoroutineStart.LAZY) { identity.admit(shown, join, ::joinRoomsWithNewDevice) }
+            val admit = env.scope.async(env.dispatchers.default, start = CoroutineStart.LAZY) {
+                identity.admit(shown, join, ::joinRoomsWithNewDevice, stayingWhileAdding)
+            }
             admission = admit
             send(AccountCodeStep.Request(linkCheck(shown.code, join.deviceKey)) { if (confirmed.complete(true)) admit.start() })
             val watching = launch { catchNonCancel({ e -> if (!confirmed.isCompleted) throw e }) { identity.watchCode(shown) } }
@@ -444,10 +450,12 @@ class Core(
     override suspend fun addDevice(code: String) {
         // A code the account shows must not move this device to its server.
         if (parseProvisionCode(code).shownBy != Side.NEW) throw ClientError.InvalidCode(REASON_PROVISION_WRONG_SIDE)
-        if (!move.movesForDeviceCode(code)) identity.addByNewCode(code, ::joinRoomsWithNewDevice)
+        if (!move.movesForDeviceCode(code)) identity.addByNewCode(code, stayingWhileAdding, ::joinRoomsWithNewDevice)
     }
 
-    // The device is in the account by now: a failure here is no failure of the linking, the next pass adds its leaves.
+    private val stayingWhileAdding = Staying { move.staying(it) }
+
+    // The device is in the account by now: a failure here is no failure of the linking.
     private suspend fun joinRoomsWithNewDevice() {
         catchNonCancel({ e -> env.log.info("new_device_not_in_rooms", cause = e) }) { rooms.refresh() }
     }

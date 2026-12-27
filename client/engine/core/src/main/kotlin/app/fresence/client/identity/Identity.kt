@@ -51,6 +51,7 @@ import fresence.rooms.v1.RoomServiceClient
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -127,6 +128,7 @@ class Identity(
     private var watch: Job? = null
     private val forming = Serial()
     private val upkeepDue = Channel<Unit>(Channel.CONFLATED)
+    private val linked = Channel<DeviceId>(Channel.UNLIMITED)
 
     private class Bound(val crypto: MlsCrypto, val keyPackages: KeyPackageUpkeep, val upkeep: GroupUpkeep)
 
@@ -240,7 +242,8 @@ class Identity(
 
     suspend fun watchCode(shown: Shown): Nothing = provisioning.watch(shown.code)
 
-    internal suspend fun admit(shown: Shown, join: Join, onReady: suspend () -> Unit) = provisioning.admit(shown.code, shown.key, join, onReady)
+    internal suspend fun admit(shown: Shown, join: Join, onReady: suspend () -> Unit, staying: Staying) =
+        provisioning.admit(shown.code, shown.key, join, onReady, staying)
 
     // The key is fresh each time: an account that refused one keeps its co-signature.
     internal suspend fun requestJoin(text: String, posting: () -> Unit): JoinRequest {
@@ -288,11 +291,50 @@ class Identity(
     }
 
     // A live device scans the QR of a new device; returns after the new device reported Ready and onReady added its leaves.
-    suspend fun addByNewCode(text: String, onReady: suspend () -> Unit) {
+    suspend fun addByNewCode(text: String, staying: Staying, onReady: suspend () -> Unit) {
         val code = parseProvisionCode(text)
         if (code.shownBy != Side.NEW) throw ClientError.InvalidCode(REASON_PROVISION_WRONG_SIDE)
         if (code.server != origin) throw ClientError.InvalidCode("other_server")
-        provisioning.scanNew(code, ready().account, onReady)
+        provisioning.scanNew(code, ready().account, onReady, staying)
+    }
+
+    // A linked device publishes its KeyPackages after the append and nothing announces them, so a group that lacks its leaf
+    // is tended again until it has one.
+    suspend fun placeLinkedDevices(rooms: () -> Collection<ByteString>, tend: suspend (ByteString) -> Unit): Unit = coroutineScope {
+        for (device in linked) launch { placeUntilHeld(device, rooms, tend) }
+    }
+
+    private suspend fun placeUntilHeld(device: DeviceId, rooms: () -> Collection<ByteString>, tend: suspend (ByteString) -> Unit) {
+        val backoff = Backoff(UPKEEP_FIRST, REFUSED_CAP)
+        while (true) {
+            val since = reconnect.count.value
+            val account = (mutableState.value as? IdentityState.Ready)?.account ?: return
+            if (chains.held(account)?.revoked(device) == true) return
+            val placed = catchNonCancel({ e -> unplaced(e) }) {
+                if (chains.held(account)?.isActive(device) != true) chains.refresh(account)
+                val groups = rooms() + accountGroupId(account).toByteString()
+                val had = groups.map { group ->
+                    catchNonCancel({ e -> unplaced(e) }) {
+                        val lacking = lacks(group, device)
+                        if (lacking) tend(group)
+                        !lacking
+                    }
+                }
+                had.all { it } && chains.held(account)?.isActive(device) == true
+            }
+            if (placed == true) return
+            reconnect.backOff(backoff, since)
+        }
+    }
+
+    private suspend fun lacks(group: ByteString, device: DeviceId): Boolean {
+        val id = group.toByteArray()
+        return crypto.held(id) && crypto.members(id).none { it.key.toByteString() == device.bytes }
+    }
+
+    private fun unplaced(e: Throwable?): Boolean {
+        env.log.info("identity_linked_device_unplaced", cause = e)
+        return false
     }
 
     suspend fun revoke(device: DeviceId) {
@@ -361,6 +403,7 @@ class Identity(
             session.callPublic { accounts.AppendLink().execute(AppendLinkRequest(account_id = account.bytes, signed_link = signLink(link, keys.signingKey()))) }
         }
         chains.refresh(account)
+        linked.trySend(DeviceId(deviceKey))
     }
 
     private suspend fun appendOwn(build: (seq: Long, prev: ByteString) -> Link) {

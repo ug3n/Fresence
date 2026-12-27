@@ -116,6 +116,10 @@ internal suspend fun <T> throughOffline(pause: Duration, action: suspend () -> T
     return (done ?: throw ClientError.InvalidCode(REASON_PROVISION_EXPIRED)).getOrThrow()
 }
 
+fun interface Staying {
+    suspend fun run(action: suspend () -> Unit)
+}
+
 internal class Offer(val account: ByteString, val liveKey: ByteString) {
     fun toBytes(): ByteString = Buffer().frame(account).frame(liveKey).readByteString()
 
@@ -144,13 +148,13 @@ class Provisioning(
 
     // The live device scans the new device's QR, offers its own key, waits for the Join, appends the link and stays on the
     // channel until the new device reports Ready (active, KeyPackages published); then onReady adds the leaves.
-    suspend fun scanNew(code: ProvisionCode, account: AccountId, onReady: suspend () -> Unit) {
+    suspend fun scanNew(code: ProvisionCode, account: AccountId, onReady: suspend () -> Unit, staying: Staying) {
         require(code.shownBy == Side.NEW)
         val mine = ProvisionKey.generate()
         val offer = Offer(account.bytes, mine.publicKey().toByteString())
         send(code, ProvisionDirection.TO_NEW_DEVICE, offer.toBytes())
         val join = receiveFor(code, mine, ProvisionDirection.TO_LIVE_DEVICE) { Join.parse(it)?.takeIf { j -> j.deviceKey == code.subject } }
-        admit(code, mine, join, onReady)
+        admit(code, mine, join, onReady, staying)
     }
 
     internal suspend fun awaitJoin(shown: Shown): Join {
@@ -162,12 +166,14 @@ class Provisioning(
 
     suspend fun watch(code: ProvisionCode): Nothing = receive<Nothing>(code.channelId) { null }
 
-    internal suspend fun admit(code: ProvisionCode, key: ProvisionKey, join: Join, onReady: suspend () -> Unit) = confirmed {
-        if (code.shownBy == Side.LIVE) appendForScanner(code, join) else appendAddDevice(join.deviceKey, join.coSig)
-        receive(code.channelId, throughOffline = true) { message ->
-            open(key, code, ProvisionDirection.TO_LIVE_DEVICE, message)?.let(Ready::parse)?.takeIf { it.deviceKey == join.deviceKey }
+    internal suspend fun admit(code: ProvisionCode, key: ProvisionKey, join: Join, onReady: suspend () -> Unit, staying: Staying) = confirmed {
+        staying.run {
+            if (code.shownBy == Side.LIVE) appendForScanner(code, join) else appendAddDevice(join.deviceKey, join.coSig)
+            receive(code.channelId, throughOffline = true) { message ->
+                open(key, code, ProvisionDirection.TO_LIVE_DEVICE, message)?.let(Ready::parse)?.takeIf { it.deviceKey == join.deviceKey }
+            }
+            onReady()
         }
-        onReady()
     }
 
     // The device that scanned waits for this link, so giving up on it withdraws the code.

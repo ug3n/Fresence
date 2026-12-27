@@ -10,13 +10,24 @@ import app.fresence.client.store.Stores
 import app.fresence.model.ClientError
 import app.fresence.model.JoinResult
 import app.fresence.model.REASON_ACCOUNT_IN_USE
+import app.fresence.model.REASON_SERVER_MOVING
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
+import com.squareup.wire.GrpcCall
+import com.squareup.wire.GrpcStreamingCall
+import fresence.delivery.v1.DeliveryServiceClient
+import fresence.delivery.v1.SubscribeRequest
+import fresence.delivery.v1.SubscribeResponse
+import fresence.identity.v1.AccountServiceClient
+import fresence.identity.v1.AppendLinkRequest
+import fresence.identity.v1.AppendLinkResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
 import org.junit.ClassRule
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import kotlin.test.Test
@@ -27,6 +38,24 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 
 private val TTL = 1.days
+
+private fun deafStream(real: DeliveryServiceClient): DeliveryServiceClient = object : DeliveryServiceClient by real {
+    override fun Subscribe(): GrpcStreamingCall<SubscribeRequest, SubscribeResponse> = throw IOException("down")
+}
+
+private fun holdingFirstAppend(real: AccountServiceClient, appended: CompletableDeferred<Unit>, answer: CompletableDeferred<Unit>) =
+    object : AccountServiceClient by real {
+        override fun AppendLink(): GrpcCall<AppendLinkRequest, AppendLinkResponse> {
+            val call = real.AppendLink()
+            return object : GrpcCall<AppendLinkRequest, AppendLinkResponse> by call {
+                override suspend fun execute(request: AppendLinkRequest): AppendLinkResponse {
+                    val response = call.execute(request)
+                    if (appended.complete(Unit)) answer.await()
+                    return response
+                }
+            }
+        }
+    }
 
 class ServerMoveScenarioTest {
     private suspend fun TestDevice.firstAccount(name: String): RoomId {
@@ -157,6 +186,23 @@ class ServerMoveScenarioTest {
 
         val account = checkNotNull(moved.awaitModel { it.me != null }.me).account
         phone.awaitModel("the linked phone", 60.seconds) { it.me?.account == account && it.session == SessionState.Online }
+    }
+
+    @Test
+    fun a_server_change_ends_the_device_add_before_the_account_is_dropped_under_it() = devices {
+        val appended = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        val ann = cloud.device("ann", wrapStream = ::deafStream, wrapAccountService = { holdingFirstAppend(it, appended, answer) })
+        ann.firstAccount("Ann")
+        val computer = cloud.device("computer")
+        val code = computer.showDeviceCode()
+        val adding = async { runCatching { ann.addDevice(code) } }
+        appended.await()
+
+        ann.useServer(own.url)
+
+        val failure = withTimeout(15.seconds) { adding.await() }.exceptionOrNull()
+        assertEquals(REASON_SERVER_MOVING, (failure as? ClientError.Failed)?.reason)
     }
 
     @Test

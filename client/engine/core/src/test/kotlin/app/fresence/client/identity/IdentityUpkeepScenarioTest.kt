@@ -16,12 +16,16 @@ import fresence.delivery.v1.DeliveryServiceClient
 import fresence.delivery.v1.SubscribeRequest
 import fresence.delivery.v1.SubscribeResponse
 import fresence.identity.v1.AccountServiceClient
+import fresence.identity.v1.ClaimKeyPackagesRequest
+import fresence.identity.v1.ClaimKeyPackagesResponse
 import fresence.identity.v1.DeleteStaleKeyPackagesRequest
 import fresence.identity.v1.DeleteStaleKeyPackagesResponse
 import fresence.identity.v1.GetChainRequest
 import fresence.identity.v1.GetChainResponse
 import fresence.identity.v1.PublishKeyPackagesRequest
 import fresence.identity.v1.PublishKeyPackagesResponse
+import fresence.identity.v1.SendProvisionRequest
+import fresence.identity.v1.SendProvisionResponse
 import fresence.identity.v1.SessionServiceClient
 import fresence.identity.v1.SignInRequest
 import fresence.identity.v1.SignInResponse
@@ -31,6 +35,7 @@ import fresence.rooms.v1.CreateGroupResponse
 import fresence.rooms.v1.RoomServiceClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.junit.ClassRule
 import java.io.IOException
@@ -142,6 +147,31 @@ private class RefusingDevice {
 private suspend fun TestDevice.linkTo(phone: TestDevice) {
     phone.addDevice(showDeviceCode())
     awaitModel { it.me != null }
+}
+
+private fun unclaimable(real: AccountServiceClient, down: AtomicBoolean): AccountServiceClient = object : AccountServiceClient by real {
+    override fun ClaimKeyPackages(): GrpcCall<ClaimKeyPackagesRequest, ClaimKeyPackagesResponse> {
+        val call = real.ClaimKeyPackages()
+        return object : GrpcCall<ClaimKeyPackagesRequest, ClaimKeyPackagesResponse> by call {
+            override suspend fun execute(request: ClaimKeyPackagesRequest): ClaimKeyPackagesResponse =
+                if (down.get()) throw IOException("down") else call.execute(request)
+        }
+    }
+}
+
+private fun neverReady(real: AccountServiceClient): AccountServiceClient {
+    val sent = AtomicInteger()
+    return object : AccountServiceClient by real {
+        override fun SendProvision(): GrpcCall<SendProvisionRequest, SendProvisionResponse> {
+            val call = real.SendProvision()
+            return object : GrpcCall<SendProvisionRequest, SendProvisionResponse> by call {
+                override suspend fun execute(request: SendProvisionRequest): SendProvisionResponse {
+                    val isJoin = sent.incrementAndGet() == 1
+                    return if (isJoin) call.execute(request) else SendProvisionResponse()
+                }
+            }
+        }
+    }
 }
 
 private suspend fun TestDevice.signedOut() = awaitModel { it.session is SessionState.Gone }.session
@@ -264,6 +294,32 @@ class IdentityUpkeepScenarioTest {
         upkeep.down.set(false)
 
         withTimeout(30.seconds) { upkeep.published.await() }
+    }
+
+    @Test
+    fun aLinkedDeviceGetsItsRoomsWhenTheFirstAddDidNotAnswer() = scenario {
+        val down = AtomicBoolean(true)
+        val phone = harness.device("phone", wrapStream = ::deafStream, wrapAccountService = { unclaimable(it, down) })
+        phone.createAccount("Ann")
+        val home = phone.createRoom("Home")
+        val computer = harness.device("computer")
+        phone.addDevice(computer.showDeviceCode())
+
+        down.set(false)
+
+        computer.awaitModel(30.seconds) { model -> model.rooms.any { it.id == home && !it.joining } }
+    }
+
+    @Test
+    fun aLinkedDeviceWhoseReadyNeverArrivesStillGetsItsRooms() = scenario {
+        val phone = harness.device("phone", wrapStream = ::deafStream).also { it.createAccount("Ann") }
+        val home = phone.createRoom("Home")
+        val computer = harness.device("computer", wrapAccountService = ::neverReady)
+        val code = computer.showDeviceCode()
+        val adding = launch { phone.addDevice(code) }
+
+        computer.awaitModel(30.seconds) { model -> model.rooms.any { it.id == home && !it.joining } }
+        adding.cancel()
     }
 
     companion object {
