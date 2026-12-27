@@ -2,6 +2,7 @@ package app.fresence.desktop.tileagent
 
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.tileVersions
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.BeforeTest
@@ -107,5 +108,70 @@ internal class TileAgentCardTest : ServedAgent() {
         assertTrue("took back the request for card c1" in tile, tile)
         assertTrue("took back the request for card c1" in card, card)
         assertTrue("took back the request for c1." in next, next)
+    }
+
+    @Test
+    fun aTileThatWasNeverPutRefusesTheCardByName() {
+        val refused = putCard(otherClock(), MAIN)
+
+        assertTrue("c1-main is on the card and was not put" in refused, refused)
+        assertEquals(null, account.value!!.saved_cards["c1"])
+    }
+
+    @Test
+    fun aSavedTileThatNoLongerDrawsRefusesTheCardByName() {
+        putMain()
+        putCard(otherClock(), MAIN)
+        val saved = account.value!!.saved_cards.getValue("c1")
+        val broken = saved.tiles.mapValues { it.value.copy(code = DRAWS.replace("render: () => (", "render: () => missing(")) }
+        account.update { it!!.copy(saved_cards = mapOf("c1" to saved.copy(tiles = broken))) }
+
+        val refused = putCard(otherClock(), MAIN)
+
+        assertTrue("c1-main does not draw in 4x2" in refused, refused)
+        assertEquals(broken, account.value!!.saved_cards.getValue("c1").tiles)
+    }
+
+    @Test
+    fun tooMuchCodeOnACardIsRefusedWithTheLargestTileAndTheLimit() {
+        val tiles = (0..4).map { index ->
+            val padded = JsonPrimitive(DRAWS + "\n//" + "x".repeat(14_000 + index))
+            answer("tile_put", """{"id":"t$index","card":"c1","size":"1x1","code":$padded}""")
+            """{"kind":"own","id":"t$index","col":${index % 4},"row":${index / 4},"cols":1,"rows":1}"""
+        }
+
+        val refused = putCard(otherClock(), *tiles.toTypedArray())
+
+        assertTrue("at most 65536; c1-t4 is the largest" in refused, refused)
+        assertEquals(null, account.value!!.saved_cards["c1"])
+    }
+
+    @Test
+    fun aNameOrPlanTooLongIsRefusedWithItsLimit() {
+        putMain()
+
+        val refused = answer(
+            "card_put",
+            """{"id":"c1","name":"${"n".repeat(41)}","plan":"${"p".repeat(2001)}","row":[${otherClock()}],"detail":[$MAIN]}""",
+        ).text
+
+        assertTrue("the `name` is 41 characters, at most 40" in refused, refused)
+        assertTrue("the `plan` is 2001 characters, at most 2000" in refused, refused)
+        assertEquals(null, account.value!!.saved_cards["c1"])
+    }
+
+    @Test
+    fun aCorrectionWithoutAPlanKeepsTheSavedOne() {
+        putMain()
+        putCard(otherClock(), MAIN)
+        time.advanceTimeBy(60_000)
+        runBlocking { bench.cards.ask("c1", "bigger", CardMakeup.MIX) }
+        answer("tile_wishes", "{}")
+
+        val stored = answer("card_put", """{"id":"c1","row":[${otherClock()}],"detail":[$MAIN]}""").text
+
+        assertTrue("Stored card c1" in stored, stored)
+        assertTrue("there is no `plan`" !in stored, stored)
+        assertEquals("cups", account.value!!.saved_cards.getValue("c1").plan)
     }
 }

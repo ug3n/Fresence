@@ -1,16 +1,19 @@
 package app.fresence.client.tiles
 
 import app.fresence.client.crypto.SecureRandomSource
+import app.fresence.client.crypto.wireOf
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.customTiles
 import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.protocol.TILE_CODE_MAX_BYTES
 import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
+import fresence.content.v1.SceneDrawing
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileWish
 import kotlinx.coroutines.CoroutineDispatcher
@@ -83,6 +86,30 @@ class CardBench internal constructor(
 
     /** The tiles `session` put for the card and has not stored, by the id each has in the account. */
     fun tiles(card: String, session: String?): Map<String, CardTile> = put.value[Put(requestNow(card), session)].orEmpty()
+
+    fun now(): Instant = env.clock.now()
+
+    /** By custom tile of `layout`, the program it would be stored with; null for one that was neither put nor saved. */
+    fun programs(card: String, layout: Layout, session: String? = null): Map<String, TileProgram?> =
+        programsOf(layout, content.value?.saved_cards?.get(card), tiles(card, session))
+
+    /** By id, the custom tiles of `layout` drawn in their places with sample readings; one that does not draw is left out. */
+    suspend fun drawings(layout: Layout, programs: Map<String, TileProgram>, now: Instant = now()): Map<String, SceneDrawing> =
+        (layout.row + layout.detail).mapNotNull { widget ->
+            val tile = widget.scene?.ref?.element?.takeIf { it.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX) ?: return@mapNotNull null
+            val program = programs[tile] ?: return@mapNotNull null
+            val size = TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1)
+            val input = TileInput(
+                cols = size.cols,
+                rows = size.rows,
+                now = now.toEpochMilliseconds(),
+                knobs = program.knobs.toJson(),
+                living = program.living,
+                tone = program.tone,
+            )
+            val scene = (TileRunner(tile, program.code, program.source, engine).render(input) as? TileResult.Ok)?.value
+            scene?.let { tile to SceneDrawing(tile = tile, scene = it, observed_at = wireOf(now), cols = size.cols, rows = size.rows) }
+        }.toMap()
 
     /** The program of the tile `name` of a card, checked and drawn in the one size its place has and kept in memory. */
     suspend fun putTile(

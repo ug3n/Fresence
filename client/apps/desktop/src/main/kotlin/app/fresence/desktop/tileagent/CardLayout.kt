@@ -225,13 +225,13 @@ private class Reading(val card: String, val makeup: CardMakeup) {
     }
 }
 
-private fun notes(arguments: JsonObject, makeup: CardMakeup, detail: List<Placed>, custom: Int): List<String> = listOfNotNull(
-    "there is no `plan`".takeIf { arguments.word("plan") == null },
+private fun notes(planned: Boolean, makeup: CardMakeup, detail: List<Placed>, custom: Int): List<String> = listOfNotNull(
+    "there is no `plan`".takeIf { !planned },
     "no tile is the main one: give one 2x2 or 4x2 in `detail`".takeIf { detail.none { it.cells.size >= MAIN_CELLS } },
     "$custom own tiles, this card wants at least ${makeup.fewestCustom}".takeIf { custom < makeup.fewestCustom },
 )
 
-internal fun cardLayout(arguments: JsonObject, card: String, makeup: CardMakeup): CardLayout {
+internal fun cardLayout(arguments: JsonObject, card: String, makeup: CardMakeup, keptPlan: String = ""): CardLayout {
     val reading = Reading(card, makeup)
     val row = reading.grid(arguments["row"])
     val detail = reading.grid(arguments["detail"])
@@ -245,6 +245,6 @@ internal fun cardLayout(arguments: JsonObject, card: String, makeup: CardMakeup)
         layout = Layout(row = row.map { it.widget }, detail = detail.map { it.widget }),
         custom = custom,
         faults = reading.faults,
-        notes = notes(arguments, makeup, detail, custom.size),
+        notes = notes(arguments.word("plan") != null || keptPlan.isNotEmpty(), makeup, detail, custom.size),
     )
 }

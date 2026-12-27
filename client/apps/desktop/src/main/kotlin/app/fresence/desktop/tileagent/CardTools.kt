@@ -9,7 +9,10 @@ import app.fresence.client.tiles.TilePut
 import app.fresence.client.tiles.TileWishHeld
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
+import app.fresence.protocol.SAVED_CARD_NAME_MAX_CHARS
+import app.fresence.protocol.SAVED_CARD_PLAN_MAX_CHARS
 import fresence.content.v1.SavedCard
+import fresence.content.v1.TileProgram
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -19,6 +22,7 @@ import kotlinx.serialization.json.putJsonObject
 
 internal const val CARD_GUIDE_TOOL = "card_guide"
 internal const val CARD_PUT_TOOL = "card_put"
+private const val CARD_CODE_MAX_BYTES = 64 * 1024
 
 internal fun JsonArrayBuilder.cardTools() {
     tool(
@@ -66,6 +70,19 @@ private fun SavedCard?.sizes(): Map<String, TileSize> {
         val place = widget.place ?: return@mapNotNull null
         element.removePrefix(TILE_PREFIX) to TileSize(place.cols, place.rows)
     }.toMap()
+}
+
+private fun tooLong(new: Boolean, name: String, plan: String): List<String> = listOfNotNull(
+    "the `name` is ${name.length} characters, at most $SAVED_CARD_NAME_MAX_CHARS".takeIf { new && name.length > SAVED_CARD_NAME_MAX_CHARS },
+    "the `plan` is ${plan.length} characters, at most $SAVED_CARD_PLAN_MAX_CHARS".takeIf { plan.length > SAVED_CARD_PLAN_MAX_CHARS },
+)
+
+private fun tooHeavy(programs: Map<String, TileProgram>): String? {
+    val sizes = programs.mapValues { (_, program) -> program.code.encodeToByteArray().size + program.source.encodeToByteArray().size }
+    val total = sizes.values.sum()
+    if (total <= CARD_CODE_MAX_BYTES) return null
+    val heaviest = sizes.maxBy { it.value }.key
+    return "the code and source of the own tiles are $total bytes, at most $CARD_CODE_MAX_BYTES; $heaviest is the largest"
 }
 
 internal class CardTools(private val bench: TileBench, private val pictured: suspend (ToolResult, List<TileDrawing>) -> ToolResult) {
@@ -164,15 +181,21 @@ internal class CardTools(private val bench: TileBench, private val pictured: sus
         if (run != null && bench.asked(run.taken) == null) return failed("The user no longer asks for this card. Stop.")
         val request = cards.request(id) ?: return if (cards.withdrawn(id, session)) cardTakenBack(id, run) else noCard(id)
         val name = arguments.string("name").orEmpty()
-        val layout = cardLayout(arguments, id, request.makeup)
+        val plan = arguments.string("plan")?.takeIf { it.isNotEmpty() } ?: request.saved?.plan.orEmpty()
+        val layout = cardLayout(arguments, id, request.makeup, request.saved?.plan.orEmpty())
         val sizes = request.saved.sizes() + cards.tiles(id, session).mapValues { it.value.size }
         val resized = layout.custom.mapNotNull { (tile, size) ->
             sizes[tile]?.takeIf { it != size }?.let { "$tile stands ${size.word()}, it is made for ${it.word()}" }
         }
         val unnamed = listOfNotNull("a new card needs a `name`".takeIf { request.saved == null && name.isEmpty() })
-        val faults = layout.faults + unnamed + resized
+        val programs = cards.programs(id, layout.layout, session)
+        val unput = programs.filterValues { it == null }.keys.map { "$it is on the card and was not put" }
+        val found = programs.mapNotNull { (tile, program) -> program?.let { tile to it } }.toMap()
+        val faults = layout.faults + unnamed + resized + unput + tooLong(request.saved == null, name, plan) + listOfNotNull(tooHeavy(found))
         if (faults.isNotEmpty()) return refused(id, faults, session)
-        val plan = arguments.string("plan").orEmpty()
+        val drawings = cards.drawings(layout.layout, found)
+        val undrawn = layout.custom.filterKeys { it !in drawings }.map { (tile, size) -> "$tile does not draw in ${size.word()}" }
+        if (undrawn.isNotEmpty()) return refused(id, undrawn, session)
         return when (val stored = cards.store(id, name, plan, layout.layout, session, run?.taken)) {
             is CardStored.Stored -> {
                 run?.made = true

@@ -1,18 +1,14 @@
 package app.fresence.client.tiles
 
-import app.fresence.client.crypto.wireOf
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.AccountContent
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomCards
-import app.fresence.model.scene.TILE_PREFIX
-import app.fresence.model.scene.TileSize
 import app.fresence.model.withCardRenamed
 import app.fresence.model.withoutSavedCard
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneDrawing
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -30,7 +26,6 @@ internal class OwnCards(
     private val content: StateFlow<AccountContent?>,
     private val bench: CardBench,
     private val editAccount: suspend ((AccountContent) -> AccountContent) -> Unit,
-    private val engine: CoroutineDispatcher = TileRunner.engineThread,
 ) : CustomCards {
     @OptIn(ExperimentalCoroutinesApi::class)
     override val cards: StateFlow<List<CustomCard>> = content
@@ -70,28 +65,9 @@ internal class OwnCards(
 
     override suspend fun askForCard(card: String, text: String, makeup: CardMakeup) = bench.ask(card, text, makeup)
 
-    override fun cardDrawings(card: String): Flow<Map<String, SceneDrawing>> =
-        content.map { it?.saved_cards?.get(card) }.distinctUntilChanged().map { it?.let { saved -> draw(saved) }.orEmpty() }
-
-    private suspend fun draw(card: SavedCard): Map<String, SceneDrawing> {
-        val places = card.layout?.let { it.row + it.detail }.orEmpty()
-        val now = env.clock.now()
-        return places.mapNotNull { widget ->
-            val tile = widget.scene?.ref?.element?.takeIf { it.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX) ?: return@mapNotNull null
-            val program = card.tiles[tile] ?: return@mapNotNull null
-            val size = TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1)
-            val input = TileInput(
-                cols = size.cols,
-                rows = size.rows,
-                now = now.toEpochMilliseconds(),
-                knobs = program.knobs.toJson(),
-                living = program.living,
-                tone = program.tone,
-            )
-            val scene = (TileRunner(tile, program.code, program.source, engine).render(input) as? TileResult.Ok)?.value
-            scene?.let { tile to SceneDrawing(tile = tile, scene = it, observed_at = wireOf(now), cols = size.cols, rows = size.rows) }
-        }.toMap()
-    }
+    override fun cardDrawings(card: String): Flow<Map<String, SceneDrawing>> = content.map { it?.saved_cards?.get(card) }
+        .distinctUntilChanged()
+        .map { saved -> saved?.layout?.let { bench.drawings(it, saved.tiles) }.orEmpty() }
 
     override suspend fun renameCard(card: String, name: String) = editAccount { it.withCardRenamed(card, name) }
 
