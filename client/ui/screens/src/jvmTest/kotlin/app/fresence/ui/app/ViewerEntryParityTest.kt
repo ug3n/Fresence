@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
@@ -797,6 +798,8 @@ class ViewerEntryParityTest : MainClockTest() {
 
     private fun pictureColor(post: Int) = Color(0xFF000000.toInt() or PICTURE_COLORS[post])
 
+    private fun backdropColor(post: Int) = lerp(pictureColor(post), Color.Black, BACKDROP_DIM)
+
     private fun PixelMap.isColor(x: Int, y: Int, color: Color) = this[x, y].let {
         abs(it.red - color.red) < SAME_CHANNEL && abs(it.green - color.green) < SAME_CHANNEL && abs(it.blue - color.blue) < SAME_CHANNEL
     }
@@ -852,7 +855,7 @@ class ViewerEntryParityTest : MainClockTest() {
             val rows = listOf(photo.top + chrome, photo.center.y, photo.bottom - chrome).map { it.toInt() }
             rows.flatMap { y ->
                 (photo.left.toInt() + 1 until photo.right.toInt() - 1).map { x ->
-                    checkNotNull(listOf(from, to).firstOrNull { image.isColor(x, y, pictureColor(it)) }) {
+                    checkNotNull(listOf(from, to).firstOrNull { image.isColor(x, y, pictureColor(it)) || image.isColor(x, y, backdropColor(it)) }) {
                         "frame $frame draws ${image[x, y]} at ($x, $y), neither picture $from nor $to"
                     }
                 }
@@ -1069,7 +1072,7 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun theLiftedListStaysStillWhileFlippingToATallerPostAndBack() = lowCard(::withAWideSecondPost) { ilya, window ->
+    fun theLiftedListAndTheBottomOfTheCardStayWhileFlippingBetweenASquareAndAWidePost() = lowCard(::withAWideSecondPost) { ilya, window ->
         fun nameTop() = onNodeWithText(ilya.card.name.value).fetchSemanticsNode().positionInRoot.y
         val stood = nameTop()
         onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
@@ -1078,7 +1081,7 @@ class ViewerEntryParityTest : MainClockTest() {
         assertTrue(lifted < stood, "the list did not move up from $stood")
 
         val (square, wide) = ilya.card.posts.map { cardMediaThumbTag(it.postId) }
-        val heights = listOf(wide, square, wide).map { thumb ->
+        val bottoms = listOf(wide, square, wide).map { thumb ->
             mainClock.autoAdvance = false
             val trace = traceFrames(FLIGHT_FRAMES, probes = mapOf("name" to ::nameTop), drive = {
                 if (it == 0) onNodeWithTag(thumb, useUnmergedTree = true).performClick()
@@ -1088,9 +1091,9 @@ class ViewerEntryParityTest : MainClockTest() {
             val tops = trace.series.getValue("name")
             assertTrue(tops.all { it == lifted }, "the list moved from $lifted during a flip: $tops")
             assertPhotoWithin(window.value)
-            photoBounds().height
+            photoBounds().bottom
         }
-        assertTrue(heights[1] > heights[0] && heights[2] == heights[0], "the square post did not stand taller than the wide one: $heights")
+        assertEquals(1, bottoms.toSet().size, "the bottom of the card moved between a square and a wide post: $bottoms")
     }
 
     private fun withAWideSecondPost(person: PersonUi): PersonUi {
@@ -1531,6 +1534,7 @@ class ViewerEntryParityTest : MainClockTest() {
         const val PLAIN_COLORS = 8
         const val PICTURE_SIDE = 400
         const val SAME_CHANNEL = 0.1f
+        const val BACKDROP_DIM = 0.12f
         val PICTURE_COLORS = listOf(0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0xFF8000, 0x008000)
         const val CHROME_REACH = 72
         const val FAINTEST_TINT = 0.08f

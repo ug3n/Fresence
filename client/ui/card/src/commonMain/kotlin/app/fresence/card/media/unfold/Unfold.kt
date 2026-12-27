@@ -39,24 +39,25 @@ internal class Unfold(
     private val sizes: UnfoldSizes,
     room: Float = 0f,
 ) {
-    private val heights = posts.map { post ->
-        val whole = post.height(width).coerceAtLeast(sizes.postRoom(room, posts.size)).coerceAtMost(postLimit)
-        (whole - post.bar).coerceAtLeast(0f)
-    }
+    private val height = tallestPost(width, posts).coerceAtLeast(sizes.postRoom(room, posts.size)).coerceAtMost(postLimit).coerceAtLeast(0f)
 
     val row: Rect? = if (posts.size > 1) Rect(0f, foot, width, foot + sizes.cellHeight) else null
 
     fun photo(position: Float): Rect {
         val top = row?.let { it.bottom + sizes.gap } ?: foot
-        return Rect(0f, top, width, top + between(position) { heights[it] })
+        return Rect(0f, top, width, top + (height - controlsShown(position)).coerceAtLeast(0f))
     }
 
-    fun bottom(position: Float): Float = photo(position).bottom + between(position) { posts[it].bar }
+    /** Where the picture of [post] stands while its page rests, in the coordinates of [photo]. */
+    fun picture(post: Int): Rect = photo(post.toFloat()).let { it.translate(-it.left, -it.top) }
 
-    fun controls(position: Float): Rect {
-        val top = photo(position).bottom
-        return Rect(0f, top, width, top + sizes.controls)
-    }
+    val clipPicture: Rect = Rect(0f, 0f, width, (height - sizes.controls).coerceAtLeast(0f))
+
+    val bottom: Float = (row?.let { it.bottom + sizes.gap } ?: foot) + height
+
+    val controls: Rect = Rect(0f, bottom - sizes.controls, width, bottom)
+
+    fun controlsShown(position: Float): Float = between(position) { posts[it].bar }
 
     private inline fun between(position: Float, value: (Int) -> Float): Float {
         if (posts.isEmpty()) return 0f

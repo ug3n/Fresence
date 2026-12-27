@@ -6,42 +6,55 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 private const val FOOT = 222f
+private const val BAR = 56f
 
 class UnfoldTest {
     private fun unfold(vararg aspects: Float, limit: Float = 2000f, room: Float = 0f) = Unfold(CARD, FOOT, posts(*aspects), limit, Sizes, room)
+
+    private fun photoAndClip() = Unfold(CARD, FOOT, listOf(UnfoldPost(2f), UnfoldPost(1f, bar = BAR)), 2000f, Sizes)
 
     @Test
     fun thePhotoUnfoldsUnderTheRowEdgeToEdgeAtItsOwnAspect() {
         val open = unfold(0.8f, 2f)
         assertEquals(Rect(0f, FOOT, CARD, FOOT + 56f), open.row)
         assertEquals(Rect(0f, FOOT + 68f, CARD, FOOT + 68f + 490f), open.photo(0f))
-        assertEquals(196f, open.photo(1f).height)
     }
 
     @Test
-    fun theHeightFollowsThePagerBetweenTwoPosts() {
-        val open = unfold(1f, 2f)
-        assertEquals(294f, open.photo(0.5f).height)
-        assertEquals(392f, open.photo(-0.3f).height)
-        assertEquals(196f, open.photo(1.3f).height)
+    fun everyPostStandsInTheHeightOfTheTallest() {
+        val open = unfold(1f, 2f, 0.8f)
+        listOf(-0.3f, 0f, 0.5f, 1f, 1.7f, 2f, 2.3f).forEach { assertEquals(490f, open.photo(it).height, "at $it") }
     }
 
     @Test
     fun thePostFillsTheRoomTheClosedCardLeavesUnderItsFirstRow() {
-        val open = unfold(1f, 2f, room = 600f)
-        assertEquals(FOOT + 600f, open.bottom(0f))
-        assertEquals(FOOT + 600f, open.bottom(1f))
-        assertEquals(FOOT + 600f, unfold(2f, room = 600f).bottom(0f))
+        assertEquals(FOOT + 600f, unfold(1f, 2f, room = 600f).bottom)
+        assertEquals(FOOT + 600f, unfold(2f, room = 600f).bottom)
         assertEquals(490f, unfold(0.8f, room = 300f).photo(0f).height)
         assertEquals(300f, unfold(2f, limit = 300f, room = 900f).photo(0f).height)
     }
 
     @Test
-    fun theControlsStandUnderAClip() {
-        val open = Unfold(CARD, FOOT, listOf(UnfoldPost(1f), UnfoldPost(1f, bar = 56f)), 2000f, Sizes, room = 600f)
-        assertEquals(open.photo(1f).bottom, open.controls(1f).top)
-        assertEquals(open.bottom(1f), open.controls(1f).bottom)
-        assertEquals(open.bottom(0f), open.bottom(1f))
+    fun theControlsStandUnderAClipAtTheBottomOfTheCard() {
+        val open = photoAndClip()
+        assertEquals(open.photo(1f).bottom, open.controls.top)
+        assertEquals(open.bottom, open.controls.bottom)
+        assertEquals(open.bottom, open.photo(0f).bottom)
+    }
+
+    @Test
+    fun thePhotoUncoversTheControlsAsTheClipComes() {
+        val open = photoAndClip()
+        assertEquals(listOf(0f, BAR / 2, BAR), listOf(0f, 0.5f, 1f).map(open::controlsShown))
+        assertEquals(open.bottom - BAR / 2, open.photo(0.5f).bottom)
+    }
+
+    @Test
+    fun aPictureStandsWhereItsPageRests() {
+        val open = photoAndClip()
+        assertEquals(Rect(0f, 0f, CARD, CARD + BAR), open.picture(0))
+        assertEquals(Rect(0f, 0f, CARD, CARD), open.picture(1))
+        assertEquals(open.clipPicture, open.picture(1))
     }
 
     @Test
@@ -59,9 +72,7 @@ class UnfoldTest {
     }
 
     @Test
-    fun aPhotoTallerThanTheSpaceIsCropped() {
-        val open = unfold(0.5f, 2f, limit = 300f)
-        assertEquals(300f, open.photo(0f).height)
-        assertEquals(196f, open.photo(1f).height)
+    fun aPhotoTallerThanTheSpaceTakesNoMoreThanTheSpace() {
+        assertEquals(300f, unfold(0.5f, 2f, limit = 300f).photo(0f).height)
     }
 }

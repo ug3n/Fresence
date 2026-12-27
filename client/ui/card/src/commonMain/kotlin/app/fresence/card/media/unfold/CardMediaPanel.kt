@@ -10,11 +10,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -28,6 +31,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
@@ -59,6 +63,7 @@ import app.fresence.uikit.position
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.theme.Armed
 import app.fresence.uikit.theme.Motion
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 const val CARD_MEDIA_PHOTO = "card_media_photo"
@@ -75,6 +80,7 @@ fun Density.unfoldSizes() = UnfoldSizes(
     controls = 56.dp.toPx(),
 )
 
+private const val FILLS_WITHIN = 0.02f
 private val ShapeEase = Motion.disclose(visibilityThreshold = 0.001f)
 
 @Composable
@@ -103,7 +109,7 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
                 val posts = viewer.items().map { item -> viewer.drawnOn(item).let { it.unfolds(eased[it.id]?.value ?: 1f, sizes) } }
                 Unfold(width.toFloat(), foot = 0f, posts, limit, sizes, place.room)
             }
-            val photo = { unfold().photo(viewer.pager.position) }
+            val pictures = UnfoldedPictures(viewer, unfold) { eased[it]?.value ?: 1f }
             val tallest = tallestPost(width.toFloat(), opening.items.map { it.unfolds(shapes.getValue(it.id), sizes) })
                 .coerceAtLeast(sizes.postRoom(place.room, opening.items.size)).coerceAtMost(limit)
             val strip = if (opening.items.size > 1) rememberThumbStrip(viewer, opening.items.size, width, sizes) else null
@@ -112,35 +118,56 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
                 onDispose { place.wheel = null }
             }
             val flips = if (strip == null) Modifier else Modifier.flipsPosts(strip)
-            Box(Modifier.reaching { unfold().bottom(viewer.pager.position) }.onPlaced { place.panel = it }.then(flips)) {
+            Box(Modifier.reaching { unfold().bottom }.onPlaced { place.panel = it }.then(flips)) {
                 if (strip != null) {
                     ThumbStrip(strip, viewer, opening.items, place, Modifier.standingAt { unfold().row ?: Rect.Zero })
                 }
                 CompositionLocalProvider(LocalViewerDecodeSize provides IntSize(width, tallest.roundToInt().coerceAtLeast(1))) {
-                    Box(Modifier.standingAt(photo).testTag(CARD_MEDIA_PHOTO)) {
-                        FlyingPhoto(screen, viewer, opening)
-                        PhotoTouches(opening, playback)
-                        PhotoChrome(viewer, opening, playback)
-                    }
-                    ClipBar(
-                        viewer,
-                        opening,
-                        playback,
-                        Modifier.standingAt { unfold().controls(viewer.pager.position) },
-                    )
+                    UnfoldedBar(viewer, opening, playback, pictures)
+                    UnfoldedPhoto(screen, viewer, opening, playback, pictures)
                 }
             }
         }
     }
 }
 
+private class UnfoldedPictures(private val viewer: MediaViewerState, val unfold: () -> Unfold, private val aspect: (id: String) -> Float) {
+    fun frame(): Rect = unfold().photo(viewer.pager.position)
+
+    fun picture(id: String?): Rect = unfold().picture(id?.let(viewer::pageOf)?.coerceAtLeast(0) ?: 0)
+
+    fun corner(id: String?): Dp {
+        val fills = id != null && picture(id).let { abs(it.width / it.height / aspect(id) - 1f) < FILLS_WITHIN }
+        return if (fills) PhotoCorner else 0.dp
+    }
+
+    fun barShown(): Boolean = unfold().controlsShown(viewer.pager.position) > 0f
+}
+
 @Composable
-private fun BoxScope.FlyingPhoto(screen: MediaScreen, viewer: MediaViewerState, opening: TileOpening) {
+private fun UnfoldedBar(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, pictures: UnfoldedPictures) {
+    val latest by rememberUpdatedState(pictures)
+    val shown by remember { derivedStateOf { latest.barShown() } }
+    if (shown) ClipBar(viewer, opening, playback, Modifier.standingAt { pictures.unfold().controls })
+}
+
+@Composable
+private fun UnfoldedPhoto(screen: MediaScreen, viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, pictures: UnfoldedPictures) {
+    Box(Modifier.standingAt(pictures::frame).testTag(CARD_MEDIA_PHOTO)) {
+        Backdrops(viewer, opening)
+        FlyingPhoto(screen, viewer, opening, pictures::picture, pictures.corner(viewer.shown?.id))
+        PhotoTouches(opening, playback)
+        PhotoChrome(viewer, opening, playback) { pictures.unfold().clipPicture }
+    }
+}
+
+@Composable
+private fun BoxScope.FlyingPhoto(screen: MediaScreen, viewer: MediaViewerState, opening: TileOpening, picture: (id: String?) -> Rect, corner: Dp) {
     val clip = rememberFlightClip(opening)
     val stills = remember { PageStills() }
     var laid by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val neverPulled = { 0f }
-    val rest = remember { MediaRest(PhotoCorner, fillsItsBox = true) { Rect(Offset.Zero, it.size.toSize()) } }
+    val rest = remember(corner) { MediaRest(corner, fillsItsBox = false) { Rect(Offset.Zero, it.size.toSize()) } }
     Box(
         Modifier.matchParentSize().graphicsLayer {
             shape = RoundedCornerShape(PhotoCorner)
@@ -151,11 +178,15 @@ private fun BoxScope.FlyingPhoto(screen: MediaScreen, viewer: MediaViewerState, 
             SeriesPager(
                 opening,
                 viewer.pager,
-                cropped = true,
+                cropped = false,
+                gap = 0.dp,
                 shownId = { null },
+                onEachPage = { item -> Modifier.standingAt { picture(item.id) } },
                 eachStill = { item -> Modifier.pageStill(screen, viewer, stills, item.id, clip, neverPulled) },
             )
-            ViewerShownMedia(screen, viewer, rest, stills, clip, neverPulled, Modifier.onPlaced { laid = it }) { laid }
+            Box(Modifier.matchParentSize().standingAt { picture(viewer.media?.itemId) }, Alignment.Center) {
+                ViewerShownMedia(screen, viewer, rest, stills, clip, neverPulled, Modifier.onPlaced { laid = it }) { laid }
+            }
         }
     }
 }

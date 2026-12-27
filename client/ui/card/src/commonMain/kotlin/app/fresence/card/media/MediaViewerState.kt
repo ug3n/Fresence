@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.dust.ViewerDust
 import app.fresence.card.media.unfold.CardMediaPlace
@@ -331,6 +332,8 @@ fun SeriesPager(
     modifier: Modifier = Modifier,
     shape: SlotShape = SlotShape.Rectangle,
     neighbours: Boolean = true,
+    gap: Dp = if (cropped) 0.dp else ViewerPageGap,
+    onEachPage: (item: SeriesItem) -> Modifier = { Modifier },
     eachStill: @Composable (item: SeriesItem) -> Modifier = { Modifier },
 ) {
     val side = opening.stillSide()
@@ -341,7 +344,7 @@ fun SeriesPager(
             HorizontalPager(
                 pager,
                 Modifier.fillMaxSize(),
-                pageSpacing = if (cropped) 0.dp else ViewerPageGap,
+                pageSpacing = gap,
                 beyondViewportPageCount = 1,
                 userScrollEnabled = false,
                 key = { opening.items.getOrNull(it)?.id ?: it },
@@ -349,7 +352,7 @@ fun SeriesPager(
                 val item = opening.items.getOrNull(page)?.let { opening.viewer?.drawnOn(it) ?: it } ?: return@HorizontalPager
                 // The shown item's still stays composed under its media, so it is decoded by the time a step hands its page back to the pager.
                 Box(
-                    Modifier.fillMaxSize().graphicsLayer { alpha = if (item.id == shownId() || !neighbours) 0f else 1f },
+                    Modifier.fillMaxSize().then(onEachPage(item)).graphicsLayer { alpha = if (item.id == shownId() || !neighbours) 0f else 1f },
                     contentAlignment = Alignment.Center,
                 ) {
                     SeriesStill(item, cropped, side, eachStill(item), shape, live = item.id != shownId() && neighbours)

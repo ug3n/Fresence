@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -17,10 +18,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -71,10 +74,12 @@ import app.fresence.card.tile.TileOpening
 import app.fresence.card.tile.TileSeries
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.media.ClipDecoder
+import app.fresence.media.MEDIA_ZOOM_TAG
 import app.fresence.thumbhash.argbToThumbHash
 import app.fresence.uikit.Answer
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage
+import app.fresence.uikit.oklabDistance
 import app.fresence.uikit.runComposeUiTest
 import fresence.content.v1.Clip
 import fresence.content.v1.Photo
@@ -82,6 +87,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.StateFlow
 import okio.ByteString.Companion.toByteString
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -93,6 +99,7 @@ import kotlin.time.Instant
 private const val WIDTH = 400
 private const val PILL = 28
 private const val ROW_AND_GAP = 68
+private const val BAR = 56f
 private const val FRAME = 16L
 private const val SLIDE_FRAMES = 40
 private const val SCREEN = "screen"
@@ -221,23 +228,69 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun anEndedClipSlidesToAShorterPostInsteadOfCuttingTheHeight() = runComposeUiTest {
+    fun theBottomOfTheCardStaysWhenAnEndedClipFlipsToAShorterPhoto() = runComposeUiTest {
         open(squareHashedClip(), wide, decoder = TallStill(), stills = decodedTallStill())
-        val clip = photo().height
-        assertTrue(clip > WIDTH * 1.7f, "$clip")
+        val clip = photo()
+        val card = checkNotNull(place.panel).size.height
+        assertTrue(clip.height > WIDTH * 1.7f, "$clip")
         mainClock.autoAdvance = false
 
         runOnIdle { checkNotNull(place.viewer).playbacks.getValue("clip").finish() }
-        val heights = List(SLIDE_FRAMES) {
+        val slid = List(SLIDE_FRAMES) {
             mainClock.advanceTimeBy(FRAME)
+            assertEquals(card, checkNotNull(place.panel).size.height)
             photo().height
         }
 
-        assertTrue(heights.any { it < clip - 1f && it > WIDTH / 2f + 1f }, "the height cut from $clip to ${heights.last()}: $heights")
+        assertTrue(slid.zipWithNext().all { (before, after) -> after >= before }, "$slid")
+        assertTrue(slid.any { it > clip.height + 1f && it < clip.height + BAR - 1f }, "the photo covered the bar in one frame: $slid")
         mainClock.autoAdvance = true
         waitForIdle()
         assertEquals("wide", place.viewer?.shown?.id)
-        assertEquals(WIDTH / 2f, photo().height, 1f)
+        assertEquals(clip.height + BAR, photo().height, 1f)
+    }
+
+    @Test
+    fun aPictureKeepsItsSizeWhileAPhotoFlipsToAClip() = runComposeUiTest {
+        open(tall, squareHashedClip(), decoder = TallStill(), stills = decodedTallStill())
+        fun picture() = onNodeWithTag(MEDIA_ZOOM_TAG).fetchSemanticsNode().size
+        val from = picture()
+        mainClock.autoAdvance = false
+
+        checkNotNull(place.viewer).flipTo(1)
+        val sizes = List(SLIDE_FRAMES) {
+            mainClock.advanceTimeBy(FRAME)
+            picture()
+        }
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        assertEquals(setOf(from, picture()), sizes.toSet() + from)
+    }
+
+    @Test
+    fun theBarUnderAClipNeitherMovesNorFadesOnAFlipToAnotherClip() = runComposeUiTest {
+        val second = SeriesItem.Reel(ClipPost("second", Clip(posted_at = java.time.Instant.EPOCH)), "second.mp4")
+        place.lift = ListLift(lift = 0f, photoLimit = 500f)
+        open(squareHashedClip(), second, decoder = TallStill())
+        assertEquals("clip", place.viewer?.shown?.id)
+        fun meter() = onNodeWithTag(VIEWER_METER)
+        fun drawn(): Float = meter().captureToImage().toPixelMap().let { map ->
+            val ground = map[0, 0]
+            (0 until map.width).maxOf { x -> (0 until map.height).maxOf { y -> oklabDistance(map[x, y], ground) } }
+        }
+        val at = meter().fetchSemanticsNode().boundsInRoot
+        val rest = drawn()
+        mainClock.autoAdvance = false
+
+        checkNotNull(place.viewer).flipTo(1)
+        val frames = List(SLIDE_FRAMES) {
+            mainClock.advanceTimeBy(FRAME)
+            assertEquals(at, meter().fetchSemanticsNode().boundsInRoot)
+            drawn()
+        }
+
+        assertTrue(frames.all { abs(it - rest) < 1f }, "the meter faded from $rest: $frames")
     }
 
     @Test
@@ -294,7 +347,7 @@ class CardMediaPanelTest {
                         }
                         val list = rememberScrollableState { it.also { by -> listScrolled += by } }
                         Box(Modifier.fillMaxSize().scrollable(list, Orientation.Vertical)) {
-                            Column(Modifier.width(WIDTH.dp).holdsCardMedia(place)) {
+                            Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).width(WIDTH.dp).holdsCardMedia(place)) {
                                 Box(Modifier.size(PILL.dp).cardMediaFace(viewing, posts.first().id)) { viewing?.ThumbPicture(posts.first().id) }
                                 if (panelComposed) CardMediaPanel(place)
                             }
@@ -341,10 +394,11 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun aTallPhotoIsCroppedToTheSpaceTheListLeaves() = runComposeUiTest {
+    fun aTallPhotoStandsWholeInTheSpaceTheListLeaves() = runComposeUiTest {
         place.lift = ListLift(lift = 0f, photoLimit = 300f)
         open(tall)
         assertEquals(300f, photo().height)
+        assertEquals(IntSize(150, 300), onNodeWithTag(MEDIA_ZOOM_TAG).fetchSemanticsNode().size)
     }
 
     @Test
@@ -405,7 +459,7 @@ class CardMediaPanelTest {
         waitForIdle()
 
         thumb("wide").assertIsSelected()
-        assertEquals(200f, photo().height)
+        assertEquals(WIDTH.toFloat(), photo().height)
     }
 
     @Test
@@ -440,28 +494,18 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun theNextNotchStillFlipsWhenAShorterPhotoLeftTheStillMouseBelowIt() = runComposeUiTest {
+    fun everyNotchFlipsUnderAStillMouseLowOnATallPhotoFollowedByShorterOnes() = runComposeUiTest {
         open(tall, wide, square)
         val still = Offset(WIDTH / 2f, 600f)
-        onNodeWithTag(SCREEN).performMouseInput {
-            moveTo(still)
-            scroll(1f)
+        onNodeWithTag(SCREEN).performMouseInput { moveTo(still) }
+        repeat(2) {
+            onNodeWithTag(SCREEN).performMouseInput { scroll(1f) }
+            waitForIdle()
+            assertTrue(photo().contains(still), "${photo()}")
         }
-        waitForIdle()
-        assertTrue(photo().bottom < still.y, "${photo()}")
 
-        onNodeWithTag(SCREEN).performMouseInput { scroll(1f) }
-        waitForIdle()
         assertEquals(2, shown)
         assertEquals(0f, listScrolled)
-
-        onNodeWithTag(SCREEN).performMouseInput {
-            moveTo(still + Offset(20f, 0f))
-            scroll(1f)
-        }
-        waitForIdle()
-        assertEquals(2, shown)
-        assertTrue(listScrolled != 0f)
     }
 
     @Test
@@ -556,23 +600,17 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun aFarFlipTurnsTheHeightStraightIntoThatOfThePostAskedFor() = runComposeUiTest {
+    fun aFarFlipOverPostsOfOtherHeightsDoesNotMoveThePhotoFrame() = runComposeUiTest {
         open(square, tall, tall.copy(id = "taller"), wide)
-        assertEquals(PILL + ROW_AND_GAP.toFloat(), photo().top)
-        assertEquals(WIDTH.toFloat(), photo().height)
+        val stood = Rect(0f, PILL + ROW_AND_GAP.toFloat(), WIDTH.toFloat(), PILL + ROW_AND_GAP + 800f)
+        assertEquals(stood, photo())
 
         mainClock.autoAdvance = false
         checkNotNull(place.viewer).pick(3)
-        val heights = List(SLIDE_FRAMES) {
+        repeat(SLIDE_FRAMES) {
             mainClock.advanceTimeBy(FRAME)
-            photo().height
+            assertEquals(stood, photo())
         }
-        mainClock.autoAdvance = true
-        waitForIdle()
-
-        assertTrue(heights.all { it <= WIDTH }, "a post in between showed its height: $heights")
-        assertTrue(heights.any { it in 220f..380f }, "the height cut to the next post: $heights")
-        assertEquals(200f, photo().height)
     }
 
     private fun ComposeUiTest.clickByMouse(tag: String) {

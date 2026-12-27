@@ -46,7 +46,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -126,7 +128,8 @@ private val MeterMinWidth = 360.dp
 private val RoomsMaxWidth = 480.dp
 private val SoundToggleSize = 48.dp
 internal val PhotoButtonSize = 40.dp
-private val PhotoGlyphSize = 22.dp
+private val PhotoGlyphSize = 18.dp
+internal val PhotoHalo = Shadow(Color.Black.copy(alpha = 0.95f), Offset.Zero, blurRadius = 7f)
 private val ButtonGlyphSize = 24.dp
 private const val PHOTO_HOVER_ALPHA = 0.5f
 
@@ -388,7 +391,9 @@ internal fun OwnBell(own: OwnPostActions, item: SeriesItem, onPhoto: Boolean = f
     val notified = own.notified(item)
     val bell = stringResource(if (notified) Res.string.viewer_notified else Res.string.viewer_notify)
     val haptics = rememberHaptics()
-    val bellFill = if (notified) Modifier.background(colors.primaryContainer, CircleShape) else Modifier.restingFill(onPhoto)
+    val filled = notified && !onPhoto
+    val glyph = Color.White
+    val bellFill = if (filled) Modifier.background(colors.primaryContainer, CircleShape) else Modifier.restingFill(onPhoto)
     Tooltip(bell) {
         IconButton(
             {
@@ -397,9 +402,17 @@ internal fun OwnBell(own: OwnPostActions, item: SeriesItem, onPhoto: Boolean = f
             },
             Modifier.size(ownButtonSize(onPhoto)).testTag(VIEWER_NOTIFY).then(bellFill),
             enabled = !notified && LocalStageReach.current,
-            colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White, disabledContentColor = colors.onPrimaryContainer),
+            colors = IconButtonDefaults.iconButtonColors(
+                contentColor = glyph,
+                disabledContentColor = if (filled) colors.onPrimaryContainer else glyph,
+            ),
         ) {
-            Symbol(if (notified) "notifications_active" else "notifications", size = buttonGlyphSize(onPhoto), contentDescription = bell)
+            Symbol(
+                if (notified) "notifications_active" else "notifications",
+                size = buttonGlyphSize(onPhoto),
+                contentDescription = bell,
+                shadow = PhotoHalo.takeIf { onPhoto },
+            )
         }
     }
 }
@@ -510,7 +523,7 @@ internal fun ViewerButton(symbol: String, label: String, tag: String, size: Dp, 
             enabled && LocalStageReach.current,
             colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
         ) {
-            Symbol(symbol, size = buttonGlyphSize(onPhoto), contentDescription = label)
+            Symbol(symbol, size = buttonGlyphSize(onPhoto), contentDescription = label, shadow = PhotoHalo.takeIf { onPhoto })
         }
     }
 }

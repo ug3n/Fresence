@@ -222,8 +222,13 @@ class SeriesPlayback internal constructor(
             media.length = value
         }
     val ended: Boolean get() = phase is ClipPhase.Ended
-    var hasSound by mutableStateOf(false)
-        internal set
+    private var sound by mutableStateOf<Boolean?>(null)
+    internal val soundKnown: Boolean get() = sound != null
+    var hasSound: Boolean
+        get() = sound == true
+        internal set(value) {
+            sound = value
+        }
     var fullscreen: Boolean
         get() = fullscreenOf()
         internal set(value) {
