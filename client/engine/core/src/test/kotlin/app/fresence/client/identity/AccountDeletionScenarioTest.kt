@@ -130,7 +130,28 @@ private suspend fun TestDevice.assertLeftForLinking() {
     assertEquals(RemovalReason.REMOVAL_REASON_UNSPECIFIED, left.config.removed)
 }
 
+private suspend fun NextHarness.assertDeviceAddedDespite(fault: Fault) {
+    val accounts = FaultyAccounts()
+    val phone = device("phone", wrapAccountService = accounts::wrap).also { it.createAccount("Ann") }
+    val desktop = device("desktop")
+    accounts.fault = fault
+
+    phone.addDevice(desktop.showDeviceCode())
+
+    phone.awaitModel { it.me?.devices?.size == 2 }
+}
+
 class AccountDeletionScenarioTest {
+    @Test
+    fun addingADeviceWhoseAnswerIsLostIsNotAFailure() = scenario {
+        harness.assertDeviceAddedDespite(Fault.AnswerLost)
+    }
+
+    @Test
+    fun addingADeviceWhoseChainReadFailsAfterwardsIsNotAFailure() = scenario {
+        harness.assertDeviceAddedDespite(Fault.RefreshFails)
+    }
+
     @Test
     fun aLeaveWhoseChainReadFailsAfterTheServerAcceptedItGoesOnToLinking() = scenario {
         val accounts = FaultyAccounts()

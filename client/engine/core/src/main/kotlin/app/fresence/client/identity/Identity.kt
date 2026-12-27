@@ -399,10 +399,8 @@ class Identity(
             if (chain.isActive(DeviceId(deviceKey))) return@retryConflicts
             if (chain.activeCount >= MAX_ACTIVE_DEVICES) throw ClientError.Failed("device_limit")
             val (seq, head) = chain.head()
-            val link = Link(seq = seq + 1, prev = head, add_device = AddDevice(device = Device(sign_key = deviceKey), co_sig = coSig))
-            session.callPublic { accounts.AppendLink().execute(AppendLinkRequest(account_id = account.bytes, signed_link = signLink(link, keys.signingKey()))) }
+            append(account, Link(seq = seq + 1, prev = head, add_device = AddDevice(device = Device(sign_key = deviceKey), co_sig = coSig)))
         }
-        chains.refresh(account)
         linked.trySend(DeviceId(deviceKey))
     }
 
@@ -411,15 +409,19 @@ class Identity(
         retryConflicts { attempt ->
             if (attempt > 0) chains.refresh(account)
             val (seq, head) = checkNotNull(chains.held(account)).head()
-            val signed = signLink(build(seq + 1, head), keys.signingKey())
-            try {
-                session.writePublic { accounts.AppendLink().execute(AppendLinkRequest(account_id = account.bytes, signed_link = signed)) }
-            } catch (e: ClientError) {
-                if (e == ClientError.NotSent) throw ClientError.Offline
-                if (e is ClientError.UpgradeRequired || !stored(account, seq + 1, signed)) throw e
-            }
-            chains.accept(account, signed)
+            append(account, build(seq + 1, head))
         }
+    }
+
+    private suspend fun append(account: AccountId, link: Link) {
+        val signed = signLink(link, keys.signingKey())
+        try {
+            session.writePublic { accounts.AppendLink().execute(AppendLinkRequest(account_id = account.bytes, signed_link = signed)) }
+        } catch (e: ClientError) {
+            if (e == ClientError.NotSent) throw ClientError.Offline
+            if (e is ClientError.UpgradeRequired || !stored(account, link.seq, signed)) throw e
+        }
+        chains.accept(account, signed)
     }
 
     // Neither a lost answer nor a refusal proves the link was not stored: OkHttp may send a request again and get the

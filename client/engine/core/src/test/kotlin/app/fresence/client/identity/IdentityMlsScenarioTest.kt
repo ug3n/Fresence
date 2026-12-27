@@ -26,6 +26,9 @@ import fresence.identity.v1.ReceiveProvisionRequest
 import fresence.identity.v1.ReceiveProvisionResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
@@ -45,9 +48,12 @@ private suspend fun TestDevice.deviceId(): DeviceId = checkNotNull(awaitModel { 
 private suspend fun TestDevice.accountGroupKeys(): Set<DeviceId> =
     identity.crypto.members(accountGroupId(account())).map { DeviceId(it.key.toByteString()) }.toSet()
 
-private suspend fun TestDevice.joinAccountOfDespite(existing: TestDevice) {
+private suspend fun TestDevice.joinAccountStoppedAfterTheLink(existing: TestDevice, link: StoppedAfterTheLink) = coroutineScope {
     val code = showDeviceCode()
-    runCatching { existing.addDevice(code) }
+    link.armed.set(true)
+    val adding = async { existing.addDevice(code) }
+    link.sent.await()
+    adding.cancelAndJoin()
     awaitModel { it.me != null }
 }
 
@@ -60,6 +66,22 @@ private fun <Q : Any, R : Any> GrpcCall<Q, R>.then(run: suspend (Q, suspend (Q) 
     val real = this
     return object : GrpcCall<Q, R> by real {
         override suspend fun execute(request: Q): R = run(request) { real.execute(it) }
+    }
+}
+
+private class StoppedAfterTheLink {
+    val armed = AtomicBoolean(false)
+    val sent = CompletableDeferred<Unit>()
+
+    fun accounts(real: AccountServiceClient) = object : AccountServiceClient by real {
+        override fun AppendLink(): GrpcCall<AppendLinkRequest, AppendLinkResponse> = real.AppendLink().then { request, call ->
+            val response = call(request)
+            if (armed.compareAndSet(true, false)) {
+                sent.complete(Unit)
+                awaitCancellation()
+            }
+            response
+        }
     }
 }
 
@@ -172,20 +194,11 @@ class IdentityMlsScenarioTest {
 
     @Test
     fun aPairingInterruptedAfterTheAddDeviceLinkAddsTheDeviceOnTheNextConnect() = scenario {
-        val failNext = AtomicBoolean(false)
-        val phone = harness.device("phone", wrapAccountService = { real ->
-            object : AccountServiceClient by real {
-                override fun AppendLink(): GrpcCall<AppendLinkRequest, AppendLinkResponse> = real.AppendLink().then { request, call ->
-                    val response = call(request)
-                    if (failNext.compareAndSet(true, false)) throw IOException("interrupted after the link")
-                    response
-                }
-            }
-        }).also { it.createAccount("Ann") }
+        val link = StoppedAfterTheLink()
+        val phone = harness.device("phone", wrapAccountService = link::accounts).also { it.createAccount("Ann") }
         val laptop = harness.device("laptop")
-        failNext.set(true)
 
-        laptop.joinAccountOfDespite(phone)
+        laptop.joinAccountStoppedAfterTheLink(phone, link)
 
         assertEquals(setOf(phone.deviceId()), phone.accountGroupKeys())
         assertEquals(2, phone.activeInChain())
@@ -233,19 +246,10 @@ class IdentityMlsScenarioTest {
 
     @Test
     fun aRefreshThatTendsAnAccountGroupMissingADeviceAddsItWithoutDeadlockingOnTheRoomsQueue() = scenario {
-        val failNext = AtomicBoolean(false)
-        val phone = harness.device("phone", wrapAccountService = { real ->
-            object : AccountServiceClient by real {
-                override fun AppendLink(): GrpcCall<AppendLinkRequest, AppendLinkResponse> = real.AppendLink().then { request, call ->
-                    val response = call(request)
-                    if (failNext.compareAndSet(true, false)) throw IOException("interrupted after the link")
-                    response
-                }
-            }
-        }).also { it.createAccount("Ann") }
+        val link = StoppedAfterTheLink()
+        val phone = harness.device("phone", wrapAccountService = link::accounts).also { it.createAccount("Ann") }
         val laptop = harness.device("laptop")
-        failNext.set(true)
-        laptop.joinAccountOfDespite(phone)
+        laptop.joinAccountStoppedAfterTheLink(phone, link)
         assertEquals(setOf(phone.deviceId()), phone.accountGroupKeys())
 
         withTimeout(20.seconds) { phone.rooms.refresh() }
