@@ -246,7 +246,11 @@ fun <T> Layers(
     }
 }
 
-private class DissolveFace<T>(var value: T)
+private class DissolveFace<T>(var value: T, arrived: Float) {
+    val arrived = Animatable(arrived)
+    var next by mutableStateOf<DissolveFace<T>?>(null)
+    val share get() = next?.let { 1f - it.arrived.value } ?: arrived.value
+}
 
 @Composable
 @NonRestartableComposable
@@ -254,14 +258,14 @@ internal fun <T> Dissolve(value: T, look: (T) -> Any, modifier: Modifier = Modif
     val motion = rememberTileMoves()
     val latest by rememberUpdatedState(value)
     val lookOf by rememberUpdatedState(look)
-    val faces = remember { mutableStateListOf(DissolveFace(value)) }
-    val mix = remember { Animatable(1f) }
+    val faces = remember { mutableStateListOf(DissolveFace(value, arrived = 1f)) }
     ShownTimeEffect(Unit) {
         snapshotFlow { latest }.collect { next ->
             if (next == faces.last().value || lookOf(next) == lookOf(faces.last().value)) return@collect
-            mix.snapTo(0f)
-            faces.add(DissolveFace(next))
-            if (motion.moves()) mix.animateTo(1f, Motion.tileFaceIn)
+            val face = DissolveFace(next, arrived = 0f)
+            faces.last().next = face
+            faces.add(face)
+            if (motion.moves()) face.arrived.animateTo(1f, Motion.tileFaceIn) else face.arrived.snapTo(1f)
             faces.removeRange(0, faces.lastIndex)
         }
     }
@@ -271,14 +275,7 @@ internal fun <T> Dissolve(value: T, look: (T) -> Any, modifier: Modifier = Modif
             val fresh = face.value == value || look(face.value) == look(value)
             if (fresh) SideEffect { face.value = value }
             key(face) {
-                val share = {
-                    when {
-                        faces.size == 1 -> 1f
-                        face === faces.last() -> mix.value
-                        else -> 1f - mix.value
-                    }
-                }
-                Box(Modifier.fillMaxSize().addedAt(share)) { content(if (fresh) value else face.value) }
+                Box(Modifier.fillMaxSize().addedAt { face.share }) { content(if (fresh) value else face.value) }
             }
         }
     }

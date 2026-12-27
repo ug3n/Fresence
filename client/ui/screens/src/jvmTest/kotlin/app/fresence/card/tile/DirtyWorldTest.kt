@@ -54,6 +54,8 @@ private const val JERK_STEP = 0.02f
 private const val SPINNING_JERK_STEP = 0.085f
 private const val JERK_RATIO = 4f
 private const val JERK_FRAMES = 6
+private const val FLASH_STEP = 0.01f
+private const val FLASH_RATIO = 3f
 private const val STALL_SHARE = 0.8f
 private const val OFF_SHARE = 200
 private const val OFF_CHANNEL = 24
@@ -65,9 +67,10 @@ private const val WEATHER_REF = "weather"
 
 private const val NO_CUT = "no frame replaces the tile at once"
 private const val NO_JERK = "no single frame moves far more than the frames around it"
+private const val NO_FLASH = "no single frame shows what the frames around it do not"
 private const val STALL = "a late frame does not end a change at once"
 private const val STILL = "what did not change for the user stays as it is"
-private val Rules = listOf(NO_CUT, NO_JERK, STALL, STILL)
+private val Rules = listOf(NO_CUT, NO_JERK, NO_FLASH, STALL, STILL)
 
 private val Seeds = 1..(System.getProperty("fresence.chaos.seeds")?.toInt() ?: 2)
 
@@ -411,6 +414,7 @@ class DirtyWorldTest {
         val moves = mutableListOf<Pair<Long, Float>>()
         val late = mutableListOf<Pair<Shot, Shot>>()
         var last: Shot? = null
+        var earlier: Shot? = null
         stage.play(script.steps, script.end(settleMs), frames, script.control, script.stalls, script.hidden) { shot ->
             last?.let { before ->
                 val move = meanGap(before, shot)
@@ -419,6 +423,12 @@ class DirtyWorldTest {
                     late += before to shot
                 } else if (move > CUT_STEP && script.seen(shot.t)) {
                     contract.fail(NO_CUT, shot.t, "a step of $move")
+                }
+                val out = moves.getOrNull(moves.lastIndex - 1)?.second ?: 0f
+                val flash = minOf(out, move)
+                if (flash > FLASH_STEP && script.seen(before.t)) {
+                    val stayed = earlier?.let { meanGap(it, shot) } ?: flash
+                    if (flash > stayed * FLASH_RATIO) contract.fail(NO_FLASH, before.t, "$flash there and back, $stayed in all")
                 }
             }
             late.filter { (_, first) -> shot.t == first.t + LATER_FRAMES * STRESS_FRAME_MS }.forEach { (before, first) ->
@@ -430,6 +440,7 @@ class DirtyWorldTest {
                 val off = pixelsApart(shot)
                 if (off > shot.area() / OFF_SHARE) contract.fail(STILL, shot.t, "$off of ${shot.area()} pixels differ")
             }
+            earlier = last
             last = shot
         }
         moves.forEachIndexed { i, (t, move) ->
@@ -487,6 +498,9 @@ class DirtyWorldTest {
 
     @Test
     fun aReturnAfterMinutesAwayDoesNotCutTheTurnOfTheRecord() = holds("vinyl", 45L, Dirt.Change(112L, 3, 96L), Dirt.Stall(64L, AWAY_MS))
+
+    @Test
+    fun aNewForecastReplacesTheSkyWithoutAFlash() = holds("sky", 6L, Dirt.Wind(400L, 40))
 
     @Test
     fun aWindowBackFromAnotherWorkspaceTakesTheNextSongAndSkyWithoutAJerk() {
