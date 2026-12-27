@@ -39,6 +39,23 @@ internal fun Device.leavesItsRoom(name: String) = step("is asked about $name and
     press(LeaveAndJoin)
 }
 
+internal fun Device.opensTheLinkOf(other: Device) = step("opens the link of $other") { opensALinkWithTheCode(readsTheCodeOf(other)) }
+
+internal fun Device.showsACodeForANewDevice() {
+    opensDevices()
+    linksADevice()
+}
+
+internal fun Device.takesIn(joining: Device) {
+    joining.seesThePicturesOf(this)
+    confirms()
+    finishesLinking()
+    joining.sharesTheAccountOf(this)
+    joining.finishesLinking()
+}
+
+internal fun Device.cancelsTheLeave() = step("cancels the leave") { press(Cancel) }
+
 internal fun Device.finishesLinking() = step("finishes linking") { press(Done) }
 
 internal fun Device.sharesTheAccountOf(other: Device) = step("shares the account of $other") {

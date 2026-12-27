@@ -69,7 +69,9 @@ import app.fresence.model.AppModel
 import app.fresence.model.Connection
 import app.fresence.model.shell.ShellHost
 import app.fresence.ui.app.AppState
+import app.fresence.ui.app.IncomingLink
 import app.fresence.ui.app.Shell
+import app.fresence.ui.app.incomingLinkOf
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
@@ -83,6 +85,8 @@ import app.fresence.uikit.plainText
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Media
 import fresence.content.v1.MediaKind
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.awt.image.BufferedImage
@@ -105,6 +109,8 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private var mustStayQuiet = false
     private val camera = Camera()
     private val clipboard = OwnClipboard()
+    private val links = Channel<IncomingLink>(Channel.UNLIMITED)
+    private val openedLinks = links.receiveAsFlow()
     val clock: Clock = object : Clock {
         private val beforeTheFirstSync = DemoClock()
 
@@ -161,7 +167,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         }
         client?.let {
             CompositionLocalProvider(LocalClipboard provides clipboard) {
-                if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true, clock = clock)
+                if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true, links = openedLinks, clock = clock)
             }
         }
     }
@@ -302,6 +308,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         await("camera") { camera.reader != null }
         val code = readsTheCodeOf(other)
         window.runOnUiThread { camera.reader?.invoke(code) }
+    }
+
+    fun opensALinkWithTheCode(code: String) {
+        check(!spec.phone) { "$this takes no links: only the desktop content collects them" }
+        links.trySend(checkNotNull(incomingLinkOf("$origin/link#$code")) { "$code makes no link of the app" })
     }
 
     fun putsOnTheClipboard(text: String) {
