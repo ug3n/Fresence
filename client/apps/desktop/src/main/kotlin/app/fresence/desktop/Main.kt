@@ -55,8 +55,11 @@ import app.fresence.desktop.ffmpeg.image
 import app.fresence.desktop.ffmpeg.sweepPhotoScratch
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.os.osCapabilities
+import app.fresence.desktop.start.AOT_TRAINING
 import app.fresence.desktop.start.StartReveal
 import app.fresence.desktop.start.prepareFirstWindow
+import app.fresence.desktop.start.trainPages
+import app.fresence.desktop.start.warmPages
 import app.fresence.media.LocalWindowVisible
 import app.fresence.model.installAppCatalog
 import app.fresence.ui.app.AppState
@@ -190,7 +193,7 @@ fun main(args: Array<String>) {
     val models = core.client.filterNotNull().flatMapLatest { it.core.model }
     autostart?.let { scope.launch { it.start(models) } }
     scope.launch { platform.refreshAccent() }
-    scope.launch { warmPages(core.client, presence.seen, platform, coreLog) }
+    scope.launch { if (AOT_TRAINING) trainPages(core.client, platform, coreLog) else warmPages(core.client, presence.seen, platform, coreLog) }
     installMediaDecoders(
         ImageFailureListener(Clock.System::now) { event, fields, cause -> coreLog.warn(event, *fields, cause = cause) },
         imageCache = userCacheDir().resolve(APP_DIR).resolve(IMAGES_DIR),

@@ -1,4 +1,4 @@
-package app.fresence.desktop
+package app.fresence.desktop.start
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -10,7 +10,10 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import app.fresence.client.runtime.Logger
+import app.fresence.desktop.DesktopClient
+import app.fresence.desktop.displayScale
 import app.fresence.model.Agent
+import app.fresence.model.AppModel
 import app.fresence.model.scene.CustomTiles
 import app.fresence.ui.editor.CardEditor
 import app.fresence.ui.editor.EditorState
@@ -44,8 +47,8 @@ import kotlin.time.TimeSource
 
 private val WarmupDelay = 10.seconds
 private val FrameStep = 16.milliseconds
-private const val WARMUP_FRAMES = 60
-private val ReadMethods = setOf("getModel", "getIntegrations", "flightCallsign", "knownAirport")
+internal const val WARMUP_FRAMES = 60
+private val ReadMethods = setOf("getIntegrations", "flightCallsign", "knownAirport")
 private val TileReadMethods = setOf("getView")
 
 // The first open of a page pays for loading its classes and running its code uncompiled: 280 ms in one frame for the
@@ -83,11 +86,12 @@ internal suspend fun composePages(agent: Agent, platform: Platform, version: Str
 
 // Compose UI keeps process-wide caches that are not thread-safe (the node kinds of NodeKind.kt): a scene composed on
 // another thread while the window composed its own broke the window's first composition, and the window never mapped.
-private suspend fun composeOffScreen(
+internal suspend fun composeOffScreen(
     pixels: Dimension,
     scale: Float,
     frames: Int,
     onError: (Throwable) -> Unit,
+    betweenFrames: suspend () -> Unit = {},
     content: @Composable (CoroutineScope) -> Unit,
 ) = withContext(Dispatchers.Main) {
     val pages = CoroutineScope(Dispatchers.Main + SupervisorJob() + CoroutineExceptionHandler { _, e -> onError(e) })
@@ -97,6 +101,7 @@ private suspend fun composeOffScreen(
             repeat(frames) { frame ->
                 Snapshot.sendApplyNotifications()
                 scene.render((FrameStep * frame).inWholeNanoseconds)
+                betweenFrames()
             }
         } finally {
             scene.close()
@@ -109,7 +114,7 @@ private suspend fun composeOffScreen(
 // The card editor and settings as Shell shows them, for an off-screen scene that loads and compiles their code before the
 // first real open. The agent must refuse writes: every button here does nothing, but the pages' own effects still run.
 @Composable
-private fun PageWarmup(agent: Agent, platform: Platform, version: String, scope: CoroutineScope, modifier: Modifier = Modifier) {
+internal fun PageWarmup(agent: Agent, platform: Platform, version: String, scope: CoroutineScope, modifier: Modifier = Modifier) {
     FresenceTheme(platform.dynamicColors) {
         CompositionLocalProvider(LocalRunner provides rememberRunner(scope), LocalNow provides rememberTicker(running = false)) {
             val editor = remember { EditorState(agent, platform.builtinSources, null) }
@@ -125,9 +130,15 @@ private fun PageWarmup(agent: Agent, platform: Platform, version: String, scope:
 }
 
 // Writes end as a cancellation, which the pages treat as a dropped action.
-internal fun readOnly(agent: Agent): Agent {
+internal fun readOnly(agent: Agent, model: () -> StateFlow<AppModel> = { agent.model }): Agent {
     val tiles by lazy { refusingWrites(agent.customTiles, CustomTiles::class.java, TileReadMethods, absent = "getTileAgentHost") }
-    return refusingWrites(agent, Agent::class.java, ReadMethods, absent = "getUpdater") { name -> if (name == "getCustomTiles") tiles else null }
+    return refusingWrites(agent, Agent::class.java, ReadMethods, absent = "getUpdater") { name ->
+        when (name) {
+            "getModel" -> model()
+            "getCustomTiles" -> tiles
+            else -> null
+        }
+    }
 }
 
 private fun <T : Any> refusingWrites(target: T, type: Class<T>, reads: Set<String>, absent: String, nested: (String) -> Any? = { null }): T = type.cast(

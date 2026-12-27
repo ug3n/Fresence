@@ -17,6 +17,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.desktop.start.composePages
+import app.fresence.desktop.start.readOnly
 import app.fresence.ui.app.AppState
 import app.fresence.ui.onboarding.sample.DemoScenario
 import kotlinx.coroutines.Dispatchers

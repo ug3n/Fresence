@@ -372,9 +372,11 @@ compose.desktop {
         mainClass = "app.fresence.desktop.MainKt"
         javaHome = javaToolchains.launcherFor { languageVersion = desktopJava }.get().metadata.installationPath.asFile.absolutePath
         jvmArgs("--enable-native-access=ALL-UNNAMED", "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED", "-Dslf4j.internal.verbosity=ERROR")
+        // The AOT cache copies its heap objects into the initial old generation; the JVM does not start when they do not fit.
         jvmArgs(
             "-XX:+UseSerialGC",
-            "-Xms16m",
+            "-XX:MinHeapSize=16m",
+            "-XX:InitialHeapSize=32m",
             "-Xmx256m",
             "-XX:MinHeapFreeRatio=10",
             "-XX:MaxHeapFreeRatio=15",
@@ -429,8 +431,12 @@ tasks.register("trainAotCache") {
             redirectErrorStream(true)
             redirectOutput(temporaryDir.resolve("$log.log"))
         }.start()
-        val record = launch("record", "-XX:AOTMode=record -XX:AOTConfiguration=$aotConfig -Dfresence.origin=http://127.0.0.1:9")
+        val record = launch("record", "-XX:AOTMode=record -XX:AOTConfiguration=$aotConfig -Dfresence.aot-training=true -Dfresence.origin=http://127.0.0.1:9")
         check(!record.waitFor(20, TimeUnit.SECONDS)) { "aot_train_app_exited code=${record.exitValue()} log=$temporaryDir/record.log" }
+        val trained = generateSequence { Thread.sleep(500) }.take(120).any {
+            home.walk().any { it.extension == "log" && "desktop_pages_trained" in it.readText() }
+        }
+        check(trained) { "aot_train_pages_missing log=$temporaryDir/record.log" }
         launch("quit", "", "--quit").waitFor(30, TimeUnit.SECONDS)
         if (!record.waitFor(60, TimeUnit.SECONDS)) {
             record.destroyForcibly()
@@ -447,6 +453,10 @@ tasks.register("trainAotCache") {
         val options = Regex("""\[JavaOptions](\r?\n)""")
         cfg.writeText(cfg.readText().replace(options, "[JavaOptions]\$1java-options=-XX:AOTCache=\\\$APPDIR/${cache.name}\$1"))
         check("AOTCache" in cfg.readText()) { "aot_train_cfg_unchanged cfg=$cfg" }
+        val start = launch("start", "", "--quit")
+        check(start.waitFor(30, TimeUnit.SECONDS) && start.exitValue() == 0 && "AOT cache" !in temporaryDir.resolve("start.log").readText()) {
+            "aot_train_cache_refused log=$temporaryDir/start.log"
+        }
         home.deleteRecursively()
     }
 }

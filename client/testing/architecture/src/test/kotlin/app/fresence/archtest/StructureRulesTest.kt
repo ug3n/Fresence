@@ -236,7 +236,7 @@ class StructureRulesTest {
         val VAGUE_TODAY = setOf("model:app.fresence.protocol/Types.kt", "design:app.fresence.uikit/Common.kt", "desktopApp:app.fresence.desktop/Helper.kt")
         val ROOT_BASELINE = mapOf(
             "androidApp:app.fresence" to 20,
-            "desktopApp:app.fresence.desktop" to 43,
+            "desktopApp:app.fresence.desktop" to 42,
             "media:app.fresence.media" to 19,
             "model:app.fresence.model" to 38,
             "design:app.fresence.uikit" to 35,

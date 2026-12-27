@@ -1,8 +1,11 @@
-package app.fresence.desktop
+package app.fresence.desktop.start
 
 import app.fresence.demo.DEMO_START
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.desktop.DesktopPlatform
+import app.fresence.desktop.ProcessLog
+import app.fresence.desktop.installTestMediaDecoders
 import app.fresence.model.Agent
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.Platform
@@ -46,6 +49,19 @@ class PageWarmupTest {
         assertEquals(emptyList(), errors.toList(), "the off-screen pages failed")
         assertTrue("getModel" in calls, "the pages never read the account, so nothing was composed")
         assertEquals(emptySet(), calls.toSet() - Reads, "the warm-up reached the account with more than reads")
+    }
+
+    @Test
+    fun everyPageOfTheCacheTrainingComposes() {
+        installTestMediaDecoders()
+        val errors = ConcurrentLinkedQueue<String>()
+        val account = SampleAgent(DemoClock(), sampleModel(DEMO_START))
+
+        runBlocking {
+            composeTrainedPages(account, DesktopPlatform(), "dev", ProcessLog) { page, e -> errors += "$page: ${e.stackTraceToString()}" }
+        }
+
+        assertEquals(emptyList(), errors.toList(), "a page the release build trains its cache on failed")
     }
 
     @Test
