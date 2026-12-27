@@ -131,7 +131,11 @@ internal val PhotoButtonSize = 40.dp
 private val PhotoGlyphSize = 18.dp
 internal val PhotoHalo = Shadow(Color.Black.copy(alpha = 0.95f), Offset.Zero, blurRadius = 7f)
 private val ButtonGlyphSize = 24.dp
+private val CardGlyphSize = 20.dp
 private const val PHOTO_HOVER_ALPHA = 0.5f
+private val PhotoInk = Color.White.copy(alpha = 0.7f)
+
+internal enum class ButtonGround { PAGE, PHOTO, CARD }
 
 // The player reports its position every frame, and a fill animation restarted on every report crawls far behind it.
 internal const val METER_FRAME_STEP = 0.05f
@@ -280,7 +284,7 @@ internal fun ViewerChrome(
             Box(
                 Modifier.align(Alignment.CenterHorizontally).widthIn(max = RoomsMaxWidth).fillMaxWidth().height(RoomsRowHeight)
                     .wrapContentHeight(Alignment.Bottom, unbounded = true),
-            ) { item?.let { rooms(it) } }
+            ) { item?.let { rooms(it, null) } }
         }
         Spacer(Modifier.height(BarGap))
         if (own != null && item != null && !ownInline) {
@@ -331,6 +335,7 @@ internal fun ViewerAge(
     alignment: Alignment,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.labelLarge,
+    ground: ButtonGround = ButtonGround.PAGE,
 ) {
     Box(modifier, contentAlignment = alignment) {
         (if (screen == null) listOfNotNull(item) else opening.items).forEach { post ->
@@ -339,7 +344,7 @@ internal fun ViewerAge(
                 Text(
                     agoText(it),
                     tag.fadesThroughHalf(screen, opening, post.id),
-                    color = Color.White,
+                    color = ground.ink(),
                     style = style,
                 )
             }
@@ -348,7 +353,7 @@ internal fun ViewerAge(
 }
 
 @Composable
-internal fun ViewerShare(share: (SeriesItem) -> Unit, item: SeriesItem?, size: Dp, onPhoto: Boolean = false) {
+internal fun ViewerShare(share: (SeriesItem) -> Unit, item: SeriesItem?, size: Dp, ground: ButtonGround = ButtonGround.PAGE) {
     val reply = (share as? ShareAction)?.reply?.value
     AnimatedContent(
         reply,
@@ -359,7 +364,7 @@ internal fun ViewerShare(share: (SeriesItem) -> Unit, item: SeriesItem?, size: D
         contentAlignment = Alignment.Center,
     ) { face ->
         if (face == null) {
-            ViewerButton("share", stringResource(Res.string.media_share), VIEWER_SHARE, size, enabled = item?.file != null, onPhoto = onPhoto) {
+            ViewerButton("share", stringResource(Res.string.media_share), VIEWER_SHARE, size, enabled = item?.file != null, ground = ground) {
                 item?.let(share)
             }
         } else {
@@ -386,21 +391,21 @@ internal fun SeekMeter(playback: SeriesPlayback, color: Color, modifier: Modifie
 }
 
 @Composable
-internal fun OwnBell(own: OwnPostActions, item: SeriesItem, onPhoto: Boolean = false) {
+internal fun OwnBell(own: OwnPostActions, item: SeriesItem, ground: ButtonGround = ButtonGround.PAGE) {
     val colors = MaterialTheme.colorScheme
     val notified = own.notified(item)
     val bell = stringResource(if (notified) Res.string.viewer_notified else Res.string.viewer_notify)
     val haptics = rememberHaptics()
-    val filled = notified && !onPhoto
-    val glyph = Color.White
-    val bellFill = if (filled) Modifier.background(colors.primaryContainer, CircleShape) else Modifier.restingFill(onPhoto)
+    val filled = notified && ground == ButtonGround.PAGE
+    val glyph = ground.ink()
+    val bellFill = if (filled) Modifier.background(colors.primaryContainer, CircleShape) else Modifier.restingFill(ground)
     Tooltip(bell) {
         IconButton(
             {
                 haptics.play(Haptic.SWITCH_ON)
                 own.notify(item)
             },
-            Modifier.size(ownButtonSize(onPhoto)).testTag(VIEWER_NOTIFY).then(bellFill),
+            Modifier.size(ground.ownButtonSize).testTag(VIEWER_NOTIFY).then(bellFill),
             enabled = !notified && LocalStageReach.current,
             colors = IconButtonDefaults.iconButtonColors(
                 contentColor = glyph,
@@ -409,22 +414,37 @@ internal fun OwnBell(own: OwnPostActions, item: SeriesItem, onPhoto: Boolean = f
         ) {
             Symbol(
                 if (notified) "notifications_active" else "notifications",
-                size = buttonGlyphSize(onPhoto),
+                size = ground.glyphSize,
                 contentDescription = bell,
-                shadow = PhotoHalo.takeIf { onPhoto },
+                shadow = ground.halo,
             )
         }
     }
 }
 
-private fun ownButtonSize(onPhoto: Boolean): Dp = if (onPhoto) PhotoButtonSize else OwnButtonSize
+private val ButtonGround.ownButtonSize: Dp get() = if (this == ButtonGround.PAGE) OwnButtonSize else PhotoButtonSize
 
-private fun buttonGlyphSize(onPhoto: Boolean): Dp = if (onPhoto) PhotoGlyphSize else ButtonGlyphSize
+private val ButtonGround.glyphSize: Dp
+    get() = when (this) {
+        ButtonGround.PAGE -> ButtonGlyphSize
+        ButtonGround.PHOTO -> PhotoGlyphSize
+        ButtonGround.CARD -> CardGlyphSize
+    }
+
+private val ButtonGround.halo: Shadow? get() = PhotoHalo.takeIf { this == ButtonGround.PHOTO }
 
 @Composable
-private fun Modifier.restingFill(onPhoto: Boolean): Modifier {
+private fun ButtonGround.ink(): Color = when (this) {
+    ButtonGround.PAGE -> Color.White
+    ButtonGround.PHOTO -> PhotoInk
+    ButtonGround.CARD -> MaterialTheme.colorScheme.onSurface
+}
+
+@Composable
+private fun Modifier.restingFill(ground: ButtonGround): Modifier {
     val colors = MaterialTheme.colorScheme
-    if (!onPhoto) return background(colors.surfaceContainerHigh, CircleShape)
+    if (ground == ButtonGround.PAGE) return background(colors.surfaceContainerHigh, CircleShape)
+    if (ground == ButtonGround.CARD) return this
     val pointed = remember { MutableInteractionSource() }
     val hovered by pointed.collectIsHoveredAsState()
     val alpha = animateFloatAsState(
@@ -435,12 +455,12 @@ private fun Modifier.restingFill(onPhoto: Boolean): Modifier {
 }
 
 @Composable
-internal fun OwnDelete(opening: TileOpening, own: OwnPostActions, item: SeriesItem, onPhoto: Boolean = false) {
+internal fun OwnDelete(opening: TileOpening, own: OwnPostActions, item: SeriesItem, ground: ButtonGround = ButtonGround.PAGE) {
     val label = stringResource(if (item is SeriesItem.Reel) Res.string.viewer_delete_clip else Res.string.viewer_delete_photo)
     val density = LocalDensity.current.density
     val viewer = opening.viewer
     val crumbles = LocalTileMotion.current && viewer?.place == null && opening.items.size > 1
-    ViewerButton("delete", label, VIEWER_DELETE, ownButtonSize(onPhoto), onPhoto = onPhoto) {
+    ViewerButton("delete", label, VIEWER_DELETE, ground.ownButtonSize, ground = ground) {
         if (viewer == null) {
             own.delete(item)
         } else if (crumbles) {
@@ -514,16 +534,24 @@ private fun ViewerAnswer(text: String, size: Dp, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun ViewerButton(symbol: String, label: String, tag: String, size: Dp, enabled: Boolean = true, onPhoto: Boolean = false, onClick: () -> Unit) {
+internal fun ViewerButton(
+    symbol: String,
+    label: String,
+    tag: String,
+    size: Dp,
+    enabled: Boolean = true,
+    ground: ButtonGround = ButtonGround.PAGE,
+    onClick: () -> Unit,
+) {
     Tooltip(label) {
         IconButton(
             onClick,
-            Modifier.size(size).testTag(tag).restingFill(onPhoto),
+            Modifier.size(size).testTag(tag).restingFill(ground),
             enabled =
             enabled && LocalStageReach.current,
-            colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
+            colors = IconButtonDefaults.iconButtonColors(contentColor = ground.ink()),
         ) {
-            Symbol(symbol, size = buttonGlyphSize(onPhoto), contentDescription = label, shadow = PhotoHalo.takeIf { onPhoto })
+            Symbol(symbol, size = ground.glyphSize, contentDescription = label, shadow = ground.halo)
         }
     }
 }

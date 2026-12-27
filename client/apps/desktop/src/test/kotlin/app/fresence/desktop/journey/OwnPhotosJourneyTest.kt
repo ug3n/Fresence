@@ -2,6 +2,8 @@ package app.fresence.desktop.journey
 
 import kotlin.test.Test
 
+private const val ROOM = "Lisbon trip"
+
 class OwnPhotosJourneyTest {
     @Test
     fun aPhotoIsDeletedFromTheCardAndTheFriendLosesItOnlyAfterUndo() =
@@ -14,6 +16,26 @@ class OwnPhotosJourneyTest {
             ann.sendsAPhoto()
             bob.hasPhotosOf(ann, 2)
             ann.opensItsTwoPhotos()
+            ann.deletesTheShownPhoto()
+            ann.takesTheDeleteBack()
+            ann.deletesTheShownPhoto()
+            bob.hasPhotosOf(ann, 1)
+            ann.closesThePicture()
+        }
+
+    @Test
+    fun onAComputerThePhotoOpenInTheCardChangesItsRoomsAndIsDeleted() =
+        journey("changing and deleting an own photo in the card on a computer", computer("ann"), computer("bob")) { (ann, bob) ->
+            listOf(ann, bob).forEach(Device::opensTheApp)
+            ann.isCalled("Ann")
+            bob.isCalled("Bob")
+            ann.hasFriend(bob)
+            ann.hasRoom(ROOM)
+            ann.sendsAPhoto()
+            ann.sendsAPhoto()
+            bob.hasPhotosOf(ann, 2)
+            ann.opensItsTwoPhotos()
+            ann.showsThePhotoInOneMoreRoom(ROOM)
             ann.deletesTheShownPhoto()
             ann.takesTheDeleteBack()
             ann.deletesTheShownPhoto()

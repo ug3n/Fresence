@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.fresence.card.media.ButtonGround
 import app.fresence.card.media.LocalStageReach
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.NotDownloadedSlot
@@ -57,6 +59,7 @@ internal val PhotoCorner = 28.dp
 private val PhotoTop = RoundedCornerShape(topStart = PhotoCorner, topEnd = PhotoCorner)
 private val ActionsInset = 8.dp
 private val ActionsGap = 4.dp
+private val OwnRowInset = 4.dp
 private val AgeInset = 16.dp
 private val ShadeHeight = 72.dp
 private val ReplayDisc = 48.dp
@@ -107,6 +110,7 @@ private fun BoxScope.Age(viewer: MediaViewerState, opening: TileOpening, item: S
         Alignment.CenterStart,
         Modifier.align(Alignment.TopStart).padding(start = AgeInset, top = ActionsInset).height(PhotoButtonSize),
         MaterialTheme.typography.labelMedium.copy(shadow = PhotoHalo),
+        ButtonGround.PHOTO,
     )
 }
 
@@ -117,9 +121,34 @@ private fun BoxScope.Actions(opening: TileOpening, item: SeriesItem?, playback: 
         horizontalArrangement = Arrangement.spacedBy(ActionsGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OwnActions(opening, item)
-        opening.share?.let { ViewerShare(it, item, PhotoButtonSize, onPhoto = true) }
-        ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, PhotoButtonSize, onPhoto = true) { playback.fullscreen = false }
+        val share = opening.share.takeIf { opening.ownActions == null }
+        share?.let { ViewerShare(it, item, PhotoButtonSize, ButtonGround.PHOTO) }
+        ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, PhotoButtonSize, ground = ButtonGround.PHOTO) {
+            playback.fullscreen = false
+        }
+    }
+}
+
+@Composable
+internal fun OwnRow(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, modifier: Modifier = Modifier) {
+    val own = opening.ownActions ?: return
+    val item = viewer.shownIn(opening, playback) ?: return
+    val buttons = @Composable {
+        Row(horizontalArrangement = Arrangement.spacedBy(ActionsGap)) {
+            OwnBell(own, item, ButtonGround.CARD)
+            OwnDelete(opening, own, item, ButtonGround.CARD)
+            opening.share?.let { ViewerShare(it, item, PhotoButtonSize, ButtonGround.CARD) }
+        }
+    }
+    CompositionLocalProvider(LocalStageReach provides viewer.showing, LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Box(
+            modifier.graphicsLayer { alpha = chromeWindow(viewer.flight.p) }.padding(horizontal = ActionsInset, vertical = OwnRowInset)
+                .wrapContentHeight(Alignment.Bottom, unbounded = true),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            val rooms = own.rooms
+            if (rooms == null) buttons() else rooms(item, buttons)
+        }
     }
 }
 
@@ -148,12 +177,4 @@ private fun ClipChrome(clip: SeriesPlayback?, modifier: Modifier = Modifier, con
     Layers(clip, { it?.id }, modifier, covers = { false }) { of ->
         Box(Modifier.fillMaxSize()) { if (of != null) content(of) }
     }
-}
-
-@Composable
-private fun OwnActions(opening: TileOpening, item: SeriesItem?) {
-    val own = opening.ownActions ?: return
-    if (item == null) return
-    OwnBell(own, item, onPhoto = true)
-    OwnDelete(opening, own, item, onPhoto = true)
 }

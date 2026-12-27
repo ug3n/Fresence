@@ -30,7 +30,12 @@ fun tallestPost(width: Float, posts: List<UnfoldPost>): Float = posts.maxOfOrNul
 
 internal fun UnfoldSizes.postRoom(room: Float, posts: Int): Float = if (posts > 1) room - cellHeight - gap else room
 
-/** The opened part of a card, in the card's coordinates. [foot] is under the first tile row, [room] is the closed card's height below it. */
+internal fun UnfoldSizes.actionsHeight(own: Boolean): Float = if (own) controls else 0f
+
+/**
+ * The opened part of a card, in the card's coordinates. [foot] is under the first tile row, [room] is the closed card's height
+ * below it, [actionsHeight] is what the row of actions takes under an own post out of [room] and [postLimit].
+ */
 internal class Unfold(
     private val width: Float,
     private val foot: Float,
@@ -38,8 +43,10 @@ internal class Unfold(
     postLimit: Float,
     private val sizes: UnfoldSizes,
     room: Float = 0f,
+    actionsHeight: Float = 0f,
 ) {
-    private val height = tallestPost(width, posts).coerceAtLeast(sizes.postRoom(room, posts.size)).coerceAtMost(postLimit).coerceAtLeast(0f)
+    private val height = tallestPost(width, posts).coerceAtLeast(sizes.postRoom(room, posts.size) - actionsHeight)
+        .coerceAtMost(postLimit - actionsHeight).coerceAtLeast(0f)
 
     val row: Rect? = if (posts.size > 1) Rect(0f, foot, width, foot + sizes.cellHeight) else null
 
@@ -53,9 +60,13 @@ internal class Unfold(
 
     val clipPicture: Rect = Rect(0f, 0f, width, (height - sizes.controls).coerceAtLeast(0f))
 
-    val bottom: Float = (row?.let { it.bottom + sizes.gap } ?: foot) + height
+    private val postBottom: Float = (row?.let { it.bottom + sizes.gap } ?: foot) + height
 
-    val controls: Rect = Rect(0f, bottom - sizes.controls, width, bottom)
+    val controls: Rect = Rect(0f, postBottom - sizes.controls, width, postBottom)
+
+    val actions: Rect = Rect(0f, postBottom, width, postBottom + actionsHeight)
+
+    val bottom: Float = actions.bottom
 
     fun controlsShown(position: Float): Float = between(position) { posts[it].bar }
 

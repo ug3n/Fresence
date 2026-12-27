@@ -622,12 +622,11 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun theCrossStandsInTheCornerRightOfTheOtherButtonsAndClosesThePhoto() = runComposeUiTest {
+    fun theCrossStandsInTheCornerOfAnOwnPhotoAndClosesIt() = runComposeUiTest {
         open(wide, own = OwnPostActions({ false }, {}, {}))
         fun button(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
         val cross = button(VIEWER_CLOSE)
         assertEquals(photo().topRight + Offset(-8f, 8f), cross.topRight)
-        listOf(VIEWER_SHARE, VIEWER_NOTIFY, VIEWER_DELETE).forEach { assertTrue(button(it).right <= cross.left, "$it stands right of the cross") }
 
         clickByMouse(VIEWER_CLOSE)
 
@@ -684,6 +683,19 @@ class CardMediaPanelTest {
 
         assertEquals(listOf("notify wide", "delete wide"), done)
         onNodeWithTag(CARD_MEDIA_PHOTO).assertExists()
+    }
+
+    @Test
+    fun theButtonsOfAnOwnPostStandUnderThePhotoAndUnderTheSeekBarOfAClip() = runComposeUiTest {
+        open(wide, SeriesItem.Reel(ClipPost("clip", Clip(posted_at = java.time.Instant.EPOCH)), "clip.mp4"), own = OwnPostActions({ false }, {}, {}))
+        fun bounds(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val own = listOf(VIEWER_NOTIFY, VIEWER_DELETE, VIEWER_SHARE)
+        own.forEach { assertTrue(bounds(it).top >= photo().bottom, "$it at ${bounds(it)} covers ${photo()}") }
+
+        checkNotNull(place.viewer).flipTo(1)
+        waitForIdle()
+
+        own.forEach { assertTrue(bounds(it).top >= bounds(VIEWER_METER).bottom, "$it at ${bounds(it)} covers ${bounds(VIEWER_METER)}") }
     }
 
     @Test

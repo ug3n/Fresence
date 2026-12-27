@@ -1,8 +1,12 @@
 package app.fresence.desktop.journey
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import app.fresence.desktop.tempDir
 import app.fresence.model.PHOTO_PREFIX
 import app.fresence.model.PendingKind
@@ -24,6 +28,7 @@ private val WaitsForTheNetwork = hasText("Waits for the network")
 private val TwoPhotos = hasText("2 photos") and hasClickAction()
 private val PhotoInTheMenu = hasContentDescription("Photo, ", substring = true) and hasClickAction()
 private val DeletePhoto = hasContentDescription("Delete photo") and hasClickAction()
+private val SeenIn = SemanticsMatcher("seen in") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Seen in" }
 private val Undo = hasText("Undo") and hasClickAction()
 private val PhotoColor = Color.ORANGE
 private const val COLOR_SLACK = 40
@@ -62,6 +67,16 @@ internal fun Device.takesTheDeleteBack() = step("takes the delete back") {
         press(Undo)
         await("closed Undo") { !shows(Undo) }
     }
+}
+
+internal fun Device.showsThePhotoInOneMoreRoom(room: String) = step("shows the photo in $room too") {
+    press(SeenIn)
+    press(hasText(room) and hasClickAction() and isToggleable())
+    await("the photo in $room") {
+        val id = model.rooms.first { it.name.value == room }.id
+        model.media.items[id].orEmpty().any { it.owner == model.me?.account }
+    }
+    await("rooms folded back") { shows(SeenIn and hasText(room, substring = true)) }
 }
 
 internal fun Device.hasPhotosOf(friend: Device, count: Int) = step("has $count photos of $friend") {

@@ -114,11 +114,12 @@ class ShareAction(val reply: Answer<ShareReply>, private val send: (SeriesItem) 
     override fun invoke(item: SeriesItem) = send(item)
 }
 
+/** [rooms] draws who sees the post, in one line with the buttons given to it or as a pill of its own. */
 class OwnPostActions(
     val notified: (SeriesItem) -> Boolean,
     val notify: (SeriesItem) -> Unit,
     val delete: (SeriesItem) -> Unit,
-    val rooms: (@Composable (SeriesItem) -> Unit)? = null,
+    val rooms: (@Composable (SeriesItem, buttons: (@Composable () -> Unit)?) -> Unit)? = null,
 )
 
 @Suppress("ktlint:standard:max-line-length")

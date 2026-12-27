@@ -105,13 +105,14 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
         BoxWithConstraints(modifier.fillMaxWidth()) {
             val width = constraints.maxWidth
             val limit = place.lift?.photoLimit ?: Float.POSITIVE_INFINITY
+            val actions = sizes.actionsHeight(own = opening.ownActions != null)
             val unfold = {
                 val posts = viewer.items().map { item -> viewer.drawnOn(item).let { it.unfolds(eased[it.id]?.value ?: 1f, sizes) } }
-                Unfold(width.toFloat(), foot = 0f, posts, limit, sizes, place.room)
+                Unfold(width.toFloat(), foot = 0f, posts, limit, sizes, place.room, actions)
             }
             val pictures = UnfoldedPictures(viewer, unfold) { eased[it]?.value ?: 1f }
             val tallest = tallestPost(width.toFloat(), opening.items.map { it.unfolds(shapes.getValue(it.id), sizes) })
-                .coerceAtLeast(sizes.postRoom(place.room, opening.items.size)).coerceAtMost(limit)
+                .coerceAtLeast(sizes.postRoom(place.room, opening.items.size) - actions).coerceAtMost(limit - actions)
             val strip = if (opening.items.size > 1) rememberThumbStrip(viewer, opening.items.size, width, sizes) else null
             DisposableEffect(place, strip) {
                 place.wheel = strip?.wheel
@@ -125,6 +126,7 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
                 CompositionLocalProvider(LocalViewerDecodeSize provides IntSize(width, tallest.roundToInt().coerceAtLeast(1))) {
                     UnfoldedBar(viewer, opening, playback, pictures)
                     UnfoldedPhoto(screen, viewer, opening, playback, pictures)
+                    OwnRow(viewer, opening, playback, Modifier.standingAt { pictures.unfold().actions })
                 }
             }
         }

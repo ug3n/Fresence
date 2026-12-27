@@ -56,6 +56,7 @@ const val VIEWER_ROOMS = "viewer_rooms"
 private val PillHeight = 40.dp
 private val RowHeight = 48.dp
 private val RowInset = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+private val CardRowInset = PaddingValues(vertical = 4.dp)
 internal val ROOMS_STAY_AFTER_TOGGLE = 3.seconds
 private val FailureStays = 6.seconds
 
@@ -96,7 +97,7 @@ private class RoomsStay(private var failure: PostFailure?) {
 }
 
 @Composable
-internal fun ViewerRooms(post: PostState, id: String) {
+internal fun ViewerRooms(post: PostState, id: String, buttons: (@Composable () -> Unit)? = null) {
     val ui by post.uiState.collectAsStateWithLifecycle()
     val row = ui.posts.firstOrNull { it.media.bytes.hex() == id }
     val failure = row?.let { ui.failures[it.media] }
@@ -110,12 +111,14 @@ internal fun ViewerRooms(post: PostState, id: String) {
             RoomsShown(id, face),
             transitionSpec = { swapInPlace(clip = false) },
             contentAlignment = Alignment.BottomCenter,
+            contentKey = { if (buttons == null) it else it.face },
             label = "viewer_rooms",
         ) { shown ->
-            val held = remember { row }
+            val held = remember(shown.post) { row }
             val drawn = ui.posts.firstOrNull { it.media.bytes.hex() == shown.post } ?: held
-            Box(Modifier.fillMaxWidth().heightIn(min = RowHeight).padding(RowInset), contentAlignment = Alignment.Center) {
-                drawn?.let { RoomsFaceContent(shown.face, it, post, ui, failure, stay::open, stay::toggled) }
+            val inset = if (buttons == null) RowInset else CardRowInset
+            Box(Modifier.fillMaxWidth().heightIn(min = RowHeight).padding(inset), contentAlignment = Alignment.Center) {
+                drawn?.let { RoomsFaceContent(shown.face, it, post, ui, stay::open, stay::toggled, buttons) }
             }
         }
         if (reached) NoticeSlot(top = 0.dp)
@@ -128,14 +131,14 @@ private fun RoomsFaceContent(
     row: PostRow,
     post: PostState,
     ui: PostUiState,
-    failure: PostFailure?,
     onOpen: () -> Unit,
     onToggle: () -> Unit,
+    buttons: (@Composable () -> Unit)?,
 ) {
-    val shownFailure = remember { failure }
+    val shownFailure = remember(row.media) { ui.failures[row.media] }
     when (face) {
         RoomsFace.AWAY -> Unit
-        RoomsFace.PILL -> RoomsPill(row, onOpen)
+        RoomsFace.PILL -> if (buttons == null) RoomsPill(row, onOpen) else RoomsLine(row, onOpen, buttons)
         RoomsFace.FAILURE -> FailurePill(shownFailure) { post.retry(row.media) }
         RoomsFace.TOGGLES -> RoomToggles(
             ui.targets,
@@ -159,6 +162,46 @@ private fun RoomsPill(row: PostRow, onClick: () -> Unit) {
             Text(rooms, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
             Text(left, maxLines = 1, style = MaterialTheme.typography.labelLarge)
         }
+    }
+}
+
+@Composable
+private fun RoomsLine(row: PostRow, onClick: () -> Unit, buttons: @Composable () -> Unit) {
+    val seenIn = stringResource(Res.string.posts_seen_in)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            Pressable(onClick, Modifier.height(PillHeight).clip(CircleShape), enabled = LocalStageReach.current, onClickLabel = seenIn) {
+                Row(Modifier.height(PillHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Symbol("group", size = 20.dp)
+                    AnimatedContent(
+                        row,
+                        Modifier.weight(1f, fill = false).padding(start = 8.dp, end = 4.dp),
+                        transitionSpec = { swapInPlace(clip = false) },
+                        contentAlignment = Alignment.CenterStart,
+                        contentKey = { it.media to it.rooms },
+                        label = "viewer_rooms_line",
+                    ) { RoomsAndTimeLeft(it) }
+                    Symbol("keyboard_arrow_down", size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        buttons()
+    }
+}
+
+@Composable
+private fun RoomsAndTimeLeft(row: PostRow) {
+    val now by LocalNow.current
+    val style = MaterialTheme.typography.labelLarge
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            row.rooms.map { roomLabel(it.name) }.joinToString(),
+            Modifier.weight(1f, fill = false),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = style,
+        )
+        Text(shortSpanText(row.expiresAt - now), maxLines = 1, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
