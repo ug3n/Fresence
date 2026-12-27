@@ -17,12 +17,17 @@ import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import java.util.Locale
+import kotlin.math.floor
 
 internal const val CARD_GUIDE_TOOL = "card_guide"
 internal const val CARD_PUT_TOOL = "card_put"
 private const val CARD_CODE_MAX_BYTES = 64 * 1024
+private const val TEXT_CONTRAST = 4.5f
 
 internal fun JsonArrayBuilder.cardTools() {
     tool(
@@ -84,6 +89,44 @@ private fun tooHeavy(programs: Map<String, TileProgram>): String? {
     val heaviest = sizes.maxBy { it.value }.key
     return "the code and source of the own tiles are $total bytes, at most $CARD_CODE_MAX_BYTES; $heaviest is the largest"
 }
+
+private fun spots(card: String, saved: SavedCard): List<Pair<String, String>> {
+    val layout = saved.layout ?: return emptyList()
+    return listOf("row" to layout.row, "detail" to layout.detail).flatMap { (strip, widgets) ->
+        cardGrid(card, widgets).map { element ->
+            val tile = element.jsonObject
+            val name = tile["id"]?.let { "$card-${it.jsonPrimitive.content}" } ?: tile.getValue("kind").jsonPrimitive.content
+            name to "$strip ${listOf("col", "row", "cols", "rows").map(tile::getValue)}"
+        }
+    }
+}
+
+private fun changes(card: String, before: SavedCard, after: SavedCard): String {
+    val left = spots(card, before).toMutableList()
+    val came = spots(card, after).toMutableList()
+    came.removeAll { left.remove(it) }
+    val moved = mutableListOf<String>()
+    val added = mutableListOf<String>()
+    came.forEach { (name, _) ->
+        val from = left.indexOfFirst { it.first == name }
+        if (from < 0) {
+            added += name
+        } else {
+            left.removeAt(from)
+            moved += name
+        }
+    }
+    val recoded = after.tiles.filter { (tile, program) ->
+        val old = before.tiles[tile]
+        old != null && (old.code != program.code || old.source != program.source)
+    }.keys
+    val lines = listOf("added" to added, "removed" to left.map { it.first }, "moved" to moved, "new code" to recoded)
+        .filter { (_, tiles) -> tiles.isNotEmpty() }
+        .joinToString("") { (what, tiles) -> "\n- $what: ${tiles.joinToString()}" }
+    return if (lines.isEmpty()) "" else "\nAgainst the card before:$lines"
+}
+
+private fun ratio(value: Float) = String.format(Locale.ROOT, "%.1f", floor(value * 10) / 10)
 
 internal class CardTools(private val bench: TileBench, private val pictured: suspend (ToolResult, List<TileDrawing>) -> ToolResult) {
     private val cards get() = bench.cards
@@ -199,7 +242,7 @@ internal class CardTools(private val bench: TileBench, private val pictured: sus
         return when (val stored = cards.store(id, name, plan, layout.layout, session, run?.taken)) {
             is CardStored.Stored -> {
                 run?.made = true
-                stored(id, stored.saved, layout.notes, last = run != null)
+                stored(id, stored, layout.notes + looks(found, layout.custom), last = run != null)
             }
 
             is CardStored.Refused -> if (stored.takenBack) cardTakenBack(id, run) else refused(id, listOf(stored.reason), session)
@@ -211,11 +254,28 @@ internal class CardTools(private val bench: TileBench, private val pictured: sus
         return failed("Not stored:${faults.joinToString("") { "\n- $it" }}\nNext: fix that and call $CARD_PUT_TOOL again.")
     }
 
-    private fun stored(card: String, saved: SavedCard, notes: List<String>, last: Boolean): ToolResult {
+    private suspend fun looks(programs: Map<String, TileProgram>, sizes: Map<String, TileSize>): List<String> {
+        val looks = programs.mapValues { (tile, program) ->
+            cards.look(tile, program, sizes.getValue(tile), tilePalettes, TEXT_CONTRAST)
+        }
+        val moving = looks.filterValues { it.moves }.keys
+        val many = "${moving.joinToString()} all move by themselves, let one tile move at most".takeIf { moving.size > 1 }
+        val faint = looks.flatMap { (tile, look) ->
+            look.faint.groupBy { it.node }.map { (node, found) ->
+                val worst = found.minBy { it.ratio }
+                "$tile: text `$node` is ${ratio(worst.ratio)}:1 on ${worst.scheme}, it reads from ${ratio(TEXT_CONTRAST)}:1"
+            }
+        }
+        return listOfNotNull(many) + faint
+    }
+
+    private fun stored(card: String, stored: CardStored.Stored, notes: List<String>, last: Boolean): ToolResult {
+        val saved = stored.saved
+        val changed = stored.before?.let { changes(card, it, saved) }.orEmpty()
         val weighed = if (notes.isEmpty()) "" else "\nNotes on the card, weigh each:${notes.joinToString("") { "\n- $it" }}"
         val done = if (last) "stop" else "call $WISHES_TOOL with wait true"
         return ToolResult(
-            "Stored card $card \"${saved.name}\".$weighed\nNext: if you can make it better, call $CARD_PUT_TOOL again. When you are done, $done.",
+            "Stored card $card \"${saved.name}\".$changed$weighed\nNext: if you can make it better, call $CARD_PUT_TOOL again. When you are done, $done.",
         )
     }
 }

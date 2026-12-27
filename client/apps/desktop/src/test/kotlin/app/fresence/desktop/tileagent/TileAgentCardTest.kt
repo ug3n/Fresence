@@ -174,4 +174,42 @@ internal class TileAgentCardTest : ServedAgent() {
         assertTrue("there is no `plan`" !in stored, stored)
         assertEquals("cups", account.value!!.saved_cards.getValue("c1").plan)
     }
+
+    private fun put(id: String, size: String, code: String) = answer("tile_put", """{"id":"$id","card":"c1","size":"$size","code":${JsonPrimitive(code)}}""")
+
+    private fun own(id: String, col: Int, row: Int) = """{"kind":"own","id":"$id","col":$col,"row":$row,"cols":1,"rows":1}"""
+
+    @Test
+    fun aStoredCardNotesItsFaintTextAndThatMoreThanOneTileMoves() {
+        val moving = DRAWS.replace("sample: {},", "living: true, sample: {},")
+        val faint = """{ k: "text", id: "load", text: "12", x: 16, y: 44, size: 20, fill: "#333333" }"""
+        put("main", "4x2", moving.replace("nodes: []", "nodes: [$faint]"))
+
+        val one = putCard(otherClock(), MAIN)
+        put("side", "1x1", moving)
+        val two = putCard(otherClock(), MAIN, own("side", 0, 2))
+
+        assertTrue("move by themselves" !in one, one)
+        assertTrue("c1-main, c1-side all move by themselves" in two, two)
+        assertEquals(1, Regex("c1-main: text `load` is 1\\.\\d:1 on \\w+").findAll(two).count(), two)
+    }
+
+    @Test
+    fun theAnswerToACorrectionListsWhatChangedAgainstTheCardBefore() {
+        putMain()
+        put("side", "1x1", DRAWS)
+        val first = putCard(otherClock(), MAIN, own("side", 0, 2))
+        assertTrue("Against the card before" !in first, first)
+        time.advanceTimeBy(60_000)
+        runBlocking { bench.cards.ask("c1", "bigger", CardMakeup.MIX) }
+        answer("tile_wishes", "{}")
+
+        put("main", "4x2", "$DRAWS\n// again")
+        put("extra", "1x1", DRAWS)
+        val moved = """{"kind":"own","id":"main","col":0,"row":1,"cols":4,"rows":2}"""
+        val stored = putCard(otherClock(), moved, own("extra", 0, 0))
+
+        val changes = "Against the card before:\n- added: c1-extra\n- removed: c1-side\n- moved: c1-main\n- new code: c1-main\n"
+        assertTrue(changes in stored, stored)
+    }
 }
