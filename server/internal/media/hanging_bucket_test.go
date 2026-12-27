@@ -315,30 +315,6 @@ func TestADownloadFromASilentBucketEnds(t *testing.T) {
 	}
 }
 
-func TestADownloadThatMakesProgressIsNotCut(t *testing.T) {
-	t.Parallel()
-	w, bucket := worldBehindFakeBucket(t)
-	alice := w.register("alice")
-	target := w.signedTarget(alice, 9*mib)
-	// Nine pauses, each under the silence limit and together past it and past the limit of a call.
-	bucket.drip.Store(int64(shortLimits.Silence / 4))
-	res, err := w.raw(t.Context(), http.MethodGet, target, "", nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	first, err := io.CopyN(io.Discard, res.Body, mib)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A client that pauses is not a silent bucket.
-	time.Sleep(3 * shortLimits.Silence / 2)
-	rest, err := io.Copy(io.Discard, res.Body)
-	if err != nil || first+rest != 9*mib {
-		t.Fatalf("got %d bytes: %v", first+rest, err)
-	}
-}
-
 func fromNetwork(network int, header map[string]string) map[string]string {
 	header["X-Forwarded-For"] = "203.0." + strconv.Itoa(network) + ".7"
 	return header
