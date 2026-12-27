@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.geometry.Place
 import app.fresence.card.grid.CardGrid
+import app.fresence.card.motion.LocalAnimationLimit
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.model.WidgetView
 import app.fresence.model.toWire
@@ -26,6 +27,7 @@ import app.fresence.ui.app.TileTime
 import app.fresence.uikit.FrameTrace
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runComposeUiTest
+import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.traceFrames
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -45,9 +47,11 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
+private val SpinLimit = 1.seconds
 private const val PAUSE_FRAMES = 70
 private const val SWAP_FRAMES = 70
 private const val LEAVE_FRAMES = 150
@@ -164,11 +168,15 @@ class TrackSwapTest {
         val shown = mutableStateOf(vinyl(square, "First song"))
         setContent {
             TileTime(now) {
-                MaterialTheme { CardGrid(shown.value, GridKind.DETAIL, null, null, Modifier.width(336.dp)) }
+                CompositionLocalProvider(LocalAnimationLimit provides SpinLimit) {
+                    MaterialTheme { CardGrid(shown.value, GridKind.DETAIL, null, null, Modifier.width(336.dp)) }
+                }
             }
         }
         waitForIdle()
         mainClock.autoAdvance = false
+        val untilTheRecordStands = SpinLimit + (2 * Motion.DiscCoastMs).milliseconds
+        mainClock.advanceTimeBy(untilTheRecordStands.inWholeMilliseconds)
         val disc = slot("disc")
         val trace = traceFrames(PAUSE_FRAMES, pixels = true) { if (it == 0) shown.value = vinyl(square, "First song", playing = false) }
         onAllNodesWithText("First song").assertCountEquals(1)
