@@ -89,6 +89,7 @@ import app.fresence.uikit.FresenceDialog
 import app.fresence.uikit.FresenceTopBar
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.Tooltip
 import app.fresence.uikit.pageBarColors
 import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberFocusOnShow
@@ -245,9 +246,11 @@ private fun SetMenu(onRename: () -> Unit, onThrow: () -> Unit, modifier: Modifie
         open = false
         act()
     }
-    IconButton(onClick = { open = true }, modifier = Modifier.size(MENU_SIZE), shapes = IconButtonDefaults.shapes()) {
-        val tint = MaterialTheme.colorScheme.onSurfaceVariant
-        Symbol("more_vert", size = 20.dp, tint = tint, contentDescription = stringResource(Res.string.action_more))
+    val more = stringResource(Res.string.action_more)
+    Tooltip(more) {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(MENU_SIZE), shapes = IconButtonDefaults.shapes()) {
+            Symbol("more_vert", size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = more)
+        }
     }
     DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         DropdownMenuItem({ Text(stringResource(Res.string.account_rename)) }, picking(onRename), leadingIcon = { Symbol("edit") })
