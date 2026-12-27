@@ -242,7 +242,7 @@ private fun AnimationVector.still() = when (this) {
     is AnimationVector4D -> v1 == 0f && v2 == 0f && v3 == 0f && v4 == 0f
 }
 
-fun <T> SpringSpec<T>.restingWithin(visibilityThreshold: T): SpringSpec<T> = spring(dampingRatio, stiffness, visibilityThreshold)
+fun <T> SpringSpec<*>.restingWithin(visibilityThreshold: T): SpringSpec<T> = spring(dampingRatio, stiffness, visibilityThreshold)
 
 private class AfterSwapOut<T>(private val spec: FiniteAnimationSpec<T>) : FiniteAnimationSpec<T> {
     override fun <V : AnimationVector> vectorize(converter: TwoWayConverter<T, V>): VectorizedFiniteAnimationSpec<V> = Waiting(spec.vectorize(converter))

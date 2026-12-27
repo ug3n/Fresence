@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -53,7 +52,6 @@ private val ThumbShape = RoundedCornerShape(12.dp)
 private val ThumbPlayDisc = 20.dp
 private val ThumbPlayGlyph = 14.dp
 private const val THUMB_DIMMED = 0.6f
-private const val THUMB_DISC_ALPHA = 0.55f
 
 @Composable
 internal fun rememberPostReel(viewer: MediaViewerState): PostReel {
@@ -119,8 +117,8 @@ private fun PostThumb(item: SeriesItem, grown: () -> Float, presence: () -> Floa
         ) { SeriesStill(item, cropped = true, side, Modifier.requiredSize(StripThumbWide, StripThumb), live = false) }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = grown() }.border(2.dp, colors.primary, ThumbShape))
         if (item is SeriesItem.Reel) {
-            Box(Modifier.size(ThumbPlayDisc).background(Color.Black.copy(alpha = THUMB_DISC_ALPHA), CircleShape), contentAlignment = Alignment.Center) {
-                Symbol("play_arrow", size = ThumbPlayGlyph, tint = Color.White)
+            Box(Modifier.size(ThumbPlayDisc).background(stageGlyphScrim(colors.scrim), CircleShape), contentAlignment = Alignment.Center) {
+                Symbol("play_arrow", size = ThumbPlayGlyph, tint = StageGlyphTint)
             }
         }
     }

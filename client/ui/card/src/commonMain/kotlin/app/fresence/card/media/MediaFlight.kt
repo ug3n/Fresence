@@ -96,6 +96,9 @@ internal fun Modifier.pageStill(
             uncovered -> 0f
             else -> 1f - dismissFraction(viewer.flight.pulledAway)
         }
+        val scale = if (viewer.flying) 1f else viewer.pulledScale
+        scaleX = scale
+        scaleY = scale
     }
     .drawWithContent {
         val at = stills.of(itemId)

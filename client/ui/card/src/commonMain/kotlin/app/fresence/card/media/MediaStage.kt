@@ -105,11 +105,18 @@ import app.fresence.uikit.theme.Armed
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.SettleOffset
 import kotlinx.coroutines.flow.first
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
+private fun tapLabel(shown: SeriesItem?, playback: SeriesPlayback): StringResource = when {
+    shown is SeriesItem.Shot -> Res.string.viewer_controls
+    playback.paused || playback.ended || playback.failed || !playback.pausable -> Res.string.clip_preview_play
+    else -> Res.string.clip_preview_pause
+}
+
 @Composable
-internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dismiss: SettleOffset? = null, frame: Rect? = null, framed: Boolean = true) {
+internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, frame: Rect? = null, framed: Boolean = true) {
     val playback = opening.series ?: return
     val screen = LocalMediaScreen.current
     val ambient = cardAmbient()
@@ -119,6 +126,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
     val focus = rememberFocusOnShow(shown = fullscreen || screen == null)
     val viewer = opening.viewer
     val pager = viewer?.pager
+    val dismiss = viewer?.flight?.pull?.takeIf { fullscreen }
     val actions = rememberStageActions(opening, playback, fullscreen, haptics)
     val reachable = LocalStageReach.current
     LaunchedEffect(fullscreen, reachable, screen) {
@@ -126,15 +134,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
         if (screen != null && viewer != null) snapshotFlow { viewer.phase.settledOnScreen }.first { it }
         focus.requestFocus()
     }
-    val toggleLabel = stringResource(
-        if (viewer?.shown is SeriesItem.Shot) {
-            Res.string.viewer_controls
-        } else if (playback.paused || playback.ended || playback.failed || !playback.pausable) {
-            Res.string.clip_preview_play
-        } else {
-            Res.string.clip_preview_pause
-        },
-    )
+    val toggleLabel = stringResource(tapLabel(viewer?.shown, playback))
     Box(Modifier.matchParentSize()) {
         val edge = stageEdge(frame, opening.items)
         val latestFrame by rememberUpdatedState(frame)

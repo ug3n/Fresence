@@ -64,6 +64,7 @@ import app.fresence.demo.SampleAgent
 import app.fresence.desktop.PostHolders
 import app.fresence.desktop.PostMenuSheet
 import app.fresence.desktop.mayasNewestPhoto
+import app.fresence.desktop.named
 import app.fresence.desktop.postHolders
 import app.fresence.desktop.roomsHome
 import app.fresence.media.ClipDecoder
@@ -80,6 +81,7 @@ import app.fresence.thumbhash.argbToThumbHash
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.Shell
 import app.fresence.ui.avatar.Avatar
+import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.model.Presence
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.SampleImage
@@ -87,6 +89,7 @@ import app.fresence.ui.onboarding.sample.SampleImages
 import app.fresence.ui.onboarding.sample.Stamp
 import app.fresence.ui.onboarding.sample.clipElement
 import app.fresence.ui.onboarding.sample.photoElement
+import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
@@ -132,6 +135,7 @@ private const val PORTRAIT_WIDTH = 600
 private const val PORTRAIT_HEIGHT = 900
 private const val PILL_TAG = "fresh_pill"
 private const val THEO = "Theo"
+private const val LONG_NAME = "Bartholomew Montgomery-Featherstonehaugh"
 
 private sealed interface CardPost {
     data class Picture(val image: SampleImage, val portrait: Boolean) : CardPost
@@ -364,6 +368,50 @@ class MediaSnapshotTest {
     @Test
     @Snapshot("client-media#viewer-opens-a-member-s-media")
     fun cardViewerLowWindowDark() = openedCard(cardPosts(MANY_POSTS, portrait = true), width = LOW_WIDTH, height = LOW_HEIGHT)
+
+    @Test
+    @Snapshot("client-media#viewer-opens-a-member-s-media")
+    fun viewerOwnPhotosDark() = phoneViewer(cardPosts(FEW_POSTS), of = Sample.me)
+
+    @Test
+    @Snapshot("client-media#viewer-opens-a-member-s-media")
+    fun viewerOwnManyPhotosTurnedLight() = phoneViewer(cardPosts(MANY_POSTS), of = Sample.me, dark = false, width = PHONE_HEIGHT, height = PHONE_WIDTH)
+
+    @Test
+    @Snapshot("client-media#viewer-opens-a-member-s-media")
+    fun viewerLongNameDark() = phoneViewer(cardPosts(FEW_POSTS, portrait = true), edit = { it.named(Sample.theo, LONG_NAME) })
+
+    private fun phoneViewer(
+        posts: List<CardPost>,
+        of: AccountId = Sample.theo,
+        dark: Boolean = true,
+        width: Int = PHONE_WIDTH,
+        height: Int = PHONE_HEIGHT,
+        edit: (AppModel) -> AppModel = { it },
+    ) = rule.still().screen(
+        width,
+        height,
+        dark = dark,
+        make = { scope ->
+            val model = edit(sampleModel(DEMO_START).withPillPosts(of, posts))
+            AppState(SampleAgent(DemoClock(), model), VERSION, scope) {}.also { state ->
+                val own = model.media.items.getValue(Sample.friends).lastOrNull { it.owner == Sample.me }
+                own?.let { state.watch(MediaTarget(Sample.friends, Sample.me, it.ref.id)) }
+            }
+        },
+        act = {
+            settle()
+            if (of != Sample.me) {
+                onAllNodesWithText(LONG_NAME).onFirst().performScrollTo()
+                pillBelow(LONG_NAME).performClick()
+                settle()
+            }
+            onNodeWithTag(VIEWER_CLOSE).assertIsDisplayed()
+            assertInsideWindow(hasTestTag(VIEWER_CLOSE))
+        },
+    ) { state ->
+        Shell(state, ShellPlatform(), rememberCoroutineScope(), computer = false, clock = DemoClock())
+    }
 
     private fun openedCard(
         posts: List<CardPost>,

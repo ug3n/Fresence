@@ -1,7 +1,6 @@
 package app.fresence.uikit.theme
 
 import androidx.compose.animation.core.SpringSpec
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -35,7 +34,7 @@ class Flight(
 ) {
     private val progress = Settle(initial, scope, opens)
 
-    val pull: SettleOffset = Settle(Offset.Zero, scope, spring(pulls.dampingRatio, pulls.stiffness, Offset(PULL_REST_PX, PULL_REST_PX)))
+    val pull: SettleOffset = Settle(Offset.Zero, scope, pulls.restingWithin(Offset(PULL_REST_PX, PULL_REST_PX)))
 
     private val faded = Settle(0f, scope, pulls)
 

@@ -1,5 +1,6 @@
 package app.fresence.card.media
 
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -30,10 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
@@ -49,7 +50,7 @@ import org.jetbrains.compose.resources.stringResource
 const val VIEWER_PANEL = "viewer_panel"
 const val VIEWER_HEADER = "viewer_header"
 
-private val EdgeInset = 16.dp
+private val PanelEdge = 16.dp
 private val ScreenInset = 8.dp
 private val HeaderHeight = 48.dp
 private val HeaderAvatar = 36.dp
@@ -74,7 +75,7 @@ internal fun ScreenChrome(opening: TileOpening, owner: PostRingEntry?, modifier:
         Box(Modifier.fillMaxSize().placedWhile { shown.value > 0f }.graphicsLayer { alpha = shown.value }) {
             ScreenHeader(opening, owner, item, reel)
             Column(
-                Modifier.align(Alignment.BottomCenter).padding(horizontal = EdgeInset).padding(bottom = ScreenInset).widthIn(max = PanelMaxWidth),
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = PanelEdge).padding(bottom = ScreenInset).widthIn(max = PanelMaxWidth),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (item != null) OwnFloor(opening, item)
@@ -90,7 +91,7 @@ private fun BoxScope.ScreenHeader(opening: TileOpening, owner: PostRingEntry?, i
     val colors = MaterialTheme.colorScheme
     val counting = animateFloatAsState(if (reel.scrubbing) 1f else 0f, Motion.swapInOverlap)
     Row(
-        Modifier.align(Alignment.TopCenter).padding(horizontal = EdgeInset).padding(top = ScreenInset).widthIn(max = PanelMaxWidth).height(HeaderHeight)
+        Modifier.align(Alignment.TopCenter).padding(horizontal = PanelEdge).padding(top = ScreenInset).widthIn(max = PanelMaxWidth).height(HeaderHeight)
             .background(colors.surfaceContainerHigh, CircleShape).holdsTouches().testTag(VIEWER_HEADER).padding(start = 6.dp, end = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -141,10 +142,10 @@ private fun OwnFloor(opening: TileOpening, item: SeriesItem) {
 private fun ViewerPanel(opening: TileOpening, viewer: MediaViewerState, item: SeriesItem?, reel: PostReel) {
     val colors = MaterialTheme.colorScheme
     val metered = opening.meteredReel != null && !reel.scrubbing
-    val meterRow by animateDpAsState(if (metered) PanelMeterRow else 0.dp, Motion.panel())
+    val meterRow by animateDpAsState(if (metered) PanelMeterRow else 0.dp, Motion.panel(Dp.VisibilityThreshold))
     BoxWithConstraints(contentAlignment = Alignment.BottomCenter) {
         val width = (stripLength(opening.items.size) + PanelSides).coerceIn(PanelMinWidth, PanelMaxWidth).coerceAtMost(maxWidth)
-        val drawnWidth by animateDpAsState(width, Motion.panel())
+        val drawnWidth by animateDpAsState(width, Motion.panel(Dp.VisibilityThreshold))
         Column(
             Modifier.width(drawnWidth).clip(RoundedCornerShape(PanelCorner)).background(colors.surfaceContainerHigh).holdsTouches().testTag(VIEWER_PANEL)
                 .padding(PanelInset),
@@ -172,8 +173,6 @@ private fun ViewerPanel(opening: TileOpening, viewer: MediaViewerState, item: Se
         }
     }
 }
-
-private fun Modifier.holdsTouches() = pointerInput(Unit) { swallowTouches() }
 
 // A layer at alpha 0 still takes touches and answers accessibility, a child that is not placed does neither.
 private fun Modifier.placedWhile(shown: () -> Boolean) = layout { measurable, constraints ->

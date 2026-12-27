@@ -609,7 +609,7 @@ class UiRatchetsTest {
                 GameTiles.kt BoxWithConstraintsScope.GameLook 49/0/6
                 Gauges.kt BoxWithConstraintsScope.FigureForm 46/0/5
                 MediaScreenHost.kt MediaScreenHost 13/0/2
-                MediaStage.kt BoxScope.MediaStage 125/3/4
+                MediaStage.kt BoxScope.MediaStage 124/3/4
                 MediaViewerState.kt MediaViewerState.switchFullScreen 19/0/4
                 OpenMediaViewer.kt rememberMediaViewing 129/11/6
                 Picture.kt Picture 104/4/12
@@ -626,7 +626,7 @@ class UiRatchetsTest {
                 UnitCells.kt BoxWithConstraintsScope.UnitCellsForm 66/0/3
                 ValueTile.kt BoxWithConstraintsScope.ValueForms 50/0/4
                 ValueTile.kt Element.reading 10/0/0
-                ViewerChrome.kt ViewerChrome 114/1/5
+                ViewerChrome.kt ViewerChrome 96/0/5
                 WeatherTile.kt BoxWithConstraintsScope.WindowTemp 77/0/4
                 WeatherTile.kt WeatherCondition.word 18/0/0
                 WeatherTile.kt WindowWeather 57/0/5

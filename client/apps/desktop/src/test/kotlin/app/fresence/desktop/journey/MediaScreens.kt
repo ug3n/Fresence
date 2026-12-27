@@ -1,18 +1,18 @@
 package app.fresence.desktop.journey
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.VIEWER_DOTS
@@ -63,7 +63,7 @@ internal fun Device.opensItsTwoPhotos() = step("opens its two photos") { press(T
 
 internal fun Device.dragsTheStripToTheOtherPhoto() = step("drags the strip to the other photo") {
     val onTheFirst = shows(Strip and stands("1 / 2"))
-    touches(Strip) { swipe(center, center + Offset((if (onTheFirst) -StripDrag else StripDrag).toPx(), 0f)) }
+    touches(Strip) { swipe(center, center + Offset((if (onTheFirst) StripDrag else -StripDrag).toPx(), 0f)) }
     await("the other photo") { shows(Strip and stands(if (onTheFirst) "2 / 2" else "1 / 2")) }
 }
 

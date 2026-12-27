@@ -148,15 +148,16 @@ class MediaViewerState internal constructor(
         if (landed) asked.on(ViewerEvent.Landed) else asked
     }
 
-    internal var controls by mutableStateOf(true)
-        private set
+    private var pagerWithoutControls by mutableStateOf<PagerState?>(null)
+
+    internal val controls: Boolean get() = pagerWithoutControls !== pager
 
     internal fun toggleControls() {
-        controls = !controls
+        pagerWithoutControls = if (controls) pager else null
     }
 
     internal fun showControls() {
-        controls = true
+        pagerWithoutControls = null
     }
 
     private var closes by mutableIntStateOf(0)
@@ -205,7 +206,6 @@ class MediaViewerState internal constructor(
     private fun startAfresh() {
         pager = PagerState(heading) { count }
         slide = null
-        showControls()
         place = offeredPlace
     }
 

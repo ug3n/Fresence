@@ -153,7 +153,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
     BoxWithConstraints(
         Modifier.fillMaxSize()
             .touchesPassUnless { viewer.showing }
-            .then(if (showing) Modifier.pointerInput(Unit) { swallowTouches() } else Modifier),
+            .then(if (showing) Modifier.holdsTouches() else Modifier),
     ) {
         val box = lightboxSize(DpSize(maxWidth, maxHeight))
         val stage = box?.let { size ->
@@ -205,7 +205,7 @@ private fun ViewerStageLayer(viewer: MediaViewerState, opening: TileOpening, fra
         },
     ) {
         CompositionLocalProvider(LocalStageReach provides viewer.showing) {
-            MediaStage(opening, fullscreen = true, dismiss, frame, framed)
+            MediaStage(opening, fullscreen = true, frame, framed)
             val arrives = Modifier.graphicsLayer { alpha = chromeWindow(flight.p) }
             if (framed) {
                 ViewerChrome(opening, viewer.tile.owner, arrives, mediaWidth = frame?.let { with(density) { it.width.toDp() } } ?: Dp.Infinity)
@@ -327,8 +327,8 @@ internal val TileShape.morphsInFlight: RoundedPolygon? get() = if (this == TileS
 
 // Being hit is what keeps touches from the screens below. Consuming them too would cancel the drags of the stage's controls:
 // Compose drag detectors give up during touch slop on a move a parent consumed.
-internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.swallowTouches() = awaitPointerEventScope {
-    while (true) awaitPointerEvent()
+internal fun Modifier.holdsTouches() = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent() }
 }
 
 internal fun lightboxSize(window: DpSize): DpSize? {

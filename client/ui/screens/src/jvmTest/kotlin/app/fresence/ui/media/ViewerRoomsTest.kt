@@ -10,12 +10,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -61,6 +64,8 @@ import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.NoticeHost
+import app.fresence.uikit.captureToImage
+import app.fresence.uikit.oklabDistance
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.resources.loadString
@@ -114,6 +119,28 @@ class ViewerRoomsTest : MainClockTest() {
         settle()
         assertEquals(1, onServer().size)
         inRooms("Weekend").assertExists()
+    }
+
+    @Test
+    fun theRowOfTheRoomsDoesNotBlinkWhileUndoGivesWayToThePill() = tileViewer(posts = 2) {
+        val row = onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        settle()
+        mainClock.advanceTimeBy(UNDO_WINDOW.inWholeMilliseconds - 2 * SETTLE_MS)
+        onNode(hasText("Undo")).assertExists()
+        val drawn = List(HANDOFF_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            contrastIn(row)
+        }
+        inRooms("Weekend").assertExists()
+        onAllNodes(hasText("Undo")).assertCountEquals(0)
+        assertTrue(drawn.min() > drawn.first() / 2, "the row of the rooms blinks while Undo gives way: $drawn")
+    }
+
+    private fun ComposeUiTest.contrastIn(row: Rect): Float {
+        val map = onAllNodes(isRoot()).onFirst().captureToImage().toPixelMap()
+        val bare = map[row.left.toInt(), row.top.toInt()]
+        return (row.left.toInt() until row.right.toInt() step 2).maxOf { x -> oklabDistance(map[x, row.center.y.toInt()], bare) }
     }
 
     @Test
@@ -262,5 +289,6 @@ class ViewerRoomsTest : MainClockTest() {
         const val SETTLE_MS = 1_000L
         const val DUST_FLIES_MS = 300L
         const val DOUBLE_TAP_MS = 150L
+        const val HANDOFF_FRAMES = 150
     }
 }

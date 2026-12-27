@@ -40,6 +40,7 @@ import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.viewerEdgeEvents
 import app.fresence.media.MEDIA_ZOOM_TAG
 import app.fresence.media.ViewerEvent
@@ -85,6 +86,7 @@ class ViewerModelChaosTest {
     private val cards = CardAmbient()
     private var touchText = "the setup"
     private var input = 0
+    private var fingerStep = 0f
     private var screen: MediaScreen? = null
     private val logs = mutableMapOf<MediaViewerState, PhaseLog<ViewerPhase, ViewerEvent>>()
     private val closedOn = mutableMapOf<Grid, Int>()
@@ -111,9 +113,10 @@ class ViewerModelChaosTest {
         private val steps = mutableListOf<Float?>()
         private val where = mutableListOf<String>()
         private val inputs = mutableListOf<Int>()
+        private val fingerSteps = mutableListOf<Float>()
         private var checked = 0
 
-        fun add(rect: Rect?, at: Long, density: Float, input: Int, panned: Boolean, label: String) {
+        fun add(rect: Rect?, at: Long, density: Float, input: Int, fingerStep: Float, panned: Boolean, label: String) {
             val before = last
             val frames = ((at - lastAt).toFloat() / FRAME_MS).coerceAtLeast(1f)
             steps += if (before == null || rect == null || panned && lastPanned) {
@@ -124,6 +127,7 @@ class ViewerModelChaosTest {
             }
             where += "$label: $before -> $rect"
             inputs += input
+            fingerSteps += fingerStep / density
             last = rect
             lastAt = at
             lastPanned = panned
@@ -134,6 +138,7 @@ class ViewerModelChaosTest {
             for (i in checked until newest) {
                 if (i == 0 || inputs[i - 1] != inputs[i] || inputs[i + 1] != inputs[i]) continue
                 val step = steps[i] ?: continue
+                if (step <= fingerSteps[i] + FINGER_SLACK_DP) continue
                 val around = listOf(steps[i - 1] ?: continue, steps[i + 1] ?: continue)
                 jumpProblem(name, listOf(step), referenceSteps = around)?.let { return "$it; ${where.subList(i - 1, i + 2).joinToString("; ")}" }
             }
@@ -339,6 +344,7 @@ class ViewerModelChaosTest {
         test.onRoot().performTouchInput { down(from) }
         test.sample()
         val step = by / frames.toFloat()
+        fingerStep = step.getDistance()
         repeat(frames) {
             val before = test.mainClock.currentTime
             test.onRoot().performTouchInput { moveBy(step, delayMillis = FRAME_MS) }
@@ -349,6 +355,8 @@ class ViewerModelChaosTest {
         }
         test.onRoot().performTouchInput { up() }
         test.sampleFrame()
+        test.sampleFrame()
+        fingerStep = 0f
     }
 
     private fun ComposeUiTest.sampleFrame() {
@@ -360,10 +368,11 @@ class ViewerModelChaosTest {
     private fun ComposeUiTest.sample() {
         val media = checkNotNull(screen)
         media.opened.forEach(::watch)
-        boxes = pageBoxes(onRoot().captureToImage().toPixelMap())
+        val strips = onAllNodesWithTag(VIEWER_DOTS).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }.map { it.boundsInRoot }
+        boxes = pageBoxes(onRoot().captureToImage().toPixelMap(), strips)
         val label = "$touchText at ${mainClock.currentTime} ms, viewers ${media.opened.map { it.phase }}"
         val panned = Grid.entries.associateWith { grid -> media.opened.any { gridOf(it) == grid && it.phase.settledOnScreen && it.zoom.zoomed } }
-        tracks.forEachIndexed { i, track -> track.add(boxes[i], mainClock.currentTime, density.density, input, panned.getValue(track.grid), label) }
+        tracks.forEachIndexed { i, track -> track.add(boxes[i], mainClock.currentTime, density.density, input, fingerStep, panned.getValue(track.grid), label) }
         val showing = media.opened.count { it.phase.showing }
         assertTrue(showing <= 1, "$label: $showing viewers are open or opening in one frame")
     }
@@ -453,7 +462,7 @@ class ViewerModelChaosTest {
         repeat(SETTLE_FRAMES) { sampleFrame() }
     }
 
-    private fun pageBoxes(image: PixelMap): List<Rect?> {
+    private fun pageBoxes(image: PixelMap, strips: List<Rect>): List<Rect?> {
         val count = PageColors.size
         val left = IntArray(count) { Int.MAX_VALUE }
         val top = IntArray(count) { Int.MAX_VALUE }
@@ -466,6 +475,7 @@ class ViewerModelChaosTest {
                 val argb = buffer[row + x]
                 val near = RedNear[argb shr 16 and 0xFF] and GreenNear[argb shr 8 and 0xFF] and BlueNear[argb and 0xFF]
                 if (near == 0) continue
+                if (strips.any { Offset(x.toFloat(), y.toFloat()) in it }) continue
                 val i = near.countTrailingZeroBits()
                 if (x < left[i]) left[i] = x
                 if (x > right[i]) right[i] = x
@@ -577,6 +587,7 @@ class ViewerModelChaosTest {
         const val MAX_DRAG_DOWN = 0.4f
         const val COLOR_SLACK = 10
         const val REST_SLACK_PX = 1.5f
+        const val FINGER_SLACK_DP = 1f
         const val PHOTO_WIDTH = 400
         const val PHOTO_HEIGHT = 300
         const val PHOTO_TILE = "Photo"
