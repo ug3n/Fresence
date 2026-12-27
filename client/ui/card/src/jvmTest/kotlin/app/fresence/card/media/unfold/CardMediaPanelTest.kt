@@ -584,17 +584,13 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun theCrossShowsOnlyUnderTheMouseAndClosesThePhoto() = runComposeUiTest {
-        open(wide)
-        onNodeWithTag(VIEWER_CLOSE).assertDoesNotExist()
+    fun theCrossStandsInTheCornerRightOfTheOtherButtonsAndClosesThePhoto() = runComposeUiTest {
+        open(wide, own = OwnPostActions({ false }, {}, {}))
+        fun button(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val cross = button(VIEWER_CLOSE)
+        assertEquals(photo().topRight + Offset(-8f, 8f), cross.topRight)
+        listOf(VIEWER_SHARE, VIEWER_NOTIFY, VIEWER_DELETE).forEach { assertTrue(button(it).right <= cross.left, "$it stands right of the cross") }
 
-        mouseTo(photo().center)
-        onNodeWithTag(VIEWER_CLOSE).assertExists()
-
-        mouseTo(Offset(900f, 1100f))
-        onNodeWithTag(VIEWER_CLOSE).assertDoesNotExist()
-
-        mouseTo(photo().center)
         clickByMouse(VIEWER_CLOSE)
 
         onNodeWithTag(CARD_MEDIA_PHOTO).assertDoesNotExist()
@@ -602,7 +598,7 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun shareIsAlwaysOnThePhotoTopRightAndAnswersWithoutClosingIt() = runComposeUiTest {
+    fun shareAnswersOnThePhotoWithoutClosingIt() = runComposeUiTest {
         val answer = Answer<ShareReply> { 1.seconds }
         val shared = mutableListOf<String>()
         open(
@@ -612,8 +608,6 @@ class CardMediaPanelTest {
                 answer.show(ShareReply.COPIED)
             },
         )
-        val share = onNodeWithTag(VIEWER_SHARE).fetchSemanticsNode().boundsInRoot
-        assertEquals(photo().topRight + Offset(-8f, 8f), share.topRight)
 
         clickByMouse(VIEWER_SHARE)
 

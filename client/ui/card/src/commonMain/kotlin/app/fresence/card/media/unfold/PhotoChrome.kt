@@ -2,8 +2,6 @@ package app.fresence.card.media.unfold
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -70,7 +68,7 @@ private const val SHADE_ALPHA = 0.55f
 private const val AGE_ALPHA = 0.85f
 
 @Composable
-internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, pointed: InteractionSource) {
+internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback) {
     val item = viewer.shownIn(opening, playback)
     val arrives = Modifier.graphicsLayer { alpha = chromeWindow(viewer.flight.p) }
     val onPage = Modifier.align(Alignment.Center).onPage(viewer.pager, opening, playback.id).then(arrives)
@@ -85,7 +83,7 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
                 TopShade()
                 NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.matchParentSize())
                 if (item?.postedAt != null) Age(viewer, opening, item)
-                Actions(opening, item, playback, pointed)
+                Actions(opening, item, playback)
             }
         }
     }
@@ -117,15 +115,15 @@ private fun BoxScope.Age(viewer: MediaViewerState, opening: TileOpening, item: S
 }
 
 @Composable
-private fun BoxScope.Actions(opening: TileOpening, item: SeriesItem?, playback: SeriesPlayback, pointed: InteractionSource) {
+private fun BoxScope.Actions(opening: TileOpening, item: SeriesItem?, playback: SeriesPlayback) {
     Row(
         Modifier.align(Alignment.TopEnd).padding(ActionsInset),
         horizontalArrangement = Arrangement.spacedBy(ActionsGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cross(playback, pointed)
         OwnActions(opening, item)
         opening.share?.let { ViewerShare(it, item, PhotoButtonSize, onPhoto = true) }
+        ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, PhotoButtonSize, onPhoto = true) { playback.fullscreen = false }
     }
 }
 
@@ -171,14 +169,4 @@ private fun OwnActions(opening: TileOpening, item: SeriesItem?) {
     val delete = rememberDeleteAsk(item.id)
     OwnBell(own, item, onPhoto = true)
     OwnDelete(own, item, delete.asking, onPhoto = true) { delete.asking = it }
-}
-
-@Composable
-private fun Cross(playback: SeriesPlayback, pointed: InteractionSource) {
-    val hovered by pointed.collectIsHoveredAsState()
-    val fade by animateFloatAsState(if (hovered) 1f else 0f, if (hovered) Motion.swapInOverlap else Motion.swapOut)
-    if (!hovered && fade == 0f) return
-    Box(Modifier.graphicsLayer { alpha = fade }) {
-        ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, PhotoButtonSize, onPhoto = true) { playback.fullscreen = false }
-    }
 }

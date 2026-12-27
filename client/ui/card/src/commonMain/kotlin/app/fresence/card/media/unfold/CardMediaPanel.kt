@@ -1,8 +1,6 @@
 package app.fresence.card.media.unfold
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -119,11 +117,10 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
                     ThumbStrip(strip, viewer, opening.items, place, Modifier.standingAt { unfold().row ?: Rect.Zero })
                 }
                 CompositionLocalProvider(LocalViewerDecodeSize provides IntSize(width, tallest.roundToInt().coerceAtLeast(1))) {
-                    val pointed = remember { MutableInteractionSource() }
-                    Box(Modifier.standingAt(photo).hoverable(pointed).testTag(CARD_MEDIA_PHOTO)) {
+                    Box(Modifier.standingAt(photo).testTag(CARD_MEDIA_PHOTO)) {
                         FlyingPhoto(screen, viewer, opening)
                         PhotoTouches(opening, playback)
-                        PhotoChrome(viewer, opening, playback, pointed)
+                        PhotoChrome(viewer, opening, playback)
                     }
                     ClipBar(
                         viewer,
