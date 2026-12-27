@@ -39,7 +39,12 @@ internal fun slideStart(items: List<SeriesItem>, drawn: Map<String, SeriesItem>,
     val page = to - (to - leftPage).sign
     val standIns = (-1..1).filter { page + it != to }.mapNotNull { by ->
         val own = items.getOrNull(page + by) ?: return@mapNotNull null
-        drawnOn(at + by)?.takeIf { it.id != own.id }?.let { own.id to it }
+        drawnOn(at + by)?.takeIf { it.id != own.id && (by == 0 || it.id != left?.id) }?.let { own.id to it }
     }
     return SlideStart(page, standIns.toMap())
+}
+
+internal fun pageDrawing(items: List<SeriesItem>, standIns: Map<String, SeriesItem>, id: String): Int {
+    val standIn = items.indexOfFirst { standIns[it.id]?.id == id }
+    return if (standIn >= 0) standIn else items.indexOfFirst { it.id == id && it.id !in standIns }
 }

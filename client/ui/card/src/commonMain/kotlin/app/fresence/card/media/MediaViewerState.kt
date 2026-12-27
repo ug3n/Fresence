@@ -259,7 +259,11 @@ class MediaViewerState internal constructor(
         }
     }
 
-    internal fun drawnOn(item: SeriesItem): SeriesItem = slide?.drawn?.get(item.id) ?: item
+    internal val standIns: Map<String, SeriesItem> get() = slide?.drawn.orEmpty()
+
+    internal fun drawnOn(item: SeriesItem): SeriesItem = standIns[item.id] ?: item
+
+    internal fun pageDrawing(id: String): Int = pageDrawing(items(), standIns, id)
 
     private var endedStep by mutableStateOf<EndedStep?>(null)
 
@@ -349,24 +353,23 @@ fun SeriesPager(
     }
 }
 
-internal fun PagerState.offsetOf(items: List<SeriesItem>, id: String): Float {
-    val page = items.indexOfFirst { it.id == id }
-    if (page < 0) return 0f
-    return (page - currentPage - currentPageOffsetFraction) * (layoutInfo.pageSize + layoutInfo.pageSpacing)
-}
+internal fun PagerState.pagesAway(opening: TileOpening, id: String): Float? =
+    pageDrawing(opening.items, opening.viewer?.standIns.orEmpty(), id).takeIf { it >= 0 }?.let { it - currentPage - currentPageOffsetFraction }
 
 internal fun Modifier.onPage(pager: PagerState?, opening: TileOpening?, id: String, drawnInFlight: () -> Boolean = { false }): Modifier =
     if (pager == null || opening == null || opening.items.none { it.id == id }) {
         this
     } else {
-        graphicsLayer { translationX = if (drawnInFlight()) 0f else pager.offsetOf(opening.items, id) }
+        graphicsLayer {
+            val away = pager.pagesAway(opening, id)
+            val inFlight = drawnInFlight()
+            alpha = if (away == null && !inFlight) 0f else 1f
+            translationX = if (away == null || inFlight) 0f else away * (pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing)
+        }
     }
 
 internal fun Modifier.fadesOffPage(pager: PagerState?, opening: TileOpening, id: String): Modifier = if (pager == null || opening.items.none { it.id == id }) {
     this
 } else {
-    graphicsLayer {
-        val page = opening.items.indexOfFirst { it.id == id }
-        alpha = 1f - abs(page - pager.currentPage - pager.currentPageOffsetFraction).coerceAtMost(1f)
-    }
+    graphicsLayer { alpha = 1f - abs(pager.pagesAway(opening, id) ?: 1f).coerceAtMost(1f) }
 }

@@ -437,10 +437,7 @@ private fun Modifier.fadesThroughHalf(pager: PagerState?, opening: TileOpening, 
     if (pager == null || opening.items.none { it.id == id }) {
         this
     } else {
-        graphicsLayer {
-            val page = opening.items.indexOfFirst { it.id == id }
-            alpha = (1f - 2f * abs(page - pager.currentPage - pager.currentPageOffsetFraction)).coerceAtLeast(0f)
-        }
+        graphicsLayer { alpha = (1f - 2f * abs(pager.pagesAway(opening, id) ?: 1f)).coerceAtLeast(0f) }
     }
 
 @Composable

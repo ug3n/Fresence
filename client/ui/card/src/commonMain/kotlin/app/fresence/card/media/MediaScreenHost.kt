@@ -314,7 +314,7 @@ internal suspend fun MediaViewerState.followPages(playsOnClosed: Boolean = true)
 }
 
 internal suspend fun MediaViewerState.restartsOnReturn(playback: SeriesPlayback, file: String?, players: MediaPlayers) {
-    snapshotFlow { pager.currentPage == pageOf(playback.id) }.collect { back ->
+    snapshotFlow { pager.currentPage == pageDrawing(playback.id) }.collect { back ->
         if (back && playback.ended && !playback.keptEnded) playback.restart()
         if (!back) {
             if (playback.ended && file != null) players.rewindEnded(file)

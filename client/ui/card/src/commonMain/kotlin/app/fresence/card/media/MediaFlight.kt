@@ -101,7 +101,7 @@ internal fun Modifier.pageStill(
         if (!viewer.flying || at == null) return@drawWithContent drawContent()
         val row = viewer.flightRow(screen, stills, clip, pull()) ?: return@drawWithContent
         if (itemId == row.shownId && screen.shown === viewer) screen.drawnFlight = row.frame
-        val offset = viewer.pager.rowOffset(viewer.pageOf(itemId)) ?: return@drawWithContent
+        val offset = viewer.pager.rowOffset(viewer.pageDrawing(itemId)) ?: return@drawWithContent
         val drawn = viewer.placeInRow(screen, row, itemId, at.box().translate(-offset, 0f), pull()) ?: return@drawWithContent
         drawInFlightRow(row, drawn, at.positionInRoot()) { this@drawWithContent.drawContent() }
     }
@@ -113,7 +113,7 @@ private class FlightRow(val shownId: String, val frame: Rect, val shift: Float)
 private fun MediaViewerState.flightRow(screen: MediaScreen, stills: PageStills, clip: FlightClip?, pull: Float): FlightRow? {
     val shownId = shown?.id ?: return null
     val laid = stills.of(shownId) ?: return null
-    val offset = pager.rowOffset(pageOf(shownId)) ?: return null
+    val offset = pager.rowOffset(pageDrawing(shownId)) ?: return null
     val rest = laid.box().translate(-offset, 0f)
     val flown = flownRect(screen, rest, pull)
     val shift = (pager.restPitch - rest.width + (clip?.visibleIn(flown) ?: flown).width) / pager.restPitch
@@ -121,7 +121,7 @@ private fun MediaViewerState.flightRow(screen: MediaScreen, stills: PageStills, 
 }
 
 private fun MediaViewerState.placeInRow(screen: MediaScreen, row: FlightRow, itemId: String, rest: Rect, pull: Float): Rect? {
-    val offset = pager.rowOffset(pageOf(itemId)) ?: return null
+    val offset = pager.rowOffset(pageDrawing(itemId)) ?: return null
     return flownRect(screen, rest, pull).translate(offset * row.shift, 0f)
 }
 
