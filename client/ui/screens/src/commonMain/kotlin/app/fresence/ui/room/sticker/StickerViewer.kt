@@ -295,9 +295,9 @@ fun BoxScope.StickerViewer(
                             },
                     ) {
                         StickerNote(
-                            sticker, { pile.pose(note).rotation }, growth = { 1f }, modifier = Modifier.matchParentSize(), artSide = FrontSide,
-                            peel = if (pile.tearable(id) || note.free) ({ note.peel.value }) else null,
-                            folded = { pile.folded(note) },
+                            sticker, { pile.pose(note).rotation }, growth = { 1f }, modifier = Modifier.matchParentSize().then(note.rubber.stretched),
+                            peel = if (pile.tearable(id) || note.free) ({ note.rubber.flattened(note.peel.value) }) else null,
+                            artSide = FrontSide, folded = { pile.folded(note) },
                             lift = { note.lift.value },
                             rowShare = { if (note.free) 0f else 1f - pile.progress(note) / ROW_HANDOVER },
                         )

@@ -554,6 +554,51 @@ class StickerTest {
     }
 
     @Test
+    fun aStickerHeldPastTheThresholdStaysOnItsPlaceWhileTheFingerWanders() = runComposeUiTest {
+        viewer()
+        mainClock.advanceTimeBy(2000)
+        fun place() = onNodeWithTag("pile-top").fetchSemanticsNode().boundsInRoot.center
+        val rest = place()
+        val limit = with(density) { 17.dp.toPx() }
+        pullTip(Offset(-190f, 340f), hold = true)
+        assertEquals(1, felt(Haptic.SWIPE_ARMED))
+        listOf(Offset(0f, 200f), Offset(-150f, 0f), Offset(300f, 0f)).forEach { by ->
+            onRoot().performTouchInput { repeat(10) { moveBy(by / 10f) } }
+            mainClock.advanceTimeByFrame()
+            val away = (place() - rest).getDistance()
+            assertTrue(away <= limit, "the held sticker went $away px from its place, at most $limit is a tug")
+        }
+        assertEquals(0, felt(Haptic.STICKER_TORN))
+    }
+
+    @Test
+    fun aStickerHeldPastTheThresholdStretchesTowardTheFingerAndIsItselfAgainAtHome() = runComposeUiTest {
+        val torn = mutableListOf<StickerId>()
+        viewer(onTear = {
+            torn += it
+            true
+        })
+        mainClock.advanceTimeBy(2000)
+        val paper = onNodeWithTag("pile-top").fetchSemanticsNode().boundsInRoot
+        fun colorsBelow() = onRoot().captureToImage().toPixelMap().let { image ->
+            val y = (paper.bottom + paper.height * 0.12f).toInt()
+            (paper.left.toInt() until paper.right.toInt()).map { image[it, y] }
+        }
+        val flat = colorsBelow()
+        val down = Offset(0f, 420f)
+        pullTip(down, hold = true, settle = false)
+        mainClock.advanceTimeBy(600)
+        val covered = colorsBelow().zip(flat).count { (now, before) -> now != before }
+        assertTrue(covered > paper.width * 0.2f, "the pulled sticker covers only $covered px of the line under its place")
+        onRoot().performTouchInput { repeat(10) { moveBy(-down / 10f) } }
+        mainClock.advanceTimeBy(2000)
+        assertEquals(flat, colorsBelow())
+        onRoot().performTouchInput { up() }
+        mainClock.advanceTimeBy(500)
+        assertEquals(emptyList(), torn)
+    }
+
+    @Test
     fun aTornStickerKeepsItsFoldWhenTheCardDropsItAtOnce() {
         fun flight(dropOnTear: Boolean): List<androidx.compose.ui.graphics.PixelMap> {
             val frames = mutableListOf<androidx.compose.ui.graphics.PixelMap>()

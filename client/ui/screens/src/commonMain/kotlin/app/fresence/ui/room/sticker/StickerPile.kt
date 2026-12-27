@@ -57,7 +57,7 @@ private const val FADE_DELAY_MS = 260
 private const val TICK_TIGHT = 0.4f
 private const val TUG_DP = 16f
 private const val TUG_SPAN_DP = 120f
-private const val LOOSE_FOLLOW = 0.6f
+private const val DISARM_SHARE = 0.8f
 private const val HOMEWARD_COS = 0.7f
 private const val SCATTER_AFTER_MS = 500
 private const val GATHER_TAP_MS = 300
@@ -116,6 +116,7 @@ internal class PileNote(
     val lift = Animatable(0f)
     val squash = Animatable(0f)
     val squeeze = Animatable(1f)
+    val rubber = NoteRubber()
     val body = DeskBody()
     val home = DeskReturn()
     var riseAlpha by mutableStateOf<Float?>(null)
@@ -378,6 +379,7 @@ internal class StickerPile(
     private fun tearsOnLift(touch: PileTouch, velocity: Offset) = touch.armed && takesTouches() && !thrownBack(touch.last, velocity)
 
     private fun springBack(touch: PileTouch, note: PileNote) {
+        if (touch.armed) note.rubber.slacken(scope)
         if (touch.mode == PileMode.RUBBER || touch.mode == PileMode.PEEL) scope.launch { note.drag.animateTo(Offset.Zero, pileArrive()) }
         if (touch.mode == PileMode.PEEL) scope.launch { note.peel.animateTo(Offset.Zero, pileArrive(Offset(PILE_REST_PX, PILE_REST_PX))) }
     }
@@ -403,9 +405,13 @@ internal class StickerPile(
         val give = RESIST * (1f - GLUE * share * share)
         val held = if (length > limit) pull * (limit / length) else pull
         scope.launch(start = CoroutineStart.UNDISPATCHED) { note.peel.snapTo(turned(held * give, -pose(note).rotation)) }
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { note.drag.snapTo(tug(held) + (pull - held) * LOOSE_FOLLOW) }
-        val armed = length >= limit
-        if (armed != touch.armed) haptics()?.play(if (armed) Haptic.SWIPE_ARMED else Haptic.SWIPE_DISARMED)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { note.drag.snapTo(tug(pull)) }
+        val armed = length >= if (touch.armed) limit * DISARM_SHARE else limit
+        note.rubber.follow(pull)
+        if (armed != touch.armed) {
+            haptics()?.play(if (armed) Haptic.SWIPE_ARMED else Haptic.SWIPE_DISARMED)
+            if (armed) note.rubber.tighten(scope) else note.rubber.slacken(scope)
+        }
         touch.armed = armed
         touch.travelled += (pull - touch.last).getDistance()
         touch.last = pull
@@ -442,6 +448,7 @@ internal class StickerPile(
             note.alpha.snapTo(1f)
             note.drag.snapTo(Offset.Zero)
         }
+        note.rubber.slacken(scope)
         send(PileEvent.TearStarted(note.id))
         haptics()?.play(Haptic.STICKER_TORN)
         val spin = FLY_TURN * (if (heading.x == 0f) 1f else heading.x.sign) * (FLY_SPIN_BASE + (speed / (FLY_CAP_DP * d)).coerceAtMost(1f))
