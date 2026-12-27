@@ -798,9 +798,6 @@ private fun ZeroRooms(
             if (ui.joins.isNotEmpty()) JoinRows(ui.joins, actions::cancelJoin, Modifier.padding(top = 8.dp))
         }
     }
-    val bottomEdge = WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom)
-    var dockHeight by remember { mutableIntStateOf(0) }
-    val underDock = with(LocalDensity.current) { dockHeight.toDp() }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         val adaptive = maxWidth + 32.dp >= CompactWidth
         if (lane.wide && samples.isNotEmpty()) {
@@ -818,18 +815,15 @@ private fun ZeroRooms(
                 },
                 onCardHeight = { _, height -> cardsHeight = height },
             )
-            Box(Modifier.fillMaxSize().findSplashLanding { entry.landing = it }) {
-                val insets = if (actionsFit) Modifier.windowInsetsPadding(bottomEdge) else Modifier.consumeWindowInsets(bottomEdge)
-                ownCards(Modifier.fillMaxSize().then(insets), beside, if (actionsFit) 0.dp else underDock)
-                Box(Modifier.align(Alignment.BottomStart)) {
-                    Folding(!actionsFit, motion) {
-                        val dock = Modifier.padding(start = lane.inset).offset(x = -DockInset).then(lane.dockWidth).dockSurface()
-                        Box(dock.onSizeChanged { dockHeight = it.height }.padding(start = 16.dp, top = 8.dp, end = 16.dp)) { actionsRow() }
-                    }
+            val landing = Modifier.findSplashLanding { entry.landing = it }
+            CardsUnderDock(!actionsFit, lane.dockPlace, { modifier, under -> ownCards(modifier, beside, under) }, landing) { measured ->
+                Folding(!actionsFit, motion) {
+                    val dock = Modifier.padding(start = lane.inset).offset(x = -DockInset).then(lane.dockWidth).dockSurface()
+                    Box(dock.then(measured).padding(start = 16.dp, top = 8.dp, end = 16.dp)) { actionsRow() }
                 }
             }
         } else if (adaptive) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(bottomEdge)) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom))) {
                 ownCards(
                     Modifier.weight(1f, fill = false),
                     samplesBelow(samples, start?.onDemo, entry, touch, actionsRow),
@@ -838,21 +832,33 @@ private fun ZeroRooms(
                 joins()
             }
         } else {
-            Box(Modifier.fillMaxSize()) {
-                ownCards(
-                    Modifier.fillMaxSize().consumeWindowInsets(bottomEdge),
-                    samplesBelow(samples, start?.onDemo, entry, touch),
-                    underDock,
-                )
-                Box(Modifier.align(Alignment.BottomCenter)) {
-                    val dock = Modifier.bleed(16.dp).dockSurface().onSizeChanged { dockHeight = it.height }
-                    Column(dock.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
-                        joins()
-                        actionsRow()
-                    }
+            val below = samplesBelow(samples, start?.onDemo, entry, touch)
+            CardsUnderDock(true, lane.dockPlace, { modifier, under -> ownCards(modifier, below, under) }) { measured ->
+                Column(Modifier.bleed(16.dp).dockSurface().then(measured).padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
+                    joins()
+                    actionsRow()
                 }
             }
         }
+    }
+}
+
+// As in the room, the cards scroll under the dock, padded by its height.
+@Composable
+private fun CardsUnderDock(
+    docked: Boolean,
+    place: Alignment,
+    cards: @Composable (Modifier, Dp) -> Unit,
+    modifier: Modifier = Modifier,
+    dock: @Composable (measured: Modifier) -> Unit,
+) {
+    var height by remember { mutableIntStateOf(0) }
+    val under = with(LocalDensity.current) { height.toDp() }
+    val bottomEdge = WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom)
+    Box(Modifier.fillMaxSize().then(modifier)) {
+        val insets = if (docked) Modifier.consumeWindowInsets(bottomEdge) else Modifier.windowInsetsPadding(bottomEdge)
+        cards(Modifier.fillMaxSize().then(insets), if (docked) under else 0.dp)
+        Box(Modifier.align(place)) { dock(Modifier.onSizeChanged { height = it.height }) }
     }
 }
 

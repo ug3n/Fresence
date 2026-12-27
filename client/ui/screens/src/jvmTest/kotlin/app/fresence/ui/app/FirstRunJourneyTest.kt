@@ -329,14 +329,14 @@ class FirstRunJourneyTest : MainClockTest() {
             }
             TestShell(state, BarePlatform(), actions, computer = true)
         }
-        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null && showsText("Sign in") }
+        untilFrame { agent.model.value.me != null && showsText("Sign in") }
 
         onNodeWithText("Sign in").performClick()
-        waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Link this computer") }
+        untilFrame { showsText("Link this computer") }
         onNodeWithContentDescription("Back").performClick()
         roomAnswer.complete(Unit)
 
-        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null && agent.model.value.rooms.isNotEmpty() }
+        untilFrame { agent.model.value.me != null && agent.model.value.rooms.isNotEmpty() }
     }
 
     @Test
