@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.fresence.card.sky.at
 import app.fresence.media.FlightClip
+import app.fresence.media.FlightCut
 import app.fresence.media.MediaSlot
 import app.fresence.media.SlotShape
 import fresence.content.v1.TileShape
@@ -31,10 +32,10 @@ class FlightClipShapeTest {
     private val tile = Size(900f, 700f)
     private val polygonShapes = listOf(TileShape.TILE_SHAPE_COOKIE, TileShape.TILE_SHAPE_CLOVER)
 
-    private fun flight(tile: SlotShape, screenShape: SlotShape = SlotShape.Rectangle, screen: Size, tileSize: Size, crops: Boolean, band: Dp = 0.dp) =
-        FlightClip(MediaSlot(tile), MediaSlot(screenShape), { screen }, { tileSize }, crops, { band })
+    private fun flight(tile: SlotShape, screenShape: SlotShape = SlotShape.Rectangle, screen: Size, tileSize: Size, cut: FlightCut, band: Dp = 0.dp) =
+        FlightClip(MediaSlot(tile), MediaSlot(screenShape), { screen }, { tileSize }, cut, { band })
 
-    private fun clip(shape: TileShape) = flight(shape.slot(), screen = screen, tileSize = tile, crops = false)
+    private fun clip(shape: TileShape) = flight(shape.slot(), screen = screen, tileSize = tile, cut = FlightCut.OriginShape)
 
     private fun sizeAt(f: Float) = Size(screen.width + (tile.width - screen.width) * f, screen.height + (tile.height - screen.height) * f)
 
@@ -104,7 +105,7 @@ class FlightClipShapeTest {
     fun aSquarePhotoFlyingOutOfAWideThumbOverHalfTheScreenTallensOverTheFlightInsteadOfJumpingOnLanding() {
         val square = Size(1080f, 1080f)
         val thumb = Size(800f, 530f)
-        val clip = flight(SlotShape.rounded(16.dp), SlotShape.rounded(28.dp), square, thumb, crops = true)
+        val clip = flight(SlotShape.rounded(16.dp), SlotShape.rounded(28.dp), square, thumb, cut = FlightCut.OriginAspect)
         val heights = (20 downTo 0).map { step ->
             val f = step / 20f
             val size = Size(square.width + (thumb.width - square.width) * f, square.height + (thumb.height - square.height) * f)
@@ -116,10 +117,28 @@ class FlightClipShapeTest {
     }
 
     @Test
+    fun aPhotoUnfoldingInItsCardFillsItsWholeFlightRectInsteadOfASmallCircleInIt() {
+        val photo = Size(900f, 1200f)
+        val face = Size(44f, 44f)
+        val clip = flight(SlotShape.Circle, SlotShape.rounded(28.dp), photo, face, cut = FlightCut.Corners)
+        for (step in 0..20) {
+            val f = step / 20f
+            val size = Size(face.width + (photo.width - face.width) * f, face.height + (photo.height - face.height) * f)
+            val bounds = Rect(Offset.Zero, size)
+            assertEquals(bounds, clip.visibleIn(bounds))
+            val shown = Path().apply { op(clip.overlayPath(bounds, density), clip.shapeIn(size, LayoutDirection.Ltr, density), PathOperation.Intersect) }
+            assertEquals(bounds, shown.getBounds(), "at $f")
+            val corner = with(density) { 28.dp.toPx() }
+            val rounded = Path().apply { addOutline(RoundedCornerShape(corner).createOutline(size, LayoutDirection.Ltr, density)) }
+            assertEquals(0, cutArea(rounded, shown, bounds), "corners rounder than the open photo's at $f")
+        }
+    }
+
+    @Test
     fun aClipLandingInARingedTileKeepsItsShapeWhenTheTileTakesOver() {
         val band = 9.dp
         for (shape in polygonShapes) {
-            val clip = flight(shape.slot(), screen = screen, tileSize = tile, crops = false, band = band)
+            val clip = flight(shape.slot(), screen = screen, tileSize = tile, cut = FlightCut.OriginShape, band = band)
             val landed = clip.shapeIn(tile, LayoutDirection.Ltr, density)
             val frame = Path().apply { addOutline(FramedShape(shape.outline(), band, inset = true).createOutline(tile, LayoutDirection.Ltr, density)) }
             val differing = differingSamples(landed, frame)
@@ -130,7 +149,7 @@ class FlightClipShapeTest {
     @Test
     fun aRingedRoundedPhotoLandsWithTheTileRadiusNotASmallerConcentricOne() {
         val band = 9.dp
-        val clip = flight(SlotShape.rounded(RoundedTileRadius), SlotShape.rounded(RoundedTileRadius), screen, tile, crops = false, band = band)
+        val clip = flight(SlotShape.rounded(RoundedTileRadius), SlotShape.rounded(RoundedTileRadius), screen, tile, cut = FlightCut.OriginShape, band = band)
         val bounds = Rect(0f, 0f, tile.width, tile.height)
         val landed = Path().apply { op(clip.overlayPath(bounds, density), clip.shapeIn(tile, LayoutDirection.Ltr, density), PathOperation.Intersect) }
         val rounded = Path().apply { addOutline(RoundedCornerShape(RoundedTileRadius).createOutline(tile, LayoutDirection.Ltr, density)) }
@@ -140,7 +159,7 @@ class FlightClipShapeTest {
 
     @Test
     fun aRoundedPhotoFlyingBetweenItsTileAndASquareScreenFrameRoundsFromTheTileRadiusToSquareWithoutAStep() {
-        val clip = flight(SlotShape.rounded(RoundedTileRadius), SlotShape.Rectangle, screen, tile, crops = false)
+        val clip = flight(SlotShape.rounded(RoundedTileRadius), SlotShape.Rectangle, screen, tile, cut = FlightCut.OriginShape)
         val tileRadius = with(density) { RoundedTileRadius.toPx() }
         val radii = (0..20).map { step ->
             val size = sizeAt(1f - step / 20f)
@@ -175,7 +194,7 @@ class FlightClipShapeTest {
         val photo = Size(984f, 656f)
         val square = Size(410f, 410f)
         for (shape in polygonShapes) {
-            val clip = flight(shape.slot(), SlotShape.rounded(28.dp), photo, square, crops = false)
+            val clip = flight(shape.slot(), SlotShape.rounded(28.dp), photo, square, cut = FlightCut.OriginShape)
             for (f in listOf(0.02f, 0.05f, 0.1f)) {
                 val size = Size(photo.width + (square.width - photo.width) * f, photo.height + (square.height - photo.height) * f)
                 val turn = sharpestTurn(clip.shapeIn(size, LayoutDirection.Ltr, density))
@@ -203,7 +222,7 @@ class FlightClipShapeTest {
     fun aWidePhotoFlyingToTheAvatarIsACircleByTwiceTheAvatarNotAWidePill() {
         val avatar = Size(104f, 104f)
         val photo = Size(1080f, 720f)
-        val clip = flight(SlotShape.rounded(20.dp), screen = photo, tileSize = avatar, crops = true)
+        val clip = flight(SlotShape.rounded(20.dp), screen = photo, tileSize = avatar, cut = FlightCut.OriginAspect)
         fun boundsAt(f: Float) = Rect(Offset.Zero, Size(photo.width + (avatar.width - photo.width) * f, photo.height + (avatar.height - photo.height) * f))
         val full = clip.overlayPath(boundsAt(0f), density).getBounds()
         assertEquals(photo.width, full.width, 0.5f)
@@ -221,7 +240,7 @@ class FlightClipShapeTest {
         val tilePx = Size(300f, 300f)
         val screens = listOf(Size(900f, 900f), Size(900f, 1200f), Size(900f, 675f), Size(900f, 450f), Size(450f, 900f))
         for (viewer in screens) {
-            val clip = flight(SlotShape.rounded(16.dp), SlotShape.rounded(28.dp), viewer, tilePx, crops = true)
+            val clip = flight(SlotShape.rounded(16.dp), SlotShape.rounded(28.dp), viewer, tilePx, cut = FlightCut.OriginAspect)
             fun cornerAt(f: Float): Float {
                 val size = Size(viewer.width + (tilePx.width - viewer.width) * f, viewer.height + (tilePx.height - viewer.height) * f)
                 return cornerRadius(clip.overlayPath(Rect(Offset.Zero, size), density))

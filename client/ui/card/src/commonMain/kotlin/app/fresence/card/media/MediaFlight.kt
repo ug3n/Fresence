@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import app.fresence.card.tile.TileOpening
 import app.fresence.media.FlightClip
+import app.fresence.media.FlightCut
 import app.fresence.uikit.theme.coverScale
 
 // The page, its still under it and its tile's chrome draw in the flight rect and at the tile, outside the laid box, so the group
@@ -231,8 +232,13 @@ private fun DrawScope.drawFlown(local: Rect, content: Rect, draw: DrawScope.() -
 @Composable
 internal fun rememberFlightClip(opening: TileOpening): FlightClip? {
     val viewer = opening.viewer ?: return null
-    return remember(opening.landsWithDots, viewer) {
-        FlightClip(viewer.tileSlot, viewer.screenSlot, { viewer.screenFrame }, { viewer.tile.frame }, !opening.landsWithDots) { viewer.tile.inset }
+    val cut = when {
+        viewer.place != null -> FlightCut.Corners
+        opening.landsWithDots -> FlightCut.OriginShape
+        else -> FlightCut.OriginAspect
+    }
+    return remember(cut, viewer) {
+        FlightClip(viewer.tileSlot, viewer.screenSlot, { viewer.screenFrame }, { viewer.tile.frame }, cut) { viewer.tile.inset }
     }
 }
 

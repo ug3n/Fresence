@@ -194,7 +194,7 @@ class MediaViewerState internal constructor(
     private fun rise() {
         host?.closeOthers(this)
         place?.viewer = this
-        flight.open()
+        flight.open(composesFirst = place != null)
     }
 
     internal val flownOnScreen: Boolean get() = flying && zoomCoordinates?.isAttached == true

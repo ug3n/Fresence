@@ -47,9 +47,10 @@ class Flight(
     val stage: FlightStage
         get() = flightStage(progress.value, progress.running || closing && pull.running, progress.target)
 
-    fun open() {
+    /** [composesFirst]: the first frame composes what the flight shows, so the time that frame took is not played. */
+    fun open(composesFirst: Boolean = false) {
         if (stage == FlightStage.AtOrigin) faded.follow(0f) else faded.settle(0f)
-        progress.settle(1f, spec = opens)
+        progress.settle(1f, spec = opens, composesFirst = composesFirst)
         if (pull.running || pull.value != 0f) pull.settle(0f)
     }
 

@@ -101,8 +101,9 @@ class Settle<T, V : AnimationVector> internal constructor(
         ahead: Long = 0L,
         frameNanos: Long? = if (ahead > 0L) frameTimeNanos() else null,
         spec: SpringSpec<T> = this.spec,
+        composesFirst: Boolean = false,
     ) {
-        start(target, velocity, ahead, frameNanos, spec)
+        start(target, velocity, ahead, frameNanos, spec, composesFirst)
     }
 
     suspend fun settleTo(target: T, velocity: T = speed, until: ((T) -> Boolean)? = null): SettleEnd {
@@ -153,7 +154,14 @@ class Settle<T, V : AnimationVector> internal constructor(
         }
     }
 
-    private fun start(target: T, velocity: T, ahead: Long = 0L, frameNanos: Long? = null, spec: SpringSpec<T> = this.spec): Boolean {
+    private fun start(
+        target: T,
+        velocity: T,
+        ahead: Long = 0L,
+        frameNanos: Long? = null,
+        spec: SpringSpec<T> = this.spec,
+        composesFirst: Boolean = false,
+    ): Boolean {
         val from = current
         if (!running && from == target) return false
         interrupter = SettleEnd.Retargeted
@@ -172,46 +180,54 @@ class Settle<T, V : AnimationVector> internal constructor(
             if (frameNanos != null) lead = SettleLead(frameNanos, from, current)
         }
         val move = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val moving = if (first == null) {
-                still
-            } else {
-                withFrameNanos { nanos ->
-                    step(first, ahead + if (frameNanos != null) nanos - frameNanos else ahead, scale)
-                    drawnNanos = nanos
-                }
-                AnimationState(converter, current, converter.convertToVector(speed), drawnNanos)
+            val moving = when {
+                first != null -> steppedOn(first, scale) { nanos -> ahead + if (frameNanos != null) nanos - frameNanos else ahead }
+                composesFirst && atRest -> afterComposing(TargetBasedAnimation(spec, converter, from, target, launch), scale)
+                else -> still
             }
             moving.animateTo(target, spec, sequentialAnimation = true) {
                 current = this.value
                 speed = this.velocity
                 drawnNanos = lastFrameTimeNanos
                 reached(this.value)
-                if (!isRunning) rest(mine)
+                if (!isRunning) ended(mine, SettleEnd.Rest)
             }
             drawnNanos = AnimationConstants.UnspecifiedTime
         }
-        move.invokeOnCompletion { cause ->
-            if (cause == null) return@invokeOnCompletion rest(mine)
-            if (mine == generation) {
-                running = false
-                lead = null
-            }
-            finish(mine, if (scope.isActive) interrupter else SettleEnd.Gone)
-        }
+        move.invokeOnCompletion { cause -> ended(mine, endOf(cause)) }
         job = move
         return true
     }
 
-    private fun rest(mine: Int) {
+    private fun endOf(cause: Throwable?): SettleEnd = when {
+        cause == null -> SettleEnd.Rest
+        scope.isActive -> interrupter
+        else -> SettleEnd.Gone
+    }
+
+    private fun ended(mine: Int, end: SettleEnd) {
         if (mine == generation) {
             running = false
             lead = null
         }
-        finish(mine, SettleEnd.Rest)
+        finish(mine, end)
+    }
+
+    private suspend fun afterComposing(animation: TargetBasedAnimation<T, V>, scale: Float): AnimationState<T, V> {
+        val composed = withFrameNanos { it }
+        return steppedOn(animation, scale) { nanos -> (nanos - composed).coerceAtMost(LONGEST_FIRST_STEP_NANOS) }
+    }
+
+    private suspend fun steppedOn(animation: TargetBasedAnimation<T, V>, scale: Float, played: (Long) -> Long): AnimationState<T, V> {
+        withFrameNanos { nanos ->
+            step(animation, played(nanos), scale)
+            drawnNanos = nanos
+        }
+        return AnimationState(converter, current, converter.convertToVector(speed), drawnNanos)
     }
 
     private fun step(animation: TargetBasedAnimation<T, V>, nanos: Long, scale: Float) {
-        val played = (nanos / scale).toLong()
+        val played = if (scale > 0f) (nanos / scale).toLong() else animation.durationNanos
         current = animation.getValueFromNanos(played)
         speed = converter.convertFromVector(animation.getVelocityVectorFromNanos(played))
         reached(current)
@@ -244,6 +260,7 @@ class Settle<T, V : AnimationVector> internal constructor(
     companion object {
         const val PROJECT_SECONDS = 0.12f
         const val FIRST_STEP_NANOS = 1_000_000_000L / 120
+        private const val LONGEST_FIRST_STEP_NANOS = 1_000_000_000L / 60
         private const val MARK_FRAMES = 4
     }
 }

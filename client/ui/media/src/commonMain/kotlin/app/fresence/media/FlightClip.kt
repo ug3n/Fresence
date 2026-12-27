@@ -43,12 +43,15 @@ private fun tileness(size: Size, screen: Size, tile: Size): Float {
     return if (abs(span) < 1f) 1f else 1f - (grown / span).coerceIn(0f, 1f)
 }
 
+/** What the picture is cut to on its way: the origin's aspect and roundness, the origin's own shape, or only corners that round off over the whole flight rect. */
+enum class FlightCut { OriginAspect, OriginShape, Corners }
+
 class FlightClip(
     private val tileSlot: MediaSlot,
     private val screenSlot: MediaSlot,
     private val screenFrame: () -> Size,
     private val tileFrame: () -> Size,
-    private val cropsToTile: Boolean,
+    private val cut: FlightCut,
     private val tileInset: () -> Dp = { 0.dp },
 ) {
     private val plain: Shape get() = tileSlot.shape.covering
@@ -66,7 +69,7 @@ class FlightClip(
 
     fun overlayPath(bounds: Rect, density: Density): Path {
         val tile = tileFrame()
-        if (cropsToTile && !tile.isEmpty()) return croppedToTile(bounds, tile, density)
+        if (cut == FlightCut.OriginAspect && !tile.isEmpty()) return croppedToTile(bounds, tile, density)
         val screenCorner = screenCornerPx(density)
         val tileCorner = tileCornerPx(tile, density)
         val tileness = tilenessAt(bounds.size)
@@ -87,7 +90,7 @@ class FlightClip(
 
     fun visibleIn(bounds: Rect): Rect {
         val tile = tileFrame()
-        return if (cropsToTile && !tile.isEmpty()) croppedRect(bounds, tile) else bounds
+        return if (cut == FlightCut.OriginAspect && !tile.isEmpty()) croppedRect(bounds, tile) else bounds
     }
 
     private fun croppedShare(bounds: Rect, tile: Size): Float {
@@ -108,6 +111,7 @@ class FlightClip(
     fun shapeIn(bounds: Size, layoutDirection: LayoutDirection, density: Density): Path {
         val frame = screenFrame().takeUnless { it.isEmpty() } ?: bounds
         morphFrom(frame, density)?.let { return it.framedPathIn(bounds, tilenessAt(bounds), with(density) { tileInset().toPx() }) }
+        if (cut == FlightCut.Corners) return Path().apply { addRect(Rect(Offset.Zero, bounds)) }
         if (frame != grownFor) {
             grown = coveringGrow(frame, plain, layoutDirection, density)
             grownFor = frame

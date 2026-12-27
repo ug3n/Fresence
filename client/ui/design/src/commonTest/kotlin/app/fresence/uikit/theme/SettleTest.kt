@@ -90,6 +90,18 @@ class SettleTest {
         assertTrue(settle.running)
     }
 
+    @Test
+    fun aSettleWhoseFirstFrameComposesForLongStartsWithOneFrameOfMotionNotWithAJump() {
+        val slow = value()
+        slow.settle(1000f, composesFirst = true)
+        clock.tick(1_000_000)
+        assertEquals(0f, slow.value)
+        clock.tick(90_000_000)
+        assertEquals(spring(1_000_000_000L / 60), slow.value, 0.5f)
+        clock.tick(16_000_000)
+        assertEquals(spring(1_000_000_000L / 60 + 16_000_000), slow.value, 1f)
+    }
+
     private val step = Settle.FIRST_STEP_NANOS
 
     private fun spring(nanos: Long) = TargetBasedAnimation(soft, Float.VectorConverter, 0f, 1000f).getValueFromNanos(nanos)
