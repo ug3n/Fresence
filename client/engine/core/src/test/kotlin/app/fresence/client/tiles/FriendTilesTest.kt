@@ -32,7 +32,9 @@ import fresence.content.v1.TileState
 import fresence.content.v1.TileTouches
 import fresence.content.v1.TileView
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -153,7 +155,10 @@ private class Friend(private val scope: TestScope, val log: SimRoom, account: Ac
         return env.clock.monotonic() + spent
     }
 
-    private inner class BusyThread(private val inner: CoroutineDispatcher) : CoroutineDispatcher() {
+    @OptIn(InternalCoroutinesApi::class)
+    private inner class BusyThread(private val inner: CoroutineDispatcher) :
+        CoroutineDispatcher(),
+        Delay by (inner as Delay) {
         override fun dispatch(context: CoroutineContext, block: Runnable) {
             spent += queued
             inner.dispatch(context, block)
