@@ -420,7 +420,6 @@
     <string name="settings_media_hint">For something already sent, change it on that photo or clip</string>
     <string name="settings_viewfinder">Viewfinder shape</string>
     <string name="settings_viewfinder_square">Square</string>
-    <string name="settings_viewfinder_wide">Wide 2x1</string>
     <string name="settings_privacy_photo">photos %1$s</string>
     <string name="settings_privacy_clip">clips %1$s</string>
     <string name="settings_detect_dnd">Show "Do not disturb"</string>
@@ -777,7 +776,6 @@
     <string name="form_day">Day</string>
     <string name="form_globe">Snow globe</string>
     <string name="form_tangerine">Tangerine</string>
-    <string name="form_fir">Fir tree</string>
 
     <string name="editor_demo_weather">Weather in every state</string>
     <string name="demo_dawn">sunrise</string>

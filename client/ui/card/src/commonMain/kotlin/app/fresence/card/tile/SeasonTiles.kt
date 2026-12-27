@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,7 +53,6 @@ import app.fresence.card.motion.rememberScreenPresence
 import app.fresence.card.motion.tileMotion
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.season_days
-import app.fresence.card.resources.season_greeting
 import app.fresence.card.resources.season_hours
 import app.fresence.card.sky.BACK_DEPTH
 import app.fresence.card.sky.DRIFT_LEVEL
@@ -82,7 +80,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
-import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -103,20 +100,17 @@ private val Leaf = Color(0xFF4E8A3E)
 private val LeafDark = Color(0xFF2F5E26)
 private val FirGreen = Color(0xFF2E7D4F)
 private val BulbLit = Color(0xFFFFC94D)
-private val SeasonInset = 12.dp
 private const val NANOS = 1_000_000_000f
 private const val TAP_JERK_Y = -1f
 private const val GLASS_SHADE = 0.07f
 private const val HERO_MIN_SCALE = 0.4f
 private const val GLOBE_TEXT_WIDTH = 0.72f
 private const val TANGERINE_TEXT_WIDTH = 0.4f
-private const val FIR_TEXT_WIDTH = 0.5f
 private const val DAYS = 31
 
 val Widget.seasonSize: GridSize?
     get() = when (shownForm) {
         Form.FORM_GLOBE, Form.FORM_TANGERINE -> GridSize(2, 2)
-        Form.FORM_FIR -> GridSize(3, 3)
         else -> null
     }
 
@@ -142,7 +136,6 @@ fun SeasonTile(view: WidgetView, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize()) {
         when (widget.shownForm) {
             Form.FORM_TANGERINE -> TangerineTile(count)
-            Form.FORM_FIR -> FirTile(count)
             else -> GlobeTile(count)
         }
     }
@@ -166,8 +159,8 @@ private fun Hero(text: String, size: TextUnit, color: Color, modifier: Modifier 
 )
 
 @Composable
-private fun Small(text: String, color: Color, modifier: Modifier = Modifier, maxLines: Int = 1) =
-    Text(text, modifier, color, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End, maxLines = maxLines, overflow = TextOverflow.Clip)
+private fun Small(text: String, color: Color, modifier: Modifier = Modifier) =
+    Text(text, modifier, color, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Clip)
 
 private fun RoundedPolygon.pathAt(center: Offset, size: Float, degrees: Float = 0f): Path {
     val b = calculateBounds()
@@ -337,53 +330,6 @@ private fun DrawScope.leaf(stem: Offset, r: Float) {
     }
     drawPath(blade, Leaf)
     drawLine(LeafDark, Offset(stem.x + r * 0.06f, stem.y - r * 0.1f), Offset(tip.x - r * 0.06f, tip.y + r * 0.03f), r * 0.02f, StrokeCap.Round)
-}
-
-private val Ornaments = listOf(
-    MaterialShapes.Circle,
-    MaterialShapes.Cookie4Sided,
-    MaterialShapes.Clover4Leaf,
-    MaterialShapes.Gem,
-    MaterialShapes.Sunny,
-    MaterialShapes.Cookie6Sided,
-    MaterialShapes.Pentagon,
-)
-
-@Composable
-private fun BoxScope.FirTile(count: CountText) {
-    val lit = MaterialTheme.colorScheme.primary
-    val off = LocalContentColor.current.copy(alpha = 0.14f)
-    Canvas(Modifier.fillMaxSize().padding(SeasonInset)) {
-        val rows = 7
-        val step = min(size.width * 0.62f / rows, size.height / (rows + 2.4f))
-        val dot = step * 0.78f
-        val axis = size.width * 0.36f
-        val top = (size.height - step * (rows + 2.2f)) / 2 + step * 1.2f
-        drawPath(MaterialShapes.SoftBurst.pathAt(Offset(axis, top - step * 0.85f), step * 1.3f), if (count.keepsake) lit else off)
-        var day = 1
-        for (row in rows downTo 1) {
-            val y = top + (row - 1) * step + step * 0.45f
-            val startX = axis - (row - 1) * step / 2
-            for (k in 0 until row) {
-                val today = day == count.passed + 1 && !count.keepsake
-                val shape = Ornaments[(day * 3) % Ornaments.size]
-                val color = if (day <= count.passed) {
-                    lit
-                } else if (today) {
-                    lit.copy(alpha = 0.45f)
-                } else {
-                    off
-                }
-                drawPath(shape.pathAt(Offset(startX + k * step, y), dot, day * 23f), color)
-                day++
-            }
-        }
-        drawRoundRect(off, Offset(axis - step * 0.35f, top + rows * step), Size(step * 0.7f, step * 1.2f), CornerRadius(step * 0.3f))
-    }
-    Column(Modifier.align(Alignment.TopEnd).padding(SeasonInset).fillMaxWidth(FIR_TEXT_WIDTH), horizontalAlignment = Alignment.End) {
-        Hero(count.value, if (count.keepsake) 40.sp else 52.sp, LocalContentColor.current)
-        Small(count.unit.ifEmpty { stringResource(Res.string.season_greeting) }, LocalContentColor.current.copy(alpha = 0.7f), maxLines = 2)
-    }
 }
 
 private fun Globe.touchShake(drag: Offset) {

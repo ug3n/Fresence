@@ -665,7 +665,6 @@ internal val AuditTiles by lazy {
         flightTile(),
         seasonTile("season-globe", Form.FORM_GLOBE),
         seasonTile("season-tangerine", Form.FORM_TANGERINE),
-        seasonTile("season-fir", Form.FORM_FIR),
         gameTile("game-banner", Form.FORM_BANNER),
     )
 }

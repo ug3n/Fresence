@@ -257,7 +257,6 @@
         <item quantity="one">hour</item>
         <item quantity="other">hours</item>
     </plurals>
-    <string name="season_greeting">Happy New Year!</string>
     <string name="type_season">New Year</string>
     <string name="type_scene">Custom tile</string>
 </resources>

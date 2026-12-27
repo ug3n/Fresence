@@ -268,10 +268,6 @@ class ClipRecordingHoldSnapshotTest : ClipRecordingSnapshotBase() {
     @Snapshot("$SPEC#viewfinder-shape")
     fun viewfinderCloverFlashTapped() = shaped(ViewfinderShape.VIEWFINDER_SHAPE_CLOVER)
 
-    @Test
-    @Snapshot("$SPEC#viewfinder-shape")
-    fun viewfinderWideFlashTapped() = shaped(ViewfinderShape.VIEWFINDER_SHAPE_WIDE)
-
     private fun shaped(shape: ViewfinderShape) = shot(dark = true, viewfinder = shape) {
         handsFree(7.seconds, Voice.Speech)
         test.onNodeWithContentDescription("Flash").performTouchInput { click(centerRight - Offset(2f, 0f)) }

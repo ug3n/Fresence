@@ -240,8 +240,8 @@ message TextTile {
 }
 
 enum Form {
-  reserved 5, 26, 29;
-  reserved "FORM_CELLS", "FORM_BATTERY", "FORM_FLAP";
+  reserved 5, 26, 29, 32;
+  reserved "FORM_CELLS", "FORM_BATTERY", "FORM_FLAP", "FORM_FIR";
   FORM_UNSPECIFIED = 0;
   FORM_RING = 1;
   FORM_DIAL = 2;
@@ -271,7 +271,6 @@ enum Form {
   FORM_FACE = 28;
   FORM_GLOBE = 30;
   FORM_TANGERINE = 31;
-  FORM_FIR = 32;
 }
 
 enum TileShape {

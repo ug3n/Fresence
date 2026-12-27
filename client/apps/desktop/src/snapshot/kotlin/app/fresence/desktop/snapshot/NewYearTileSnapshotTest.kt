@@ -57,7 +57,6 @@ class NewYearTileSnapshotTest {
             rule.now,
         ).detail
         val round = view(season(Form.FORM_GLOBE, 0, 0, 2, year), season(Form.FORM_TANGERINE, 2, 0, 2, year))
-        val fir = view(season(Form.FORM_FIR, 0, 0, 3, year))
         val scheme = fallbackColorScheme(dark)
         setContent {
             rule.Frame(scheme) {
@@ -66,7 +65,6 @@ class NewYearTileSnapshotTest {
                         CompositionLocalProvider(LocalNow provides remember { mutableStateOf<Instant>(at) }, LocalZone provides zone) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CardGrid(round, GridKind.DETAIL, null, null)
-                                CardGrid(fir, GridKind.DETAIL, null, null)
                             }
                         }
                     }

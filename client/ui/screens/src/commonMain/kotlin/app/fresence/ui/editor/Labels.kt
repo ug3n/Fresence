@@ -40,7 +40,6 @@ import app.fresence.ui.resources.form_day
 import app.fresence.ui.resources.form_dial
 import app.fresence.ui.resources.form_face
 import app.fresence.ui.resources.form_figure
-import app.fresence.ui.resources.form_fir
 import app.fresence.ui.resources.form_globe
 import app.fresence.ui.resources.form_hero
 import app.fresence.ui.resources.form_moon
@@ -124,7 +123,6 @@ val Form.label: StringResource
         Form.FORM_DAY -> Res.string.form_day
         Form.FORM_GLOBE -> Res.string.form_globe
         Form.FORM_TANGERINE -> Res.string.form_tangerine
-        Form.FORM_FIR -> Res.string.form_fir
         else -> CardRes.string.tile_unrecognized
     }
 

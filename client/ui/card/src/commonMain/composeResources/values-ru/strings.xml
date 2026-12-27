@@ -286,7 +286,6 @@
         <item quantity="many">часов</item>
         <item quantity="other">часа</item>
     </plurals>
-    <string name="season_greeting">С Новым годом!</string>
     <string name="type_season">Новый год</string>
     <string name="type_scene">Своя плитка</string>
 </resources>

@@ -67,7 +67,7 @@ fun preferredSizes(kind: WidgetKind, form: Form?, source: String? = null, device
     WidgetKind.AIR -> sizes(1 to 1, 2 to 1, 2 to 2)
     WidgetKind.FLIGHT -> sizes(2 to 1, 2 to 2, 4 to 1)
     WidgetKind.SCENE -> sizes(1 to 1, 2 to 1, 2 to 2, 4 to 1, 4 to 2)
-    WidgetKind.SEASON -> if (form == Form.FORM_FIR) sizes(3 to 3) else sizes(2 to 2)
+    WidgetKind.SEASON -> sizes(2 to 2)
     else -> formSizes(form, source)
 }
 

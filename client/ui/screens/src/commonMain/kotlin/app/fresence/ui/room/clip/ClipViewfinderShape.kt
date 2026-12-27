@@ -17,7 +17,6 @@ import fresence.local.v1.ViewfinderShape
 import kotlin.math.abs
 
 private const val CIRCLE_ROUNDING = 0.5f
-private const val WIDE_MARGIN = 0.25f
 private const val CIRCLE_RIM = 0.8536f
 private const val CORNER_RIM = 0.2929f
 private const val RIM_SAMPLES = 8
@@ -35,8 +34,7 @@ internal fun Density.rimPoint(shape: ViewfinderShape, side: Float): Offset {
     if (shape == ViewfinderShape.VIEWFINDER_SHAPE_CIRCLE) return Offset(side * CIRCLE_RIM, side * (1f - CIRCLE_RIM))
     val polygon = shape.tileShape?.polygon ?: run {
         val back = ClipFrameCorner.toPx() * CORNER_RIM
-        val top = if (shape == ViewfinderShape.VIEWFINDER_SHAPE_WIDE) side * WIDE_MARGIN else 0f
-        return Offset(side - back, top + back)
+        return Offset(side - back, back)
     }
     return polygon.cubics.asSequence()
         .flatMap { cubic -> (0..RIM_SAMPLES).asSequence().map { cubic.at(it.toFloat() / RIM_SAMPLES) } }
@@ -61,8 +59,7 @@ internal class ViewfinderFrame(private val shape: ViewfinderShape) {
             morph?.let { return Outline.Generic(it.pathIn(size, 1f - landed)) }
             val half = size.minDimension / 2
             val corner = if (shape == ViewfinderShape.VIEWFINDER_SHAPE_CIRCLE) half else lerp(with(density) { ClipFrameCorner.toPx() }, half, landed)
-            val margin = if (shape == ViewfinderShape.VIEWFINDER_SHAPE_WIDE) size.height * WIDE_MARGIN * (1f - landed) else 0f
-            return Outline.Rounded(RoundRect(0f, margin, size.width, size.height - margin, CornerRadius(corner)))
+            return Outline.Rounded(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner)))
         }
     }
 }

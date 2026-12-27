@@ -433,7 +433,6 @@
     <string name="settings_media_hint">Срок уже отправленного меняется на нем самом</string>
     <string name="settings_viewfinder">Форма видоискателя</string>
     <string name="settings_viewfinder_square">Квадрат</string>
-    <string name="settings_viewfinder_wide">Широкий 2x1</string>
     <string name="settings_privacy_photo">фото %1$s</string>
     <string name="settings_privacy_clip">видео %1$s</string>
     <string name="settings_detect_dnd">Показывать "Не беспокоить"</string>
@@ -802,7 +801,6 @@
     <string name="form_day">Сутки</string>
     <string name="form_globe">Снежный шар</string>
     <string name="form_tangerine">Мандарин</string>
-    <string name="form_fir">Елка</string>
 
     <string name="editor_demo_weather">Погода в разных состояниях</string>
     <string name="demo_dawn">рассвет</string>

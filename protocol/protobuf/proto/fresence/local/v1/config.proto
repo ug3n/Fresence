@@ -64,7 +64,8 @@ enum ViewfinderShape {
   VIEWFINDER_SHAPE_CIRCLE = 1;
   VIEWFINDER_SHAPE_COOKIE = 2;
   VIEWFINDER_SHAPE_CLOVER = 3;
-  VIEWFINDER_SHAPE_WIDE = 4; // a centred 2x1 band
+  reserved 4;
+  reserved "VIEWFINDER_SHAPE_WIDE";
 }
 
 // The cat that comes out from behind the tiles of a room. It lives on this device only.

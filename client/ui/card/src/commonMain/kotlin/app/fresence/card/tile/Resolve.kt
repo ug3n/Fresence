@@ -76,7 +76,7 @@ fun formsFor(kind: WidgetKind): List<Form> = when (kind) {
     WidgetKind.WEATHER -> listOf(Form.FORM_SKY, Form.FORM_TEMP, Form.FORM_MOON, Form.FORM_SUN)
     WidgetKind.CHESS -> listOf(Form.FORM_RATING)
     WidgetKind.CLOCK -> listOf(Form.FORM_CLOCK, Form.FORM_DAY, Form.FORM_FACE)
-    WidgetKind.SEASON -> listOf(Form.FORM_GLOBE, Form.FORM_TANGERINE, Form.FORM_FIR)
+    WidgetKind.SEASON -> listOf(Form.FORM_GLOBE, Form.FORM_TANGERINE)
     else -> emptyList()
 }
 

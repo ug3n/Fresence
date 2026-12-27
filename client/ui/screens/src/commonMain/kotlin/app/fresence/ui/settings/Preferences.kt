@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,7 +71,6 @@ import app.fresence.ui.resources.settings_season_hint
 import app.fresence.ui.resources.settings_view
 import app.fresence.ui.resources.settings_viewfinder
 import app.fresence.ui.resources.settings_viewfinder_square
-import app.fresence.ui.resources.settings_viewfinder_wide
 import app.fresence.ui.resources.shape_circle
 import app.fresence.ui.resources.shape_clover
 import app.fresence.ui.resources.shape_cookie
@@ -280,7 +278,7 @@ private fun ViewfinderItem(position: GroupPosition, selected: ViewfinderShape, f
     Surface(shape = position.shape, color = fill, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(Res.string.settings_viewfinder), style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 ViewfinderShape.entries.forEach { shape -> ViewfinderChoice(shape, shape == selected) { onSelect(shape) } }
             }
             failure?.let {
@@ -299,19 +297,17 @@ private fun ViewfinderItem(position: GroupPosition, selected: ViewfinderShape, f
 
 @Composable
 private fun ViewfinderChoice(shape: ViewfinderShape, selected: Boolean, onClick: () -> Unit) {
-    val wide = shape == ViewfinderShape.VIEWFINDER_SHAPE_WIDE
     val label = stringResource(
         when (shape) {
             ViewfinderShape.VIEWFINDER_SHAPE_CIRCLE -> Res.string.shape_circle
             ViewfinderShape.VIEWFINDER_SHAPE_COOKIE -> Res.string.shape_cookie
             ViewfinderShape.VIEWFINDER_SHAPE_CLOVER -> Res.string.shape_clover
-            ViewfinderShape.VIEWFINDER_SHAPE_WIDE -> Res.string.settings_viewfinder_wide
             ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED -> Res.string.settings_viewfinder_square
         },
     )
     Box(
         Modifier
-            .size(if (wide) ViewfinderThumb * 2 else ViewfinderThumb, ViewfinderThumb)
+            .size(ViewfinderThumb)
             .clip(shape.tileShape?.outline() ?: RoundedCornerShape(ViewfinderThumbCorner))
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = label },
