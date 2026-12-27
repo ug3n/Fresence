@@ -3118,6 +3118,16 @@ class SnapshotLoopTest(LoopCase):
         self.assertEqual((self.state()["night"]["date"], self.state()["night"]["head"]), ("2026-12-22", head))
         self.assertEqual(self.green(), self.head())
 
+    def test_a_night_run_with_a_verdict_starts_the_phone_bench_of_its_head_once(self):
+        self.load_key()
+        head = self.land("lane")
+        self.renders = [(0, {"Card/a.png": b"two"}, "")]
+        benched, now = [], [local_time(2026, 12, 22, 4)]
+        for _ in range(2):
+            status, err = self.run_loop(self.night_loop(now, night_bench=lambda main, at: benched.append((main, at))))
+            self.assertEqual(status, train.LANDED, err)
+        self.assertEqual(benched, [(self.main, head)])
+
     def test_a_night_run_already_done_today_is_not_run_again_until_3_of_the_next_day(self):
         self.renders = [(0, {"Card/a.png": b"one"}, "")]
         now = [local_time(2026, 12, 22, 4)]

@@ -229,6 +229,7 @@ OOM = 137
 NO_VERDICT = (SLEPT, OOM)
 CANCELLED = (130, 143)
 NIGHT_HOUR = 3
+NIGHT_BENCH = Path(__file__).resolve().parents[1] / "perf" / "night_bench.py"
 MAX_SLEPT_CYCLES = 2
 VERDICTS = {LANDED: "green", RED: "red", TIMED_OUT: "timed out"}
 PATHS_BEFORE_TOOLS = {"tools/test/verify": "dev/verify", "tools/build/gradle": "dev/gradle"}
@@ -1700,13 +1701,14 @@ def read_failures(log_path):
 class MasterLoop:
     def __init__(self, main, command=("tools/test/verify", "--full", "--all"), record=("tools/test/verify", "--record-impact"), run=run_verify,
                  clock=time.time, snapshots=SNAPSHOT_RECORD, snapshot_select=None, again=("tools/test/verify", "--"), queue=None,
-                 recheck_hours=RECHECK_HOURS, recheck=False, live=False, hold_seconds=HOLD_SECONDS, sleep=time.sleep, night=False):
+                 recheck_hours=RECHECK_HOURS, recheck=False, live=False, hold_seconds=HOLD_SECONDS, sleep=time.sleep, night=False,
+                 night_bench=None):
         self.main, self.command, self.record, self.run_set, self.clock = Path(main), list(command), list(record), run, clock
         self.live, self.hold_seconds, self.sleep = live, hold_seconds, sleep
         self.snapshots, self.snapshot_select, self.skipped = list(snapshots), snapshot_select, []
         self.again, self.queue = list(again), Path(queue) if queue else queue_dir()
         self.ran, self.pending, self.chain_start = None, None, None
-        self.night, self.night_tried, self.rendered = night, False, set()
+        self.night, self.night_bench, self.night_tried, self.rendered = night, night_bench, False, set()
         self.recheck_hours, self.recheck = recheck_hours, recheck
         self.dir = self.main / MASTER_DIR
         self.wt = self.main / "unsynced" / "wt" / "master"
@@ -1929,6 +1931,8 @@ class MasterLoop:
             self.rendered = None
             self.close_red(head, only="snapshot")
             self.publish_snapshots(head, settled, since)
+        if self.night_bench:
+            self.night_bench(self.main, head)
         return status
 
     def manifest_verdict(self, head, checked):
@@ -2806,8 +2810,14 @@ def act_cli(root, dry_run):
     return 0
 
 
+def spawn_night_bench(main, head):
+    with (main / MASTER_DIR / "night-bench.log").open("a") as out:
+        return subprocess.Popen([sys.executable, "-I", str(NIGHT_BENCH), str(main), head, sources_repo(main)], cwd=main, stdin=subprocess.DEVNULL,
+                                stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+
+
 def master_cli(root, spawn=None):
-    loop = make_loop(Path(root).resolve(), live=True, night=True)
+    loop = make_loop(Path(root).resolve(), live=True, night=True, night_bench=spawn_night_bench)
     if left := drain_submits(loop.main, spawn):
         master_log(f"event=queue_submits_drained count={len(left)}")
     for signum, code in ((signal.SIGTERM, 143), (signal.SIGHUP, 129)):
