@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -50,6 +51,7 @@ class OutboxLoopTest {
         reconnect = reconnect,
         first = 1.seconds,
         cap = 1.minutes,
+        random = Random(1),
         key = { keyOf(it) },
         next = {
             nexts.incrementAndGet()
