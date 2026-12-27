@@ -48,6 +48,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeout
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
@@ -159,7 +160,56 @@ private fun RoomServiceClient.sendingOnly(allowed: AtomicInteger): RoomServiceCl
     }
 }
 
+// The first message sent once hold is set reaches the server only after the next commit with a Welcome was accepted.
+private class AddOvertakesAMessage {
+    val hold = AtomicBoolean()
+    val sealed = CompletableDeferred<Long>()
+    val added = CompletableDeferred<SendCommitResponse>()
+
+    fun wrap(real: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by real {
+        override fun SendMessage(): GrpcCall<SendMessageRequest, SendMessageResponse> {
+            val call = real.SendMessage()
+            return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
+                override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
+                    if (hold.get() && sealed.complete(request.epoch)) added.await()
+                    return call.execute(request)
+                }
+            }
+        }
+
+        override fun SendCommit(): GrpcCall<SendCommitRequest, SendCommitResponse> {
+            val call = real.SendCommit()
+            return object : GrpcCall<SendCommitRequest, SendCommitResponse> by call {
+                override suspend fun execute(request: SendCommitRequest): SendCommitResponse = call.execute(request).also {
+                    if (sealed.isCompleted && request.welcomes.isNotEmpty()) added.complete(it)
+                }
+            }
+        }
+    }
+}
+
 class AccountGroupScenarioTest {
+    @Test
+    fun aCardSealedBeforeALinkedDeviceIsAddedAndSentAfterReachesIt() = scenario {
+        val race = AddOvertakesAMessage()
+        val phone = harness.device("phone", wrapRoomService = race::wrap).also { it.createAccount("Ann") }
+        phone.awaitQueueSent()
+        val laptop = harness.device("laptop")
+        race.hold.set(true)
+        val renamed = async { phone.rename("Anna") }
+        val sealedAt = withTimeout(30.seconds) { race.sealed.await() }
+
+        val joined = async { laptop.joinAccountOf(phone) }
+        val add = withTimeout(30.seconds) { race.added.await() }
+        assertEquals(sealedAt + 1, add.epoch)
+        joined.await()
+        renamed.await()
+
+        laptop.awaitName("Anna")
+        val skipped = laptop.log.fields("warn:rooms_entry_skipped") + laptop.log.fields("error:rooms_entry_skipped")
+        assertEquals(emptyList(), skipped.filter { (it["seq"] as Long) > add.seq })
+    }
+
     @Test
     fun aRevokedDeviceIsRemovedFromTheAccountGroupOnTheNextConnect() = scenario {
         val phone = harness.device("phone").also { it.createAccount("Ann") }
