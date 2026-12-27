@@ -102,17 +102,17 @@ private fun LiftsList(unfolding: Unfolding, list: ListLifting) {
 }
 
 @Composable
-internal fun UnfoldingSurface(
+internal inline fun UnfoldingSurface(
     unfolding: Unfolding,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.cardSurface,
-    card: @Composable () -> Unit,
+    crossinline card: @Composable () -> Unit,
 ) {
     Surface(modifier, shape = unfolding.shape, color = color) { UnfoldStack(unfolding, card) }
 }
 
 @Composable
-private fun UnfoldStack(unfolding: Unfolding, card: @Composable () -> Unit) {
+internal inline fun UnfoldStack(unfolding: Unfolding, card: @Composable () -> Unit) {
     Layout(
         {
             card()
