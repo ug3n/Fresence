@@ -25,4 +25,22 @@ class NextFriendJourneyTest {
             ann.closesThePicture()
             ann.hasNoNewPhotos()
         }
+
+    @Test
+    fun ownPhotosGoOnToTheNewOnesOfAFriend() = journey("going from the own photo to a friend's", phone("ann"), computer("bob")) { (ann, bob) ->
+        listOf(ann, bob).forEach(Device::opensTheApp)
+        ann.isCalled("Ann")
+        bob.isCalled("Bob")
+        ann.hasFriend(bob)
+        ann.sendsAPhoto()
+        bob.sendsAPhoto()
+        ann.hasPhotosOf(bob, 1)
+        ann.opensItsPhotoOnTheCard()
+        ann.seesThePicture()
+        ann.swipesToTheNextFriend()
+        ann.swipesBackToTheFriendBefore()
+        ann.goesToTheNextFriendByTheirAvatar()
+        ann.closesThePicture()
+        ann.hasNoNewPhotos()
+    }
 }

@@ -286,7 +286,7 @@ fun PersonCard(
     val share = rememberMediaShare(media?.share)
     val seen = cardMedia.seenExpiries()
     val items = cardMedia.items(posts)
-    val owner = rememberOwnerEntry(card, avatarImage, follow?.posts.takeUnless { card.me })
+    val owner = rememberOwnerEntry(card, avatarImage, follow?.posts)
     val cardRims = remember(account) { DrawnRims() }
     val seenIds = seen?.keys ?: items.mapTo(HashSet()) { it.id }
     val ownActions = own?.posts?.cardActions?.collectAsStateWithLifecycle()?.value
@@ -353,7 +353,7 @@ fun PersonCard(
         if (open) haptics.play(Haptic.DETAIL_OPENED)
     }
     SideEffect {
-        owner.posts?.holds(allPosts.takeIf { shown }.orEmpty(), seen?.keys, { view.drawnSpot(it, expanded) }, scroll) { send(CardEvent.PillPicked(it)) }
+        owner.posts?.holds(allPosts.takeIf { shown }.orEmpty(), pillSeen, { view.drawnSpot(it, expanded) }, scroll) { send(CardEvent.PillPicked(it)) }
         viewer.picked(tileless.picked, allPosts.firstOrNull { it.id == tileless.picked }, own?.posts, mediaViewing)
         viewer.watching(reveal, spot?.grid, missing, tilelessItem, onReveal)
         scroll.shown(account, follow, expanded, hasDetail, incomingSticker, density)

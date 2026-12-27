@@ -33,6 +33,7 @@ private val Sticker = hasContentDescription("Sticker") and hasClickAction()
 private val CloseViewer = hasContentDescription("Close") and hasClickAction()
 private val Stick = hasText("Stick") and hasClickAction()
 private val NewPhoto = hasText("New photo") and hasClickAction()
+private val OwnPhoto = hasText("Photo") and hasClickAction()
 private val SendingQueue = hasContentDescription("Connection and sending") and hasClickAction()
 private val WaitsForTheNetwork = hasText("Waits for the network")
 private val TwoPhotos = hasText("2 photos") and hasClickAction()
@@ -83,6 +84,8 @@ internal fun Device.hasNoNewPhotos() = step("has no new photos") { await("no new
 internal fun Device.seesThePicture() = step("sees the picture") { await("the picture") { picture().share(PhotoColor) > PHOTO_SHARE } }
 
 internal fun Device.closesThePicture() = step("closes the picture") { press(CloseViewer) }
+
+internal fun Device.opensItsPhotoOnTheCard() = step("opens its photo on the card") { press(OwnPhoto) }
 
 internal fun Device.opensItsTwoPhotos() = step("opens its two photos") { press(TwoPhotos) }
 
