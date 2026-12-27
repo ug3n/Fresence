@@ -209,6 +209,34 @@ class IdentityUpkeepScenarioTest {
     }
 
     @Test
+    fun aCreationTheServerRefusedGoesThroughOnTheNextTryWithoutARestart() = scenario {
+        val server = RefusingDevice()
+        val computer = harness.device("computer", wrapRoomService = server::rooms, wrapSessionService = server::sessions)
+        server.refuseEverything()
+        assertFailsWith<ClientError.Gone> { computer.createAccount("Ann") }
+
+        server.acceptAgain()
+        computer.createAccount("Ann")
+
+        computer.awaitModel { it.me != null && it.session == SessionState.Online }
+        Unit
+    }
+
+    @Test
+    fun aDeviceRefusedWhileCreatingAnAccountCanStillBePairedWithoutARestart() = scenario {
+        val server = RefusingDevice()
+        val phone = harness.device("phone").also { it.createAccount("Ann") }
+        val laptop = harness.device("laptop", wrapRoomService = server::rooms, wrapSessionService = server::sessions)
+        server.refuseEverything()
+        assertFailsWith<ClientError.Gone> { laptop.createAccount("Bob") }
+
+        server.acceptAgain()
+        laptop.linkTo(phone)
+
+        assertEquals(phone.me().account, laptop.me().account)
+    }
+
+    @Test
     fun aRevocationIsStillNoticedAfterTheUpkeepOfAnEarlierChainChangeFailed() = scenario {
         val upkeep = Upkeep()
         val phone = harness.device("phone", wrapAccountService = upkeep::wrap).also { it.createAccount("Ann") }

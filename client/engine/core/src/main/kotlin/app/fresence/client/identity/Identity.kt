@@ -157,7 +157,7 @@ class Identity(
 
     // Called again after a failure, it goes on with the account keys.pb already holds.
     suspend fun createAccount(name: String): AccountId = forming.run("create_account") {
-        requireNoAccount()
+        beginAccountAttempt()
         if (unfinishedSetup == null) register(name) else keys.edit { it.copy(unfinished_setup = AccountSetup(name = name)) }
         val account = AccountId(keys.state.value.account_id)
         val key = keys.signingKey()
@@ -208,7 +208,7 @@ class Identity(
     suspend fun showNewDeviceCode(): Shown {
         // pairingKey writes keys.pb, which an account being formed is writing too.
         val key = forming.run("pairing_key") {
-            requireNoAccount()
+            beginAccountAttempt()
             pairingKey()
         }
         return provisioning.showNew(key.publicKey)
@@ -248,7 +248,7 @@ class Identity(
         if (code.shownBy != Side.LIVE) throw ClientError.InvalidCode(REASON_PROVISION_WRONG_SIDE)
         if (code.server != origin) throw ClientError.InvalidCode("other_server")
         val key = forming.run("join_key") {
-            requireNoAccount()
+            beginAccountAttempt()
             SigningKey.generate(random).also { fresh -> keys.edit { Keys(server = origin, device_seed = fresh.seed.toByteString()) } }
         }
         provisioning.sendJoin(code, key, posting)
@@ -557,7 +557,8 @@ class Identity(
 
     private fun ready(): IdentityState.Ready = mutableState.value.requireReady()
 
-    private fun requireNoAccount() {
+    private fun beginAccountAttempt() {
         if (mutableState.value !is IdentityState.NoAccount) throw ClientError.Failed(ErrorReason.ERROR_REASON_ACCOUNT_EXISTS.wire)
+        session.forgetRefusal()
     }
 }

@@ -55,7 +55,8 @@ class TokenCache(private val clock: CoreClock) {
 
 // Signs in with Challenge and SignIn, shares one sign-in between concurrent callers and signs in once more
 // when a call comes back unauthenticated. UpgradeRequired and Gone halt it: later calls fail at once with the
-// same error. UpgradeRequired is final; Gone is lifted once signInAgain succeeds.
+// same error. UpgradeRequired is final; Gone is lifted once signInAgain succeeds, or by forgetRefusal before the
+// identity is ready, when nothing watches the chain to check the refusal against.
 class Session(
     private val env: CoreEnv,
     private val sessions: SessionServiceClient,
@@ -120,6 +121,11 @@ class Session(
                 else -> Unit
             }
         }
+    }
+
+    fun forgetRefusal() {
+        tokens.clear()
+        mutableHalted.update { held -> held.takeUnless { it is ClientError.Gone } }
     }
 
     suspend fun signInAgain() {
