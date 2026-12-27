@@ -33,14 +33,16 @@ func TestTheLinkPageDoesNotSendToASignInTheAppDoesNotHave(t *testing.T) {
 	page := assertLinkPage(t, "/link")
 	for _, locale := range []string{"values", "values-ru"} {
 		labels := appStrings(t, locale)
-		for _, name := range []string{"onboarding_show_code", "settings_link_device"} {
-			if label := labels[name]; label == "" || !strings.Contains(page, label) {
-				t.Errorf("page misses the app's %s of %s: %q", name, locale, label)
+		for _, name := range []string{"home_sign_in", "settings_link_device"} {
+			button := `"` + labels[name] + `"`
+			if labels[name] == "" || !strings.Contains(page, button) {
+				t.Errorf("page misses the app's %s of %s: %s", name, locale, button)
 			}
+			page = strings.ReplaceAll(page, button, "")
 		}
 	}
 	if found := signInWording.FindString(page); found != "" {
-		t.Errorf("page speaks of a sign-in: %q", found)
+		t.Errorf("page speaks of a sign-in besides the app's button: %q", found)
 	}
 }
 
