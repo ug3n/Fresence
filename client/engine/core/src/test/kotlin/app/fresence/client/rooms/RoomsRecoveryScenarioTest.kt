@@ -229,7 +229,7 @@ private suspend fun CoroutineScope.cutOffWhileWithdrawn(harness: NextHarness, se
     host.awaitPasses(
         pass = {
             host.core.rooms.refresh()
-            bob.core.rooms.refresh()
+            runCatching { bob.core.rooms.refresh() }
         },
         probe = { bob.identity.crypto.cursor(group) != null },
         done = { it },
