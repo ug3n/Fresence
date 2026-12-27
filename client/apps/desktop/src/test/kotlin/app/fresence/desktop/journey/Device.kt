@@ -48,8 +48,10 @@ import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.Shell
+import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.QrScanner
+import app.fresence.ui.platform.TakenMedia
 import app.fresence.uikit.captureWindow
 import app.fresence.uikit.clipEntryOf
 import app.fresence.uikit.plainText
@@ -76,7 +78,8 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private val camera = Camera()
     private val clipboard = OwnClipboard()
     private val clock = DemoClock()
-    private val platform = DesktopPlatform().let { if (spec.phone) PhonePlatform(it, camera) else it }
+    private var chosenFile: String? = null
+    private val platform = ChooserPlatform(DesktopPlatform()) { chosenFile }.let { if (spec.phone) PhonePlatform(it, camera) else it }
     var isOpen = false
         private set
 
@@ -140,6 +143,12 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         clipboard.text = text
     }
 
+    fun choosesNext(file: String) {
+        chosenFile = file
+    }
+
+    fun shows(matcher: SemanticsMatcher) = count(matcher) > 0
+
     fun pressesEscapeInTheDialog() {
         await("dialog") { count(isDialog()) == 1 }
         window.onNode(isDialog()).performKeyInput { pressKey(Key.Escape) }
@@ -181,6 +190,12 @@ private class PhonePlatform(desktop: Platform, override val qrScanner: QrScanner
     override val deviceKind = DeviceKind.DEVICE_KIND_PHONE
     override val hasHover = false
     override val hasShortcuts = false
+}
+
+private class ChooserPlatform(desktop: Platform, private val chosen: () -> String?) : Platform by desktop {
+    override val mediaPicker: MediaPicker = object : MediaPicker by checkNotNull(desktop.mediaPicker) {
+        override suspend fun pick(): TakenMedia? = chosen()?.let(TakenMedia::Photo)
+    }
 }
 
 private class OwnClipboard : Clipboard {

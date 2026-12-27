@@ -107,10 +107,14 @@ ARCH_TEST = ":architecture:test"
 PINNED_UI_TESTS = {"media": ["*.MediaFlickerTest", "*.SeriesPlayerTest"]}
 LINK_JOURNEYS = ["*.PhoneJoinsComputerJourneyTest", "*.ComputerJoinsPhoneJourneyTest"]
 INVITE_JOURNEYS = ["*.FriendJoinsByInviteJourneyTest"]
+MEDIA_JOURNEYS = ["*.PhotoAndStickerJourneyTest"]
 JOURNEYS = {
     "client/ui/screens/src/commonMain/*/ui/rooms/Invite*.kt": INVITE_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/rooms/Join*.kt": INVITE_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/offer/*.kt": INVITE_JOURNEYS,
+    "client/ui/screens/src/commonMain/*/ui/media/*.kt": MEDIA_JOURNEYS,
+    "client/ui/screens/src/commonMain/*/ui/room/sticker/*.kt": MEDIA_JOURNEYS,
+    "client/engine/core/src/main/*/client/media/*.kt": MEDIA_JOURNEYS,
     "client/engine/core/src/main/*/client/rooms/*.kt": INVITE_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/onboarding/*Link*.kt": LINK_JOURNEYS,
     "client/ui/screens/src/commonMain/*/ui/LeaveForLinking.kt": LINK_JOURNEYS,

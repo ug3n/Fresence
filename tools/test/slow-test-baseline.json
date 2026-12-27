@@ -278,6 +278,7 @@
   "desktopApp:MprisSourceTest": 2.1,
   "desktopApp:PageWarmupTest": 2.1,
   "desktopApp:PhoneJoinsComputerJourneyTest": 17.7,
+  "desktopApp:PhotoAndStickerJourneyTest": 18.5,
   "desktopApp:PhotoEncoderTest": 1.4,
   "desktopApp:SceneScriptTwinTest": 26.8,
   "desktopApp:ScreenSizesTest": 6.0,

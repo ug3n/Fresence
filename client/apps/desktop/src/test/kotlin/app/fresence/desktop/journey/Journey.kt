@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import app.fresence.client.NextHarness
+import app.fresence.desktop.installTestMediaDecoders
 import app.fresence.uikit.runDesktopComposeUiTest
 import java.nio.file.Files
 import java.nio.file.Path
@@ -25,6 +26,7 @@ internal fun phone(name: String) = DeviceSpec(name, phone = true)
 internal class JourneyFailure(message: String, cause: Throwable) : AssertionError(message, cause)
 
 internal fun journey(title: String, vararg devices: DeviceSpec, scenario: (List<Device>) -> Unit) {
+    installTestMediaDecoders()
     NextHarness().use { server ->
         server.start()
         Journey(title).use { journey ->
