@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PixelMap
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isToggleable
@@ -15,10 +14,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import app.fresence.card.media.CLIP_GLYPH_TAG
+import app.fresence.card.media.capturedWithoutStrip
 import app.fresence.media.ClipDecoder
 import app.fresence.ui.rooms.FileFrameRecorder
 import app.fresence.ui.rooms.FileFrameRecorder.Trace
-import app.fresence.uikit.captureToImage
 import app.fresence.uikit.playheadProblem
 import app.fresence.uikit.playheadStallProblem
 import app.fresence.uikit.runComposeUiTest
@@ -216,7 +215,7 @@ abstract class ClipPlayheadRig : MediaFlickerRig() {
         swipe(Offset(width * 0.2f, y), Offset(width * 0.8f, y), durationMillis = 200)
     }
 
-    protected fun ComposeUiTest.shownPlayhead(): Int? = onRoot().captureToImage().toPixelMap().playhead()
+    protected fun ComposeUiTest.shownPlayhead(): Int? = capturedWithoutStrip().playhead()
 
     protected fun ComposeUiTest.assertPlayheadKeepsOn(
         name: String,
