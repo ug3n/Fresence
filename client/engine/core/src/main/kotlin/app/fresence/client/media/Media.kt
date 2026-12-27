@@ -320,7 +320,7 @@ class Media internal constructor(
                 }
             } else {
                 val now = serverClock.now()
-                val expired = restamp(element.withExpiry(wireOf(now)), over = element, now)
+                val expired = restamp(element.withExpiry(wireOf(now)), over = element, now).copy(deleted = true)
                 next.copy(
                     media = next.media.filterNot { it.key in ids } + posted.copy(key = withdrawnKey(element.id), element = expired),
                     media_ops = next.media_ops + MediaOp(media_id = upload.media_id, delete = true, queued_at = wireOf(now)),
@@ -342,7 +342,7 @@ class Media internal constructor(
     suspend fun delete(media: MediaId) {
         val (element, audience) = requireOwnPost(media)
         val now = serverClock.now()
-        val expired = restamp(element.withExpiry(wireOf(now)), over = element, now)
+        val expired = restamp(element.withExpiry(wireOf(now)), over = element, now).copy(deleted = true)
         val op = MediaOp(media_id = media.bytes, delete = true, queued_at = wireOf(now))
         val logged = roomsLogging(element)
         outbox.edit { box ->
@@ -358,7 +358,7 @@ class Media internal constructor(
     }
 
     // A post another own device published keeps going to its old rooms from there: the rooms taken off get an
-    // expired copy, which a later republish from that device overrides.
+    // expired copy, by which that device takes them off too.
     suspend fun setRooms(media: MediaId, rooms: Set<RoomId>) {
         if (rooms.isEmpty()) return delete(media)
         if (!this.rooms.state.value.rooms.keys.containsAll(rooms)) throw ClientError.NotFound(RoomReason.NOT_FOUND)
@@ -372,7 +372,8 @@ class Media internal constructor(
         }
         publisher.moveMedia(element, rooms, update = { wanted ->
             val current = checkNotNull(wanted.element)
-            wanted.copy(element = restamp(current, over = current, now), rooms = rooms.map { it.bytes })
+            val moved = restamp(current, over = current, now)
+            wanted.copy(element = moved, rooms = rooms.map { it.bytes }, rooms_at = moved.observed_at)
         }, expired = expired, left = audience - rooms, logged = roomsLogging(element))
     }
 
@@ -397,7 +398,10 @@ class Media internal constructor(
         val ping = { current: Element ->
             restamp(current.withNotify(wireOf(now)), over = current, now)
         }
-        publisher.submitMedia(ping(element), audience, null, update = { wanted -> wanted.copy(element = ping(checkNotNull(wanted.element))) })
+        publisher.submitMedia(element, audience, null, update = { wanted ->
+            val current = checkNotNull(wanted.element)
+            wanted.copy(element = ping(current), rooms_at = wanted.rooms_at ?: current.observed_at)
+        })
     }
 
     // The plaintext of an object. Bytes are checked before the first one is returned: an object that fails its tag
@@ -611,7 +615,7 @@ class Media internal constructor(
                     wanted
                 } else {
                     val now = serverClock.now()
-                    val expired = restamp(element.withExpiry(wireOf(now)), over = element, now)
+                    val expired = restamp(element.withExpiry(wireOf(now)), over = element, now).copy(deleted = true)
                     wanted.copy(key = withdrawnKey(element.id), element = expired)
                 }
             }

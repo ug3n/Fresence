@@ -114,6 +114,7 @@ message WantedMedia {
   fresence.content.v1.Element element = 2;
   repeated bytes rooms = 3;
   repeated RoomRefusal refusals = 4; // the rooms of it that had no space for the post, until one takes it
+  google.protobuf.Timestamp rooms_at = 5; // when the rooms were last chosen; element.observed_at when absent
 }
 
 message RoomRefusal {

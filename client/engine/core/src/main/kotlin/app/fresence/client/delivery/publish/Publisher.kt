@@ -15,6 +15,7 @@ import app.fresence.client.delivery.ContentWriter
 import app.fresence.client.delivery.RefusedWrites
 import app.fresence.client.delivery.Republish
 import app.fresence.client.delivery.SECTION_KEY
+import app.fresence.client.delivery.applyWithdrawals
 import app.fresence.client.delivery.hasPostNotRefused
 import app.fresence.client.delivery.objectKey
 import app.fresence.client.delivery.roomsHaving
@@ -203,9 +204,16 @@ class Publisher internal constructor(
         launch { pushed.run(queue::wake) }
         launch { releaseHeldScenes() }
         launch { refused.wakeWhenDue(queue::wake) }
-        launch { store.changed.collect { if (scenes.value.isNotEmpty()) queue.wake() } }
+        launch {
+            store.changed.collect {
+                takeBackWithdrawn()
+                if (scenes.value.isNotEmpty()) queue.wake()
+            }
+        }
         if (collector != null) launch { collectLoop(collector) }
     }
+
+    private suspend fun takeBackWithdrawn() = outbox.applyWithdrawals(store, identity.value as? IdentityState.Ready, rooms.value.rooms.keys)
 
     suspend fun close() {
         jobs.cancel()
@@ -662,6 +670,7 @@ class Publisher internal constructor(
         val owed = sectionResends.snapshot()
         val redraw = sceneResends.snapshot()
         val waiting = waitingRooms()
+        takeBackWithdrawn()
         val planned = plan(serverClock.now(), currentEntries(view), ownSections(), owed.keys - waiting).filterKeys { it in epoch.rooms }
         val changed = planned.filter { (room, content) -> !held(SceneWrite(room, Content(section = content))) }
         val sections = changed.filterValues { SectionContent.ADAPTER.encodedSize(it) <= MAX_SECTION_BYTES }

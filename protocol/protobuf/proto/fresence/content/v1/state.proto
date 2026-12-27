@@ -17,6 +17,7 @@ message Element {
   string id = 1; // battery, cpu, memory, disk, uptime, steps, sleep, app, media, game, weather, chess, time_zone, dnd, air, flight, photo:<id>, clip:<id>, refreshed:<owner account hex>:<element id>, cmd_<id>, tile_<id>
   google.protobuf.Timestamp observed_at = 2; // server time learned on Subscribe
   google.protobuf.Duration valid_for = 3;
+  bool deleted = 4; // on the expired copy of a media post its author deleted, unlike one moved out of a room
   oneof body {
     Battery battery = 10;
     Load load = 11;
