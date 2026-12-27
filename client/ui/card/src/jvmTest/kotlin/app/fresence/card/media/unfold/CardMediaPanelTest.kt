@@ -74,6 +74,8 @@ private const val FRAME = 16L
 private const val SLIDE_FRAMES = 40
 private const val SCREEN = "screen"
 private const val DWELL_PASSED = 100L
+private const val ARROW_ZONE = 36f
+private const val FIRST_PLACE = 44f
 private const val NEIGHBOUR_LEFT = 600
 private const val NEIGHBOUR = "neighbour"
 
@@ -333,6 +335,46 @@ class CardMediaPanelTest {
         mouseTo(centre("post5"))
         assertEquals(5, shown)
         assertEquals(shifted, centre("post3").x)
+    }
+
+    private fun ComposeUiTest.assertWholeBetweenTheArrows(vararg ids: String) = ids.forEach {
+        val cell = thumb(it).fetchSemanticsNode().boundsInRoot
+        assertTrue(cell.width == 72f && cell.left >= ARROW_ZONE && cell.right <= WIDTH - ARROW_ZONE, "$it at $cell")
+    }
+
+    @Test
+    fun aClickOnAThumbnailHalfUnderAnArrowBringsItInViewWithItsNeighbour() = runComposeUiTest {
+        open(*many())
+
+        clickAt(Offset(thumb("post4").fetchSemanticsNode().boundsInRoot.left + 8f, centre("post0").y))
+
+        assertEquals(4, shown)
+        assertWholeBetweenTheArrows("post4", "post5")
+    }
+
+    @Test
+    fun anArrowButtonBringsTheThirdThumbnailOnToTheFirstPlace() = runComposeUiTest {
+        open(*many())
+        fun left(id: String) = thumb(id).fetchSemanticsNode().boundsInRoot.left
+
+        onNodeWithTag(CARD_MEDIA_AHEAD).performClick()
+        waitForIdle()
+
+        assertEquals(FIRST_PLACE, left("post3"))
+    }
+
+    @Test
+    fun arrowKeysKeepTheCurrentPostBetweenTwoNeighboursMidRow() = runComposeUiTest {
+        open(*many())
+        repeat(5) { press(Key.DirectionRight) }
+        assertEquals(5, shown)
+        assertWholeBetweenTheArrows("post4", "post5", "post6")
+
+        val stood = centre("post5").x
+        press(Key.DirectionLeft)
+
+        assertEquals(4, shown)
+        assertEquals(stood, centre("post5").x)
     }
 
     @Test

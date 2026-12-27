@@ -87,9 +87,14 @@ internal class ThumbStripState(private val viewer: MediaViewerState, val row: Th
     val ends: Ends get() = row.more(target)
     var coordinates: LayoutCoordinates? = null
 
-    fun pick(page: Int) {
+    private fun hovered(page: Int) {
         viewer.pick(page)
         followed = viewer.heading
+    }
+
+    fun clicked(page: Int) {
+        viewer.pick(page)
+        follow()
     }
 
     fun step(by: Int) {
@@ -114,7 +119,7 @@ internal class ThumbStripState(private val viewer: MediaViewerState, val row: Th
     }
 
     fun due(uptimeMs: Long) {
-        hover.due(uptimeMs)?.let(::pick)
+        hover.due(uptimeMs)?.let(::hovered)
         waiting = hover.dwellSince
     }
 
@@ -184,7 +189,7 @@ private fun Thumb(strip: ThumbStripState, item: SeriesItem, at: Int, current: Bo
             .testTag(cardMediaThumbTag(item.id))
             .clip(CellShape)
             .focusProperties { canFocus = false }
-            .selectable(selected = current, interactionSource = null, indication = null) { strip.pick(at) },
+            .selectable(selected = current, interactionSource = null, indication = null) { strip.clicked(at) },
         contentAlignment = Alignment.Center,
     ) {
         Box(
