@@ -266,6 +266,14 @@ class MprisSourceTest {
     }
 
     @Test
+    fun `a song a linked phone mirrors onto the bus is not taken for this computer's`() = runBlocking {
+        val song = vectors.tracks.first { it.name == "spotify playing" }.variants()
+        listOf("kdeconnect.mpris_000001", "iitools_com_spotify_music").forEach { player(it, "Playing", song, identity = "Spotify") }
+
+        assertEquals(null, MprisSource(busScope, ::connect).media(Config(), HideRules(emptyList()), HiddenApps.NONE)?.player)
+    }
+
+    @Test
     fun `a browser tab playing twitch or kick is shown`() {
         assertTrue(mprisShown("chromium.instance4242", "Chromium", "chromium", "https://www.twitch.tv/jonas_runs", Config()))
         assertTrue(mprisShown("plasma-browser-integration", "Firefox", null, "https://kick.com/ilya_plays", Config()))

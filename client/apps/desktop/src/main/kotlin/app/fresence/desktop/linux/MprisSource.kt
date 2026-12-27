@@ -52,7 +52,7 @@ internal const val MPRIS_PREFIX = "org.mpris.MediaPlayer2."
 private const val MPRIS_PATH = "/org/mpris/MediaPlayer2"
 private const val ROOT_INTERFACE = "org.mpris.MediaPlayer2"
 private const val PLAYER_INTERFACE = "$ROOT_INTERFACE.Player"
-private const val PHONE_MIRROR = MPRIS_PREFIX + "kdeconnect"
+private val PHONE_MIRRORS = listOf("kdeconnect", "iitools_").map { MPRIS_PREFIX + it }
 private const val PLASMA_BROWSER = MPRIS_PREFIX + "plasma-browser-integration"
 private const val PLAYERCTLD = MPRIS_PREFIX + "playerctld"
 private const val BROWSER_INSTANCE = ".instance"
@@ -263,9 +263,10 @@ private fun mediaKind(player: String, meta: TrackMeta): MediaKind {
     }
 }
 
-// playerctld re-publishes the last active player under its own name, and KDE Connect
+// playerctld re-publishes the last active player under its own name, and a phone mirror
 // publishes what plays on a paired phone, which has its own card.
-internal fun playerNames(all: List<String>): List<String> = all.filter { it.startsWith(MPRIS_PREFIX) && it != PLAYERCTLD && !it.startsWith(PHONE_MIRROR) }
+internal fun playerNames(all: List<String>): List<String> =
+    all.filter { name -> name.startsWith(MPRIS_PREFIX) && name != PLAYERCTLD && PHONE_MIRRORS.none(name::startsWith) }
 
 // plasma-browser-integration re-publishes the browser's playing tab with its URL and
 // channel; the browser's own entry for the same process has neither.
