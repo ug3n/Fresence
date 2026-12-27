@@ -25,14 +25,22 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.file.Path
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
-private val RUN_FOR = 10.minutes
 private val LOOKS_EVERY = 250.milliseconds
 private const val PROMPT = "Make the tile the user asked for with the fresence tools: tile_list tells what they want, " +
     "tile_guide how a tile is written, tile_put stores it. Ask nothing, nobody reads your answer. Stop when the tile is stored without problems.\n"
+private const val CARD_PROMPT = "Make the card the user asked for with the fresence tools: tile_list tells what they want, " +
+    "card_guide what a card is made of, tile_guide how a tile is written, tile_put with card and size stores each tile of your own, " +
+    "card_put stores the card. Ask nothing, nobody reads your answer. Stop when the card is stored.\n"
+
+private enum class Making(val prompt: String, val runsFor: Duration) {
+    TILE(PROMPT, 10.minutes),
+    CARD(CARD_PROMPT, 30.minutes),
+}
 
 /** What the secret of one run opens: the wish it took. Calls run in `work`, which ends with the run. */
 internal class RunPass(val taken: TileTaken, val secret: String, val work: CoroutineScope) {
@@ -128,9 +136,10 @@ internal class TileRuns(
         mutableState.value = TileRun.Drawing(taken.tile, found.program.name, startedAt)
         pass = given
         env.log.info("tile_run_started", "agent" to found.program.id)
+        val making = if (bench.asked(taken)?.card == null) Making.TILE else Making.CARD
         try {
-            withContext(env.dispatchers.io + NonCancellable) { open(found, given, url) }
-            end = watch(taken, until = startedAt + RUN_FOR)
+            withContext(env.dispatchers.io + NonCancellable) { open(found, given, url, making.prompt) }
+            end = watch(taken, until = startedAt + making.runsFor)
         } catch (e: IOException) {
             env.log.warn("tile_run_not_started", "agent" to found.program.id, cause = e)
             words?.add(e.message.orEmpty())
@@ -140,12 +149,12 @@ internal class TileRuns(
         }
     }
 
-    private fun open(found: FoundAgent, given: RunPass, url: String) {
+    private fun open(found: FoundAgent, given: RunPass, url: String, prompt: String) {
         val launch = checkNotNull(found.program.launch)
         files.prepare()
         val command = listOf(found.file.toString()) + launch.arguments(url)
         val environment = launch.environment(url, files.settings) + (SECRET_ENV to given.secret)
-        val started = AgentProcess.start(command, environment, files.work, PROMPT, checkNotNull(words))
+        val started = AgentProcess.start(command, environment, files.work, prompt, checkNotNull(words))
         process = started
         if (closed) started.kill()
         files.keep(given.taken.tile, started.handle)

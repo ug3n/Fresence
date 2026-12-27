@@ -315,7 +315,11 @@ internal class TileAgentServer(
                 put("version", version)
             }
             val first = if (ofRun) "tile_list" else WISHES_TOOL
-            put("instructions", "Makes the live tiles on the user's card. Start with $first, and tile_guide before writing a tile.")
+            put(
+                "instructions",
+                "Makes the live tiles on the user's card, and whole cards of them. " +
+                    "Start with $first, tile_guide before writing a tile and $CARD_GUIDE_TOOL before making a card.",
+            )
         }
     }
 
