@@ -19,7 +19,8 @@ internal class HomeArrival(plays: Boolean) {
 
 @Composable
 internal fun rememberHomeArrival(ui: RoomsUiState, actions: RoomsActions, start: HomeStart?, samples: Int): HomeArrival {
-    val arrival = remember(actions) { HomeArrival(plays = ui.entry && ui.current == null) }
+    // Until the rooms are read no home is shown, so there is nothing to bring in yet.
+    val arrival = remember(actions, ui.reading) { HomeArrival(plays = !ui.reading && ui.entry && ui.current == null) }
     val entry = arrival.entry
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val parts = if (samples == 0) 1 else LaunchEntry.OWN + 1 + samples

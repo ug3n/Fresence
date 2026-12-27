@@ -97,6 +97,7 @@ data class RoomsUiState(
     val entry: Boolean = false,
     val tryOn: TryOnUi? = null,
     val quick: QuickActions = QuickActions(),
+    val reading: Boolean = false,
 )
 
 // The part of RoomsUiState the home decides itself; the model projects the rest.
@@ -209,6 +210,9 @@ class RoomsState(
     private val firstHandoff = agent.model.value.takeIf { !it.config.samples_gone && it.hasFriendCard() }?.firstFriend(null)
 
     private var ownState = OwnState(handoff = firstHandoff, entry = !agent.model.value.config.launch_shown)
+
+    // A new account is read again, and the home of the first launch stays up through that.
+    private var roomsRead = false
 
     private val flow = MutableStateFlow(project(agent.model.value, selected.value).with(ownState))
     val uiState: StateFlow<RoomsUiState> = flow.asStateFlow()
@@ -543,6 +547,7 @@ class RoomsState(
         val name = own?.card?.name?.value
         val aloneRoom = (rooms.firstOrNull { it.id == current && it.alone } ?: rooms.firstOrNull { it.alone })?.id
         val tryOnRoom = if (rooms.isEmpty()) RoomId(okio.ByteString.EMPTY) else aloneRoom
+        roomsRead = roomsRead || model.roomsLoaded
         return RoomsUiState(
             rooms,
             current,
@@ -553,6 +558,7 @@ class RoomsState(
             joins = joinRows(model),
             tryOn = tryOnRoom?.takeIf { samples }?.let { tryOnUi(model, it, tried, now) },
             quick = model.config.quick_actions ?: QuickActions(),
+            reading = rooms.isEmpty() && !roomsRead,
         )
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -364,20 +365,21 @@ fun RoomsContent(
         val snowing = LocalSeason.current?.particles == SeasonParticles.SNOW && current != null
         AnimatedVisibility(snowing, enter = fadeIn(effects), exit = fadeOut(effects), label = "season_snow") { SeasonSnow() }
         AnimatedContent(
-            HomeRooms(ui.rooms, current),
+            HomeRooms(ui.rooms, current, ui.reading),
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Horizontal)),
             transitionSpec = {
-                if (ownRoomArrives(initialState.current, targetState.current)) {
+                if (!initialState.reading && ownRoomArrives(initialState.current, targetState.current)) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    fadeIn(effects) togetherWith fadeOut(effects)
+                    // Two different layouts: one leaves before the other comes, or they show through each other.
+                    fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut)
                 }
             },
             contentAlignment = Alignment.TopCenter,
             label = "rooms_presence",
-            contentKey = { it.current == null },
-        ) { (rooms, current) ->
-            val swappedOut = transition.targetState == EnterExitState.PostExit && ownRoomArrives(current, shown)
+            contentKey = { (it.current == null) to it.reading },
+        ) { (rooms, current, reading) ->
+            val swappedOut = transition.targetState == EnterExitState.PostExit && !reading && ownRoomArrives(current, shown)
             val cap = homeWidthCap(layout, current != null, samples.isNotEmpty())
             val lane = homeLane(layout, maxWidth, cap, wide, if (phone) under else null)
             // The page of the last room that was left fades out without its invite.
@@ -387,7 +389,7 @@ fun RoomsContent(
                     HomeMode.NoRoom -> {
                         NoRoomBar(onSettings, connection, start?.account, start?.onShowCode, Modifier.topInset().padding(horizontal = lane.inset))
                         Box(Modifier.weight(1f)) {
-                            ZeroRooms(ui, actions, media, platform, hold, start, samples, ownCard, onLink, arrival, touch, lane)
+                            if (!reading) ZeroRooms(ui, actions, media, platform, hold, start, samples, ownCard, onLink, arrival, touch, lane)
                         }
                     }
 
@@ -544,7 +546,7 @@ private fun BoxScope.StickerLayer(
 
 private fun ownRoomArrives(from: RoomItem?, to: RoomItem?) = from == null && to?.alone == true
 
-private data class HomeRooms(val rooms: List<RoomItem>, val current: RoomItem?)
+private data class HomeRooms(val rooms: List<RoomItem>, val current: RoomItem?, val reading: Boolean)
 
 private class LeftRoom(var ui: RoomUiState? = null)
 
@@ -925,7 +927,7 @@ private fun Joins(ui: RoomsUiState, actions: HomeActions) {
 
 @Composable
 private fun HomeDock(
-    mode: HomeMode,
+    mode: HomeMode?,
     docked: Boolean,
     fading: Boolean,
     onHeight: (Int) -> Unit,
@@ -938,8 +940,15 @@ private fun HomeDock(
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val motion = remember(effects) { InviteMotion(effects) }
     val alpha by animateFloatAsState(if (fading) 0f else 1f, effects, label = "dock_fade")
+    // The dock folds within a room. Coming from or going to the home without rooms it only fades, in step with the homes.
+    val presence = updateTransition((mode != null && (docked || fading)) to mode?.let { it is HomeMode.NoRoom }, label = "dock_presence")
+    val swapped = presence.segment.initialState.second != presence.segment.targetState.second
     Box(modifier.windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Horizontal))) {
-        Folding(docked || fading, motion) {
+        presence.AnimatedVisibility(
+            visible = { it.first },
+            enter = if (swapped) fadeIn(Motion.swapIn) else motion.enter,
+            exit = if (swapped) fadeOut(Motion.swapOut) else motion.exit,
+        ) {
             val plate = widthModifier.graphicsLayer { this.alpha = alpha }.dockSurface().onSizeChanged { report(it.height) }
             // A dock that folded away has no height to fade out or to leave behind after a handoff.
             DisposableEffect(Unit) { onDispose { report(0) } }
@@ -965,7 +974,7 @@ private fun BoxScope.PhoneDock(
 ) {
     val fading = mode is HomeMode.Handoff && height > 0
     val at = Modifier.align(Alignment.BottomCenter).widthIn(max = cap)
-    HomeDock(mode, docked, fading, onHeight, at, Modifier.fillMaxWidth()) {
+    HomeDock(mode.takeUnless { ui.reading }, docked, fading, onHeight, at, Modifier.fillMaxWidth()) {
         val first = start?.account?.ui?.collectAsStateWithLifecycle()?.value
         val real = ui.own != null && first?.done != false
         val roomName = stringResource(Res.string.home_default_room)

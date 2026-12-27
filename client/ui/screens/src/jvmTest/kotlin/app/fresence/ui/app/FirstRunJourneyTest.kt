@@ -50,6 +50,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
 import app.fresence.demo.OnboardingAgent
+import app.fresence.demo.SampleAgent
 import app.fresence.demo.demoInviteLink
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
@@ -94,6 +95,82 @@ private const val FILL_INSET_PX = 30
 @OptIn(ExperimentalTestApi::class)
 class FirstRunJourneyTest : MainClockTest() {
     private val opened = Channel<IncomingLink>(Channel.UNLIMITED)
+
+    @Test
+    fun aColdStartOffersNoInviteBeforeItsRoomsAreRead() = homeOfOneRoom({ it.copy(rooms = emptyList(), roomsLoaded = false) }) { model, read ->
+        waitForIdle()
+        onNodeWithText("Invite a friend").assertDoesNotExist()
+        mainClock.autoAdvance = false
+        model.value = read
+        val own = "Nika"
+        repeat(60) {
+            mainClock.advanceTimeByFrame()
+            assertTrue(onAllNodesWithText(own).fetchSemanticsNodes().size <= 1, "the home without rooms draws its own card on the way out")
+        }
+        onNodeWithText("Invite a friend").assertDoesNotExist()
+    }
+
+    @Test
+    fun theHeaderDoesNotPopOutWhenAColdStartReadsALoneRoom() =
+        homeOfOneRoom({ it.copy(rooms = emptyList(), roomsLoaded = false) }, pixels = true) { model, read ->
+            waitForIdle()
+            val title = onNodeWithText("Fresence", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            fun titleDrawn(): Boolean {
+                val pixels = onRoot().captureToImage().toPixelMap()
+                val ground = pixels[1, pixels.height / 2].red
+                return (title.top.toInt() until title.bottom.toInt()).any { y ->
+                    (title.left.toInt() until title.right.toInt()).any { x -> abs(pixels[x, y].red - ground) >= FAINT }
+                }
+            }
+            assertTrue(titleDrawn())
+            mainClock.autoAdvance = false
+            model.value = read.copy(rooms = read.rooms.map { room -> room.copy(members = room.members.filter { it.account == read.me?.account }) })
+            repeat(3) { mainClock.advanceTimeByFrame() }
+            assertTrue(titleDrawn(), "the header was cut instead of fading out")
+        }
+
+    @Test
+    fun theOwnCardDoesNotRiseWhenTheRoomsOfAColdStartAreRead() =
+        homeOfOneRoom({ it.copy(rooms = emptyList(), roomsLoaded = false) }, pixels = true, stepped = true) { model, read ->
+            repeat(12) { mainClock.advanceTimeByFrame() }
+            model.value = read
+            val tops = List(90) {
+                mainClock.advanceTimeByFrame()
+                onRoot().captureToImage()
+                onAllNodesWithText("Nika", useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot.top }.filter { it > 0f }
+            }.flatten()
+            assertEquals(1, tops.distinct().size, "the own card moved: ${tops.distinct()}")
+        }
+
+    @Test
+    fun theTwoHomesDoNotShowThroughEachOtherWhenTheLastRoomIsLeft() = homeOfOneRoom({ it }, pixels = true) { model, read ->
+        waitForIdle()
+        fun faint(): Boolean {
+            val pixels = onRoot().captureToImage().toPixelMap()
+            val ground = pixels[1, pixels.height / 2].red
+            return (BODY_TOP_PX..BODY_BOTTOM_PX step 8).all { y -> (16 until pixels.width - 16 step 8).all { x -> abs(pixels[x, y].red - ground) < FAINT } }
+        }
+        mainClock.autoAdvance = false
+        model.value = read.copy(rooms = emptyList())
+        val between = (0 until 30).any {
+            mainClock.advanceTimeByFrame()
+            faint()
+        }
+        assertTrue(between, "the leaving home was still drawn when the next one came in")
+    }
+
+    @Test
+    fun theDockDoesNotSlideWhenTheLastRoomIsLeft() = homeOfOneRoom({ it }) { model, read ->
+        waitForIdle()
+        mainClock.autoAdvance = false
+        model.value = read.copy(rooms = emptyList())
+        val tops = mutableListOf<Float>()
+        repeat(60) {
+            mainClock.advanceTimeByFrame()
+            inviteTop()?.let(tops::add)
+        }
+        assertEquals(1, tops.distinct().size, "the dock moved while it came in: ${tops.distinct()}")
+    }
 
     @Test
     fun desktopFirstLaunchOpensHomeAndMakesTheAccount() = firstLaunch()
@@ -766,6 +843,27 @@ class FirstRunJourneyTest : MainClockTest() {
         return onRoot().captureToImage().toPixelMap()[button.left.toInt() - DOCK_BESIDE_INVITE_PX, button.center.y.toInt()]
     }
 
+    private fun homeOfOneRoom(
+        start: (AppModel) -> AppModel,
+        pixels: Boolean = false,
+        stepped: Boolean = false,
+        body: ComposeUiTest.(MutableStateFlow<AppModel>, AppModel) -> Unit,
+    ) = (if (pixels) ::runPixels else ::runBare) {
+        mainClock.autoAdvance = !stepped
+        val base = SampleAgent(DemoClock())
+        val read = base.model.value.copy(rooms = base.model.value.rooms.take(1))
+        val shown = MutableStateFlow(start(read))
+        val agent = object : Agent by base {
+            override val model = shown
+        }
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            Box(Modifier.size(PhoneWidth, PhoneHeight)) { TestShell(state, PhotoPlatform(), actions, computer = false) }
+        }
+        body(shown, read)
+    }
+
     private fun runBare(block: ComposeUiTest.() -> Unit) = runEagerOnMainClock { block() }
 
     private fun runPixels(block: ComposeUiTest.() -> Unit) = runEagerOnMainClock { block() }
@@ -843,6 +941,9 @@ class FirstRunJourneyTest : MainClockTest() {
     }
 }
 
+private const val FAINT = 48 / 255f
+private const val BODY_TOP_PX = 80
+private const val BODY_BOTTOM_PX = 560
 private val PhoneWidth = 400.dp
 private val PhoneHeight = 760.dp
 private val WindowWidth = 1280.dp
