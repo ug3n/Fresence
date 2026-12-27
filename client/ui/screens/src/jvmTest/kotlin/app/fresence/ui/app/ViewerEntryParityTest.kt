@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -104,6 +106,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
+import kotlin.math.abs
+import kotlin.math.sign
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -718,11 +722,70 @@ class ViewerEntryParityTest : MainClockTest() {
     @Test
     fun aPillClickedInASecondCardMovesTheViewerThereInsteadOfClosingBoth() {
         for (lanes in listOf(2, 1)) {
-            for (shared in listOf(false, true)) twoCards(lanes, shared)
+            for (shared in listOf(false, true)) {
+                twoCards(lanes, shared) { ilya, friend, _ ->
+                    val clicks = if (lanes == 1) listOf(friend, ilya) else listOf(ilya, friend, ilya)
+                    clicks.forEachIndexed { step, person ->
+                        pillOf(person).performClick()
+                        waitForIdle()
+                        assertPhotoInCardOf(person, "lanes=$lanes shared=$shared, click $step")
+                    }
+                }
+            }
         }
     }
 
-    private fun twoCards(lanes: Int, sharedIds: Boolean) = runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
+    @Test
+    fun theListDoesNotJumpWhenTheViewerMovesFromALowCardToTheOneAbove() = twoCards(
+        lanes = 1,
+        sharedIds = false,
+        width = LANE_WINDOW,
+        above = LANE_WINDOW,
+    ) { ilya, friend, window ->
+        window.value = pillOf(friend).fetchSemanticsNode().boundsInRoot.bottom + BELOW_THE_PILL
+        waitForIdle()
+        fun nameTop() = onNodeWithText(ilya.card.name.value).fetchSemanticsNode().positionInRoot.y
+        fun travel(step: String, act: () -> Unit) {
+            mainClock.autoAdvance = false
+            val trace = traceFrames(FLIGHT_FRAMES, probes = mapOf("name" to ::nameTop), drive = { if (it == 0) act() })
+            mainClock.autoAdvance = true
+            waitForIdle()
+            val tops = trace.series.getValue("name")
+            val whole = tops.last() - tops.first()
+            val steady = tops.zipWithNext { from, to -> to - from }.all { it * sign(whole) >= -1f && abs(it) <= abs(whole) * LARGEST_STEP }
+            assertTrue(abs(whole) > 1f && steady, "$step: the list did not move in one even shift: $tops")
+        }
+        travel("open") { pillOf(friend).performClick() }
+        travel("move") { pillOf(ilya).performClick() }
+        assertPhotoInCardOf(ilya, "moved")
+        travel("close") { onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick() }
+    }
+
+    private fun ComposeUiTest.nameOf(person: PersonUi) = onNodeWithText(person.card.name.value).fetchSemanticsNode().boundsInRoot
+
+    private fun ComposeUiTest.assertPhotoInCardOf(person: PersonUi, step: String) {
+        onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(1)
+        val photo = onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val name = nameOf(person)
+        val own = photo.top > name.top && name.left >= photo.left && name.left < photo.right
+        assertTrue(own, "$step: the photo at $photo is not in the card named at $name")
+    }
+
+    private fun ComposeUiTest.pillOf(person: PersonUi): SemanticsNodeInteraction {
+        val name = nameOf(person)
+        val pills = onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true)
+        val below = pills.fetchSemanticsNodes().map { it.boundsInRoot }.withIndex()
+            .filter { (_, at) -> at.top > name.top && at.left >= name.left && at.left < name.right }
+        return pills[below.minBy { it.value.top }.index]
+    }
+
+    private fun twoCards(
+        lanes: Int,
+        sharedIds: Boolean,
+        width: Float = WIDE_WINDOW,
+        above: Float = 8f,
+        check: ComposeUiTest.(ilya: PersonUi, friend: PersonUi, window: MutableState<Float>) -> Unit,
+    ) = runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
         val clock = DemoClock()
         val first = firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
         val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
@@ -745,6 +808,7 @@ class ViewerEntryParityTest : MainClockTest() {
         val items = postsOf(ilya, clock) + postsOf(friend, clock)
         val agent = SampleAgent(clock, first.copy(media = first.media.copy(items = mapOf(Sample.friends to items))))
         val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        val window = mutableStateOf(TALL_WINDOW_HEIGHT)
         setContent {
             MaterialTheme {
                 val now = remember { mutableStateOf(clock.now()) }
@@ -755,7 +819,8 @@ class ViewerEntryParityTest : MainClockTest() {
                             room.copy(cards = listOf(ilya, friend)),
                             onUpdate = {},
                             onLeave = {},
-                            Modifier.fillMaxSize(),
+                            Modifier.size(width.dp, window.value.dp),
+                            contentPadding = PaddingValues(start = 16.dp, top = above.dp, end = 16.dp, bottom = 8.dp),
                             media = files,
                             layout = LayoutClass.DESKTOP,
                             maxLanes = lanes,
@@ -767,27 +832,7 @@ class ViewerEntryParityTest : MainClockTest() {
         waitForIdle()
         awaitFetched(files, ilya)
         awaitFetched(files, friend)
-        fun boundsOf(person: PersonUi) = onNodeWithText(person.card.name.value).fetchSemanticsNode().boundsInRoot
-        fun openOn(person: PersonUi, click: String) {
-            onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(1)
-            val photo = onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            val name = boundsOf(person)
-            val own = photo.top > name.top && name.left >= photo.left && name.left < photo.right
-            assertTrue(own, "lanes=$lanes shared=$sharedIds, $click: the photo at $photo is not in the card named at $name")
-        }
-        fun clickPillOf(person: PersonUi) {
-            val name = boundsOf(person)
-            val pills = onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true)
-            val below = pills.fetchSemanticsNodes().map { it.boundsInRoot }.withIndex()
-                .filter { (_, at) -> at.top > name.top && at.left >= name.left && at.left < name.right }
-            pills[below.minBy { it.value.top }.index].performClick()
-            waitForIdle()
-        }
-        val clicks = if (lanes == 1) listOf(friend, ilya) else listOf(ilya, friend, ilya)
-        clicks.forEachIndexed { step, person ->
-            clickPillOf(person)
-            openOn(person, "click $step")
-        }
+        check(ilya, friend, window)
     }
 
     private companion object {
@@ -799,6 +844,7 @@ class ViewerEntryParityTest : MainClockTest() {
         const val ABOVE_THE_CARD = 20f
         const val WHEEL_NOTCHES = 1f
         const val FLIGHT_FRAMES = 60
+        const val LARGEST_STEP = 0.25f
         const val FLIGHT_SLACK_FRAMES = 3
         const val WINDOW_WIDTH = 400
         const val WINDOW_HEIGHT = 800

@@ -21,9 +21,7 @@ internal class ListLifting(val viewport: () -> Rect) {
     private val places = mutableStateListOf<CardMediaPlace>()
     private var rest: LayoutCoordinates? = null
     private var moved: LayoutCoordinates? = null
-
-    // Two cards can be open at once, the one that needs more room decides.
-    private val shift: Float get() = places.maxOfOrNull { (it.lift?.lift ?: 0f) * it.p.coerceAtLeast(0f) } ?: 0f
+    private val shift = RetargetedShift()
 
     fun add(place: CardMediaPlace) {
         places += place
@@ -48,9 +46,51 @@ internal class ListLifting(val viewport: () -> Rect) {
         .onPlaced { rest = it }
         .layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
-            layout(placeable.width, placeable.height) { placeable.place(0, -shift.roundToInt()) }
+            layout(placeable.width, placeable.height) { placeable.place(0, -shift.over(places).roundToInt()) }
         }
         .onPlaced { moved = it }
+}
+
+/**
+ * One shift aimed at the lift of the card showing its media, at none once no card does. The flight of that card drives
+ * it from wherever it stood, so it stays in step with the unfold and a second card takes over without a jump.
+ */
+private class RetargetedShift {
+    private var lead: CardMediaPlace? = null
+    private var opening = false
+    private var from = 0f
+    private var fromP = 0f
+    private var drawn = 0f
+    private var drawnP = 0f
+
+    fun over(places: List<CardMediaPlace>): Float {
+        val showing = places.firstOrNull { it.viewer?.phase?.showing == true }
+        val place = showing ?: lead?.takeIf { it in places }
+        if (place == null) {
+            lead = null
+            drawn = 0f
+            return drawn
+        }
+        if (place !== lead || (showing != null) != opening) aim(place, showing != null)
+        val lift = place.lift?.lift
+        val to = if (opening) lift ?: from else 0f
+        val end = if (opening) 1f else 0f
+        val at = if (end == fromP) to else from + (to - from) * (place.p - fromP) / (end - fromP)
+        drawn = at.coerceIn(0f, maxOf(from, lift ?: 0f))
+        drawnP = place.p
+        return drawn
+    }
+
+    private fun aim(place: CardMediaPlace, opens: Boolean) {
+        from = drawn
+        fromP = when {
+            drawn == 0f -> 0f
+            place === lead -> drawnP
+            else -> place.p
+        }
+        lead = place
+        opening = opens
+    }
 }
 
 internal fun Modifier.liftedBy(lifting: ListLifting): Modifier = lifting.moves(this)
