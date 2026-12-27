@@ -103,7 +103,8 @@ fun MediaViewing.Registers() {
 
 // The shown thumb of a pill: the viewer's media flies out of it and lands on it, so its box is the tile side.
 @Composable
-fun MediaViewing.ThumbPicture(modifier: Modifier = Modifier) {
+fun MediaViewing.ThumbPicture(place: String, modifier: Modifier = Modifier) {
+    if (place != current.id) return
     CompositionLocalProvider(LocalTileOpening provides opening) {
         Box(modifier.fillMaxSize()) { Paged(neighbours = false) }
     }

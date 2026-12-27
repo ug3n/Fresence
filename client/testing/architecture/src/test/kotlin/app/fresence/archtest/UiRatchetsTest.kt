@@ -704,7 +704,7 @@ class UiRatchetsTest {
                 PostArrival.kt BoxScope.PostArrival 62/3/6
                 PostLayer.kt BoxScope.PostLayer 135/7/10
                 PostMenu.kt PostedBody 111/3/7
-                PostMenu.kt PostsFlow 77/0/4
+                PostMenu.kt PostsFlow 68/0/4
                 PullHint.kt PullHint 98/0/5
                 RoomCards.kt RoomCards 71/0/22
                 RoomHeader.kt RoomPanelLayer 136/6/1

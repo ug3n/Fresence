@@ -37,9 +37,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
@@ -133,6 +135,8 @@ private const val FACE_CLIP = "/tmp/own-face.mp4"
 private const val STRAY_BLEND_PX = 100
 private const val LATE_CLIP_FRAMES = 62
 private const val THUMB_PIXELS = 50
+private const val SHORT_WINDOW_HEIGHT = 500
+private const val SETTLE_FRAMES = (SETTLED_MS * 2 / FRAME_MS).toInt()
 private const val SCRIM_TAP_PX = 10f
 private const val POSTS_LABEL = "Your posts"
 private const val OPEN_FULL_LABEL = "Open full size"
@@ -515,7 +519,7 @@ class PostMotionTest : MainClockTest() {
         override suspend fun pick(source: PhotoSource): String? = null
     }
 
-    private fun ComposeUiTest.menuOpen(screen: Boolean = false, sources: PhotoSources? = null) {
+    private fun ComposeUiTest.menuOpen(screen: Boolean = false, sources: PhotoSources? = null, height: Int = WINDOW_HEIGHT) {
         setContent {
             MaterialTheme {
                 val scope = rememberCoroutineScope()
@@ -532,8 +536,8 @@ class PostMotionTest : MainClockTest() {
                     LocalIndication provides StateLayerIndication,
                 ) {
                     if (screen) {
-                        MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
-                            Box(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
+                        MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, height.dp)) {
+                            Box(Modifier.size(WINDOW_WIDTH.dp, height.dp)) {
                                 if (layerShown) PostLayer(layerPost, outbox, null, BarePlatform(), desktop = false)
                             }
                         }
@@ -588,9 +592,20 @@ class PostMotionTest : MainClockTest() {
         assertTrue(opening.all { it.second < otherAtRest + STRAY_BLEND_PX }, "the viewer showed the other clip. $report")
     }
 
-    private fun postOwnClip(file: String): MediaId {
+    private fun ComposeUiTest.closeViewerByItsButton(): List<Pair<Int, Int>> {
+        onNodeWithTag(VIEWER_CLOSE).performClick()
+        val closing = List(SETTLE_FRAMES) {
+            var seen = 0 to 0
+            playing(1) { seen = pixelsOf(WINDOW_CLIP) to pixelsOf(FACE_CLIP) }
+            seen
+        }
+        assertTrue(onAllNodesWithTag(VIEWER_CLOSE).fetchSemanticsNodes().isEmpty(), "the viewer did not close")
+        return closing
+    }
+
+    private fun postOwnClip(file: String, ttl: Duration = 1.hours): MediaId {
         val before = sample.model.value.media.items.values.flatten().mapTo(HashSet()) { it.ref.id }
-        runBlocking { sample.post(LocalFile(file), Kind.KIND_CLIP, setOf(Sample.friends), 1.hours, false) }
+        runBlocking { sample.post(LocalFile(file), Kind.KIND_CLIP, setOf(Sample.friends), ttl, false) }
         clock.advance(1.minutes)
         return sample.model.value.media.items.values.flatten().map { it.ref.id }.single { it !in before }
     }
@@ -650,6 +665,40 @@ class PostMotionTest : MainClockTest() {
     fun anOlderOwnClipLeavingMidFlightDoesNotBlankTheTappedOne() = assertOpensAndClosesOnTheTappedClip(LateOwnClip(leavesAt = 2))
 
     private fun assertDistinctPictures() = assertTrue(engine.colorAt(WINDOW_CLIP, Duration.ZERO) != engine.colorAt(FACE_CLIP, Duration.ZERO))
+
+    @Test
+    fun closingAViewerThatPagedFromAPostsSheetLandsInThePagedPostNeverTheOpenedOne() = runEagerOnMainClock {
+        assertDistinctPictures()
+        val posted = ownClipsInThePostsList()
+        runOnIdle { layerPost.open(posted[0]) }
+        playing(SETTLE_FRAMES)
+        onNodeWithContentDescription(OPEN_FULL_LABEL).performClick()
+        playing(SETTLE_FRAMES)
+        onRoot().performTouchInput { swipeLeft() }
+        playing(SETTLE_FRAMES)
+        val closing = closeViewerByItsButton()
+        assertTrue(closing.all { (opened, paged) -> opened == 0 && paged > 0 }, "(opened, paged) pixels per frame: $closing")
+        assertEquals(posted[1], layerPost.ui.sheet?.media)
+    }
+
+    @Test
+    fun closingAViewerThatPagedToAnOffScreenRowLandsInThatRow() = runEagerOnMainClock {
+        assertDistinctPictures()
+        menuOpen(screen = true, height = SHORT_WINDOW_HEIGHT)
+        val first = postOwnClip(WINDOW_CLIP)
+        postOwnClip(FACE_CLIP, ttl = 3.hours)
+        repeat(MAX_POSTS - 2) { postOwnClip(WINDOW_CLIP, ttl = 2.hours) }
+        runOnIdle { layerPost.openPosts() }
+        playing(SETTLE_FRAMES)
+        assertTrue(pixelsOf(FACE_CLIP) <= THUMB_PIXELS, "the next clip's row is on screen before the viewer pages to it")
+        runOnIdle { layerPost.view(first) }
+        playing(SETTLE_FRAMES)
+        onRoot().performTouchInput { swipeLeft() }
+        playing(SETTLE_FRAMES)
+        val closing = closeViewerByItsButton()
+        assertTrue(closing.all { (_, paged) -> paged > 0 }, "(opened, paged) pixels per frame: $closing")
+        assertTrue(closing.last().second > THUMB_PIXELS, "the paged clip's row is not shown: ${closing.last()}")
+    }
 
     @Test
     fun aClipInYourPostsShowsItsPictureNotTheCameraSymbol() = runEagerOnMainClock {

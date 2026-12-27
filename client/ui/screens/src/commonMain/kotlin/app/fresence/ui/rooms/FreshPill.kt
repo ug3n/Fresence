@@ -152,7 +152,7 @@ private fun FreshThumb(item: SeriesItem, ring: Color, viewing: MediaViewing?, gl
     ) {
         val picture = Modifier.matchParentSize()
         if (viewing != null) {
-            viewing.ThumbPicture(picture)
+            viewing.ThumbPicture(item.id, picture)
         } else if (item is SeriesItem.Reel) {
             // The thumb opens into the full-screen viewer, whose flight starts from this still before its own decode lands.
             val viewerSide = LocalWindowInfo.current.containerSize.let { maxOf(it.width, it.height) }

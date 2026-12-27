@@ -542,6 +542,6 @@ private fun SnapshotViewer(series: TileSeries, start: Int, bounds: Rect, onFulls
             .graphicsLayer { alpha = drawn() }
             .mediaSlot(viewing.slot, SlotShape.rounded(RoundedTileRadius)),
     ) {
-        viewing.ThumbPicture()
+        viewing.ThumbPicture(viewing.current.id)
     }
 }

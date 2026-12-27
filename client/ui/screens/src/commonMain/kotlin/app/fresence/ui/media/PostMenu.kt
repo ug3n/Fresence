@@ -1,6 +1,7 @@
 package app.fresence.ui.media
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
@@ -45,7 +46,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,7 +65,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +109,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.ThumbPicture
 import app.fresence.card.resources.lifetime_kind_clip
 import app.fresence.card.resources.lifetime_kind_photo
@@ -175,6 +181,7 @@ import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.shortSpanText
 import fresence.media.v1.Kind
+import kotlinx.coroutines.flow.drop
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -224,7 +231,7 @@ fun PostMenuContent(
     post: PostState,
     outbox: OutboxState,
     modifier: Modifier = Modifier,
-    viewing: PostViewing? = null,
+    viewing: MediaViewing? = null,
     onSource: (PhotoSource) -> Unit = post::pick,
     onOpenConnection: (() -> Unit)? = null,
 ) {
@@ -333,7 +340,7 @@ fun LastRoomConfirm(post: PostState) {
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun PostsFlow(post: PostState, viewing: PostViewing?, modifier: Modifier = Modifier, menu: (@Composable (ThumbModifier) -> Unit)? = null) {
+private fun PostsFlow(post: PostState, viewing: MediaViewing?, modifier: Modifier = Modifier, menu: (@Composable (ThumbModifier) -> Unit)? = null) {
     val ui by post.uiState.collectAsStateWithLifecycle()
     val detail = ui.sheet
     val lastDetail = lastWhile(detail, detail != null)
@@ -350,16 +357,7 @@ private fun PostsFlow(post: PostState, viewing: PostViewing?, modifier: Modifier
     val pages: @Composable SharedTransitionScope.() -> Unit = {
         val sharing = this
         flow.AnimatedContent(
-            transitionSpec = {
-                val left = initialState as? PostsPage.Detail
-                val swap = swapInPlace()
-                if (left == null || post.ui.posts.any { it.media == left.media }) {
-                    swap
-                } else {
-                    val size = if (menu != null) SnapUnclipped else swap.sizeTransform
-                    ContentTransform(fadeIn(Motion.swapInAfterDeletedRest), ExitTransition.KeepUntilTransitionsFinished, sizeTransform = size)
-                }
-            },
+            transitionSpec = { postsSwap(post, underViewer = viewing?.overlayShows == true, inMenu = menu != null) },
             contentAlignment = Alignment.BottomCenter,
         ) { target ->
             val thumb: ThumbModifier = { id ->
@@ -411,6 +409,19 @@ private fun PostsFlow(post: PostState, viewing: PostViewing?, modifier: Modifier
     if (hosted != null) Box(modifier) { hosted.scope.pages() } else SharedTransitionLayout(modifier, content = pages)
 }
 
+private fun AnimatedContentTransitionScope<PostsPage>.postsSwap(post: PostState, underViewer: Boolean, inMenu: Boolean): ContentTransform {
+    val left = initialState as? PostsPage.Detail
+    val swap = swapInPlace()
+    return if (left != null && targetState is PostsPage.Detail && underViewer) {
+        ContentTransform(EnterTransition.None, ExitTransition.None, sizeTransform = SnapUnclipped)
+    } else if (left == null || post.ui.posts.any { it.media == left.media }) {
+        swap
+    } else {
+        val size = if (inMenu) SnapUnclipped else swap.sizeTransform
+        ContentTransform(fadeIn(Motion.swapInAfterDeletedRest), ExitTransition.KeepUntilTransitionsFinished, sizeTransform = size)
+    }
+}
+
 private const val LEAVING_PAGE_Z = 0.5f
 private val SnapUnclipped = SizeTransform(clip = false) { _, _ -> snap() }
 
@@ -436,7 +447,7 @@ private sealed interface PostsPage {
 }
 
 @Composable
-private fun PostsListBody(post: PostState, viewing: PostViewing?, thumb: ThumbModifier) {
+private fun PostsListBody(post: PostState, viewing: MediaViewing?, thumb: ThumbModifier) {
     val ui by post.uiState.collectAsStateWithLifecycle()
     val rows = MaterialTheme.colorScheme.surfaceContainerHighest
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -444,7 +455,9 @@ private fun PostsListBody(post: PostState, viewing: PostViewing?, thumb: ThumbMo
     val placed: LazyItemScope.() -> Modifier = {
         Modifier.animateItem(fadeInSpec = fade, placementSpec = Motion.panel(IntOffset.VisibilityThreshold), fadeOutSpec = fadeOut)
     }
-    LazyColumn(Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold))) {
+    val list = rememberLazyListState()
+    viewing?.let { FollowPagedRow(list, ui.posts, it.current.id) }
+    LazyColumn(Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold)), state = list) {
         item(key = "title") {
             Column(Modifier.padding(bottom = BlockGap)) {
                 SettingsGroup(
@@ -468,12 +481,30 @@ private fun PostsListBody(post: PostState, viewing: PostViewing?, thumb: ThumbMo
     }
 }
 
+// The row the viewer opened from stays put until it pages: a partly visible one would move under the flight.
+@Composable
+private fun FollowPagedRow(list: LazyListState, posts: List<PostRow>, shown: String) {
+    val latestPosts by rememberUpdatedState(posts)
+    val latestShown by rememberUpdatedState(shown)
+    LaunchedEffect(list) {
+        snapshotFlow { latestShown }.drop(1).collect { id ->
+            val item = latestPosts.indexOfFirst { it.media.bytes.hex() == id } + 1
+            if (item > 0 && !list.showsFully(item)) list.requestScrollToItem(item)
+        }
+    }
+}
+
+private fun LazyListState.showsFully(index: Int): Boolean {
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return false
+    return item.offset >= layoutInfo.viewportStartOffset && item.offset + item.size <= layoutInfo.viewportEndOffset
+}
+
 private const val DISABLED_ALPHA = 0.38f
 private const val BADGE_START_SCALE = 0.6f
 
 @Composable
 @Suppress("ktlint:compose:modifier-naming", "ktlint:compose:modifier-without-default-check")
-private fun PostListRow(post: PostState, viewing: PostViewing?, row: PostRow, position: GroupPosition, container: Color, thumb: Modifier) {
+private fun PostListRow(post: PostState, viewing: MediaViewing?, row: PostRow, position: GroupPosition, container: Color, thumb: Modifier) {
     val now by LocalNow.current
     val ui by post.uiState.collectAsStateWithLifecycle()
     val failure = ui.failures[row.media]?.takeIf { it.act != PostAct.NOTIFY }
@@ -512,7 +543,7 @@ internal fun PostThumb(
     shape: SlotShape = PostThumbSlot,
     drawn: (SlotShape) -> Shape = { it },
     onClick: (() -> Unit)? = null,
-    viewing: PostViewing? = null,
+    viewing: MediaViewing? = null,
     stillSide: Dp = if (shape == PostHeroSlot) PostedHeroStillSide else PostThumbSide,
     onPhoto: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -531,15 +562,8 @@ internal fun PostThumb(
     val viewing = viewing?.takeIf { onClick != null }
     val clip = row.clip
     val still = clip?.let { rememberPostedStill(post, row.media, it, stillSide) }
-    val itemId = remember(row) { post.viewerItem(row)?.id }
-    val thumbs = viewing?.thumbs
-    if (thumbs != null && itemId != null) {
-        DisposableEffect(thumbs, itemId) {
-            thumbs += itemId
-            onDispose { thumbs -= itemId }
-        }
-    }
-    val hosting = viewing?.takeIf { it.hostedBy(itemId, row.media) }?.media
+    val place = row.media.bytes.hex()
+    val hosting = viewing?.takeIf { it.current.id == place }
     val picture = hosting?.drawn != true
     Box(
         modifier
@@ -555,7 +579,7 @@ internal fun PostThumb(
         } else if (shown == null && picture && (failed || row.kind == Kind.KIND_CLIP)) {
             Symbol(if (row.kind == Kind.KIND_CLIP) "videocam" else "photo_camera", tint = colors.onSurfaceVariant)
         }
-        hosting?.ThumbPicture(Modifier.matchParentSize())
+        hosting?.ThumbPicture(place, Modifier.matchParentSize())
         onPhoto()
     }
 }
@@ -587,7 +611,7 @@ private val fresence.media.v1.Kind.label: StringResource
 @Suppress("ktlint:compose:modifier-naming", "ktlint:compose:modifier-without-default-check")
 private fun PostedBody(
     post: PostState,
-    viewing: PostViewing?,
+    viewing: MediaViewing?,
     row: PostRow,
     ends: PostedEnds,
     shown: Boolean,
@@ -629,7 +653,7 @@ private fun PostedBody(
                 }
                 val badges = remember { Animatable(0f) }
                 val leaving = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-                val held = viewing?.let { it.opened == row.media && it.media.overlayShows } == true
+                val held = viewing?.let { it.current.id == row.media.bytes.hex() && it.overlayShows } == true
                 val badgesOn = shown && !held
                 LaunchedEffect(badgesOn) { badges.animateTo(if (badgesOn) 1f else 0f, if (badgesOn) Motion.handoffFade else leaving) }
                 PostThumb(

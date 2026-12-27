@@ -129,7 +129,7 @@ class LateMediaTest {
         val shown = rememberMediaViewing(series, start, DpSize(40.dp, 40.dp), {}) ?: return
         viewing = shown
         shown.Registers()
-        Box(Modifier.offset(40.dp, 40.dp).size(40.dp).mediaSlot(shown.slot, SlotShape.Circle)) { shown.ThumbPicture() }
+        Box(Modifier.offset(40.dp, 40.dp).size(40.dp).mediaSlot(shown.slot, SlotShape.Circle)) { shown.ThumbPicture(shown.current.id) }
     }
 
     private companion object {

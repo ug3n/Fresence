@@ -21,7 +21,6 @@ import androidx.compose.runtime.SnapshotMutationPolicy
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -79,6 +78,7 @@ import app.fresence.uikit.describe
 import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import fresence.media.v1.Kind
+import okio.ByteString.Companion.decodeHex
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
@@ -113,7 +113,7 @@ fun BoxScope.PostLayer(
     val phase = ui.flow.post
     val viewing = rememberPostViewing(post, ui, share, ownerEntry)
     val closesForDelete = ui.deleteAfterViewer != null
-    LaunchedEffect(closesForDelete, viewing?.media) { if (closesForDelete) viewing?.media?.close() }
+    LaunchedEffect(closesForDelete, viewing) { if (closesForDelete) viewing?.close() }
     val ownAnswer = remember { Answer<ClipAnswer> { it.hold } }
     val fabAnswer = clips?.control?.answer ?: ownAnswer
 
@@ -185,7 +185,7 @@ fun BoxScope.PostLayer(
     MediaMenuShell(
         phase.menuOpen,
         fabTop = bottom + FabMargin + lift + ClipFabSize - dipped,
-        covered = viewing?.media?.showing == true,
+        covered = viewing?.showing == true,
         onDismiss = { stepBack() },
     ) {
         DisposableEffect(post) { onDispose(post::closePosts) }
@@ -207,7 +207,7 @@ fun BoxScope.PostLayer(
     }
     BackHandler(phase.menuOpen && (ui.sheet != null || ui.postsOpen), onBack = { stepBack() })
     LastRoomConfirm(post)
-    viewing?.media?.Registers()
+    viewing?.Registers()
     clips?.let { state -> ClipOverlay(state.recorder, state.control, post) }
     SendLayer(post, ui, desktop, fabBounds, controlsBottom = bottom + FabMargin + lift)
     if (cutting != null && maker != null) {
@@ -228,10 +228,6 @@ fun BoxScope.PostLayer(
     }
 }
 
-class PostViewing(val media: MediaViewing, val opened: MediaId, val thumbs: MutableList<String>) {
-    fun hostedBy(itemId: String?, row: MediaId): Boolean = media.current.id == itemId || (row == opened && media.current.id !in thumbs)
-}
-
 internal fun PostState.ownActions(rows: List<PostRow>): OwnPostActions {
     val rowOf = rows.associateBy { it.media.bytes.hex() }
     return OwnPostActions(
@@ -242,7 +238,7 @@ internal fun PostState.ownActions(rows: List<PostRow>): OwnPostActions {
 }
 
 @Composable
-private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAction?, owner: PostRingEntry?): PostViewing? {
+private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAction?, owner: PostRingEntry?): MediaViewing? {
     val id = ui.viewing ?: return null
     DisposableEffect(post, id) { onDispose { post.viewerGone(id) } }
     val row = ui.posts.firstOrNull { it.media == id } ?: return null
@@ -254,8 +250,12 @@ private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAc
     val actions = post.ownActions(inRoom)
     val series = TileSeries(items, seen = items.mapTo(HashSet()) { it.id }, own = true, onShare = share, ownActions = actions, owner = owner)
     val viewing = rememberMediaViewing(series, start, DpSize(PostedHeroHeight, PostedHeroHeight), post::closeViewer) ?: return null
-    val thumbs = remember(id) { mutableStateListOf<String>() }
-    return PostViewing(viewing, id, thumbs)
+    val shown = viewing.current.id
+    LaunchedEffect(post, shown) {
+        val sheet = post.ui.sheet ?: return@LaunchedEffect
+        if (sheet.media.bytes.hex() != shown) post.open(MediaId(shown.decodeHex()))
+    }
+    return viewing
 }
 
 // A clip recorded in the room has no pending media here: its own screen plays the outcome.

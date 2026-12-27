@@ -42,6 +42,6 @@ fun HostedViewer(
             .graphicsLayer { alpha = drawn() }
             .mediaSlot(viewing.slot, shape),
     ) {
-        viewing.ThumbPicture()
+        viewing.ThumbPicture(viewing.current.id)
     }
 }
