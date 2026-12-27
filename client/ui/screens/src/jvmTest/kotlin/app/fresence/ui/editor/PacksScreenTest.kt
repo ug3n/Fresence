@@ -16,9 +16,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -29,6 +33,7 @@ import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
+import app.fresence.model.scene.CustomCards
 import app.fresence.ui.LocalPageLoad
 import app.fresence.ui.Packs
 import app.fresence.ui.PageLoad
@@ -47,16 +52,19 @@ import app.fresence.ui.factory.FactoryEvents
 import app.fresence.ui.factory.FactoryPage
 import app.fresence.ui.factory.FactoryPages
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_more
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.card_editor_title
 import app.fresence.ui.resources.factory_card_send_fix
 import app.fresence.ui.resources.factory_card_use
 import app.fresence.ui.resources.packs_open
 import app.fresence.ui.resources.packs_title
+import app.fresence.ui.resources.sets_ask_change
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Notices
 import app.fresence.uikit.rememberRunner
 import fresence.content.v1.Layout
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
@@ -100,7 +108,7 @@ class PacksScreenTest : MainClockTest() {
             TileTime(Instant.parse("2026-09-30T09:00:00Z"), LocalRunner provides runner) {
                 MaterialTheme {
                     CompositionLocalProvider(LocalPageLoad provides load) {
-                        if (pushed) SetsPage(state, agent, TestPlatform, onTop = true, onBack = {}, onOpen = {})
+                        if (pushed) SetsPage(state, agent, TestPlatform, onTop = true, onBack = {}, onOpen = { _, _ -> })
                     }
                 }
             }
@@ -132,6 +140,46 @@ class PacksScreenTest : MainClockTest() {
     @Test
     fun aCorrectionInTheFieldOfAComputerLeavesOneButtonThatSendsIt() = runDesktopOnMainClock(COMPUTER_WIDTH, COMPUTER_HEIGHT) {
         assertAFilledFieldOnlySends()
+    }
+
+    @Test
+    fun aCardOpenedToAskForAChangeHasItsFieldFocused() = runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
+        setContent { MaterialTheme { FactoryPages(finishedCard(), "", FactoryEvents(), correcting = true) } }
+        waitForIdle()
+        onNode(hasSetTextAction()).assertIsFocused()
+    }
+
+    @Test
+    fun aCardOpenedByATapLeavesItsFieldAlone() = runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
+        setContent { MaterialTheme { FactoryPages(finishedCard(), "", FactoryEvents()) } }
+        waitForIdle()
+        onNode(hasSetTextAction()).assertIsNotFocused()
+    }
+
+    @Test
+    fun theMenuOfAnOwnSetAsksForAChangeAndATapOnlyOpensIt() = runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
+        val agent = agentWithAnOwnSet()
+        val opened = mutableListOf<Boolean>()
+        lateinit var state: EditorState
+        setContent {
+            val scope = rememberCoroutineScope()
+            val runner = rememberRunner(scope)
+            state = remember { closing(EditorState(agent, listOf("battery", "cpu"), null)) }
+            TileTime(Instant.parse("2026-09-30T09:00:00Z"), LocalRunner provides runner) {
+                MaterialTheme { SetsPage(state, agent, TestPlatform, onTop = true, onBack = {}, onOpen = { _, asked -> opened += asked }) }
+            }
+        }
+        awaitStarterSets(state)
+        val menu = runBlocking { getString(Res.string.action_more) }
+        val ask = runBlocking { getString(Res.string.sets_ask_change) }
+        waitUntil("an own set is listed", UI_WAIT_MS) { onAllNodes(hasContentDescription(menu)).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(hasContentDescription(menu)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        waitUntil("the menu is open", UI_WAIT_MS) { onAllNodes(hasText(ask)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText(ask).performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Tea").performClick()
+        waitForIdle()
+        assertEquals(listOf(true, false), opened)
     }
 
     @Test
@@ -207,20 +255,32 @@ class PacksScreenTest : MainClockTest() {
     }
 }
 
+private fun agentWithAnOwnSet(): Agent {
+    val sample = SampleAgent(DemoClock())
+    val cards = object : CustomCards by sample.customCards {
+        override val cards = MutableStateFlow(listOf(finishedCard().card))
+    }
+    return object : Agent by sample {
+        override val customCards = cards
+    }
+}
+
+private fun finishedCard() = FactoryPage.CardDone(
+    CustomCard("c01", "Tea", Layout(), CardMakeup.OWN, Instant.parse("2026-09-30T09:00:00Z"), null),
+    emptyMap(),
+    wish = null,
+    working = false,
+    button = FactoryButton.PLACE,
+    needsAgent = false,
+    throwing = null,
+    drawers = null,
+)
+
 private fun ComposeUiTest.assertAFilledFieldOnlySends() {
     var sent = 0
     var used = 0
     var text by mutableStateOf("")
-    val page = FactoryPage.CardDone(
-        CustomCard("c01", "Tea", Layout(), CardMakeup.OWN, Instant.parse("2026-09-30T09:00:00Z"), null),
-        emptyMap(),
-        wish = null,
-        working = false,
-        button = FactoryButton.PLACE,
-        needsAgent = false,
-        throwing = null,
-        drawers = null,
-    )
+    val page = finishedCard()
     setContent { MaterialTheme { FactoryPages(page, text, FactoryEvents(onAsk = { sent++ }, onPlace = { used++ })) } }
     val use = runBlocking { getString(Res.string.factory_card_use) }
     val send = runBlocking { getString(Res.string.factory_card_send_fix) }
@@ -256,7 +316,7 @@ private fun EditorWithPacks(state: EditorState, agent: Agent, pages: PageStack<H
                 onBack = {},
                 onPacks = { pages.open(HomeRoute.Packs) },
             )
-            HomeRoute.Packs -> SetsPage(state, agent, TestPlatform, onTop = pages.top == HomeRoute.Packs, onBack = pages::pop, onOpen = {})
+            HomeRoute.Packs -> SetsPage(state, agent, TestPlatform, onTop = pages.top == HomeRoute.Packs, onBack = pages::pop, onOpen = { _, _ -> })
             else -> Unit
         }
     }

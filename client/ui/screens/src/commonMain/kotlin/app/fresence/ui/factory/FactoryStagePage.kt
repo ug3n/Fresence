@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +57,7 @@ import app.fresence.ui.resources.factory_what_to_change
 import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.rememberPaste
 import app.fresence.uikit.sendOnEnter
 import app.fresence.uikit.theme.MonoFamily
@@ -181,6 +183,7 @@ internal fun AskField(
     sends: Boolean = true,
     enabled: Boolean = true,
     send: String = stringResource(Res.string.factory_send),
+    focused: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(modifier.fillMaxWidth(), CircleShape, colors.surfaceContainerHighest) {
@@ -188,7 +191,7 @@ internal fun AskField(
             BasicTextField(
                 value = text,
                 onValueChange = events.onText,
-                modifier = Modifier.weight(1f).padding(vertical = 12.dp).sendOnEnter(events.onAsk),
+                modifier = Modifier.weight(1f).padding(vertical = 12.dp).focusRequester(rememberFocusOnShow(focused)).sendOnEnter(events.onAsk),
                 enabled = enabled,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

@@ -232,7 +232,14 @@ private fun CardMakeup.label(): String = stringResource(
 )
 
 @Composable
-internal fun CardDonePage(page: FactoryPage.CardDone, text: String, wide: Boolean, events: FactoryEvents, pictures: CardPictures) {
+internal fun CardDonePage(
+    page: FactoryPage.CardDone,
+    text: String,
+    wide: Boolean,
+    events: FactoryEvents,
+    pictures: CardPictures,
+    correcting: Boolean = false,
+) {
     val bar = @Composable { FactoryBar(events.onBack, onConnection = events.onConnection, onRemove = events.onRemove) }
     val use = stringResource(Res.string.factory_card_use)
     val send = stringResource(Res.string.factory_card_send_fix)
@@ -244,7 +251,7 @@ internal fun CardDonePage(page: FactoryPage.CardDone, text: String, wide: Boolea
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp)) {
                     Named(page.card)
                     Correction(page, events)
-                    FixField(page, text, events, sends = !corrects)
+                    FixField(page, text, events, sends = !corrects, focused = correcting)
                     WideButton(page.button, if (corrects) events.copy(onPlace = events.onAsk) else events, if (corrects) send else use)
                 }
             },
@@ -271,7 +278,7 @@ internal fun CardDonePage(page: FactoryPage.CardDone, text: String, wide: Boolea
             }
         }
         Row(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
-            FixField(page, text, events, Modifier.weight(1f), send = send)
+            FixField(page, text, events, Modifier.weight(1f), send = send, focused = correcting)
             if (!corrects) SquareButton(page.button, events, use)
         }
     }
@@ -320,10 +327,11 @@ private fun FixField(
     modifier: Modifier = Modifier,
     sends: Boolean = true,
     send: String = stringResource(Res.string.factory_send),
+    focused: Boolean = false,
 ) {
     Column(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         if (page.needsAgent) NeedsAgent()
-        AskField(text, stringResource(Res.string.factory_card_fix_hint), events, sends = sends, enabled = !page.working, send = send)
+        AskField(text, stringResource(Res.string.factory_card_fix_hint), events, sends = sends, enabled = !page.working, send = send, focused = focused)
     }
 }
 

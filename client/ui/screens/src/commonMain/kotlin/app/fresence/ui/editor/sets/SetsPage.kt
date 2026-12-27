@@ -80,6 +80,7 @@ import app.fresence.ui.resources.action_done
 import app.fresence.ui.resources.action_more
 import app.fresence.ui.resources.factory_card_throw
 import app.fresence.ui.resources.packs_title
+import app.fresence.ui.resources.sets_ask_change
 import app.fresence.ui.resources.sets_none
 import app.fresence.ui.resources.sets_tab_own
 import app.fresence.ui.resources.sets_tab_ready
@@ -118,7 +119,7 @@ private class SetCell(
 )
 
 @Composable
-fun SetsPage(state: EditorState, agent: Agent, platform: Platform, onTop: Boolean, onBack: () -> Unit, onOpen: (card: String) -> Unit) {
+fun SetsPage(state: EditorState, agent: Agent, platform: Platform, onTop: Boolean, onBack: () -> Unit, onOpen: (card: String, correcting: Boolean) -> Unit) {
     val onTopNow by rememberUpdatedState(onTop)
     val sets = remember(state, agent) { SetsState(agent, state) }
     SetsScreen(
@@ -131,7 +132,7 @@ fun SetsPage(state: EditorState, agent: Agent, platform: Platform, onTop: Boolea
                 onBack()
             }
         },
-        onOpen = { if (onTopNow) onOpen(it) },
+        onOpen = { card, correcting -> if (onTopNow) onOpen(card, correcting) },
     )
 }
 
@@ -141,7 +142,7 @@ internal fun SetsScreen(
     sources: List<String>,
     onBack: () -> Unit,
     onUse: (ReadySet) -> Unit,
-    onOpen: (card: String) -> Unit,
+    onOpen: (card: String, correcting: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cards by sets.cards.collectAsStateWithLifecycle()
@@ -165,10 +166,12 @@ internal fun SetsScreen(
     key(asked) { SetDialog(sets, card, asked) }
 }
 
-private fun ownCell(set: OwnSet, sets: SetsState, onOpen: (String) -> Unit): SetCell {
+private fun ownCell(set: OwnSet, sets: SetsState, onOpen: (String, Boolean) -> Unit): SetCell {
     val id = set.card.id
-    val menu = @Composable { SetMenu(onRename = { sets.ask(SetAsk.Rename(id)) }, onThrow = { sets.ask(SetAsk.Remove(id)) }) }
-    return SetCell(id, set.card.title, set.onShow, { onOpen(id) }, menu) {
+    val menu = @Composable {
+        SetMenu(onAskChange = { onOpen(id, true) }, onRename = { sets.ask(SetAsk.Rename(id)) }, onThrow = { sets.ask(SetAsk.Remove(id)) })
+    }
+    return SetCell(id, set.card.title, set.onShow, { onOpen(id, false) }, menu) {
         val drawings by remember(id) { sets.drawings(id) }.collectAsStateWithLifecycle(emptyMap())
         CardPreview(set.card, drawings, live = false)
     }
@@ -240,7 +243,7 @@ private fun SetTile(cell: SetCell, drawn: Boolean, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun SetMenu(onRename: () -> Unit, onThrow: () -> Unit, modifier: Modifier = Modifier) = Box(modifier) {
+private fun SetMenu(onAskChange: () -> Unit, onRename: () -> Unit, onThrow: () -> Unit, modifier: Modifier = Modifier) = Box(modifier) {
     var open by remember { mutableStateOf(false) }
     fun picking(act: () -> Unit) = {
         open = false
@@ -253,6 +256,7 @@ private fun SetMenu(onRename: () -> Unit, onThrow: () -> Unit, modifier: Modifie
         }
     }
     DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        DropdownMenuItem({ Text(stringResource(Res.string.sets_ask_change)) }, picking(onAskChange), leadingIcon = { Symbol("draw") })
         DropdownMenuItem({ Text(stringResource(Res.string.account_rename)) }, picking(onRename), leadingIcon = { Symbol("edit") })
         val danger = MaterialTheme.colorScheme.error
         DropdownMenuItem(

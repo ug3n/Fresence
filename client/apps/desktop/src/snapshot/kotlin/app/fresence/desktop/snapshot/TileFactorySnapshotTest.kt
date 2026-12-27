@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -37,6 +40,7 @@ import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
+import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
@@ -78,6 +82,8 @@ import app.fresence.ui.factory.programOf
 import app.fresence.ui.layout
 import app.fresence.ui.layoutFor
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_more
 import com.materialkolor.material3.dynamicColorScheme
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Scene
@@ -93,6 +99,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import okio.ByteString
+import org.jetbrains.compose.resources.getString
 import org.junit.Rule
 import java.util.Locale
 import kotlin.test.Test
@@ -100,6 +107,7 @@ import kotlin.test.assertEquals
 
 private val DynamicSeed = Color(0xFF2E7D32)
 
+private const val FIX = "No clock, and the colours warmer"
 private const val LONG = "A thicker sole, longer laces and a much calmer green that does not fight with the rest of the card at all"
 
 private val hues = Regex(TileTone.Named.entries.joinToString("|"), RegexOption.IGNORE_CASE)
@@ -702,7 +710,34 @@ class TileFactorySnapshotTest {
 
     @Test
     fun setsOfTheUser() = rule.screen(412, 892, true, make = account(emptyList())) {
-        SetsPage(it, SampleAgent(DemoClock()), rule.platform, onTop = true, onBack = {}, onOpen = {})
+        SetsPage(it, SampleAgent(DemoClock()), rule.platform, onTop = true, onBack = {}, onOpen = { _, _ -> })
+    }
+
+    @Test
+    fun cardDoneFilled() = card({ done() }, text = FIX)
+
+    @Test
+    fun cardDoneWide() = card({ done() }, width = 1280, height = 824)
+
+    @Test
+    fun cardDoneFilledWide() = card({ done() }, width = 1280, height = 824, text = FIX)
+
+    @Test
+    fun setMenuOpen() {
+        val more = runBlocking { getString(Res.string.action_more) }
+        val sample = SampleAgent(DemoClock())
+        val kept = object : CustomCards by sample.customCards {
+            override val cards = MutableStateFlow(listOf(done().card))
+        }
+        val agent = object : Agent by sample {
+            override val customCards = kept
+        }
+        val open: DesktopComposeUiTest.(EditorState) -> Unit = {
+            onAllNodes(hasContentDescription(more)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        }
+        rule.screen(412, 892, true, make = account(emptyList()), act = open) {
+            SetsPage(it, agent, rule.platform, onTop = true, onBack = {}, onOpen = { _, _ -> })
+        }
     }
 
     private fun ask(line: FactoryLine? = null) = FactoryPage.CardAsk(
@@ -719,7 +754,8 @@ class TileFactorySnapshotTest {
         button = if (line == FactoryLine.Working) FactoryButton.STOP else FactoryButton.PLACE,
     )
 
-    private fun card(page: () -> FactoryPage, dark: Boolean = true, width: Int = 412) = rule.screen(width, 892, dark, make = { page() }) {
-        FactoryPages(it, "", FactoryEvents(onConnection = {}), Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), EditorCardPictures)
-    }
+    private fun card(page: () -> FactoryPage, dark: Boolean = true, width: Int = 412, height: Int = 892, text: String = "") =
+        rule.screen(width, height, dark, make = { page() }) {
+            FactoryPages(it, text, FactoryEvents(onConnection = {}), Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), EditorCardPictures)
+        }
 }

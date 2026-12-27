@@ -798,6 +798,7 @@ private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: Ho
         share = platform.sharing?.let { it::share },
         hover = platform.hasHover,
         pictures = EditorCardPictures,
+        correcting = route.correcting,
         onBack = pages::pop,
         onUse = { id ->
             if (pages.top == route && editor != null) {

@@ -897,6 +897,7 @@
     <string name="packs_title">Наборы</string>
     <string name="sets_tab_own">Твои</string>
     <string name="sets_tab_ready">Готовые</string>
+    <string name="sets_ask_change">Попросить правку</string>
     <string name="sets_none">Своих наборов пока нет</string>
     <string name="packs_current">Твоя карточка сейчас</string>
     <string name="packs_previous">Предыдущий набор</string>

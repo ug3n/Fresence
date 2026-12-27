@@ -36,6 +36,7 @@ fun FactoryScreen(
     modifier: Modifier = Modifier,
     onUse: (card: String) -> Unit = {},
     pictures: CardPictures = CardPictures.None,
+    correcting: Boolean = false,
 ) {
     val live by state.page.collectAsStateWithLifecycle()
     var thrown by remember { mutableStateOf<FactoryPage?>(null) }
@@ -79,13 +80,24 @@ fun FactoryScreen(
     val surface = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawingAboveKeyboard)
     AnimatedContent(touring, surface, transitionSpec = { fadeIn(Motion.disclose()) togetherWith fadeOut(Motion.disclose()) }, label = "tour") { open ->
         val tour = state.tour
-        if (open && tour != null) TourPage(tour, { touring = false }, hover) else FactoryPages(page, state.text, events, Modifier.fillMaxSize(), pictures)
+        if (open && tour != null) {
+            TourPage(tour, { touring = false }, hover)
+        } else {
+            FactoryPages(page, state.text, events, Modifier.fillMaxSize(), pictures, correcting)
+        }
     }
 }
 
 /** The page as a value. */
 @Composable
-fun FactoryPages(page: FactoryPage, text: String, events: FactoryEvents, modifier: Modifier = Modifier, pictures: CardPictures = CardPictures.None) {
+fun FactoryPages(
+    page: FactoryPage,
+    text: String,
+    events: FactoryEvents,
+    modifier: Modifier = Modifier,
+    pictures: CardPictures = CardPictures.None,
+    correcting: Boolean = false,
+) {
     BoxWithConstraints(modifier) {
         val wide = maxWidth >= WideMinWidth
         val landing = remember { Landing() }
@@ -112,7 +124,7 @@ fun FactoryPages(page: FactoryPage, text: String, events: FactoryEvents, modifie
 
                 is FactoryPage.CardAsk -> CardAsked(shown, text, wide, landing, events, pictures)
 
-                is FactoryPage.CardDone -> CardDonePage(shown, text, wide, events.forCard(), pictures)
+                is FactoryPage.CardDone -> CardDonePage(shown, text, wide, events.forCard(), pictures, correcting)
             }
         }
         page.drawers?.let { drawers ->

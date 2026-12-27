@@ -65,7 +65,9 @@ internal sealed interface HomeRoute : NavKey {
         override val holdsCards get() = true
     }
 
-    @Serializable data class Factory(val tile: String, val cols: Int, val rows: Int, val from: String? = null, val request: String = "") : HomeRoute
+    @Serializable
+    data class Factory(val tile: String, val cols: Int, val rows: Int, val from: String? = null, val request: String = "", val correcting: Boolean = false) :
+        HomeRoute
 
     @Serializable data object Devices : HomeRoute
 
@@ -261,7 +263,7 @@ internal class HomeNavigator(
 
     fun openFactory(tile: String, visit: FactoryVisit) = pages.open(HomeRoute.Factory(tile, visit.size.cols, visit.size.rows, visit.from, visit.request))
 
-    fun openSetCard(card: String) = openFactory(card, FactoryVisit(null, MadeTileSize))
+    fun openSetCard(card: String, correcting: Boolean) = pages.open(HomeRoute.Factory(card, MadeTileSize.cols, MadeTileSize.rows, correcting = correcting))
 
     // A request from outside the app: an editor already on top keeps its room.
     fun showEditor(room: RoomId?) {

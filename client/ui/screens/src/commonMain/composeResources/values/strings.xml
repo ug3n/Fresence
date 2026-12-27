@@ -872,6 +872,7 @@
     <string name="packs_title">Sets</string>
     <string name="sets_tab_own">Yours</string>
     <string name="sets_tab_ready">Ready</string>
+    <string name="sets_ask_change">Ask for a change</string>
     <string name="sets_none">No sets of your own yet</string>
     <string name="packs_current">Your card now</string>
     <string name="packs_previous">Previous pack</string>
