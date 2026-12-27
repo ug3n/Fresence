@@ -92,7 +92,7 @@ private fun BoxWithConstraintsScope.TimerSheetPage(widget: Widget, time: Instant
             },
             Alignment.Center,
         ) {
-            val title = widget.label.ifEmpty { widget.ownDate?.let { shortDateText(it.toLocalDateTime(LocalZone.current).date) }.orEmpty() }
+            val title = widget.label.ifEmpty { if (widget.ownDate == null) "" else shortDateText(time.toLocalDateTime(LocalZone.current).date) }
             val titleIcon: (@Composable () -> Unit)? = widget.ownIcon?.let { icon -> { Symbol(icon, size = LabelIconSize, tint = fill) } }
             if (!small && title.isNotEmpty() && shows("label")) {
                 RuleText("label", title, Modifier.padding(horizontal = titleInset, vertical = 4.dp), label, fill, TextAlign.Center, icon = titleIcon)

@@ -30,11 +30,14 @@ import app.fresence.uikit.theme.fallbackColorScheme
 import app.fresence.uikit.theme.fresenceTypography
 import fresence.content.v1.Element
 import fresence.content.v1.Form
+import fresence.content.v1.MeasureTile
 import fresence.content.v1.SectionContent
 import fresence.content.v1.TimeMode
 import fresence.content.v1.TimePoint
 import fresence.content.v1.Value
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -137,6 +140,47 @@ class SinceCalendarSheetTileTextFitTest {
                 waitForIdle()
                 assertEquals(setOf("label", "value"), slots().keys)
                 assertEquals("-", slots().getValue("value").text())
+            }
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun calendarSheetNamesThePickedDayEastAndWestOfGreenwich() {
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            runComposeUiTest {
+                val zone = mutableStateOf<TimeZone>(TimeZone.of("Asia/Almaty"))
+                setContent {
+                    TileTime(
+                        Instant.parse("2026-12-27T09:00:00Z"),
+                        LocalDensity provides Density(1f),
+                        LocalZone provides zone.value,
+                        LocalTileMotion provides false,
+                    ) {
+                        MaterialTheme(colorScheme = fallbackColorScheme(dark = false), typography = fresenceTypography()) {
+                            val at = LocalDate(2027, 1, 26).atStartOfDayIn(zone.value)
+                            val widget = tile(WidgetKind.MEASURE, Place(col = 0, row = 0, cols = 2, rows = 1), form = Form.FORM_CLOCK)
+                                .copy(measure = MeasureTile(at = at.toWire(), time_mode = TimeMode.TIME_MODE_UNTIL))
+                            val cell = cellSize(304.dp)
+                            WidgetTile(
+                                stateView(widget, SectionContent()),
+                                null,
+                                null,
+                                dimmed = false,
+                                Modifier.requiredSize(span(2, cell), span(1, cell)),
+                            )
+                        }
+                    }
+                }
+                for (id in listOf("Asia/Almaty", "UTC", "America/Los_Angeles")) {
+                    zone.value = TimeZone.of(id)
+                    waitForIdle()
+                    val label = onAllNodes(SemanticsMatcher.expectValue(TileSlot, "label"), useUnmergedTree = true).fetchSemanticsNodes().single()
+                    assertEquals("26\u00A0Jan", label.text(), id)
+                }
             }
         } finally {
             Locale.setDefault(previous)
