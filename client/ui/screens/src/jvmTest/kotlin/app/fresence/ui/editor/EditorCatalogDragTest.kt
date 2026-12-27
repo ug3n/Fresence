@@ -65,11 +65,48 @@ private const val PRESS_FRAMES = 50
 private const val FLICK = 60f
 private const val FLICK_MS = 50L
 private const val LIST_DEPTH = 120f
+private const val FINGER_STEP = 20f
+private const val FINGER_UP_STEPS = 30
+private const val FINGER_DOWN_STEPS = 50
 
 @OptIn(ExperimentalTestApi::class)
 class EditorCatalogDragTest : EditorCatalogScenes() {
     private fun runBare(height: Int = PHONE_TALL_HEIGHT, block: ComposeUiTest.() -> Unit) = runDesktopOnMainClock(PHONE_WIDTH, height) {
         block()
+    }
+
+    @Test
+    fun oneFingerUpThenDownOverTheGalleryScrollsTheListBackBeforeTheSheetLowers() = runBare {
+        val agent = SampleAgent(DemoClock())
+        runBlocking { agent.setLayout(row = emptyList(), detail = emptyList(), commands = emptyList()) }
+        mainClock.autoAdvance = false
+        showEditor(agent)
+        onRoot().performTouchInput { click(grids().row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+        mainClock.advanceTimeBy(HOVER_MS)
+        fun listScroll() = onNode(hasScrollToKeyAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        val offers = SemanticsMatcher("a gallery offer") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(OFFER_TILE_TAG) == true }
+        val root = onRoot().fetchSemanticsNode().boundsInRoot
+        val tiles = onAllNodes(offers, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+        val finger = tiles.filter { it.height > 0f && it.center.y < root.bottom }.maxBy { it.center.y }.center
+        val rest = sheetTop()
+        assertEquals(0f, listScroll())
+        onRoot().performTouchInput { down(finger) }
+        repeat(FINGER_UP_STEPS) {
+            onRoot().performTouchInput { moveBy(Offset(0f, -FINGER_STEP)) }
+            mainClock.advanceTimeByFrame()
+        }
+        val raised = sheetTop()
+        val scrolled = listScroll()
+        assertTrue(raised < rest && scrolled > 0f, "the finger did not raise the sheet and scroll the list: sheet $rest to $raised, list at $scrolled")
+        val steps = List(FINGER_DOWN_STEPS) {
+            onRoot().performTouchInput { moveBy(Offset(0f, FINGER_STEP)) }
+            mainClock.advanceTimeByFrame()
+            sheetTop() to listScroll()
+        }
+        onRoot().performTouchInput { up() }
+        val early = steps.indexOfFirst { (top, scroll) -> top > raised + 1f && scroll > 0f }
+        assertTrue(early < 0, "the sheet lowered over a scrolled list at step $early: ${steps.getOrNull(early)}, sheet was at $raised, list at $scrolled")
+        assertTrue(steps.last().first > raised + 1f, "the finger never reached the sheet on the way down: ${steps.last()}")
     }
 
     @Test
