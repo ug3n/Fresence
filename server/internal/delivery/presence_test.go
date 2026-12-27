@@ -381,7 +381,7 @@ func TestStreamThatFailedToStartLeavesPresenceAlone(t *testing.T) {
 	live.waitOpen()
 
 	for range 5 {
-		w.subscribeAs(bob, true)
+		w.subscribeAs(bob, true).waitOpen()
 	}
 	refused := w.subscribeAs(bob, false)
 	<-refused.done
