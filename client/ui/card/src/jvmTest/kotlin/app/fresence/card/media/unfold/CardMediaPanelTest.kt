@@ -45,6 +45,7 @@ import app.fresence.card.media.CLIP_GLYPH_TAG
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.MediaStage
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.NOT_DOWNLOADED_TAG
 import app.fresence.card.media.Registers
@@ -63,8 +64,10 @@ import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.OwnPostActions
 import app.fresence.card.tile.POST_RING_AGE
 import app.fresence.card.tile.SeriesItem
+import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.ShareAction
 import app.fresence.card.tile.ShareReply
+import app.fresence.card.tile.TileOpening
 import app.fresence.card.tile.TileSeries
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.media.ClipDecoder
@@ -99,6 +102,7 @@ private const val ARROW_ZONE = 36f
 private const val FIRST_PLACE = 44f
 private const val NEIGHBOUR_LEFT = 600
 private const val NEIGHBOUR = "neighbour"
+private const val OTHER_TILE_TOP = 100
 private const val DECODE_WAIT = 10_000L
 
 @OptIn(ExperimentalTestApi::class)
@@ -112,6 +116,7 @@ class CardMediaPanelTest {
     private var screen: MediaScreen? = null
     private var panelComposed by mutableStateOf(true)
     private var neighbourClicks = 0
+    private var otherTile: TileOpening? = null
     private var listScrolled = 0f
     private val back = Back()
 
@@ -200,6 +205,42 @@ class CardMediaPanelTest {
     }
 
     @Test
+    fun escStillClosesTheViewerAfterAClickOnAnotherPlayingTile() = runComposeUiTest {
+        var tileCloses = 0
+        val playing = SeriesPlayback("other", { 0 }, { 1 }, true, { false }, {}, { false }) {}
+        otherTile = TileOpening(DpSize(PILL.dp, PILL.dp), series = playing, items = listOf(wide)) { tileCloses++ }
+        open(square, wide)
+
+        clickAt(Offset(NEIGHBOUR_LEFT + PILL / 2f, OTHER_TILE_TOP + PILL / 2f))
+        onNodeWithTag(CARD_MEDIA_PHOTO).assertExists()
+        assertTrue(playing.paused)
+        press(Key.Escape)
+
+        assertClosed()
+        assertEquals(0, tileCloses)
+    }
+
+    @Test
+    fun anEndedClipSlidesToAShorterPostInsteadOfCuttingTheHeight() = runComposeUiTest {
+        open(squareHashedClip(), wide, decoder = TallStill())
+        waitUntil(timeoutMillis = DECODE_WAIT) { photo().height > WIDTH * 1.7f }
+        val clip = photo().height
+        mainClock.autoAdvance = false
+
+        runOnIdle { checkNotNull(place.viewer).playbacks.getValue("clip").finish() }
+        val heights = List(SLIDE_FRAMES) {
+            mainClock.advanceTimeBy(FRAME)
+            photo().height
+        }
+
+        assertTrue(heights.any { it < clip - 1f && it > WIDTH / 2f + 1f }, "the height cut from $clip to ${heights.last()}: $heights")
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals("wide", place.viewer?.shown?.id)
+        assertEquals(WIDTH / 2f, photo().height, 1f)
+    }
+
+    @Test
     fun aPanelLeavingTheCardClosesTheViewer() = runComposeUiTest {
         open(wide)
 
@@ -253,6 +294,9 @@ class CardMediaPanelTest {
                                 if (panelComposed) CardMediaPanel(place)
                             }
                             Box(Modifier.offset(x = NEIGHBOUR_LEFT.dp).size(PILL.dp).testTag(NEIGHBOUR).clickable { neighbourClicks++ })
+                            otherTile?.let {
+                                Box(Modifier.offset(NEIGHBOUR_LEFT.dp, OTHER_TILE_TOP.dp).size(PILL.dp)) { MediaStage(it, fullscreen = false) }
+                            }
                         }
                     }
                 }

@@ -281,7 +281,9 @@ class MediaViewerState internal constructor(
         val step = endedStep ?: return
         endedStep = null
         val stillOver = playbacks[step.id]?.let { it.ended || it.failed } == true
-        if (stillOver && shown?.id == step.id) goTo(pageOf(step.id) + step.by)
+        if (!stillOver || shown?.id != step.id) return
+        val next = pageOf(step.id) + step.by
+        if (place != null && showing) flipTo(next) else goTo(next)
     }
 
     private class EndedStep(val id: String, val by: Int)

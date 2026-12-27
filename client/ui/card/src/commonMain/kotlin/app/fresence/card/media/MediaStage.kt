@@ -157,7 +157,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, dism
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false)
                                 waitForUpOrCancellation()
-                                focus.requestFocus()
+                                if (screen?.unfolded != true) focus.requestFocus()
                             }
                         }
                     },
