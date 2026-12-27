@@ -185,15 +185,6 @@ val BackgroundKind.missing: StringResource?
         BackgroundKind.URL -> null
     }
 
-val BackgroundKind.symbol: String
-    get() = when (this) {
-        BackgroundKind.MUSIC -> "music_note"
-        BackgroundKind.GAME -> "sports_esports"
-        BackgroundKind.PHOTO -> "photo_camera"
-        BackgroundKind.CLIP -> "video_camera_front"
-        BackgroundKind.URL -> "link"
-    }
-
 val PopularIcons = listOf(
     "planner_review", "memory", "storage", "speed", "battery_full", "schedule", "alarm", "event_busy",
     "web_asset", "apps", "terminal", "code", "desktop_windows", "inventory_2", "music_note", "sports_esports",

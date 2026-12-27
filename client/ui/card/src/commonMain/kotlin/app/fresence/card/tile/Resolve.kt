@@ -376,10 +376,10 @@ internal fun WidgetView.backdrop(photoFile: String?, clipFile: String?, now: Ins
 internal fun Widget.sampleBackdrop(): Backdrop? {
     val background = usedBackground ?: return null
     val uri = when {
-        background.live == Kind.KIND_PHOTO -> Res.getUri("drawable/demo_ferris_wheel.jpg")
-        background.live == Kind.KIND_CLIP -> Res.getUri("drawable/demo_mountains.jpg")
-        background.element?.element == MEDIA_ELEMENT -> Res.getUri("drawable/onboarding_last_tram_aquarium.jpg")
-        background.element?.element == GAME_ELEMENT -> Res.getUri("drawable/demo_kite_marshals_header.jpg")
+        background.live == Kind.KIND_PHOTO -> Res.getUri("drawable/demo_photo_cover.png")
+        background.live == Kind.KIND_CLIP -> Res.getUri("drawable/demo_video_cover.png")
+        background.element?.element == MEDIA_ELEMENT -> Res.getUri("drawable/demo_music_cover.png")
+        background.element?.element == GAME_ELEMENT -> Res.getUri("drawable/demo_game_header.png")
         else -> return null
     }
     return Backdrop.Picture(uri)

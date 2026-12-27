@@ -187,7 +187,7 @@ class GameTileViewTest {
 
     @Test
     fun aGamePillOnArtStaysReadableAtFontTwo() {
-        val art = GameArt(header_ = CardRes.getUri("drawable/demo_kite_marshals_header.jpg"))
+        val art = GameArt(header_ = CardRes.getUri("drawable/demo_game_header.png"))
 
         assertEquals(timeHeightAt(1.3f, art), timeHeightAt(2f, art))
     }

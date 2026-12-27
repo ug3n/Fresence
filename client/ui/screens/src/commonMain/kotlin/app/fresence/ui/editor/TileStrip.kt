@@ -275,15 +275,15 @@ private fun FaceCopy(face: TileFace, height: Dp, preview: (Widget) -> WidgetView
             Box(Modifier.clearAndSetSemantics { }) {
                 TileThumbnail(preview(shown), box, corner, sampleBackdrop = shown.showsSampleBackdrop, cell = StripCell)
             }
-            face.background?.let { BackgroundBadge(it, Modifier.align(Alignment.TopEnd)) }
+            if (face.background == BackgroundKind.URL) LinkBadge(Modifier.align(Alignment.TopEnd))
         }
     }
 }
 
 @Composable
-private fun BackgroundBadge(kind: BackgroundKind, modifier: Modifier = Modifier) {
+private fun LinkBadge(modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Box(modifier.padding(4.dp).size(18.dp).background(scheme.surface.copy(alpha = 0.8f), CircleShape), contentAlignment = Alignment.Center) {
-        Symbol(kind.symbol, size = 12.dp, tint = scheme.onSurface)
+        Symbol("link", size = 12.dp, tint = scheme.onSurface)
     }
 }
