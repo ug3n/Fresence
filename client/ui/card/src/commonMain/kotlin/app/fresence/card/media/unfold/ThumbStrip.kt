@@ -164,7 +164,8 @@ internal fun ThumbStrip(strip: ThumbStripState, viewer: MediaViewerState, items:
         items.forEachIndexed { at, item ->
             key(item.id) {
                 Thumb(strip, item, at, current = at == viewer.heading) {
-                    strip.row.travelling(at, strip.scroll.value, place.face(item.id), place.p)
+                    val face = place.face(item.id) ?: items.asReversed().firstNotNullOfOrNull { place.face(it.id) }
+                    strip.row.travelling(at, strip.scroll.value, face, place.p)
                 }
             }
         }

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -44,7 +45,10 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_NOTIFY
+import app.fresence.card.media.unfold.CARD_MEDIA_AHEAD
+import app.fresence.card.media.unfold.CARD_MEDIA_BACK
 import app.fresence.card.media.unfold.CARD_MEDIA_PHOTO
+import app.fresence.card.media.unfold.cardMediaThumbTag
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.ClipStills
 import app.fresence.card.tile.FakeClipDecoder
@@ -299,6 +303,32 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
+    fun aPillOpenedInItsCardPagesThroughEveryPostInAScrollingThumbnailRow() = ownPill(posts = 8, layout = LayoutClass.DESKTOP) { agent, _ ->
+        val oldestFirst = agent.ownPostsByAge()
+        oldestFirst.forEach { onNodeWithTag(cardMediaThumbTag(it.bytes.hex()), useUnmergedTree = true).assertExists() }
+        onAllNodesWithTag(CARD_MEDIA_AHEAD, useUnmergedTree = true).assertCountEquals(0)
+        repeat(2) {
+            onNodeWithTag(CARD_MEDIA_BACK, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+        }
+        onAllNodesWithTag(CARD_MEDIA_AHEAD, useUnmergedTree = true).assertCountEquals(1)
+        onNodeWithTag(cardMediaThumbTag(oldestFirst.first().bytes.hex()), useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithTag(cardMediaThumbTag(oldestFirst.first().bytes.hex()), useUnmergedTree = true).assertIsSelected()
+    }
+
+    @Test
+    fun theViewerOfAPillOnAPhoneStillPagesOnlyThroughTheThreePostsItShows() = ownPill(posts = 5) { agent, _ ->
+        val oldestFirst = agent.ownPostsByAge()
+        repeat(oldestFirst.size) {
+            onRoot().performTouchInput { swipeRight() }
+            mainClock.advanceTimeBy(SETTLE_MS)
+        }
+        deleteShown()
+        assertEquals(oldestFirst - oldestFirst[2], agent.ownPostsByAge())
+    }
+
+    @Test
     fun aDeleteThatFailsKeepsThePostInThePill() = ownPill(posts = 1, deleteFails = true) { agent, post ->
         deleteShown()
         assertEquals(1, agent.ownPosts().size)
@@ -320,6 +350,9 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     private fun SampleAgent.ownPosts() = model.value.media.items.values.flatten().filter { it.owner == Sample.me }.map { it.ref.id }.toSet()
+
+    private fun SampleAgent.ownPostsByAge() =
+        model.value.media.items.values.flatten().filter { it.owner == Sample.me }.sortedBy { it.expiresAt }.map { it.ref.id }.distinct()
 
     private fun ComposeUiTest.deleteShown() {
         onNodeWithContentDescription("Delete photo").performClick()
@@ -360,6 +393,7 @@ class ViewerEntryParityTest : MainClockTest() {
         back: TestBack = TestBack(),
         kind: Kind = Kind.KIND_PHOTO,
         decoder: ClipDecoder? = null,
+        layout: LayoutClass = LayoutClass.PHONE,
         check: ComposeUiTest.(SampleAgent, () -> PostState) -> Unit,
     ) = runEagerOnMainClock {
         val clock = DemoClock()
@@ -407,8 +441,10 @@ class ViewerEntryParityTest : MainClockTest() {
                                 room.copy(cards = room.cards.map { if (it is PersonUi && !it.me) it.copy(card = it.card.copy(posts = emptyList())) else it }),
                                 onUpdate = {},
                                 onLeave = {},
+                                Modifier.fillMaxSize(),
                                 media = files,
                                 own = remember { OwnCard(null, null, null, post) },
+                                layout = layout,
                             )
                         }
                     }
@@ -419,7 +455,8 @@ class ViewerEntryParityTest : MainClockTest() {
         mainClock.autoAdvance = false
         onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
         mainClock.advanceTimeBy(SETTLE_MS)
-        onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
+        val opened = if (layout == LayoutClass.DESKTOP) CARD_MEDIA_PHOTO else VIEWER_CLOSE
+        onAllNodesWithTag(opened, useUnmergedTree = true).assertCountEquals(1)
         check(agent) { post }
     }
 

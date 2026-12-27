@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -41,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import app.fresence.card.media.LocalDrawnAlpha
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.ThumbPicture
 import app.fresence.card.media.unfold.cardMediaFace
@@ -83,8 +85,7 @@ internal fun FreshPill(
     viewing: MediaViewing? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val photos = items.count { it is SeriesItem.Shot }
-    val clips = items.size - photos
+    val (photos, clips) = items.partition { it is SeriesItem.Shot }.let { it.first.size to it.second.size }
     val label = when {
         photos > 0 && clips > 0 -> stringResource(if (fresh) Res.string.fresh_photo_and_clip else Res.string.posts_photo_and_clip)
         fresh -> stringResource(if (clips > 0) Res.string.fresh_clip else Res.string.fresh_photo)
@@ -130,11 +131,32 @@ internal fun FreshPill(
                         }
                     }
                 }
+                viewing?.takeIf { open -> open.inCard && drawn.none { it.first.id == open.current.id } }?.let { UnseenBehindLastFace(it) }
             }
             AnimatedContent(label, transitionSpec = { LabelRoll }, contentAlignment = Alignment.Center, label = "pill_label") {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = content, maxLines = 1)
             }
             if (expands) Symbol("keyboard_arrow_down", Modifier.testTag(FRESH_ARROW_TAG), size = ArrowSize, tint = content)
+        }
+    }
+}
+
+@Composable
+private fun UnseenBehindLastFace(viewing: MediaViewing) {
+    CompositionLocalProvider(LocalDrawnAlpha provides { 0f }) {
+        key(viewing.generation) {
+            viewing.ThumbPicture(
+                viewing.current.id,
+                Modifier
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(0, placeable.height) { placeable.place(-(ThumbSize - ThumbOverlap).roundToPx(), 0) }
+                    }
+                    .graphicsLayer { alpha = 0f }
+                    .size(ThumbSize)
+                    .padding(ThumbRing)
+                    .mediaSlot(viewing.slot, SlotShape.Circle),
+            )
         }
     }
 }
@@ -175,11 +197,14 @@ private fun FreshThumb(item: SeriesItem, ring: Color, viewing: MediaViewing?, gl
     }
 }
 
-internal data class PillStack(val items: List<SeriesItem>, val fresh: Boolean)
+internal data class PillStack(val items: List<SeriesItem>, val fresh: Boolean, val all: List<SeriesItem>) {
+    fun series(inCard: Boolean): List<SeriesItem> = if (inCard) all else items
+}
 
 internal fun pillStack(offRow: List<SeriesItem>, seen: Set<String>?): PillStack {
-    val items = offRow.sortedWith(SeriesOrder).takeLast(MAX_THUMBS)
-    return PillStack(items, fresh = seen != null && items.any { it.id !in seen })
+    val all = offRow.sortedWith(SeriesOrder)
+    val items = all.takeLast(MAX_THUMBS)
+    return PillStack(items, fresh = seen != null && items.any { it.id !in seen }, all)
 }
 
 private class Thumbs {

@@ -78,6 +78,8 @@ class MediaViewing internal constructor(
 
     val overlayShows: Boolean get() = viewer.phase != ViewerPhase.Closed
 
+    val inCard: Boolean get() = viewer.place != null
+
     val showing: Boolean get() = viewer.showing
 
     val drawn: Boolean get() = viewer.tile.pictureDrawnOf != null
