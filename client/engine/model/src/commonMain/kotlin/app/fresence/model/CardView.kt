@@ -22,6 +22,7 @@ private const val WEATHER = "weather"
 private const val TIME_ZONE = "time_zone"
 private const val DND = "dnd"
 private val SAME_SONG_LENGTH = 2.seconds
+private val LONGEST_WEATHER_REFETCH_GAP = 6.hours
 private val CARRIED = listOf(DeviceKind.DEVICE_KIND_TABLET, DeviceKind.DEVICE_KIND_PHONE)
 const val PHOTO_PREFIX = "photo:"
 const val CLIP_PREFIX = "clip:"
@@ -165,8 +166,7 @@ private class Resolver(
             (pick(ref) as? Pick.Found)?.takeIf { it.element.element.hasBody() }?.let { found.getOrPut(ref.element) { it.element } }
         }
         if (widget.clock != null) {
-            val zoneDevice = found[TIME_ZONE]?.device
-            val place = zoneDevice?.let { resolved(it, elements[it]?.get(ElementId(WEATHER))) }?.takeIf { it.element.weather != null }
+            val place = found[TIME_ZONE]?.let { zone -> weatherAt(zone, onlyItsDevice = refs.any { it.device.size != 0 }) }
             if (place != null) found[WEATHER] = place
         }
         return when {
@@ -198,7 +198,24 @@ private class Resolver(
             .thenBy { it.element.media?.position_at?.toInstant() }
             .thenByDescending { it.device.bytes }
 
+    private fun currentForecast(readings: List<ResolvedElement>): ResolvedElement? {
+        val live = readings.filter { !it.stale && it.element.weather != null }
+        val newest = live.maxOfOrNull { it.fetchedAt() } ?: return null
+        return live.filter { newest - it.fetchedAt() <= LONGEST_WEATHER_REFETCH_GAP }.maxWith(preference)
+    }
+
+    private fun weatherAt(zone: ResolvedElement, onlyItsDevice: Boolean): ResolvedElement? {
+        val offset = zone.element.time_zone?.utc_offset_s
+        val there = if (onlyItsDevice) {
+            listOf(zone.device)
+        } else {
+            eligible.keys.filter { elements[it]?.get(ElementId(TIME_ZONE))?.time_zone?.utc_offset_s == offset }
+        }
+        return chosen(there.mapNotNull { resolved(it, elements[it]?.get(ElementId(WEATHER))) }.filter { it.element.weather != null })
+    }
+
     private fun chosen(readings: List<ResolvedElement>): ResolvedElement? {
+        currentForecast(readings)?.let { return it }
         val playbacks = playbacksOf(readings).map { same ->
             val shown = same.maxWith(preference)
             val asCurrent = same.filter { it.isPlaying() == shown.isPlaying() && it.stale == shown.stale }
@@ -232,6 +249,12 @@ private class Resolver(
 }
 
 private fun ResolvedElement.isPlaying(): Boolean = !stale && element.media?.let { it.playing && it.title.isNotEmpty() } == true
+
+// A publish may date an unchanged forecast again, so observed_at can be far later than the fetch.
+private fun ResolvedElement.fetchedAt(): Instant {
+    val firstHour = element.weather?.hours?.firstOrNull()?.at?.toInstant() ?: return observedAt
+    return minOf(firstHour, observedAt)
+}
 
 private class Playback(val shown: ResolvedElement, val happenedAt: Instant)
 

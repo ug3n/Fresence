@@ -9,6 +9,7 @@ import fresence.content.v1.Battery
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.Clip
+import fresence.content.v1.ClockTile
 import fresence.content.v1.ComputerTile
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
@@ -33,7 +34,9 @@ import fresence.content.v1.PhotosTile
 import fresence.content.v1.Place
 import fresence.content.v1.RecentTrack
 import fresence.content.v1.TimeMode
+import fresence.content.v1.TimeZone
 import fresence.content.v1.Weather
+import fresence.content.v1.WeatherHour
 import fresence.content.v1.WeatherTile
 import fresence.content.v1.Widget
 import okio.Buffer
@@ -177,7 +180,80 @@ class CardViewTest {
 
     private val weather = Widget(weather = WeatherTile(ref = ElementRef(element = "weather")))
 
-    private fun forecast(ago: Duration) = mapOf(ElementId("weather") to element("weather", ago) { copy(weather = Weather(place = "Kazan")) })
+    private fun forecast(ago: Duration, validFor: Duration = 3.minutes, place: String = "Kazan") =
+        mapOf(ElementId("weather") to element("weather", ago, validFor) { copy(weather = Weather(place = place)) })
+
+    private fun zone(ago: Duration, offsetHours: Int = 3) =
+        mapOf(ElementId("time_zone") to element("time_zone", ago, 1.days) { copy(time_zone = TimeZone(utc_offset_s = offsetHours * 3600)) })
+
+    private fun weatherDevice(pcAgo: Duration, phoneAgo: Duration, phoneValidFor: Duration = 2.days): DeviceId {
+        val elements = mapOf(pc to forecast(pcAgo, 2.days), phone to forecast(phoneAgo, phoneValidFor))
+        return shown(resolve(card(weather), elements)).elements.getValue("weather").device
+    }
+
+    @Test
+    fun theWeatherOfTwoDevicesDoesNotSwapWhenTheyPublishInTurn() {
+        assertEquals(phone, weatherDevice(pcAgo = 0.minutes, phoneAgo = 1.minutes), "the computer published last")
+        assertEquals(phone, weatherDevice(pcAgo = 1.minutes, phoneAgo = 0.minutes), "the phone published last")
+        assertEquals(phone, weatherDevice(pcAgo = 0.minutes, phoneAgo = 6.hours), "two slots apart, as after a restart")
+    }
+
+    @Test
+    fun anOldForecastDatedAgainByAPublishDoesNotBeatAFreshOne() {
+        fun fetched(ago: Duration, datedAgo: Duration) = mapOf(
+            ElementId("weather") to element("weather", datedAgo, 2.days) {
+                copy(weather = Weather(place = "Kazan", hours = listOf(WeatherHour(at = wire(NOW - ago)))))
+            },
+        )
+        val elements = mapOf(pc to fetched(ago = 1.hours, datedAgo = 1.hours), phone to fetched(ago = 1.days, datedAgo = 0.minutes))
+
+        assertEquals(pc, shown(resolve(card(weather), elements)).elements.getValue("weather").device)
+    }
+
+    @Test
+    fun aDeviceThatStoppedFetchingWeatherIsReplacedOnceAndForGood() {
+        val phoneFetchedAt = NOW
+        val shownOverTime = (1..6).map { slot ->
+            val pcFetchedAt = phoneFetchedAt + 3.hours * slot - 1.hours
+            weatherDevice(pcAgo = 0.minutes, phoneAgo = pcFetchedAt - phoneFetchedAt)
+        }
+
+        assertEquals(listOf(phone, phone, pc, pc, pc, pc), shownOverTime)
+    }
+
+    @Test
+    fun anIdlePhonesWeatherDoesNotBeatTheComputersFreshOne() {
+        assertEquals(pc, weatherDevice(pcAgo = 0.minutes, phoneAgo = 6.hours + 1.minutes))
+        assertEquals(pc, weatherDevice(pcAgo = 0.minutes, phoneAgo = 1.days))
+    }
+
+    @Test
+    fun aStaleForecastDoesNotBeatALiveOne() {
+        assertEquals(pc, weatherDevice(pcAgo = 20.minutes, phoneAgo = 10.minutes, phoneValidFor = 3.minutes))
+    }
+
+    private val clock = Widget(clock = ClockTile(ref = ElementRef(element = "time_zone")))
+
+    @Test
+    fun theClocksWeatherDoesNotSwapWithTheDeviceThatReportedTheZoneLast() {
+        fun shownWith(pcAgo: Duration, phoneAgo: Duration): DeviceId {
+            val elements = mapOf(pc to zone(pcAgo) + forecast(pcAgo, 2.days), phone to zone(phoneAgo) + forecast(phoneAgo, 2.days))
+            return shown(resolve(card(clock), elements)).elements.getValue("weather").device
+        }
+
+        assertEquals(phone, shownWith(pcAgo = 0.minutes, phoneAgo = 1.minutes))
+        assertEquals(phone, shownWith(pcAgo = 1.minutes, phoneAgo = 0.minutes))
+    }
+
+    @Test
+    fun theClockTakesNoWeatherFromAnotherZone() {
+        val elements = mapOf(
+            pc to zone(0.minutes, offsetHours = 3) + forecast(1.minutes, 2.days, "Kazan"),
+            phone to zone(1.minutes, offsetHours = 5) + forecast(0.minutes, 2.days, "Perm"),
+        )
+
+        assertEquals("Kazan", shown(resolve(card(clock), elements)).elements.getValue("weather").element.weather?.place)
+    }
 
     @Test
     fun aPausedCopyOfASongDoesNotPushItAheadOfASongStartedLater() {

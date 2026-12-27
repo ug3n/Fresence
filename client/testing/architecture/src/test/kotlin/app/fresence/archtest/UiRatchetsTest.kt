@@ -661,7 +661,7 @@ class UiRatchetsTest {
             """,
             "model" to """
                 CardFallback.kt kindFallback 21/0/1
-                CardView.kt Resolver.stateOf 30/0/2
+                CardView.kt Resolver.stateOf 29/0/2
                 CardView.kt refsOf 19/0/1
                 PhotoFormat.kt avifFormat 25/0/1
                 PlaceLinks.kt readGoogle -
