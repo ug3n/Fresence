@@ -1,24 +1,26 @@
 package app.fresence.model
 
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-const val TOUCH_SMOOTHING = 0.5f
-const val MOUSE_SMOOTHING = 0.65f
+const val TOUCH_LAG_MS = 10f
+const val MOUSE_LAG_MS = 15f
 
-private const val MIN_FOLLOW = 0.15f
-private const val FOLLOW_RANGE = 0.85f
 private const val TAIL_LAGS = 4f
 private const val MIN_TAIL = 24f
+private const val EVEN_SPAN = 12f
+private const val EVEN_REACH = 3f
+private const val EVEN_LEAST = 1f
 
-class StrokeSmoother(smoothing: Float) {
-    private val follow = MIN_FOLLOW + (1 - smoothing.coerceIn(0f, 1f)) * FOLLOW_RANGE
+class StrokeSmoother(private val lagMs: Float) {
     private val xs = mutableListOf<Float>()
     private val ys = mutableListOf<Float>()
     private var rawX = 0f
     private var rawY = 0f
+    private var rawAt = 0L
 
     val line: List<GridPoint>
         get() {
@@ -30,23 +32,26 @@ class StrokeSmoother(smoothing: Float) {
             return points
         }
 
-    fun add(x: Float, y: Float): List<GridPoint> {
+    fun add(x: Float, y: Float, atMs: Long) {
+        val follow = 1 - exp(-(atMs - rawAt).coerceAtLeast(0) / lagMs)
         rawX = x
         rawY = y
-        if (xs.isEmpty()) {
-            append(x, y)
-        } else {
-            append(xs.last() + (x - xs.last()) * follow, ys.last() + (y - ys.last()) * follow)
-        }
+        rawAt = atMs
+        if (xs.isEmpty()) append(x, y) else append(xs.last() + (x - xs.last()) * follow, ys.last() + (y - ys.last()) * follow)
+    }
+
+    fun finish(): List<GridPoint> {
+        if (xs.isEmpty()) return line
+        catchUp()
+        evenOut()
         return line
     }
 
     // The lag left at pen-up is spread over the tail, so the line reaches the pointer without a corner.
-    fun finish(): List<GridPoint> {
-        if (xs.isEmpty()) return line
+    private fun catchUp() {
         val dx = rawX - xs.last()
         val dy = rawY - ys.last()
-        val tail = min(length(), max(TAIL_LAGS * hypot(dx, dy), MIN_TAIL))
+        val tail = min(along().last(), max(TAIL_LAGS * hypot(dx, dy), MIN_TAIL))
         var behind = 0f
         var i = xs.lastIndex
         while (i > 0 && behind < tail) {
@@ -61,13 +66,43 @@ class StrokeSmoother(smoothing: Float) {
         if (xs.size == 1) append(rawX, rawY)
         xs[xs.lastIndex] = rawX
         ys[ys.lastIndex] = rawY
-        return line
     }
 
-    private fun length(): Float {
-        var total = 0f
-        for (i in 1..xs.lastIndex) total += hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
-        return total
+    private fun evenOut() {
+        val along = along()
+        val fromX = xs.toList()
+        val fromY = ys.toList()
+        for (i in 1 until xs.lastIndex) {
+            val span = min(EVEN_SPAN, min(along[i], along.last() - along[i]) / 2)
+            if (span < EVEN_LEAST) continue
+            var x = 0f
+            var y = 0f
+            var total = 0f
+            for (j in within(along, i, span * EVEN_REACH)) {
+                val away = (along[j] - along[i]) / span
+                val length = along[min(j + 1, along.lastIndex)] - along[max(j - 1, 0)]
+                val weight = length * exp(-away * away / 2)
+                x += fromX[j] * weight
+                y += fromY[j] * weight
+                total += weight
+            }
+            xs[i] = x / total
+            ys[i] = y / total
+        }
+    }
+
+    private fun within(along: FloatArray, i: Int, reach: Float): IntRange {
+        var first = i
+        var last = i
+        while (first > 0 && along[i] - along[first - 1] <= reach) first--
+        while (last < along.lastIndex && along[last + 1] - along[i] <= reach) last++
+        return first..last
+    }
+
+    private fun along(): FloatArray {
+        val along = FloatArray(xs.size)
+        for (i in 1..xs.lastIndex) along[i] = along[i - 1] + hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
+        return along
     }
 
     private fun append(x: Float, y: Float) {

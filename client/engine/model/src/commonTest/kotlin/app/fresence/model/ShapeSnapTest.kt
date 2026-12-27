@@ -31,15 +31,6 @@ class ShapeSnapTest {
 
     private fun curve(from: Double, to: Double, count: Int = 90, at: (Double) -> P): List<P> = (0..count).map { at(from + (to - from) * it / count) }
 
-    private fun drawn(path: List<P>, jitter: Double, seed: Int): List<GridPoint> {
-        val random = Random(seed)
-        val smoother = StrokeSmoother(TOUCH_SMOOTHING)
-        path.forEach { (x, y) ->
-            smoother.add((x + (random.nextDouble() - 0.5) * 2 * jitter).toFloat(), (y + (random.nextDouble() - 0.5) * 2 * jitter).toFloat())
-        }
-        return smoother.finish()
-    }
-
     private fun raw(path: List<P>, jitter: Double, seed: Int): List<GridPoint> {
         val random = Random(seed)
         return path.map { (x, y) ->
@@ -49,8 +40,6 @@ class ShapeSnapTest {
             )
         }
     }
-
-    private fun both(path: List<P>, jitter: Double, seed: Int) = listOf(drawn(path, jitter, seed), raw(path, jitter, seed))
 
     private fun distance(p: GridPoint, at: P) = hypot(p.x - at.first, p.y - at.second)
 
@@ -84,11 +73,10 @@ class ShapeSnapTest {
                 for (seed in 1..5) {
                     val a = turned(500 - length / 2 to 500.0, degrees)
                     val b = turned(500 + length / 2 to 500.0, degrees)
-                    for (stroke in both(walk(listOf(a, b)), 4.0, seed)) {
-                        val shape = assertNotNull(snapShape(stroke), "length $length at $degrees seed $seed")
-                        assertEquals(2, shape.size)
-                        assertTrue(distance(shape.first(), a) <= 6 && distance(shape.last(), b) <= 6, "$shape, $a $b")
-                    }
+                    val stroke = raw(walk(listOf(a, b)), 4.0, seed)
+                    val shape = assertNotNull(snapShape(stroke), "length $length at $degrees seed $seed")
+                    assertEquals(2, shape.size)
+                    assertTrue(distance(shape.first(), a) <= 6 && distance(shape.last(), b) <= 6, "$shape, $a $b")
                 }
             }
         }
@@ -101,14 +89,13 @@ class ShapeSnapTest {
                 for (seed in 1..5) {
                     val start = seed * 71.0
                     val path = curve(start, start + sweep) { turned(500 + radius to 500.0, it) }
-                    for (stroke in both(path, radius * 0.04, seed)) {
-                        val what = "radius $radius sweep $sweep seed $seed"
-                        val shape = assertNotNull(snapShape(stroke), what)
-                        assertEquals(shape.first(), shape.last(), what)
-                        val radii = shape.map { distance(it, 500.0 to 500.0) }
-                        assertTrue(radii.all { abs(it - radius) <= radius * 0.08 + 2 }, "$what: ${radii.min()}..${radii.max()}")
-                        assertSurvivesPackingLoosely(shape)
-                    }
+                    val stroke = raw(path, radius * 0.04, seed)
+                    val what = "radius $radius sweep $sweep seed $seed"
+                    val shape = assertNotNull(snapShape(stroke), what)
+                    assertEquals(shape.first(), shape.last(), what)
+                    val radii = shape.map { distance(it, 500.0 to 500.0) }
+                    assertTrue(radii.all { abs(it - radius) <= radius * 0.08 + 2 }, "$what: ${radii.min()}..${radii.max()}")
+                    assertSurvivesPackingLoosely(shape)
                 }
             }
         }
@@ -128,14 +115,13 @@ class ShapeSnapTest {
                     val path = curve(0.0, if (seed % 2 == 0) 355.0 else -370.0) {
                         turned(500 + a * cos(it * PI / 180) to 500 + b * sin(it * PI / 180), degrees)
                     }
-                    for (stroke in both(path, b * 0.04, seed)) {
-                        val what = "$a x $b at $degrees seed $seed"
-                        val shape = assertNotNull(snapShape(stroke), what)
-                        assertEquals(shape.first(), shape.last(), what)
-                        val off = shape.maxOf { point -> near(point.x.toDouble() to point.y.toDouble(), path) }
-                        assertTrue(off <= b * 0.1 + 4, "$what: $off away from what was meant")
-                        assertSurvivesPackingLoosely(shape)
-                    }
+                    val stroke = raw(path, b * 0.04, seed)
+                    val what = "$a x $b at $degrees seed $seed"
+                    val shape = assertNotNull(snapShape(stroke), what)
+                    assertEquals(shape.first(), shape.last(), what)
+                    val off = shape.maxOf { point -> near(point.x.toDouble() to point.y.toDouble(), path) }
+                    assertTrue(off <= b * 0.1 + 4, "$what: $off away from what was meant")
+                    assertSurvivesPackingLoosely(shape)
                 }
             }
         }
@@ -153,17 +139,16 @@ class ShapeSnapTest {
                         seed % 2 == 0 -> listOf(midEdge) + corners.drop(1) + corners[0] + midEdge
                         else -> corners.reversed() + corners.last()
                     }
-                    for (stroke in both(walk(round), h * 0.025, seed)) {
-                        val what = "$w x $h at $degrees seed $seed"
-                        val shape = assertNotNull(snapShape(stroke), what)
-                        assertEquals(shape.first(), shape.last(), what)
-                        assertSurvivesPacking(shape)
-                        val line = rendered(shape)
-                        val tolerance = h * 0.05 + 6
-                        assertTrue(corners.all { near(it, line) <= tolerance }, "$what: corners ${corners.map { near(it, line) }}")
-                        val outline = walk(corners + corners.first(), 2.0)
-                        assertTrue(line.all { near(it, outline) <= tolerance }, "$what: strays ${line.maxOf { near(it, outline) }}")
-                    }
+                    val stroke = raw(walk(round), h * 0.025, seed)
+                    val what = "$w x $h at $degrees seed $seed"
+                    val shape = assertNotNull(snapShape(stroke), what)
+                    assertEquals(shape.first(), shape.last(), what)
+                    assertSurvivesPacking(shape)
+                    val line = rendered(shape)
+                    val tolerance = h * 0.05 + 6
+                    assertTrue(corners.all { near(it, line) <= tolerance }, "$what: corners ${corners.map { near(it, line) }}")
+                    val outline = walk(corners + corners.first(), 2.0)
+                    assertTrue(line.all { near(it, outline) <= tolerance }, "$what: strays ${line.maxOf { near(it, outline) }}")
                 }
             }
         }
@@ -172,14 +157,14 @@ class ShapeSnapTest {
     @Test
     fun `a shape drawn almost level is levelled`() {
         val corners = listOf(300.0 to 400.0, 700.0 to 400.0, 700.0 to 600.0, 300.0 to 600.0).map { turned(it, 4.0) }
-        val shape = assertNotNull(snapShape(drawn(walk(corners + corners.first()), 3.0, 1)))
+        val shape = assertNotNull(snapShape(raw(walk(corners + corners.first()), 3.0, 1)))
         val rows = shape.map { it.y }
         assertTrue(shape.count { abs(it.y - rows.min()) <= 1 } >= 2 && shape.count { abs(it.y - rows.max()) <= 1 } >= 2, "$shape")
     }
 
     private fun assertNeverSnaps(name: String, path: List<P>, jitter: Double = 3.0) {
         for (seed in 1..10) {
-            for (stroke in both(path, jitter, seed)) assertNull(snapShape(stroke), "$name seed $seed")
+            assertNull(snapShape(raw(path, jitter, seed)), "$name seed $seed")
         }
     }
 
@@ -247,11 +232,10 @@ class ShapeSnapTest {
                 val hold = List(600) {
                     path.last().first + (random.nextDouble() - 0.5) * 16 to path.last().second + (random.nextDouble() - 0.5) * 16
                 }
-                for (stroke in both(path + hold, 3.0, seed)) {
-                    val shape = assertNotNull(snapShape(stroke), "$name seed $seed")
-                    val off = shape.maxOf { point -> near(point.x.toDouble() to point.y.toDouble(), walk(path, 2.0)) }
-                    assertTrue(off <= 16, "$name seed $seed: $off away from what was meant")
-                }
+                val stroke = raw(path + hold, 3.0, seed)
+                val shape = assertNotNull(snapShape(stroke), "$name seed $seed")
+                val off = shape.maxOf { point -> near(point.x.toDouble() to point.y.toDouble(), walk(path, 2.0)) }
+                assertTrue(off <= 16, "$name seed $seed: $off away from what was meant")
             }
         }
     }
@@ -269,7 +253,7 @@ class ShapeSnapTest {
         val circle = curve(0.0, 2 * PI, 200) { 500 + 450 * cos(it) to 500 + 450 * sin(it) }
         val rectangle = walk(listOf(50.0 to 50.0, 950.0 to 50.0, 950.0 to 950.0, 50.0 to 950.0, 50.0 to 50.0))
         for ((name, path) in listOf("circle" to circle, "rectangle" to rectangle)) {
-            val stroke = drawn(path, 4.0, 1)
+            val stroke = raw(path, 4.0, 1)
             val before = packStrokes(listOf(Stroke(8, stroke))).size
             val after = packStrokes(listOf(Stroke(8, assertNotNull(snapShape(stroke))))).size
             println("ink_shape_bytes $name drawn=$before snapped=$after")

@@ -2,13 +2,14 @@ package app.fresence.ui.room.sticker
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.HistoricalChange
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.dp
 import app.fresence.model.GridPoint
-import app.fresence.model.MOUSE_SMOOTHING
+import app.fresence.model.MOUSE_LAG_MS
 import app.fresence.model.StrokeSmoother
-import app.fresence.model.TOUCH_SMOOTHING
+import app.fresence.model.TOUCH_LAG_MS
 import app.fresence.model.snapShape
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
@@ -17,12 +18,11 @@ import app.fresence.uikit.cancelledUp
 private const val HOLD_MS = 500L
 private val HoldSlop = 6.dp
 
-private class PenLine(down: PointerInputChange, private val side: Float, private val slop: Float) {
-    private val smoother = StrokeSmoother(if (down.type == PointerType.Mouse) MOUSE_SMOOTHING else TOUCH_SMOOTHING)
+internal class PenLine(down: Offset, private var now: Long, lagMs: Float, private val side: Float, private val slop: Float) {
+    private val smoother = StrokeSmoother(lagMs)
     private val raw = mutableListOf<GridPoint>()
-    private var anchor = down.position
-    private var anchorAt = down.uptimeMillis
-    private var now = down.uptimeMillis
+    private var anchor = down
+    private var anchorAt = now
     private var moved = false
     private var tried = false
     var shape: List<GridPoint>? = null
@@ -34,23 +34,23 @@ private class PenLine(down: PointerInputChange, private val side: Float, private
     val live: List<GridPoint> get() = shape ?: smoother.line
 
     init {
-        feed(down.position)
+        feed(down, now)
     }
 
-    private fun feed(position: Offset) {
+    private fun feed(position: Offset, atMs: Long) {
         val at = position.toInk(side)
-        smoother.add(at.x, at.y)
+        smoother.add(at.x, at.y, atMs)
         raw += position.toGrid(side)
     }
 
-    fun follow(change: PointerInputChange) {
-        now = change.uptimeMillis
+    fun follow(position: Offset, atMs: Long, between: List<HistoricalChange> = emptyList()) {
+        now = atMs
         if (shape == null) {
-            change.historical.forEach { feed(it.position) }
-            feed(change.position)
+            between.forEach { feed(it.position, it.uptimeMillis) }
+            feed(position, now)
         }
-        if ((change.position - anchor).getDistance() > slop) {
-            anchor = change.position
+        if ((position - anchor).getDistance() > slop) {
+            anchor = position
             anchorAt = now
             moved = true
             tried = false
@@ -67,7 +67,8 @@ private class PenLine(down: PointerInputChange, private val side: Float, private
 }
 
 internal suspend fun AwaitPointerEventScope.penStroke(down: PointerInputChange, draft: StickerDraft, haptics: Haptics) {
-    val pen = PenLine(down, size.width.toFloat(), HoldSlop.toPx())
+    val lagMs = if (down.type == PointerType.Mouse) MOUSE_LAG_MS else TOUCH_LAG_MS
+    val pen = PenLine(down.position, down.uptimeMillis, lagMs, size.width.toFloat(), HoldSlop.toPx())
     fun hold() {
         if (!pen.snap()) return
         draft.line = pen.live
@@ -85,7 +86,7 @@ internal suspend fun AwaitPointerEventScope.penStroke(down: PointerInputChange, 
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             if (change.cancelledUp) return
             change.consume()
-            pen.follow(change)
+            pen.follow(change.position, change.uptimeMillis, change.historical)
             if (!change.pressed) break
             if (pen.shape == null) draft.line = pen.live
             if (pen.heldLongEnough) hold()

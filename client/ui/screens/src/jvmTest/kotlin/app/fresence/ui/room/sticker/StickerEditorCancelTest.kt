@@ -11,6 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.test.ComposeUiTest
@@ -39,6 +42,7 @@ import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.NoticeHost
 import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.Runner
+import app.fresence.uikit.captureToImage
 import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.material_symbols_rounded
 import app.fresence.uikit.runComposeUiTest
@@ -244,6 +248,29 @@ class StickerEditorCancelTest {
         assertTrue(hypot((drawn.last().x - end.x).toDouble(), (drawn.last().y - end.y).toDouble()) <= 2.0, "ends at ${drawn.last()}, released at $end")
     }
 
+    private fun ComposeUiTest.canvasPixels(): PixelMap = onNodeWithTag(CANVAS).captureToImage().toPixelMap()
+
+    private fun inked(now: PixelMap, blank: PixelMap): List<Offset> = (0 until now.height).flatMap { y ->
+        (0 until now.width).filter { x -> blank[x, y].luminance() - now[x, y].luminance() > INK_CONTRAST }.map { x -> Offset(x.toFloat(), y.toFloat()) }
+    }
+
+    private fun farthest(from: List<Offset>, to: List<Offset>): Float = from.maxOf { a -> to.minOf { b -> (a - b).getDistance() } }
+
+    @Test
+    fun theInkStaysWhereItWasDrawnWhenTheFingerLifts() = runComposeUiTest {
+        val rig = host()
+        val blank = canvasPixels()
+        drag(List(LINE_MOVES + 1) { Offset(0.25f + 0.5f * it / LINE_MOVES, 0.4f + 0.1f * sin(2 * PI * it / LINE_MOVES).toFloat()) })
+        frame()
+        val drawn = inked(canvasPixels(), blank)
+        release(rig)
+        assertEquals(1, rig.draft.strokeCount())
+        val kept = inked(canvasPixels(), blank)
+        assertTrue(drawn.size > LINE_MOVES && kept.size > LINE_MOVES, "ink pixels: ${drawn.size} drawn, ${kept.size} kept")
+        val moved = maxOf(farthest(drawn, kept), farthest(kept, drawn))
+        assertTrue(moved <= INK_SHIFT, "the ink moved by $moved px when the finger lifted")
+    }
+
     @Test
     fun aHeldRoughCircleIsStoredAsACircle() = runComposeUiTest {
         val rig = host()
@@ -312,6 +339,8 @@ class StickerEditorCancelTest {
         const val CHAOS_WAIT_FRAMES = 6
         const val LINE_MOVES = 40
         const val LINE_JITTER = 0.015f
+        const val INK_CONTRAST = 0.3f
+        const val INK_SHIFT = 6f
         const val CIRCLE_MOVES = 48
         const val CIRCLE_JITTER = 0.06
         const val ROUND_SPREAD = 0.03
