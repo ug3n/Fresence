@@ -32,6 +32,12 @@ private class Account : CustomTiles by SampleAgent(DemoClock()).customTiles {
     var slowly: suspend () -> Unit = {}
 
     val removed = mutableListOf<String>()
+    val stopped = mutableListOf<String>()
+
+    override suspend fun stopAsking(tile: String) {
+        refusal?.let { throw it }
+        stopped += tile
+    }
 
     override suspend fun removeCustomTile(tile: String) {
         slowly()
@@ -206,5 +212,27 @@ class CardTilesTest {
 
         assertEquals(listOf<Throwable>(refusal), refusedTunes)
         assertEquals(emptyList(), card.ahead)
+    }
+
+    @Test
+    fun aCardRequestTakenBackFromTheGalleryStopsWithNoQuestion() = runTest {
+        val card = card()
+
+        card.takeBack("c1")
+        runCurrent()
+
+        assertEquals(listOf("c1"), account.stopped)
+        assertNull(card.removal)
+        assertEquals(emptyList(), account.removed)
+    }
+
+    @Test
+    fun aRefusedTakeBackOfACardIsLogged() = runTest {
+        account.refusal = ClientError.Failed("denied")
+
+        card().takeBack("c1")
+        runCurrent()
+
+        assertEquals(listOf("card_take_back_failed"), logged)
     }
 }
