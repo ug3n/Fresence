@@ -1,5 +1,6 @@
 package app.fresence.ui.rooms
 
+import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.model.AccountId
 import app.fresence.model.AppModel
 import app.fresence.model.RoomId
@@ -11,7 +12,7 @@ import app.fresence.ui.resources.sticker_arrived_room
 import app.fresence.uikit.resources.loadString
 
 // A notice the platform shows; one with a collapse key replaces the shown notice of the same key.
-data class StickerNotice(val room: RoomId, val title: String, val text: String, val collapseKey: String? = null)
+data class StickerNotice(val room: RoomId, val title: String, val text: String, val collapseKey: String? = null, val picture: ImageBitmap? = null)
 
 suspend fun stickerNotice(model: AppModel, room: RoomId, author: AccountId): StickerNotice {
     val roomName = roomName(model, room)

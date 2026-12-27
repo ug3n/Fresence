@@ -1,9 +1,12 @@
 package app.fresence.desktop
 
+import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.client.media.PostArrival
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.stickers.StickerArrival
 import app.fresence.client.unmuted
+import app.fresence.desktop.linux.imageHint
+import app.fresence.desktop.linux.noticePicture
 import app.fresence.model.AppModel
 import app.fresence.ui.rooms.StickerNotice
 import app.fresence.ui.rooms.postNotice
@@ -51,7 +54,7 @@ internal interface Notifications : DBusInterface {
 private val dbusIds = ConcurrentHashMap<String, UInt32>()
 
 internal fun notifyOverDbus(notice: StickerNotice) {
-    val id = sendNotification(notice.title, notice.text, notice.collapseKey?.let { dbusIds[it] } ?: UInt32(0))
+    val id = sendNotification(notice.title, notice.text, notice.collapseKey?.let { dbusIds[it] } ?: UInt32(0), notice.picture)
     notice.collapseKey?.let { dbusIds[it] = id }
 }
 
@@ -66,10 +69,11 @@ internal fun noticeLook(launcher: String?): NoticeLook {
     return NoticeLook(packaged?.toUri()?.toString() ?: THEME_ICON, mapOf("desktop-entry" to Variant(DESKTOP_ENTRY)))
 }
 
-private fun sendNotification(summary: String, body: String, replaces: UInt32): UInt32 = sessionBus().use { bus ->
+private fun sendNotification(summary: String, body: String, replaces: UInt32, picture: ImageBitmap? = null): UInt32 = sessionBus().use { bus ->
     val look = noticeLook(System.getProperty(LAUNCHER_PROPERTY))
+    val hints = look.hints + listOfNotNull(picture?.let { "image-data" to imageHint(it) })
     bus.getRemoteObject(NOTIFICATIONS, NOTIFICATIONS_PATH, Notifications::class.java)
-        .Notify(APP_NAME, replaces, look.icon, summary, body, emptyList(), look.hints, SERVER_DEFAULT_TIMEOUT)
+        .Notify(APP_NAME, replaces, look.icon, summary, body, emptyList(), hints, SERVER_DEFAULT_TIMEOUT)
 }
 
 internal class NoticeSources(val model: StateFlow<AppModel>, val stickers: Flow<StickerArrival>, val posts: Flow<PostArrival>)
@@ -98,7 +102,7 @@ internal suspend fun notifyStickers(arrivals: Flow<StickerArrival>, model: State
     arrivals.unmuted(model) { it.room }.collect { (snapshot, arrival) ->
         val notice = stickerNotice(snapshot, arrival.room, arrival.author)
         catchNonCancel({ ProcessLog.warn("sticker_notify_failed", cause = it) }) {
-            withContext(Dispatchers.IO) { show(notice) }
+            withContext(Dispatchers.IO) { show(notice.copy(picture = noticePicture(arrival.sticker))) }
         }
     }
 }

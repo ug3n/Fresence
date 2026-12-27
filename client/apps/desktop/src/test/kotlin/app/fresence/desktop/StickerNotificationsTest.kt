@@ -2,14 +2,21 @@ package app.fresence.desktop
 
 import app.fresence.client.media.PostArrival
 import app.fresence.client.stickers.StickerArrival
+import app.fresence.desktop.linux.imageHint
 import app.fresence.model.AccountId
 import app.fresence.model.AppModel
 import app.fresence.model.MediaId
 import app.fresence.model.MediaItem
 import app.fresence.model.MediaRef
 import app.fresence.model.RoomId
+import app.fresence.model.STICKER_ID_BYTES
+import app.fresence.model.toWire
 import app.fresence.ui.rooms.StickerNotice
+import fresence.content.v1.Ink
+import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
+import fresence.content.v1.StickerItem
+import fresence.content.v1.StickerText
 import fresence.local.v1.Config
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CoroutineScope
@@ -22,11 +29,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
+import okio.ByteString.Companion.toByteString
 import java.nio.file.Files
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -47,6 +56,27 @@ class StickerNotificationsTest {
         notifyStickers(flowOf(StickerArrival(home, anna, Sticker(id = "s1".encodeUtf8()))), model, show)
 
         assertEquals(emptyList(), shown)
+    }
+
+    @Test
+    fun aStickerNotificationCarriesTheStickerAsItsImage() = runBlocking {
+        val sticker = Sticker(
+            id = ByteArray(STICKER_ID_BYTES) { 1 }.toByteString(),
+            made_at = Instant.fromEpochSeconds(1_800_000_000).toWire(),
+            paper = Paper.PAPER_YELLOW,
+            items = listOf(StickerItem(ink = Ink.INK_BLACK, text = StickerText("good luck", 100, 300, 150, 0))),
+        )
+
+        notifyStickers(flowOf(StickerArrival(home, anna, sticker)), MutableStateFlow(AppModel.initial(Config())), show)
+
+        val hint = imageHint(checkNotNull(shown.single().picture))
+        val image = hint.value
+        assertEquals("(iiibiiay)", hint.sig)
+        assertEquals(image.rowStride * image.height, image.data.size)
+        val alphas = image.data.filterIndexed { i, _ -> i % image.channels == image.channels - 1 }
+        assertEquals(setOf<Byte>(0, -1), setOf(alphas.first(), alphas[alphas.size / 2 + image.width / 2]))
+        val dark = image.data.toList().chunked(image.channels).count { (red, _, _, alpha) -> alpha == (-1).toByte() && red.toUByte() < 80u }
+        assertTrue(dark > 200, "only $dark dark pixels of the text")
     }
 
     @Test
