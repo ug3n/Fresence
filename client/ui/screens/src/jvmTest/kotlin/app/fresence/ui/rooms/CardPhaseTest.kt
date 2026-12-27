@@ -1,6 +1,5 @@
 package app.fresence.ui.rooms
 
-import androidx.compose.ui.geometry.Offset
 import app.fresence.card.tile.SeriesItem
 import app.fresence.ui.rooms.CardEvent.FollowEnded
 import app.fresence.ui.rooms.CardEvent.FollowStarted
@@ -28,7 +27,6 @@ import kotlin.test.assertTrue
 class CardPhaseTest {
     private val a = SeriesItem.Shot("a", Photo(), "a.jpg")
     private val b = SeriesItem.Shot("b", Photo(), "b.jpg")
-    private val at = Offset(3f, 4f)
 
     private fun CardPhase.after(vararg events: CardEvent): CardPhase = events.fold(this) { phase, event -> phase.on(event) }
 
@@ -38,7 +36,7 @@ class CardPhaseTest {
         Collapsed(follows = setOf(EXPAND)),
         Expanded(follows = setOf(EXPAND, STICKER)),
         Collapsed(tileless = Picked("a", null)),
-        Expanded(tileless = Viewing(a, at, paged = true, shown = "a")),
+        Expanded(tileless = Viewing(a, paged = true, shown = "a")),
     )
 
     private val events: List<CardEvent> = listOf(
@@ -50,8 +48,8 @@ class CardPhaseTest {
         FollowEnded(STICKER),
         PillPicked("b"),
         PillDropped,
-        PillOpened(b, at),
-        RevealOpened(b, at),
+        PillOpened(b),
+        RevealOpened(b),
         ItemShown("b"),
         ViewerClosed,
     )
@@ -64,8 +62,8 @@ class CardPhaseTest {
             is FollowEnded -> phase.withFollows(phase.follows - event.kind)
             is PillPicked -> if (tileless is Viewing) phase else phase.withTileless(Picked("b", tileless.shown))
             PillDropped -> if (tileless is Picked) phase.withTileless(Idle(tileless.shown)) else phase
-            is PillOpened -> phase.withTileless(Viewing(b, at, paged = true, shown = "b"))
-            is RevealOpened -> phase.withTileless(Viewing(b, at, paged = false, shown = "b"))
+            is PillOpened -> phase.withTileless(Viewing(b, paged = true, shown = "b"))
+            is RevealOpened -> phase.withTileless(Viewing(b, paged = false, shown = "b"))
             is ItemShown -> phase.withTileless(
                 when (tileless) {
                     is Idle -> Idle("b")
@@ -99,20 +97,20 @@ class CardPhaseTest {
 
     @Test
     fun aPickedPillOpensTheViewerAndClosingKeepsTheShownPostRaised() {
-        val closed = Collapsed().after(PillPicked("a"), PillOpened(a, at), ItemShown("b"), ViewerClosed)
+        val closed = Collapsed().after(PillPicked("a"), PillOpened(a), ItemShown("b"), ViewerClosed)
         assertEquals(Idle("b"), closed.tileless)
         assertNull(closed.tileless.view)
     }
 
     @Test
     fun aPillTappedUnderAnOpenViewerIsIgnored() {
-        val viewing = Collapsed().after(RevealOpened(a, at))
+        val viewing = Collapsed().after(RevealOpened(a))
         assertEquals(viewing, viewing.on(PillPicked("b")))
     }
 
     @Test
     fun theSavedPhaseKeepsOnlyWhetherTheCardWasExpanded() {
-        val busy = Expanded(Viewing(a, at, paged = true, shown = "a"), setOf(EXPAND))
+        val busy = Expanded(Viewing(a, paged = true, shown = "a"), setOf(EXPAND))
         assertEquals(Expanded(), CardPhase.initial(busy.expanded))
         assertEquals(Collapsed(), CardPhase.initial(false))
     }

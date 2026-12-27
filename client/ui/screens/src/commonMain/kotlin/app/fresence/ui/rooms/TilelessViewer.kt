@@ -2,7 +2,6 @@ package app.fresence.ui.rooms
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.media.MediaViewing
@@ -16,12 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Stable
-internal class TilelessViewer(
-    private val send: (CardEvent) -> Unit,
-    private val markSeen: (SeriesItem) -> Unit,
-    private val frame: () -> Rect,
-    private val origin: (card: Rect) -> Offset,
-) {
+internal class TilelessViewer(private val send: (CardEvent) -> Unit, private val markSeen: (SeriesItem) -> Unit, private val frame: () -> Rect) {
     private class Pick(val post: String?, val pending: SeriesItem?, val posts: OwnCardPosts?)
 
     private class Watch(
@@ -88,7 +82,7 @@ internal class TilelessViewer(
             pick.post == null -> Unit
             pending == null || pending.unavailable -> send(CardEvent.PillDropped)
             pending.file != null -> {
-                send(CardEvent.PillOpened(pending, origin(frame())))
+                send(CardEvent.PillOpened(pending))
                 viewed = pick.posts
                 viewed?.viewOnCard(pending.id) { drawn?.close() }
             }
@@ -111,8 +105,8 @@ internal class TilelessViewer(
     private suspend fun openWatched(watch: Watch) {
         val reveal = watch.tileless ?: return
         val item = watch.readyItem ?: return
-        val placed = snapshotFlow(frame).first { !it.isEmpty }
-        send(CardEvent.RevealOpened(item, origin(placed)))
+        snapshotFlow(frame).first { !it.isEmpty }
+        send(CardEvent.RevealOpened(item))
         watches.value?.report?.invoke(reveal, null)
     }
 }

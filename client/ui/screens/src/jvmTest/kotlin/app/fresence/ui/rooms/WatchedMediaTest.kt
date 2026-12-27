@@ -312,16 +312,6 @@ class WatchedMediaTest : MainClockTest() {
     }
 
     @Test
-    fun aPostOpenedFromOutsideStartsAtTheVisiblePartOfItsCardOrAtTheMiddleOfTheListWhenNoneIsVisible() {
-        val list = Rect(0f, 100f, 400f, 900f)
-        assertEquals(Offset(200f, 850f), tilelessOrigin(Rect(0f, 800f, 400f, 1200f), list))
-        assertEquals(Offset(200f, 500f), tilelessOrigin(Rect(0f, 1000f, 400f, 1200f), list))
-        assertEquals(Offset(200f, 500f), tilelessOrigin(Rect(0f, -400f, 400f, -100f), list))
-        assertEquals(Offset(200f, 300f), tilelessOrigin(Rect(0f, 200f, 400f, 400f), list))
-        assertEquals(Offset(200f, 300f), tilelessOrigin(Rect(0f, 200f, 400f, 400f), Rect.Zero))
-    }
-
-    @Test
     fun aDismissDragClosesTheViewerOfAPostTheOwnersCardHasNoTileFor() = runBare {
         val (older, _) = mayasPhotos()
         val shell = showShell(RecordingSeen(), agentOf(tilelessMaya()) {})

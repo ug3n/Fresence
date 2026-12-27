@@ -1,7 +1,6 @@
 package app.fresence.ui.rooms
 
 import androidx.compose.runtime.saveable.Saver
-import androidx.compose.ui.geometry.Offset
 import app.fresence.card.tile.SeriesItem
 
 enum class FollowKind { EXPAND, STICKER }
@@ -17,7 +16,7 @@ sealed interface TilelessPhase {
         override val picked: String get() = post
     }
 
-    data class Viewing(val item: SeriesItem, val at: Offset?, val paged: Boolean, override val shown: String) : TilelessPhase {
+    data class Viewing(val item: SeriesItem, val paged: Boolean, override val shown: String) : TilelessPhase {
         override val view: SeriesItem get() = item
     }
 }
@@ -51,9 +50,9 @@ sealed interface CardEvent {
 
     data object PillDropped : CardEvent
 
-    data class PillOpened(val item: SeriesItem, val at: Offset) : CardEvent
+    data class PillOpened(val item: SeriesItem) : CardEvent
 
-    data class RevealOpened(val item: SeriesItem, val at: Offset) : CardEvent
+    data class RevealOpened(val item: SeriesItem) : CardEvent
 
     data class ItemShown(val id: String) : CardEvent
 
@@ -69,8 +68,8 @@ fun CardPhase.on(event: CardEvent): CardPhase = when (event) {
     is CardEvent.FollowEnded -> with(follows = follows - event.kind)
     is CardEvent.PillPicked -> if (tileless is TilelessPhase.Viewing) this else with(tileless = TilelessPhase.Picked(event.post, tileless.shown))
     CardEvent.PillDropped -> if (tileless is TilelessPhase.Picked) with(tileless = TilelessPhase.Idle(tileless.shown)) else this
-    is CardEvent.PillOpened -> with(tileless = TilelessPhase.Viewing(event.item, event.at, paged = true, shown = event.item.id))
-    is CardEvent.RevealOpened -> with(tileless = TilelessPhase.Viewing(event.item, event.at, paged = false, shown = event.item.id))
+    is CardEvent.PillOpened -> with(tileless = TilelessPhase.Viewing(event.item, paged = true, shown = event.item.id))
+    is CardEvent.RevealOpened -> with(tileless = TilelessPhase.Viewing(event.item, paged = false, shown = event.item.id))
     is CardEvent.ItemShown -> with(tileless = tileless.shownAs(event.id))
     CardEvent.ViewerClosed -> if (tileless is TilelessPhase.Viewing) with(tileless = TilelessPhase.Idle(tileless.shown)) else this
 }

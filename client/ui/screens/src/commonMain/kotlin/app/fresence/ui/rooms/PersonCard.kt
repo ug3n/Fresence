@@ -143,7 +143,6 @@ private val SectionGap = 16.dp
 private val NoteGap = 4.dp
 private val NoteClearance = NoteSize - NoteOverhang - CardPadding + NoteGap
 private val ExampleDrawnAlpha = { SAMPLE_CONTENT_ALPHA }
-private val TilelessOriginRadius = 8.dp
 private val NAMED_COMPUTER_MS = 4.seconds
 private const val ROOM_THRESHOLD = 0.001f
 
@@ -279,12 +278,7 @@ fun PersonCard(
     val detailShown = remember { Section(fraction) }
     val scroll = remember { CardScroll(detailShown, { currentPhase() }) { send(it) } }
     val latestMedia by rememberUpdatedState(cardMedia)
-    val latestFollow by rememberUpdatedState(follow)
-    val viewer = remember {
-        TilelessViewer({ send(it) }, { latestMedia.markOpened(it) }, { scroll.frame }) { placed ->
-            tilelessOrigin(placed, latestFollow?.viewport?.invoke() ?: Rect.Zero) - placed.topLeft
-        }
-    }
+    val viewer = remember { TilelessViewer({ send(it) }, { latestMedia.markOpened(it) }, { scroll.frame }) }
     val allPosts = cardMedia.items(view.posts)
     val pillItems = allPosts.filter { shown && view.mediaSpot(it.id).let { spot -> spot == null || !expanded && spot.grid == GridKind.DETAIL } }
     val pillSeen = seen?.keys.takeUnless { card.me }

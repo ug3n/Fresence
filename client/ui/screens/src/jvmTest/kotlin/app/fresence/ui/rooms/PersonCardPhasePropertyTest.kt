@@ -1,6 +1,5 @@
 package app.fresence.ui.rooms
 
-import androidx.compose.ui.geometry.Offset
 import app.fresence.card.tile.SeriesItem
 import app.fresence.ui.rooms.CardEvent.FollowEnded
 import app.fresence.ui.rooms.CardEvent.FollowStarted
@@ -48,8 +47,8 @@ class PersonCardPhasePropertyTest {
         FollowEnded::class -> FollowEnded(FollowKind.entries.random(random))
         PillPicked::class -> PillPicked(id(random))
         PillDropped::class -> PillDropped
-        PillOpened::class -> PillOpened(item(random), Offset(random.nextInt(3).toFloat(), 0f))
-        RevealOpened::class -> RevealOpened(item(random), Offset(random.nextInt(3).toFloat(), 0f))
+        PillOpened::class -> PillOpened(item(random))
+        RevealOpened::class -> RevealOpened(item(random))
         ItemShown::class -> ItemShown(id(random))
         else -> ViewerClosed
     }
@@ -72,8 +71,8 @@ class PersonCardPhasePropertyTest {
             event is PillPicked && was !is Viewing && now != Picked(event.post, was.shown) -> "$event gives $now from $was"
             event is PillDropped && was is Picked && now != Idle(was.shown) -> "a dropped pill gives $now from $was"
             event is PillDropped && was !is Picked && !tilelessKept -> "a dropped pill changes $was to $now"
-            event is PillOpened && now != Viewing(event.item, event.at, paged = true, shown = event.item.id) -> "$event gives $now"
-            event is RevealOpened && now != Viewing(event.item, event.at, paged = false, shown = event.item.id) -> "$event gives $now"
+            event is PillOpened && now != Viewing(event.item, paged = true, shown = event.item.id) -> "$event gives $now"
+            event is RevealOpened && now != Viewing(event.item, paged = false, shown = event.item.id) -> "$event gives $now"
             event is ItemShown && now.shown != event.id -> "$event leaves shown at ${now.shown}"
             event is ItemShown && (now.picked != was.picked || now.view != was.view || now::class != was::class) ->
                 "$event changes more than the shown id: $was to $now"
@@ -102,7 +101,7 @@ class PersonCardPhasePropertyTest {
     fun aTableThatOpensAViewerOverAPickedPillAndKeepsThePickIsFound() {
         val broken = { phase: CardPhase, event: CardEvent ->
             if (phase.tileless is Picked && event is PillOpened) {
-                Collapsed(Viewing(event.item, event.at, paged = false, shown = event.item.id), phase.follows)
+                Collapsed(Viewing(event.item, paged = false, shown = event.item.id), phase.follows)
             } else {
                 phase.on(event)
             }

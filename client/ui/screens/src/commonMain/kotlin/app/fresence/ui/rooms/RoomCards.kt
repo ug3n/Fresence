@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
@@ -72,9 +71,6 @@ internal val CardPadding = 12.dp
 private const val OWN_CARD_KEY = "own"
 
 class ExpandFollow(val scroll: ScrollState, val viewport: () -> Rect, val clearance: Dp, val dip: FabDip? = null)
-
-internal fun tilelessOrigin(card: Rect, viewport: Rect): Offset =
-    if (viewport.isEmpty) card.center else card.intersect(viewport).takeUnless { it.isEmpty }?.center ?: viewport.center
 
 @Composable
 fun RoomCards(
