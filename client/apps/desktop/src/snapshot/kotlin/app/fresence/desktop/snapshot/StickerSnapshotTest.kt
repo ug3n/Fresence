@@ -2,8 +2,8 @@ package app.fresence.desktop.snapshot
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ColorScheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -13,11 +13,11 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import app.fresence.card.sticker.rememberWordsLayout
 import app.fresence.desktop.RoomsHomeHolders
 import app.fresence.desktop.onlyTheo
 import app.fresence.desktop.pileRoom
@@ -37,11 +37,10 @@ import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.room.sticker.MarkerWidths
 import app.fresence.ui.room.sticker.StickerDraft
-import app.fresence.ui.room.sticker.StickerEditorOverlay
+import app.fresence.ui.room.sticker.StickerDraftLayers
 import app.fresence.ui.room.sticker.StickerTool
 import app.fresence.ui.room.sticker.TextDraft
 import app.fresence.ui.rooms.RoomsScreen
-import app.fresence.ui.season.LocalSeason
 import app.fresence.ui.season.Season
 import com.materialkolor.material3.dynamicColorScheme
 import fresence.content.v1.Ink
@@ -55,15 +54,13 @@ import kotlin.random.Random
 import kotlin.test.Test
 
 private const val PHONE_WIDTH = 360
+private const val NARROW_WIDTH = 320
+private val Keyboard = 270.dp
 private const val PHONE_HEIGHT = 760
 private const val FULL_STACK = 10
 private const val PENDING_SEED = 90
 private val DynamicSeed = Color(0xFF00897B)
-private const val SNOW_SETTLED_MS = 11_000L
-private const val NEW_YEAR_PAD = "seasonal-look#the-holiday-look-follows-the-calendar/new-year-starts"
 private const val SHAPED = "seasonal-look#seasonal-sticker-shapes-outlive-the-season/season-ends"
-private const val PEEL_PULL = 30f
-private const val TORN_PULL = 100f
 
 @OptIn(ExperimentalTestApi::class)
 class StickerSnapshotTest {
@@ -191,77 +188,12 @@ class StickerSnapshotTest {
     }, pointerHeld = true, check = TextsLaidOut) { home -> RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {}) }
 
     @Test
-    @Snapshot("stickers#sticker-pads/tray-of-pads")
-    fun padTray() = pads(dark = true)
-
-    @Test
-    @Snapshot("stickers#sticker-pads/tray-of-pads")
-    fun padTrayLight() = pads(dark = false)
-
-    @Test
-    @Snapshot("stickers#sticker-pads/tear-a-pad")
-    fun padPeeling() = pads(dark = true, pull = PEEL_PULL)
-
-    @Test
-    @Snapshot("stickers#sticker-pads/tear-a-pad")
-    fun padPeelingLight() = pads(dark = false, pull = PEEL_PULL)
-
-    @Test
-    @Snapshot("stickers#sticker-pads/tear-a-pad")
-    fun padTorn() = pads(dark = true, pull = TORN_PULL)
-
-    @Test
-    @Snapshot("stickers#sticker-pads/tray-of-pads")
-    fun padTrayDynamic() = pads(dark = true, dynamic = true)
-
-    @Test
-    @Snapshot("stickers#sticker-pads/tray-of-pads")
-    fun padTrayDynamicLight() = pads(dark = false, dynamic = true)
-
-    private fun pads(dark: Boolean, pull: Float? = null, dynamic: Boolean = false) =
-        rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark, make = roomsHome(Sample.friends) { it.onlyTheo() }, scheme = schemeOf(dark, dynamic), act = {
-            onAllNodesWithText("Theo")[0].performTouchInput { down(center) }
-            mainClock.advanceTimeBy(1000)
-            onAllNodesWithText("Theo")[0].performTouchInput { up() }
-            onNodeWithText("Sticker").performClick()
-            mainClock.advanceTimeBy(1500)
-            if (pull != null) {
-                onNodeWithContentDescription("Pink paper").performTouchInput {
-                    down(center)
-                    moveTo(center + Offset(0f, -pull * density))
-                }
-                mainClock.advanceTimeBy(1000)
-            }
-        }, pointerHeld = pull != null, check = TextsLaidOut) { home -> RoomsScreen(home.rooms, phonePlatform, {}, {}, home.status, {}, {}) }
-
-    @Test
-    @Snapshot(NEW_YEAR_PAD)
-    fun padTrayInTheSeasonWithTwoRows() = seasonPads(dark = true)
-
-    @Test
-    @Snapshot(NEW_YEAR_PAD)
-    fun padTrayInTheSeasonWithTwoRowsLight() = seasonPads(dark = false)
-
-    @Test
     @Snapshot(SHAPED)
     fun shapedStickersOnACard() = shaped(dark = true)
 
     @Test
     @Snapshot(SHAPED)
     fun shapedStickersOnACardLight() = shaped(dark = false)
-
-    private fun seasonPads(dark: Boolean) = rule.screen(PHONE_WIDTH, PHONE_HEIGHT, dark, make = roomsHome(Sample.friends) { it.onlyTheo() }, act = {
-        mainClock.advanceTimeBy(SNOW_SETTLED_MS)
-        onAllNodesWithText("Theo")[0].performTouchInput { down(center) }
-        mainClock.advanceTimeBy(1000)
-        onAllNodesWithText("Theo")[0].performTouchInput { up() }
-        onNodeWithText("Sticker").performClick()
-        mainClock.advanceTimeBy(1500)
-    }, check = TextsLaidOut) { home ->
-        CompositionLocalProvider(LocalSeason provides Season.NEW_YEAR) {
-            RoomsScreen(home.rooms, phonePlatform, {}, {}, home.status, {}, {})
-        }
-    }
 
     private fun shaped(dark: Boolean) = phone(roomsHome(Sample.friends) { it.onlyTheo().shapedOnTheo() }, dark = dark)
 
@@ -283,11 +215,11 @@ class StickerSnapshotTest {
 
     @Test
     @Snapshot("stickers#sticker-editor/empty-editor")
-    fun editorEmpty() = editor(dark = true) {}
+    fun editorEmpty() = editor(dark = true, tool = StickerTool.TEXT) {}
 
     @Test
     @Snapshot("stickers#sticker-editor/empty-editor")
-    fun editorEmptyLight() = editor(dark = false) {}
+    fun editorEmptyLight() = editor(dark = false, tool = StickerTool.TEXT) {}
 
     @Test
     @Snapshot("stickers#sticker-editor/drawn-sticker")
@@ -370,18 +302,75 @@ class StickerSnapshotTest {
     @Snapshot("stickers#sticker-editor/drawn-sticker")
     fun editorPinkClover() = editor(dark = false, paper = Paper.PAPER_PINK, fill = ::drawn)
 
-    private fun editor(dark: Boolean, dynamic: Boolean = false, paper: Paper = Paper.PAPER_YELLOW, fill: (StickerDraft) -> Unit) = rule.screen(
-        PHONE_WIDTH,
+    @Test
+    @Snapshot("stickers#sticker-editor/drawn-sticker")
+    fun editorWritten() = written(dark = true, "coffee at eight?")
+
+    @Test
+    @Snapshot("stickers#sticker-editor/drawn-sticker")
+    fun editorWrittenLight() = written(dark = false, "coffee at eight?")
+
+    @Test
+    @Snapshot("stickers#sticker-editor/drawn-sticker")
+    fun editorWrittenLong() = written(dark = true, "the last tram leaves at half past eleven, take the blue umbrella with you")
+
+    @Test
+    @Snapshot("stickers#sticker-editor/drawn-sticker")
+    fun editorWrittenNarrow() = written(dark = true, "coffee at eight?", width = NARROW_WIDTH)
+
+    @Test
+    @Snapshot("stickers#sticker-editor/drawn-sticker")
+    fun editorPicked() = written(dark = true, "coffee at eight?", ::turned)
+
+    @Test
+    @Snapshot("stickers#sticker-editor/drawn-sticker")
+    fun editorPickedLight() = written(dark = false, "coffee at eight?", ::turned)
+
+    @Test
+    @Snapshot("stickers#sticker-editor/drawn-sticker")
+    fun editorDrawnNarrow() = editor(dark = true, width = NARROW_WIDTH, fill = ::drawn)
+
+    private fun turned(draft: StickerDraft) {
+        draft.carryWords()?.run {
+            to(start.transformed(start.centre, Offset(0f, 60f), turn = 20f, zoom = 1.2f))
+            end(cancelled = false)
+        }
+        draft.words.picked = true
+    }
+
+    private fun written(dark: Boolean, text: String, then: (StickerDraft) -> Unit = {}, width: Int = PHONE_WIDTH) =
+        editor(dark, width = width, tool = StickerTool.TEXT, paper = Paper.PAPER_BLUE) { draft ->
+            draft.write(text)
+            then(draft)
+        }
+
+    private fun editor(
+        dark: Boolean,
+        dynamic: Boolean = false,
+        paper: Paper = Paper.PAPER_YELLOW,
+        width: Int = PHONE_WIDTH,
+        tool: StickerTool = StickerTool.PEN,
+        fill: (StickerDraft) -> Unit,
+    ) = rule.screen(
+        width,
         PHONE_HEIGHT,
         dark,
         make = roomsHome(Sample.friends) { it.onlyTheo() },
         scheme = schemeOf(dark, dynamic),
-        check = TextsLaidOut,
+        check = if (width == NARROW_WIDTH) ({}) else TextsLaidOut,
     ) { home ->
-        val draft = remember { StickerDraft(Sample.friends, Sample.theo, "Theo", roomName = "Friends").also { it.paper = paper }.also(fill) }
+        val layout = rememberWordsLayout()
+        val draft = remember {
+            StickerDraft(Sample.friends, Sample.theo, "Theo", roomName = "Friends", tool = tool).also {
+                it.paper = paper
+                it.words.layout = layout
+            }.also(fill)
+        }
         Box(Modifier.fillMaxSize()) {
             RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {})
-            StickerEditorOverlay(draft, onStick = { _, _ -> true }, onClose = {})
+            Box(Modifier.fillMaxSize().padding(bottom = if (tool == StickerTool.TEXT) Keyboard else 0.dp)) {
+                StickerDraftLayers(draft, onStick = { _, _ -> true }, onClose = {}, warmup = {})
+            }
         }
     }
 

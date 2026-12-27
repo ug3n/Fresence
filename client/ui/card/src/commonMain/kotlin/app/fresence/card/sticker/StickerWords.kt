@@ -194,7 +194,7 @@ fun Density.placeWords(text: StickerText, square: Rect, pen: MarkPen, safe: Stic
     val tilt = text.tilt.toFloat()
     fun style(px: Float) = TextStyle(fontFamily = pen.font, fontWeight = FontWeight.Bold, fontSize = px.toSp())
     if (text.laidByWriter) return PlacedWords(block(text.text.trimEnd('\n'), size, measurer, ::style), at, tilt, 1f)
-    fun line(px: Float) = measurer.measure(text.text, style(px), softWrap = false, maxLines = 1)
+    fun line(px: Float) = measurer.measure(text.text, style(px), softWrap = false, maxLines = 1, density = this)
     val full = line(size)
     if (safe == null) return PlacedWords(full, at, tilt, 1f)
     val canvas = stickerCanvas(square)
@@ -231,7 +231,7 @@ internal fun DrawScope.drawWords(text: StickerText, color: Color, square: Rect, 
     rotate(placed.tilt, placed.topLeft) { drawText(placed.layout, color, placed.topLeft) }
 }
 
-private fun wrapped(
+private fun Density.wrapped(
     text: String,
     full: TextLayoutResult,
     size: Float,
@@ -251,9 +251,10 @@ private fun wrapped(
     }
 }
 
-private fun block(lines: String, px: Float, measurer: TextMeasurer, style: (Float) -> TextStyle): TextLayoutResult {
-    val left = measurer.measure(lines, style(px), softWrap = false)
-    return measurer.measure(lines, style(px).copy(textAlign = TextAlign.Center), softWrap = false, constraints = Constraints.fixedWidth(left.size.width))
+private fun Density.block(lines: String, px: Float, measurer: TextMeasurer, style: (Float) -> TextStyle): TextLayoutResult {
+    val left = measurer.measure(lines, style(px), softWrap = false, density = this)
+    val centred = style(px).copy(textAlign = TextAlign.Center)
+    return measurer.measure(lines, centred, softWrap = false, constraints = Constraints.fixedWidth(left.size.width), density = this)
 }
 
 fun splitLines(text: String, count: Int, layout: TextLayoutResult): String? {

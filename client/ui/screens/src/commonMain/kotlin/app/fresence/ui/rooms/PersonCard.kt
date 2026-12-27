@@ -107,6 +107,7 @@ import app.fresence.ui.room.holdSlot
 import app.fresence.ui.room.liftedWhileHeld
 import app.fresence.ui.room.notesCopiedWhileHeld
 import app.fresence.ui.room.rememberHeldCard
+import app.fresence.ui.room.shakesWhenFull
 import app.fresence.ui.room.sticker.NoteOverhang
 import app.fresence.ui.room.sticker.NoteSize
 import app.fresence.ui.room.sticker.RowEnd
@@ -368,7 +369,7 @@ fun PersonCard(
                     .bottomSpace { NoteOverhang * room.value }
                     .unfolds(unfolding, MaterialTheme.colorScheme.pageSurface)
                     .then(if (card.example) Modifier.sampleOutline(MaterialTheme.colorScheme.outlineVariant) else Modifier)
-                    .then(if (menu == null) Modifier.pressSpring(press, enabled = taps) else Modifier)
+                    .then(if (menu == null) Modifier.pressSpring(press, enabled = taps) else Modifier.shakesWhenFull(menu, target))
                     .liftedWhileHeld(held, CardShape, LiftElevation)
                     .bringIntoViewRequester(scroll.bringIntoView)
                     .onSizeChanged { scroll.size = unfolding.closed(it) }

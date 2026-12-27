@@ -73,6 +73,8 @@ sealed interface HoldTarget {
     }
 }
 
+internal class StickerRefusal(val account: AccountId)
+
 private sealed interface Reopening {
     data class Waiting(val target: String, val step: HoldStep) : Reopening
 
@@ -135,6 +137,9 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
     internal var onPick: (HoldItem) -> Unit = {}
     internal var pointerHover by mutableStateOf(false)
     private var onSticker: (HoldTarget.Friend) -> Unit = {}
+    private var onFull: () -> Unit = {}
+    internal var refusal by mutableStateOf<StickerRefusal?>(null)
+        private set
 
     internal fun holds(held: HeldCard): Boolean = open && holder === held
 
@@ -151,7 +156,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
 
         fun charge(prepare: Boolean) {
             charging = held.target
-            if (open || !prepare || motion?.running == true) return
+            if (open || !prepare || motion?.running == true || held.target is HoldTarget.Friend) return
             prepare(held, HoldStep.MAIN)
             prepared = held.target
         }
@@ -242,14 +247,26 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
     internal fun opensOn(target: HoldTarget) = !pointerHover || target is HoldTarget.Own
 
     internal fun writeSticker(friend: HoldTarget.Friend, coordinates: LayoutCoordinates) {
-        if (friend.full) return
+        if (friend.full) {
+            refusal = StickerRefusal(friend.account)
+            onFull()
+            return
+        }
         card = coordinates
         cardBounds = coordinates.boundsInRoot()
         onSticker(friend)
     }
 
-    internal fun stickerEntry(onSticker: (HoldTarget.Friend) -> Unit) {
+    internal fun stickerEntry(onFull: () -> Unit = {}, onSticker: (HoldTarget.Friend) -> Unit) {
         this.onSticker = onSticker
+        this.onFull = onFull
+    }
+
+    internal fun held(card: HeldCard, at: Offset?) {
+        when (val target = card.target) {
+            is HoldTarget.Friend -> card.coordinates?.let { writeSticker(target, it) }
+            HoldTarget.Own -> showAt(card, at)
+        }
     }
 
     fun dismiss() {
@@ -315,6 +332,7 @@ fun BoxScope.HoldMenuOverlay(
     hover: Boolean = false,
     onChangePhoto: () -> Unit = {},
     onRename: () -> Unit = {},
+    onFull: () -> Unit = {},
     onEditCard: () -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -324,13 +342,19 @@ fun BoxScope.HoldMenuOverlay(
     SideEffect {
         menu.motion = motion
         menu.pointerHover = hover
-        menu.stickerEntry(onSticker)
+        menu.stickerEntry(
+            onFull = {
+                haptics.play(Haptic.DROP_REFUSED)
+                onFull()
+            },
+            onSticker = onSticker,
+        )
         val actions = HoldActions(onSticker, onEditCard, onChangePhoto, onRename)
         menu.onPick = { item -> pickHoldItem(menu, state, item, note, actions) { haptics.play(it) } }
     }
     val currentWarmup by rememberUpdatedState(warmup)
     BackHandler(menu.open) { menu.back(ui.hidden != null) }
-    val warming = menu.open || menu.preparing
+    val warming = menu.open || menu.preparing || menu.chargingTarget is HoldTarget.Friend
     LaunchedEffect(warming) { if (warming) currentWarmup() }
     LaunchedEffect(menu) { menu.reopen() }
     LaunchedEffect(menu, menu.holder.takeIf { menu.open }) { menu.keepHeldInView() }

@@ -34,16 +34,12 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.click
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.font.FontFamily
@@ -1162,38 +1158,6 @@ class StickerPadTest {
         onNodeWithTag("sticker-restore").assertDoesNotExist()
         runOnIdle { draft.undo() }
         assertTrue(draft.empty, "the restore is not one undo step")
-    }
-
-    private fun ComposeUiTest.typingInTheEditor(): StickerDraft {
-        val draft = pad(stage = StickerStage.EDITOR, desktop = true)
-        onNodeWithText("Text").performClick()
-        settle()
-        onNodeWithTag("sticker-canvas").performMouseInput { click() }
-        settle()
-        return draft
-    }
-
-    @Test
-    fun textTypedAfterPickingAnInkLandsOnTheNote() = runBare {
-        val draft = typingInTheEditor()
-        onNodeWithContentDescription("Red ink").performMouseInput { click() }
-        settle()
-        onNode(isFocused()).performTextInput("word")
-        runOnIdle { draft.commitText() }
-        assertEquals("word", draft.items.single().text?.text)
-    }
-
-    @Test
-    fun textTypedAfterAnUndoLandsOnTheNote() = runBare {
-        val draft = typingInTheEditor()
-        onNode(isFocused()).performTextInput("one")
-        onNodeWithTag("sticker-canvas").performMouseInput { click(center / 2f) }
-        settle()
-        onNodeWithContentDescription("Undo").performMouseInput { click() }
-        settle()
-        onNode(isFocused()).performTextInput("two")
-        runOnIdle { draft.commitText() }
-        assertEquals("two", draft.items.single().text?.text)
     }
 
     @Test

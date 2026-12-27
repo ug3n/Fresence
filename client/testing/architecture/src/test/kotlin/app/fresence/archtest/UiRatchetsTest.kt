@@ -693,7 +693,7 @@ class UiRatchetsTest {
                 FreshPill.kt FreshPill 64/1/6
                 GridEditor.kt GridEditor 241/4/5
                 GridEdits.kt List.pushedAside 29/0/5
-                HoldGesture.kt Modifier.holdMenu 15/0/4
+                HoldGesture.kt Modifier.holdMenu 9/0/4
                 HoldMenuFrame.kt BoxScope.HoldMenuFrame 25/1/3
                 JoinSheet.kt ColumnScope.JoinSheetContent 85/0/5
                 OfferTicket.kt OfferTicket 102/1/10
@@ -717,7 +717,7 @@ class UiRatchetsTest {
                 Shell.kt HomeScreen 257/9/18
                 Shell.kt Shell 97/5/13
                 StickerEditor.kt AwaitPointerEventScope.draw 41/0/2
-                StickerEditor.kt BoxScope.StickerEditorOverlay 194/4/5
+                StickerEditor.kt BoxScope.StickerEditorOverlay 171/4/5
                 StickerPad.kt BoxScope.StickerPadStage 67/4/5
                 StickerPad.kt PadSheet 43/0/4
                 StickerPile.kt StickerPile.drag 15/0/2

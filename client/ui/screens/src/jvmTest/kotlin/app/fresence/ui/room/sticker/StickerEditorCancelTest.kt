@@ -51,7 +51,6 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -115,18 +114,14 @@ class StickerEditorCancelTest {
     private fun StickerDraft.strokeCount(): Int = items.sumOf { item -> item.strokes?.let(::unpackStrokes)?.size ?: 0 }
 
     @Test
-    fun theStickerEditorRetryNoticeSitsUnderTheHandleAndRetries() = runComposeUiTest {
+    fun theStickerEditorRetryNoticeSitsAboveThePaperAndRetries() = runComposeUiTest {
         val rig = host(withNotices = true)
         var retried = 0
         rig.runner.offer("Could not send the sticker", "Retry", NoticeKind.ERROR) { retried++ }
         mainClock.advanceTimeBy(1000)
         val notice = onNodeWithTag(NOTICE_TAG).fetchSemanticsNode().boundsInRoot
-        val handle = onNodeWithTag("sticker-handle").fetchSemanticsNode().boundsInRoot
         val canvas = onNodeWithTag(CANVAS).fetchSemanticsNode().boundsInRoot
-        val sheet = onNodeWithTag("sticker-editor-sheet").fetchSemanticsNode().boundsInRoot
-        assertTrue(notice.top >= handle.bottom, "notice $notice sits over the handle $handle")
         assertTrue(notice.bottom <= canvas.top, "notice $notice covers the canvas $canvas")
-        assertTrue(notice.top >= sheet.top && notice.bottom <= sheet.bottom, "notice $notice is outside the sheet $sheet")
         onNodeWithText("Retry").performClick()
         mainClock.advanceTimeBy(1000)
         assertEquals(1, retried)
@@ -134,7 +129,7 @@ class StickerEditorCancelTest {
     }
 
     @Test
-    fun aNoticeShowingWhenTheStickerEditorOpensMovesUnderTheHandle() = runComposeUiTest {
+    fun aNoticeShowingWhenTheStickerEditorOpensMovesAboveThePaper() = runComposeUiTest {
         val rig = host(withNotices = true, open = false)
         rig.runner.tell("Copied")
         mainClock.advanceTimeBy(500)
@@ -143,10 +138,8 @@ class StickerEditorCancelTest {
         val notices = onAllNodesWithTag(NOTICE_TAG).fetchSemanticsNodes()
         assertEquals(1, notices.size)
         val notice = notices.single().boundsInRoot
-        val handle = onNodeWithTag("sticker-handle").fetchSemanticsNode().boundsInRoot
         val canvas = onNodeWithTag(CANVAS).fetchSemanticsNode().boundsInRoot
         val stick = onNodeWithText("Stick").fetchSemanticsNode().boundsInRoot
-        assertTrue(notice.top >= handle.bottom, "notice $notice sits over the handle $handle")
         assertTrue(notice.bottom <= canvas.top, "notice $notice covers the canvas $canvas")
         assertTrue(notice.bottom <= stick.top || notice.top >= stick.bottom, "notice $notice covers the Stick button $stick")
         mainClock.advanceTimeBy(2000)
@@ -168,39 +161,6 @@ class StickerEditorCancelTest {
         swipe(rig, cancelled = false)
         assertEquals(1, rig.draft.strokeCount())
         assertTrue(rig.draft.canUndo)
-    }
-
-    @Test
-    fun aCancelledTextTapOpensNoTypingFieldAndKeepsTheEarlierText() = runComposeUiTest {
-        val rig = host()
-        rig.draft.pickTool(StickerTool.TEXT)
-        val earlier = TextDraft(GridPoint(100, 100), "earlier")
-        rig.draft.typing = earlier
-        frame()
-        rig.pilfered = true
-        onNodeWithTag(CANVAS).performTouchInput {
-            down(center)
-            up()
-        }
-        rig.pilfered = false
-        repeat(3) { frame() }
-        assertSame(earlier, rig.draft.typing)
-        assertTrue(rig.draft.empty)
-    }
-
-    @Test
-    fun aReleasedTextTapCommitsTheEarlierTextAndOpensAField() = runComposeUiTest {
-        val rig = host()
-        rig.draft.pickTool(StickerTool.TEXT)
-        rig.draft.typing = TextDraft(GridPoint(100, 100), "earlier")
-        frame()
-        onNodeWithTag(CANVAS).performTouchInput {
-            down(center)
-            up()
-        }
-        repeat(3) { frame() }
-        assertEquals(1, rig.draft.items.size)
-        assertEquals("", rig.draft.typing?.text)
     }
 
     @Test

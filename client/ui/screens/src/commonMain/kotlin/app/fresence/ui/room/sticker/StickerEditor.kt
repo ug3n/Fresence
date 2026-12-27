@@ -83,11 +83,14 @@ import app.fresence.ui.resources.sticker_ink_black
 import app.fresence.ui.resources.sticker_ink_blue
 import app.fresence.ui.resources.sticker_ink_green
 import app.fresence.ui.resources.sticker_ink_red
+import app.fresence.ui.resources.sticker_line_width
+import app.fresence.ui.resources.sticker_next_paper
 import app.fresence.ui.resources.sticker_paper_blue
 import app.fresence.ui.resources.sticker_paper_green
 import app.fresence.ui.resources.sticker_paper_pink
 import app.fresence.ui.resources.sticker_paper_yellow
 import app.fresence.ui.resources.sticker_pen
+import app.fresence.ui.resources.sticker_remove_text
 import app.fresence.ui.resources.sticker_resume
 import app.fresence.ui.resources.sticker_shape_bauble
 import app.fresence.ui.resources.sticker_shape_snowflake
@@ -95,6 +98,7 @@ import app.fresence.ui.resources.sticker_shape_star
 import app.fresence.ui.resources.sticker_stick
 import app.fresence.ui.resources.sticker_text
 import app.fresence.ui.resources.sticker_text_hint
+import app.fresence.ui.resources.sticker_turn_text
 import app.fresence.ui.resources.sticker_width_broad
 import app.fresence.ui.resources.sticker_width_fine
 import app.fresence.ui.resources.sticker_width_medium
@@ -176,6 +180,10 @@ private val EditorStrings = listOf(
     Res.string.sticker_stick,
     Res.string.sticker_text_hint,
     Res.string.sticker_resume,
+    Res.string.sticker_next_paper,
+    Res.string.sticker_line_width,
+    Res.string.sticker_remove_text,
+    Res.string.sticker_turn_text,
 ) + WidthNames + InkNames.values + PaperNames.values + ShapeNames.values
 
 suspend fun warmStickerEditorStrings() = withContext(Dispatchers.Default) {
@@ -207,7 +215,11 @@ fun BoxScope.StickerDraftLayers(
         StickerPlaceEditor(draft, stick, onClose)
         return
     }
-    if (draft.handoff.fromPad) StickerPadStage(draft, onClose, warmup = warmup, dims = !desktop)
+    if (!draft.handoff.fromPad) {
+        StickerPhoneEditor(draft, stick, onClose)
+        return
+    }
+    StickerPadStage(draft, onClose, warmup = warmup, dims = !desktop)
     if (draft.handoff.stage == StickerStage.EDITOR || draft.handoff.editorClosing) StickerEditorOverlay(draft, stick, onClose, desktop = desktop)
 }
 
@@ -371,7 +383,7 @@ fun BoxScope.StickerEditorOverlay(
                             handoff.reportSlot(rest)
                             flight.slot = rest.translate(-origin)
                         }.testTag("sticker-canvas").excludeSystemGestures(Density::strokeBand)
-                            .pointerInput(draft) { awaitEachGesture { draw(draft, size.width.toFloat()) } },
+                            .drawsOn(draft),
                     ) {
                         if (!flight.lifted && !handoff.torn && !handoff.shelving) DraftPaper(draft, Modifier.matchParentSize().testTag("sticker-paper"))
                     }
@@ -381,30 +393,33 @@ fun BoxScope.StickerEditorOverlay(
             }
         }
     }
-    if (flight.lifted) {
-        val drawn = remember { flight.slot.size }
-        val shadow = paperShadowAlpha()
-        NotePaper(
-            draft.art(),
-            Modifier.offset { flight.rect.topLeft.let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
-                .graphicsLayer {
-                    rotationZ = flight.tilt.value
-                    scaleX = flight.lift.value
-                    scaleY = flight.lift.value
-                }.paperShadow(stickerShape(draft.paper, draft.shape)) { shadow }
-                .layout { measurable, _ ->
-                    val shown = flight.rect.size
-                    val placeable = measurable.measure(Constraints.fixed(drawn.width.roundToInt().coerceAtLeast(1), drawn.height.roundToInt().coerceAtLeast(1)))
-                    layout(shown.width.roundToInt(), shown.height.roundToInt()) {
-                        placeable.placeWithLayer(0, 0) {
-                            transformOrigin = TransformOrigin(0f, 0f)
-                            scaleX = shown.width / placeable.width
-                            scaleY = shown.height / placeable.height
-                        }
+    if (flight.lifted) FlyingPaper(draft, flight)
+}
+
+@Composable
+internal fun FlyingPaper(draft: StickerDraft, flight: Flight) {
+    val drawn = remember { flight.slot.size }
+    val shadow = paperShadowAlpha()
+    NotePaper(
+        draft.art(),
+        Modifier.offset { flight.rect.topLeft.let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
+            .graphicsLayer {
+                rotationZ = flight.tilt.value
+                scaleX = flight.lift.value
+                scaleY = flight.lift.value
+            }.paperShadow(stickerShape(draft.paper, draft.shape)) { shadow }
+            .layout { measurable, _ ->
+                val shown = flight.rect.size
+                val placeable = measurable.measure(Constraints.fixed(drawn.width.roundToInt().coerceAtLeast(1), drawn.height.roundToInt().coerceAtLeast(1)))
+                layout(shown.width.roundToInt(), shown.height.roundToInt()) {
+                    placeable.placeWithLayer(0, 0) {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = shown.width / placeable.width
+                        scaleY = shown.height / placeable.height
                     }
-                },
-        )
-    }
+                }
+            },
+    )
 }
 
 @Composable
@@ -414,10 +429,14 @@ internal fun DragHandle() {
     }
 }
 
-private fun Density.strokeBand(canvas: Size): Rect {
+internal fun Density.strokeBand(canvas: Size): Rect {
     val band = minOf(canvas.height, SystemGestureExclusionLimit.toPx())
     val top = (canvas.height - band) / 2
     return Rect(0f, top, canvas.width, top + band)
+}
+
+internal fun Modifier.drawsOn(draft: StickerDraft, open: Boolean = true): Modifier = pointerInput(draft, open) {
+    if (open) awaitEachGesture { draw(draft, size.width.toFloat()) }
 }
 
 internal suspend fun AwaitPointerEventScope.draw(draft: StickerDraft, side: Float) {

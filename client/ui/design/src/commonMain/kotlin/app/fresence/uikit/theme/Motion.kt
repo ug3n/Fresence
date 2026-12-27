@@ -12,6 +12,7 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.InfiniteRepeatableSpec
+import androidx.compose.animation.core.KeyframesSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -47,6 +48,15 @@ object Motion {
     fun route(visibilityThreshold: Float): SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = visibilityThreshold)
 
     val story: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = 0.003f)
+
+    val refused: KeyframesSpec<Float> = keyframes {
+        durationMillis = 360
+        -8f at 60
+        7f at 130
+        -5f at 200
+        3f at 270
+        0f at 360
+    }
 
     fun <T> panel(visibilityThreshold: T? = null): SpringSpec<T> = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = visibilityThreshold)
 

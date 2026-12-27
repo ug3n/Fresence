@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -31,12 +32,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.hold_sticker
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.compose.resources.stringResource
 
 private val RingStroke = 3.dp
 private val RingGap = 4.dp
@@ -88,7 +95,7 @@ private suspend fun AwaitPointerEventScope.awaitSecondaryPresses(menu: HoldMenu,
         val press = awaitPointerEvent()
         val at = press.changes.firstOrNull()?.position ?: continue
         if (press.type != PointerEventType.Press || !press.buttons.isSecondaryPressed) continue
-        if (!card.claims(at)) menu.showAt(card, card.rootOf(at))
+        if (!card.claims(at)) menu.held(card, card.rootOf(at))
     }
 }
 
@@ -139,20 +146,52 @@ private suspend fun AwaitPointerEventScope.slideToItem(down: PointerInputChange,
     }
 }
 
+private suspend fun AwaitPointerEventScope.swallowRest(id: PointerId) {
+    do {
+        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == id } ?: return
+        change.consume()
+    } while (change.pressed)
+}
+
+@Composable
+internal fun Modifier.shakesWhenFull(menu: HoldMenu, target: HoldTarget): Modifier {
+    val account = (target as? HoldTarget.Friend)?.account ?: return this
+    val shift = remember { Animatable(0f) }
+    LaunchedEffect(menu, account) {
+        snapshotFlow { menu.refusal }.drop(1).collectLatest { if (it?.account == account) shift.animateTo(0f, Motion.refused) }
+    }
+    return graphicsLayer { translationX = shift.value * density }
+}
+
+@Composable
+private fun Modifier.speaksSticker(menu: HoldMenu, card: HeldCard, target: HoldTarget): Modifier {
+    if (target !is HoldTarget.Friend) return this
+    val label = stringResource(Res.string.hold_sticker)
+    return semantics {
+        onLongClick(label) {
+            menu.held(card, null)
+            true
+        }
+    }
+}
+
+private suspend fun AwaitPointerEventScope.awaitHold(menu: HoldMenu, card: HeldCard, haptics: () -> Haptics) {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    if (card.claims(down.position) || !awaitCardHeld(down, menu, card, haptics)) return
+    val friend = card.target as? HoldTarget.Friend
+    if (friend?.full != true) haptics().play(Haptic.HOLD_DONE)
+    menu.held(card, card.rootOf(down.position))
+    if (friend == null) slideToItem(down, menu, card, haptics) else swallowRest(down.id)
+}
+
 @Composable
 internal fun Modifier.holdMenu(menu: HoldMenu, haptics: Haptics, target: HoldTarget = HoldTarget.Own, card: HeldCard = rememberHeldCard(menu)): Modifier {
     val currentHaptics by rememberUpdatedState(haptics)
     card.target = target
-    return bringIntoViewRequester(card.requester).onGloballyPositioned { menu.placed(card, it) }.pointerInput(menu) {
+    return speaksSticker(menu, card, target).bringIntoViewRequester(card.requester).onGloballyPositioned { menu.placed(card, it) }.pointerInput(menu) {
         awaitPointerEventScope { awaitSecondaryPresses(menu, card) }
     }.pointerInput(menu) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            if (card.claims(down.position) || !awaitCardHeld(down, menu, card) { currentHaptics }) return@awaitEachGesture
-            currentHaptics.play(Haptic.HOLD_DONE)
-            menu.showAt(card, card.rootOf(down.position))
-            slideToItem(down, menu, card) { currentHaptics }
-        }
+        awaitEachGesture { awaitHold(menu, card) { currentHaptics } }
     }
 }
 

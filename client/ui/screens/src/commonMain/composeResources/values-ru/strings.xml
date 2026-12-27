@@ -1279,6 +1279,10 @@
     <string name="sticker_stick">Приклеить</string>
     <string name="sticker_resume">Вернуть черновик</string>
     <string name="sticker_eraser">Ластик</string>
+    <string name="sticker_next_paper">Другая бумага</string>
+    <string name="sticker_line_width">Толщина линии</string>
+    <string name="sticker_remove_text">Убрать текст</string>
+    <string name="sticker_turn_text">Повернуть и растянуть текст</string>
     <string name="sticker_width_fine">Тонкий маркер</string>
     <string name="sticker_width_medium">Средний маркер</string>
     <string name="sticker_width_broad">Толстый маркер</string>

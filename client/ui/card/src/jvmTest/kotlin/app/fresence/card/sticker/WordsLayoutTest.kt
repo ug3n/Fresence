@@ -21,7 +21,7 @@ private const val SENTENCE = "are you coming to the lake on Sunday or not"
 
 class WordsLayoutTest {
     private val density = Density(4f)
-    private val pen = MarkPen(TextMeasurer(createFontFamilyResolver(), density, LayoutDirection.Ltr), FontFamily.Default)
+    private val pen = penOf(density)
     private val layout = PaperWords(pen)
     private val square = Rect(0f, 0f, STICKER_GRID.toFloat(), STICKER_GRID.toFloat())
 
@@ -39,6 +39,18 @@ class WordsLayoutTest {
                 val rim = stickerCanvas(square)
                 assertTrue(frame.size.width < rim.width && frame.size.height < rim.height, "$look \"$typed\" is ${frame.size}")
             }
+        }
+    }
+
+    private fun penOf(screen: Density) = MarkPen(TextMeasurer(createFontFamilyResolver(), screen, LayoutDirection.Ltr), FontFamily.Default)
+
+    @Test
+    fun aPhoneOfAnotherDensityOrFontScaleLaysTheSameWords() {
+        val expected = layout.fit(SENTENCE, Paper.PAPER_BLUE, StickerShape.STICKER_SHAPE_UNSPECIFIED).text
+        listOf(Density(2f), Density(2.625f), Density(3f, 1.3f)).forEach { screen ->
+            val there = PaperWords(penOf(screen))
+            assertEquals(expected, there.fit(SENTENCE, Paper.PAPER_BLUE, StickerShape.STICKER_SHAPE_UNSPECIFIED).text, "$screen")
+            assertEquals(layout.frame(expected).size, there.frame(expected).size, "$screen")
         }
     }
 

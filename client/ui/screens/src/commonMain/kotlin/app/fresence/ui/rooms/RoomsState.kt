@@ -25,6 +25,7 @@ import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.RoomItem
 import app.fresence.ui.model.ownElements
+import app.fresence.ui.room.sticker.KeptSticker
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
@@ -35,7 +36,6 @@ import app.fresence.uikit.confirm.ConfirmedActions
 import app.fresence.uikit.confirm.InPlace
 import fresence.content.v1.Element
 import fresence.content.v1.Sticker
-import fresence.content.v1.StickerItem
 import fresence.local.v1.QuickActions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -168,7 +168,7 @@ interface StickerActions {
     fun closeStickers()
     fun openDraft(draft: StickerDraft)
     fun closeSticker(closed: StickerDraft)
-    fun keptSticker(room: RoomId, owner: AccountId): List<StickerItem>
+    fun keptSticker(room: RoomId, owner: AccountId): KeptSticker?
     fun stickerOrder(room: RoomId, owner: AccountId): List<ByteString>
     fun orderStickers(room: RoomId, owner: AccountId, order: List<ByteString>)
     suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Boolean
@@ -235,14 +235,15 @@ class RoomsState(
 
     private val stickerOrders = mutableStateMapOf<Pair<RoomId, AccountId>, List<ByteString>>()
 
-    private val keptStickers = mutableMapOf<Pair<RoomId, AccountId>, List<StickerItem>>()
+    private val keptStickers = mutableMapOf<Pair<RoomId, AccountId>, KeptSticker>()
 
-    override fun keptSticker(room: RoomId, owner: AccountId): List<StickerItem> = keptStickers[room to owner].orEmpty()
+    override fun keptSticker(room: RoomId, owner: AccountId): KeptSticker? = keptStickers[room to owner]
 
     override fun openDraft(draft: StickerDraft) = overlay { copy(draft = draft) }
 
     override fun closeSticker(closed: StickerDraft) {
-        if (closed.inPlace) keptStickers[closed.room to closed.owner] = closed.kept
+        val key = closed.room to closed.owner
+        closed.kept?.let { keptStickers[key] = it } ?: keptStickers.remove(key)
         if (draft === closed) overlay { copy(draft = null) }
     }
 

@@ -148,21 +148,13 @@ class SampleTouchTest : MainClockTest() {
     }
 
     @Test
-    fun aHoldOnASampleOffersStickersAndNoActionThatNeedsARoom() = runSkikoOnMainClock(size = PHONE) {
+    fun aHoldOnASampleStartsAStickerForItAndWritesNothing() = runSkikoOnMainClock(size = PHONE) {
         val watched = Watched(SampleAgent(clock, firstHome()))
         val state = closing(RoomsState(watched.agent, clock, awaitedJoin = AwaitedJoin()))
         home(state, watched.agent)
         val mark = watched.calls.size
 
         holdOn("Theo")
-        onAllNodesWithText("Sticker").assertCountEquals(1)
-        onAllNodesWithText("Hide").assertCountEquals(0)
-        onAllNodesWithText("Edit card").assertCountEquals(0)
-        onAllNodesWithText("Leave").assertCountEquals(0)
-        onAllNodesWithText("Report").assertCountEquals(0)
-        onNodeWithText("Sticker").performClick()
-        waitForIdle()
-
         val draft = assertNotNull(state.draft)
         assertEquals(SamplesRoom, draft.room)
         assertEquals(Sample.theo, draft.owner)

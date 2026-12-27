@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import app.fresence.card.sticker.FittedWords
 import app.fresence.card.sticker.MarkFrame
+import app.fresence.card.sticker.WordsCaret
 import app.fresence.card.sticker.WordsLayout
 import app.fresence.card.sticker.turned
 import app.fresence.model.GridPoint
@@ -39,6 +40,8 @@ private class EvenLayout : WordsLayout {
         val corner = Offset(text.x.toFloat(), text.y.toFloat())
         return MarkFrame(corner + Offset(box.width / 2, box.height / 2).turned(tilt), box, tilt)
     }
+
+    override fun caret(text: StickerText?, letters: Int, spaced: Boolean): WordsCaret = WordsCaret(Offset.Zero, Offset.Zero)
 
     private fun box(lines: String, size: Int) = Size(lines.trim().length * size / 2f, size * 1.1f)
 }

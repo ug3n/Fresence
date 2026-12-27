@@ -14,8 +14,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.font.FontFamily
@@ -107,7 +107,8 @@ class StickerEditorBackTest {
             mainClock.advanceTimeBy(2000)
             assertFalse(rig.draft.handoff.torn)
         }
-        rig.height = 760f * density.density - onNodeWithTag("sticker-handle").fetchSemanticsNode().boundsInRoot.top
+        val top = onAllNodesWithTag("sticker-handle").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top ?: 0f
+        rig.height = 760f * density.density - top
         assertEquals(0f, rig.drawn, 0.01f)
         return rig
     }

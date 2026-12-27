@@ -42,6 +42,8 @@ enum class StickerTool { PEN, ERASER, TEXT }
 
 class TextDraft(val at: GridPoint, val text: String)
 
+class KeptSticker(val items: List<StickerItem>, val typed: String, val place: WordsPlace?, val paper: Paper, val shape: StickerShape)
+
 private sealed interface UndoStep {
     class Marks(val items: List<StickerItem>) : UndoStep
 
@@ -64,7 +66,8 @@ class StickerDraft(
     strokes: List<StickerItem> = emptyList(),
     val textTool: Boolean = true,
     val inPlace: Boolean = false,
-    kept: List<StickerItem> = emptyList(),
+    kept: KeptSticker? = null,
+    tool: StickerTool = StickerTool.PEN,
 ) {
     val items = mutableStateListOf<StickerItem>().apply { addAll(strokes) }
     val handoff = StickerHandoff(stage)
@@ -73,7 +76,7 @@ class StickerDraft(
     var ink by mutableStateOf(Ink.INK_BLACK)
     var paper by mutableStateOf(Paper.PAPER_YELLOW)
     var shape by mutableStateOf(StickerShape.STICKER_SHAPE_UNSPECIFIED)
-    var tool by mutableStateOf(StickerTool.PEN)
+    var tool by mutableStateOf(tool)
     var width by mutableStateOf(MarkerWidths[1])
     var full by mutableStateOf(false)
         private set
@@ -86,6 +89,10 @@ class StickerDraft(
         internal set
     var kept by mutableStateOf(kept)
         private set
+
+    init {
+        if (!inPlace) resume()
+    }
 
     val size: Int get() = stickerSize(sticker())
 
@@ -110,7 +117,7 @@ class StickerDraft(
     private fun commit(next: List<StickerItem>) {
         history += UndoStep.Marks(items.toList())
         replace(next)
-        kept = emptyList()
+        kept = null
     }
 
     fun addStroke(points: List<GridPoint>): Boolean {
@@ -144,14 +151,20 @@ class StickerDraft(
     fun pickTool(next: StickerTool) {
         if (next != StickerTool.TEXT) commitText()
         tool = next
+        words.picked = false
+        full = false
     }
 
     fun pickInk(next: Ink) {
         if (next == ink && tool == StickerTool.PEN) {
             width = MarkerWidths[(MarkerWidths.indexOf(width) + 1) % MarkerWidths.size]
         } else {
-            ink = next
+            useInk(next)
         }
+    }
+
+    internal fun useInk(next: Ink) {
+        ink = next
         if (tool == StickerTool.ERASER) tool = StickerTool.PEN
     }
 
@@ -171,17 +184,27 @@ class StickerDraft(
 
     internal fun keep() {
         commitText()
-        if (items.isEmpty()) return
-        kept = items.toList()
+        if (empty) return
+        kept = KeptSticker(items.toList(), words.typed, words.place, paper, shape)
         items.clear()
+        words.write("", null)
         history.clear()
         full = false
     }
 
     fun restoreKept() {
-        val back = kept
-        kept = emptyList()
+        val back = kept?.items.orEmpty()
+        kept = null
         if (back.isNotEmpty() && fits(back)) commit(back)
+    }
+
+    private fun resume() {
+        val back = kept ?: return
+        kept = null
+        replace(back.items)
+        words.write(back.typed, back.place)
+        paper = back.paper
+        shape = back.shape
     }
 
     fun undo() {

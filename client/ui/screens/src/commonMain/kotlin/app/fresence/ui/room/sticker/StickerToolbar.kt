@@ -100,7 +100,7 @@ internal fun StickStrip(draft: StickerDraft, desktop: Boolean, onStick: () -> Un
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val motion = MaterialTheme.motionScheme
                 AnimatedVisibility(
-                    draft.empty && draft.kept.isNotEmpty(),
+                    draft.empty && draft.kept != null,
                     enter = fadeIn(motion.fastEffectsSpec()) + expandHorizontally(Motion.panel(IntSize.VisibilityThreshold)),
                     exit = fadeOut(motion.fastEffectsSpec()) + shrinkHorizontally(Motion.panel(IntSize.VisibilityThreshold)),
                 ) { RestoreButton(draft::restoreKept) }

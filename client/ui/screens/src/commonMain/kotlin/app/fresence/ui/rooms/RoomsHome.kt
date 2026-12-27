@@ -108,6 +108,7 @@ import app.fresence.ui.platform.homeLanes
 import app.fresence.ui.platform.maxLanesOf
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.connection_unreached
+import app.fresence.ui.resources.hold_sticker_full
 import app.fresence.ui.resources.home_account_later
 import app.fresence.ui.resources.home_account_later_minutes
 import app.fresence.ui.resources.home_default_room
@@ -146,7 +147,7 @@ import app.fresence.ui.room.sticker.RefusedActions
 import app.fresence.ui.room.sticker.SavedOrder
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.StickerDraftLayers
-import app.fresence.ui.room.sticker.StickerStage
+import app.fresence.ui.room.sticker.StickerTool
 import app.fresence.ui.room.sticker.StickerViewer
 import app.fresence.ui.season.LocalSeason
 import app.fresence.ui.season.SeasonParticles
@@ -469,9 +470,12 @@ fun RoomsContent(
         RoomPanelLayer(roomPanel)
         val changePhoto = { onProfile(ProfileIntent.PHOTO) }
         val rename = { onProfile(ProfileIntent.RENAME) }
+        val runner = LocalRunner.current
+        val noRoom = stringResource(Res.string.hold_sticker_full)
         HoldMenuOverlay(
             hold,
             status,
+            onFull = { runner.tell(noRoom, NoticeKind.ERROR) },
             dims = !platform.hasHover,
             hover = platform.hasHover,
             onChangePhoto = changePhoto,
@@ -480,14 +484,11 @@ fun RoomsContent(
             onSticker = { friend ->
                 stickerPlaceOf(ui, sampleCards, friend.account)?.let { (room, name) ->
                     actions.openDraft(
-                        if (platform.hasHover) {
-                            StickerDraft(
-                                room, friend.account, friend.name, hold.card, name, friend.stickers, StickerStage.EDITOR, inPlace = true,
-                                kept = actions.keptSticker(room, friend.account),
-                            )
-                        } else {
-                            StickerDraft(room, friend.account, friend.name, hold.card, name, friend.stickers, StickerStage.PAD)
-                        },
+                        StickerDraft(
+                            room, friend.account, friend.name, hold.card, name, friend.stickers, inPlace = platform.hasHover,
+                            kept = actions.keptSticker(room, friend.account),
+                            tool = if (platform.hasHover) StickerTool.PEN else StickerTool.TEXT,
+                        ),
                     )
                 }
             },

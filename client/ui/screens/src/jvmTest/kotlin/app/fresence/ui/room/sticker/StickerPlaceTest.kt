@@ -83,7 +83,6 @@ import app.fresence.uikit.rememberRunner
 import fresence.content.v1.Ink
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
-import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerShape
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.datetime.TimeZone
@@ -111,7 +110,7 @@ class StickerPlaceTest : MainClockTest() {
     private val stuck = mutableListOf<Sticker>()
     private val felt = FeltHaptics()
     private var sticks = true
-    private var kept = emptyList<StickerItem>()
+    private var kept: KeptSticker? = null
     private var error = Color.Unspecified
 
     private fun ComposeUiTest.room(hover: Boolean = true, model: AppModel = agent.model.value): PersonUi {

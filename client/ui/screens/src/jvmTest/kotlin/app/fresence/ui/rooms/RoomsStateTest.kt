@@ -252,7 +252,7 @@ class RoomsStateTest : MainClockTest() {
 
         assertFalse(state.stickDraft(waiting, waiting.sticker()))
 
-        assertEquals(1, state.keptSticker(Sample.friends, Sample.theo).size)
+        assertEquals(1, state.keptSticker(Sample.friends, Sample.theo)?.items?.size)
     }
 
     @Test

@@ -13,7 +13,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -33,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +61,6 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -303,7 +302,7 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
                     val dip = 1f - TURN_DIP * sin(PI.toFloat() * t)
                     scaleX = dip
                     scaleY = dip
-                }.drawsOn(draft, open, placing.sticking),
+                }.then(if (placing.sticking) Modifier else Modifier.drawsOn(draft, open)),
             ) {
                 DraftPaper(draft, Modifier.matchParentSize())
                 if (open && draft.tool == StickerTool.TEXT && draft.typing?.text.isNullOrEmpty()) Caret(draft)
@@ -357,39 +356,35 @@ private fun Modifier.dismisses(live: Boolean, onDismiss: () -> Unit): Modifier =
     this
 }
 
-private fun Modifier.drawsOn(draft: StickerDraft, open: Boolean, sticking: Boolean): Modifier = if (sticking) {
-    this
-} else {
-    pointerInput(draft, open) { if (open) awaitEachGesture { draw(draft, size.width.toFloat()) } }
-}
-
 @Composable
 private fun StickSlot(draft: StickerDraft, onStick: () -> Unit, onRestore: () -> Unit) {
     val motion = MaterialTheme.motionScheme
     val shown = fadeIn(motion.fastEffectsSpec()) + scaleIn(Motion.panel(Motion.RestFraction), ACTION_FROM)
     val hidden = fadeOut(motion.fastEffectsSpec()) + scaleOut(Motion.panel(Motion.RestFraction), ACTION_FROM)
-    val restoring = !draft.hasContent && draft.kept.isNotEmpty()
+    val restoring = !draft.hasContent && draft.kept != null
     AnimatedContent(restoring, transitionSpec = { shown togetherWith hidden }, contentAlignment = Alignment.Center) { offer ->
         if (offer) RestoreButton(onRestore) else StickButton(draft, onStick)
     }
 }
 
 @Composable
+internal fun caretBlink(): State<Float> = rememberInfiniteTransition().animateFloat(
+    1f,
+    0f,
+    infiniteRepeatable(
+        keyframes {
+            durationMillis = CARET_ON_MS * 2
+            1f at CARET_ON_MS - 1
+            0f at CARET_ON_MS
+        },
+    ),
+)
+
+@Composable
 private fun BoxScope.Caret(draft: StickerDraft) {
     val at = draft.typing?.at ?: return
     val ink = paperInk(draft.ink, draft.paper)
-    val blink = rememberInfiniteTransition()
-    val on by blink.animateFloat(
-        1f,
-        0f,
-        infiniteRepeatable(
-            keyframes {
-                durationMillis = CARET_ON_MS * 2
-                1f at CARET_ON_MS - 1
-                0f at CARET_ON_MS
-            },
-        ),
-    )
+    val on by caretBlink()
     Box(
         Modifier.matchParentSize().drawWithContent {
             val inset = size.width * STICKER_INSET

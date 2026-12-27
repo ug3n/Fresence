@@ -24,11 +24,14 @@ private const val WIRE_WIDE = 0.66f
 private const val WIRE_HIGH = 0.66f
 private const val BALANCE_STEPS = 12
 private const val PIECE_SHARE = 0.8f
+private const val CARET_SPACE = 0.2f
 private val PlainDensity = Density(4f)
 private val PlainSquare = Rect(0f, 0f, STICKER_GRID.toFloat(), STICKER_GRID.toFloat())
 private val Middle = PlainSquare.center
 
 class FittedWords(val text: StickerText, val whole: Boolean)
+
+class WordsCaret(val top: Offset, val bottom: Offset)
 
 interface WordsLayout {
     fun fit(typed: String, paper: Paper, shape: StickerShape): FittedWords
@@ -36,6 +39,8 @@ interface WordsLayout {
     fun lay(lines: String, centre: Offset, size: Int, tilt: Int): StickerText
 
     fun frame(text: StickerText): MarkFrame
+
+    fun caret(text: StickerText?, letters: Int, spaced: Boolean): WordsCaret
 }
 
 @Composable
@@ -72,6 +77,17 @@ internal class PaperWords(private val pen: MarkPen) : WordsLayout {
     }
 
     override fun frame(text: StickerText): MarkFrame = placed(text).frame
+
+    override fun caret(text: StickerText?, letters: Int, spaced: Boolean): WordsCaret {
+        val placed = placed(text ?: centred(listOf(""), WORDS_SIZE))
+        val shown = placed.layout.layoutInput.text.text
+        val inked = shown.indices.filterNot { shown[it].isWhitespace() }
+        val after = if (letters == 0) 0 else inked.getOrNull(letters - 1)?.plus(1) ?: shown.length
+        val cursor = placed.layout.getCursorRect(after)
+        val x = cursor.left + if (spaced) cursor.height * CARET_SPACE else 0f
+        fun onPaper(y: Float) = placed.topLeft + Offset(x, y).turned(placed.tilt)
+        return WordsCaret(onPaper(cursor.top), onPaper(cursor.bottom))
+    }
 
     private fun placed(text: StickerText): PlacedWords = checkNotNull(PlainDensity.placeWords(text, PlainSquare, pen, null))
 

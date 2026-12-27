@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import app.fresence.card.sticker.MarkFrame
 import app.fresence.card.sticker.StickerLook
+import app.fresence.card.sticker.WordsCaret
 import app.fresence.card.sticker.WordsLayout
 import app.fresence.card.sticker.WordsSizes
 import app.fresence.card.sticker.turned
@@ -72,6 +73,11 @@ class DraftWords internal constructor(private val look: () -> StickerLook) {
         typed = text
         place = at.takeIf { text.isNotBlank() }
         picked = false
+    }
+
+    internal fun caret(at: Int): WordsCaret? {
+        val before = typed.take(at)
+        return layout?.caret(laid, before.count { !it.isWhitespace() }, spaced = laid != null && before.lastOrNull()?.isWhitespace() == true)
     }
 
     internal fun standing(): WordsPlace? = frame?.let { box -> laid?.let { WordsPlace(box.center, it.size.toFloat(), box.tilt) } }

@@ -369,16 +369,19 @@ class StickerTest {
     }
 
     @Test
-    fun aHoldOnACardWithStickersOpensTheMenu() = runBare {
+    fun aHoldOnAFriendsCardWithStickersStartsAStickerForThem() = runBare {
+        val asked = mutableListOf<HoldTarget.Friend>()
+        menu.stickerEntry { asked += it }
         card()
         onNodeWithTag("card").performTouchInput { down(Offset(40f, 40f)) }
         mainClock.advanceTimeBy(1000)
-        assertTrue(menu.open)
+        assertFalse(menu.open)
+        assertEquals(listOf<HoldTarget>(theo), asked)
     }
 
     @Test
     fun aHoldOnTheNotesLeavesTheMenuClosed() = runBare {
-        card()
+        card(HoldTarget.Own)
         onNodeWithContentDescription("first", substring = true).performTouchInput { down(Offset(8f, 8f)) }
         mainClock.advanceTimeBy(1000)
         assertFalse(menu.open)
