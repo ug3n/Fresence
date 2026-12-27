@@ -24,8 +24,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,12 +31,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
@@ -113,11 +108,8 @@ import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Background
 import fresence.media.v1.Kind
 import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import androidx.compose.runtime.State as ComposeState
-
-private val WarmUpDelay = 500.milliseconds
 
 @Composable
 fun rememberTileOpenState(kind: GridKind, place: CardMediaPlace? = null): TileOpenState {
@@ -134,7 +126,6 @@ fun CardGrid(
     clipFile: String?,
     modifier: Modifier = Modifier,
     live: Boolean = true,
-    warmUp: Boolean = true,
     reveal: Revealing? = null,
     onGrowing: (Boolean) -> Unit = {},
     access: AccessState = AccessState.None,
@@ -173,20 +164,8 @@ fun CardGrid(
         opening.finishFarewell()
     }
     var gridUp by remember(kind) { mutableStateOf(false) }
-    var warmed by remember(kind) { mutableIntStateOf(0) }
-    LaunchedEffect(kind, live, warmUp) {
-        val all = GRID_COLUMNS * kind.rows
-        if (live || !warmUp) warmed = all
-        if (warmed < all) delay(WarmUpDelay)
-        while (warmed < all) {
-            awaitDrawn()
-            warmed += 1
-        }
-    }
-    val composed = if (live || !warmUp) visible.size else warmed
     val mount = rememberGridMount(visible)
-    val neverWaits = tileEnter != null || arrival != null
-    fun waits(tile: VisibleTile) = mount != null && !neverWaits && tile.id != stagedId && tile.widget.kind != reveal?.type && !mount.has(tile.id)
+    val queued = mount?.takeIf { tileEnter == null && arrival == null }
     val openedTile = visible.firstOrNull { it.id == stagedId && !it.dimmed }
     val openingKind = openedTile?.widget?.kind
     val single = remember(openedTile?.view, photoFile, clipFile) { openedTile?.view?.singleSeries(photoFile, clipFile) }
@@ -297,7 +276,7 @@ fun CardGrid(
             )
         }
         val textMeasurer = rememberSharedTextMeasurer()
-        val (waiting, ready) = visible.take(composed).partition(::waits)
+        val (waiting, ready) = visible.partition { queued?.waits(it, stagedId, reveal?.type) == true }
         val scheme = MaterialTheme.colorScheme
         val plates = remember(waiting, cell, scheme) { waiting.map { it.waitingPlate(cell, scheme) } }
         Box(
@@ -420,14 +399,6 @@ private fun WidgetView.singleSeries(photoFile: String?, clipFile: String?): Tile
     val item = newestPost()?.let { it.seriesItem(if (it.element.clip != null) clipFile else photoFile) } ?: return null
     return TileSeries(listOf(item), seen = setOf(item.id))
 }
-
-class OpenedTiles {
-    internal val areas = mutableStateMapOf<Any, Rect>()
-
-    fun overlaps(rect: Rect) = areas.values.any { it.overlaps(rect) }
-}
-
-val LocalOpenedTiles = staticCompositionLocalOf<OpenedTiles?> { null }
 
 // The stage under a finger can give way to the closed tile before the release, which then reaches the card's toggle unconsumed.
 private fun Modifier.keepsStagedTapFromCard(staged: () -> Boolean): Modifier = pointerInput(Unit) {

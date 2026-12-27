@@ -210,7 +210,7 @@ class TileFactoryLooks {
     }
 
     @Composable
-    private fun Neighbours(tiles: List<WidgetView>) = CardGrid(tiles, GridKind.DETAIL, null, null, live = false, warmUp = false)
+    private fun Neighbours(tiles: List<WidgetView>) = CardGrid(tiles, GridKind.DETAIL, null, null, live = false)
 
     @Composable
     private fun Growing(state: FactoryState, modifier: Modifier = Modifier) {

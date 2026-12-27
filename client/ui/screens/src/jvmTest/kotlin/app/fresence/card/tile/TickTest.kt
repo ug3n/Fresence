@@ -106,7 +106,7 @@ class TickTest {
         mainClock.autoAdvance = false
         setContent {
             TileTime(start) {
-                MaterialTheme { CardGrid(listOf(countdown).views(state), GridKind.DETAIL, null, null, live = false, warmUp = false) }
+                MaterialTheme { CardGrid(listOf(countdown).views(state), GridKind.DETAIL, null, null, live = false) }
             }
         }
         mainClock.advanceTimeByFrame()

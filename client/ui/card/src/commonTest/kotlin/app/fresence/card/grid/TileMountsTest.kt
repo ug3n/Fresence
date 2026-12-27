@@ -1,6 +1,7 @@
 package app.fresence.card.grid
 
 import app.fresence.card.tile.VisibleTile
+import app.fresence.card.tile.kind
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import fresence.content.v1.Place
@@ -104,6 +105,14 @@ class TileMountsTest {
         mounts.nextFrame()
         assertEquals(1, mounted)
         assertEquals(2, grid.had(tiles))
+    }
+
+    @Test
+    fun anOpenedTileNeverWaits() {
+        val tiles = row(3)
+        val grid = grid(page("shown"), *tiles)
+        assertEquals(listOf("t0", "t1"), tiles.filter { grid.waits(it, opened = "t2", revealed = null) }.map { it.id })
+        assertEquals(emptyList(), tiles.filter { grid.waits(it, opened = null, revealed = it.widget.kind) })
     }
 
     @Test

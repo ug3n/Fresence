@@ -104,7 +104,7 @@ class TileFactoryStatesMockups {
                     sampleTile(WidgetKind.GAME, 0, 4, 2, 2),
                 )
             }
-            CardGrid(around, GridKind.DETAIL, null, null, live = false, warmUp = false)
+            CardGrid(around, GridKind.DETAIL, null, null, live = false)
             Box(Modifier.offset(0.dp, step)) { tile(Modifier.size(span(2, cell))) }
         }
     }

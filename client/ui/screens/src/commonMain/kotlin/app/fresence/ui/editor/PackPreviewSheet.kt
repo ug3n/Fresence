@@ -171,7 +171,7 @@ private val PreviewVisibility = { _: Int, view: WidgetView -> if (view.visibilit
 private fun PackGrid(views: List<WidgetView>, kind: GridKind, examples: Set<Widget>) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cell = cellSize(maxWidth)
-        CardGrid(views, kind, photoFile = null, clipFile = null, live = false, warmUp = false, visibility = PreviewVisibility)
+        CardGrid(views, kind, photoFile = null, clipFile = null, live = false, visibility = PreviewVisibility)
         val color = MaterialTheme.colorScheme.onSurfaceVariant
         views.visibleTiles(kind, visibility = PreviewVisibility).filter { it.widget in examples }.forEach { tile ->
             val place = tile.widget.gridPlace

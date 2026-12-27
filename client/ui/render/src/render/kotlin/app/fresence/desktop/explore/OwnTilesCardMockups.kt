@@ -100,7 +100,7 @@ class OwnTilesCardMockups {
                     }
                     Text("Maya", style = MaterialTheme.typography.titleLarge)
                 }
-                CardGrid(listOf(sampleTile(WidgetKind.MEDIA, 0, 0, 4, 1)), GridKind.ROW, null, null, live = false, warmUp = false)
+                CardGrid(listOf(sampleTile(WidgetKind.MEDIA, 0, 0, 4, 1)), GridKind.ROW, null, null, live = false)
                 BoxWithConstraints {
                     val cell = (maxWidth - TileGap * (GRID_COLUMNS - 1)) / GRID_COLUMNS
                     val step = cell + TileGap
@@ -111,7 +111,6 @@ class OwnTilesCardMockups {
                             null,
                             null,
                             live = false,
-                            warmUp = false,
                         )
                     }
                     for ((tile, program) in programs) {

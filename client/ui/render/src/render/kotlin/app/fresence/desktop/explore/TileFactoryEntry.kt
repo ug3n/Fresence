@@ -298,7 +298,7 @@ class TileFactoryEntryMockups {
     }
 
     @Composable
-    private fun Around(tiles: List<WidgetView>) = CardGrid(tiles, GridKind.DETAIL, null, null, live = false, warmUp = false)
+    private fun Around(tiles: List<WidgetView>) = CardGrid(tiles, GridKind.DETAIL, null, null, live = false)
 
     @Composable
     private fun Phone(theme: StudioTheme, touch: String? = null, content: @Composable () -> Unit) {

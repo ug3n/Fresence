@@ -38,9 +38,9 @@ fun CardPreview(card: CustomCard, drawings: Map<String, SceneDrawing>, modifier:
 @Composable
 internal fun CardGrids(view: PersonCardView, modifier: Modifier = Modifier, live: Boolean = true) {
     Column(modifier, Arrangement.spacedBy(12.dp)) {
-        CardGrid(view.row, GridKind.ROW, null, null, live = live, warmUp = false)
+        CardGrid(view.row, GridKind.ROW, null, null, live = live)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        CardGrid(view.detail, GridKind.DETAIL, null, null, live = live, warmUp = false)
+        CardGrid(view.detail, GridKind.DETAIL, null, null, live = live)
     }
 }
 

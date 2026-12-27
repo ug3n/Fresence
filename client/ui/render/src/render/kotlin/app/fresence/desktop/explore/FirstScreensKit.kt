@@ -222,7 +222,7 @@ internal fun FsOwnCard(
         }
         if (tiles) {
             val own = if (device == FS_DEVICE) FsOwnPhone else FsOwnComputer
-            CardGrid(own, GridKind.DETAIL, photoFile = null, clipFile = null, live = false, warmUp = false, tileEnter = enter)
+            CardGrid(own, GridKind.DETAIL, photoFile = null, clipFile = null, live = false, tileEnter = enter)
         }
     }
 }

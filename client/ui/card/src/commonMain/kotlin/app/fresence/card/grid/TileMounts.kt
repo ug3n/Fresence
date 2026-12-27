@@ -28,8 +28,10 @@ import androidx.compose.ui.unit.Dp
 import app.fresence.card.geometry.DpRect
 import app.fresence.card.geometry.rect
 import app.fresence.card.tile.VisibleTile
+import app.fresence.card.tile.WidgetKind
 import app.fresence.card.tile.dimmedAlpha
 import app.fresence.card.tile.gridPlace
+import app.fresence.card.tile.kind
 import app.fresence.card.tile.outline
 import app.fresence.card.tile.plateColors
 import app.fresence.card.tile.reading
@@ -129,6 +131,8 @@ internal class GridMount(val page: TileMountPage) {
     val whole: Boolean get() = taken == null
 
     fun has(tile: String): Boolean = taken?.contains(tile) != false
+
+    fun waits(tile: VisibleTile, opened: String?, revealed: WidgetKind?): Boolean = tile.id != opened && tile.widget.kind != revealed && !has(tile.id)
 
     fun want(tiles: List<VisibleTile>) {
         val taken = taken ?: return

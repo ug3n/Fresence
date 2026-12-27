@@ -577,7 +577,7 @@ class UiRatchetsTest {
 
         // Every composable over EFFECTS_PER_COMPOSABLE, at its count. A number only falls.
         val EFFECTS_TODAY = mapOf(
-            "card/CardGrid.kt CardGrid" to 16,
+            "card/CardGrid.kt CardGrid" to 15,
             "card/OpenMediaViewer.kt rememberMediaViewing" to 11,
             "desktopApp/Main.kt ApplicationScope.AppWindow" to 10,
             "screens/EditorScreen.kt Editor" to 12,
@@ -599,7 +599,7 @@ class UiRatchetsTest {
             """,
             "card" to """
                 BatteryWidget.kt Modifier.batteryFill 49/1/5
-                CardGrid.kt CardGrid 216/16/19
+                CardGrid.kt CardGrid 213/15/18
                 Clip.kt ClipFace 73/5/7
                 Clock.kt clockLayout 15/0/3
                 ComputerTile.kt ComputerTile 68/0/4

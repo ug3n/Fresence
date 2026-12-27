@@ -17,7 +17,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -74,7 +73,6 @@ import app.fresence.card.tile.unseenRim
 import app.fresence.model.WidgetView
 import app.fresence.uikit.LocalInspectedDevice
 import app.fresence.uikit.LocalTileInspector
-import app.fresence.uikit.keepClearIn
 import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Widget
 import kotlin.math.roundToInt
@@ -161,7 +159,6 @@ private fun tilePlacement(
     val widget = tile.widget
     return if (open != null) {
         Modifier.zIndex(1f).placedAt(widget.gridPlace.rect(cell))
-            .then(if (open.size != null) Modifier.openedTileArea() else Modifier)
     } else {
         Modifier
             .slotOffset(move, cell)
@@ -367,9 +364,3 @@ private fun Modifier.entering(progress: () -> Float) = graphicsLayer {
 
 private fun WidgetView.grownTo(place: Place) =
     copy(widget = widget.copy(place = NewPlace(col = place.col, row = place.row, cols = place.cols, rows = place.rows), shape = widget.shownShape))
-
-@Suppress("ktlint:compose:modifier-composed-check")
-private fun Modifier.openedTileArea(): Modifier = composed {
-    val opened = LocalOpenedTiles.current ?: return@composed Modifier
-    keepClearIn(opened.areas)
-}

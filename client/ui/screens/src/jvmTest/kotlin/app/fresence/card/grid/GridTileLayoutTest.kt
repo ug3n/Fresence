@@ -81,7 +81,7 @@ class GridTileLayoutTest {
                 MaterialTheme(typography = fresenceTypography()) {
                     val widget = alone
                     if (widget == null) {
-                        CardGrid(widgets.views(state), GridKind.DETAIL, null, null, Modifier.width(gridWidth), live = false, warmUp = false)
+                        CardGrid(widgets.views(state), GridKind.DETAIL, null, null, Modifier.width(gridWidth), live = false)
                     } else {
                         val cell = cellSize(gridWidth)
                         val place = widget.gridPlace

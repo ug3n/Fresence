@@ -88,8 +88,8 @@ class SubcompositionTest {
         val card = app.fresence.ui.rooms.roomUi(model, app.fresence.ui.onboarding.sample.Sample.friends, now)!!.cards
             .filterIsInstance<app.fresence.ui.model.PersonUi>().maxBy { it.card.row.size + it.card.detail.size }.card
         val boxes = boxesOf {
-            CardGrid(card.row, GridKind.ROW, null, null, Modifier.width(gridWidth), live = false, warmUp = false)
-            CardGrid(card.detail, GridKind.DETAIL, null, null, Modifier.width(gridWidth), live = false, warmUp = false)
+            CardGrid(card.row, GridKind.ROW, null, null, Modifier.width(gridWidth), live = false)
+            CardGrid(card.detail, GridKind.DETAIL, null, null, Modifier.width(gridWidth), live = false)
         }
         val tiles = card.row + card.detail
         val opening = tiles.count { it.widget.kind.showsSeries && it.visibility() != Visibility.HIDDEN }
@@ -158,7 +158,7 @@ class SubcompositionTest {
             video(4, 2),
         )
         for (widget in widgets) {
-            val boxes = boxesOf { CardGrid(listOf(widget).views(state), GridKind.DETAIL, null, null, Modifier.width(gridWidth), live = false, warmUp = false) }
+            val boxes = boxesOf { CardGrid(listOf(widget).views(state), GridKind.DETAIL, null, null, Modifier.width(gridWidth), live = false) }
             assertEquals(GRID_BOXES, boxes, "${widget.kind} ${widget.shownForm} ${widget.source} ${widget.cols}x${widget.rows}")
         }
     }
