@@ -127,7 +127,7 @@ class Stores(
 
         // The next account on this device has not had a friend or a room, and nobody let programs read it.
         private fun forgetAccount(file: File) =
-            rewriteConfig(file) { it.copy(local_api = false, samples_gone = false, first_room_made = false, first_room = "") }
+            rewriteConfig(file) { it.copy(local_api = false, samples_gone = false, first_room_made = false, first_room = "", chosen_name = "") }
 
         private fun rewriteConfig(file: File, change: (Config) -> Config) {
             val config = configIn(file) ?: return

@@ -158,6 +158,38 @@ class FirstRunJourneyTest : MainClockTest() {
     }
 
     @Test
+    fun theHeaderKeepsTheConfirmedNameWhileTheAccountIsMade() = runBare {
+        val demo = OnboardingAgent(DemoClock())
+        val made = CompletableDeferred<Unit>()
+        val arrived = CompletableDeferred<Unit>()
+        val agent = object : Agent by demo {
+            override suspend fun createAccount(name: String) {
+                made.await()
+                demo.createAccount(name)
+                arrived.await()
+            }
+        }
+        setContent {
+            val actions = rememberCoroutineScope()
+            val state = remember { AppState(agent, "test", actions) {} }
+            TestShell(state, BarePlatform(), actions, computer = false)
+        }
+        mainClock.advanceTimeUntil(UI_WAIT_MS) { showsDescription("Change name") && showsText(SAMPLE_STATUS) }
+        onNodeWithTag("own_name").performClick()
+        onNodeWithTag("own_name_field").performTextReplacement("Zed Typed")
+        onNodeWithTag("own_name_field").performImeAction()
+        waitForIdle()
+
+        mainClock.autoAdvance = false
+        made.complete(Unit)
+        repeat(120) { frame ->
+            mainClock.advanceTimeByFrame()
+            assertTrue(showsText("Zed Typed"), "frame $frame shows another name")
+        }
+        assertNotNull(demo.model.value.me)
+    }
+
+    @Test
     fun aTouchOutsideTheNameFieldSavesTheNameAndLeavesTheField() = runBare {
         val agent = OnboardingAgent(DemoClock())
         setContent {

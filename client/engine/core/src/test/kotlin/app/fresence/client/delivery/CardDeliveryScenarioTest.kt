@@ -7,7 +7,6 @@ import app.fresence.client.joinAndWait
 import app.fresence.client.problems
 import app.fresence.client.scenario
 import app.fresence.model.AccountId
-import fresence.content.v1.Card
 import org.junit.ClassRule
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,8 +17,6 @@ import kotlin.time.Duration.Companion.seconds
 private suspend fun NextHarness.person(name: String): TestDevice = device(name).also { it.createAccount(name) }
 
 private suspend fun TestDevice.account(): AccountId = checkNotNull(awaitModel { it.me != null }.me).account
-
-private suspend fun TestDevice.rename(name: String) = editAccount(null) { it.copy(main_card = (it.main_card ?: Card()).copy(name = name)) }
 
 class CardDeliveryScenarioTest {
     @Test

@@ -70,7 +70,7 @@ private class CardArrivesDuringARead(private val account: ByteString) : AccountO
 
     override fun unsent(group: ByteString): Map<String, AccountWrite> = emptyMap()
 
-    override suspend fun write(group: ByteArray, writes: List<AccountWrite>) = error("nothing is written here")
+    override suspend fun write(group: ByteArray, writes: List<AccountWrite>, queued: () -> Unit) = error("nothing is written here")
 
     suspend fun endTheFirstReadLast() {
         reached(readStarted, "the first read never started")
@@ -94,7 +94,7 @@ class AccountDataScenarioTest {
         val scope = CoroutineScope(Job() + threads)
         val env = CoreEnv(scope, CoreDispatchers.Default, TestClock(TestCoroutineScheduler()), RecordingLogger())
 
-        val data = AccountData(env, phone.identity, objects, RandomSource { ByteArray(it) })
+        val data = AccountData(env, phone.identity, objects, RandomSource { ByteArray(it) }, phone.core.stores.config)
         objects.endTheFirstReadLast()
 
         val shown = withTimeoutOrNull(5.seconds) { data.content.first { it.main_card != null } }

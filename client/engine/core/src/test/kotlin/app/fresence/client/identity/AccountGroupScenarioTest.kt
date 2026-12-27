@@ -35,6 +35,8 @@ import fresence.identity.v1.AccountServiceClient
 import fresence.identity.v1.GetChainRequest
 import fresence.identity.v1.GetChainResponse
 import fresence.rooms.v1.DeviceRef
+import fresence.rooms.v1.GetLogRequest
+import fresence.rooms.v1.GetLogResponse
 import fresence.rooms.v1.GetWelcomesRequest
 import fresence.rooms.v1.GetWelcomesResponse
 import fresence.rooms.v1.RoomServiceClient
@@ -79,8 +81,6 @@ private suspend fun TestDevice.pass() {
     core.rooms.refresh()
 }
 
-private suspend fun TestDevice.rename(name: String) = editAccount(null) { it.copy(main_card = (it.main_card ?: Card()).copy(name = name)) }
-
 private suspend fun TestDevice.awaitName(name: String) = awaitModel("the name $name") { it.me?.content?.main_card?.name == name }
 
 private suspend fun TestDevice.editCard(change: (Card) -> Card) = editAccount(null) { it.copy(main_card = change(it.main_card ?: Card())) }
@@ -118,6 +118,32 @@ private class GatedPost(private val loseAnswer: Boolean) {
                     } catch (_: GrpcException) {
                     }
                     throw IOException("the answer is lost")
+                }
+            }
+        }
+    }
+}
+
+private fun RoomServiceClient.holdingAnAnswerAndTheLog(armed: AtomicBoolean, release: CompletableDeferred<Unit>): RoomServiceClient {
+    val logHeld = AtomicBoolean()
+    return object : RoomServiceClient by this {
+        override fun SendMessage(): GrpcCall<SendMessageRequest, SendMessageResponse> {
+            val call = this@holdingAnAnswerAndTheLog.SendMessage()
+            return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
+                override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
+                    val held = armed.getAndSet(false)
+                    if (held) logHeld.set(true)
+                    return call.execute(request).also { if (held) release.await() }
+                }
+            }
+        }
+
+        override fun GetLog(): GrpcCall<GetLogRequest, GetLogResponse> {
+            val call = this@holdingAnAnswerAndTheLog.GetLog()
+            return object : GrpcCall<GetLogRequest, GetLogResponse> by call {
+                override suspend fun execute(request: GetLogRequest): GetLogResponse {
+                    if (logHeld.get()) release.await()
+                    return call.execute(request)
                 }
             }
         }
@@ -208,6 +234,31 @@ class AccountGroupScenarioTest {
         laptop.awaitName("Anna")
         val skipped = laptop.log.fields("warn:rooms_entry_skipped") + laptop.log.fields("error:rooms_entry_skipped")
         assertEquals(emptyList(), skipped.filter { (it["seq"] as Long) > add.seq })
+    }
+
+    @Test
+    fun aCardEditUndoneAfterTheServerTookItStaysUndone() = scenario {
+        val armed = AtomicBoolean()
+        val release = CompletableDeferred<Unit>()
+        val phone = harness.device("phone", wrapRoomService = { it.holdingAnAnswerAndTheLog(armed, release) }).also { it.createAccount("Ann") }
+        val laptop = harness.device("laptop")
+        laptop.joinAccountOf(phone)
+        laptop.awaitName("Ann")
+        phone.awaitQueueSent()
+        armed.set(true)
+        val edit = async { phone.core.rename("Anna") }
+        laptop.awaitName("Anna")
+        phone.awaitName("Anna")
+
+        val undo = async { phone.core.rename("Ann") }
+        phone.awaitName("Ann")
+        release.complete(Unit)
+        edit.await()
+        undo.await()
+        phone.awaitQueueSent()
+
+        laptop.awaitName("Ann")
+        phone.awaitName("Ann")
     }
 
     @Test

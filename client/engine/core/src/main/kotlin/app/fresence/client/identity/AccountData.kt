@@ -3,6 +3,7 @@ package app.fresence.client.identity
 import app.fresence.client.integrations.EditableAccount
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.RandomSource
+import app.fresence.client.store.ConfigStore
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.RoomId
@@ -11,6 +12,7 @@ import app.fresence.model.assembleEntries
 import app.fresence.model.cardFor
 import app.fresence.model.entries
 import app.fresence.model.mergeCard
+import app.fresence.model.named
 import app.fresence.model.tileRefusal
 import app.fresence.model.withFallback
 import app.fresence.model.withoutLeftovers
@@ -29,7 +31,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 
@@ -58,7 +59,8 @@ internal interface AccountObjects {
 
     fun unsent(group: ByteString): Map<String, AccountWrite>
 
-    suspend fun write(group: ByteArray, writes: List<AccountWrite>)
+    // Calls queued once the writes are on disk, then waits for the server.
+    suspend fun write(group: ByteArray, writes: List<AccountWrite>, queued: () -> Unit)
 }
 
 internal fun List<LoggedObject>.newestByKey(): Map<String, LoggedObject> = groupBy { it.key }.mapValues { (_, writes) -> writes.maxBy { it.seq } }
@@ -117,8 +119,13 @@ private fun AccountContent.withDraftedCards(basedOn: AccountContent, drafted: Ac
 // later log entry, except a card: a queued edit of it is merged over the newest one before it leaves. An edit is in the
 // outbox on disk before it is sent and is shown on top of the log until its write is in the log, so an edit made offline
 // or cut short by a kill goes out when the connection returns.
-internal class AccountData(env: CoreEnv, private val identity: Identity, private val objects: AccountObjects, private val random: RandomSource) :
-    EditableAccount {
+internal class AccountData(
+    env: CoreEnv,
+    private val identity: Identity,
+    private val objects: AccountObjects,
+    private val random: RandomSource,
+    private val config: ConfigStore,
+) : EditableAccount {
     private val serial = Mutex()
     private val mutable = MutableStateFlow(AccountContent())
 
@@ -133,36 +140,55 @@ internal class AccountData(env: CoreEnv, private val identity: Identity, private
 
     override suspend fun edit(block: (AccountContent) -> AccountContent) = edit(null, block)
 
-    suspend fun edit(basedOn: AccountContent?, block: (AccountContent) -> AccountContent) {
-        serial.withLock {
-            val held = held()
-            val before = held.content()
-            val edited = block(before)
-            val drafted = basedOn?.let { edited.withDraftedCards(it, block(it), before) } ?: edited
-            val after = drafted.withoutLeftovers(before)
-            tileRefusal(before, after)?.let { throw ClientError.Limit(it, null) }
-            val was = before.entries
-            val now = after.entries
-            val changed = buildList {
-                for ((key, entry) in now) if (was[key] != entry) add(madeOver(key, entry, held.logged))
-                for ((key, entry) in was) {
-                    if (key !in now) add(AccountWrite(Content(account = AccountEntry(name = entry.name, key = entry.key))))
-                }
-                for ((name, image) in after.avatars) {
-                    if (before.avatars[name] != image) add(AccountWrite(Content(avatar = Avatar(image = image, name = name))))
-                }
-            }
-            if (changed.isNotEmpty()) objects.write(group(), changed)
+    suspend fun edit(basedOn: AccountContent?, block: (AccountContent) -> AccountContent) = inTurn { queued -> write(basedOn, queued, block) }
+
+    suspend fun rename(name: String) = inTurn { queued ->
+        if (held().content().main_card == null) {
+            config.edit { it.copy(chosen_name = name) }
+        } else {
+            write(null, queued) { it.named(name) }
         }
+    }
+
+    // The turn ends when the edit is queued: the next one starts from it and never waits for the server.
+    private suspend fun inTurn(edit: suspend (queued: () -> Unit) -> Unit) {
+        val turn = Any()
+        serial.lock(turn)
+        try {
+            edit { serial.unlock(turn) }
+        } finally {
+            if (serial.holdsLock(turn)) serial.unlock(turn)
+        }
+    }
+
+    private suspend fun write(basedOn: AccountContent?, queued: () -> Unit, block: (AccountContent) -> AccountContent) {
+        val held = held()
+        val before = held.content()
+        val edited = block(before)
+        val drafted = basedOn?.let { edited.withDraftedCards(it, block(it), before) } ?: edited
+        val after = drafted.withoutLeftovers(before)
+        tileRefusal(before, after)?.let { throw ClientError.Limit(it, null) }
+        val was = before.entries
+        val now = after.entries
+        val changed = buildList {
+            for ((key, entry) in now) if (was[key] != entry) add(madeOver(key, entry, held.logged))
+            for ((key, entry) in was) {
+                if (key !in now) add(AccountWrite(Content(account = AccountEntry(name = entry.name, key = entry.key))))
+            }
+            for ((name, image) in after.avatars) {
+                if (before.avatars[name] != image) add(AccountWrite(Content(avatar = Avatar(image = image, name = name))))
+            }
+        }
+        if (changed.isNotEmpty()) objects.write(group(), changed, queued)
     }
 
     // The name and tiles given at creation and the name secret, unless already held. Only the creating device runs this;
     // a second maker of the secret would rename every avatar, so every other device waits for the objects a member device
     // sends it (LiveObjects).
-    suspend fun nameAccount(name: String, layout: Layout?) {
+    suspend fun nameAccount(fallback: String, layout: Layout?) {
         edit { held ->
             held.copy(
-                main_card = held.main_card ?: Card(name = name, layout = layout),
+                main_card = held.main_card ?: Card(name = config.state.value.chosen_name.ifEmpty { fallback }, layout = layout),
                 name_secret = held.name_secret.takeIf { it.size > 0 } ?: random.bytes(NAME_SECRET_BYTES).toByteString(),
             )
         }

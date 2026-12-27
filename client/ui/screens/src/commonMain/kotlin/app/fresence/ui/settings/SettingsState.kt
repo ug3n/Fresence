@@ -7,7 +7,6 @@ import app.fresence.model.ClientError
 import app.fresence.model.IntegrationsState
 import app.fresence.model.MediaKind
 import app.fresence.model.UpdateDownload
-import app.fresence.model.named
 import app.fresence.model.ownAvatar
 import app.fresence.model.toWire
 import app.fresence.protocol.NAME_MAX_LENGTH
@@ -110,7 +109,7 @@ class SettingsState(private val agent: Agent, val version: String, private val c
         ui = ui.copy(renaming = false)
         if (trimmed.isEmpty() || trimmed == ui.view?.name) return
         act(SettingsRow.NAME) {
-            agent.editAccount(null) { it.named(trimmed) }
+            agent.rename(trimmed)
         }
     }
 

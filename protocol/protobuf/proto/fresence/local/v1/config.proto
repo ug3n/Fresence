@@ -37,6 +37,7 @@ message Config {
   RemovalReason removed = 32; // why this device is out of its account; while set, the account files are erased before the stores open
   string tile_agent_program = 33; // the agent the user picked to draw tiles; it names the button and starts nothing
   QuickActions quick_actions = 34;
+  string chosen_name = 35; // what the person typed while the device had no account card
 }
 
 // The one-tap buttons in the headers of the cards, off by default. They are chosen per device.

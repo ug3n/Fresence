@@ -57,6 +57,7 @@ import app.fresence.model.avatarOf
 import app.fresence.model.full
 import app.fresence.model.incognitoInEffect
 import app.fresence.model.isValid
+import app.fresence.model.named
 import app.fresence.model.parseInviteLink
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TILE_PREFIX
@@ -208,7 +209,7 @@ class SampleAgent(
         val device = DeviceId(sampleBytes(nextSeed()))
         val content = AccountContent(
             name_secret = sampleBytes(nextSeed()),
-            main_card = Card(name = trimmed, layout = Layout()),
+            main_card = Card(name = state.value.config.chosen_name.ifEmpty { trimmed }, layout = Layout()),
             devices = listOf(deviceEntry(device, THIS_DEVICE, DeviceKind.DEVICE_KIND_PHONE)),
         )
         change {
@@ -287,6 +288,14 @@ class SampleAgent(
     }
 
     override suspend fun useServer(address: String): Unit = throw ClientError.Offline
+
+    override suspend fun rename(name: String) {
+        if (state.value.me?.content?.main_card == null) {
+            editConfig { it.copy(chosen_name = name) }
+        } else {
+            editAccount(null) { it.named(name) }
+        }
+    }
 
     override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) {
         val me = signedIn()

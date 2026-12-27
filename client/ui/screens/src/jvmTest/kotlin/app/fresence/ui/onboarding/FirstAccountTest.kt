@@ -384,6 +384,7 @@ class FirstAccountTest : MainClockTest() {
         agent.offline = true
         val first = first()
         first.rename("Nika")
+        runCurrent()
 
         assertEquals(AccountProblem.Offline, first.ui.value.problem)
         assertEquals("Nika", first.ui.value.name)
@@ -411,6 +412,18 @@ class FirstAccountTest : MainClockTest() {
         assertEquals("Quiet Otter", agent.model.value.config.generated_name)
     }
 
+    @Test
+    fun aNameConfirmedOfflineIsStillThereAfterARestart() = runTestOnMain {
+        agent.offline = true
+        first().rename("Nika")
+        runCurrent()
+
+        val restarted = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online))
+        runCurrent()
+
+        assertEquals("Nika", restarted.ui.value.name)
+    }
+
     private fun TestScope.whileTheAccountIsBeingMade(): Pair<FirstAccount, CompletableDeferred<Unit>> {
         val answer = CompletableDeferred<Unit>()
         agent.createAnswer = answer
@@ -435,7 +448,7 @@ class FirstAccountTest : MainClockTest() {
     }
 
     @Test
-    fun aRetriedNameWriteKeepsANameGivenToTheAccountSince() = runTestOnMain {
+    fun aRetriedSetUpKeepsANameGivenToTheAccountSince() = runTestOnMain {
         val (first, answer) = whileTheAccountIsBeingMade()
         agent.editFails = true
         first.rename("Nika")

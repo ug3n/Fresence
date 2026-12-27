@@ -79,6 +79,11 @@ class SettingsFailureAnswerTest : MainClockTest() {
             sample.editAccount(basedOn, edit)
         }
 
+        override suspend fun rename(name: String) {
+            if (failing) throw ClientError.Offline
+            sample.rename(name)
+        }
+
         override suspend fun editConfig(edit: (fresence.local.v1.Config) -> fresence.local.v1.Config) {
             if (failing) throw ClientError.Offline
             sample.editConfig(edit)

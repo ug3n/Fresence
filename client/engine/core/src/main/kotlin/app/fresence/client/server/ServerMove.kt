@@ -167,7 +167,7 @@ class ServerMove(
 
     private suspend fun keepAccountName() {
         val name = accountName()
-        stores.config.edit { it.copy(generated_name = name.ifEmpty { it.generated_name }) }
+        if (name.isNotEmpty()) stores.config.edit { it.copy(generated_name = name, chosen_name = "") }
     }
 
     // Best effort: the old server may be down, and an account left there holds nothing anyone else reads.

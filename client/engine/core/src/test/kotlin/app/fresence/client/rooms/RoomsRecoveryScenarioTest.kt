@@ -324,8 +324,6 @@ private fun offsetIn(model: AppModel, room: RoomId, author: AccountId): Int? =
 
 private fun cardNameIn(model: AppModel, room: RoomId, author: AccountId): String? = model.cards[room]?.get(author)?.card?.name
 
-private suspend fun TestDevice.rename(name: String) = editAccount(null) { it.copy(main_card = (it.main_card ?: Card()).copy(name = name)) }
-
 private fun NextHarness.fromLog(room: RoomId, what: String, where: String = "true"): Long =
     sql("SELECT $what FROM rooms.log WHERE group_id = decode('${room.bytes.hex()}', 'hex') AND $where").toLong()
 

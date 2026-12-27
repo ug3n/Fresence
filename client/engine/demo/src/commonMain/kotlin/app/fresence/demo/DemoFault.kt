@@ -196,6 +196,8 @@ class FaultedAgent private constructor(private val sample: SampleAgent, private 
 
     override suspend fun editConfig(edit: (Config) -> Config) = write { sample.editConfig(edit) }
 
+    override suspend fun rename(name: String) = write { sample.rename(name) }
+
     override suspend fun createRoom(name: String): RoomId = serverCall {
         refuseUnder(DemoFault.LIMIT_NEVER, "room_quota")
         sample.createRoom(name)

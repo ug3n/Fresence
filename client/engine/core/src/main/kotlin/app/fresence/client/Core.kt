@@ -381,7 +381,7 @@ class Core(
 
     private suspend fun completeLink(shown: Shown, offer: Offer) = catchNonCancel({ e -> env.log.info("device_code_not_completed", cause = e) }) {
         // A first account pass that lost to this link must not make its room in the joined account.
-        val joined = identity.acceptOffer(shown, offer) { editConfig { it.copy(generated_name = "") } }
+        val joined = identity.acceptOffer(shown, offer) { editConfig { it.copy(generated_name = "", chosen_name = "") } }
         if (!joined) return@catchNonCancel
         identity.connect()
         listOwnDevice()
@@ -432,7 +432,7 @@ class Core(
 
     private suspend fun completeJoin(request: JoinRequest, confirmed: CompletableDeferred<Boolean>) {
         identity.completeJoin(request, { if (!confirmed.complete(true)) throw CancellationException() }) {
-            editConfig { it.copy(generated_name = "") }
+            editConfig { it.copy(generated_name = "", chosen_name = "") }
         }
         catchNonCancel({ e -> env.log.info("device_code_not_completed", cause = e) }) {
             identity.connect()
@@ -476,6 +476,8 @@ class Core(
     override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) {
         accountData.edit(basedOn, edit)
     }
+
+    override suspend fun rename(name: String) = accountData.rename(name)
 
     override suspend fun retryPending(write: PendingWrite) {
         when (val target = write.target) {

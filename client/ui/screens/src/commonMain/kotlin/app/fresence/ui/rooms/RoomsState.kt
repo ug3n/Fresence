@@ -16,7 +16,6 @@ import app.fresence.model.RoomId
 import app.fresence.model.RoomView
 import app.fresence.model.StickerId
 import app.fresence.model.mutes
-import app.fresence.model.named
 import app.fresence.model.withMute
 import app.fresence.protocol.NAME_MAX_LENGTH
 import app.fresence.ui.cat.CatDirector
@@ -335,7 +334,7 @@ class RoomsState(
         val typed = name.trim().take(NAME_MAX_LENGTH)
         if (typed.isEmpty()) return
         work.launch {
-            attempt { agent.editAccount(null) { it.named(typed) } }.onFailure { fail(it) }
+            attempt { agent.rename(typed) }.onFailure { fail(it) }
         }
     }
 

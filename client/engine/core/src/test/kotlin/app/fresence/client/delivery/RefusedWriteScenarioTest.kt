@@ -30,7 +30,6 @@ import com.squareup.wire.AnyMessage
 import com.squareup.wire.GrpcCall
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
-import fresence.content.v1.Card
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.TextTile
@@ -122,8 +121,6 @@ private class StalledSends(private val room: () -> RoomId?) {
 }
 
 private suspend fun TestDevice.account(): AccountId = checkNotNull(awaitModel { it.me != null }.me).account
-
-private suspend fun TestDevice.rename(name: String) = editAccount(null) { it.copy(main_card = (it.main_card ?: Card()).copy(name = name)) }
 
 // SOI and a SOF0 header of 640x480, then noise: enough to be taken for a photo.
 private fun photo(): LocalFile {

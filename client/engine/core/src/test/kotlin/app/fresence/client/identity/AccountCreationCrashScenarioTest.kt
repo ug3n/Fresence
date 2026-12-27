@@ -6,6 +6,7 @@ import app.fresence.client.TestPace
 import app.fresence.client.awaitModel
 import app.fresence.client.awaitPasses
 import app.fresence.client.scenario
+import app.fresence.client.store.Stores
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.SessionState
@@ -25,11 +26,13 @@ import fresence.rooms.v1.CreateGroupResponse
 import fresence.rooms.v1.RoomServiceClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import org.junit.ClassRule
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,6 +58,12 @@ private fun dyingInCreateGroup(dying: DyingCall): (RoomServiceClient) -> RoomSer
     }
 }
 
+private fun dyingInSendMessage(dying: DyingCall): (RoomServiceClient) -> RoomServiceClient = { real ->
+    object : RoomServiceClient by real {
+        override fun SendMessage() = dying.of(real.SendMessage())
+    }
+}
+
 private fun dyingInPublish(dying: DyingCall): (AccountServiceClient) -> AccountServiceClient = { real ->
     object : AccountServiceClient by real {
         override fun PublishKeyPackages() = dying.of(real.PublishKeyPackages())
@@ -68,6 +77,21 @@ private fun losingTheFirstCreateGroup(lost: CompletableDeferred<Unit> = Completa
             return object : GrpcCall<CreateGroupRequest, CreateGroupResponse> by call {
                 override suspend fun execute(request: CreateGroupRequest) =
                     if (lost.complete(Unit)) throw IOException("connection lost") else call.execute(request)
+            }
+        }
+    }
+}
+
+private fun holdingCreateGroup(held: CompletableDeferred<Unit>, release: CompletableDeferred<Unit>): (RoomServiceClient) -> RoomServiceClient = { real ->
+    object : RoomServiceClient by real {
+        override fun CreateGroup(): GrpcCall<CreateGroupRequest, CreateGroupResponse> {
+            val call = real.CreateGroup()
+            return object : GrpcCall<CreateGroupRequest, CreateGroupResponse> by call {
+                override suspend fun execute(request: CreateGroupRequest): CreateGroupResponse {
+                    held.complete(Unit)
+                    release.await()
+                    return call.execute(request)
+                }
             }
         }
     }
@@ -169,6 +193,83 @@ class AccountCreationCrashScenarioTest {
         assertNull(back.awaitPasses(pass = {}, probe = { back.identity.unfinishedSetup }, done = { it == null }))
         val card = checkNotNull(back.awaitModel("the card") { it.me?.content?.main_card != null }.me?.content?.main_card)
         assertEquals(Layout(), card.layout)
+    }
+
+    @Test
+    fun aNameConfirmedWhileTheAccountIsMadeNeverGivesWayToTheGeneratedOne() = creationScenario {
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val first = harness.device("dora", wrapRoomService = holdingCreateGroup(held, release))
+        val names = CopyOnWriteArrayList<String>()
+        val watching = launch(start = CoroutineStart.UNDISPATCHED) {
+            first.core.model.collect { model -> model.me?.content?.main_card?.let { names.add(it.name) } }
+        }
+        val creating = launch { first.createAccount("Quiet Otter") }
+        held.await()
+        first.core.rename("Dora")
+        release.complete(Unit)
+        creating.join()
+        first.awaitModel("the card") { it.me?.content?.main_card != null }
+        watching.cancelAndJoin()
+
+        assertEquals(setOf("Dora"), names.toSet())
+    }
+
+    @Test
+    fun aNameConfirmedOfflineNamesTheAccountMadeAfterARestart() = creationScenario {
+        val first = harness.device("dora")
+        harness.setOffline(true)
+        first.core.rename("Dora")
+        first.kill()
+        harness.setOffline(false)
+
+        val back = harness.device("dora again", home = first.home)
+        back.createAccount("Quiet Otter")
+
+        back.awaitModel("the typed name") { it.me?.content?.main_card?.name == "Dora" }
+    }
+
+    @Test
+    fun aNameConfirmedBeforeAKillMidSetupNamesTheResumedAccount() = creationScenario {
+        val dying = DyingCall(answered = true)
+        val first = harness.device("dora", wrapRoomService = dyingInCreateGroup(dying))
+        val creating = launch { first.createAccount("Quiet Otter") }
+        dying.reached.await()
+        first.core.rename("Dora")
+        first.kill()
+        creating.cancelAndJoin()
+
+        harness.assertSetUpAfterRestart(first)
+    }
+
+    @Test
+    fun aNameConfirmedWhileTheCardIsBeingSentShowsAtOnceAndSurvivesAKill() = creationScenario {
+        val dying = DyingCall(answered = true)
+        val first = harness.device("dora", wrapRoomService = dyingInSendMessage(dying))
+        val creating = launch { first.createAccount("Quiet Otter") }
+        dying.reached.await()
+        first.awaitModel("the generated name") { it.me?.content?.main_card?.name == "Quiet Otter" }
+
+        val renaming = launch { first.core.rename("Dora") }
+        first.awaitModel("the typed name while the send is held") { it.me?.content?.main_card?.name == "Dora" }
+        first.kill()
+        creating.cancelAndJoin()
+        renaming.cancelAndJoin()
+
+        harness.assertSetUpAfterRestart(first)
+    }
+
+    @Test
+    fun aTypedNameDoesNotNameTheAccountMadeAfterStartingOver() = creationScenario {
+        val first = harness.device("dora")
+        first.core.rename("Dora")
+        first.kill()
+        Stores.eraseAccount(first.home.dir)
+
+        val back = harness.device("dora again", home = first.home)
+        back.createAccount("Quiet Otter")
+
+        back.awaitModel("the generated name") { it.me?.content?.main_card?.name == "Quiet Otter" }
     }
 
     @Test

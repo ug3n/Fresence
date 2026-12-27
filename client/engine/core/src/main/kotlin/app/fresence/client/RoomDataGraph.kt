@@ -28,7 +28,7 @@ internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEn
     private val rooms = group.rooms
     private val writer = group.writer
 
-    val accountData = AccountData(env, identity, DeliveredAccountObjects(base.contentStore, writer), base.random)
+    val accountData = AccountData(env, identity, DeliveredAccountObjects(base.contentStore, writer), base.random, stores.config)
 
     val shown: StateFlow<IdentityState> = env.derived(identity.state, accountData.content) {
         (identity.state.value as? IdentityState.Ready)?.copy(content = accountData.content.value) ?: identity.state.value

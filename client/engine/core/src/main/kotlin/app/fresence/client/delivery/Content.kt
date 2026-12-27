@@ -434,7 +434,7 @@ internal class DeliveredAccountObjects(private val store: ContentStore, private 
     override fun unsent(group: ByteString) =
         writer.queuedWrites(group.toByteArray()).mapNotNull { write -> objectKey(write.content)?.let { it to write } }.toMap()
 
-    override suspend fun write(group: ByteArray, writes: List<AccountWrite>) = writer.writeAll(group, writes)
+    override suspend fun write(group: ByteArray, writes: List<AccountWrite>, queued: () -> Unit) = writer.writeAll(group, writes, queued)
 }
 
 // What a queued room card is compared with before it is sent.
@@ -630,7 +630,7 @@ internal class ContentWriter(
 
     fun queuedWrites(group: ByteArray): List<AccountWrite> = outbox.state.value.writes
         .filter { it.group == group.toByteString() && it.refused == null }
-        .map { AccountWrite(Content.ADAPTER.decode(it.content), it.base, it.base_card) }
+        .map(::queuedEdit)
         .filter { it.content.repeats_seq == 0L }
 
     fun queuedKeys(group: ByteArray): Set<String> = leaving(group).mapNotNull(::objectKey).toSet()
@@ -651,10 +651,11 @@ internal class ContentWriter(
 
     // One user edit of several objects: all are on disk before the first leaves, and a refusal of one is thrown only after
     // the others were sent.
-    suspend fun writeAll(group: ByteArray, writes: List<AccountWrite>) {
+    suspend fun writeAll(group: ByteArray, writes: List<AccountWrite>, queued: () -> Unit = {}) {
         var refused: ClientError? = null
         val fresh = writes.map { ContentWrite(group.toByteString(), it.content.encodeByteString(), base = it.base, base_card = it.baseCard) }
         sending(fresh) { rows, claim ->
+            queued()
             for (row in rows) {
                 try {
                     send(row, claim)

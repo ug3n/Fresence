@@ -33,8 +33,6 @@ import kotlin.time.Duration.Companion.seconds
 
 private suspend fun TestDevice.account(): AccountId = checkNotNull(awaitModel { it.me != null }.me).account
 
-private suspend fun TestDevice.rename(name: String) = editAccount(null) { it.copy(main_card = (it.main_card ?: Card()).copy(name = name)) }
-
 private fun RoomServiceClient.recording(sent: MutableStateFlow<Set<ByteString>>): RoomServiceClient = object : RoomServiceClient by this {
     override fun SendMessage(): GrpcCall<SendMessageRequest, SendMessageResponse> {
         val call = this@recording.SendMessage()
