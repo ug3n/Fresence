@@ -295,9 +295,9 @@ class FirstRunJourneyTest : MainClockTest() {
             }
             TestShell(state, BarePlatform(), actions, computer = true)
         }
-        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null && showsText("I already use Fresence") }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null && showsText("Sign in") }
 
-        onNodeWithText("I already use Fresence").performClick()
+        onNodeWithText("Sign in").performClick()
         waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.config.linking && agent.model.value.session == SessionState.NoAccount }
         waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Link this computer") }
         assertEquals(null, agent.model.value.me)
@@ -392,8 +392,8 @@ class FirstRunJourneyTest : MainClockTest() {
         waitUntil(timeoutMillis = UI_WAIT_MS) { agent.model.value.me != null }
         if (!invited) {
             waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Invite a friend") }
-            onNodeWithText("Paste invite").assertExists()
-            onNodeWithText("I already use Fresence").assertExists()
+            onNodeWithText("I have an invite").assertExists()
+            onNodeWithText("Sign in").assertExists()
         }
         assertTrue(agent.model.value.me?.content?.main_card?.name.orEmpty().isNotBlank())
 
@@ -415,10 +415,10 @@ class FirstRunJourneyTest : MainClockTest() {
     fun theInviteDockStaysAwayUntilTheAccountIsMade() = waitingAccount { agent, release ->
         waitUntil(timeoutMillis = UI_WAIT_MS) { showsDescription("Settings") && showsText(SAMPLE_STATUS) }
         onNodeWithText("Invite a friend").assertDoesNotExist()
-        onNodeWithText("Paste invite").assertDoesNotExist()
+        onNodeWithText("I have an invite").assertDoesNotExist()
 
         release.complete(Unit)
-        untilFrame { agent.model.value.me != null && showsText("Invite a friend") && showsText("Paste invite") }
+        untilFrame { agent.model.value.me != null && showsText("Invite a friend") && showsText("I have an invite") }
     }
 
     @Test

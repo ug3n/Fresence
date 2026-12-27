@@ -1,7 +1,5 @@
 package app.fresence.ui.rooms
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,36 +13,32 @@ import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
+import app.fresence.demo.demoInviteLink
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.onboarding.NewShowContent
 import app.fresence.ui.onboarding.NewShowUi
+import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.QrScanner
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Runner
-import app.fresence.uikit.assertInsideWindow
-import app.fresence.uikit.assertTextsLaidOut
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.awt.datatransfer.StringSelection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 private const val SCAN_FAILED = "Scan failed"
-private const val HOLD_MS = 6000L
 private const val SETTLE_MS = 600L
-private const val LARGE_FONT = 1.3f
+private val INVITE = demoInviteLink(Sample.SERVER, Sample.weekend.bytes, 1, "Trip", "Maya")
 
 private class Scanning(private val outcome: () -> String?) : BarePlatform() {
     override val qrScanner = object : QrScanner {
@@ -71,17 +65,17 @@ private class CopiedText(private val text: String) : Clipboard {
 class ScanAnswerTest : MainClockTest() {
     private var broken = true
     private val links = mutableListOf<String>()
-    private val platform = Scanning { if (broken) error("camera busy") else "https://fresence.example/join#x" }
+    private val platform = Scanning { if (broken) error("camera busy") else INVITE }
     private lateinit var runner: Runner
 
-    private fun ComposeUiTest.dock(platform: Platform, fontScale: Float = 1f) {
+    private fun ComposeUiTest.dock(platform: Platform) {
         mainClock.autoAdvance = false
         setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density)) {
                 MaterialTheme {
                     WithRunner {
                         runner = LocalRunner.current
-                        InviteLinkEntry(platform, onLink = { links += it })
+                        LinkEntry(platform, onLink = { links += it })
                     }
                 }
             }
@@ -90,67 +84,24 @@ class ScanAnswerTest : MainClockTest() {
     }
 
     @Test
-    fun aFailedScanTurnsTheDockScanButtonIntoScanFailedForSixSeconds() = runOnMainClock {
+    fun aFailedScanSaysScanFailedUnderTheField() = runOnMainClock {
         dock(platform)
-        onNodeWithText("Scan").performClick()
+        onNodeWithContentDescription("Scan QR").performClick()
         mainClock.advanceTimeBy(SETTLE_MS)
 
-        onNode(hasText(SCAN_FAILED) and hasClickAction()).assertExists()
-        onAllNodesWithText("Scan").assertCountEquals(0)
+        onNodeWithText(SCAN_FAILED).assertExists()
         assertNull(runner.notices.shown)
-
-        mainClock.advanceTimeBy(HOLD_MS)
-        onAllNodesWithText(SCAN_FAILED).assertCountEquals(0)
-        onNodeWithText("Scan").assertExists()
     }
 
     @Test
-    fun tappingScanFailedScansAgainAndAWorkingScanDeliversTheLink() = runOnMainClock {
-        dock(platform)
-        onNodeWithText("Scan").performClick()
-        mainClock.advanceTimeBy(SETTLE_MS)
+    fun aWorkingScanDeliversTheLink() = runOnMainClock {
         broken = false
-
-        onNodeWithText(SCAN_FAILED).performClick()
+        dock(platform)
+        onNodeWithContentDescription("Scan QR").performClick()
         mainClock.advanceTimeBy(SETTLE_MS)
 
         onAllNodesWithText(SCAN_FAILED).assertCountEquals(0)
-        assertEquals(listOf("https://fresence.example/join#x"), links)
-    }
-
-    @Test
-    fun aCancelledScanLeavesTheScanButtonAlone() = runOnMainClock {
-        dock(Scanning { null })
-        onNodeWithText("Scan").performClick()
-        mainClock.advanceTimeBy(SETTLE_MS)
-
-        onAllNodesWithText(SCAN_FAILED).assertCountEquals(0)
-        onNodeWithText("Scan").assertExists()
-        assertEquals(emptyList(), links)
-    }
-
-    @Test
-    fun scanFailedFitsTheDockAtTheLargestFontScale() = runOnMainClock {
-        dock(platform, LARGE_FONT)
-        onNodeWithText("Scan").performClick()
-        mainClock.advanceTimeBy(SETTLE_MS)
-
-        assertInsideWindow(hasText(SCAN_FAILED))
-        assertTextsLaidOut(hasText(SCAN_FAILED))
-    }
-
-    @Test
-    fun linkToPhoneDoesNotBreakIntoTwoLinesBesidePasteInviteWhenBothDoNotFit() = runOnMainClock {
-        setContent {
-            MaterialTheme {
-                WithRunner {
-                    Box(Modifier.width(240.dp)) { ZeroActions(BarePlatform(), {}, enabled = true, onLink = {}, onShowCode = {}) }
-                }
-            }
-        }
-        val paste = onNodeWithText("Paste invite", useUnmergedTree = true).fetchSemanticsNode().size.height
-        val code = onNodeWithText("I already use Fresence", useUnmergedTree = true).fetchSemanticsNode().size.height
-        assertEquals(paste, code, "the label of I already use Fresence is taller than one line")
+        assertEquals(listOf(INVITE), links)
     }
 
     @Test
@@ -167,42 +118,6 @@ class ScanAnswerTest : MainClockTest() {
     }
 
     @Test
-    fun theButtonsUnderInviteDoNotTouchItOrEachOtherWhenOneIsHovered() = runOnMainClock {
-        setContent {
-            MaterialTheme {
-                WithRunner {
-                    Box(Modifier.width(160.dp)) { ZeroActions(BarePlatform(), {}, enabled = true, onLink = {}, onShowCode = {}) }
-                }
-            }
-        }
-        val buttons = onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot }.sortedBy { it.top }
-        assertEquals(3, buttons.size)
-        val gaps = buttons.zipWithNext { above, below -> below.top - above.bottom }
-        assertTrue(gaps.all { it >= with(density) { 8.dp.toPx() } }, "gaps between the buttons: $gaps")
-    }
-
-    @Test
-    fun pastingAnInviteFromAnEmptyClipboardSaysSoInsteadOfDoingNothing() = runOnMainClock {
-        mainClock.autoAdvance = false
-        setContent {
-            CompositionLocalProvider(LocalClipboard provides CopiedText("  ")) {
-                MaterialTheme {
-                    WithRunner {
-                        runner = LocalRunner.current
-                        InviteLinkEntry(platform, onLink = { links += it })
-                    }
-                }
-            }
-        }
-        mainClock.advanceTimeBy(SETTLE_MS)
-        onNodeWithText("Paste invite").performClick()
-        mainClock.advanceTimeBy(SETTLE_MS)
-
-        assertEquals("No invite in the clipboard", runner.notices.shown?.notice?.message)
-        assertEquals(emptyList(), links)
-    }
-
-    @Test
     fun aCopiedLinkTurnsTheMainButtonIntoOpenInviteAndKeepsInvitingAtHand() = runOnMainClock {
         val copied = MutableStateFlow(false)
         val platform = object : BarePlatform() {
@@ -213,16 +128,16 @@ class ScanAnswerTest : MainClockTest() {
         mainClock.autoAdvance = false
         setContent {
             CompositionLocalProvider(LocalClipboard provides clipboard) {
-                MaterialTheme { WithRunner { ZeroActions(platform, { invites++ }, enabled = true, onLink = { links += it }, onShowCode = null) } }
+                MaterialTheme { WithRunner { ZeroActions(platform, { invites++ }, enabled = true, onLink = { links += it }, onJoin = {}) } }
             }
         }
         mainClock.advanceTimeBy(SETTLE_MS)
-        onNodeWithText("Paste invite").assertExists()
+        onNodeWithText("I have an invite").assertExists()
         onAllNodesWithText("Open invite").assertCountEquals(0)
 
         copied.value = true
         mainClock.advanceTimeBy(SETTLE_MS)
-        onAllNodesWithText("Paste invite").assertCountEquals(0)
+        onAllNodesWithText("I have an invite").assertCountEquals(0)
         assertEquals(0, clipboard.reads, "the clipboard was read before a tap")
         onNodeWithText("Invite a friend").performClick()
         onNodeWithText("Open invite").performClick()

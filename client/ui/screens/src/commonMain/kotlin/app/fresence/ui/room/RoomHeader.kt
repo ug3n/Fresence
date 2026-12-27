@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -61,12 +64,14 @@ import app.fresence.ui.feedback.LocalFeedback
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.Presence
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.home_sign_in
 import app.fresence.ui.resources.room_menu
 import app.fresence.ui.resources.settings
 import app.fresence.ui.room.clip.fill
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.MarkMovement
+import app.fresence.uikit.TextButton
 import app.fresence.uikit.rememberFed
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.rememberSettle
@@ -109,7 +114,14 @@ internal class RoomPanelHost {
 }
 
 @Composable
-internal fun RoomHeader(menu: RoomMenu, panel: RoomPanelHost, onSettings: () -> Unit, modifier: Modifier = Modifier, connection: ConnectionPanelHost? = null) {
+internal fun RoomHeader(
+    menu: RoomMenu,
+    panel: RoomPanelHost,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    connection: ConnectionPanelHost? = null,
+    onSignIn: (() -> Unit)? = null,
+) {
     SideEffect {
         panel.menu = menu
         panel.onSettings = onSettings
@@ -128,6 +140,7 @@ internal fun RoomHeader(menu: RoomMenu, panel: RoomPanelHost, onSettings: () -> 
             ) {
                 RoomTitleDrum(menu, panel.titleFocus, onClick = { panel.open = true }, Modifier.roomDrumBounds())
             }
+            if (onSignIn != null && !panel.covering) SignInButton(onSignIn)
             connection?.let {
                 ConnectionIcon(it)
                 ServerBell(it)
@@ -342,3 +355,10 @@ internal fun SettingsAction(onClick: () -> Unit) {
 internal const val CRASH_DOT_TAG = "settings_crash_dot"
 private val CrashDotSize = 10.dp
 private val CrashDotInset = 8.dp
+
+@Composable
+internal fun SignInButton(onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
+        Text(stringResource(Res.string.home_sign_in), maxLines = 1)
+    }
+}

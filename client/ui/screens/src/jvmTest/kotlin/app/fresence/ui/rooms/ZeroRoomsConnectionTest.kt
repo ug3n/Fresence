@@ -231,7 +231,7 @@ class ZeroRoomsConnectionTest : MainClockTest() {
         onNodeWithText("No internet").assertIsNotEnabled()
         assertFalse(showsText("Online"))
         assertFalse(showsText("Invite a friend"))
-        assertTrue(showsText("Paste invite"))
+        assertTrue(showsText("I have an invite"))
         assertFalse(showsText("No connection"))
         assertFalse(showsText("Retry"))
         assertTrue(showsText("Fresence"))
@@ -264,14 +264,14 @@ class ZeroRoomsConnectionTest : MainClockTest() {
     fun aRateLimitedFirstLaunchSaysWhenTheAccountComesWhereTheInviteStands() = runSkikoOnMainClock {
         val agent = NoAccountYet(stage, ClientError.Limit("registration_rate_limited", 25.minutes))
         newcomer(agent)
-        assertFalse(showsText("Paste invite"))
+        assertFalse(showsText("I have an invite"))
 
         agent.answer.complete(Unit)
         waitUntil { showsText("Account ready in 25 min") }
         waitForIdle()
 
         onNodeWithText("Account ready in 25 min").assertIsNotEnabled()
-        assertTrue(showsText("Paste invite"))
+        assertTrue(showsText("I have an invite"))
         assertFalse(showsText("Invite a friend"))
 
         agent.refuses = false

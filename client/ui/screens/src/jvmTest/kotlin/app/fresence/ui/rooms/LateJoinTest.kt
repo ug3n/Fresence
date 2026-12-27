@@ -381,7 +381,9 @@ class LateJoinTest : MainClockTest() {
         listedWhileAsking(home) {
             home.nextInvite()
             home.platform.scanned = home.link
-            press("Scan")
+            press("I have an invite")
+            settle()
+            onNodeWithContentDescription("Scan QR").performClick()
             press("Join")
         }
     }

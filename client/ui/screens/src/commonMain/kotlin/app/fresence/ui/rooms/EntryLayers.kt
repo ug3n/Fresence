@@ -58,7 +58,7 @@ internal fun EntryLayers(overlay: () -> RoomsOverlayState, busy: Boolean, platfo
     newRoom?.let { NewRoomDialog(it.failure, busy, actions::createRoom, actions::closeNewRoom) }
 }
 
-internal const val JOIN_LINK_TAG = "join_link"
+const val JOIN_LINK_TAG = "join_link"
 
 @Composable
 internal fun LinkEntry(platform: Platform, onLink: (String) -> Unit, modifier: Modifier = Modifier) {

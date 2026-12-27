@@ -2,9 +2,10 @@ package app.fresence.desktop.journey
 
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import app.fresence.ui.rooms.JOIN_LINK_TAG
 
 private val InviteAFriend = hasText("Invite a friend") and hasClickAction()
-private val PasteInvite = hasText("Paste invite") and hasClickAction()
+private val HaveInvite = hasText("I have an invite") and hasClickAction()
 private val Join = hasText("Join") and hasClickAction()
 private const val INVITE_SHEET = "Copy link"
 private const val JOIN_SHEET = "Not now"
@@ -23,7 +24,10 @@ internal fun Device.closesTheInvite() = step("closes the invite") {
     stopsSeeing(INVITE_SHEET)
 }
 
-internal fun Device.pastesTheInvite() = step("pastes the invite") { press(PasteInvite) }
+internal fun Device.pastesTheInvite() = step("pastes the invite") {
+    press(HaveInvite)
+    pastesIntoTheField(JOIN_LINK_TAG)
+}
 
 internal fun Device.joins() = step("joins") {
     press(Join)

@@ -79,6 +79,7 @@ import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.NameEdit
 import app.fresence.ui.room.NamePencil
 import app.fresence.ui.room.NamePencilGap
+import app.fresence.ui.room.SignInButton
 import app.fresence.ui.splash.SplashLanding
 import app.fresence.ui.splash.findSplashLanding
 import app.fresence.uikit.LocalNow
@@ -387,11 +388,20 @@ internal fun Modifier.sampleOutline(color: Color): Modifier = drawWithContent {
 }
 
 @Composable
-internal fun NoRoomBar(onSettings: () -> Unit, connection: ConnectionPanelHost?, account: FirstAccount?, modifier: Modifier = Modifier) {
+internal fun NoRoomBar(
+    onSettings: () -> Unit,
+    connection: ConnectionPanelHost?,
+    account: FirstAccount?,
+    onSignIn: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val first = account?.ui?.collectAsStateWithLifecycle()?.value
     DisposableEffect(connection) { onDispose { connection?.state?.account(null) } }
     SideEffect { connection?.state?.account(first?.problem, first?.trying == true) { account?.retry() } }
-    HomeBar(onSettings, connection, modifier) { HomeTitle(stringResource(Res.string.app_name), Modifier.weight(1f)) }
+    HomeBar(onSettings, connection, modifier) {
+        HomeTitle(stringResource(Res.string.app_name), Modifier.weight(1f))
+        if (onSignIn != null && first?.dockReady != false) SignInButton(onSignIn)
+    }
 }
 
 @Composable

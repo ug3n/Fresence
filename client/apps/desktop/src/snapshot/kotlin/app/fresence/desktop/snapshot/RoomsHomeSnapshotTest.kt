@@ -162,9 +162,9 @@ abstract class RoomsHomeSnapshotBase {
     internal fun DesktopComposeUiTest.assertInviteBesideTheCard(height: Int) {
         val scale = density.density
         val invite = onNodeWithText("Invite a friend").fetchSemanticsNode().boundsInRoot
-        val paste = onNodeWithText("Paste invite").fetchSemanticsNode().boundsInRoot
+        val join = onNodeWithText("I have an invite").fetchSemanticsNode().boundsInRoot
         assertTrue(invite.width <= INVITE_MAX_WIDTH * scale, "Invite a friend is ${invite.width / scale} dp wide")
-        assertTrue(paste.bottom <= height * scale, "Paste invite ends at ${paste.bottom / scale} dp of $height")
+        assertTrue(join.bottom <= height * scale, "I have an invite ends at ${join.bottom / scale} dp of $height")
     }
 
     internal fun AppModel.alone(samples: Boolean): AppModel {
@@ -361,9 +361,9 @@ abstract class RoomsHomeSnapshotBase {
     internal fun DesktopComposeUiTest.assertActionsDocked(height: Int) {
         val scale = density.density
         val invite = onNodeWithText("Invite a friend").fetchSemanticsNode().boundsInRoot
-        val paste = onNodeWithText("Paste invite").fetchSemanticsNode().boundsInRoot
+        val join = onNodeWithText("I have an invite").fetchSemanticsNode().boundsInRoot
         assertTrue(invite.width <= INVITE_MAX_WIDTH * scale, "Invite a friend is ${invite.width / scale} dp wide")
-        assertTrue(paste.bottom <= height * scale, "Paste invite ends at ${paste.bottom / scale} dp of $height")
+        assertTrue(join.bottom <= height * scale, "I have an invite ends at ${join.bottom / scale} dp of $height")
         assertTrue(invite.top >= height * scale / 2, "Invite a friend starts at ${invite.top / scale} dp, not docked in a $height dp window")
     }
 
@@ -408,15 +408,6 @@ abstract class RoomsHomeSnapshotBase {
             LocalFeedback provides FeedbackEntry(CrashOffer(crashed) {}),
         ) {
             RoomsScreen(home.rooms, on, {}, {}, home.status, {}, {})
-        }
-    }
-
-    internal class BrokenScannerPlatform : Platform by SnapshotPlatform() {
-        override val qrScanner: QrScanner = object : QrScanner {
-            override suspend fun scan(): String? = error("camera busy")
-
-            @Composable
-            override fun Viewfinder(onText: (String) -> Unit, onUnavailable: () -> Unit, modifier: Modifier) = Unit
         }
     }
 
@@ -479,13 +470,6 @@ class RoomsHomeZeroSnapshotTest : RoomsHomeSnapshotBase() {
     @Test
     @Snapshot("client-rooms-home#home-without-rooms-leads-to-an-invite/zero-rooms")
     fun zeroRooms() = phone(roomsHome(null, edit = ::withFirstHome), ScannerPlatform(), seen = true)
-
-    @Test
-    @Snapshot("client-rooms-home#home-without-rooms-leads-to-an-invite/zero-rooms")
-    fun zeroRoomsScanFailed() = phone(roomsHome(null, edit = ::withFirstHome), BrokenScannerPlatform(), seen = true) {
-        onNodeWithText("Scan").performClick()
-        mainClock.advanceTimeBy(OPEN_SETTLE_MS)
-    }
 
     @Test
     @Snapshot("client-rooms-home#home-without-rooms-leads-to-an-invite/zero-rooms-open")

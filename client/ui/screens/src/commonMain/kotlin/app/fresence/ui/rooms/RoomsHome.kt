@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -96,7 +95,6 @@ import app.fresence.ui.layer.endsRenameOnTouchOutside
 import app.fresence.ui.model.JoinRowItem
 import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.RoomItem
-import app.fresence.ui.offer.rememberQrScan
 import app.fresence.ui.onboarding.FirstWait
 import app.fresence.ui.platform.CardsPadding
 import app.fresence.ui.platform.HomeColumnWidth
@@ -111,14 +109,11 @@ import app.fresence.ui.resources.hold_sticker_full
 import app.fresence.ui.resources.home_account_later
 import app.fresence.ui.resources.home_account_later_minutes
 import app.fresence.ui.resources.home_default_room
+import app.fresence.ui.resources.home_have_invite
 import app.fresence.ui.resources.home_invite_friend
 import app.fresence.ui.resources.home_open_invite
 import app.fresence.ui.resources.home_paste_empty
-import app.fresence.ui.resources.home_paste_invite
-import app.fresence.ui.resources.home_scan_invite
-import app.fresence.ui.resources.onboarding_show_code
 import app.fresence.ui.resources.room_no_internet
-import app.fresence.ui.resources.scan_failed
 import app.fresence.ui.room.BelowBar
 import app.fresence.ui.room.ClipFabLift
 import app.fresence.ui.room.EditorVisit
@@ -190,7 +185,6 @@ private val CompactWidth = 600.dp
 private val ContentWidth = 560.dp
 private val RoomsWidth = 1232.dp
 private val AloneActionsHeight = 124.dp
-private val PairedPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
 private val DockInset = 16.dp
 
 private fun homeWidthCap(layout: LayoutClass, inRoom: Boolean, samples: Boolean): Dp = when {
@@ -346,6 +340,7 @@ fun RoomsContent(
         val wide = homeLanes(maxWidth, layout) > 1
         val inviteFirst = homeMode(current, samples.isNotEmpty(), wide) as? HomeMode.InviteFirst
         swipe.fabHidden = inviteFirst != null
+        val onJoin = rememberJoinByLink(actions, platform.hasHover)
         val ownCard = rememberOwnCard(ui, actions, start, platform, nameField, arrival, postLayer?.own)
         val cardsHeight = with(LocalDensity.current) { aloneCards.of(current?.id).toDp() }
         val actionsFit = cardsHeight + AloneActionsHeight <= maxHeight - HeaderSlot - CardsPadding.calculateTopPadding() * 2
@@ -378,9 +373,9 @@ fun RoomsContent(
             Column(Modifier.graphicsLayer { alpha = if (swappedOut) 0f else 1f }.behindPanel(maxWidth, layout, beside.lag).homeWidth(cap)) {
                 when (mode) {
                     HomeMode.NoRoom -> {
-                        NoRoomBar(onSettings, connection, start?.account, Modifier.topInset().padding(horizontal = lane.inset))
+                        NoRoomBar(onSettings, connection, start?.account, start?.onShowCode, Modifier.topInset().padding(horizontal = lane.inset))
                         Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom))) {
-                            ZeroRooms(ui, actions, media, platform, hold, start, samples, ownCard, onLink, arrival, touch, lane)
+                            ZeroRooms(ui, actions, media, platform, hold, start, samples, ownCard, onLink, onJoin, arrival, touch, lane)
                         }
                     }
 
@@ -389,7 +384,7 @@ fun RoomsContent(
                         var dockHeight by remember { mutableIntStateOf(0) }
                         val fadingDock = mode is HomeMode.Handoff && dockHeight > 0
                         val inviteActions: @Composable () -> Unit = {
-                            ZeroActions(platform, onInvite = { actions.inviteTo(mode.room.id) }, enabled = !working, onLink, start?.onShowCode)
+                            ZeroActions(platform, onInvite = { actions.inviteTo(mode.room.id) }, enabled = !working, onLink, onJoin)
                         }
                         val undockedInvite: @Composable () -> Unit = {
                             ArrivingInvite(mode is HomeMode.InviteFirst && !dockBottom && accountReady, arrival.invite, motion.enter, motion.exit) {
@@ -434,7 +429,9 @@ fun RoomsContent(
                                 SwitchableRooms(
                                     ui, overlay, actions, invites = actions, stickers = actions, pages, media, connection, rooms, mode.room, !beside.open, hold,
                                     swipe, roomPanel, onSettings, onRoomPage, onUpdate, postLayer != null && inviteFirst == null,
-                                    platform.clipRecorder != null, platform.hasHover, ownCard = ownCard,
+                                    platform.clipRecorder != null, platform.hasHover,
+                                    onSignIn = start?.onShowCode.takeIf { mode is HomeMode.InviteFirst && accountReady },
+                                    ownCard = ownCard,
                                     samples = place,
                                     lane = lane,
                                     under = if (docked) with(LocalDensity.current) { dockHeight.toDp() } else 0.dp,
@@ -448,7 +445,7 @@ fun RoomsContent(
                                     LaunchedEffect(Unit) { fade.animateTo(0f, effects) }
                                     val fading = Modifier.height(with(LocalDensity.current) { dockHeight.toDp() }).graphicsLayer { alpha = fade.value }
                                     Box(fading.then(dock).padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
-                                        ZeroActions(platform, onInvite = {}, enabled = false, onLink, start?.onShowCode)
+                                        ZeroActions(platform, onInvite = {}, enabled = false, onLink, onJoin)
                                     }
                                 } else {
                                     ArrivingDock(dockBottom && accountReady, arrival.invite, motion.enter, motion.exit) {
@@ -656,6 +653,7 @@ private fun SwitchableRooms(
     fabClearance: Boolean,
     clipFab: Boolean,
     readsCopied: Boolean,
+    onSignIn: (() -> Unit)?,
     ownCard: OwnCard,
     samples: SamplesPlace,
     lane: HomeLane,
@@ -694,7 +692,7 @@ private fun SwitchableRooms(
             Box(Modifier.fillMaxSize()) {
                 if (bar) {
                     VisibleRoomHeader(
-                        ui.joins, actions, invites, connection, byKey, { shownNow.value }, swipe, roomPanel, onSettings, onRoomPage, readsCopied,
+                        ui.joins, actions, invites, connection, byKey, { shownNow.value }, swipe, roomPanel, onSettings, onRoomPage, readsCopied, onSignIn,
                         OverCards.padding(top = statusBar).padding(horizontal = lane.inset),
                     )
                 }
@@ -727,13 +725,13 @@ private fun VisibleRoomHeader(
     onSettings: () -> Unit,
     onRoomPage: (RoomId) -> Unit,
     readsCopied: Boolean,
+    onSignIn: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val room = shown()
-    val runner = LocalRunner.current
-    val clipboard = LocalClipboard.current
+    val onJoinRoom = rememberJoinByLink(invites, readsCopied)
     val rooms = remember(byKey) { byKey.values.toList() }
-    val menu = remember(rooms, room.id, room.canInvite, joins, actions, invites, swipe, onRoomPage, readsCopied, runner, clipboard) {
+    val menu = remember(rooms, room.id, room.canInvite, joins, actions, invites, swipe, onRoomPage, onJoinRoom) {
         RoomMenu(
             rooms,
             room.id,
@@ -744,10 +742,10 @@ private fun VisibleRoomHeader(
             onCancelJoin = invites::cancelJoin,
             onMute = actions::setMuted,
             onNewRoom = invites::openNewRoom,
-            onJoinRoom = { runner.run("copied_invite", { if (readsCopied) clipboard.plainText() else null }) { invites.openJoinByLink(it) } },
+            onJoinRoom = onJoinRoom,
         )
     }
-    RoomHeader(menu, roomPanel, onSettings, modifier, connection)
+    RoomHeader(menu, roomPanel, onSettings, modifier, connection, onSignIn)
 }
 
 @Composable
@@ -764,6 +762,7 @@ private fun ZeroRooms(
     samples: List<RoomCardUi>,
     ownCard: OwnCard,
     onLink: (String) -> Unit,
+    onJoin: () -> Unit,
     arrival: HomeArrival,
     touch: SampleTouch,
     lane: HomeLane,
@@ -795,7 +794,7 @@ private fun ZeroRooms(
     val onInvite = { if (real != null) actions.inviteFriend(roomName) }
     val actionsRow: @Composable () -> Unit = {
         NoticeAnchor {
-            ZeroActions(platform, onInvite, enabled = !ui.working, onLink, start?.onShowCode, firstUi?.wait)
+            ZeroActions(platform, onInvite, enabled = !ui.working, onLink, onJoin, firstUi?.wait)
         }
     }
     val joins: @Composable () -> Unit = {
@@ -932,14 +931,7 @@ private fun MainLabel(action: MainAction) {
 }
 
 @Composable
-internal fun ZeroActions(
-    platform: Platform,
-    onInvite: () -> Unit,
-    enabled: Boolean,
-    onLink: (String) -> Unit,
-    onShowCode: (() -> Unit)?,
-    wait: FirstWait? = null,
-) {
+internal fun ZeroActions(platform: Platform, onInvite: () -> Unit, enabled: Boolean, onLink: (String) -> Unit, onJoin: () -> Unit, wait: FirstWait? = null) {
     val copiedLinks = remember(platform) { platform.copiedLink ?: flowOf(false) }
     val linkCopied by copiedLinks.collectAsStateWithLifecycle(false)
     val paste = rememberPasteInvite(onLink)
@@ -963,7 +955,38 @@ internal fun ZeroActions(
                 label = "main_action",
             ) { action -> MainLabel(action) }
         }
-        JoinEntries(platform, onLink, onShowCode, onInvite.takeIf { main == MainAction.OpenInvite }, enabled)
+        SideButton(invites = main == MainAction.OpenInvite, enabled, onInvite, onJoin)
+    }
+}
+
+@Composable
+private fun SideButton(invites: Boolean, canInvite: Boolean, onInvite: () -> Unit, onJoin: () -> Unit) {
+    TextButton(
+        onClick = if (invites) onInvite else onJoin,
+        enabled = !invites || canInvite,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        shapes = ButtonDefaults.shapes(),
+    ) {
+        AnimatedContent(invites, transitionSpec = { entrySwap() }, contentAlignment = Alignment.Center, label = "side_action") { invite ->
+            if (invite) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Symbol("person_add", size = ButtonDefaults.IconSize)
+                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    Text(stringResource(Res.string.home_invite_friend))
+                }
+            } else {
+                Text(stringResource(Res.string.home_have_invite))
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberJoinByLink(invites: InviteActions, readsCopied: Boolean): () -> Unit {
+    val runner = LocalRunner.current
+    val clipboard = LocalClipboard.current
+    return remember(invites, readsCopied, runner, clipboard) {
+        { runner.run("copied_invite", { if (readsCopied) clipboard.plainText() else null }) { invites.openJoinByLink(it) } }
     }
 }
 
@@ -976,90 +999,6 @@ internal fun rememberPasteInvite(onLink: (String) -> Unit): () -> Unit {
         {
             runner.run("paste_invite", { clipboard.getClipEntry()?.plainText()?.trim().orEmpty() }) { link ->
                 if (link.isEmpty()) runner.tell(loadString(Res.string.home_paste_empty), NoticeKind.ERROR) else latest(link)
-            }
-        }
-    }
-}
-
-@Composable
-private fun JoinEntries(platform: Platform, onLink: (String) -> Unit, onShowCode: (() -> Unit)?, onInvite: (() -> Unit)?, canInvite: Boolean) {
-    Column(Modifier.fillMaxWidth()) {
-        if (onShowCode == null) {
-            InviteLinkEntry(platform, onLink = onLink, modifier = Modifier.fillMaxWidth(), onInvite = onInvite, canInvite = canInvite)
-        } else {
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                InviteLinkEntry(platform, onLink = onLink, onInvite = onInvite, canInvite = canInvite, contentPadding = PairedPadding)
-                TextButton(
-                    onClick = onShowCode,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shapes = ButtonDefaults.shapes(),
-                    contentPadding = PairedPadding,
-                ) {
-                    Symbol("smartphone", size = ButtonDefaults.IconSize)
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text(stringResource(Res.string.onboarding_show_code))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun InviteLinkEntry(
-    platform: Platform,
-    onLink: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    arrangement: Arrangement.Horizontal = Arrangement.Center,
-    onInvite: (() -> Unit)? = null,
-    canInvite: Boolean = true,
-    contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
-) {
-    val paste = rememberPasteInvite(onLink)
-    val scan = rememberQrScan(platform) { onLink(it) }
-    FlowRow(
-        modifier,
-        horizontalArrangement = arrangement,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(
-            onClick = onInvite ?: paste,
-            enabled = onInvite == null || canInvite,
-            modifier = Modifier.heightIn(min = 48.dp),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = contentPadding,
-        ) {
-            AnimatedContent(onInvite != null, transitionSpec = { entrySwap() }, contentAlignment = Alignment.Center, label = "side_action") { invite ->
-                if (invite) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Symbol("person_add", size = ButtonDefaults.IconSize)
-                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        Text(stringResource(Res.string.home_invite_friend))
-                    }
-                } else {
-                    Text(stringResource(Res.string.home_paste_invite))
-                }
-            }
-        }
-        if (platform.qrScanner != null) {
-            TextButton(
-                onClick = scan.start,
-                modifier = Modifier.heightIn(min = 48.dp),
-                shapes = ButtonDefaults.shapes(),
-                contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
-            ) {
-                if (scan.failed) {
-                    Symbol("error", size = ButtonDefaults.IconSize, tint = MaterialTheme.colorScheme.error)
-                } else {
-                    Symbol("qr_code_scanner", size = ButtonDefaults.IconSize)
-                }
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(stringResource(if (scan.failed) Res.string.scan_failed else Res.string.home_scan_invite))
             }
         }
     }

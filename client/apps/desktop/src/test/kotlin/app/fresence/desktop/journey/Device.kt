@@ -40,6 +40,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -280,6 +281,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     fun putsOnTheClipboard(text: String) {
         clipboard.text = text
+    }
+
+    fun pastesIntoTheField(tag: String) {
+        await("field $tag") { count(hasTestTag(tag)) == 1 }
+        window.onNode(hasTestTag(tag)).performTextInput(clipboard.text)
     }
 
     fun choosesNext(file: String) {
