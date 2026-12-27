@@ -30,6 +30,9 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Constraints
 import app.fresence.card.media.LocalMediaFetch
+import app.fresence.card.motion.ShownTime
+import app.fresence.card.motion.ShownTimeEffect
+import app.fresence.card.motion.shownTime
 import app.fresence.media.RecentCache
 import app.fresence.media.rememberPictureWait
 import app.fresence.model.WidgetView
@@ -53,6 +56,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 
 internal const val ADMIT_MS = 600L
@@ -71,8 +75,10 @@ internal fun <T> rememberAdmitted(offer: T, identity: (T) -> Any?, limitMs: Long
     SideEffect { gate.show(shown, identity(shown), admitted) }
     if (!admitted) {
         LaunchedEffect(id) {
-            val since = gate.since ?: withFrameMillis { it }.also { gate.since = it }
-            untilFrame(since + limitMs) { snapshotFlow { isReady(latest) }.first { it } }
+            withContext(gate.time ?: shownTime().also { gate.time = it }) {
+                val since = gate.since ?: withFrameMillis { it }.also { gate.since = it }
+                untilFrame(since + limitMs) { snapshotFlow { isReady(latest) }.first { it } }
+            }
             gate.released = identityOf(latest)
         }
     }
@@ -80,6 +86,7 @@ internal fun <T> rememberAdmitted(offer: T, identity: (T) -> Any?, limitMs: Long
 }
 
 private class Gate<T>(var shown: T, var shownId: Any?) {
+    var time: ShownTime? = null
     var since: Long? = null
     var released by mutableStateOf<Any?>(null)
 
@@ -189,7 +196,7 @@ internal fun ArtStore.Loads(urls: List<String>, sidePx: Int) {
     urls.distinct().forEach { url ->
         key(url) {
             val wait = rememberPictureWait(url)
-            LaunchedEffect(url, px) {
+            ShownTimeEffect(url, px) {
                 load(url, px)
                 if (look(url) == ArtLook.Missing) wait?.failed() else wait?.arrived()
             }
@@ -459,7 +466,7 @@ internal class BackdropFront(
     @Composable
     private fun StackPictures(key: Any?, stack: BackdropStack, alone: Boolean, scrim: Color, live: Boolean) {
         val target = stack.target
-        LaunchedEffect(stack, target) { stack.settle(target, moves) { shares.shareOf(key) == 0f } }
+        ShownTimeEffect(stack, target) { stack.settle(target, moves) { shares.shareOf(key) == 0f } }
         Box(Modifier.fadedUnless(alone) { shares.shareOf(key) * shares.leftOf(key) }) {
             stack.layers.groupBy { it.group }.forEach { (group, layers) ->
                 key(group) {

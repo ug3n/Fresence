@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -59,6 +58,8 @@ import androidx.compose.ui.unit.constrainWidth
 import app.fresence.card.motion.LocalEntering
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.motion.LocalTilesShown
+import app.fresence.card.motion.ShownTimeEffect
+import app.fresence.card.motion.shownTime
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.CoroutineScope
@@ -70,6 +71,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -95,7 +97,7 @@ fun <T> Exchange(
     val inside = remember(around) { Arrivals(around) }
     val runAround = rememberUpdatedState(around)
     val runSlow = rememberUpdatedState(slow)
-    LaunchedEffect(state) { state.run({ latest.value }, motion::moves, { runSlow.value }, { runAround.value }) }
+    ShownTimeEffect(state) { state.run({ latest.value }, motion::moves, { runSlow.value }, { runAround.value }) }
     val drawn = if ((state.moving == true || motion.composedMoves()) && state.drawn.key != offered.key) state.kept else offered
     SideEffect { state.keep(offered) }
     Box(
@@ -151,7 +153,7 @@ internal fun <T> rememberStrip(value: T, key: (T) -> Any?): StripState<T> {
     val strip = remember { StripState(value, key(value)) }
     val latest = rememberUpdatedState(value)
     val keyOf = rememberUpdatedState(key)
-    LaunchedEffect(strip) { strip.run({ latest.value }, { keyOf.value(it) }, motion::moves) }
+    ShownTimeEffect(strip) { strip.run({ latest.value }, { keyOf.value(it) }, motion::moves) }
     return strip
 }
 
@@ -202,7 +204,7 @@ fun <T> heldValue(value: T, key: (T) -> Any? = { it }): T {
     val keyOf = rememberUpdatedState(key)
     var shown by remember { mutableStateOf(value) }
     var holding by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { held({ latest.value }, { keyOf.value(it) }, motion::moves) { holding = it }.collect { shown = it.value } }
+    ShownTimeEffect(Unit) { held({ latest.value }, { keyOf.value(it) }, motion::moves) { holding = it }.collect { shown = it.value } }
     return if (!(holding || motion.composedMoves()) || key(shown) == key(value)) value else shown
 }
 
@@ -226,7 +228,7 @@ fun <T> Layers(
     val keyOf = rememberUpdatedState(key)
     val coversOf = rememberUpdatedState(covers)
     val lookOf = rememberUpdatedState(look)
-    LaunchedEffect(layers) { layers.run({ latest.value }, { keyOf.value(it) }, { coversOf.value(it) }, { lookOf.value }, motion::moves) }
+    ShownTimeEffect(layers) { layers.run({ latest.value }, { keyOf.value(it) }, { coversOf.value(it) }, { lookOf.value }, motion::moves) }
     ArrivalOf { layers.progress() }
     val shown = if (layers.busy() || motion.composedMoves()) layers.layers.toList() else listOf(FadeLayer(key(value), value, 1f))
     Box(modifier, propagateMinConstraints = true) {
@@ -255,7 +257,7 @@ internal fun <T> Dissolve(value: T, look: (T) -> Any, modifier: Modifier = Modif
     val lookOf by rememberUpdatedState(look)
     val faces = remember { mutableStateListOf(DissolveFace(value)) }
     val mix = remember { Animatable(1f) }
-    LaunchedEffect(Unit) {
+    ShownTimeEffect(Unit) {
         snapshotFlow { latest }.collect { next ->
             if (next == faces.last().value || lookOf(next) == lookOf(faces.last().value)) return@collect
             mix.snapTo(0f)
@@ -421,7 +423,7 @@ private class Resize {
             resizing = glide
             launcher.launch {
                 try {
-                    if (glide) animatable.animateTo(own, Motion.tileResize) else animatable.snapTo(own)
+                    if (glide) withContext(shownTime()) { animatable.animateTo(own, Motion.tileResize) } else animatable.snapTo(own)
                 } finally {
                     if (run == runs) resizing = false
                 }

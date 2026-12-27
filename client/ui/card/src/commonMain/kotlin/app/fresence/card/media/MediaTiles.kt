@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import app.fresence.card.motion.LocalAnimationLimit
 import app.fresence.card.motion.ScreenPresence
+import app.fresence.card.motion.ShownTimeEffect
 import app.fresence.card.motion.rememberScreenPresence
 import app.fresence.card.motion.tileMotion
 import app.fresence.card.motion.withinAnimationLimit
@@ -960,7 +961,7 @@ private fun rememberTrackChange(media: Media?, last: Media?, swap: RecordSwap?):
     val latest by rememberUpdatedState(last)
     val track = media?.songKey
     var lastTrack by remember { mutableStateOf(track) }
-    LaunchedEffect(track) {
+    ShownTimeEffect(track) {
         val changed = lastTrack != null && track != null && lastTrack != track
         if (changed && swap != null) awaitFrame(withFrameMillis { it } + Motion.ChangeHoldMs)
         if (track != null) lastTrack = track

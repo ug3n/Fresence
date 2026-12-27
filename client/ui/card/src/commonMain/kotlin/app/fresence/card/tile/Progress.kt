@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.fresence.card.media.tickStep
+import app.fresence.card.motion.ShownTimeEffect
 import app.fresence.card.motion.rememberScreenPresence
 import app.fresence.card.motion.withinAnimationLimit
 import app.fresence.uikit.FrameCount
@@ -96,7 +97,7 @@ fun animatedFill(fraction: () -> Float, tickStep: Float, follows: () -> Boolean 
     var from by remember { mutableFloatStateOf(0f) }
     var frozen by remember { mutableStateOf<Float?>(null) }
     val fill = remember { derivedStateOf { frozen ?: lerp(from, live(), catchUp.value) } }
-    LaunchedEffect(catchUp) {
+    ShownTimeEffect(catchUp) {
         var last = Snapshot.withoutReadObservation { live() }
         var holding: Job? = null
         suspend fun leap(to: Float) {

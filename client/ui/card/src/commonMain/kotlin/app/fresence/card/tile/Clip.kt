@@ -55,6 +55,7 @@ import app.fresence.card.media.onPage
 import app.fresence.card.motion.LocalAnimationLimit
 import app.fresence.card.motion.ON_SCREEN_FRACTION
 import app.fresence.card.motion.ScreenPresence
+import app.fresence.card.motion.ShownTimeEffect
 import app.fresence.card.motion.rememberScreenPresence
 import app.fresence.card.motion.tileMotion
 import app.fresence.card.resources.Res
@@ -205,7 +206,7 @@ fun ClipBackdrop(backdrop: Backdrop.Clip, live: Boolean, modifier: Modifier = Mo
 private fun rememberStillShown(clip: ClipPost, file: String?, side: Int, onShow: () -> Unit): ImageBitmap? {
     val still = rememberClipStill(clip, file, side)
     val shown by rememberUpdatedState(onShow)
-    LaunchedEffect(still != null) {
+    ShownTimeEffect(still != null) {
         if (still == null) awaitFrame(withFrameMillis { it } + ADMIT_MS)
         shown()
     }

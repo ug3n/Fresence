@@ -1,13 +1,18 @@
-@file:Suppress("ktlint:compose:compositionlocal-allowlist")
+@file:Suppress("ktlint:compose:compositionlocal-allowlist", "ktlint:compose:lambda-param-in-effect")
 
 package app.fresence.card.motion
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ExperimentalComposeApi
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.monotonicFrameClock
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +24,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onVisibilityChanged
 import app.fresence.uikit.rememberFed
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 
 val LocalTileMotion = compositionLocalOf { true }
@@ -44,6 +52,7 @@ val LocalTileValue = compositionLocalOf<() -> Float> { { 1f } }
 val LocalEntering = staticCompositionLocalOf { false }
 
 private const val MAX_STEP_MS = 100L
+private const val NANOS_PER_MS = 1_000_000L
 
 @Stable
 class LoopTime {
@@ -57,6 +66,25 @@ class LoopTime {
         countedTo = now
     }
 }
+
+internal class ShownTime(private val frames: MonotonicFrameClock) : MonotonicFrameClock {
+    private var frame: Long? = null
+    private var shown = 0L
+
+    override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = frames.withFrameNanos { now ->
+        shown += (now - (frame ?: now)).coerceIn(0L, MAX_STEP_MS * NANOS_PER_MS)
+        frame = now
+        onFrame(shown)
+    }
+}
+
+@OptIn(ExperimentalComposeApi::class)
+internal suspend fun shownTime(): ShownTime = currentCoroutineContext().monotonicFrameClock.let { it as? ShownTime ?: ShownTime(it) }
+
+@Composable
+@NonRestartableComposable
+@Suppress("LambdaParameterInRestartableEffect")
+internal fun ShownTimeEffect(vararg keys: Any?, block: suspend CoroutineScope.() -> Unit) = LaunchedEffect(*keys) { withContext(shownTime(), block) }
 
 @Stable
 class LoopTimes {

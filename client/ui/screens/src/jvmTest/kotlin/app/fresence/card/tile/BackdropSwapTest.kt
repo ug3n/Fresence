@@ -3,7 +3,11 @@ package app.fresence.card.tile
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -61,6 +65,9 @@ private const val IN_THE_HOLD = 4
 private const val MID_SLIDE = 22
 private const val LATE = 25
 private const val PAST_THE_LIMIT = 70
+private const val MID_FADE = 12
+private const val LONG_FRAME_MS = 900L
+private const val HALF_SECOND_MS = 500L
 
 @OptIn(ExperimentalTestApi::class, DelicateCoilApi::class)
 class BackdropSwapTest {
@@ -105,6 +112,7 @@ class BackdropSwapTest {
         heldBackdrop: String? = null,
         heldUntil: Int = 0,
         photos: Map<Int, String?> = emptyMap(),
+        longFrames: Map<Int, Long> = emptyMap(),
         check: ComposeUiTest.(FrameTrace) -> Unit,
     ) = runComposeUiTest {
         val gate = CompletableDeferred<Unit>()
@@ -125,7 +133,16 @@ class BackdropSwapTest {
         try {
             val shown = mutableStateOf(shows.first().second)
             val photo = mutableStateOf(photos[SHOWN])
+            val busyMs = mutableLongStateOf(0L)
+            val tracing = mutableStateOf(false)
+            val frameTimes = mutableListOf<Long>()
             setContent {
+                val busy = busyMs.longValue
+                SideEffect {
+                    if (busy > 0L) mainClock.scheduler.advanceTimeBy(busy)
+                    busyMs.longValue = 0L
+                }
+                if (tracing.value) LaunchedEffect(Unit) { while (true) withFrameMillis { frameTimes += it } }
                 TileTime(now) {
                     CompositionLocalProvider(LocalTileMotion provides true) {
                         MaterialTheme { CardGrid(shown.value, GridKind.DETAIL, photo.value, null, Modifier.width(336.dp)) }
@@ -134,13 +151,16 @@ class BackdropSwapTest {
             }
             waitForIdle()
             mainClock.autoAdvance = false
-            check(
-                traceFrames(FRAMES, pixels = true) { frame ->
-                    shows.drop(1).firstOrNull { it.first == frame }?.let { shown.value = it.second }
-                    if (frame in photos) photo.value = photos[frame]
-                    if (frame == heldUntil) gate.complete(Unit)
-                },
-            )
+            tracing.value = longFrames.isNotEmpty()
+            val trace = traceFrames(FRAMES, pixels = true) { frame ->
+                shows.drop(1).firstOrNull { it.first == frame }?.let { shown.value = it.second }
+                if (frame in photos) photo.value = photos[frame]
+                if (frame == heldUntil) gate.complete(Unit)
+                longFrames[frame]?.let { busyMs.longValue = it }
+            }
+            val longest = frameTimes.zipWithNext { a, b -> b - a }.maxOrNull() ?: 0L
+            assertTrue(longest >= (longFrames.values.maxOrNull() ?: 0L), "the longest frame took $longest ms, the test meant a long one")
+            check(trace)
         } finally {
             SingletonImageLoader.reset()
         }
@@ -399,5 +419,34 @@ class BackdropSwapTest {
     ) { trace ->
         trace.assertSmooth()
         trace.assertBecameBlue()
+    }
+
+    @Test
+    fun aSongThatIsBackRightAfterALongFrameNeverLeft() = swap(
+        0 to plays("One", red),
+        0 to plays("Two", blue),
+        IN_THE_HOLD to plays("One", red),
+        longFrames = mapOf(2 to HALF_SECOND_MS),
+    ) { trace -> trace.assertKept() }
+
+    @Test
+    fun aLongFrameInAFadeDoesNotCutIt() = swap(
+        0 to clockOver("chess", GameArt(hero = red)),
+        0 to clockOver("go", GameArt(hero = blue)),
+        longFrames = mapOf(MID_FADE to HALF_SECOND_MS),
+    ) { trace ->
+        trace.assertSmooth()
+        trace.assertBecameBlue()
+    }
+
+    @Test
+    fun aLongFrameInASlideDoesNotCutIt() = swap(
+        0 to plays("One", red),
+        0 to plays("Two", blue),
+        longFrames = mapOf(MID_FADE to LONG_FRAME_MS),
+    ) { trace ->
+        trace.assertBackdropGoesWithTheCover(art())
+        trace.assertNoPlate()
+        trace.assertSmooth()
     }
 }
