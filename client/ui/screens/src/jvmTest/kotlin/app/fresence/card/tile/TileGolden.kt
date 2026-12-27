@@ -192,7 +192,7 @@ internal object TileGolden {
     }
 
     private fun recordHint(name: String) =
-        "if the change is meant, record it with $RECORD_VARIABLE=1 FRESENCE_OFFLOAD_OFF=1 tools/build/gradle :screens:jvmTest --tests '*$name' and commit $GOLDEN_DIR/$name.tsv.gz"
+        "if the change is meant, record it with $RECORD_VARIABLE=1 tools/build/gradle :screens:jvmTest --tests '*$name' and commit $GOLDEN_DIR/$name.tsv.gz"
 
     private fun firstDifference(stored: List<TileFact>, fresh: List<TileFact>, name: String): String {
         val before = stored.firstOrNull { it.name == name }
