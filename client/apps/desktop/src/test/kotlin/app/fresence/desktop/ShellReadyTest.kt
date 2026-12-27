@@ -26,6 +26,10 @@ class ShellReadyTest {
             val outside = (has + text("config")).filter { it.isBlank() || File(it).isAbsolute || ".." in it.split("/") }
             assertEquals(emptyList(), outside, "$shell")
             assertTrue(shell.resolve("ready.md").length() > 0, "$shell: ready.md")
+            described["find"]?.jsonArray.orEmpty().map { it.jsonObject }.forEach { step ->
+                assertTrue("en" in step.getValue("text").jsonObject, "$shell: $step")
+                step["picture"]?.let { assertTrue(shell.resolve(it.jsonPrimitive.content).isFile, "$shell: $step") }
+            }
         }
     }
 

@@ -30,8 +30,14 @@ Singleton {
         return String(value ?? "").replace(/</g, "\uFF1C").replace(/&/g, "\uFF06");
     }
 
+    // A tile with no label is named by its type.
+    function titleOf(one) {
+        const name = root.plain(one.name);
+        return one.name === one.type ? Translation.tr(name.charAt(0).toUpperCase() + name.slice(1)) : name;
+    }
+
     function entryOf(widgetId, one) {
-        const name = one ? root.plain(one.name) : Translation.tr("Fresence tile");
+        const name = one ? root.titleOf(one) : Translation.tr("Fresence tile");
         const person = one ? root.plain(one.personName) : "";
         return {
             "widgetId": widgetId,

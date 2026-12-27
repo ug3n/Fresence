@@ -5,7 +5,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
-// Words, and the kinds with nothing more to draw: they show their label or type.
+// Words, and the kinds with nothing more to draw: they show their label and kind.
 Item {
     id: root
 
@@ -20,7 +20,7 @@ Item {
         : face.type === "season" ? Translation.tr("Season")
         : face.type === "text" || face.type === "value" ? Translation.tr("Note")
         : Translation.tr("New kind of tile")
-    readonly property string title: face.str(entry?.label) || (said !== "" ? Translation.tr("Note") : face.type)
+    readonly property string title: face.str(entry?.label) || (said !== "" ? Translation.tr("Note") : "Fresence")
 
     Column {
         anchors.left: parent.left
