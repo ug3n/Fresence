@@ -39,7 +39,10 @@ import fresence.content.v1.Widget
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 
 private const val COLUMNS = 4
 private const val DETAIL_ROWS = 4
@@ -81,6 +84,38 @@ private val builtins = listOf(
 private fun Form.word() = name.removePrefix("FORM_").lowercase()
 
 private fun GridSize.word() = "${cols}x$rows"
+
+internal fun TileSize.word() = "${cols}x$rows"
+
+/** A size as `2x2`, null for one no tile of a card has. */
+internal fun tileSize(word: String): TileSize? {
+    val (cols, rows) = Regex("(\\d)x(\\d)").matchEntire(word)?.destructured ?: return null
+    return TileSize(cols.toInt(), rows.toInt()).takeIf { it.cols in 1..COLUMNS && it.rows in 1..DETAIL_ROWS }
+}
+
+private fun Builtin.draws(widget: Widget): Boolean = widget().let { it.kind == widget.kind && it.source == widget.source }
+
+private fun Builtin.widget(): Widget = Widget().widget()
+
+/** The inverse of the grids [cardLayout] reads: the tiles of `card` as card_put takes them. */
+internal fun cardGrid(card: String, widgets: List<Widget>): JsonArray = buildJsonArray {
+    widgets.forEach { tile ->
+        val own = tile.scene?.ref?.element?.removePrefix("$TILE_PREFIX$card-")
+        val kind = if (own != null) OWN_KIND else builtins.values.firstOrNull { it.draws(tile) }?.name ?: return@forEach
+        val place = tile.place ?: Place()
+        addJsonObject {
+            put("kind", kind)
+            own?.let { put("id", it) }
+            put("col", place.col)
+            put("row", place.row)
+            put("cols", place.cols)
+            put("rows", place.rows)
+            tile.forms.firstOrNull()?.let { put("form", it.word()) }
+            if (tile.color != Color.COLOR_UNSPECIFIED) put("color", tile.color.name.removePrefix("COLOR_").lowercase())
+            tile.text?.let { put("text", it.text) }
+        }
+    }
+}
 
 private fun Builtin.forms(): List<Form?> = formsOffered(Widget().widget().kind, source, builtinShape(source)).ifEmpty { listOf(null) }
 
