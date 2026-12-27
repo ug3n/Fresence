@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package fresence.local.v1;
 
+import "fresence/content/v1/account.proto";
 import "fresence/content/v1/card.proto";
 import "fresence/content/v1/content.proto";
 import "fresence/content/v1/state.proto";
@@ -93,6 +94,8 @@ message ContentWrite {
   // A queued edit of a card: the logged card it was made over, merged with the newest one before it leaves. base is then
   // the log seq of the object at the edit.
   fresence.content.v1.Card base_card = 7;
+  // The same for a saved card, merged by field.
+  fresence.content.v1.SavedCard base_saved = 8;
 }
 
 // The sealed form of a queued write, a row of mls.db under its group and object key, written with the ratchet step

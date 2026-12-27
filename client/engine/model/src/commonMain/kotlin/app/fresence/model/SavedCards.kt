@@ -7,45 +7,120 @@ import app.fresence.protocol.SAVED_CARD_NAME_MAX_CHARS
 import app.fresence.protocol.SAVED_CARD_PLAN_MAX_CHARS
 import app.fresence.protocol.SAVED_CARD_TILES_MAX
 import fresence.content.v1.Card
+import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
 import fresence.content.v1.TileProgram
+import fresence.content.v1.Widget
+import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
 import kotlin.time.Instant
 
 val Layout.customTiles: Set<String>
     get() = (row + detail).mapNotNull { it.scene?.ref?.element }.filter { it.startsWith(TILE_PREFIX) }.map { it.removePrefix(TILE_PREFIX) }.toSet()
 
-private fun Layout.unnamed() = Layout(row = row.map { it.copy(id = "") }, detail = detail.map { it.copy(id = "") })
+private const val COPY_MARK = '~'
+private const val COPY_HASH_CHARS = 8
 
-/** The same tiles in the same places; the ids of the places differ in every copy of a layout. */
+/** The tile a copy was made of; a tile that is no copy is its own origin. */
+val String.tileOrigin: String get() = substringBefore(COPY_MARK)
+
+// Named by the program, so a second run of the same edit makes the same copy.
+private fun copyId(tile: String, program: TileProgram) =
+    "${tile.tileOrigin}$COPY_MARK${"${program.code}\u0000${program.source}".encodeUtf8().sha256().hex().take(COPY_HASH_CHARS)}"
+
+private fun TileProgram.runsAs(other: TileProgram) = code == other.code && source == other.source
+
+/** True when a saved card holds the tile or the one it is a copy of. */
+fun AccountContent.heldBySet(tile: String): Boolean = saved_cards.values.any { card -> card.tiles.keys.any { it.tileOrigin == tile.tileOrigin } }
+
+private fun Widget.withRefs(change: (ElementRef) -> ElementRef): Widget = copy(
+    background = background?.let { it.copy(element = it.element?.let(change)) },
+    measure = measure?.let { it.copy(ref = it.ref?.let(change)) },
+    media = media?.let { it.copy(ref = it.ref?.let(change)) },
+    game = game?.let { it.copy(ref = it.ref?.let(change)) },
+    weather = weather?.let { it.copy(ref = it.ref?.let(change)) },
+    chess = chess?.let { it.copy(ref = it.ref?.let(change)) },
+    clock = clock?.let { it.copy(ref = it.ref?.let(change)) },
+    air = air?.let { it.copy(ref = it.ref?.let(change)) },
+    flight = flight?.let { it.copy(ref = it.ref?.let(change)) },
+    scene = scene?.let { it.copy(ref = it.ref?.let(change)) },
+)
+
+private fun Layout.withTiles(change: (Widget) -> Widget) = Layout(row = row.map(change), detail = detail.map(change))
+
+private fun Layout.unnamed() = withTiles { tile ->
+    tile.copy(id = "").withRefs { ElementRef(element = if (it.element.startsWith(TILE_PREFIX)) it.element.tileOrigin else it.element) }
+}
+
+/** The same tiles in the same places; the ids of places, the devices of refs and which copy of a tile it is may differ. */
 fun Layout.looksLike(other: Layout): Boolean = unnamed() == other.unnamed()
 
-/** The id of the saved card that shows what `layout` shows. */
-fun AccountContent.savedAs(layout: Layout): String? = saved_cards.entries.firstOrNull { it.value.layout?.looksLike(layout) == true }?.key
+/** The id of the saved card that shows what `layout` shows, or was last put on show as it. */
+fun AccountContent.savedAs(layout: Layout): String? =
+    saved_cards.entries.firstOrNull { (_, card) -> listOfNotNull(card.layout, card.used).any { it.looksLike(layout) } }?.key
 
 /** What a card on show is saved as when it is in no saved card yet. */
 data class KeptCard(val id: String, val name: String)
 
-/** The account's tiles before a saved card came on show, for [takingBack]. */
-class ReplacedTiles internal constructor(internal val before: Map<String, TileProgram>, internal val brought: Set<String>)
+/** The tiles a saved card brought or dropped, as they were, for [takingBack]. */
+class ReplacedTiles internal constructor(internal val touched: Set<String>, internal val before: Map<String, TileProgram>)
 
-fun AccountContent.replacedBy(card: String) = ReplacedTiles(tiles, saved_cards[card]?.tiles?.keys.orEmpty())
+/** `content` holds everything but the card on show: the caller writes `layout` to the scope in the same edit. */
+class BroughtCard(val content: AccountContent, val layout: Layout, val replaced: ReplacedTiles)
 
 /**
- * Saves the layout on show when no saved card looks like it, and puts the programs of `card` among the account's tiles.
- * Tiles that a saved card holds and no other card shows make room for them.
+ * Puts saved card `card` on show in the main card, or in `room`. `shown` is what the scope's own card shows now, null for a
+ * room that inherits: it is saved as `kept` when no saved card looks like it, which [tileRefusal] refuses at the limit.
+ * `bind` names the device of a ref, by its element, whose device left the account.
  */
-fun AccountContent.bringing(card: String, shown: Layout, kept: KeptCard, now: Instant): AccountContent {
-    if (card !in saved_cards) return this
-    val same = savedAs(shown)
+fun AccountContent.bringing(
+    card: String,
+    room: RoomId?,
+    shown: Layout?,
+    kept: KeptCard,
+    now: Instant,
+    bind: (element: String) -> ByteString = { ByteString.EMPTY },
+): BroughtCard {
+    if (card !in saved_cards) return BroughtCard(this, shown ?: main_card?.layout ?: Layout(), ReplacedTiles(emptySet(), emptyMap()))
     val keeping = when {
-        shown.row.isEmpty() && shown.detail.isEmpty() -> this
-        same != null -> withSettingsIn(same)
-        else -> keeping(kept, shown, now)
+        shown == null || shown.row.isEmpty() && shown.detail.isEmpty() -> this
+        else -> savedAs(shown)?.let { withSettingsIn(it, shown) } ?: keeping(kept, shown, now)
     }
-    val held = keeping.saved_cards.values.flatMap { it.tiles.keys }.toSet()
-    val beside = shownBeside(shown)
-    return keeping.copy(tiles = keeping.tiles.filterKeys { it !in held || it in beside } + keeping.saved_cards.getValue(card).tiles)
+    val saved = keeping.saved_cards.getValue(card)
+    val beside = keeping.shownBeside(room)
+    val arriving = keeping.arriving(saved, beside)
+    val renamed = arriving.entries.associate { (tile, arrival) -> tile to arrival.first }
+    val incoming = arriving.values.toMap()
+    val layout = (saved.layout ?: Layout()).withTiles { rebound(it.renaming(renamed), bind) }
+    val left = keeping.tiles.filterKeys { it in beside || !keeping.heldBySet(it) }
+    val after = left + incoming
+    val touched = (tiles.keys + after.keys).filter { tiles[it] != after[it] }.toSet()
+    val content = keeping.copy(tiles = after, saved_cards = keeping.saved_cards + (card to saved.copy(used = layout)))
+    return BroughtCard(content, layout, ReplacedTiles(touched, tiles.filterKeys { it in touched }))
+}
+
+/** By tile of `card`: the id it comes on show under, and the program there. */
+private fun AccountContent.arriving(card: SavedCard, beside: Set<String>) = card.tiles.entries.associate { (tile, program) ->
+    val live = tiles[tile]
+    val id = if (live != null && !live.runsAs(program) && tile in beside) copyId(tile, program) else tile
+    tile to (id to (tiles[id]?.takeIf { it.runsAs(program) } ?: program))
+}
+
+private fun Widget.renaming(renamed: Map<String, String>) = withRefs { ref ->
+    val to = renamed[ref.element.removePrefix(TILE_PREFIX)]
+    if (to == null || !ref.element.startsWith(TILE_PREFIX)) ref else ref.copy(element = TILE_PREFIX + to)
+}
+
+private fun AccountContent.rebound(tile: Widget, bind: (String) -> ByteString): Widget {
+    val held = devices.map { it.device_id }.toSet()
+    fun gone(device: ByteString) = device.size > 0 && device !in held
+    return tile.withRefs { if (gone(it.device)) it.copy(device = bind(it.element)) else it }.copy(
+        computer = tile.computer?.let { if (gone(it.device)) it.copy(device = bind(it.elements.firstOrNull().orEmpty())) else it },
+        battery = tile.battery?.let { battery ->
+            battery.copy(devices = battery.devices.map { if (gone(it)) bind("battery") else it }.filter { it.size > 0 }.distinct())
+        },
+    )
 }
 
 private fun AccountContent.keeping(kept: KeptCard, shown: Layout, now: Instant): AccountContent {
@@ -58,22 +133,28 @@ private fun AccountContent.keeping(kept: KeptCard, shown: Layout, now: Instant):
     return copy(saved_cards = saved_cards + (kept.id to card))
 }
 
-/** What the user set on the tiles while the card was on show goes with it, unless the agent has changed the program since. */
-private fun AccountContent.withSettingsIn(card: String): AccountContent {
+/** What the user set on the tiles while the card was on show goes with it, onto a program the agent has changed since too. */
+private fun AccountContent.withSettingsIn(card: String, shown: Layout): AccountContent {
     val saved = saved_cards.getValue(card)
-    val set = saved.tiles.mapValues { (tile, program) -> tiles[tile]?.takeIf { it.code == program.code && it.source == program.source } ?: program }
+    val onShow = shown.customTiles.mapNotNull { id -> tiles[id]?.let { id to it } }.toMap()
+    val set = saved.tiles.mapValues { (tile, program) ->
+        val live = onShow[tile] ?: onShow.entries.firstOrNull { it.key.tileOrigin == tile.tileOrigin }?.value
+        if (live == null) program else program.copy(knobs = live.knobs, living = live.living, tone = live.tone)
+    }
     return copy(saved_cards = saved_cards + (card to saved.copy(tiles = set)))
 }
 
-/** The custom tiles on the cards of the account but one that shows `replaced`. */
-private fun AccountContent.shownBeside(replaced: Layout): Set<String> {
-    val layouts = (listOfNotNull(main_card) + room_cards.values).mapNotNull(Card::layout)
-    val at = layouts.indexOfFirst { it.looksLike(replaced) }
-    return layouts.filterIndexed { index, _ -> index != at }.flatMap { it.customTiles }.toSet()
+/** The custom tiles on the cards a change of the main card, or of `room`, leaves alone. */
+private fun AccountContent.shownBeside(room: RoomId?): Set<String> {
+    val cards: List<Card> = if (room == null) {
+        room_cards.values.toList()
+    } else {
+        listOfNotNull(main_card) + room_cards.filterKeys { it != room.bytes.hex() }.values
+    }
+    return cards.mapNotNull(Card::layout).flatMap { it.customTiles }.toSet()
 }
 
-fun AccountContent.takingBack(replaced: ReplacedTiles): AccountContent =
-    copy(tiles = tiles.filterKeys { it !in replaced.brought || it in replaced.before } + replaced.before)
+fun AccountContent.takingBack(replaced: ReplacedTiles): AccountContent = copy(tiles = tiles - replaced.touched + replaced.before)
 
 fun AccountContent.withCardRenamed(card: String, name: String): AccountContent {
     val saved = saved_cards[card] ?: return this
@@ -82,9 +163,21 @@ fun AccountContent.withCardRenamed(card: String, name: String): AccountContent {
 
 /** With the card go the request for its change and what its tiles remember, unless a tile is held elsewhere. */
 fun AccountContent.withoutSavedCard(card: String): AccountContent {
-    val left = saved_cards - card
-    val forgotten = saved_cards[card]?.tiles?.keys.orEmpty() - tiles.keys - left.values.flatMap { it.tiles.keys }.toSet()
-    return copy(saved_cards = left, tile_wishes = tile_wishes - card, tile_states = tile_states - forgotten)
+    val saved = saved_cards[card] ?: return copy(tile_wishes = tile_wishes - card)
+    val left = copy(saved_cards = saved_cards - card, tile_wishes = tile_wishes - card)
+    val origins = saved.tiles.keys.map { it.tileOrigin }.toSet()
+    val forgotten = tile_states.keys.filter { it.tileOrigin in origins && it !in tiles && !left.heldBySet(it) }
+    return left.copy(tile_states = tile_states - forgotten.toSet())
+}
+
+/** How a saved card one device changed merges over what another wrote since `base`: the body of the card moves as one. */
+fun mergeSavedCard(base: SavedCard, mine: SavedCard, newest: SavedCard): SavedCard {
+    fun body(card: SavedCard) = listOf(card.layout, card.tiles, card.plan, card.makeup, card.made_at)
+    val made = if (body(mine) == body(base)) newest else mine
+    return made.copy(
+        name = if (mine.name == base.name) newest.name else mine.name,
+        used = if (mine.used == base.used) newest.used else mine.used,
+    )
 }
 
 internal fun savedCardRefusal(before: AccountContent, after: AccountContent): String? {

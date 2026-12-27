@@ -12,6 +12,7 @@ import app.fresence.model.assembleEntries
 import app.fresence.model.cardFor
 import app.fresence.model.entries
 import app.fresence.model.mergeCard
+import app.fresence.model.mergeSavedCard
 import app.fresence.model.named
 import app.fresence.model.tileRefusal
 import app.fresence.model.withFallback
@@ -22,6 +23,7 @@ import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Device
 import fresence.content.v1.Layout
+import fresence.content.v1.SavedCard
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,16 +40,28 @@ private const val NAME_SECRET_BYTES = 32
 
 internal class LoggedObject(val key: String, val seq: Long, val content: Content)
 
-// A queued object. A card edit carries the logged card it changed and that object's log seq, 0 if none.
-internal class AccountWrite(val content: Content, val base: Long = 0, val baseCard: Card? = null) {
+// A queued object. An edit of a card or a saved card carries the logged one it changed and that object's log seq, 0 if none.
+internal class AccountWrite(val content: Content, val base: Long = 0, val baseCard: Card? = null, val baseSaved: SavedCard? = null) {
+    val merges: Boolean get() = baseCard != null || baseSaved != null
+
     // The write as it leaves over the newest logged object. Null when a removal the edit never saw is there.
-    fun over(newest: LoggedObject?): AccountWrite? {
+    fun over(newest: LoggedObject?): AccountWrite? = if (baseSaved != null) savedOver(baseSaved, newest) else cardOver(newest)
+
+    private fun cardOver(newest: LoggedObject?): AccountWrite? {
         val from = baseCard ?: return this
         val mine = content.account?.card ?: return this
         val entry = newest?.content?.account ?: return this
         val theirs = entry.card ?: return takeUnless { newest.seq > base }
         if (theirs == from) return this
         return AccountWrite(Content(account = entry.withCard(mergeCard(from, mine, theirs))), base, theirs)
+    }
+
+    private fun savedOver(from: SavedCard, newest: LoggedObject?): AccountWrite? {
+        val mine = content.account?.savedCard ?: return this
+        val entry = newest?.content?.account ?: return this
+        val theirs = entry.savedCard ?: return takeUnless { newest.seq > base }
+        if (theirs == from) return this
+        return AccountWrite(Content(account = entry.withSaved(mergeSavedCard(from, mine, theirs))), base, baseSaved = theirs)
     }
 }
 
@@ -75,6 +89,11 @@ private val AccountEntry.card: Card?
         else -> null
     }
 
+private val AccountEntry.savedCard: SavedCard?
+    get() = private_content?.saved_cards?.get(key)
+
+private fun AccountEntry.withSaved(card: SavedCard): AccountEntry = copy(private_content = private_content?.copy(saved_cards = mapOf(key to card)))
+
 private fun AccountEntry.withCard(card: Card): AccountEntry = copy(
     content = content?.let { if (name == MAIN_CARD) it.copy(main_card = card) else it.copy(room_cards = mapOf(key to card)) },
 )
@@ -84,6 +103,11 @@ private fun inherited(main: Card?): Card = (main ?: Card()).copy(name = "")
 
 private fun madeOver(key: String, entry: AccountEntry, logged: Map<String, LoggedObject>): AccountWrite {
     val content = Content(account = entry)
+    val saved = entry.savedCard
+    if (saved != null) {
+        val logged = logged[key]
+        return AccountWrite(content, logged?.seq ?: 0, baseSaved = logged?.content?.account?.savedCard)
+    }
     if (entry.card == null) return AccountWrite(content)
     val held = logged[key]
     val none = if (entry.name == MAIN_CARD) {
@@ -116,7 +140,7 @@ private fun AccountContent.withDraftedCards(basedOn: AccountContent, drafted: Ac
 // The account's data as application messages of the account group: the last write per object in log order is the value,
 // from whichever own device it came. An object is one field, one map entry or one device of the account, and an edit
 // writes only the objects it changed, so edits of different objects never meet. Two devices editing one object keep the
-// later log entry, except a card: a queued edit of it is merged over the newest one before it leaves. An edit is in the
+// later log entry, except a card and a saved card: a queued edit of one is merged over the newest before it leaves. An edit is in the
 // outbox on disk before it is sent and is shown on top of the log until its write is in the log, so an edit made offline
 // or cut short by a kill goes out when the connection returns.
 internal class AccountData(

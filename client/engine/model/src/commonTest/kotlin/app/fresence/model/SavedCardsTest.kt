@@ -3,7 +3,12 @@ package app.fresence.model
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.protocol.SAVED_CARD_MAX_BYTES
 import app.fresence.protocol.SAVED_CARD_TILES_MAX
+import app.fresence.protocol.TILE_CODE_MAX_BYTES
+import app.fresence.protocol.TILE_PROGRAMS_MAX
+import app.fresence.protocol.TILE_PROGRAM_MAX_BYTES
+import fresence.content.v1.AccountEntry
 import fresence.content.v1.Card
+import fresence.content.v1.Device
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
@@ -13,11 +18,15 @@ import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import fresence.content.v1.TileWish
 import fresence.content.v1.Widget
+import okio.ByteString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+
+// MaxMessageBytes of the server.
+private const val SERVER_MESSAGE_MAX_BYTES = 320 * 1024
 
 class SavedCardsTest {
     private val now = Instant.parse("2026-12-27T12:00:00Z")
@@ -40,7 +49,7 @@ class SavedCardsTest {
     @Test
     fun aCardThatIsInNoSetIsKeptWithItsTilesBeforeAnotherTakesItsPlace() {
         val shown = shows("cups")
-        val after = account(shown, mapOf("cups" to cups), "tokyo" to tokyo).bringing("tokyo", shown, kept, now)
+        val after = account(shown, mapOf("cups" to cups), "tokyo" to tokyo).use("tokyo", shown)
 
         val mine = after.saved_cards.getValue("mine")
         assertEquals("My card", mine.name)
@@ -52,7 +61,7 @@ class SavedCardsTest {
     @Test
     fun aCardThatIsASetAlreadyIsNotKeptTwice() {
         val shown = noodles.layout!!.let { it.copy(detail = it.detail.map { tile -> tile.copy(id = "another") }) }
-        val after = account(shown, mapOf("ramen" to ramen), "tokyo" to tokyo, "noodles" to noodles).bringing("tokyo", shown, kept, now)
+        val after = account(shown, mapOf("ramen" to ramen), "tokyo" to tokyo, "noodles" to noodles).use("tokyo", shown)
 
         assertEquals(setOf("tokyo", "noodles"), after.saved_cards.keys)
         assertEquals(setOf("tower"), after.tiles.keys)
@@ -60,7 +69,7 @@ class SavedCardsTest {
 
     @Test
     fun anEmptyCardIsNotKept() {
-        assertEquals(setOf("tokyo"), account(Layout(), emptyMap(), "tokyo" to tokyo).bringing("tokyo", Layout(), kept, now).saved_cards.keys)
+        assertEquals(setOf("tokyo"), account(Layout(), emptyMap(), "tokyo" to tokyo).use("tokyo", Layout()).saved_cards.keys)
     }
 
     @Test
@@ -69,15 +78,15 @@ class SavedCardsTest {
         val before = account(shown, mapOf("ramen" to ramen), "tokyo" to tokyo, "noodles" to noodles)
             .copy(room_cards = mapOf("aa" to Card(layout = shows("ramen", text = "room"))))
 
-        assertEquals(setOf("ramen", "tower"), before.bringing("tokyo", shown, kept, now).tiles.keys)
+        assertEquals(setOf("ramen", "tower"), before.use("tokyo", shown).tiles.keys)
     }
 
     @Test
     fun whatTheUserSetOnATileComesBackWithTheCard() {
         val tuned = ramen.copy(tone = "blue")
         val shown = noodles.layout!!
-        val away = account(shown, mapOf("ramen" to tuned), "tokyo" to tokyo, "noodles" to noodles).bringing("tokyo", shown, kept, now)
-        val back = away.copy(main_card = Card(layout = tokyo.layout)).bringing("noodles", tokyo.layout!!, kept, now)
+        val away = account(shown, mapOf("ramen" to tuned), "tokyo" to tokyo, "noodles" to noodles).use("tokyo", shown)
+        val back = away.copy(main_card = Card(layout = tokyo.layout)).use("noodles", tokyo.layout!!)
 
         assertEquals(tuned, back.tiles.getValue("ramen"))
     }
@@ -86,7 +95,7 @@ class SavedCardsTest {
     fun usingACardAgainShowsWhatTheAgentChangedInIt() {
         val changed = tower.copy(code = "taller tower")
         val shown = tokyo.layout!!
-        val after = account(shown, mapOf("tower" to tower), "tokyo" to tokyo.copy(tiles = mapOf("tower" to changed))).bringing("tokyo", shown, kept, now)
+        val after = account(shown, mapOf("tower" to tower), "tokyo" to tokyo.copy(tiles = mapOf("tower" to changed))).use("tokyo", shown)
 
         assertEquals(changed, after.tiles.getValue("tower"))
     }
@@ -95,16 +104,20 @@ class SavedCardsTest {
     fun takingACardBackReturnsTheTilesThatWereThere() {
         val shown = shows("cups")
         val before = account(shown, mapOf("cups" to cups), "tokyo" to tokyo)
-        val after = before.bringing("tokyo", shown, kept, now)
+        val after = before.use("tokyo", shown)
 
-        assertEquals(before.tiles, after.takingBack(before.replacedBy("tokyo")).tiles)
+        val brought = before.bringing("tokyo", null, shown, kept, now)
+        val later = brought.content.copy(tiles = brought.content.tiles + ("new" to cups))
+
+        assertEquals(mapOf("cups" to cups), after.copy(tiles = before.tiles).tiles)
+        assertEquals(before.tiles + ("new" to cups), later.takingBack(brought.replaced).tiles)
     }
 
     @Test
     fun aCountedCupIsRememberedWhileASetHoldsItsTile() {
         val shown = shows("cups")
         val before = account(shown, mapOf("cups" to cups), "tokyo" to tokyo).copy(tile_states = mapOf("cups" to TileState()))
-        val after = before.bringing("tokyo", shown, kept, now).withoutLeftovers(before)
+        val after = before.use("tokyo", shown).withoutLeftovers(before)
 
         assertEquals(setOf("cups"), after.tile_states.keys)
         assertEquals(emptySet(), after.withoutSavedCard("mine").tile_states.keys)
@@ -118,6 +131,145 @@ class SavedCardsTest {
         assertEquals(emptyMap(), after.saved_cards)
         assertEquals(emptyMap(), after.tile_wishes)
         assertEquals(mapOf("tower" to tower), after.tiles)
+    }
+
+    private val room = RoomId(ByteString.of(0xaa.toByte()))
+
+    private fun AccountContent.use(card: String, shown: Layout?, room: RoomId? = null) = bringing(card, room, shown, kept, now).content
+
+    private fun AccountContent.showing(layout: Layout, room: RoomId? = null) =
+        if (room == null) copy(main_card = Card(layout = layout)) else copy(room_cards = room_cards + (room.bytes.hex() to Card(layout = layout)))
+
+    private val taller = tower.copy(code = "taller tower")
+    private val corrected = tokyo.copy(tiles = mapOf("tower" to taller), used = tokyo.layout)
+
+    @Test
+    fun aRoomThatInheritsReplacesNothingOfTheMainCard() {
+        val before = account(noodles.layout!!, mapOf("ramen" to ramen), "tokyo" to tokyo, "noodles" to noodles)
+        val after = before.use("tokyo", null, room)
+
+        assertEquals(setOf("ramen", "tower"), after.tiles.keys)
+        assertEquals(setOf("tokyo", "noodles"), after.saved_cards.keys)
+    }
+
+    @Test
+    fun aCardOfTwelveTilesIsKeptAndAnotherOfTwelveComesIn() {
+        val mine = (1..12).associate { "m$it" to cups.copy(code = "m$it") }
+        val theirs = (1..12).associate { "t$it" to tower.copy(code = "t$it") }
+        val shown = shows(*mine.keys.toTypedArray())
+        val big = SavedCard(name = "Big", layout = shows(*theirs.keys.toTypedArray()), tiles = theirs)
+        val before = account(shown, mine, "big" to big)
+        val after = before.use("big", shown)
+
+        assertEquals(mine, after.saved_cards.getValue("mine").tiles)
+        assertEquals(theirs, after.tiles)
+        assertNull(tileRefusal(before, after))
+    }
+
+    @Test
+    fun tilesOfSavedCardsDoNotFillTheTwelveOfTheAccount() {
+        val loose = (1..TILE_PROGRAMS_MAX).associate { "l$it" to cups }
+        val before = AccountContent(tiles = loose, saved_cards = mapOf("tokyo" to tokyo))
+
+        assertNull(tileRefusal(before, before.copy(tiles = loose + ("tower" to tower))))
+        assertEquals("tiles_full", tileRefusal(before, before.copy(tiles = loose + ("one more" to tower))))
+    }
+
+    @Test
+    fun atTwentyFourSetsACardThatNeedsKeepingIsRefusedAndASavedOneIsNot() {
+        val sets = (1..SAVED_CARDS_MAX).associate { "c$it" to tokyo }
+        val byHand = account(shows("cups"), mapOf("cups" to cups)).copy(saved_cards = sets)
+        val saved = account(tokyo.layout!!, mapOf("tower" to tower)).copy(saved_cards = sets)
+
+        assertEquals("cards_full", tileRefusal(byHand, byHand.use("c1", shows("cups"))))
+        assertNull(tileRefusal(saved, saved.use("c1", tokyo.layout)))
+    }
+
+    @Test
+    fun aCorrectionOfTheCardOnShowReplacesItAndKeepsWhatTheUserSet() {
+        val shown = tokyo.layout!!
+        val before = account(shown, mapOf("tower" to tower.copy(tone = "blue")), "tokyo" to corrected.copy(layout = shows("tower", text = "new")))
+        val brought = before.bringing("tokyo", null, shown, kept, now)
+
+        assertEquals(setOf("tokyo"), brought.content.saved_cards.keys)
+        assertEquals(taller.copy(tone = "blue"), brought.content.tiles.getValue("tower"))
+        assertEquals(shows("tower", text = "new"), brought.layout)
+        assertEquals(brought.layout, brought.content.saved_cards.getValue("tokyo").used)
+        assertEquals(before.tiles, brought.content.takingBack(brought.replaced).tiles)
+    }
+
+    @Test
+    fun aCardWithTilesNotBroughtYetIsStillOfItsSet() {
+        val shown = shows("tower")
+        val moved = corrected.copy(layout = shows("tower", "ramen"), used = shown)
+
+        assertEquals("tokyo", account(shown, emptyMap(), "tokyo" to moved).savedAs(shown))
+    }
+
+    @Test
+    fun aCorrectedSetUsedInARoomLeavesTheMainCardAsItWas() {
+        val shown = tokyo.layout!!
+        val before = account(shown, mapOf("tower" to tower), "tokyo" to corrected)
+        val brought = before.bringing("tokyo", room, null, kept, now)
+        val copy = brought.layout.customTiles.single()
+
+        assertEquals("tower", copy.tileOrigin)
+        assertEquals(mapOf("tower" to tower, copy to taller), brought.content.tiles)
+        assertEquals(brought.layout, brought.content.saved_cards.getValue("tokyo").used)
+        assertEquals(setOf("tower"), brought.content.saved_cards.getValue("tokyo").tiles.keys)
+
+        val both = brought.content.showing(brought.layout, room)
+        assertNull(tileRefusal(before, both))
+        val onMain = both.use("tokyo", shown)
+        assertEquals(setOf("tokyo"), onMain.saved_cards.keys)
+        assertEquals(taller, onMain.tiles.getValue("tower"))
+
+        val left = onMain.showing(shown).copy(saved_cards = onMain.saved_cards + ("noodles" to noodles)).use("noodles", brought.layout, room)
+        assertEquals(setOf("tokyo", "noodles"), left.saved_cards.keys)
+        assertEquals(setOf("tower", "ramen"), left.tiles.keys)
+    }
+
+    @Test
+    fun aLiveTileOfEqualCodeKeepsItsSettings() {
+        val tuned = ramen.copy(tone = "blue")
+        val before = account(shows("tower"), mapOf("tower" to tower), "tokyo" to tokyo, "noodles" to noodles)
+            .copy(tiles = mapOf("tower" to tower, "ramen" to tuned), room_cards = mapOf("aa" to Card(layout = shows("ramen"))))
+
+        assertEquals(tuned, before.use("noodles", tokyo.layout).tiles.getValue("ramen"))
+    }
+
+    @Test
+    fun runTwiceTheSecondTimeOverItsOwnResultNothingChanges() {
+        val shown = shows("cups")
+        val before = account(shown, mapOf("cups" to cups), "tokyo" to tokyo)
+        val first = before.bringing("tokyo", null, shown, kept, now)
+        val second = first.content.showing(first.layout).bringing("tokyo", null, shown, kept, now)
+
+        assertEquals(first.layout, second.layout)
+        assertEquals(first.content.saved_cards, second.content.saved_cards)
+        assertEquals(first.content.tiles, second.content.tiles)
+    }
+
+    @Test
+    fun aRefOfADeviceThatLeftTheAccountIsBoundAgain() {
+        val gone = ByteString.of(1)
+        val here = ByteString.of(2)
+        val layout = Layout(detail = listOf(Widget(scene = SceneTile(ref = ElementRef(element = "tile_tower", device = gone)))))
+        val before = AccountContent(devices = listOf(Device(device_id = here)), saved_cards = mapOf("tokyo" to tokyo.copy(layout = layout)))
+        val after = before.bringing("tokyo", null, null, kept, now) { here }
+
+        assertEquals(here, after.layout.detail.single().scene?.ref?.device)
+        assertEquals("tokyo", after.content.savedAs(layout))
+    }
+
+    @Test
+    fun aRenameAndACorrectionOfOneCardBothStay() {
+        val renamed = tokyo.copy(name = "Night")
+        val merged = mergeSavedCard(tokyo, renamed, corrected)
+
+        assertEquals("Night", merged.name)
+        assertEquals(corrected.tiles, merged.tiles)
+        assertEquals(merged, mergeSavedCard(tokyo, corrected, renamed))
     }
 
     @Test
@@ -149,7 +301,14 @@ class SavedCardsTest {
     }
 
     @Test
-    fun usingACardFitsOneMessageOfTheServer() {
-        assertTrue(SAVED_CARD_MAX_BYTES * 3 <= 256 * 1024)
+    fun aSavedCardOfTheLargestProgramsFitsOneMessageOfTheServer() {
+        val program = TileProgram(code = "a".repeat(TILE_CODE_MAX_BYTES), request = "r".repeat(TILE_PROGRAM_MAX_BYTES - TILE_CODE_MAX_BYTES - 16))
+        val tiles = (1..SAVED_CARD_TILES_MAX).associate { "card-tile-$it" to program }
+        val layout = shows(*tiles.keys.toTypedArray())
+        val card = SavedCard(name = "n".repeat(40), layout = layout, used = layout, tiles = tiles, plan = "p".repeat(2000))
+        val content = AccountContent(saved_cards = mapOf("a" to card))
+
+        assertNull(tileRefusal(AccountContent(), content))
+        assertTrue(AccountEntry.ADAPTER.encodedSize(content.entries.values.single()) < SERVER_MESSAGE_MAX_BYTES - 16 * 1024)
     }
 }

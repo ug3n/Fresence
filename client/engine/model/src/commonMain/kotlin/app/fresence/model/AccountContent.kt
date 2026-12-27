@@ -224,7 +224,7 @@ fun tileRefusal(before: AccountContent, after: AccountContent): String? {
         after.tile_states.changedFrom(before.tile_states).any { TileState.ADAPTER.encodedSize(it) > TILE_STATE_MAX_BYTES } ->
             "tile_state_too_large"
 
-        after.tiles.size > TILE_PROGRAMS_MAX && after.tiles.keys.any { it !in before.tiles } -> "tiles_full"
+        after.looseTiles().let { loose -> loose.size > TILE_PROGRAMS_MAX && loose.any { it !in before.tiles } } -> "tiles_full"
 
         after.tile_wishes.changedFrom(before.tile_wishes).any { it.text.length > TILE_WISH_MAX_CHARS } -> "tile_wish_too_long"
 
@@ -233,6 +233,8 @@ fun tileRefusal(before: AccountContent, after: AccountContent): String? {
         else -> savedCardRefusal(before, after)
     }
 }
+
+private fun AccountContent.looseTiles(): List<String> = tiles.keys.filterNot(::heldBySet)
 
 private fun <V> Map<String, V>.changedFrom(before: Map<String, V>): Collection<V> = filter { (key, value) -> before[key] != value }.values
 
@@ -257,7 +259,7 @@ private fun draftKey(tile: String, version: Int) = "$tile/$version"
  * stays, and so does one of a tile that a saved card holds.
  */
 fun AccountContent.withoutLeftovers(before: AccountContent): AccountContent {
-    val removed = before.tiles.keys - tiles.keys - saved_cards.values.flatMap { it.tiles.keys }.toSet()
+    val removed = (before.tiles.keys - tiles.keys).filterNot(::heldBySet).toSet()
     if (removed.isEmpty()) return this
     return copy(
         tile_states = tile_states - removed,

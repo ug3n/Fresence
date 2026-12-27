@@ -56,11 +56,14 @@ const (
 	TileWishMaxChars    = 1000
 )
 
-// A card the account keeps with the programs of its custom tiles.
+// A card the account keeps with the programs of its custom tiles. It takes any legal card; a card the agent makes has
+// the narrower AgentCard bounds, checked where it is put.
 const (
 	SavedCardsMax         = 24
-	SavedCardTilesMax     = 8
-	SavedCardMaxBytes     = 64 * 1024
+	SavedCardTilesMax     = TileProgramsMax
+	AgentCardTilesMax     = 8
+	AgentCardMaxBytes     = 64 * 1024
+	SavedCardMaxBytes     = SavedCardTilesMax*TileProgramMaxBytes + 32*1024
 	SavedCardNameMaxChars = 40
 	SavedCardPlanMaxChars = 2000
 )

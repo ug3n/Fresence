@@ -666,7 +666,9 @@ internal class ContentWriter(
     // the others were sent.
     suspend fun writeAll(group: ByteArray, writes: List<AccountWrite>, queued: () -> Unit = {}) {
         var refused: ClientError? = null
-        val fresh = writes.map { ContentWrite(group.toByteString(), it.content.encodeByteString(), base = it.base, base_card = it.baseCard) }
+        val fresh = writes.map {
+            ContentWrite(group.toByteString(), it.content.encodeByteString(), base = it.base, base_card = it.baseCard, base_saved = it.baseSaved)
+        }
         sending(fresh) { rows, claim ->
             queued()
             for (row in rows) {
@@ -730,7 +732,7 @@ internal class ContentWriter(
     private suspend fun send(row: ContentWrite, claim: (ContentWrite) -> Unit): Result<Boolean> {
         var leaving = row
         val sent = try {
-            if (row.base_card != null || checkedCard(row) != null) readLogs(row)
+            if (queuedEdit(row).merges || checkedCard(row) != null) readLogs(row)
             Result.success(mergeAndDeliver(row, claim) { leaving = it })
         } catch (e: CancellationException) {
             throw e
@@ -764,7 +766,7 @@ internal class ContentWriter(
         }
     }
 
-    private fun queuedEdit(row: ContentWrite) = AccountWrite(Content.ADAPTER.decode(row.content), row.base, row.base_card)
+    private fun queuedEdit(row: ContentWrite) = AccountWrite(Content.ADAPTER.decode(row.content), row.base, row.base_card, row.base_saved)
 
     // The same instance when the log changes nothing in the edit, null when it holds a removal the edit never saw.
     private fun overLog(row: ContentWrite, write: AccountWrite): AccountWrite? {
@@ -777,7 +779,7 @@ internal class ContentWriter(
     // The row as it should leave now that the log was read: a card edit is merged over the newest logged card. Null when
     // a removal the edit never saw is there, and the row is dropped.
     private suspend fun rebase(row: ContentWrite, claim: (ContentWrite) -> Unit): ContentWrite? {
-        if (row.base_card == null || progressOf(row).posted) return row
+        if (!queuedEdit(row).merges || progressOf(row).posted) return row
         val write = queuedEdit(row)
         val over = overLog(row, write)
         if (over == null) {
@@ -786,7 +788,7 @@ internal class ContentWriter(
             return null
         }
         if (over === write) return row
-        val merged = row.copy(content = over.content.encodeByteString(), base_card = over.baseCard)
+        val merged = row.copy(content = over.content.encodeByteString(), base_card = over.baseCard, base_saved = over.baseSaved)
         claim(merged)
         outbox.edit { box -> box.copy(writes = box.writes.map { if (it === row) merged else it }) }
         return merged
@@ -898,7 +900,7 @@ internal class ContentWriter(
 
     private fun needsRead(row: ContentWrite): Boolean {
         val queuedThen = queuedAtRead[row.group] ?: return true
-        if (row.base_card != null || checkedCard(row) != null || attemptOf(row) != null) return true
+        if (queuedEdit(row).merges || checkedCard(row) != null || attemptOf(row) != null) return true
         return row.derived_by.size > 0 && !(isRepeat(row) && queuedThen.any { it === row })
     }
 
@@ -979,8 +981,9 @@ internal class ContentWriter(
             settle(row.group)
             if (movedPast(row) || carriesUnwantedPost(row) || carriesStaleCard(row)) return Posting.Stale
             // The cursor is taken before the log is compared, so an entry read in between is refused and not overwritten.
-            val readSeq = row.base_card?.let { crypto().cursor(row.group.toByteArray()) }
-            if (row.base_card != null && changedByLog(row)) return Posting.LogMoved
+            val merges = queuedEdit(row).merges
+            val readSeq = row.takeIf { merges }?.let { crypto().cursor(row.group.toByteArray()) }
+            if (merges && changedByLog(row)) return Posting.LogMoved
             val out = sealed(row)
             if (!setOut(row)) return Posting.Stale
             try {

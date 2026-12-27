@@ -20,6 +20,8 @@ import fresence.content.v1.Layout
 import fresence.content.v1.Note
 import fresence.content.v1.PhotosTile
 import fresence.content.v1.Place
+import fresence.content.v1.PrivateContent
+import fresence.content.v1.SavedCard
 import fresence.content.v1.Sticker
 import fresence.content.v1.Tombstone
 import fresence.content.v1.Widget
@@ -53,6 +55,10 @@ private fun accountNamed(name: String) = Content(account = AccountEntry(name = "
 private fun unreachable() = GrpcException(GrpcStatus.UNAVAILABLE, "x", null, null)
 
 private const val ROOM = "room"
+private const val CARD = "card"
+
+private fun savedCard(card: SavedCard) =
+    Content(account = AccountEntry(name = "saved_cards", key = CARD, private_content = PrivateContent(saved_cards = mapOf(CARD to card))))
 
 private fun roomCard(card: Card?) =
     Content(account = AccountEntry(name = "room_cards", key = ROOM, content = card?.let { AccountContent(room_cards = mapOf(ROOM to it)) }))
@@ -607,6 +613,21 @@ class ContentResendTest {
         val queued = Content.ADAPTER.decode(rig.outbox.state.value.writes.single().content)
         val tiles = queued.account?.content?.room_cards?.get(ROOM)?.layout?.detail.orEmpty()
         assertEquals(setOf("mine", "theirs"), tiles.map { it.id }.toSet())
+    }
+
+    @Test
+    fun aRenameQueuedOfflineKeepsTheCorrectionAnotherDeviceSaved() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        val before = SavedCard(name = "Tokyo", plan = "a tower")
+        rig.read(1, savedCard(before))
+        val writer = rig.queueOffline(AccountWrite(savedCard(before.copy(name = "Night")), 1, baseSaved = before))
+        rig.catchUps = { rig.read(2, savedCard(before.copy(plan = "a taller tower"))) }
+
+        resend(writer)
+
+        val queued = Content.ADAPTER.decode(rig.outbox.state.value.writes.single().content)
+        assertEquals(SavedCard(name = "Night", plan = "a taller tower"), queued.account?.private_content?.saved_cards?.get(CARD))
     }
 
     @Test

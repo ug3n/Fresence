@@ -16,6 +16,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
+const val AGENT_CARD_MAX_BYTES: Int = 65536
+
+const val AGENT_CARD_TILES_MAX: Int = 8
+
 const val CARD_COMPUTER_ELEM_MAX: Int = 3
 
 const val CARD_DETAIL_GRID_ROWS: Int = 4
@@ -64,13 +68,13 @@ const val MAX_BLOB_BYTES: Int = 16777216
 
 val MAX_PHOTO_TTL: Duration = 604800000.milliseconds
 
-const val SAVED_CARD_MAX_BYTES: Int = 65536
+const val SAVED_CARD_MAX_BYTES: Int = 278528
 
 const val SAVED_CARD_NAME_MAX_CHARS: Int = 40
 
 const val SAVED_CARD_PLAN_MAX_CHARS: Int = 2000
 
-const val SAVED_CARD_TILES_MAX: Int = 8
+const val SAVED_CARD_TILES_MAX: Int = 12
 
 const val SAVED_CARDS_MAX: Int = 24
 
