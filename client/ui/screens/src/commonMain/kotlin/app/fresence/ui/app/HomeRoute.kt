@@ -42,7 +42,7 @@ import kotlinx.serialization.modules.subclass
 import okio.ByteString.Companion.decodeHex
 
 @Serializable
-internal sealed interface HomeRoute : NavKey {
+internal sealed interface HomeRoute : PageKey {
     val name: String get() = pageName()
     val holdsCards: Boolean get() = false
 
@@ -62,7 +62,14 @@ internal sealed interface HomeRoute : NavKey {
 
     @Serializable data object Profile : HomeRoute
 
-    @Serializable data object Editor : HomeRoute {
+    /** [room] is the room it was opened from, null for Main; [onRoom] opens the card of that room and not Main; [tile] opens selected. */
+    @Serializable
+    data class Editor(val room: String? = null, val onRoom: Boolean = false, val tile: String? = null) : HomeRoute {
+        constructor(visit: EditorVisit, onRoom: Boolean) : this(visit.room?.bytes?.hex(), onRoom, visit.tile)
+
+        override val pageId: Any get() = "Editor"
+        val from: RoomId? get() = room?.let { RoomId(it.decodeHex()) }
+
         override fun fadesOn(layout: LayoutClass) = layout == LayoutClass.DESKTOP
     }
 
@@ -107,7 +114,6 @@ internal fun ColorScheme.pageColor(route: HomeRoute): Color = if (route.holdsCar
 
 internal val HomePath: List<HomeRoute> = listOf(HomeRoute.Home)
 internal val SettingsPath: List<HomeRoute> = listOf(HomeRoute.Home, HomeRoute.Settings)
-internal val EditorPath: List<HomeRoute> = listOf(HomeRoute.Home, HomeRoute.Editor)
 internal val ReportsPath: List<HomeRoute> = listOf(HomeRoute.Home, HomeRoute.Settings, HomeRoute.About, HomeRoute.Reports)
 
 internal val HomeRoutesConfiguration = SavedStateConfiguration {
@@ -152,24 +158,9 @@ private val HomeBackStackSaver = Saver<NavBackStack<HomeRoute>, SavedState>(
 
 // What the home screen has open that its back stack does not hold.
 @Stable
-internal class HomeOpened(
-    panel: String? = null,
-    editorFrom: String = "",
-    editorOnRoom: Boolean = false,
-    editorTile: String? = null,
-    factoryDraft: FactoryDraft? = null,
-    corrections: Map<String, String> = emptyMap(),
-) {
+internal class HomeOpened(panel: String? = null, factoryDraft: FactoryDraft? = null, corrections: Map<String, String> = emptyMap()) {
     // The room page a computer shows beside the cards, as hex.
     var panel by mutableStateOf(panel)
-
-    // The room the editor was opened from as hex, empty for Main.
-    var editorFrom by mutableStateOf(editorFrom)
-
-    // Whether the editor opens on the card of that room, not on Main.
-    var editorOnRoom by mutableStateOf(editorOnRoom)
-
-    var editorTile by mutableStateOf(editorTile)
 
     var factoryDraft by mutableStateOf(factoryDraft)
         private set
@@ -202,18 +193,17 @@ internal class HomeOpened(
                 val refused = draft?.refusal?.standing
                 val pastedTask = (draft?.refusal is Refusal.Task).toString()
                 val factory = listOf(draft?.tile, draft?.text, draft?.handed.toString(), draft?.fresh.toString(), pastedTask, refused?.words, refused?.answer)
-                listOf(it.panel, it.editorFrom, it.editorOnRoom.toString(), it.editorTile) + factory +
+                listOf(it.panel) + factory +
                     it.corrections.flatMap { (card, words) -> listOf(card, words) }
             },
             restore = { saved ->
-                val (panel, editorFrom, editorOnRoom, editorTile) = saved
-                val (tile, text, handed, fresh, pastedTask) = saved.drop(4)
-                val (words, answer) = saved.drop(9)
-                val corrections = saved.drop(11).chunked(2).associate { (card, typed) -> card.orEmpty() to typed.orEmpty() }
+                val (tile, text, handed, fresh, pastedTask) = saved.drop(1)
+                val (words, answer) = saved.drop(6)
+                val corrections = saved.drop(8).chunked(2).associate { (card, typed) -> card.orEmpty() to typed.orEmpty() }
                 val standing = words?.let { Refusal.Answer.of(it, answer.orEmpty()) }
                 val refusal = if (pastedTask.toBoolean()) Refusal.Task(standing) else standing
                 val draft = tile?.let { FactoryDraft(it, text.orEmpty(), handed.toBoolean(), fresh.toBoolean(), refusal) }
-                HomeOpened(panel, editorFrom.orEmpty(), editorOnRoom.toBoolean(), editorTile, draft, corrections)
+                HomeOpened(saved.first(), draft, corrections)
             },
         )
     }
@@ -246,11 +236,8 @@ internal class HomeNavigator(
 
     val atBareHome: Boolean get() = pages.top == HomeRoute.Home && panel == null
 
-    val editorVisit: EditorVisit get() = EditorVisit(opened.editorFrom.takeIf { it.isNotEmpty() }?.let { RoomId(it.decodeHex()) }, opened.editorTile)
-
-    val editorStart: RoomId? get() = editorVisit.room.takeIf { opened.editorOnRoom }
-
-    val editorKey: String? get() = (opened.editorFrom + opened.editorTile.orEmpty()).takeIf { HomeRoute.Editor in pages.layers }
+    // Also while its page is leaving, under the pages over it too.
+    val editor: HomeRoute.Editor? get() = pages.layers.firstNotNullOfOrNull { it as? HomeRoute.Editor }
 
     fun home() {
         pages.reset(HomePath)
@@ -276,18 +263,9 @@ internal class HomeNavigator(
         panel = null
     }
 
-    fun openEditor(visit: EditorVisit = EditorVisit(), onRoom: Boolean = rooms.hasOwnCardIn(visit.room)) {
-        aimEditor(visit, onRoom)
-        pages.open(HomeRoute.Editor)
-    }
+    fun openEditor(visit: EditorVisit = EditorVisit(), onRoom: Boolean = rooms.hasOwnCardIn(visit.room)) = pages.open(HomeRoute.Editor(visit, onRoom))
 
     fun reopenEditor(room: RoomId?) = openEditor(EditorVisit(room ?: rooms.ui.current), onRoom = room != null)
-
-    private fun aimEditor(visit: EditorVisit, onRoom: Boolean) {
-        opened.editorFrom = visit.room?.bytes?.hex().orEmpty()
-        opened.editorOnRoom = onRoom
-        opened.editorTile = visit.tile
-    }
 
     fun openFactory(tile: String, visit: FactoryVisit) = pages.open(HomeRoute.Factory(tile, visit.size.cols, visit.size.rows, visit.from, visit.request))
 
@@ -295,9 +273,7 @@ internal class HomeNavigator(
 
     // A request from outside the app: an editor already on top keeps its room.
     fun showEditor(room: RoomId?) {
-        if (pages.top == HomeRoute.Editor) return
-        aimEditor(EditorVisit(room), rooms.hasOwnCardIn(room))
-        pages.reset(EditorPath)
+        if (pages.top !is HomeRoute.Editor) pages.reset(HomePath + HomeRoute.Editor(EditorVisit(room), rooms.hasOwnCardIn(room)))
     }
 
     fun showReports(layout: LayoutClass) {

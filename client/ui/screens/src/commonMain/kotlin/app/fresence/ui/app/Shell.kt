@@ -549,11 +549,11 @@ private fun HomeScreen(
     val editorSaves = viewModelOf<EditorSaves>(graph.editorSaves)
     EditorSavingNotice(editorSaves) { target ->
         editorSaves.reopen(target)
-        if (HomeRoute.Editor !in pages.layers) navigator.reopenEditor((target as? EditorScope.Room)?.room)
+        if (navigator.editor == null) navigator.reopenEditor((target as? EditorScope.Room)?.room)
     }
     val editor = viewModelOfOrNull<EditorState>(
-        graph.editor(navigator.editorVisit, navigator.editorStart, platform.builtinSources, editorSaves, rooms.media, platform::logWarn),
-        navigator.editorKey,
+        graph.editor(navigator.editor ?: HomeRoute.Editor(), platform.builtinSources, editorSaves, rooms.media, platform::logWarn),
+        navigator.editor,
     )
     RefusalNotices(agent, platform, navigator.roomsOnScreen, navigator::showRoom)
     MarkScreen(pages.top.frameName())
@@ -839,5 +839,4 @@ private fun EntryProviderScope<HomeRoute>.desktopPages(platform: Platform, pages
     }
 }
 
-private inline fun <reified R : HomeRoute> EntryProviderScope<HomeRoute>.page(noinline content: @Composable (R) -> Unit) =
-    entry<R>(clazzContentKey = { it.toString() }, content = content)
+private inline fun <reified R : HomeRoute> EntryProviderScope<HomeRoute>.page(noinline content: @Composable (R) -> Unit) = entry<R>(content = content)

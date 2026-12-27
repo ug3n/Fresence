@@ -226,6 +226,40 @@ class PageStackTest {
     }
 
     @Test
+    fun theEditorOpenedForAnotherRoomWhileItLeavesComesBackAsOnePageFromWhereItWas() {
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
+        var nanos = START_NANOS
+        fun frames(count: Int) = repeat(count) {
+            pages.frame(nanos, null)
+            pages.layers.forEach { pages.position(it).mounted = true }
+            pages.load(HomeRoute.Editor())?.let { if (it.body) it.composed = true }
+            nanos += PERIOD_NANOS
+        }
+        pages.open(HomeRoute.Editor("a"))
+        frames(SETTLE_FRAMES * 2)
+        pages.pop()
+        frames(LEAVING_FRAMES)
+        val left = pages.drawn(HomeRoute.Editor("a"))
+        assertTrue(left > 0f && left < 1f, "the editor is not on its way out: $left")
+        pages.open(HomeRoute.Editor("b"))
+        assertEquals(listOf(HomeRoute.Home, HomeRoute.Editor("b")), pages.layers.toList(), "the leaving editor stayed as a second page")
+        assertEquals(left, pages.drawn(HomeRoute.Editor("b")), "the page jumped when its room changed")
+        frames(SETTLE_FRAMES * 2)
+        assertEquals(0f, pages.drawn(HomeRoute.Editor("b")))
+        assertEquals(pages.entries, pages.layers.toList())
+        assertFalse(pages.busy, "the stack never comes to rest")
+    }
+
+    @Test
+    fun aBackStackThatChangesOnlyTheRoomOfTheEditorSwapsItInPlace() {
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home, HomeRoute.Editor("a")))
+        pages.backStack[1] = HomeRoute.Editor("b")
+        pages.sync()
+        assertEquals(listOf(HomeRoute.Home, HomeRoute.Editor("b")), pages.layers.toList())
+        assertFalse(pages.moving, "a page moves for a new argument")
+    }
+
+    @Test
     fun aPushAt60HzMovesAtMostASeventhOfThePageAFrame() {
         val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
         pages.open(HomeRoute.Settings)
@@ -245,30 +279,30 @@ class PageStackTest {
 
     private fun framesAfterAMountOf(mountNanos: Long): List<Float> {
         val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
-        pages.open(HomeRoute.Editor)
+        pages.open(HomeRoute.Editor())
         var nanos = START_NANOS
         return List(SETTLE_FRAMES) { frame ->
             pages.frame(nanos, null)
-            pages.position(HomeRoute.Editor).mounted = true
-            pages.load(HomeRoute.Editor)?.let { if (it.body) it.composed = true }
+            pages.position(HomeRoute.Editor()).mounted = true
+            pages.load(HomeRoute.Editor())?.let { if (it.body) it.composed = true }
             nanos += if (frame == 0) mountNanos else Settle.FIRST_STEP_NANOS
-            1f - abs(pages.drawn(HomeRoute.Editor))
+            1f - abs(pages.drawn(HomeRoute.Editor()))
         }
     }
 
     @Test
     fun aBodyInOnlyAtRestFadesInOverTheSwapOutTimeNotInOneFrame() {
         val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
-        pages.open(HomeRoute.Editor)
+        pages.open(HomeRoute.Editor())
         var nanos = START_NANOS
         val reveals = mutableListOf<Pair<Long, Float>>()
         repeat(SETTLE_FRAMES * 2) {
             pages.frame(nanos, null)
-            pages.position(HomeRoute.Editor).mounted = true
-            val progress = 1f - abs(pages.drawn(HomeRoute.Editor))
-            val load = pages.load(HomeRoute.Editor)
+            pages.position(HomeRoute.Editor()).mounted = true
+            val progress = 1f - abs(pages.drawn(HomeRoute.Editor()))
+            val load = pages.load(HomeRoute.Editor())
             if (load != null && progress == 1f) load.composed = true
-            reveals += nanos to (pages.reveal(HomeRoute.Editor, progress) ?: 0f)
+            reveals += nanos to (pages.reveal(HomeRoute.Editor(), progress) ?: 0f)
             nanos += PERIOD_NANOS
         }
         val first = reveals.first { it.second > 0f }.first
@@ -282,17 +316,17 @@ class PageStackTest {
 
     private fun pushFrames(mountPeriods: Int): List<Pair<Float, Float?>> {
         val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
-        pages.open(HomeRoute.Editor)
+        pages.open(HomeRoute.Editor())
         var nanos = START_NANOS
         return List(SETTLE_FRAMES) {
             pages.frame(nanos, null)
-            pages.position(HomeRoute.Editor).mounted = true
-            val load = pages.load(HomeRoute.Editor)
+            pages.position(HomeRoute.Editor()).mounted = true
+            val load = pages.load(HomeRoute.Editor())
             val composing = load != null && load.body && !load.composed
             if (composing) load.composed = true
             nanos += PERIOD_NANOS * if (composing) mountPeriods else 1
-            val progress = 1f - abs(pages.drawn(HomeRoute.Editor))
-            progress to pages.reveal(HomeRoute.Editor, progress)
+            val progress = 1f - abs(pages.drawn(HomeRoute.Editor()))
+            progress to pages.reveal(HomeRoute.Editor(), progress)
         }
     }
 
@@ -309,13 +343,13 @@ class PageStackTest {
                         NavEntry(route, route.toString()) { Box(Modifier.fillMaxSize().background(paint)) }
                     },
                     color = { Color.White },
-                    fades = { it == HomeRoute.Editor },
+                    fades = { it == HomeRoute.Editor() },
                 )
             }
         }
         waitForIdle()
         mainClock.autoAdvance = false
-        pages.open(HomeRoute.Editor)
+        pages.open(HomeRoute.Editor())
         val opening = swapFrames()
         pages.pop()
         val closing = swapFrames()
@@ -342,18 +376,18 @@ class PageStackTest {
                     { route ->
                         val paint = if (route == HomeRoute.Home) Color.Green else Color.Red
                         NavEntry(route, route.toString()) {
-                            if (route == HomeRoute.Editor) PageLoading(loading)
+                            if (route == HomeRoute.Editor()) PageLoading(loading)
                             Box(Modifier.fillMaxSize().background(paint))
                         }
                     },
                     color = { Color.White },
-                    fades = { it == HomeRoute.Editor },
+                    fades = { it == HomeRoute.Editor() },
                 )
             }
         }
         waitForIdle()
         mainClock.autoAdvance = false
-        pages.open(HomeRoute.Editor)
+        pages.open(HomeRoute.Editor())
         val waiting = swapFrames()
         assertTrue(waiting.all { it.home >= 1f - STEP }, "the room leaves before the editor has content: $waiting")
         loading = false
@@ -453,6 +487,7 @@ class PageStackTest {
 
     private companion object {
         const val FRAMES = 6
+        const val LEAVING_FRAMES = 5
         const val SETTLE_FRAMES = 40
         const val SWAP_FRAMES = 16
         const val SEEN = 0.1f

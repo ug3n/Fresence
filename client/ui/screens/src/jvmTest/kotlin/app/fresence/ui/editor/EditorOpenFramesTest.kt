@@ -82,7 +82,7 @@ class EditorOpenFramesTest : MainClockTest() {
                 TileTime(clock.now()) {
                     MaterialTheme {
                         PageHost(pages, Motion.route(PAGE_POSITION_THRESHOLD)) { route ->
-                            if (route == HomeRoute.Editor) {
+                            if (route == HomeRoute.Editor()) {
                                 val state = remember { EditorState(SampleAgent(clock), TestPlatform.builtinSources, null).also(states::add) }
                                 CardEditor(state, TestPlatform, onBack = {})
                             }
@@ -106,7 +106,7 @@ class EditorOpenFramesTest : MainClockTest() {
             nanos += period
         }
         repeat(SETTLE_FRAMES) { frame() }
-        pages.open(HomeRoute.Editor)
+        pages.open(HomeRoute.Editor())
         Composer.setTracer(tracer)
         try {
             var bars = 0
@@ -116,7 +116,7 @@ class EditorOpenFramesTest : MainClockTest() {
                 val (b, t) = tracer.take()
                 bars += b
                 tiles += t
-                Frame(pages.reveal(HomeRoute.Editor, 1f - abs(pages.drawn(HomeRoute.Editor))) ?: 0f, b, t, bars, tiles)
+                Frame(pages.reveal(HomeRoute.Editor(), 1f - abs(pages.drawn(HomeRoute.Editor()))) ?: 0f, b, t, bars, tiles)
             }
         } finally {
             Composer.setTracer(null)

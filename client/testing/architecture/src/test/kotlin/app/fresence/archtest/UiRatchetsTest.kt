@@ -696,7 +696,7 @@ class UiRatchetsTest {
                 HoldMenuFrame.kt BoxScope.HoldMenuFrame 25/1/3
                 JoinSheet.kt ColumnScope.JoinSheetContent 55/0/5
                 OfferTicket.kt OfferTicket 102/1/10
-                PageStack.kt PageStack.go 32/0/1
+                PageStack.kt PageStack.go 28/0/1
                 PageStack.kt PageStack.tick 22/0/3
                 PersonCard.kt PersonCard 272/3/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6

@@ -59,6 +59,7 @@ class HomeRouteTest {
         val opened = listOf(
             HomeRoute.Home,
             HomeRoute.RoomPage("0a1b"),
+            HomeRoute.Editor("0a1b", onRoom = true, tile = "clock"),
             HomeRoute.Report("R-1"),
         )
         val saved = encodeToSavedState(serializer, NavBackStack<NavKey>().apply { addAll(opened) }, HomeRoutesConfiguration)
@@ -124,6 +125,26 @@ class HomeRouteTest {
         assertNotSame(seen.models.getValue("RoomPage(room=a)"), seen.models.getValue("RoomPage(room=b)"))
         assertNotNull(seen.counters["RoomPage(room=a)"])
         assertFalse(seen.models.getValue("RoomPage(room=a)").cleared)
+    }
+
+    @Test
+    fun theEditorOpenedForAnotherRoomIsTheSamePageWithTheNewRoom() = runComposeUiTest {
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
+        val seen = Seen()
+        val (first, second) = listOf(HomeRoute.Editor("a"), HomeRoute.Editor("b"))
+        setContent { SeenHost(pages, seen) }
+        pages.open(first)
+        waitForIdle()
+        val model = seen.models.getValue(first.toString())
+        seen.counters.getValue(first.toString()).intValue = 5
+        pages.open(HomeRoute.Packs)
+        waitForIdle()
+        pages.open(second)
+        waitForIdle()
+        assertEquals(listOf(HomeRoute.Home, second), pages.layers.toList())
+        assertSame(model, seen.models.getValue(second.toString()))
+        assertEquals(5, seen.counters.getValue(second.toString()).intValue)
+        assertFalse(model.cleared)
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.tagged(tag: String) = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()

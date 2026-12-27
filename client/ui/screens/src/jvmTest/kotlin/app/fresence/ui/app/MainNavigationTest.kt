@@ -348,13 +348,13 @@ class MainNavigationTest : MainClockTest() {
 
     @Test
     fun aLayerOpenOnTheTopPageTakesBackBeforeThePage() = runBare {
-        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home, HomeRoute.Editor))
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home, HomeRoute.Editor()))
         var selected by mutableStateOf(true)
-        val back = host(pages) { route -> if (route == HomeRoute.Editor) BackHandler(selected) { selected = false } }
+        val back = host(pages) { route -> if (route == HomeRoute.Editor()) BackHandler(selected) { selected = false } }
         back.back()
         waitForIdle()
         assertFalse(selected)
-        assertEquals(listOf(HomeRoute.Home, HomeRoute.Editor), pages.entries)
+        assertEquals(listOf(HomeRoute.Home, HomeRoute.Editor()), pages.entries)
         back.back()
         waitForIdle()
         assertEquals(listOf(HomeRoute.Home), pages.entries)
@@ -362,14 +362,14 @@ class MainNavigationTest : MainClockTest() {
 
     @Test
     fun aLayerLeftOpenOnACoveredPageDoesNotTakeBack() = runBare {
-        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home, HomeRoute.Editor))
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home, HomeRoute.Editor()))
         var selected by mutableStateOf(true)
-        val back = host(pages) { route -> if (route == HomeRoute.Editor) BackHandler(selected) { selected = false } }
+        val back = host(pages) { route -> if (route == HomeRoute.Editor()) BackHandler(selected) { selected = false } }
         runOnIdle { pages.open(HomeRoute.Integrations) }
         waitForIdle()
         back.back()
         waitForIdle()
-        assertEquals(listOf(HomeRoute.Home, HomeRoute.Editor), pages.entries)
+        assertEquals(listOf(HomeRoute.Home, HomeRoute.Editor()), pages.entries)
         assertTrue(selected)
     }
 
@@ -501,7 +501,7 @@ class MainNavigationTest : MainClockTest() {
         mainClock.autoAdvance = false
         pages.pop()
         repeat(6) { mainClock.advanceTimeByFrame() }
-        pages.open(HomeRoute.Editor)
+        pages.open(HomeRoute.Editor())
         var last = pageLeft("route_Home")
         repeat(60) { frame ->
             mainClock.advanceTimeByFrame()
@@ -510,7 +510,7 @@ class MainNavigationTest : MainClockTest() {
             assertFalse(homeTiles!!.value, "Home tiles run in frame $frame: the gate it had under Settings changed during the moves")
             last = left
         }
-        assertEquals(listOf(HomeRoute.Home, HomeRoute.Editor), pages.layers.toList())
+        assertEquals(listOf(HomeRoute.Home, HomeRoute.Editor()), pages.layers.toList())
     }
 
     @Test
@@ -520,7 +520,7 @@ class MainNavigationTest : MainClockTest() {
         mainClock.autoAdvance = false
         pages.pop()
         repeat(3) { mainClock.advanceTimeByFrame() }
-        pages.open(HomeRoute.Editor)
+        pages.open(HomeRoute.Editor())
         repeat(3) { mainClock.advanceTimeByFrame() }
         pages.open(HomeRoute.Settings)
         mainClock.autoAdvance = true

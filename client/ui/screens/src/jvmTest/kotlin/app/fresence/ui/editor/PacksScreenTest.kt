@@ -186,7 +186,7 @@ class PacksScreenTest : MainClockTest() {
     fun theButtonOpensTheSetsAndAReadyOneReplacesTheCardAndReturnsToTheEditor() {
         val agent = SampleAgent(DemoClock())
         val text = { key: org.jetbrains.compose.resources.StringResource -> runBlocking { getString(key) } }
-        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Editor))
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Editor()))
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
             lateinit var state: EditorState
             setContent {
@@ -216,7 +216,7 @@ class PacksScreenTest : MainClockTest() {
         val agent = SampleAgent(DemoClock())
         val text = { key: org.jetbrains.compose.resources.StringResource -> runBlocking { getString(key) } }
         var notices: Notices? = null
-        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Editor))
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Editor()))
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
             lateinit var state: EditorState
             setContent {
@@ -240,7 +240,7 @@ class PacksScreenTest : MainClockTest() {
                 mainClock.advanceTimeByFrame()
                 if (HomeRoute.Packs in pages.layers) {
                     leaving++
-                    assertEquals(listOf(HomeRoute.Editor), pages.entries, "the editor is the page under the leaving one")
+                    assertEquals(listOf(HomeRoute.Editor()), pages.entries, "the editor is the page under the leaving one")
                     val editor = onAllNodes(hasText(text(Res.string.card_editor_title))).fetchSemanticsNodes()
                     assertTrue(editor.isNotEmpty(), "the editor stands under the leaving page")
                     assertNull(notices?.shown, "no notice over the leaving page")
@@ -310,7 +310,7 @@ private const val MIN_LEAVE_FRAMES = 5
 private fun EditorWithPacks(state: EditorState, agent: Agent, pages: PageStack<HomeRoute>) {
     PageHost(pages, LocalRoutePush.current) { route ->
         when (route) {
-            HomeRoute.Editor -> CardEditor(
+            is HomeRoute.Editor -> CardEditor(
                 state,
                 TestPlatform,
                 onBack = {},
