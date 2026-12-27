@@ -9,6 +9,7 @@ use crate::group::{epoch_tag as group_epoch_tag, Verdict};
 use crate::refusal::Refusal;
 use crate::pairing::{self, Direction, PairingKey, Sealed, CHANNEL_ID_LEN};
 use crate::provider::Provider;
+use crate::sign;
 
 #[uniffi::export(with_foreign)]
 pub trait GroupRules: Send + Sync {
@@ -173,6 +174,21 @@ pub fn join_request_mac(
 pub fn epoch_tag(epoch: u64, authenticator: Vec<u8>) -> Result<Vec<u8>, MlsError> {
     let provider = Provider::new().map_err(|error| MlsError::OpenMls(format!("{error:?}")))?;
     Ok(group_epoch_tag(&provider, epoch, &authenticator))
+}
+
+#[uniffi::export]
+pub fn ed25519_public_key(seed: Vec<u8>) -> Result<Vec<u8>, MlsError> {
+    sign::public_key(&seed).map(|key| key.to_vec())
+}
+
+#[uniffi::export]
+pub fn ed25519_sign(seed: Vec<u8>, message: Vec<u8>) -> Result<Vec<u8>, MlsError> {
+    sign::sign(&seed, &message).map(|signature| signature.to_vec())
+}
+
+#[uniffi::export]
+pub fn ed25519_verify(public_key: Vec<u8>, message: Vec<u8>, signature: Vec<u8>) -> bool {
+    sign::verify(&public_key, &message, &signature)
 }
 
 #[uniffi::export]

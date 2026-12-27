@@ -715,6 +715,7 @@ dependencies = [
  "hpke-rs",
  "hpke-rs-crypto",
  "hpke-rs-libcrux",
+ "libcrux-ed25519",
  "libcrux-hmac",
  "openmls",
  "openmls_basic_credential",

@@ -4,6 +4,7 @@ pub mod group;
 pub mod pairing;
 pub mod provider;
 pub mod refusal;
+pub mod sign;
 pub mod store;
 
 pub use hpke_rs;

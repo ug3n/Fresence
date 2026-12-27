@@ -1,8 +1,8 @@
 package app.fresence.client.selfupdate
 
-import app.fresence.client.crypto.ed25519Verify
 import app.fresence.client.rpc.await
 import app.fresence.client.runtime.Serial
+import app.fresence.mls.ed25519Verify
 import app.fresence.model.UpdateDownload
 import app.fresence.model.Updater
 import kotlinx.coroutines.CoroutineDispatcher

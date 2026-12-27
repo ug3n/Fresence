@@ -24,6 +24,7 @@ openmls_basic_credential = "0.6"
 hpke-rs = "=0.7.0"
 hpke-rs-libcrux = "=0.7.0"
 hpke-rs-crypto = "=0.7.0"
+libcrux-ed25519 = "=0.0.9"
 libcrux-hmac = "=0.0.8"
 tls_codec = "0.5"
 serde = { version = "1", features = ["derive"] }

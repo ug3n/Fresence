@@ -83,6 +83,12 @@ class PerformanceRulesTest {
     }
 
     @Test
+    fun theDeviceKeyIsDerivedInNativeCode() {
+        val inJava = mainSourceFiles().filter { "com.google.crypto.tink.subtle.Ed25519" in it.readText() }.map { it.name }
+        assertEquals(emptyList(), inJava, "Tink builds its curve table with BigInteger, 0.4 s of a cold start on a phone: call app.fresence.mls.ed25519*")
+    }
+
+    @Test
     fun theAndroidCompileProfileCoversEveryOwnPackage() {
         val profile = File(moduleDir("androidApp"), "src/main/baselineProfiles/app.txt").readLines()
         val roots = mainSourceFiles().mapNotNull { file -> file.useLines { lines -> lines.firstOrNull { it.startsWith("package ") } } }

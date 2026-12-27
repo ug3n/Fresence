@@ -1,8 +1,8 @@
 # OpenMLS binding
 
-Crate `fresence-mls`, rust 1.99.1 (`rust-toolchain.toml`), build output in `unsynced/native/target`. Direct pins: `openmls =0.9.2` with `default-features = false, features = ["libcrux-provider"]`; `hpke-rs`, `hpke-rs-libcrux`, `hpke-rs-crypto =0.7.0`, the version `openmls_libcrux_crypto` 0.4.0 resolves. Ciphersuite `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`.
+Crate `fresence-mls`, rust 1.99.1 (`rust-toolchain.toml`), build output in `unsynced/native/target`. Direct pins: `openmls =0.9.2` with `default-features = false, features = ["libcrux-provider"]`; `hpke-rs`, `hpke-rs-libcrux`, `hpke-rs-crypto =0.7.0`, and `libcrux-ed25519 =0.0.9`, the versions `openmls_libcrux_crypto` 0.4.0 resolves. Ciphersuite `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`.
 
-Kotlin binding: uniffi `=0.33.0` proc macros, the object `MlsDevice` and the foreign traits `DeviceKey` and `GroupRules` in `src/ffi.rs`. `:core:buildMlsHost` builds the debug host `.so`, `:core:generateMlsBindings` runs the `uniffi-bindgen` workspace member on it into `client/engine/core/build/generated/uniffi` (package `app.fresence.mls`, `uniffi.toml`), and `:core:test` loads the `.so` through JNA (`jna.library.path`). `:core:mlsAndroidLibs` and `:core:mlsDesktopLibs` build the release natives the apps pack.
+Kotlin binding: uniffi `=0.33.0` proc macros, the object `MlsDevice`, the foreign traits `DeviceKey` and `GroupRules` and the Ed25519 functions of the device key (`src/sign.rs`) in `src/ffi.rs`. `:core:buildMlsHost` builds the debug host `.so`, `:core:generateMlsBindings` runs the `uniffi-bindgen` workspace member on it into `client/engine/core/build/generated/uniffi` (package `app.fresence.mls`, `uniffi.toml`), and `:core:test` loads the `.so` through JNA (`jna.library.path`). `:core:mlsAndroidLibs` and `:core:mlsDesktopLibs` build the release natives the apps pack.
 
 ## Dependencies
 
