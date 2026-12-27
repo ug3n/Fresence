@@ -56,14 +56,15 @@ internal class LiveObjects(
                 for ((room, seq) in adds) {
                     val last = passed[room]
                     val again = last != null && last.addSeq == seq && last.connection == connection
-                    if (again && feed.queuedKeys(room).containsAll(last.leftToOutbox)) continue
-                    // A rerun for a write that left the queue takes only the keys left to it, so it cannot feed itself.
-                    val only = if (again) last.leftToOutbox else null
+                    val waiting = if (again) last.leftToOutbox.intersect(feed.queuedKeys(room)) else emptySet()
+                    // A rerun takes only the keys whose write has left the queue, so it cannot feed itself.
+                    val only = if (again) last.leftToOutbox - waiting else null
+                    if (only?.isEmpty() == true) continue
                     val failed = { e: Throwable ->
                         env.log.info("joiner_sync_failed", "room_id" to room.bytes.hex(), cause = e)
                         emptySet<String>()
                     }
-                    passed[room] = Pass(seq, connection, catchNonCancel(failed) { resend(room, seq, only) })
+                    passed[room] = Pass(seq, connection, waiting + catchNonCancel(failed) { resend(room, seq, only) })
                 }
             }
         }
@@ -98,6 +99,10 @@ internal class LiveObjects(
             } catch (e: ClientError) {
                 env.log.info("joiner_sync_refused", "room_id" to room.bytes.hex(), cause = e)
             }
+            // An edit may take the place of the queued repeat and be refused. A rerun leaves its own repeats out: one refused
+            // for good would be queued again without end.
+            val fullPass = only == null
+            if (fullPass && written.key in feed.queuedKeys(room)) leftToOutbox += written.key
         }
         return leftToOutbox
     }

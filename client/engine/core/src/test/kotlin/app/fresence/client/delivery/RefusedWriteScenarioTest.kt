@@ -280,6 +280,28 @@ class RefusedWriteScenarioTest {
         laptop.awaitModel(30.seconds) { it.me?.content?.main_card?.name == "Ann" }
     }
 
+    @Test
+    fun aLinkedComputerGetsTheCardThoughItsEditWasRefusedWhileTheCardWaitedForSpace() = scenario {
+        var accountLog: RoomId? = null
+        val refusal = RefusedSends("account_log_quota") { accountLog }
+        val phone = harness.device("phone", wrapRoomService = refusal::wrap).also { it.createAccount("Ann") }
+        accountLog = RoomId(accountGroupId(phone.account()).toByteString())
+        phone.awaitModel(30.seconds) { it.me?.content?.main_card?.name == "Ann" && it.pending.isEmpty() }
+        val laptop = harness.device("laptop")
+
+        refusal.on.set(true)
+        pace.held {
+            laptop.joinAccountOf(phone)
+            phone.awaitModel(30.seconds) { refusal.refused.get() > 0 }
+            assertFailsWith<ClientError.Limit> { phone.rename("Anna") }
+            phone.awaitModel(30.seconds) { it.notSent(PendingKind.Account).size == 1 }
+        }
+        refusal.on.set(false)
+        pace.advance(2.hours)
+
+        laptop.awaitModel(30.seconds) { it.me?.content?.main_card?.name == "Ann" }
+    }
+
     private fun aLinkedComputerGetsTheCardAfter(reason: String, status: GrpcStatus) = scenario {
         var accountLog: RoomId? = null
         val refusal = RefusedSends(reason, status) { accountLog }
