@@ -3,6 +3,8 @@ package app.fresence.ui.rooms.unfold
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -20,6 +22,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -44,7 +47,10 @@ class Unfolding internal constructor(internal val shape: Shape, internal val foo
     private var extra by mutableIntStateOf(0)
     private var foot by mutableIntStateOf(0)
     private var footer: LayoutCoordinates? = null
-    private var stack: LayoutCoordinates? = null
+    internal var stack: LayoutCoordinates? = null
+        private set
+    internal var stands = 0
+        private set
 
     internal fun stackPlaced(at: LayoutCoordinates) {
         stack = at
@@ -55,7 +61,7 @@ class Unfolding internal constructor(internal val shape: Shape, internal val foo
         stack?.takeIf { it.isAttached }?.let { foot = it.localPositionOf(at, Offset.Zero).y.roundToInt() }
     }
 
-    internal fun footIn(closed: Int, bottomPadding: Int): Int = if (footer?.isAttached == true) foot else closed - bottomPadding
+    internal fun footIn(closed: Int, bottomPadding: Int): Int = (if (footer?.isAttached == true) foot else closed - bottomPadding).also { stands = it }
 
     internal fun grow(closed: Int, opened: Int): Int {
         extra = ((opened - closed).coerceAtLeast(0) * place.p.coerceAtLeast(0f)).roundToInt()
@@ -68,8 +74,23 @@ class Unfolding internal constructor(internal val shape: Shape, internal val foo
 }
 
 @Composable
-internal fun rememberUnfolding(takesMedia: Boolean, shape: Shape, footPadding: Dp): Unfolding =
-    remember(shape, footPadding) { Unfolding(shape, footPadding) }.also { it.takesMedia = takesMedia }
+internal fun rememberUnfolding(takesMedia: Boolean, shape: Shape, footPadding: Dp, list: ListLifting? = null): Unfolding {
+    val unfolding = remember(shape, footPadding) { Unfolding(shape, footPadding) }.also { it.takesMedia = takesMedia }
+    if (takesMedia && list != null) LiftsList(unfolding, list)
+    return unfolding
+}
+
+@Composable
+private fun LiftsList(unfolding: Unfolding, list: ListLifting) {
+    DisposableEffect(list, unfolding) {
+        list.add(unfolding.place)
+        onDispose { list.remove(unfolding.place) }
+    }
+    val viewer = unfolding.place.viewer?.takeIf { it.phase.fullScreen } ?: return
+    val window = list.viewport().size
+    val density = LocalDensity.current
+    LaunchedEffect(list, viewer, window) { list.count(unfolding, density) }
+}
 
 @Composable
 internal fun UnfoldingSurface(

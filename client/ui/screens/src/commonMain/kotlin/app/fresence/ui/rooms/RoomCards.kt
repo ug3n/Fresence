@@ -55,6 +55,8 @@ import app.fresence.ui.resources.update_now
 import app.fresence.ui.room.CardLanes
 import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.clip.FabDip
+import app.fresence.ui.rooms.unfold.ListLifting
+import app.fresence.ui.rooms.unfold.liftedBy
 import app.fresence.ui.rooms.unfold.rememberUnfolding
 import app.fresence.uikit.Button
 import app.fresence.uikit.ConfirmDialog
@@ -72,7 +74,9 @@ internal val CardShape = RoundedCornerShape(CardCorner)
 internal val CardPadding = 12.dp
 private const val OWN_CARD_KEY = "own"
 
-class ExpandFollow(val scroll: ScrollState, val viewport: () -> Rect, val clearance: Dp, val dip: FabDip? = null)
+class ExpandFollow(val scroll: ScrollState, val viewport: () -> Rect, val clearance: Dp, val dip: FabDip? = null) {
+    internal val lifting = ListLifting(viewport)
+}
 
 @Composable
 fun RoomCards(
@@ -114,7 +118,7 @@ fun RoomCards(
         modifier.fillMaxWidth().onGloballyPositioned { viewport = it.boundsInRoot() }
             .then(rings.around).ignoreSecondFinger { scroll.isScrollInProgress }.verticalScroll(scroll),
     ) {
-        Column(Modifier.fillMaxWidth().padding(contentPadding), verticalArrangement = Arrangement.spacedBy(ListGap)) {
+        Column(Modifier.fillMaxWidth().liftedBy(follow.lifting).padding(contentPadding), verticalArrangement = Arrangement.spacedBy(ListGap)) {
             if (ui.broken) BrokenHint()
             Disclosed(Unit.takeIf { ui.updateNeeded }) { UpdateBanner(onUpdate) }
             Column(Modifier.fillMaxWidth().zIndex(1f)) {
@@ -217,7 +221,7 @@ internal fun CardItem(
     onExampleTap: (() -> Unit)? = null,
     layout: LayoutClass = LayoutClass.PHONE,
 ) {
-    val unfolding = rememberUnfolding(takesMedia = layout == LayoutClass.DESKTOP, CardShape, CardPadding)
+    val unfolding = rememberUnfolding(takesMedia = layout == LayoutClass.DESKTOP, CardShape, CardPadding, follow?.lifting)
     SwappingCard(lane, modifier.zIndex(if (unfolding.raised) 1f else 0f)) { card ->
         when (card) {
             is PersonUi -> PersonCard(

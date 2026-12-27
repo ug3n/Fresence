@@ -1,6 +1,8 @@
 package app.fresence.ui.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -11,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -29,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -491,6 +495,7 @@ class ViewerEntryParityTest : MainClockTest() {
                             room.copy(cards = listOf(ilya, neighbour)),
                             onUpdate = {},
                             onLeave = {},
+                            Modifier.fillMaxSize(),
                             media = files,
                             layout = LayoutClass.DESKTOP,
                             maxLanes = 1,
@@ -500,7 +505,7 @@ class ViewerEntryParityTest : MainClockTest() {
             }
         }
         waitForIdle()
-        waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { ilya.card.posts.all { files.file(it.postId) != null } }
+        awaitFetched(files, ilya)
         fun topOf(person: PersonUi) = onNodeWithText(person.card.name.value).fetchSemanticsNode().boundsInRoot.top
         val stood = topOf(ilya) to topOf(neighbour)
 
@@ -517,6 +522,78 @@ class ViewerEntryParityTest : MainClockTest() {
         onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
         assertEquals(stood, topOf(ilya) to topOf(neighbour))
     }
+
+    @Test
+    fun aPhotoOpenedInACardLowInTheListIsWhollyInTheWindow() = runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
+        val clock = DemoClock()
+        val first = firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
+        val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
+        val people = room.cards.filterIsInstance<PersonUi>()
+        val ilya = people.single { it.account == Sample.ilya }
+        val above = people.filter { !it.me && it.account != Sample.ilya }.map { it.copy(card = it.card.copy(posts = emptyList())) }
+        val agent = SampleAgent(clock, first.copy(media = first.media.copy(items = mapOf(Sample.friends to postsOf(ilya, clock)))))
+        val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        val window = mutableStateOf(TALL_WINDOW_HEIGHT)
+        setContent {
+            MaterialTheme {
+                val now = remember { mutableStateOf(clock.now()) }
+                val runner = LocalRunner provides rememberRunner(rememberCoroutineScope())
+                TileTime(now, runner, LocalMinute provides rememberMinute(now), LocalSeenMedia provides MemorySeenMedia()) {
+                    MediaScreenLayout {
+                        RoomCards(
+                            room.copy(cards = above + ilya),
+                            onUpdate = {},
+                            onLeave = {},
+                            Modifier.size(LANE_WINDOW.dp, window.value.dp),
+                            contentPadding = PaddingValues(bottom = LANE_WINDOW.dp),
+                            media = files,
+                            layout = LayoutClass.DESKTOP,
+                            maxLanes = 1,
+                        )
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        awaitFetched(files, ilya)
+        fun nameTop() = onNodeWithText(ilya.card.name.value).fetchSemanticsNode().positionInRoot.y
+        fun assertPhotoInWindow() {
+            val photo = onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).fetchSemanticsNode()
+            val top = photo.positionInRoot.y
+            val bottom = top + photo.size.height
+            assertTrue(top >= 0f && bottom <= window.value, "the photo spans $top..$bottom in a window ${window.value} tall")
+        }
+        window.value = onNodeWithText("New photo").fetchSemanticsNode().boundsInRoot.bottom + BELOW_THE_PILL
+        waitForIdle()
+        val stood = nameTop()
+
+        onNodeWithText("New photo").performClick()
+        waitForIdle()
+        assertPhotoInWindow()
+        val lifted = nameTop()
+        assertTrue(lifted < stood, "the list did not move up from $stood")
+
+        window.value += RESIZED_BY
+        waitForIdle()
+        assertPhotoInWindow()
+        assertEquals(lifted + RESIZED_BY, nameTop())
+
+        onRoot().performMouseInput {
+            moveTo(Offset(LANE_WINDOW / 2f, ABOVE_THE_CARD))
+            scroll(WHEEL_NOTCHES)
+        }
+        waitForIdle()
+        assertTrue(nameTop() < lifted + RESIZED_BY, "the wheel outside the card did not scroll the list")
+
+        val scrolled = nameTop() - (lifted + RESIZED_BY)
+        onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick()
+        waitForIdle()
+        onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
+        assertEquals(stood + scrolled, nameTop())
+    }
+
+    private fun ComposeUiTest.awaitFetched(files: MediaFiles, person: PersonUi) =
+        waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { person.card.posts.all { files.file(it.postId) != null } }
 
     private fun walkFromPillAndTile(sample: Boolean): Walk {
         val states = mutableListOf<String>()
@@ -597,6 +674,11 @@ class ViewerEntryParityTest : MainClockTest() {
     private companion object {
         const val TALL_WINDOW_HEIGHT = 1800f
         const val WIDE_WINDOW = 900f
+        const val LANE_WINDOW = 420f
+        const val BELOW_THE_PILL = 40f
+        const val RESIZED_BY = 60f
+        const val ABOVE_THE_CARD = 20f
+        const val WHEEL_NOTCHES = 1f
         const val FLIGHT_FRAMES = 60
         const val FLIGHT_SLACK_FRAMES = 3
         const val WINDOW_WIDTH = 400
