@@ -119,7 +119,7 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
                     val pointed = remember { MutableInteractionSource() }
                     Box(Modifier.standingAt(photo).hoverable(pointed).testTag(CARD_MEDIA_PHOTO)) {
                         FlyingPhoto(screen, viewer, opening)
-                        PhotoTouches(viewer, opening, playback)
+                        PhotoTouches(opening, playback)
                         PhotoChrome(viewer, opening, playback, pointed)
                     }
                 }
@@ -155,11 +155,10 @@ private fun BoxScope.FlyingPhoto(screen: MediaScreen, viewer: MediaViewerState, 
 }
 
 @Composable
-private fun BoxScope.PhotoTouches(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback) {
+private fun BoxScope.PhotoTouches(opening: TileOpening, playback: SeriesPlayback) {
     val haptics = rememberHaptics()
     val armed = remember(haptics) { Armed(haptics) }
     val actions = rememberStageActions(opening, playback, fullscreen = true, haptics)
-    if (!viewer.showing) return
     Box(
         Modifier.matchParentSize()
             .semantics {

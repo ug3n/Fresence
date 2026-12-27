@@ -23,12 +23,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -37,8 +39,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.IntRect
@@ -776,38 +780,8 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun aPillOnAWideWindowOpensInItsCardOverTheNeighbourAndMovesNothing() = runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
-        val clock = DemoClock()
-        val first = firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
-        val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
-        val people = room.cards.filterIsInstance<PersonUi>()
-        val ilya = people.single { it.account == Sample.ilya }
-        val neighbour = people.first { !it.me && it.account != Sample.ilya }.let { it.copy(card = it.card.copy(posts = emptyList())) }
-        val agent = SampleAgent(clock, first.copy(media = first.media.copy(items = mapOf(Sample.friends to postsOf(ilya, clock)))))
-        val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
-        setContent {
-            MaterialTheme {
-                val now = remember { mutableStateOf(clock.now()) }
-                val runner = LocalRunner provides rememberRunner(rememberCoroutineScope())
-                TileTime(now, runner, LocalMinute provides rememberMinute(now), LocalSeenMedia provides MemorySeenMedia()) {
-                    MediaScreenLayout {
-                        RoomCards(
-                            room.copy(cards = listOf(ilya, neighbour)),
-                            onUpdate = {},
-                            onLeave = {},
-                            Modifier.fillMaxSize(),
-                            media = files,
-                            layout = LayoutClass.DESKTOP,
-                            maxLanes = 1,
-                        )
-                    }
-                }
-            }
-        }
-        waitForIdle()
-        awaitFetched(files, ilya)
-        fun topOf(person: PersonUi) = onNodeWithText(person.card.name.value).fetchSemanticsNode().boundsInRoot.top
-        val stood = topOf(ilya) to topOf(neighbour)
+    fun aPillOnAWideWindowOpensInItsCardOverTheNeighbourAndMovesNothing() = wideCardWithAPill { neighbourTop, ilyaTop ->
+        val stood = ilyaTop() to neighbourTop()
 
         onNodeWithText("New photo").performClick()
         waitForIdle()
@@ -815,12 +789,35 @@ class ViewerEntryParityTest : MainClockTest() {
         onAllNodesWithTag(POST_RING_NAME, useUnmergedTree = true).assertCountEquals(0)
         assertTrue(photo.top > stood.first && photo.top < stood.second, "the photo starts at ${photo.top}, outside the card between $stood")
         assertTrue(photo.center.y > stood.second, "the photo at $photo does not reach over the neighbour at ${stood.second}")
-        assertEquals(stood, topOf(ilya) to topOf(neighbour))
+        assertEquals(stood, ilyaTop() to neighbourTop())
 
         onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick()
         waitForIdle()
         onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
-        assertEquals(stood, topOf(ilya) to topOf(neighbour))
+        assertEquals(stood, ilyaTop() to neighbourTop())
+    }
+
+    @Test
+    fun aClickOnThePhotoRightAfterEscReopensItInsteadOfExpandingTheCard() = clickRightAfterEsc(CARD_MEDIA_PHOTO)
+
+    @Test
+    fun aClickOnThePillRightAfterEscReopensItInsteadOfExpandingTheCard() = clickRightAfterEsc(FRESH_PILL_TAG)
+
+    private fun clickRightAfterEsc(tag: String) = wideCardWithAPill { neighbourTop, _ ->
+        val stood = neighbourTop()
+        onNodeWithText("New photo").performClick()
+        waitForIdle()
+
+        mainClock.autoAdvance = false
+        onRoot().performKeyInput { pressKey(Key.Escape) }
+        mainClock.advanceTimeBy(CLICK_AFTER_ESC_MS)
+        val at = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+        onRoot().performMouseInput { click(at) }
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        assertEquals(stood, neighbourTop(), "the click expanded the card")
+        onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test
@@ -943,6 +940,41 @@ class ViewerEntryParityTest : MainClockTest() {
 
     private fun ComposeUiTest.awaitFetched(files: MediaFiles, person: PersonUi) =
         waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { person.card.posts.all { files.file(it.postId) != null } }
+
+    private fun wideCardWithAPill(check: ComposeUiTest.(neighbourTop: () -> Float, ilyaTop: () -> Float) -> Unit) =
+        runSkikoOnMainClock(size = Size(WIDE_WINDOW, TALL_WINDOW_HEIGHT)) {
+            val clock = DemoClock()
+            val first = firstHomeModel(clock.now(), SampleTimeline(Duration.ZERO))
+            val room = checkNotNull(roomUi(first, Sample.friends, clock.now()))
+            val people = room.cards.filterIsInstance<PersonUi>()
+            val ilya = people.single { it.account == Sample.ilya }
+            val neighbour = people.first { !it.me && it.account != Sample.ilya }.let { it.copy(card = it.card.copy(posts = emptyList())) }
+            val agent = SampleAgent(clock, first.copy(media = first.media.copy(items = mapOf(Sample.friends to postsOf(ilya, clock)))))
+            val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+            setContent {
+                MaterialTheme {
+                    val now = remember { mutableStateOf(clock.now()) }
+                    val runner = LocalRunner provides rememberRunner(rememberCoroutineScope())
+                    TileTime(now, runner, LocalMinute provides rememberMinute(now), LocalSeenMedia provides MemorySeenMedia()) {
+                        MediaScreenLayout {
+                            RoomCards(
+                                room.copy(cards = listOf(ilya, neighbour)),
+                                onUpdate = {},
+                                onLeave = {},
+                                Modifier.fillMaxSize(),
+                                media = files,
+                                layout = LayoutClass.DESKTOP,
+                                maxLanes = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            awaitFetched(files, ilya)
+            fun topOf(person: PersonUi) = onNodeWithText(person.card.name.value).fetchSemanticsNode().boundsInRoot.top
+            check({ topOf(neighbour) }, { topOf(ilya) })
+        }
 
     private fun walkFromPillAndTile(sample: Boolean): Walk {
         val states = mutableListOf<String>()
@@ -1176,6 +1208,7 @@ class ViewerEntryParityTest : MainClockTest() {
         const val WIDE_WINDOW = 900f
         const val LANE_WINDOW = 420f
         const val BELOW_THE_PILL = 40f
+        const val CLICK_AFTER_ESC_MS = 100L
         const val RESIZED_BY = 60f
         const val ABOVE_THE_CARD = 20f
         const val WHEEL_NOTCHES = 1f
