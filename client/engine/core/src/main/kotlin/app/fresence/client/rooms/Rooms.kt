@@ -17,10 +17,13 @@ import app.fresence.client.identity.sendStaged
 import app.fresence.client.rpc.REASON_DEVICE_REMOVED
 import app.fresence.client.rpc.REASON_EPOCH_MOVED
 import app.fresence.client.rpc.Session
+import app.fresence.client.rpc.commitRefused
 import app.fresence.client.rpc.namedWait
 import app.fresence.client.rpc.provesNotStored
 import app.fresence.client.rpc.tellingLost
+import app.fresence.client.rpc.unlessMissing
 import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.Logger
 import app.fresence.client.runtime.RandomSource
 import app.fresence.client.runtime.Serial
 import app.fresence.client.runtime.catchNonCancel
@@ -65,6 +68,7 @@ import fresence.rooms.v1.GetLogRequest
 import fresence.rooms.v1.GetWelcomesRequest
 import fresence.rooms.v1.InviteLink
 import fresence.rooms.v1.JoinRequest
+import fresence.rooms.v1.LeaveGroupRequest
 import fresence.rooms.v1.ListJoinRequestsRequest
 import fresence.rooms.v1.PendingWelcome
 import fresence.rooms.v1.RegisterInviteRequest
@@ -155,6 +159,20 @@ private suspend fun Session.proposeLeave(rooms: RoomServiceClient, crypto: MlsCr
     } catch (e: ClientError.Failed) {
         if (e.reason != REASON_EPOCH_MOVED) throw e
     }
+}
+
+// A server that lacks the call or refuses it keeps the account's routes: the room still goes from this device.
+private suspend fun Session.leaveOnServer(rooms: RoomServiceClient, id: ByteString, log: Logger, forget: suspend () -> Unit) {
+    try {
+        call {
+            val served = unlessMissing { rooms.LeaveGroup().execute(LeaveGroupRequest(id)) }
+            if (!served) log.info("rooms_leave_unsupported")
+        }
+    } catch (e: ClientError) {
+        if (!e.commitRefused()) throw e
+        log.info("rooms_leave_refused", cause = e)
+    }
+    forget()
 }
 
 private fun openJoinOf(link: InviteLink, requestId: JoinRequestId, askedAt: com.squareup.wire.Instant) = OpenJoin(
@@ -358,7 +376,7 @@ class Rooms(
     }
 
     // Own siblings leave inline first, then the own leaf is proposed; every epoch proposes it again until a commit removes it.
-    // The last account in the group deletes its state.
+    // The last account in the group tells the server and deletes its state.
     suspend fun leave(room: RoomId) = section(room.bytes.hex()) { leaveLocked(room.bytes) }
 
     suspend fun leaveAll() = section(ALL_GROUPS) {
@@ -509,12 +527,13 @@ class Rooms(
         val group = id.toByteArray()
         syncGroup(id)
         if (groupRow(id) == null) return
-        if (crypto.broken(group) != null) return forget(id)
+        if (crypto.broken(group) != null) return session.leaveOnServer(rooms, id, env.log) { forget(id) }
         val own = crypto.ownLeaf(group)
         fun siblingsIn(members: List<Leaf>) = members.filter { it.account.toByteString() == me.bytes && it.index != own }.map { it.index }
         unlessKicked({ readLog(id).let { groupRow(id) == null } }) {
             if (siblingsIn(crypto.members(group)).isNotEmpty()) commit(id) { _, members -> Plan(remove = siblingsIn(members)) }
-            if (crypto.members(group).all { it.account.toByteString() == me.bytes }) return@unlessKicked forget(id)
+            val alone = crypto.members(group).all { it.account.toByteString() == me.bytes }
+            if (alone) return@unlessKicked session.leaveOnServer(rooms, id, env.log) { forget(id) }
             sink.left(group)
             updateGroup(id) { it.copy(leaving = true) }
             publish()
@@ -530,7 +549,7 @@ class Rooms(
         val proposed = proposedLeaves(group)
         when {
             row.leaving && crypto.members(group).all { it.index in proposed } -> {
-                forget(id)
+                session.leaveOnServer(rooms, id, env.log) { forget(id) }
                 return
             }
             row.leaving -> if (own !in proposed) session.proposeLeave(rooms, crypto, id)

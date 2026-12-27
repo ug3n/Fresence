@@ -12,6 +12,8 @@ import app.fresence.client.collect.CollectRequest
 import app.fresence.client.collect.Collector
 import app.fresence.client.collect.Readings
 import app.fresence.client.crypto.MlsStateLost
+import app.fresence.client.rpc.REASON_DEVICE_REMOVED
+import app.fresence.client.rpc.errorInfoOf
 import app.fresence.client.scenario
 import app.fresence.client.stickerTexts
 import app.fresence.client.store.MlsStore
@@ -50,6 +52,8 @@ import fresence.content.v1.Widget
 import fresence.local.v1.Outbox
 import fresence.rooms.v1.GetLogRequest
 import fresence.rooms.v1.GetLogResponse
+import fresence.rooms.v1.LeaveGroupRequest
+import fresence.rooms.v1.LeaveGroupResponse
 import fresence.rooms.v1.RequestJoinRequest
 import fresence.rooms.v1.RequestJoinResponse
 import fresence.rooms.v1.RoomServiceClient
@@ -175,6 +179,31 @@ private class Rejoin {
                     if (leaveUnsent.get()) throw IOException("no answer") else call.execute(request)
             }
         }
+    }
+}
+
+private class LeaveCalls {
+    private lateinit var server: RoomServiceClient
+    val failure = AtomicReference<Throwable?>()
+
+    fun wrap(client: RoomServiceClient): RoomServiceClient {
+        server = client
+        return object : RoomServiceClient by client {
+            override fun LeaveGroup(): GrpcCall<LeaveGroupRequest, LeaveGroupResponse> {
+                val call = client.LeaveGroup()
+                return object : GrpcCall<LeaveGroupRequest, LeaveGroupResponse> by call {
+                    override suspend fun execute(request: LeaveGroupRequest): LeaveGroupResponse = failure.get()?.let { throw it } ?: call.execute(request)
+                }
+            }
+        }
+    }
+
+    suspend fun counted(room: RoomId): Boolean = try {
+        server.GetLog().execute(GetLogRequest(group_id = room.bytes, after_seq = Long.MAX_VALUE))
+        true
+    } catch (e: GrpcException) {
+        if (errorInfoOf(e)?.reason != REASON_DEVICE_REMOVED) throw e
+        false
     }
 }
 
@@ -926,6 +955,104 @@ class RoomsRecoveryScenarioTest {
                 "$point: same members",
             )
         }
+    }
+
+    @Test
+    fun aRoomLeftByItsLastAccountIsNoLongerCountedByTheServer() = recoveryScenario {
+        val calls = LeaveCalls()
+        val ann = harness.device("Ann", wrapRoomService = calls::wrap).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Dinner")
+        assertTrue(calls.counted(room))
+
+        ann.leave(room)
+
+        assertFalse(calls.counted(room))
+    }
+
+    @Test
+    fun aBrokenRoomThatWasLeftIsNoLongerCountedByTheServer() = recoveryScenario {
+        val calls = LeaveCalls()
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val home = harness.leftBehind(ann, "Bob", room)
+        val back = harness.device("Bob again", home = home, wrapRoomService = calls::wrap)
+        back.settled(room) { it.broken != null }
+
+        back.leave(room)
+
+        assertFalse(calls.counted(room))
+    }
+
+    @Test
+    fun aRoomEveryoneLeftBeforeAnyCommitIsNoLongerCountedForEither() = recoveryScenario {
+        val annCalls = LeaveCalls()
+        val bobCalls = LeaveCalls()
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val bob = harness.joined(ann, "Bob", room)
+        ann.stop()
+        bob.stop()
+        val bobAlone = harness.device("Bob alone", start = false, home = bob.home, wrapRoomService = bobCalls::wrap)
+        bobAlone.identity.start()
+        bobAlone.rooms.leave(room)
+        val annAlone = harness.device("Ann alone", start = false, home = ann.home, wrapRoomService = annCalls::wrap)
+        annAlone.identity.start()
+        annAlone.rooms.leave(room)
+
+        annAlone.rooms.refresh()
+        bobAlone.rooms.refresh()
+
+        assertNull(annAlone.rooms.state.value.rooms[room])
+        assertNull(bobAlone.rooms.state.value.rooms[room])
+        assertFalse(annCalls.counted(room))
+        assertFalse(bobCalls.counted(room))
+    }
+
+    @Test
+    fun aLeaveWithNoAnswerKeepsTheRoomUntilALaterLeaveReachesTheServer() = recoveryScenario {
+        val calls = LeaveCalls()
+        val ann = harness.device("Ann", wrapRoomService = calls::wrap).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Dinner")
+        calls.failure.set(IOException("no answer"))
+
+        assertFailsWith<ClientError.Offline> { ann.core.rooms.leave(room) }
+        assertNotNull(ann.core.rooms.state.value.rooms[room])
+
+        calls.failure.set(null)
+        ann.leave(room)
+        assertNull(ann.core.rooms.state.value.rooms[room])
+        assertFalse(calls.counted(room))
+    }
+
+    @Test
+    fun aRoomStillLeavesTheDeviceWhenTheServerHasNoLeaveCall() = recoveryScenario {
+        val calls = LeaveCalls()
+        val ann = harness.device("Ann", wrapRoomService = calls::wrap).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Dinner")
+        calls.failure.set(GrpcException(GrpcStatus.UNIMPLEMENTED, "unknown method"))
+
+        ann.leave(room)
+
+        assertNull(ann.core.rooms.state.value.rooms[room])
+    }
+
+    @Test
+    fun aBrokenSiblingCanStillLeaveARoomItsAccountAlreadyLeft() = recoveryScenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val phone = harness.device("Ann phone")
+        phone.joinAccountOf(ann)
+        phone.settled(room) { !it.joining && it.broken == null }
+        phone.stop()
+        repeat(3) { ann.setRoomName(room, "Name $it") }
+        harness.expireLog(room.bytes.toByteArray(), keepLast = 1)
+        val broken = harness.device("Ann phone again", home = phone.home)
+        broken.settled(room) { it.broken != null }
+        ann.leave(room)
+
+        broken.leave(room)
+
+        assertNull(broken.core.rooms.state.value.rooms[room])
     }
 
     companion object {
