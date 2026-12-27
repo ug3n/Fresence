@@ -15,7 +15,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import kotlin.time.Clock
 
 internal const val CARD_LOOK_TOOL = "card_look"
 
@@ -38,7 +37,7 @@ internal class CardLook(private val bench: TileBench, private val log: Logger, p
         val widgets = strips.flatMap { it.second }
         if (widgets.isEmpty()) return ToolResult("The user's card is empty, it has no tiles.")
         val perRoom = widgets.mapNotNull { it.ownTile() }.distinct().filter { bench.drawsPerRoom(it) }.toSet()
-        val now = Clock.System.now()
+        val now = bench.cards.now()
         val incognito = incognitoInEffect(content, now) != null
         val text = text(strips, perRoom, incognito)
         val picture = try {

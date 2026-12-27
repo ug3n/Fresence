@@ -21,7 +21,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Clock
 import fresence.content.v1.ElementRef as Ref
 
 private const val LAYOUT = "Layout, as card_put takes it:\n"
@@ -30,7 +29,7 @@ private val BUILTINS = """{"row":[{"kind":"clock","col":0,"row":0,"cols":1,"rows
     "detail":[{"kind":"weather","col":0,"row":0,"cols":2,"rows":2},{"kind":"text","col":2,"row":0,"cols":2,"rows":1,"text":"Back at six"}]}"""
 
 internal class TileAgentCardLookTest : ServedAgent() {
-    private var model: AppModel = sampleModel(Clock.System.now())
+    private var model: AppModel = sampleModel(bench.cards.now())
     private val tools by lazy { TileAgentTools(bench, log, offscreenPainter, { model }) }
 
     @BeforeTest
@@ -73,7 +72,7 @@ internal class TileAgentCardLookTest : ServedAgent() {
         val seen = look()
 
         assertTrue("- photos, 2x2 at 0,0 in detail" in seen.text, seen.text)
-        assertEquals(emptyList(), cardOnShow(model, Clock.System.now())!!.card.posts)
+        assertEquals(emptyList(), cardOnShow(model, bench.cards.now())!!.card.posts)
         assertNotNull(seen.image)
     }
 
@@ -83,7 +82,7 @@ internal class TileAgentCardLookTest : ServedAgent() {
         model = model.copy(me = me.copy(content = me.content.copy(incognito = Incognito(note = "away"))))
 
         val seen = look()
-        val card = cardOnShow(model, Clock.System.now())!!.card
+        val card = cardOnShow(model, bench.cards.now())!!.card
 
         assertTrue("Incognito is on" in seen.text, seen.text)
         assertNotNull(card.sealed)
@@ -119,12 +118,12 @@ internal class TileAgentCardLookTest : ServedAgent() {
         val friends = model.cards.getValue(Sample.friends).filterKeys { it != model.me!!.account }.values.map { it.card.name }
         assertTrue(friends.isNotEmpty() && friends.none { it in seen.text }, seen.text)
         assertTrue("own tile pet, drawn with friends' names" in seen.text, seen.text)
-        assertEquals(model.me!!.account, cardOnShow(model, Clock.System.now())!!.account)
+        assertEquals(model.me!!.account, cardOnShow(model, bench.cards.now())!!.account)
     }
 
     @Test
     fun theCardIsPicturedInBothThemes() {
-        model = sampleModel(Clock.System.now())
+        model = sampleModel(bench.cards.now())
 
         val picture = assertNotNull(look().image)
 
