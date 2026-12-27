@@ -15,6 +15,7 @@ import app.fresence.client.rpc.LimitPasses
 import app.fresence.client.rpc.Session
 import app.fresence.client.rpc.isIoOutcome
 import app.fresence.client.rpc.limitKind
+import app.fresence.client.rpc.provesNotStored
 import app.fresence.client.rpc.retryConflicts
 import app.fresence.client.runtime.Backoff
 import app.fresence.client.runtime.CoreEnv
@@ -338,11 +339,11 @@ class Identity(
     }
 
     suspend fun revoke(device: DeviceId) {
-        appendOwn { seq, prev -> Link(seq = seq, prev = prev, revoke_device = RevokeDevice(device_id = device.bytes)) }
+        appendOwn(leaving = device == keys.deviceId()) { seq, prev -> Link(seq = seq, prev = prev, revoke_device = RevokeDevice(device_id = device.bytes)) }
     }
 
     suspend fun closeAccount() {
-        appendOwn { seq, prev -> Link(seq = seq, prev = prev, close = Close()) }
+        appendOwn(leaving = true) { seq, prev -> Link(seq = seq, prev = prev, close = Close()) }
     }
 
     suspend fun chain(account: AccountId): ChainState? {
@@ -404,24 +405,57 @@ class Identity(
         linked.trySend(DeviceId(deviceKey))
     }
 
-    private suspend fun appendOwn(build: (seq: Long, prev: ByteString) -> Link) {
+    private suspend fun appendOwn(leaving: Boolean, build: (seq: Long, prev: ByteString) -> Link) {
         val account = ready().account
         retryConflicts { attempt ->
             if (attempt > 0) chains.refresh(account)
             val (seq, head) = checkNotNull(chains.held(account)).head()
-            append(account, build(seq + 1, head))
+            append(account, build(seq + 1, head), leaving)
         }
     }
 
-    private suspend fun append(account: AccountId, link: Link) {
+    // A link that takes this device out of the account is not given up on while its outcome is unknown: the device could
+    // only learn of it later from the chain, after it told the user that it failed.
+    private suspend fun append(account: AccountId, link: Link, leaving: Boolean = false) {
         val signed = signLink(link, keys.signingKey())
         try {
-            session.writePublic { accounts.AppendLink().execute(AppendLinkRequest(account_id = account.bytes, signed_link = signed)) }
+            send(account, signed)
         } catch (e: ClientError) {
             if (e == ClientError.NotSent) throw ClientError.Offline
-            if (e is ClientError.UpgradeRequired || !stored(account, link.seq, signed)) throw e
+            if (e is ClientError.UpgradeRequired) throw e
+            if (leaving) {
+                sendUntilSettled(account, link.seq, signed, e)
+            } else if (!stored(account, link.seq, signed)) {
+                throw e
+            }
         }
         chains.accept(account, signed)
+    }
+
+    private suspend fun send(account: AccountId, link: SignedLink) {
+        session.writePublic { accounts.AppendLink().execute(AppendLinkRequest(account_id = account.bytes, signed_link = link)) }
+    }
+
+    // A link is bound to its seq and prev, so sending the same bytes again either stores it or gets a refusal.
+    private suspend fun sendUntilSettled(account: AccountId, seq: Long, link: SignedLink, failure: ClientError) {
+        var last = failure
+        val backoff = Backoff(UPKEEP_FIRST, UPKEEP_CAP)
+        while (true) {
+            val since = reconnect.count.value
+            if (chainAnswers(account)) {
+                val there = chains.held(account)?.hashAt(seq)
+                if (there == linkHash(link.link)) return
+                if (there != null || last.provesNotStored()) throw last
+            }
+            reconnect.backOff(backoff, since)
+            try {
+                return send(account, link)
+            } catch (e: ClientError) {
+                if (e is ClientError.UpgradeRequired) throw e
+                // An unsent repeat says nothing about the copies sent before it.
+                if (e != ClientError.NotSent) last = e
+            }
+        }
     }
 
     // Neither a lost answer nor a refusal proves the link was not stored: OkHttp may send a request again and get the
@@ -432,15 +466,17 @@ class Identity(
             var answered = false
             while (!answered) {
                 val since = reconnect.count.value
-                answered = catchNonCancel({ e ->
-                    env.log.warn("identity_link_unsettled", cause = e)
-                    false
-                }) { chains.refresh(account) != ChainOutcome.NO_ANSWER }
+                answered = chainAnswers(account)
                 if (!answered) reconnect.backOff(backoff, since)
             }
         }
         return chains.held(account)?.hashAt(seq) == linkHash(link.link)
     }
+
+    private suspend fun chainAnswers(account: AccountId): Boolean = catchNonCancel({ e ->
+        env.log.warn("identity_link_unsettled", cause = e)
+        false
+    }) { chains.refresh(account) != ChainOutcome.NO_ANSWER }
 
     // The device reads the chain until its key is active, then publishes its KeyPackages; nothing of an interrupted pairing
     // is resumed, the old device adds the leaves when it connects.

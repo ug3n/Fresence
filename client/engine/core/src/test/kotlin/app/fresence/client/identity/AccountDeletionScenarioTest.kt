@@ -28,8 +28,11 @@ import fresence.local.v1.RemovalReason
 import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendMessageRequest
 import fresence.rooms.v1.SendMessageResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okio.Buffer
 import okio.buffer
 import org.junit.ClassRule
@@ -44,6 +47,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 private fun jpeg(size: Int, width: Int = 640, height: Int = 480): ByteArray {
     val head = byteArrayOf(
@@ -77,7 +81,9 @@ private fun <Q : Any, R : Any> GrpcCall<Q, R>.answering(answer: suspend (Q, Grpc
     }
 }
 
-private enum class Fault { None, AnswerLost, NeverSent, Refused, RefreshFails, SentTwice }
+private val pace = TestPace()
+
+private enum class Fault { None, AnswerLost, DiedOnTheWay, NeverSent, Refused, RefreshFails, SentTwice }
 
 private class FaultyAccounts {
     var fault = Fault.None
@@ -85,9 +91,17 @@ private class FaultyAccounts {
     var chainReadsLost = 0
     var chainReads = 0
 
+    @Volatile
+    var chainDown = false
+    val unreadChain = CompletableDeferred<Unit>()
+
     fun wrap(real: AccountServiceClient) = object : AccountServiceClient by real {
         override fun AppendLink() = real.AppendLink().answering { request, call ->
             when (fault) {
+                Fault.DiedOnTheWay -> {
+                    fault = Fault.None
+                    throw IOException("died on the way")
+                }
                 Fault.NeverSent -> throw IOException("unreachable").apply { addSuppressed(RequestNotSent()) }
                 Fault.Refused -> throw GrpcException(GrpcStatus.INVALID_ARGUMENT, "refused")
                 Fault.AnswerLost -> {
@@ -108,6 +122,10 @@ private class FaultyAccounts {
             if (sent && fault == Fault.RefreshFails) throw GrpcException(GrpcStatus.INTERNAL, "failed")
             if (sent && chainReadsLost > 0) {
                 chainReadsLost--
+                throw IOException("still unreachable")
+            }
+            if (sent && chainDown) {
+                unreadChain.complete(Unit)
                 throw IOException("still unreachable")
             }
             call.execute(request)
@@ -184,6 +202,61 @@ class AccountDeletionScenarioTest {
         ann.deleteAccount()
 
         ann.assertLeftForLinking()
+    }
+
+    @Test
+    fun aLeaveWhoseAnswerIsLostInALongOutageGoesOnToLinking() = scenario {
+        val accounts = FaultyAccounts()
+        val ann = harness.leavingDevice(accounts)
+        accounts.fault = Fault.AnswerLost
+        accounts.chainDown = true
+        val leaving = async { runCatching { ann.deleteAccount() } }
+        accounts.unreadChain.await()
+        pace.advance(1.hours)
+        assertEquals(null, withTimeoutOrNull(1.seconds) { leaving.await() })
+        accounts.chainDown = false
+
+        leaving.await().getOrThrow()
+
+        ann.assertLeftForLinking()
+    }
+
+    @Test
+    fun aLeaveWhoseRequestDiedOnTheWayIsSentAgain() = scenario {
+        val accounts = FaultyAccounts()
+        val ann = harness.leavingDevice(accounts)
+        accounts.fault = Fault.DiedOnTheWay
+
+        ann.deleteAccount()
+
+        ann.assertLeftForLinking()
+    }
+
+    @Test
+    fun aDeviceRemovingItselfWhoseRequestDiedOnTheWayIsSentAgain() = scenario {
+        val accounts = FaultyAccounts()
+        val phone = harness.device("phone").also { it.createAccount("Ann") }
+        val desktop = harness.device("desktop", wrapAccountService = accounts::wrap)
+        desktop.joinAccountOf(phone)
+        val self = checkNotNull(desktop.awaitModel { it.me != null }.me).device
+        accounts.fault = Fault.DiedOnTheWay
+
+        desktop.revokeDevice(self)
+
+        desktop.awaitModel { it.session is SessionState.Gone }
+        phone.awaitModel { it.me?.devices?.size == 1 }
+    }
+
+    @Test
+    fun removingAnotherDeviceWhoseRequestDiedOnTheWayFailsAtOnce() = scenario {
+        val accounts = FaultyAccounts()
+        val phone = harness.device("phone", wrapAccountService = accounts::wrap).also { it.createAccount("Ann") }
+        val desktop = harness.device("desktop")
+        desktop.joinAccountOf(phone)
+        val other = checkNotNull(desktop.awaitModel { it.me != null }.me).device
+        accounts.fault = Fault.DiedOnTheWay
+
+        assertFailsWith<ClientError> { phone.revokeDevice(other) }
     }
 
     @Test
@@ -384,6 +457,6 @@ class AccountDeletionScenarioTest {
     companion object {
         @get:ClassRule
         @JvmStatic
-        val harness = NextHarness(pace = TestPace(), quick = true)
+        val harness = NextHarness(pace = pace, quick = true)
     }
 }
