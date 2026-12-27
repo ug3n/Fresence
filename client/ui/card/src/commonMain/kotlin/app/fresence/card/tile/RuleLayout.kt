@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import app.fresence.card.geometry.GridSize
+import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.protocol.SlotCut
 import app.fresence.protocol.SlotFallback
@@ -98,6 +101,31 @@ private class Chosen(var constraints: Constraints? = null, var index: Int = 0) {
     var probesLinger = false
 }
 
+private const val KEPT_VERDICTS = 256
+
+internal data class RuleCase(
+    val layout: TileRuleLayout?,
+    val conditions: Set<TileCondition>,
+    val key: Any?,
+    val constraints: Constraints,
+    val density: Float,
+    val fontScale: Float,
+    val typography: Typography,
+    val style: TextStyle,
+)
+
+internal class RuleVerdicts {
+    private val known = LinkedHashMap<RuleCase, Int>()
+
+    operator fun get(case: RuleCase): Int? = known.remove(case)?.also { known[case] = it }
+
+    operator fun set(case: RuleCase, candidate: Int) {
+        known.remove(case)
+        known[case] = candidate
+        if (known.size > KEPT_VERDICTS) known.remove(known.keys.first())
+    }
+}
+
 private object ShownSlot
 
 @Composable
@@ -121,11 +149,16 @@ internal fun RuleLayout(
     val latest = remember { arrayOfNulls<Chosen>(1) }
     val chosen = remember(candidates, key, density) { Chosen().also { latest[0] = it } }
     val shown = remember(candidates) { candidates.map { RuleSlots(specs, it, null) { latest[0]?.picked?.value != false } } }
+    val verdicts = LocalMediaScreen.current?.ruleVerdicts?.takeIf { probes.size > 1 }
+    val typography = MaterialTheme.typography
+    val style = LocalTextStyle.current
     SubcomposeLayout(modifier) { constraints ->
         chosen.probed.intValue
         if (chosen.constraints != constraints) {
+            val case = RuleCase(layout, conditions, key, constraints, density.density, density.fontScale, typography, style)
+            val known = verdicts?.get(case)
             val frozen = mutableStateOf(Snapshot.withoutReadObservation { now.value })
-            chosen.index = (0 until probes.lastIndex).firstOrNull { index ->
+            chosen.index = known ?: (0 until probes.lastIndex).firstOrNull { index ->
                 subcompose(index) {
                     // A subcomposition that is measured but never placed stays in the unmerged semantics tree.
                     Box(Modifier.clearAndSetSemantics { hideFromAccessibility() }) {
@@ -141,9 +174,10 @@ internal fun RuleLayout(
                 }.forEach { it.measure(constraints) }
                 probes[index].reports!!.whole
             } ?: probes.lastIndex
+            verdicts?.set(case, chosen.index)
             chosen.constraints = constraints
             chosen.picked.value = true
-            chosen.probesLinger = probes.size > 1
+            chosen.probesLinger = known == null && probes.size > 1
         }
         val placeables = subcompose(ShownSlot) {
             Box { CompositionLocalProvider(LocalRuleSlots provides shown[chosen.index]) { MeasuredScope(this, constraints, density).content() } }
@@ -190,7 +224,7 @@ internal fun ValueRuleLayout(form: Form, widget: Widget, value: MeasureReading?,
 private data class ReadingMinute(val conditions: Set<TileCondition>, val timeSpan: Span?) {
     constructor(widget: Widget, reading: MeasureReading?, now: Instant) : this(
         readingConditions(widget, reading, now),
-        reading?.time?.takeIf { direction(widget.timeMode, it, now) != null }?.let { coarseSpan(it - now) },
+        reading?.time?.takeIf { widget.source == UPTIME_SOURCE || direction(widget.timeMode, it, now) != null }?.let { coarseSpan(it - now) },
     )
 }
 

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.toSize
 import app.fresence.card.sky.at
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.LocalTileOpening
+import app.fresence.card.tile.RuleVerdicts
 import app.fresence.card.tile.StageActions
 import app.fresence.card.tile.TileOpening
 import app.fresence.card.tile.cardAmbient
@@ -70,6 +71,7 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
         fliesBack = { tileless += viewer },
     )
 
+    internal val ruleVerdicts = RuleVerdicts()
     internal var keys: StageActions? = null
     internal var laid: LayoutCoordinates? = null
     internal val focusLost = MutableSharedFlow<Unit>(extraBufferCapacity = 1)

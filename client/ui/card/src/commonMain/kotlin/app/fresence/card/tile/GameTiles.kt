@@ -167,7 +167,7 @@ private fun BoxWithConstraintsScope.GameLook(game: Game, form: Form?, cols: Int,
         )
     }
     val tileHeight = maxHeight
-    RuleLayout(layout, conditions, listOf(game.name, time, named, cols), Modifier.fillMaxSize()) {
+    RuleLayout(layout, conditions, listOf(game.name, time, picture != null, cols, shape), Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(pad)) {
             Box(Modifier.weight(1f)) {
                 if (named && shows("name")) NamePill(game.name, Modifier.align(Alignment.TopStart))

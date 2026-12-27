@@ -293,7 +293,7 @@ class FitTextTest {
 
         assertTrue(first in 1..SAMPLE_MOUNT_SCOPE_RUNS, "a first mount took $first scope runs")
         assertTrue(reading in 1..SAMPLE_READING_SCOPE_RUNS, "a new reading took $reading scope runs")
-        assertTrue(again in 1..SAMPLE_MOUNT_SCOPE_RUNS, "a mount again took $again scope runs")
+        assertTrue(again in 1..SAMPLE_REMOUNT_SCOPE_RUNS, "a mount again took $again scope runs")
     }
 
     private fun ruleTile(side: Dp, vararg slots: TileRuleSlot): Pair<Int, List<String>> {
@@ -319,6 +319,49 @@ class FitTextTest {
             waitForIdle()
         }
         return composed to shown
+    }
+
+    @Test
+    fun aRuleTileMountedAgainOnTheSameScreenDoesNotProbeItsCandidatesAgain() = runComposeUiTest {
+        var side by mutableStateOf<Dp?>(8.dp)
+        var composed = 0
+        var shown = emptyList<String>()
+        val slots = listOf(RuleValue, RuleLabel, RuleNote)
+        setContent {
+            CompositionLocalProvider(LocalNow provides remember { mutableStateOf(Instant.fromEpochSeconds(0)) }) {
+                MaterialTheme {
+                    MediaScreenLayout {
+                        side?.let { side ->
+                            Box(Modifier.size(side)) {
+                                RuleLayout(TileRuleLayout(slots = slots), emptySet(), key = Unit) {
+                                    val drawn = slots.map { it.id }.filter { shows(it) }
+                                    SideEffect {
+                                        composed++
+                                        shown = drawn
+                                    }
+                                    drawn.forEach { RuleText(it, "Presentation") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        fun mounted(at: Dp): Pair<Int, List<String>> {
+            side = null
+            waitForIdle()
+            composed = 0
+            side = at
+            waitForIdle()
+            return composed to shown
+        }
+
+        waitForIdle()
+        assertEquals(3 to listOf("value"), composed to shown)
+        assertEquals(1 to listOf("value"), mounted(8.dp))
+        assertEquals(listOf("value", "label", "note"), mounted(200.dp).second)
+        assertEquals(listOf("value"), mounted(8.dp).second)
     }
 
     @Test
