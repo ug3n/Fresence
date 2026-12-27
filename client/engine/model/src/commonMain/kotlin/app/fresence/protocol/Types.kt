@@ -304,6 +304,7 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "Amazon Music",
         player = PlayerKind.MUSIC,
         android = listOf("com.amazon.mp3"),
+        desktop = listOf("amazon music", "amazonmusic"),
         sites = listOf("music.amazon.com"),
     ),
     KnownApp(
@@ -316,6 +317,20 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "android-studio",
         "Android Studio",
         tile = AppTile.CODE,
+    ),
+    KnownApp(
+        "anghami",
+        "Anghami",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        android = listOf("com.anghami"),
+        sites = listOf("anghami.com"),
+    ),
+    KnownApp(
+        "antennapod",
+        "AntennaPod",
+        player = PlayerKind.MUSIC,
+        android = listOf("de.danoeh.antennapod"),
     ),
     KnownApp(
         "apple-music",
@@ -331,6 +346,26 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "Audacious",
         player = PlayerKind.MUSIC,
         desktop = listOf("audacious"),
+    ),
+    KnownApp(
+        "audible",
+        "Audible",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.audible.application"),
+    ),
+    KnownApp(
+        "audiomack",
+        "Audiomack",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        android = listOf("com.audiomack"),
+        sites = listOf("audiomack.com"),
+    ),
+    KnownApp(
+        "auxio",
+        "Auxio",
+        player = PlayerKind.MUSIC,
+        android = listOf("org.oxycblt.auxio"),
     ),
     KnownApp(
         "ayugram",
@@ -356,6 +391,14 @@ val APP_CATALOG: List<KnownApp> = listOf(
         windowClasses = listOf("blender"),
     ),
     KnownApp(
+        "boomplay",
+        "Boomplay",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        android = listOf("com.afmobi.boomplayer"),
+        sites = listOf("boomplay.com"),
+    ),
+    KnownApp(
         "brave",
         "Brave",
         tile = AppTile.WEB,
@@ -366,6 +409,12 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "Cantata",
         player = PlayerKind.MUSIC,
         desktop = listOf("cantata"),
+    ),
+    KnownApp(
+        "castbox",
+        "Castbox",
+        player = PlayerKind.MUSIC,
+        android = listOf("fm.castbox.audiobook.radio.podcast"),
     ),
     KnownApp(
         "chrome",
@@ -403,6 +452,12 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "cmus",
         player = PlayerKind.MUSIC,
         desktop = listOf("cmus"),
+    ),
+    KnownApp(
+        "cozy",
+        "Cozy",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("cozy"),
     ),
     KnownApp(
         "cursor",
@@ -465,6 +520,18 @@ val APP_CATALOG: List<KnownApp> = listOf(
         tile = AppTile.GAME,
     ),
     KnownApp(
+        "euphonica",
+        "Euphonica",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("euphonica"),
+    ),
+    KnownApp(
+        "exaile",
+        "Exaile",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("exaile"),
+    ),
+    KnownApp(
         "feishin",
         "Feishin",
         player = PlayerKind.MUSIC,
@@ -474,6 +541,14 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "files",
         "Files",
         windowClasses = listOf("nautilus", "org.gnome.Nautilus"),
+    ),
+    KnownApp(
+        "finamp",
+        "Finamp",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        android = listOf("com.unicornsonlsd.finamp"),
+        desktop = listOf("finamp"),
     ),
     KnownApp(
         "firefox",
@@ -496,10 +571,24 @@ val APP_CATALOG: List<KnownApp> = listOf(
         tile = AppTile.CODE,
     ),
     KnownApp(
+        "fooyin",
+        "fooyin",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("fooyin"),
+    ),
+    KnownApp(
         "g4music",
         "G4Music",
         player = PlayerKind.MUSIC,
         desktop = listOf("g4music"),
+    ),
+    KnownApp(
+        "gaana",
+        "Gaana",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        android = listOf("com.gaana"),
+        sites = listOf("gaana.com"),
     ),
     KnownApp(
         "gapless",
@@ -523,6 +612,18 @@ val APP_CATALOG: List<KnownApp> = listOf(
         tile = AppTile.CHAT,
     ),
     KnownApp(
+        "gnome-music",
+        "GNOME Music",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("org.gnome.music"),
+    ),
+    KnownApp(
+        "gnome-podcasts",
+        "GNOME Podcasts",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("org.gnome.podcasts"),
+    ),
+    KnownApp(
         "gog-galaxy",
         "GOG Galaxy",
         tile = AppTile.GAME,
@@ -531,6 +632,12 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "goland",
         "GoLand",
         tile = AppTile.CODE,
+    ),
+    KnownApp(
+        "gonemad",
+        "GoneMAD",
+        player = PlayerKind.MUSIC,
+        android = listOf("gonemad.gmmp"),
     ),
     KnownApp(
         "harmonoid",
@@ -544,9 +651,28 @@ val APP_CATALOG: List<KnownApp> = listOf(
         tile = AppTile.GAME,
     ),
     KnownApp(
+        "high-tide",
+        "High Tide",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("high-tide"),
+    ),
+    KnownApp(
         "idea",
         "IDEA",
         tile = AppTile.CODE,
+    ),
+    KnownApp(
+        "iheartradio",
+        "iHeartRadio",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.clearchannel.iheartradio.controller"),
+        sites = listOf("iheart.com"),
+    ),
+    KnownApp(
+        "innertune",
+        "InnerTune",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.zionhuang.music"),
     ),
     KnownApp(
         "intellij",
@@ -564,6 +690,32 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "iTunes",
         player = PlayerKind.MUSIC,
         desktop = listOf("itunes"),
+    ),
+    KnownApp(
+        "jiosaavn",
+        "JioSaavn",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        android = listOf("com.jio.media.jiobeats"),
+        sites = listOf("jiosaavn.com"),
+    ),
+    KnownApp(
+        "juk",
+        "JuK",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("juk"),
+    ),
+    KnownApp(
+        "kasts",
+        "Kasts",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("kasts"),
+    ),
+    KnownApp(
+        "kew",
+        "kew",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("kew"),
     ),
     KnownApp(
         "kick",
@@ -584,6 +736,12 @@ val APP_CATALOG: List<KnownApp> = listOf(
         tile = AppTile.CODE,
     ),
     KnownApp(
+        "libby",
+        "Libby",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.overdrive.mobile.android.libby"),
+    ),
+    KnownApp(
         "libreoffice",
         "LibreOffice",
         windowClasses = listOf("libreoffice"),
@@ -592,6 +750,12 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "librewolf",
         "LibreWolf",
         tile = AppTile.WEB,
+    ),
+    KnownApp(
+        "litres-audio",
+        "Litres Audio",
+        player = PlayerKind.MUSIC,
+        android = listOf("ru.litres.android.audio"),
     ),
     KnownApp(
         "lollypop",
@@ -618,7 +782,15 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "mediamonkey",
         "MediaMonkey",
         player = PlayerKind.MUSIC,
+        android = listOf("com.ventismedia.android.mediamonkey"),
         desktop = listOf("mediamonkey"),
+    ),
+    KnownApp(
+        "melon",
+        "Melon",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.iloen.melon"),
+        sites = listOf("melon.com"),
     ),
     KnownApp(
         "messages",
@@ -629,6 +801,12 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "messenger",
         "Messenger",
         tile = AppTile.CHAT,
+    ),
+    KnownApp(
+        "metrolist",
+        "Metrolist",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.metrolist.music"),
     ),
     KnownApp(
         "mi-music",
@@ -665,6 +843,12 @@ val APP_CATALOG: List<KnownApp> = listOf(
         android = listOf("ru.mts.music.android"),
     ),
     KnownApp(
+        "museeks",
+        "Museeks",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("museeks"),
+    ),
+    KnownApp(
         "music",
         "Music",
         tile = AppTile.MUSIC,
@@ -682,6 +866,18 @@ val APP_CATALOG: List<KnownApp> = listOf(
         android = listOf("in.krosbits.musicolet"),
     ),
     KnownApp(
+        "musikcube",
+        "musikcube",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("musikcube"),
+    ),
+    KnownApp(
+        "namida",
+        "Namida",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.msob7y.namida"),
+    ),
+    KnownApp(
         "ncspot",
         "ncspot",
         player = PlayerKind.MUSIC,
@@ -692,6 +888,18 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "Neovim",
         tile = AppTile.CODE,
         tileNames = listOf("neovim", "nvim"),
+    ),
+    KnownApp(
+        "neutron",
+        "Neutron",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.neutroncode.mp"),
+    ),
+    KnownApp(
+        "nuclear",
+        "Nuclear",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("nuclear"),
     ),
     KnownApp(
         "obs",
@@ -707,6 +915,24 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "opera",
         "Opera",
         tile = AppTile.WEB,
+    ),
+    KnownApp(
+        "oppo-music",
+        "Oppo Music",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.heytap.music"),
+    ),
+    KnownApp(
+        "oto-music",
+        "Oto Music",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.piyush.music"),
+    ),
+    KnownApp(
+        "outertune",
+        "OuterTune",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.dd3boh.outertune"),
     ),
     KnownApp(
         "pachca",
@@ -725,10 +951,24 @@ val APP_CATALOG: List<KnownApp> = listOf(
         tile = AppTile.CODE,
     ),
     KnownApp(
+        "plexamp",
+        "Plexamp",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        android = listOf("tv.plex.labs.plexamp"),
+        desktop = listOf("plexamp"),
+    ),
+    KnownApp(
         "pocket-casts",
         "Pocket Casts",
         player = PlayerKind.MUSIC,
         android = listOf("au.com.shiftyjelly.pocketcasts"),
+    ),
+    KnownApp(
+        "podcast-addict",
+        "Podcast Addict",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.bambuna.podcastaddict"),
     ),
     KnownApp(
         "poweramp",
@@ -742,9 +982,27 @@ val APP_CATALOG: List<KnownApp> = listOf(
         tile = AppTile.CODE,
     ),
     KnownApp(
+        "pragha",
+        "Pragha",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("pragha"),
+    ),
+    KnownApp(
         "prism-launcher",
         "Prism Launcher",
         tile = AppTile.GAME,
+    ),
+    KnownApp(
+        "psst",
+        "Psst",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("psst"),
+    ),
+    KnownApp(
+        "pulsar",
+        "Pulsar",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.rhmsoft.pulsar"),
     ),
     KnownApp(
         "pycharm",
@@ -752,10 +1010,49 @@ val APP_CATALOG: List<KnownApp> = listOf(
         tile = AppTile.CODE,
     ),
     KnownApp(
+        "qmmp",
+        "Qmmp",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("qmmp"),
+    ),
+    KnownApp(
+        "qobuz",
+        "Qobuz",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        android = listOf("com.qobuz.music"),
+        desktop = listOf("qobuz"),
+        sites = listOf("qobuz.com"),
+    ),
+    KnownApp(
+        "qq-music",
+        "QQ Music",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.tencent.qqmusic"),
+    ),
+    KnownApp(
         "quod-libet",
         "Quod Libet",
         player = PlayerKind.MUSIC,
         desktop = listOf("quodlibet"),
+    ),
+    KnownApp(
+        "recordbox",
+        "Recordbox",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("recordbox"),
+    ),
+    KnownApp(
+        "resonance",
+        "Resonance",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("resonance"),
+    ),
+    KnownApp(
+        "retro-music",
+        "Retro Music",
+        player = PlayerKind.MUSIC,
+        android = listOf("code.name.monkey.retromusic"),
     ),
     KnownApp(
         "rhythmbox",
@@ -795,9 +1092,34 @@ val APP_CATALOG: List<KnownApp> = listOf(
         android = listOf("com.sec.android.app.music"),
     ),
     KnownApp(
+        "sayonara",
+        "Sayonara",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("sayonara"),
+    ),
+    KnownApp(
+        "shortwave",
+        "Shortwave",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("shortwave"),
+    ),
+    KnownApp(
         "signal",
         "Signal",
         tile = AppTile.CHAT,
+    ),
+    KnownApp(
+        "simpmusic",
+        "SimpMusic",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.maxrave.simpmusic"),
+    ),
+    KnownApp(
+        "siriusxm",
+        "SiriusXM",
+        player = PlayerKind.MUSIC,
+        android = listOf("com.sirius"),
+        sites = listOf("siriusxm.com"),
     ),
     KnownApp(
         "skype",
@@ -811,12 +1133,37 @@ val APP_CATALOG: List<KnownApp> = listOf(
         windowClasses = listOf("slack", "com.slack.Slack"),
     ),
     KnownApp(
+        "smart-audiobook-player",
+        "Smart AudioBook Player",
+        player = PlayerKind.MUSIC,
+        android = listOf("ak.alizandro.smartaudiobookplayer"),
+    ),
+    KnownApp(
+        "sonata",
+        "Sonata",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("sonata"),
+    ),
+    KnownApp(
         "soundcloud",
         "SoundCloud",
         player = PlayerKind.MUSIC,
         tile = AppTile.MUSIC,
         android = listOf("com.soundcloud.android"),
         sites = listOf("soundcloud.com"),
+    ),
+    KnownApp(
+        "spot",
+        "Spot",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("spot"),
+    ),
+    KnownApp(
+        "spotifast",
+        "Spotifast",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        desktop = listOf("spotifast"),
     ),
     KnownApp(
         "spotify",
@@ -843,10 +1190,24 @@ val APP_CATALOG: List<KnownApp> = listOf(
         desktop = listOf("spotifyd"),
     ),
     KnownApp(
+        "spotube",
+        "Spotube",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        android = listOf("oss.krtirtho.spotube"),
+        desktop = listOf("spotube"),
+    ),
+    KnownApp(
         "steam",
         "Steam",
         tile = AppTile.GAME,
         windowClasses = listOf("steam"),
+    ),
+    KnownApp(
+        "storytel",
+        "Storytel",
+        player = PlayerKind.MUSIC,
+        android = listOf("grit.storytel.app"),
     ),
     KnownApp(
         "strawberry",
@@ -865,6 +1226,13 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "Supersonic",
         player = PlayerKind.MUSIC,
         desktop = listOf("supersonic"),
+    ),
+    KnownApp(
+        "symfonium",
+        "Symfonium",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        android = listOf("app.symfonik.music.player"),
     ),
     KnownApp(
         "tauon",
@@ -890,6 +1258,12 @@ val APP_CATALOG: List<KnownApp> = listOf(
         tile = AppTile.CODE,
     ),
     KnownApp(
+        "termusic",
+        "termusic",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("termusic"),
+    ),
+    KnownApp(
         "thunar",
         "Thunar",
         windowClasses = listOf("thunar"),
@@ -912,6 +1286,13 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "tor-browser",
         "Tor Browser",
         tile = AppTile.WEB,
+    ),
+    KnownApp(
+        "tunein",
+        "TuneIn",
+        player = PlayerKind.MUSIC,
+        android = listOf("tunein.player", "radiotime.player"),
+        sites = listOf("tunein.com"),
     ),
     KnownApp(
         "twitch",
@@ -969,6 +1350,12 @@ val APP_CATALOG: List<KnownApp> = listOf(
         tile = AppTile.CODE,
     ),
     KnownApp(
+        "vvave",
+        "Vvave",
+        player = PlayerKind.MUSIC,
+        desktop = listOf("vvave"),
+    ),
+    KnownApp(
         "webstorm",
         "WebStorm",
         tile = AppTile.CODE,
@@ -994,6 +1381,14 @@ val APP_CATALOG: List<KnownApp> = listOf(
         "windows-terminal",
         "Windows Terminal",
         tile = AppTile.CODE,
+    ),
+    KnownApp(
+        "wynk",
+        "Wynk Music",
+        player = PlayerKind.MUSIC,
+        tile = AppTile.MUSIC,
+        android = listOf("com.bsbportal.music"),
+        sites = listOf("wynk.in"),
     ),
     KnownApp(
         "xcode",
@@ -1028,7 +1423,7 @@ val APP_CATALOG: List<KnownApp> = listOf(
         player = PlayerKind.MUSIC,
         tile = AppTile.MUSIC,
         android = listOf("com.google.android.apps.youtube.music", "com.vanced.android.apps.youtube.music", "app.revanced.android.apps.youtube.music", "app.rvx.android.apps.youtube.music"),
-        desktop = listOf("youtube music", "youtube-music"),
+        desktop = listOf("youtube music", "youtube-music", "ytmdesktop", "youtube-music-desktop-app"),
     ),
     KnownApp(
         "zed",

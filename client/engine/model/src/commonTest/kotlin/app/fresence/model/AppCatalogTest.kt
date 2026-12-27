@@ -2,6 +2,9 @@ package app.fresence.model
 
 import app.fresence.protocol.APP_CATALOG
 import app.fresence.protocol.AppTile
+import app.fresence.protocol.KnownApp
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -49,6 +52,13 @@ class AppCatalogTest {
 
         assertFalse(apps.isKnownPlayer("spotify"))
         assertNull(apps.smtcName("unknown"))
+    }
+
+    @Test
+    fun theBuiltInCatalogPassesTheRulesOfALocalFile() {
+        val builtIn = Json.encodeToString(ListSerializer(KnownApp.serializer()), APP_CATALOG)
+
+        overlaidApps(emptyList(), builtIn)
     }
 
     @Test
