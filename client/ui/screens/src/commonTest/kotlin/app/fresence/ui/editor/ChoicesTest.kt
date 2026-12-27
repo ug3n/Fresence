@@ -12,7 +12,6 @@ import app.fresence.card.tile.shownForm
 import app.fresence.card.tile.withGridPlace
 import app.fresence.model.computerElements
 import app.fresence.model.computerIssue
-import app.fresence.model.toInstant
 import app.fresence.ui.platform.CommandShell
 import fresence.content.v1.Form
 import fresence.content.v1.TextValue
@@ -65,7 +64,7 @@ class ChoicesTest {
         assertEquals(TileVariant(Form.FORM_TIMER, GridSize(2, 1)), example.variant)
         val now = Instant.parse("2026-10-15T16:00:00Z")
         val zone = TimeZone.of("America/New_York")
-        assertEquals(Instant.parse("2026-11-14T05:00:00Z"), exampleDate(now, zone).at?.toInstant())
+        assertEquals("2026-11-14", exampleDate(now, zone).day)
         assertNull(example.note("note"))
     }
 

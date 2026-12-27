@@ -26,6 +26,7 @@ import app.fresence.model.WidgetView
 import app.fresence.model.computerElements
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.startsAt
 import app.fresence.model.toInstant
 import app.fresence.protocol.ApiItem
 import app.fresence.protocol.ApiPerson
@@ -50,6 +51,7 @@ import fresence.content.v1.Value
 import fresence.content.v1.Weather
 import fresence.content.v1.WeatherCondition
 import fresence.content.v1.Widget
+import kotlinx.datetime.TimeZone
 import okio.ByteString.Companion.decodeHex
 import kotlin.time.Instant
 
@@ -170,7 +172,7 @@ private fun apiTile(model: AppModel, room: RoomId, person: PersonUi, tile: Visib
 
 private fun ApiTile.withMeasure(widget: Widget, elements: Map<String, ResolvedElement>): ApiTile {
     val source = widget.source?.ifEmpty { null }
-    val date = widget.measure?.at?.takeIf { source == null }?.toInstant()
+    val date = widget.measure?.takeIf { source == null }?.startsAt(TimeZone.currentSystemDefault())
     return copy(source = source, time = date).withReading(source?.let { elements[it]?.element })
 }
 

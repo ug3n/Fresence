@@ -2,6 +2,7 @@ package app.fresence.ui.editor
 
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.tile.WidgetKind
+import app.fresence.model.toWire
 import app.fresence.ui.Packs
 import app.fresence.ui.layout
 import app.fresence.ui.layoutFor
@@ -18,6 +19,7 @@ import fresence.media.v1.Kind
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Instant
 import fresence.content.v1.Place as WirePlace
 import fresence.content.v1.Widget as WireWidget
 
@@ -99,6 +101,15 @@ class ProblemsTest {
             listOf(TileProblem(GridKind.ROW, 0, Problem.VALUE_SOURCE), TileProblem(GridKind.ROW, 1, Problem.VALUE_SOURCE)),
             Layout(row = listOf(none, blank)).problemsOf(),
         )
+    }
+
+    @Test
+    fun aDateTileIsCompleteWithAWholeDayOrATime() {
+        val day = tile(WidgetKind.MEASURE).copy(measure = MeasureTile(day = "2026-10-15"))
+        val time = tile(WidgetKind.MEASURE).copy(measure = MeasureTile(at = Instant.parse("2026-10-15T18:00:00Z").toWire()))
+        assertEquals(emptyList(), Layout(row = listOf(day, time)).problemsOf())
+        val broken = tile(WidgetKind.MEASURE).copy(measure = MeasureTile(day = "2026-02-30"))
+        assertEquals(listOf(TileProblem(GridKind.ROW, 0, Problem.VALUE_SOURCE)), Layout(row = listOf(broken)).problemsOf())
     }
 
     @Test

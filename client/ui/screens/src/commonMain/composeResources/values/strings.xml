@@ -703,7 +703,7 @@
     <string name="editor_time_mode">Time</string>
     <string name="editor_on_missing">When there is no data</string>
     <string name="editor_update_every">Update every</string>
-    <string name="editor_pick_date">Pick a date</string>
+    <string name="editor_add_time">Add time</string>
     <string name="editor_unit_s">s</string>
     <string name="editor_unit_min">min</string>
     <string name="editor_unit_h">h</string>

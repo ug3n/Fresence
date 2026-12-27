@@ -728,7 +728,7 @@
     <string name="editor_time_mode">Время</string>
     <string name="editor_on_missing">Когда данных нет</string>
     <string name="editor_update_every">Обновлять каждые</string>
-    <string name="editor_pick_date">Выбрать дату</string>
+    <string name="editor_add_time">Добавить время</string>
     <string name="editor_unit_s">с</string>
     <string name="editor_unit_min">мин</string>
     <string name="editor_unit_h">ч</string>

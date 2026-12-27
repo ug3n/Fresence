@@ -157,7 +157,10 @@ message Background {
 message MeasureTile {
   ElementRef ref = 1;
   TimeMode time_mode = 2;
-  google.protobuf.Timestamp at = 3;
+  oneof own_date {
+    google.protobuf.Timestamp at = 3;
+    string day = 4; // yyyy-mm-dd, the whole day in the zone of whoever looks; time_mode does not apply to own_date
+  }
 }
 
 message BatteryTile {

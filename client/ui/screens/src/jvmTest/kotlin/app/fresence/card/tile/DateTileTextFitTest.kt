@@ -39,6 +39,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
@@ -54,6 +56,7 @@ class DateTileTextFitTest {
                 val now = Instant.parse("2026-09-30T09:00:00Z")
                 val date = mutableStateOf(Instant.parse("2026-10-30T00:00:00Z"))
                 val mode = mutableStateOf(TimeMode.TIME_MODE_UNTIL)
+                val timed = mutableStateOf(false)
                 val label = mutableStateOf("")
                 val cell = cellSize(304.dp)
                 setContent {
@@ -61,12 +64,17 @@ class DateTileTextFitTest {
                         val scheme = fallbackColorScheme(dark = false)
                         MaterialTheme(colorScheme = scheme, typography = fresenceTypography()) {
                             CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
+                                val measure = if (timed.value) {
+                                    MeasureTile(at = date.value.toWire())
+                                } else {
+                                    MeasureTile(day = date.value.toString().take(10), time_mode = mode.value)
+                                }
                                 val widget = tile(
                                     WidgetKind.MEASURE,
                                     Place(col = 0, row = 0, cols = size.value.cols, rows = size.value.rows),
                                     form = Form.FORM_TIMER,
                                     label = label.value,
-                                ).copy(icon = "flight", measure = MeasureTile(at = date.value.toWire(), time_mode = mode.value))
+                                ).copy(icon = "flight", measure = measure)
                                 WidgetTile(
                                     stateView(widget, SectionContent()),
                                     null,
@@ -121,6 +129,28 @@ class DateTileTextFitTest {
                 label.value = "До конца испытательного срока на новой работе"
                 waitForIdle()
                 assertEquals("days", slots()["unit"]?.text(), "a long name is cut, the count keeps its unit")
+                label.value = ""
+                date.value = now + 30.days
+                waitForIdle()
+                assertEquals("until 30\u00A0Oct", slots().getValue("label").text(), "a day ahead counts down whatever direction was stored")
+                size.value = GridSize(1, 1)
+                waitForIdle()
+                assertEquals("30", slots().getValue("value").text(), "a day ahead stored as since is a count, not a timestamp")
+                size.value = GridSize(2, 2)
+                timed.value = true
+                date.value = now + 9.hours
+                waitForIdle()
+                assertEquals(listOf("9", "hours left", "until 18:00"), listOf("value", "unit", "label").map { slots().getValue(it).text() })
+                date.value = now - 20.minutes
+                waitForIdle()
+                assertEquals(listOf("20", "min", "since 08:40"), listOf("value", "unit", "label").map { slots().getValue(it).text() })
+                date.value = now
+                waitForIdle()
+                assertEquals("Now", slots().getValue("value").text())
+                date.value = now + 9.hours + 3.days
+                waitForIdle()
+                assertEquals("3", slots().getValue("value").text(), "a moment days away counts calendar days")
+                assertEquals("until 3\u00A0Oct, 18:00", slots().getValue("label").text(), "a moment days away still names its time")
             }
         } finally {
             Locale.setDefault(previous)

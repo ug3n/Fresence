@@ -51,7 +51,9 @@ import app.fresence.card.sky.at
 import app.fresence.model.ValueLook
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
+import app.fresence.model.holdsDate
 import app.fresence.model.look
+import app.fresence.model.startsAt
 import app.fresence.model.toInstant
 import app.fresence.protocol.SlotFallback
 import app.fresence.protocol.TileCondition
@@ -61,12 +63,15 @@ import app.fresence.uikit.LocalZone
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.derivedAtMinute
 import app.fresence.uikit.time.Direction
+import app.fresence.uikit.time.Span
 import app.fresence.uikit.time.agoText
 import app.fresence.uikit.time.clockText
+import app.fresence.uikit.time.coarseSpan
 import app.fresence.uikit.time.dayText
 import app.fresence.uikit.time.direction
 import app.fresence.uikit.time.elapsedText
 import app.fresence.uikit.time.inText
+import app.fresence.uikit.time.leftSpan
 import app.fresence.uikit.time.localTimeText
 import app.fresence.uikit.time.signedHours
 import fresence.content.v1.Element
@@ -81,6 +86,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 private const val RING_LABELED_VALUE_FRACTION = 0.6f
@@ -142,14 +148,16 @@ internal val MeasureReading?.fraction: Float get() = (this?.fill ?: 0f).coerceIn
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check")
 fun BoxWithConstraintsScope.ValueTile(view: WidgetView, fill: Color, reserve: Dp = 0.dp) {
-    val date = view.widget.ownDate
+    val date = view.widget.ownDate(LocalZone.current)
     if (date == null) return HeldValueForms(view, fill, reserve)
-    if (view.widget.drawsDateTile()) return DateTile(view.widget, date)
+    val widget = view.widget.countingBothWays()
+    if (widget.drawsDateTile(date)) return DateTile(widget, date)
+    if (widget.closeSpan(date) != null) return ValueForms(widget, MeasureReading(time = date), fill, reserve)
     DayClock(date) { day ->
         if (day == null) {
-            TimerForm(view.widget, MeasureReading(text = stringResource(Res.string.flight_today)), Modifier.padding(inset()))
+            TimerForm(widget, MeasureReading(text = stringResource(Res.string.flight_today)), Modifier.padding(inset()))
         } else {
-            ValueForms(view.widget.countingBothWays(), MeasureReading(time = day), fill, reserve)
+            ValueForms(widget, MeasureReading(time = day), fill, reserve)
         }
     }
 }
@@ -497,14 +505,32 @@ data class MeasureReading(
 private const val STEPS_DAY_HOURS = 24
 private const val SECONDS_PER_MINUTE = 60
 
-internal val Widget.ownDate: Instant? get() = measure?.takeIf { it.ref?.element.isNullOrEmpty() }?.at?.toInstant()
+internal val Widget.ownsDate: Boolean get() = measure?.let { it.ref?.element.isNullOrEmpty() && it.holdsDate } == true
+
+internal val Widget.picksTime: Boolean get() = ownsDate && measure?.at != null
+
+internal fun Widget.ownDate(zone: TimeZone): Instant? = measure?.takeIf { ownsDate }?.startsAt(zone)
 
 @Composable
-private fun Widget.drawsDateTile(): Boolean =
-    LocalTileShape.current == TileShape.TILE_SHAPE_ROUNDED && cols > 1 && rows <= 2 && shownForm(MeasureReading(time = ownDate)) == Form.FORM_TIMER
+private fun Widget.drawsDateTile(date: Instant): Boolean =
+    LocalTileShape.current == TileShape.TILE_SHAPE_ROUNDED && cols > 1 && rows <= 2 && shownForm(MeasureReading(time = date)) == Form.FORM_TIMER
 
-private fun Widget.countingBothWays(): Widget =
-    if (timeMode == TimeMode.TIME_MODE_UNTIL) copy(measure = measure?.copy(time_mode = TimeMode.TIME_MODE_AUTO)) else this
+private fun Widget.countingBothWays(): Widget = copy(measure = measure?.copy(time_mode = TimeMode.TIME_MODE_UNSPECIFIED))
+
+internal data class CloseSpan(val span: Span, val ahead: Boolean)
+
+@Composable
+internal fun Widget.closeSpan(date: Instant): CloseSpan? {
+    val timed = picksTime
+    return derivedAtMinute(date to timed) { now ->
+        val left = date - now
+        when {
+            !timed || left.absoluteValue >= 1.days -> null
+            left.isPositive() -> CloseSpan(leftSpan(left), ahead = true)
+            else -> CloseSpan(coarseSpan(left), ahead = false)
+        }
+    }
+}
 
 // Whole calendar days in every form: the date and today become UTC midnights under a clock held at today.
 @Composable
@@ -519,7 +545,7 @@ private fun DayClock(date: Instant, content: @Composable (Instant?) -> Unit) {
 }
 
 internal fun WidgetView.reading(): MeasureReading? {
-    widget.ownDate?.let { return MeasureReading(time = it) }
+    widget.ownDate(TimeZone.UTC)?.let { return MeasureReading(time = it) }
     val elements = (state as? WidgetState.Shown)?.elements.orEmpty()
     return widget.source?.let { elements[it]?.element?.reading() }
 }

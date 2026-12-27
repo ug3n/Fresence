@@ -35,9 +35,7 @@ import fresence.content.v1.SectionContent
 import fresence.content.v1.TimeMode
 import fresence.content.v1.TimePoint
 import fresence.content.v1.Value
-import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -161,9 +159,8 @@ class SinceCalendarSheetTileTextFitTest {
                         LocalTileMotion provides false,
                     ) {
                         MaterialTheme(colorScheme = fallbackColorScheme(dark = false), typography = fresenceTypography()) {
-                            val at = LocalDate(2027, 1, 26).atStartOfDayIn(zone.value)
                             val widget = tile(WidgetKind.MEASURE, Place(col = 0, row = 0, cols = 2, rows = 1), form = Form.FORM_CLOCK)
-                                .copy(measure = MeasureTile(at = at.toWire(), time_mode = TimeMode.TIME_MODE_UNTIL))
+                                .copy(measure = MeasureTile(day = "2027-01-26"))
                             val cell = cellSize(304.dp)
                             WidgetTile(
                                 stateView(widget, SectionContent()),

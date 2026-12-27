@@ -10,10 +10,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
-import app.fresence.card.sky.at
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
-import app.fresence.model.toWire
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalZone
 import app.fresence.uikit.runComposeUiTest
@@ -24,7 +22,6 @@ import fresence.content.v1.TimeMode
 import fresence.content.v1.Widget
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
@@ -42,7 +39,7 @@ class DateTileTest {
             place = Place(cols = 2, rows = rows),
             forms = listOf(Form.FORM_TIMER),
             label = label,
-            measure = MeasureTile(at = date.atStartOfDayIn(zone).toWire(), time_mode = mode),
+            measure = MeasureTile(day = date.toString(), time_mode = mode),
         )
         setContent {
             CompositionLocalProvider(LocalNow provides mutableStateOf(noon), LocalZone provides zone) {
@@ -76,7 +73,7 @@ class DateTileTest {
     fun aPassedSinceDateNamesItsStart() = shows(LocalDate(2026, 2, 17), TimeMode.TIME_MODE_SINCE, "since 17 Feb")
 
     @Test
-    fun aPassedDateSaysTheDaysAreAgo() = shows(LocalDate(2026, 2, 17), TimeMode.TIME_MODE_UNTIL, "days ago")
+    fun aPassedCountdownNamesItsStartToo() = shows(LocalDate(2026, 2, 17), TimeMode.TIME_MODE_UNTIL, "since 17\u00A0Feb")
 
     @Test
     fun aLongNameDropsOffASmallTileInsteadOfBeingCut() {

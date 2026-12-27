@@ -741,7 +741,7 @@ val TileRules: List<TileRule> = listOf(
                 slots = listOf(
                     TileRuleSlot(id = "value", role = SlotRole.VALUE, style = SlotStyle.VALUE, fit = listOf(11f, 20f)),
                     TileRuleSlot(id = "unit", role = SlotRole.SUBTEXT, style = SlotStyle.LABEL, fit = listOf(11f, 14f), fallbacks = listOf(SlotFallback.SHORT)),
-                    TileRuleSlot(id = "label", role = SlotRole.LABEL, style = SlotStyle.LABEL, fit = listOf(11f, 14f), maxLines = 2, drop = 1, cut = SlotCut.ICON),
+                    TileRuleSlot(id = "label", role = SlotRole.LABEL, style = SlotStyle.LABEL, fit = listOf(11f, 14f), maxLines = 2, drop = 1, cut = SlotCut.ICON, fallbacks = listOf(SlotFallback.SHORT)),
                     TileRuleSlot(id = "glyph", role = SlotRole.ICON),
                 ),
             ),
@@ -753,7 +753,7 @@ val TileRules: List<TileRule> = listOf(
                 slots = listOf(
                     TileRuleSlot(id = "value", role = SlotRole.VALUE, style = SlotStyle.VALUE, fit = listOf(11f, 40f)),
                     TileRuleSlot(id = "unit", role = SlotRole.SUBTEXT, style = SlotStyle.LABEL, fit = listOf(11f, 14f), fallbacks = listOf(SlotFallback.SHORT)),
-                    TileRuleSlot(id = "label", role = SlotRole.LABEL, style = SlotStyle.LABEL, fit = listOf(11f, 14f), maxLines = 2, drop = 1, cut = SlotCut.ICON),
+                    TileRuleSlot(id = "label", role = SlotRole.LABEL, style = SlotStyle.LABEL, fit = listOf(11f, 14f), maxLines = 2, drop = 1, cut = SlotCut.ICON, fallbacks = listOf(SlotFallback.SHORT)),
                     TileRuleSlot(id = "glyph", role = SlotRole.ICON),
                 ),
             ),
@@ -765,7 +765,7 @@ val TileRules: List<TileRule> = listOf(
                 slots = listOf(
                     TileRuleSlot(id = "value", role = SlotRole.VALUE, style = SlotStyle.VALUE, fit = listOf(11f, 22f)),
                     TileRuleSlot(id = "unit", role = SlotRole.SUBTEXT, style = SlotStyle.LABEL, fit = listOf(11f, 14f)),
-                    TileRuleSlot(id = "label", role = SlotRole.LABEL, style = SlotStyle.LABEL, fit = listOf(11f, 14f), drop = 1, cut = SlotCut.ICON),
+                    TileRuleSlot(id = "label", role = SlotRole.LABEL, style = SlotStyle.LABEL, fit = listOf(11f, 14f), drop = 1, cut = SlotCut.ICON, fallbacks = listOf(SlotFallback.SHORT)),
                     TileRuleSlot(id = "glyph", role = SlotRole.ICON),
                 ),
             ),

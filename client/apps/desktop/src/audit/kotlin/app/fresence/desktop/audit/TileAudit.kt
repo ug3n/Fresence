@@ -92,7 +92,6 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -320,7 +319,7 @@ internal fun dateTile(name: String, days: Int, label: String = ""): AuditTile {
     val day = filled.now.toLocalDateTime(TimeZone.UTC).date.plus(days, DateTimeUnit.DAY)
     val widget = widgetOf(WidgetKind.MEASURE, Form.FORM_TIMER, icon = "event").copy(
         label = label,
-        measure = MeasureTile(at = day.atStartOfDayIn(TimeZone.UTC).toWire(), time_mode = TimeMode.TIME_MODE_UNTIL),
+        measure = MeasureTile(day = day.toString()),
     )
     return AuditTile(name, widget, listOf(filled), filled)
 }

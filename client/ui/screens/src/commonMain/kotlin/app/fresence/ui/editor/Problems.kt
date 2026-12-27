@@ -2,6 +2,7 @@ package app.fresence.ui.editor
 
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.tile.usedBackground
+import app.fresence.model.holdsDate
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.problem_background_url
 import app.fresence.ui.resources.problem_chess_missing
@@ -54,7 +55,7 @@ internal fun Widget.problems(): List<Problem> = listOfNotNull(
     Problem.IMAGE_URL.takeIf { image?.let { !ImageUrl.matches(it.url) } == true },
     Problem.BACKGROUND_URL.takeIf { usedBackground?.url?.let { it.isNotEmpty() && !ImageUrl.matches(it) } == true },
     Problem.BACKGROUND_EMPTY.takeIf { background?.url?.isEmpty() == true },
-    Problem.VALUE_SOURCE.takeIf { measure?.let { it.ref?.element.isNullOrEmpty() && it.at == null } == true },
+    Problem.VALUE_SOURCE.takeIf { measure?.let { it.ref?.element.isNullOrEmpty() && !it.holdsDate } == true },
     Problem.VALUE_EMPTY.takeIf { text?.let { it.text.isBlank() } == true },
 )
 

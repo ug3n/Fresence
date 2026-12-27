@@ -26,7 +26,9 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -36,6 +38,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
@@ -191,6 +194,14 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     fun rightClicks(target: SemanticsMatcher) {
         awaitSettled(target.description, target)
         window.onNode(target).performMouseInput { rightClick() }
+    }
+
+    fun pressInTheList(list: SemanticsMatcher, button: SemanticsMatcher) {
+        val scrolled = hasScrollToNodeAction() and hasAnyDescendant(list)
+        await(list.description) { count(scrolled) == 1 }
+        val id = window.onNode(scrolled).fetchSemanticsNode().id
+        window.onNode(SemanticsMatcher("scrolled list") { it.id == id }).performScrollToNode(button)
+        press(button)
     }
 
     fun type(text: String) {

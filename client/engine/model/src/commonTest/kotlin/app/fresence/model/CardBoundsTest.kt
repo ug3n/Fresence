@@ -182,4 +182,13 @@ class CardBoundsTest {
         assertNull(bounded(SeasonTile(SeasonKind.SEASON_KIND_UNSPECIFIED, 2027)).season)
         assertEquals(fallback, bounded(SeasonTile(SeasonKind.SEASON_KIND_NEW_YEAR, 1999)).fallback)
     }
+
+    @Test
+    fun aDayThatIsNoCalendarDateIsDropped() {
+        fun bounded(day: String) = one(Widget(measure = MeasureTile(day = day))).measure!!.day
+
+        assertEquals("2027-01-26", bounded("2027-01-26"))
+        assertNull(bounded("2027-02-30"))
+        assertNull(bounded("9".repeat(1_000)))
+    }
 }

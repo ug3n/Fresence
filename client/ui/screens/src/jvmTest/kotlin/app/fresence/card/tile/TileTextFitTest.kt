@@ -64,6 +64,7 @@ import app.fresence.model.FlightView
 import app.fresence.model.ResolvedElement
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
+import app.fresence.model.holdsDate
 import app.fresence.model.toDuration
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
@@ -524,7 +525,7 @@ private fun legacyConditions(widget: Widget, state: SectionContent, now: Instant
             TileCondition.AHEAD -> value?.timeOrNull?.let { it > now } == true ||
                 widget.kind == WidgetKind.WEATHER && state.body(WEATHER_ELEMENT)?.weather?.hours?.any { it.at!!.toInstant() > now } == true
             TileCondition.NAMED -> widget.flight?.isNamed() == true
-            TileCondition.DATED -> widget.measure?.at != null
+            TileCondition.DATED -> widget.measure?.holdsDate == true
             TileCondition.DIRECTED -> value?.timeOrNull?.let { app.fresence.uikit.time.direction(widget.timeMode, it, now) } != null
         }
     }
@@ -1967,7 +1968,7 @@ class TileTextFitTest {
                             form = Form.FORM_TIMER,
                             label = label,
                             icon = icon,
-                        ).copy(measure = MeasureTile(at = own.toWire(), time_mode = TimeMode.TIME_MODE_UNTIL)) to
+                        ).copy(measure = MeasureTile(at = own.toWire())) to
                             sectionOf()
                     }
                     add { place, label, icon ->

@@ -13,7 +13,6 @@ import app.fresence.card.tile.symbol
 import app.fresence.model.IQAIR
 import app.fresence.model.PUSHED_PREFIX
 import app.fresence.model.computerElements
-import app.fresence.model.toWire
 import app.fresence.ui.platform.CommandShell
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.example_book
@@ -25,12 +24,10 @@ import fresence.content.v1.Form
 import fresence.content.v1.Fraction
 import fresence.content.v1.MeasureTile
 import fresence.content.v1.TextValue
-import fresence.content.v1.TimeMode
 import fresence.content.v1.Value
 import fresence.local.v1.Command
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import okio.ByteString
@@ -153,8 +150,7 @@ fun OwnExample.note(text: String): String? = when {
 private const val EXAMPLE_DAYS = 30
 
 internal fun exampleDate(now: Instant, zone: TimeZone): MeasureTile = MeasureTile(
-    at = now.toLocalDateTime(zone).date.plus(EXAMPLE_DAYS, DateTimeUnit.DAY).atStartOfDayIn(zone).toWire(),
-    time_mode = TimeMode.TIME_MODE_UNTIL,
+    day = now.toLocalDateTime(zone).date.plus(EXAMPLE_DAYS, DateTimeUnit.DAY).toString(),
 )
 
 fun OwnExample.sample(text: String): Value = when {

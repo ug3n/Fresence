@@ -729,7 +729,7 @@ class UiRatchetsTest {
                 WidgetFactory.kt WireWidget.withKind 26/0/3
                 WidgetGallery.kt LazyListScope.widgetGallery 76/0/9
                 WidgetPanel.kt BackgroundField -
-                WidgetPanel.kt PanelFields 132/1/5
+                WidgetPanel.kt PanelFields 126/1/5
             """,
             "design" to """
                 Common.kt FresenceSheet 117/2/14

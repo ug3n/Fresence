@@ -163,14 +163,14 @@ internal val ValueRule = TileRules.first { it.type == WidgetType.VALUE }
 private fun readingConditions(widget: Widget, reading: MeasureReading?, now: Instant): Set<TileCondition> =
     TileCondition.entries.filterTo(mutableSetOf()) { condition ->
         when (condition) {
-            TileCondition.LABELED -> widget.label.isNotEmpty() || widget.ownDate != null
+            TileCondition.LABELED -> widget.label.isNotEmpty() || widget.ownsDate
             TileCondition.ICON -> widget.shownSymbol != null
             TileCondition.READING -> reading != null
             TileCondition.CHARGING -> reading?.charging == true
             TileCondition.PARTS -> reading?.parts.orEmpty().isNotEmpty()
             TileCondition.BYTES -> reading?.hasBytes == true
             TileCondition.AHEAD -> reading?.time?.let { it > now } == true
-            TileCondition.DATED -> widget.ownDate != null
+            TileCondition.DATED -> widget.ownsDate
             TileCondition.DIRECTED -> reading?.time?.let { direction(widget.timeMode, it, now) } != null
             else -> false
         }

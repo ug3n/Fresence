@@ -49,7 +49,7 @@ fun TileRuleLayout.activeSlots(conditions: Set<TileCondition>): List<TileRuleSlo
 internal fun mediaConditions(widget: Widget, media: Media?, now: Instant, ownerAway: Boolean = false): Set<TileCondition> =
     TileCondition.entries.filterTo(mutableSetOf()) { condition ->
         when (condition) {
-            TileCondition.LABELED -> widget.label.isNotEmpty() || widget.ownDate != null
+            TileCondition.LABELED -> widget.label.isNotEmpty() || widget.ownsDate
             TileCondition.ICON -> widget.icon.isNotEmpty()
             TileCondition.VIDEO -> media?.fromVideoSite == true
             TileCondition.LIVE -> media?.isLive == true && !ownerAway

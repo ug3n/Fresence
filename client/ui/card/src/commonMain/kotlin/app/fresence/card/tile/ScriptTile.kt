@@ -220,7 +220,7 @@ private fun scriptFace(view: WidgetView): ScriptFace? {
 private val EditorFilledForms = setOf(Form.FORM_TEXT, Form.FORM_RING, Form.FORM_CLOCK, Form.FORM_TIMER)
 
 internal fun Widget.takesScriptLook(): Boolean {
-    val published = measure != null && ownDate == null && source?.let { builtinSymbol(it) == null && it !in SystemSources } == true
+    val published = measure != null && !ownsDate && source?.let { builtinSymbol(it) == null && it !in SystemSources } == true
     return published && (place?.rows ?: 1) == 1 && shownShape == TileShape.TILE_SHAPE_ROUNDED && shownForm in EditorFilledForms
 }
 

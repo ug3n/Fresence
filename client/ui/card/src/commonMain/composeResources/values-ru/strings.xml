@@ -23,6 +23,7 @@
         <item quantity="many">дней назад</item>
         <item quantity="other">дня назад</item>
     </plurals>
+    <string name="timer_left">%1$s осталось</string>
     <string name="date_until">до %1$s</string>
     <string name="date_since">с %1$s</string>
     <string name="clock_since">с %1$s</string>

@@ -31,15 +31,19 @@ import app.fresence.card.resources.date_since
 import app.fresence.card.resources.date_until
 import app.fresence.card.resources.flight_today
 import app.fresence.card.resources.timer_days
-import app.fresence.card.resources.timer_days_ago
 import app.fresence.card.resources.timer_days_left
+import app.fresence.card.resources.timer_left
+import app.fresence.card.resources.unit_hours
+import app.fresence.card.resources.unit_minutes
+import app.fresence.card.resources.weather_now
 import app.fresence.protocol.SlotFallback
 import app.fresence.uikit.LocalZone
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.derivedAtMinute
+import app.fresence.uikit.time.SpanUnit
+import app.fresence.uikit.time.localTimeText
 import app.fresence.uikit.time.namedDateText
 import fresence.content.v1.Form
-import fresence.content.v1.TimeMode
 import fresence.content.v1.Widget
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
@@ -63,13 +67,13 @@ private val TallCount = 40.sp
 private val RowCount = 20.sp
 private val WideCount = 22.sp
 
-private class DateWords(val count: String, val unit: String?, val shortUnit: String?, val name: String)
+private class DateWords(val count: String, val unit: String?, val shortUnit: String?, val name: String, val shortName: String)
 
 @Composable
 internal fun BoxWithConstraintsScope.DateTile(widget: Widget, date: Instant) {
     val zone = LocalZone.current
     val today = derivedAtMinute(zone) { it.toLocalDateTime(zone).date }
-    val words = dateWords(widget, date.toLocalDateTime(zone).date, today)
+    val words = widget.closeSpan(date)?.let { momentWords(widget, date, it) } ?: dateWords(widget, date, today)
     ValueRuleLayout(Form.FORM_TIMER, widget, MeasureReading(time = date), Modifier) {
         if (widget.rows > 1) {
             val side = maxHeight * CORNER_GLYPH
@@ -89,27 +93,49 @@ internal fun BoxWithConstraintsScope.DateTile(widget: Widget, date: Instant) {
 }
 
 @Composable
-private fun dateWords(widget: Widget, day: LocalDate, today: LocalDate): DateWords {
+private fun dateWords(widget: Widget, date: Instant, today: LocalDate): DateWords {
+    val day = date.toLocalDateTime(LocalZone.current).date
     val days = today.daysUntil(day)
     val dayText = namedDateText(day, withYear = day.year != today.year)
-    val since = widget.timeMode == TimeMode.TIME_MODE_SINCE
     val unit = when {
         days == 0 -> null
-        days > 0 -> if (widget.rows > 1) Res.plurals.timer_days_left else Res.plurals.timer_days
-        since -> Res.plurals.timer_days
-        else -> Res.plurals.timer_days_ago
+        days > 0 && widget.rows > 1 -> Res.plurals.timer_days_left
+        else -> Res.plurals.timer_days
     }
-    val name = when {
-        days > 0 -> stringResource(Res.string.date_until, dayText)
-        days < 0 && since -> stringResource(Res.string.date_since, dayText)
-        else -> dayText
-    }
+    val shortName = widget.label.ifEmpty { countedName(dayText, days) }
     return DateWords(
         count = if (days == 0) stringResource(Res.string.flight_today) else days.absoluteValue.toString(),
         unit = unit?.let { pluralStringResource(it, days.absoluteValue) },
         shortUnit = unit?.let { pluralStringResource(Res.plurals.timer_days, days.absoluteValue) },
-        name = widget.label.ifEmpty { name },
+        name = if (widget.picksTime && widget.label.isEmpty()) countedName("$dayText, ${localTimeText(date)}", days) else shortName,
+        shortName = shortName,
     )
+}
+
+@Composable
+private fun momentWords(widget: Widget, date: Instant, close: CloseSpan): DateWords {
+    val amount = close.span.amount.toInt()
+    val short = when (close.span.unit) {
+        SpanUnit.NOW -> null
+        SpanUnit.MINUTES -> pluralStringResource(Res.plurals.unit_minutes, amount)
+        SpanUnit.HOURS -> pluralStringResource(Res.plurals.unit_hours, amount)
+        SpanUnit.DAYS -> pluralStringResource(Res.plurals.timer_days, amount)
+    }
+    val name = widget.label.ifEmpty { countedName(localTimeText(date), if (close.ahead) 1 else -1) }
+    return DateWords(
+        count = if (short == null) stringResource(Res.string.weather_now) else amount.toString(),
+        unit = if (short != null && close.ahead && widget.rows > 1) stringResource(Res.string.timer_left, short) else short,
+        shortUnit = short,
+        name = name,
+        shortName = name,
+    )
+}
+
+@Composable
+private fun countedName(moment: String, side: Int): String = when {
+    side > 0 -> stringResource(Res.string.date_until, moment)
+    side < 0 -> stringResource(Res.string.date_since, moment)
+    else -> moment
 }
 
 @Composable
@@ -123,7 +149,14 @@ private fun DateText(words: DateWords, count: TextUnit, modifier: Modifier = Mod
                 RuleText("unit", words.unit, Modifier.alignByBaseline(), type.labelLarge, color = muted(), fallbacks = short)
             }
         }
-        if (shows("label")) RuleText("label", words.name, style = type.titleSmall.copy(fontWeight = FontWeight.SemiBold, lineHeight = 17.sp))
+        if (shows("label")) {
+            RuleText(
+                "label",
+                words.name,
+                style = type.titleSmall.copy(fontWeight = FontWeight.SemiBold, lineHeight = 17.sp),
+                fallbacks = mapOf(SlotFallback.SHORT to words.shortName),
+            )
+        }
     }
 }
 

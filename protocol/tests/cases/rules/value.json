@@ -4,19 +4,19 @@
     {"form": "timer", "sizes": ["2x1"], "shape": "rounded", "if": "dated", "slots": [
       {"id": "value", "role": "value", "style": "value", "fit": [11, 20]},
       {"id": "unit", "role": "subtext", "style": "label", "fit": [11, 14], "fallbacks": ["short"]},
-      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "cut": "icon", "maxLines": 2, "drop": 1},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "cut": "icon", "maxLines": 2, "drop": 1, "fallbacks": ["short"]},
       {"id": "glyph", "role": "icon"}
     ]},
     {"form": "timer", "sizes": ["2x2"], "shape": "rounded", "if": "dated", "slots": [
       {"id": "value", "role": "value", "style": "value", "fit": [11, 40]},
       {"id": "unit", "role": "subtext", "style": "label", "fit": [11, 14], "fallbacks": ["short"]},
-      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "cut": "icon", "maxLines": 2, "drop": 1},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "cut": "icon", "maxLines": 2, "drop": 1, "fallbacks": ["short"]},
       {"id": "glyph", "role": "icon"}
     ]},
     {"form": "timer", "sizes": ["4x1"], "shape": "rounded", "if": "dated", "slots": [
       {"id": "value", "role": "value", "style": "value", "fit": [11, 22]},
       {"id": "unit", "role": "subtext", "style": "label", "fit": [11, 14]},
-      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "cut": "icon", "drop": 1},
+      {"id": "label", "role": "label", "style": "label", "fit": [11, 14], "cut": "icon", "drop": 1, "fallbacks": ["short"]},
       {"id": "glyph", "role": "icon"}
     ]},
     {"form": "timer", "sizes": ["2x1"], "shape": "rounded", "if": "reading", "slots": [

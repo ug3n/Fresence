@@ -19,20 +19,13 @@ import app.fresence.card.geometry.Place
 import app.fresence.card.tile.gridPlace
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
-import app.fresence.model.toInstant
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.builtinSources
 import fresence.content.v1.DeviceKind
-import fresence.content.v1.TimeMode
 import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
-import kotlinx.datetime.plus
-import kotlinx.datetime.toLocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -54,8 +47,6 @@ class EditorAddTileTest : MainClockTest() {
     fun aDateAddedOnAPhoneIsUnnamedNeedsNoCommandAndOpensItsPanel() {
         val clock = DemoClock()
         val agent = SampleAgent(clock)
-        val zone = TimeZone.UTC
-        val expected = kotlin.time.Instant.parse("2026-09-30T09:00:00Z").toLocalDateTime(zone).date.plus(30, DateTimeUnit.DAY).atStartOfDayIn(zone)
         runBlocking { agent.setLayout(row = emptyList(), commands = emptyList()) }
         runDesktopOnMainClock(SHEET_WINDOW_WIDTH, TALL_HEIGHT) {
             mainClock.autoAdvance = false
@@ -68,8 +59,7 @@ class EditorAddTileTest : MainClockTest() {
             onNodeWithText("Date").performClick()
             mainClock.advanceTimeBy(SAVE_MS)
             val tile = agent.rowNow().single()
-            assertEquals(expected, tile.measure?.at?.toInstant())
-            assertEquals(TimeMode.TIME_MODE_UNTIL, tile.measure?.time_mode)
+            assertEquals("2026-10-30", tile.measure?.day)
             assertNull(tile.measure?.ref)
             assertEquals(listOf(WireForm.FORM_TIMER), tile.forms)
             assertEquals(Place(col = 0, row = 0, cols = 2, rows = 1), tile.gridPlace)

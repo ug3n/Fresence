@@ -33,6 +33,7 @@ import app.fresence.uikit.LocalZone
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.now
 import app.fresence.uikit.secondNow
+import app.fresence.uikit.time.localTimeText
 import app.fresence.uikit.time.shortDateText
 import fresence.content.v1.Form
 import fresence.content.v1.TimeMode
@@ -92,7 +93,7 @@ private fun BoxWithConstraintsScope.TimerSheetPage(widget: Widget, time: Instant
             },
             Alignment.Center,
         ) {
-            val title = widget.label.ifEmpty { if (widget.ownDate == null) "" else shortDateText(time.toLocalDateTime(LocalZone.current).date) }
+            val title = widget.label.ifEmpty { ownTitle(widget, time) }
             val titleIcon: (@Composable () -> Unit)? = widget.ownIcon?.let { icon -> { Symbol(icon, size = LabelIconSize, tint = fill) } }
             if (!small && title.isNotEmpty() && shows("label")) {
                 RuleText("label", title, Modifier.padding(horizontal = titleInset, vertical = 4.dp), label, fill, TextAlign.Center, icon = titleIcon)
@@ -129,8 +130,15 @@ private fun BoxWithConstraintsScope.TimerSheetPage(widget: Widget, time: Instant
     }
 }
 
+@Composable
+private fun ownTitle(widget: Widget, time: Instant): String = when {
+    !widget.ownsDate -> ""
+    widget.closeSpan(time) != null -> localTimeText(time)
+    else -> shortDateText(time.toLocalDateTime(LocalZone.current).date)
+}
+
 private fun daysUnit(widget: Widget, remaining: Boolean): PluralStringResource = when {
-    widget.ownDate == null -> Res.plurals.timer_days
+    !widget.ownsDate -> Res.plurals.timer_days
     remaining -> Res.plurals.timer_days_left
     else -> Res.plurals.timer_days_ago
 }

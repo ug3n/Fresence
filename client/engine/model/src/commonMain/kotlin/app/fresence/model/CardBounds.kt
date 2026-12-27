@@ -98,7 +98,7 @@ private fun bounded(widget: Widget): Widget {
             it.copy(icon = it.icon.cut(CARD_TEXT_MAX_CHARS), label = it.label.cut(CARD_TEXT_MAX_CHARS), text = it.text.cut(CARD_TEXT_MAX_CHARS))
         },
         background = background?.takeUnless { it.url.tooLong() }?.let { it.copy(element = it.element?.bounded()) },
-        measure = widget.measure?.let { it.copy(ref = it.ref?.bounded()) },
+        measure = widget.measure?.let { it.copy(ref = it.ref?.bounded(), day = it.pickedDay?.toString()) },
         battery = widget.battery?.let { it.copy(devices = it.devices.distinct().take(4)) },
         computer = widget.computer?.let { it.copy(elements = it.elements.take(CARD_COMPUTER_ELEM_MAX).map { e -> e.cut(CARD_TEXT_MAX_CHARS) }) },
         image = image?.takeUnless { it.url.tooLong() },

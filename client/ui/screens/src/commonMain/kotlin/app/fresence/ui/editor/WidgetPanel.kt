@@ -67,8 +67,7 @@ import app.fresence.card.tile.usedBackground
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.computerElements
-import app.fresence.model.toInstant
-import app.fresence.model.toWire
+import app.fresence.model.holdsDate
 import app.fresence.protocol.CARD_URL_MAX_CHARS
 import app.fresence.ui.editor.city.CityChoice
 import app.fresence.ui.editor.city.CityField
@@ -102,8 +101,6 @@ import fresence.content.v1.Widget
 import fresence.local.v1.Command
 import fresence.media.v1.Kind
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.atStartOfDayIn
-import kotlinx.datetime.toLocalDateTime
 import okio.ByteString
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -245,15 +242,9 @@ private fun PanelFields(widget: Widget, content: PanelContent, actions: PanelAct
             Disclosed(content.flightFields(widget), gap = PanelGap) { (flight, lookup) ->
                 FlightBoxes(flight, lookup) { onChange(widget.copy(flight = it)) }
             }
-            Disclosed(widget.measure?.takeIf { it.at != null }, gap = PanelGap) { measure ->
-                val zone = LocalZone.current
-                DateWithDirection(
-                    measure.at?.toInstant()?.toLocalDateTime(zone)?.date,
-                    if (widget.timeMode == TimeMode.TIME_MODE_SINCE) TimeMode.TIME_MODE_SINCE else TimeMode.TIME_MODE_UNTIL,
-                    { onChange(widget.copy(measure = measure.copy(at = it.atStartOfDayIn(zone).toWire()))) },
-                ) {
-                    onChange(widget.copy(measure = measure.copy(time_mode = it)))
-                }
+            val zone = LocalZone.current
+            Disclosed(widget.measure?.pickedMoment(zone), gap = PanelGap) { moment ->
+                DateAndTime(moment) { picked -> onChange(widget.copy(measure = widget.measure?.at(picked, zone))) }
             }
             Disclosed(widget.text, gap = PanelGap) { text ->
                 TextAndLabel(
@@ -512,4 +503,4 @@ private fun ChessUserField(user: String?, refusal: String?, onChange: (String) -
     )
 }
 
-private val Widget.ownsDate: Boolean get() = measure?.at != null
+private val Widget.ownsDate: Boolean get() = measure?.holdsDate == true

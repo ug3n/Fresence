@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,8 +31,10 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,27 +52,37 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.fresence.model.pickedDay
+import app.fresence.model.toInstant
+import app.fresence.model.toWire
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_done
+import app.fresence.ui.resources.action_remove
+import app.fresence.ui.resources.editor_add_time
 import app.fresence.ui.resources.editor_flight_callsign
 import app.fresence.ui.resources.editor_flight_destination
 import app.fresence.ui.resources.editor_flight_number
 import app.fresence.ui.resources.editor_flight_origin
 import app.fresence.ui.resources.editor_icon
 import app.fresence.ui.resources.editor_label
-import app.fresence.ui.resources.editor_pick_date
 import app.fresence.ui.resources.editor_value_text
 import app.fresence.uikit.CancelButton
+import app.fresence.uikit.FresenceDialog
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.TextButton
 import app.fresence.uikit.ToggleButton
 import app.fresence.uikit.leaveOnDone
 import app.fresence.uikit.rememberFocusOnShow
+import app.fresence.uikit.time.twoDigits
 import fresence.content.v1.FlightTile
+import fresence.content.v1.MeasureTile
 import fresence.content.v1.TimeMode
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.ceil
@@ -238,37 +249,74 @@ internal fun DatePick(date: LocalDate?, onPick: (LocalDate) -> Unit, onClose: ()
     ) { DatePicker(state) }
 }
 
-private val Directions = listOf(TimeMode.TIME_MODE_UNTIL, TimeMode.TIME_MODE_SINCE)
-
 internal fun LocalDate.short() = "$day ${month.name.take(3).lowercase().replaceFirstChar(Char::uppercase)} $year"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimePick(time: LocalTime?, onPick: (LocalTime?) -> Unit, onClose: () -> Unit) {
+    val state = rememberTimePickerState(time?.hour ?: DEFAULT_HOUR, time?.minute ?: 0, is24Hour = true)
+    val pick: (LocalTime?) -> Unit = {
+        onPick(it)
+        onClose()
+    }
+    FresenceDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            TextButton(
+                onClick = { pick(LocalTime(state.hour, state.minute)) },
+                modifier = Modifier.focusRequester(rememberFocusOnShow()),
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(Res.string.action_done)) }
+        },
+        dismissButton = {
+            if (time != null) {
+                TextButton(onClick = { pick(null) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.action_remove)) }
+            }
+            CancelButton(onClose)
+        },
+        text = { TimePicker(state, Modifier.fillMaxWidth()) },
+    )
+}
+
+private const val DEFAULT_HOUR = 12
+
+internal class PickedMoment(val date: LocalDate, val time: LocalTime?)
+
+internal fun MeasureTile.pickedMoment(zone: TimeZone): PickedMoment? =
+    pickedDay?.let { PickedMoment(it, null) } ?: at?.toInstant()?.toLocalDateTime(zone)?.let { PickedMoment(it.date, it.time) }
+
+internal fun MeasureTile.at(moment: PickedMoment, zone: TimeZone): MeasureTile = copy(
+    at = moment.time?.let { moment.date.atTime(it).toInstant(zone).toWire() },
+    day = if (moment.time == null) moment.date.toString() else null,
+    time_mode = TimeMode.TIME_MODE_UNSPECIFIED,
+)
+
+@Composable
+internal fun DateAndTime(moment: PickedMoment, onPick: (PickedMoment) -> Unit) {
+    var pickingDate by remember { mutableStateOf(false) }
+    var pickingTime by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        PickButton("calendar_today", moment.date.short(), leading = true, Modifier.weight(1f)) { pickingDate = true }
+        val time = moment.time?.let { "${twoDigits(it.hour)}:${twoDigits(it.minute)}" } ?: stringResource(Res.string.editor_add_time)
+        PickButton("schedule", time, leading = false, Modifier.weight(1f)) { pickingTime = true }
+    }
+    if (pickingDate) DatePick(moment.date, { onPick(PickedMoment(it, moment.time)) }) { pickingDate = false }
+    if (pickingTime) TimePick(moment.time, { onPick(PickedMoment(moment.date, it)) }) { pickingTime = false }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun DateWithDirection(date: LocalDate?, direction: TimeMode, onDate: (LocalDate) -> Unit, onDirection: (TimeMode) -> Unit) {
-    var picking by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-        Directions.forEachIndexed { i, option ->
-            ToggleButton(
-                checked = option == direction,
-                onCheckedChange = { onDirection(option) },
-                modifier = Modifier.weight(0.8f),
-                shapes = if (i == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedMiddleButtonShapes(),
-                colors = ToggleButtonDefaults.tonalToggleButtonColors(),
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) { Text(stringResource(option.label), maxLines = 1) }
-        }
-        ToggleButton(
-            checked = false,
-            onCheckedChange = { picking = true },
-            modifier = Modifier.weight(1.4f),
-            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-            colors = ToggleButtonDefaults.tonalToggleButtonColors(),
-            contentPadding = PaddingValues(horizontal = 8.dp),
-        ) {
-            Symbol("calendar_today", size = 18.dp)
-            Spacer(Modifier.width(6.dp))
-            Text(date?.short() ?: stringResource(Res.string.editor_pick_date), maxLines = 1)
-        }
+private fun PickButton(icon: String, text: String, leading: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    ToggleButton(
+        checked = false,
+        onCheckedChange = { onClick() },
+        modifier = modifier,
+        shapes = if (leading) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+        colors = ToggleButtonDefaults.tonalToggleButtonColors(),
+        contentPadding = PaddingValues(horizontal = 8.dp),
+    ) {
+        Symbol(icon, size = 18.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(text, maxLines = 1)
     }
-    if (picking) DatePick(date, onDate) { picking = false }
 }

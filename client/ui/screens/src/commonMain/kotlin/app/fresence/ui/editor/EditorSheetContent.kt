@@ -12,6 +12,7 @@ import app.fresence.card.tile.source
 import app.fresence.model.ClientError
 import app.fresence.model.WidgetView
 import app.fresence.model.computerElements
+import app.fresence.model.holdsDate
 import app.fresence.ui.editor.city.CityChoice
 import app.fresence.ui.factory.OwnTilePanel
 import app.fresence.ui.factory.RemakeCell
@@ -86,7 +87,7 @@ internal fun LazyListScope.editorSheetContent(
         val source = commandId ?: widget.source
         val command = commandId?.let { id -> editing.commands.firstOrNull { it.id == id } }
         val shell = platform.commandShell
-        val shape = if (widget.measure?.at != null) ValueShape.TIME else source?.let(editing::shapeOf)
+        val shape = if (widget.measure?.holdsDate == true) ValueShape.TIME else source?.let(editing::shapeOf)
         widgetPanel(
             widget = widget,
             tile = shownKind to widget.id,
