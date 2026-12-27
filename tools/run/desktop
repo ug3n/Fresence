@@ -90,8 +90,8 @@ IMAGE_HOME="$RUN/home"
 IMAGE_ENV=(HOME="$IMAGE_HOME" XDG_CONFIG_HOME="$IMAGE_HOME/.config" XDG_CACHE_HOME="$IMAGE_HOME/.cache"
   XDG_STATE_HOME="$IMAGE_HOME/.local/state" XDG_DATA_HOME="$IMAGE_HOME/.local/share")
 CORE_ENV=(XDG_CONFIG_HOME="$CORE_HOME/config" XDG_CACHE_HOME="$CORE_HOME/cache" XDG_STATE_HOME="$CORE_HOME/state" XDG_DATA_HOME="$CORE_HOME/data")
-JVM_FLAGS=(-XX:+UseSerialGC -Xms16m -Xmx256m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30
-  -XX:TieredStopAtLevel=1 -XX:TrimNativeHeapInterval=30000)
+JVM_FLAGS=(-XX:+UseSerialGC -Xms16m -Xmx256m -Xmn8m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=15 -XX:-ShrinkHeapInSteps
+  -XX:TieredStopAtLevel=1 -XX:TrimNativeHeapInterval=30000 -XX:+UnlockDiagnosticVMOptions -XX:ArchiveRelocationMode=0)
 AOT_CACHE="$APP/fresence.aot"
 AOT_RECORDED="$APP/fresence.aot.next"
 WORKSPACE="${DEV_WORKSPACE:-special:fresence-test}"

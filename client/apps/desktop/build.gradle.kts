@@ -377,9 +377,13 @@ compose.desktop {
             "-Xms16m",
             "-Xmx256m",
             "-XX:MinHeapFreeRatio=10",
-            "-XX:MaxHeapFreeRatio=30",
+            "-XX:MaxHeapFreeRatio=15",
+            "-XX:-ShrinkHeapInSteps",
+            "-Xmn8m",
             "-XX:TieredStopAtLevel=1",
             "-XX:TrimNativeHeapInterval=30000",
+            "-XX:+UnlockDiagnosticVMOptions",
+            "-XX:ArchiveRelocationMode=0",
         )
         // JavaCPP caps the process working set at 4x -Xmx by default, shared DLL pages included, and fails every FFmpeg allocation above it.
         jvmArgs("-Dorg.bytedeco.javacpp.maxPhysicalBytes=0")
