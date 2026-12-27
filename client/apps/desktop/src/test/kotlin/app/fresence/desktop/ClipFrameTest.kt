@@ -76,6 +76,11 @@ class ClipFrameTest {
         return file
     }
 
+    private suspend fun List<*>.awaitOnly(frames: Int) {
+        withTimeout(20.seconds) { while (size < frames) delay(10.milliseconds) }
+        delay(300.milliseconds)
+    }
+
     @Test
     fun firstFrameComesFromTheVideoFile() = runBlocking {
         val frame = clipFirstFrame(recordRedClip().path, decoder = FfmpegClipDecoder)!!
@@ -109,7 +114,7 @@ class ClipFrameTest {
         val playback = launch(Dispatchers.IO) {
             FfmpegClipDecoder.play(recordRedClip().path, sound = true, limit = null, pausedAt = pausedAt) { _, at, _ -> positions += at }
         }
-        delay(1.seconds)
+        positions.awaitOnly(1)
         assertTrue(playback.isActive)
         assertEquals(listOf(300.milliseconds), positions)
 
@@ -127,9 +132,9 @@ class ClipFrameTest {
         val playback = launch(Dispatchers.IO) {
             FfmpegClipDecoder.play(recordRedClip().path, sound = true, limit = null, pausedAt = pausedAt) { _, at, _ -> positions += at }
         }
-        delay(1.seconds)
+        positions.awaitOnly(1)
         pausedAt.value = 100.milliseconds
-        delay(1.seconds)
+        positions.awaitOnly(2)
         playback.cancel()
         assertEquals(listOf(300, 100).map { it.milliseconds }, positions)
     }
@@ -144,7 +149,7 @@ class ClipFrameTest {
                 if (at == 200.milliseconds) pausedAt.value = at
             }
         }
-        delay(1.seconds)
+        positions.awaitOnly(3)
         assertEquals(listOf(0, 100, 200).map { it.milliseconds }, positions)
         playback.cancel()
     }
@@ -158,7 +163,7 @@ class ClipFrameTest {
                 reds += frame.toPixelMap()[width / 2, height / 2].red
             }
         }
-        delay(1.seconds)
+        reds.awaitOnly(1)
         playback.cancel()
         assertEquals(1, reds.size)
         assertEquals(175 / 255f, reds.single(), 0.05f)
