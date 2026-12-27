@@ -35,6 +35,8 @@ import app.fresence.client.tiles.localTiles
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
+import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
@@ -53,12 +55,15 @@ import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.TileWishView
 import app.fresence.model.scene.TourTile
+import app.fresence.ui.Packs
 import app.fresence.ui.editor.CardEditor
+import app.fresence.ui.editor.EditorCardPictures
 import app.fresence.ui.editor.EditorEdit
 import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.GRID_TILE_TAG
 import app.fresence.ui.editor.fittedInto
+import app.fresence.ui.editor.sets.SetsPage
 import app.fresence.ui.factory.Drawers
 import app.fresence.ui.factory.FactoryButton
 import app.fresence.ui.factory.FactoryEvents
@@ -70,6 +75,8 @@ import app.fresence.ui.factory.FirstWish
 import app.fresence.ui.factory.Refusal
 import app.fresence.ui.factory.TourPage
 import app.fresence.ui.factory.programOf
+import app.fresence.ui.layout
+import app.fresence.ui.layoutFor
 import app.fresence.ui.onboarding.sample.Sample
 import com.materialkolor.material3.dynamicColorScheme
 import fresence.content.v1.ElementRef
@@ -671,4 +678,48 @@ class TileFactorySnapshotTest {
             waitForIdle()
         },
     ) { CardEditor(it, rule.platform, onBack = {}, onFactory = {}) }
+
+    @Test
+    fun cardAsk() = card({ ask() })
+
+    @Test
+    fun cardAskLightInTheWindow() = card({ ask() }, dark = false, width = 1440)
+
+    @Test
+    fun cardWaiting() = card({ ask(FactoryLine.Waiting) })
+
+    @Test
+    fun cardFailed() = card({ ask(FactoryLine.Failed) })
+
+    @Test
+    fun cardDone() = card({ done() })
+
+    @Test
+    fun cardDoneLightInTheWindow() = card({ done() }, dark = false, width = 1440)
+
+    @Test
+    fun cardBeingCorrected() = card({ done(FactoryLine.Working) })
+
+    @Test
+    fun setsOfTheUser() = rule.screen(412, 892, true, make = account(emptyList())) {
+        SetsPage(it, SampleAgent(DemoClock()), rule.platform, onTop = true, onBack = {}, onOpen = {})
+    }
+
+    private fun ask(line: FactoryLine? = null) = FactoryPage.CardAsk(
+        makeup = CardMakeup.MIX,
+        away = false,
+        wish = line?.let { FirstWish("A card about the sea", it) },
+    )
+
+    private fun done(line: FactoryLine? = null) = FactoryPage.CardDone(
+        card = CustomCard("sea", "Sea", runBlocking { Packs.first().layoutFor(emptyList()).layout(ByteString.EMPTY) }, CardMakeup.MIX, rule.now, null),
+        drawings = emptyMap(),
+        line = line,
+        working = line == FactoryLine.Working,
+        button = if (line == FactoryLine.Working) FactoryButton.STOP else FactoryButton.PLACE,
+    )
+
+    private fun card(page: () -> FactoryPage, dark: Boolean = true, width: Int = 412) = rule.screen(width, 892, dark, make = { page() }) {
+        FactoryPages(it, "", FactoryEvents(onConnection = {}), Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), EditorCardPictures)
+    }
 }
