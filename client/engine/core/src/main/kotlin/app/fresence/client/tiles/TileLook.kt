@@ -299,7 +299,7 @@ fun interface TilePalette {
 }
 
 /** Texts and icons that cannot be read in the scheme called `name`, and forms that melt into the form under them. */
-fun lookAtColours(scene: Scene, name: String, palette: TilePalette): List<TileLook> = scene.sides().flatMap { side ->
+fun lookAtColours(scene: Scene, name: String, palette: TilePalette, text: Float = READABLE): List<TileLook> = scene.sides().flatMap { side ->
     val items = side.scene.items(side.name)
     val plate = Rgb.of(palette.argb(side.scene.plate), Rgb(0f, 0f, 0f), 1f)
     items.mapIndexedNotNull { index, item ->
@@ -312,7 +312,7 @@ fun lookAtColours(scene: Scene, name: String, palette: TilePalette): List<TileLo
         }.sorted()
         val bad = ratios[(ratios.size * UNREADABLE).toInt()]
         val edge = under.lastOrNull { form -> samples.count { (x, y) -> form.covers(x, y) } in 1 until samples.size }
-        if (bad < READABLE) TileLook.LowContrast(item.name, bad, name, edge?.name) else null
+        if (bad < if (item.isText) text else READABLE) TileLook.LowContrast(item.name, bad, name, edge?.name) else null
     }
 }
 

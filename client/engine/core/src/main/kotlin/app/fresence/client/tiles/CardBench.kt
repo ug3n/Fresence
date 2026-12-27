@@ -39,6 +39,8 @@ sealed interface CardStored {
     data class Refused(val reason: String, val takenBack: Boolean = false) : CardStored
 }
 
+data class CardTileLook(val moves: Boolean, val faint: List<TileLook.LowContrast>)
+
 /** Where the agent and the screen meet the whole cards: the requests for them, the tiles of one and the stored set. */
 class CardBench internal constructor(
     private val bench: TileBench,
@@ -110,6 +112,17 @@ class CardBench internal constructor(
             val scene = (TileRunner(tile, program.code, program.source, engine).render(input) as? TileResult.Ok)?.value
             scene?.let { tile to SceneDrawing(tile = tile, scene = it, observed_at = wireOf(now), cols = size.cols, rows = size.rows) }
         }.toMap()
+
+    /** Whether a tile moves by itself, and where in its size a text is under `text`:1 to one of `schemes`. */
+    suspend fun look(tile: String, program: TileProgram, size: TileSize, schemes: Map<String, TilePalette>, text: Float): CardTileLook {
+        val runner = TileRunner(tile, program.code, program.source, engine)
+        val now = now().toEpochMilliseconds()
+        val declared = runner.describe(now) as? TileResult.Ok ?: return CardTileLook(moves = false, faint = emptyList())
+        val faint = bench.check(runner, declared.value, now, sizes = listOf(size)).drawings.flatMap { drawing ->
+            schemes.flatMap { (name, palette) -> lookAtColours(drawing.scene, name, palette, text) }
+        }
+        return CardTileLook(declared.value.moves, faint.filterIsInstance<TileLook.LowContrast>())
+    }
 
     /** The program of the tile `name` of a card, checked and drawn in the one size its place has and kept in memory. */
     suspend fun putTile(
