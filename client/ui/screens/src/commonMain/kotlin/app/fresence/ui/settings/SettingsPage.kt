@@ -89,8 +89,8 @@ import app.fresence.ui.resources.account_sync_refused
 import app.fresence.ui.resources.account_updates
 import app.fresence.ui.resources.account_updating
 import app.fresence.ui.resources.avatar_title
-import app.fresence.ui.resources.connect_shell_heading
-import app.fresence.ui.resources.connect_shell_title
+import app.fresence.ui.resources.connect_shell_section
+import app.fresence.ui.resources.connect_shell_summary
 import app.fresence.ui.resources.device_unnamed
 import app.fresence.ui.resources.friends_see_hint
 import app.fresence.ui.resources.friends_see_title
@@ -160,9 +160,9 @@ private enum class SettingsRowId {
     WIDGETS,
     SHORTCUTS,
     LOCAL_API,
-    CONNECT_SHELL,
     UPDATE,
     WAKE_FRIENDS,
+    CONNECT_SHELL,
     ADVANCED,
     ABOUT,
 }
@@ -173,7 +173,6 @@ private val AdvancedRows = setOf(
     SettingsRowId.VIEW,
     SettingsRowId.SHORTCUTS,
     SettingsRowId.LOCAL_API,
-    SettingsRowId.CONNECT_SHELL,
     SettingsRowId.UPDATE,
     SettingsRowId.WAKE_FRIENDS,
 )
@@ -181,7 +180,15 @@ private val AdvancedRows = setOf(
 private enum class SettingsLevel(val title: StringResource, val rows: Set<SettingsRowId>, val platformRows: Boolean = false) {
     TOP(
         Res.string.settings,
-        setOf(SettingsRowId.ROOMS, SettingsRowId.DEVICES, SettingsRowId.MEDIA, SettingsRowId.WIDGETS, SettingsRowId.ADVANCED, SettingsRowId.ABOUT),
+        setOf(
+            SettingsRowId.ROOMS,
+            SettingsRowId.DEVICES,
+            SettingsRowId.MEDIA,
+            SettingsRowId.WIDGETS,
+            SettingsRowId.CONNECT_SHELL,
+            SettingsRowId.ADVANCED,
+            SettingsRowId.ABOUT,
+        ),
         platformRows = true,
     ),
     ADVANCED(Res.string.settings_advanced, AdvancedRows),
@@ -194,7 +201,6 @@ private val DeviceRows = setOf(
     SettingsRowId.WIDGETS,
     SettingsRowId.SHORTCUTS,
     SettingsRowId.LOCAL_API,
-    SettingsRowId.CONNECT_SHELL,
     SettingsRowId.UPDATE,
 )
 
@@ -307,12 +313,14 @@ fun SettingsPage(
     onAdvanced: (() -> Unit)? = null,
     onAbout: (() -> Unit)? = null,
     onWidgets: (() -> Unit)? = null,
+    onConnectShell: (() -> Unit)? = null,
     onProfile: (() -> Unit)? = null,
     reportNews: Boolean = false,
 ) {
     val ui by state.uiState.collectAsStateWithLifecycle()
     SettingsContent(
-        ui, remember(state) { state.events() }, platform, onBack, onRooms, onDevices, modifier, onMedia, onAdvanced, onAbout, onWidgets, onProfile, reportNews,
+        ui, remember(state) { state.events() }, platform, onBack, onRooms, onDevices, modifier, onMedia, onAdvanced, onAbout, onWidgets,
+        onConnectShell, onProfile, reportNews,
     )
 }
 
@@ -330,6 +338,7 @@ fun SettingsContent(
     onAdvanced: (() -> Unit)? = null,
     onAbout: (() -> Unit)? = null,
     onWidgets: (() -> Unit)? = null,
+    onConnectShell: (() -> Unit)? = null,
     onProfile: (() -> Unit)? = null,
     reportNews: Boolean = false,
 ) {
@@ -338,6 +347,7 @@ fun SettingsContent(
         onDevices,
         onMedia = onMedia,
         onWidgets = onWidgets,
+        onConnectShell = onConnectShell,
         onAdvanced = onAdvanced,
         onAbout = onAbout,
         onProfile = onProfile,
@@ -366,13 +376,12 @@ fun AdvancedPage(
     onIntegrations: (() -> Unit)? = null,
     onView: (() -> Unit)? = null,
     onShortcuts: (() -> Unit)? = null,
-    onConnectShell: (() -> Unit)? = null,
     hideIsFriendsSee: Boolean = false,
     foldedView: ViewState? = null,
 ) {
     val ui by state.uiState.collectAsStateWithLifecycle()
     AdvancedContent(
-        ui, remember(state) { state.events() }, platform, onBack, modifier, onHide, onIntegrations, onView, onShortcuts, onConnectShell,
+        ui, remember(state) { state.events() }, platform, onBack, modifier, onHide, onIntegrations, onView, onShortcuts,
         hideIsFriendsSee,
         folded = foldedView?.let { view -> { ViewFolded(view, platform) } },
     )
@@ -389,7 +398,6 @@ fun AdvancedContent(
     onIntegrations: (() -> Unit)? = null,
     onView: (() -> Unit)? = null,
     onShortcuts: (() -> Unit)? = null,
-    onConnectShell: (() -> Unit)? = null,
     hideIsFriendsSee: Boolean = false,
     folded: (@Composable () -> Unit)? = null,
 ) {
@@ -399,7 +407,6 @@ fun AdvancedContent(
         onIntegrations = onIntegrations,
         onView = onView,
         onShortcuts = onShortcuts,
-        onConnectShell = onConnectShell,
     )
     if (hideIsFriendsSee) LaunchedEffect(platform) { platform.installedApps?.list() }
     val level = if (folded == null) SettingsLevel.ADVANCED else SettingsLevel.WIDE_ADVANCED
@@ -437,7 +444,6 @@ private fun SettingsLevelPage(
             Scaffold(topBar = { FresenceTopBar(onBack) { Text(stringResource(level.title)) } }) { padding ->
                 val missing = actions.missing() + listOfNotNull(
                     SettingsRowId.LOCAL_API.takeIf { !platform.hasLocalApi },
-                    SettingsRowId.CONNECT_SHELL.takeIf { !platform.hasLocalApi || platform.shellModule == null },
                 )
                 val order = remember(level, missing) { settingsRowOrder(level, missing) }
                 val spread = rememberRowSpread(order)
@@ -472,13 +478,28 @@ private fun SettingsLevelPage(
 
 @Composable
 private fun EntryRows(version: String, spread: RowSpread, actions: SettingsActions, view: SettingsView, reportNews: Boolean) {
+    val shell = actions.onConnectShell
     val advanced = actions.onAdvanced
     val about = actions.onAbout
-    val count = listOfNotNull(advanced, about).size
+    val count = listOfNotNull(shell, advanced, about).size
     if (count == 0) return
     val news = newsSections(view.updateOffer, reportNews)
     SettingsGroup {
         var index = 0
+        if (shell != null) {
+            val position = groupPosition(index++, count)
+            SpreadRow(spread, SettingsRowId.CONNECT_SHELL) {
+                SettingsItem(
+                    position,
+                    "widgets",
+                    IconTone.PRIMARY,
+                    stringResource(Res.string.connect_shell_section),
+                    stringResource(Res.string.connect_shell_summary),
+                    onClick = shell,
+                    navigates = true,
+                )
+            }
+        }
         if (advanced != null) {
             val position = groupPosition(index++, count)
             SpreadRow(spread, SettingsRowId.ADVANCED) {
@@ -779,9 +800,7 @@ private fun DeviceGroup(
     val title = stringResource(Res.string.account_device_named, view.deviceName.ifBlank { unnamed })
     val updateRow = !top && view.canUpdate
     val apiRow = SettingsRowId.LOCAL_API in level.rows && platform.hasLocalApi
-    val onConnectShell = actions.onConnectShell?.takeIf { apiRow && platform.shellModule != null }
-    val shellRow = onConnectShell != null && view.localApi
-    val count = links.size + listOf(apiRow, shellRow, updateRow).count { it }
+    val count = links.size + listOf(apiRow, updateRow).count { it }
     if (count > 0) {
         SettingsGroup(title) {
             var index = 0
@@ -808,23 +827,6 @@ private fun DeviceGroup(
                 }
             }
             val reveal = rememberDisclosure()
-            if (onConnectShell != null) {
-                val position = groupPosition(index, if (shellRow) count else count + 1)
-                if (shellRow) index++
-                SpreadRow(spread, SettingsRowId.CONNECT_SHELL) {
-                    AnimatedVisibility(view.localApi, enter = reveal.enter, exit = reveal.exit) {
-                        SettingsItem(
-                            position,
-                            "widgets",
-                            IconTone.PRIMARY,
-                            stringResource(Res.string.connect_shell_title),
-                            stringResource(Res.string.connect_shell_heading),
-                            onClick = onConnectShell,
-                            navigates = true,
-                        )
-                    }
-                }
-            }
             val updatePosition = groupPosition(index, count)
             if (!top) {
                 SpreadRow(spread, SettingsRowId.UPDATE) {

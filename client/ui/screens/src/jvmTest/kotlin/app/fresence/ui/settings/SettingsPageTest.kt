@@ -6,17 +6,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.remember
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.Clipboard
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -35,14 +28,12 @@ import app.fresence.ui.app.closing
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.onboarding.sample.sampleModel
-import app.fresence.ui.platform.CommandShell
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.warmStrings
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeHost
 import app.fresence.uikit.Runner
-import app.fresence.uikit.plainText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.ExperimentalResourceApi
@@ -62,35 +53,6 @@ private const val SETTLE_FRAMES = 12
 private const val ROWS_PER_FRAME_BOUND = 3
 private val RowTitles = listOf("Rooms", "Devices", "Photos and clips", "Widgets", "Advanced", "About Fresence")
 private val AdvancedTitles = listOf("Hidden", "Integrations", "View and gestures", "Keyboard shortcuts", "Wake friends' phones")
-
-private object ShellPlatform : BarePlatform() {
-    override val commandShell = CommandShell.SH
-    override val shellModule = "/opt/fresence/shell"
-}
-
-private fun prompt(look: String): String {
-    val module = ShellPlatform.shellModule
-    return """
-        Add Fresence tiles to my desktop shell's widgets. The Fresence module is in $module (import "file://$module"). Read $module/guide.md first and follow it.
-        Look of the built-in tiles: $look.
-        Look at my shell, name the files you will touch, offer ways to pick tiles if the shell has no widget list, and wait for my answer. Then wire the module and draw the built-in tiles.
-        Work on the samples in $module/samples: do not run `fresence get` or `fresence watch` and do not screenshot live cards.
-    """.trimIndent()
-}
-
-@OptIn(ExperimentalComposeUiApi::class)
-private class RecordingClipboard : Clipboard {
-    var entry: ClipEntry? = null
-        private set
-
-    override val nativeClipboard: NativeClipboard get() = error("only the shared entry is written")
-
-    override suspend fun getClipEntry(): ClipEntry? = entry
-
-    override suspend fun setClipEntry(clipEntry: ClipEntry?) {
-        entry = clipEntry
-    }
-}
 
 @OptIn(InternalComposeTracingApi::class)
 private class RowRuns : CompositionTracer {
@@ -238,52 +200,6 @@ class SettingsPageTest : MainClockTest() {
 
         AdvancedTitles.forEach { onNodeWithText(it).assertExists() }
         listOf("Rooms", "Devices", "Photos and clips", "About Fresence").forEach { onNodeWithText(it).assertDoesNotExist() }
-    }
-
-    @Test
-    fun theShellRowIsThereOnlyWhileTheLocalApiIsOn() = runSkikoOnMainClock {
-        val state = closing(SettingsState(SampleAgent(DemoClock()), "0.9.0"))
-        var opened = false
-        setContent {
-            MaterialTheme {
-                WithRunner {
-                    AdvancedPage(state, ShellPlatform, onBack = {}, onConnectShell = { opened = true })
-                }
-            }
-        }
-        repeat(SETTLE_FRAMES) { mainClock.advanceTimeByFrame() }
-        onNodeWithText("Connect your shell").assertDoesNotExist()
-
-        val localApi = onAllNodes(isToggleable()).onFirst()
-        localApi.performScrollTo().performClick()
-        waitForIdle()
-        onNodeWithText("Connect your shell").performScrollTo().performClick()
-        assertTrue(opened, "the row did not open the page")
-
-        localApi.performScrollTo().performClick()
-        waitForIdle()
-        onNodeWithText("Connect your shell").assertDoesNotExist()
-    }
-
-    @Test
-    fun theCopiedPromptNamesTheModuleAndTheChosenLook() = runSkikoOnMainClock {
-        val clipboard = RecordingClipboard()
-        setContent {
-            CompositionLocalProvider(LocalClipboard provides clipboard) {
-                MaterialTheme { WithRunner { ConnectShellPage(checkNotNull(ShellPlatform.shellModule), onBack = {}) } }
-            }
-        }
-        repeat(SETTLE_FRAMES) { mainClock.advanceTimeByFrame() }
-
-        onNodeWithText("Copy prompt").performClick()
-        waitForIdle()
-        assertEquals(prompt("like Fresence"), clipboard.entry?.plainText())
-
-        onNodeWithText("My shell's style").performClick()
-        waitForIdle()
-        onNodeWithText("Copied, paste it to your agent").performClick()
-        waitForIdle()
-        assertEquals(prompt("the style of the shell"), clipboard.entry?.plainText())
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.advanced(agent: Agent) {

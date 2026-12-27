@@ -30,8 +30,11 @@ enum class ShellFailure { AGENT_LEFT, OUT_OF_TIME, NOT_RESTORED }
 sealed interface ShellRemoval {
     data object Done : ShellRemoval
 
-    /** The user edited the same lines after the agent, in `files` of the shell. Nothing was removed, half of it would break the shell. */
-    data class ChangedSince(val files: List<String>) : ShellRemoval
+    /**
+     * Only an agent can take it out, with `prompt`: the user edited the same lines of `files` since, or the shell was
+     * connected by hand and `files` is empty. Nothing was removed, half of it would break the shell.
+     */
+    data class NeedsAgent(val files: List<String>, val prompt: String) : ShellRemoval
 
     data object Failed : ShellRemoval
 }
@@ -40,9 +43,6 @@ sealed interface ShellRemoval {
 interface ShellHost {
     val link: StateFlow<ShellLink>
 
-    /** The directory of the shell module, named in the prompt for an agent the user starts. */
-    val module: String
-
     /** Looks on the disk each time and runs nothing. */
     suspend fun look()
 
@@ -50,6 +50,9 @@ interface ShellHost {
 
     /** Only for a tap that names the agent. `match` asks for tiles in the style of the desktop. False when nothing started. */
     suspend fun connect(agent: String, match: Boolean): Boolean
+
+    /** Turns the Local API on and answers the prompt for an agent the user starts. */
+    suspend fun handOut(match: Boolean): String
 
     /** Puts every file of the shell back. */
     suspend fun stop()

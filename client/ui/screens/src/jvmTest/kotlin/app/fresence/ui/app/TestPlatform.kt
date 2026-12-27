@@ -52,7 +52,6 @@ open class BarePlatform(override val builtinSources: List<String> = emptyList())
     override val detectsDnd = false
     override val hasHover = false
     override val hasShortcuts = false
-    override val shellModule: String? = null
     override val shellHost: ShellHost? = null
     override val deviceOnline: Flow<Boolean> = flowOf(true)
     override val privacyRequests: Flow<Unit>? = null

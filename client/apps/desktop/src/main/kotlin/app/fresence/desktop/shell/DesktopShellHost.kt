@@ -87,7 +87,6 @@ internal class DesktopShellHost(
     @Volatile private var process: AgentProcess? = null
 
     override val link: StateFlow<ShellLink> = mutableLink.asStateFlow()
-    override val module: String = modulePath.toString()
 
     override fun said(): String = words?.text().orEmpty()
 
@@ -160,6 +159,11 @@ internal class DesktopShellHost(
         return Taken(before.copy, found, FolderAccess(program.file, folder, modulePath, before.gits))
     }
 
+    override suspend fun handOut(match: Boolean): String {
+        editConfig { it.copy(local_api = true) }
+        return handedPrompt(found, modulePath, match)
+    }
+
     override suspend fun stop() {
         job?.cancelAndJoin()
     }
@@ -186,7 +190,7 @@ internal class DesktopShellHost(
         val launch = checkNotNull(program.program.folderLaunch)
         val chosen = program.models(config())
         val command = listOf(program.file.toString()) + launch.arguments(taken.access, chosen.model, chosen.effort)
-        val prompt = shellPrompt(taken.access.folder, modulePath, taken.found.ready, match)
+        val prompt = runPrompt(taken.access.folder, modulePath, taken.found.ready, match)
         val started = AgentProcess.start(command, emptyMap(), taken.access.folder, prompt, checkNotNull(words))
         process = started
         runFiles.keep(taken.access.folder.toString(), started.handle)
@@ -225,7 +229,7 @@ internal class DesktopShellHost(
     /** False when the run did not wire the module or changed what cannot be taken back. */
     private fun keepLink(taken: Taken): Boolean {
         val difference = taken.copy.difference(kept.next)
-        val wired = difference.texts().any { module in it } && taken.found.ready?.let(::hasAll) != false
+        val wired = difference.texts().any { "$modulePath" in it } && taken.found.ready?.let(::hasAll) != false
         if (!wired || difference.stuck().isNotEmpty()) return false
         clear(kept.link)
         kept.next.moveTo(kept.link)
@@ -243,9 +247,9 @@ internal class DesktopShellHost(
 
     override suspend fun remove(): ShellRemoval = mutex.withLock {
         if (job?.isActive == true) return ShellRemoval.Failed
-        val difference = standing() ?: return ShellRemoval.Failed
+        val difference = standing() ?: return if (found.ready == null) ShellRemoval.Failed else needsAgent(emptyList())
         val stuck = onDisk { difference.stuck() } ?: return ShellRemoval.Failed
-        if (stuck.isNotEmpty()) return ShellRemoval.ChangedSince(stuck)
+        if (stuck.isNotEmpty()) return needsAgent(stuck)
         withContext(NonCancellable) {
             val left = onDisk { difference.takeOut() } ?: return@withContext ShellRemoval.Failed
             onDisk {
@@ -258,6 +262,8 @@ internal class DesktopShellHost(
             ShellRemoval.Done
         }
     }
+
+    private fun needsAgent(files: List<String>) = ShellRemoval.NeedsAgent(files, removalPrompt(found, modulePath, files))
 
     /** The API was off before the shell needed it. */
     private suspend fun endApi() {
@@ -283,16 +289,3 @@ internal class DesktopShellHost(
         }
     }
 }
-
-private fun shellPrompt(folder: Path, module: Path, ready: ReadyShell?, match: Boolean): String = listOf(
-    "Connect the Fresence widgets to this desktop shell. The shell is $folder, the module is $module.",
-    if (ready == null) {
-        "Follow $module/guide.md. No ready files are for this shell: read it first and write the widgets."
-    } else {
-        "Follow $module/guide.md and ${ready.directory}/ready.md: the ready files are for this shell. " +
-            "The user has changed it a little, so look at the places before you join the lines."
-    },
-    "The look is \"${if (match) "shell" else "fresence"}\". The user has agreed, do not wait for an answer, nobody reads questions.",
-    "The user's own changes stay as they are. Leave a removal note as the guide says.",
-    "You cannot start the shell here, so the checks that need it are done later. Stop when the files are in place.",
-).joinToString("\n", postfix = "\n")

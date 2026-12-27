@@ -218,10 +218,27 @@ class DesktopShellHostTest {
         connect()
         ended()
         put(folder.resolve("list.qml"), LIST + "join // mine\n")
-        assertEquals(ShellRemoval.ChangedSince(listOf("list.qml")), runBlocking { host.remove() })
+        assertEquals(listOf("list.qml"), assertIs<ShellRemoval.NeedsAgent>(runBlocking { host.remove() }).files)
         assertTrue(folder.resolve("tiles/tile.qml").exists())
         assertIs<ShellLink.Connected>(host.link.value)
         assertTrue(config.value.local_api)
+    }
+
+    @Test
+    fun aShellConnectedByHandIsTakenOutByAnAgent() {
+        val prompt = runBlocking {
+            host.start()
+            host.handOut(match = false)
+        }
+        assertTrue(config.value.local_api)
+        assertTrue("$module/ready/known/ready.md" in prompt && "$folder" in prompt, prompt)
+
+        put(folder.resolve("tiles/tile.qml"), "tile")
+        assertTrue(assertIs<ShellLink.Connected>(looked()).byHand)
+        val removal = assertIs<ShellRemoval.NeedsAgent>(runBlocking { host.remove() })
+        assertEquals(emptyList(), removal.files)
+        assertTrue("$module/ready/known/ready.md" in removal.prompt, removal.prompt)
+        assertTrue(folder.resolve("tiles/tile.qml").exists())
     }
 
     @Test
@@ -277,13 +294,6 @@ class DesktopShellHostTest {
         assertUntouched()
         assertFalse(config.value.local_api)
         assertNull(assertIs<ShellLink.Ready>(host.link.value).failed)
-    }
-
-    @Test
-    fun aShellWiredByHandHasNoSavedDifference() {
-        put(folder.resolve("tiles/tile.qml"), "tile")
-        assertTrue(assertIs<ShellLink.Connected>(looked()).byHand)
-        assertEquals(ShellRemoval.Failed, runBlocking { host.remove() })
     }
 
     @Test

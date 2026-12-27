@@ -46,8 +46,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.demo.shell.SampleShell
 import app.fresence.model.CatalogState
 import app.fresence.model.IQAIR
+import app.fresence.model.shell.ShellHost
+import app.fresence.model.shell.ShellLink
 import app.fresence.protocol.FeedbackReport
 import app.fresence.protocol.FeedbackReportStatus
 import app.fresence.ui.app.AppState
@@ -92,7 +95,7 @@ private open class ComputerPlatform(private val reports: SentReports? = null, pr
 
     override val sentReports get() = reports
     override val commandShell = CommandShell.SH
-    override val shellModule = "/opt/fresence/shell"
+    override val shellHost: ShellHost? = SampleShell(ShellLink.Ready(null, folder = true), emptyList())
 
     override fun markFrameState(key: String, value: String?) {
         if (key == FRAME_SCREEN) screen = value
@@ -366,18 +369,30 @@ class SettingsDesktopTest : MainClockTest() {
     }
 
     @Test
-    fun aPageOverTheWidePaneDoesNotDropTheSectionOnNarrowBack() = runSkikoOnMainClock {
-        val agent = SampleAgent(DemoClock())
-        runBlocking { agent.editConfig { it.copy(local_api = true) } }
-        val shown = show(agent)
-        click("Advanced")
-        scrollAndClick("Connect your shell")
-        assertEquals("connect_shell", shown.screen)
+    fun theDesktopWidgetsAreASectionBesideTheListAndARowInANarrowWindow() = runSkikoOnMainClock {
+        val shown = show()
+        click("Desktop widgets")
+        assertTrue(showsText("Your desktop shell"), "the page is not beside the list")
+        assertTrue(showsText("Advanced"), "the list is gone")
 
         resize(shown, NARROW_WINDOW)
+        assertEquals("connect_shell", shown.screen)
         systemBack(shown)
 
-        assertEquals("advanced", shown.screen)
+        assertEquals("settings", shown.screen)
+        scrollAndClick("Desktop widgets")
+        assertEquals("connect_shell", shown.screen)
+    }
+
+    @Test
+    fun aComputerWithNoShellToConnectHasNoDesktopWidgets() = runSkikoOnMainClock {
+        val noShell = object : ComputerPlatform() {
+            override val shellHost: ShellHost? = null
+        }
+        val shown = show(platform = noShell)
+        assertFalse(showsText("Desktop widgets"))
+        resize(shown, NARROW_WINDOW)
+        assertFalse(showsText("Desktop widgets"))
     }
 
     @Test
@@ -571,6 +586,7 @@ class SettingsDesktopTest : MainClockTest() {
         SettingsSection.Rooms -> "Rooms"
         SettingsSection.Devices -> "Devices"
         SettingsSection.Media -> "Photos and clips"
+        SettingsSection.Shell -> "Desktop widgets"
         SettingsSection.Advanced -> "Advanced"
         SettingsSection.About -> "About Fresence"
     }

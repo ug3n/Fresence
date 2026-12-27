@@ -326,7 +326,6 @@ interface Platform {
     val detectsDnd: Boolean
     val hasHover: Boolean
     val hasShortcuts: Boolean
-    val shellModule: String?
 
     /** Null where the tiles cannot be connected to a desktop shell. */
     val shellHost: ShellHost?

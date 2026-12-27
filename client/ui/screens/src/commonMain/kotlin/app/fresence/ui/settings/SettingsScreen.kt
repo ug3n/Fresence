@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.about_title
+import app.fresence.ui.resources.connect_shell_section
 import app.fresence.ui.resources.profile_title
 import app.fresence.ui.resources.settings
 import app.fresence.ui.resources.settings_advanced
@@ -84,9 +85,13 @@ enum class SettingsSection(val icon: String, val title: StringResource) {
     Rooms("group", Res.string.settings_rooms),
     Devices("devices", Res.string.settings_devices),
     Media("photo_library", Res.string.settings_media),
+    Shell("widgets", Res.string.connect_shell_section),
     Advanced("tune", Res.string.settings_advanced),
     About("info", Res.string.about_title),
 }
+
+internal fun sectionsOn(platform: Platform): List<SettingsSection> =
+    SettingsSection.entries.filter { it != SettingsSection.Shell || platform.shellHost != null }
 
 internal fun newsSections(updateOffer: String?, reportNews: Boolean): Set<SettingsSection> =
     setOfNotNull(SettingsSection.Advanced.takeIf { updateOffer != null }, SettingsSection.About.takeIf { reportNews })
@@ -95,6 +100,7 @@ internal fun newsSections(updateOffer: String?, reportNews: Boolean): Set<Settin
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check", "LongParameterList")
 fun <P> SettingsDesktop(
+    sections: List<SettingsSection>,
     section: SettingsSection?,
     page: P,
     news: Set<SettingsSection>,
@@ -105,7 +111,7 @@ fun <P> SettingsDesktop(
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Row(Modifier.widthIn(max = ListWidth + GroupGap + ScreenColumnWidth).fillMaxHeight()) {
-                SectionList(section, news, onSelect, onClose)
+                SectionList(sections, section, news, onSelect, onClose)
                 Crossfade(
                     page,
                     Modifier.padding(start = GroupGap).weight(1f).fillMaxHeight(),
@@ -118,7 +124,13 @@ fun <P> SettingsDesktop(
 }
 
 @Composable
-private fun SectionList(section: SettingsSection?, news: Set<SettingsSection>, onSelect: (SettingsSection) -> Unit, onClose: () -> Unit) {
+private fun SectionList(
+    sections: List<SettingsSection>,
+    section: SettingsSection?,
+    news: Set<SettingsSection>,
+    onSelect: (SettingsSection) -> Unit,
+    onClose: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.width(ListWidth).fillMaxHeight().padding(horizontal = 12.dp)) {
         Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -127,7 +139,7 @@ private fun SectionList(section: SettingsSection?, news: Set<SettingsSection>, o
             Text(stringResource(Res.string.settings), style = MaterialTheme.typography.titleLarge)
         }
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            SettingsSection.entries.forEach { item ->
+            sections.forEach { item ->
                 val on = item == section
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = SectionRowHeight).clip(CircleShape)

@@ -52,10 +52,10 @@ private val Gap = 10.dp
 private val BarHeight = 30.dp
 
 @Composable
-internal fun OwnShellDesktop(tiles: DesktopTiles, modifier: Modifier = Modifier) {
+internal fun OwnShellDesktop(tiles: DesktopTiles, slim: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))) {
         Ridges()
-        FlatBar()
+        FlatBar(slim)
         TileArea(
             barHeight = BarHeight,
             gap = Gap,
@@ -88,17 +88,17 @@ private fun Ridges() {
 }
 
 @Composable
-private fun FlatBar() {
+private fun FlatBar(slim: Boolean) {
     Row(Modifier.fillMaxWidth().height(BarHeight).background(Night.panel), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Row(Modifier.weight(1f).padding(start = 8.dp)) {
-            for (workspace in 1..5) {
+            for (workspace in 1..if (slim) 3 else 5) {
                 Box(Modifier.width(22.dp), Alignment.Center) {
                     val current = workspace == 1
                     Mono("$workspace", 13.sp, if (current) Night.blue else Night.dim, if (current) FontWeight.Bold else FontWeight.Normal)
                 }
             }
         }
-        Mono("Thursday $SAMPLE_CLOCK", 13.sp)
+        Mono(if (slim) SAMPLE_CLOCK else "Thursday $SAMPLE_CLOCK", 13.sp)
         Row(Modifier.weight(1f).padding(end = 12.dp), Arrangement.spacedBy(12.dp, Alignment.End)) {
             for (icon in listOf("wifi", "volume_up", "battery_5_bar")) Symbol(icon, size = 16.dp, tint = Night.text)
         }

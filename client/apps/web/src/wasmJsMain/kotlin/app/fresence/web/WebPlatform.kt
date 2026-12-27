@@ -68,7 +68,6 @@ class WebPlatform : Platform {
     override val detectsDnd = false
     override val hasHover = !coarsePointer
     override val hasShortcuts = false
-    override val shellModule: String? = null
     override val shellHost: ShellHost? = null
     override val deviceOnline: Flow<Boolean> = flowOf(true)
     override val privacyRequests: Flow<Unit>? = null

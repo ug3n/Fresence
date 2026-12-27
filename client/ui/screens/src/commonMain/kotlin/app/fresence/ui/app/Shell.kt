@@ -128,6 +128,7 @@ import app.fresence.ui.settings.RoomsListState
 import app.fresence.ui.settings.RoomsPage
 import app.fresence.ui.settings.SettingsDesktop
 import app.fresence.ui.settings.SettingsPage
+import app.fresence.ui.settings.SettingsSection
 import app.fresence.ui.settings.SettingsState
 import app.fresence.ui.settings.ShortcutsScreen
 import app.fresence.ui.settings.ShownAppsSheet
@@ -137,6 +138,7 @@ import app.fresence.ui.settings.WidgetsPage
 import app.fresence.ui.settings.WidgetsState
 import app.fresence.ui.settings.newsSections
 import app.fresence.ui.settings.readyUpdate
+import app.fresence.ui.settings.sectionsOn
 import app.fresence.ui.status.StatusState
 import app.fresence.ui.viewmodel.viewModelOf
 import app.fresence.ui.viewmodel.viewModelOfOrNull
@@ -709,7 +711,12 @@ private fun HomeScreen(
             val targets = viewModelOf<WidgetsState>(graph.widgets)
             if (widgets != null) WidgetsPage(widgets, targets, onBack = pages::pop)
         }
-        desktopPages(platform, pages)
+        page<HomeRoute.Shortcuts> {
+            ShortcutsScreen(onBack = pages::pop)
+        }
+        page<HomeRoute.ConnectShell> {
+            platform.shellHost?.let { ConnectShellPage(it, onBack = sectionBack()) }
+        }
         page<HomeRoute.Rooms> {
             val list = viewModelOf<RoomsListState>(graph.roomsList)
             RoomsPage(list, onBack = sectionBack(), onOpen = navigator::openListedRoom)
@@ -718,7 +725,7 @@ private fun HomeScreen(
             val feedbackUi by feedback.ui.collectAsStateWithLifecycle()
             val settings = viewModelOf<SettingsState>(graph.settings)
             if (wide()) {
-                SettingsBesideList(pages, settings, feedbackUi.news > 0)
+                SettingsBesideList(pages, sectionsOn(platform), settings, feedbackUi.news > 0)
             } else {
                 SettingsPage(
                     settings,
@@ -731,6 +738,7 @@ private fun HomeScreen(
                     onProfile = { pages.open(HomeRoute.Profile) },
                     onAbout = { pages.open(HomeRoute.About) },
                     onWidgets = { pages.open(HomeRoute.Widgets) }.takeIf { platform.homeWidgets != null },
+                    onConnectShell = { pages.open(HomeRoute.ConnectShell) }.takeIf { platform.shellHost != null },
                     reportNews = feedbackUi.news > 0,
                 )
             }
@@ -748,7 +756,6 @@ private fun HomeScreen(
                 onIntegrations = { pages.open(HomeRoute.Integrations) },
                 onView = if (wide()) null else ({ pages.open(HomeRoute.View) }),
                 onShortcuts = { pages.open(HomeRoute.Shortcuts) }.takeIf { platform.hasShortcuts },
-                onConnectShell = { pages.open(HomeRoute.ConnectShell) },
                 hideIsFriendsSee = !computer && !wide(),
                 foldedView = if (wide()) viewModelOf<ViewState>(graph.view) else null,
             )
@@ -767,12 +774,12 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun SettingsBesideList(pages: PageStack<HomeRoute>, settings: SettingsState, reportNews: Boolean) {
+private fun SettingsBesideList(pages: PageStack<HomeRoute>, sections: List<SettingsSection>, settings: SettingsState, reportNews: Boolean) {
     val pane = remember(pages) { SettingsPaneState(pages) }
     val shown = pane.shown
     BackHandler(enabled = pane.nested, onBack = pages::pop)
     val update = settings.uiState.collectAsStateWithLifecycle().value.view?.updateOffer
-    SettingsDesktop(pane.section, shown, newsSections(update, reportNews), onSelect = pane::select, onClose = pane::close) { route ->
+    SettingsDesktop(sections, pane.section, shown, newsSections(update, reportNews), onSelect = pane::select, onClose = pane::close) { route ->
         Box(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) pane.keep() }.onPressAt { pane.keep() }) { pages.stackEntry(route) }
     }
 }
@@ -850,14 +857,5 @@ internal fun rememberAppsPrompt(access: AccessState, agent: ModelSource, open: (
 }
 
 private fun HomeRoute.frameName() = name.replace(Regex("(?<=.)(?=[A-Z])"), "_").lowercase()
-
-private fun EntryProviderScope<HomeRoute>.desktopPages(platform: Platform, pages: PageStack<HomeRoute>) {
-    page<HomeRoute.Shortcuts> {
-        ShortcutsScreen(onBack = pages::pop)
-    }
-    page<HomeRoute.ConnectShell> {
-        platform.shellModule?.let { ConnectShellPage(it, onBack = pages::pop) }
-    }
-}
 
 private inline fun <reified R : HomeRoute> EntryProviderScope<HomeRoute>.page(noinline content: @Composable (R) -> Unit) = entry<R>(content = content)

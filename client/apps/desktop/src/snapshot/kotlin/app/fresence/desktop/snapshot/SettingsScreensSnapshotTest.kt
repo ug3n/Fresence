@@ -20,7 +20,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.demo.shell.SampleShell
 import app.fresence.desktop.SETTINGS_VERSION
+import app.fresence.model.scene.TileAgentProgram
+import app.fresence.model.shell.DesktopShell
+import app.fresence.model.shell.ShellFailure
+import app.fresence.model.shell.ShellLink
+import app.fresence.model.shell.ShellPlace
 import app.fresence.ui.app.AppGraph
 import app.fresence.ui.feedback.CrashOffer
 import app.fresence.ui.feedback.FeedbackEntry
@@ -51,6 +57,7 @@ import app.fresence.ui.settings.AboutLinks
 import app.fresence.ui.settings.AboutPage
 import app.fresence.ui.settings.AdvancedContent
 import app.fresence.ui.settings.AdvancedPage
+import app.fresence.ui.settings.ConnectShellPage
 import app.fresence.ui.settings.DevicesPage
 import app.fresence.ui.settings.DevicesState
 import app.fresence.ui.settings.FriendsSeeContent
@@ -124,6 +131,15 @@ private object SnapshotWidgets : HomeWidgets {
 
     override suspend fun pin(widget: HomeWidget, target: String?) = Pinning.REQUESTED
 }
+
+private val KnownShell = DesktopShell(
+    "Illogical Impulse",
+    "P3DROVFX",
+    listOf(
+        ShellPlace(mapOf("en" to "Right-click the desktop, Edit layout, Widgets. Fresence is near the end"), null),
+        ShellPlace(mapOf("en" to "Open Fresence and drag a tile onto the desktop"), null),
+    ),
+)
 
 private class AboutPlatform(reports: Boolean) : Platform by SnapshotPlatform() {
     override val feedback: FeedbackChannel? = if (reports) {
@@ -368,6 +384,36 @@ class SettingsScreensSnapshotTest {
         RoomPageScreen(host.room, reporting, {})
     }
 
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopWidgetsKnownShell() = desktopWidgets(ShellLink.Ready(KnownShell, folder = true))
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopWidgetsUnknownShell() = desktopWidgets(ShellLink.Ready(null, folder = true))
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopWidgetsConnecting() = desktopWidgets(ShellLink.Connecting(KnownShell, "Codex", DemoClock().now()))
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopWidgetsFailed() = desktopWidgets(ShellLink.Ready(KnownShell, folder = true, ShellFailure.NOT_RESTORED))
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopWidgetsConnected() = desktopWidgets(ShellLink.Connected(KnownShell, opensList = true, byHand = false))
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun widgetsOfAShellInANarrowWindow() = phone(shell(ShellLink.Ready(null, folder = false))) { ConnectShellPage(it, onBack = {}) }
+
+    private fun shell(link: ShellLink) = SampleShell(link, listOf(TileAgentProgram("codex", "Codex", starts = true, picked = true)))
+
+    private fun desktopWidgets(link: ShellLink) = shell(link).let { shell ->
+        desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Shell) { ConnectShellPage(shell, onBack = null) }
+    }
+
     private class DesktopHost(val graph: AppGraph, val settings: SettingsState, val feedback: FeedbackState, val room: RoomPageState) : AutoCloseable {
         override fun close() {
             settings.close()
@@ -388,7 +434,7 @@ class SettingsScreensSnapshotTest {
         },
         check = TextsLaidOut,
     ) { host ->
-        SettingsDesktop(section, host, emptySet(), onSelect = {}, onClose = {}) { page(it) }
+        SettingsDesktop(SettingsSection.entries, section, host, emptySet(), onSelect = {}, onClose = {}) { page(it) }
     }
 
     private fun <T> phone(state: T, content: @Composable (T) -> Unit) =

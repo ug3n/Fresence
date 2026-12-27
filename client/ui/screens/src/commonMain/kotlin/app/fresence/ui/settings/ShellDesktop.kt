@@ -84,7 +84,7 @@ internal fun ShellDesktop(look: ShellLook, modifier: Modifier = Modifier) {
         BoxWithConstraints(modifier.clearAndSetSemantics {}) {
             val slim = maxWidth < SlimUnder
             if (fresenceSeen) FresenceDesktop(tiles, slim)
-            if (shellSeen) OwnShellDesktop(tiles, Modifier.graphicsLayer { alpha = shell.value })
+            if (shellSeen) OwnShellDesktop(tiles, slim, Modifier.graphicsLayer { alpha = shell.value })
         }
     }
 }

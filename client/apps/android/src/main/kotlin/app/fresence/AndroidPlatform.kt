@@ -134,7 +134,6 @@ class AndroidPlatform(
     override val osName = "Android"
     override val hasHover = false
     override val hasShortcuts = false
-    override val shellModule: String? = null
     override val shellHost: ShellHost? = null
     override val selfUpdate: SelfUpdate? = if (app.canSelfUpdate) {
         object : SelfUpdate {

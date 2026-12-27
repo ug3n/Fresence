@@ -65,22 +65,39 @@ internal fun DrawSteps(
     if (picked == null) {
         Button(onUnpick, modifier.heightIn(min = tall), enabled = enabled) { DrawLabel(stringResource(Res.string.factory_draw)) }
     } else {
-        Row(modifier.widthIn(max = STEP_WIDTH).height(IntrinsicSize.Min), Arrangement.spacedBy(SplitButtonDefaults.Spacing)) {
-            SplitButtonDefaults.LeadingButton(
-                { events.onDraw(picked) },
-                Modifier.weight(1f, fill = false).heightIn(min = tall),
-                enabled,
-                SplitButtonDefaults.leadingButtonShapesFor(tall),
-            ) { DrawLabel(stringResource(Res.string.factory_draw_with, picked.name)) }
-            SplitButtonDefaults.TrailingButton(
-                events.onChoice,
-                Modifier.fillMaxHeight().heightIn(min = tall),
-                enabled,
-                SplitButtonDefaults.trailingButtonShapesFor(tall),
-            ) {
-                val another = stringResource(Res.string.factory_pick_another)
-                Tooltip(another) { Symbol("keyboard_arrow_down", contentDescription = another) }
-            }
+        AgentSplitButton({ events.onDraw(picked) }, events.onChoice, modifier.widthIn(max = STEP_WIDTH), enabled) {
+            DrawLabel(stringResource(Res.string.factory_draw_with, picked.name))
+        }
+    }
+}
+
+/** The first half starts the picked agent, the second one picks another. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun AgentSplitButton(
+    onStart: () -> Unit,
+    onAnother: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: @Composable RowScope.() -> Unit,
+) {
+    val tall = SplitButtonDefaults.MediumContainerHeight
+    Row(modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(SplitButtonDefaults.Spacing)) {
+        SplitButtonDefaults.LeadingButton(
+            onStart,
+            Modifier.weight(1f, fill = false).heightIn(min = tall),
+            enabled,
+            SplitButtonDefaults.leadingButtonShapesFor(tall),
+            content = label,
+        )
+        SplitButtonDefaults.TrailingButton(
+            onAnother,
+            Modifier.fillMaxHeight().heightIn(min = tall),
+            enabled,
+            SplitButtonDefaults.trailingButtonShapesFor(tall),
+        ) {
+            val another = stringResource(Res.string.factory_pick_another)
+            Tooltip(another) { Symbol("keyboard_arrow_down", contentDescription = another) }
         }
     }
 }
@@ -99,16 +116,16 @@ internal fun WhoDrawsSheet(found: List<TileAgentProgram>, events: FactoryEvents)
     val (starting, byHand) = found.partition { it.starts }
     FresenceSheet(events.onCloseChoice, padding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 16.dp), spacing = 8.dp) {
         Text(stringResource(Res.string.factory_who_draws), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.headlineSmall)
-        for (agent in starting) Drawer("computer", agent.name, stringResource(Res.string.factory_draw_once)) { events.onDraw(agent) }
-        events.onDrawByChat?.let { Drawer("chat", stringResource(Res.string.factory_any_chat), stringResource(Res.string.factory_any_chat_note), it) }
-        for (agent in byHand) Drawer("terminal", agent.name, stringResource(Res.string.factory_by_hand_note)) { events.onByHand(agent) }
-        Drawer("terminal", stringResource(Res.string.factory_another_agent), stringResource(Res.string.factory_by_hand_note)) { events.onByHand(null) }
+        for (agent in starting) AgentRow("computer", agent.name, stringResource(Res.string.factory_draw_once)) { events.onDraw(agent) }
+        events.onDrawByChat?.let { AgentRow("chat", stringResource(Res.string.factory_any_chat), stringResource(Res.string.factory_any_chat_note), it) }
+        for (agent in byHand) AgentRow("terminal", agent.name, stringResource(Res.string.factory_by_hand_note)) { events.onByHand(agent) }
+        AgentRow("terminal", stringResource(Res.string.factory_another_agent), stringResource(Res.string.factory_by_hand_note)) { events.onByHand(null) }
         TextButton(events.onCloseChoice, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.factory_cancel)) }
     }
 }
 
 @Composable
-private fun Drawer(icon: String, name: String, note: String, onClick: () -> Unit) {
+internal fun AgentRow(icon: String, name: String, note: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHighest) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {

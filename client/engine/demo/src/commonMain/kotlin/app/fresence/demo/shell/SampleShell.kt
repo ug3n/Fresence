@@ -1,4 +1,4 @@
-package app.fresence.demo
+package app.fresence.demo.shell
 
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.shell.DesktopShell
@@ -16,10 +16,11 @@ class SampleShell(
     private val removal: ShellRemoval = ShellRemoval.Done,
 ) : ShellHost {
     override val link = MutableStateFlow(first)
-    override val module = "/opt/fresence/shell"
     var asked: String? = null
         private set
     var matched = false
+        private set
+    var handedOut = 0
         private set
     var listOpened = 0
         private set
@@ -39,6 +40,12 @@ class SampleShell(
 
     fun finish(next: (DesktopShell?) -> ShellLink = { ShellLink.Connected(it, opensList = true, byHand = false) }) {
         link.value = next((link.value as ShellLink.Connecting).known)
+    }
+
+    override suspend fun handOut(match: Boolean): String {
+        handedOut++
+        matched = match
+        return "Connect the Fresence widgets to my desktop shell."
     }
 
     override suspend fun stop() {

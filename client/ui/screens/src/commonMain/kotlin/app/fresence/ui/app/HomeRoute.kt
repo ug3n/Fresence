@@ -113,9 +113,9 @@ internal val HomeRoute.inSettingsPane: Boolean
         HomeRoute.Profile, HomeRoute.Rooms, is HomeRoute.RoomPage, HomeRoute.Devices, HomeRoute.Lifetimes -> true
         HomeRoute.Advanced, HomeRoute.View, HomeRoute.Hide, HomeRoute.Integrations, HomeRoute.Shortcuts -> true
         HomeRoute.About, HomeRoute.Security, HomeRoute.Energy, HomeRoute.Licenses -> true
-        HomeRoute.Reports, is HomeRoute.Report, HomeRoute.Widgets -> true
+        HomeRoute.Reports, is HomeRoute.Report, HomeRoute.Widgets, HomeRoute.ConnectShell -> true
         HomeRoute.Home, HomeRoute.Settings, is HomeRoute.Editor, HomeRoute.Packs -> false
-        is HomeRoute.Factory, HomeRoute.ConnectShell -> false
+        is HomeRoute.Factory -> false
     }
 
 internal fun settingsPaneRun(path: List<HomeRoute>): List<HomeRoute> {
@@ -170,6 +170,7 @@ internal fun SettingsSection.route(): HomeRoute = when (this) {
     SettingsSection.Rooms -> HomeRoute.Rooms
     SettingsSection.Devices -> HomeRoute.Devices
     SettingsSection.Media -> HomeRoute.Lifetimes
+    SettingsSection.Shell -> HomeRoute.ConnectShell
     SettingsSection.Advanced -> HomeRoute.Advanced
     SettingsSection.About -> HomeRoute.About
 }
