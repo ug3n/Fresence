@@ -23,6 +23,7 @@ internal const val FLAKE_TURN = 140f
 internal const val GRAIN_ROUNDNESS = 0.6f
 internal const val KICK = 0.35f
 private const val STEP_S = 0.004f
+private const val LONGEST_ADVANCE_S = 0.1f
 private const val LANDING_AGE_S = 0.25f
 private const val CALM_VORTEX = 0.05f
 private const val COLUMNS = 48
@@ -173,7 +174,7 @@ internal class Snowstorm(seed: Int = SEED) {
     }
 
     fun advance(by: Float) {
-        pending += by
+        pending += by.coerceAtMost(LONGEST_ADVANCE_S)
         while (pending >= STEP_S) {
             pending -= STEP_S
             seconds += STEP_S

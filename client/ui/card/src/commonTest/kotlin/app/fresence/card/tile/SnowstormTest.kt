@@ -41,6 +41,17 @@ class SnowstormTest {
     }
 
     @Test
+    fun minutesInTheBackgroundDoNotSettleTheSnow() {
+        val storm = Snowstorm()
+        storm.shake(0.8f, -0.6f)
+        storm.run(0.5f)
+
+        storm.advance(300f)
+
+        assertTrue(storm.moving)
+    }
+
+    @Test
     fun driftComesBackWhole() {
         val storm = Snowstorm()
 
