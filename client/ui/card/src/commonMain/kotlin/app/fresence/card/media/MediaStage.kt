@@ -109,10 +109,12 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
-private fun tapLabel(shown: SeriesItem?, playback: SeriesPlayback): StringResource = when {
-    shown is SeriesItem.Shot -> Res.string.viewer_controls
-    playback.paused || playback.ended || playback.failed || !playback.pausable -> Res.string.clip_preview_play
-    else -> Res.string.clip_preview_pause
+private fun tapLabel(shown: SeriesItem?, playback: SeriesPlayback): StringResource = when (shown) {
+    is SeriesItem.Shot -> Res.string.viewer_controls
+    is SeriesItem.Reel, null -> {
+        val plays = !playback.paused && !playback.ended && !playback.failed && playback.pausable
+        if (plays) Res.string.clip_preview_pause else Res.string.clip_preview_play
+    }
 }
 
 @Composable

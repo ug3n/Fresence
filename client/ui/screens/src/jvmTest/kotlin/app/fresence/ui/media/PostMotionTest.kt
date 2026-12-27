@@ -781,8 +781,9 @@ class PostMotionTest : MainClockTest() {
         val pixels = onRoot().captureToImage().toPixelMap()
         val panel = onNodeWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val y = (panel.bottom - panel.height / 4).toInt()
-        val room = pixels[panel.left.toInt() / 2, y].red
-        return (pixels[panel.right.toInt() - 3, y].red / room).takeIf { room > DARK_ROOM }
+        val room = pixels[panel.left.toInt() / 2, y]
+        val underClip = engine.shows(WINDOW_CLIP, room) || engine.shows(FACE_CLIP, room)
+        return (pixels[panel.right.toInt() - 3, y].red / room.red).takeIf { room.red > DARK_ROOM && !underClip }
     }
 
     @Test
