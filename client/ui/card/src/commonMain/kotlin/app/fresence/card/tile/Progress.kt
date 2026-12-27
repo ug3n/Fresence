@@ -162,37 +162,43 @@ fun LinearMeter(
         while (periodMs > 0L) withFrameMillis { waveCycle.floatValue = (it % periodMs) / periodMs.toFloat() }
     }
     Canvas(modifier.then(presence.tracker).size(WavyProgressIndicatorDefaults.LinearContainerWidth, WavyProgressIndicatorDefaults.LinearContainerHeight)) {
-        val mid = size.height / 2
         val stroke = strokeWidth.toPx()
-        val cap = stroke / 2
-        val head = size.width * fill.value
-        val trackFrom = trackStart(head, WavyProgressIndicatorDefaults.LinearIndicatorTrackGapSize.toPx(), cap)
-        if (trackFrom < size.width - cap) {
-            drawLine(color.copy(alpha = TRACK_ALPHA), Offset(trackFrom, mid), Offset(size.width - cap, mid), stroke, StrokeCap.Round)
-        }
-        drawWave(
-            cap,
-            head - cap,
-            mid,
-            depth.value * (size.height - stroke) / 2,
-            BarWavelength.toPx(),
-            waveCycle.floatValue * BarWavelength.toPx(),
-            color,
-            stroke,
+        drawLinearMeter(
+            head = size.width * fill.value,
+            gap = WavyProgressIndicatorDefaults.LinearIndicatorTrackGapSize.toPx(),
+            peak = depth.value * (size.height - stroke) / 2,
+            wavelength = BarWavelength.toPx(),
+            phase = waveCycle.floatValue * BarWavelength.toPx(),
+            color = color,
+            stroke = stroke,
         )
     }
 }
 
-// As the M3 LinearProgressIndicator: the gap grows with the fill up to its size, so the track does not jump as the fill leaves or reaches zero.
-internal fun trackStart(head: Float, gap: Float, cap: Float): Float = head + head.coerceAtMost(gap) + cap
+@Suppress("ktlint:standard:max-line-length")
+internal fun DrawScope.drawLinearMeter(head: Float, gap: Float, peak: Float, wavelength: Float, phase: Float, color: Color, stroke: Float) {
+    val mid = size.height / 2
+    val cap = stroke / 2
+    val fillEnd = visibleFillEnd(head, stroke)
+    val trackFrom = trackStart(fillEnd, gap, stroke)
+    if (trackFrom < size.width - cap) {
+        drawLine(color.copy(alpha = TRACK_ALPHA), Offset(trackFrom, mid), Offset(size.width - cap, mid), stroke, StrokeCap.Round)
+    }
+    drawWave(cap, fillEnd - cap, mid, peak, wavelength, phase, color, stroke)
+}
+
+internal fun visibleFillEnd(head: Float, stroke: Float): Float = if (head > 0f) head.coerceAtLeast(stroke) else 0f
+
+internal fun trackStart(fillEnd: Float, gap: Float, stroke: Float): Float = fillEnd + (fillEnd - stroke).coerceIn(0f, gap) + stroke / 2
 
 private fun DrawScope.drawWave(from: Float, to: Float, mid: Float, peak: Float, wavelength: Float, phase: Float, color: Color, stroke: Float) {
     if (to < from) return
+    fun waveY(x: Float) = mid - peak * sin(2 * PI.toFloat() * (x - phase) / wavelength)
+    if (to == from) return drawCircle(color, stroke / 2, Offset(from, waveY(from)))
     val path = Path()
     var x = from
     while (true) {
-        val y = mid - peak * sin(2 * PI.toFloat() * (x - phase) / wavelength)
-        if (x == from) path.moveTo(x, y) else path.lineTo(x, y)
+        if (x == from) path.moveTo(x, waveY(x)) else path.lineTo(x, waveY(x))
         if (x >= to) break
         x = (x + WAVE_STEP_PX).coerceAtMost(to)
     }
