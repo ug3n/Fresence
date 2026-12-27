@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -86,6 +88,8 @@ private const val FOCUS_LAYER_MIN_PX = 500
 private const val MIN_TAB_STOPS = 7
 private const val MAX_TAB_STOPS = 40
 private const val MOTION_SAMPLES = 6
+private const val CREATING = "Creating your account"
+private const val FILL_INSET_PX = 30
 
 @OptIn(ExperimentalTestApi::class)
 class FirstRunJourneyTest : MainClockTest() {
@@ -583,7 +587,7 @@ class FirstRunJourneyTest : MainClockTest() {
     @Test
     fun signInAndTheInviteDockDoNotWaitForTheAccount() = waitingAccount { agent, _ ->
         waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("Sign in") && showsText("I have an invite") }
-        onNodeWithText("Invite a friend").assertIsNotEnabled()
+        onNodeWithText(CREATING).assertIsNotEnabled()
         assertNull(agent.model.value.me)
     }
 
@@ -617,7 +621,7 @@ class FirstRunJourneyTest : MainClockTest() {
         val headers = mutableListOf<IntArray>()
         accountArrival(pixels = true, wide = wide) {
             headers += header()
-            places += assertNotNull(invite(), "no invite button")
+            places += mainButton().boundsInRoot
         }
         val swap = headers.indexOfFirst { !it.contentEquals(headers.first()) }
         assertTrue(swap > 0, "the title never changed")
@@ -632,6 +636,21 @@ class FirstRunJourneyTest : MainClockTest() {
         val settled = docks.last()
         val farthest = docks.maxBy { oklabDistance(it, settled) }
         assertTrue(oklabDistance(farthest, settled) < 2f, "the dock went through $farthest on its way to $settled")
+    }
+
+    @Test
+    fun theInviteButtonSaysTheAccountIsBeingMadeAndBecomesReadyWithoutASnap() {
+        val fills = mutableListOf<Color>()
+        val labels = mutableSetOf<String>()
+        accountArrival(pixels = true) {
+            val button = mainButton()
+            labels += button.config[SemanticsProperties.Text].first().text
+            fills += onRoot().captureToImage().toPixelMap()[button.boundsInRoot.left.toInt() + FILL_INSET_PX, button.boundsInRoot.center.y.toInt()]
+        }
+        val whole = oklabDistance(fills.first(), fills.last())
+        val step = fills.zipWithNext(::oklabDistance).max()
+        assertTrue(step < whole / 2, "the button fill jumped $step of $whole in one frame")
+        assertEquals(setOf(CREATING, "Invite a friend"), labels)
     }
 
     @Test
@@ -736,6 +755,9 @@ class FirstRunJourneyTest : MainClockTest() {
 
     private fun ComposeUiTest.invite(): Rect? =
         onAllNodesWithText("Invite a friend").fetchSemanticsNodes().map { it.boundsInRoot }.firstOrNull { it.width > 0f }
+
+    private fun ComposeUiTest.mainButton(): SemanticsNode =
+        onAllNodes(hasText(CREATING) or hasText("Invite a friend")).fetchSemanticsNodes().first { it.boundsInRoot.width > 0f }
 
     private fun ComposeUiTest.inviteTop(): Float? = invite()?.top
 

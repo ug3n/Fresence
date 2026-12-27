@@ -5,16 +5,20 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -46,6 +50,8 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -95,6 +102,7 @@ import app.fresence.ui.layer.endsRenameOnTouchOutside
 import app.fresence.ui.model.JoinRowItem
 import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.RoomItem
+import app.fresence.ui.onboarding.FirstAccountUi
 import app.fresence.ui.onboarding.FirstWait
 import app.fresence.ui.platform.CardsPadding
 import app.fresence.ui.platform.HomeColumnWidth
@@ -106,6 +114,7 @@ import app.fresence.ui.platform.maxLanesOf
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.connection_unreached
 import app.fresence.ui.resources.hold_sticker_full
+import app.fresence.ui.resources.home_account_creating
 import app.fresence.ui.resources.home_account_later
 import app.fresence.ui.resources.home_account_later_minutes
 import app.fresence.ui.resources.home_default_room
@@ -200,10 +209,10 @@ class BesidePanel(val open: Boolean = false, val lag: () -> Dp = { 0.dp })
 
 private fun homeInset(width: Dp, layout: LayoutClass): Dp = if (layout == LayoutClass.DESKTOP) ((width - HomeColumnWidth) / 2).coerceAtLeast(0.dp) else 0.dp
 
-private fun homeLane(layout: LayoutClass, window: Dp, cap: Dp, wide: Boolean): HomeLane {
+private fun homeLane(layout: LayoutClass, window: Dp, cap: Dp, wide: Boolean, under: Dp?): HomeLane {
     val width = if (cap == Dp.Unspecified) window else minOf(window, cap)
     val inset = homeInset(width, layout)
-    return HomeLane(layout, homeLaneWidth(width - inset * 2, layout), wide, inset)
+    return HomeLane(layout, homeLaneWidth(width - inset * 2, layout), wide, inset, under)
 }
 
 private fun Modifier.homeWidth(cap: Dp) = wrapContentWidth().widthIn(max = cap).fillMaxSize()
@@ -346,6 +355,12 @@ fun RoomsContent(
         val dockBottom = inviteFirst != null && (maxWidth < CompactWidth || (inviteFirst.beside && !actionsFit))
         val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         val shown = current
+        val friend = rememberFirstFriend(ui.handoff, current?.id, pages)
+        var freed by remember(current == null) { mutableIntStateOf(0) }
+        var dockHeight by remember { mutableIntStateOf(0) }
+        val under = with(LocalDensity.current) { dockHeight.toDp() }
+        val dockCap = homeWidthCap(layout, current != null, samples.isNotEmpty())
+        val phone = minOf(maxWidth, dockCap) < CompactWidth
         val snowing = LocalSeason.current?.particles == SeasonParticles.SNOW && current != null
         AnimatedVisibility(snowing, enter = fadeIn(effects), exit = fadeOut(effects), label = "season_snow") { SeasonSnow() }
         AnimatedContent(
@@ -364,9 +379,7 @@ fun RoomsContent(
         ) { (rooms, current) ->
             val swappedOut = transition.targetState == EnterExitState.PostExit && ownRoomArrives(current, shown)
             val cap = homeWidthCap(layout, current != null, samples.isNotEmpty())
-            val lane = homeLane(layout, maxWidth, cap, wide)
-            var freed by remember { mutableIntStateOf(0) }
-            val friend = rememberFirstFriend(ui.handoff, current?.id, pages)
+            val lane = homeLane(layout, maxWidth, cap, wide, if (phone) under else null)
             // The page of the last room that was left fades out without its invite.
             val mode = homeMode(current, samples.isNotEmpty() && shown != null, wide, friend.card, handedOff = freed > 0)
             Column(Modifier.graphicsLayer { alpha = if (swappedOut) 0f else 1f }.behindPanel(maxWidth, layout, beside.lag).homeWidth(cap)) {
@@ -380,11 +393,11 @@ fun RoomsContent(
 
                     is HomeMode.InRoom -> {
                         val motion = remember(effects) { InviteMotion(effects) }
-                        var dockHeight by remember { mutableIntStateOf(0) }
                         val fadingDock = mode is HomeMode.Handoff && dockHeight > 0
                         val inviteActions: @Composable () -> Unit = {
                             ZeroActions(platform, { actions.inviteTo(mode.room.id) }, !working, onLink, rememberJoinByLink(actions, platform.hasHover))
                         }
+                        val join = rememberJoinByLink(actions, platform.hasHover)
                         val undockedInvite: @Composable () -> Unit = {
                             Folding(mode is HomeMode.InviteFirst && !dockBottom, motion) {
                                 inviteActions()
@@ -431,31 +444,24 @@ fun RoomsContent(
                                     platform.clipRecorder != null, platform.hasHover, ownCard = ownCard,
                                     samples = place, onSignIn = start?.onShowCode.takeIf { mode is HomeMode.InviteFirst },
                                     lane = lane,
-                                    under = if (docked) with(LocalDensity.current) { dockHeight.toDp() } else 0.dp,
+                                    under = if (docked) under else 0.dp,
                                     restoredScroll = platform.scrollRestore?.let { it::take } ?: { null },
                                 )
                             }
-                            val dock = lane.dockWidth.dockSurface()
-                            Box(Modifier.align(lane.dockPlace).padding(horizontal = lane.inset)) {
-                                if (fadingDock) {
-                                    val fade = remember { Animatable(1f) }
-                                    LaunchedEffect(Unit) { fade.animateTo(0f, effects) }
-                                    val fading = Modifier.height(with(LocalDensity.current) { dockHeight.toDp() }).graphicsLayer { alpha = fade.value }
-                                    Box(fading.then(dock).padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
-                                        ZeroActions(platform, onInvite = {}, enabled = false, onLink, rememberJoinByLink(actions, platform.hasHover))
-                                    }
-                                } else {
-                                    Folding(dockBottom, motion) {
-                                        Box(dock.onSizeChanged { dockHeight = it.height }.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
-                                            inviteActions()
-                                        }
-                                    }
+                            if (!phone) {
+                                val at = Modifier.align(lane.dockPlace).padding(horizontal = lane.inset)
+                                HomeDock(mode, dockBottom, fadingDock, { dockHeight = it }, at, lane.dockWidth) {
+                                    ZeroActions(platform, { actions.inviteTo(mode.room.id) }, !working && !fadingDock, onLink, join)
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+        if (phone) {
+            val mode = homeMode(current, samples.isNotEmpty(), wide, friend.card, handedOff = freed > 0)
+            PhoneDock(mode, current == null || dockBottom, dockHeight, { dockHeight = it }, dockCap, ui, actions, platform, start, current?.id, onLink)
         }
         if (postLayer != null) {
             Box(Modifier.fillMaxSize()) {
@@ -790,16 +796,11 @@ private fun ZeroRooms(
     val onInvite = { if (real != null) actions.inviteFriend(roomName) }
     val actionsRow: @Composable () -> Unit = {
         NoticeAnchor {
-            ZeroActions(platform, onInvite, enabled = !ui.working && real != null, onLink, rememberJoinByLink(actions, platform.hasHover), firstUi?.wait)
+            ZeroActions(platform, onInvite, enabled = !ui.working && real != null, onLink, rememberJoinByLink(actions, platform.hasHover), firstUi)
         }
     }
-    val joins: @Composable () -> Unit = {
-        Box(Modifier.animateContentSize(Motion.page(IntSize.VisibilityThreshold))) {
-            if (ui.joins.isNotEmpty()) JoinRows(ui.joins, actions::cancelJoin, Modifier.padding(top = 8.dp))
-        }
-    }
+    val joins: @Composable () -> Unit = { Joins(ui, actions) }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        val adaptive = maxWidth + 32.dp >= CompactWidth
         if (lane.wide && samples.isNotEmpty()) {
             val motion = remember(effects) { InviteMotion(effects) }
             var cardsHeight by remember { mutableIntStateOf(0) }
@@ -822,7 +823,7 @@ private fun ZeroRooms(
                     Box(dock.then(measured).padding(start = 16.dp, top = 8.dp, end = 16.dp)) { actionsRow() }
                 }
             }
-        } else if (adaptive) {
+        } else if (lane.under == null) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom))) {
                 ownCards(
                     Modifier.weight(1f, fill = false),
@@ -832,13 +833,8 @@ private fun ZeroRooms(
                 joins()
             }
         } else {
-            val below = samplesBelow(samples, start?.onDemo, entry, touch)
-            CardsUnderDock(true, lane.dockPlace, { modifier, under -> ownCards(modifier, below, under) }) { measured ->
-                Column(Modifier.bleed(16.dp).dockSurface().then(measured).padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
-                    joins()
-                    actionsRow()
-                }
-            }
+            val bottomEdge = WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Bottom)
+            ownCards(Modifier.fillMaxSize().consumeWindowInsets(bottomEdge), samplesBelow(samples, start?.onDemo, entry, touch), lane.under)
         }
     }
 }
@@ -862,7 +858,8 @@ private fun CardsUnderDock(
     }
 }
 
-private class HomeLane(val layout: LayoutClass, width: Dp, val wide: Boolean, val inset: Dp) {
+// `under` is the height of the phone dock the home draws over its cards, null where the dock is inside them.
+private class HomeLane(val layout: LayoutClass, width: Dp, val wide: Boolean, val inset: Dp, val under: Dp?) {
     val dockWidth: Modifier = if (wide) Modifier.width(width + DockInset * 2) else Modifier.fillMaxWidth()
     val dockPlace: Alignment = if (wide) Alignment.BottomStart else Alignment.BottomCenter
 }
@@ -919,8 +916,85 @@ internal fun Modifier.bleed(edge: Dp) = layout { measurable, constraints ->
     layout(wide.width - 2 * px, wide.height) { wide.place(-px, 0) }
 }
 
+@Composable
+private fun Joins(ui: RoomsUiState, actions: HomeActions) {
+    Box(Modifier.animateContentSize(Motion.page(IntSize.VisibilityThreshold))) {
+        if (ui.joins.isNotEmpty()) JoinRows(ui.joins, actions::cancelJoin, Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun HomeDock(
+    mode: HomeMode,
+    docked: Boolean,
+    fading: Boolean,
+    onHeight: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    widthModifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (mode is HomeMode.HandedOff) return
+    val report by rememberUpdatedState(onHeight)
+    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val motion = remember(effects) { InviteMotion(effects) }
+    val alpha by animateFloatAsState(if (fading) 0f else 1f, effects, label = "dock_fade")
+    Box(modifier.windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Horizontal))) {
+        Folding(docked || fading, motion) {
+            val plate = widthModifier.graphicsLayer { this.alpha = alpha }.dockSurface().onSizeChanged { report(it.height) }
+            // A dock that folded away has no height to fade out or to leave behind after a handoff.
+            DisposableEffect(Unit) { onDispose { report(0) } }
+            Box(plate.padding(start = 16.dp, top = 8.dp, end = 16.dp)) { content() }
+        }
+    }
+}
+
+// One phone dock for the home without rooms and for the first room, so what it shows changes in place.
+@Composable
+private fun BoxScope.PhoneDock(
+    mode: HomeMode,
+    docked: Boolean,
+    height: Int,
+    onHeight: (Int) -> Unit,
+    cap: Dp,
+    ui: RoomsUiState,
+    actions: HomeActions,
+    platform: Platform,
+    start: HomeStart?,
+    room: RoomId?,
+    onLink: (String) -> Unit,
+) {
+    val fading = mode is HomeMode.Handoff && height > 0
+    val at = Modifier.align(Alignment.BottomCenter).widthIn(max = cap)
+    HomeDock(mode, docked, fading, onHeight, at, Modifier.fillMaxWidth()) {
+        val first = start?.account?.ui?.collectAsStateWithLifecycle()?.value
+        val real = ui.own != null && first?.done != false
+        val roomName = stringResource(Res.string.home_default_room)
+        Column {
+            if (room == null) Joins(ui, actions)
+            NoticeAnchor {
+                ZeroActions(
+                    platform,
+                    onInvite = {
+                        if (room != null) {
+                            actions.inviteTo(room)
+                        } else if (real) {
+                            actions.inviteFriend(roomName)
+                        }
+                    },
+                    enabled = !ui.working && !fading && (room != null || real),
+                    onLink,
+                    rememberJoinByLink(actions, platform.hasHover),
+                    first.takeIf { room == null },
+                )
+            }
+        }
+    }
+}
+
 private sealed interface MainAction {
     data object Invite : MainAction
+
+    data object Creating : MainAction
 
     data object OpenInvite : MainAction
 
@@ -940,14 +1014,20 @@ private fun MainLabel(action: MainAction) {
     val text = when (action) {
         MainAction.Invite -> stringResource(Res.string.home_invite_friend)
         MainAction.OpenInvite -> stringResource(Res.string.home_open_invite)
+        MainAction.Creating -> stringResource(Res.string.home_account_creating)
         is MainAction.Wait -> waitText(action.wait)
     }
     val symbol = when (action) {
         MainAction.Invite -> "person_add"
         MainAction.OpenInvite -> "confirmation_number"
+        MainAction.Creating -> null
         is MainAction.Wait -> if (action.wait is FirstWait.Limited) null else "wifi_off"
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
+        if (action == MainAction.Creating) {
+            LoadingIndicator(Modifier.size(24.dp), color = LocalContentColor.current)
+            Spacer(Modifier.size(12.dp))
+        }
         if (symbol != null) {
             Symbol(symbol, size = 24.dp)
             Spacer(Modifier.size(12.dp))
@@ -957,31 +1037,70 @@ private fun MainLabel(action: MainAction) {
 }
 
 @Composable
-internal fun ZeroActions(platform: Platform, onInvite: () -> Unit, enabled: Boolean, onLink: (String) -> Unit, onJoin: () -> Unit, wait: FirstWait? = null) {
+internal fun ZeroActions(
+    platform: Platform,
+    onInvite: () -> Unit,
+    enabled: Boolean,
+    onLink: (String) -> Unit,
+    onJoin: () -> Unit,
+    first: FirstAccountUi? = null,
+) {
     val copiedLinks = remember(platform) { platform.copiedLink ?: flowOf(false) }
     val linkCopied by copiedLinks.collectAsStateWithLifecycle(false)
     val paste = rememberPasteInvite(onLink)
+    val wait = first?.wait
     val main = when {
         wait != null -> MainAction.Wait(wait)
         linkCopied -> MainAction.OpenInvite
+        first?.done == false -> MainAction.Creating
         else -> MainAction.Invite
     }
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
-            onClick = if (main == MainAction.OpenInvite) paste else onInvite,
-            enabled = main == MainAction.OpenInvite || enabled && main !is MainAction.Wait,
-            modifier = Modifier.fillMaxWidth().heightIn(min = MainButtonHeight),
-            shapes = ButtonDefaults.shapes(),
+        val ready = main == MainAction.OpenInvite || enabled && main == MainAction.Invite
+        MainButton(main, ready, onClick = { if (main == MainAction.OpenInvite) paste() else onInvite() })
+        SideButton(invites = main == MainAction.OpenInvite, enabled, onInvite, onJoin)
+    }
+}
+
+private data class MainFace(val action: MainAction, val ready: Boolean)
+
+@Composable
+private fun MainButton(main: MainAction, ready: Boolean, onClick: () -> Unit) {
+    val colors = ButtonDefaults.buttonColors()
+    val fill = animateColorAsState(
+        if (ready) colors.containerColor else colors.disabledContainerColor,
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "main_fill",
+    )
+    val touches = remember { MutableInteractionSource() }
+    Button(
+        onClick = onClick,
+        enabled = ready,
+        interactionSource = touches,
+        modifier = Modifier.fillMaxWidth(),
+        shapes = ButtonDefaults.shapes(),
+        colors = colors.copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
+        contentPadding = PaddingValues(),
+    ) {
+        // The fill animates in the draw phase. It covers the button's indication, so that is drawn again above it.
+        Box(
+            Modifier.weight(1f).heightIn(min = MainButtonHeight)
+                .drawBehind { drawRect(fill.value) }
+                .indication(touches, LocalIndication.current)
+                .padding(ButtonDefaults.ContentPadding),
+            contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(
-                main,
-                transitionSpec = { labelSwap() },
+                MainFace(main, ready),
+                transitionSpec = { (fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut)).using(null) },
                 contentAlignment = Alignment.Center,
-                contentKey = { action -> (action as? MainAction.Wait)?.wait?.let { it::class } ?: action::class },
+                contentKey = { (action, _) -> (action as? MainAction.Wait)?.wait?.let { it::class } ?: action::class },
                 label = "main_action",
-            ) { action -> MainLabel(action) }
+            ) { face ->
+                val ink = if (face.ready) colors.contentColor else colors.disabledContentColor
+                CompositionLocalProvider(LocalContentColor provides ink) { MainLabel(face.action) }
+            }
         }
-        SideButton(invites = main == MainAction.OpenInvite, enabled, onInvite, onJoin)
     }
 }
 

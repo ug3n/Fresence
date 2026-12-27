@@ -1177,6 +1177,7 @@
     <string name="devices_remove_confirm">Remove</string>
     <string name="devices_remove_hint">It signs out and loses the keys</string>
     <string name="devices_remove_title">Remove %1$s?</string>
+    <string name="home_account_creating">Creating your account</string>
     <string name="home_invite_friend">Invite a friend</string>
     <string name="home_have_invite">I have an invite</string>
     <string name="home_sign_in">Sign in</string>

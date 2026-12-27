@@ -264,7 +264,7 @@ class ZeroRoomsConnectionTest : MainClockTest() {
     fun aRateLimitedFirstLaunchSaysWhenTheAccountComesWhereTheInviteStands() = runSkikoOnMainClock {
         val agent = NoAccountYet(stage, ClientError.Limit("registration_rate_limited", 25.minutes))
         newcomer(agent)
-        onNodeWithText("Invite a friend").assertIsNotEnabled()
+        onNodeWithText("Creating your account").assertIsNotEnabled()
         assertTrue(showsText("I have an invite"))
 
         agent.answer.complete(Unit)

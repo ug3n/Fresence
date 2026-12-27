@@ -1212,6 +1212,7 @@
     <string name="devices_remove_confirm">Убрать</string>
     <string name="devices_remove_hint">Оно выйдет из аккаунта и потеряет ключи</string>
     <string name="devices_remove_title">Убрать %1$s?</string>
+    <string name="home_account_creating">Создаем аккаунт</string>
     <string name="home_invite_friend">Пригласить друга</string>
     <string name="home_have_invite">У меня приглашение</string>
     <string name="home_sign_in">Войти</string>
