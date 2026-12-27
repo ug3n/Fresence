@@ -5,6 +5,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -129,7 +131,7 @@ func checkRuntimeDir(path string) error {
 	if err != nil {
 		return &unavailableError{reason: fmt.Sprintf("XDG_RUNTIME_DIR: %v", err)}
 	}
-	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || int(stat.Uid) != os.Getuid() {
+	if !ownedByUser(info) {
 		return &unavailableError{reason: "XDG_RUNTIME_DIR belongs to another user"}
 	}
 	return nil
@@ -142,8 +144,33 @@ func dial(path string) (net.Conn, error) {
 	return dialer.DialContext(ctx, "unix", path)
 }
 
+const (
+	maxSocketPath = 100
+	sharedTemp    = "/tmp"
+)
+
+// The app picks the same path (linux/XdgDirs.kt); the two change together.
+func launchSocketPath(dir, shared string) string {
+	path := filepath.Join(dir, launchSocket)
+	if len(path) <= maxSocketPath {
+		return path
+	}
+	private := filepath.Join(shared, fmt.Sprintf("%s-%d", appDir, os.Getuid()))
+	info, err := os.Lstat(private)
+	if err != nil || !info.IsDir() || !ownedByUser(info) {
+		return path
+	}
+	sum := sha256.Sum256([]byte(dir))
+	return filepath.Join(private, hex.EncodeToString(sum[:8])+".sock")
+}
+
+func ownedByUser(info os.FileInfo) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(stat.Uid) == os.Getuid()
+}
+
 func whyUnavailable(dir string) error {
-	conn, err := dial(filepath.Join(dir, launchSocket))
+	conn, err := dial(launchSocketPath(dir, sharedTemp))
 	if err != nil {
 		return &unavailableError{reason: "the app is not running"}
 	}

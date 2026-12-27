@@ -11,6 +11,8 @@ internal interface UserDirs {
     fun state(app: String, env: (String) -> String?, home: String): Path
 
     fun runtime(app: String, env: (String) -> String?): Path
+
+    fun launchSocket(app: String, env: (String) -> String?): Path = runtime(app, env).resolve("desktop.sock")
 }
 
 // Agents up to v0.11 kept config.json in Go's os.UserConfigDir(), the same file.

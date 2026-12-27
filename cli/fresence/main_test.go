@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -402,6 +403,18 @@ func TestWatchPrintsEveryStateUntilTheStreamEnds(t *testing.T) {
 	}
 	if got.code != exitNoSocket {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestTooLongLaunchSocketPathIsTheOneTheAppPicks(t *testing.T) {
+	t.Parallel()
+	shared := t.TempDir()
+	if err := os.Mkdir(filepath.Join(shared, fmt.Sprintf("%s-%d", appDir, os.Getuid())), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got := launchSocketPath("/"+strings.Repeat("r", 108), shared)
+	if filepath.Base(got) != "8128b6a89c40dc80.sock" {
+		t.Fatal(got)
 	}
 }
 

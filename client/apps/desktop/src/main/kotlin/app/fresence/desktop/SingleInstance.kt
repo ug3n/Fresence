@@ -3,6 +3,7 @@ package app.fresence.desktop
 import app.fresence.client.runtime.Logger
 import app.fresence.desktop.api.API_CONSENT_REQUEST
 import app.fresence.desktop.api.ApiConsent
+import app.fresence.desktop.os.osCapabilities
 import app.fresence.model.AccountEditing
 import app.fresence.model.ClientError
 import app.fresence.model.SessionState
@@ -89,7 +90,7 @@ internal suspend fun AccountEditing.performIncognitoRequest(request: LaunchReque
     }
 }
 
-internal fun instanceSocketPath(app: String): Path = runtimeDir(app).resolve("desktop.sock")
+internal fun instanceSocketPath(app: String): Path = osCapabilities.dirs.launchSocket(app, System::getenv)
 
 internal fun instanceLockPath(app: String): Path = stateDir(app).resolve("desktop.lock")
 
@@ -110,12 +111,17 @@ internal class LaunchRequests(private val first: Launch) {
     }
 }
 
-internal class SingleInstance private constructor(private val server: ServerSocketChannel, private val path: Path) : Closeable {
+internal class SingleInstance private constructor(private val server: Result<ServerSocketChannel>, private val path: Path) : Closeable {
+    // Not logged by claim(): it runs before the log file is set up.
+    fun logSocketFailure(log: Logger) {
+        server.onFailure { log.warn("desktop_launch_socket_failed", "bytes" to path.toString().toByteArray().size, cause = it) }
+    }
+
     @Synchronized
     override fun close() {
         // A later instance may own the path by now.
-        if (!server.isOpen) return
-        server.close()
+        val open = server.getOrNull()?.takeIf { it.isOpen } ?: return
+        open.close()
         Files.deleteIfExists(path)
     }
 
@@ -184,9 +190,11 @@ internal class SingleInstance private constructor(private val server: ServerSock
         }
 
         private fun listen(path: Path, onConsentRequest: (SocketChannel) -> Unit, onLaunch: (Launch) -> Unit): SingleInstance {
-            Files.createDirectories(path.parent)
-            Files.deleteIfExists(path)
-            val server = ServerSocketChannel.open(StandardProtocolFamily.UNIX).bind(UnixDomainSocketAddress.of(path))
+            val server = try {
+                bind(path)
+            } catch (e: IOException) {
+                return SingleInstance(Result.failure(e), path)
+            }
             thread(isDaemon = true, name = "single-instance") {
                 while (server.isOpen) {
                     val channel = try {
@@ -207,11 +215,23 @@ internal class SingleInstance private constructor(private val server: ServerSock
                     Launch.decode(line)?.let(onLaunch)
                 }
             }
-            val instance = SingleInstance(server, path)
+            val instance = SingleInstance(Result.success(server), path)
             // `fresence` reads an API connection that drops while this socket accepts as the API turned off,
             // and at a signal the kernel closes the API connections first.
             Runtime.getRuntime().addShutdownHook(thread(start = false) { instance.close() })
             return instance
+        }
+
+        private fun bind(path: Path): ServerSocketChannel {
+            val server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)
+            try {
+                Files.createDirectories(path.parent)
+                Files.deleteIfExists(path)
+                return server.bind(UnixDomainSocketAddress.of(path))
+            } catch (e: IOException) {
+                server.close()
+                throw e
+            }
         }
 
         private fun readLine(channel: SocketChannel): String {

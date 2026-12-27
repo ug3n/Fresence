@@ -138,8 +138,9 @@ private const val CURSOR_SHAKE_OFF_FILE = "cursor-shake-off"
 private const val CRASH_REPORTS_FILE = "crash-reports"
 private val WINDOW_SAVE_DELAY = 1.seconds
 
-private fun installProcessWide(log: TracedLogger) {
+private fun installProcessWide(log: TracedLogger, instance: SingleInstance) {
     ProcessLog.attach(log)
+    instance.logSocketFailure(log)
     installAppCatalog(readLocalApps(configPath().resolveSibling(LOCAL_APPS_FILE).toFile(), log))
 }
 
@@ -151,7 +152,7 @@ fun main(args: Array<String>) {
     val reports = LogReports { Clock.System.now() }
     val logFile = LogFile(stateDir(APP_DIR).resolve(LOG_DIR).toFile(), desktopLogSession()) { Clock.System.now() }
     val coreLog = TracedLogger(DesktopLogger(reports, logFile))
-    installProcessWide(coreLog)
+    installProcessWide(coreLog, instance)
     logUncaughtExceptions(coreLog)
     logLifecycle()
     val reportConsent = reportCrashes()

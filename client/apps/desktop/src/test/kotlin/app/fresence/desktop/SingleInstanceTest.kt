@@ -1,5 +1,7 @@
 package app.fresence.desktop
 
+import app.fresence.client.RecordingLog
+import app.fresence.desktop.linux.reachableSocketPath
 import app.fresence.desktop.os.HostOs
 import java.io.IOException
 import java.net.StandardProtocolFamily
@@ -11,6 +13,7 @@ import java.nio.channels.SocketChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -191,6 +194,42 @@ class SingleInstanceTest {
         val instance = SingleInstance.claim(lock, socket, Launch(LaunchRequest.OPEN), acquire = { throw IOException("No locks available") }) {}
 
         assertNotNull(instance).use { assertTrue(SingleInstance.forward(socket, Launch(LaunchRequest.OPEN))) }
+    }
+
+    @Test
+    fun aSocketPathTooLongForAUnixSocketStillStartsTheApp() {
+        val lock = socket.resolveSibling("desktop.lock")
+        val tooLong = socket.resolveSibling("r".repeat(108)).resolve("desktop.sock")
+
+        val instance = SingleInstance.claim(lock, tooLong, Launch(LaunchRequest.OPEN)) {}
+
+        val log = RecordingLog("desktop")
+        assertNotNull(instance).use { it.logSocketFailure(log) }
+        assertTrue(log.has("desktop_launch_socket_failed"), "${log.lines}")
+        assertFalse(SingleInstance.forward(tooLong, Launch(LaunchRequest.OPEN)))
+    }
+
+    @Test
+    fun aLaunchReachesTheAppUnderARuntimeDirectoryTooLongForASocket() {
+        if (HostOs.current == HostOs.WINDOWS) return
+        val shared = tempDir("s")
+        val tooLong = socket.resolveSibling("r".repeat(108)).resolve("desktop.sock")
+
+        val short = reachableSocketPath("fresence", tooLong, shared)
+
+        instanceAt(Files.createDirectories(short.parent).resolve(short.fileName)).use {
+            assertTrue(SingleInstance.forward(short, Launch(LaunchRequest.OPEN)))
+        }
+        assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(short.parent)))
+        assertEquals(tooLong, reachableSocketPath("fresence", tooLong, shared, uid = { -1 }))
+    }
+
+    @Test
+    fun theShortSocketNameIsTheOneTheCliComputes() {
+        if (HostOs.current == HostOs.WINDOWS) return
+        val tooLong = Path.of("/" + "r".repeat(108), "desktop.sock")
+
+        assertEquals("8128b6a89c40dc80.sock", reachableSocketPath("fresence", tooLong, tempDir("s")).fileName.toString())
     }
 
     @Test

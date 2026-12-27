@@ -30,6 +30,7 @@ import java.net.UnixDomainSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -44,17 +45,23 @@ private val OFF_TIMEOUT = 1.seconds
 
 private fun ownerUid(path: Path): Any = Files.getAttribute(path, "unix:uid")
 
-private fun processUid(): Any = ownerUid(Path.of("/proc/self"))
+internal fun processUid(): Any = ownerUid(Path.of("/proc/self"))
+
+internal fun claimPrivateDir(dir: Path, uid: Any): Boolean {
+    try {
+        Files.createDirectory(dir)
+    } catch (_: FileAlreadyExistsException) {
+        if (!Files.isDirectory(dir, NOFOLLOW_LINKS)) return false
+    }
+    if (ownerUid(dir) != uid) return false
+    Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"))
+    return true
+}
 
 // Null without a runtime directory of this user: the temp directory another user can prepare is no fallback.
 internal fun apiSocketPath(app: String, runtimeDir: String? = System.getenv("XDG_RUNTIME_DIR"), uid: () -> Any = ::processUid): Path? = try {
     val runtime = runtimeDir?.takeIf { it.isNotBlank() }?.let(Path::of)?.takeIf { ownerUid(it) == uid() }
-    runtime?.resolve(app)?.let { dir ->
-        if (!Files.exists(dir, NOFOLLOW_LINKS)) Files.createDirectory(dir)
-        if (!Files.isDirectory(dir, NOFOLLOW_LINKS) || ownerUid(dir) != uid()) return null
-        Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"))
-        dir.resolve("api.sock")
-    }
+    runtime?.resolve(app)?.takeIf { claimPrivateDir(it, uid()) }?.resolve("api.sock")
 } catch (_: IOException) {
     null
 } catch (_: UnsupportedOperationException) {

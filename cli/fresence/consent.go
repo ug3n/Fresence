@@ -40,7 +40,7 @@ func withConsent(runtimeDir string, out output, show func() error) error {
 }
 
 func askConsent(dir string, out output, unasked error) error {
-	conn, err := dial(filepath.Join(dir, launchSocket))
+	conn, err := dial(launchSocketPath(dir, sharedTemp))
 	if err != nil {
 		return unasked
 	}
