@@ -62,7 +62,7 @@ private val SIZE = TileSize(2, 2)
 private const val TILE = "steps"
 private const val LINE = "date +%s"
 
-private class Host : TileAgentHost {
+internal class Host : TileAgentHost {
     override val state = MutableStateFlow<TileAgentState>(TileAgentState.Off)
 
     override suspend fun connect() {
@@ -102,11 +102,12 @@ private class Host : TileAgentHost {
 private val OPENCODE = TileAgentProgram("opencode", "OpenCode", starts = true, picked = false)
 private val CLAUDE = TileAgentProgram("claude", "Claude Code", starts = false, picked = false)
 
-private class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : CustomTiles {
+internal class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : CustomTiles {
     override val view = MutableStateFlow(CustomTilesView())
     val drawn = MutableStateFlow(TilePreview())
     val asked = mutableListOf<String>()
     var stops = 0
+    val stopped = mutableListOf<String>()
     var pasted: TilePasted = TilePasted.Problem("no program")
 
     fun link(here: TileAgentStatus?, client: String = "claude-code") = view.update {
@@ -131,6 +132,7 @@ private class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : Custo
 
     override suspend fun stopAsking(tile: String) {
         stops++
+        stopped += tile
     }
 
     override fun tilePreview(looks: Flow<TileLook>): Flow<TilePreview> = combine(looks, drawn) { _, preview -> preview }

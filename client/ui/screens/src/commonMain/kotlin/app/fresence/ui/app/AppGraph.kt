@@ -93,7 +93,7 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
         factory { EditorState(agent, sources, start, saves, logWarn, files, clock) }
 
     fun factory(tile: String, size: TileSize, request: String, draft: FactoryDraft?) =
-        factory { FactoryState(agent.customTiles, tile, size, clock, request, draft) }
+        factory { FactoryState(agent.customTiles, tile, size, clock, request, draft, agent.customCards) }
 
     fun packPreview(link: String) = linkSheet { PackPreviewState(agent, link, clock) }
 

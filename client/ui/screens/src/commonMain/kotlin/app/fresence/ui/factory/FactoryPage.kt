@@ -1,5 +1,7 @@
 package app.fresence.ui.factory
 
+import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
@@ -19,6 +21,7 @@ import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.TileWishView
 import fresence.content.v1.Scene
+import fresence.content.v1.SceneDrawing
 
 enum class FactoryTool { DETAILS, TONE, SIZE, STATES }
 
@@ -70,6 +73,9 @@ sealed interface FactoryPage {
 
     /** Null where the app starts no agent: on a phone, or while the user's own one listens. */
     val drawers: Drawers? get() = null
+
+    /** Send opens the connection page, since nothing could take the request. */
+    val needsAgent: Boolean get() = false
 
     /** A null `host` is a device that cannot serve an agent. */
     data class Connecting(
@@ -130,6 +136,31 @@ sealed interface FactoryPage {
         /** `working` locks the page until a version comes; an agent that improves the one shown leaves it open. */
         val atWork: Boolean get() = working || line is FactoryLine.Improving
     }
+
+    /** A whole card that is about to be asked for; with a `wish` it waits, draws, has failed or was stopped. */
+    data class CardAsk(
+        val makeup: CardMakeup,
+        val away: Boolean,
+        val wish: FirstWish? = null,
+        /** No computer has an agent linked, and a card has no way through a chat. */
+        override val needsAgent: Boolean = false,
+        val made: List<MadeCard> = emptyList(),
+        override val drawers: Drawers? = null,
+    ) : FactoryPage
+
+    /** A laid out card, to use, to correct in words or to throw away. */
+    data class CardDone(
+        val card: CustomCard,
+        val drawings: Map<String, SceneDrawing>,
+        /** What stands for its correction, null when nothing was asked. */
+        val line: FactoryLine?,
+        val working: Boolean,
+        val button: FactoryButton,
+        override val needsAgent: Boolean = false,
+        /** The name of the set the sheet asks about before it is thrown away. */
+        val throwing: String? = null,
+        override val drawers: Drawers? = null,
+    ) : FactoryPage
 }
 
 /** What the user did on the page; everything else is derived. */
@@ -159,18 +190,30 @@ internal data class FactoryChoices(
     /** The agent named by a tap, until its run is on. */
     val starting: String? = null,
     val said: String? = null,
+    /** The id of the whole card the page is about, null while it is about a tile. */
+    val card: String? = null,
+    val makeup: CardMakeup = CardMakeup.MIX,
+    val throwing: Boolean = false,
 )
 
 internal data class FactoryDrawing(
     val preview: TilePreview = TilePreview(),
     val scenes: Map<Int, Scene> = emptyMap(),
     val tones: Map<TileTone, Scene> = emptyMap(),
+    /** The custom tiles of the cards on the page, by card id. */
+    val cards: Map<String, Map<String, SceneDrawing>> = emptyMap(),
 )
 
 internal class OwnAgents(val found: List<TileAgentProgram> = emptyList(), val run: TileRun? = null, val silent: Boolean = false)
 
 /** A null `own` is a device that cannot serve an agent. */
-internal class FactoryWorld(val view: CustomTilesView, val host: TileAgentState?, val overdue: Boolean, val own: OwnAgents?) {
+internal class FactoryWorld(
+    val view: CustomTilesView,
+    val host: TileAgentState?,
+    val overdue: Boolean,
+    val own: OwnAgents?,
+    val cards: List<CustomCard> = emptyList(),
+) {
     /** With no agent linked to this device either. */
     val handsOut: Boolean get() = host == null && view.agent == null
 
@@ -180,7 +223,7 @@ internal class FactoryWorld(val view: CustomTilesView, val host: TileAgentState?
 
     fun drawers(choices: FactoryChoices): Drawers? = own?.takeUnless { listened }?.let { Drawers(it.found, choices.choosing, choices.said) }
 
-    fun nameOf(tile: String): String = view.tiles.firstOrNull { it.id == tile }?.name.orEmpty()
+    fun nameOf(wish: String): String = view.tiles.firstOrNull { it.id == wish }?.name ?: cards.firstOrNull { it.id == wish }?.title.orEmpty()
 }
 
 internal fun lookOf(id: String, tile: CustomTile?, choices: FactoryChoices): TileLook? {
@@ -206,25 +249,28 @@ internal fun factoryPage(id: String, world: FactoryWorld, drawing: FactoryDrawin
     val tile = world.view.tiles.firstOrNull { it.id == id }
     val agent = world.view.agent
     val unmade = tile?.versions.orEmpty().isEmpty()
-    val asked = tile?.wish?.text ?: choices.sent
     val program = choices.program ?: programOf(agent?.client)
-    val drawers = world.drawers(choices)
-    val away = agent?.here == TileAgentStatus.AWAY && drawers == null
     return when {
         choices.chat -> FactoryPage.Chat(choices.refusal?.standing?.words, examples.takeIf { unmade }.orEmpty(), choices.checking)
         choices.connecting -> FactoryPage.Connecting(world.host, examples, world.listened, program)
         choices.handed -> FactoryPage.Handoff(examples, true, choices.refusal, choices.checking)
-
-        unmade && asked != null -> {
-            val unsent = if (drawers == null) FactoryLine.Waiting else FactoryLine.Unclaimed
-            val wish = FirstWish(asked, wishLine(id, tile?.wish, world, choices) ?: unsent)
-            FactoryPage.FirstRequest(away, choices.begun, wish, world.handsOut, world.view.ideas, drawers)
-        }
-
-        unmade && world.handsOut -> FactoryPage.Handoff(examples)
-        unmade -> FactoryPage.FirstRequest(away, choices.begun, ideas = world.view.ideas, drawers = drawers)
+        choices.card != null -> cardPage(choices.card, world, drawing, choices)
+        unmade -> unmadePage(id, tile, world, choices, examples)
         else -> stage(id, tile, world, drawing, choices)
     }
+}
+
+private fun unmadePage(id: String, tile: CustomTile?, world: FactoryWorld, choices: FactoryChoices, examples: List<Scene>): FactoryPage {
+    val asked = tile?.wish?.text ?: choices.sent
+    val drawers = world.drawers(choices)
+    val away = world.view.agent?.here == TileAgentStatus.AWAY && drawers == null
+    if (asked != null) {
+        val unsent = if (drawers == null) FactoryLine.Waiting else FactoryLine.Unclaimed
+        val wish = FirstWish(asked, wishLine(id, tile?.wish, world, choices) ?: unsent)
+        return FactoryPage.FirstRequest(away, choices.begun, wish, world.handsOut, world.view.ideas, drawers)
+    }
+    if (world.handsOut) return FactoryPage.Handoff(examples)
+    return FactoryPage.FirstRequest(away, choices.begun, ideas = world.view.ideas, drawers = drawers)
 }
 
 private fun stage(id: String, tile: CustomTile?, world: FactoryWorld, drawing: FactoryDrawing, choices: FactoryChoices): FactoryPage.Stage {
@@ -265,7 +311,7 @@ private fun stage(id: String, tile: CustomTile?, world: FactoryWorld, drawing: F
     )
 }
 
-private fun buttonFor(wish: TileWishView?): FactoryButton = when (wish) {
+internal fun buttonFor(wish: TileWishView?): FactoryButton = when (wish) {
     is TileWishView.Working -> FactoryButton.STOP
     is TileWishView.Waiting -> FactoryButton.TAKE_BACK
     null, is TileWishView.Improving, is TileWishView.Failed -> FactoryButton.PLACE
@@ -276,7 +322,7 @@ private fun line(id: String, tile: CustomTile?, world: FactoryWorld, choices: Fa
     return wishLine(id, tile?.wish, world, choices, note) ?: FactoryLine.Note(note)
 }
 
-private fun wishLine(id: String, wish: TileWishView?, world: FactoryWorld, choices: FactoryChoices, note: String = ""): FactoryLine? =
+internal fun wishLine(id: String, wish: TileWishView?, world: FactoryWorld, choices: FactoryChoices, note: String = ""): FactoryLine? =
     choices.starting?.let { FactoryLine.Drawing(it) } ?: ownLine(id, wish, world) ?: agentLine(wish, world.view.agent, world.overdue, note)
 
 /** Null when the line is not up to an agent the app starts. */

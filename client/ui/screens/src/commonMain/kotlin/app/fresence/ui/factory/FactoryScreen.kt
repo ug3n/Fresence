@@ -93,6 +93,8 @@ fun FactoryPages(page: FactoryPage, text: String, events: FactoryEvents, modifie
                     if (wide) WideStagePage(shown, text, landing, events) else FactoryStagePage(shown, text, landing, events)
                     shown.approving?.let { ApprovalSheet(it, events) }
                 }
+
+                is FactoryPage.CardAsk, is FactoryPage.CardDone -> Unit
             }
         }
         page.drawers?.let { drawers ->
