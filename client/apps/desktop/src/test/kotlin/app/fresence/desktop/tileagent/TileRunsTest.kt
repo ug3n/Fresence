@@ -66,7 +66,7 @@ class TileRunsTest {
     private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(scheduler), log)
     private val bench = TileBench(env, account, { emptyMap() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
     private val programs = listOf(
-        AgentProgram("helper", "Helper", AgentLaunch(setOf(HostOs.current), arguments = { listOf("--url", it) })),
+        AgentProgram("helper", "Helper", AgentLaunch(setOf(HostOs.current), arguments = { url, _ -> listOf("--url", url) })),
         AgentProgram("talker", "Talker"),
     )
     private val search = AgentSearch(programs, HostOs.current, dir.resolve("home"), mapOf("PATH" to bin.toString()))
@@ -448,9 +448,39 @@ class AgentSearchTest {
     }
 
     @Test
+    fun codexRunsOnTheNewestListedSolModelOfItsCatalogAtHighEffort() {
+        val codex = install(path, "codex")
+        codex.writeText(
+            """
+            #!/bin/sh
+            echo '{"models":[{"slug":"a-astra","priority":1,"visibility":"list"},{"slug":"new-sol","priority":2,"visibility":"hide"},'
+            echo '{"slug":"old-sol","priority":9,"visibility":"list"},{"slug":"mid-sol","priority":3,"visibility":"list","extra":1}]}'
+            """.trimIndent() + "\n",
+        )
+        val launch = checkNotNull(agentPrograms.single { it.id == "codex" }.launch)
+
+        val given = launch.arguments("http://127.0.0.1:1/mcp", launch.model(codex, home))
+
+        assertEquals("mid-sol", given[given.indexOf("--model") + 1])
+        assertTrue("model_reasoning_effort=\"high\"" in given, "$given")
+    }
+
+    @Test
+    fun codexWithNoReadableCatalogGetsOnlyTheEffort() {
+        val codex = install(path, "codex")
+        codex.writeText("#!/bin/sh\necho 'unknown command'\nexit 2\n")
+        val launch = checkNotNull(agentPrograms.single { it.id == "codex" }.launch)
+
+        val given = launch.arguments("http://127.0.0.1:1/mcp", launch.model(codex, home))
+
+        assertTrue("--model" !in given, "$given")
+        assertTrue("model_reasoning_effort=\"high\"" in given, "$given")
+    }
+
+    @Test
     fun noLaunchCarriesTheSecretItself() {
         agentPrograms.mapNotNull { it.launch }.forEach { launch ->
-            val given = launch.arguments("http://127.0.0.1:1/mcp") + launch.environment("http://127.0.0.1:1/mcp", home).values
+            val given = launch.arguments("http://127.0.0.1:1/mcp", null) + launch.environment("http://127.0.0.1:1/mcp", home).values
             assertTrue(given.any { SECRET_ENV in it })
             assertTrue(given.any { "http://127.0.0.1:1/mcp" in it })
         }

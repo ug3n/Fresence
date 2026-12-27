@@ -19,9 +19,11 @@ private const val OPENCODE_SETTINGS = """{"mcp":{"fresence":{"type":"remote","ur
 /** How an agent runs once with our tools and nothing else; `provenOn` is where that was seen to hold. The prompt comes on stdin. */
 internal class AgentLaunch(
     val provenOn: Set<HostOs>,
-    val arguments: (url: String) -> List<String>,
+    val arguments: (url: String, model: String?) -> List<String>,
     /** `settings` is an empty directory of the run. */
     val environment: (url: String, settings: Path) -> Map<String, String> = { _, _ -> emptyMap() },
+    /** Which model a run takes; null leaves it to the program. */
+    val model: (program: Path, directory: Path) -> String? = { _, _ -> null },
 )
 
 /** An agent with no `launch` is started by the user in a terminal. */
@@ -38,7 +40,7 @@ internal val agentPrograms = listOf(
         "OpenCode",
         AgentLaunch(
             provenOn = setOf(HostOs.LINUX),
-            arguments = { listOf("run", "--standalone", "--archived") },
+            arguments = { _, _ -> listOf("run", "--standalone", "--archived") },
             environment = { url, settings ->
                 mapOf("OPENCODE_CONFIG_CONTENT" to OPENCODE_SETTINGS.format(url), "XDG_CONFIG_HOME" to settings.toString())
             },
@@ -49,9 +51,10 @@ internal val agentPrograms = listOf(
         "Codex",
         AgentLaunch(
             provenOn = setOf(HostOs.LINUX),
-            arguments = { url ->
+            arguments = { url, model ->
                 val off = listOf("shell_tool", "view_image", "hooks", "plugins", "apps", "multi_agent", "goals", "image_generation")
                 val settings = listOf(
+                    "model_reasoning_effort=\"high\"",
                     "approval_policy=\"never\"",
                     "web_search=\"disabled\"",
                     "default_permissions=\"tile\"",
@@ -61,8 +64,9 @@ internal val agentPrograms = listOf(
                     "mcp_servers.fresence.default_tools_approval_mode=\"approve\"",
                 )
                 listOf("exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--color", "never") +
-                    flags("--disable", off) + flags("-c", settings) + "-"
+                    flags("--model", listOfNotNull(model)) + flags("--disable", off) + flags("-c", settings) + "-"
             },
+            model = ::codexModel,
         ),
     ),
     AgentProgram("claude", "Claude Code"),

@@ -21,7 +21,7 @@ private val CLAUDE_CODE = AgentProgram("Claude Code", "claude") {
     """
     claude mcp remove --scope user fresence
     claude mcp add --transport http --scope user fresence ${it.url} --header "Authorization: Bearer ${it.token}"
-    claude "${it.request}"
+    claude --model sonnet --effort high "${it.request}"
     """.trimIndent()
 }
 
@@ -30,6 +30,7 @@ private val CODEX = AgentProgram("Codex", "codex") {
         "codex -c \"mcp_servers.fresence.url=${it.url}\"",
         "-c \"mcp_servers.fresence.http_headers.Authorization=Bearer ${it.token}\"",
         "-c \"mcp_servers.fresence.tool_timeout_sec=900\"",
+        "-c model_reasoning_effort=high",
         "\"${it.request}\"",
     ).joinToString(" ")
 }

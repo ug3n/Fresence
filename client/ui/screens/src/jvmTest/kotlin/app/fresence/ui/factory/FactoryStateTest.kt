@@ -473,7 +473,7 @@ class FactoryStateTest : MainClockTest() {
         val lines = programOf("claude-code").setup(AgentTask("http://127.0.0.1:1/mcp", "secret", "wait for wishes")).lines()
         assertEquals("claude mcp remove --scope user fresence", lines[0])
         assertEquals("claude mcp add --transport http --scope user fresence http://127.0.0.1:1/mcp --header \"Authorization: Bearer secret\"", lines[1])
-        assertEquals("claude \"wait for wishes\"", lines[2])
+        assertEquals("claude --model sonnet --effort high \"wait for wishes\"", lines[2])
         assertEquals(3, lines.size)
     }
 

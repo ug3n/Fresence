@@ -152,7 +152,7 @@ internal class TileRuns(
     private fun open(found: FoundAgent, given: RunPass, url: String, prompt: String) {
         val launch = checkNotNull(found.program.launch)
         files.prepare()
-        val command = listOf(found.file.toString()) + launch.arguments(url)
+        val command = listOf(found.file.toString()) + launch.arguments(url, launch.model(found.file, files.work))
         val environment = launch.environment(url, files.settings) + (SECRET_ENV to given.secret)
         val started = AgentProcess.start(command, environment, files.work, prompt, checkNotNull(words))
         process = started
