@@ -37,4 +37,4 @@ internal fun Device.doesNotSee(text: String) = step("does not see \"$text\"") {
     check(texts().none { text in it }) { "\"$text\" is on the screen: ${texts()}" }
 }
 
-private fun Device.holdsItsCard() = rightClicks(hasText(checkNotNull(model.me?.content?.main_card?.name)))
+internal fun Device.holdsItsCard() = rightClicks(hasText(checkNotNull(model.me?.content?.main_card?.name)))

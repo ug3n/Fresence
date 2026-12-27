@@ -40,17 +40,30 @@ sealed interface AvatarPhase {
     data class Page(val room: RoomId? = null, val removed: ByteString? = null, val pickFailure: AvatarPickFailure? = null, val writing: Boolean = false) :
         AvatarPhase
 
-    data class Choosing(val page: Page, val job: Job) : AvatarPhase
+    data class Choosing(val from: AvatarOrigin, val job: Job) : AvatarPhase
 
-    data class Crop(val page: Page, val preview: AvatarPreview, val saving: Boolean = false, val failure: AvatarSaveFailure? = null) : AvatarPhase
+    data class Crop(val from: AvatarOrigin, val preview: AvatarPreview, val saving: Boolean = false, val failure: AvatarSaveFailure? = null) : AvatarPhase
+}
+
+sealed interface AvatarOrigin {
+    val room: RoomId?
+    val phase: AvatarPhase
+
+    data class Card(override val room: RoomId?) : AvatarOrigin {
+        override val phase get() = AvatarPhase.Closed
+    }
+
+    data class SourcePage(override val phase: AvatarPhase.Page) : AvatarOrigin {
+        override val room get() = phase.room
+    }
 }
 
 data class AvatarEditUiState(val phase: AvatarPhase = AvatarPhase.Closed, val failures: List<ClientError> = emptyList()) {
     private val page: AvatarPhase.Page? get() = when (phase) {
         AvatarPhase.Closed -> null
         is AvatarPhase.Page -> phase
-        is AvatarPhase.Choosing -> phase.page
-        is AvatarPhase.Crop -> phase.page
+        is AvatarPhase.Choosing -> phase.from.phase as? AvatarPhase.Page
+        is AvatarPhase.Crop -> phase.from.phase as? AvatarPhase.Page
     }
     val open: Boolean get() = phase != AvatarPhase.Closed
     val preview: AvatarPreview? get() = (phase as? AvatarPhase.Crop)?.preview
@@ -89,27 +102,48 @@ class AvatarEditState(private val agent: AvatarEditing) : UiViewModel() {
         when (val phase = ui.phase) {
             is AvatarPhase.Choosing -> {
                 phase.job.cancel()
-                enter(phase.page)
+                enter(phase.from.phase)
             }
-            is AvatarPhase.Crop -> if (!phase.saving) enter(phase.page)
+            is AvatarPhase.Crop -> if (!phase.saving) enter(phase.from.phase)
             is AvatarPhase.Page, AvatarPhase.Closed -> cancel()
         }
     }
 
     fun pick(sources: PhotoSources, source: PhotoSource) {
         val page = idlePage()?.copy(pickFailure = null) ?: return
+        choose(sources, source, AvatarOrigin.SourcePage(page))
+    }
+
+    /** Opens the picker for the photo the own card shows in [room]: that room's own one, or the account's when it has none. */
+    fun replace(room: RoomId?, sources: PhotoSources) {
+        val library = sources.sources.firstOrNull { it != PhotoSource.CAMERA } ?: return
+        if (!ui.open) choose(sources, library, AvatarOrigin.Card(room?.takeIf { photoOf(it) != null }))
+    }
+
+    private fun choose(sources: PhotoSources, source: PhotoSource, from: AvatarOrigin) {
         val job = work.launch(start = CoroutineStart.LAZY) {
             val result = attempt {
                 sources.pick(source)?.let { previewOf(sources, it) }
             }
-            val failure = result.exceptionOrNull()?.asClientError()?.let {
-                AvatarPickFailure(source, unreadable = (it as? ClientError.Failed)?.reason == PHOTO_UNREADABLE)
-            }
+            val failure = result.exceptionOrNull()?.asClientError()
             val preview = result.getOrNull()
-            enter(if (preview != null) AvatarPhase.Crop(page, preview) else page.copy(pickFailure = failure))
+            ui = when {
+                preview != null -> ui.copy(phase = AvatarPhase.Crop(from, preview))
+                failure == null -> ui.copy(phase = from.phase)
+                else -> ui.refused(from, source, failure)
+            }
         }
-        enter(AvatarPhase.Choosing(page, job))
+        enter(AvatarPhase.Choosing(from, job))
         job.start()
+    }
+
+    private fun AvatarEditUiState.refused(from: AvatarOrigin, source: PhotoSource, failure: ClientError) = when (from) {
+        is AvatarOrigin.Card -> copy(phase = from.phase, failures = failures + failure)
+
+        is AvatarOrigin.SourcePage -> {
+            val unreadable = (failure as? ClientError.Failed)?.reason == PHOTO_UNREADABLE
+            copy(phase = from.phase.copy(pickFailure = AvatarPickFailure(source, unreadable)))
+        }
     }
 
     fun save(rect: CropRect) {
@@ -119,7 +153,7 @@ class AvatarEditState(private val agent: AvatarEditing) : UiViewModel() {
             val failure = attempt {
                 val image = crop.preview.image
                 val bytes = agent.avatar(crop.preview.path, rect.copy(referenceSide = maxOf(image.width, image.height))).toByteString()
-                agent.setAvatar(crop.page.room, bytes)
+                agent.setAvatar(crop.from.room, bytes)
             }.exceptionOrNull()?.asClientError()
             enter(if (failure == null) AvatarPhase.Closed else crop.copy(failure = avatarSaveFailure(failure)))
         }
@@ -127,7 +161,7 @@ class AvatarEditState(private val agent: AvatarEditing) : UiViewModel() {
 
     fun remove() {
         val page = idlePage() ?: return
-        val photo = agent.model.value.me?.content?.ownAvatar(page.room)?.takeIf { it.size > 0 }
+        val photo = photoOf(page.room)
         write(ByteString.EMPTY, done = page.copy(removed = photo), failed = page.copy(removed = null), shown = page.copy(removed = photo))
     }
 
@@ -150,6 +184,8 @@ class AvatarEditState(private val agent: AvatarEditing) : UiViewModel() {
     private fun enter(phase: AvatarPhase) {
         ui = ui.copy(phase = phase)
     }
+
+    private fun photoOf(room: RoomId?): ByteString? = agent.model.value.me?.content?.ownAvatar(room)?.takeIf { it.size > 0 }
 
     private fun idlePage() = (ui.phase as? AvatarPhase.Page)?.takeIf { !it.writing }
 

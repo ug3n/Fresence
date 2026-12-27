@@ -65,6 +65,8 @@ import app.fresence.model.Connection
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.Shell
 import app.fresence.ui.platform.MediaPicker
+import app.fresence.ui.platform.PhotoSource
+import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.QrScanner
 import app.fresence.ui.platform.TakenMedia
@@ -317,6 +319,9 @@ private class PhonePlatform(desktop: Platform, override val qrScanner: QrScanner
 private class ChooserPlatform(desktop: Platform, private val chosen: () -> String?) : Platform by desktop {
     override val mediaPicker: MediaPicker = object : MediaPicker by checkNotNull(desktop.mediaPicker) {
         override suspend fun pick(): TakenMedia? = chosen()?.let(TakenMedia::Photo)
+    }
+    override val photoSources: PhotoSources = object : PhotoSources by checkNotNull(desktop.photoSources) {
+        override suspend fun pick(source: PhotoSource): String? = chosen()
     }
 }
 

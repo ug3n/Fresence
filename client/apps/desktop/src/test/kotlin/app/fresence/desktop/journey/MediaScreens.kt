@@ -119,7 +119,7 @@ private fun Device.photosOf(friend: Device): Set<String> {
         .flatMap { it.keys }.map { it.value }.filter { it.startsWith(PHOTO_PREFIX) }.toSet()
 }
 
-private fun somePhoto(): String {
+internal fun somePhoto(): String {
     val image = BufferedImage(640, 480, BufferedImage.TYPE_INT_RGB)
     image.createGraphics().apply {
         color = PhotoColor

@@ -3,6 +3,7 @@ package app.fresence.ui.room
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +50,12 @@ class HeldArea(val roomBelow: Dp = 0.dp, val viewport: () -> Float = { 0f })
 // `bounds` is what the list leaves of the notes, `origin` is where they would start unclipped.
 internal data class NotesPlace(val origin: Offset, val bounds: Rect)
 
-internal class HeldCard(val menu: HoldMenu?, private val claims: HoldClaims) : RememberObserver {
+@Stable
+class NameEdit {
+    var open by mutableStateOf(false)
+}
+
+internal class HeldCard(val menu: HoldMenu?, private val claims: HoldClaims, val nameEdit: NameEdit = NameEdit()) : RememberObserver {
     val requester = BringIntoViewRequester()
     var coordinates: LayoutCoordinates? = null
     var target: HoldTarget = HoldTarget.Own
@@ -161,7 +167,8 @@ internal class HeldCard(val menu: HoldMenu?, private val claims: HoldClaims) : R
 @Composable
 internal fun rememberHeldCard(menu: HoldMenu?, area: HeldArea = HeldArea()): HeldCard {
     val claims = cardAmbient().claims
-    val card = remember(menu, claims) { HeldCard(menu, claims) }
+    val nameEdit = remember { NameEdit() }
+    val card = remember(menu, claims) { HeldCard(menu, claims, nameEdit) }
     card.holds(area, LocalDensity.current)
     card.copy = if (menu != null) rememberGraphicsLayer() else null
     card.notesCopy = if (menu != null) rememberGraphicsLayer() else null

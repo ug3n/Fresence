@@ -58,6 +58,7 @@ import app.fresence.ui.factory.FactoryState
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.feedback.ReportLayer
 import app.fresence.ui.layer.OverlayLayers
+import app.fresence.ui.layer.inertUnless
 import app.fresence.ui.media.ClipRecorderState
 import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostLayer
@@ -109,6 +110,8 @@ import app.fresence.ui.security.SecurityScreen
 import app.fresence.ui.security.SecurityState
 import app.fresence.ui.settings.AboutPage
 import app.fresence.ui.settings.AdvancedPage
+import app.fresence.ui.settings.AvatarEditState
+import app.fresence.ui.settings.CardPhotoLayer
 import app.fresence.ui.settings.ConnectShellPage
 import app.fresence.ui.settings.DevicesPage
 import app.fresence.ui.settings.DevicesState
@@ -119,7 +122,6 @@ import app.fresence.ui.settings.IntegrationKeysState
 import app.fresence.ui.settings.IntegrationsPage
 import app.fresence.ui.settings.LicensesScreen
 import app.fresence.ui.settings.LifetimesPage
-import app.fresence.ui.settings.ProfileIntentEffect
 import app.fresence.ui.settings.ProfilePage
 import app.fresence.ui.settings.ReportScreen
 import app.fresence.ui.settings.ReportsScreen
@@ -584,6 +586,9 @@ private fun HomeScreen(
                 } else {
                     null
                 }
+            val photo = viewModelOf<AvatarEditState>(graph.cardPhoto)
+            val photoUi = photo.uiState.collectAsStateWithLifecycle()
+            val cardsOnTop = remember(photoUi) { derivedStateOf { photoUi.value.preview == null } }
             RoomsWithPanel(
                 rooms,
                 panel,
@@ -592,9 +597,10 @@ private fun HomeScreen(
                 onRoomPage = navigator::openRoomPage,
                 status = status,
                 onEditCard = navigator::openEditor,
-                onProfile = navigator::openProfile,
+                onChangePhoto = { room -> platform.photoSources?.let { photo.replace(room, it) } },
                 onClosePage = navigator::closePanel,
                 onUpdate = onUpdate,
+                modifier = Modifier.inertUnless(cardsOnTop),
                 postLayer = postLayer,
                 start = start,
                 onLink = { onLink(it, rooms::openLink) },
@@ -602,6 +608,7 @@ private fun HomeScreen(
                 connection = connectionHost,
             )
             ConnectionPanelLayer(connectionHost)
+            CardPhotoLayer(photo, rooms)
         }
         page<HomeRoute.RoomPage> { route ->
             RoomPageVisit(graph, route.room, rooms.inviteShelf, platform, connection, pages::pop) { if (pages.top == route) pages.pop() }
@@ -700,7 +707,6 @@ private fun HomeScreen(
         page<HomeRoute.Settings> {
             val feedbackUi by feedback.ui.collectAsStateWithLifecycle()
             val settings = viewModelOf<SettingsState>(graph.settings)
-            ProfileIntentEffect(navigator.profileIntent, settings, navigator::profileIntentDone)
             if (layoutClass == LayoutClass.DESKTOP) {
                 SettingsDesktop(
                     navigator.settingsPane,
@@ -734,7 +740,6 @@ private fun HomeScreen(
         }
         page<HomeRoute.Profile> {
             val settings = viewModelOf<SettingsState>(graph.settings)
-            ProfileIntentEffect(navigator.profileIntent, settings, navigator::profileIntentDone)
             ProfilePage(settings, platform, onBack = pages::pop)
         }
         page<HomeRoute.Advanced> {

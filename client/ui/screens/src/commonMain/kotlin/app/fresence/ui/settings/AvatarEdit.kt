@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +49,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.CropRect
 import app.fresence.ui.avatar.initial
 import app.fresence.ui.avatar.rememberAvatarImage
+import app.fresence.ui.layer.lastWhile
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
@@ -62,6 +64,7 @@ import app.fresence.ui.resources.avatar_title
 import app.fresence.ui.resources.avatar_use_account
 import app.fresence.ui.room.icon
 import app.fresence.ui.room.label
+import app.fresence.ui.rooms.RoomsState
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.DestructiveButton
 import app.fresence.uikit.Disclosed
@@ -128,13 +131,30 @@ fun AvatarEditContent(
             AvatarSourcePage(ui, events, platform, name, avatar, removable, followsAccount, modifier)
         }
     }
-    ui.failures.firstOrNull()?.let { error ->
-        val runner = LocalRunner.current
-        LaunchedEffect(error) {
-            val text = describe(error)
-            events.consumed(error)
-            runner.tell(text, NoticeKind.ERROR)
-        }
+    AvatarFailure(ui, events.consumed)
+}
+
+@Composable
+internal fun CardPhotoLayer(state: AvatarEditState, rooms: RoomsState) {
+    val ui by state.uiState.collectAsStateWithLifecycle()
+    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val preview = lastWhile(ui.preview, keep = ui.preview != null)
+    AnimatedVisibility(ui.preview != null, enter = fadeIn(effects), exit = fadeOut(effects), label = "card_photo") {
+        val name = remember { rooms.ui.own?.card?.name?.value.orEmpty() }
+        preview?.let { AvatarCropScreen(it.image, 1f, state::save, state::back, working = ui.working, saveFailure = ui.saveFailure, name = name) }
+    }
+    AvatarFailure(ui, state::consumed)
+}
+
+@Composable
+private fun AvatarFailure(ui: AvatarEditUiState, onConsume: (ClientError) -> Unit) {
+    val error = ui.failures.firstOrNull() ?: return
+    val runner = LocalRunner.current
+    val consume by rememberUpdatedState(onConsume)
+    LaunchedEffect(error) {
+        val text = describe(error)
+        consume(error)
+        runner.tell(text, NoticeKind.ERROR)
     }
 }
 

@@ -76,6 +76,7 @@ import app.fresence.ui.resources.app_name
 import app.fresence.ui.resources.home_rename
 import app.fresence.ui.room.CardLanes
 import app.fresence.ui.room.HoldMenu
+import app.fresence.ui.room.NameEdit
 import app.fresence.ui.room.NamePencil
 import app.fresence.ui.room.NamePencilGap
 import app.fresence.ui.splash.SplashLanding
@@ -190,17 +191,23 @@ private fun RenameMark(label: String) {
     Symbol("edit", size = NamePencil, tint = tint, contentDescription = label)
 }
 
-// The name in the own card header; a tap turns it into a field with the name selected. Done, a touch outside, the
-// keyboard closing or leaving the field saves, Escape drops what was typed, a blank field keeps the name. A saved name
-// shows until the card brings it back.
+// The name in the own card header; a tap or the pencil of the hold menu turns it into a field with the name selected.
+// Done, a touch outside, the keyboard closing or leaving the field saves, Escape drops what was typed, a blank field
+// keeps the name. A saved name shows until the card brings it back.
 @Composable
-internal fun OwnName(name: String, renamable: Boolean, place: NameField? = null, pencil: Boolean = true, onRename: (String) -> Unit) {
-    var editing by remember { mutableStateOf(false) }
+internal fun OwnName(
+    name: String,
+    renamable: Boolean,
+    place: NameField? = null,
+    pencil: Boolean = true,
+    edit: NameEdit = remember { NameEdit() },
+    onRename: (String) -> Unit,
+) {
     val alone = remember { NameField() }
     val field = place ?: alone
     val shown = field.shown(name)
     val label = stringResource(Res.string.home_rename)
-    if (!editing) {
+    if (!edit.open) {
         Row(
             Modifier
                 .heightIn(min = 24.dp)
@@ -209,7 +216,7 @@ internal fun OwnName(name: String, renamable: Boolean, place: NameField? = null,
                     indication = FocusLayer(MaterialTheme.shapes.extraSmall, bleed = TextFocusBleed),
                     onClickLabel = label,
                     role = Role.Button,
-                ) { editing = true }
+                ) { edit.open = true }
                 .testTag("own_name"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(NamePencilGap),
@@ -230,10 +237,10 @@ internal fun OwnName(name: String, renamable: Boolean, place: NameField? = null,
         shown,
         MaterialTheme.typography.bodyLarge,
         onSave = { typed ->
-            editing = false
+            edit.open = false
             if (typed.isNotEmpty() && typed != name) onRename(typed)
         },
-        onCancel = { editing = false },
+        onCancel = { edit.open = false },
         modifier = Modifier.width(IntrinsicSize.Max).claimsHold(cardAmbient().claims).testTag("own_name_field"),
     )
 }

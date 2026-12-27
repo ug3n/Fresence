@@ -13,10 +13,11 @@ import app.fresence.card.tile.OwnPostActions
 import app.fresence.ui.layer.NameField
 import app.fresence.ui.onboarding.FirstAccount
 import app.fresence.ui.platform.Platform
+import app.fresence.ui.room.NameEdit
 import kotlinx.coroutines.flow.StateFlow
 
 // pencil: false while the hold menu's handle stands in for the name's own pencil.
-typealias OwnNameSlot = @Composable (pencil: Boolean) -> Unit
+typealias OwnNameSlot = @Composable (edit: NameEdit, pencil: Boolean) -> Unit
 
 // What the home puts on the own card: the name field in its header and, on the first home, the sets to try on.
 @Immutable
@@ -57,10 +58,10 @@ internal fun rememberOwnCard(
     val live by rememberUpdatedState(ui)
     LaunchedEffect(actions, nameField) { snapshotFlow { nameField.focused }.collect { actions.naming(it) } }
     val name: OwnNameSlot = remember(actions, start, nameField) {
-        { pencil ->
+        { edit, pencil ->
             val source = live.own?.let { NameSource(it.card.name.value, live.renamable, actions::rename) }
                 ?: start?.let { firstNameSource(it.account) }
-            source?.let { OwnName(it.name, it.renamable, nameField, pencil, it.rename) }
+            source?.let { OwnName(it.name, it.renamable, nameField, pencil, edit, it.rename) }
         }
     }
     val tryOn = rememberOwnTryOn(ui, actions, start, platform)

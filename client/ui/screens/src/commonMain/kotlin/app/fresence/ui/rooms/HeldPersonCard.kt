@@ -84,7 +84,7 @@ private fun RowScope.HeaderText(card: PersonUi, held: HeldCard, computer: Widget
     Column(Modifier.weight(1f)) {
         if (ownName != null) {
             // Whole from the first frame of the close: the handle's pencil fades out over it.
-            Box(nameAnchor.keepsClearOfCat()) { ownName(!pencils) }
+            Box(nameAnchor.keepsClearOfCat()) { ownName(held.nameEdit, !pencils) }
         } else {
             Text(
                 view.name.value,

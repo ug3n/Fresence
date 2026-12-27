@@ -3,9 +3,13 @@ package app.fresence.desktop.journey
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import app.fresence.model.avatarIn
 import kotlin.time.Duration.Companion.days
 
 private val Rename = hasContentDescription("Change name")
+private val RenameOnTheCard = hasContentDescription("Rename") and hasClickAction()
+private val ChangePhoto = hasContentDescription("Change photo") and hasClickAction()
+private val SaveCrop = hasText("Save") and hasClickAction()
 private val NameSetting = hasText("Name") and hasClickAction()
 private val Back = hasContentDescription("Back") and hasClickAction()
 private val HaveAccount = hasText("I already use Fresence") and hasClickAction()
@@ -23,6 +27,26 @@ internal fun Device.renamesInTheSettings(name: String) = step("renames itself $n
     type(name)
     await("name $name") { model.me?.content?.main_card?.name == name }
     press(Back)
+}
+
+internal fun Device.renamesOnItsCard(name: String) = step("renames itself $name on its card") {
+    holdsItsCard()
+    press(RenameOnTheCard)
+    type(name)
+    await("name $name") { model.me?.content?.main_card?.name == name }
+}
+
+internal fun Device.changesThePhotoOnItsCard() = step("changes the photo on its card") {
+    choosesNext(somePhoto())
+    holdsItsCard()
+    press(ChangePhoto)
+    press(SaveCrop)
+    await("closed crop") { !shows(SaveCrop) }
+}
+
+internal fun Device.seesThePhotoOfPerson(friend: Device) = step("sees the profile photo of $friend") {
+    val account = checkNotNull(friend.model.me).account
+    await("profile photo of $friend") { model.rooms.any { model.avatarIn(it.id, account) != null } }
 }
 
 internal fun Device.saysIAlreadyUseFresence() = step("says it already uses Fresence") { press(HaveAccount) }

@@ -23,7 +23,6 @@ import app.fresence.model.RoomId
 import app.fresence.ui.factory.FactoryDraft
 import app.fresence.ui.factory.FactoryVisit
 import app.fresence.ui.factory.Refusal
-import app.fresence.ui.model.ProfileIntent
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.settings.SettingsPane
@@ -145,14 +144,12 @@ private val HomeBackStackSaver = Saver<NavBackStack<HomeRoute>, SavedState>(
 
 // What the home screen has open that its back stack does not hold.
 @Stable
-internal class HomeOpened(panel: String? = null, editorFrom: String = "", profileIntent: ProfileIntent? = null, factoryDraft: FactoryDraft? = null) {
+internal class HomeOpened(panel: String? = null, editorFrom: String = "", factoryDraft: FactoryDraft? = null) {
     // The room page a computer shows beside the cards, as hex.
     var panel by mutableStateOf(panel)
 
     // The room the editor was opened from as hex, empty for Main.
     var editorFrom by mutableStateOf(editorFrom)
-
-    var profileIntent by mutableStateOf(profileIntent)
 
     var factoryDraft by mutableStateOf(factoryDraft)
         private set
@@ -176,16 +173,16 @@ internal class HomeOpened(panel: String? = null, editorFrom: String = "", profil
                 val refused = draft?.refusal?.standing
                 val pastedTask = (draft?.refusal is Refusal.Task).toString()
                 val factory = listOf(draft?.tile, draft?.text, draft?.handed.toString(), draft?.fresh.toString(), pastedTask, refused?.words, refused?.answer)
-                listOf(it.panel, it.editorFrom, it.profileIntent?.name) + factory
+                listOf(it.panel, it.editorFrom) + factory
             },
             restore = { saved ->
-                val (panel, editorFrom, intent) = saved
-                val (tile, text, handed, fresh, pastedTask) = saved.drop(3)
+                val (panel, editorFrom) = saved
+                val (tile, text, handed, fresh, pastedTask) = saved.drop(2)
                 val (words, answer) = saved.takeLast(2)
                 val standing = words?.let { Refusal.Answer.of(it, answer.orEmpty()) }
                 val refusal = if (pastedTask.toBoolean()) Refusal.Task(standing) else standing
                 val draft = tile?.let { FactoryDraft(it, text.orEmpty(), handed.toBoolean(), fresh.toBoolean(), refusal) }
-                HomeOpened(panel, editorFrom.orEmpty(), intent?.let(ProfileIntent::valueOf), draft)
+                HomeOpened(panel, editorFrom.orEmpty(), draft)
             },
         )
     }
@@ -215,8 +212,6 @@ internal class HomeNavigator(
                 setOfNotNull(((top as? HomeRoute.RoomPage)?.room ?: inSettings)?.let { RoomId(it.decodeHex()) })
             }
         }
-
-    val profileIntent: ProfileIntent? get() = opened.profileIntent
 
     val atBareHome: Boolean get() = pages.top == HomeRoute.Home && panel == null
 
@@ -260,20 +255,6 @@ internal class HomeNavigator(
         if (pages.top == HomeRoute.Editor) return
         opened.editorFrom = room?.bytes?.hex().orEmpty()
         pages.reset(EditorPath)
-    }
-
-    fun openProfile(intent: ProfileIntent) {
-        opened.profileIntent = intent
-        if (computer) {
-            settingsPane.select(SettingsSection.Profile)
-            pages.open(HomeRoute.Settings)
-        } else {
-            pages.open(HomeRoute.Profile)
-        }
-    }
-
-    fun profileIntentDone() {
-        opened.profileIntent = null
     }
 
     fun showReports(layout: LayoutClass) {

@@ -95,7 +95,6 @@ import app.fresence.ui.connection.ServerBell
 import app.fresence.ui.layer.NameField
 import app.fresence.ui.layer.endsRenameOnTouchOutside
 import app.fresence.ui.model.JoinRowItem
-import app.fresence.ui.model.ProfileIntent
 import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.RoomItem
 import app.fresence.ui.offer.rememberQrScan
@@ -244,7 +243,7 @@ fun RoomsWithPanel(
     onLink: (String) -> Unit = state::openLink,
     layout: LayoutClass = LayoutClass.PHONE,
     connection: ConnectionPanelHost? = null,
-    onProfile: (ProfileIntent) -> Unit = {},
+    onChangePhoto: (RoomId?) -> Unit = {},
 ) {
     val pageUi = page?.uiState?.collectAsStateWithLifecycle()
     val gone = pageUi?.value?.closed == true
@@ -258,7 +257,7 @@ fun RoomsWithPanel(
         RoomsScreen(
             state, platform, onSettings, onRoomPage, status, onEditCard, onUpdate, Modifier.weight(1f),
             beside = BesidePanel(page != null, panelLag), postLayer = postLayer, start = start, onLink = onLink, layout = layout,
-            connection = connection, onProfile = onProfile,
+            connection = connection, onChangePhoto = onChangePhoto,
         )
         if (page != null) RoomPagePanel(page, platform, onBack = onClosePage, Modifier.padding(PanelInset), connection = connection?.state)
     }
@@ -280,7 +279,7 @@ fun RoomsScreen(
     onLink: (String) -> Unit = state::openLink,
     layout: LayoutClass = LayoutClass.PHONE,
     connection: ConnectionPanelHost? = null,
-    onProfile: (ProfileIntent) -> Unit = {},
+    onChangePhoto: (RoomId?) -> Unit = {},
 ) {
     val ui by state.uiState.collectAsStateWithLifecycle()
     val sampleCards by state.sampleHome.cardsState.collectAsStateWithLifecycle()
@@ -297,7 +296,7 @@ fun RoomsScreen(
         RoomsContent(
             ui, sampleCards, { overlay.value }, state, pages,
             state.media, connection, platform, onSettings, onRoomPage, status, onEditCard, onUpdate, modifier,
-            beside, postLayer, start, onLink, layout, onProfile,
+            beside, postLayer, start, onLink, layout, onChangePhoto,
         )
     }
 }
@@ -323,7 +322,7 @@ fun RoomsContent(
     start: HomeStart? = null,
     onLink: (String) -> Unit = actions::openLink,
     layout: LayoutClass = LayoutClass.PHONE,
-    onProfile: (ProfileIntent) -> Unit = {},
+    onChangePhoto: (RoomId?) -> Unit = {},
 ) {
     val current = ui.rooms.firstOrNull { it.id == ui.current }
     val draft by remember(overlay) { derivedStateOf { overlay().draft } }
@@ -469,8 +468,6 @@ fun RoomsContent(
             }
         }
         RoomPanelLayer(roomPanel)
-        val changePhoto = { onProfile(ProfileIntent.PHOTO) }
-        val rename = { onProfile(ProfileIntent.RENAME) }
         val runner = LocalRunner.current
         val noRoom = stringResource(Res.string.hold_sticker_full)
         HoldMenuOverlay(
@@ -479,8 +476,8 @@ fun RoomsContent(
             onFull = { runner.tell(noRoom, NoticeKind.ERROR) },
             dims = !platform.hasHover,
             hover = platform.hasHover,
-            onChangePhoto = changePhoto,
-            onRename = rename,
+            onChangePhoto = { onChangePhoto(current?.id) },
+            onRename = { hold.holder?.nameEdit?.open = true },
             onEditCard = { onEditCard(current?.id) },
             onSticker = { friend ->
                 stickerPlaceOf(ui, sampleCards, friend.account)?.let { (room, name) ->
