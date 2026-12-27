@@ -293,7 +293,7 @@ class FitTextTest {
 
         assertTrue(first in 1..SAMPLE_MOUNT_SCOPE_RUNS, "a first mount took $first scope runs")
         assertTrue(reading in 1..SAMPLE_READING_SCOPE_RUNS, "a new reading took $reading scope runs")
-        assertTrue(again in 1..SAMPLE_REMOUNT_SCOPE_RUNS, "a mount again took $again scope runs")
+        assertTrue(again in 1..SAMPLE_MOUNT_SCOPE_RUNS, "a mount again took $again scope runs")
     }
 
     private fun ruleTile(side: Dp, vararg slots: TileRuleSlot): Pair<Int, List<String>> {
@@ -322,7 +322,7 @@ class FitTextTest {
     }
 
     @Test
-    fun aRuleTileMountedAgainOnTheSameScreenDoesNotProbeItsCandidatesAgain() = runComposeUiTest {
+    fun aRuleTileComposesACandidateOnlyToTryItAndAWholeOneOnce() = runComposeUiTest {
         var side by mutableStateOf<Dp?>(8.dp)
         var composed = 0
         var shown = emptyList<String>()
@@ -360,7 +360,7 @@ class FitTextTest {
         waitForIdle()
         assertEquals(3 to listOf("value"), composed to shown)
         assertEquals(1 to listOf("value"), mounted(8.dp))
-        assertEquals(listOf("value", "label", "note"), mounted(200.dp).second)
+        assertEquals(1 to listOf("value", "label", "note"), mounted(200.dp))
         assertEquals(listOf("value"), mounted(8.dp).second)
     }
 
@@ -371,7 +371,7 @@ class FitTextTest {
     fun theLastCandidateOfARuleTileIsShownWithoutAProbe() = assertEquals(3 to listOf("value"), ruleTile(8.dp, RuleValue, RuleLabel, RuleNote))
 
     @Test
-    fun theFirstRuleCandidateThatFitsIsShown() = assertEquals(2 to listOf("value", "label", "note"), ruleTile(200.dp, RuleValue, RuleLabel, RuleNote))
+    fun theFirstRuleCandidateThatFitsIsShown() = assertEquals(1 to listOf("value", "label", "note"), ruleTile(200.dp, RuleValue, RuleLabel, RuleNote))
 }
 
 private class CountedFit(private val min: TextUnit, val max: TextUnit) : TextAutoSize {

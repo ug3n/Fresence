@@ -13,6 +13,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,7 +25,9 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.SubcomposeMeasureScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -34,6 +37,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -86,6 +90,8 @@ internal class RuleSlots(
     // False from a new key until the measure picks its candidate: the content recomposes the new data under the old candidate first.
     val settled: Boolean get() = picked()
 
+    val whole: Boolean get() = checkNotNull(reports).whole
+
     fun shows(id: String): Boolean = shown == null || id in shown
 
     fun spec(id: String): TileRuleSlot? = specs?.get(id)
@@ -126,7 +132,19 @@ internal class RuleVerdicts {
     }
 }
 
-private object ShownSlot
+private enum class ShownSlot { FIRST_TRY, CHOSEN }
+
+private class Mounted(var slot: ShownSlot? = null) {
+    fun settle(firstTryStays: Boolean) {
+        if (slot == null) slot = if (firstTryStays) ShownSlot.FIRST_TRY else ShownSlot.CHOSEN
+    }
+}
+
+private inline fun firstWhole(probes: List<RuleSlots>, from: Int, fits: (Int, RuleSlots) -> Boolean): Int =
+    (from until probes.lastIndex).firstOrNull { fits(it, probes[it]) } ?: probes.lastIndex
+
+private fun shownSlots(specs: Map<String, TileRuleSlot>?, candidates: List<Set<String>?>, latest: Array<Chosen?>): List<RuleSlots> =
+    candidates.mapIndexed { index, it -> RuleSlots(specs, it, if (index == 0) FitReports() else null) { latest[0]?.picked?.value != false } }
 
 @Composable
 internal fun shows(id: String): Boolean = LocalRuleSlots.current?.shows(id) ?: true
@@ -148,40 +166,34 @@ internal fun RuleLayout(
     val probes = remember(candidates, key, density) { candidates.map { RuleSlots(specs, it, FitReports()) } }
     val latest = remember { arrayOfNulls<Chosen>(1) }
     val chosen = remember(candidates, key, density) { Chosen().also { latest[0] = it } }
-    val shown = remember(candidates) { candidates.map { RuleSlots(specs, it, null) { latest[0]?.picked?.value != false } } }
+    val shown = remember(candidates) { shownSlots(specs, candidates, latest) }
+    val mounted = remember { Mounted() }
     val verdicts = LocalMediaScreen.current?.ruleVerdicts?.takeIf { probes.size > 1 }
     val typography = MaterialTheme.typography
     val style = LocalTextStyle.current
     SubcomposeLayout(modifier) { constraints ->
         chosen.probed.intValue
+        var placed: List<Placeable>? = null
         if (chosen.constraints != constraints) {
             val case = RuleCase(layout, conditions, key, constraints, density.density, density.fontScale, typography, style)
             val known = verdicts?.get(case)
-            val frozen = mutableStateOf(Snapshot.withoutReadObservation { now.value })
-            chosen.index = known ?: (0 until probes.lastIndex).firstOrNull { index ->
-                subcompose(index) {
-                    // A subcomposition that is measured but never placed stays in the unmerged semantics tree.
-                    Box(Modifier.clearAndSetSemantics { hideFromAccessibility() }) {
-                        CompositionLocalProvider(
-                            LocalRuleSlots provides probes[index],
-                            LocalNow provides frozen,
-                            LocalMinute provides minute?.let { frozen },
-                            LocalTileMotion provides false,
-                        ) {
-                            MeasuredScope(this, constraints, density).content()
-                        }
-                    }
-                }.forEach { it.measure(constraints) }
-                probes[index].reports!!.whole
-            } ?: probes.lastIndex
+            chosen.picked.value = true
+            // Most tiles fit whole, so the first mount composes the whole content where it stays instead of a probe and a copy.
+            val tries = known == null && mounted.slot == null && probes.size > 1
+            if (tries) placed = show(ShownSlot.FIRST_TRY, shown[0], constraints, density, content).takeIf { shown[0].whole }
+            mounted.settle(placed != null)
+            val probed = known == null && placed == null
+            chosen.index = known ?: 0
+            if (probed) {
+                chosen.index = firstWhole(probes, if (tries) 1 else 0) { index, slots ->
+                    probe(index, slots, constraints, density, now, minute, content)
+                }
+            }
             verdicts?.set(case, chosen.index)
             chosen.constraints = constraints
-            chosen.picked.value = true
-            chosen.probesLinger = known == null && probes.size > 1
+            chosen.probesLinger = probed && probes.size > 1
         }
-        val placeables = subcompose(ShownSlot) {
-            Box { CompositionLocalProvider(LocalRuleSlots provides shown[chosen.index]) { MeasuredScope(this, constraints, density).content() } }
-        }.map { it.measure(constraints) }
+        val placeables = placed ?: show(checkNotNull(mounted.slot), shown[chosen.index], constraints, density, content)
         layout(constraints.constrainWidth(placeables.maxOf { it.width }), constraints.constrainHeight(placeables.maxOf { it.height })) {
             placeables.forEach { it.place(0, 0) }
             if (chosen.probesLinger) {
@@ -190,6 +202,42 @@ internal fun RuleLayout(
             }
         }
     }
+}
+
+private fun SubcomposeMeasureScope.show(
+    slot: ShownSlot,
+    slots: RuleSlots,
+    constraints: Constraints,
+    density: Density,
+    content: @Composable BoxWithConstraintsScope.() -> Unit,
+): List<Placeable> = subcompose(slot) {
+    Box { CompositionLocalProvider(LocalRuleSlots provides slots) { MeasuredScope(this, constraints, density).content() } }
+}.map { it.measure(constraints) }
+
+private fun SubcomposeMeasureScope.probe(
+    index: Int,
+    slots: RuleSlots,
+    constraints: Constraints,
+    density: Density,
+    now: State<Instant>,
+    minute: State<Instant>?,
+    content: @Composable BoxWithConstraintsScope.() -> Unit,
+): Boolean {
+    val frozen = mutableStateOf(Snapshot.withoutReadObservation { now.value })
+    subcompose(index) {
+        // A subcomposition that is measured but never placed stays in the unmerged semantics tree.
+        Box(Modifier.clearAndSetSemantics { hideFromAccessibility() }) {
+            CompositionLocalProvider(
+                LocalRuleSlots provides slots,
+                LocalNow provides frozen,
+                LocalMinute provides minute?.let { frozen },
+                LocalTileMotion provides false,
+            ) {
+                MeasuredScope(this, constraints, density).content()
+            }
+        }
+    }.forEach { it.measure(constraints) }
+    return slots.whole
 }
 
 internal val ValueRule = TileRules.first { it.type == WidgetType.VALUE }
