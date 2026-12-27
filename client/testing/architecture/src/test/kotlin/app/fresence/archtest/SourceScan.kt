@@ -40,7 +40,7 @@ internal object SourceScan {
     private val COMPOSABLE_HEAD = Regex("""@Composable(?:\s+(?:@\w+(?:\([^()]*\))?|private|internal|public|inline|override))*\s*$""")
     private val REFERENCE = Regex("""(?<![\w.?>)\]}])(?<!\.(?:let|also|map|forEach|filter|any|all)\()::(\w+)\b""")
     private val ARRAY_TYPE = Regex("""\b(?:Byte|Short|Int|Long|Float|Double|Boolean|Char)Array\b|\bArray(?=<)""")
-    private val ANIMATED = Regex("""\bval (\w+) by animate\w+AsState\b""")
+    private val ANIMATED = Regex("""\bval (\w+) by (?:animate\w+AsState|shown(?:Float|Color))\b""")
     private val DECODE = Regex("""\b(decodeToImageBitmap|readByteArray)(?=\()""")
     private val BACKGROUND = Regex("""\bwithContext\b""")
     private val SCHEME_COPY = Regex("""\.(copy)\((?=\s*(?:on|inverse)?(?:[Pp]rimary|[Ss]econdary|[Tt]ertiary|[Ss]urface|outline)\w* = )""")
@@ -230,9 +230,8 @@ internal object SourceScan {
         }.distinct()
     }
 
-    // A use is named "function.variable" after a `val x by animate*AsState` whose x is read in composition.
+    // A use is named "function.variable" after a `val x by animate*AsState`, `shownFloat` or `shownColor` whose x is read in composition.
     fun animatedReadsInComposition(source: String): List<Use> {
-        if ("AsState" !in source) return emptyList()
         val text = blank(source)
         val functions = declared(source)
         return ANIMATED.findAll(text).toList().mapNotNull { match ->

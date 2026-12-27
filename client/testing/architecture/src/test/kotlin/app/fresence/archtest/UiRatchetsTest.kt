@@ -550,14 +550,14 @@ class UiRatchetsTest {
             RegexOption.MULTILINE,
         )
         val SHARED_JVM_NAMES = emptyMap<String, String>()
-        val TILE_ENGINE = setOf("Exchange.kt", "Admit.kt")
+        val TILE_ENGINE = setOf("Exchange.kt", "Admit.kt", "ShownValue.kt")
         val ENGINE_CALL = Regex("""\b(Exchange|Strip|Layers)\((\w+)\s*,""")
         val TILE_MOTION_PRIMITIVES = mapOf(
             "AnimatedContent(" to 1,
             "Crossfade(" to 0,
             "AnimatedVisibility(" to 2,
             "snapTo(" to 10,
-            "Animatable(" to 16,
+            "Animatable(" to 15,
             "AnimatedContentScope" to 0,
             "EnterExitState" to 0,
             "animateEnterExit(" to 0,
@@ -588,7 +588,7 @@ class UiRatchetsTest {
 
         // Every composable over EFFECTS_PER_COMPOSABLE, at its count. A number only falls.
         val EFFECTS_TODAY = mapOf(
-            "card/CardGrid.kt CardGrid" to 14,
+            "card/CardGrid.kt CardGrid" to 13,
             "card/OpenMediaViewer.kt rememberMediaViewing" to 11,
             "desktopApp/Main.kt ApplicationScope.AppWindow" to 10,
             "screens/EditorScreen.kt Editor" to 12,
@@ -610,7 +610,7 @@ class UiRatchetsTest {
             """,
             "card" to """
                 BatteryWidget.kt Modifier.batteryFill 49/0/5
-                CardGrid.kt CardGrid 213/14/19
+                CardGrid.kt CardGrid 212/13/19
                 Clip.kt ClipFace 73/5/7
                 Clock.kt clockLayout 15/0/3
                 ComputerTile.kt ComputerTile 68/0/4

@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.GridKind
@@ -14,10 +16,16 @@ import app.fresence.card.geometry.Place
 import app.fresence.card.grid.CardGrid
 import app.fresence.ui.app.TileTime
 import app.fresence.uikit.runComposeUiTest
+import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Form
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+
+private const val LOST_MS = 96L
+private const val LOSSES = 3
+private const val FRAMES_AFTER = 20
 
 @OptIn(ExperimentalTestApi::class)
 class TileArrivalTest {
@@ -51,7 +59,7 @@ class TileArrivalTest {
         waitForIdle()
         mainClock.autoAdvance = false
         hidden.value = setOf("b")
-        mainClock.advanceTimeBy(48)
+        mainClock.advanceTimeBy(Motion.ChangeHoldMs + 48)
         onNodeWithText("Beta").assertExists()
         mainClock.autoAdvance = true
         waitForIdle()
@@ -75,11 +83,45 @@ class TileArrivalTest {
         onNodeWithText("Alpha").assertExists()
         mainClock.autoAdvance = false
         hidden.value = setOf("a", "b")
-        mainClock.advanceTimeBy(48)
+        mainClock.advanceTimeBy(Motion.ChangeHoldMs + 48)
         onNodeWithText("Alpha").assertExists()
         mainClock.autoAdvance = true
         waitForIdle()
         onNodeWithText("Alpha").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTileWhoseReadingIsLostForAMomentStaysInItsCell() = runComposeUiTest {
+        show()
+        waitForIdle()
+        val settled = onNodeWithText("Beta").getBoundsInRoot()
+        mainClock.autoAdvance = false
+        repeat(LOSSES) {
+            hidden.value = setOf("b")
+            mainClock.advanceTimeBy(LOST_MS)
+            hidden.value = emptySet()
+            mainClock.advanceTimeByFrame()
+            mainClock.advanceTimeByFrame()
+        }
+        repeat(FRAMES_AFTER) {
+            mainClock.advanceTimeByFrame()
+            assertEquals(settled, onNodeWithText("Beta").getBoundsInRoot(), "frame $it after the reading came back")
+        }
+    }
+
+    @Test
+    fun aCardOfANewWidthHasItsFullHeightAtOnce() = runComposeUiTest {
+        val width = mutableStateOf(336.dp)
+        setContent { TileTime(now) { MaterialTheme { CardGrid(views, GridKind.DETAIL, null, null, Modifier.testTag("grid").width(width.value)) } } }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        width.value = 400.dp
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeByFrame()
+        val early = onNodeWithTag("grid").getBoundsInRoot()
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals(onNodeWithTag("grid").getBoundsInRoot(), early)
     }
 
     @Test

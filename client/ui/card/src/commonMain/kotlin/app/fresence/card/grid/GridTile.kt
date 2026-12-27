@@ -11,11 +11,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -37,6 +43,8 @@ import app.fresence.card.media.LocalMediaFetch
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.placedAt
 import app.fresence.card.motion.LocalTileValue
+import app.fresence.card.motion.LocalTilesShown
+import app.fresence.card.motion.ShownTimeEffect
 import app.fresence.card.tile.AccessState
 import app.fresence.card.tile.AccessTile
 import app.fresence.card.tile.ChooseAppsTile
@@ -56,6 +64,7 @@ import app.fresence.card.tile.TileSeries
 import app.fresence.card.tile.VisibleTile
 import app.fresence.card.tile.WidgetKind
 import app.fresence.card.tile.WidgetTile
+import app.fresence.card.tile.awaitFrame
 import app.fresence.card.tile.cols
 import app.fresence.card.tile.drawsAppBoard
 import app.fresence.card.tile.gridPlace
@@ -322,6 +331,11 @@ private fun cellKey(tile: VisibleTile, help: Boolean, asks: Boolean): String {
     }
 }
 
+@Stable
+internal class ResolvedTiles(val with: (lost: Map<String, VisibleTile>) -> List<VisibleTile>) {
+    val now by derivedStateOf(structuralEqualityPolicy()) { with(emptyMap()) }
+}
+
 internal class TileCast {
     private var known: Set<String>? = null
     private var last: Map<String, VisibleTile> = emptyMap()
@@ -334,12 +348,22 @@ internal class TileCast {
         TileMove(Offset(place.col.toFloat(), place.row.toFloat()), if (arrives) 0f else 1f)
     }
 
+    @Composable
+    fun staying(tiles: ResolvedTiles, animates: Boolean): List<VisibleTile> {
+        val now = tiles.now
+        val lost = if (animates) last - now.mapTo(HashSet()) { it.id } else emptyMap()
+        val kept = lost.filterKeys { key(it) { staysForNow() } }
+        val visible = if (kept.isEmpty()) now else tiles.with(kept)
+        SideEffect { update(visible, animates) }
+        return visible
+    }
+
     fun departing(now: Set<String>, animates: Boolean): Collection<VisibleTile> = buildMap {
         if (animates) putAll(last)
         putAll(leaving)
     }.filterKeys { it !in now }.values
 
-    fun update(visible: List<VisibleTile>, animates: Boolean) {
+    private fun update(visible: List<VisibleTile>, animates: Boolean) {
         val now = visible.associateBy { it.id }
         if (animates) last.values.filter { it.id !in now }.forEach { leaving[it.id] = it }
         now.keys.forEach { leaving.remove(it) }
@@ -347,6 +371,16 @@ internal class TileCast {
         last = now
         known = now.keys
     }
+}
+
+@Composable
+private fun staysForNow(): Boolean {
+    var stays by remember { mutableStateOf(true) }
+    ShownTimeEffect(Unit) {
+        awaitFrame(withFrameMillis { it } + Motion.ChangeHoldMs)
+        stays = false
+    }
+    return stays && LocalTilesShown.current.value
 }
 
 private fun Modifier.arriving(arrival: TileArrival, index: Int) = graphicsLayer {

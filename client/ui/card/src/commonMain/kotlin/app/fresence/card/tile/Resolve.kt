@@ -305,10 +305,12 @@ fun List<WidgetView>.visibleTiles(
     explainsHealth: Boolean = false,
     asksApps: Boolean = false,
     visibility: (Int, WidgetView) -> Visibility = { _, view -> view.visibility() },
+    lost: Map<String, VisibleTile> = emptyMap(),
 ): List<VisibleTile> {
     val shown = mapIndexedNotNull { index, view ->
         val w = view.widget
         if (!w.gridPlace.fitsIn(kind)) return@mapIndexedNotNull null
+        lost[w.tileId(index)]?.let { return@mapIndexedNotNull it.copy(view = view.copy(state = it.view.state), index = index) }
         w.requiredAccess?.takeIf { it in missingAccess }?.let { return@mapIndexedNotNull VisibleTile(view, dimmed = false, index, w.tileId(index), it) }
         if (asksApps && w.kind == WidgetKind.MEASURE && w.source == APP_SOURCE) {
             return@mapIndexedNotNull VisibleTile(view, dimmed = false, index, w.tileId(index), asksApps = true)

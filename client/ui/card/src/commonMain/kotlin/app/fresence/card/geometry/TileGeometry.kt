@@ -17,6 +17,8 @@ fun cellSize(width: Dp): Dp = (width - TileGap * (GRID_COLUMNS - 1)) / GRID_COLU
 
 fun span(cells: Int, cell: Dp): Dp = if (cells > 0) cell * cells + TileGap * (cells - 1) else 0.dp
 
+internal fun span(cells: Float, cell: Dp): Dp = ((cell + TileGap) * cells - TileGap).coerceAtLeast(0.dp)
+
 internal fun rowsSpanning(height: Dp, cell: Dp): Int = ((height + TileGap) / (cell + TileGap)).roundToInt().coerceAtLeast(1)
 
 internal fun Modifier.heightOf(height: () -> Dp) = layout { measurable, constraints ->

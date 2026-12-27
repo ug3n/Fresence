@@ -2,8 +2,6 @@
 
 package app.fresence.card.grid
 
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,9 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.fresence.card.geometry.GRID_COLUMNS
 import app.fresence.card.geometry.GridKind
@@ -55,6 +51,7 @@ import app.fresence.card.media.restartsOnReturn
 import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.motion.LocalTilesShown
+import app.fresence.card.motion.shownFloat
 import app.fresence.card.tile.AccessState
 import app.fresence.card.tile.ComputerGroups
 import app.fresence.card.tile.GAME_ELEMENT
@@ -147,13 +144,13 @@ fun CardGrid(
     val minute = remember(outerMinute) { HeldClock(outerMinute, isLive) }
     val explainHealth = access.explainHealth
     val chooseApps = access.chooseApps
-    val visible by remember(views, kind, access.missing, explainHealth != null, chooseApps != null, visibility, liveValues) {
+    val tiles = remember(views, kind, access.missing, explainHealth != null, chooseApps != null, visibility, liveValues) {
         val shown = liveValues?.over(visibility) ?: visibility
-        derivedStateOf(structuralEqualityPolicy()) { views.visibleTiles(kind, access.missing, explainHealth != null, chooseApps != null, shown) }
+        ResolvedTiles { lost -> views.visibleTiles(kind, access.missing, explainHealth != null, chooseApps != null, shown, lost) }
     }
     val cast = remember(kind) { TileCast() }
     val moves = live && tileEnter == null && LocalTileMotion.current
-    SideEffect { cast.update(visible, moves) }
+    val visible = cast.staying(tiles, moves)
     val shownIds = visible.mapTo(HashSet()) { it.id }
     val openIdState = remember(opening) { derivedStateOf(structuralEqualityPolicy()) { (opening.phase as? TilePhase.Viewing)?.tile } }
     val openId by openIdState
@@ -254,14 +251,13 @@ fun CardGrid(
         val cell = cellSize(width)
         val departing = cast.departing(shownIds, moves)
         val rows = (if (visible.isEmpty()) departing else visible).maxOfOrNull { it.widget.gridPlace.let { place -> place.row + place.rows } } ?: 0
-        val gridHeight = span(rows, cell)
-        val drawn = remember { arrayOf(gridHeight, gridHeight) }
+        val drawn = remember { floatArrayOf(rows.toFloat(), rows.toFloat()) }
         val gliding = moves || drawn[0] != drawn[1]
-        val glided = animateDpAsState(gridHeight, if (gliding) Motion.panel(Dp.VisibilityThreshold) else snap())
-        val up = remember(gliding, gridHeight) { derivedStateOf { gridHeight > 0.dp || gliding && glided.value > 0.dp } }.value
+        val glidedRows = shownFloat(rows.toFloat(), if (gliding) Motion.panel(ROWS_THRESHOLD) else snap())
+        val up = remember(gliding, rows) { derivedStateOf { rows > 0 || gliding && glidedRows.value > 0f } }.value
         SideEffect {
-            if (!gliding) drawn[0] = gridHeight
-            drawn[1] = gridHeight
+            if (!gliding) drawn[0] = rows.toFloat()
+            drawn[1] = rows.toFloat()
             gridUp = up
         }
         val open = openItem?.let { item ->
@@ -282,7 +278,7 @@ fun CardGrid(
         Box(
             Modifier.fillMaxWidth().shownBy(shownTiles, visible, cell)
                 .keepsStagedTapFromCard { stagedId != null }
-                .heightOf { (if (gliding) glided.value else gridHeight).also { drawn[0] = it } }
+                .heightOf { span((if (gliding) glidedRows.value else rows.toFloat()).also { drawn[0] = it }, cell) }
                 .waitingPlates(plates),
         ) {
             CompositionLocalProvider(
@@ -342,6 +338,7 @@ class HeldClock(private val ticker: ComposeState<Instant>, private val live: Com
 
 const val CARD_RESIZE_MS = 280
 private const val OpenedBackdropZ = 0.5f
+private const val ROWS_THRESHOLD = 0.001f
 
 internal class TileFace(val view: WidgetView, val photoFile: String?, val clipFile: String?, val unavailable: Boolean? = null) {
     private val elements get() = (view.state as? WidgetState.Shown)?.elements.orEmpty().values

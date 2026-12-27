@@ -79,8 +79,14 @@ class PerformanceRulesTest {
                 val gap by animateDpAsState(if (open) 8.dp else 0.dp)
                 Box { Spacer(Modifier.height(gap)) }
             }
+
+            @Composable
+            fun Plate(low: Boolean) {
+                val tone by shownColor(if (low) Red else Green, Motion.vinylSwap())
+                Text("", color = tone)
+            }
         """.trimIndent()
-        assertEquals(listOf(SourceScan.Use(11, "Column.gap")), SourceScan.animatedReadsInComposition(source))
+        assertEquals(listOf(SourceScan.Use(11, "Column.gap"), SourceScan.Use(17, "Plate.tone")), SourceScan.animatedReadsInComposition(source))
     }
 
     @Test
