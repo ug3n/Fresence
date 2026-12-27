@@ -290,6 +290,6 @@ class AccountCodeScenarioTest {
     companion object {
         @ClassRule
         @JvmField
-        val harness = NextHarness()
+        val harness = NextHarness(quick = true)
     }
 }
