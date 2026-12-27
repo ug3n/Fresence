@@ -1,6 +1,7 @@
 package app.fresence.card.tile
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -87,7 +88,13 @@ private val TickLeap = tween<Float>(TICK_FILL_ANIMATION_MS)
 fun animatedFill(fraction: Float): State<Float> = animateFloatAsState(fraction.coerceIn(0f, 1f), tween(FILL_ANIMATION_MS))
 
 @Composable
-fun animatedFill(fraction: () -> Float, tickStep: Float, follows: () -> Boolean = { false }, holdMs: Long = 0L): State<Float> {
+fun animatedFill(
+    fraction: () -> Float,
+    tickStep: Float,
+    follows: () -> Boolean = { false },
+    holdMs: Long = 0L,
+    leapSpec: FiniteAnimationSpec<Float> = TickLeap,
+): State<Float> {
     val latest by rememberUpdatedState(fraction)
     val step by rememberUpdatedState(tickStep)
     val following by rememberUpdatedState(follows)
@@ -105,7 +112,7 @@ fun animatedFill(fraction: () -> Float, tickStep: Float, follows: () -> Boolean 
             last = to
             catchUp.snapTo(0f)
             frozen = null
-            launch { catchUp.animateTo(1f, TickLeap) }
+            launch { catchUp.animateTo(1f, leapSpec) }
         }
         fun settle(to: Float) {
             holding?.cancel()

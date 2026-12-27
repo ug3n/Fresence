@@ -18,7 +18,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest as libraryComposeUiTest
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest as libraryDesktopComposeUiTest
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest as librarySkikoComposeUiTest
 
-private const val PROBE_STEP_MS = 4L
+internal const val PROBE_STEP_MS = 4L
 
 @OptIn(ExperimentalTestApi::class)
 internal fun ComposeUiTest.framesRequested(windowMs: Long): Int {

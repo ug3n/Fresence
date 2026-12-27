@@ -21,29 +21,35 @@ import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runOnMainClock
-import app.fresence.ui.onboarding.sample.regularModel
+import app.fresence.ui.onboarding.sample.DemoScenario
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.status.StatusState
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalZone
+import app.fresence.uikit.PROBE_STEP_MS
 import app.fresence.uikit.framesRequested
 import app.fresence.uikit.rememberMinute
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 private const val SETTLE_MS = 1_500L
 private const val WINDOW_MS = 2_000L
 private const val LONGEST_CYCLE_MS = 1_000L
+private const val SECONDS_WATCHED = 3
+private const val TICK_MOVE_MS = 100
 
 @OptIn(ExperimentalTestApi::class)
 class RoomRestFramesTest : MainClockTest() {
-    private fun ComposeUiTest.regularRoom(tilesShown: Boolean = true) {
+    private val clock = DemoClock()
+    private val time = mutableStateOf(clock.now())
+
+    private fun ComposeUiTest.demoRoom(scenario: DemoScenario = DemoScenario.REGULAR, tilesShown: Boolean = true) {
         mainClock.autoAdvance = false
-        val clock = DemoClock()
-        val agent = SampleAgent(clock, regularModel(clock.now()))
+        val agent = SampleAgent(clock, scenario.model(clock.now()))
         val source = object : Agent by agent {}
         setContent {
             val scope = rememberCoroutineScope()
@@ -52,7 +58,6 @@ class RoomRestFramesTest : MainClockTest() {
                     val rooms = remember { closing(RoomsState(source, clock, awaitedJoin = AwaitedJoin())) }
                     val zone = LocalZone.current
                     val status = remember { closing(StatusState(source, clock, zone)) }
-                    val time = remember { mutableStateOf(clock.now()) }
                     val shown = remember(tilesShown) { mutableStateOf(tilesShown) }
                     CompositionLocalProvider(LocalTilesShown provides shown) {
                         TileTime(time, LocalMinute provides rememberMinute(time)) {
@@ -69,20 +74,37 @@ class RoomRestFramesTest : MainClockTest() {
 
     @Test
     fun aRegularRoomWithAPlayingTrackMovesItsProgressBarAtFirst() = runOnMainClock {
-        regularRoom()
+        demoRoom()
         assertTrue(framesRequested(WINDOW_MS) > 0, "the wavy progress bar of the playing track does not move")
     }
 
     @Test
     fun aRegularRoomRequestsNoFramePastTheAnimationLimit() = runOnMainClock {
-        regularRoom()
+        demoRoom()
         mainClock.advanceTimeBy(DefaultAnimationLimit.inWholeMilliseconds + LONGEST_CYCLE_MS)
         assertEquals(0, framesRequested(WINDOW_MS))
     }
 
+    private fun ComposeUiTest.assertRestsBetweenTicks(scenario: DemoScenario) {
+        demoRoom(scenario)
+        mainClock.advanceTimeBy(DefaultAnimationLimit.inWholeMilliseconds + LONGEST_CYCLE_MS)
+        val moved = List(SECONDS_WATCHED) {
+            clock.advance(1.seconds)
+            time.value = clock.now()
+            framesRequested(1.seconds.inWholeMilliseconds) * PROBE_STEP_MS
+        }
+        assertTrue(moved.all { it <= TICK_MOVE_MS }, "ms of every second the room asks for frames: $moved")
+    }
+
+    @Test
+    fun aRegularRoomPastTheAnimationLimitRestsBetweenTheTicksOfTheClock() = runOnMainClock { assertRestsBetweenTicks(DemoScenario.REGULAR) }
+
+    @Test
+    fun aHeavyRoomPastTheAnimationLimitRestsBetweenTheTicksOfTheClock() = runOnMainClock { assertRestsBetweenTicks(DemoScenario.EDGE) }
+
     @Test
     fun aRegularRoomCoveredByAFullScreenPageRequestsNoFrame() = runOnMainClock {
-        regularRoom(tilesShown = false)
+        demoRoom(tilesShown = false)
         assertEquals(0, framesRequested(WINDOW_MS))
     }
 }

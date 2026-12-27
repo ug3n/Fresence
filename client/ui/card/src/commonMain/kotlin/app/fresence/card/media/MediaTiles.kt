@@ -106,6 +106,7 @@ import app.fresence.card.tile.Strip
 import app.fresence.card.tile.StripOf
 import app.fresence.card.tile.StripState
 import app.fresence.card.tile.YoutubeForm
+import app.fresence.card.tile.animatedFill
 import app.fresence.card.tile.artSidePx
 import app.fresence.card.tile.awaitFrame
 import app.fresence.card.tile.cols
@@ -933,9 +934,12 @@ private fun RecordSwap.takeCoverOf(track: Media?) {
 @Composable
 private fun DeckArm(onRecord: Media?, color: Color, arm: () -> Float, up: () -> Float) {
     val ticker = LocalNow.current
-    val progress = onRecord?.let { mediaProgress(it, ticker.value) } ?: 0f
-    val sweep by animateFloatAsState(progress, Motion.armSeek, label = "deck sweep")
-    Canvas(Modifier.fillMaxSize()) { drawDeckArm(color, arm(), sweep, up()) }
+    val sweep = animatedFill(
+        { onRecord?.let { mediaProgress(it, ticker.value) } ?: 0f },
+        tickStep = onRecord?.let(::tickStep) ?: 0f,
+        leapSpec = Motion.armSeek,
+    )
+    Canvas(Modifier.fillMaxSize()) { drawDeckArm(color, arm(), sweep.value, up()) }
 }
 
 @Composable
