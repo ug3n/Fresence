@@ -349,10 +349,10 @@ private fun HideBody(
             )
             val reveal = rememberDisclosure()
             AnimatedVisibility(chosen.isNotEmpty() || loaded?.isEmpty() != true, enter = reveal.enter, exit = reveal.exit) {
-                HiddenApps(chosen, ui.failure(HideRow.HIDDEN_APPS), ui.retry(HideRow.HIDDEN_APPS)) {
+                HiddenApps(chosen, ui.failure(HideRow.HIDDEN_APPS), ui.retry(HideRow.HIDDEN_APPS), onPick = {
                     focus.clearFocus()
                     picking = true
-                }
+                })
             }
             Words(
                 rules,
