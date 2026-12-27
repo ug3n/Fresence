@@ -398,6 +398,37 @@ class ViewerEntryParityTest : MainClockTest() {
         assertEquals(listOf(opened[0], opened[2]), agent.ownPostsByAge().take(2))
     }
 
+    @Test
+    fun aPostGoneBetweenThePillClickAndTheFirstFrameLeavesNoViewerOnNothing() = ownPill(posts = 4) { agent, _ ->
+        closeFullScreen()
+        for (frames in 1..3) {
+            onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+            repeat(frames) { mainClock.advanceTimeByFrame() }
+            goneFromTheRoom(agent, agent.ownPostsByAge().last())
+            val viewers = onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).fetchSemanticsNodes().size
+            assertEquals(1, viewers, "viewers with the post gone $frames frames after the click")
+            closeFullScreen()
+        }
+    }
+
+    @Test
+    fun theOnlyPostGoneAtAnyFrameAfterThePillClickLeavesNoViewer() = ownPill(posts = 1) { agent, _ ->
+        closeFullScreen()
+        repeat(4) { frames ->
+            if (frames > 0) runBlocking { agent.post(LocalFile("again-$frames"), Kind.KIND_PHOTO, setOf(Sample.weekend), 2.hours, notify = false) }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+            repeat(frames) { mainClock.advanceTimeByFrame() }
+            goneFromTheRoom(agent, agent.ownPostsByAge().single())
+            onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(0)
+        }
+    }
+
+    private fun ComposeUiTest.closeFullScreen() {
+        onNodeWithTag(VIEWER_CLOSE, useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+    }
+
     private fun thumbOf(post: MediaId) = cardMediaThumbTag(post.bytes.hex())
 
     private fun ComposeUiTest.goneFromTheRoom(agent: SampleAgent, post: MediaId) {

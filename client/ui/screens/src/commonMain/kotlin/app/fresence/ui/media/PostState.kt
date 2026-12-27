@@ -168,7 +168,7 @@ class PostState(
             agent.model.collect {
                 projected = project(it)
                 deleting = deleting.filterTo(mutableSetOf()) { id -> projected.posts.any { it.media == id } }
-                move(ScreenEvent.Listed(projected.posts.mapTo(mutableSetOf()) { it.media }))
+                move(ScreenEvent.Listed(projected.posts, room))
                 roomChanges = roomChanges.filter { (id, change) -> change.sending || projected.roomsOf(id).let { it != null && it != change.rooms } }
             }
         }
@@ -468,7 +468,7 @@ class PostState(
 
     fun view(media: MediaId, onCard: Boolean = false) {
         if (ui.posts.none { it.media == media }) return
-        move(ScreenEvent.Viewed(media, onCard))
+        move(ScreenEvent.Viewed(media, ui.posts.seriesOf(media, room), onCard))
     }
 
     override fun viewOnCard(post: String, close: () -> Unit) {
@@ -484,7 +484,7 @@ class PostState(
     }
 
     fun viewerGone(media: MediaId) {
-        if (screen.pendingDelete == media) closeViewer()
+        if (screen.viewer?.media == media && screen.pendingDelete != null) closeViewer()
     }
 
     override fun onClose() = closeViewer()
@@ -507,8 +507,9 @@ class PostState(
 
     fun delete(media: MediaId) {
         if (media in deleting || screen.pendingDelete == media) return
-        if (screen.viewer?.media == media) {
-            move(ScreenEvent.DeleteLeftForClose)
+        val viewer = screen.viewer
+        if (viewer != null && (viewer.media == media || ui.posts.singleOrNull { it.media in viewer.series }?.media == media)) {
+            move(ScreenEvent.DeleteLeftForClose(media))
             closeOnCard?.invoke()
             return
         }

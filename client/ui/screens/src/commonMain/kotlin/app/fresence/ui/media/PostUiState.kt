@@ -70,6 +70,7 @@ data class PostUiState(
     val lastRoom: LastRoom? get() = (screen.cover as? PostCover.LastRoomAsked)?.request
     val viewing: MediaId? get() = screen.viewer?.takeUnless { it.onCard }?.media
     val deleteAfterViewer: MediaId? get() = screen.pendingDelete
+    val viewingSeries: Set<MediaId> get() = screen.viewer?.series.orEmpty()
     val send: SendPhase get() = flow.send
     val pending: PendingMedia? get() = send.pending
     val preparing: MediaKind? get() = (send as? SendPhase.Preparing)?.kind

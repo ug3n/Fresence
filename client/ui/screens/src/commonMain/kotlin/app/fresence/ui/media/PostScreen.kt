@@ -2,6 +2,7 @@ package app.fresence.ui.media
 
 import androidx.compose.runtime.Immutable
 import app.fresence.model.MediaId
+import app.fresence.model.RoomId
 
 @Immutable
 data class PostScreen(val page: PostPage = PostPage.Menu, val cover: PostCover = PostCover.None) {
@@ -31,7 +32,7 @@ sealed interface PostCover {
 
     data class LastRoomAsked(val request: LastRoom) : PostCover
 
-    data class Viewer(val media: MediaId, val deletesOnClose: Boolean = false, val onCard: Boolean = false) : PostCover
+    data class Viewer(val media: MediaId, val series: Set<MediaId>, val deletes: MediaId? = null, val onCard: Boolean = false) : PostCover
 }
 
 internal sealed interface ScreenEvent {
@@ -57,14 +58,17 @@ internal sealed interface ScreenEvent {
 
     data object LastRoomClosed : Cover
 
-    data class Viewed(val media: MediaId, val onCard: Boolean = false) : Cover
+    data class Viewed(val media: MediaId, val series: Set<MediaId>, val onCard: Boolean = false) : Cover
 
-    data object DeleteLeftForClose : Cover
+    data class DeleteLeftForClose(val media: MediaId) : Cover
 
     data object ViewerClosed : Cover
 
-    data class Listed(val posts: Set<MediaId>) : Cover
+    data class Listed(val posts: List<PostRow>, val room: RoomId) : Cover
 }
+
+internal fun List<PostRow>.seriesOf(opened: MediaId, room: RoomId): Set<MediaId> =
+    filter { row -> row.media == opened || row.rooms.any { it.id == room } }.mapTo(mutableSetOf()) { it.media }
 
 internal fun PostScreen.on(event: ScreenEvent): PostScreen = when (event) {
     is ScreenEvent.Page -> copy(page = page.on(event))
@@ -89,13 +93,19 @@ private fun PostPage.closed(): PostPage = when (this) {
 private fun PostCover.on(event: ScreenEvent.Cover): PostCover = when (event) {
     is ScreenEvent.LastRoomAsked -> raised(PostCover.LastRoomAsked(event.request))
     ScreenEvent.LastRoomClosed -> if (this is PostCover.LastRoomAsked) PostCover.None else this
-    is ScreenEvent.Viewed -> raised(PostCover.Viewer(event.media, onCard = event.onCard))
-    ScreenEvent.DeleteLeftForClose -> if (this is PostCover.Viewer) copy(deletesOnClose = true) else this
+    is ScreenEvent.Viewed -> raised(PostCover.Viewer(event.media, event.series, onCard = event.onCard))
+    is ScreenEvent.DeleteLeftForClose -> if (this is PostCover.Viewer) copy(deletes = event.media) else this
     ScreenEvent.ViewerClosed -> if (this is PostCover.Viewer) PostCover.None else this
-    is ScreenEvent.Listed -> if (pendingDelete?.let { it !in event.posts } == true) PostCover.None else this
+    is ScreenEvent.Listed -> if (this is PostCover.Viewer) listed(event) else this
 }
 
-private val PostCover.pendingDelete: MediaId? get() = (this as? PostCover.Viewer)?.takeIf { it.deletesOnClose }?.media
+private fun PostCover.Viewer.listed(event: ScreenEvent.Listed): PostCover {
+    val grown = series + event.posts.seriesOf(media, event.room)
+    val deleted = deletes != null && event.posts.none { it.media == deletes }
+    return if (deleted || event.posts.none { it.media in grown }) PostCover.None else copy(series = grown)
+}
+
+private val PostCover.pendingDelete: MediaId? get() = (this as? PostCover.Viewer)?.deletes
 
 // A viewer that waits to delete its post is not replaced before it has closed.
 private fun PostCover.raised(next: PostCover) = if (pendingDelete != null) this else next
@@ -116,7 +126,7 @@ internal fun PostScreen.shownOver(posts: List<PostRow>, deleting: Set<MediaId>):
             posts.any { row -> row.media == cover.request.media && row.rooms.singleOrNull()?.id == cover.request.room.id }
         }
 
-        is PostCover.Viewer -> cover.takeIf { posted(it.media) }
+        is PostCover.Viewer -> cover.takeIf { it.series.any(::posted) }
     }
     return PostScreen(shownPage, shownCover ?: PostCover.None)
 }

@@ -243,13 +243,13 @@ internal fun PostState.ownActions(rows: List<PostRow>): OwnPostActions {
 private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAction?, owner: PostRingEntry?): MediaViewing? {
     val id = ui.viewing ?: return null
     DisposableEffect(post, id) { onDispose { post.viewerGone(id) } }
-    val row = ui.posts.firstOrNull { it.media == id } ?: return null
-    val inRoom = ui.posts.filter { posted -> posted.media == id || posted.rooms.any { it.id == post.room } }
-    inRoom.forEach { key(it.media) { PostMediaFile(post, it) } }
-    val items = inRoom.mapNotNull(post::viewerItem).sortedWith(SeriesOrder)
-    val opened = post.viewerItem(row)?.id
-    if (opened == null || items.none { it.id == opened }) return null
-    val actions = post.ownActions(inRoom)
+    val members = ui.posts.filter { it.media in ui.viewingSeries }
+    members.forEach { key(it.media) { PostMediaFile(post, it) } }
+    val items = members.mapNotNull(post::viewerItem).sortedWith(SeriesOrder)
+    val opened = id.bytes.hex()
+    val openedUnresolved = members.any { it.media == id } && items.none { it.id == opened }
+    if (openedUnresolved || items.isEmpty()) return null
+    val actions = post.ownActions(members)
     val series = TileSeries(items, seen = items.mapTo(HashSet()) { it.id }, own = true, onShare = share, ownActions = actions, owner = owner)
     val viewing = rememberMediaViewing(series, opened, DpSize(PostedHeroHeight, PostedHeroHeight), post::closeViewer) ?: return null
     val shown = viewing.current.id
