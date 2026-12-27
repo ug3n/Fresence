@@ -627,6 +627,9 @@
     <string name="friends_see_hint">Music and apps</string>
     <string name="friends_see_music">Music</string>
     <string name="friends_see_nothing">Nothing</string>
+    <string name="friends_see_not_on_card">Not on the card</string>
+    <string name="friends_see_rule">Friends see your card and when you are online. What is not on the card does not leave this phone.</string>
+    <string name="friends_see_online">While the phone is unlocked, then the time you were last online</string>
     <plurals name="settings_rooms_count">
         <item quantity="one">%1$d room</item>
         <item quantity="other">%1$d rooms</item>

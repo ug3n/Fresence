@@ -10,6 +10,7 @@ import app.fresence.protocol.FeedbackReport
 import app.fresence.protocol.FeedbackReportStatus
 import app.fresence.ui.model.accountTag
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.myElements
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.report.FeedbackKind
 import app.fresence.ui.report.SentReport
@@ -118,11 +119,24 @@ private val HideBase = HideView(
     shownApps = emptyList(),
 )
 
+private val PhoneReadings = myElements(DEMO_START, photoInRoom = false).getValue(Sample.phone)
+
 val HideUi = HideUiState(HideBase)
+
+val HideUiBareCard = HideUiState(HideBase.copy(musicOnCard = false, appOnCard = false))
+
+val HideUiEverything = HideUiState(HideBase.copy(shownApps = listOf(MAPS, STRAVA), readings = PhoneReadings.filter { it.id != "app" }))
 
 val HideUiPayroll = HideUiState(HideBase.copy(rules = listOf("payroll")))
 
-val HideUiSharing = HideUiState(HideBase.copy(rules = listOf("payroll"), playersOff = setOf(SPOTIFY), shownApps = listOf(MAPS, STRAVA)))
+val HideUiSharing = HideUiState(
+    HideBase.copy(
+        rules = listOf("payroll"),
+        playersOff = setOf(SPOTIFY),
+        shownApps = listOf(MAPS, STRAVA),
+        readings = PhoneReadings.filter { it.id == "battery" },
+    ),
+)
 
 fun hideUiLongNames(apps: List<String>) = HideUiState(
     HideBase.copy(rules = listOf("payroll", "interview", "therapy", "a rather long hidden phrase"), shownApps = apps),

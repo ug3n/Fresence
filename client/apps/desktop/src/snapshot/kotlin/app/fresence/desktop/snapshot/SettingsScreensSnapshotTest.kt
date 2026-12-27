@@ -179,6 +179,14 @@ class SettingsScreensSnapshotTest {
 
     @Test
     @Snapshot(REQUIREMENT)
+    fun friendsSeePageBareCard() = friendsSee(dark = true, HideUiBareCard)
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun friendsSeePageEveryReadingLight() = friendsSee(dark = false, HideUiEverything, detectsDnd = true, backgroundSharing = true)
+
+    @Test
+    @Snapshot(REQUIREMENT)
     fun friendsSeePageLongNames() = friendsSee(
         dark = true,
         hideUiLongNames(SharingApps.map(InstalledApp::id)),

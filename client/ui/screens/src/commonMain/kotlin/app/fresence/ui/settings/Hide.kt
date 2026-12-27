@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -57,6 +58,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.tile.elementSymbol
+import app.fresence.card.tile.elementText
+import app.fresence.card.tile.sourceName
 import app.fresence.model.ClientError
 import app.fresence.ui.GroupPosition
 import app.fresence.ui.IconTone
@@ -74,7 +78,10 @@ import app.fresence.ui.platform.Platform
 import app.fresence.ui.reasonOr
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.friends_see_music
+import app.fresence.ui.resources.friends_see_not_on_card
 import app.fresence.ui.resources.friends_see_nothing
+import app.fresence.ui.resources.friends_see_online
+import app.fresence.ui.resources.friends_see_rule
 import app.fresence.ui.resources.friends_see_title
 import app.fresence.ui.resources.hide_add
 import app.fresence.ui.resources.hide_add_placeholder
@@ -105,6 +112,7 @@ import app.fresence.ui.resources.settings_detect_dnd
 import app.fresence.ui.resources.settings_detect_dnd_hint
 import app.fresence.ui.resources.settings_failed_added
 import app.fresence.ui.resources.settings_failed_changed
+import app.fresence.ui.resources.status_online
 import app.fresence.ui.viewmodel.roomErrorText
 import app.fresence.uikit.Disclosed
 import app.fresence.uikit.FieldShape
@@ -129,6 +137,7 @@ import org.jetbrains.compose.resources.stringResource
 internal val ChipCorner = 8.dp
 internal const val CHIP_ALPHA = 0.12f
 internal const val HIDE_SELECT_ALL_TAG = "hide_select_all"
+private const val FIXED_ROWS = 3
 private const val ROW_ICONS = 2
 private const val ROW_NAMES = 2
 private val RowIconsBox = 40.dp
@@ -233,36 +242,13 @@ fun FriendsSeeContent(ui: HideUiState, events: HideEvents, platform: Platform, o
     PageLoading(loaded == null)
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.friends_see_title)) } }) { padding ->
         SettingsColumn(Modifier.padding(padding).consumeWindowInsets(padding), gap = 24.dp) {
-            SettingsGroup {
-                SharedAppsRow(
-                    GroupPosition.FIRST,
-                    "music_note",
-                    stringResource(
-                        Res.string.friends_see_music,
-                    ),
-                    players,
-                    ui.failure(HideRow.MUSIC),
-                    ui.retry(HideRow.MUSIC),
-                    onClick = {
-                        open =
-                            ShareSheet.MUSIC
-                    },
-                )
-                SharedAppsRow(
-                    GroupPosition.LAST,
-                    "apps",
-                    stringResource(
-                        Res.string.hide_apps,
-                    ),
-                    apps,
-                    ui.failure(HideRow.APPS),
-                    ui.retry(HideRow.APPS),
-                    onClick = {
-                        open =
-                            ShareSheet.APPS
-                    },
-                )
-            }
+            Text(
+                stringResource(Res.string.friends_see_rule),
+                Modifier.padding(horizontal = 12.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SharedRows(ui, players, apps) { open = it }
             DetectDnd(ui, events, platform)
         }
     }
@@ -273,6 +259,44 @@ fun FriendsSeeContent(ui: HideUiState, events: HideEvents, platform: Platform, o
         ShareSheet.APPS -> AppPicker(pickable(installed, view.shownApps), view.shownApps.toSet(), ui.failure(HideRow.APPS), close, events.setShownApps)
     }
     LeaveEffect(events.leave)
+}
+
+@Composable
+private fun SharedRows(ui: HideUiState, players: List<InstalledApp>, apps: List<InstalledApp>, onOpen: (ShareSheet) -> Unit) {
+    val view = ui.view
+    val count = view.readings.size + FIXED_ROWS
+    SettingsGroup {
+        view.readings.forEachIndexed { i, element ->
+            key(element.id) {
+                SettingsItem(groupPosition(i, count), elementSymbol(element), IconTone.PRIMARY, sourceName(element.id), elementText(element))
+            }
+        }
+        SharedAppsRow(
+            groupPosition(view.readings.size, count),
+            "music_note",
+            stringResource(Res.string.friends_see_music),
+            players,
+            view.musicOnCard,
+            ui.failure(HideRow.MUSIC),
+            ui.retry(HideRow.MUSIC),
+        ) { onOpen(ShareSheet.MUSIC) }
+        SharedAppsRow(
+            groupPosition(view.readings.size + 1, count),
+            "apps",
+            stringResource(Res.string.hide_apps),
+            apps,
+            view.appOnCard,
+            ui.failure(HideRow.APPS),
+            ui.retry(HideRow.APPS),
+        ) { onOpen(ShareSheet.APPS) }
+        SettingsItem(
+            GroupPosition.LAST,
+            "circle",
+            IconTone.PRIMARY,
+            stringResource(Res.string.status_online),
+            stringResource(Res.string.friends_see_online),
+        )
+    }
 }
 
 @Composable
@@ -296,6 +320,7 @@ private fun SharedAppsRow(
     icon: String,
     title: String,
     apps: List<InstalledApp>,
+    onCard: Boolean,
     failure: ClientError?,
     retry: (() -> Unit)?,
     onClick: () -> Unit,
@@ -303,7 +328,8 @@ private fun SharedAppsRow(
     val icons = apps.mapNotNull { it.icon }.take(ROW_ICONS)
     val more = apps.size - ROW_NAMES
     val names = apps.take(ROW_NAMES).joinToString { it.label } + if (more > 0) " +$more" else ""
-    val summary = failure?.let { roomErrorText(it) } ?: names.ifEmpty { stringResource(Res.string.friends_see_nothing) }
+    val shared = if (onCard) names.ifEmpty { stringResource(Res.string.friends_see_nothing) } else stringResource(Res.string.friends_see_not_on_card)
+    val summary = failure?.let { roomErrorText(it) } ?: shared
     val failed = failure != null
     if (icons.isEmpty()) {
         SettingsItem(position, icon, IconTone.NEUTRAL, title, summary, onClick = onClick, navigates = true, failed = failed, retry = retry)

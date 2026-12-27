@@ -644,6 +644,9 @@
     <string name="friends_see_hint">Музыка и приложения</string>
     <string name="friends_see_music">Музыка</string>
     <string name="friends_see_nothing">Ничего</string>
+    <string name="friends_see_not_on_card">Нет на карточке</string>
+    <string name="friends_see_rule">Друзья видят вашу карточку и когда вы в сети. Чего нет на карточке, то с телефона не уходит.</string>
+    <string name="friends_see_online">Пока телефон разблокирован, потом время последнего входа</string>
     <plurals name="settings_rooms_count">
         <item quantity="one">%1$d комната</item>
         <item quantity="few">%1$d комнаты</item>

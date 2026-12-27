@@ -125,7 +125,7 @@ private fun SleepMood.text(): String = stringResource(
 )
 
 @Composable
-private fun sleptTexts(night: Night.Slept): SleptTexts {
+internal fun sleptTexts(night: Night.Slept): SleptTexts {
     val span = sleepSpan(night.minutes)
     val prefix = if (night.estimate) ESTIMATE_MARK else ""
     val hoursUnit = " " + stringResource(Res.string.sleep_hours_unit)
@@ -141,7 +141,7 @@ private fun sleptTexts(night: Night.Slept): SleptTexts {
     return SleptTexts(full, "$prefix${span.hours}:${twoDigits(span.minutes)}", listOf(hoursUnit, minutesUnit))
 }
 
-private class SleptTexts(val full: String, val compact: String, val units: List<String>)
+internal class SleptTexts(val full: String, val compact: String, val units: List<String>)
 
 @Composable
 private fun smallUnits(units: List<String>): (String, TextUnit) -> AnnotatedString {

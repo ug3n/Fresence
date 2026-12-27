@@ -6,6 +6,10 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import app.fresence.ui.platform.InstalledApp
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
+import fresence.content.v1.MeasureTile
+import fresence.content.v1.Widget
 import fresence.local.v1.Config
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -65,6 +69,37 @@ class HideStateTest : MainClockTest() {
         assertFalse(state.ui.view.sharesPlayer(spotify))
         assertTrue(state.ui.view.sharesPlayer(podcasts))
         assertNull(content.hide?.apps?.firstOrNull { it == "com.strava" })
+    }
+
+    @Test
+    fun aReadingIsListedWhileATileOfTheCardShowsIt() = runTestOnMain {
+        val state = state()
+
+        showOnly("cpu", "steps")
+        assertEquals(listOf("cpu"), state.ui.view.readings.map { it.id })
+
+        showOnly()
+        assertEquals(emptyList(), state.ui.view.readings)
+    }
+
+    @Test
+    fun musicAndTheOpenAppAreOnTheCardOnlyWithTheirTiles() = runTestOnMain {
+        val state = state()
+
+        showOnly("media", "app")
+        assertTrue(state.ui.view.musicOnCard)
+        assertTrue(state.ui.view.appOnCard)
+        assertEquals(emptyList(), state.ui.view.readings)
+
+        showOnly("cpu")
+        assertFalse(state.ui.view.musicOnCard)
+        assertFalse(state.ui.view.appOnCard)
+    }
+
+    private suspend fun TestScope.showOnly(vararg sources: String) {
+        val tiles = sources.map { Widget(measure = MeasureTile(ref = ElementRef(element = it))) }
+        agent.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout(row = tiles)), room_cards = emptyMap()) }
+        runCurrent()
     }
 
     @Test

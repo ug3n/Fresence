@@ -32,8 +32,13 @@ import app.fresence.card.resources.type_season
 import app.fresence.card.resources.type_text
 import app.fresence.card.resources.type_value
 import app.fresence.card.resources.type_weather
+import app.fresence.card.sky.at
 import app.fresence.model.PUSHED_PREFIX
+import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.uikit.derivedAtMinute
+import app.fresence.uikit.time.agoText
 import fresence.content.v1.DeviceKind
+import fresence.content.v1.Element
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -93,14 +98,43 @@ private val SourceNames = mapOf(
     TIME_ZONE_ELEMENT to Res.string.source_time_zone,
 )
 
-fun sourceSymbol(id: String, shape: ValueShape): String = builtinSymbol(id) ?: when (shape) {
+private val SourceKinds = mapOf(
+    "game" to WidgetKind.GAME,
+    "chess" to WidgetKind.CHESS,
+    "air" to WidgetKind.AIR,
+    "flight" to WidgetKind.FLIGHT,
+    WEATHER_ELEMENT to WidgetKind.WEATHER,
+    TIME_ZONE_ELEMENT to WidgetKind.CLOCK,
+)
+
+private fun sourceKind(id: String): WidgetKind? = SourceKinds[id] ?: WidgetKind.SCENE.takeIf { id.startsWith(TILE_PREFIX) }
+
+fun sourceSymbol(id: String, shape: ValueShape): String = builtinSymbol(id) ?: sourceKind(id)?.symbol ?: when (shape) {
     ValueShape.TEXT -> "text_fields"
     ValueShape.FILL -> "data_usage"
     ValueShape.TIME -> "timer"
 }
 
 @Composable
-fun sourceName(id: String): String = SourceNames[id]?.let { stringResource(it) } ?: id.removePrefix(PUSHED_PREFIX)
+fun sourceName(id: String): String = (SourceNames[id] ?: sourceKind(id)?.label)?.let { stringResource(it) } ?: id.removePrefix(PUSHED_PREFIX)
+
+fun elementSymbol(element: Element): String = sourceSymbol(element.id, element.reading()?.shape ?: ValueShape.TEXT)
+
+@Composable
+fun elementText(element: Element): String? {
+    val reading = element.reading() ?: return namedText(element)
+    reading.time?.let { return agoText(it) }
+    reading.minutes?.let { return sleptTexts(Night.Slept(it, reading.estimate)).full }
+    return bytesText(reading) ?: reading.text ?: percentOf(reading)
+}
+
+@Composable
+private fun namedText(element: Element): String? {
+    val weather = element.weather
+    val temp = weather?.let { derivedAtMinute(it) { now -> it.at(now)?.tempText } }
+    val parts = listOf(weather?.place, temp, element.game?.name, element.chess?.user, element.air?.city, element.flight?.callsign)
+    return parts.filterNot { it.isNullOrEmpty() }.joinToString().ifEmpty { null }
+}
 
 @Composable
 fun deviceKindName(kind: DeviceKind): String = stringResource(deviceKindResource(kind))
