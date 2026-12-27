@@ -365,10 +365,23 @@ class GameSwapTest {
     }
 
     @Test
-    fun openingARoomWithAGameShowsTheArtWithoutAnUnveil() = runComposeUiTest {
+    fun openingARoomAgainWithAGameShowsTheArtWithoutAnUnveil() = runComposeUiTest {
         val shown = mutableStateOf(cover(game("Hades", greenArt)))
+        val open = mutableStateOf(true)
+        setContent {
+            TileTime(now) {
+                MaterialTheme(typography = fresenceTypography()) {
+                    Box(Modifier.size(160.dp).background(Color(0xFFF2F2F2))) {
+                        if (open.value) BoxWithConstraints(Modifier.fillMaxSize()) { GameTile(shown.value) }
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        open.value = false
+        waitForIdle()
         mainClock.autoAdvance = false
-        show(shown)
+        open.value = true
         mainClock.advanceTimeByFrame()
         val trace = traceFrames(UNVEIL_FRAMES, pixels = true)
         val far = trace.far()

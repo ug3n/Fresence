@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.GridKind
@@ -48,6 +49,7 @@ private const val SWEEP_INK = 0.01f
 private const val MOVED_PX = 2f
 private const val SCENE_LEVEL = 0.6f
 private const val IDLE_BUDGET_MS = 500
+private const val LOST_FRAMES = 6
 private val RowHeight = 26.dp
 private val RowWidth = 144.dp
 private val RowInset = 8.dp
@@ -65,13 +67,14 @@ class BatterySwapTest {
         valid_for = com.squareup.wire.Duration.ofSeconds(3600, 0),
     )
 
-    private fun view(place: Place, level: Float, charging: Boolean, second: Boolean = false): WidgetView {
+    private fun view(place: Place, level: Float, charging: Boolean, second: Boolean = false, laptopTells: Boolean = true): WidgetView {
         val ids = if (second) listOf(pc, laptop) else listOf(pc)
         val card = Card(
             devices = ids.map { Device(device_id = it.bytes, name = "Device", kind = DeviceKind.DEVICE_KIND_DESKTOP) },
             layout = Layout(row = listOf(Widget(place = place, battery = BatteryTile(devices = ids.map { it.bytes })))),
         )
-        val elements = mapOf(pc to mapOf(ElementId("battery") to element(level, charging)), laptop to mapOf(ElementId("battery") to element(0.5f, false)))
+        val told = mapOf(pc to element(level, charging), laptop to element(0.5f, false).takeIf { laptopTells })
+        val elements = told.mapValues { (_, battery) -> listOfNotNull(battery).associateBy { ElementId("battery") } }
         return resolveCard(card, ids.toSet(), elements, now).row.single()
     }
 
@@ -124,6 +127,20 @@ class BatterySwapTest {
             waitForIdle()
             val spent = (System.nanoTime() - started) / 1_000_000
             assertTrue(spent < IDLE_BUDGET_MS, "waitForIdle took $spent ms while the rows move, the fit of a row text keeps invalidating the layout")
+        }
+    }
+
+    @Test
+    fun aRowWhoseReadingIsLostForAMomentKeepsItsPercent() = runComposeUiTest {
+        val shown = mutableStateOf(view(wide, SCENE_LEVEL, charging = false, second = true))
+        show(shown, 200.dp, 80.dp)
+        waitForIdle()
+        onNodeWithText("50%", useUnmergedTree = true).assertExists()
+        mainClock.autoAdvance = false
+        shown.value = view(wide, SCENE_LEVEL, charging = false, second = true, laptopTells = false)
+        repeat(LOST_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            onNodeWithText("50%", useUnmergedTree = true).assertExists()
         }
     }
 

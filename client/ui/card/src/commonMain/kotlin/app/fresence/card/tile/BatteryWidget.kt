@@ -5,12 +5,9 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -31,9 +28,11 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.motion.LocalTileValue
 import app.fresence.card.motion.ShownTimeEffect
+import app.fresence.card.motion.shownColor
+import app.fresence.card.motion.shownFloat
 import app.fresence.card.sky.at
 import app.fresence.model.BatteryRow
 import app.fresence.model.DeviceId
@@ -104,6 +106,10 @@ private fun BoxWithConstraintsScope.BatteryRows(view: WidgetView, fill: Color, r
     val presence = remember { RowPresence() }
     val moves = LocalTileMotion.current
     val shown = presence.merge(rows, moves)
+    val size = DpSize(maxWidth, maxHeight)
+    var settledSize by remember { mutableStateOf(size) }
+    SideEffect { settledSize = size }
+    val glides = moves && settledSize == size
     val columns = if (view.widget.cols >= 4) 2 else 1
     val perColumn = (shown.size + columns - 1) / columns
     if (perColumn == 0) return
@@ -116,7 +122,7 @@ private fun BoxWithConstraintsScope.BatteryRows(view: WidgetView, fill: Color, r
                     column.forEach { (index, entry) ->
                         key(entry.id) {
                             val rowReserve = if (columnIndex == columns - 1 && entry === column.first().value) reserve else 0.dp
-                            ListRow(entry, rowId(index), width, height, ink, fill, this@LookaheadScope, presence, moves, rowReserve)
+                            ListRow(entry, rowId(index), width, height, ink, fill, this@LookaheadScope, presence, moves, glides, rowReserve)
                         }
                     }
                 }
@@ -181,6 +187,7 @@ private fun ListRow(
     scope: LookaheadScope,
     presence: RowPresence,
     moves: Boolean,
+    glides: Boolean,
     reserve: Dp,
 ) {
     LaunchedEffect(entry.alive) {
@@ -190,7 +197,8 @@ private fun ListRow(
             presence.drop(entry.id)
         }
     }
-    Box(Modifier.size(width, height).animateBounds(scope, boundsTransform = { _, _ -> if (moves) Motion.arrive(Rect.VisibilityThreshold) else snap() })) {
+    val gliding = if (glides) Modifier.animateBounds(scope, boundsTransform = { _, _ -> Motion.arrive(Rect.VisibilityThreshold) }) else Modifier
+    Box(Modifier.size(width, height).then(gliding)) {
         AnimatedVisibility(
             entry.state,
             enter = if (moves) fadeIn(Motion.tileRowIn(entry.order)) + slideInVertically(Motion.tileRowIn(entry.order)) { it / 4 } else EnterTransition.None,
@@ -200,8 +208,9 @@ private fun ListRow(
 }
 
 @Composable
-private fun SingleTile(row: BatteryRow, wide: Boolean, ink: FlatInk, reserve: Dp, modifier: Modifier = Modifier) {
-    val charge = row.element?.element?.reading().charge()
+private fun SingleTile(offered: BatteryRow, wide: Boolean, ink: FlatInk, reserve: Dp, modifier: Modifier = Modifier) {
+    val row = heldValue(offered) { it.charge() != null }
+    val charge = row.charge()
     Box(modifier.batteryFill(row, charge, ink, vertical = !wide)) {
         if (wide) {
             val rowPadding = Modifier.padding(start = 14.dp, end = 14.dp + reserve)
@@ -222,8 +231,9 @@ private fun SingleTile(row: BatteryRow, wide: Boolean, ink: FlatInk, reserve: Dp
 }
 
 @Composable
-private fun FilledRow(row: BatteryRow, id: String, width: Dp, height: Dp, ink: FlatInk, fill: Color, reserve: Dp) {
-    val charge = row.element?.element?.reading().charge()
+private fun FilledRow(offered: BatteryRow, id: String, width: Dp, height: Dp, ink: FlatInk, fill: Color, reserve: Dp) {
+    val row = heldValue(offered) { it.charge() != null }
+    val charge = row.charge()
     val narrow = width < Narrow
     val large = LocalDensity.current.fontScale > 1f
     val edge = if (large) 4.dp else 5.dp
@@ -251,6 +261,8 @@ private fun FilledRow(row: BatteryRow, id: String, width: Dp, height: Dp, ink: F
     }
 }
 
+private fun BatteryRow.charge(): Charge? = element?.element?.reading().charge()
+
 private const val SWEEP_PEAK = 0.2f
 
 @Composable
@@ -258,7 +270,7 @@ private fun Modifier.batteryFill(row: BatteryRow, charge: Charge?, ink: FlatInk,
     val level = animatedFill(charge?.fraction ?: 0f)
     val arrived = LocalTileValue.current
     val target = if (charge?.low == true) lerp(ink.light, MaterialTheme.colorScheme.error, 0.45f) else ink.soft
-    val color by animateColorAsState(target, Motion.vinylSwap())
+    val color by shownColor(target, Motion.vinylSwap())
     val charging = charge?.charging == true
     val sweep = remember { Animatable(1f) }
     val opened = remember { booleanArrayOf(false) }
@@ -269,7 +281,7 @@ private fun Modifier.batteryFill(row: BatteryRow, charge: Charge?, ink: FlatInk,
         }
         opened[0] = true
     }
-    val alpha by animateFloatAsState(if (row.offline) 0.55f else 1f, MaterialTheme.motionScheme.defaultEffectsSpec())
+    val alpha by shownFloat(if (row.offline) 0.55f else 1f, MaterialTheme.motionScheme.defaultEffectsSpec())
     return then(if (alpha < 1f) Modifier.graphicsLayer { fadeAsOne(alpha) } else Modifier).drawBehind {
         drawRect(ink.light)
         val fraction = (level.value * arrived()).coerceIn(0f, 1f)
@@ -333,7 +345,7 @@ private fun BatteryValue(
 ) {
     val text = charge?.let { "${it.percent}${if (sign) "%" else ""}" } ?: "-"
     val target = if (charge?.low == true) MaterialTheme.colorScheme.error else ink
-    val color by animateColorAsState(target, Motion.vinylSwap())
+    val color by shownColor(target, Motion.vinylSwap())
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Exchange(charge?.charging == true, { it }) { charging ->
             if (charging) Symbol(BOLT_SYMBOL, Modifier.slot("${id}_bolt"), size = bolt, tint = color)

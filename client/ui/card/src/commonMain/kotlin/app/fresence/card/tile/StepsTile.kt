@@ -1,6 +1,5 @@
 package app.fresence.card.tile
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.fresence.card.motion.shownFloat
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.tile_thousands_separator
 import app.fresence.media.EdgeTrack
@@ -100,7 +100,7 @@ private fun Modifier.stepsRim(shape: TileShape, progress: State<Float>, ink: Fla
 internal fun StepsForm(widget: Widget, value: MeasureReading?, fill: Color) {
     val label = widget.label.takeIf { it.isNotEmpty() } ?: sourceName(STEPS_SOURCE)
     val shape = LocalTileShape.current
-    val progress = animateFloatAsState((value?.fill ?: 0f).coerceIn(0f, MAX_LAPS), Motion.rimFill)
+    val progress = shownFloat((value?.fill ?: 0f).coerceIn(0f, MAX_LAPS), Motion.rimFill)
     val ink = flatInk()
     val count = stepsCount(value)
     val inset = stepsInset(shape)

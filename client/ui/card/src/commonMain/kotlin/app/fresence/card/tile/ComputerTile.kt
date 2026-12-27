@@ -1,6 +1,5 @@
 package app.fresence.card.tile
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -35,6 +36,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.card.motion.TileProp
 import app.fresence.card.motion.prop
+import app.fresence.card.motion.shownColor
+import app.fresence.card.motion.shownFloat
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.computer_cpu
 import app.fresence.card.resources.computer_disk
@@ -47,6 +50,7 @@ import app.fresence.model.computerElements
 import app.fresence.uikit.FrameCount
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.handCursor
+import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.agoText
 import okio.ByteString
 import org.jetbrains.compose.resources.StringResource
@@ -91,16 +95,10 @@ internal fun ComputerTile(view: WidgetView, dimmed: Boolean, modifier: Modifier 
     val high = level >= HIGH_LOAD
     val scheme = MaterialTheme.colorScheme
     val (plate, plateInk) = tileColors(widget.color)
-    val ownColor = widget.color != ColorRole.COLOR_UNSPECIFIED
-    val containerUnderInk = scheme.primaryContainer.takeIf { (it.luminance() > HALF_LUMINANCE) == (plate.luminance() > HALF_LUMINANCE) }
-    val fillColor = when {
-        high -> scheme.errorContainer
-        ownColor -> lerpColor(plate, plateInk, FILL_TINT)
-        else -> containerUnderInk ?: lerpColor(plate, scheme.primary, FILL_TINT)
-    }
+    val fillColor by shownColor(scheme.fillTone(high, widget.color != ColorRole.COLOR_UNSPECIFIED, plate, plateInk), Motion.vinylSwap())
     val ink = if (high) scheme.onErrorContainer else plateInk
     val fill by animatedFill(level)
-    val alpha by animateFloatAsState(if (dimmed) MaterialTheme.colorScheme.dimmedAlpha else 1f)
+    val alpha by shownFloat(if (dimmed) scheme.dimmedAlpha else 1f, MaterialTheme.motionScheme.defaultEffectsSpec())
     val line = scheme.primary
     val press = remember { MutableInteractionSource() }
     val tap = if (groups != null) {
@@ -142,6 +140,15 @@ internal fun ComputerTile(view: WidgetView, dimmed: Boolean, modifier: Modifier 
                 }
             }
         }
+    }
+}
+
+private fun ColorScheme.fillTone(high: Boolean, ownColor: Boolean, plate: Color, plateInk: Color): Color {
+    val containerUnderInk = primaryContainer.takeIf { (it.luminance() > HALF_LUMINANCE) == (plate.luminance() > HALF_LUMINANCE) }
+    return when {
+        high -> errorContainer
+        ownColor -> lerpColor(plate, plateInk, FILL_TINT)
+        else -> containerUnderInk ?: lerpColor(plate, primary, FILL_TINT)
     }
 }
 

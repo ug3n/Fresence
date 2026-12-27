@@ -1,6 +1,5 @@
 package app.fresence.card.tile
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +42,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.fresence.card.geometry.SpanLayout
 import app.fresence.card.geometry.spanLayout
+import app.fresence.card.motion.shownFloat
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.sleep_almost
 import app.fresence.card.resources.sleep_enough
@@ -247,7 +247,7 @@ internal fun BoxWithConstraintsScope.SleepForm(widget: Widget, value: MeasureRea
     val layout = sleepLayout(widget, polygon)
     val slept = night as? Night.Slept
     val ink = sleepInk(widget, slept == null)
-    val share = animateFloatAsState(((slept?.minutes ?: 0).toFloat() / SLEEP_GOAL_MINUTES).coerceIn(0f, 1f), Motion.rimFill)
+    val share = shownFloat(((slept?.minutes ?: 0).toFloat() / SLEEP_GOAL_MINUTES).coerceIn(0f, 1f), Motion.rimFill)
     val name = widget.label.takeIf { it.isNotEmpty() } ?: sourceName(SLEEP_SOURCE)
 
     @Composable

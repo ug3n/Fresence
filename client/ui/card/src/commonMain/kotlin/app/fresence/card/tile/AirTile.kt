@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -169,20 +170,24 @@ private fun AqiValue(aqi: Int, size: TextUnit) {
 }
 
 @Composable
-private fun ScaleBar(category: AirCategory?, thickness: Dp, modifier: Modifier = Modifier) {
-    val rest = LocalContentColor.current.copy(alpha = SCALE_REST_ALPHA)
-    Canvas(modifier.fillMaxWidth().height(thickness)) {
-        val gap = 2.dp.toPx()
-        val count = AirCategory.entries.size
-        val width = (size.width - gap * (count - 1)) / count
-        AirCategory.entries.forEachIndexed { index, step ->
-            val on = step == category
-            val height = if (on) size.height else size.height * SCALE_REST_HEIGHT
-            val at = Offset(index * (width + gap), (size.height - height) / 2)
-            drawRoundRect(if (on) step.color else rest, at, Size(width, height), CornerRadius(height / 2))
+@NonRestartableComposable
+private fun ScaleBar(category: AirCategory?, thickness: Dp, modifier: Modifier = Modifier) =
+    Dissolve(category, AirLook, modifier.fillMaxWidth().height(thickness)) { shown ->
+        val rest = LocalContentColor.current.copy(alpha = SCALE_REST_ALPHA)
+        Canvas(Modifier.fillMaxSize()) {
+            val gap = 2.dp.toPx()
+            val count = AirCategory.entries.size
+            val width = (size.width - gap * (count - 1)) / count
+            AirCategory.entries.forEachIndexed { index, step ->
+                val on = step == shown
+                val height = if (on) size.height else size.height * SCALE_REST_HEIGHT
+                val at = Offset(index * (width + gap), (size.height - height) / 2)
+                drawRoundRect(if (on) step.color else rest, at, Size(width, height), CornerRadius(height / 2))
+            }
         }
     }
-}
+
+private val AirLook: (AirCategory?) -> Any = { it ?: Unit }
 
 private enum class Mask { NONE, SURGICAL, RESPIRATOR, GAS }
 
@@ -202,17 +207,19 @@ private val AirCategory?.mood: AirMood
     }
 
 @Composable
-private fun CatFace(category: AirCategory?, fill: Color, width: Dp, modifier: Modifier = Modifier) {
-    val mood = category.mood
-    MoodCat(mood.look, fill, width, FACE_CROP, modifier) { u ->
-        when (mood.mask) {
-            Mask.NONE -> Unit
-            Mask.SURGICAL -> drawSurgical(u)
-            Mask.RESPIRATOR -> drawRespirator(u)
-            Mask.GAS -> drawGasMask(u)
+@NonRestartableComposable
+private fun CatFace(category: AirCategory?, fill: Color, width: Dp, modifier: Modifier = Modifier) =
+    Dissolve(category, AirLook, modifier.size(width, width * FACE_CROP)) { shown ->
+        val mood = shown.mood
+        MoodCat(mood.look, fill, width, FACE_CROP) { u ->
+            when (mood.mask) {
+                Mask.NONE -> Unit
+                Mask.SURGICAL -> drawSurgical(u)
+                Mask.RESPIRATOR -> drawRespirator(u)
+                Mask.GAS -> drawGasMask(u)
+            }
         }
     }
-}
 
 private val Cloth = Color(0xFFDDEAF3)
 private val ClothFold = Color(0xFFA9C1D3)

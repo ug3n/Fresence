@@ -1,13 +1,18 @@
 package app.fresence.card.tile
 
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import app.fresence.card.geometry.GridKind
 import app.fresence.card.geometry.cellSize
 import app.fresence.card.geometry.span
+import app.fresence.card.grid.CardGrid
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.WidgetState
@@ -16,6 +21,7 @@ import app.fresence.model.resolveCard
 import app.fresence.model.toWire
 import app.fresence.ui.app.ColdCache
 import app.fresence.uikit.ddmin
+import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Background
 import fresence.content.v1.Card
 import fresence.content.v1.Device
@@ -61,6 +67,9 @@ private const val OFF_SHARE = 200
 private const val OFF_CHANNEL = 24
 private const val FULL_CHANNEL = 255f
 private const val EVENTS = 5
+private const val RESIZED_STEP = 0.05f
+private const val DRAG_FRAMES = 14
+private const val DRAG_MS = DRAG_FRAMES * STRESS_FRAME_MS
 private const val QUIET_MS = 2400L
 private const val MEDIA_REF = "media"
 private const val WEATHER_REF = "weather"
@@ -70,7 +79,11 @@ private const val NO_JERK = "no single frame moves far more than the frames arou
 private const val NO_FLASH = "no single frame shows what the frames around it do not"
 private const val STALL = "a late frame does not end a change at once"
 private const val STILL = "what did not change for the user stays as it is"
-private val Rules = listOf(NO_CUT, NO_JERK, NO_FLASH, STALL, STILL)
+private const val RESIZED = "a tile of a new size is whole at once"
+private val Rules = listOf(NO_CUT, NO_JERK, NO_FLASH, STALL, STILL, RESIZED)
+
+private val Widths = listOf(330, 360, 412)
+private const val KIND_STATES = 4
 
 private val Seeds = 1..(System.getProperty("fresence.chaos.seeds")?.toInt() ?: 2)
 
@@ -91,6 +104,8 @@ private sealed interface Dirt {
 
     data class Stall(override val wait: Long, val ms: Long) : Dirt
 
+    data class Resize(override val wait: Long, val width: Int, val frames: Int) : Dirt
+
     data class Away(override val wait: Long, val to: Int, val after: Int, val motionOff: Boolean) : Dirt
 }
 
@@ -102,12 +117,26 @@ private class Script(
     val changes: List<Long>,
     val stalls: Map<Long, Long>,
     val hidden: List<LongRange>,
+    val widths: Map<Long, Int>,
 ) {
     val lateFrames = stalls.keys.map { it + STRESS_FRAME_MS }.toSet()
 
     fun seen(t: Long) = hidden.none { t in it }
 
-    fun end(settleMs: Long) = maxOf(steps.last().t, changes.last(), stalls.keys.maxOrNull() ?: 0L) + settleMs + LATER_FRAMES * STRESS_FRAME_MS
+    fun widthAt(t: Long) = widths.entries.last { it.key <= t }.value
+
+    fun resizedAt(t: Long) = t > 0L && t in widths
+
+    // The frames after a tile took a new size with nothing else going on.
+    fun newSizeAlone(t: Long, settleMs: Long): Boolean {
+        val at = widths.keys.lastOrNull { it in 1..t } ?: return false
+        val watched = at..at + LATER_FRAMES * STRESS_FRAME_MS
+        val moved = widths.keys.filter { it > 0L && it != at } + steps.map { it.t } + stalls.keys
+        return t in watched && moved.none { it in at - settleMs..watched.last && it !in at - DRAG_MS..at } && hidden.none { at in it }
+    }
+
+    fun end(settleMs: Long) =
+        maxOf(widths.keys.max(), steps.last().t, changes.last(), stalls.keys.maxOrNull() ?: 0L) + settleMs + LATER_FRAMES * STRESS_FRAME_MS
 }
 
 private class ScriptBuilder(first: Readings) {
@@ -116,6 +145,7 @@ private class ScriptBuilder(first: Readings) {
     private val changes = mutableListOf(0L)
     private val stalls = mutableMapOf<Long, Long>()
     private val hidden = mutableListOf<LongRange>()
+    private val widths = mutableMapOf(0L to PHONE_WIDTH_DP)
     private var t = 0L
 
     fun pass(ms: Long) {
@@ -146,7 +176,15 @@ private class ScriptBuilder(first: Readings) {
         pass(event.after * STRESS_FRAME_MS)
     }
 
-    fun build() = Script(steps, control, changes, stalls, hidden)
+    fun resize(event: Dirt.Resize) {
+        val from = widths.values.last()
+        (1..event.frames).forEach { frame ->
+            widths[t] = from + (event.width - from) * frame / event.frames
+            pass(STRESS_FRAME_MS)
+        }
+    }
+
+    fun build() = Script(steps, control, changes, stalls, hidden, widths)
 }
 
 private class World(
@@ -186,6 +224,10 @@ class DirtyWorldTest {
         World("sky", 2 to 2, Widget(weather = WeatherTile(ref = ElementRef(element = WEATHER_REF)), forms = listOf(Form.FORM_SKY)), ::skyEvent, ::forecasts),
     )
 
+    private val kinds = DirtyKinds(now, phone, pc) { cover(it, 0) }.all.map { kind ->
+        World(kind.name, kind.size, kind.widget, ::kindEvent, { events -> readings(kind, events) })
+    }
+
     private fun cover(song: Int, copy: Int) = covers[song].let { (dark, light) -> checker(File(art, "dirty-$song-$copy.png"), dark, light) }
 
     private fun waits(random: Random) = listOf(16L, 64L, 112L, 160L, 400L, 900L, 2000L).random(random)
@@ -194,22 +236,36 @@ class DirtyWorldTest {
 
     private fun away(random: Random, kinds: Int) = Dirt.Away(waits(random), random.nextInt(kinds), listOf(0, 1, 3, 12).random(random), random.nextInt(3) > 0)
 
-    private fun songEvent(random: Random): Dirt = when (random.nextInt(10)) {
+    private fun resize(random: Random) = Dirt.Resize(waits(random), Widths.random(random), listOf(1, 1, DRAG_FRAMES).random(random))
+
+    private fun kindEvent(random: Random): Dirt = when (random.nextInt(11)) {
+        0, 1, 2 -> Dirt.Change(waits(random), random.nextInt(KIND_STATES), 0L)
+        3 -> Dirt.Again(waits(random))
+        4 -> Dirt.Lost(waits(random), listOf(48L, 96L, 500L, 1500L).random(random))
+        5 -> Dirt.Twin(waits(random), bare = false)
+        6 -> away(random, KIND_STATES)
+        7, 8 -> resize(random)
+        else -> stall(random)
+    }
+
+    private fun songEvent(random: Random): Dirt = when (random.nextInt(12)) {
         0, 1 -> Dirt.Change(waits(random), random.nextInt(covers.size), listOf(0L, 0L, 96L, 400L, 900L).random(random))
         2 -> Dirt.Again(waits(random))
         3 -> Dirt.Readdressed(waits(random))
         4 -> Dirt.Lost(waits(random), listOf(48L, 96L, 500L, 1500L).random(random))
         5 -> Dirt.Twin(waits(random), random.nextBoolean())
         6, 7 -> away(random, covers.size)
+        8, 9 -> resize(random)
         else -> stall(random)
     }
 
-    private fun skyEvent(random: Random): Dirt = when (random.nextInt(10)) {
+    private fun skyEvent(random: Random): Dirt = when (random.nextInt(12)) {
         0, 1 -> Dirt.Change(waits(random), random.nextInt(skies.size), 0L)
         2 -> Dirt.Again(waits(random))
         3, 4 -> Dirt.Wind(waits(random), listOf(3, 12, 30, 55).random(random))
         5 -> Dirt.Twin(waits(random), bare = false)
         6, 7 -> away(random, skies.size)
+        8, 9 -> resize(random)
         else -> stall(random)
     }
 
@@ -290,6 +346,7 @@ class DirtyWorldTest {
                     }
 
                     is Dirt.Stall -> stall(event.ms)
+                    is Dirt.Resize -> resize(event)
                     is Dirt.Change, is Dirt.Again, is Dirt.Wind -> noise("the same song again", played())
                 }
             }
@@ -321,8 +378,51 @@ class DirtyWorldTest {
                     }
 
                     is Dirt.Stall -> stall(event.ms)
+                    is Dirt.Resize -> resize(event)
                     is Dirt.Twin -> noise("the computer tells the same", seen() + (pc to forecast(sky, wind)))
                     is Dirt.Again, is Dirt.Readdressed, is Dirt.Lost -> noise("the same weather again", seen())
+                }
+            }
+        }.build()
+    }
+
+    private fun readings(kind: DirtyKind, events: List<Dirt>): Script {
+        var at = 0
+        fun told() = kind.told[at]
+        return ScriptBuilder(told()).apply {
+            fun tell(to: Int, label: String) {
+                val same = to % kind.told.size == at
+                at = to % kind.told.size
+                if (same) noise("$label the same", told()) else change("$label reading $at", told())
+            }
+            events.forEach { event ->
+                pass(event.wait)
+                when (event) {
+                    is Dirt.Change -> tell(event.to, "now")
+
+                    is Dirt.Away -> {
+                        away(event)
+                        tell(event.to, "half an hour later")
+                    }
+
+                    is Dirt.Lost if event.back >= Motion.ChangeHoldMs && told().isNotEmpty() -> {
+                        change("nothing is told", emptyMap())
+                        pass(event.back)
+                        change("told again", told())
+                    }
+
+                    is Dirt.Lost -> {
+                        noise("nothing is told", emptyMap())
+                        pass(event.back)
+                        noise("told again", told())
+                    }
+
+                    is Dirt.Twin if kind.widget.battery == null && told().isNotEmpty() ->
+                        noise("the computer tells the same", told() + (pc to told().getValue(phone)))
+
+                    is Dirt.Stall -> stall(event.ms)
+                    is Dirt.Resize -> resize(event)
+                    is Dirt.Again, is Dirt.Twin, is Dirt.Readdressed, is Dirt.Wind -> noise("the same again", told())
                 }
             }
         }.build()
@@ -405,18 +505,26 @@ class DirtyWorldTest {
 
     private fun World.problem(script: Script, decodeFrames: Long, frames: File? = null): String? {
         val settleMs = SETTLE_MS + decodeFrames * STRESS_FRAME_MS
-        val cell = cellSize(PHONE_WIDTH_DP.dp)
-        val tile = DpSize(span(size.first, cell), span(size.second, cell))
-        val stage = StressStage<Readings>(tile, ColdCache(decodeFrames), BENCH_DENSITY, live = true) {
-            WidgetTile(view(it), null, null, false, Modifier.fillMaxSize())
+        fun tileAt(width: Int) = cellSize(width.dp).let { DpSize(span(size.first, it), span(size.second, it)) }
+        val width = mutableIntStateOf(script.widthAt(0L))
+        val stage = StressStage<Readings>(tileAt(script.widths.values.max()), ColdCache(decodeFrames), BENCH_DENSITY, live = true) {
+            CardGrid(listOf(view(it)), GridKind.DETAIL, null, null, Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(width.intValue.dp))
         }
         val contract = Contract(Rules)
         val moves = mutableListOf<Pair<Long, Float>>()
         val late = mutableListOf<Pair<Shot, Shot>>()
+        val resized = mutableListOf<Shot>()
         var last: Shot? = null
         var earlier: Shot? = null
-        stage.play(script.steps, script.end(settleMs), frames, script.control, script.stalls, script.hidden) { shot ->
-            last?.let { before ->
+        stage.play(script.steps, script.end(settleMs), frames, script.control, script.stalls, script.hidden, { t ->
+            tileAt(
+                script.widthAt(t).also {
+                    width.intValue =
+                        it
+                },
+            )
+        }) { shot ->
+            last?.takeIf { !script.resizedAt(shot.t) }?.let { before ->
                 val move = meanGap(before, shot)
                 moves += shot.t to move
                 if (shot.t in script.lateFrames) {
@@ -426,7 +534,7 @@ class DirtyWorldTest {
                 }
                 val out = moves.getOrNull(moves.lastIndex - 1)?.second ?: 0f
                 val flash = minOf(out, move)
-                if (flash > FLASH_STEP && script.seen(before.t)) {
+                if (flash > FLASH_STEP && script.seen(before.t) && !script.resizedAt(before.t)) {
                     val stayed = earlier?.let { meanGap(it, shot) } ?: flash
                     if (flash > stayed * FLASH_RATIO) contract.fail(NO_FLASH, before.t, "$flash there and back, $stayed in all")
                 }
@@ -439,6 +547,11 @@ class DirtyWorldTest {
             if (!spins && shot.t - script.changes.last { it <= shot.t } > settleMs) {
                 val off = pixelsApart(shot)
                 if (off > shot.area() / OFF_SHARE) contract.fail(STILL, shot.t, "$off of ${shot.area()} pixels differ")
+            }
+            if (!spins && script.newSizeAlone(shot.t, settleMs)) resized += shot
+            if (resized.isNotEmpty() && shot.t == resized.first().t + LATER_FRAMES * STRESS_FRAME_MS) {
+                resized.forEach { if (meanGap(it, shot) > RESIZED_STEP) contract.fail(RESIZED, it.t, "${meanGap(it, shot)} is still to come") }
+                resized.clear()
             }
             earlier = last
             last = shot
@@ -453,6 +566,7 @@ class DirtyWorldTest {
         }
         if (contract.passed) return null
         val told = script.steps.map { it.t to it.label } + script.stalls.map { (t, ms) -> t to "a frame $ms ms late" }
+            .plus(script.widths.map { (t, width) -> t to "the card is $width dp wide" })
         return contract.report("$name, a picture takes $decodeFrames frames: ${told.sortedBy { it.first }}")
     }
 
@@ -472,8 +586,13 @@ class DirtyWorldTest {
         return off
     }
 
-    private fun hunt(name: String) {
-        val world = worlds.single { it.name == name }
+    private fun hunt(vararg names: String) {
+        val found = names.mapNotNull(::found)
+        if (found.isNotEmpty()) fail(found.joinToString("\n\n"))
+    }
+
+    private fun found(name: String): String? {
+        val world = (worlds + kinds).single { it.name == name }
         val found = Seeds.mapNotNull { seed ->
             val random = Random(seed)
             val events = List(EVENTS) { world.event(random) }
@@ -483,11 +602,11 @@ class DirtyWorldTest {
                 "seed $seed, shortest $shortest\n" + world.problem(shortest, decodeFrames, stressOut()?.let { File(it, "$name-$seed") })
             }
         }
-        if (found.isNotEmpty()) fail("${found.size} of ${Seeds.count()} seeds\n" + found.joinToString("\n\n"))
+        return found.takeIf { it.isNotEmpty() }?.joinToString("\n\n", "$name: ${found.size} of ${Seeds.count()} seeds\n")
     }
 
     private fun holds(name: String, decodeFrames: Long, vararg events: Dirt) {
-        worlds.single { it.name == name }.problem(events.toList(), decodeFrames)?.let { fail(it) }
+        (worlds + kinds).single { it.name == name }.problem(events.toList(), decodeFrames)?.let { fail(it) }
     }
 
     @Test
@@ -552,4 +671,32 @@ class DirtyWorldTest {
 
     @Test
     fun aSkyInADirtyWorldDoesNotJerk() = hunt("sky")
+
+    @Test
+    fun aTileOfANewSizeIsWholeAtOnce() {
+        val problems = (worlds + kinds).flatMap { world ->
+            listOf(1, DRAG_FRAMES).mapNotNull { frames ->
+                world.problem(listOf(Dirt.Resize(2000L, 412, frames)), 6L, stressOut()?.let { File(it, "size-${world.name}-$frames") })
+            }
+        }
+        if (problems.isNotEmpty()) fail(problems.joinToString("\n\n"))
+    }
+
+    @Test
+    fun aTileWhoseReadingIsLostForAMomentStaysAsItIs() {
+        val problems = kinds.mapNotNull { it.problem(listOf(Dirt.Change(16L, 1, 0L), Dirt.Lost(3000L, 96L)), 0L) }
+        if (problems.isNotEmpty()) fail(problems.joinToString("\n\n"))
+    }
+
+    @Test
+    fun aGameCoverDecodedAfterTheFirstFramesOfAColdStartFadesIn() = holds("game", 45L)
+
+    @Test
+    fun aLateFrameDoesNotCutTheRiseOfAFullComputer() = holds("computer", 0L, Dirt.Change(400L, 1, 0L), Dirt.Stall(16L, 654L))
+
+    @Test
+    fun badAirComesInWithoutAJerk() = holds("air", 0L, Dirt.Change(400L, 2, 0L))
+
+    @Test
+    fun otherTilesInADirtyWorldDoNotJerk() = hunt(*kinds.map { it.name }.toTypedArray())
 }

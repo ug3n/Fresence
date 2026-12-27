@@ -320,6 +320,7 @@ internal fun KeptPicture(
                 contentScale,
                 alignment,
                 colorFilter,
+                fadeAfterBlank = last == null,
                 crossfade = last != null && it != last,
                 onArrive = { if (it == url) onKeep(it) },
             )

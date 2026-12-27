@@ -91,27 +91,27 @@ internal class StressStage<V>(
     )
 
     @Composable
-    private fun Lanes(values: List<V>, moves: Boolean = true) {
+    private fun Lanes(values: List<V>, moves: Boolean = true, size: DpSize = tile) {
         TileTime(StressNow) {
             MaterialTheme(fallbackColorScheme(true), typography = fresenceTypography()) {
                 CompositionLocalProvider(LocalTileMotion provides moves, LocalLivePaused provides { !live }) {
                     Row(Modifier.fillMaxSize().background(Backdrop).padding(LaneGap), Arrangement.spacedBy(LaneGap)) {
-                        values.forEach { Box(Modifier.size(tile)) { content(it) } }
+                        values.forEach { Box(Modifier.size(tile)) { Box(Modifier.size(size)) { content(it) } } }
                     }
                 }
             }
         }
     }
 
-    private fun laneBounds(index: Int): Rect {
+    private fun laneBounds(index: Int, size: DpSize): Rect {
         val step = (tile.width.value + LaneGap.value) * density
         val left = LaneGap.value * density + index * step
         val top = LaneGap.value * density
-        return Rect(left, top, left + tile.width.value * density, top + tile.height.value * density)
+        return Rect(left, top, left + size.width.value * density, top + size.height.value * density)
     }
 
-    private fun ComposeUiTest.shot(t: Long, lanes: Int, image: ImageBitmap): Shot {
-        val bounds = List(lanes, ::laneBounds)
+    private fun ComposeUiTest.shot(t: Long, lanes: Int, image: ImageBitmap, size: DpSize = tile): Shot {
+        val bounds = List(lanes) { laneBounds(it, size) }
         val slots = List(lanes) { HashMap<String, Rect>() }
         onAllNodes(SemanticsMatcher.keyIsDefined(TileSlot), useUnmergedTree = true).fetchSemanticsNodes(atLeastOneRootRequired = false).forEach { node ->
             val lane = bounds.indexOfFirst { it.contains(node.boundsInRoot.center) }.takeIf { it >= 0 } ?: return@forEach
@@ -158,6 +158,7 @@ internal class StressStage<V>(
     // Plays the steps in a subject lane and a control lane that skips the still steps, one 16 ms frame at a time; `frames` gets the subject lane of every frame as png.
     // `stalls` maps the time of a frame to how many ms late it comes, as after a freeze or a stay in the background.
     // In `hidden` the window is out of sight: tile motion is off, as on another workspace.
+    // `sizeAt` is the size of the tile in a frame, up to the size of the stage.
     fun play(
         steps: List<StressStep<V>>,
         endMs: Long,
@@ -165,6 +166,7 @@ internal class StressStage<V>(
         control: List<V> = steps.controlValues(),
         stalls: Map<Long, Long> = emptyMap(),
         hidden: List<LongRange> = emptyList(),
+        sizeAt: (Long) -> DpSize = { tile },
         check: (Shot) -> Unit,
     ) {
         cold.install()
@@ -177,13 +179,14 @@ internal class StressStage<V>(
             mainClock.autoAdvance = false
             val lateBy = mutableLongStateOf(0L)
             val seen = mutableStateOf(true)
+            val size = mutableStateOf(sizeAt(0L))
             setContent {
                 val late = lateBy.longValue
                 SideEffect {
                     if (late > 0L) mainClock.scheduler.advanceTimeBy(late)
                     lateBy.longValue = 0L
                 }
-                CompositionLocalProvider(LocalWindowVisible provides seen.value) { Lanes(shown.value, seen.value) }
+                CompositionLocalProvider(LocalWindowVisible provides seen.value) { Lanes(shown.value, seen.value, size.value) }
             }
             var next = 1
             var t = 0L
@@ -194,11 +197,12 @@ internal class StressStage<V>(
                     next++
                 }
                 seen.value = hidden.none { t in it }
+                size.value = sizeAt(t)
                 stalls[t]?.let { lateBy.longValue = it }
                 cold.frames.value += 1
                 mainClock.advanceTimeBy(STRESS_FRAME_MS)
                 val image = onRoot().captureToImage()
-                val shot = shot(t, 2, image)
+                val shot = shot(t, 2, image, size.value)
                 frames?.let { File(it, "%04d.png".format(index++)).writeBytes(image.crop(shot.subject.bounds)) }
                 check(shot)
                 t += STRESS_FRAME_MS

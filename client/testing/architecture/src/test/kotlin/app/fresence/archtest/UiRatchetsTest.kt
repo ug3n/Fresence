@@ -613,7 +613,7 @@ class UiRatchetsTest {
                 CardGrid.kt CardGrid 212/13/19
                 Clip.kt ClipFace 73/5/7
                 Clock.kt clockLayout 15/0/3
-                ComputerTile.kt ComputerTile 68/0/4
+                ComputerTile.kt ComputerTile 62/0/4
                 DayBar.kt DayBarPart 26/0/5
                 FlightTile.kt flightCopy 17/0/2
                 FlightTile.kt flightStub 23/0/2

@@ -2,7 +2,6 @@ package app.fresence.card.tile
 
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +56,7 @@ import app.fresence.card.media.SeriesPager
 import app.fresence.card.media.TileStage
 import app.fresence.card.media.overLanding
 import app.fresence.card.media.rememberMediaFace
+import app.fresence.card.motion.shownFloat
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.lifetime_kind_clip
 import app.fresence.card.scene.SceneWidget
@@ -210,14 +210,14 @@ fun WidgetTile(
     val shownClipFile = clipFile.takeUnless { emptyMedia }
     val script = if (kind == WidgetKind.MEASURE && view.widget.text == null && !drawsFallback) drawnScript(shownView) else null
     val offline = state.dimsOffline(kind) && script == null
-    val alpha by animateFloatAsState(
-        if (dimmed && !(kind == WidgetKind.WEATHER && LocalWeatherAwaited.current?.value == true)) {
-            MaterialTheme.colorScheme.dimmedAlpha
-        } else if (offline) {
-            OFFLINE_TILE_ALPHA
-        } else {
-            1f
+    val awaited = dimmed && kind == WidgetKind.WEATHER && LocalWeatherAwaited.current?.value == true
+    val alpha by shownFloat(
+        when {
+            dimmed && !awaited -> MaterialTheme.colorScheme.dimmedAlpha
+            offline -> OFFLINE_TILE_ALPHA
+            else -> 1f
         },
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
     )
     val faded by remember { derivedStateOf { alpha < 1f } }
     val background = widget.usedBackground.takeUnless { drawsFallback }
@@ -237,7 +237,7 @@ fun WidgetTile(
     val shownRole = role.takeIf { looksFilled }
     val plated = looksFilled && !drawsFallback && kind != WidgetKind.AIR
     val (fill, tileContent) = script?.plate ?: if (plated) MaterialTheme.colorScheme.plateColors(widget, shownView.reading() != null) else tileColors(null)
-    val onPicture by animateFloatAsState(if (backdropFront?.drawn == true) 1f else 0f)
+    val onPicture by shownFloat(if (backdropFront?.drawn == true) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec())
     val content = if (onPicture == 0f) tileContent else lerpColor(tileContent, Color.White, onPicture)
     val post = if (kind.showsSeries && !drawsFallback) shownView.newestPost() else null
     val shape = widget.shownShape

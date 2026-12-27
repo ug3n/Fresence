@@ -204,7 +204,7 @@ fun <T> heldValue(value: T, key: (T) -> Any? = { it }): T {
     var shown by remember { mutableStateOf(value) }
     var holding by remember { mutableStateOf(false) }
     ShownTimeEffect(Unit) { held({ latest.value }, { keyOf.value(it) }, motion::moves) { holding = it }.collect { shown = it.value } }
-    return if (!(holding || motion.composedMoves()) || key(shown) == key(value)) value else shown
+    return if (key(shown) != key(value) && (motion.composedMoves() || holding)) shown else value
 }
 
 enum class LayerLook { Fade, Unveil }

@@ -39,6 +39,7 @@ import androidx.compose.ui.util.lerp
 import app.fresence.card.media.tickStep
 import app.fresence.card.motion.ShownTimeEffect
 import app.fresence.card.motion.rememberScreenPresence
+import app.fresence.card.motion.shownFloat
 import app.fresence.card.motion.withinAnimationLimit
 import app.fresence.uikit.FrameCount
 import app.fresence.uikit.MarkFrames
@@ -84,7 +85,7 @@ private const val NANOS_PER_MS = 1_000_000L
 private val TickLeap = tween<Float>(TICK_FILL_ANIMATION_MS)
 
 @Composable
-fun animatedFill(fraction: Float): State<Float> = animateFloatAsState(fraction.coerceIn(0f, 1f), tween(FILL_ANIMATION_MS))
+fun animatedFill(fraction: Float): State<Float> = shownFloat(fraction.coerceIn(0f, 1f), tween(FILL_ANIMATION_MS))
 
 @Composable
 fun animatedFill(

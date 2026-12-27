@@ -22,7 +22,7 @@ const val LOW_BATTERY_SYMBOL = "battery_alert"
 const val BATTERY_SYMBOL = "battery_full"
 val BatteryGlyphSize = 16.dp
 
-class Charge(val percent: Int, val charging: Boolean) {
+data class Charge(val percent: Int, val charging: Boolean) {
     val fraction: Float get() = percent / FULL_PERCENT.toFloat()
     val low: Boolean get() = !charging && percent <= LOW_BATTERY_PERCENT
     val full: Boolean get() = charging && percent >= FULL_PERCENT
