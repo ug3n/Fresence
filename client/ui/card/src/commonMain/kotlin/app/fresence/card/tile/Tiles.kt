@@ -351,7 +351,7 @@ fun WidgetTile(
         if (farewell != null) {
             RimFarewell(shape, farewell, opening.rims, Modifier.matchParentSize())
         }
-        if (kind.showsSeries && looksFilled) MediaRim(ringed, ending, kind, shape)
+        if (kind.showsSeries && looksFilled) MediaRim(ringed, ending, widget.id, shape)
         if (clipSound != null && !opened && shownLifetime != null) SoundToggle(clipSound, shape, closedInset, Modifier.overLanding(viewer))
         if (widget.hasNewerForm) CompositionLocalProvider(LocalTileShape provides shape) { NewerFormBadge() }
     }

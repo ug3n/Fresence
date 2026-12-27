@@ -1,15 +1,21 @@
 package app.fresence.card.tile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -116,6 +122,58 @@ class FreshRingTest {
         waitForIdle()
         val frame = onNodeWithTag(TILE).captureToImage().toPixelMap()
         assertTrue(frame.atRightEdge(1.5.dp).near(scheme.primary), "the ring drew in again: ${frame.atRightEdge(1.5.dp)}")
+    }
+
+    @Test
+    fun theSecondPhotoTileOfACardDrawsInItsRingToo() = runComposeUiTest {
+        val rim = TileRim(fresh = setOf("on-both"), drawnRims = DrawnRims())
+        mainClock.autoAdvance = false
+        setContent {
+            MaterialTheme(scheme) {
+                TileTime(now) {
+                    Row {
+                        for (id in listOf("first", "second")) {
+                            val view = shown(tile.copy(id = id), elements { photo(photo) })
+                            WidgetTile(view, redPicture, null, dimmed = false, Modifier.size(side).testTag(id), rim = rim)
+                        }
+                    }
+                }
+            }
+        }
+        fun ringedAtTheRight(id: String) = onNodeWithTag(id).captureToImage().toPixelMap().atRightEdge(1.5.dp).near(scheme.primary)
+        mainClock.advanceTimeBy(150)
+        waitForIdle()
+        assertFalse(ringedAtTheRight("second"), "the second ring popped in whole")
+        mainClock.advanceTimeBy(2.seconds.inWholeMilliseconds)
+        waitForIdle()
+        assertTrue(ringedAtTheRight("first"), "the first tile has no ring")
+        assertTrue(ringedAtTheRight("second"), "the second tile has no ring")
+    }
+
+    @Test
+    fun aRingCutShortByTheWindowLosingFocusIsWholeWhenFocusReturns() = runComposeUiTest {
+        val window = object : WindowInfo {
+            override var isWindowFocused by mutableStateOf(true)
+        }
+        val rim = TileRim(fresh = setOf("cut-short"), drawnRims = DrawnRims())
+        mainClock.autoAdvance = false
+        setContent {
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                MaterialTheme(scheme) {
+                    TileTime(now) {
+                        WidgetTile(shown(tile, elements { photo(photo) }), redPicture, null, dimmed = false, Modifier.size(side).testTag(TILE), rim = rim)
+                    }
+                }
+            }
+        }
+        mainClock.advanceTimeBy(150)
+        window.isWindowFocused = false
+        mainClock.advanceTimeBy(100)
+        window.isWindowFocused = true
+        mainClock.advanceTimeBy(2.seconds.inWholeMilliseconds)
+        waitForIdle()
+        val frame = onNodeWithTag(TILE).captureToImage().toPixelMap()
+        assertTrue(frame.atRightEdge(1.5.dp).near(scheme.primary), "the ring stayed half drawn: ${frame.atRightEdge(1.5.dp)}")
     }
 
     @Test

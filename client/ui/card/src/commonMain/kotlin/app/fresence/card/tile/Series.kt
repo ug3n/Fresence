@@ -371,12 +371,12 @@ internal fun rimCuts(segments: Float, gap: Float, until: Float): List<RimCut> {
 }
 
 @Composable
-internal fun MediaRim(rim: TileRim?, ending: Lifetime?, kind: WidgetKind, shape: TileShape) {
+internal fun MediaRim(rim: TileRim?, ending: Lifetime?, tile: String, shape: TileShape) {
     val fresh = rim?.fresh.orEmpty()
     val shown = RimShown(fresh.size, ending?.let { life -> derivedAtMinute(life) { life.arcLeft(it) } })
     val colors = MaterialTheme.colorScheme
     val outline = shape.outline()
-    val drawn = rememberRimDrawIn(fresh, kind, rim?.drawnRims)
+    val drawn = rememberRimDrawIn(fresh, tile, rim?.drawnRims)
     val light = rememberRimLight(shown)
     Spacer(
         Modifier.fillMaxSize().drawWithCache {
@@ -403,23 +403,24 @@ data class TileRim(val fresh: Set<String>, val drawnRims: DrawnRims? = null)
 fun TileSeries.unseenRim(): TileRim? = if (own) null else TileRim(items.map { it.id }.filterNotTo(HashSet()) { it in seen }, drawnRims)
 
 class DrawnRims {
-    private val drawn = HashSet<Pair<WidgetKind, String>>()
+    private val drawn = HashSet<Pair<String, String>>()
 
-    internal fun anyNew(kind: WidgetKind, fresh: Set<String>): Boolean = fresh.any { kind to it !in drawn }
+    internal fun anyNew(tile: String, fresh: Set<String>): Boolean = fresh.any { tile to it !in drawn }
 
-    internal fun draw(kind: WidgetKind, fresh: Set<String>): Boolean = anyNew(kind, fresh).also { fresh.mapTo(drawn) { kind to it } }
+    internal fun draw(tile: String, fresh: Set<String>): Boolean = anyNew(tile, fresh).also { fresh.mapTo(drawn) { tile to it } }
 }
 
 @Composable
-internal fun rememberRimDrawIn(fresh: Set<String>, kind: WidgetKind, kept: DrawnRims?): Animatable<Float, AnimationVector1D> {
+internal fun rememberRimDrawIn(fresh: Set<String>, tile: String, kept: DrawnRims?): Animatable<Float, AnimationVector1D> {
     val rims = kept ?: remember { DrawnRims() }
     val focused = LocalWindowInfo.current.isWindowFocused
-    val drawn = remember { Animatable(if (focused && rims.anyNew(kind, fresh)) 0f else 1f) }
+    val drawn = remember { Animatable(if (focused && rims.anyNew(tile, fresh)) 0f else 1f) }
     val latest by rememberUpdatedState(fresh)
-    LaunchedEffect(focused, kind, rims) {
+    LaunchedEffect(focused, tile, rims) {
         if (!focused) return@LaunchedEffect
+        if (!rims.anyNew(tile, latest)) drawn.snapTo(1f)
         snapshotFlow { latest }
-            .filter { rims.draw(kind, it) }
+            .filter { rims.draw(tile, it) }
             .collectLatest {
                 drawn.snapTo(0f)
                 drawn.animateTo(1f, tween(RIM_DRAW_MS, easing = FastOutSlowInEasing))
