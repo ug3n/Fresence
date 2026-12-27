@@ -5,9 +5,7 @@ package app.fresence.card.media
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -168,9 +166,6 @@ import kotlin.time.Instant
 
 private val ArtShape = RoundedCornerShape(10.dp)
 
-internal const val SPIN_TURN_MS = 12_000
-private const val DEGREES_PER_MS = 360f / SPIN_TURN_MS
-private const val MS_PER_S = 1000f
 const val BACKDROP_ALPHA = 0.08f
 internal val TallArtMinHeight = 120.dp
 private val PlayerVideoFrameMinWidth = 240.dp
@@ -905,7 +900,7 @@ internal fun Deck(media: Media?, onRecord: Boolean, palette: ArtPalette, art: Ar
     val record by animateFloatAsState(if (media != null) 1f else 0f, if (media != null) Motion.recordOn else Motion.recordOff, label = "deck record")
     val arm by animateFloatAsState(if (armOn) 1f else 0f, if (armOn) Motion.armOn else Motion.armOff, label = "deck arm")
     val presence = rememberScreenPresence()
-    val angle = rememberDiscAngle(media?.playing == true, presence)
+    val disc = rememberDiscSpin(media?.playing == true, presence)
     if (swap != null && swap.held == null) swap.held = last
     SideEffect { swap?.takeCoverOf(last) }
     val held = swap?.held ?: last
@@ -921,7 +916,7 @@ internal fun Deck(media: Media?, onRecord: Boolean, palette: ArtPalette, art: Ar
                 palette,
                 radius,
                 { record },
-                { angle.value + if (swap != null) change.value else 0f },
+                { disc.angle + if (swap != null) change.value else 0f },
                 keyed = swap != null,
                 Modifier.align(Alignment.Center).offset(-shift, shift),
             )
@@ -943,8 +938,8 @@ private fun DeckArm(onRecord: Media?, color: Color, arm: () -> Float, up: () -> 
 }
 
 @Composable
-private fun rememberDiscAngle(playing: Boolean, presence: ScreenPresence): Animatable<Float, AnimationVector1D> {
-    val angle = remember { Animatable(0f) }
+private fun rememberDiscSpin(playing: Boolean, presence: ScreenPresence): DiscSpin {
+    val disc = remember { DiscSpin() }
     val wants = playing && tileMotion()
     val stillness = LocalRoomStill.current
     val limit = LocalAnimationLimit.current
@@ -954,14 +949,9 @@ private fun rememberDiscAngle(playing: Boolean, presence: ScreenPresence): Anima
     }
     MarkFrames(FrameCount.ANIMATED_TILES, spins)
     LaunchedEffect(spins) {
-        if (spins) {
-            angle.animateTo(angle.value + DEGREES_PER_MS * Motion.DiscRampMs / 2, Motion.discSpinUp)
-            while (true) angle.animateTo(angle.value + 360f, tween(SPIN_TURN_MS, easing = LinearEasing))
-        } else if (angle.velocity > 0f) {
-            angle.animateTo(angle.value + angle.velocity / MS_PER_S * Motion.DiscCoastMs / 2, Motion.discSpinDown)
-        }
+        if (spins) disc.play() else disc.coast()
     }
-    return angle
+    return disc
 }
 
 @Composable
