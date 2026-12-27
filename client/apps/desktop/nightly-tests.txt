@@ -11,3 +11,5 @@ RoomsHomeZeroSnapshotTest
 StickerSnapshotTest
 # red on master since c1f585523bc0, the 2 h owner clock ran out with no single commit to revert
 RoomsHomeRoomSnapshotTest
+# failed with no input moved at b14f4e36ee11 and passed again: master set red at b14f4e36e, the rerun at b14f4e36e passed with no input moved
+HiddenWindowTest
