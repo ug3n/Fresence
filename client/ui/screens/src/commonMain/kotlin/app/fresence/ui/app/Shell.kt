@@ -245,7 +245,7 @@ fun Shell(
             LocalNow provides ticker,
             LocalMinute provides rememberMinute(ticker),
             LocalSeason provides activeSeason(today).takeUnless { state.seasonOff },
-            LocalSeenMedia provides platform.seenMedia,
+            LocalSeenMedia provides state.seenMediaOr(platform.seenMedia),
             LocalLogError provides platform::logError,
             LocalLogWarn provides platform::logWarn,
         ) {

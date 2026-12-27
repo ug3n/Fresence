@@ -25,6 +25,7 @@ import app.fresence.ui.app.AppState
 import app.fresence.ui.app.DemoPicker
 import app.fresence.ui.onboarding.sample.DemoScenario
 import app.fresence.ui.onboarding.sample.SampleImages
+import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
@@ -67,7 +68,7 @@ private fun startDemo(scope: CoroutineScope, scenario: DemoScenario, faults: Set
             agent.advance(TickEvery)
         }
     }
-    enter(AppState(agent, BuildConfig.VERSION_NAME, scope) {})
+    enter(AppState(agent, BuildConfig.VERSION_NAME, scope, ownSeenMedia = MemorySeenMedia()) {})
 }
 
 private fun startStudio(scope: CoroutineScope, start: StudioPick?, enter: (AppState) -> Unit) {

@@ -15,6 +15,7 @@ import app.fresence.demo.underFaults
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.DemoPicker
 import app.fresence.ui.onboarding.sample.DemoScenario
+import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.platform.Platform
 import app.fresence.uikit.DynamicColors
 import kotlinx.coroutines.CoroutineScope
@@ -75,7 +76,7 @@ private fun startDemo(scope: CoroutineScope, scenario: DemoScenario, version: St
             agent.advance(TickEvery)
         }
     }
-    return AppState(agent, version, scope) {}
+    return AppState(agent, version, scope, ownSeenMedia = MemorySeenMedia()) {}
 }
 
 @Composable

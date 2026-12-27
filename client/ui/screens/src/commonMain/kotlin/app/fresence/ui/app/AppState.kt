@@ -29,6 +29,7 @@ import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.roomsLostByLeaving
 import app.fresence.ui.platform.MediaPicker
+import app.fresence.ui.platform.SeenMedia
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.uikit.NoticeKind
@@ -115,8 +116,11 @@ class AppState(
     val devPage: (@Composable () -> Unit)? = null,
     // The host hands every AppState of the process the same one: a code outlives the account left for it.
     val linkCarry: LinkCarry = LinkCarry(),
+    private val ownSeenMedia: SeenMedia? = null,
     private val onStartOver: suspend () -> Unit,
 ) {
+    fun seenMediaOr(platform: SeenMedia?): SeenMedia? = ownSeenMedia ?: platform
+
     private val run = MutableStateFlow(UpdateRun.Idle)
     private val download: StateFlow<UpdateDownload?> = agent.updater?.download ?: MutableStateFlow(null)
 
