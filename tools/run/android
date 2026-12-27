@@ -9,7 +9,7 @@
 # DEV_AVD and DEV_EMULATOR_PORT pick another AVD and port. If a normal boot of up does not finish in DEV_BOOT_TIMEOUT
 # seconds (default 240), up kills that emulator only (matched by -avd and -port) and retries headless on swiftshader.
 # up also leaves tools/run/emulator_idle.py watching: an emulator nobody used for 30 minutes is stopped as by down.
-# Usage: tools/run/android [--no-wait] {create|who|up|build [--no-obfuscate] [--head] [name] [-- <own path>...]|install [--r8] [version|file.apk]|bench [-n runs] [--no-a11y] <label> [file.apk]|overdraw [name]|down|snapshot|reset|ui|about|tap <text>|shot [name]|qr <text>|shake|report|record <name> [-t seconds] [--fps n] [--leaves-app] <step>...|report|replay <report id> [label]|shots <name> <step>...|trace <name> [-t seconds] [-c] [-s] [-f] [-i] [-n runs] <step>...|profile <name> [-t seconds] <step>...|motion <flow>... [-n runs] [--baseline] [--unpinned] [--expect-build text] [--keep label]|motion --list|motion --summary [dir glob]...|demo [--photo] [--fault list] [--heavy|Regular|"Edge states"] [step...]|clip-post [file]|clip-stress [--no-video] [cycles] [step seconds]|clip-stress --checked [valid cycles] [step seconds] [file.apk]|feed-bench [ops]|music [artist|stop] [--every seconds]|link <invite>|link-device <code>|widget add|remove|resize|page|shot|redraw|battery <label> [minutes]|cpu [seconds]|heap <name> [before-name]|touch <on|off|status>|back-log <case|all> [--raw|--both] [--install file.apk] [--manual [seconds]]|push-day start [hours]|status|stop|hold -- <command>...|adb <args>}
+# Usage: tools/run/android [--no-wait] {create|who|up|build [--no-obfuscate] [--head] [name] [-- <own path>...]|install [--r8] [version|file.apk]|bench [-n runs] [--no-a11y] [--against base] <label> [file.apk]|overdraw [name]|down|snapshot|reset|ui|about|tap <text>|shot [name]|qr <text>|shake|report|record <name> [-t seconds] [--fps n] [--leaves-app] <step>...|report|replay <report id> [label]|shots <name> <step>...|trace <name> [-t seconds] [-c] [-s] [-f] [-i] [-n runs] <step>...|profile <name> [-t seconds] <step>...|motion <flow>... [-n runs] [--baseline] [--unpinned] [--expect-build text] [--keep label]|motion --list|motion --summary [dir glob]...|demo [--photo] [--fault list] [--heavy|Regular|"Edge states"] [step...]|clip-post [file]|clip-stress [--no-video] [cycles] [step seconds]|clip-stress --checked [valid cycles] [step seconds] [file.apk]|feed-bench [ops]|music [artist|stop] [--every seconds]|link <invite>|link-device <code>|widget add|remove|resize|page|shot|redraw|battery <label> [minutes]|cpu [seconds]|heap <name> [before-name]|touch <on|off|status>|back-log <case|all> [--raw|--both] [--install file.apk] [--manual [seconds]]|push-day start [hours]|status|stop|hold -- <command>...|adb <args>}
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
@@ -1584,18 +1584,20 @@ warn_swipe_freeze() {
 }
 
 bench() {
-  local runs=1 a11y=on label apk run suffix step traced=0 steps=(scroll scroll2 drag devices idle) usage="usage: tools/run/android bench [-n runs] [--no-a11y] <label> [file.apk]"
+  local runs=1 a11y=on base="" label apk run suffix step traced=0 steps=(scroll scroll2 drag devices idle) usage="usage: tools/run/android bench [-n runs] [--no-a11y] [--against base] <label> [file.apk]"
   while [[ ${1:-} == -* ]]; do
     case $1 in
       -n) runs=${2:?$usage}; shift 2 ;;
       --no-a11y) a11y=off; shift ;;
+      --against) base=${2:?$usage}; shift 2 ;;
       *) die "$usage" ;;
     esac
   done
   label=${1:-} apk=${2:-}
-  [ -n "$label" ] || die "$usage: install, open demo --heavy, trace scroll, scroll2, drag, devices and idle as <label>-*; with -n each run reopens the demo and writes <label>-<step>-r<run>, the table shows the median; --no-a11y turns accessibility services off until the bench ends"
+  [ -n "$label" ] || die "$usage: install, open demo --heavy, trace scroll, scroll2, drag, devices and idle as <label>-*; with -n each run reopens the demo and writes <label>-<step>-r<run>, the table shows the median; --no-a11y turns accessibility services off until the bench ends; --against runs at least 3 times, names the steps slower than in the base label and exits 1 when one is"
   compgen -G "$PERF_DIR/$label-*.json" >/dev/null && die "label $label already has traces in $PERF_DIR, the table would fold them in; pick a new label"
   [ "$a11y" = on ] || accessibility_off
+  [ -z "$base" ] || { compgen -G "$PERF_DIR/$base-*.json" >/dev/null || die "no traces of the base label $base in $PERF_DIR"; [ "$runs" -ge 3 ] || runs=3; }
   if [ -n "$apk" ]; then install "$apk"; else install --r8; fi
   [ ! -f "${apk%.apk}.mapping.txt" ] || export PERF_MAPPING="${apk%.apk}.mapping.txt"
   for ((run = 1; run <= runs; run++)); do
@@ -1611,6 +1613,7 @@ bench() {
   adb shell dumpsys meminfo "$APP_ID" | grep -E 'Graphics|TOTAL PSS' | head -2
   uv run --quiet "$ROOT/tools/perf/perf-report.py" --table "$label"
   warn_swipe_freeze "$label"
+  [ -z "$base" ] || uv run --quiet "$ROOT/tools/perf/perf-report.py" --verdict "$label" "$base"
 }
 
 overdraw() {
