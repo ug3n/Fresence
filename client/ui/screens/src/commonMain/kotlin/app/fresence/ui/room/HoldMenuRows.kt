@@ -68,8 +68,6 @@ import app.fresence.ui.resources.account_rename
 import app.fresence.ui.resources.card_change_photo
 import app.fresence.ui.resources.card_edit
 import app.fresence.ui.resources.hold_hide
-import app.fresence.ui.resources.hold_sticker
-import app.fresence.ui.resources.hold_sticker_full
 import app.fresence.ui.resources.incognito_edit_note
 import app.fresence.ui.resources.incognito_note
 import app.fresence.ui.resources.incognito_note_hint
@@ -183,20 +181,8 @@ fun SectionLabel(text: String, symbol: String? = null) {
 }
 
 @Composable
-internal fun HoldFooter(
-    at: StepMenu,
-    ui: StatusUi,
-    friend: HoldTarget.Friend?,
-    step: HoldStep,
-    note: String,
-    onNote: (String) -> Unit,
-    onNoteSubmit: () -> Unit,
-) {
+internal fun HoldFooter(at: StepMenu, ui: StatusUi, step: HoldStep, note: String, onNote: (String) -> Unit, onNoteSubmit: () -> Unit) {
     when {
-        friend != null -> FooterRow {
-            val label = if (friend.full) Res.string.hold_sticker_full else Res.string.hold_sticker
-            Slab(at, HoldItem.Sticker, "sticky_note_2", stringResource(label), SingleSlab, 1f, lit = true, enabled = !friend.full)
-        }
         step == HoldStep.HIDE -> Durations(at)
         step == HoldStep.NOTE -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BackRow(stringResource(Res.string.incognito_title), at.live) { at.menu.back(ui.hidden != null) }
@@ -232,28 +218,15 @@ private fun Durations(at: StepMenu) {
 }
 
 @Composable
-private fun RowScope.Slab(
-    at: StepMenu,
-    item: HoldItem,
-    symbol: String,
-    label: String,
-    shape: Shape,
-    weight: Float,
-    lit: Boolean = false,
-    enabled: Boolean = true,
-) {
+private fun RowScope.Slab(at: StepMenu, item: HoldItem, symbol: String, label: String, shape: Shape, weight: Float, lit: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     // While a finger slides over the footer, the slab under it is the only filled one.
-    val filled = enabled && (at.menu.hovered?.let { it == item } ?: lit)
+    val filled = at.menu.hovered?.let { it == item } ?: lit
     val fill by animateColorAsState(if (filled) colors.primary else colors.surfaceContainerHighest)
-    val ink = when {
-        filled -> colors.onPrimary
-        !enabled -> colors.onSurface.copy(alpha = DISABLED_ALPHA)
-        else -> colors.onSurface
-    }
+    val ink = if (filled) colors.onPrimary else colors.onSurface
     Row(
-        Modifier.weight(weight).fillMaxHeight().heightIn(min = SlabHeight).clip(shape).holdTarget(at, item, enabled).fill({ fill })
-            .menuClick(at, enabled) { at.pick(item) }.padding(horizontal = 8.dp, vertical = 4.dp),
+        Modifier.weight(weight).fillMaxHeight().heightIn(min = SlabHeight).clip(shape).holdTarget(at, item).fill({ fill })
+            .menuClick(at) { at.pick(item) }.padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
@@ -264,7 +237,6 @@ private fun RowScope.Slab(
 
 @Composable
 internal fun HoldHandles(menu: HoldMenu, ui: StatusUi, steps: Transition<HoldStep>) {
-    if (menu.shownTarget != HoldTarget.Own) return
     val hidden = ui.hidden != null
     val photo = stringResource(Res.string.card_change_photo)
     val rename = stringResource(Res.string.account_rename)
@@ -403,17 +375,16 @@ private fun RowScope.Segment(
 }
 
 @Composable
-private fun Modifier.menuClick(at: StepMenu, enabled: Boolean = true, onClick: () -> Unit): Modifier {
-    val acts = enabled && at.live
-    if (!at.menu.pointerHover) return clickable(enabled = acts, role = Role.Button, onClick = onClick)
-    return (if (acts) pointerHoverIcon(PointerIcon.Hand) else this).clickable(null, null, acts, role = Role.Button, onClick = onClick)
+private fun Modifier.menuClick(at: StepMenu, onClick: () -> Unit): Modifier {
+    if (!at.menu.pointerHover) return clickable(enabled = at.live, role = Role.Button, onClick = onClick)
+    return (if (at.live) pointerHoverIcon(PointerIcon.Hand) else this).clickable(null, null, at.live, role = Role.Button, onClick = onClick)
 }
 
 @Composable
-private fun Modifier.holdTarget(at: StepMenu, item: HoldItem, enabled: Boolean = true): Modifier {
+private fun Modifier.holdTarget(at: StepMenu, item: HoldItem): Modifier {
     val menu = at.menu
     val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val acts = enabled && at.live
+    val acts = at.live
     DisposableEffect(menu, item, acts) {
         onDispose { if (menu.targets[item] === placed[0]) menu.targets.remove(item) }
     }

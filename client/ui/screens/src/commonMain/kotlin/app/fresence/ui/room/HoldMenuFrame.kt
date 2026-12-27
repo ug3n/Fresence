@@ -296,8 +296,7 @@ internal class HeldFrame(val menu: HoldMenu, val shown: SettleValue) {
             val height = footerPlaced.height.toFloat()
             val slotTop = if (slot == Rect.Zero) room else slot.top - here.y
             val headerBottom = (held?.anchor(HoldAnchor.HEADER)?.bottom ?: 0f) - here.y
-            val restTop = if (floats) maxOf(slotTop - height, headerBottom) else slotTop
-            val y = holdFooterTop(restTop, press?.let { it.y - here.y }, height, room, PressGap.toPx(), headerBottom)
+            val y = holdFooterTop(slotTop, press?.let { it.y - here.y }, height, room, PressGap.toPx(), headerBottom)
             val top = minOf(y.roundToInt(), free - footerPlaced.height)
             floating = floats || (slot != Rect.Zero && top != slotTop.roundToInt())
             placedTop = here.y + top

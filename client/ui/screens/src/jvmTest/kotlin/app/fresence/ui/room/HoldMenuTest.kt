@@ -660,7 +660,6 @@ class HoldMenuTest : MainClockTest() {
         mainClock.advanceTimeByFrame()
         assertEquals(HoldTarget.Own, menu.chargingTarget, "the tap on Theo dropped the ring of the own card")
         assertTrue(menu.preparing, "the tap on Theo dropped the footer composed for the own card")
-        assertEquals(HoldTarget.Own, menu.shownTarget)
     }
 
     @Test

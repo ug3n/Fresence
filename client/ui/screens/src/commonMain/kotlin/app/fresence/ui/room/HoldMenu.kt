@@ -53,7 +53,6 @@ sealed interface HoldItem {
     data object EditCard : HoldItem
     data object ChangePhoto : HoldHandle
     data object Rename : HoldHandle
-    data object Sticker : HoldItem
 }
 
 // Sits on the card's header, and shows only where the card does.
@@ -62,14 +61,9 @@ sealed interface HoldHandle : HoldItem
 enum class HoldStep { MAIN, HIDE, NOTE }
 
 sealed interface HoldTarget {
-    val growsCard: Boolean
-
-    data object Own : HoldTarget {
-        override val growsCard get() = true
-    }
+    data object Own : HoldTarget
 
     data class Friend(val account: AccountId, val name: String, val stickers: Int = 0) : HoldTarget {
-        override val growsCard get() = false
         val full: Boolean get() = stickers >= STICKERS_PER_ROOM
     }
 }
@@ -77,12 +71,10 @@ sealed interface HoldTarget {
 internal class StickerRefusal(val account: AccountId)
 
 private sealed interface Reopening {
-    data class Waiting(val target: String, val step: HoldStep) : Reopening
+    data class Waiting(val step: HoldStep) : Reopening
 
     data object Done : Reopening
 }
-
-private val HoldTarget.savedId: String get() = (this as? HoldTarget.Friend)?.account?.bytes?.hex().orEmpty()
 
 private const val REVEALED = 0.99f
 
@@ -107,7 +99,6 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
     val holding: Boolean by derivedStateOf { presses.isNotEmpty() }
     internal val chargingTarget: HoldTarget? by derivedStateOf { presses.lastOrNull { it.charging != null }?.charging }
     internal val preparing: Boolean get() = session.preparing != null && !open
-    internal val shownTarget: HoldTarget get() = if (open) target else session.preparing ?: target
     private var session by mutableStateOf(Holding())
     val open: Boolean get() = session.open
     val target: HoldTarget get() = session.target
@@ -147,7 +138,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
     fun show(step: HoldStep = HoldStep.MAIN, at: Offset? = null) {
         reopening = null
         opens++
-        session = session.copy(step = step, open = true, pressAt = at, floats = !target.growsCard || at != null && session.floats)
+        session = session.copy(step = step, open = true, pressAt = at, floats = at != null && session.floats)
     }
 
     internal inner class HoldPress(private val held: HeldCard) {
@@ -173,7 +164,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
 
     // The footer is composed unseen, so the card knows its height in the first frame of the menu.
     private fun prepare(held: HeldCard, step: HoldStep) {
-        session = session.copy(step = step, floats = !held.target.growsCard, preparing = held.target)
+        session = session.copy(step = step, floats = false, preparing = held.target)
         hold(held)
     }
 
@@ -183,7 +174,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
 
     internal fun showAt(held: HeldCard, at: Offset?, step: HoldStep = HoldStep.MAIN) {
         // A card still turned keeps the answer it opened with, or its slot would jump.
-        val floats = if (held === holder && reveal > 0f) session.floats else !held.target.growsCard || at != null && held.slotIsFarBelow(at)
+        val floats = if (held === holder && reveal > 0f) session.floats else at != null && held.slotIsFarBelow(at)
         hold(held)
         session = session.copy(target = held.target, floats = floats)
         show(step, at)
@@ -191,7 +182,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
 
     internal fun placed(held: HeldCard, coordinates: LayoutCoordinates) {
         held.coordinates = coordinates
-        if (recreated == null && (reopening as? Reopening.Waiting)?.target == held.target.savedId) recreated = held
+        if (recreated == null && restoring && held.target == HoldTarget.Own) recreated = held
         val shows = holder ?: if (restoring) recreated else held
         if (shows === held) place(coordinates, held)
     }
@@ -209,7 +200,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
     }
 
     internal suspend fun keepHeldInView() {
-        val held = holder?.takeIf { open && target.growsCard } ?: return
+        val held = holder?.takeIf { open } ?: return
         snapshotFlow { reveal >= REVEALED && footerHeight > 0 }.first { it }
         awaitDrawn()
         held.bringClearIntoView()
@@ -224,7 +215,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
             prepare(held, waiting.step)
             prepared = held.target
             awaitDrawn()
-            held.bringClearIntoView(grown = if (held.target.growsCard) footerHeight + held.slotGap else 0f)
+            held.bringClearIntoView(grown = footerHeight + held.slotGap)
             awaitDrawn()
             val inView = held.coordinates?.takeIf { it.isAttached }?.boundsInRoot()?.isEmpty == false
             if (inView && reopening == waiting) openAtRest(held, waiting)
@@ -308,10 +299,10 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
         fun saver(quickActions: () -> QuickActions = { QuickActions() }) = listSaver<HoldMenu, String>(
             save = { menu ->
                 val saved = menu.reopening as? Reopening.Waiting
-                    ?: Reopening.Waiting(menu.target.savedId, menu.step).takeIf { menu.open }
-                saved?.let { listOf(it.target, it.step.name) }.orEmpty()
+                    ?: Reopening.Waiting(menu.step).takeIf { menu.open }
+                saved?.let { listOf(it.step.name) }.orEmpty()
             },
-            restore = { (target, step) -> HoldMenu(quickActions).apply { reopening = Reopening.Waiting(target, HoldStep.valueOf(step)) } },
+            restore = { (step) -> HoldMenu(quickActions).apply { reopening = Reopening.Waiting(HoldStep.valueOf(step)) } },
         )
     }
 }
@@ -350,7 +341,7 @@ fun BoxScope.HoldMenuOverlay(
             },
             onSticker = onSticker,
         )
-        val actions = HoldActions(onSticker, onEditCard, onChangePhoto, onRename)
+        val actions = HoldActions(onEditCard, onChangePhoto, onRename)
         menu.onPick = { item -> pickHoldItem(menu, state, item, note, actions) { haptics.play(it) } }
     }
     val currentWarmup by rememberUpdatedState(warmup)
@@ -362,10 +353,9 @@ fun BoxScope.HoldMenuOverlay(
     LaunchedEffect(menu, menu.holder.takeIf { menu.open }) { menu.keepHeldInView() }
     HoldMenuFrame(remember(menu, motion) { HeldFrame(menu, motion) }, dims) { steps ->
         Footer {
-            val friend = menu.shownTarget as? HoldTarget.Friend
             steps.AnimatedContent(transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using FooterSizes }) { step ->
                 FooterStep(endFirst = step == HoldStep.NOTE) {
-                    HoldFooter(StepMenu(menu, live = step == steps.targetState), ui, friend, step, note, { note = it }) {
+                    HoldFooter(StepMenu(menu, live = step == steps.targetState), ui, step, note, { note = it }) {
                         if (ui.hidden != null) state.setNote(note)
                         menu.dismiss()
                     }
@@ -381,7 +371,7 @@ private suspend fun warmHoldMenuStrings() {
     warmStickerEditorStrings()
 }
 
-private class HoldActions(val onSticker: (HoldTarget.Friend) -> Unit, val onEditCard: () -> Unit, val onChangePhoto: () -> Unit, val onRename: () -> Unit)
+private class HoldActions(val onEditCard: () -> Unit, val onChangePhoto: () -> Unit, val onRename: () -> Unit)
 
 private fun pickHoldItem(menu: HoldMenu, state: StatusState, item: HoldItem, note: String, actions: HoldActions, play: (Haptic) -> Unit) {
     when (item) {
@@ -404,10 +394,6 @@ private fun pickHoldItem(menu: HoldMenu, state: StatusState, item: HoldItem, not
         HoldItem.Rename -> {
             play(Haptic.MENU_PICKED)
             actions.onRename()
-        }
-        HoldItem.Sticker -> (menu.target as? HoldTarget.Friend)?.takeIf { !it.full }?.let {
-            play(Haptic.MENU_PICKED)
-            actions.onSticker(it)
         }
         HoldItem.Note, HoldItem.HideOptions -> Unit
     }
