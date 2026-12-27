@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.fresence.media.LogError
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
@@ -287,36 +288,36 @@ class AppState(
     }
 
     // A device that made its account at launch closes it before it shows a code to join another account.
-    suspend fun linkThisDevice() = agent.leaveForLinking()
+    suspend fun linkThisDevice(logWarn: LogError) = agent.leaveForLinking(logWarn)
 
     val linkShown: Boolean get() = linking || linkCarry.open
 
     var leaveAsked: List<RoomName> by mutableStateOf(emptyList())
         private set
 
-    suspend fun startLinking(scans: Boolean) {
+    suspend fun startLinking(scans: Boolean, logWarn: LogError) {
         val rooms = if (scans) emptyList() else agent.roomsLostByLeaving()
         if (rooms.isNotEmpty()) {
             leaveAsked = rooms.map { it.name }
         } else {
-            openLink(leaves = !scans)
+            openLink(leaves = !scans, logWarn)
         }
     }
 
-    suspend fun leaveAndLink() {
+    suspend fun leaveAndLink(logWarn: LogError) {
         leaveAsked = emptyList()
-        openLink(leaves = true)
+        openLink(leaves = true, logWarn)
     }
 
     fun keepRooms() {
         leaveAsked = emptyList()
     }
 
-    private suspend fun openLink(leaves: Boolean) {
+    private suspend fun openLink(leaves: Boolean, logWarn: LogError) {
         linkCarry.brought = false
         linkCarry.open = true
         if (!leaves) return
-        val left = attempt { linkThisDevice() }
+        val left = attempt { linkThisDevice(logWarn) }
         if (left.isFailure) linkCarry.open = false
         left.getOrThrow()
     }

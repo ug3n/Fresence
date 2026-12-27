@@ -3,16 +3,19 @@ package app.fresence.ui.onboarding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.fresence.media.LogError
 import app.fresence.model.AccountEditing
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceLinking
 import app.fresence.model.LinkCodeSide
+import app.fresence.model.REASON_ACCOUNT_SHARED
 import app.fresence.model.RoomName
 import app.fresence.model.SessionState
 import app.fresence.ui.LinkedCardCeiling
 import app.fresence.ui.cameByCode
 import app.fresence.ui.canLeaveForLinking
 import app.fresence.ui.leaveForLinking
+import app.fresence.ui.leaveRefused
 import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
@@ -114,7 +117,7 @@ class LinkCarry {
     }
 }
 
-class NewScanState<A>(private val agent: A, link: String = "", private val carry: LinkCarry = LinkCarry()) :
+class NewScanState<A>(private val agent: A, link: String = "", private val carry: LinkCarry = LinkCarry(), private val logWarn: LogError) :
     UiViewModel() where A : DeviceLinking, A : AccountEditing {
     private val state = MutableStateFlow<NewScanUi>(NewScanUi.Scanning())
     val ui: StateFlow<NewScanUi> = state.asStateFlow()
@@ -151,6 +154,7 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
         val refusal = LinkProblem.CodeFromNewDevice.takeIf { side == LinkCodeSide.NewDevice }
             ?: LinkProblem.CodeForNewDevice.takeUnless { model.canLeaveForLinking() }
         if (refusal != null) {
+            if (refusal == LinkProblem.CodeForNewDevice) logWarn.leaveRefused(REASON_ACCOUNT_SHARED)
             state.value = NewScanUi.Scanning(code, refusal)
             return
         }
@@ -193,7 +197,7 @@ class NewScanState<A>(private val agent: A, link: String = "", private val carry
         state.value = if (agent.model.value.me != null) NewScanUi.Leaving(lost) else NewScanUi.Requesting
         joining = work.launch {
             attempt {
-                withContext(NonCancellable) { agent.leaveForLinking() }
+                withContext(NonCancellable) { agent.leaveForLinking(logWarn) }
                 ensureActive()
                 // An agent that left its account stays Gone: the next one joins with the carried code.
                 agent.model.first { it.me == null && it.session !is SessionState.Gone }

@@ -3,10 +3,12 @@ package app.fresence.ui.onboarding
 import app.fresence.demo.DemoClock
 import app.fresence.demo.OnboardingAgent
 import app.fresence.demo.SampleAgent
+import app.fresence.media.LogError
 import app.fresence.model.AccountCodeStep
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.GoneReason
+import app.fresence.model.REASON_ACCOUNT_SHARED
 import app.fresence.model.REASON_PROVISION_EXPIRED
 import app.fresence.model.REASON_PROVISION_USED
 import app.fresence.model.REASON_PROVISION_WITHDRAWN
@@ -34,6 +36,8 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+private val noLog: LogError = { _, _, _ -> }
+
 class LinkRolesStateTest : MainClockTest() {
     private val clock = DemoClock()
     private val account = SampleAgent(clock)
@@ -49,7 +53,7 @@ class LinkRolesStateTest : MainClockTest() {
 
     private fun TestScope.scans(agent: Agent = account) = closing(AccountScanState(agent)).also { runCurrent() }
 
-    private fun TestScope.joins(agent: Agent) = closing(NewScanState(agent)).also { runCurrent() }
+    private fun TestScope.joins(agent: Agent) = closing(NewScanState(agent, logWarn = noLog)).also { runCurrent() }
 
     private fun failing(reason: String) = object : Agent by fresh {
         override fun joinByCode(code: String): Flow<String> = flow { throw ClientError.InvalidCode(reason) }
@@ -266,12 +270,23 @@ class LinkRolesStateTest : MainClockTest() {
         var offline = true
         val alone = aloneDevice { if (offline) throw ClientError.Offline }
 
-        assertFailsWith<ClientError.Offline> { alone.leaveForLinking() }
+        assertFailsWith<ClientError.Offline> { alone.leaveForLinking(noLog) }
         assertFalse(account.model.value.config.linking)
         offline = false
-        alone.leaveForLinking()
+        alone.leaveForLinking(noLog)
 
         assertTrue(account.model.value.config.linking)
+    }
+
+    @Test
+    fun aPastedCodeRefusedOnASharedAccountLeavesALogLineWithItsReason() = runTestOnMain {
+        val logged = mutableListOf<Pair<String, List<Pair<String, Any?>>>>()
+        val joins = closing(NewScanState(SampleAgent(DemoClock()), logWarn = { event, fields, _ -> logged += event to fields.toList() }))
+        runCurrent()
+
+        joins.paste(accountCode())
+
+        assertEquals(listOf("link_leave_refused" to listOf<Pair<String, Any?>>("reason" to REASON_ACCOUNT_SHARED)), logged)
     }
 
     @Test
@@ -299,7 +314,7 @@ class LinkRolesStateTest : MainClockTest() {
         alone.model.value = read.copy(rooms = emptyList(), roomsLoaded = false)
         val code = accountCode()
 
-        val joins = closing(NewScanState(alone, code))
+        val joins = closing(NewScanState(alone, code, logWarn = noLog))
         runCurrent()
         assertEquals(0, deleted, "the account was deleted with its rooms unread")
         assertEquals(NewScanUi.Scanning(ignored = code), joins.ui.value)
@@ -351,12 +366,12 @@ class LinkRolesStateTest : MainClockTest() {
             }
         }
         val carry = LinkCarry()
-        val leaving = closing(NewScanState(left, carry = carry))
+        val leaving = closing(NewScanState(left, carry = carry, logWarn = noLog))
         leaving.scanned(code)
         leaving.leave()
         runCurrent()
 
-        val arrived = closing(NewScanState(next, carry = carry))
+        val arrived = closing(NewScanState(next, carry = carry, logWarn = noLog))
         runCurrent()
 
         assertEquals(emptyList(), joinedByTheLeft)
@@ -374,7 +389,7 @@ class LinkRolesStateTest : MainClockTest() {
         val state = appState(alone)
 
         state.open(IncomingLink.Device(accountCode()))
-        val joins = closing(NewScanState(alone, carry = state.linkCarry))
+        val joins = closing(NewScanState(alone, carry = state.linkCarry, logWarn = noLog))
         runCurrent()
 
         assertTrue(state.linkShown)
@@ -391,7 +406,7 @@ class LinkRolesStateTest : MainClockTest() {
         val code = accountCode()
 
         state.open(IncomingLink.Device(code))
-        val joins = closing(NewScanState(alone, carry = state.linkCarry))
+        val joins = closing(NewScanState(alone, carry = state.linkCarry, logWarn = noLog))
         runCurrent()
         assertEquals(alone.model.value.rooms.map { it.name }, assertIs<NewScanUi.AskLeave>(joins.ui.value).rooms)
         joins.cancelLeave()
@@ -405,7 +420,7 @@ class LinkRolesStateTest : MainClockTest() {
     fun theSameCodeOpenedTwiceWhileLinkingIsOpenAsksOnce() = runTestOnMain {
         val alone = aloneDevice {}
         val state = appState(alone)
-        val joins = closing(NewScanState(alone, carry = state.linkCarry))
+        val joins = closing(NewScanState(alone, carry = state.linkCarry, logWarn = noLog))
         val code = accountCode()
 
         state.open(IncomingLink.Device(code))
@@ -443,7 +458,7 @@ class LinkRolesStateTest : MainClockTest() {
         val state = appState(fresh)
 
         state.open(IncomingLink.Device(newDeviceCode()))
-        val joins = closing(NewScanState(fresh, carry = state.linkCarry))
+        val joins = closing(NewScanState(fresh, carry = state.linkCarry, logWarn = noLog))
         runCurrent()
 
         assertEquals(LinkProblem.CodeFromNewDevice, assertIs<NewScanUi.Scanning>(joins.ui.value).problem)

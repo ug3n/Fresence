@@ -65,7 +65,7 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
     override val security = factory { SecurityState(agent) }
     val showNewDevice = factory { NewShowState(agent) }
 
-    fun scanNewDevice(carry: LinkCarry, link: String = "") = factory { NewScanState(agent, link, carry) }
+    fun scanNewDevice(carry: LinkCarry, logWarn: LogError) = factory { NewScanState(agent, carry = carry, logWarn = logWarn) }
 
     fun confirmOutsideDevice(link: String) = linkSheet { AccountScanState(agent, link) }
 

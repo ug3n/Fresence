@@ -1,5 +1,6 @@
 package app.fresence.ui
 
+import app.fresence.media.LogError
 import app.fresence.model.AccountEditing
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
@@ -19,9 +20,19 @@ internal fun AppModel.linkedAccountLoaded() = me?.let { it.cameByCode() && it.co
 
 internal fun AppModel.canLeaveForLinking(): Boolean = (me?.devices?.size ?: 0) <= 1
 
-internal suspend fun AccountEditing.leaveForLinking() {
-    if (!model.value.canLeaveForLinking()) throw ClientError.NotAllowed(REASON_ACCOUNT_SHARED)
-    if (!model.value.roomsLoaded) throw ClientError.NotAllowed(REASON_ROOMS_UNREAD)
+private fun AppModel.leaveRefusal(): String? = when {
+    !canLeaveForLinking() -> REASON_ACCOUNT_SHARED
+    !roomsLoaded -> REASON_ROOMS_UNREAD
+    else -> null
+}
+
+internal fun LogError.leaveRefused(reason: String) = invoke("link_leave_refused", arrayOf("reason" to reason), null)
+
+internal suspend fun AccountEditing.leaveForLinking(logWarn: LogError) {
+    model.value.leaveRefusal()?.let { reason ->
+        logWarn.leaveRefused(reason)
+        throw ClientError.NotAllowed(reason)
+    }
     linkingAfter { if (model.value.me != null) deleteAccount() }
 }
 

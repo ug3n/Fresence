@@ -432,7 +432,7 @@ private fun rememberHomeStart(state: AppState, platform: Platform, graph: AppGra
         },
     )
     val scans = platform.qrScanner != null
-    val onLinkDevice = { runner.run("link_device", { state.startLinking(scans) }) }.takeIf { state.canLinkThisDevice }
+    val onLinkDevice = { runner.run("link_device", { state.startLinking(scans, platform::logWarn) }) }.takeIf { state.canLinkThisDevice }
     return remember(account, onDemo, onLinkDevice != null) { HomeStart(account, onDemo, onLinkDevice) }
 }
 
@@ -445,7 +445,7 @@ private fun LeaveToLink(state: AppState, platform: Platform) {
         rooms.map { it.value },
         leaving = false,
         dialog = rememberLayoutClass(platform.hasHover) == LayoutClass.DESKTOP,
-        onLeave = { runner.run("link_device", { state.leaveAndLink() }) },
+        onLeave = { runner.run("link_device", { state.leaveAndLink(platform::logWarn) }) },
         onCancel = state::keepRooms,
     )
 }
@@ -459,7 +459,7 @@ private fun LinkThisDevice(state: AppState, platform: Platform, graph: AppGraph,
     MarkScreen("link_device")
     val scans = remember(graph, carry.brought) { platform.qrScanner != null || carry.brought || carry.code.isNotEmpty() }
     if (scans) {
-        NewScanScreen(viewModelOf<NewScanState<*>>(graph.scanNewDevice(carry)), platform, back, stop)
+        NewScanScreen(viewModelOf<NewScanState<*>>(graph.scanNewDevice(carry, platform::logWarn)), platform, back, stop)
     } else {
         val peer = if (computer) LinkPeer.Computer else LinkPeer.Phone
         val show = viewModelOf<NewShowState>(graph.showNewDevice)
