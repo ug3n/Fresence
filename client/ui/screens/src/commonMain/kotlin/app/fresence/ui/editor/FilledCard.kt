@@ -36,6 +36,12 @@ fun FilledCard(
     modifier: Modifier = Modifier,
 ) {
     val person = remember(name, layout, drawings, now) { filledPerson(name, layout, drawings, now) }
+    ShownCard(person, now, scheme, actions, modifier)
+}
+
+/** [person] as a room draws it, outside of the app's own window. */
+@Composable
+fun ShownCard(person: PersonUi, now: Instant, scheme: ColorScheme, actions: CoroutineScope, modifier: Modifier = Modifier) {
     MaterialTheme(colorScheme = scheme, typography = fresenceTypography()) {
         CompositionLocalProvider(
             LocalNow provides rememberUpdatedState(now),

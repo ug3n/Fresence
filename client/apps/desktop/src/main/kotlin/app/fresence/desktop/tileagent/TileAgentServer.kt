@@ -3,6 +3,7 @@ package app.fresence.desktop.tileagent
 import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileWishHeld
+import app.fresence.model.AppModel
 import app.fresence.model.scene.TileAgentHost
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
@@ -104,6 +105,7 @@ internal class TileAgentServer(
     private val runs: TileRuns,
     private val heartbeat: Duration = HEARTBEAT,
     painter: TilePainter = offscreenPainter,
+    model: () -> AppModel? = { null },
 ) : TileAgentHost,
     AutoCloseable {
     /** Requests are served in `requests`; `work` holds the part of one that may be ended while its answer is still written. */
@@ -125,7 +127,7 @@ internal class TileAgentServer(
     }
 
     private val mutex = Mutex()
-    private val tools = TileAgentTools(bench, log, painter)
+    private val tools = TileAgentTools(bench, log, painter, model)
     private val mutableState = MutableStateFlow<TileAgentState>(TileAgentState.Off)
 
     @Volatile private var running: Running? = null
@@ -324,7 +326,8 @@ internal class TileAgentServer(
                 "instructions",
                 "Makes the live tiles on the user's card, and whole cards of them. " +
                     "Start with $first, tile_guide before writing a tile and $CARD_GUIDE_TOOL before making a card. " +
-                    "A request with no kind takes $KIND_TOOL first.",
+                    "A request with no kind takes $KIND_TOOL first. " +
+                    "$CARD_LOOK_TOOL shows you the user's card with the values on it.",
             )
         }
     }

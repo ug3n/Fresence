@@ -352,6 +352,14 @@ class TileBench(
         return check(runner, declared.value, now).drawings
     }
 
+    /** Whether the tile is drawn for each room with the names of its members. A program that cannot be read counts as one. */
+    suspend fun drawsPerRoom(tile: String): Boolean {
+        val program = program(tile) ?: return true
+        val runner = TileRunner(tile, program.code, program.source, engine)
+        val declared = runner.describe(env.clock.now().toEpochMilliseconds()) as? TileResult.Ok ?: return true
+        return declared.value.isShared()
+    }
+
     /** A program from the agent. It answers the wish in work, and the agent may put a better one in its place until it asks for the next wish. */
     suspend fun put(
         tile: String,

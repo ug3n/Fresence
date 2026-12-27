@@ -2,6 +2,8 @@
 
 You write `tile.js`, and `source.js` beside it when the tile reads data from outside or what Fresence knows. Friends of the user see the tile on a card among music, games and photos. It has to say one thing in two seconds, in the Material 3 Expressive style: one strong colour, one big shape, one huge value.
 
+When the wish is about the card on show, call `card_look` first: the tile then fits what stands beside it.
+
 ## 1. Start with `widget`
 
 `widget` draws that style in all five sizes, light and dark, and places everything itself. You choose what the tile is about, its words, its colour and its sign, and how the data moves it. Nearly every wish is a `widget`.

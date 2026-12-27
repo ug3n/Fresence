@@ -13,6 +13,7 @@ import app.fresence.client.tiles.TileResult
 import app.fresence.client.tiles.TileSummary
 import app.fresence.client.tiles.TileWishHeld
 import app.fresence.client.tiles.describe
+import app.fresence.model.AppModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -77,6 +78,7 @@ internal val toolList: JsonArray = buildJsonArray {
         field("version", "integer", "Version whose code to return; without it the one on the card")
     }
     cardTools()
+    cardLookTool()
     tool(
         KIND_TOOL,
         "Name what a request with no kind is for, once and before anything else is done with it.",
@@ -143,8 +145,9 @@ private fun kindNext(id: String) = "$KIND_TOOL with id $id and kind tile (a new 
 
 private val CARD_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL)
 
-internal class TileAgentTools(private val bench: TileBench, private val log: Logger, private val painter: TilePainter) {
+internal class TileAgentTools(private val bench: TileBench, private val log: Logger, private val painter: TilePainter, model: () -> AppModel?) {
     private val cards = CardTools(bench, log, ::pictured)
+    private val cardLook = CardLook(bench, log, model)
 
     /** Every tool but [WISHES_TOOL], whose answer has to be taken back when it is not delivered; null for an unknown name. */
     suspend fun call(name: String, arguments: JsonObject, session: String?, run: RunPass? = null): ToolResult? {
@@ -153,6 +156,8 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         val version = (arguments["version"] as? JsonPrimitive)?.intOrNull
         return when {
             name == "tile_guide" -> guide(arguments.string("example"))
+
+            name == CARD_LOOK_TOOL -> cardLook.look()
 
             name != "tile_list" && name != "tile_put" && name != KIND_TOOL && name !in CARD_TOOLS -> null
 

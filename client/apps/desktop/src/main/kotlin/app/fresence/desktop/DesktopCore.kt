@@ -267,7 +267,7 @@ internal class DesktopCore(
         osCapabilities.localApi?.let { serve -> env.scope.launch { serve(core, version, env.scope, log) } }
         val config = { core.model.value.config }
         val runs = TileRuns(env, core.tileBench, config, core::editConfig, cacheDir.resolve(TILE_RUN_DIR), turn = agentTurn)
-        val tileAgent = TileAgentServer(env.scope, log, core.tileBench, config, core::editConfig, version, runs)
+        val tileAgent = TileAgentServer(env.scope, log, core.tileBench, config, core::editConfig, version, runs, model = { core.model.value })
         core.setTileAgentHost(tileAgent)
         env.scope.launch { tileAgent.start() }
         return DesktopClient(id, core, state, tileAgent)

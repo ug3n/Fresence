@@ -22,6 +22,8 @@ What no built-in tile says you write with `tile_put`: read `tile_guide` first. F
 
 ## Order of work
 
+When the wish is about the card on show, call `card_look` first.
+
 1. `tile_put` for each of your tiles.
 2. `card_put` with the whole layout. It answers with problems and a picture of the whole card.
 3. Fix what is wrong and call `card_put` again. When the card is good, stop and say in one line what it is.
