@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import app.fresence.card.scene.SceneStill
 import app.fresence.card.scene.sceneOf
 import app.fresence.card.scene.sceneSpan
+import app.fresence.card.tile.RoundedTileRadius
 import app.fresence.client.tiles.TileDrawing
 import app.fresence.model.scene.TileSize
 import fresence.content.v1.Scene
@@ -37,7 +38,6 @@ private const val SMALLER = 0.7f
 private const val MAX_BYTES = 1024 * 1024
 private const val PAD = 10
 private const val LABEL = 20
-private const val CORNER = 22f
 private const val CELL_STEP = 80f
 private const val ALL_STATES = 4
 private const val KEPT_STATES = 2
@@ -175,7 +175,7 @@ private fun Drawn(block: Block, scale: Float) {
         for (cell in block.cells) {
             val scene = cell.scene?.let(::sceneOf)
             if (scene != null) {
-                SceneStill(scene, Modifier.at(cell.rect).clip(RoundedCornerShape((CORNER * scale).dp)))
+                SceneStill(scene, Modifier.at(cell.rect).clip(RoundedCornerShape(RoundedTileRadius * scale)))
             } else {
                 Text("no drawing", Modifier.at(cell.rect), quiet, fontSize = 11.sp)
             }
