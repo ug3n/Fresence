@@ -453,6 +453,17 @@ class CardMediaPanelTest {
     }
 
     @Test
+    fun anArrowButtonDoesNotCoverAThumbnailThatIsWhollyInView() = runComposeUiTest {
+        open(*many())
+        repeat(4) { press(Key.DirectionRight) }
+        val back = onNodeWithTag(CARD_MEDIA_BACK).fetchSemanticsNode()
+        val ahead = onNodeWithTag(CARD_MEDIA_AHEAD).fetchSemanticsNode()
+
+        assertTrue(back.positionInRoot.x + back.size.width <= ARROW_ZONE, "back at ${back.positionInRoot}, ${back.size}")
+        assertTrue(ahead.positionInRoot.x >= WIDTH - ARROW_ZONE, "ahead at ${ahead.positionInRoot}, ${ahead.size}")
+    }
+
+    @Test
     fun arrowKeysStillFlipOnceTheClickedArrowButtonIsGoneAtTheEndOfTheRow() = runComposeUiTest {
         open(*many())
         repeat(2) { clickByMouse(CARD_MEDIA_AHEAD) }

@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -36,6 +38,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.fresence.card.media.LandingSpring
@@ -206,6 +209,10 @@ private fun BoxScope.Arrow(shown: Boolean, symbol: String, label: String, tag: S
     val seen by animateFloatAsState(if (shown) 1f else 0f, Motion.swapInOverlap)
     if (!shown && seen == 0f) return
     Box(Modifier.align(side).then(modifier).graphicsLayer { alpha = seen }) {
-        MaterialTheme(colorScheme = LocalDarkColorScheme.current) { ViewerButton(symbol, label, tag, ArrowSide, onClick = onClick) }
+        MaterialTheme(colorScheme = LocalDarkColorScheme.current) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                ViewerButton(symbol, label, tag, ArrowSide, onClick = onClick)
+            }
+        }
     }
 }
