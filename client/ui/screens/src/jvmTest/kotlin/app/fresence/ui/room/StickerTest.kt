@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -71,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.sticker.STICKER_INSET
 import app.fresence.card.sticker.StickerView
+import app.fresence.card.sticker.paperShadow
+import app.fresence.card.sticker.restingPaperShadow
 import app.fresence.card.sticker.stickerShape
 import app.fresence.card.sticker.tonedPaper
 import app.fresence.card.tile.CardAmbient
@@ -242,6 +245,23 @@ class StickerTest {
         }
         val pixels = onNodeWithTag("valid").captureToImage().toPixelMap()
         assertNotEquals(Color.White, pixels[pixels.width / 2, pixels.height / 2])
+    }
+
+    @Test
+    fun aRestingNoteCastsTheShadowOfAMovingOneUncut() = runComposeUiTest {
+        val shape = stickerShape(Paper.PAPER_YELLOW)
+        setContent {
+            Row {
+                Box(Modifier.testTag("moving").background(Color.White).padding(8.dp).size(44.dp).paperShadow(shape) { 1f })
+                Box(Modifier.testTag("resting").background(Color.White).padding(8.dp).size(44.dp).restingPaperShadow(shape, 1f))
+            }
+        }
+        val moving = onNodeWithTag("moving").captureToImage().toPixelMap()
+        val resting = onNodeWithTag("resting").captureToImage().toPixelMap()
+        val pixels = (0 until moving.width).flatMap { x -> (0 until moving.height).map { y -> moving[x, y].red to resting[x, y].red } }
+        assertTrue(pixels.any { it.first < 0.5f })
+        val off = pixels.maxOf { abs(it.first - it.second) }
+        assertTrue(off <= 0.02f, "the shadows differ by $off")
     }
 
     @Test

@@ -63,6 +63,7 @@ import app.fresence.card.sticker.StickerTilts
 import app.fresence.card.sticker.paperInk
 import app.fresence.card.sticker.paperShadow
 import app.fresence.card.sticker.paperShadowAlpha
+import app.fresence.card.sticker.restingPaperShadow
 import app.fresence.card.sticker.stickerArt
 import app.fresence.card.sticker.stickerDescription
 import app.fresence.card.sticker.stickerShape
@@ -294,7 +295,7 @@ internal fun StickerNote(
                         drawFold(outline, stickerEdge(paper, sticker.sticker.shape), look, peel(), folded()) { drawContent() }
                     }
                 },
-            ).liftShadow(shape, colors.scrim, lift).outlined(shape, colors.error.takeIf { sticker.notSent }).paperShadow(shape) { shadow },
+            ).liftShadow(shape, colors.scrim, lift).outlined(shape, colors.error.takeIf { sticker.notSent }).noteShadow(shape, shadow, artSide == null),
         ) {
             if (art != null) {
                 if (artSide == null) {
@@ -320,6 +321,8 @@ internal fun StickerNote(
         }
     }
 }
+
+private fun Modifier.noteShadow(shape: Shape, alpha: Float, resting: Boolean) = if (resting) restingPaperShadow(shape, alpha) else paperShadow(shape) { alpha }
 
 // No shadow of its own: the paper is drawn at one size and scaled to another, so the caller casts it at the shown size.
 @Composable

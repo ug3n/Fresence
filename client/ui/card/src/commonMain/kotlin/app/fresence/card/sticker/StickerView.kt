@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -26,12 +27,15 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toIntSize
 import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.RoundedPolygon
 import app.fresence.card.tile.PolygonShape
@@ -194,6 +198,7 @@ private const val LIGHT_SHADOW_ALPHA = 0.5f
 private val PaperShadowDrop = 0.4.dp
 private const val PAPER_SHADOW_BODY = 0.5f
 private val PaperShadowRadius = 1.2.dp
+private val PaperShadowBleed = 4.dp
 private const val SKIA_SIGMA_PER_RADIUS = 0.57735f
 private const val SKIA_SIGMA_BIAS_PX = 0.5f
 private val PaperShadowRings = listOf(0.66f to 0.24f, 1.27f to 0.12f, 1.93f to 0.06f)
@@ -288,12 +293,26 @@ fun paperShadowAlpha(): Float = if (MaterialTheme.colorScheme.surface.luminance(
 // rebuilds it each frame. Soft rings at multiples of the sigma Skia derives from that blur radius stand in for its
 // Gaussian falloff and cost a few path strokes.
 fun Modifier.paperShadow(shape: Shape, alpha: () -> Float): Modifier = drawWithCache {
+    val cast = shadowCast(shape)
+    onDrawBehind { cast(alpha()) }
+}
+
+// The render thread strokes a path again for every frame of the window; a layer of its own strokes a note at rest once.
+fun Modifier.restingPaperShadow(shape: Shape, alpha: Float): Modifier = drawWithCache {
+    val cast = shadowCast(shape)
+    val bleed = PaperShadowBleed.toPx()
+    val layer = obtainGraphicsLayer()
+    layer.compositingStrategy = CompositingStrategy.Offscreen
+    layer.record(size = Size(size.width + 2 * bleed, size.height + 2 * bleed).toIntSize()) { translate(bleed, bleed) { cast(alpha) } }
+    onDrawBehind { translate(-bleed, -bleed) { drawLayer(layer) } }
+}
+
+private fun CacheDrawScope.shadowCast(shape: Shape): DrawScope.(Float) -> Unit {
     val outline = shape.createOutline(size, layoutDirection, this)
     val sigma = PaperShadowRadius.toPx() * SKIA_SIGMA_PER_RADIUS + SKIA_SIGMA_BIAS_PX
     val rings = PaperShadowRings.map { (sigmas, weight) -> PenStroke(sigmas * sigma * 2) to weight }
     val drop = PaperShadowDrop.toPx()
-    onDrawBehind {
-        val shown = alpha()
+    return { shown ->
         if (shown > 0f) {
             translate(top = drop) {
                 drawOutline(outline, Color.Black, alpha = shown * PAPER_SHADOW_BODY)
