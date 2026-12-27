@@ -118,6 +118,8 @@ private class Rig(scope: TestScope) {
     var refusalStatus = GrpcStatus.RESOURCE_EXHAUSTED
     var refusedContent: (Content) -> Boolean = { true }
     private var lastSent: ContentWrite? = null
+    private var accountGroup: ByteString? = ByteString.of(2)
+    private var whileSending: suspend () -> Unit = {}
     private var seq = 0L
     private val stores = Stores.open(env, tempDir(), key = { key })
     private val content = ContentStore(stores.mls, env.log)
@@ -136,6 +138,7 @@ private class Rig(scope: TestScope) {
                 log += "sent"
                 lastSent = stores.outbox.state.value.writes.lastOrNull()
                 delay(SEND_TIME)
+                whileSending()
                 refusal?.takeIf { refusedContent(Content.ADAPTER.decode(checkNotNull(lastSent).content)) }?.let {
                     lastSent = null
                     throw refused(it, refusalStatus)
@@ -190,7 +193,7 @@ private class Rig(scope: TestScope) {
     val publisher = Publisher(
         env,
         content,
-        ContentWriter(env, gated, session, { crypto }, stores.outbox, echo, Reconnect(), content, { ByteString.of(1) }, { ByteString.of(2) }, serverClock),
+        ContentWriter(env, gated, session, { crypto }, stores.outbox, echo, Reconnect(), content, { ByteString.of(1) }, { accountGroup }, serverClock),
         echo,
         identity,
         rooms,
@@ -216,6 +219,17 @@ private class Rig(scope: TestScope) {
 
     fun takeOutOnceItIsPlanned() {
         atPlanned = { crypto.deleteGroup(groupId) }
+    }
+
+    fun closeTheAccountWhileItsPublishIsUnderWay() {
+        refusal = "group_not_found"
+        refusalStatus = GrpcStatus.NOT_FOUND
+        whileSending = {
+            crypto.deleteGroup(groupId)
+            accountGroup = null
+            identity.value = IdentityState.NoAccount
+            rooms.value = RoomsState(emptyMap())
+        }
     }
 
     fun takeOutOnTheServer() {
@@ -299,6 +313,18 @@ class PublisherResendTest {
     fun aPublishRefusedAsRemovedBeforeTheRemovalIsReadLogsNoFailure() = runTest {
         val rig = Rig(this)
         rig.takeOutOnTheServer()
+        rig.start()
+        advanceTimeBy(30.minutes)
+
+        assertEquals(emptyList(), rig.problems.problems())
+        assertEquals(listOf("sent"), rig.log)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aPublishUnderWayAsTheAccountIsClosedLogsNoFailure() = runTest {
+        val rig = Rig(this)
+        rig.closeTheAccountWhileItsPublishIsUnderWay()
         rig.start()
         advanceTimeBy(30.minutes)
 

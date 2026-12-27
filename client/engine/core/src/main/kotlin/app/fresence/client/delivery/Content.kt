@@ -714,7 +714,7 @@ internal class ContentWriter(
     suspend fun writeOrThrow(group: ByteArray, content: Content): Boolean =
         catchNonCancel({ e -> if (hasLeft(group)) false else throw e }) { writeRow(group, content, null)?.getOrThrow() != false }
 
-    suspend fun hasLeft(group: ByteArray): Boolean = membership.withLock { left(group.toByteString()) }
+    suspend fun hasLeft(group: ByteArray): Boolean = membership.withLock { accountGroup() == null || left(group.toByteString()) }
 
     private suspend fun writeRow(group: ByteArray, content: Content, restating: AccountId?): Result<Boolean>? {
         if (!tileBodyFits(content)) throw ClientError.Limit("tile_object_too_large", null)
