@@ -40,6 +40,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -64,6 +65,7 @@ import app.fresence.desktop.testDesktopCore
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.Connection
+import app.fresence.model.shell.ShellHost
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.Shell
 import app.fresence.ui.platform.MediaPicker
@@ -105,7 +107,8 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         override fun now() = core.client.value?.core?.model?.value?.syncedAt ?: beforeTheFirstSync.now()
     }
     private var chosenFile: String? = null
-    private val platform = ChooserPlatform(DesktopPlatform()) { chosenFile }.let { if (spec.phone) PhonePlatform(it, camera) else it }
+    var shell: ShellHost? = null
+    private val platform = ChooserPlatform(DesktopPlatform(), { shell }) { chosenFile }.let { if (spec.phone) PhonePlatform(it, camera) else it }
     private val back = DirectNavigationEventInput()
     var isOpen = false
         private set
@@ -240,6 +243,12 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         window.onNode(part, useUnmergedTree = true).performMouseInput { rightClick() }
     }
 
+    fun scrollsToAndPresses(button: SemanticsMatcher) {
+        awaitSettled(button.description, button)
+        window.onNode(button).performScrollTo()
+        press(button)
+    }
+
     fun pressInTheList(list: SemanticsMatcher, button: SemanticsMatcher) {
         val scrolled = hasScrollToNodeAction() and hasAnyDescendant(list)
         await(list.description) { count(scrolled) == 1 }
@@ -351,7 +360,8 @@ private class PhonePlatform(desktop: Platform, override val qrScanner: QrScanner
     override val hasShortcuts = false
 }
 
-private class ChooserPlatform(desktop: Platform, private val chosen: () -> String?) : Platform by desktop {
+private class ChooserPlatform(desktop: Platform, private val shell: () -> ShellHost?, private val chosen: () -> String?) : Platform by desktop {
+    override val shellHost: ShellHost? get() = shell()
     override val mediaPicker: MediaPicker = object : MediaPicker by checkNotNull(desktop.mediaPicker) {
         override suspend fun pick(): TakenMedia? = chosen()?.let(TakenMedia::Photo)
     }

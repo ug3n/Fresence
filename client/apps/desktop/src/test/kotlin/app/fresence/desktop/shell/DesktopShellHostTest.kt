@@ -1,43 +1,17 @@
 package app.fresence.desktop.shell
 
-import app.fresence.client.TestClock
-import app.fresence.client.runtime.CoreDispatchers
-import app.fresence.client.runtime.CoreEnv
-import app.fresence.desktop.os.HostOs
-import app.fresence.desktop.tempDir
-import app.fresence.desktop.tileagent.AgentProgram
-import app.fresence.desktop.tileagent.AgentSearch
-import app.fresence.desktop.tileagent.AgentTurn
-import app.fresence.desktop.tileagent.FolderLaunch
-import app.fresence.desktop.tileagent.Lines
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.shell.ShellFailure
 import app.fresence.model.shell.ShellLink
 import app.fresence.model.shell.ShellPlace
 import app.fresence.model.shell.ShellRemoval
 import fresence.local.v1.Config
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
-import org.junit.Assume.assumeTrue
-import java.nio.file.Path
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit
-import kotlin.io.path.createDirectories
-import kotlin.io.path.createParentDirectories
 import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.exists
 import kotlin.io.path.readText
-import kotlin.io.path.writeText
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -47,81 +21,13 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-private const val LIST = "import a\nlist: [one]\n"
-
-class DesktopShellHostTest {
-    private val dir = tempDir("fresence-shell-host").toRealPath()
-    private val bin = dir.resolve("bin").createDirectories()
-    private val module = dir.resolve("module").createDirectories()
-    private val configHome = dir.resolve("config").createDirectories()
-    private val state = dir.resolve("state")
-    private val placed = state.resolve("shell.json")
-    private val folder = configHome.resolve("known/shell")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val scheduler = TestCoroutineScheduler()
-    private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(scheduler), Lines())
-    private val config = MutableStateFlow(Config())
-    private val turn = AgentTurn()
-    private val folderLaunch = FolderLaunch(setOf(HostOs.current), { access, _, _ -> listOf("${access.folder}", "${access.readOnly}") })
-    private val programs = listOf(
-        AgentProgram("helper", "Helper", folderLaunch = folderLaunch),
-        AgentProgram("talker", "Talker"),
-    )
-    private val host = host()
-
-    private fun host() = DesktopShellHost(
-        env, module, configHome, state.resolve("shell"), dir.resolve("run"), placed, { config.value }, { config.update(it) }, turn,
-        AgentSearch(programs, HostOs.current, dir.resolve("home"), mapOf("PATH" to bin.toString())),
-    )
-
-    @BeforeTest
-    fun aKnownShell() {
-        assumeTrue(HostOs.current != HostOs.WINDOWS)
-        put(module.resolve("places.json"), """["one", "two"]""")
-        put(
-            module.resolve("ready/known/shell.json"),
-            """{"name":"k","fullName":"Known Shell","author":"Ann","config":"known/shell","has":["list.qml"],"open":["true"],
-                "find":[{"text":{"en":"Here"},"picture":"here.png"}],"tested":"abc"}""",
-        )
-        put(module.resolve("ready/known/files/tiles/tile.qml"), "tile")
-        put(folder.resolve("list.qml"), LIST)
-    }
-
-    @AfterTest
-    fun close() {
-        runBlocking { host.stop() }
-        scope.cancel()
-    }
-
-    private fun put(file: Path, text: String) = file.createParentDirectories().writeText(text)
-
-    private fun helper(script: String) {
-        val file = bin.resolve("helper")
-        file.writeText("#!/bin/sh\nprintf '%s\\n' \"$@\" > '$dir/arguments'\ncat > '$dir/prompt'\n$script\n")
-        file.toFile().setExecutable(true)
-        bin.resolve("talker").apply { writeText("#!/bin/sh\n") }.toFile().setExecutable(true)
-    }
-
-    private val wires = "mkdir tiles; echo 'import \"file://$module\"' > tiles/tile.qml; echo 'join' >> list.qml"
-
-    private fun helperThatWaits(first: String = wires) {
-        check(ProcessBuilder("mkfifo", dir.resolve("ready").toString()).start().waitFor() == 0)
-        helper("$first\necho up > '$dir/ready'\nsleep 60")
-    }
-
-    private fun up() = CompletableFuture.supplyAsync { dir.resolve("ready").readText() }.get(10, TimeUnit.SECONDS)
-
+internal class DesktopShellHostTest : ShellStand() {
     private fun connect(match: Boolean = false) = runBlocking {
         host.start()
         host.connect("helper", match)
     }
 
     private fun ended(): ShellLink = runBlocking { withTimeout(10.seconds) { host.link.first { it !is ShellLink.Connecting } } }
-
-    private fun assertUntouched() {
-        assertEquals(LIST, folder.resolve("list.qml").readText())
-        assertFalse(folder.resolve("tiles").exists())
-    }
 
     private fun looked(): ShellLink = runBlocking {
         host.look()
@@ -161,7 +67,7 @@ class DesktopShellHostTest {
     @Test
     fun aLinkedFolderIsWrittenWhereItIs() {
         val real = dir.resolve("dotfiles/shell")
-        put(real.resolve("list.qml"), LIST)
+        put(real.resolve("list.qml"), STAND_LIST)
         folder.toFile().deleteRecursively()
         folder.createSymbolicLinkPointingTo(real)
         helper(wires)
@@ -194,7 +100,7 @@ class DesktopShellHostTest {
         assertEquals("helper", config.value.tile_agent_program)
 
         put(placed, "{}")
-        assertIs<ShellLink.Connected>(runBlocking { host().also { it.start() }.link.value })
+        assertIs<ShellLink.Connected>(runBlocking { newHost().also { it.start() }.link.value })
         assertEquals(ShellRemoval.Done, runBlocking { host.remove() })
         assertUntouched()
         assertFalse(placed.exists())
@@ -217,7 +123,7 @@ class DesktopShellHostTest {
         helper(wires)
         connect()
         ended()
-        put(folder.resolve("list.qml"), LIST + "join // mine\n")
+        put(folder.resolve("list.qml"), STAND_LIST + "join // mine\n")
         assertEquals(listOf("list.qml"), assertIs<ShellRemoval.NeedsAgent>(runBlocking { host.remove() }).files)
         assertTrue(folder.resolve("tiles/tile.qml").exists())
         assertIs<ShellLink.Connected>(host.link.value)

@@ -711,7 +711,7 @@ private fun HomeScreen(
             val targets = viewModelOf<WidgetsState>(graph.widgets)
             if (widgets != null) WidgetsPage(widgets, targets, onBack = pages::pop)
         }
-        desktopPages(platform, pages, ::sectionBack)
+        desktopPages(platform, pages) { sectionBack() }
         page<HomeRoute.Rooms> {
             val list = viewModelOf<RoomsListState>(graph.roomsList)
             RoomsPage(list, onBack = sectionBack(), onOpen = navigator::openListedRoom)
