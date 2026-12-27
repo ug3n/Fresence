@@ -50,7 +50,7 @@ internal fun interface TilePainter {
     suspend fun paint(drawings: List<TileDrawing>): TilePicture
 }
 
-private val paintingThread = Executors.newSingleThreadExecutor { task -> Thread(task, "tile-picture").apply { isDaemon = true } }
+internal val paintingThread = Executors.newSingleThreadExecutor { task -> Thread(task, "tile-picture").apply { isDaemon = true } }
     .asCoroutineDispatcher()
 
 internal val offscreenPainter = TilePainter { drawings ->
