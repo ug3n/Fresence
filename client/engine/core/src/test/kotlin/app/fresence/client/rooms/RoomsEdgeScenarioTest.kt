@@ -115,7 +115,67 @@ private class Unreachable {
     }
 }
 
+// A PrivateMessage keeps content_type in the clear, after version, wire format, a short group_id and the epoch.
+private fun SendMessageRequest.carriesProposal() = message[5 + message[4] + Long.SIZE_BYTES].toInt() == 2
+
+private class LostReply {
+    val next = AtomicBoolean()
+    val proposals = AtomicInteger()
+
+    fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
+        override fun SendMessage(): GrpcCall<SendMessageRequest, SendMessageResponse> {
+            val call = client.SendMessage()
+            return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
+                override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
+                    val answer = call.execute(request)
+                    if (!request.carriesProposal()) return answer
+                    proposals.incrementAndGet()
+                    if (next.getAndSet(false)) throw IOException("reply lost")
+                    return answer
+                }
+            }
+        }
+    }
+}
+
 class RoomsEdgeScenarioTest {
+    @Test
+    fun aLeaveProposedOfflineIsSentAgainAfterReconnect() = edgeScenario {
+        val server = Unreachable()
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val bob = harness.joined(ann, "Bob", room, server::wrap)
+        server.down.set(true)
+        assertFailsWith<ClientError.Offline> { bob.core.rooms.leave(room) }
+
+        server.down.set(false)
+        bob.core.rooms.refresh()
+
+        ann.settled(room) { it.members.size == 1 }
+        bob.noRoom(room)
+    }
+
+    // Ann is away for both sends, so one commit meets two Remove proposals of one leaf.
+    @Test
+    fun aLeaveWhoseSendReplyIsLostStillEndsForEveryone() = edgeScenario {
+        val server = LostReply()
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val bob = harness.joined(ann, "Bob", room, server::wrap)
+        ann.kill()
+        server.next.set(true)
+        assertFailsWith<ClientError.Offline> { bob.core.rooms.leave(room) }
+        bob.core.rooms.refresh()
+        assertEquals(2, server.proposals.get())
+
+        val back = harness.device("Ann again", home = ann.home)
+
+        back.settled(room) { it.members.size == 1 }
+        bob.noRoom(room)
+        assertEquals(emptyList(), back.log.fields("error:room_broken"))
+        assertEquals(emptyList(), back.log.fields("warn:rooms_group_failed"))
+    }
+
     @Test
     fun aLeaveWhoseProposalIsNotSentShowsTheRoomLeaving() = edgeScenario {
         val server = Unreachable()

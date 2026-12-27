@@ -226,6 +226,7 @@ message GroupRow {
   bytes inviter_account = 7; // who made the invite this device joined by, empty in a room it did not join by an invite
   string inviter_name = 8; // the name in that invite, shown until the card of the inviter opens
   bool withdrawn = 9; // joined after the person had left the wait: leaving from the first epoch and never shown
+  int64 leave_sent = 10; // epoch of the newest own leave proposal the server answered, plus 1; 0 when none
 }
 
 // Kept from the Welcome until the server has the ack of it: a write of this device to the group is refused before that.

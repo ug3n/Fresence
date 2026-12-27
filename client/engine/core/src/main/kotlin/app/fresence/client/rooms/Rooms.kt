@@ -164,13 +164,21 @@ private suspend fun Session.outOnServer(rooms: RoomServiceClient, group: ByteStr
     true
 }
 
-private suspend fun Session.proposeLeave(rooms: RoomServiceClient, crypto: MlsCrypto, id: ByteString) {
-    val out = crypto.proposeLeave(id.toByteArray())
+private fun GroupRow.sentLeaveIn(epoch: ULong) = leave_sent == epoch.toLong() + 1
+
+// The library queues a proposal before it is sent, so only the server's answer says that it has one.
+private suspend fun Session.sendLeave(rooms: RoomServiceClient, crypto: MlsCrypto, store: MlsStore, id: ByteString) {
+    val group = id.toByteArray()
+    fun row() = store.row(GROUP, id)?.let { GroupRow.ADAPTER.decode(it) }
+    if (row()?.sentLeaveIn(crypto.epoch(group)) != false) return
+    val out = crypto.proposeLeave(group)
     try {
         call { rooms.SendMessage().execute(SendMessageRequest(group_id = id, epoch = out.epoch, message = out.wire.toByteString())) }
     } catch (e: ClientError.Failed) {
         if (e.reason != REASON_EPOCH_MOVED) throw e
+        return
     }
+    row()?.let { store.writeRows(listOf(rowOf(id, it.copy(leave_sent = out.epoch + 1)))) }
 }
 
 // A server that lacks the call or refuses it keeps the account's routes: the room still goes from this device.
@@ -603,7 +611,7 @@ class Rooms(
             sink.left(group)
             store.writeRows(listOf(rowOf(id, row.copy(leaving = true)), asked.ended(id)))
             publish()
-            if (held(id) && crypto.ownLeaf(group) !in proposedLeaves(group)) session.proposeLeave(rooms, crypto, id)
+            if (held(id)) session.sendLeave(rooms, crypto, store, id)
         }
     }
 
@@ -624,14 +632,13 @@ class Rooms(
         val row = groupRow(id) ?: return
         val group = id.toByteArray()
         if (!held(id)) return
-        val own = crypto.ownLeaf(group)
         val proposed = proposedLeaves(group)
         when {
             row.leaving && crypto.members(group).all { it.index in proposed } -> {
                 session.leaveOnServer(rooms, id, env.log) { forget(id) }
                 return
             }
-            row.leaving -> if (own !in proposed) session.proposeLeave(rooms, crypto, id)
+            row.leaving -> session.sendLeave(rooms, crypto, store, id)
             proposed.isNotEmpty() -> commit(id) { _, _ -> Plan() }
         }
         removeGone(id)
