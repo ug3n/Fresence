@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -92,10 +93,14 @@ import app.fresence.ui.rooms.SampleCards
 import app.fresence.ui.rooms.SamplesRoom
 import app.fresence.ui.rooms.rememberSampleTouch
 import app.fresence.ui.rooms.roomUi
+import app.fresence.uikit.FrameTrace
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.blinkProblem
 import app.fresence.uikit.captureToImage
+import app.fresence.uikit.captureWindowLayers
 import app.fresence.uikit.now
+import app.fresence.uikit.popProblem
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.traceFrames
@@ -106,11 +111,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
+import java.awt.image.BufferedImage
+import java.io.File
+import java.nio.file.Files
+import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -405,14 +415,15 @@ class ViewerEntryParityTest : MainClockTest() {
         kind: Kind = Kind.KIND_PHOTO,
         decoder: ClipDecoder? = null,
         layout: LayoutClass = LayoutClass.PHONE,
+        pictures: List<File>? = null,
         check: ComposeUiTest.(SampleAgent, () -> PostState) -> Unit,
-    ) = runEagerOnMainClock {
+    ) = onClockFor(pictures) {
         val clock = DemoClock()
         val agent = SampleAgent(clock)
         runBlocking {
             agent.deleteOwnPosts()
             repeat(posts) {
-                agent.post(LocalFile("shot-$it"), kind, setOf(Sample.weekend), 1.hours, notify = false)
+                agent.post(LocalFile(pictures?.get(it)?.path ?: "shot-$it"), kind, setOf(Sample.weekend), 1.hours, notify = false)
                 clock.advance(1.seconds)
             }
         }
@@ -449,7 +460,7 @@ class ViewerEntryParityTest : MainClockTest() {
                     CompositionLocalProvider(*LocalCardAmbient providesWithMedia remember { CardAmbient(decoder, ClipStills()) }) {
                         MediaScreenLayout(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
                             RoomCards(
-                                room.copy(cards = room.cards.map { if (it is PersonUi && !it.me) it.copy(card = it.card.copy(posts = emptyList())) else it }),
+                                room.copy(cards = room.cards.mapNotNull { if (it is PersonUi && !it.me) it.takeIf { pictures == null }?.withoutPosts() else it }),
                                 onUpdate = {},
                                 onLeave = {},
                                 Modifier.fillMaxSize(),
@@ -464,11 +475,86 @@ class ViewerEntryParityTest : MainClockTest() {
         }
         waitForIdle()
         mainClock.autoAdvance = false
-        onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
-        mainClock.advanceTimeBy(SETTLE_MS)
-        val opened = if (layout == LayoutClass.DESKTOP) CARD_MEDIA_PHOTO else VIEWER_CLOSE
-        onAllNodesWithTag(opened, useUnmergedTree = true).assertCountEquals(1)
+        if (pictures == null) {
+            onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            val opened = if (layout == LayoutClass.DESKTOP) CARD_MEDIA_PHOTO else VIEWER_CLOSE
+            onAllNodesWithTag(opened, useUnmergedTree = true).assertCountEquals(1)
+        } else {
+            waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { captureWindowLayers().shareOf(pictureColor(posts - 1)) > 0f }
+        }
         check(agent) { post }
+    }
+
+    private fun PersonUi.withoutPosts() = copy(card = card.copy(posts = emptyList()))
+
+    private fun onClockFor(pictures: List<File>?, block: suspend ComposeUiTest.() -> Unit) = if (pictures == null) {
+        runEagerOnMainClock(block = block)
+    } else {
+        runSkikoOnMainClock(Size(WINDOW_WIDTH.toFloat(), WINDOW_HEIGHT.toFloat()), block = block)
+    }
+
+    private fun solidPictures(count: Int): List<File> {
+        val folder = Files.createTempDirectory("card-viewer").toFile().apply { deleteOnExit() }
+        return List(count) { index ->
+            val image = BufferedImage(PICTURE_SIDE, PICTURE_SIDE, BufferedImage.TYPE_INT_RGB)
+            image.createGraphics().apply {
+                color = java.awt.Color(PICTURE_COLORS[index])
+                fillRect(0, 0, PICTURE_SIDE, PICTURE_SIDE)
+                dispose()
+            }
+            File(folder, "$index.png").also { ImageIO.write(image, "png", it) }.apply { deleteOnExit() }
+        }
+    }
+
+    private fun pictureColor(post: Int) = Color(0xFF000000.toInt() or PICTURE_COLORS[post])
+
+    private fun PixelMap.isColor(x: Int, y: Int, color: Color) = this[x, y].let {
+        abs(it.red - color.red) < SAME_CHANNEL && abs(it.green - color.green) < SAME_CHANNEL && abs(it.blue - color.blue) < SAME_CHANNEL
+    }
+
+    private fun PixelMap.shareOf(color: Color): Float {
+        var hits = 0
+        for (x in 0 until width step 2) for (y in 0 until height step 2) if (isColor(x, y, color)) hits++
+        return hits * 4f / (width * height)
+    }
+
+    private fun ComposeUiTest.photoBounds() = onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    private fun ComposeUiTest.shownPost(posts: Int): Int {
+        val centre = photoBounds().center
+        val pixels = captureWindowLayers()
+        return (0 until posts).single { pixels.isColor(centre.x.toInt(), centre.y.toInt(), pictureColor(it)) }
+    }
+
+    private fun ComposeUiTest.flightOf(post: Int, tags: List<String> = emptyList(), act: () -> Unit): FrameTrace {
+        val trace = traceFrames(FLIGHT_FRAMES, tags = tags, pixels = true, drive = { if (it == 0) act() })
+        val seen = trace.images.map { it.shareOf(pictureColor(post)) }
+        blinkProblem("picture $post", seen, tolerance = 0f, mustStayVisible = true)?.let { fail(it) }
+        popProblem("picture $post", seen)?.let { fail(it) }
+        return trace
+    }
+
+    @Test
+    fun theCardViewerOpensAndClosesWithoutABlankFrameOrAPop() {
+        ownPill(posts = 3, layout = LayoutClass.DESKTOP, pictures = solidPictures(3)) { agent, _ ->
+            val thumbs = agent.ownPostsByAge().map { cardMediaThumbTag(it.bytes.hex()) }
+            fun pill() = onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+            pill()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            val post = shownPost(3)
+            onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+
+            val opening = flightOf(post, thumbs + CARD_MEDIA_PHOTO) { pill() }
+            val firstPanelFrame = opening.bounds.getValue(CARD_MEDIA_PHOTO).indexOfFirst { it != null }
+            thumbs.forEach { tag ->
+                val path = opening.bounds.getValue(tag)
+                assertTrue(path.drop(firstPanelFrame).all { it != null && it.width > 0f }, "$tag is missing after the first panel frame: $path")
+            }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            flightOf(post) { onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick() }
+        }
     }
 
     @Test
@@ -856,6 +942,9 @@ class ViewerEntryParityTest : MainClockTest() {
         const val BACK_AFTER_MS = 100L
         const val CENTRE_PX = 20
         const val PLAIN_COLORS = 8
+        const val PICTURE_SIDE = 400
+        const val SAME_CHANNEL = 0.1f
+        val PICTURE_COLORS = listOf(0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0xFF8000, 0x008000)
         const val FAB_LABEL = "Photos and clips"
     }
 }
