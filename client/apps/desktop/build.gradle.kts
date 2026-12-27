@@ -355,11 +355,35 @@ tasks.named<Test>("test") {
     systemProperty("fresence.shellModule", shellModule.get().asFile.absolutePath)
 }
 
+val bouncyCastle = configurations.detachedConfiguration(libs.bouncycastle.prov.get()).apply { isTransitive = false }
+
+// Only Argon2 uses BouncyCastle. The jlinked runtime lacks some providers java.security names, and looking them up
+// instantiates every provider a classpath jar declares, so the shipped jar declares none.
+val argon2Jar by tasks.registering(Jar::class) {
+    archiveFileName = "bcprov-argon2.jar"
+    destinationDirectory = layout.buildDirectory.dir("argon2")
+    isReproducibleFileOrder = true
+    isPreserveFileTimestamps = false
+    // CryptoServicesRegistrar, which every digest initialises, builds asn1 and math values.
+    val kept = listOf("asn1", "crypto", "math", "util").map { "org/bouncycastle/$it/**" } + "META-INF/LICENSE.md"
+    from({ zipTree(bouncyCastle.singleFile) }) {
+        include(kept)
+    }
+    // Gradle fingerprints a zipTree source as the whole archive, so a changed pattern alone leaves the task up to date.
+    inputs.property("kept", kept)
+}
+
 // jpackage copies app resources without their file mode.
 tasks.matching { it.name == "createDistributable" }.configureEach {
     val cli = layout.buildDirectory.file("compose/binaries/main/app/Fresence/lib/app/resources/fresence").get().asFile
     val os = hostOs
+    val image = layout.buildDirectory.dir("compose/binaries/main/app/Fresence")
+    val trimmed = argon2Jar.flatMap { it.archiveFile }
+    dependsOn(argon2Jar)
+    inputs.file(trimmed).withPropertyName("argon2Jar").withPathSensitivity(PathSensitivity.NONE)
     doLast {
+        val shipped = image.get().asFile.walk().single { it.name.startsWith("bcprov-") && it.extension == "jar" }
+        trimmed.get().asFile.copyTo(shipped, overwrite = true)
         when (os) {
             HostOs.LINUX -> check(cli.setExecutable(true, false)) { "cli_not_executable path=$cli" }
             HostOs.WINDOWS -> Unit
@@ -493,6 +517,9 @@ tasks.test {
         val release = devRelease
         inputs.property("devRelease", release)
         jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dfresence.devRelease=${release.get()}") })
+        val trimmed = argon2Jar.flatMap { it.archiveFile }
+        inputs.file(trimmed).withPropertyName("argon2Jar").withPathSensitivity(PathSensitivity.NONE)
+        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dfresence.argon2Jar=${trimmed.get().asFile.absolutePath}") })
         maxParallelForks = providers.gradleProperty("testForks").get().toInt()
         if (rootDir.parentFile.resolve("server/testenv/test-env").isFile) {
             dependsOn(":core:buildFresenceNext")
