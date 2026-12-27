@@ -9,6 +9,7 @@ import app.fresence.model.PendingTarget
 import app.fresence.model.REASON_REGISTRATION_RATE_LIMITED
 import app.fresence.model.REASON_SERVER_MOVING
 import app.fresence.model.RoomView
+import app.fresence.model.named
 import app.fresence.ui.connection.AccountProblem
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
@@ -121,6 +122,10 @@ class FirstAccount(private val agent: Agent, val set: StarterSet?, val generated
 
     private val kicks = Channel<Unit>(Channel.CONFLATED)
 
+    // What this launch has put into the account it made; null until it made one.
+    private var named: String? = null
+    private var written: Int? = null
+
     init {
         if (!state.value.done || roomOwed(agent.model.value)) work.launch { make() }
         work.launch {
@@ -162,31 +167,50 @@ class FirstAccount(private val agent: Agent, val set: StarterSet?, val generated
         return page
     }
 
+    private suspend fun writeName(held: String): String {
+        val typed = state.value.name
+        agent.editAccount(null) { if (it.main_card?.name == held) it.named(typed) else it }
+        return typed
+    }
+
+    // A name or a set can be picked while a call that carries the older one is still in flight.
+    private suspend fun catchUp() {
+        while (true) {
+            val name = named
+            val page = written
+            when {
+                name != null && name != state.value.name -> named = writeName(name)
+                set != null && page != null && page != state.value.set -> written = writeSet(set)
+                else -> return
+            }
+        }
+    }
+
     private suspend fun makeRoom() {
         agent.createRoom(roomName)
         agent.model.first { it.me == null || it.rooms.isNotEmpty() }
     }
 
     private suspend fun make() {
-        var created = false
-        var written: Int? = null
         var wait = FIRST_WAIT
         while (true) {
             val model = agent.model.first { !it.config.linking || it.me != null }
-            if (model.me != null && !created && !roomOwed(model)) break
+            if (model.me != null && named == null && !roomOwed(model)) break
             state.update { it.copy(trying = true) }
             val outcome = attempt {
-                if (!created && agent.model.value.me == null) {
+                if (named == null && agent.model.value.me == null) {
                     agent.editConfig { it.copy(generated_name = generated, first_room_made = false) }
-                    agent.createAccount(state.value.name)
-                    created = true
+                    val asked = state.value.name
+                    agent.createAccount(asked)
+                    named = asked
                 }
                 if (agent.model.value.config.linking) {
                     agent.deleteAccount()
                 } else {
-                    if (created && set != null) written = writeSet(set)
+                    if (named != null && set != null) written = writeSet(set)
+                    catchUp()
                     if (agent.model.value.rooms.isEmpty()) makeRoom()
-                    while (set != null && written != null && written != state.value.set) written = writeSet(set)
+                    catchUp()
                 }
             }
             val error = outcome.exceptionOrNull() ?: break
@@ -195,7 +219,7 @@ class FirstAccount(private val agent: Agent, val set: StarterSet?, val generated
                 pause { delay(wait) }
                 continue
             }
-            val problem = problemOf(error, hasAccount = created || agent.model.value.me != null)
+            val problem = problemOf(error, hasAccount = named != null || agent.model.value.me != null)
             val serverWait = (error as? ClientError.Limit)?.retryAfter
             state.update { it.copy(problem = problem, trying = false) }
             pause {

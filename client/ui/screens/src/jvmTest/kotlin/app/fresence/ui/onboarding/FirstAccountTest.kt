@@ -12,6 +12,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.JoinResult
 import app.fresence.model.REASON_SERVER_MOVING
 import app.fresence.model.RoomId
+import app.fresence.model.named
 import app.fresence.ui.DESKTOP_SOURCE
 import app.fresence.ui.Packs
 import app.fresence.ui.app.AppState
@@ -31,6 +32,7 @@ import app.fresence.uikit.resources.unlinked_room_log
 import app.fresence.uikit.resources.unlinked_rooms
 import app.fresence.uikit.unlinkedText
 import fresence.content.v1.Layout
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -74,6 +76,7 @@ private class FlakyAgent(private val inner: OnboardingAgent) : Agent by inner {
     var roomCalls = 0
     var roomFails = false
     var roomAnswerLost = false
+    var createAnswer: CompletableDeferred<Unit>? = null
 
     override suspend fun createAccount(name: String) {
         creates++
@@ -82,6 +85,7 @@ private class FlakyAgent(private val inner: OnboardingAgent) : Agent by inner {
         if (limited) throw ClientError.Limit("registration_rate_limited", 10.minutes)
         if (integrityDown) throw ClientError.Limit("registration_integrity_unavailable", 30.seconds)
         if (codeAskedDuringCreate) inner.editConfig { it.copy(linking = true) }
+        createAnswer?.await()
         inner.createAccount(name)
     }
 
@@ -405,6 +409,45 @@ class FirstAccountTest : MainClockTest() {
 
         assertEquals("Nika", name())
         assertEquals("Quiet Otter", agent.model.value.config.generated_name)
+    }
+
+    private fun TestScope.whileTheAccountIsBeingMade(): Pair<FirstAccount, CompletableDeferred<Unit>> {
+        val answer = CompletableDeferred<Unit>()
+        agent.createAnswer = answer
+        val first = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online))
+        runCurrent()
+        assertEquals(1, agent.creates)
+        assertNull(agent.model.value.me)
+        return first to answer
+    }
+
+    @Test
+    fun aNameConfirmedWhileTheAccountIsBeingMadeIsNotLost() = runTestOnMain {
+        val (first, answer) = whileTheAccountIsBeingMade()
+
+        first.rename("Nika")
+        answer.complete(Unit)
+        settle { first.ui.value.done }
+
+        assertTrue(first.ui.value.done)
+        assertEquals("Nika", name())
+        assertEquals(1, agent.creates)
+    }
+
+    @Test
+    fun aRetriedNameWriteKeepsANameGivenToTheAccountSince() = runTestOnMain {
+        val (first, answer) = whileTheAccountIsBeingMade()
+        agent.editFails = true
+        first.rename("Nika")
+        answer.complete(Unit)
+        settle { first.ui.value.problem != null }
+
+        agent.editFails = false
+        agent.editAccount(null) { it.named("Bo") }
+        first.retry()
+        settle { first.ui.value.done }
+
+        assertEquals("Bo", name())
     }
 
     @Test
