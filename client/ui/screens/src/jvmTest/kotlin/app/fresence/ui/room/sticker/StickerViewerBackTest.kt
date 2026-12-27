@@ -30,6 +30,7 @@ import app.fresence.ui.model.StickerUi
 import app.fresence.ui.room.clip.ink
 import app.fresence.ui.room.label
 import app.fresence.uikit.BackHandler
+import app.fresence.uikit.cancelTouch
 import app.fresence.uikit.runComposeUiTest
 import fresence.content.v1.Ink
 import fresence.content.v1.Paper
@@ -304,8 +305,8 @@ class StickerViewerBackTest {
                         moveBy(Offset(moved, 0f))
                         mainClock.advanceTimeBy(16)
                     }
-                    cancel()
                 }
+                cancelTouch(onRoot())
                 repeat(90) { frame() }
                 assertEquals(0, rig.closed, "moved=$moved")
                 assertEquals(1f, checkNotNull(pose(rig)), 0.01f, "moved=$moved")

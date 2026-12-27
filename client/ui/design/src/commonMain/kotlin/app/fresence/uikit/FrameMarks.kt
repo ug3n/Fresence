@@ -60,6 +60,8 @@ enum class FrameAction(val code: String) {
     MEDIA_FLIGHT("media_flight"),
     MEDIA_MENU("media_menu"),
     STICKER_PILE("sticker_pile"),
+    STICKER_POKE("sticker_poke"),
+    STICKER_DESK("sticker_desk"),
     PLACES_DRAWER("places_drawer"),
     LIST_CHECK("list_check"),
     TIME_FOLD("time_fold"),

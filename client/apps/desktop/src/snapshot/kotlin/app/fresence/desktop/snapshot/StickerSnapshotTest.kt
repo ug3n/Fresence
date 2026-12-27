@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -154,7 +155,15 @@ class StickerSnapshotTest {
     @Snapshot("stickers#sticker-viewer/open-a-sticker")
     fun pileThreeDynamicLight() = pile(3, dark = false, dynamic = true)
 
-    private fun pile(count: Int, dark: Boolean = true, dynamic: Boolean = false) = rule.still().screen(
+    @Test
+    @Snapshot("stickers#play-with-the-pile/scatter")
+    fun pileScattered() = pile(FULL_STACK, scattered = true)
+
+    @Test
+    @Snapshot("stickers#play-with-the-pile/scatter")
+    fun pileScatteredLight() = pile(FULL_STACK, dark = false, scattered = true)
+
+    private fun pile(count: Int, dark: Boolean = true, dynamic: Boolean = false, scattered: Boolean = false) = rule.still().screen(
         PHONE_WIDTH,
         PHONE_HEIGHT,
         dark,
@@ -164,6 +173,12 @@ class StickerSnapshotTest {
             onAllNodesWithText("Maya").onLast().performScrollTo()
             onAllNodesWithContentDescription(if (count == 3) "sleep!" else "gg", substring = true).onLast().performScrollTo().performClick()
             mainClock.advanceTimeBy(2000)
+            if (scattered) {
+                onAllNodes(isRoot()).onLast().performTouchInput { down(Offset(4f, 4f)) }
+                mainClock.advanceTimeBy(700)
+                onAllNodes(isRoot()).onLast().performTouchInput { up() }
+                mainClock.advanceTimeBy(2000)
+            }
         },
         check = TextsLaidOut,
     ) { home -> RoomsScreen(home.rooms, phonePlatform, {}, {}, home.status, {}, {}) }

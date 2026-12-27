@@ -181,6 +181,16 @@ object Motion {
 
     fun <T> flyOff(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 220f)
 
+    const val PokeOmega = 30f
+
+    val pokeWobble: SpringSpec<Float> = spring(dampingRatio = 0.16f, stiffness = PokeOmega * PokeOmega, visibilityThreshold = 0.0005f)
+
+    val pokeSqueeze: SpringSpec<Float> = spring(dampingRatio = 0.75f, stiffness = PokeOmega * PokeOmega, visibilityThreshold = 0.0005f)
+
+    val pokeRelease: SpringSpec<Float> = spring(dampingRatio = 0.28f, stiffness = PokeOmega * PokeOmega, visibilityThreshold = 0.0005f)
+
+    fun <T> deskReturn(rest: T? = null): SpringSpec<T> = spring(dampingRatio = 0.95f, stiffness = 300f, visibilityThreshold = rest)
+
     val sceneShape: SpringSpec<Float> = spring(dampingRatio = 0.78f, stiffness = 130f)
 
     val sceneTone: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 90f)

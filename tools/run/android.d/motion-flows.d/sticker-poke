@@ -1,0 +1,4 @@
+note: sticker pile opened, the front poked (a tap, three quick taps, a hold and its release, a drag that starts on the front), pile closed by back; proves the squash wobble and the squeeze beside the pile (sticker_poke)
+demo: Regular
+steps: lunch?, Maya | wait:1.5 | tap:50%,76% | wait:1.2 | tap:50%,76% | wait:0.1 | tap:50%,76% | wait:0.1 | tap:50%,76% | wait:1.2 | down:50%,76% | wait:0.8 | up:50%,76% | wait:1.2 | drag:50%,76%,70%,79%,300 | wait:1.2 | key:4 | wait:1.2
+expect: jump sticker_poke x 0.0..1.0 y 0.0..1.0: the squeeze release springs from 0.92 past 1 on pokeRelease (damping 0.28), the front sticker grows about 4% in a frame at its fastest; frames show one sticker scaling about its centre with nothing stale

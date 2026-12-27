@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.fresence.card.resources.action_close
+import app.fresence.card.tile.LocalShakes
 import app.fresence.model.PendingWrite
 import app.fresence.model.StickerId
 import app.fresence.ui.model.StickerUi
@@ -177,11 +178,10 @@ fun BoxScope.StickerViewer(
     val open = pile.state.interactive
     val pose = { if (back.active) back.value else progress.value }
     MarkFrames(FrameAction.STICKER_PILE, remember(progress) { progress.motionProgress() }) { progress.running || pile.isBusy() }
+    PileToys(pile, leaving = back.active)
     val close by rememberUpdatedState(onClose)
     val closing = pile.state as? PileState.Closing
-    LaunchedEffect(closing != null) {
-        if (closing != null) pile.close()
-    }
+    LaunchedEffect(closing != null) { if (closing != null) pile.close() }
     LaunchedEffect(closing?.attempt) {
         if (closing == null) return@LaunchedEffect
         val end = if (progress.running && progress.target == 0f) progress.await() else progress.settleTo(0f)
@@ -266,7 +266,7 @@ fun BoxScope.StickerViewer(
                     }
                     val rowAlpha = if (rowDepth <= ROW_VISIBLE) 1f else 0f
                     Box(
-                        Modifier.zIndex((if (note.free) drawn.size + 1 else at + if (top) shown.size else 0).toFloat())
+                        Modifier.zIndex(pile.layer(note, at, top).toFloat())
                             .offset {
                                 val p = pile.pose(note)
                                 val side = p.size.roundToInt().coerceAtLeast(1)
@@ -276,6 +276,7 @@ fun BoxScope.StickerViewer(
                             .graphicsLayer {
                                 val grown = pile.progress(note).coerceIn(0f, 1f)
                                 alpha = if (note.free) note.alpha.value else rowAlpha + (pile.alphaOf(note) - rowAlpha) * grown
+                                squash(note)
                             }
                             .layout { measurable, _ ->
                                 val side = pile.pose(note).size.roundToInt().coerceAtLeast(1)
@@ -307,19 +308,28 @@ fun BoxScope.StickerViewer(
             Crossfade(
                 front?.by to front?.refused,
                 Modifier.zIndex(shown.size + 1f).fillMaxWidth().offset { IntOffset(0, pile.grid.labelY.roundToInt()) }
-                    .graphicsLayer { alpha = ((pose() - LABEL_FROM) / (1f - LABEL_FROM)).coerceIn(0f, 1f) },
+                    .graphicsLayer { alpha = ((pose() - LABEL_FROM) / (1f - LABEL_FROM)).coerceIn(0f, 1f) * pile.labelShare() },
                 animationSpec = motion.defaultEffectsSpec(),
-            ) { (by, refused) -> NoteByline(by, refused, refusedActions) }
+            ) { (by, refused) -> NoteByline(by, refused, if (pile.state.scattered) null else refusedActions) }
         }
     }
 }
 
 @Composable
-private fun NoteByline(by: String?, refused: PendingWrite?, refusedActions: @Composable (PendingWrite) -> Unit) {
+private fun PileToys(pile: StickerPile, leaving: Boolean) {
+    MarkFrames(FrameAction.STICKER_POKE) { pile.poking }
+    MarkFrames(FrameAction.STICKER_DESK) { pile.deskBusy }
+    LaunchedEffect(leaving) { if (leaving) pile.leaveDesk() }
+    val shakes = LocalShakes.current
+    LaunchedEffect(shakes, pile) { shakes.jerks.collect { pile.shake(it) } }
+}
+
+@Composable
+private fun NoteByline(by: String?, refused: PendingWrite?, refusedActions: (@Composable (PendingWrite) -> Unit)?) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val notSent = refused?.let { stringResource(Res.string.sticker_not_sent) }
         Text(listOfNotNull(by, notSent).joinToString(" · "), style = MaterialTheme.typography.titleMedium, color = Color.White)
-        refused?.let { refusedActions(it) }
+        if (refused != null) refusedActions?.invoke(refused)
     }
 }
 

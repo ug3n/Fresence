@@ -11,9 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import app.fresence.ui.room.clip.flying
-import app.fresence.ui.room.clip.on
-import app.fresence.ui.room.clip.slot
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.theme.Motion
@@ -35,23 +32,6 @@ internal const val PILE_PROGRESS_REST = 0.0002f
 private const val PILE_REST_PX = 0.5f
 private const val PILE_REST_DEG = 0.1f
 private const val PILE_REST_LISTED = 0.002f
-private const val PILE_SPAN_DP = 420f
-private const val PILE_EDGE_DP = 10f
-private const val PILE_GAP_DP = 8f
-private const val PILE_ROW_GAP_DP = 42f
-private const val PILE_FRONT_DP = 250f
-private const val PILE_FRONT_Y_DP = 205f
-private const val PILE_ROW0_Y_DP = 480f
-private const val PILE_VIEW_TOP_DP = 395f
-private const val PILE_VIEW_BOTTOM_DP = 14f
-private const val PILE_TAIL_DP = 30f
-private const val PILE_LABEL_GAP_DP = 14f
-private const val PILE_FOOT_DP = 72f
-private const val PILE_REFUSED_FOOT_DP = 152f
-private const val PILE_UPWARD_TOP_DP = 28f
-private const val PILE_UPWARD_GAP_DP = 18f
-private const val PILE_UPWARD_ROW_GAP_DP = 10f
-private const val PILE_COLUMNS = 3
 private const val FRONT_TILT = 0.25f
 private const val LIST_TILT = 0.35f
 private const val BUMP = 0.05f
@@ -79,9 +59,16 @@ private const val TUG_DP = 16f
 private const val TUG_SPAN_DP = 120f
 private const val LOOSE_FOLLOW = 0.6f
 private const val HOMEWARD_COS = 0.7f
+private const val SCATTER_AFTER_MS = 500
+private const val GATHER_TAP_MS = 300
 private const val SEAT = 0.5f
 private const val SEAT_DAMPING = 0.5f
 private const val LIFT_REST = 0.001f
+
+internal fun CoroutineScope.launchAfter(millis: Int, block: suspend CoroutineScope.() -> Unit): Job = launch {
+    delay(millis.toLong())
+    block()
+}
 
 internal fun <T> pileArrive(rest: T? = null): SpringSpec<T> = Motion.arrive(rest)
 
@@ -91,50 +78,6 @@ private fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
 
 internal fun blend(a: Pose, b: Pose, t: Float) = Pose(a.centre + (b.centre - a.centre) * t, lerpF(a.size, b.size, t), lerpF(a.rotation, b.rotation, t))
 
-internal class PileGrid(val width: Float, val height: Float, private val d: Float, private val upward: Boolean = true, footDp: Float = PILE_FOOT_DP) {
-    private val span = min(width / d, PILE_SPAN_DP)
-    private val left = (width / d - span) / 2f
-    private val cell = (span - 2f * PILE_EDGE_DP - 2f * PILE_GAP_DP) / PILE_COLUMNS
-    val cellSide = cell * d
-    val frontSide = min(PILE_FRONT_DP, span * 0.64f) * d
-    val frontCentre = Offset(width / 2f, if (upward) height - footDp * d - frontSide / 2f else PILE_FRONT_Y_DP * d)
-    private val frontTop = frontCentre.y - frontSide / 2f
-    val viewTop = (if (upward) PILE_UPWARD_TOP_DP else PILE_VIEW_TOP_DP) * d
-    val viewBottom = if (upward) frontTop else height - PILE_VIEW_BOTTOM_DP * d
-    val labelY = frontCentre.y + frontSide / 2f + PILE_LABEL_GAP_DP * d
-
-    fun cellCentre(rank: Int): Offset {
-        val column = rank % PILE_COLUMNS
-        val row = rank / PILE_COLUMNS
-        val x = left + PILE_EDGE_DP + cell / 2f + (cell + PILE_GAP_DP) * (if (upward) PILE_COLUMNS - 1 - column else column)
-        val y = if (upward) {
-            frontTop / d - PILE_UPWARD_GAP_DP - cell / 2f - (cell + PILE_UPWARD_ROW_GAP_DP) * row
-        } else {
-            PILE_ROW0_Y_DP + (cell + PILE_ROW_GAP_DP) * row
-        }
-        return Offset(x * d, y * d)
-    }
-
-    fun withFoot(footDp: Float) = PileGrid(width, height, d, upward, footDp)
-
-    fun scrollRange(listed: Int): ClosedFloatingPointRange<Float> {
-        if (listed <= 0) return 0f..0f
-        val last = cellCentre(listed - 1).y
-        val reach = (cell / 2f + PILE_TAIL_DP) * d
-        return if (upward) (last - reach - viewTop).coerceAtMost(0f)..0f else 0f..(last + reach - viewBottom).coerceAtLeast(0f)
-    }
-
-    fun edgeFade(along: Float, band: Float, toFront: Boolean): Float {
-        val low = if (toFront && !upward) 1f else ((along - viewTop) / band).coerceIn(0f, 1f)
-        val high = if (toFront && upward) 1f else ((viewBottom - along) / band).coerceIn(0f, 1f)
-        return low * high
-    }
-
-    companion object {
-        val None = PileGrid(1f, 1f, 1f)
-    }
-}
-
 internal enum class PileMode { IDLE, PEEL, RUBBER, SCROLL }
 
 internal class PileTouch(val id: ByteString?, val tip: Boolean) {
@@ -143,6 +86,10 @@ internal class PileTouch(val id: ByteString?, val tip: Boolean) {
     var last = Offset.Zero
     var mode = PileMode.IDLE
     var scroll0 = 0f
+    var hold: Job? = null
+    var squeezed = false
+    var played = false
+    var deskAt: Offset? = null
 }
 
 @Stable
@@ -167,6 +114,10 @@ internal class PileNote(
     val turn = Animatable(0f)
     val alpha = Animatable(1f)
     val lift = Animatable(0f)
+    val squash = Animatable(0f)
+    val squeeze = Animatable(1f)
+    val body = DeskBody()
+    val home = DeskReturn()
     var riseAlpha by mutableStateOf<Float?>(null)
     val free: Boolean get() = tears().isTorn(id)
     var freeSize = 0f
@@ -205,6 +156,10 @@ internal class StickerPile(
         private set
     val scroll = Animatable(0f)
     private val notes = HashMap<ByteString, PileNote>()
+    private val desk = PileDesk(scope, d, { grid }, { shown.mapNotNull { notes[it] } }, ::resting, ::progress, haptics)
+    private val poke = PilePoke(scope, haptics)
+    val poking: Boolean get() = poke.busy
+    val deskBusy: Boolean get() = desk.busy
 
     fun note(id: ByteString, tilt: Float, paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): PileNote = notes.getOrPut(id) {
         val (pose, listed) = target(id, tilt)
@@ -244,15 +199,38 @@ internal class StickerPile(
 
     fun folded(note: PileNote) = if (note.free) 1f else progress(note)
 
-    fun pose(note: PileNote): Pose {
-        if (note.free) return Pose(note.pos.value, note.freeSize, note.freeRot + note.turn.value)
+    fun pose(note: PileNote): Pose = when {
+        note.free -> Pose(note.pos.value, note.freeSize, note.freeRot + note.turn.value)
+        note.body.on -> note.body.pose()
+        else -> note.home.added(resting(note), progress(note))
+    }
+
+    private fun resting(note: PileNote): Pose {
         val slot = Pose(note.centre.value + Offset(0f, -scroll.value) * note.listed.value, note.size.value, note.rot.value)
         val p = blend(note.row, slot, progress(note))
         return Pose(p.centre + note.drag.value, p.size * (1f + BUMP * note.bump.value), p.rotation)
     }
 
+    fun layer(note: PileNote, at: Int, top: Boolean): Int = when {
+        note.free -> notes.size + shown.size
+        state.scattered || desk.regathering -> desk.layer(note.id)
+        else -> at + if (top) shown.size else 0
+    }
+
+    fun labelShare(): Float {
+        val front = front()?.let { notes[it] } ?: return 1f
+        if (!front.body.on && !desk.regathering) return 1f
+        return ((pose(front).size - DESK_SIZE_DP * d) / (grid.frontSide - DESK_SIZE_DP * d)).coerceIn(0f, 1f)
+    }
+
     fun alphaOf(note: PileNote): Float {
         if (note.free) return note.alpha.value
+        if (note.body.on) return 1f
+        val away = (note.home.away(progress(note)) / (DESK_AWAY_DP * d)).coerceIn(0f, 1f)
+        return lerpF(gridAlpha(note), 1f, away)
+    }
+
+    private fun gridAlpha(note: PileNote): Float {
         note.riseAlpha?.let { return lerpF(1f, it, note.listed.value.coerceIn(0f, 1f)) }
         val weight = note.listed.value.coerceIn(0f, 1f) * note.t.value.coerceIn(0f, 1f)
         if (weight == 0f) return 1f
@@ -265,6 +243,7 @@ internal class StickerPile(
 
     fun touch(point: Offset): PileTouch {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { scroll.stop() }
+        if (state.scattered) return touchDesk(point)
         val frontNote = front()?.let { notes[it] }
         val grabbable = state.interactive && !state.tears.sequencing
         val tip = grabbable && frontNote != null && tearable(frontNote.id) && (tipStage(frontNote) - point).getDistance() <= GRAB_DP * d
@@ -277,18 +256,90 @@ internal class StickerPile(
                 alphaOf(note) > SEEN_ALPHA && (point - p.centre).getDistance() <= p.size / 2f * HIT_SHARE
             }
         }
-        return PileTouch(id, tip).also { it.scroll0 = scroll.value }
+        return PileTouch(id, tip).also {
+            it.scroll0 = scroll.value
+            if (id == null) it.scatterWhenHeld() else pokeFront(it, id)
+        }
+    }
+
+    private fun touchDesk(point: Offset): PileTouch {
+        val note = desk.hit(point)
+        return PileTouch(note?.id, tip = false).also { touch ->
+            touch.deskAt = point
+            if (note != null) {
+                desk.grab(note, point)
+            } else {
+                touch.hold = scope.launchAfter(GATHER_TAP_MS) { touch.played = true }
+            }
+        }
+    }
+
+    private fun PileTouch.scatterWhenHeld() {
+        hold = scope.launchAfter(SCATTER_AFTER_MS) { played = scatter() }
+    }
+
+    private fun scatter(): Boolean {
+        if (!state.interactive || state.scattered || shown.isEmpty()) return false
+        send(PileEvent.Scattered)
+        if (!state.scattered) return false
+        desk.scatter()
+        return true
+    }
+
+    fun shake(heading: Offset) {
+        if (!scatter() && state.scattered) desk.shake(heading)
+    }
+
+    private fun regather() {
+        send(PileEvent.Gathered)
+        desk.regather()
+    }
+
+    fun leaveDesk() {
+        send(PileEvent.Gathered)
+        desk.handToRow(notes.values)
+    }
+
+    private fun pokeFront(touch: PileTouch, id: ByteString) {
+        if (!state.interactive || state.tears.sequencing || !isFront(id)) return
+        notes[id]?.let { note -> poke.start(touch, note, held = { state.interactive && !note.free }) }
+    }
+
+    private fun letGo(touch: PileTouch) = poke.end(touch, touch.id?.let { notes[it] })
+
+    private fun dragDesk(touch: PileTouch, from: Offset, pull: Offset) {
+        val note = touch.id?.let { notes[it] }
+        if (note != null) {
+            desk.follow(note, from + pull)
+        } else if (pull.getDistance() >= SLOP_DP * d) {
+            touch.mode = PileMode.SCROLL
+            letGo(touch)
+        }
+    }
+
+    private fun modeOf(touch: PileTouch) = when {
+        touch.tip -> PileMode.PEEL
+        touch.id != null && isFront(touch.id) -> PileMode.RUBBER
+        else -> PileMode.SCROLL
+    }
+
+    private fun releaseDesk(touch: PileTouch, cancelled: Boolean) {
+        letGo(touch)
+        val note = touch.id?.let { notes[it] }
+        if (note != null) {
+            desk.drop(note)
+        } else if (state.scattered && touch.mode == PileMode.IDLE && !touch.played && !cancelled) {
+            regather()
+        }
     }
 
     fun drag(touch: PileTouch, pull: Offset) {
+        touch.deskAt?.let { return dragDesk(touch, it, pull) }
         val note = touch.id?.let { notes[it] }
-        if (!state.interactive || note?.free == true) return
+        if (!takesTouches() || note?.free == true) return
         if (touch.mode == PileMode.IDLE && pull.getDistance() >= SLOP_DP * d) {
-            touch.mode = when {
-                touch.tip -> PileMode.PEEL
-                touch.id != null && isFront(touch.id) -> PileMode.RUBBER
-                else -> PileMode.SCROLL
-            }
+            touch.mode = modeOf(touch)
+            letGo(touch)
         }
         when (touch.mode) {
             PileMode.PEEL -> note?.let { peelTo(touch, it, pull) }
@@ -299,20 +350,32 @@ internal class StickerPile(
     }
 
     fun release(touch: PileTouch, velocity: Offset, cancelled: Boolean = false) {
+        if (touch.deskAt != null) return releaseDesk(touch, cancelled)
+        letGo(touch)
         val note = touch.id?.let { notes[it] }
         if (note != null && !note.free) {
             if (!cancelled && tearsOnLift(touch, velocity)) return tear(note, touch.last, velocity)
             springBack(touch, note)
         }
-        if (!state.interactive || cancelled) return
-        when {
-            touch.mode == PileMode.IDLE && touch.id == null -> send(PileEvent.Dismissed)
-            touch.mode == PileMode.IDLE && note != null -> toFront(note)
-            touch.mode == PileMode.SCROLL -> fling(velocity)
+        if (!takesTouches() || touch.played || cancelled) return
+        if (touch.mode == PileMode.SCROLL) {
+            fling(velocity)
+        } else if (touch.mode == PileMode.IDLE) {
+            tap(note)
         }
     }
 
-    private fun tearsOnLift(touch: PileTouch, velocity: Offset) = touch.armed && state.interactive && !thrownBack(touch.last, velocity)
+    private fun takesTouches() = state.interactive && !state.scattered
+
+    private fun tap(note: PileNote?) {
+        if (note == null) {
+            send(PileEvent.Dismissed)
+        } else if (!isFront(note.id)) {
+            toFront(note)
+        }
+    }
+
+    private fun tearsOnLift(touch: PileTouch, velocity: Offset) = touch.armed && takesTouches() && !thrownBack(touch.last, velocity)
 
     private fun springBack(touch: PileTouch, note: PileNote) {
         if (touch.mode == PileMode.RUBBER || touch.mode == PileMode.PEEL) scope.launch { note.drag.animateTo(Offset.Zero, pileArrive()) }
@@ -320,7 +383,7 @@ internal class StickerPile(
     }
 
     fun toFront(note: PileNote) {
-        if (state.tears.sequencing) return
+        if (state.tears.sequencing || state.scattered) return
         scope.launch {
             note.bump.animateTo(1f, pileArrive())
             note.bump.animateTo(0f, pileArrive())
@@ -386,9 +449,10 @@ internal class StickerPile(
             launch { note.lift.animateTo(1f, Motion.arrive(LIFT_REST)) }
             launch { throwOff(note, p.centre, heading, pace, reach) }
             launch { note.turn.animateTo(spin, Motion.flyOff()) }
-            delay(FADE_DELAY_MS.toLong())
-            note.alpha.animateTo(0f, motion.slowEffectsSpec())
-            send(PileEvent.TearFaded(note.id))
+            launchAfter(FADE_DELAY_MS) {
+                note.alpha.animateTo(0f, motion.slowEffectsSpec())
+                send(PileEvent.TearFaded(note.id))
+            }
         }
         scope.launch {
             val ok = onTear(note.id)
@@ -450,6 +514,7 @@ internal class StickerPile(
     }
 
     suspend fun regroup(rising: ByteString? = null) = coroutineScope {
+        desk.admitNew()
         val range = scrollRange()
         shown.forEach { id -> if (id != rising) launch { settle(id) } }
         if (scroll.value !in range) launch { scroll.animateTo(scroll.value.coerceIn(range), pileArrive()) }
@@ -468,11 +533,11 @@ internal class StickerPile(
 
     suspend fun open() {
         revealed = true
+        notes.values.forEach { it.home.holdFull() }
         val ids = shown
         coroutineScope {
             ids.forEachIndexed { pos, id ->
-                launch {
-                    delay(PILE_STAGGER_MS * (ids.lastIndex - pos).toLong())
+                launchAfter(PILE_STAGGER_MS * (ids.lastIndex - pos)) {
                     notes[id]?.t?.animateTo(1f, pileArrive(PILE_PROGRESS_REST))
                 }
             }
@@ -481,14 +546,15 @@ internal class StickerPile(
 
     suspend fun close() {
         val ids = shown
+        desk.handToRow(notes.values)
         coroutineScope {
             notes.values.filterNot { it.free }.forEach { note ->
+                launch { note.squeeze.animateTo(1f, Motion.pokeRelease) }
                 launch { note.peel.animateTo(Offset.Zero, pileArrive()) }
                 launch { note.drag.animateTo(Offset.Zero, pileArrive()) }
             }
             ids.forEachIndexed { pos, id ->
-                launch {
-                    delay(PILE_STAGGER_MS * pos.toLong())
+                launchAfter(PILE_STAGGER_MS * pos) {
                     notes[id]?.t?.animateTo(0f, pileArrive(PILE_PROGRESS_REST))
                 }
             }
@@ -496,7 +562,12 @@ internal class StickerPile(
     }
 
     suspend fun reopen() = coroutineScope {
-        notes.values.forEach { launch { it.t.animateTo(1f, pileArrive(PILE_PROGRESS_REST)) } }
+        notes.values.forEach { note ->
+            launch {
+                note.t.animateTo(1f, pileArrive(PILE_PROGRESS_REST))
+                desk.landAll(note)
+            }
+        }
     }
 
     fun take(value: Float) {

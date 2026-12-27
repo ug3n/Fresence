@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
+import app.fresence.card.tile.LocalShakes
+import app.fresence.card.tile.Shakes
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.toWire
@@ -45,6 +47,7 @@ import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerText
+import kotlinx.coroutines.flow.MutableSharedFlow
 import okio.ByteString.Companion.toByteString
 import kotlin.math.abs
 import kotlin.random.Random
@@ -63,6 +66,11 @@ private const val CANCELLED_TAP = "cancelled tap"
 private const val CANCEL_SEED = 20261215
 private const val CANCEL_TOUCHES = 120
 private const val PILE_NOTES = 10
+private const val DESK_SEED = 20261227
+private const val DESK_TOUCHES = 40
+private const val GATHER_ONE_IN = 4
+private const val HOLD_FRAMES = 40
+private val EMPTY_SPOT = Offset(3f, 3f)
 private const val MAX_WAIT_FRAMES = 45
 private const val SETTLE_FRAMES = 240
 private const val STILL_FRAMES = 8
@@ -92,6 +100,9 @@ class StickerChaosTest {
         var closed = 0
         var opened = 1
         val moves = mutableListOf<PileMove>()
+        val jerks = MutableSharedFlow<Offset>(extraBufferCapacity = 1)
+        val shakes = Shakes(jerks, byTouch = false)
+        val scattered get() = shown.value && moves.lastOrNull()?.new?.scattered == true
     }
 
     private class PileMove(val event: PileEvent, val old: PileState, val new: PileState) {
@@ -180,7 +191,7 @@ class StickerChaosTest {
         val all = (0 until PILE_NOTES).map { note(it + 1) }
         rig.stickers.value = all
         setContent {
-            TileTime(Instant.fromEpochSeconds(1_800_000_120), *LocalCardAmbient providesWithMedia CardAmbient()) {
+            TileTime(Instant.fromEpochSeconds(1_800_000_120), *LocalCardAmbient providesWithMedia CardAmbient(), LocalShakes provides rig.shakes) {
                 MaterialTheme(motionScheme = MotionScheme.expressive()) {
                     Box(Modifier.fillMaxSize()) {
                         if (rig.shown.value) {
@@ -287,6 +298,69 @@ class StickerChaosTest {
         assertTrue(calm >= STILL_FRAMES, "the pile did not come to rest after the tear")
         assertEquals(1, rig.torn, "the pull did not tear the front")
         assertGrid(last, "a fast tear flung back, at its first rest")
+    }
+
+    @Test
+    fun anOpenPileListensToTheShakesOfThePhoneAndStopsWhenItCloses() = runPixelless {
+        val rig = pileHost()
+        assertEquals(1, rig.jerks.subscriptionCount.value, "the open pile does not hear the phone shake")
+        runOnIdle { rig.shown.value = false }
+        repeat(STILL_FRAMES) { frame() }
+        assertEquals(0, rig.jerks.subscriptionCount.value, "the closed pile still holds the shakes")
+    }
+
+    @Test
+    fun twitchyTouchesAndShakesNeverLoseAStickerOffTheScreenAndATapGathersTheDesk() {
+        val touches = twitchyTouches(DESK_TOUCHES)
+        runPixelless(twitchyTimeout(touches * SLOW_TOUCH_FACTOR)) { twitchyDesk(touches) }
+    }
+
+    private fun ComposeUiTest.twitchyDesk(touches: Int) {
+        val rig = pileHost()
+        val seed = twitchySeed(DESK_SEED)
+        val random = Random(seed)
+        val played = mutableMapOf("shaken" to 0, "held" to 0, "twitched" to 0, "gathered" to 0)
+        repeat(touches) { touch ->
+            if (!rig.shown.value || rig.stickers.value.isEmpty()) {
+                repeat(SETTLE_FRAMES) { if (rig.shown.value) frame() }
+                runOnIdle {
+                    rig.stickers.value = (0 until PILE_NOTES).map { note(it + 1) }
+                    rig.shown.value = true
+                }
+                repeat(SETTLE_FRAMES) { frame() }
+            }
+            val grid = grid()
+            val gathers = rig.scattered && random.nextInt(GATHER_ONE_IN) == 0
+            val kind = if (gathers) "gathered" else played.keys.elementAt(random.nextInt(played.size - 1))
+            played[kind] = played.getValue(kind) + 1
+            val how = when (kind) {
+                "shaken" -> turned(Offset(0f, 1f), random.nextFloat() * 360f).also { rig.jerks.tryEmit(it) }.toString()
+                "held" -> hold(EMPTY_SPOT, HOLD_FRAMES)
+                "gathered" -> hold(EMPTY_SPOT, 2)
+                else -> twitch(onRoot(), random, grid.height / 2f, null).text
+            }
+            val what = "touch $touch of seed $seed, $kind $how"
+            repeat(if (gathers) SETTLE_FRAMES else random.nextInt(1, MAX_WAIT_FRAMES)) { frame() }
+            if (!rig.shown.value) return@repeat
+            val seeds = rig.stickers.value.map { it.sticker.id[0].toInt() }.toSet()
+            val look = look()
+            assertTrue(look.centres.keys.containsAll(seeds), "$what lost a sticker: ${look.centres.keys} of $seeds")
+            look.centres.filterKeys { it in seeds }.forEach { (id, at) ->
+                assertTrue(rig.scattered.not() || (at.x in 0f..grid.width && at.y in 0f..grid.height), "$what: note $id is off the screen at $at")
+            }
+            if (gathers) {
+                assertFalse(rig.scattered, "$what left the desk spread")
+                assertGrid(look, what)
+            }
+        }
+        assertTrue(touches < DESK_TOUCHES || played.values.all { it >= PILE_MIN_PLAYED }, "not every kind was played: $played")
+    }
+
+    private fun ComposeUiTest.hold(at: Offset, frames: Int): String {
+        onRoot().performTouchInput { down(at) }
+        repeat(frames) { frame() }
+        onRoot().performTouchInput { up() }
+        return "at $at for $frames frames"
     }
 
     private fun ComposeUiTest.twitchyPile(touches: Int, fixedSeed: Int, cancels: Boolean) {

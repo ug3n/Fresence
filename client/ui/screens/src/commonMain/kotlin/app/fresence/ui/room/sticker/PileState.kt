@@ -16,8 +16,9 @@ sealed interface PileState {
     val tears: Tears
     val interactive: Boolean get() = this is Open
     val settled: Boolean get() = tears.settled
+    val scattered: Boolean get() = false
 
-    data class Open(override val tears: Tears = Tears()) : PileState
+    data class Open(override val tears: Tears = Tears(), override val scattered: Boolean = false) : PileState
 
     data class Closing(override val tears: Tears, val attempt: Int = 0) : PileState
 
@@ -35,7 +36,13 @@ sealed interface PileEvent {
 
     data object TearSequenced : PileEvent
 
-    data object Dismissed : PileEvent
+    sealed interface OfOpen : PileEvent
+
+    data object Scattered : OfOpen
+
+    data object Gathered : OfOpen
+
+    data object Dismissed : OfOpen
 
     data object FadeInterrupted : PileEvent
 
@@ -43,13 +50,19 @@ sealed interface PileEvent {
 }
 
 fun PileState.on(event: PileEvent): PileState = when (event) {
-    is PileEvent.TearStarted -> if (interactive) withTears(tears.started(event.id)) else this
+    is PileEvent.TearStarted -> if (interactive && !scattered) withTears(tears.started(event.id)) else this
     is PileEvent.TearAnswered -> withTears(tears.answered(event.id, event.ok))
     is PileEvent.TearFaded -> withTears(tears.changed(event.id) { it.copy(airborne = false) })
     PileEvent.TearSequenced -> withTears(tears.copy(sequencing = false))
-    PileEvent.Dismissed -> if (this is PileState.Open) PileState.Closing(tears) else this
+    is PileEvent.OfOpen -> if (this is PileState.Open) onOpen(event) else this
     PileEvent.FadeInterrupted -> if (this is PileState.Closing) copy(attempt = attempt + 1) else this
     PileEvent.FadeArrived -> if (this is PileState.Closing) PileState.Closed(tears) else this
+}
+
+private fun PileState.Open.onOpen(event: PileEvent.OfOpen): PileState = when (event) {
+    PileEvent.Scattered -> if (tears.sequencing) this else copy(scattered = true)
+    PileEvent.Gathered -> copy(scattered = false)
+    PileEvent.Dismissed -> PileState.Closing(tears)
 }
 
 private fun Tears.started(id: ByteString) = Tears(notes.filterNot { it.id == id } + TornNote(id), sequencing = true)
