@@ -58,6 +58,7 @@ import app.fresence.desktop.os.osCapabilities
 import app.fresence.desktop.restart.AppRestarts
 import app.fresence.desktop.start.AOT_TRAINING
 import app.fresence.desktop.start.StartReveal
+import app.fresence.desktop.start.collectOnceAfterTrayStart
 import app.fresence.desktop.start.prepareFirstWindow
 import app.fresence.desktop.start.trainPages
 import app.fresence.desktop.start.warmPages
@@ -195,6 +196,7 @@ fun main(args: Array<String>) {
     autostart?.let { scope.launch { it.start(models) } }
     scope.launch { platform.refreshAccent() }
     scope.launch { if (AOT_TRAINING) trainPages(core.client, platform, coreLog) else warmPages(core.client, presence.seen, platform, coreLog) }
+    if (!launch.opensWindow) scope.launch { collectOnceAfterTrayStart({ app.everShown }) }
     installMediaDecoders(
         ImageFailureListener(Clock.System::now) { event, fields, cause -> coreLog.warn(event, *fields, cause = cause) },
         imageCache = userCacheDir().resolve(APP_DIR).resolve(IMAGES_DIR),

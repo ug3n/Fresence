@@ -12,6 +12,8 @@ import androidx.compose.ui.window.WindowState
 internal class AppWindowState(opensWindow: Boolean, val frame: WindowState, zoom: Float) {
     var visible by mutableStateOf(opensWindow)
         private set
+    var everShown by mutableStateOf(opensWindow)
+        private set
     var opened by mutableIntStateOf(0)
         private set
     var tray by mutableStateOf(TrayPresence.MISSING)
@@ -25,6 +27,7 @@ internal class AppWindowState(opensWindow: Boolean, val frame: WindowState, zoom
 
     fun open() {
         visible = true
+        everShown = true
         opened++
     }
 
