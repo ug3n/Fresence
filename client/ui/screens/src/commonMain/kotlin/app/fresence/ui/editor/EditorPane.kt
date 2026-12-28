@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -79,6 +80,7 @@ internal fun EditorPane(
     onUndoPush: () -> Unit,
     head: @Composable () -> Unit = {},
     tabs: @Composable () -> Unit = {},
+    foot: @Composable () -> Unit = {},
     live: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
@@ -125,6 +127,7 @@ internal fun EditorPane(
                         verticalArrangement = Arrangement.spacedBy(SheetItemGap),
                         content = content,
                     )
+                    Box(Modifier.inertUnless(usable).graphicsLayer { alpha = shown.value * dim }) { foot() }
                 }
             }
         }

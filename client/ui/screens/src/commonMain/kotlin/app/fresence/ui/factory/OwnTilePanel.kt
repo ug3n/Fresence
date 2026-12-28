@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -112,10 +112,11 @@ internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier =
 @Composable
 internal fun OwnTileRemoval(own: EditorTiles.InField, widget: Widget, modifier: Modifier = Modifier) {
     val tile = own.madeTile(widget) ?: return
-    TextButton(
+    val colors = MaterialTheme.colorScheme
+    FilledTonalButton(
         { own.card.askToRemove(tile.id, tile.name) },
-        modifier.fillMaxWidth().wrapContentWidth().padding(top = 16.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        modifier.fillMaxWidth().padding(16.dp).height(48.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.surfaceContainerHigh, contentColor = colors.error),
     ) {
         Text(stringResource(Res.string.action_remove))
     }

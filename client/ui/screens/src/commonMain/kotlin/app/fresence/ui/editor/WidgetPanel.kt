@@ -78,7 +78,6 @@ import app.fresence.ui.editor.city.CityChoice
 import app.fresence.ui.editor.city.CityField
 import app.fresence.ui.factory.EditorTiles
 import app.fresence.ui.factory.OwnTilePanel
-import app.fresence.ui.factory.OwnTileRemoval
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_background_url
 import app.fresence.ui.resources.editor_battery_keeps_one
@@ -162,7 +161,6 @@ fun LazyListScope.widgetPanel(widget: Widget, content: PanelContent, actions: Pa
     item(PANEL_FIELDS_KEY) {
         key(tile) {
             PanelFields(widget, content, actions, tile, Modifier.padding(top = HeadTop))
-            (content.own as? EditorTiles.InField)?.let { OwnTileRemoval(it, widget) }
         }
     }
 }

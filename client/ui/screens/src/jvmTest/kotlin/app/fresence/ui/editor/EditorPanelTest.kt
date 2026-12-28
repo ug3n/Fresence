@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -357,7 +358,7 @@ class EditorPanelTest : MainClockTest() {
     }
 
     @Test
-    fun removingAnOwnTileIsBelowEverySettingOfItsPanel() {
+    fun removingAnOwnTileStandsAtTheFootOfItsPanel() {
         val agent = SampleAgent(app.fresence.demo.DemoClock())
         val computer = object : BarePlatform() {
             override val hasHover = true
@@ -375,6 +376,8 @@ class EditorPanelTest : MainClockTest() {
             mainClock.advanceTimeBy(HOVER_MS)
             waitForIdle()
             fun top(text: String) = onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+            val gap = PANE_HEIGHT - onNode(hasText("Remove") and hasClickAction()).fetchSemanticsNode().boundsInRoot.bottom
+            assertTrue(gap in 0f..40f, "the button ends $gap above the window's edge")
             assertTrue(top("Remove") > top("When there is no data"))
         }
     }

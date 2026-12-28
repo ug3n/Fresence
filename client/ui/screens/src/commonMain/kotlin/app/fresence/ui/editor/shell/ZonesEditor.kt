@@ -42,6 +42,7 @@ import app.fresence.ui.editor.rememberThumbnailQueue
 import app.fresence.ui.editor.sets.panelSetCells
 import app.fresence.ui.editor.sets.setRows
 import app.fresence.ui.factory.EditorTiles
+import app.fresence.ui.factory.OwnTileRemoval
 import app.fresence.ui.factory.TileVersions
 import app.fresence.ui.factory.ownTile
 import app.fresence.ui.platform.LayoutClass
@@ -161,6 +162,7 @@ private fun ZonesPanel(
         selection::undo,
         head = { if (tiles) SectionSwitch(sections.all, sections.chosen, sections.choose) },
         tabs = { PanelTabs(places.tab, sets != null) { places.tab = it } },
+        foot = { if (view is PanelView.Tile && versions == null) TileRemoval(work) },
         live = !standing || freeing,
     ) {
         when (view) {
@@ -174,6 +176,15 @@ private fun ZonesPanel(
                 with(items) { tile() }
             }
         }
+    }
+}
+
+@Composable
+private fun TileRemoval(work: EditorWork) {
+    val widget = work.index?.let(work.widgets::get) ?: return
+    when (val own = work.env.tiles) {
+        is EditorTiles.InField -> OwnTileRemoval(own, widget)
+        is EditorTiles.OnPage, null -> Unit
     }
 }
 
