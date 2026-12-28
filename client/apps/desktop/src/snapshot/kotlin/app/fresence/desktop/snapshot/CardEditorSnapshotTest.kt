@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -75,11 +77,14 @@ import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.Options
 import coil3.request.SuccessResult
+import fresence.content.v1.Card
 import fresence.content.v1.ComputerTile
 import fresence.content.v1.Form
 import fresence.content.v1.ImageTile
+import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.SceneDrawing
+import fresence.content.v1.SceneTile
 import fresence.content.v1.SeasonKind
 import fresence.content.v1.SeasonTile
 import fresence.content.v1.Widget
@@ -552,6 +557,14 @@ class CardEditorSnapshotTest {
 
     @Test
     @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowTileVersionsRu() = narrowTileVersionsRu(dark = true)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowTileVersionsLightRu() = narrowTileVersionsRu(dark = false)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
     fun narrowWindowUndoWithWordsTypedRu() = narrowRu {
         onAllNodesWithTag(GRID_TILE_TAG)[VPN_INDEX].performClick()
         waitForIdle()
@@ -570,10 +583,11 @@ class CardEditorSnapshotTest {
         agent: (SampleAgent) -> Agent = { it },
         room: RoomId? = null,
         check: DesktopComposeUiTest.() -> Unit = TextsLaidOut,
+        dark: Boolean = true,
         act: DesktopComposeUiTest.() -> Unit = {},
     ) {
         Locale.setDefault(Locale.forLanguageTag("ru-RU"))
-        rule.screen(width, height, dark = true, make = {
+        rule.screen(width, height, dark = dark, make = {
             AskedEditor(agent(SampleAgent(DemoClock()).withPostsOnDisk()), platform, room ?: Sample.friends)
         }, act = { editor ->
             if (room == null) editor.state.select(EditorScope.Main)
@@ -583,6 +597,13 @@ class CardEditorSnapshotTest {
         }, check = check) { editor ->
             CardEditor(editor.state, platform, onBack = {}, onFactory = {}, ask = editor.ask)
         }
+    }
+
+    private fun narrowTileVersionsRu(dark: Boolean) = narrowRu(agent = { it.withOwnCup() }, check = SheetTextsLaidOut, dark = dark) {
+        onAllNodesWithTag(GRID_TILE_TAG).onFirst().performClick()
+        waitForIdle()
+        onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Версии"))
+        onNodeWithText("Версии").performClick()
     }
 
     private fun desktopEditor(width: Int, height: Int) =
@@ -690,6 +711,14 @@ private class AskedEditor(agent: Agent, platform: SnapshotPlatform, room: RoomId
     override fun close() {
         ask.close()
         state.close()
+    }
+}
+
+private fun SampleAgent.withOwnCup() = apply {
+    runBlocking {
+        val ref = customTiles.placeTile(TileLook("coffee", null, TileSize(2, 2), null, TileSetup()), approvedLine = null)
+        val cup = Widget(id = "cup", scene = SceneTile(ref = ref), place = Place(col = 0, row = 0, cols = 2, rows = 2))
+        editAccount(null) { it.copy(main_card = Card(layout = Layout(detail = listOf(cup)))) }
     }
 }
 
