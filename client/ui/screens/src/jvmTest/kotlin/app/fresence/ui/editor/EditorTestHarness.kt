@@ -288,7 +288,7 @@ internal fun ComposeUiTest.showEditor(
         val saves = remember { closing(EditorSaves(agent)) }
         val account = remember { customTiles?.let { AgentWithTiles(agent, it) } ?: agent }
         val state = remember { closing(EditorState(account, platform.builtinSources, null, saves)) }
-        val tiles = remember { customTiles?.let { EditorTiles(state.cardTiles, onFactory = {}) } }
+        val tiles = remember { customTiles?.let { EditorTiles.OnPage(state.cardTiles) {} } }
         TileTime(
             Instant.parse("2026-09-30T09:00:00Z"),
             LocalRunner provides runner,

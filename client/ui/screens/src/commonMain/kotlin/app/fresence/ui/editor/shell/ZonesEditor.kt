@@ -191,7 +191,10 @@ private fun paneHead(view: PanelView, items: EditorPanelItems, versions: ShownVe
 @Composable
 private fun shownVersions(work: EditorWork, view: PanelView): ShownVersions? {
     val own = work.env.tiles ?: return null
-    val field = own.field ?: return null
+    val field = when (own) {
+        is EditorTiles.InField -> own.field
+        is EditorTiles.OnPage -> return null
+    }
     val chosen = (view as? PanelView.Tile)?.id
     SideEffect { if (field.versionsOf != null && field.versionsOf != chosen) field.versionsOf = null }
     val open = chosen != null && field.versionsOf == chosen

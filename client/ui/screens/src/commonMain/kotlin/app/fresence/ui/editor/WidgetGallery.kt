@@ -364,7 +364,7 @@ private fun MadeTile.variant() = TileVariant(null, GridSize(look.size.cols, look
 
 private fun YourTiles.offers(): List<Offer> = made.mapNotNull { one ->
     val tile = newTile(WidgetKind.SCENE, TILE_PREFIX + one.look.tile)?.sized(one.variant()) ?: return@mapNotNull null
-    val actions = OfferActions(onRemove = { own.card.askToRemove(one.look.tile, one.name) }, onOpen = { open(one.look.tile) })
+    val actions = OfferActions(onRemove = { own.card.askToRemove(one.look.tile, one.name) }, onOpen = { own.open(one.look.tile) })
     Offer(tile, one.name, actions, liftable = one.ref != null) { at ->
         if (at == null) onAdd(one) else onPlace(one, at)
     }

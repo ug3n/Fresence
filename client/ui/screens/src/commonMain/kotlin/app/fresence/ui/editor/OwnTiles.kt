@@ -47,7 +47,6 @@ import app.fresence.ui.factory.remakable
 import app.fresence.ui.factory.rememberAskedTiles
 import app.fresence.ui.factory.rememberMadeTiles
 import app.fresence.ui.factory.rememberTileStandIns
-import app.fresence.ui.factory.starter
 import app.fresence.ui.factory.tileSize
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.uikit.LocalRunner
@@ -149,19 +148,19 @@ class YourTiles(
     internal val onAdd: (MadeTile) -> Unit,
 ) {
     internal fun lead(): List<@Composable (DpSize, Modifier) -> Unit> {
-        val make: @Composable (DpSize, Modifier) -> Unit = { size, modifier -> MakeTile(size, { open(null) }, modifier) }
-        return (if (own.field != null) emptyList() else listOf(make)) + asked.map { one ->
-            { size, modifier -> AskedCell(one, size, { open(one.tile) }, { remove(one) }, modifier) }
+        val make: List<@Composable (DpSize, Modifier) -> Unit> = when (own) {
+            is EditorTiles.InField -> emptyList()
+
+            is EditorTiles.OnPage -> listOf { size, modifier ->
+                MakeTile(size, { own.visit(FactoryVisit(null, MadeTileSize)) }, modifier)
+            }
+        }
+        return make + asked.map { one ->
+            { size, modifier -> AskedCell(one, size, { own.open(one.tile) }, { remove(one) }, modifier) }
         }
     }
 
     private fun remove(asked: AskedTile) = if (asked.card) own.card.takeBack(asked.tile) else own.card.askToRemove(asked.tile, asked.wish.text)
-
-    internal fun open(tile: String?) {
-        val field = own.field ?: return own.onFactory(FactoryVisit(tile, MadeTileSize))
-        val agent = field.agents.drawers.value.starter()?.id ?: return
-        tile?.let { field.goOn(it, agent) }
-    }
 }
 
 @Composable
@@ -176,7 +175,10 @@ internal fun rememberShownGallery(
 ): ShownGallery {
     val plain = rememberGallerySamples(gallery)
     val runner = LocalRunner.current
-    val field = tiles?.field?.let { it.middle.collectAsStateWithLifecycle().value } ?: AskMiddle.Own
+    val field = when (tiles) {
+        is EditorTiles.InField -> tiles.field.middle.collectAsStateWithLifecycle().value
+        is EditorTiles.OnPage, null -> AskMiddle.Own
+    }
     val yours = tiles?.let {
         val asked = rememberAskedTiles(it.card.tiles, it.card.cards).besides(field)
         YourTiles(it, rememberMadeTiles(it.card.tiles), asked, onPlace) { one ->

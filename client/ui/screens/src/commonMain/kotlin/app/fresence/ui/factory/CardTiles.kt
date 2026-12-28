@@ -183,4 +183,28 @@ class CardTiles(
 /** What the Factory opens with: a tile of the user's or a new one, the tile of the card it takes the place of, the request already typed. */
 class FactoryVisit(val tile: String?, val size: TileSize, val from: String? = null, val request: String = "")
 
-class EditorTiles(val card: CardTiles, val onFactory: (FactoryVisit) -> Unit, val field: AskState? = null)
+/** The user's own tiles in the card editor: asked and changed in the field on screen, or on the Factory page. */
+sealed interface EditorTiles {
+    val card: CardTiles
+
+    /** Goes on with a tile that was asked for and is not drawn yet. */
+    fun open(tile: String)
+
+    /** Asks for a tile of the user's to take the place of `widget`, the request begun. */
+    fun remake(widget: String, size: TileSize, request: String)
+
+    class InField(override val card: CardTiles, val field: AskState) : EditorTiles {
+        override fun open(tile: String) {
+            val agent = field.agents.drawers.value.starter()?.id ?: return
+            field.goOn(tile, agent)
+        }
+
+        override fun remake(widget: String, size: TileSize, request: String) = field.remake(widget, request)
+    }
+
+    class OnPage(override val card: CardTiles, val visit: (FactoryVisit) -> Unit) : EditorTiles {
+        override fun open(tile: String) = visit(FactoryVisit(tile, MadeTileSize))
+
+        override fun remake(widget: String, size: TileSize, request: String) = visit(FactoryVisit(null, size, widget, request))
+    }
+}

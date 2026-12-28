@@ -92,24 +92,27 @@ internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier =
             onMotion = { own.card.tune(look.copy(setup = setup.copy(living = it))) },
         )
         if (said.toned) TonePanel(setup.tone, tones, FactoryEvents(onTone = { own.card.tune(look.copy(setup = setup.copy(tone = it))) }))
-        val field = own.field
-        if (field != null) {
-            if (tile.versions.size > 1) VersionsRow(tile.versions.size) { field.versionsOf = widget.id }
-            TextButton(
-                { own.card.askToRemove(tile.id, tile.name) },
-                Modifier.padding(top = 16.dp).align(Alignment.CenterHorizontally),
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) {
-                Text(stringResource(Res.string.action_remove))
+        when (own) {
+            is EditorTiles.InField -> {
+                if (tile.versions.size > 1) VersionsRow(tile.versions.size) { own.field.versionsOf = widget.id }
+                TextButton(
+                    { own.card.askToRemove(tile.id, tile.name) },
+                    Modifier.padding(top = 16.dp).align(Alignment.CenterHorizontally),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text(stringResource(Res.string.action_remove))
+                }
             }
-            return@Column
-        }
-        val openFactory = {
-            own.card.flush()
-            own.onFactory(FactoryVisit(tile.id, size, widget.id))
-        }
-        FilledTonalButton(onClick = openFactory, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(Res.string.factory_open))
+
+            is EditorTiles.OnPage -> {
+                val openFactory = {
+                    own.card.flush()
+                    own.visit(FactoryVisit(tile.id, size, widget.id))
+                }
+                FilledTonalButton(onClick = openFactory, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.factory_open))
+                }
+            }
         }
     }
 }
@@ -119,8 +122,13 @@ internal fun TileTroubleLine(own: EditorTiles, tile: CustomTile, modifier: Modif
     val trouble = tile.trouble ?: return
     Column(modifier) {
         Text(troubleText(trouble), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-        if (own.field != null && trouble is TileTrouble.AwaitsApproval) {
-            TextButton({ own.card.reviewLine(tile.id, trouble.line) }) { Text(stringResource(Res.string.tile_review_line)) }
+        if (trouble !is TileTrouble.AwaitsApproval) return@Column
+        when (own) {
+            is EditorTiles.InField -> TextButton({ own.card.reviewLine(tile.id, trouble.line) }) {
+                Text(stringResource(Res.string.tile_review_line))
+            }
+
+            is EditorTiles.OnPage -> Unit
         }
     }
 }

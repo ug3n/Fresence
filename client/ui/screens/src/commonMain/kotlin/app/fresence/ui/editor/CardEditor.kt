@@ -61,6 +61,7 @@ import app.fresence.ui.editor.shell.EditorAsk
 import app.fresence.ui.editor.shell.PanelPlaces
 import app.fresence.ui.factory.ApprovalSheet
 import app.fresence.ui.factory.AskState
+import app.fresence.ui.factory.CardTiles
 import app.fresence.ui.factory.EditorTiles
 import app.fresence.ui.factory.FactoryEvents
 import app.fresence.ui.factory.FactoryVisit
@@ -171,7 +172,15 @@ private class EditorLinks(
     val onFactory: ((FactoryVisit) -> Unit)?,
     val ask: AskState?,
     val sets: PanelSets?,
-)
+) {
+    fun tiles(card: CardTiles, pane: Dp?): EditorTiles? = onFactory?.let { visit ->
+        askedIn(pane)?.let { EditorTiles.InField(card, it) } ?: EditorTiles.OnPage(card, visit)
+    }
+
+    fun setsBeside(pane: Dp?): PanelSets? = sets?.inField(askedIn(pane))
+
+    private fun askedIn(pane: Dp?): AskState? = ask.takeIf { pane != null }
+}
 
 @Composable
 private fun EditorPage(
@@ -261,7 +270,7 @@ private fun EditorPage(
                             lookups = state.lookups,
                             kept = { kept.value },
                             own = { state.own },
-                            tiles = links.onFactory?.let { EditorTiles(state.cardTiles, it, field = links.ask.takeIf { pane != null }) },
+                            tiles = links.tiles(state.cardTiles, pane),
                             media = state.media,
                         ),
                         frame = EditorFrame(
@@ -277,7 +286,7 @@ private fun EditorPage(
                                     if (state.useCard(result.card.id, keptName)) ask.answer(result)
                                 }
                             },
-                            sets = links.sets?.inField(links.ask.takeIf { pane != null }),
+                            sets = links.setsBeside(pane),
                             places = places,
                         ),
                         browsing = browsing,
