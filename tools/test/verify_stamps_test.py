@@ -95,7 +95,8 @@ class StampTest(unittest.TestCase):
             with self.subTest(status=status):
                 self.assertFalse(self.write(PASSING_LOG, status, f"0 {status}", FULL)["reusable"])
         for line in ("Caused by: java.io.EOFException", "Process 'Gradle Test Executor 3' finished with non-zero exit value 137",
-                     "> Timeout has been exceeded", "Gradle build daemon disappeared unexpectedly (it may have been killed)"):
+                     "> Timeout has been exceeded", "Gradle build daemon disappeared unexpectedly (it may have been killed)",
+                     "> Timeout waiting to lock journal cache (/g/caches/journal-1). It is currently in use by another process."):
             with self.subTest(line=line):
                 self.assertFalse(self.write(FAILING_TEST_LOG + line + "\n", 1, "1", FULL)["reusable"])
 

@@ -1308,7 +1308,7 @@ last_attempt() {
 }
 
 # A run that died of the machine, not of the code, runs once more, on another host when it died on one. A compile error or a failed test is the code's.
-INFRA_CAUSES="Gradle build daemon disappeared|Process 'Gradle Test Executor [0-9]+' finished with non-zero exit value|java\.io\.EOFException(?! at \S+\.(kt|java):)|OutOfMemoryError|^> A problem occurred starting process"
+INFRA_CAUSES="Timeout waiting to lock |Gradle build daemon disappeared|Process 'Gradle Test Executor [0-9]+' finished with non-zero exit value|java\.io\.EOFException(?! at \S+\.(kt|java):)|OutOfMemoryError|^> A problem occurred starting process"
 CODE_FAILURES='^e: |^(?!> |Gradle Test Executor)\S.* > .* FAILED$|^\S+\.java:[0-9]+: error:'
 RETRY_NEVER_STATUSES=" 75 124 129 130 143 "
 infra_retried="" infra_avoid_host=""
@@ -1325,6 +1325,7 @@ infra_cause() {
   if grep -qE '^(tools/build|dev)/gradle: .*the kernel stopped it \(oom-kill\)$' <<<"$text"; then echo oom_kill; return; fi
   cause="$(grep -m1 -oP "$INFRA_CAUSES" <<<"$text")" || return 1
   case "$cause" in
+    *to\ lock*) echo lock_timeout ;;
     *daemon*) echo daemon_disappeared ;;
     *Executor*) echo test_executor_died ;;
     *EOFException*) echo test_worker_eof ;;
@@ -1355,7 +1356,7 @@ infra_retry() {
 
 REUSE_HOURS=24
 # The same causes as OUTSIDE_CAUSES in tools/test/verify_stamps.py, plus the line tools/build/offload.d/watch.sh adds.
-REUSE_LOST_CAUSES='java\.io\.EOFException(?! at \S+\.(kt|java):)|finished with non-zero exit value 137|^> Timeout has been exceeded|Gradle build daemon disappeared unexpectedly|^tools/build/gradle: the gradle client on .* lost its daemon|^tools/build/gradle: attempt [0-9]+, infrastructure retry|^> A problem occurred starting process|Cannot run program "[^"]+".*error=2'
+REUSE_LOST_CAUSES='java\.io\.EOFException(?! at \S+\.(kt|java):)|finished with non-zero exit value 137|^> Timeout has been exceeded|Gradle build daemon disappeared unexpectedly|Timeout waiting to lock |^tools/build/gradle: the gradle client on .* lost its daemon|^tools/build/gradle: attempt [0-9]+, infrastructure retry|^> A problem occurred starting process|Cannot run program "[^"]+".*error=2'
 
 # HEAD plus every changed and untracked file that is not ignored, from a copy of the index so the real one stays as it is.
 tree_hash() {

@@ -104,7 +104,7 @@ RED_LINES = 5
 RED_PER_LINE = 3
 OUTSIDE_STATUSES = {NO_HOST, 75, TIMED_OUT, 130, 137, 143, 255}
 OUTSIDE_CAUSES = re.compile(r"java\.io\.EOFException(?! at \S+\.(?:kt|java):)|finished with non-zero exit value 137|"
-                            r"^> Timeout has been exceeded|Gradle build daemon disappeared unexpectedly|"
+                            r"^> Timeout has been exceeded|Gradle build daemon disappeared unexpectedly|Timeout waiting to lock |"
                             r"^(?:tools/build|dev)/gradle: attempt \d+, infrastructure retry|"
                             r"^> A problem occurred starting process|Cannot run program \"[^\"]+\".*error=2", re.M)
 RATCHET_LINE = re.compile(r"slow_test_ratchet_(?:red|left_out) ")

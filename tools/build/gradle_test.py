@@ -2761,10 +2761,16 @@ class InfraRetryTest(unittest.TestCase):
         self.avoided = next(line[6:] for line in result.stderr.splitlines() if line.startswith("avoid="))
         return result.stdout.split()
 
-    def test_the_three_machine_failures_run_once_more_with_the_cause_marked_in_the_log(self):
+    def test_a_machine_failure_such_as_a_lock_timeout_runs_once_more_with_the_cause_marked_in_the_log(self):
         for line, cause in (("Gradle build daemon disappeared unexpectedly (it may have been killed or may have crashed)", "daemon_disappeared"),
                             ("Process 'Gradle Test Executor 4' finished with non-zero exit value 1", "test_executor_died"),
-                            ("java.lang.OutOfMemoryError: Java heap space", "out_of_memory")):
+                            ("java.lang.OutOfMemoryError: Java heap space", "out_of_memory"),
+                            ("Timeout waiting to lock journal cache (/g/caches/journal-1). It is currently in use by another process.",
+                             "lock_timeout"),
+                            ("> Failed to load cache entry 3bd3 for task ':design:compileKotlinJvm': Could not load from local cache: "
+                             "Timeout waiting to lock Build cache (/g/caches/build-cache-1).", "lock_timeout"),
+                            ("Timeout waiting to lock daemon addresses registry. It is currently in use by another process.",
+                             "lock_timeout")):
             with self.subTest(cause=cause):
                 self.assertEqual(self.retry(f"> Task :screens:jvmTest FAILED\n{line}\n"), ["retry", f"cause={cause}"])
                 self.assertIn(f"tools/build/gradle: attempt 2, infrastructure retry after {cause}", self.log.read_text())
