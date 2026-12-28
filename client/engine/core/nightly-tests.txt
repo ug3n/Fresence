@@ -3,7 +3,5 @@
 RoomsRecoveryScenarioTest.aReplayOf200CommitsOnConnectEndsAtTheLastStateWithNothingSkipped
 # the nightly set runs it with 50 seeds (-PchaosSeeds), about 14 s each; a direct run takes 5
 RoomsModelChaosTest
-# failed with no input moved at dd84e41caf38 and passed again: master set red at dd84e41ca, the rerun at dd84e41ca passed with no input moved
-AccountGroupRefusedAddScenarioTest
 # failed with no input moved at 85da4f302cc0 and passed again: master set red at 85da4f302, the rerun at 85da4f302 passed with no input moved
 LeftMemberPhotoScenarioTest

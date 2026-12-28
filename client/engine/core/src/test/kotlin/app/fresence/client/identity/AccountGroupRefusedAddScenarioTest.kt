@@ -74,8 +74,12 @@ private suspend fun TestDevice.me() = checkNotNull(awaitModel { it.me != null }.
 private suspend fun TestDevice.groupKeys(): Set<DeviceId> =
     identity.crypto.members(accountGroupId(me().account)).map { DeviceId(ByteString.of(*it.key)) }.toSet()
 
+// The DS is one: every device that can commit goes through `ds`, or it adds what the others are refused.
+private fun deviceBehind(ds: FullQueues, name: String, claims: FullQueues = ds): TestDevice =
+    AccountGroupRefusedAddScenarioTest.harness.device(name, wrapAccountService = claims::accounts, wrapRoomService = ds::rooms)
+
 private suspend fun phoneWithFullQueues(queues: FullQueues): TestDevice {
-    val phone = AccountGroupRefusedAddScenarioTest.harness.device("phone", wrapAccountService = queues::accounts, wrapRoomService = queues::rooms)
+    val phone = deviceBehind(queues, "phone")
     phone.createAccount("Ann")
     return phone
 }
@@ -122,16 +126,26 @@ class AccountGroupRefusedAddScenarioTest {
     fun aDeviceWithAFullWelcomeQueueDoesNotKeepAnotherOutOfTheAccountGroup() = scenario {
         val queues = FullQueues().apply { full.set { true } }
         val phone = phoneWithFullQueues(queues)
-        val laptop = harness.device("laptop").pairedUnadded(phone, queues)
-        val tablet = harness.device("tablet").pairedUnadded(phone, queues)
+        val laptop = deviceBehind(queues, "laptop").pairedUnadded(phone, queues)
+        val tabletClaims = FullQueues()
+        val tabletDevice = deviceBehind(queues, "tablet", tabletClaims)
+        val tablet = tabletDevice.pairedUnadded(phone, queues)
 
         queues.full.set { it == laptop.bytes }
         pace.advance(2.hours)
 
         val keys = phone.awaitPasses(pass = { runCatching { phone.identity.connect() } }, probe = { phone.groupKeys() }, done = { tablet in it })
-
         assertTrue(tablet in keys)
-        assertTrue(laptop !in keys)
+
+        val tried = tabletDevice.awaitPasses(
+            pass = { runCatching { tabletDevice.identity.connect() } },
+            probe = { tabletClaims.claimed.value },
+            done = { laptop.bytes in it },
+        )
+        assertTrue(laptop.bytes in tried, "the tablet, now in the group, tries the laptop too")
+        runCatching { tabletDevice.identity.connect() }
+        phone.identity.connect()
+        assertTrue(laptop !in phone.groupKeys())
     }
 
     companion object {
