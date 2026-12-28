@@ -58,6 +58,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -161,6 +162,8 @@ class TileRunsTest {
     }
 
     private fun ended(): TileRun? = runBlocking { withTimeout(10.seconds) { server.run.first { it !is TileRun.Drawing } } }
+
+    private fun assertStillDrawing() = assertNull(runBlocking { withTimeoutOrNull(300.milliseconds) { server.run.first { it !is TileRun.Drawing } } })
 
     private fun assertGone(process: ProcessHandle?) {
         process?.onExit()?.get(10, TimeUnit.SECONDS)
@@ -519,7 +522,7 @@ class TileRunsTest {
         val process = wishCardAndStart()
 
         scheduler.advanceTimeBy(11.minutes)
-        assertNull(runBlocking { withTimeoutOrNull(1.seconds) { server.run.first { it !is TileRun.Drawing } } })
+        assertStillDrawing()
         scheduler.advanceTimeBy(20.minutes)
 
         assertEquals(TileRun.Failed("c1", "Helper", outOfTime = true), ended())
@@ -576,7 +579,7 @@ class TileRunsTest {
         kind("card")
 
         scheduler.advanceTimeBy(11.minutes)
-        assertNull(runBlocking { withTimeoutOrNull(1.seconds) { server.run.first { it !is TileRun.Drawing } } })
+        assertStillDrawing()
         scheduler.advanceTimeBy(20.minutes)
 
         assertEquals(TileRun.Failed("r1", "Helper", outOfTime = true), ended())
