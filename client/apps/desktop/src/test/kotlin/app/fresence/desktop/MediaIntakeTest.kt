@@ -225,6 +225,24 @@ class MediaIntakeTest {
     }
 
     @Test
+    @OptIn(InternalComposeUiApi::class)
+    fun aCopiedFileThatIsNoPicturePastedOnTheWindowSaysSoInTheOpenAskField() = runBlocking {
+        var copied: Transferable = files(File(dir, "notes.txt").apply { writeText("hello") })
+        val platform = DesktopPlatform(clipboard = { copied })
+        val window = WindowMediaIntake(platform, fieldReports, this)
+        val pasted = KeyEvent(Key.V, KeyEventType.KeyDown, isCtrlPressed = true)
+        assertFalse(window.paste(pasted), "with no field the paste stays quiet")
+
+        val field = mutableListOf<TakenMedia>()
+        platform.mediaPicker.claim { field += it }
+        assertTrue(window.paste(pasted))
+        copied = StringSelection("hello")
+        assertFalse(window.paste(pasted), "plain text is not a picture that failed")
+
+        assertEquals(listOf<TakenMedia>(TakenMedia.Rejected(Res.string.flyout_paste_empty)), field)
+    }
+
+    @Test
     fun theTrayFlyoutStillPostsWhileTheAskFieldIsOpen() = runDesktopComposeUiTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val platform = DesktopPlatform()

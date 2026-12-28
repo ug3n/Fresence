@@ -280,6 +280,8 @@ class DesktopPlatform(
         taken.trySend(media)
     }
 
+    internal val fieldOpen get() = claimant != null
+
     internal fun windowTaker(): (TakenMedia) -> Unit = claimant ?: ::take
 
     override val installedApps: InstalledApps = object : InstalledApps {

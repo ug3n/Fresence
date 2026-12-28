@@ -81,16 +81,19 @@ internal class WindowMediaIntake(private val platform: DesktopPlatform, reports:
 
     private fun deliver(way: IntakeWay, read: () -> Transferable?): Boolean {
         val take = platform.windowTaker()
-        when (val read = intake.read(way, read)) {
-            is Intake.Found -> (listOf(read.media) + read.rest).forEach(take)
-            is Intake.Linked -> scope.launch { take(intake.download(way, read) ?: TakenMedia.Rejected(way.missing)) }
+        var contents: Transferable? = null
+        when (val found = intake.read(way) { read().also { contents = it } }) {
+            is Intake.Found -> (listOf(found.media) + found.rest).forEach(take)
+            is Intake.Linked -> scope.launch { take(intake.download(way, found) ?: TakenMedia.Rejected(way.missing)) }
             Intake.Missing -> {
-                if (way == IntakeWay.PASTE) return false
+                if (way == IntakeWay.PASTE && !(platform.fieldOpen && holdsFiles(contents))) return false
                 take(TakenMedia.Rejected(way.missing))
             }
         }
         return true
     }
+
+    private fun holdsFiles(contents: Transferable?) = contents != null && runCatching { copiedFiles(contents).isNotEmpty() }.getOrDefault(false)
 }
 
 private class WindowDrops(private val intake: WindowMediaIntake, private val enabled: () -> Boolean, private val hovering: (Boolean) -> Unit) :
