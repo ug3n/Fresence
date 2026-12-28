@@ -128,6 +128,9 @@ internal sealed interface UndoEntry {
     class Unfit(override val scope: EditorScope) : UndoEntry
 }
 
+private fun UndoEntry.isWithinReach(ui: EditorUi): Boolean =
+    scope == ui.scope || this is UndoEntry.SetUsed && use == null && !ui.roomSwitch && ui.rooms.any { EditorScope.Room(it.id) == scope }
+
 private fun Layout.tileIds(): Set<String> = (row + detail).mapTo(HashSet()) { it.id }
 
 // A device publishes its battery only once a tile names it, so a choice cannot wait for a reading; the desktop app is a laptop only when it has a battery.
@@ -334,7 +337,7 @@ class EditorState(
     private fun keepScope() {
         requested = ui.scope
         saves.follow(requested)
-        if (entry?.scope != requested) entry = null
+        if (entry?.isWithinReach(ui) == false) entry = null
     }
 
     override fun onClose() {
@@ -466,7 +469,9 @@ class EditorState(
                 cardTiles.putBack(held.put)
             }
             is UndoEntry.SetUsed -> {
-                val current = ui.layout
+                saves.enter(held.scope)
+                requested = held.scope
+                val current = saves.layout(held.scope)
                 val back = held.over(current)
                 val card = saves.cardBack(held.scope, held.earlier, held.before, back)
                 entry = UndoEntry.Unfit(held.scope).takeIf { held.leftOut(current, back) }
@@ -506,7 +511,7 @@ class EditorState(
             else -> ScopeLine.RoomOnMain
         }
         val account = me.content.packs.filter { it.id !in me.content.packs_hidden }.map { EditorSet(it.id, it.name, null, it.layout ?: Layout()) }
-        return EditorUi(
+        val shown = EditorUi(
             avatar = (scope as? EditorScope.Room)?.let { avatarOf(me.content.avatarIn(it.room)) },
             ownAvatar = (scope as? EditorScope.Room)?.let { me.content.ownAvatar(it.room).size > 0 } == true,
             scope = scope,
@@ -527,9 +532,9 @@ class EditorState(
             unpublished = rooms.firstOrNull { it.id in model.unpublished && me.content.showsCardOf(scope, it.id) },
             accountSets = account,
             keys = keys,
-            undo = (entry as? UndoEntry.SetUsed)?.takeIf { it.scope == scope && changes(it) }?.undo,
             tilesLeftOut = entry is UndoEntry.Unfit,
         )
+        return shown.copy(undo = (entry as? UndoEntry.SetUsed)?.takeIf { it.isWithinReach(shown) && changes(it) }?.undo)
     }
 }
 

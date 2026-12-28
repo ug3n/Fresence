@@ -27,6 +27,7 @@ import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.status.StatusState
+import fresence.content.v1.Card
 import fresence.content.v1.Layout
 import fresence.content.v1.PersonSettings
 import fresence.content.v1.WeatherPlace
@@ -510,6 +511,60 @@ class EditorStateTest : MainClockTest() {
 
         assertEquals(before, content.room_cards[Sample.weekend.bytes.hex()])
         assertEquals(ScopeLine.RoomOwn, editor.ui.line)
+    }
+
+    @Test
+    fun useMainCardInTheOnlyRoomKeepsItsUndoOnAllRooms() = runTestOnMain {
+        onlyRoom(Sample.weekend)
+        val editor = state(Sample.weekend)
+        val before = content.room_cards.getValue(Sample.weekend.bytes.hex())
+
+        editor.useMainCard()
+        runCurrent()
+        assertEquals(EditorScope.Main, editor.ui.scope)
+        assertNotNull(editor.ui.undo)
+        assertNull(editor.ui.undo?.set)
+        editor.undo()
+        runCurrent()
+
+        assertEquals(before, content.room_cards[Sample.weekend.bytes.hex()])
+        assertEquals(EditorScope.Room(Sample.weekend), editor.ui.scope)
+        assertEquals(ScopeLine.RoomOwn, editor.ui.line)
+        assertNull(editor.ui.undo)
+    }
+
+    @Test
+    fun undoFromAllRoomsSaysInTheRoomThatATileDidNotFitBack() = runTestOnMain {
+        onlyRoom(Sample.weekend)
+        agent.editAccount(null) { it.withSlot(EditorScope.Room(Sample.weekend), Card(layout = Layout(detail = listOf(tile("ram", 0))))) }
+        val editor = state(Sample.weekend)
+        val wall = tile("cpu", 0, cols = GRID_COLUMNS, rows = GridKind.DETAIL.rows)
+
+        editor.useMainCard()
+        runCurrent()
+        agent.editAccount(null) { it.copy(main_card = it.main_card!!.copy(layout = Layout(detail = listOf(wall)))) }
+        runCurrent()
+        editor.undo()
+        runCurrent()
+
+        assertEquals(EditorScope.Room(Sample.weekend), editor.ui.scope)
+        assertTrue(editor.ui.tilesLeftOut)
+    }
+
+    @Test
+    fun losingTheRoomEndsTheUndoOfItsMainCard() = runTestOnMain {
+        onlyRoom(Sample.weekend)
+        val editor = state(Sample.weekend)
+
+        editor.useMainCard()
+        runCurrent()
+        agent.leave(Sample.weekend)
+        runCurrent()
+
+        assertNull(editor.ui.undo)
+        editor.undo()
+        runCurrent()
+        assertNull(content.room_cards[Sample.weekend.bytes.hex()])
     }
 
     @Test
