@@ -166,13 +166,14 @@ private fun ZonesPanel(
     val tiles = view == PanelView.Tab(PanelTab.TILES)
     val versions = shownVersions(work, view)
     val head = paneHead(view, items, versions, selection)
+    val shownList = if (versions == null) list else remember(view) { LazyListState() }
     var placed by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val gallery = placed.takeIf { tiles }
     SideEffect { work.stage.galleryPane = gallery }
     EditorPane(
         head.title,
         Triple(view, sections.chosen.takeIf { tiles }, versions != null),
-        list,
+        shownList,
         head.close,
         modifier.onPlaced { placed = it },
         work.frame.undo.pill,

@@ -61,6 +61,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -1046,6 +1047,54 @@ class EditorPanelTest : MainClockTest() {
             )
             waitForIdle()
             check(sample, cards)
+        }
+    }
+
+    @Test
+    fun versionsInTheWidePanelOpenAtTheirTopAndLeaveThePanelAsItWasScrolled() {
+        val agent = sampleWithCup(SampleAgent(DemoClock()))
+        val computer = object : BarePlatform() {
+            override val hasHover = true
+        }
+        runDesktopOnMainClock(PANE_WIDTH, LOW_PANE_HEIGHT) {
+            val ask = closing(AskState(agent, agent.customTiles, agent.customCards, DemoClock()))
+            showCardEditor(agent, computer, LayoutClass.DESKTOP, openOn = "cup", onFactory = {}, ask = ask)
+            waitForIdle()
+            fun settle() {
+                mainClock.advanceTimeBy(HOVER_MS)
+                waitForIdle()
+            }
+            val list = onNode(hasScrollToIndexAction())
+            fun scrolled() = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+            settle()
+            list.performScrollToNode(hasText("Versions"))
+            settle()
+            val panel = scrolled()
+            assertTrue(panel > 0f, "the panel of the tile does not scroll")
+
+            onNode(hasText("Versions")).performClick()
+            settle()
+            assertEquals(0f, scrolled(), "the versions open scrolled")
+
+            onNode(hasContentDescription("Close")).performClick()
+            settle()
+            assertEquals(panel, scrolled())
+        }
+    }
+
+    @Test
+    fun aTileOfYoursIsNotSentToTheFactoryFromAComputer() {
+        val agent = sampleWithCup(SampleAgent(DemoClock()))
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            val ask = closing(AskState(agent, agent.customTiles, agent.customCards, DemoClock()))
+            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, onFactory = {}, ask = ask)
+            waitForIdle()
+            onAllNodesWithContentDescription("More options").onFirst().performScrollTo().performClick()
+            mainClock.advanceTimeBy(HOVER_MS)
+            waitForIdle()
+
+            onNodeWithText("Remove").assertExists()
+            onNodeWithText("Open in the Factory").assertDoesNotExist()
         }
     }
 

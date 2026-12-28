@@ -1475,7 +1475,7 @@
     <string name="factory_intro_note">Опиши его словами, а твой агент нарисует</string>
     <string name="factory_connect">Подключить агента</string>
     <string name="factory_open_title">Открой Fresence на компьютере</string>
-    <string name="factory_open_note">Подключи агента там, в фабрике тайлов. Просить его можно будет и с телефона</string>
+    <string name="factory_open_note">Подключи агента там: Настройки, раздел Агенты. Просить его можно будет и с телефона</string>
     <string name="factory_command_note">Вставь в терминал на этом компьютере: агент запустится и будет ждать просьб</string>
     <string name="factory_copy_command">Скопировать команду</string>
     <string name="factory_settings_note">Добавь этот сервер своему агенту и отправь ему просьбу</string>
@@ -1516,7 +1516,7 @@
     <string name="factory_said">Что он сказал</string>
     <string name="factory_said_nothing">Пока ничего</string>
     <string name="factory_on_your_computer">Ждет тебя на компьютере</string>
-    <string name="factory_on_your_computer_note">Сам агент не запустится: открой там фабрику тайлов и нажми "Нарисовать"</string>
+    <string name="factory_on_your_computer_note">Сам агент не запустится: открой там редактор карточки и нажми "Попробовать еще раз"</string>
     <string name="factory_draw_by_chat">Нарисовать через чат</string>
     <string name="factory_first_refused_why">Он пробовал трижды. Попробуй еще раз или забери просьбу и скажи иначе</string>
     <string name="factory_take_back">Отменить просьбу</string>
@@ -1639,7 +1639,7 @@
     <string name="factory_remake">Переделать с агентом</string>
     <string name="factory_remake_look">Свой</string>
     <string name="factory_remake_request">%1$s по-своему:</string>
-    <string name="factory_trouble_approval">Не работает: разрешите в фабрике команду %1$s</string>
+    <string name="factory_trouble_approval">Не работает: разреши команду %1$s в редакторе карточки на компьютере</string>
     <string name="factory_trouble_data">Нет данных: %1$s</string>
     <string name="factory_trouble_failed">Остановился с ошибкой: %1$s</string>
     <string name="link_scan_new_camera">Отсканируйте код другого устройства</string>
