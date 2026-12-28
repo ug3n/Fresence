@@ -9,11 +9,16 @@ import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.PictureRead
+import app.fresence.model.scene.PictureRefusal
+import app.fresence.model.scene.REQUEST_PICTURES_MAX
+import app.fresence.model.scene.RequestPicture
 import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileWishView
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
 import fresence.content.v1.Layout
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -129,14 +134,26 @@ fun List<Remade>.askedOn(card: String): List<Remade> = filter { it.card == card 
 private data class Draft(val text: String, val widget: String? = null)
 
 /** A draft on its way, with the link it makes once the account takes it. */
-private class Outgoing(val draft: Draft) {
+private class Outgoing(val draft: Draft, val pictures: List<RequestPicture>) {
     var link: Remade? = null
+}
+
+/** Why a picture did not get into the field or did not go with a request. */
+enum class PictureFault { TOO_MANY, TOO_LARGE, NOT_A_PICTURE, NOT_KEPT }
+
+class PictureComplaint(val fault: PictureFault)
+
+private fun PictureRefusal.fault() = when (this) {
+    PictureRefusal.TOO_MANY -> PictureFault.TOO_MANY
+    PictureRefusal.TOO_LARGE -> PictureFault.TOO_LARGE
+    PictureRefusal.NOT_A_PICTURE -> PictureFault.NOT_A_PICTURE
 }
 
 /** A text on its way is stored until the account takes it, unless the field already holds another. */
 private class AskWords(kept: Map<String, String>) {
     private var typed by mutableStateOf(kept.mapValues { Draft(it.value) })
     private var sent = emptyMap<String, Outgoing>()
+    private var held by mutableStateOf(emptyMap<String, List<RequestPicture>>())
     private val all = MutableStateFlow(kept)
     val stored: StateFlow<Map<String, String>> = all.asStateFlow()
 
@@ -150,8 +167,23 @@ private class AskWords(kept: Map<String, String>) {
 
     fun put(card: String, text: String, widget: String?) = keep(typed + (card to Draft(text.take(WISH_CHARS), widget)), sent)
 
+    fun pictures(card: String): List<RequestPicture> = held[card].orEmpty()
+
+    fun add(card: String, picture: RequestPicture): Boolean {
+        val before = pictures(card)
+        if (before.size >= REQUEST_PICTURES_MAX) return false
+        held = held + (card to before + picture)
+        return true
+    }
+
+    fun remove(card: String, picture: RequestPicture) {
+        val left = pictures(card) - picture
+        held = if (left.isEmpty()) held - card else held + (card to left)
+    }
+
     fun send(card: String): Outgoing {
-        val outgoing = Outgoing(typed.getValue(card))
+        val outgoing = Outgoing(typed.getValue(card), pictures(card))
+        held = held - card
         keep(typed - card, sent + (card to outgoing))
         return outgoing
     }
@@ -163,6 +195,8 @@ private class AskWords(kept: Map<String, String>) {
     fun taken(card: String) = keep(typed, sent - card)
 
     fun refused(card: String) {
+        val pictures = sent[card]?.pictures.orEmpty()
+        if (pictures.isNotEmpty() && card !in held) held = held + (card to pictures)
         val back = sent[card]?.draft?.takeIf { card !in typed }
         keep(if (back == null) typed else typed + (card to back), sent - card)
     }
@@ -185,6 +219,14 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     var call by mutableStateOf<FieldCall?>(null)
         private set
+
+    val takesPictures = host?.pictures != null
+
+    var complaint by mutableStateOf<PictureComplaint?>(null)
+        private set
+
+    private val reading = mutableMapOf<String, Job>()
+    private val waitingToSend = mutableSetOf<String>()
 
     private val asked = MutableStateFlow(emptyMap<String, Remade>())
 
@@ -247,14 +289,61 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     fun type(card: String, text: String) = words.type(card, text)
 
+    fun pictures(card: String): List<RequestPicture> = words.pictures(card)
+
+    /** Each of `files` is loaded only when the ones before it are read; null is a file that could not be loaded. */
+    fun addPictures(card: String, files: List<suspend () -> ByteArray?>) {
+        val store = host?.pictures ?: return
+        val before = reading[card]
+        reading[card] = work.launch {
+            before?.join()
+            var fault: PictureFault? = null
+            for (file in files) {
+                val read = attempt { file()?.let { store.read(it, words.pictures(card).size) } }.getOrNull()
+                val refused = when (read) {
+                    is PictureRead.Taken -> PictureFault.TOO_MANY.takeUnless { words.add(card, read.picture) }
+                    is PictureRead.Refused -> read.why.fault()
+                    null -> PictureFault.NOT_A_PICTURE
+                }
+                fault = fault ?: refused
+            }
+            fault?.let(::complain)
+        }
+    }
+
+    fun removePicture(card: String, picture: RequestPicture) = words.remove(card, picture)
+
+    fun complain(fault: PictureFault) {
+        complaint = PictureComplaint(fault)
+    }
+
+    fun heard(done: PictureComplaint) {
+        if (complaint === done) complaint = null
+    }
+
     fun drawings(card: String) = cards.cardDrawings(card)
 
     fun inWork(card: String) = cards.cardInWork(card)
 
     /** `over` is the card on show, `keepAs` its name if a change has to save it; a non-null `agent` is started on the request. */
     fun send(card: String, over: Layout?, keepAs: String, makeup: CardMakeup, agent: String? = null, subject: AskResult? = null) {
+        if (draft(card).isBlank() || words.isSending(card) || card in waitingToSend) return
+        onceRead(card) { sendRead(card, over, keepAs, makeup, agent, subject) }
+    }
+
+    private fun onceRead(card: String, then: () -> Unit) {
+        if (reading[card]?.isActive != true) return then()
+        waitingToSend += card
+        work.launch {
+            while (reading[card]?.isActive == true) reading[card]?.join()
+            waitingToSend -= card
+            then()
+        }
+    }
+
+    private fun sendRead(card: String, over: Layout?, keepAs: String, makeup: CardMakeup, agent: String?, subject: AskResult?) {
         val text = draft(card)
-        if (text.isBlank() || words.isSending(card)) return
+        if (text.isBlank()) return
         val outgoing = words.send(card)
         val from = outgoing.draft.widget
         val about = subject.takeUnless { from != null }
@@ -262,17 +351,30 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         work.launch {
             val id = about?.id ?: tiles.newCustomTile()
             outgoing.link = if (from != null) Remade.Widget(card, id, from) else (about as? AskResult.Tile)?.correction(card)
-            val sent = attempt { post(about, id, text.trim(), over, keepAs, makeup) }.isSuccess
+            val kept = keep(id, outgoing.pictures)
+            val sent = kept && attempt { post(about, id, text.trim(), over, keepAs, makeup) }.isSuccess
             if (sent) {
                 val link = outgoing.link
                 asked.update { if (link == null) it - id else it + (id to link) }
                 words.taken(card)
             } else {
+                if (!kept) {
+                    complain(PictureFault.NOT_KEPT)
+                } else if (about == null) {
+                    forget(id, outgoing.pictures)
+                }
                 words.refused(card)
             }
             if (sent && agent != null) attempt { host?.start(id, agent) }
         }
     }
+
+    private suspend fun forget(request: String, pictures: List<RequestPicture>) {
+        if (pictures.isNotEmpty()) attempt { host?.pictures?.forget(request) }
+    }
+
+    private suspend fun keep(request: String, pictures: List<RequestPicture>) =
+        pictures.isEmpty() || attempt { host?.pictures?.keep(request, pictures) == true }.getOrDefault(false)
 
     private fun AskResult.Tile.correction(card: String) = Remade.Version(card, id, tile.versions.lastOrNull()?.number ?: 0).takeIf { tile.setup != null }
 

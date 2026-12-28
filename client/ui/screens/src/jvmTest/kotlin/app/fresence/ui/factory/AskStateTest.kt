@@ -8,6 +8,12 @@ import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
+import app.fresence.model.scene.PictureRead
+import app.fresence.model.scene.PictureRefusal
+import app.fresence.model.scene.REQUEST_PICTURES_MAX
+import app.fresence.model.scene.RequestPicture
+import app.fresence.model.scene.RequestPictures
+import app.fresence.model.scene.TileAgentHost
 import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileVersion
@@ -16,6 +22,7 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import fresence.content.v1.Layout
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
@@ -77,7 +84,171 @@ internal class Drawn(of: CustomTiles, first: CustomTile) : CustomTiles by of {
     }
 }
 
+/** A file whose text names a [PictureRefusal] is refused with it. */
+private class KeptPictures : RequestPictures {
+    val kept = mutableMapOf<String, List<String>>()
+    val forgotten = mutableListOf<String>()
+    var keeps = true
+    var reading: CompletableDeferred<Unit>? = null
+
+    override suspend fun read(bytes: ByteArray, held: Int): PictureRead {
+        reading?.await()
+        val refusal = PictureRefusal.entries.firstOrNull { it.name == bytes.decodeToString() }
+            ?: PictureRefusal.TOO_MANY.takeIf { held >= REQUEST_PICTURES_MAX }
+        return refusal?.let { PictureRead.Refused(it) } ?: PictureRead.Taken(RequestPicture(bytes))
+    }
+
+    override suspend fun keep(request: String, pictures: List<RequestPicture>): Boolean {
+        if (keeps) kept[request] = pictures.map { it.bytes.decodeToString() }
+        return keeps
+    }
+
+    override suspend fun forget(request: String) {
+        forgotten += request
+    }
+
+    override suspend fun of(request: String) = kept[request].orEmpty().map { RequestPicture(it.encodeToByteArray()) }
+}
+
+private class Pictured(of: CustomTiles, store: RequestPictures) : CustomTiles by of {
+    override val tileAgentHost: TileAgentHost = object : TileAgentHost by checkNotNull(of.tileAgentHost) {
+        override val pictures = store
+    }
+}
+
+private fun files(vararg names: String): List<suspend () -> ByteArray?> = names.map { name -> suspend { name.encodeToByteArray() } }
+
+private fun AskState.held(card: String = "") = pictures(card).map { it.bytes.decodeToString() }
+
 class AskStateTest : MainClockTest() {
+    @Test
+    fun picturesLiveBesideTheWordsOfTheirCard() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val state = closing(AskState(agent, Pictured(agent.customTiles, KeptPictures()), agent.customCards, DemoClock()))
+        state.type("", "a clock")
+        state.addPictures("", files("cat", "sea"))
+        runCurrent()
+
+        state.type("", "")
+        state.remake("", "clock", "Again: ")
+
+        assertEquals(listOf("cat", "sea"), state.held())
+        assertEquals(emptyList(), state.held("0a"))
+        state.removePicture("", state.pictures("").first())
+        assertEquals(listOf("sea"), state.held())
+    }
+
+    @Test
+    fun picturesAreKeptBeforeTheRequestAndLeaveTheFieldWithIt() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val store = KeptPictures()
+        val tiles = Refusing(Pictured(agent.customTiles, store))
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "a clock")
+        state.addPictures("", files("cat"))
+        runCurrent()
+
+        state.send("", null, "Mine", CardMakeup.MIX)
+        assertEquals(emptyList(), state.held())
+        runCurrent()
+
+        assertEquals(listOf("a clock"), tiles.asked)
+        assertEquals(listOf(listOf("cat")), store.kept.values.toList())
+        assertEquals(emptyList(), store.forgotten)
+        assertEquals(emptyList(), state.held())
+    }
+
+    @Test
+    fun picturesThatAreNotStoredKeepTheRequestInTheField() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val store = KeptPictures().also { it.keeps = false }
+        val tiles = Refusing(Pictured(agent.customTiles, store))
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "a clock")
+        state.addPictures("", files("cat"))
+        runCurrent()
+
+        state.send("", null, "Mine", CardMakeup.MIX)
+        runCurrent()
+
+        assertEquals(emptyList(), tiles.asked)
+        assertEquals("a clock", state.draft(""))
+        assertEquals(listOf("cat"), state.held())
+        assertEquals(PictureFault.NOT_KEPT, state.complaint?.fault)
+    }
+
+    @Test
+    fun aRefusedRequestForgetsOnlyThePicturesOfAnIdItMade() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val store = KeptPictures()
+        val asked = tile("t", 70).copy(setup = TileSetup())
+        val drawn = Drawn(Pictured(agent.customTiles, store), asked).also { it.refusal = ClientError.Offline }
+        val changing = closing(AskState(agent, drawn, agent.customCards, DemoClock()))
+        changing.type("", "greener")
+        changing.addPictures("", files("cat"))
+        runCurrent()
+        changing.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
+        runCurrent()
+
+        assertEquals(emptyList(), store.forgotten, "the tile had pictures of its own")
+        assertEquals(listOf("cat"), changing.held())
+
+        val tiles = Refusing(Pictured(agent.customTiles, store)).also { it.refusal = ClientError.Offline }
+        val making = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        making.type("0a", "a clock")
+        making.addPictures("0a", files("sea"))
+        runCurrent()
+        making.send("0a", null, "Mine", CardMakeup.MIX)
+        runCurrent()
+
+        assertEquals(store.kept.filterValues { it == listOf("sea") }.keys.toList(), store.forgotten)
+        assertEquals("a clock", making.draft("0a"))
+        assertEquals(listOf("sea"), making.held("0a"))
+    }
+
+    @Test
+    fun aBatchWithRefusedFilesSaysWhyOnce() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val state = closing(AskState(agent, Pictured(agent.customTiles, KeptPictures()), agent.customCards, DemoClock()))
+        state.addPictures("", files("TOO_LARGE", "cat", "NOT_A_PICTURE"))
+        runCurrent()
+        assertEquals(listOf("cat"), state.held())
+        assertEquals(PictureFault.TOO_LARGE, state.complaint?.fault)
+
+        state.heard(checkNotNull(state.complaint))
+        state.addPictures("", listOf(suspend { null }))
+        runCurrent()
+        assertEquals(PictureFault.NOT_A_PICTURE, state.complaint?.fault)
+
+        state.addPictures("", files("sea", "sun", "sky"))
+        runCurrent()
+        assertEquals(listOf("cat", "sea", "sun"), state.held())
+        assertEquals(PictureFault.TOO_MANY, state.complaint?.fault)
+    }
+
+    @Test
+    fun aRequestSentWhileAPictureIsReadTakesItAlong() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val store = KeptPictures().also { it.reading = CompletableDeferred() }
+        val tiles = Refusing(Pictured(agent.customTiles, store))
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "a clock")
+        state.addPictures("", files("cat"))
+        runCurrent()
+
+        state.send("", null, "Mine", CardMakeup.MIX)
+        state.send("", null, "Mine", CardMakeup.MIX)
+        runCurrent()
+        assertEquals(emptyList(), tiles.asked)
+
+        store.reading?.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("a clock"), tiles.asked)
+        assertEquals(listOf(listOf("cat")), store.kept.values.toList())
+        assertEquals("", state.draft(""))
+    }
+
     @Test
     fun aChangedTileOfTheCardGetsOnTheCardOnceItsWorkIsOver() = runTestOnMain {
         val agent = SampleAgent(DemoClock())
