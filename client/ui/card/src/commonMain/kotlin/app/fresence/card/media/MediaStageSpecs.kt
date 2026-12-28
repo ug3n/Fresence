@@ -28,10 +28,12 @@ internal val ScreenSpring = Motion.panel(Motion.RestFraction)
 internal val ScreenCloseSpring = Motion.flight(Motion.RestFraction)
 
 internal const val CHROME_STARTS = 0.75f
+internal const val SHADE_STARTS = 0.9f
 internal const val BOX_STARTS = 0.6f
 internal const val VANISH_STARTS = 0.5f
 
 internal fun chromeWindow(progress: Float) = ((progress - CHROME_STARTS) / (1f - CHROME_STARTS)).coerceIn(0f, 1f)
+internal fun shadeWindow(covered: Float) = ((covered - SHADE_STARTS) / (1f - SHADE_STARTS)).coerceIn(0f, 1f)
 internal fun nearTile(progress: Float) = (1f - progress / (1f - CHROME_STARTS)).coerceIn(0f, 1f)
 internal fun vanishWindow(progress: Float) = (progress / VANISH_STARTS).coerceIn(0f, 1f)
 internal fun boxWindow(progress: Float) = ((progress - BOX_STARTS) / (1f - BOX_STARTS)).coerceIn(0f, 1f).let { it * it }

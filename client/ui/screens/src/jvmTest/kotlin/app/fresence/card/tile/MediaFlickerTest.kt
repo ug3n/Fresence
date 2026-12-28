@@ -243,7 +243,7 @@ abstract class MediaFlickerRig {
     }
 
     internal fun FrameTrace.glyphInk() = bounds.getValue(CLIP_GLYPH_TAG).mapIndexed { frame, disc ->
-        disc?.center?.let { tinting(frame, it - Offset(GLYPH_INSIDE_PX, 0f), it - Offset(GLYPH_OUTSIDE_PX, 0f)) } ?: 0f
+        disc?.center?.let { tinting(frame, it - Offset(GLYPH_STROKE_PX, 0f), it - Offset(GLYPH_OUTSIDE_PX, 0f)) } ?: 0f
     }
 
     internal fun FrameTrace.firstFrameOnScreen(): Int {
@@ -1095,6 +1095,7 @@ abstract class MediaFlickerRig {
         const val VIEWER_UP = "viewer up"
         const val MIN_BACKDROP = 0.1f
         const val GLYPH_INSIDE_PX = 16f
+        const val GLYPH_STROKE_PX = 6f
         const val GLYPH_OUTSIDE_PX = 40f
         const val RIM_FROM_EDGE_PX = 5f
         val ChromeTags = listOf(CLIP_GLYPH_TAG, PLAYBACK_RIM_TAG, PLAYBACK_EDGE_TAG)

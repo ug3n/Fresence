@@ -272,4 +272,7 @@ internal fun rememberFlightClip(opening: TileOpening): FlightClip? {
 
 internal fun dismissFraction(pulled: Float) = (pulled / DISMISS_FULL).coerceIn(0f, 1f)
 
+// The shades of the chrome reach past the media, so they are gone before the card shows through the backdrop.
+internal val MediaViewerState.shades: Float get() = shadeWindow((1f - dismissFraction(flight.pulledAway)) * flight.p)
+
 internal val MediaViewerState.pulledScale: Float get() = 1f - PULL_SHRINKS * dismissFraction(flight.pull.value.getDistance())

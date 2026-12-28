@@ -130,7 +130,7 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
     val pages = position.composed.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
     val density = LocalDensity.current
     val statusBar = WindowInsets.safeDrawingWithoutKeyboard
-    val header = Modifier.shadesDown { statusBar.getTop(density).toFloat() }
+    val header = Modifier.shadesDown({ viewer.shades }) { statusBar.getTop(density).toFloat() }
     Box(modifier.fillMaxSize()) {
         if (mount.has(ChromePart.HEADER)) Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }.then(header))
         position.pages.forEach { page ->

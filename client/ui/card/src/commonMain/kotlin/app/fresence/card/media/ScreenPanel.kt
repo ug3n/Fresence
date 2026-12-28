@@ -49,7 +49,12 @@ private val TileOpening.scrubbed: Boolean get() = series?.seeking == true
 internal fun ScreenPanel(opening: TileOpening, item: SeriesItem?, own: OwnPostActions?) {
     val metered = opening.meteredReel != null
     val seekRow = animateDpAsState(if (metered) SeekRow else 0.dp, Motion.panel(Dp.VisibilityThreshold))
-    Column(Modifier.fillMaxWidth().shadesUp().padding(bottom = PanelBottom).testTag(VIEWER_PANEL), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.fillMaxWidth().shadesUp {
+            opening.viewer?.shades ?: 1f
+        }.padding(bottom = PanelBottom).testTag(VIEWER_PANEL),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         val playback = opening.series
         if (playback != null && opening.scrubbed) {
             Box(Modifier.padding(bottom = TimeGap)) { PlayedTime(playback, large = true) }
@@ -93,19 +98,20 @@ internal fun Modifier.hiddenWhile(hidden: Boolean): Modifier {
     return placedWhile { shown.value > 0f }.graphicsLayer { alpha = shown.value }
 }
 
-internal fun Modifier.shadesDown(from: () -> Float): Modifier = drawBehind {
+internal fun Modifier.shadesDown(share: () -> Float, from: () -> Float): Modifier = drawBehind {
     val top = from()
     val height = top + HeaderFade.toPx()
-    drawRect(Brush.verticalGradient(listOf(MediaShade, Color.Transparent), startY = top, endY = height), size = Size(size.width, height))
+    drawRect(Brush.verticalGradient(listOf(MediaShade, Color.Transparent), startY = top, endY = height), size = Size(size.width, height), alpha = share())
 }
 
 // The panel stands above the navigation bar, and the media under it goes on to the edge of the screen.
-private fun Modifier.shadesUp(): Modifier = drawBehind {
+private fun Modifier.shadesUp(share: () -> Float): Modifier = drawBehind {
     val fade = PanelFade.toPx()
     drawRect(
         Brush.verticalGradient(listOf(Color.Transparent, MediaShade), startY = -fade, endY = 0f),
         topLeft = Offset(0f, -fade),
         size = Size(size.width, size.height * 2 + fade),
+        alpha = share(),
     )
 }
 
