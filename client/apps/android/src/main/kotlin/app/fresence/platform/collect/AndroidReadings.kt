@@ -15,6 +15,7 @@ import app.fresence.client.collect.toBattery
 import app.fresence.client.collect.toSleep
 import app.fresence.client.collect.toSteps
 import app.fresence.client.runtime.Logger
+import app.fresence.model.isAccessoryBattery
 import fresence.content.v1.App
 import fresence.content.v1.Dnd
 import fresence.content.v1.Element
@@ -37,6 +38,7 @@ internal class AndroidSources(
     val foreground: () -> Foreground,
     val gameArt: suspend (packageName: String) -> GameArt?,
     val music: (config: Config, hidden: HideRules) -> Media?,
+    val accessories: (ids: Set<String>) -> List<Element>,
 )
 
 // What an Android device reads for the elements some card shows; the readings carry raw numbers and no text.
@@ -74,7 +76,12 @@ internal class AndroidReadings(
                 add(Element(id = "time_zone", time_zone = TimeZone(utc_offset_s = zone().offsetAt(now).totalSeconds)))
             }
         }
-        return Readings.of(*elements.toTypedArray())
+        return Readings.of(*(elements + accessories(wanted)).toTypedArray())
+    }
+
+    private suspend fun accessories(wanted: Set<String>): List<Element> {
+        val ids = wanted.filterTo(mutableSetOf(), ::isAccessoryBattery).ifEmpty { return emptyList() }
+        return guard.read("accessories") { sources.accessories(ids) }.orEmpty()
     }
 
     private suspend fun stopUnread(wanted: Set<String>) {

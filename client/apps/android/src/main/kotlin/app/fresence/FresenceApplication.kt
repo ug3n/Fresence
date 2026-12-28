@@ -30,6 +30,7 @@ import app.fresence.model.Updater
 import app.fresence.platform.clip.CLIP_PREFS
 import app.fresence.platform.clip.CameraClipRecorder
 import app.fresence.platform.clip.MediaMetadataFrameExtractor
+import app.fresence.platform.collect.ACCESSORY_PREFS
 import app.fresence.platform.collect.AndroidCollector
 import app.fresence.platform.collect.ForegroundTracker
 import app.fresence.platform.collect.androidCollector
@@ -116,7 +117,7 @@ private const val SEEN_MEDIA_FILE = "seen-media.json"
 private const val MEDIA_DIR = "media"
 private const val EMULATOR_HOST = "10.0.2.2"
 
-private val PREFS_FILES = listOf(LOG_PREFS, ACCESS_PREFS, CLIP_PREFS, SERVICE_PREFS)
+private val PREFS_FILES = listOf(LOG_PREFS, ACCESS_PREFS, CLIP_PREFS, SERVICE_PREFS, ACCESSORY_PREFS)
 
 // FCM gives a high-priority message's onMessageReceived about 20 seconds before the process may be stopped.
 private val WAKE_SYNC_TIMEOUT = 15.seconds

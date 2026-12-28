@@ -26,6 +26,7 @@ class AndroidCollector(
     private val health: HealthTracker,
     private val sleepSegments: SleepSegments,
     private val dnd: DndTracker,
+    val accessories: AccessoryTracker,
     log: Logger,
 ) : Collector {
     private val readings = AndroidReadings(
@@ -39,6 +40,7 @@ class AndroidCollector(
             foreground = foreground::read,
             gameArt = playStore::art,
             music = music::read,
+            accessories = accessories::read,
         ),
         log,
     )
@@ -92,5 +94,6 @@ fun androidCollector(context: Context, foreground: ForegroundTracker, http: Http
     health = HealthTracker(context, log),
     sleepSegments = SleepSegments(context, log),
     dnd = DndTracker(context),
+    accessories = accessoryTracker(context),
     log = log,
 )

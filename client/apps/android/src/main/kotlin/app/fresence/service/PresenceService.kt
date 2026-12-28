@@ -18,6 +18,7 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import app.fresence.FresenceActivity
@@ -28,6 +29,7 @@ import app.fresence.client.collect.Elements
 import app.fresence.model.AccountContent
 import app.fresence.platform.collect.Foreground
 import app.fresence.platform.collect.MediaNotificationListenerService
+import app.fresence.platform.collect.pairedAudioEvents
 import app.fresence.platform.collect.readBatteryIntent
 import app.fresence.platform.notify.activityPendingIntent
 import app.fresence.platform.notify.createNotificationChannel
@@ -127,6 +129,10 @@ class PresenceService : LifecycleService() {
         }
     }
 
+    private val pairedAudioReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = collector.sourceChanged()
+    }
+
     // The sessions listener fires only when the session list changes, not on a track change inside a session.
     private val mediaControllerCallback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) = collector.sourceChanged()
@@ -178,6 +184,8 @@ class PresenceService : LifecycleService() {
         }
         registerReceiver(systemReceiver, systemEvents)
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        // Bluetooth sends from its own uid, which a receiver that is not exported never hears.
+        ContextCompat.registerReceiver(this, pairedAudioReceiver, pairedAudioEvents(), ContextCompat.RECEIVER_EXPORTED)
         syncMediaSessionWatch()
         engage()
     }
@@ -267,6 +275,7 @@ class PresenceService : LifecycleService() {
         unregisterReceiver(systemReceiver)
         unregisterReceiver(batteryReceiver)
         alarms.cancel(stepsAlarm)
+        unregisterReceiver(pairedAudioReceiver)
         unwatchMediaSessions()
         core?.setPresent(false)
         super.onDestroy()

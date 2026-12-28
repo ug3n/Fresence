@@ -5,7 +5,9 @@ import app.fresence.client.collect.BatteryReading
 import app.fresence.client.collect.CollectRequest
 import app.fresence.client.collect.SleepReading
 import app.fresence.client.collect.StepsReading
+import fresence.content.v1.Accessory
 import fresence.content.v1.Dnd
+import fresence.content.v1.Element
 import fresence.content.v1.Game
 import fresence.content.v1.GameSource
 import fresence.content.v1.HideSettings
@@ -61,6 +63,10 @@ private class Calls {
             foreground
         },
         gameArt = { null },
+        accessories = { ids ->
+            read += ids
+            ids.map { Element(id = it, accessory = Accessory(name = "Studio")) }
+        },
         music = { _, hidden ->
             read += "music"
             media?.takeUnless { hidden.hidesMedia(it) }
@@ -82,6 +88,17 @@ class AndroidReadingsTest {
         assertEquals(listOf("battery"), calls.read)
         assertEquals(setOf("battery"), result.bodies.keys.map { it.value }.toSet())
         assertEquals(1, calls.stoppedSteps, "the step counter stays off while no card shows steps")
+    }
+
+    @Test
+    fun `only the accessories a card lists are read`() = runTest {
+        val listed = "accessory:a1:battery"
+
+        assertEquals(setOf(listed), readings.collect(request(listed)).bodies.keys.map { it.value }.toSet())
+        assertEquals(listOf(listed), calls.read)
+
+        readings.collect(request("dnd"))
+        assertEquals(listOf(listed, "dnd"), calls.read)
     }
 
     @Test
