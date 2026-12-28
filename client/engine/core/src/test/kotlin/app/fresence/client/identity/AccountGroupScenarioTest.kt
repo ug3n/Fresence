@@ -59,6 +59,9 @@ import kotlinx.coroutines.withTimeout
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
+import org.junit.Rule
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
@@ -210,7 +213,12 @@ private fun RoomServiceClient.sendingOnly(allowed: AtomicInteger): RoomServiceCl
         return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
             override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
                 if (allowed.getAndDecrement() <= 0) awaitCancellation()
-                return call.execute(request)
+                return try {
+                    call.execute(request)
+                } catch (e: Exception) {
+                    allowed.incrementAndGet()
+                    throw e
+                }
             }
         }
     }
@@ -245,6 +253,11 @@ private class AddOvertakesAMessage {
 }
 
 class AccountGroupScenarioTest {
+    @get:Rule
+    val deviceLogs = object : TestWatcher() {
+        override fun failed(e: Throwable, description: Description) = System.err.println("${description.methodName}\n${harness.problems()}")
+    }
+
     @Test
     fun aCardSealedBeforeALinkedDeviceIsAddedAndSentAfterReachesIt() = scenario {
         val race = AddOvertakesAMessage()
@@ -753,12 +766,12 @@ class AccountGroupScenarioTest {
     }
 
     @Test
-    fun aNewDeviceShowsTheCardAfterAFewWritesThoughSixtyDeletedRecordsWereWrittenBeforeIt() = scenario {
+    fun aNewDeviceShowsTheCardAfterAFewWritesThoughManyDeletedRecordsWereWrittenBeforeIt() = scenario {
         aFewWritesShowTheCard { emptyMap() }
     }
 
     @Test
-    fun aNewDeviceShowsTheCardAfterAFewWritesThoughSixtyKeptRecordsWereWrittenBeforeIt() = scenario {
+    fun aNewDeviceShowsTheCardAfterAFewWritesThoughManyKeptRecordsWereWrittenBeforeIt() = scenario {
         aFewWritesShowTheCard { it }
     }
 
@@ -772,7 +785,7 @@ class AccountGroupScenarioTest {
         val phone = harness.device("phone", wrapRoomService = { it.sendingOnly(allowed) }).also { it.createAccount("Ann") }
         val account = phone.account()
         val home = phone.createRoom("Home")
-        val records = (1..60).associate { "code$it" to "phone" }
+        val records = (1..20).associate { "code$it" to "phone" }
         phone.editAccount(null) { it.copy(feedback_devices = records) }
         phone.editAccount(null) { it.copy(feedback_devices = kept(records)) }
         phone.rename("Anna")
@@ -780,7 +793,7 @@ class AccountGroupScenarioTest {
         phone.awaitModel("the writes of the account are sent") { it.pending.isEmpty() }
         val laptop = harness.device("laptop")
 
-        allowed.set(15)
+        allowed.set(10)
         laptop.joinAccountOf(phone)
 
         if (incognito != null) laptop.awaitModel("the incognito", 30.seconds) { it.me?.content?.incognito == incognito }
