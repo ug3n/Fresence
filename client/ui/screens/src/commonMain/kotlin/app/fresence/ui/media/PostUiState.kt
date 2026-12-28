@@ -64,6 +64,7 @@ data class PostUiState(
     val flow: PostFlow = PostFlow(),
     val sentCut: VideoFile? = null,
     val removal: Removal? = null,
+    val quickSend: QuickSend? = null,
     val removed: Set<String> = emptySet(),
     val reading: Boolean = false,
 ) : SendChoice {

@@ -3,6 +3,8 @@ package app.fresence.ui.room.clip
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -15,13 +17,24 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.fresence.ui.platform.ClipSession
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.photo_send
 import app.fresence.ui.room.ClipSender
+import app.fresence.uikit.Symbol
+import org.jetbrains.compose.resources.stringResource
 
 private val ClipPauseGap = 16.dp
 private const val SEND_ARMED_AT = 0.75f
 
 @Composable
-internal fun BoxScope.ClipGestureControls(control: ClipControl, motion: ClipOverlayMotion, levels: ClipLevels, anchor: Offset, shown: ClipStage) {
+internal fun BoxScope.ClipGestureControls(
+    control: ClipControl,
+    motion: ClipOverlayMotion,
+    levels: ClipLevels,
+    anchor: Offset,
+    shown: ClipStage,
+    quickSend: @Composable (Modifier) -> Unit,
+) {
     val gesture = control.steady
     val morphing = motion.morphing(shown)
     val rowDocked = control.takeFlow.phase.overlay.docked
@@ -39,8 +52,24 @@ internal fun BoxScope.ClipGestureControls(control: ClipControl, motion: ClipOver
     }
     if (rowShown) {
         Box(Modifier.centeredAt { anchor }) {
-            HandsFreeControls(control, { motion.handsFreeGrowth.value }, Modifier, disc = !morphing, docked = rowDocked)
+            val offered = quickSend.takeIf { shown == ClipStage.LOCKED && !morphing }
+            HandsFreeControls(control, { motion.handsFreeGrowth.value }, Modifier, disc = !morphing, docked = rowDocked, quickSend = offered)
         }
+    }
+}
+
+// The quick send button is where the send flies from, as the Send pill is on the send step.
+@Composable
+internal fun QuickSendButton(screen: ClipOverlayScreen, flying: () -> Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilledIconButton(
+        onClick = onClick,
+        modifier = modifier
+            .onGloballyPositioned { screen.send = it }
+            .graphicsLayer { alpha = if (flying()) 0f else 1f }
+            .testTag(CLIP_QUICK_SEND_TAG),
+        shapes = IconButtonDefaults.shapes(),
+    ) {
+        Symbol("send", contentDescription = stringResource(Res.string.photo_send))
     }
 }
 

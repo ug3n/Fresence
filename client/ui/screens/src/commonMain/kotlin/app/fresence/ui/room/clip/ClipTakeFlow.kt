@@ -85,7 +85,7 @@ class ClipTakeFlow(private val control: ClipControl, private val scope: Coroutin
     }
 
     // A returning overlay brings a new session: a finished stage still runs to its end once, a live one starts over on it.
-    fun follow(stage: ClipStage, session: ClipSession, post: ClipSender, screen: ClipScreen) {
+    fun follow(stage: ClipStage, session: ClipSession, post: ClipSender, screen: ClipScreen, quiet: Boolean = false) {
         if (stage == followed && (stage.finished || session === followedOn)) return
         followed = stage
         followedOn = session
@@ -93,7 +93,7 @@ class ClipTakeFlow(private val control: ClipControl, private val scope: Coroutin
         step = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             when (stage) {
                 ClipStage.REVIEWING -> review(session, screen)
-                ClipStage.SENT -> withContext(NonCancellable) { finishAndDeliver(recorderOr(session), post, screen) }
+                ClipStage.SENT -> withContext(NonCancellable) { finishAndDeliver(recorderOr(session), post, screen, quiet) }
                 ClipStage.CANCELLED -> {
                     coroutineScope {
                         launch { screen.fadeOut() }
@@ -154,6 +154,15 @@ class ClipTakeFlow(private val control: ClipControl, private val scope: Coroutin
         follow(control.gesture.stage, session, post, screen)
     }
 
+    // Sends a running hands-free take past the send step, to the default rooms. Before the camera records, a send would cancel the take.
+    fun sendNow(session: ClipSession, post: ClipSender, screen: ClipScreen) {
+        val gesture = control.steady
+        if (gesture.stage != ClipStage.LOCKED || !gesture.recording) return
+        post.resetChoice()
+        control.send()
+        follow(control.gesture.stage, session, post, screen, quiet = true)
+    }
+
     fun end() {
         phase = ClipTakePhase.Open()
         followed = ClipStage.IDLE
@@ -202,7 +211,7 @@ class ClipTakeFlow(private val control: ClipControl, private val scope: Coroutin
     }
 
     // The clip is finished and delivered after the landing, so the room it changes recomposes under a still picture.
-    private suspend fun finishAndDeliver(session: ClipSession, post: ClipSender, screen: ClipScreen) {
+    private suspend fun finishAndDeliver(session: ClipSession, post: ClipSender, screen: ClipScreen, quiet: Boolean) {
         val editor = phase.editor
         val cut = phase.sent
         val flies = screen.canFly
@@ -218,7 +227,7 @@ class ClipTakeFlow(private val control: ClipControl, private val scope: Coroutin
             return
         }
         if (flies) screen.coverWith(finished.file)
-        if (post.deliver(LocalFile(finished.file), Kind.KIND_CLIP, screen.cover)) {
+        if (post.deliver(LocalFile(finished.file), Kind.KIND_CLIP, screen.cover, quiet) != null) {
             session.delivered()
             if (!flies) screen.fadeOut()
             control.reset()

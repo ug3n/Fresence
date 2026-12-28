@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.RoomId
+import app.fresence.model.UploadId
 import app.fresence.ui.platform.ClipFrames
 import app.fresence.ui.platform.FakeClipSession
 import app.fresence.ui.room.ClipSender
@@ -46,7 +47,7 @@ private object ReviewSender : ClipSender {
 
     override fun resetChoice() = Unit
 
-    override suspend fun deliver(file: LocalFile, kind: Kind, cover: ImageBitmap?): Boolean = false
+    override suspend fun deliver(file: LocalFile, kind: Kind, cover: ImageBitmap?, quiet: Boolean): UploadId? = null
 }
 
 class ClipRecreationTest {

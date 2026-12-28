@@ -16,6 +16,7 @@ import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
 import app.fresence.model.ResolvedElement
 import app.fresence.model.RoomId
+import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.model.RoomChoice
@@ -108,6 +109,7 @@ class PostState(
     private var session = 0
     private var roomChanges by published(emptyMap<MediaId, RoomsChange>())
     val removals = PostRemovals(::publish, { failures -= it }, ::sendDelete)
+    val quickSends = PostQuickSends(::publish, ::announce, ::takeBack)
     private var failures by published(emptyMap<MediaId, PostFailure>())
     private var thumbnails = emptyMap<MediaRef, ImageBitmap>()
     val files = shared ?: MediaFiles(agent, work)
@@ -155,6 +157,7 @@ class PostState(
         flow = flow,
         sentCut = sentCut,
         removal = removals.undoable,
+        quickSend = quickSends.undoable,
         removed = removals.hidden.mapTo(mutableSetOf()) { it.bytes.hex() },
         reading = reading,
     )
@@ -379,26 +382,27 @@ class PostState(
         work.launch { transmit(media) }
     }
 
-    override suspend fun deliver(file: LocalFile, kind: MediaKind, cover: ImageBitmap?): Boolean {
-        if (!ui.canPost || ui.submitting) return false
+    override suspend fun deliver(file: LocalFile, kind: MediaKind, cover: ImageBitmap?, quiet: Boolean): UploadId? {
+        if (!ui.canPost || ui.submitting) return null
         move(SendEvent.Submitted)
         sendFailure.clear()
-        return transmit(PendingMedia(file, kind), cover)
+        return transmit(PendingMedia(file, kind), cover, quiet)
     }
 
-    private suspend fun transmit(media: PendingMedia, cover: ImageBitmap? = null): Boolean {
+    private suspend fun transmit(media: PendingMedia, cover: ImageBitmap? = null, quiet: Boolean = false): UploadId? {
         val rooms = ui.chosen
         val names = ui.targets.filter { it.id in rooms }
         val ttl = lifetimeOf(agent.model.value.me?.content?.settings, media.kind).duration
         try {
-            val sent = attempt { agent.post(media.file, media.kind, rooms, ttl, notify = true) }
+            val sent = attempt { agent.post(media.file, media.kind, rooms, ttl, notify = !quiet) }
             sent.onSuccess { upload ->
                 val event = MediaEvent.Sent(media, names, upload, cover)
                 move(SendEvent.Sent(ui))
                 move(PostEvent.Arrived(event))
                 watchArrival(event)
+                if (quiet) quickSends.start(upload)
             }.onFailure { sendFailure.show(it.asClientError()) }
-            return sent.isSuccess
+            return sent.getOrNull()
         } finally {
             move(SendEvent.Failed)
         }
@@ -486,6 +490,20 @@ class PostState(
     override fun onClose() {
         closeViewer()
         removals.finish()
+        quickSends.finish()
+    }
+
+    // Both outlive the screen that offered Undo, so a closing scope must not drop them.
+    private fun announce(upload: UploadId) {
+        work.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { attempt { agent.notifyUpload(upload) } } }
+    }
+
+    private fun takeBack(upload: UploadId) {
+        work.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                attempt { agent.cancelUpload(upload) }.onFailure { events += MediaEvent.SendFailed(it.asClientError()) }
+            }
+        }
     }
 
     fun viewerItem(row: PostRow): SeriesItem? = ownItem(agent.model.value, row.media, row.postedAt, files.file(row.media.bytes.hex()))

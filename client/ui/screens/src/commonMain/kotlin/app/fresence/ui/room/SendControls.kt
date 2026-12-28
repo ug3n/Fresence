@@ -36,6 +36,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaKind
 import app.fresence.model.RoomId
+import app.fresence.model.UploadId
 import app.fresence.ui.model.RoomChoice
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.resources.Res
@@ -75,7 +76,7 @@ interface ClipSender {
     val sendFailure: Answer<ClientError>
     fun toggle(target: RoomId)
     fun resetChoice()
-    suspend fun deliver(file: LocalFile, kind: MediaKind, cover: ImageBitmap? = null): Boolean
+    suspend fun deliver(file: LocalFile, kind: MediaKind, cover: ImageBitmap? = null, quiet: Boolean = false): UploadId?
 }
 
 @Composable

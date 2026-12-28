@@ -7,6 +7,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaKind
 import app.fresence.model.RoomId
+import app.fresence.model.UploadId
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.model.RoomChoice
 import app.fresence.ui.platform.ClipCamera
@@ -61,9 +62,9 @@ private class Outbox : ClipSender {
         resets++
     }
 
-    override suspend fun deliver(file: LocalFile, kind: MediaKind, cover: ImageBitmap?): Boolean {
+    override suspend fun deliver(file: LocalFile, kind: MediaKind, cover: ImageBitmap?, quiet: Boolean): UploadId? {
         delivered += file.path
-        return accepts
+        return UploadId(file.path).takeIf { accepts }
     }
 }
 

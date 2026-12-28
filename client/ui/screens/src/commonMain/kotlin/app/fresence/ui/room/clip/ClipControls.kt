@@ -121,6 +121,7 @@ private val ClipChevronReach = 64.dp
 private val ClipStopSide = 24.dp
 internal val ClipThumbStep = 104.dp
 private val ClipThumbHintRise = 57.dp
+private val ClipQuickSendRise = 72.dp
 private val ClipStopTap = 250.milliseconds
 private val ClipLabelGap = 6.dp
 
@@ -136,6 +137,7 @@ private const val DISC_FADE_IN = 2f
 private const val GLYPH_OUT_BY = 0.4f
 const val CLIP_MORPH_TAG = "clip-morph"
 const val CLIP_SEND_TAG = "clip-send"
+const val CLIP_QUICK_SEND_TAG = "clip-quick-send"
 const val CLIP_LANDING_TAG = "clip-landing"
 private const val LANDING_LABEL_GONE_AT = 0.3f
 const val CLIP_TRASH_HINT_TAG = "clip-trash-hint"
@@ -353,7 +355,14 @@ private fun RecordButton(recording: Boolean, camera: ClipCamera, sent: Boolean, 
 
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
-internal fun HandsFreeControls(control: ClipControl, growth: () -> Float, modifier: Modifier, disc: Boolean = true, docked: Boolean = false) {
+internal fun HandsFreeControls(
+    control: ClipControl,
+    growth: () -> Float,
+    modifier: Modifier,
+    disc: Boolean = true,
+    docked: Boolean = false,
+    quickSend: (@Composable (Modifier) -> Unit)? = null,
+) {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val step = with(density) { ClipThumbStep.toPx() }
@@ -398,6 +407,7 @@ internal fun HandsFreeControls(control: ClipControl, growth: () -> Float, modifi
             Box(Modifier.graphicsLayer { thumb(-step, growth()) }) { RoundAction("delete", Res.string.clip_delete, control::cancel) }
         }
         if (!morphing) Box(Modifier.graphicsLayer { thumb(step, growth()) }) { RoundAction("cameraswitch", Res.string.clip_camera, control::flip) }
+        quickSend?.invoke(Modifier.offset(x = ClipThumbStep, y = -ClipQuickSendRise).graphicsLayer { alpha = growth() }.size(ClipControlHeight))
         Text(
             stringResource(Res.string.clip_hold_hint),
             Modifier.offset(y = -ClipThumbHintRise).graphicsLayer { alpha = growth() },
@@ -655,7 +665,9 @@ internal fun SendLanding(progress: () -> Float, pill: () -> Rect?, fab: () -> Re
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(LocalContentColor provides colors.onPrimary, LocalTextStyle provides MaterialTheme.typography.labelLarge) {
-            SendLabel(Modifier.wrapContentWidth(unbounded = true).graphicsLayer { alpha = 1f - window(progress(), 0f, LANDING_LABEL_GONE_AT) })
+            val fading = Modifier.graphicsLayer { alpha = 1f - window(progress(), 0f, LANDING_LABEL_GONE_AT) }
+            // A square start is the round quick send button, which carries the icon alone.
+            if (from.width - from.height < 1f) Symbol("send", fading) else SendLabel(fading.wrapContentWidth(unbounded = true))
         }
     }
 }

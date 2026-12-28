@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
@@ -56,6 +58,7 @@ import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
+import app.fresence.ui.resources.clip_sent
 import app.fresence.ui.resources.media_deleted_clip
 import app.fresence.ui.resources.media_deleted_photo
 import app.fresence.ui.resources.settings_failed_deleted
@@ -90,6 +93,7 @@ import app.fresence.uikit.resources.action_retry
 import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import fresence.media.v1.Kind
+import org.jetbrains.compose.resources.StringResource
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import app.fresence.uikit.resources.Res as KitRes
@@ -305,20 +309,30 @@ private fun PostEvents(post: PostState, clips: ClipRecorderState?, fabAnswer: An
         post.removals.offerUndo(true)
         onDispose { post.removals.offerUndo(false) }
     }
-    posted.removal?.let { RemovalUndo(post, it) }
+    posted.removal?.let { removal ->
+        val deleted = if (removal.kind == Kind.KIND_CLIP) Res.string.media_deleted_clip else Res.string.media_deleted_photo
+        UndoOffer(removal, deleted, post.removals::undo) { post.removals.finish(it) }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { post.removals.finish() }
+    // A send may finish after the screen stops, where no Undo would be seen, so it must not wait for one.
+    LifecycleStartEffect(post) {
+        post.quickSends.offerUndo(true)
+        onStopOrDispose { post.quickSends.offerUndo(false) }
+    }
+    posted.quickSend?.let { sent -> UndoOffer(sent, Res.string.clip_sent, post.quickSends::undo) { post.quickSends.finish(it) } }
 }
 
 @Composable
-private fun RemovalUndo(post: PostState, removal: Removal) {
+private fun <T : Any> UndoOffer(offered: T, message: StringResource, undo: (T) -> Unit, finish: (T) -> Unit) {
     val notices = LocalRunner.current.notices
-    LaunchedEffect(post, removal) {
+    val taken by rememberUpdatedState(undo)
+    val closed by rememberUpdatedState(finish)
+    LaunchedEffect(offered) {
         try {
-            val deleted = loadString(if (removal.kind == Kind.KIND_CLIP) Res.string.media_deleted_clip else Res.string.media_deleted_photo)
-            val answer = notices.show(Notice(deleted, loadString(Res.string.action_undo), window = UNDO_WINDOW))
-            if (answer == NoticeResult.ACTION) post.removals.undo(removal)
+            val answer = notices.show(Notice(loadString(message), loadString(Res.string.action_undo), window = UNDO_WINDOW))
+            if (answer == NoticeResult.ACTION) taken(offered)
         } finally {
-            post.removals.finish(removal)
+            closed(offered)
         }
     }
 }
