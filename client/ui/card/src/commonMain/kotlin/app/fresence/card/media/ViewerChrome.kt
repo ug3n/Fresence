@@ -273,10 +273,10 @@ internal fun ViewerChrome(
             val viewer = opening.viewer
             PageScrubber(
                 count,
-                { viewer?.pager?.position ?: at().toFloat() },
+                { viewer?.let { it.pager.position - it.firstPage } ?: at().toFloat() },
                 { "${it + 1} / $count" },
-                onSelect = { viewer?.pick(it) },
-                onScrub = { viewer?.goTo(it) },
+                onSelect = { viewer?.run { pick(firstPage + it) } },
+                onScrub = { viewer?.run { goTo(firstPage + it) } },
                 Modifier.testTag(VIEWER_DOTS),
                 bubble = false,
             )

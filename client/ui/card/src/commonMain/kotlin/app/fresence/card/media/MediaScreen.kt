@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -29,8 +30,9 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.toSize
+import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.sky.at
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.LocalTileOpening
@@ -44,13 +46,8 @@ import app.fresence.media.ViewerPhase
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.MotionProgress
-import app.fresence.uikit.snapshot.snapshotFlow
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 @Stable
 class MediaScreen internal constructor(internal val scope: CoroutineScope) {
@@ -69,8 +66,13 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
         if (viewer.fullscreen) viewer.place?.viewer = viewer
     }
 
-    internal fun unregister(viewer: MediaViewerState) {
-        crossing?.takeIf { it.holds(viewer) }?.loses(viewer)
+    internal fun unregister(viewer: MediaViewerState, site: TileSite = viewer.tile) {
+        if (viewer.path != null) {
+            site.left()
+            if (viewer.friends.any { it.viewed?.hosted == true }) return
+            if (viewer.phase.fullScreen) tileless += viewer else registered -= viewer
+            return
+        }
         viewer.depart(
             gone = {
                 registered -= viewer
@@ -78,60 +80,34 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
             },
             fliesBack = { tileless += viewer },
         )
+        if (viewer.viewed?.hosted == true) viewer.closePlaybacks()
     }
 
     val popup = StagePopup()
 
-    private var framed = false
-    private var pageGap = 0f
-
-    internal fun laysOut(framed: Boolean, pageGap: Float) {
-        this.framed = framed
-        this.pageGap = pageGap
-    }
+    internal var framed = false
+    internal var pageGap = 0f
 
     internal val pageWidth: Float get() = window.width + pageGap
 
     internal fun takesInput(viewer: MediaViewerState): Boolean = viewer.showing && shown === viewer
 
-    internal fun beside(viewer: MediaViewerState): IntOffset = crossing?.let { IntOffset((it.pagesAway(viewer) * pageWidth).roundToInt(), 0) } ?: IntOffset.Zero
+    val betweenFriends: Float? get() = shown?.friendAt?.takeIf { it % 1f != 0f }
 
-    internal fun backdropBeside(viewer: MediaViewerState): IntOffset = if (crossing?.later === viewer) beside(viewer) else IntOffset.Zero
+    internal val position = FriendPosition { overlays.lastOrNull() }
 
-    internal var crossing by mutableStateOf<FriendCrossing?>(null)
-        private set
+    internal fun pathFor(viewed: ViewedSeries, place: CardMediaPlace?): Boolean = place == null && !framed && viewed.series.friend != null
 
-    val crossed: Float? get() = crossing?.avatarRisen
-
-    internal fun friendBeside(viewer: MediaViewerState, by: Int): FriendPosts? = viewer.tile.friend?.beside(by)?.takeIf { !framed && viewer.place == null }
-
-    internal fun canCross(viewer: MediaViewerState, by: Int): Boolean =
-        crossing == null && viewer.phase.settledOnScreen && !viewer.zoom.zoomed && friendBeside(viewer, by) != null
-
-    internal fun cross(viewer: MediaViewerState, by: Int): FriendCrossing? {
-        if (!canCross(viewer, by)) return null
-        val friend = friendBeside(viewer, by) ?: return null
-        val begun = FriendCrossing(scope, viewer, friend, forward = by > 0) { ended -> if (crossing === ended) crossing = null }
-        crossing = begun
-        friend.enter()
-        return begun
-    }
-
-    private var asked: Job? = null
-
-    internal fun crossWhenSettled(viewer: MediaViewerState, by: Int) {
-        asked?.cancel()
-        asked = scope.launch {
-            snapshotFlow { !viewer.showing || crossing == null && viewer.phase.settledOnScreen }.first { it }
-            cross(viewer, by)?.cross()
+    internal fun viewerOf(viewed: ViewedSeries, restSlop: Float, place: CardMediaPlace? = null, initial: ViewerPhase = ViewerPhase.Closed): MediaViewerState {
+        val path = viewed.series.friend?.takeIf { pathFor(viewed, place) }?.path(viewed)
+        val items = path?.let { { it.items } } ?: { viewed.series.items }
+        val page = items().indexOfFirst { it.id == viewed.opened }.coerceAtLeast(0)
+        val viewer = MediaViewerState(page, initial, scope, items, restSlop, this, place, path)
+        if (path == null) {
+            viewer.tile.viewed = viewed
+            viewer.tile.owner = viewed.series.owner
         }
-    }
-
-    internal fun takesIn(viewer: MediaViewerState): Boolean {
-        val crossing = crossing ?: return false
-        if (crossing.takes(viewer)) return true
-        crossing.finish()
-        return false
+        return viewer
     }
 
     internal val ruleVerdicts = RuleVerdicts()
@@ -151,11 +127,11 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
     val flying get() = shown?.flownOnScreen == true
 
     val shown: MediaViewerState?
-        get() = crossing?.shown ?: opened.firstOrNull { it.showing } ?: opened.firstOrNull { it.fullscreen } ?: opened.lastOrNull { it.flyingBack }
+        get() = opened.firstOrNull { it.showing } ?: opened.firstOrNull { it.fullscreen } ?: opened.lastOrNull { it.flyingBack }
 
     internal val overlays: List<MediaViewerState>
         get() {
-            val front = crossing?.later ?: shown
+            val front = shown
             return (opened.filter { it !== front && (it.fullscreen || it.flyingBack) } + listOfNotNull(front)).filter { it.place == null }
         }
 
@@ -212,10 +188,13 @@ internal fun DrawScope.drawLifted(viewer: MediaViewerState, over: LayoutCoordina
 @Composable
 fun MediaScreenLayout(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val screen = rememberMediaScreen()
+    screen.framed = windowHoldsLightbox()
+    screen.pageGap = with(LocalDensity.current) { ViewerPageGap.toPx() }
     Box(modifier.onSizeChanged { screen.window = it.toSize() }.cardViewerInput(screen)) {
         MarkFrames(FrameAction.MEDIA_FLIGHT, screen.motion) { screen.flying }
         CompositionLocalProvider(LocalMediaScreen provides screen, *LocalCardAmbient providesWithMedia cardAmbient()) {
             content()
+            ViewerSessions(screen)
             MediaScreenHost(screen)
             CardViewerKeys(screen)
         }
@@ -233,10 +212,11 @@ internal fun OpensFullScreen(opening: TileOpening) {
     val screen = LocalMediaScreen.current ?: return
     val viewer = opening.viewer ?: return
     if (opening.series == null) return
-    SideEffect { viewer.tile.opening = opening }
+    val site = remember(viewer) { Snapshot.withoutReadObservation { viewer.siteWith(opening.series.id) } }
+    SideEffect { if (viewer.path == null || site.viewed?.inGrid == true) site.opening = opening }
     DisposableEffect(screen, viewer) {
         screen.register(viewer)
-        onDispose { screen.unregister(viewer) }
+        onDispose { screen.unregister(viewer, site) }
     }
     DisposableEffect(screen, viewer) { onDispose { screen.dropClipSlot(viewer) } }
 }
@@ -258,17 +238,18 @@ internal fun OriginMedia(itemId: String, aspect: Float?, file: String? = null, p
     val viewer = opening?.viewer
     if (opening?.series == null || screen == null || viewer == null) return view(true)
     val drawn = LocalDrawnAlpha.current
-    SideEffect { viewer.tile.alpha = drawn }
+    val site = remember(viewer) { Snapshot.withoutReadObservation { viewer.siteWith(itemId) } }
+    SideEffect { site.alpha = drawn }
     val media = remember(viewer, itemId, aspect, file, picture) { ScreenMedia(itemId, aspect, picture, view) }
     media.view = view
     // Set while composing: the screen hosts the view under the media's item, and a media set after the frame would have it
     // compose the next item's clip player under the item before, then throw that player away.
-    viewer.media = media
+    if (viewer.viewed == null || viewer.phase == ViewerPhase.Closed) viewer.media = media
     DisposableEffect(media) { onDispose { if (viewer.media === media && !viewer.fullscreen) viewer.media = null } }
     val closed = viewer.phase == ViewerPhase.Closed
     Box(
         Modifier.fillMaxSize()
-            .onPlaced { viewer.tile.placedAt(it) }
+            .onPlaced { site.placedAt(it) }
             .graphicsLayer { alpha = if (closed) 1f else 0f },
     ) {
         view(closed)

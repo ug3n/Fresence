@@ -182,12 +182,15 @@ private fun DrawScope.drawInFlightRow(row: FlightRow, drawn: Rect, at: Offset, d
 
 private fun LayoutCoordinates.box() = Rect(positionInRoot(), size.toSize())
 
-private fun MediaViewerState.flownRect(screen: MediaScreen, box: Rect, pull: Offset) =
-    flight.place(tile.origin, box.translate(-pull).scaledAroundCentre(pulledScale), Rect(Offset.Zero, screen.window))
+private fun MediaViewerState.flownRect(screen: MediaScreen, box: Rect, pull: Offset): Rect {
+    val window = Rect(Offset.Zero, screen.window)
+    return flight.place(tile.originIn(window), box.translate(-pull).scaledAroundCentre(pulledScale), window)
+}
 
 private fun MediaViewerState.shownAlpha(screen: MediaScreen, placed: LayoutCoordinates?): Float {
     val p = flight.p.coerceIn(0f, 1f)
-    val end = placed?.takeIf { it.isAttached }?.let { flight.end(tile.origin, it.box(), Rect(Offset.Zero, screen.window)) }
+    val window = Rect(Offset.Zero, screen.window)
+    val end = placed?.takeIf { it.isAttached }?.let { flight.end(tile.originIn(window), it.box(), window) }
     return if (end != null && end.seen < 1f) vanishWindow(p) else lerp(tile.alpha(), 1f, p)
 }
 
@@ -241,8 +244,8 @@ internal fun rememberFlightClip(opening: TileOpening): FlightClip? {
         opening.landsWithDots -> FlightCut.OriginShape
         else -> FlightCut.OriginAspect
     }
-    return remember(cut, viewer) {
-        FlightClip(viewer.tileSlot, viewer.screenSlot, { viewer.screenFrame }, { viewer.tile.frame }, cut) { viewer.tile.inset }
+    return remember(cut, viewer, viewer.tile) {
+        FlightClip(viewer.tile.slot, viewer.screenSlot, { viewer.screenFrame }, { viewer.tile.frame }, cut) { viewer.tile.inset }
     }
 }
 

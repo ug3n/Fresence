@@ -63,7 +63,7 @@ internal sealed interface StageEffect {
     data object CancelHold : StageEffect
     data object ConsumeFinger : StageEffect
     data object ConsumeAll : StageEffect
-    class Sample(val position: Offset, val at: Long) : StageEffect
+    data object Sample : StageEffect
     class Transform(val withZoom: Boolean) : StageEffect
     class Pause(val paused: Boolean) : StageEffect
     class Release(val velocity: Float) : StageEffect
@@ -112,11 +112,11 @@ internal data class StageTouch(
         if (gesture == StageGesture.PINCH || gesture == StageGesture.PAN) return carrying(facts)
         val finger = facts.finger ?: return Reduced(copy(over = true), emptyList())
         if (!finger.pressed) {
-            val effects = if (gesture == StageGesture.TAP) listOf(StageEffect.ConsumeFinger) else emptyList()
+            val effects = listOfNotNull(StageEffect.Sample, StageEffect.ConsumeFinger.takeIf { gesture == StageGesture.TAP })
             return Reduced(copy(upAt = finger.at, over = true), effects)
         }
         val next = copy(travel = finger.position - started)
-        val effects = mutableListOf<StageEffect>(StageEffect.Sample(finger.position, finger.at))
+        val effects = mutableListOf<StageEffect>(StageEffect.Sample)
         if (gesture == StageGesture.TAP && next.travel.getDistance() > config.slop) {
             val crossed = next.crossed(facts, effects)
             if (crossed.gesture == StageGesture.PASS) return Reduced(crossed.copy(over = true), effects)

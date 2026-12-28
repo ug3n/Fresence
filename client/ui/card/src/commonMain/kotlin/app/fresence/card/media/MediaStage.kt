@@ -58,7 +58,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
@@ -177,7 +176,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, fram
                         actions.tap()
                         true
                     }
-                    if (playback.count > 1 || actions.crosses()) {
+                    if (actions.pageCount > 1) {
                         customActions = listOf(
                             CustomAccessibilityAction(nextLabel) { actions.canStep(1).also { if (it) actions.step(1) } },
                             CustomAccessibilityAction(previousLabel) { actions.canStep(-1).also { if (it) actions.step(-1) } },
@@ -213,7 +212,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, fram
         val seekIn = remember(playback) { Animatable(if (playback === openedOn) 1f else 0f) }
         LaunchedEffect(seekIn) { seekIn.animateTo(1f, chromeEffects) }
         val shown = Modifier.graphicsLayer { alpha = overClipAlpha() }
-        val pulled = if (dismiss == null) Modifier else Modifier.offset { dismiss.value.round() + (screen?.beside(opening.viewer) ?: IntOffset.Zero) }
+        val pulled = if (dismiss == null) Modifier else Modifier.offset { dismiss.value.round() }
         if (rims != null) {
             if (playback.seekable) {
                 RimSeek(
@@ -358,6 +357,7 @@ private fun ReelStill(item: SeriesItem.Reel, cropped: Boolean, side: Int, shape:
     Box(if (cropped) modifier else Modifier) {
         if (cropped && blur != null) Image(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box((if (cropped) Modifier.fillMaxSize() else Modifier.aspectRatio(aspect).then(modifier)).mediaSlot(null, shape)) {
+            if (!cropped && still == null && blur != null) Image(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             if (live && file != null) {
                 FileFrameBox(file, still, Modifier.fillMaxSize())
             } else {

@@ -42,6 +42,7 @@ import app.fresence.card.tile.on
 import app.fresence.card.tile.stillSide
 import app.fresence.media.MediaSlot
 import app.fresence.media.MediaZoom
+import app.fresence.media.NeighbourClip
 import app.fresence.media.SlotShape
 import app.fresence.media.ViewerEvent
 import app.fresence.media.ViewerPhase
@@ -55,6 +56,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.time.Duration
 
 // One PagerState drives one composed pager: the tile's while the viewer is closed, the overlay's from the open tap to the close landing.
@@ -64,11 +67,16 @@ class MediaViewerState internal constructor(
     initial: ViewerPhase,
     private val scope: CoroutineScope,
     internal val items: () -> List<SeriesItem>,
-    private val restSlop: Float,
+    internal val restSlop: Float,
     private val host: MediaScreen?,
     place: CardMediaPlace? = null,
+    internal val path: ViewerPath? = null,
 ) {
-    internal val tile = TileSite()
+    private val onlySite = TileSite()
+    internal val tile: TileSite get() = shownPage?.site ?: onlySite
+    internal val firstPage: Int get() = firstPageOf(tile)
+    internal val viewed: ViewedSeries? get() = tile.viewed
+    internal val neighbour = NeighbourClip()
 
     // Changes only on opening from closed: a resize must not move a playing clip to another host.
     internal var place by mutableStateOf(place)
@@ -79,9 +87,7 @@ class MediaViewerState internal constructor(
     internal val dust = ViewerDust(scope)
     internal val playbacks = mutableMapOf<String, SeriesPlayback>()
     internal var screenFrame by mutableStateOf(Size.Zero)
-    internal val tileSlot = MediaSlot()
     internal val screenSlot = MediaSlot()
-    internal var nextSeat: LayoutCoordinates? = null
     internal val lifted = mutableStateListOf<LiftedChrome>()
     val flight = Flight(scope, ScreenSpring, ScreenCloseSpring, if (initial.fullScreen) 1f else 0f, pulls = SlideSpring)
 
@@ -123,19 +129,62 @@ class MediaViewerState internal constructor(
 
     // The pager finds a page by key only when it is measured, so right after an item before it expires the page
     // number still points one item further; the measured key does not.
-    private fun itemAt(key: Any?, page: Int): SeriesItem? = items().let { all ->
-        all.firstOrNull { it.id == key } ?: all.getOrNull(page) ?: all.lastOrNull()
-    }
+    private fun pageAt(key: Any?, page: Int): Int = (0 until count).firstOrNull { keyAt(it) == key } ?: page.coerceAtMost(count - 1)
 
-    internal val shown: SeriesItem? get() = itemAt(shownKey, heading)
+    internal fun keyAt(page: Int): Any = if (path != null) path.pages.getOrNull(page)?.key ?: page else items().getOrNull(page)?.id ?: page
 
-    internal val landed: SeriesItem? get() = if (tile.friend?.arriving == true) null else itemAt(landedKey, landedPage)
+    val shown: SeriesItem? get() = items().getOrNull(pageAt(shownKey, heading))
+
+    internal val shownPage: ViewerPage? get() = path?.pages?.getOrNull(pageAt(shownKey, heading))
+
+    internal val landed: SeriesItem? get() = items().getOrNull(pageAt(landedKey, landedPage))
 
     internal fun pageOf(id: String): Int = items().indexOfFirst { it.id == id }
 
+    internal val position: Float get() = pageAt(keyOf(pager.currentPage), pager.currentPage) + pager.currentPageOffsetFraction
+
+    internal val moving: Boolean get() = paging || phase is ViewerPhase.Opening || phase is ViewerPhase.Closing || flight.pull.value != Offset.Zero
+
+    internal val friends: List<TileSite> get() = path?.friends ?: listOf(onlySite)
+
+    internal val friendAt: Float get() = path?.friendAt(position) ?: 0f
+
+    internal fun siteOf(friend: FriendPosts?): TileSite = path?.siteOf(friend) ?: tile
+
+    internal fun siteWith(id: String?): TileSite = path?.siteWith(id) ?: tile
+
+    internal fun postsOf(site: TileSite): List<SeriesItem> = path?.postsOf(site) ?: items()
+
+    internal fun postsBeside(id: String?): List<SeriesItem> = path?.run { siteWith(id)?.let(::postsOf).orEmpty() } ?: items()
+
+    internal fun firstPageOf(site: TileSite): Int = path?.firstPageOf(site) ?: 0
+
+    internal fun placeBeside(id: String): Int = pageOf(id).let { if (it < 0) it else it - firstPageOf(siteWith(id)) }
+
+    internal fun shownIn(site: TileSite): SeriesItem? = when {
+        site === tile -> shown
+        friends.indexOf(site) > friends.indexOf(tile) -> postsOf(site).firstOrNull()
+        else -> postsOf(site).lastOrNull()
+    }
+
+    internal fun hasLeft(site: TileSite): Boolean = path != null && (site !== tile || site.viewed?.series?.items?.none { it.id == shown?.id } == true)
+
+    internal fun flipToFriend(by: Int) {
+        val site = friends.getOrNull(friends.indexOf(tile) + by) ?: return
+        val page = firstPageOf(site) + if (by > 0) 0 else postsOf(site).lastIndex
+        zoom.reset()
+        scope.launch { pager.animateScrollToPage(page, animationSpec = LandingSpring) }
+    }
+
+    internal fun leadsToGone(): Boolean = path != null && position.let { listOf(floor(it), ceil(it)) }.any { page ->
+        page.toInt() != heading && path.pages.getOrNull(page.toInt())?.gone == true
+    }
+
+    internal suspend fun turnBack() = pager.animateScrollToPage(pageAt(shownKey, heading), animationSpec = LandingSpring)
+
     internal val coming: SeriesItem? get() = if (paging) items().getOrNull(heading) else null
 
-    internal fun leaves(page: Int): Boolean = paging && heading != page || landed?.id != items().getOrNull(page)?.id
+    internal fun leaves(id: String): Boolean = paging && heading != pageOf(id) || landed?.id != id
 
     private var asked by mutableStateOf(initial)
 
@@ -179,13 +228,6 @@ class MediaViewerState internal constructor(
 
     internal fun leaveForAnother() = switchFullScreen(false, dragged = false)
 
-    internal fun drop() {
-        if (!phase.fullScreen) return
-        zoom.reset()
-        move(ViewerEvent.CloseAsked(dragged = false))
-        flight.follow(0f)
-    }
-
     internal fun dragAway(speed: Offset) {
         if (zoom.pose.scale > 1f) return showFullScreen(false, dragged = true)
         switchFullScreen(false, dragged = true, released = speed)
@@ -197,7 +239,6 @@ class MediaViewerState internal constructor(
         if (on) move(ViewerEvent.OpenAsked(heading)) else move(ViewerEvent.CloseAsked(dragged))
         val now = asked
         if (now == was || now !is ViewerPhase.Opening && now !is ViewerPhase.Closing) return
-        if (!on) host?.crossing?.takeIf { it.shown === this }?.turnBack()
         zoomingOut?.cancel()
         if (was == ViewerPhase.Closed) startAfresh()
         when {
@@ -218,9 +259,7 @@ class MediaViewerState internal constructor(
     }
 
     private fun rise() {
-        if (host?.takesIn(this) == true) return flight.follow(1f)
         host?.closeOthers(this)
-        tile.friend?.setsOut()
         place?.viewer = this
         flight.open(composesFirst = place != null)
     }
@@ -334,12 +373,19 @@ internal fun rememberSeriesViewer(
     page: Int,
     initial: () -> ViewerPhase,
     place: CardMediaPlace? = null,
+    series: ViewedSeries? = null,
     items: () -> List<SeriesItem>,
 ): MediaViewerState {
     val host = LocalMediaScreen.current
     val scope = host?.scope ?: rememberCoroutineScope()
     val restSlop = with(LocalDensity.current) { PageRestSlop.toPx() }
-    val viewer = remember(key) { Snapshot.withoutReadObservation { MediaViewerState(page, initial(), scope, items, restSlop, host, place) } }
+    val viewer = remember(key) {
+        Snapshot.withoutReadObservation {
+            series?.series?.friend?.viewer
+                ?: series?.takeIf { host?.pathFor(it, place) == true }?.let { host?.viewerOf(it, restSlop, initial = initial()) }
+                ?: MediaViewerState(page, initial(), scope, items, restSlop, host, place)
+        }
+    }
     SideEffect { viewer.offeredPlace = place }
     return viewer
 }
@@ -370,9 +416,9 @@ fun SeriesPager(
                 pageSpacing = gap,
                 beyondViewportPageCount = 1,
                 userScrollEnabled = false,
-                key = { opening.items.getOrNull(it)?.id ?: it },
+                key = { opening.viewer?.keyAt(it) ?: opening.items.getOrNull(it)?.id ?: it },
             ) { page ->
-                val item = opening.items.getOrNull(page)?.let { opening.viewer?.drawnOn(it) ?: it } ?: return@HorizontalPager
+                val item = opening.pages.getOrNull(page)?.let { opening.viewer?.drawnOn(it) ?: it } ?: return@HorizontalPager
                 // The shown item's still stays composed under its media, so it is decoded by the time a step hands its page back to the pager.
                 Box(
                     Modifier.fillMaxSize().then(onEachPage(item)).graphicsLayer { alpha = if (item.id == shownId() || !neighbours) 0f else 1f },
@@ -386,10 +432,10 @@ fun SeriesPager(
 }
 
 internal fun PagerState.pagesAway(opening: TileOpening, id: String): Float? =
-    pageDrawing(opening.items, opening.viewer?.standIns.orEmpty(), id).takeIf { it >= 0 }?.let { it - currentPage - currentPageOffsetFraction }
+    pageDrawing(opening.pages, opening.viewer?.standIns.orEmpty(), id).takeIf { it >= 0 }?.let { it - currentPage - currentPageOffsetFraction }
 
 internal fun Modifier.onPage(pager: PagerState?, opening: TileOpening?, id: String, drawnInFlight: () -> Boolean = { false }): Modifier =
-    if (pager == null || opening == null || opening.items.none { it.id == id }) {
+    if (pager == null || opening == null || opening.pages.none { it.id == id }) {
         this
     } else {
         graphicsLayer {
@@ -400,7 +446,7 @@ internal fun Modifier.onPage(pager: PagerState?, opening: TileOpening?, id: Stri
         }
     }
 
-internal fun Modifier.fadesOffPage(pager: PagerState?, opening: TileOpening, id: String): Modifier = if (pager == null || opening.items.none { it.id == id }) {
+internal fun Modifier.fadesOffPage(pager: PagerState?, opening: TileOpening, id: String): Modifier = if (pager == null || opening.pages.none { it.id == id }) {
     this
 } else {
     graphicsLayer { alpha = 1f - abs(pager.pagesAway(opening, id) ?: 1f).coerceAtMost(1f) }

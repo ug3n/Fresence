@@ -532,6 +532,16 @@ internal fun handoverProblem(
     return null
 }
 
+internal fun <T : Any> handoverOrderProblem(name: String, shown: List<T?>, from: T, to: T, gapBefore: Boolean = false): String? {
+    val arrived = shown.indexOf(to)
+    if (arrived < 0) return "$name never showed $to"
+    val wrong = shown.indices.firstOrNull { i ->
+        val now = shown[i]
+        if (i >= arrived) now != to else now != from && !(gapBefore && now == null)
+    } ?: return null
+    return "$name shows ${shown[wrong] ?: "nothing"} at frame $wrong of ${shown.size}; $from hands over to $to, first shown at frame $arrived"
+}
+
 private fun samePicture(a: List<Color>, b: List<Color>, tolerance: Float) =
     a.isNotEmpty() && a.size == b.size && a.zip(b).all { (x, y) -> oklabDistance(x, y) <= tolerance }
 

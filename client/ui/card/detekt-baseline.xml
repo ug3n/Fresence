@@ -15,7 +15,6 @@
     <ID>CyclomaticComplexMethod:MediaScreenHost.kt:@Composable private fun MediaScreenHost</ID>
     <ID>CyclomaticComplexMethod:MediaStage.kt:@Composable internal fun BoxScope.MediaStage</ID>
     <ID>CyclomaticComplexMethod:MediaViewerState.kt:MediaViewerState$private fun switchFullScreen</ID>
-    <ID>CyclomaticComplexMethod:OpenMediaViewer.kt:@Suppress("ktlint:compose:modifier-missing-check", "LongParameterList") @Composable fun rememberMediaViewing: MediaViewing?</ID>
     <ID>CyclomaticComplexMethod:Picture.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun Picture</ID>
     <ID>CyclomaticComplexMethod:Resolve.kt:internal fun WidgetView.backdrop: Backdrop?</ID>
     <ID>CyclomaticComplexMethod:SeasonTiles.kt:@Composable private fun BoxScope.GlobeTile</ID>
@@ -41,7 +40,6 @@
     <ID>LongMethod:ComputerTile.kt:@Composable internal fun ComputerTile</ID>
     <ID>LongMethod:MediaScreenHost.kt:@Composable private fun MediaScreenHost</ID>
     <ID>LongMethod:MediaStage.kt:@Composable internal fun BoxScope.MediaStage</ID>
-    <ID>LongMethod:OpenMediaViewer.kt:@Suppress("ktlint:compose:modifier-missing-check", "LongParameterList") @Composable fun rememberMediaViewing: MediaViewing?</ID>
     <ID>LongMethod:Picture.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun Picture</ID>
     <ID>LongMethod:StageActions.kt:internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGestures</ID>
     <ID>LongMethod:Tiles.kt:@Composable @Suppress("ktlint:standard:max-line-length") fun WidgetTile</ID>

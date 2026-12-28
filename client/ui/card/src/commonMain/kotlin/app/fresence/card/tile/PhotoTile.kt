@@ -25,8 +25,10 @@ import app.fresence.card.media.FetchMark
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.OriginMedia
 import app.fresence.card.media.Placeholder
+import app.fresence.card.media.SeriesOrigin
 import app.fresence.card.media.aspect
 import app.fresence.card.media.onPage
+import app.fresence.card.media.viewedItem
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.lifetime_kind_photo
 import app.fresence.card.resources.tile_no_photo
@@ -71,6 +73,8 @@ fun BoxWithConstraintsScope.PhotoTile(view: WidgetView, photoFile: String?) {
         return
     }
     val opened = LocalTileOpening.current?.takeIf { it.opened }
+    val viewed = opened?.viewer?.viewedItem(post.postId)
+    if (viewed != null) return SeriesOrigin(opened.viewer, opened, viewed)
     if (opened == null || photo.width <= 0 || photo.height <= 0) {
         Art(photoFile, "photo_camera", Modifier.fillMaxSize().opensTile(stringResource(Res.string.lifetime_kind_photo)))
         return
@@ -101,7 +105,9 @@ class TileOpening(
     private val fixedItems = items
 
     // The viewer's pager counts pages from its live list: keys and positions have to read that one, at measure and draw time.
-    val items: List<SeriesItem> get() = viewer?.items?.invoke() ?: fixedItems
+    internal val pages: List<SeriesItem> get() = viewer?.items?.invoke() ?: fixedItems
+
+    val items: List<SeriesItem> get() = viewer?.postsBeside(series?.id) ?: fixedItems
     val opened: Boolean get() = openedSize != null
     val press = MutableInteractionSource()
 }

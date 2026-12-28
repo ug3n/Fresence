@@ -45,6 +45,7 @@ import app.fresence.card.geometry.rowsSpanning
 import app.fresence.card.geometry.span
 import app.fresence.card.media.LastClipLinger
 import app.fresence.card.media.MediaFetch
+import app.fresence.card.media.ViewedSeries
 import app.fresence.card.media.followPages
 import app.fresence.card.media.rememberSeriesViewer
 import app.fresence.card.media.restartsOnReturn
@@ -165,17 +166,16 @@ fun CardGrid(
     val mount = rememberGridMount(visible)
     val queued = mount?.takeIf { tileEnter == null && arrival == null }
     val openedTile = visible.firstOrNull { it.id == stagedId && !it.dimmed }
-    val openingKind = openedTile?.widget?.kind
     val single = remember(openedTile?.view, photoFile, clipFile) { openedTile?.view?.singleSeries(photoFile, clipFile) }
-    val activeSeries = openingKind?.takeIf { it.showsSeries }?.let { series ?: single }?.takeIf { it.items.isNotEmpty() }
+    val ownSeries = openedTile?.takeIf { it.widget.kind.showsSeries }?.let { series ?: single }?.takeIf { it.items.isNotEmpty() }
+    val activeSeries = ownSeries?.offered
     val latestSeries by rememberUpdatedState(activeSeries)
-    val viewer = if (activeSeries != null) {
-        val page = activeSeries.items.indexOfFirst { it.id == openItem }.coerceAtLeast(0)
-        rememberSeriesViewer(opening.viewerKey, page, { opening.initial(page) }, opening.place) { latestSeries?.items.orEmpty() }
-    } else {
-        null
+    val viewer = activeSeries?.let { offered ->
+        val page = offered.items.indexOfFirst { it.id == openItem }.coerceAtLeast(0)
+        val viewed = ViewedSeries(offered, offered.items[page].id, size = null)
+        rememberSeriesViewer(opening.viewerKey, page, { opening.initial(page) }, opening.place, viewed) { latestSeries?.items.orEmpty() }
     }
-    val pagedId by remember(viewer) { derivedStateOf(structuralEqualityPolicy()) { viewer?.shown?.id } }
+    val pagedId by remember(viewer) { derivedStateOf(structuralEqualityPolicy()) { viewer?.run { shownIn(siteOf(latestSeries?.friend)) }?.id } }
     val landedId by remember(viewer) { derivedStateOf(structuralEqualityPolicy()) { viewer?.landed?.id } }
     val shownItem = activeSeries?.shown(pagedId ?: openItem)
     fun openTile(tile: VisibleTile, revealed: Revealing? = null) {
@@ -194,10 +194,10 @@ fun CardGrid(
         reveal.onDone()
     }
     val latestViewer by rememberUpdatedState(viewer)
-    SideEffect { opening.attach(viewer, activeSeries) }
+    SideEffect { opening.attach(viewer, ownSeries) }
     val tileGone = openId != null && (openedTile == null || activeSeries == null)
     LaunchedEffect(tileGone) { if (tileGone) opening.on(TileEvent.TileGone) }
-    var lastShown by remember(viewer) { mutableStateOf(openItem.takeUnless { activeSeries?.friend?.arriving == true }) }
+    var lastShown by remember(viewer) { mutableStateOf(openItem) }
     LaunchedEffect(viewer, pagedId) {
         val item = latestSeries?.items?.firstOrNull { it.id == pagedId } ?: return@LaunchedEffect
         if (item.id != openItem) opening.on(TileEvent.ItemShown(item.id))
@@ -206,11 +206,11 @@ fun CardGrid(
         val item = latestSeries?.items?.firstOrNull { it.id == landedId } ?: return@LaunchedEffect
         if (item.id != lastShown) {
             lastShown = item.id
-            latestSeries?.onOpened(item)
+            if (viewer?.viewed == null) latestSeries?.onOpened(item)
         }
     }
     viewer?.let {
-        LaunchedEffect(it) { it.followPages() }
+        LaunchedEffect(it) { if (it.viewed == null) it.followPages() }
         LaunchedEffect(it) { opening.watch(it) }
     }
     val media = cardAmbient().media
@@ -225,7 +225,7 @@ fun CardGrid(
     DisposableEffect(playback) { onDispose { playback?.interact() } }
     LaunchedEffect(playback, viewer) {
         when {
-            playback == null -> Unit
+            playback == null || viewer?.viewed != null -> Unit
             viewer == null -> if (playback.ended) playback.restart()
             else -> viewer.restartsOnReturn(playback, shownItem?.file, media.store.players)
         }
@@ -266,7 +266,7 @@ fun CardGrid(
                 size = DpSize(width, width).takeIf { openId != null && openedTile != null },
                 item = item,
                 shown = shownItem,
-                series = activeSeries,
+                series = ownSeries,
                 viewer = viewer,
                 playback = playback,
             )

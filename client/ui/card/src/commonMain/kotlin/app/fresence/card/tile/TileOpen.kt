@@ -81,7 +81,9 @@ class TileOpenState internal constructor(private val scope: CoroutineScope, init
     internal fun itemOn(tile: String): String? = staged?.takeIf { it.tile == tile }?.item ?: stage.closedOn[tile]
 
     internal fun attach(viewer: MediaViewerState?, series: TileSeries?) {
-        viewer?.tile?.owner = series?.owner
+        val site = viewer?.siteOf(series?.friend)
+        if (viewer?.path == null || series != null) site?.owner = series?.owner
+        if (series != null && stage is Stage.Viewing) site?.viewed?.hostedInGrid(series.offered)
         val current = stage as? Stage.Staged ?: return
         current.opening.viewer = viewer
         current.opening.series = series
@@ -104,13 +106,13 @@ class TileOpenState internal constructor(private val scope: CoroutineScope, init
         stage = viewing
         land { landed.snapTo(0f) }
         val series = viewing.opening.series
-        series?.takeUnless { it.friend?.arriving == true }?.items?.firstOrNull { it.id == viewing.viewed.item }?.let { series.onOpened(it) }
+        series?.takeIf { it.friend?.viewer == null }?.items?.firstOrNull { it.id == viewing.viewed.item }?.let { series.onOpened(it) }
     }
 
     private fun close(viewing: Stage.Viewing) {
         val (viewed, opening) = viewing
         stage = Stage.Farewell(viewed, opening, viewing.closedOn + (viewed.tile to viewed.item))
-        opening.viewer?.playbacks?.values?.forEach { it.closing() }
+        opening.viewer?.takeIf { it.path == null || it.phase == ViewerPhase.Closed }?.playbacks?.values?.forEach { it.closing() }
         val fades = opening.series?.shown(viewed.item)?.id?.let { it != viewed.item } == true
         land { if (fades) landed.animateTo(1f, Motion.handoffFade) else landed.snapTo(1f) }
     }
@@ -125,15 +127,16 @@ class TileOpenState internal constructor(private val scope: CoroutineScope, init
         val viewedTile = (old as? TilePhase.Viewing)?.tile
         when (event) {
             is TileEvent.Tap -> if (event.tile == viewedTile) viewer.showFullScreen(true)
-            is TileEvent.Reveal -> if (event.tile == viewedTile) viewer.goTo(viewer.pageOf(event.item))
+            is TileEvent.Reveal -> if (event.tile == viewedTile && opening?.series?.friend?.viewer !== viewer) viewer.goTo(viewer.pageOf(event.item))
             TileEvent.Back, TileEvent.Close, TileEvent.Lingered -> viewer.showFullScreen(false)
             else -> Unit
         }
     }
 
     internal suspend fun watch(viewer: MediaViewerState) {
-        viewer.showFullScreen(true)
-        snapshotFlow { viewer.phase }.first { it == ViewerPhase.Closed }
+        val site = viewer.siteOf(opening?.series?.friend)
+        if (viewer.phase == ViewerPhase.Closed) viewer.showFullScreen(true)
+        snapshotFlow { viewer.phase == ViewerPhase.Closed || viewer.hasLeft(site) }.first { it }
         on(TileEvent.ViewerClosed)
     }
 

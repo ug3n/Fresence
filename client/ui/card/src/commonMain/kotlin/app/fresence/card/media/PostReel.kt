@@ -92,7 +92,7 @@ internal class StripRow(private val count: Int, private val room: Float, density
 }
 
 @Stable
-internal class PostReel(private val viewer: MediaViewerState, private val scope: CoroutineScope, private val haptics: Haptics) {
+internal class PostReel(private val viewer: MediaViewerState, private val friend: TileSite, private val scope: CoroutineScope, private val haptics: Haptics) {
     private val hand = Settle(0f, scope, Coast)
     private val lead = Settle(0f, scope, Motion.panel(STRIP_REST))
     private val change = Settle(0f, scope, Motion.panel(STRIP_REST))
@@ -104,11 +104,15 @@ internal class PostReel(private val viewer: MediaViewerState, private val scope:
     private var held = emptyList<SeriesItem>()
     private var leaving by mutableStateOf<SeriesItem?>(null)
 
-    private val last get() = (viewer.count - 1).coerceAtLeast(0).toFloat()
+    private val first get() = viewer.firstPageOf(friend)
 
-    val heading: Int get() = viewer.heading
+    private val last get() = viewer.postsOf(friend).lastIndex.coerceAtLeast(0).toFloat()
 
-    val position: Float get() = (if (leads) hand.value else viewer.pager.position + lead.value).coerceIn(0f, last)
+    private val paged get() = (viewer.position - first).coerceIn(0f, last)
+
+    val heading: Int get() = (viewer.heading - first).coerceIn(0, last.toInt())
+
+    val position: Float get() = (if (leads) hand.value else paged + lead.value).coerceIn(0f, last)
 
     val scrubbing: Boolean by derivedStateOf { leads && turnsPages && (fingerDown || abs(hand.value - hand.target) >= 0.5f) }
 
@@ -171,7 +175,7 @@ internal class PostReel(private val viewer: MediaViewerState, private val scope:
             turnsPages = false
             coast(at, 0f, Motion.panel(STRIP_REST))
         }
-        viewer.pick(at)
+        viewer.pick(first + at)
     }
 
     // The strip gives way to the pager once it has come to rest, or as soon as the pager leaves the page the strip brought it to.
@@ -180,20 +184,20 @@ internal class PostReel(private val viewer: MediaViewerState, private val scope:
         hand.settle(to.toFloat(), speed, spec = spec)
         coasting = scope.launch {
             var arrived = false
-            snapshotFlow { hand.running to (viewer.pager.position == to.toFloat()) }.first { (running, there) ->
+            snapshotFlow { hand.running to (viewer.position - first == to.toFloat()) }.first { (running, there) ->
                 val pagedAway = arrived && !there
                 arrived = arrived || there
                 pagedAway || !running
             }
-            lead.follow(position - viewer.pager.position)
+            lead.follow(position - paged)
             lead.settle(0f)
             leads = false
         }
     }
 
     suspend fun turnPages() = snapshotFlow { if (leads && turnsPages) position.roundToInt() else null }.filterNotNull().collect { page ->
-        if (page == viewer.heading) return@collect
+        if (page == heading) return@collect
         haptics.play(Haptic.SCRUB_STEP)
-        viewer.goTo(page)
+        viewer.goTo(first + page)
     }
 }

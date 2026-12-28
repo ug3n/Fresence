@@ -98,16 +98,17 @@ class ViewerOwnActionsTest {
     }
 
     @Test
-    fun theOwnActionsStandOnTheirOwnFloorAboveThePanelInsideThePhoneWidth() = runSkikoComposeUiTest(PhoneWindow) {
+    fun theOwnActionsStandAtTheBottomOfThePhoneAndTheHeaderKeepsTheAgeAndTheClose() = runSkikoComposeUiTest(PhoneWindow) {
         show(actions)
         val close = onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().boundsInRoot
         val bell = onNodeWithTag(VIEWER_NOTIFY).fetchSemanticsNode().boundsInRoot
         val delete = onNodeWithTag(VIEWER_DELETE).fetchSemanticsNode().boundsInRoot
         val age = onNodeWithTag(POST_RING_AGE).fetchSemanticsNode().boundsInRoot
-        assertTrue(bell.top > age.bottom && delete.top > age.bottom, "own actions left the header")
-        assertTrue(bell.bottom <= close.top && delete.bottom <= close.top, "own actions stand in the panel")
+        assertTrue(minOf(bell.top, delete.top) > maxOf(age.bottom, close.bottom), "own actions stand in the header")
+        assertTrue(minOf(bell.top, delete.top) > PhoneWindow.height / 2, "own actions left the bottom of the screen")
+        assertTrue(maxOf(bell.bottom, delete.bottom) <= PhoneWindow.height, "own actions overflow the phone height")
         assertTrue(bell.left >= 0f && delete.right <= PhoneWindow.width, "own actions overflow the phone width")
-        assertTrue(close.right <= PhoneWindow.width, "the bar overflows the phone width")
+        assertTrue(age.right <= close.left && close.right <= PhoneWindow.width, "the header overflows the phone width")
     }
 
     @Test

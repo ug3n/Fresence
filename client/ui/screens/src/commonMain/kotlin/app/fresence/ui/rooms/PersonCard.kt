@@ -220,8 +220,8 @@ private fun cardLocals(card: PersonUi): Array<ProvidedValue<*>> = arrayOf(
 
 private fun PersonCardView.drawnSpot(post: String, expanded: Boolean): MediaSpot? = mediaSpot(post)?.takeIf { expanded || it.grid == GridKind.ROW }
 
-private fun FriendPosts.holds(posts: List<SeriesItem>, seen: Set<String>?, spotOf: (String) -> MediaSpot?, scroll: CardScroll, pick: (String) -> Unit) =
-    holds(posts, seen, open = { if (spotOf(it) == null) pick(it) else reveals(it) }) { scroll.bringIntoView.bringIntoView() }
+private fun FriendPosts.holdsCard(series: TileSeries, spotOf: (String) -> MediaSpot?, pick: (String) -> Unit) =
+    holds(series, open = { if (spotOf(it) == null) pick(it) else reveals(it) })
 
 private fun FriendPosts.revealing(grid: GridKind, spotOf: (String) -> MediaSpot?): Revealing? {
     val post = revealed ?: return null
@@ -292,31 +292,23 @@ fun PersonCard(
     val cardRims = remember(account) { DrawnRims() }
     val seenIds = seen?.keys ?: items.mapTo(HashSet()) { it.id }
     val ownActions = own?.posts?.cardActions?.collectAsStateWithLifecycle()?.value
+    val allPosts = cardMedia.items(view.posts)
+    val postedIds = seen?.keys ?: allPosts.mapTo(HashSet()) { it.id }
+    val posted = TileSeries(allPosts.takeIf { shown }.orEmpty(), postedIds, card.me, share, ownActions, owner, onOpened = cardMedia.markOpened)
     val series = items.takeIf { it.isNotEmpty() }?.let {
-        TileSeries(
-            items,
-            seenIds,
-            own = card.me,
-            onOpened = cardMedia.markOpened,
-            onShare = share,
-            ownActions = ownActions,
-            owner = owner,
-            drawnRims = media?.drawnRims ?: cardRims,
-            cover = remember(items.map { it.id }) { items.cover(seenIds).id },
-            place = unfolding.offered,
-        )
+        val cover = remember(items.map { it.id }) { items.cover(seenIds).id }
+        posted.inTiles(items, seenIds, media?.drawnRims ?: cardRims, cover, unfolding.offered)
     }
     val fraction = rememberSettle(if (expanded && hasDetail) 1f else 0f, Motion.panel(ROOM_THRESHOLD))
     val detailShown = remember { Section(fraction) }
     val scroll = remember { CardScroll(detailShown, { currentPhase() }) { send(it) } }
     val latestMedia by rememberUpdatedState(cardMedia)
     val viewer = remember { TilelessViewer({ send(it) }, { latestMedia.markOpened(it) }, { scroll.frame }) }
-    val allPosts = cardMedia.items(view.posts)
     val pillItems = allPosts.filter { shown && view.drawnSpot(it.id, expanded) == null }
     val pillSeen = seen?.keys.takeUnless { card.me }
     val stack = pillStack(pillItems, pillSeen)
     val mediaViewing = (tileless as? TilelessPhase.Viewing)?.let { viewing ->
-        val paged = viewer.pages(viewing, stack.series(unfolding.offered != null), allPosts)
+        val paged = viewer.pages(viewing, if (card.me || unfolding.offered != null) stack.series(unfolding.offered != null) else allPosts, allPosts)
         val pagedSeries = TileSeries(
             paged,
             seen?.keys ?: paged.mapTo(HashSet()) { it.id },
@@ -355,7 +347,7 @@ fun PersonCard(
         if (open) haptics.play(Haptic.DETAIL_OPENED)
     }
     SideEffect {
-        owner.posts?.holds(allPosts.takeIf { shown }.orEmpty(), pillSeen, { view.drawnSpot(it, expanded) }, scroll) { send(CardEvent.PillPicked(it)) }
+        owner.posts?.holdsCard(posted, { view.drawnSpot(it, expanded) }) { send(CardEvent.PillPicked(it)) }
         viewer.picked(tileless.picked, allPosts.firstOrNull { it.id == tileless.picked }, own?.posts, mediaViewing)
         viewer.watching(reveal, spot?.grid, missing, tilelessItem, onReveal)
         scroll.shown(account, follow, expanded, hasDetail, incomingSticker, density)

@@ -86,7 +86,7 @@ class ExpandFollow(val scroll: ScrollState, val viewport: () -> Rect, val cleara
 private fun rememberExpandFollow(cards: List<RoomCardUi>, scroll: ScrollState, clearance: Dp, dip: FabDip?, viewport: () -> Rect): ExpandFollow {
     val posts = remember { PostRound() }
     val latestViewport by rememberUpdatedState(viewport)
-    SideEffect { posts.ordered(cards.map { it.account.bytes.hex() }) }
+    SideEffect { posts.ordered(cards.filterNot { it.isMe }.map { it.account.bytes.hex() }) }
     return remember(scroll, clearance, dip) { ExpandFollow(scroll, { latestViewport() }, clearance, dip, posts) }
 }
 

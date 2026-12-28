@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +66,7 @@ import app.fresence.media.FlightClip
 import app.fresence.media.MEDIA_ZOOM_TAG
 import app.fresence.media.MediaPlayers
 import app.fresence.media.SlotShape
+import app.fresence.media.ViewerPhase
 import app.fresence.media.mediaSlot
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.closesOnTapOutside
@@ -88,17 +88,35 @@ internal fun rememberMediaScreen(): MediaScreen {
 
 @Composable
 internal fun MediaScreenHost(screen: MediaScreen) {
-    for (viewer in screen.overlays) {
-        key(viewer) {
-            MaterialTheme(colorScheme = app.fresence.uikit.theme.LocalDarkColorScheme.current) {
-                val lightbox = windowHoldsLightbox()
-                CompositionLocalProvider(
-                    LocalViewerSide provides if (lightbox) LightboxMediaSide else 0.dp,
-                    LocalViewerCorner provides RoundedTileRadius,
-                ) { MediaScreenHost(screen, viewer) }
-            }
+    MaterialTheme(colorScheme = app.fresence.uikit.theme.LocalDarkColorScheme.current) {
+        val lightbox = windowHoldsLightbox()
+        CompositionLocalProvider(
+            LocalViewerSide provides if (lightbox) LightboxMediaSide else 0.dp,
+            LocalViewerCorner provides RoundedTileRadius,
+        ) {
+            for (viewer in screen.overlays) key(viewer) { MediaScreenHost(screen, viewer) }
+            ScreenChromeLayer(screen)
         }
     }
+}
+
+@Composable
+private fun ScreenChromeLayer(screen: MediaScreen) {
+    val viewer = screen.position.viewer ?: return
+    val flight = { screen.position.viewer?.flight }
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (screen.takesInput(viewer)) Modifier else Modifier.touchesPassUnless { false })) {
+        if (lightboxSize(DpSize(maxWidth, maxHeight)) != null) return@BoxWithConstraints
+        ScreenChrome(
+            screen,
+            screen.position,
+            Modifier.fadesWhilePulled { flight()?.pulledAway ?: 0f }.graphicsLayer { alpha = chromeWindow(flight()?.p ?: 0f) },
+        )
+    }
+}
+
+private fun Modifier.fadesWhilePulled(away: () -> Float) = graphicsLayer {
+    alpha = 1f - dismissFraction(away())
+    compositingStrategy = if (ModulatedAlphaReachesNestedLayers) CompositingStrategy.ModulateAlpha else CompositingStrategy.Auto
 }
 
 @Composable
@@ -149,7 +167,6 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
     val clip = rememberFlightClip(opening)
     val stills = remember { PageStills() }
     val pull = { dismiss.value.round().toOffset() }
-    val beside = { screen.beside(viewer) }
     BackHandler(enabled = screen.takesInput(viewer) || !viewer.showing) { playback.fullscreen = false }
     BoxWithConstraints(
         Modifier.fillMaxSize().sharesTheScreen(screen, viewer),
@@ -160,10 +177,10 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
             IntRect(Alignment.Center.align(px, IntSize(constraints.maxWidth, constraints.maxHeight), LayoutDirection.Ltr), px)
         }
         val decodeSize = stage?.size ?: IntSize(constraints.maxWidth, constraints.maxHeight)
-        ViewerBackdrop(viewer, stage, Modifier.offset { screen.backdropBeside(viewer) }) { playback.fullscreen = false }
+        ViewerBackdrop(viewer, stage) { playback.fullscreen = false }
         Box(if (box == null) Modifier.fillMaxSize() else Modifier.align(Alignment.Center).size(box)) {
             Box(
-                Modifier.fillMaxSize().offset { dismiss.value.round() + beside() }.fadesWithItsTile(screen, viewer) { laid },
+                Modifier.fillMaxSize().offset { dismiss.value.round() }.fadesWithItsTile(screen, viewer) { laid },
                 contentAlignment = Alignment.Center,
             ) {
                 CompositionLocalProvider(LocalViewerDecodeSize provides decodeSize) {
@@ -182,7 +199,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
                                 frame =
                                     placed.boundsInRoot().translate(
                                         -(stage?.topLeft?.toOffset() ?: Offset.Zero),
-                                    ).translate(-dismiss.value - beside().toOffset())
+                                    ).translate(-dismiss.value)
                             }
                             ViewerShownMedia(screen, viewer, restOverWindow(stage), stills, clip, pull, placement) { laid }
                         }
@@ -196,40 +213,30 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
 }
 
 private fun Modifier.sharesTheScreen(screen: MediaScreen, viewer: MediaViewerState): Modifier = this
-    .graphicsLayer { alpha = screen.crossing?.fadeOf(viewer) ?: 1f }
     .touchesPassUnless { screen.takesInput(viewer) }
     .then(if (screen.takesInput(viewer)) Modifier.holdsTouches() else Modifier)
 
 @Composable
 private fun ViewerStageLayer(screen: MediaScreen, viewer: MediaViewerState, opening: TileOpening, frame: Rect?, framed: Boolean) {
     val flight = viewer.flight
-    val dismiss = flight.pull
     val density = LocalDensity.current
-    SideEffect { screen.laysOut(framed, pageGap = with(density) { ViewerPageGap.toPx() }) }
-    Box(
-        Modifier.fillMaxSize().graphicsLayer {
-            alpha = 1f - dismissFraction(flight.pulledAway)
-            compositingStrategy = if (ModulatedAlphaReachesNestedLayers) CompositingStrategy.ModulateAlpha else CompositingStrategy.Auto
-        },
-    ) {
+    Box(Modifier.fillMaxSize().fadesWhilePulled { flight.pulledAway }) {
         CompositionLocalProvider(LocalStageReach provides screen.takesInput(viewer)) {
             MediaStage(opening, fullscreen = true, frame, framed)
-            val arrives = Modifier.graphicsLayer { alpha = chromeWindow(flight.p) }
             if (framed) {
+                val arrives = Modifier.graphicsLayer { alpha = chromeWindow(flight.p) }
                 ViewerChrome(opening, viewer.tile.owner, arrives, mediaWidth = frame?.let { with(density) { it.width.toDp() } } ?: Dp.Infinity)
-            } else {
-                ScreenChrome(screen, opening, viewer.tile.owner, arrives)
             }
         }
     }
 }
 
 @Composable
-private fun ViewerBackdrop(viewer: MediaViewerState, stage: IntRect?, modifier: Modifier = Modifier, close: () -> Unit) {
+private fun ViewerBackdrop(viewer: MediaViewerState, stage: IntRect?, close: () -> Unit) {
     val flight = viewer.flight
     val kept = { 1f - dismissFraction(flight.pulledAway) }
     Box(
-        modifier.fillMaxSize()
+        Modifier.fillMaxSize()
             .then(if (viewer.showing && stage != null) Modifier.closesOnTapOutside(stage, { stage.contains(it.round()) }, close) else Modifier)
             .drawBehind {
                 val backdrop = kept() * flight.p.coerceIn(0f, 1f)
@@ -323,7 +330,7 @@ internal suspend fun MediaViewerState.followPages(playsOnClosed: Boolean = true)
 
 internal suspend fun MediaViewerState.restartsOnReturn(playback: SeriesPlayback, file: String?, players: MediaPlayers) {
     snapshotFlow { pager.currentPage == pageDrawing(playback.id) }.collect { back ->
-        if (back && playback.ended && !playback.keptEnded) playback.restart()
+        if (back && phase !is ViewerPhase.Opening && playback.ended && !playback.keptEnded) playback.restart()
         if (!back) {
             if (playback.ended && file != null) players.rewindEnded(file)
             playback.keptEnded = false

@@ -1,5 +1,6 @@
 package app.fresence.card.media.unfold
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
@@ -52,6 +54,7 @@ import app.fresence.card.media.MediaStage
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.NOT_DOWNLOADED_TAG
 import app.fresence.card.media.Registers
+import app.fresence.card.media.SeriesStill
 import app.fresence.card.media.ThumbPicture
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DELETE
@@ -437,6 +440,23 @@ class CardMediaPanelTest {
         val shape = onNodeWithTag(CARD_MEDIA_PHOTO).fetchSemanticsNode().size.let { it.width.toFloat() / it.height }
 
         assertEquals(9f / 16f, shape, 0.01f)
+    }
+
+    @Test
+    fun aDownloadedClipPageIsNotBlankWhileItsStillIsBeingDecoded() = runComposeUiTest {
+        setContent {
+            val ambient = remember { CardAmbient(null, ClipStills { awaitCancellation() }) }
+            CompositionLocalProvider(*LocalCardAmbient providesWithMedia ambient) {
+                Box(Modifier.size(PILL.dp).background(Color.Black).testTag(SCREEN)) {
+                    SeriesStill(squareHashedClip(), cropped = false, side = PILL)
+                }
+            }
+        }
+        waitForIdle()
+
+        val drawn = onNodeWithTag(SCREEN).captureToImage().toPixelMap()
+
+        assertTrue(drawn[drawn.width / 2, drawn.height / 2].red > 0.3f, "${drawn[drawn.width / 2, drawn.height / 2]}")
     }
 
     @Test

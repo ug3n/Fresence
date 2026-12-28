@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -258,7 +259,8 @@ fun WidgetTile(
     val ringed = rim?.takeIf { looksFilled }
     val rimShown = ending != null || ringed?.fresh.orEmpty().isNotEmpty()
     val closedInset by animateDpAsState(if (rimShown) RimBand else 0.dp, Motion.panel(Dp.VisibilityThreshold))
-    if (viewer != null) SideEffect { viewer.tile.inset = closedInset }
+    val site = remember(viewer, opening?.series?.id) { Snapshot.withoutReadObservation { viewer?.siteWith(opening.series?.id) } }
+    if (site != null) SideEffect { site.inset = closedInset }
     TileBox(
         knownSize,
         modifier.then(
@@ -276,10 +278,8 @@ fun WidgetTile(
         val away = mediaScreen != null && viewer != null && viewer.media != null && mediaScreen.overlaid(viewer)
         val sourceFill = Modifier.drawBehind { if (!coveredByBackdrop && !away) drawPlate(script, fill) }
         TileBox(
-            knownSize?.let {
-                DpSize(it.width - closedInset * 2, it.height - closedInset * 2)
-            },
-            Modifier.fillMaxSize().rimFrame(shape, viewer?.tileSlot) { closedInset }.then(if (kind == WidgetKind.GAME) OneLayer else Modifier).then(sourceFill),
+            knownSize?.let { DpSize(it.width - closedInset * 2, it.height - closedInset * 2) },
+            Modifier.fillMaxSize().rimFrame(shape, site?.slot) { closedInset }.then(if (kind == WidgetKind.GAME) OneLayer else Modifier).then(sourceFill),
         ) {
             val scrim = Color.Black.copy(alpha = BACKDROP_SCRIM_ALPHA).takeUnless { kind.showsSeries } ?: Color.Unspecified
             backdropFront?.Pictures(scrim, live)

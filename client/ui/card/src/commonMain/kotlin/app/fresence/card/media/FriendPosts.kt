@@ -6,34 +6,25 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.fresence.card.tile.PostRingEntry
-import app.fresence.card.tile.SeriesItem
+import app.fresence.card.tile.TileSeries
 
 class RevealedPost(val id: String, val serial: Int)
 
 @Stable
 class FriendPosts internal constructor(val account: String, private val room: PostRound, val owner: PostRingEntry) {
-    private var posts by mutableStateOf<List<SeriesItem>>(emptyList())
-    private var seen by mutableStateOf<Set<String>?>(null)
-    private var open: (String) -> Unit = {}
-    internal var comesIntoSight: suspend () -> Unit = {}
+    var series by mutableStateOf(TileSeries(emptyList(), emptySet()))
         private set
-    private var leftOn by mutableStateOf<String?>(null)
+    private var open: (String) -> Unit = {}
 
     var revealed by mutableStateOf<RevealedPost?>(null)
         private set
 
-    var arriving by mutableStateOf(false)
-        internal set
+    private var openedBy by mutableStateOf<MediaViewerState?>(null)
+    internal val viewer: MediaViewerState? get() = openedBy?.takeIf { it.fullscreen }
 
-    internal val hasNew: Boolean get() = unseen.isNotEmpty()
-    private val unseen: List<SeriesItem> get() = seen?.let { seen -> posts.filter { it.id !in seen && !it.unavailable } }.orEmpty()
-    private val entry: String? get() = posts.firstOrNull { it.id == leftOn }?.id ?: unseen.firstOrNull { it.file != null }?.id
-
-    fun holds(posts: List<SeriesItem>, seen: Set<String>?, open: (String) -> Unit, comesIntoSight: suspend () -> Unit) {
-        this.posts = posts
-        this.seen = seen
+    fun holds(series: TileSeries, open: (String) -> Unit) {
+        this.series = series
         this.open = open
-        this.comesIntoSight = comesIntoSight
     }
 
     fun reveals(post: String) {
@@ -44,43 +35,18 @@ class FriendPosts internal constructor(val account: String, private val room: Po
         revealed = null
     }
 
-    internal val travels: Boolean get() = room.path.size > 1
-
-    internal val aheadOnPath: Boolean get() = room.path.indexOf(this).let { at -> at >= 0 && room.path.drop(at + 1).any { it.hasNew || it.entry != null } }
-
-    internal fun beside(by: Int): FriendPosts? {
-        val at = room.path.indexOf(this).takeIf { it >= 0 } ?: return null
-        return if (by > 0) room.path.drop(at + 1).firstOrNull { it.entry != null } else room.path.take(at).lastOrNull { it.entry != null }
-    }
-
-    internal fun setsOut() {
-        room.setsOut(this)
-        leftOn = null
-    }
-
-    internal fun enter() {
-        val post = entry ?: return
-        arriving = true
+    internal fun opens(viewer: MediaViewerState, post: String) {
+        openedBy = viewer
         open(post)
     }
 
-    internal fun left(on: String?) {
-        leftOn = on
-    }
-
-    internal fun forget() {
-        leftOn = null
-    }
+    internal fun path(opened: ViewedSeries) = ViewerPath(room, this, opened)
 }
 
-// The path is fixed when a viewer opens: a friend whose posts were just seen stays on it.
 @Stable
 class PostRound {
     private val friends = mutableStateListOf<FriendPosts>()
     private var order by mutableStateOf<List<String>>(emptyList())
-
-    internal var path by mutableStateOf<List<FriendPosts>>(emptyList())
-        private set
 
     fun ordered(accounts: List<String>) {
         order = accounts
@@ -96,10 +62,7 @@ class PostRound {
         friends -= friend
     }
 
-    internal fun setsOut(from: FriendPosts) {
-        val after = order.drop(order.indexOf(from.account) + 1)
-        val ahead = after.mapNotNull { account -> friends.firstOrNull { it.account == account } }.filter { it.hasNew }
-        ahead.forEach { it.forget() }
-        path = listOf(from) + ahead
-    }
+    internal fun friendOf(account: String): FriendPosts? = friends.firstOrNull { it.account == account }
+
+    internal fun pathFrom(friend: FriendPosts): List<String> = if (friend.account in order) order else listOf(friend.account) + order
 }

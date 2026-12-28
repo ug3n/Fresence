@@ -96,7 +96,7 @@ private val ENGINE_TIMEOUT = 30.seconds
 private const val SETTLED_FRAMES = 20
 
 @OptIn(ExperimentalTestApi::class)
-internal class Device(private val spec: DeviceSpec, private val journey: Journey, private val window: SkikoComposeUiTest, private val origin: String) {
+internal class Device(private val spec: DeviceSpec, private val journey: Journey, private val window: SkikoComposeUiTest, val origin: String) {
     val log = RecordingLog(spec.name)
     private val network = DeviceNetwork()
     private val storage = tempDir("fresence-journey")
@@ -365,6 +365,8 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     override fun toString() = spec.name
 
     fun count(matcher: SemanticsMatcher) = window.onAllNodes(matcher).fetchSemanticsNodes().size
+
+    fun tops(matcher: SemanticsMatcher) = window.onAllNodes(matcher).fetchSemanticsNodes().map { it.positionInRoot.y }
 
     @Composable
     private fun PhoneContent(state: AppState) {

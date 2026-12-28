@@ -25,9 +25,9 @@ internal fun phone(name: String, song: String? = null) = DeviceSpec(name, phone 
 
 internal class JourneyFailure(message: String, cause: Throwable) : AssertionError(message, cause)
 
-internal fun journey(title: String, vararg devices: DeviceSpec, scenario: (List<Device>) -> Unit) {
+internal fun journey(title: String, vararg devices: DeviceSpec, ownNetworks: Boolean = false, scenario: (List<Device>) -> Unit) {
     installTestMediaDecoders()
-    NextHarness().use { server ->
+    NextHarness(spreadSources = ownNetworks).use { server ->
         server.start()
         Journey(title).use { journey ->
             journey.open(server.url, devices.toList()) {

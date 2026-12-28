@@ -75,7 +75,7 @@ internal class TilelessViewer(private val send: (CardEvent) -> Unit, private val
 
     fun picked(post: String?, pending: SeriesItem?, posts: OwnCardPosts?, viewing: MediaViewing?) {
         drawn = viewing
-        if (opened?.allGone == true) viewing?.close()
+        if (opened?.allGone == true) viewing?.postsGone()
         picks.value = Pick(post, pending, posts)
     }
 

@@ -50,8 +50,10 @@ import app.fresence.card.media.LastClipLinger
 import app.fresence.card.media.MovedClip
 import app.fresence.card.media.OriginMedia
 import app.fresence.card.media.Placeholder
+import app.fresence.card.media.SeriesOrigin
 import app.fresence.card.media.aspect
 import app.fresence.card.media.onPage
+import app.fresence.card.media.viewedItem
 import app.fresence.card.motion.LocalAnimationLimit
 import app.fresence.card.motion.ON_SCREEN_FRACTION
 import app.fresence.card.motion.ScreenPresence
@@ -175,9 +177,12 @@ fun BoxWithConstraintsScope.ClipTile(view: WidgetView, file: String?, live: Bool
         return
     }
     val opening = LocalTileOpening.current
-    val series = opening?.series?.takeIf { opening.opened } ?: opening?.farewell?.takeIf { it.id == clip.id }
+    val viewed = opening?.viewer?.viewedItem(clip.id)
+    val series = (opening?.series?.takeIf { opening.opened } ?: opening?.farewell?.takeIf { it.id == clip.id }).takeIf { viewed == null }
     val presence = rememberScreenPresence(ON_SCREEN_FRACTION, ClipStartDwell)
-    Box(Modifier.fillMaxSize().then(presence.tracker)) { ShownClip(clip, file, live, sound, series, presence) }
+    Box(Modifier.fillMaxSize().then(presence.tracker)) {
+        if (viewed != null && opening.opened) SeriesOrigin(opening.viewer, opening, viewed) else ShownClip(clip, file, live, sound, series, presence)
+    }
 }
 
 @Composable

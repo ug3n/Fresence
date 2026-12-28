@@ -11,49 +11,56 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
 import app.fresence.card.resources.viewer_next_friend
+import app.fresence.card.resources.viewer_previous_friend
 import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.card.tile.PostRingEntry
 import app.fresence.card.tile.SeriesItem
@@ -64,102 +71,247 @@ import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.pressSpring
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 const val VIEWER_PANEL = "viewer_panel"
 const val VIEWER_HEADER = "viewer_header"
 const val VIEWER_NEXT_FRIEND = "viewer_next_friend"
+const val VIEWER_PREVIOUS_FRIEND = "viewer_previous_friend"
 
 private val PanelEdge = 16.dp
 private val ScreenInset = 8.dp
 private val HeaderHeight = 48.dp
 private val HeaderAvatar = 36.dp
+private val NameEnd = 18.dp
 private val PanelMaxWidth = 358.dp
-private val PanelMinWidth = 280.dp
-private val PanelInset = 8.dp
-private val PanelCorner = 32.dp
 private val PanelButton = 48.dp
 private val PanelMeterRow = 48.dp
 private val StripInset = 12.dp
+private val StripMinRoom = 144.dp
 private val FloorGap = 8.dp
-private val NextGap = 4.dp
-private val NextRoom = PanelButton + NextGap * 2 - StripInset
-private val PanelSides = (PanelInset + PanelButton + StripInset) * 2
+private val FriendGap = 4.dp
+private const val BESIDE_FADE = 0.6f
+private const val OUT_OF_SIGHT = 2f
+
+// Friends lie in a row a page apart, and their place comes only from the pager's page and its offset.
+@Stable
+internal class FriendPosition(viewer: () -> MediaViewerState?) {
+    val viewer by derivedStateOf(viewer)
+    val still by derivedStateOf { at % 1f == 0f }
+
+    private val at: Float get() = viewer?.friendAt ?: 0f
+
+    val near: List<TileSite> by derivedStateOf {
+        val seen = (floor(at).toInt() - 1)..(ceil(at).toInt() + 1)
+        this.viewer?.friends.orEmpty().filterIndexed { index, _ -> index in seen }
+    }
+
+    val onScreen: List<TileSite> by derivedStateOf { near.filter { it === this.viewer?.tile || abs(away(it)) < 1f } }
+
+    val pages: List<Int> by derivedStateOf {
+        val place = this.viewer?.position ?: return@derivedStateOf emptyList()
+        (floor(place).toInt()..ceil(place).toInt()).toList()
+    }
+
+    fun away(friend: TileSite): Float {
+        val index = viewer?.friends?.indexOf(friend) ?: -1
+        return if (index < 0) OUT_OF_SIGHT else index - at
+    }
+}
 
 @Composable
-internal fun ScreenChrome(screen: MediaScreen, opening: TileOpening, owner: PostRingEntry?, modifier: Modifier = Modifier) {
-    val viewer = opening.viewer ?: return
-    val item = viewer.shown
-    val reel = rememberPostReel(viewer)
+internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifier: Modifier = Modifier) {
+    val viewer = position.viewer ?: return
     val shown = animateFloatAsState(if (viewer.controls) 1f else 0f, if (viewer.controls) Motion.stateLayerIn else Motion.stateLayerOut)
+    val pages = position.onScreen.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
     Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard)) {
-        NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.align(Alignment.Center))
+        position.pages.forEach { page ->
+            val item = viewer.items().getOrNull(page) ?: return@forEach
+            key(viewer.keyAt(page)) {
+                NotDownloadedSlot(
+                    item.file == null,
+                    item.unavailable,
+                    Modifier.align(Alignment.Center).offset { IntOffset(((viewer.pageOf(item.id) - viewer.position) * screen.pageWidth).roundToInt(), 0) },
+                )
+            }
+        }
         Box(Modifier.fillMaxSize().placedWhile { shown.value > 0f }.graphicsLayer { alpha = shown.value }) {
-            ScreenHeader(screen, viewer, opening, owner, item, reel)
-            Column(
-                Modifier.align(Alignment.BottomCenter).padding(horizontal = PanelEdge).padding(bottom = ScreenInset).widthIn(max = PanelMaxWidth)
-                    .graphicsLayer { alpha = screen.chromeOf(viewer) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (item != null) OwnFloor(opening, item)
-                Spacer(Modifier.height(FloorGap))
-                ViewerPanel(screen, opening, viewer, item, reel)
+            CompositionLocalProvider(LocalStageReach provides screen.takesInput(viewer)) { ScreenHeader(position, viewer, pages) }
+            pages.forEach { page ->
+                key(viewer, page.friend) {
+                    CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && page.friend === viewer.tile)) {
+                        ScreenPanel(page, Modifier.align(Alignment.BottomCenter).ridesWith(page.friend, position, screen))
+                    }
+                }
             }
         }
     }
 }
 
+private class ChromePage(val friend: TileSite, val viewer: MediaViewerState, val opening: TileOpening, val reel: PostReel) {
+    val shown: SeriesItem? get() = viewer.shownIn(friend)
+}
+
 @Composable
-private fun BoxScope.ScreenHeader(
-    screen: MediaScreen,
-    viewer: MediaViewerState,
-    opening: TileOpening,
-    owner: PostRingEntry?,
-    item: SeriesItem?,
-    reel: PostReel,
-) {
-    val colors = MaterialTheme.colorScheme
-    val counting = animateFloatAsState(if (reel.scrubbing) 1f else 0f, Motion.swapInOverlap)
-    val ground = colors.surfaceContainerHigh
-    val swaps = Modifier.graphicsLayer { alpha = screen.chromeOf(viewer) }
+private fun rememberChromePage(viewer: MediaViewerState, friend: TileSite): ChromePage? {
+    val reel = rememberPostReel(viewer, friend)
+    return friend.opening?.let { ChromePage(friend, viewer, it, reel) }
+}
+
+private fun Modifier.ridesWith(friend: TileSite, position: FriendPosition, screen: MediaScreen) =
+    offset { IntOffset((position.away(friend) * screen.pageWidth).roundToInt(), 0) }
+
+@Composable
+private fun ScreenPanel(page: ChromePage, modifier: Modifier = Modifier) {
+    val item = page.shown
+    Column(
+        modifier.padding(horizontal = PanelEdge).padding(bottom = ScreenInset).widthIn(max = PanelMaxWidth).fillMaxWidth().testTag(VIEWER_PANEL),
+        verticalArrangement = Arrangement.spacedBy(FloorGap),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        PostControls(page.opening, item, page.reel)
+        if (item != null) OwnFloor(page.opening, item)
+    }
+}
+
+@Composable
+private fun BoxScope.ScreenHeader(position: FriendPosition, viewer: MediaViewerState, pages: List<ChromePage>) {
     Row(
-        Modifier.align(
-            Alignment.TopCenter,
-        ).padding(horizontal = PanelEdge).padding(top = ScreenInset).widthIn(max = PanelMaxWidth).height(HeaderHeight).zIndex(1f)
-            .drawBehind {
-                drawRoundRect(ground, cornerRadius = CornerRadius(size.height / 2), alpha = screen.chromeOf(viewer))
-            }.holdsTouches().testTag(VIEWER_HEADER).padding(start = 6.dp, end = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.align(Alignment.TopCenter).padding(horizontal = PanelEdge).padding(top = ScreenInset).widthIn(max = PanelMaxWidth)
+            .fillMaxWidth().height(HeaderHeight).zIndex(1f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (owner != null) RisingAvatar(screen, viewer) { owner.avatar(HeaderAvatar) }
-        Text(
-            owner?.name?.invoke().orEmpty(),
-            Modifier.weight(1f, fill = false).then(swaps).testTag(POST_RING_NAME),
-            color = colors.onSurface,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Box(swaps, contentAlignment = Alignment.CenterStart) {
-            ViewerAge(
-                opening,
-                item,
-                opening.viewer?.screenPager,
-                Alignment.CenterStart,
-                Modifier.graphicsLayer { alpha = 1f - counting.value },
-                MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-            )
-            if (counting.value > 0f) {
-                Text(
-                    "${reel.heading + 1} / ${opening.items.size}",
-                    Modifier.graphicsLayer { alpha = counting.value },
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                )
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val widest = maxWidth - (PanelButton + FriendGap) * 2
+            Row(Modifier.holdsTouches().testTag(VIEWER_HEADER), verticalAlignment = Alignment.CenterVertically) {
+                val near = position.near
+                val middle = near.indexOf(viewer.tile)
+                near.forEachIndexed { index, friend ->
+                    key(friend) {
+                        FriendSlot(
+                            viewer,
+                            friend.owner,
+                            step = if (position.still) index - middle else 0,
+                            widest,
+                            away = { position.away(friend) },
+                        ) {
+                            pages.firstOrNull { it.friend === friend }?.let { HeaderAge(it.opening, it.shown, it.reel) }
+                        }
+                    }
+                }
             }
         }
+        ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, PanelButton) { viewer.showFullScreen(false) }
+    }
+}
+
+// A friend in the header: a pill with the name while on screen, the avatar alone beside it.
+@Composable
+private fun FriendSlot(viewer: MediaViewerState, friend: PostRingEntry?, step: Int, widest: Dp, away: () -> Float, age: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val wide = { (1f - abs(away())).coerceIn(0f, 1f) }
+    val shown = { (2f - abs(away())).coerceIn(0f, 1f) }
+    val named by remember(away) { derivedStateOf { wide() > 0.5f } }
+    val press = remember { MutableInteractionSource() }
+    val label = if (step == 0 || friend == null) {
+        null
+    } else {
+        stringResource(if (step > 0) Res.string.viewer_next_friend else Res.string.viewer_previous_friend, friend.name())
+    }
+    val reachable = LocalStageReach.current
+    Box(
+        Modifier.gapped(shown).graphicsLayer { alpha = shown() }
+            .then(
+                if (label != null) {
+                    Modifier.testTag(if (step > 0) VIEWER_NEXT_FRIEND else VIEWER_PREVIOUS_FRIEND)
+                        .semantics { contentDescription = label }.pressSpring(press)
+                } else {
+                    Modifier
+                },
+            )
+            .clip(CircleShape).background(colors.surfaceContainerHigh)
+            .then(
+                if (label != null) {
+                    Modifier.clickable(press, indication = FocusLayer(CircleShape), enabled = reachable, onClickLabel = label, role = Role.Button) {
+                        if (viewer.phase.takesPaging) viewer.flipToFriend(step)
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .dissolvesIntoEnd()
+            .narrowed(widest, wide, shown),
+    ) {
+        Row(
+            (if (named) Modifier else Modifier.clearAndSetSemantics {}).padding(start = if (friend == null) NameEnd else 6.dp, end = NameEnd)
+                .height(HeaderHeight),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (friend != null) {
+                Box(Modifier.graphicsLayer { alpha = lerp(BESIDE_FADE, 1f, wide()) }) { friend.avatar(HeaderAvatar) }
+                Text(
+                    friend.name(),
+                    Modifier.weight(1f, fill = false).graphicsLayer { alpha = wide() }
+                        .then(if (named) Modifier.testTag(POST_RING_NAME) else Modifier),
+                    color = colors.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(Modifier.graphicsLayer { alpha = wide() }, contentAlignment = Alignment.CenterStart) { age() }
+        }
+    }
+}
+
+@Composable
+private fun HeaderAge(opening: TileOpening, item: SeriesItem?, reel: PostReel) {
+    val counting = animateFloatAsState(if (reel.scrubbing) 1f else 0f, Motion.swapInOverlap)
+    Box(contentAlignment = Alignment.CenterStart) {
+        ViewerAge(
+            opening,
+            item,
+            opening.viewer?.screenPager,
+            Alignment.CenterStart,
+            Modifier.graphicsLayer { alpha = 1f - counting.value },
+            MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (counting.value > 0f) HeaderNote("${reel.heading + 1} / ${opening.items.size}", Modifier.graphicsLayer { alpha = counting.value })
+    }
+}
+
+@Composable
+private fun HeaderNote(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+}
+
+@Composable
+private fun ColumnScope.PostControls(opening: TileOpening, item: SeriesItem?, reel: PostReel) {
+    val metered = opening.meteredReel != null && !reel.scrubbing
+    val meterRow by animateDpAsState(if (metered) PanelMeterRow else 0.dp, Motion.panel(Dp.VisibilityThreshold))
+    Box(Modifier.fillMaxWidth().tall { meterRow }, contentAlignment = Alignment.TopCenter) {
+        if (metered) ClipMeterRow(opening, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(PanelMeterRow))
+    }
+    val share = opening.share
+    if (share == null && opening.items.size < 2) return
+    BoxWithConstraints(Modifier.fillMaxWidth().height(PanelButton)) {
+        val answering = (share as? ShareAction)?.reply?.value != null
+        val stripAlpha = animateFloatAsState(if (answering) 0f else 1f, Motion.swapInOverlap)
+        if (opening.items.size > 1) {
+            val free = if (share != null) maxWidth - (PanelButton + StripInset) * 2 else maxWidth
+            val room = stripLength(opening.items.size).coerceAtLeast(StripMinRoom).coerceAtMost(free)
+            Box(
+                Modifier.align(Alignment.Center).height(PanelButton).placedWhile { stripAlpha.value > 0f }.graphicsLayer { alpha = stripAlpha.value }
+                    .holdsTouches(),
+                contentAlignment = Alignment.Center,
+            ) { PostStrip(reel, opening.items, room) }
+        }
+        if (share != null) Box(Modifier.align(Alignment.CenterStart)) { ViewerShare(share, item, PanelButton) }
     }
 }
 
@@ -173,108 +325,32 @@ private fun OwnFloor(opening: TileOpening, item: SeriesItem) {
     }
 }
 
-@Composable
-private fun ViewerPanel(screen: MediaScreen, opening: TileOpening, viewer: MediaViewerState, item: SeriesItem?, reel: PostReel) {
-    val colors = MaterialTheme.colorScheme
-    val metered = opening.meteredReel != null && !reel.scrubbing
-    val meterRow by animateDpAsState(if (metered) PanelMeterRow else 0.dp, Motion.panel(Dp.VisibilityThreshold))
-    BoxWithConstraints(contentAlignment = Alignment.BottomCenter) {
-        val strip = stripLength(opening.items.size) + PanelSides
-        val travels = viewer.tile.friend?.travels == true
-        val width = (if (travels) PanelMaxWidth else strip.coerceIn(PanelMinWidth, PanelMaxWidth)).coerceAtMost(maxWidth)
-        val next = screen.friendBeside(viewer, 1)
-        val nextArrived = animateFloatAsState(if (next == null) 0f else 1f, Motion.swapInOverlap)
-        val stripRoom = width - PanelSides - if (travels && viewer.tile.friend?.aheadOnPath == true) NextRoom else 0.dp
-        val drawnWidth by animateDpAsState(width, Motion.panel(Dp.VisibilityThreshold))
-        Column(
-            Modifier.wide { drawnWidth }.clip(RoundedCornerShape(PanelCorner)).background(colors.surfaceContainerHigh).holdsTouches().testTag(VIEWER_PANEL)
-                .padding(PanelInset),
-        ) {
-            Box(Modifier.fillMaxWidth().tall { meterRow }, contentAlignment = Alignment.TopCenter) {
-                if (metered) ClipMeterRow(opening, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(PanelMeterRow))
-            }
-            Box(Modifier.fillMaxWidth().height(PanelButton)) {
-                val share = opening.share
-                val answering = (share as? ShareAction)?.reply?.value != null
-                val stripAlpha = animateFloatAsState(if (answering) 0f else 1f, Motion.swapInOverlap)
-                if (opening.items.size > 1) {
-                    PostStrip(
-                        reel,
-                        opening.items,
-                        stripRoom,
-                        Modifier.align(Alignment.CenterStart).padding(start = PanelButton + StripInset).placedWhile { stripAlpha.value > 0f }.graphicsLayer {
-                            alpha =
-                                stripAlpha.value
-                        },
-                    )
-                }
-                if (share != null) Box(Modifier.align(Alignment.CenterStart)) { ViewerShare(share, item, PanelButton) }
-                if (next != null) {
-                    NextFriend(
-                        screen,
-                        viewer,
-                        next,
-                        Modifier.align(Alignment.CenterEnd).padding(end = PanelButton + NextGap).graphicsLayer { alpha = nextArrived.value },
-                    )
-                }
-                Box(Modifier.align(Alignment.CenterEnd)) {
-                    ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, PanelButton) { viewer.showFullScreen(false) }
-                }
-            }
+// The band ends where a full pill's padding does and never reaches the avatar of a narrowed one.
+private fun Modifier.dissolvesIntoEnd() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val band = (size.width - (HeaderAvatar + 6.dp).toPx()).coerceIn(0f, NameEnd.toPx())
+        if (band > 0f) {
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - band, endX = size.width),
+                topLeft = Offset(size.width - band, 0f),
+                size = Size(band, size.height),
+                blendMode = BlendMode.DstIn,
+            )
         }
     }
+
+private fun Modifier.narrowed(widest: Dp, wide: () -> Float, shown: () -> Float) = layout { measurable, _ ->
+    val disc = PanelButton.roundToPx()
+    val full = measurable.measure(Constraints(maxWidth = widest.roundToPx().coerceAtLeast(disc), minHeight = disc, maxHeight = disc))
+    val across = (lerp(disc, full.width.coerceAtLeast(disc), wide()) * shown()).roundToInt()
+    layout(across, full.height) { full.place(0, 0) }
 }
 
-@Composable
-private fun RisingAvatar(screen: MediaScreen, viewer: MediaViewerState, avatar: @Composable () -> Unit) {
-    val seat = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    Box(Modifier.onPlaced { seat[0] = it }) {
-        Box(
-            Modifier.graphicsLayer {
-                val crossing = screen.crossing ?: return@graphicsLayer
-                if (crossing.later !== viewer) {
-                    alpha = crossing.chromeOf(viewer)
-                    return@graphicsLayer
-                }
-                val from = crossing.earlier?.nextSeat?.takeIf { it.isAttached }
-                val to = seat[0]?.takeIf { it.isAttached }
-                if (from == null || to == null) {
-                    alpha = crossing.chromeOf(viewer)
-                } else {
-                    val way = to.localPositionOf(from, Offset.Zero) * (1f - crossing.avatarRisen)
-                    translationX = way.x
-                    translationY = way.y
-                }
-            },
-        ) { avatar() }
-    }
-}
-
-@Composable
-private fun NextFriend(screen: MediaScreen, viewer: MediaViewerState, next: FriendPosts, modifier: Modifier = Modifier) {
-    val label = stringResource(Res.string.viewer_next_friend, next.owner.name())
-    val press = remember { MutableInteractionSource() }
-    Box(
-        modifier.size(PanelButton).pressSpring(press).clip(CircleShape).testTag(VIEWER_NEXT_FRIEND)
-            .clickable(press, indication = FocusLayer(CircleShape), enabled = LocalStageReach.current, onClickLabel = label, role = Role.Button) {
-                screen.crossWhenSettled(viewer, 1)
-            }
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.onPlaced { viewer.nextSeat = it }.graphicsLayer { alpha = if (screen.crossing?.risesFrom(viewer) == true) 0f else 1f }
-                .clearAndSetSemantics {},
-        ) { next.owner.avatar(HeaderAvatar) }
-    }
-}
-
-private fun MediaScreen.chromeOf(viewer: MediaViewerState): Float = crossing?.chromeOf(viewer) ?: 1f
-
-private fun Modifier.wide(width: () -> Dp) = layout { measurable, constraints ->
-    val across = constraints.constrainWidth(width().coerceAtLeast(0.dp).roundToPx())
-    val placeable = measurable.measure(constraints.copy(minWidth = across, maxWidth = across))
-    layout(across, placeable.height) { placeable.place(0, 0) }
+private fun Modifier.gapped(shown: () -> Float) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val gap = (FriendGap.roundToPx() * shown()).roundToInt()
+    layout(placeable.width + gap, placeable.height) { if (shown() > 0f) placeable.place(0, 0) }
 }
 
 private fun Modifier.tall(height: () -> Dp) = layout { measurable, constraints ->

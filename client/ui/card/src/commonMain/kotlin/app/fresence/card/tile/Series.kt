@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -123,6 +124,7 @@ class OwnPostActions(
     val rooms: (@Composable (SeriesItem, buttons: (@Composable () -> Unit)?) -> Unit)? = null,
 )
 
+@Immutable
 @Suppress("ktlint:standard:max-line-length")
 class TileSeries(
     items: List<SeriesItem>,
@@ -134,10 +136,16 @@ class TileSeries(
     val drawnRims: DrawnRims? = null,
     private val cover: String? = null,
     val place: CardMediaPlace? = null,
+    private val posted: TileSeries? = null,
     val onOpened: (SeriesItem) -> Unit = {},
 ) {
+    val offered: TileSeries get() = posted?.takeIf { it.items.isNotEmpty() } ?: this
+
     val items: List<SeriesItem> = items.distinctBy { it.id }
     val friend: FriendPosts? get() = owner?.posts
+
+    fun inTiles(items: List<SeriesItem>, seen: Set<String>, drawnRims: DrawnRims, cover: String, place: CardMediaPlace?): TileSeries =
+        TileSeries(items, seen, own, onShare, ownActions, owner, drawnRims, cover, place, posted = takeIf { !own && place == null }, onOpened)
 
     fun shown(held: String?): SeriesItem = itemOf(held) ?: itemOf(cover) ?: items.cover(seen)
 
@@ -151,7 +159,7 @@ class TileSeries(
     override fun equals(other: Any?): Boolean =
         other is TileSeries && items == other.items && seen == other.seen && own == other.own && onOpened == other.onOpened && onShare == other.onShare &&
             ownActions == other.ownActions && owner == other.owner &&
-            drawnRims == other.drawnRims && cover == other.cover && place == other.place
+            drawnRims == other.drawnRims && cover == other.cover && place == other.place && posted == other.posted
 
     override fun hashCode(): Int = items.hashCode()
 }
@@ -325,12 +333,12 @@ class SeriesPlayback internal constructor(
 
 internal fun seriesPlayback(id: String, media: MediaObject, viewer: () -> MediaViewerState?) = SeriesPlayback(
     id,
-    { viewer()?.pageOf(id) ?: -1 },
-    { viewer()?.count ?: 0 },
+    { viewer()?.placeBeside(id) ?: -1 },
+    { viewer()?.postsBeside(id)?.size ?: 0 },
     false,
     { viewer()?.fullscreen == true },
     { viewer()?.showFullScreen(it) },
-    { viewer()?.leaves(it) == true },
+    { viewer()?.leaves(id) == true },
     media,
 ) { by -> viewer()?.stepFromEnded(id, by) }
 

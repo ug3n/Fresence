@@ -62,7 +62,6 @@ internal object MediaFlights {
     val sources = mapOf(
         "CardGrid.kt" to setOf(FlightEntry.TILE),
         "Tiles.kt" to setOf(FlightEntry.TILE),
-        "OpenMediaViewer.kt" to setOf(FlightEntry.PILL),
         "PersonCard.kt" to setOf(FlightEntry.PILL),
         "PostLayer.kt" to setOf(FlightEntry.TILE),
     )

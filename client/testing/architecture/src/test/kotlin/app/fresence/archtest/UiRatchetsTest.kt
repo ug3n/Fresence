@@ -589,7 +589,6 @@ class UiRatchetsTest {
         // Every composable over EFFECTS_PER_COMPOSABLE, at its count. A number only falls.
         val EFFECTS_TODAY = mapOf(
             "card/CardGrid.kt CardGrid" to 13,
-            "card/OpenMediaViewer.kt rememberMediaViewing" to 11,
             "desktopApp/Main.kt ApplicationScope.AppWindow" to 10,
             "screens/SheetEditor.kt SheetEditor" to 7,
             "screens/PageStack.kt PageHost" to 6,
@@ -610,7 +609,7 @@ class UiRatchetsTest {
             """,
             "card" to """
                 BatteryWidget.kt Modifier.batteryFill 49/0/5
-                CardGrid.kt CardGrid 212/13/19
+                CardGrid.kt CardGrid 211/13/19
                 Clip.kt ClipFace 73/5/7
                 Clock.kt clockLayout 15/0/3
                 ComputerTile.kt ComputerTile 62/0/4
@@ -619,10 +618,9 @@ class UiRatchetsTest {
                 FlightTile.kt flightStub 23/0/2
                 GameTiles.kt BoxWithConstraintsScope.GameLook 39/0/6
                 Gauges.kt BoxWithConstraintsScope.FigureForm 46/0/5
-                MediaScreenHost.kt MediaScreenHost 13/0/2
+                MediaScreenHost.kt MediaScreenHost 12/0/2
                 MediaStage.kt BoxScope.MediaStage 124/3/4
-                MediaViewerState.kt MediaViewerState.switchFullScreen 19/0/4
-                OpenMediaViewer.kt rememberMediaViewing 129/11/6
+                MediaViewerState.kt MediaViewerState.switchFullScreen 18/0/4
                 Picture.kt Picture 104/3/12
                 Resolve.kt WidgetView.backdrop 2/0/3
                 SeasonTiles.kt BoxScope.GlobeTile 58/0/1
@@ -632,7 +630,7 @@ class UiRatchetsTest {
                 SkyTile.kt BoxWithConstraintsScope.SkyTile 5/0/4
                 StageActions.kt androidx.compose.ui.input.pointer.PointerInputScope.stageGestures 124/0/7
                 Tiles.kt TileLabel 38/0/10
-                Tiles.kt WidgetTile 159/1/13
+                Tiles.kt WidgetTile 158/1/13
                 TimerSheet.kt BoxWithConstraintsScope.TimerSheetPage 66/0/2
                 UnitCells.kt BoxWithConstraintsScope.UnitCellsForm 66/0/3
                 ValueTile.kt BoxWithConstraintsScope.ValueForms 50/0/4
@@ -709,7 +707,7 @@ class UiRatchetsTest {
                 OfferTicket.kt OfferTicket 102/1/10
                 PageStack.kt PageStack.go 26/0/1
                 PageStack.kt PageStack.tick 22/0/3
-                PersonCard.kt PersonCard 268/3/15
+                PersonCard.kt PersonCard 260/3/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6
                 PostLayer.kt BoxScope.PostLayer 126/6/10
                 PullHint.kt PullHint 98/0/5

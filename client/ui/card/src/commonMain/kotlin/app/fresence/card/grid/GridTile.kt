@@ -217,8 +217,8 @@ private fun rememberTileOpening(
             TileOpening(
                 openedSize,
                 series = tilePlayback,
-                segments = series?.segments.orEmpty(),
-                items = series?.items.orEmpty(),
+                segments = series?.offered?.segments.orEmpty(),
+                items = series?.offered?.items.orEmpty(),
                 viewer = viewer,
                 closedShape = widget.shownShape,
                 farewell = farewell,

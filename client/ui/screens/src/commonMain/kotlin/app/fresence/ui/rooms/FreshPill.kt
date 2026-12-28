@@ -133,7 +133,7 @@ internal fun FreshPill(
                         }
                     }
                 }
-                viewing?.takeIf { open -> open.inCard && drawn.none { it.first.id == open.current.id } }?.let { UnseenBehindLastFace(it) }
+                viewing?.takeIf { open -> drawn.none { it.first.id == open.current.id } }?.let { UnseenBehindLastFace(it) }
             }
             AnimatedContent(label, transitionSpec = { LabelRoll }, contentAlignment = Alignment.Center, label = "pill_label") {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = content, maxLines = 1)

@@ -54,10 +54,10 @@ private val ThumbPlayGlyph = 14.dp
 private const val THUMB_DIMMED = 0.6f
 
 @Composable
-internal fun rememberPostReel(viewer: MediaViewerState): PostReel {
+internal fun rememberPostReel(viewer: MediaViewerState, friend: TileSite): PostReel {
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
-    val reel = remember(viewer) { PostReel(viewer, scope, haptics) }
+    val reel = remember(viewer, friend) { PostReel(viewer, friend, scope, haptics) }
     LaunchedEffect(reel) { reel.turnPages() }
     return reel
 }
