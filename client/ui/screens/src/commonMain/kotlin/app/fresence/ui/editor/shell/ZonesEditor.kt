@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.ui.editor.EditorBarHeight
@@ -53,7 +55,8 @@ import app.fresence.uikit.Disclosed
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 
-private val CardTop = 96.dp
+private val CardTop = 72.dp
+private val PanelGap = 24.dp
 private const val CARD_BACK = 0.45f
 private val NoSheet = SheetLayout(shown = true, height = 0f, pan = 0f)
 private val NoAnchors = SheetAnchors(0f, 0f, 0f, 0f)
@@ -90,11 +93,13 @@ internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) 
     val sections = items.gallery?.sections().orEmpty()
     val section = places.section.takeIf { it in sections } ?: sections.firstOrNull()
     EditorRoot(work, items.samples) {
-        Column(Modifier.fillMaxSize().padding(end = panel), horizontalAlignment = Alignment.CenterHorizontally) {
+        val width = editorWidth(layoutClass)
+        val sides = zoneSides(panel, maxOf(width, AskFieldMaxWidth))
+        Column(Modifier.fillMaxSize().padding(start = sides.edge, end = sides.edge + sides.gap + panel), horizontalAlignment = Alignment.CenterHorizontally) {
             work.frame.top?.let { Box(Modifier.padding(top = PaneBarTop)) { TopSlot(work.arrival.bar) { it(true) } } }
             val choosing = remember { AskChoosing() }
             val back by animateFloatAsState(if (choosing.on) CARD_BACK else 1f, Motion.swapInOverlap, label = "card-back")
-            CardColumn(work, editorWidth(layoutClass), Modifier.weight(1f).graphicsLayer { alpha = back }) { CardZone(work) }
+            CardColumn(work, width, Modifier.weight(1f).graphicsLayer { alpha = back }) { CardZone(work) }
             work.frame.ask?.let { AskField(it, work, choosing, Modifier.widthIn(max = AskFieldMaxWidth)) }
         }
         val list = remember(places, view, section) { places.list(view, section) }
@@ -105,7 +110,7 @@ internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) 
             list,
             places,
             PanelSections(sections, section) { places.section = it },
-            Modifier.align(Alignment.TopEnd).width(panel),
+            Modifier.align(Alignment.TopEnd).padding(end = sides.edge).width(panel),
         )
     }
 }
@@ -126,6 +131,16 @@ private fun CardZone(work: EditorWork) = Column(
             ReplaceOffer(work)
         }
     }
+}
+
+private class ZoneSides(val edge: Dp, val gap: Dp)
+
+@Composable
+private fun zoneSides(panel: Dp, middle: Dp): ZoneSides {
+    val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val free = (window - panel - middle).coerceAtLeast(0.dp)
+    val gap = minOf(free, PanelGap)
+    return ZoneSides((free - gap) / 2, gap)
 }
 
 private class PanelSections(val all: List<GallerySection>, val chosen: GallerySection?, val choose: (GallerySection) -> Unit)

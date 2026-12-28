@@ -110,6 +110,7 @@ private val AvatarButtonEnd = 4.dp
 private val TopBarAvatarSize = 32.dp
 private const val EDITOR_POSTS = "card-editor"
 private val HeaderGap = 12.dp
+private val PaneHeaderGap = 4.dp
 
 @Composable
 fun CardEditor(
@@ -282,7 +283,7 @@ private fun EditorPage(
                             onUseMain = state::useMainCard,
                             undo = state.undoOffer,
                             top = topBar,
-                            header = { EditorNotice(editorLine(ui, explained), state, openSets) },
+                            header = { EditorNotice(editorLine(ui, explained), state, openSets, if (pane != null) PaneHeaderGap else HeaderGap) },
                             ask = links.ask?.let { ask ->
                                 EditorAsk(ask, ui.scope.askKey(), cardsFull = ui.refusal?.cardsFull == true) { result ->
                                     if (state.useCard(result.card.id, keptName)) ask.answer(result)
@@ -382,14 +383,14 @@ private fun setUndoText(undo: SetUndo): String {
 }
 
 @Composable
-private fun EditorNotice(said: EditorLine?, state: EditorState, onSets: () -> Unit) {
+private fun EditorNotice(said: EditorLine?, state: EditorState, onSets: () -> Unit, gap: Dp) {
     AnimatedVisibility(
         said != null,
         enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(Motion.swapIn),
         exit = shrinkVertically(Motion.shrinkAfterSwapOut) + fadeOut(Motion.swapOut),
     ) {
         val line = lastWhile(said, said != null)
-        Column(Modifier.padding(bottom = HeaderGap).fillMaxWidth().minimumInteractiveComponentSize()) {
+        Column(Modifier.padding(bottom = gap).fillMaxWidth().minimumInteractiveComponentSize()) {
             AnimatedContent(
                 targetState = line,
                 transitionSpec = { swapInPlace() },
