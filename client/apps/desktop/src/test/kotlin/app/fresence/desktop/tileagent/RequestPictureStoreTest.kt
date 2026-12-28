@@ -25,8 +25,8 @@ class RequestPictureStoreTest {
 
     private fun store() = RequestPictureStore(directory, Dispatchers.IO, SilentLog, { ids })
 
-    private fun generated(width: Int, height: Int, format: String = "png"): ByteArray {
-        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+    private fun generated(width: Int, height: Int, format: String = "png", type: Int = BufferedImage.TYPE_INT_RGB): ByteArray {
+        val image = BufferedImage(width, height, type)
         image.createGraphics().apply {
             fillOval(0, 0, width, height)
             dispose()
@@ -56,6 +56,27 @@ class RequestPictureStoreTest {
         assertEquals(PictureRead.Refused(PictureRefusal.TOO_MANY), store.read(generated(4, 4), 3))
         assertEquals(PictureRead.Refused(PictureRefusal.NOT_A_PICTURE), store.read("not a picture".encodeToByteArray(), 0))
         assertEquals(PictureRead.Refused(PictureRefusal.TOO_LARGE), store.read(ByteArray(PICTURE_MAX_BYTES + 1), 0))
+    }
+
+    @Test
+    fun aPhotoOfFiftyMegapixelsIsScaledDownAndStandsUpright() = runBlocking<Unit> {
+        val jpeg = generated(8160, 6144, "jpg", BufferedImage.TYPE_BYTE_GRAY)
+        val turned = "Exif\u0000\u0000MM\u0000*".encodeToByteArray() +
+            byteArrayOf(0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0)
+        val tagged = jpeg.copyOfRange(0, 2) + byteArrayOf(-1, -31, 0, (turned.size + 2).toByte()) + turned + jpeg.copyOfRange(2, jpeg.size)
+
+        val image = Image.makeFromEncoded(store().picture(tagged).bytes)
+
+        assertEquals(1600, image.height)
+        assertTrue(image.width in 1200..1210, "${image.width}")
+    }
+
+    @Test
+    fun aSmallFileThatUnpacksToGigabytesIsRefused() = runBlocking<Unit> {
+        val bytes = generated(17_000, 16_000, type = BufferedImage.TYPE_BYTE_BINARY)
+
+        assertTrue(bytes.size < PICTURE_MAX_BYTES)
+        assertEquals(PictureRead.Refused(PictureRefusal.TOO_LARGE), store().read(bytes, 0))
     }
 
     @Test

@@ -5,6 +5,7 @@ import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.PhotoEncoding
 import app.fresence.client.tiles.RequestIds
 import app.fresence.desktop.SkiaPhotoEncoder
+import app.fresence.desktop.scaledTo
 import app.fresence.model.scene.PictureRead
 import app.fresence.model.scene.PictureRefusal
 import app.fresence.model.scene.REQUEST_PICTURES_MAX
@@ -15,23 +16,65 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Codec
+import org.jetbrains.skia.Data
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.EncodedOrigin
+import org.jetbrains.skiko.toImage
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import javax.imageio.ImageIO
+import javax.imageio.stream.MemoryCacheImageInputStream
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readBytes
 import kotlin.io.path.writeBytes
+import kotlin.math.max
 
 internal const val PICTURE_MAX_BYTES = 20 * 1024 * 1024
 internal const val PICTURE_MAX_SIDE = 1600
 internal const val PICTURE_MIME = "image/webp"
 private const val QUALITY = 85
+private const val WHOLE_READ_MAX_PIXELS = 50_000_000L
+private const val PICTURE_MAX_PIXELS = 250_000_000L
 
 private val REQUEST_ID = Regex("[A-Za-z0-9_-]+")
+
+private class PictureShape(val width: Int, val height: Int, val origin: EncodedOrigin) {
+    val pixels get() = width.toLong() * height
+
+    companion object {
+        fun of(bytes: ByteArray): PictureShape? = try {
+            Codec.makeFromData(Data.makeFromBytes(bytes)).use { PictureShape(it.width, it.height, it.encodedOrigin) }
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+}
+
+/** Takes every n-th pixel while it reads, so the full size is never in memory. Null for a format that cannot be read so. */
+private fun encodeReadInSteps(bytes: ByteArray, shape: PictureShape): ByteArray? {
+    val step = max(1, max(shape.width, shape.height) / (2 * PICTURE_MAX_SIDE))
+    val input = MemoryCacheImageInputStream(bytes.inputStream())
+    val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull() ?: return null
+    val pixels = try {
+        reader.input = input
+        reader.read(0, reader.defaultReadParam.apply { setSourceSubsampling(step, step, 0, 0) })
+    } catch (_: IOException) {
+        return null
+    } finally {
+        reader.dispose()
+    }
+    return pixels.toImage().use { image ->
+        image.scaledTo(PICTURE_MAX_SIDE, shape.origin).use { surface ->
+            surface.makeImageSnapshot().use { it.encodeToData(EncodedImageFormat.WEBP, QUALITY)?.use { data -> data.bytes } }
+        }
+    }
+}
 
 /** A folder of pictures for each request id. It follows the account: what is gone from there is gone from here. */
 internal class RequestPictureStore(
@@ -49,10 +92,18 @@ internal class RequestPictureStore(
         when {
             held >= REQUEST_PICTURES_MAX -> PictureRead.Refused(PictureRefusal.TOO_MANY)
             bytes.size > PICTURE_MAX_BYTES -> PictureRead.Refused(PictureRefusal.TOO_LARGE)
-            else -> photos.encode(bytes, PICTURE_MAX_SIDE, QUALITY, PhotoEncoding.WEBP)
-                ?.let { PictureRead.Taken(RequestPicture(it)) }
-                ?: PictureRead.Refused(PictureRefusal.NOT_A_PICTURE)
+            else -> scaledDown(bytes)
         }
+    }
+
+    private fun scaledDown(bytes: ByteArray): PictureRead {
+        val shape = PictureShape.of(bytes) ?: return PictureRead.Refused(PictureRefusal.NOT_A_PICTURE)
+        val webp = when {
+            shape.pixels <= WHOLE_READ_MAX_PIXELS -> photos.encode(bytes, PICTURE_MAX_SIDE, QUALITY, PhotoEncoding.WEBP)
+            shape.pixels <= PICTURE_MAX_PIXELS -> encodeReadInSteps(bytes, shape) ?: return PictureRead.Refused(PictureRefusal.TOO_LARGE)
+            else -> return PictureRead.Refused(PictureRefusal.TOO_LARGE)
+        }
+        return webp?.let { PictureRead.Taken(RequestPicture(it)) } ?: PictureRead.Refused(PictureRefusal.NOT_A_PICTURE)
     }
 
     override suspend fun keep(request: String, pictures: List<RequestPicture>): Boolean {

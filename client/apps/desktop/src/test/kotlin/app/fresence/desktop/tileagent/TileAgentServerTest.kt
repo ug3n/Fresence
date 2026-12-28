@@ -201,6 +201,7 @@ internal class TileAgentServerTest : ServedAgent() {
         )
 
         assertTrue("How to make" in call("tile_guide").answer().text)
+        assertTrue("## Reference pictures" in call("tile_guide").answer().text)
         assertTrue("tile(" in call("tile_guide", """{"example":"water"}""").answer().text)
         assertTrue("under id cups: count my cups" in call("tile_wishes").answer().text)
         val put = call("tile_put", """{"id":"cups","code":${Json.encodeToString(kotlinx.serialization.serializer<String>(), DRAWS)}}""").answer()
