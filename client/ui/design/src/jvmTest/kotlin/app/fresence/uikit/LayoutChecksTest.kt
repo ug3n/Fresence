@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -189,6 +191,39 @@ class LayoutChecksTest {
         settleFonts()
         val failure = assertFailsWith<AssertionError> { assertTextsLaidOut() }
         assertTrue("is cut" in failure.message.orEmpty(), failure.message)
+    }
+
+    @Test
+    fun theShortTailOfACapitalQIsNotJudgedAsADescender() = runComposeUiTest {
+        var text by mutableStateOf("QVO")
+        var height by mutableStateOf(60.dp)
+        setContent { Themed { Text(text, Modifier.height(height), fontSize = GLYPH_SIZE, style = TallLine) } }
+        settleFonts()
+        val baseline = onNode(hasText("QVO")).fetchSemanticsNode().textLayout()!!.getLineBaseline(0)
+        height = with(density) { (baseline + GLYPH_SIZE.toPx() * 0.08f).toDp() }
+        settleFonts()
+        assertTextsLaidOut()
+        text = "gVO"
+        settleFonts()
+        assertTrue("is cut" in assertFailsWith<AssertionError> { assertTextsLaidOut() }.message.orEmpty())
+    }
+
+    @Test
+    fun rowsMayScrollUnderADockButStillTextsMayNot() = runComposeUiTest {
+        var scrolls by mutableStateOf(true)
+        setContent {
+            Themed {
+                Box(Modifier.size(200.dp)) {
+                    Box(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier) { Text("row", Modifier.height(400.dp)) }
+                    Box(Modifier.testTag(DOCK_TAG)) { Text("invite") }
+                }
+            }
+        }
+        settleFonts()
+        assertTextsLaidOut()
+        scrolls = false
+        settleFonts()
+        assertTrue("overlaps" in assertFailsWith<AssertionError> { assertTextsLaidOut() }.message.orEmpty())
     }
 
     @Test

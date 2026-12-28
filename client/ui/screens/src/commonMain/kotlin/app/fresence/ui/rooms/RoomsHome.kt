@@ -83,6 +83,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -163,6 +164,7 @@ import app.fresence.ui.splash.findSplashLanding
 import app.fresence.ui.status.StatusEvent
 import app.fresence.ui.status.StatusState
 import app.fresence.uikit.Button
+import app.fresence.uikit.DOCK_TAG
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.LocalFrameMarks
@@ -887,7 +889,7 @@ private class InviteMotion(effects: FiniteAnimationSpec<Float>) {
 private fun Modifier.dockSurface(): Modifier {
     val fill = MaterialTheme.colorScheme.floatingSurface
     val edge = MaterialTheme.colorScheme.lightEdge()
-    return drawBehind {
+    return testTag(DOCK_TAG).drawBehind {
         val plate = DockShape.createOutline(Size(size.width, size.height + DockOvershoot.toPx()), layoutDirection, this)
         drawOutline(plate, fill)
         edge?.let { drawOutline(plate, it.brush, style = Stroke(it.width.toPx())) }

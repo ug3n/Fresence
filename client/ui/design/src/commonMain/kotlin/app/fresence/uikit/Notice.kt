@@ -456,6 +456,7 @@ private fun NoticeTimer(notices: Notices, item: ShownNotice) {
 }
 
 const val NOTICE_TAG = "notice"
+const val DOCK_TAG = "dock"
 
 private class DragAnchor {
     var from = Offset.Zero

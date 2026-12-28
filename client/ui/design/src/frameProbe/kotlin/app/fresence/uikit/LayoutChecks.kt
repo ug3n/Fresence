@@ -23,8 +23,9 @@ import kotlin.test.fail
 private val DefaultTolerance = 1.dp
 private val DefaultOverlap = 2.dp
 private const val CUT_TOLERANCE_PX = 1f
-private const val DESCENDERS = "gjpqy,;()[]{}|/@Q"
+private const val DESCENDERS = "gjpqy,;()[]{}|/@"
 private const val DESCENT_SHARE = 0.25f
+private const val Q_TAIL_SHARE = 0.07f
 
 internal class Placed(val label: String, val bounds: Rect, val node: SemanticsNode? = null)
 
@@ -61,10 +62,15 @@ internal fun TextLayoutResult.isClipped(shownSize: TextUnit? = null): Boolean {
         heightOverflows(shownSize)
 }
 
+private fun String.descentShare(): Float = when {
+    any { it in DESCENDERS } -> DESCENT_SHARE
+    'Q' in this -> Q_TAIL_SHARE
+    else -> 0f
+}
+
 internal fun TextLayoutResult.heightOverflows(shownSize: TextUnit? = null): Boolean {
     val fontPx = with(layoutInput.density) { (shownSize ?: layoutInput.style.fontSize).takeIf { it.isSpecified }?.toPx() } ?: 0f
-    val descent = if (layoutInput.text.text.any { it in DESCENDERS }) fontPx * DESCENT_SHARE else 0f
-    return getLineBaseline(lineCount - 1) + descent - size.height > CUT_TOLERANCE_PX
+    return getLineBaseline(lineCount - 1) + fontPx * layoutInput.text.text.descentShare() - size.height > CUT_TOLERANCE_PX
 }
 
 private fun Rect.crosses(other: Rect, tolerance: Float): Boolean = intersect(other).let { it.width > tolerance && it.height > tolerance }
@@ -169,7 +175,11 @@ fun SemanticsNodeInteractionsProvider.assertInsideParent(
 
 private val HorizontalScroll = SemanticsProperties.HorizontalScrollAxisRange
 
+private fun SemanticsNode.scrollsUnder(dock: SemanticsNode): Boolean =
+    generateSequence(parent) { it.parent }.any { SemanticsProperties.VerticalScrollAxisRange in it.config && !it.isAncestorOf(dock) }
+
 // The sweep of a screen: every text under `scope` is inside the window sideways, is not cut and does not intersect another text.
+// Rows that scroll under an opaque dock do not intersect what stands on it.
 @OptIn(ExperimentalTestApi::class)
 fun SemanticsNodeInteractionsProvider.assertTextsLaidOut(
     scope: SemanticsMatcher = isRoot(),
@@ -193,6 +203,13 @@ fun SemanticsNodeInteractionsProvider.assertTextsLaidOut(
             "${node.label()} ${node.boundsInRoot} leaves the window".takeIf { !sideways && node.boundsInRoot.sticksOutOf(window, tolerancePx) },
             "${node.label()} is cut".takeIf { cut },
         )
-    } + overlapProblems(texts.map { it.placed() }, tolerancePx)
-    report("texts laid out badly", problems)
+    }
+    val docks = onAllNodes(hasTestTag(DOCK_TAG), useUnmergedTree = true).fetchSemanticsNodes()
+    val dockOf = texts.associateWith { text -> docks.firstOrNull { it.isAncestorOf(text) } }
+    val overlaps = texts.flatMapIndexed { i, a ->
+        texts.drop(i + 1)
+            .filterNot { b -> dockOf[b]?.let(a::scrollsUnder) == true || dockOf[a]?.let(b::scrollsUnder) == true }
+            .flatMap { b -> overlapProblems(listOf(a.placed(), b.placed()), tolerancePx) }
+    }
+    report("texts laid out badly", problems + overlaps)
 }
