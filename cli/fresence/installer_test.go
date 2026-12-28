@@ -358,19 +358,83 @@ func TestUpgradeUnderARunningAppDoesNotClaimItIsStarting(t *testing.T) {
 	}
 }
 
-func TestTheRemovalCommandNamesEverythingAutostartLeaves(t *testing.T) {
-	b := newInstallBench(t)
-	out := b.mustInstall()
-	readme, err := os.ReadFile("../../README.md")
-	b.must(err)
-	for _, left := range []string{
-		"~/.config/autostart/fresence.desktop",
-		"~/.config/systemd/user/app-fresence@autostart.service.d",
-		"~/.config/systemd/user/graphical-session.target.wants/app-fresence@autostart.service",
-	} {
-		if !strings.Contains(out, left) || !strings.Contains(string(readme), left) {
-			t.Errorf("%s is missing from the removal command of the installer or the README", left)
+func (b *installBench) uninstall() string {
+	b.t.Helper()
+	cmd := exec.CommandContext(b.t.Context(), "bash", b.script, "--uninstall")
+	cmd.Env = []string{"HOME=" + b.home, "PATH=/usr/bin:/bin", "TERM=dumb"}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		b.t.Fatalf("uninstall failed: %v\n%s", err, out)
+	}
+	return string(out)
+}
+
+func (b *installBench) write(name, body string) {
+	b.t.Helper()
+	b.must(os.MkdirAll(filepath.Dir(b.path(name)), 0o755))
+	b.must(os.WriteFile(b.path(name), []byte(body), 0o644))
+}
+
+func (b *installBench) assertGone(names ...string) {
+	b.t.Helper()
+	for _, name := range names {
+		if _, err := os.Lstat(b.path(name)); !os.IsNotExist(err) {
+			b.t.Errorf("%s is left after the removal: %v", name, err)
 		}
+	}
+}
+
+func TestUninstallRemovesFresenceAndNothingElse(t *testing.T) {
+	b := newInstallBench(t)
+	if out := b.mustInstall(); !strings.Contains(out, "bash -s -- --uninstall") {
+		t.Errorf("the installer does not say how to remove:\n%s", out)
+	}
+	added := []string{
+		".config/autostart/fresence.desktop",
+		".config/systemd/user/app-fresence@autostart.service.d/fresence.conf",
+		".config/systemd/user/graphical-session.target.wants/app-fresence@autostart.service",
+	}
+	for _, name := range added {
+		b.write(name, "")
+	}
+	others := []string{
+		".local/share/applications/other.desktop",
+		".config/autostart/other.desktop",
+		".config/systemd/user/graphical-session.target.wants/other.service",
+		".config/fresence/settings.json",
+	}
+	for _, name := range others {
+		b.write(name, "")
+	}
+	b.write(".config/mimeapps.list", "[Default Applications]\nx-scheme-handler/fresence=fresence.desktop\ntext/plain=nvim.desktop\n")
+
+	b.uninstall()
+
+	b.assertGone(append(added, ".local/share/fresence", ".local/bin/fresence", ".local/bin/fresence-desktop",
+		".local/share/applications/fresence.desktop", ".local/share/bash-completion/completions/fresence",
+		".local/share/fish/vendor_completions.d/fresence.fish")...)
+	for _, name := range others {
+		if _, err := os.Stat(b.path(name)); err != nil {
+			t.Errorf("%s was removed: %v", name, err)
+		}
+	}
+	list, err := os.ReadFile(b.path(".config/mimeapps.list"))
+	b.must(err)
+	if got, want := string(list), "[Default Applications]\ntext/plain=nvim.desktop\n"; got != want {
+		t.Errorf("mimeapps.list is %q, want %q", got, want)
+	}
+	if out := b.uninstall(); !strings.Contains(out, "nothing to remove") {
+		t.Errorf("a second removal says %q", out)
+	}
+}
+
+func TestUninstallLeavesACommandThatBelongsToSomethingElse(t *testing.T) {
+	b := newInstallBench(t)
+	b.write(".local/bin/fresence", "mine")
+	b.mustInstall()
+	b.uninstall()
+	if body, err := os.ReadFile(b.path(".local/bin/fresence")); err != nil || string(body) != "mine" {
+		t.Errorf("the other fresence command is %q, %v", body, err)
 	}
 }
 

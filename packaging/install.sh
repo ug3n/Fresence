@@ -51,21 +51,74 @@ error() {
     exit 1
 }
 
+have() { command -v "$1" &>/dev/null; }
+home() { echo "${1/#$HOME/\~}"; }
+
+# $1 is a glob for what follows the binary in its exe link: " (deleted)" once an install has replaced its files.
+app_running() {
+    local root line
+    root="$(cd "$DATA_DIR/fresence" 2>/dev/null && pwd -P)" || return 1
+    while read -r line; do
+        [[ $line == *" -> $root"/*/bin/Fresence$1 ]] && return 0
+    done < <(ls -l /proc/[0-9]*/exe 2>/dev/null)
+    return 1
+}
+
+# Removes only what the installer and the app put there: a link with one of our names that points elsewhere stays.
+uninstall() {
+    local found=false path pair link mimeapps="${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
+    ! app_running "*" || error "Fresence is running, quit it and run the same command again"
+    remove() {
+        { [ -e "$1" ] || [ -L "$1" ]; } || return 0
+        rm -rf -- "$1" || error "could not remove $(home "$1")"
+        echo "removed $(home "$1")"
+        found=true
+    }
+    for pair in "$CLI_LINK:$CLI" "$LAUNCHER:$DESKTOP_DIR/bin/Fresence" \
+        "$BASH_COMPLETION:$DESKTOP_DIR/lib/app/resources/completions/fresence.bash" \
+        "$FISH_COMPLETION:$DESKTOP_DIR/lib/app/resources/completions/fresence.fish"; do
+        link="${pair%%:*}"
+        if [ "$(readlink "$link" 2>/dev/null)" = "${pair#*:}" ]; then remove "$link"; fi
+    done
+    for path in "$MENU_ENTRY" "$AUTOSTART_ENTRY" "$AUTOSTART_UNITS/app-fresence@autostart.service.d" \
+        "$AUTOSTART_UNITS/graphical-session.target.wants/app-fresence@autostart.service" "$DATA_DIR/fresence"; do
+        remove "$path"
+    done
+    if grep -q '^x-scheme-handler/fresence=' "$mimeapps" 2>/dev/null; then
+        sed -i --follow-symlinks '/^x-scheme-handler\/fresence=/d' "$mimeapps"
+        echo "removed the fresence:// handler from $(home "$mimeapps")"
+        found=true
+    fi
+    if ! $found; then
+        echo "nothing to remove, this installer has put nothing here"
+        return
+    fi
+    if have update-desktop-database && [ -d "$DATA_DIR/applications" ]; then
+        update-desktop-database "$DATA_DIR/applications" >/dev/null 2>&1 || true
+    fi
+    echo "settings and account data stay in ~/.config/fresence, ~/.local/state/fresence and ~/.cache/fresence"
+}
+
 FORCE=false
+UNINSTALL=false
 case "${1:-}" in
     "") ;;
     --force) FORCE=true ;;
-    *) error "unknown option $1, the only one is --force" ;;
+    --uninstall) UNINSTALL=true ;;
+    *) error "unknown option $1, the options are --force and --uninstall" ;;
 esac
 
 [ "$(uname -s)" = Linux ] || error "this installs the Linux app, see the other builds on the Releases page"
+if $UNINSTALL; then
+    uninstall
+    exit 0
+fi
 MACHINE="$(uname -m)"
 case "$MACHINE" in
     x86_64) DESKTOP_ASSET="fresence-desktop-linux-amd64.tar.gz" ;;
     *) error "unsupported architecture: $MACHINE, only x86_64 is built" ;;
 esac
 
-have() { command -v "$1" &>/dev/null; }
 MISSING=()
 have curl || have wget || MISSING+=(curl)
 have openssl || MISSING+=(openssl)
@@ -92,8 +145,6 @@ probe() {
         wget -q -S --spider --timeout=15 "$1" 2>&1
     fi | tr -d '\r' | awk 'tolower($1) == "location:" { url = $2 } tolower($1) == "content-length:" { size = $2 } END { print url, size + 0 }'
 }
-
-home() { echo "${1/#$HOME/\~}"; }
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then UI=true; fi
 
@@ -335,16 +386,6 @@ complete() {
     [ -x "$DESKTOP_DIR/bin/Fresence" ] && [ "$(readlink "$LAUNCHER")" = "$DESKTOP_DIR/bin/Fresence" ] && [ -f "$MENU_ENTRY" ]
 }
 
-# $1 is a glob for what follows the binary in its exe link: " (deleted)" once an install has replaced its files.
-app_running() {
-    local root line
-    root="$(cd "$DATA_DIR/fresence" && pwd -P)"
-    while read -r line; do
-        [[ $line == *" -> $root"/*/bin/Fresence$1 ]] && return 0
-    done < <(ls -l /proc/[0-9]*/exe 2>/dev/null)
-    return 1
-}
-
 # The two natives that load before the first window: the Java X11 toolkit and the Skia renderer.
 missing_libs() {
     local runtime="$DESKTOP_DIR/lib/runtime/lib" native
@@ -458,16 +499,12 @@ link_own() {
     if [ "$(readlink "$2" 2>/dev/null)" != "$1" ] && { [ -e "$2" ] || [ -L "$2" ]; }; then return 1; fi
     ln -sfn "$1" "$2"
 }
-CLI_LINKED=""
 if [ -x "$CLI" ]; then
     if link_own "$CLI" "$CLI_LINK"; then
-        CLI_LINKED=" $(home "$CLI_LINK")"
         for pair in "fresence.bash:$BASH_COMPLETION" "fresence.fish:$FISH_COMPLETION"; do
             script="$DESKTOP_DIR/lib/app/resources/completions/${pair%%:*}"
             link="${pair#*:}"
-            if [ -f "$script" ] && mkdir -p "$(dirname "$link")" && link_own "$script" "$link"; then
-                CLI_LINKED+=" $(home "$link")"
-            fi
+            if [ -f "$script" ] && mkdir -p "$(dirname "$link")"; then link_own "$script" "$link" || true; fi
         done
     else
         LINK_WARNING="warning: $(home "$CLI_LINK") belongs to something else, the fresence command was not linked"
@@ -546,7 +583,7 @@ else
         ok "installed, start Fresence from the menu or with $(home "$LAUNCHER")"
     fi
     echo "    it updates itself from now on"
-    echo "    to remove: rm -rf $(home "$DATA_DIR/fresence") $(home "$LAUNCHER") $(home "$MENU_ENTRY") $(home "$AUTOSTART_ENTRY") $(home "$AUTOSTART_UNITS/app-fresence@autostart.service.d") $(home "$AUTOSTART_UNITS/graphical-session.target.wants/app-fresence@autostart.service")$CLI_LINKED"
+    echo "    to remove: curl -fsSL https://raw.githubusercontent.com/${REPO}/master/packaging/install.sh | bash -s -- --uninstall"
 fi
 warn_missing_libs "$LIBS"
 rm -rf "$DATA_DIR/fresence"/.install.*
