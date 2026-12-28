@@ -54,9 +54,13 @@ import app.fresence.ui.settings.AboutLinks
 import app.fresence.ui.settings.AboutPage
 import app.fresence.ui.settings.AdvancedContent
 import app.fresence.ui.settings.AdvancedPage
+import app.fresence.ui.settings.AgentsContent
+import app.fresence.ui.settings.AgentsEvents
+import app.fresence.ui.settings.AgentsUiState
 import app.fresence.ui.settings.ConnectShellPage
 import app.fresence.ui.settings.DevicesPage
 import app.fresence.ui.settings.DevicesState
+import app.fresence.ui.settings.FoundRow
 import app.fresence.ui.settings.FriendsSeeContent
 import app.fresence.ui.settings.HideContent
 import app.fresence.ui.settings.HideEvents
@@ -66,6 +70,7 @@ import app.fresence.ui.settings.HideState
 import app.fresence.ui.settings.HideUiState
 import app.fresence.ui.settings.HomeWidgetSheet
 import app.fresence.ui.settings.LifetimesContent
+import app.fresence.ui.settings.OutsideAgent
 import app.fresence.ui.settings.ProfilePage
 import app.fresence.ui.settings.RoomsContent
 import app.fresence.ui.settings.RoomsListState
@@ -85,12 +90,21 @@ import app.fresence.uikit.confirm.InPlace
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.datetime.TimeZone
 import org.junit.Rule
+import java.util.Locale
 import kotlin.test.Test
 
 private const val PHONE_WIDTH = 360
 private const val PHONE_HEIGHT = 760
 private const val LARGE_FONT = 1.3f
 private const val REQUIREMENT = "client-settings#settings-separate-account-and-device"
+private val Agents = AgentsUiState(
+    listOf(
+        FoundRow(TileAgentProgram("claude", "Claude Code", starts = true, picked = true), loaded = true, "Sonnet 5.6", "high", signedOut = false),
+        FoundRow(TileAgentProgram("codex", "Codex", starts = true, picked = false), loaded = true, model = null, effort = null, signedOut = true),
+    ),
+    looked = true,
+)
+
 private const val DESKTOP_REQUIREMENT = "client-settings#desktop-settings-show-a-section-and-its-content"
 private const val FULL_HD_WIDTH = 1920
 private const val FULL_HD_HEIGHT = 1080
@@ -367,6 +381,28 @@ class SettingsScreensSnapshotTest {
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopAdvancedWithAgents() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Advanced, russian = true) {
+        AdvancedContent(SettingsUi, SettingsEvents(), reporting, onBack = null, onIntegrations = {}, agents = Agents, onAgents = {})
+    }
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopAgents() = desktopAgents(Agents)
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopAgentsCopied() = desktopAgents(Agents.copy(outside = OutsideAgent.Offered(copied = true)))
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
+    fun desktopAgentsConnected() = desktopAgents(Agents.copy(outside = OutsideAgent.Here("Cursor")))
+
+    private fun desktopAgents(ui: AgentsUiState) = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Advanced, russian = true) {
+        AgentsContent(ui, AgentsEvents(), onBack = {})
+    }
+
+    @Test
+    @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
     fun desktopRooms() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Rooms) { host ->
         RoomsPage(viewModelOf<RoomsListState>(host.graph.roomsList), onBack = null, onOpen = {})
     }
@@ -432,11 +468,12 @@ class SettingsScreensSnapshotTest {
         }
     }
 
-    private fun desktop(width: Int, height: Int, section: SettingsSection, page: @Composable (DesktopHost) -> Unit) = rule.screen(
+    private fun desktop(width: Int, height: Int, section: SettingsSection, russian: Boolean = false, page: @Composable (DesktopHost) -> Unit) = rule.screen(
         width,
         height,
         dark = true,
         make = { _ ->
+            if (russian) Locale.setDefault(Locale.forLanguageTag("ru-RU"))
             val agent = SampleAgent(DemoClock())
             val settings = SettingsState(agent, SETTINGS_VERSION)
             val graph = AppGraph(agent, DemoClock(), TimeZone.UTC, SETTINGS_VERSION, InPlace, AwaitedJoin())
