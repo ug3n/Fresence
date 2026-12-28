@@ -46,7 +46,9 @@ private val LAYOUTS = listOf("side", "poster", "split", "center", "cut")
 private val WIDGET = Regex("""\bwidget\(""")
 private val LAYOUT_GIVEN = Regex("""\blayout\s*:\s*(?:["'](\w+)["'](?=\s*[,}]))?|[{,]\s*layout\s*(?=[,}])""")
 
-internal class ToolResult(val text: String, val failed: Boolean = false, val image: ByteArray? = null)
+internal class LabelledPicture(val label: String, val webp: ByteArray)
+
+internal class ToolResult(val text: String, val failed: Boolean = false, val image: ByteArray? = null, val pictures: List<LabelledPicture> = emptyList())
 
 internal val toolList: JsonArray = buildJsonArray {
     tool(
@@ -165,7 +167,13 @@ private val READING_TOOLS = listOf("tile_guide", CARD_LOOK_TOOL)
 
 private val CARD_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL)
 
-internal class TileAgentTools(private val bench: TileBench, private val log: Logger, private val painter: TilePainter, model: () -> AppModel?) {
+internal class TileAgentTools(
+    private val bench: TileBench,
+    private val log: Logger,
+    private val painter: TilePainter,
+    model: () -> AppModel?,
+    private val pictures: RequestPictureStore? = null,
+) {
     private val cards = CardTools(bench, log, ::pictured)
     private val cardLook = CardLook(bench, log, model)
 
@@ -233,7 +241,8 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         return when (val named = bench.open.name(id, kind, session, run?.taken)) {
             is KindNamed.Named -> {
                 run?.tile = named.wish.tile
-                ToolResult(named(named.wish))
+                pictures?.moved(id, named.wish.tile)
+                ToolResult(named(named.wish), pictures = references(named.wish.tile))
             }
 
             is KindNamed.Refused -> if (named.takenBack) {
@@ -256,6 +265,11 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
 
     private suspend fun asked(run: RunPass, session: String?, version: Int?): ToolResult {
         val wish = bench.asked(run.taken) ?: return ToolResult("The user no longer asks for this tile. Stop.", failed = true)
+        val answer = work(wish, session, version)
+        return ToolResult(answer.text, answer.failed, answer.image, references(wish.tile))
+    }
+
+    private suspend fun work(wish: TileWishHeld, session: String?, version: Int?): ToolResult {
         if (wish.open) return ToolResult("The user asks for ${wish.openLine()}\nNext: ${kindNext(wish.tile)}")
         if (wish.card != null) {
             val view = cards.view(wish.tile, session)?.text.orEmpty()
@@ -268,12 +282,21 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         return ToolResult("$words\n\n${held.text}", held.failed, held.image)
     }
 
+    private suspend fun references(request: String): List<LabelledPicture> {
+        val kept = pictures?.of(request).orEmpty()
+        return kept.mapIndexed { index, picture ->
+            val label = "Reference picture ${index + 1} of ${kept.size} from the user for request $request. " +
+                "Before you draw, read \"Reference pictures\" in tile_guide."
+            LabelledPicture(label, picture.bytes)
+        }
+    }
+
     private fun TileWishHeld.line(known: TileSummary?): String {
         val kind = if (known == null) "a new tile, put it under id $tile" else "a change to tile $tile (${known.name})"
         return "$kind: $text" + if (problem.isEmpty()) "" else "\n  Your last program for it was not stored: $problem"
     }
 
-    fun wishes(taken: List<TileWishHeld>, waited: Duration, dropped: List<String>): ToolResult {
+    suspend fun wishes(taken: List<TileWishHeld>, waited: Duration, dropped: List<String>): ToolResult {
         val (replaced, gone) = dropped.partition { tile -> taken.any { it.tile == tile } }
         val notice = listOf(takenBackNotice(gone), replacedNotice(replaced)).filter { it.isNotEmpty() }.joinToString("") { it + "\n" }
         if (taken.isEmpty()) return ToolResult(notice + noWishes(waited))
@@ -286,7 +309,8 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
             }
         }
         val next = "Next: tile_guide if you have not read it, tile_list with the id for the code of a change, then tile_put."
-        return ToolResult("$notice${taken.size} waiting:\n$lines" + if (taken.any { it.card == null && !it.open }) "\n$next" else "")
+        val text = "$notice${taken.size} waiting:\n$lines" + if (taken.any { it.card == null && !it.open }) "\n$next" else ""
+        return ToolResult(text, pictures = taken.flatMap { references(it.tile) })
     }
 
     private fun noWishes(waited: Duration): String = when {

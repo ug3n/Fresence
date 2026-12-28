@@ -8,6 +8,7 @@ import app.fresence.client.tiles.TileBench
 import app.fresence.desktop.api.await
 import app.fresence.desktop.tempDir
 import app.fresence.model.AccountContent
+import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.RequestPicture
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileAgentStatus
@@ -30,6 +31,7 @@ import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -55,6 +57,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+private const val CLOCK_ROW = """{"row":[{"kind":"clock","col":0,"row":0,"cols":1,"rows":1}],"detail":[]}"""
+
 internal const val DRAWS = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
 
 internal class Lines : Logger {
@@ -79,8 +83,16 @@ internal class Answer(val status: Int, val body: String, private val head: Strin
     val result get() = json.getValue("result").jsonObject
     private val content get() = result.getValue("content").jsonArray.map { it.jsonObject }
     val text get() = content.first().getValue("text").jsonPrimitive.content
-    val png get() = content.firstOrNull { it.getValue("type").jsonPrimitive.content == "image" }
-        ?.let { Base64.decode(it.getValue("data").jsonPrimitive.content) }
+    val png get() = content.firstOrNull { it.mime == "image/png" }?.let { it.data() }
+    val types get() = content.map { it.getValue("type").jsonPrimitive.content }
+
+    /** Each reference picture with the text block in front of it. */
+    val references get() = content.zipWithNext().filter { (_, block) -> block.mime == "image/webp" }
+        .map { (label, block) -> label.getValue("text").jsonPrimitive.content to block.data().toList() }
+
+    private val JsonObject.mime get() = get("mimeType")?.jsonPrimitive?.content
+
+    private fun JsonObject.data() = Base64.decode(getValue("data").jsonPrimitive.content)
 }
 
 private val TileAgentState.Serving.port get() = URI(url).port
@@ -94,7 +106,9 @@ internal abstract class ServedAgent {
     private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(time), log)
     protected val bench = TileBench(env, account, { emptyMap() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
     protected val runs = TileRuns(env, bench, { config.value }, { config.update(it) }, tempDir("fresence-tile-run"), AgentSearch(programs = emptyList()))
-    protected val server = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs, heartbeat = 50.milliseconds)
+    protected val pictures = RequestPictureStore(tempDir("fresence-pictures"), Dispatchers.IO, log, bench::requestIdsNow)
+    protected val server =
+        TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs, heartbeat = 50.milliseconds, pictures = pictures)
 
     protected val serving get() = assertIs<TileAgentState.Serving>(server.state.value)
 
@@ -536,6 +550,76 @@ internal class TileAgentServerTest : ServedAgent() {
 
         await { !directory.resolve("cups").exists() }
         served.close()
+    }
+
+    private fun keep(request: String, vararg bytes: Byte) = runBlocking { pictures.keep(request, bytes.map { RequestPicture(byteArrayOf(it)) }) }
+
+    private fun Answer.shown() = references.map { it.second.single().toInt() }
+
+    @Test
+    fun theReferencePicturesOfARequestReachTheAnswerAndACorrectionStillHasThem() {
+        connect()
+        runBlocking { bench.wish("cups", "count my cups") }
+        keep("cups", 1, 2)
+
+        val asked = call("tile_wishes").answer()
+        val made = put(DRAWS)
+        runBlocking { bench.wish("cups", "make it red") }
+        val corrected = call("tile_wishes").answer()
+
+        assertTrue("under id cups" in asked.text || "tile cups" in asked.text, asked.text)
+        assertEquals(listOf(1, 2), asked.shown())
+        val label = asked.references.first().first
+        assertTrue("request cups" in label && "\"Reference pictures\" in tile_guide" in label, label)
+        assertEquals(listOf("text", "image"), made.types)
+        assertTrue("make it red" in corrected.text, corrected.text)
+        assertEquals(listOf(1, 2), corrected.shown())
+    }
+
+    @Test
+    fun aRequestWithoutPicturesIsAnsweredAsBefore() {
+        connect()
+        runBlocking { bench.wish("cups", "count my cups") }
+
+        assertEquals(listOf("text"), call("tile_wishes").answer().types)
+        assertEquals(listOf("text", "image"), put(DRAWS).types)
+    }
+
+    @Test
+    fun aRunOfTheAppReadsThePicturesAndNamingAChangeTakesThemToTheCard() = runBlocking<Unit> {
+        connect()
+        val tools = TileAgentTools(bench, log, offscreenPainter, { null }, pictures)
+        val over = cardLayout(Json.parseToJsonElement(CLOCK_ROW).jsonObject, "c1", CardMakeup.MIX).layout
+        bench.open.ask("r1", "tea", over, "My card", CardMakeup.MIX)
+        keep("r1", 3)
+        val run = RunPass(bench.take("r1", "first")!!, "secret", scope)
+        suspend fun read(tool: String, arguments: String) = tools.call(tool, Json.parseToJsonElement(arguments).jsonObject, "first", run)!!
+
+        val open = read("tile_list", "{}")
+        val named = read("request_kind", """{"id":"r1","kind":"change"}""")
+        val card = account.value!!.tile_wishes.keys.single()
+        val asked = read("tile_list", "{}")
+
+        assertNotEquals("r1", card)
+        listOf(open, named, asked).forEach { assertEquals(listOf<Byte>(3), it.pictures.single().webp.toList(), it.text) }
+        assertTrue("request $card." in named.pictures.single().label, named.pictures.single().label)
+        assertTrue(pictures.of("r1").isEmpty())
+    }
+
+    @Test
+    fun aRunOfTheAppReadsThePicturesOfAChangeToATileWithItsPicture() = runBlocking<Unit> {
+        connect()
+        val tools = TileAgentTools(bench, log, offscreenPainter, { null }, pictures)
+        bench.wish("cups", "count my cups")
+        put(DRAWS)
+        bench.wish("cups", "make it red")
+        keep("cups", 4)
+        val run = RunPass(bench.take("cups", "first")!!, "secret", scope)
+
+        val asked = tools.call("tile_list", Json.parseToJsonElement("{}").jsonObject, "first", run)!!
+
+        assertTrue(asked.image != null, asked.text)
+        assertEquals(listOf<Byte>(4), asked.pictures.single().webp.toList())
     }
 
     @Test

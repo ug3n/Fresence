@@ -130,7 +130,7 @@ internal class TileAgentServer(
     }
 
     private val mutex = Mutex()
-    private val tools = TileAgentTools(bench, log, painter, model)
+    private val tools = TileAgentTools(bench, log, painter, model, pictures)
     private val mutableState = MutableStateFlow<TileAgentState>(TileAgentState.Off)
 
     @Volatile private var running: Running? = null
@@ -467,6 +467,17 @@ internal class TileAgentServer(
                     put("type", "image")
                     put("data", Base64.encode(png))
                     put("mimeType", "image/png")
+                }
+            }
+            answer.pictures.forEach { picture ->
+                addJsonObject {
+                    put("type", "text")
+                    put("text", picture.label)
+                }
+                addJsonObject {
+                    put("type", "image")
+                    put("data", Base64.encode(picture.webp))
+                    put("mimeType", PICTURE_MIME)
                 }
             }
         }
