@@ -337,6 +337,8 @@ interface Energy {
     fun requestUnrestrictedBattery()
 
     fun openVendorAutostart()
+
+    fun openBatteryUsage()
 }
 
 interface Platform {

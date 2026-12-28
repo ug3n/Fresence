@@ -34,12 +34,13 @@ import app.fresence.ui.platform.perDay
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.energy_autostart_body
 import app.fresence.ui.resources.energy_autostart_title
+import app.fresence.ui.resources.energy_battery
+import app.fresence.ui.resources.energy_battery_hint
 import app.fresence.ui.resources.energy_kb
 import app.fresence.ui.resources.energy_late_body
 import app.fresence.ui.resources.energy_late_fix
 import app.fresence.ui.resources.energy_late_title
 import app.fresence.ui.resources.energy_mb
-import app.fresence.ui.resources.energy_note
 import app.fresence.ui.resources.energy_ok_body
 import app.fresence.ui.resources.energy_ok_title
 import app.fresence.ui.resources.energy_title
@@ -71,7 +72,7 @@ fun EnergyScreen(platform: Platform, onBack: () -> Unit) {
             usage?.let {
                 Verdict(it.batteryUnrestricted, { platform.energy?.requestUnrestrictedBattery() })
                 if (it.vendorAutostart) VendorAutostart { platform.energy?.openVendorAutostart() }
-                it.traffic?.let { traffic -> Usage(traffic) }
+                Usage(it.traffic) { platform.energy?.openBatteryUsage() }
             }
         }
     }
@@ -131,28 +132,34 @@ private fun VendorAutostart(onOpen: () -> Unit) {
 }
 
 @Composable
-private fun Usage(traffic: Traffic) {
+private fun Usage(traffic: Traffic?, onBattery: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    SettingsGroup(stringResource(Res.string.energy_usage)) {
+        SettingsItem(
+            if (traffic == null) GroupPosition.SINGLE else GroupPosition.FIRST,
+            "battery_full",
+            IconTone.NEUTRAL,
+            stringResource(Res.string.energy_battery),
+            stringResource(Res.string.energy_battery_hint),
+            onClick = onBattery,
+            trailing = { Symbol("open_in_new", size = 20.dp, tint = c.onSurfaceVariant) },
+        )
+        if (traffic != null) Internet(traffic)
+    }
+}
+
+@Composable
+private fun Internet(traffic: Traffic) {
     val received = perDay(traffic.receivedBytes, traffic.sinceBoot)
     val sent = perDay(traffic.sentBytes, traffic.sinceBoot)
     val total = received + sent
     val scale = if (total < MIB) KIB else MIB
     val unit = if (scale == KIB) Res.string.energy_kb else Res.string.energy_mb
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsGroup(stringResource(Res.string.energy_usage)) {
-            SettingsItem(
-                GroupPosition.SINGLE,
-                "swap_vert",
-                IconTone.NEUTRAL,
-                stringResource(Res.string.energy_traffic),
-                stringResource(Res.string.energy_traffic_split, stringResource(unit, amount(total, scale)), amount(received, scale), amount(sent, scale)),
-            )
-        }
-        Text(
-            stringResource(Res.string.energy_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = c.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-    }
+    SettingsItem(
+        GroupPosition.LAST,
+        "swap_vert",
+        IconTone.NEUTRAL,
+        stringResource(Res.string.energy_traffic),
+        stringResource(Res.string.energy_traffic_split, stringResource(unit, amount(total, scale)), amount(received, scale), amount(sent, scale)),
+    )
 }

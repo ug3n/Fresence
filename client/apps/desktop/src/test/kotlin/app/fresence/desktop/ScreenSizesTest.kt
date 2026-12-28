@@ -166,6 +166,8 @@ private object RestrictedBattery : Energy {
     override fun requestUnrestrictedBattery() = Unit
 
     override fun openVendorAutostart() = Unit
+
+    override fun openBatteryUsage() = Unit
 }
 
 private object NoScanner : QrScanner {

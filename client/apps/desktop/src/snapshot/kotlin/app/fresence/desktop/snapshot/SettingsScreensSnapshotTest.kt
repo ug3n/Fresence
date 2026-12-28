@@ -25,6 +25,7 @@ import app.fresence.model.shell.ShellFailure
 import app.fresence.model.shell.ShellLink
 import app.fresence.model.shell.ShellPlace
 import app.fresence.ui.app.AppGraph
+import app.fresence.ui.energy.EnergyScreen
 import app.fresence.ui.feedback.CrashOffer
 import app.fresence.ui.feedback.FeedbackEntry
 import app.fresence.ui.feedback.FeedbackState
@@ -32,6 +33,8 @@ import app.fresence.ui.feedback.LocalFeedback
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.AppCategory
 import app.fresence.ui.platform.BackgroundSharing
+import app.fresence.ui.platform.Energy
+import app.fresence.ui.platform.EnergyUsage
 import app.fresence.ui.platform.FeedbackChannel
 import app.fresence.ui.platform.HomeWidget
 import app.fresence.ui.platform.HomeWidgets
@@ -42,6 +45,7 @@ import app.fresence.ui.platform.Pinning
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.ShakeToReport
 import app.fresence.ui.platform.ShakeTrigger
+import app.fresence.ui.platform.Traffic
 import app.fresence.ui.report.FeedbackReport
 import app.fresence.ui.report.MemorySentReports
 import app.fresence.ui.report.SentReport
@@ -92,6 +96,7 @@ import kotlinx.datetime.TimeZone
 import org.junit.Rule
 import java.util.Locale
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.days
 
 private const val PHONE_WIDTH = 360
 private const val PHONE_HEIGHT = 760
@@ -328,6 +333,31 @@ class SettingsScreensSnapshotTest {
     @Test
     @Snapshot(REQUIREMENT)
     fun aboutPageWithoutReporting() = phone(SettingsUi) { about(it, emptyList(), silent) }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun energyPage() = phone(SettingsUi) {
+        val traffic = Traffic(receivedBytes = 2_400_000, sentBytes = 840_000, sinceBoot = 1.days)
+        EnergyScreen(measured(EnergyUsage(batteryUnrestricted = true, traffic)), onBack = {})
+    }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun energyPageRestrictedWithoutTraffic() = phone(SettingsUi) {
+        EnergyScreen(measured(EnergyUsage(batteryUnrestricted = false, traffic = null, vendorAutostart = true)), onBack = {})
+    }
+
+    private fun measured(usage: EnergyUsage) = object : Platform by reporting {
+        override val energy = object : Energy {
+            override fun usage() = usage
+
+            override fun requestUnrestrictedBattery() = Unit
+
+            override fun openVendorAutostart() = Unit
+
+            override fun openBatteryUsage() = Unit
+        }
+    }
 
     @Composable
     private fun about(ui: SettingsUiState, reports: List<SentReport>, platform: Platform) =

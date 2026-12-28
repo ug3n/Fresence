@@ -41,6 +41,7 @@ import app.fresence.platform.qr.InlineQrScanner
 import app.fresence.platform.qr.ScanQr
 import app.fresence.platform.settings.AndroidNotificationPrompt
 import app.fresence.platform.settings.hasCameraHardware
+import app.fresence.platform.settings.openAppBatteryUsage
 import app.fresence.platform.settings.openAppDetails
 import app.fresence.platform.settings.openBatteryExemptionRequest
 import app.fresence.platform.settings.rationaleShown
@@ -399,6 +400,8 @@ class AndroidPlatform(
         override fun requestUnrestrictedBattery() = openBatteryExemptionRequest(context)
 
         override fun openVendorAutostart() = openAppDetails(context)
+
+        override fun openBatteryUsage() = openAppBatteryUsage(context)
     }
 
     override val dynamicColors: DynamicColors? = if (BuildConfig.NEUTRAL_COLORS) {

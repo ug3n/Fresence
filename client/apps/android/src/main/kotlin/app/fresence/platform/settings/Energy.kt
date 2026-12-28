@@ -25,6 +25,17 @@ fun openBatteryExemptionRequest(context: Context) {
     )
 }
 
+// Settings answers this action since Android 12, the SDK names it only since API 35.
+private const val BATTERY_USAGE_OF_APP = "android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL"
+
+fun openAppBatteryUsage(context: Context) {
+    val app = Uri.parse("package:${context.packageName}")
+    context.startFirst(
+        Intent(BATTERY_USAGE_OF_APP, app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+}
+
 internal val ColorOsMakers = setOf("oppo", "oneplus", "realme")
 
 fun readEnergyUsage(context: Context) = EnergyUsage(

@@ -447,7 +447,7 @@
     <string name="about_shake_hint">Opens "Report a problem"</string>
     <string name="about_shake_cursor_hint">With Shift held, opens "Report a problem"</string>
     <string name="about_crash_reports">Crash reports</string>
-    <string name="about_crash_reports_hint">Sends crashes and errors to the developer</string>
+    <string name="about_crash_reports_hint">Sends crashes, errors and what uses the battery to the developer</string>
     <string name="about_cover_lookup">Cover art lookup</string>
     <string name="about_cover_lookup_hint">Searches Yandex Music and iTunes for track covers</string>
     <string name="about_auto_update">Automatic updates</string>
@@ -803,7 +803,7 @@
     <string name="security_open_hint">What is encrypted, what the server sees, and the limits</string>
     <string name="energy_title">Battery and network</string>
     <string name="energy_open_hint">Data use and background limits</string>
-    <string name="energy_traffic">Internet</string>
+    <string name="energy_traffic">Internet per day</string>
     <string name="energy_traffic_split">%1$s: received %2$s, sent %3$s</string>
     <string name="energy_ok_title">Status goes out on time</string>
     <string name="energy_ok_body">Battery optimization is off for Fresence, so Android does not delay its updates.</string>
@@ -812,10 +812,11 @@
     <string name="energy_late_fix">Allow background work</string>
     <string name="energy_autostart_title">Auto launch on ColorOS</string>
     <string name="energy_autostart_body">ColorOS stops apps in the background on its own. In app info open Battery usage and turn on Allow background activity and Allow auto launch.</string>
-    <string name="energy_usage">Per day</string>
+    <string name="energy_usage">Usage</string>
     <string name="energy_kb">%1$s KB</string>
     <string name="energy_mb">%1$s MB</string>
-    <string name="energy_note">Average since the phone booted. Android does not tell apps how much battery they use.</string>
+    <string name="energy_battery">Battery</string>
+    <string name="energy_battery_hint">See the percentage in Android settings</string>
     <string name="story_you">You</string>
     <string name="story_server">Server</string>
     <string name="security_friend">Friend</string>

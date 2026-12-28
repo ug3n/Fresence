@@ -460,7 +460,7 @@
     <string name="about_shake_hint">Открывает "Сообщить о проблеме"</string>
     <string name="about_shake_cursor_hint">С зажатым Shift открывает "Сообщить о проблеме"</string>
     <string name="about_crash_reports">Отчеты о сбоях</string>
-    <string name="about_crash_reports_hint">Отправляет сбои и ошибки разработчику</string>
+    <string name="about_crash_reports_hint">Отправляет разработчику сбои, ошибки и данные о расходе батареи</string>
     <string name="about_cover_lookup">Поиск обложек</string>
     <string name="about_cover_lookup_hint">Ищет обложки треков в Яндекс Музыке и iTunes</string>
     <string name="about_auto_update">Обновлять автоматически</string>
@@ -826,7 +826,7 @@
     <string name="security_open_hint">Что зашифровано, что видит сервер и где границы</string>
     <string name="energy_title">Батарея и сеть</string>
     <string name="energy_open_hint">Расход интернета и ограничения в фоне</string>
-    <string name="energy_traffic">Интернет</string>
+    <string name="energy_traffic">Интернет за сутки</string>
     <string name="energy_traffic_split">%1$s: получено %2$s, отправлено %3$s</string>
     <string name="energy_ok_title">Статус уходит вовремя</string>
     <string name="energy_ok_body">Оптимизация батареи для Fresence выключена, поэтому Android не задерживает обновления.</string>
@@ -835,10 +835,11 @@
     <string name="energy_late_fix">Разрешить работу в фоне</string>
     <string name="energy_autostart_title">Автозапуск в ColorOS</string>
     <string name="energy_autostart_body">ColorOS сама останавливает приложения в фоне. В сведениях о приложении откройте использование батареи и разрешите фоновую активность и автозапуск.</string>
-    <string name="energy_usage">Расход за сутки</string>
+    <string name="energy_usage">Расход</string>
     <string name="energy_kb">%1$s КБ</string>
     <string name="energy_mb">%1$s МБ</string>
-    <string name="energy_note">Среднее с включения телефона. Расход заряда Android сторонним приложениям не сообщает.</string>
+    <string name="energy_battery">Батарея</string>
+    <string name="energy_battery_hint">Процент виден в настройках Android</string>
     <string name="story_you">Вы</string>
     <string name="story_server">Сервер</string>
     <string name="security_friend">Друг</string>
