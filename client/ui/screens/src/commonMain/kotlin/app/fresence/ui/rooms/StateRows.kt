@@ -18,11 +18,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.fresence.card.motion.LaunchedAfter
+import app.fresence.card.motion.LocalTilesShown
+import app.fresence.card.motion.withinAnimationLimit
 import app.fresence.ui.avatar.Avatar
 import app.fresence.ui.model.Presence
 import app.fresence.ui.model.SealedUi
@@ -40,8 +45,10 @@ import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.cardSurface
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val LINE_MAX_LINES = 3
+private val OpeningMarkDwell = 500.milliseconds
 
 @Composable
 private fun StateRow(badge: @Composable () -> Unit, title: String, line: String, trailing: @Composable () -> Unit = {}) {
@@ -76,8 +83,20 @@ private fun waitingLine(why: SealedWhy.KeyMissing, name: String?) = when {
     else -> stringResource(Res.string.roomcards_joins_unnamed)
 }
 
+// Building the indicator takes a frame's time on a slow phone, so it waits until a switch to this room is over.
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun OpeningMark(opening: Boolean) {
+    val shown by LocalTilesShown.current
+    val waiting = opening && shown
+    var dwelt by remember(waiting) { mutableStateOf(false) }
+    LaunchedAfter(OpeningMarkDwell.takeIf { waiting }, waiting) { dwelt = true }
+    AnimatedVisibility(withinAnimationLimit(dwelt), enter = fadeIn(Motion.swapIn), exit = fadeOut(Motion.swapOut)) {
+        LoadingIndicator(Modifier.padding(end = 4.dp).size(32.dp))
+    }
+}
+
+@Composable
 fun SealedRow(card: SealedUi, modifier: Modifier = Modifier) {
     val name = card.name ?: stringResource(Res.string.member_unnamed)
     Box(modifier) {
@@ -87,9 +106,7 @@ fun SealedRow(card: SealedUi, modifier: Modifier = Modifier) {
                 name,
                 waitingLine(why, card.name),
             ) {
-                AnimatedVisibility(why.online, enter = fadeIn(Motion.swapIn), exit = fadeOut(Motion.swapOut)) {
-                    LoadingIndicator(Modifier.padding(end = 4.dp).size(32.dp))
-                }
+                OpeningMark(why.online)
             }
             is SealedWhy.Hidden -> StateRow(
                 { Avatar(name, Presence.Incognito(why.note, null), 40.dp) },

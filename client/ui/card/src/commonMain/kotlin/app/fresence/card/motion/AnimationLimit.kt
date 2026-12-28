@@ -28,7 +28,7 @@ fun withinAnimationLimit(runs: Boolean): Boolean {
 /** [then] runs once [wait] has passed since the last change of it or of [keys]; a null [wait] waits for nothing. */
 @Composable
 @NonRestartableComposable
-internal fun LaunchedAfter(wait: Duration?, vararg keys: Any?, then: () -> Unit) {
+fun LaunchedAfter(wait: Duration?, vararg keys: Any?, then: () -> Unit) {
     val latest by rememberUpdatedState(then)
     LaunchedEffect(wait, *keys) {
         if (wait == null) return@LaunchedEffect

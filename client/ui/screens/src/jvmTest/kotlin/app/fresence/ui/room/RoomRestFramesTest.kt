@@ -8,13 +8,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import app.fresence.card.motion.LocalTilesShown
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
+import app.fresence.model.RoomId
 import app.fresence.protocol.DefaultAnimationLimit
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TileTime
@@ -22,6 +26,7 @@ import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.onboarding.sample.DemoScenario
+import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.ui.rooms.RoomsState
@@ -41,13 +46,14 @@ private const val WINDOW_MS = 2_000L
 private const val LONGEST_CYCLE_MS = 1_000L
 private const val SECONDS_WATCHED = 3
 private const val TICK_MOVE_MS = 100
+private val endlessMark = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
 
 @OptIn(ExperimentalTestApi::class)
 class RoomRestFramesTest : MainClockTest() {
     private val clock = DemoClock()
     private val time = mutableStateOf(clock.now())
 
-    private fun ComposeUiTest.demoRoom(scenario: DemoScenario = DemoScenario.REGULAR, tilesShown: Boolean = true) {
+    private fun ComposeUiTest.demoRoom(scenario: DemoScenario = DemoScenario.REGULAR, tilesShown: Boolean = true, room: RoomId? = null) {
         mainClock.autoAdvance = false
         val agent = SampleAgent(clock, scenario.model(clock.now()))
         val source = object : Agent by agent {}
@@ -55,7 +61,7 @@ class RoomRestFramesTest : MainClockTest() {
             val scope = rememberCoroutineScope()
             MaterialTheme {
                 WithRunner {
-                    val rooms = remember { closing(RoomsState(source, clock, awaitedJoin = AwaitedJoin())) }
+                    val rooms = remember { closing(RoomsState(source, clock, awaitedJoin = AwaitedJoin())).also { state -> room?.let(state::select) } }
                     val zone = LocalZone.current
                     val status = remember { closing(StatusState(source, clock, zone)) }
                     val shown = remember(tilesShown) { mutableStateOf(tilesShown) }
@@ -85,8 +91,8 @@ class RoomRestFramesTest : MainClockTest() {
         assertEquals(0, framesRequested(WINDOW_MS))
     }
 
-    private fun ComposeUiTest.assertRestsBetweenTicks(scenario: DemoScenario) {
-        demoRoom(scenario)
+    private fun ComposeUiTest.assertRestsBetweenTicks(scenario: DemoScenario, room: RoomId? = null) {
+        demoRoom(scenario, room = room)
         mainClock.advanceTimeBy(DefaultAnimationLimit.inWholeMilliseconds + LONGEST_CYCLE_MS)
         val moved = List(SECONDS_WATCHED) {
             clock.advance(1.seconds)
@@ -101,6 +107,25 @@ class RoomRestFramesTest : MainClockTest() {
 
     @Test
     fun aHeavyRoomPastTheAnimationLimitRestsBetweenTheTicksOfTheClock() = runOnMainClock { assertRestsBetweenTicks(DemoScenario.EDGE) }
+
+    @Test
+    fun aRoomWhereAFriendsCardStaysUnopenedRestsPastTheAnimationLimit() = runOnMainClock {
+        assertRestsBetweenTicks(DemoScenario.EDGE, Sample.bookClub)
+        onNodeWithText("Opening their card").assertExists()
+        onNode(endlessMark).assertDoesNotExist()
+    }
+
+    @Test
+    fun theMarkOfAnOpeningCardShowsAtFirst() = runOnMainClock {
+        demoRoom(DemoScenario.EDGE, room = Sample.bookClub)
+        onNode(endlessMark).assertExists()
+    }
+
+    @Test
+    fun aHiddenRoomWithAnOpeningCardRequestsNoFrame() = runOnMainClock {
+        demoRoom(DemoScenario.EDGE, tilesShown = false, room = Sample.bookClub)
+        assertEquals(0, framesRequested(WINDOW_MS))
+    }
 
     @Test
     fun aRegularRoomCoveredByAFullScreenPageRequestsNoFrame() = runOnMainClock {
