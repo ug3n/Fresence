@@ -1298,6 +1298,14 @@
 
     <string name="settings_integrations">Integrations</string>
     <string name="integrations_none">Not connected</string>
+    <string name="agents_title">Agents</string>
+    <string name="agents_editor">Draw from the card editor</string>
+    <string name="agents_outside">Draw from their own window</string>
+    <string name="agents_another">Another agent</string>
+    <string name="agents_any">Any agent with MCP</string>
+    <string name="agents_copied_hint">Paste into your agent's MCP settings. A private key is inside</string>
+    <string name="agents_connected">Connected to Fresence</string>
+    <string name="agents_signed_out">Not signed in</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_advanced_hint">Hidden, keys, gestures</string>
     <string name="profile_title">Profile</string>

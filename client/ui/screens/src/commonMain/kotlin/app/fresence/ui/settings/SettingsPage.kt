@@ -93,6 +93,8 @@ import app.fresence.ui.resources.account_pair_new_title
 import app.fresence.ui.resources.account_sync_refused
 import app.fresence.ui.resources.account_updates
 import app.fresence.ui.resources.account_updating
+import app.fresence.ui.resources.agents_any
+import app.fresence.ui.resources.agents_title
 import app.fresence.ui.resources.avatar_title
 import app.fresence.ui.resources.connect_shell_section
 import app.fresence.ui.resources.connect_shell_summary
@@ -163,6 +165,7 @@ private enum class SettingsRowId {
     HIDDEN,
     MEDIA,
     INTEGRATIONS,
+    AGENTS,
     VIEW,
     WIDGETS,
     SHORTCUTS,
@@ -177,6 +180,7 @@ private enum class SettingsRowId {
 private val AdvancedRows = setOf(
     SettingsRowId.HIDDEN,
     SettingsRowId.INTEGRATIONS,
+    SettingsRowId.AGENTS,
     SettingsRowId.VIEW,
     SettingsRowId.SHORTCUTS,
     SettingsRowId.LOCAL_API,
@@ -241,6 +245,15 @@ private class DeviceLink(
     val open: () -> Unit,
 )
 
+private class AccountLink(
+    val row: SettingsRowId,
+    val icon: String,
+    val tone: IconTone,
+    val title: StringResource,
+    val summary: @Composable () -> String,
+    val open: () -> Unit,
+)
+
 private class SettingsActions(
     val onRooms: () -> Unit = {},
     val onDevices: () -> Unit = {},
@@ -248,6 +261,8 @@ private class SettingsActions(
     val hideIsFriendsSee: Boolean = false,
     val onMedia: (() -> Unit)? = null,
     val onIntegrations: (() -> Unit)? = null,
+    val onAgents: (() -> Unit)? = null,
+    val agents: AgentsUiState? = null,
     val onView: (() -> Unit)? = null,
     val onWidgets: (() -> Unit)? = null,
     val onShortcuts: (() -> Unit)? = null,
@@ -266,10 +281,21 @@ private class SettingsActions(
         },
     )
 
+    fun accountLinks(view: SettingsView): List<AccountLink> = listOfNotNull(
+        onIntegrations?.let { open ->
+            val summary: @Composable () -> String = {
+                if (view.integrations.isEmpty()) stringResource(Res.string.integrations_none) else view.integrations.joinToString { providerName(it) }
+            }
+            AccountLink(SettingsRowId.INTEGRATIONS, "key", IconTone.TERTIARY, Res.string.settings_integrations, summary, open)
+        },
+        onAgents?.let { AccountLink(SettingsRowId.AGENTS, "smart_toy", IconTone.SECONDARY, Res.string.agents_title, { agentsSummary(agents) }, it) },
+    )
+
     fun missing(): Set<SettingsRowId> = buildSet {
         if (onHide == null) add(SettingsRowId.HIDDEN)
         if (onMedia == null) add(SettingsRowId.MEDIA)
         if (onIntegrations == null) add(SettingsRowId.INTEGRATIONS)
+        if (onAgents == null) add(SettingsRowId.AGENTS)
         if (onView == null) add(SettingsRowId.VIEW)
         if (onWidgets == null) add(SettingsRowId.WIDGETS)
         if (onShortcuts == null) add(SettingsRowId.SHORTCUTS)
@@ -386,12 +412,17 @@ fun AdvancedPage(
     onShortcuts: (() -> Unit)? = null,
     hideIsFriendsSee: Boolean = false,
     foldedView: ViewState? = null,
+    agents: AgentsState? = null,
+    onAgents: (() -> Unit)? = null,
 ) {
     val ui by state.uiState.collectAsStateWithLifecycle()
+    val found = agents?.uiState?.collectAsStateWithLifecycle()?.value
     AdvancedContent(
         ui, remember(state) { state.events() }, platform, onBack, modifier, onHide, onIntegrations, onView, onShortcuts,
         hideIsFriendsSee,
         folded = foldedView?.let { view -> { ViewFolded(view, platform) } },
+        agents = found,
+        onAgents = onAgents?.takeIf { found != null },
     )
 }
 
@@ -408,11 +439,15 @@ fun AdvancedContent(
     onShortcuts: (() -> Unit)? = null,
     hideIsFriendsSee: Boolean = false,
     folded: (@Composable () -> Unit)? = null,
+    agents: AgentsUiState? = null,
+    onAgents: (() -> Unit)? = null,
 ) {
     val actions = SettingsActions(
         onHide = onHide,
         hideIsFriendsSee = hideIsFriendsSee,
         onIntegrations = onIntegrations,
+        onAgents = onAgents,
+        agents = agents,
         onView = onView,
         onShortcuts = onShortcuts,
     )
@@ -563,9 +598,9 @@ private fun AccountGroup(level: SettingsLevel, view: SettingsView, spread: RowSp
     val top = level == SettingsLevel.TOP
     val onHide = actions.onHide
     val onMedia = actions.onMedia
-    val onIntegrations = actions.onIntegrations
+    val links = actions.accountLinks(view)
     val roomsShown = view.rooms > 0
-    val count = (if (top) 1 + (if (roomsShown) 1 else 0) else 0) + listOfNotNull(onHide, onMedia, onIntegrations).size
+    val count = (if (top) 1 + (if (roomsShown) 1 else 0) else 0) + listOfNotNull(onHide, onMedia).size + links.size
     if (count == 0) return
     var index = 0
     SettingsGroup {
@@ -628,21 +663,21 @@ private fun AccountGroup(level: SettingsLevel, view: SettingsView, spread: RowSp
                 )
             }
         }
-        if (onIntegrations != null) {
+        links.forEach { link ->
             val position = groupPosition(index++, count)
-            SpreadRow(spread, SettingsRowId.INTEGRATIONS) {
-                SettingsItem(
-                    position,
-                    "key",
-                    IconTone.TERTIARY,
-                    stringResource(Res.string.settings_integrations),
-                    if (view.integrations.isEmpty()) stringResource(Res.string.integrations_none) else view.integrations.joinToString { providerName(it) },
-                    onClick = onIntegrations,
-                    navigates = true,
-                )
+            SpreadRow(spread, link.row) {
+                SettingsItem(position, link.icon, link.tone, stringResource(link.title), link.summary(), onClick = link.open, navigates = true)
             }
         }
     }
+}
+
+@Composable
+private fun agentsSummary(agents: AgentsUiState?): String = when {
+    agents == null -> " "
+    agents.found.isNotEmpty() -> agents.found.joinToString { it.agent.name }
+    agents.looked -> stringResource(Res.string.agents_any)
+    else -> " "
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

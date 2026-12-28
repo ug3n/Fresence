@@ -719,10 +719,10 @@ class UiRatchetsTest {
                 ScreenshotMarkup.kt ScreenshotMarkup 149/1/6
                 SendSheet.kt BoxScope.SendStep 110/2/7
                 SendSheet.kt SendSheet 62/0/5
-                SettingsPage.kt AccountGroup 85/0/4
+                SettingsPage.kt AccountGroup 77/0/4
                 SettingsPage.kt DeviceGroup 66/0/7
                 SettingsRows.kt SettingsRow 67/0/15
-                Shell.kt HomeScreen 240/8/17
+                Shell.kt HomeScreen 239/8/17
                 Shell.kt Shell 97/5/13
                 StickerEditor.kt AwaitPointerEventScope.draw 9/0/2
                 StickerPile.kt StickerPile.drag 15/0/2

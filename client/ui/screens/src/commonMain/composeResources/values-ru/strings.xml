@@ -1337,6 +1337,14 @@
 
     <string name="settings_integrations">Интеграции</string>
     <string name="integrations_none">Не подключено</string>
+    <string name="agents_title">Агенты</string>
+    <string name="agents_editor">Рисуют из редактора карточки</string>
+    <string name="agents_outside">Рисуют из своего окна</string>
+    <string name="agents_another">Другой агент</string>
+    <string name="agents_any">Любой агент с MCP</string>
+    <string name="agents_copied_hint">Вставьте в настройки MCP вашего агента. Внутри личный ключ</string>
+    <string name="agents_connected">Подключен к Fresence</string>
+    <string name="agents_signed_out">Вход не выполнен</string>
     <string name="settings_advanced">Дополнительно</string>
     <string name="settings_advanced_hint">Скрытое, ключи, жесты</string>
     <string name="profile_title">Профиль</string>

@@ -34,6 +34,7 @@ import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.rooms.RoomPageState
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.security.SecurityState
+import app.fresence.ui.settings.AgentsState
 import app.fresence.ui.settings.AvatarEditState
 import app.fresence.ui.settings.DevicesState
 import app.fresence.ui.settings.HideState
@@ -58,6 +59,7 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
     val view = factory { ViewState(agent) }
     val hide = factory { HideState(agent) }
     val integrationKeys = factory { IntegrationKeysState(agent, confirmed) }
+    val agentsPage = factory { AgentsState(agent.customTiles.tileAgentHost) }
     val devices = factory { DevicesState(agent, confirmed) }
     val settings = factory { SettingsState(agent, version, confirmed) }
     val cardPhoto = factory { AvatarEditState(agent) }

@@ -63,6 +63,7 @@ internal val TwitchyScreens: Map<KClass<out HomeRoute>, TwitchyCoverage> = mapOf
     HomeRoute.Shortcuts::class to optedOut(PLAIN_PAGE),
     HomeRoute.ConnectShell::class to optedOut(PLAIN_PAGE),
     HomeRoute.Integrations::class to optedOut(PLAIN_PAGE),
+    HomeRoute.Agents::class to optedOut(PLAIN_PAGE),
     HomeRoute.Security::class to optedOut(PLAIN_PAGE),
     HomeRoute.Energy::class to optedOut(PLAIN_PAGE),
     HomeRoute.Licenses::class to optedOut(PLAIN_PAGE),

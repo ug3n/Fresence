@@ -96,6 +96,8 @@ internal sealed interface HomeRoute : PageKey {
 
     @Serializable data object Integrations : HomeRoute
 
+    @Serializable data object Agents : HomeRoute
+
     @Serializable data object Security : HomeRoute
 
     @Serializable data object Energy : HomeRoute
@@ -111,7 +113,7 @@ internal sealed interface HomeRoute : PageKey {
 internal val HomeRoute.inSettingsPane: Boolean
     get() = when (this) {
         HomeRoute.Profile, HomeRoute.Rooms, is HomeRoute.RoomPage, HomeRoute.Devices, HomeRoute.Lifetimes -> true
-        HomeRoute.Advanced, HomeRoute.View, HomeRoute.Hide, HomeRoute.Integrations, HomeRoute.Shortcuts -> true
+        HomeRoute.Advanced, HomeRoute.View, HomeRoute.Hide, HomeRoute.Integrations, HomeRoute.Agents, HomeRoute.Shortcuts -> true
         HomeRoute.About, HomeRoute.Security, HomeRoute.Energy, HomeRoute.Licenses -> true
         HomeRoute.Reports, is HomeRoute.Report, HomeRoute.Widgets, HomeRoute.ConnectShell -> true
         HomeRoute.Home, HomeRoute.Settings, is HomeRoute.Editor, HomeRoute.Packs -> false
@@ -204,6 +206,7 @@ internal val HomeRoutesConfiguration = SavedStateConfiguration {
             subclass(HomeRoute.Shortcuts::class)
             subclass(HomeRoute.ConnectShell::class)
             subclass(HomeRoute.Integrations::class)
+            subclass(HomeRoute.Agents::class)
             subclass(HomeRoute.Security::class)
             subclass(HomeRoute.Energy::class)
             subclass(HomeRoute.Licenses::class)

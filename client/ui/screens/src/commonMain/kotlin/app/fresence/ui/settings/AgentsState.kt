@@ -29,22 +29,32 @@ sealed interface OutsideAgent {
     data class PortTaken(val port: Int) : OutsideAgent
 }
 
-data class AgentsUiState(val found: List<FoundRow> = emptyList(), val outside: OutsideAgent = OutsideAgent.Offered())
+data class AgentsUiState(
+    val found: List<FoundRow> = emptyList(),
+    val outside: OutsideAgent = OutsideAgent.Offered(),
+    /** False until the computer has been searched for agents. */
+    val looked: Boolean = false,
+)
 
 class AgentsState(private val host: TileAgentHost?) : UiViewModel() {
     private val copied = MutableStateFlow(false)
+    private val looked = MutableStateFlow(false)
     private val asked = AskAgents(host, work)
 
     /** Null where this device cannot serve an agent. */
     val uiState: StateFlow<AgentsUiState?> = if (host == null) {
         MutableStateFlow(null)
     } else {
-        combine(asked.drawers, host.state, host.run, copied, ::project)
-            .stateIn(work, SharingStarted.Eagerly, project(asked.drawers.value, host.state.value, host.run.value, copied.value))
+        combine(asked.drawers, host.state, host.run, copied, looked, ::project)
+            .stateIn(work, SharingStarted.Eagerly, project(asked.drawers.value, host.state.value, host.run.value, copied.value, looked.value))
     }
 
     init {
-        asked.load()
+        val asking = asked.load()
+        work.launch {
+            asking.join()
+            looked.value = true
+        }
         work.launch { host?.state?.collect { if ((it as? TileAgentState.Serving)?.client != null) copied.value = false } }
     }
 
@@ -68,19 +78,18 @@ class AgentsState(private val host: TileAgentHost?) : UiViewModel() {
         work.launch { host?.revoke() }
     }
 
-    private fun project(drawers: Drawers, state: TileAgentState, run: TileRun?, copied: Boolean): AgentsUiState {
+    private fun project(drawers: Drawers, state: TileAgentState, run: TileRun?, copied: Boolean, looked: Boolean): AgentsUiState {
         val failed = (run as? TileRun.Failed)?.takeIf { it.signedOut }
         val found = drawers.found.map { agent ->
             val offered = drawers.models[agent.id]
             val model = offered?.models?.firstOrNull { it.id == offered.model }?.name
             FoundRow(agent, offered != null, model, offered?.effort, signedOut = failed?.agent == agent.name)
         }
-        val client = (state as? TileAgentState.Serving)?.client
-        val outside = when {
-            state is TileAgentState.PortTaken -> OutsideAgent.PortTaken(state.port)
-            client != null -> OutsideAgent.Here(programOf(client).name ?: client)
-            else -> OutsideAgent.Offered(copied)
+        val outside = when (state) {
+            is TileAgentState.PortTaken -> OutsideAgent.PortTaken(state.port)
+            is TileAgentState.Serving -> state.client?.let { OutsideAgent.Here(programOf(it).name ?: it) } ?: OutsideAgent.Offered(copied)
+            TileAgentState.Off -> OutsideAgent.Offered(copied)
         }
-        return AgentsUiState(found, outside)
+        return AgentsUiState(found, outside, looked)
     }
 }

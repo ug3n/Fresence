@@ -4,6 +4,7 @@ import app.fresence.model.scene.TileAgentHost
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -14,9 +15,7 @@ class AskAgents(private val host: TileAgentHost?, private val work: CoroutineSco
     private val known = MutableStateFlow(Drawers())
     val drawers: StateFlow<Drawers> = known
 
-    fun load() {
-        work.launch { find() }
-    }
+    fun load(): Job = work.launch { find() }
 
     fun pick(agent: TileAgentProgram, model: String?, effort: String?) {
         work.launch {

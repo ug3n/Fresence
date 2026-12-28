@@ -118,6 +118,8 @@ import app.fresence.ui.security.SecurityScreen
 import app.fresence.ui.security.SecurityState
 import app.fresence.ui.settings.AboutPage
 import app.fresence.ui.settings.AdvancedPage
+import app.fresence.ui.settings.AgentsPage
+import app.fresence.ui.settings.AgentsState
 import app.fresence.ui.settings.AvatarEditState
 import app.fresence.ui.settings.CardPhotoHost
 import app.fresence.ui.settings.ConnectShellPage
@@ -661,10 +663,7 @@ private fun HomeScreen(
         page<HomeRoute.Editor> { editor?.let { EditorHost(it, ask, navigator, agent, platform, layoutClass) } }
         page<HomeRoute.Factory> { route -> FactoryHost(route, graph, navigator, editor, platform) }
         page<HomeRoute.Packs> { editor?.let { SetsPage(it, agent, platform, pages.top == HomeRoute.Packs, pages::pop, navigator::openSetCard) } }
-        page<HomeRoute.Integrations> {
-            val keys = viewModelOf<IntegrationKeysState>(graph.integrationKeys)
-            IntegrationsPage(keys, onBack = pages::pop, locked = AppOnly.INTEGRATION_KEY in platform.appOnly, asDialog = wide())
-        }
+        connectionPages(graph, platform, pages) { wide() }
         page<HomeRoute.Devices> {
             val devices = viewModelOf<DevicesState>(graph.devices)
             val besideTheList = wide() && settingsPaneRun(pages.entries).indexOf(HomeRoute.Devices) <= 0
@@ -776,6 +775,8 @@ private fun HomeScreen(
                 onShortcuts = { pages.open(HomeRoute.Shortcuts) }.takeIf { platform.hasShortcuts },
                 hideIsFriendsSee = !computer && !wide(),
                 foldedView = if (wide()) viewModelOf<ViewState>(graph.view) else null,
+                agents = viewModelOf<AgentsState>(graph.agentsPage),
+                onAgents = { pages.open(HomeRoute.Agents) },
             )
         }
     }
@@ -908,6 +909,14 @@ private fun EntryProviderScope<HomeRoute>.desktopPages(platform: Platform, pages
     page<HomeRoute.ConnectShell> {
         platform.shellHost?.let { ConnectShellPage(it, onBack = sectionBack()) }
     }
+}
+
+private fun EntryProviderScope<HomeRoute>.connectionPages(graph: AppGraph, platform: Platform, pages: PageStack<HomeRoute>, wide: () -> Boolean) {
+    page<HomeRoute.Integrations> {
+        val keys = viewModelOf<IntegrationKeysState>(graph.integrationKeys)
+        IntegrationsPage(keys, onBack = pages::pop, locked = AppOnly.INTEGRATION_KEY in platform.appOnly, asDialog = wide())
+    }
+    page<HomeRoute.Agents> { AgentsPage(viewModelOf<AgentsState>(graph.agentsPage), onBack = pages::pop) }
 }
 
 private inline fun <reified R : HomeRoute> EntryProviderScope<HomeRoute>.page(noinline content: @Composable (R) -> Unit) = entry<R>(content = content)
