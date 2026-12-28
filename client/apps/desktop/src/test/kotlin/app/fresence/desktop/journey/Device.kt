@@ -154,6 +154,15 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     }
 
     fun restartsTheApp() = step("restarts the app") {
+        quits()
+        startsTheCore()
+    }
+
+    fun closesTheApp() = step("closes the app") { quits() }
+
+    fun opensTheAppAgain() = step("opens the app again") { startsTheCore() }
+
+    private fun quits() {
         window.runOnUiThread { running = null }
         await("closed app") { texts().isEmpty() }
         core.close()
@@ -163,7 +172,6 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         desktop = DesktopPlatform(accessories = mouse)
         platform = platformOver(desktop)
         core = newCore()
-        startsTheCore()
     }
 
     val agentFolder get() = storage.resolve("agent")

@@ -52,6 +52,13 @@ internal fun Device.seesThePhotoOfPerson(friend: Device) = step("sees the profil
     await("profile photo of $friend") { model.rooms.any { model.avatarIn(it.id, account) != null } }
 }
 
+internal fun Device.seesTheProfilePhotosOfOthers(count: Int) = step("sees the profile photos of $count others") {
+    await("$count profile photos") {
+        val me = model.me?.account
+        model.rooms.any { room -> room.members.count { it.account != me && model.avatarIn(room.id, it.account) != null } == count }
+    }
+}
+
 internal fun Device.saysIAlreadyUseFresence() = step("says it already uses Fresence") { press(HaveAccount) }
 
 internal fun Device.opensSettings() = step("opens the settings") { press(Settings) }

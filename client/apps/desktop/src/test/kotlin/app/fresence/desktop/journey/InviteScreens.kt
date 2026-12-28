@@ -1,6 +1,7 @@
 package app.fresence.desktop.journey
 
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import app.fresence.ui.rooms.JOIN_LINK_TAG
 
@@ -12,6 +13,12 @@ private const val JOIN_SHEET = "Not now"
 
 internal fun Device.invitesAFriend() = step("invites a friend") {
     press(InviteAFriend)
+    sees(INVITE_SHEET)
+}
+
+internal fun Device.invitesFromTheRoomPanel() = step("invites from the room panel") {
+    press(hasTestTag("room_title"))
+    press(hasText("Invite") and hasClickAction())
     sees(INVITE_SHEET)
 }
 
