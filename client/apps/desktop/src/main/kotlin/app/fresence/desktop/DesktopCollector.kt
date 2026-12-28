@@ -18,6 +18,7 @@ import app.fresence.desktop.doctor.SeenThings
 import app.fresence.desktop.doctor.seenThings
 import app.fresence.desktop.os.osCapabilities
 import app.fresence.model.appCatalog
+import app.fresence.model.isAccessoryBattery
 import fresence.content.v1.App
 import fresence.content.v1.Element
 import fresence.content.v1.Game
@@ -71,6 +72,12 @@ internal fun interface GameSource {
     suspend fun game(): Game?
 }
 
+internal fun interface AccessorySource {
+    suspend fun read(ids: Set<String>): List<Element>
+
+    fun changes(): Flow<Unit> = emptyFlow()
+}
+
 /** A missing source means no data on this system. */
 internal class DesktopSources(
     val system: SystemSource? = null,
@@ -78,6 +85,7 @@ internal class DesktopSources(
     val media: MediaSource? = null,
     val games: List<GameSource> = emptyList(),
     val apps: AppsSource? = null,
+    val accessories: AccessorySource? = null,
 )
 
 internal fun desktopSources(http: HttpClient, scope: CoroutineScope, log: Logger, cacheDir: Path, helper: Helper?): DesktopSources = DesktopSources(
@@ -115,7 +123,7 @@ internal class DesktopCollector(
 
     val mediaChanges: Flow<Unit> = sources.media?.changes()?.filter { mediaReferenced } ?: emptyFlow()
 
-    override val changes: Flow<Unit> get() = merge(mediaChanges, pushes)
+    override val changes: Flow<Unit> get() = merge(mediaChanges, pushes, sources.accessories?.changes() ?: emptyFlow())
 
     override fun incognitoStarted(at: Instant) {
         history.endOpen(at)
@@ -144,8 +152,15 @@ internal class DesktopCollector(
                 commands.value(id, command.command, command.interval_s.toLong(), command.timeout_s.toLong().takeIf { it > 0 })
                     ?.let { add(Element(id = id, value_ = it.toElement())) }
             }
+            addAll(accessories(wanted))
         }
         return Readings.of(*elements.toTypedArray())
+    }
+
+    private suspend fun accessories(wanted: Set<String>): List<Element> {
+        val source = sources.accessories ?: return emptyList()
+        val ids = wanted.filterTo(mutableSetOf(), ::isAccessoryBattery).ifEmpty { return emptyList() }
+        return guard.read("accessories") { source.read(ids) }.orEmpty()
     }
 
     private suspend fun appWindow(hidden: HideRules, hiddenApps: HiddenApps): ForegroundWindow? {
