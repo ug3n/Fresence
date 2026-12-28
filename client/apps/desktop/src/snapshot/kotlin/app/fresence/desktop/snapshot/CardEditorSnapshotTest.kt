@@ -402,32 +402,57 @@ class CardEditorSnapshotTest {
 
     @Test
     @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
-    fun desktopAskFieldRu() = askField(pictures = 0)
+    fun desktopAskFieldRu() = emptyAskField(dark = true)
 
     @Test
     @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
-    fun desktopAskOnePictureRu() = askField(pictures = 1)
+    fun desktopAskFieldLightRu() = emptyAskField(dark = false)
 
     @Test
     @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
-    fun desktopAskPicturesRu() = askField(pictures = 3)
+    fun desktopAskOnePictureRu() = askField(ONE_PICTURE, dark = true)
 
     @Test
     @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
-    fun desktopAskPicturesSpreadRu() = askField(pictures = 3) {
-        onAllNodesWithContentDescription("Убрать фото").onLast().performMouseInput { moveTo(center) }
+    fun desktopAskOnePictureLightRu() = askField(ONE_PICTURE, dark = false)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun desktopAskPicturesRu() = askField(THREE_PICTURES, dark = true)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun desktopAskPicturesLightRu() = askField(THREE_PICTURES, dark = false)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun desktopAskPicturesSpreadRu() = askField(THREE_PICTURES, dark = true) { pointAtAskPictures() }
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun desktopAskPicturesSpreadLightRu() = askField(THREE_PICTURES, dark = false) { pointAtAskPictures() }
+
+    private fun emptyAskField(dark: Boolean) = askField(emptyList(), dark, words = "") {
+        onNode(hasSetTextAction()).performClick()
     }
 
-    private fun askField(pictures: Int, then: DesktopComposeUiTest.() -> Unit = {}) {
+    private fun DesktopComposeUiTest.pointAtAskPictures() = onAllNodesWithContentDescription("Убрать фото").onLast().performMouseInput { moveTo(center) }
+
+    private fun askField(
+        pictures: List<SamplePicture>,
+        dark: Boolean,
+        words: String = "Вся карточка в стиле манги",
+        then: DesktopComposeUiTest.() -> Unit = {},
+    ) {
         Locale.setDefault(Locale.forLanguageTag("ru-RU"))
         val clock = DemoClock()
         val agent = SampleAgent(clock)
         val ask = AskState(agent, Pictured(agent.customTiles), agent.customCards, clock)
-        ask.type("", "Вся карточка в стиле манги")
-        ask.addPictures("", List(pictures) { index -> suspend { samplePicture(PICTURE_HUES[index]) } })
-        rule.screen(DESKTOP_WIDTH, DESKTOP_HEIGHT, dark = true, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
+        ask.type("", words)
+        ask.addPictures("", pictures.map { picture -> suspend { picture.encoded() } })
+        rule.screen(DESKTOP_WIDTH, DESKTOP_HEIGHT, dark = dark, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
             state.select(EditorScope.Main)
-            waitUntil { ask.pictures("").size == pictures }
+            waitUntil { ask.pictures("").size == pictures.size }
             waitForIdle()
             then()
             waitForIdle()
@@ -571,14 +596,25 @@ private class PendingPictures : EventListener() {
     }
 }
 
-private val PICTURE_HUES = listOf(0xFFE8A0A8.toInt(), 0xFF7BB6A4.toInt(), 0xFFE7C26B.toInt())
-private const val SAMPLE_SIDE = 160
+private enum class SamplePicture(val width: Int, val height: Int, val ground: Long, val mark: Long) {
+    PORTRAIT(width = 120, height = 220, ground = 0xFFE8A0A8, mark = 0xFF2B2830),
+    LANDSCAPE(width = 260, height = 140, ground = 0xFF7BB6A4, mark = 0xFFE7C26B),
+    NEARLY_WHITE(width = 160, height = 160, ground = 0xFFFCFCFA, mark = 0xFFE4E2DE),
+    NEARLY_BLACK(width = 160, height = 160, ground = 0xFF0B0A0E, mark = 0xFF211F26),
+    ;
 
-private fun samplePicture(color: Int): ByteArray = Surface.makeRasterN32Premul(SAMPLE_SIDE, SAMPLE_SIDE).use { surface ->
-    surface.canvas.clear(color)
-    surface.canvas.drawCircle(SAMPLE_SIDE * 0.4f, SAMPLE_SIDE * 0.45f, SAMPLE_SIDE * 0.25f, Paint().apply { this.color = 0xFF2B2830.toInt() })
-    surface.makeImageSnapshot().use { checkNotNull(it.encodeToData(EncodedImageFormat.PNG)).bytes }
+    fun encoded(): ByteArray = Surface.makeRasterN32Premul(width, height).use { surface ->
+        val paint = Paint().apply { color = mark.toInt() }
+        surface.canvas.clear(ground.toInt())
+        surface.canvas.drawCircle(width / 2f, height / 2f, minOf(width, height) * 0.3f, paint)
+        surface.canvas.drawCircle(0f, 0f, minOf(width, height) * 0.25f, paint)
+        surface.canvas.drawCircle(width.toFloat(), height.toFloat(), minOf(width, height) * 0.25f, paint)
+        surface.makeImageSnapshot().use { checkNotNull(it.encodeToData(EncodedImageFormat.PNG)).bytes }
+    }
 }
+
+private val ONE_PICTURE = listOf(SamplePicture.PORTRAIT)
+private val THREE_PICTURES = listOf(SamplePicture.LANDSCAPE, SamplePicture.NEARLY_WHITE, SamplePicture.NEARLY_BLACK)
 
 private class Pictured(of: CustomTiles) : CustomTiles by of {
     override val tileAgentHost: TileAgentHost = object : TileAgentHost by checkNotNull(of.tileAgentHost) {
