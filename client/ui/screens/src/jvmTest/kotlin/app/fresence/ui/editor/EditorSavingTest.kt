@@ -51,6 +51,7 @@ import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
 import fresence.local.v1.Command
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -257,6 +258,57 @@ class EditorSavingTest : MainClockTest() {
 
         assertEquals(listOf<EditorScope>(room), rig.reverted)
         assertTrue(rig.reverts.single().inEditor)
+    }
+
+    @Test
+    fun aRemovedOwnTileBroughtBackByASetOnAnotherDeviceOutlivesTheNextEditHere() = runTestOnMain {
+        val card = Layout(detail = listOf(SavedImage, SavedText, Water))
+        val rig = rig(card)
+        rig.sample.editAccount(null) {
+            val program = TileProgram(code = "water")
+            val kept = SavedCard(name = "Kept", layout = card, tiles = mapOf("water" to program))
+            it.copy(tiles = mapOf("water" to program), saved_cards = mapOf("kept" to kept))
+        }
+        runCurrent()
+        rig.editor.cardTiles.remove("water")
+        pause()
+        assertEquals(listOf(SavedImage.id, SavedText.id), rig.saved().detail.map { it.id })
+        val computer = closing(EditorState(rig.sample, emptyList(), null, closing(EditorSaves(rig.sample))))
+        runCurrent()
+        assertTrue(computer.useCard("kept", "Mine"))
+        pause()
+        assertEquals(card.detail.map { it.id }, rig.saved().detail.map { it.id })
+
+        rig.editor.label("Later")
+        pause()
+
+        assertEquals("Later", rig.saved().detail[1].label)
+        assertEquals(card.detail.map { it.id }, rig.saved().detail.map { it.id })
+    }
+
+    @Test
+    fun aRemovedOwnTileStaysOffWhileTheModelStillShowsItsProgram() = runTestOnMain {
+        val card = Layout(detail = listOf(SavedImage, SavedText, Water))
+        val sample = SampleAgent(DemoClock())
+        sample.setLayout(detail = card.detail)
+        sample.editAccount(null) { it.copy(tiles = mapOf("water" to TileProgram(code = "water"))) }
+        val late = MutableStateFlow(sample.model.value)
+        val agent = object : Agent by sample {
+            override val model = late
+        }
+        val editor = closing(EditorState(agent, emptyList(), null, closing(EditorSaves(agent))))
+        runCurrent()
+
+        editor.cardTiles.remove("water")
+        editor.saves.edit(EditorScope.Main, card)
+        pause()
+        assertEquals(listOf(SavedImage.id, SavedText.id), sample.layout().detail.map { it.id })
+
+        late.value = sample.model.value
+        runCurrent()
+        editor.saves.edit(EditorScope.Main, card)
+        pause()
+        assertEquals(listOf(SavedImage.id, SavedText.id), sample.layout().detail.map { it.id })
     }
 
     @Test

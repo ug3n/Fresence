@@ -120,6 +120,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
     private val placeFailures = mutableStateMapOf<EditorScope, ClientError>()
     private val dead = mutableSetOf<String>()
     private val removedElements = mutableSetOf<String>()
+    private val unconfirmedRemovals = mutableSetOf<String>()
     private var timer: Job? = null
     private val accountLock = Mutex()
     private val configLock = Mutex()
@@ -143,6 +144,14 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
     }
     internal fun see() {
         agent.model.value.takeIf { it.me != null }?.let { seen = it }
+        forgetReturned()
+    }
+
+    private fun forgetReturned() {
+        val tiles = content?.tiles ?: return
+        val held = tiles.keys.mapTo(HashSet()) { TILE_PREFIX + it }
+        unconfirmedRemovals.retainAll(held)
+        removedElements.removeAll { it in held && it !in unconfirmedRemovals }
     }
     val working: Boolean get() = layouts.values.any { it.draft.dirty || it.changes.isNotEmpty() } ||
         commandDraft?.dirty == true || chessSetting.draft?.dirty == true || citySetting.draft?.dirty == true
@@ -213,6 +222,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         val element = TILE_PREFIX + tile
         val held = element in layout(open).elements()
         removedElements += element
+        if (content?.tiles?.containsKey(tile) == true) unconfirmedRemovals += element
         for (scope in listOf(EditorScope.Main) + seen.rooms.map { EditorScope.Room(it.id) }) {
             layouts[scope]?.forget(element)
             val ownCard = layouts[scope]?.let { it.draft.latest != null } ?: (content?.slot(scope) != null)
@@ -228,6 +238,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
 
     internal fun tileWritten(tile: String) {
         removedElements -= TILE_PREFIX + tile
+        unconfirmedRemovals -= TILE_PREFIX + tile
     }
 
     private fun surviving(layout: Layout): Layout {
