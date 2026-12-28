@@ -13,6 +13,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -296,6 +297,32 @@ class EditorCarryTest : MainClockTest() {
     }
 
     @Test
+    fun aTileDroppedInTheOtherGridLeavesNoSwapPreviewBehind() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val neighbor = Clock1.at(col = 1, row = 0, cols = 1, rows = 1)
+        runBlocking { agent.updateLayout { WireLayout(row = listOf(Clock1, neighbor)) } }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent)
+            val grids = grids()
+            fun tiles() = onAllNodesWithTag(GRID_TILE_TAG).fetchSemanticsNodes().map { it.positionInRoot }.sortedBy { it.x }
+            val (first, second) = tiles()
+            onRoot().performTouchInput { down(grids.row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(LONG_PRESS_MS)
+            onRoot().performTouchInput { moveTo(grids.row.cellCenter(col = 1, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            assertTrue(tiles().any { abs(it.x - first.x) < 1f }, "no swap preview to leave behind: ${tiles()}")
+            onRoot().performTouchInput { moveTo(grids.detail.cellCenter(col = 2, row = 1, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput { up() }
+            mainClock.advanceTimeBy(SAVE_MS)
+            val saved = agent.layout().withoutIds()
+            assertEquals(listOf(neighbor) to listOf(Clock1.at(col = 2, row = 1, cols = 1, rows = 1)), saved.row to saved.detail)
+            assertEquals(second, tiles().minBy { it.y }, "the neighbor kept its swap preview: ${tiles()}")
+        }
+    }
+
+    @Test
     fun aBackDuringACarryToTheOtherGridReturnsTheTile() {
         val back = TestBack()
         carriedToTheOtherGrid(back = back) {
@@ -313,7 +340,13 @@ class EditorCarryTest : MainClockTest() {
         var layoutClass by mutableStateOf(LayoutClass.PHONE)
         val felt = FeltHaptics()
         movedInsideTheGrid(layoutClass = { layoutClass }, felt = felt) {
+            fun outlines() = onAllNodesWithTag(DROP_OUTLINE_TAG).fetchSemanticsNodes().size
+            assertEquals(1, outlines())
             layoutClass = LayoutClass.DESKTOP
+            repeat(SETTLE_FRAMES) { frame ->
+                mainClock.advanceTimeByFrame()
+                assertEquals(0, outlines(), "the drop outline is drawn $frame frames after the swap")
+            }
             mainClock.advanceTimeBy(HOVER_MS)
             onRoot().performTouchInput { up() }
             layoutClass = LayoutClass.PHONE
