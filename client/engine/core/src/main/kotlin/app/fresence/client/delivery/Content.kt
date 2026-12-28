@@ -29,6 +29,7 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Logger
 import app.fresence.client.runtime.Reconnect
 import app.fresence.client.runtime.ServerClock
+import app.fresence.client.runtime.UNREACHABLE_CAP
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.store.MlsStore
 import app.fresence.client.store.OutboxStore
@@ -91,7 +92,8 @@ private const val MLS_STRIKES = 3
 private const val NOTE_KEY = "note/"
 private const val SLOT_BYTES = 16
 private val RETRY_FIRST = 1.seconds
-private val OFFLINE_WAIT = 10.seconds
+private val LOCAL_FAILURE_WAIT = 10.seconds
+private val LOST_RACE_CAP = 10.seconds
 private val WEDGED_WAIT = 5.minutes
 private val RETRY_REASONS = IN_DOUBT_REASONS + REASON_CONFLICT + REREAD_REASONS + OUTBOX_WRITE_FAILED
 
@@ -504,7 +506,7 @@ internal class ContentWriter(
         pace = env.pace,
         reconnect = reconnect,
         first = RETRY_FIRST,
-        cap = OFFLINE_WAIT,
+        cap = UNREACHABLE_CAP,
         random = random,
         key = ContentWrite::group,
         next = {
@@ -962,6 +964,7 @@ internal class ContentWriter(
             Posting.Stale
         }
         sent?.let {
+            resend.serverAccepted()
             serverFullFor.accepted(it.group)
             refusedRepeats.accepted(objectOf(it))
             if (isRepeat(it)) {
@@ -1131,8 +1134,9 @@ internal class ContentWriter(
         WriteFate.Retry -> when (e) {
             is ClientError if hold(row, e) -> SendOutcome.Done
             is ClientError.Limit -> SendOutcome.Retry(e.retryAfter ?: RETRY_FIRST, reconnectCuts = false)
-            is ClientError.Failed if e.reason in REREAD_REASONS -> SendOutcome.Retry()
-            else -> SendOutcome.Retry(OFFLINE_WAIT)
+            is ClientError.Failed if e.reason == REASON_CONFLICT || e.reason in REREAD_REASONS -> SendOutcome.Retry(atMost = LOST_RACE_CAP)
+            is ClientError -> SendOutcome.Retry()
+            else -> SendOutcome.Retry(LOCAL_FAILURE_WAIT)
         }
     }
 }

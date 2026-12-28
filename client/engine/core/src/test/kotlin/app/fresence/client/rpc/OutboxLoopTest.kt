@@ -42,6 +42,8 @@ class OutboxLoopTest {
     private val failures = ArrayDeque<ClientError>()
     private val foreign = ArrayDeque<CancellationException>()
     private val nexts = AtomicInteger()
+    private val unread = ArrayDeque<Exception>()
+    private var duringSend: () -> Unit = {}
     private var keyOf: (String) -> Any = { Unit }
 
     private val loop = OutboxLoop<String>(
@@ -55,10 +57,12 @@ class OutboxLoopTest {
         key = { keyOf(it) },
         next = {
             nexts.incrementAndGet()
+            unread.removeFirstOrNull()?.let { throw it }
             queue.value
         },
         send = { item ->
             attempts.send(item)
+            duringSend()
             failures.removeFirstOrNull()?.let { throw it }
             foreign.removeFirstOrNull()?.let { throw it }
             queue.update { it - item }
@@ -90,11 +94,11 @@ class OutboxLoopTest {
 
     private suspend fun paused(count: Int = 1) = log.awaitCount(count, "info:outbox_paused", timeout = 10.seconds)
 
-    private suspend fun passUntilAttempt(): Duration = withTimeout(30.seconds) {
+    private suspend fun passUntilAttempt(step: Duration = 50.milliseconds): Duration = withTimeout(30.seconds) {
         val start = pace.now()
         var sent = attempts.tryReceive().getOrNull()
         while (sent == null) {
-            pace.advance(50.milliseconds)
+            pace.advance(step)
             delay(2)
             sent = attempts.tryReceive().getOrNull()
         }
@@ -234,6 +238,35 @@ class OutboxLoopTest {
             paused(4)
             val waited = passUntilAttempt()
             assertTrue(waited < 3.seconds, "waited $waited")
+        }
+    }
+
+    @Test
+    fun anUnreadableQueueIsReadAgainWithinSeconds() = runTest {
+        pace.hold()
+        unread += List(7) { IllegalStateException("unread") }
+        within {
+            repeat(110) {
+                pace.advance(500.milliseconds)
+                delay(5)
+            }
+            assertEquals("a", attempts.tryReceive().getOrNull())
+        }
+    }
+
+    @Test
+    fun anAcceptedWriteOfAnotherSenderStartsTheBackoffOverForASendInFlight() = runTest {
+        pace.hold()
+        failures += List(5) { ClientError.Offline }
+        within {
+            attempt()
+            repeat(3) { passUntilAttempt(step = 1.seconds) }
+            paused(4)
+            duringSend = loop::serverAccepted
+            passUntilAttempt(step = 1.seconds)
+            paused(5)
+            val wait = log.fields("info:outbox_paused").last()["wait_ms"] as Long
+            assertTrue(wait <= 1000L, "waits $wait ms")
         }
     }
 

@@ -7,9 +7,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlin.random.Random
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 private const val JITTER = 0.5
 private const val MAX_DOUBLINGS = 30
+val UNREACHABLE_CAP = 5.minutes
 
 fun backoffDelay(failures: Int, first: Duration, cap: Duration): Duration = minOf(first * (1 shl failures.coerceIn(0, MAX_DOUBLINGS)), cap)
 
@@ -18,8 +20,8 @@ fun backoffDelay(failures: Int, first: Duration, cap: Duration): Duration = minO
 class Backoff(private val first: Duration, private val cap: Duration, private val random: Random = Random.Default, private val jitter: Boolean = true) {
     private var failures = 0
 
-    fun next(): Duration {
-        val wait = backoffDelay(failures, first, cap)
+    fun next(atMost: Duration = cap): Duration {
+        val wait = backoffDelay(failures, first, minOf(cap, atMost))
         failures = (failures + 1).coerceAtMost(MAX_DOUBLINGS)
         return if (jitter) wait * random.nextDouble(1 - JITTER, 1.0) else wait
     }

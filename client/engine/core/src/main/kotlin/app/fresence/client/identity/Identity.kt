@@ -23,6 +23,7 @@ import app.fresence.client.runtime.RandomSource
 import app.fresence.client.runtime.Reconnect
 import app.fresence.client.runtime.Serial
 import app.fresence.client.runtime.ServerClock
+import app.fresence.client.runtime.UNREACHABLE_CAP
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.runtime.confirmed
 import app.fresence.client.store.KeyStore
@@ -600,7 +601,7 @@ class Identity(
     }
 
     private suspend fun upkeepUntilDone(account: AccountId) {
-        val backoff = Backoff(UPKEEP_FIRST, UPKEEP_CAP)
+        val backoff = Backoff(UPKEEP_FIRST, UNREACHABLE_CAP)
         while (true) {
             val since = reconnect.count.value
             if (triedUpkeep(account)) return

@@ -17,8 +17,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 private const val JITTER = 0.2
+private val UNREAD_QUEUE_CAP = 10.seconds
 
 sealed interface SendOutcome {
     // The item is settled or gone from the queue: the next one goes at once.
@@ -26,8 +28,8 @@ sealed interface SendOutcome {
 
     // The item stays queued and its key is paused. A null wait is the loop's backoff on the pace; a given wait is a
     // server-given or fixed one on the wall clock. With reconnectCuts a network signal ends the pause and restarts the
-    // backoff.
-    data class Retry(val wait: Duration? = null, val reconnectCuts: Boolean = true) : SendOutcome
+    // backoff. atMost bounds this one wait of the backoff.
+    data class Retry(val wait: Duration? = null, val reconnectCuts: Boolean = true, val atMost: Duration = Duration.INFINITE) : SendOutcome
 }
 
 // Sends the first item of a queue that is not paused, one at a time. A failure the classifier calls a retry pauses the
@@ -47,7 +49,7 @@ class OutboxLoop<T : Any>(
     private val send: suspend (T) -> Unit,
     private val classify: suspend (T, Exception) -> SendOutcome,
 ) {
-    private class Pause(val cuttable: Boolean)
+    private class Pause(val cuttable: Boolean, val byBackoff: Boolean)
 
     private val backoff = Backoff(first, cap, random)
     private val wakes = Channel<Unit>(Channel.CONFLATED)
@@ -58,8 +60,12 @@ class OutboxLoop<T : Any>(
         wakes.trySend(Unit)
     }
 
-    fun retryNow() {
-        paused.update { held -> held.filterValues { !it.cuttable } }
+    fun retryNow() = release { it.cuttable }
+
+    fun serverAccepted() = release { it.byBackoff }
+
+    private fun release(ends: (Pause) -> Boolean) {
+        paused.update { held -> held.filterValues { !ends(it) } }
         retries.update { it + 1 }
         wake()
     }
@@ -68,16 +74,18 @@ class OutboxLoop<T : Any>(
         paused.value = emptyMap()
         var seen = reconnect.count.value
         var retried = retries.value
+        fun startOverIfReleased() {
+            if (retries.value == retried) return
+            retried = retries.value
+            backoff.reset()
+        }
         while (true) {
             if (reconnect.count.value != seen) {
                 seen = reconnect.count.value
                 paused.update { held -> held.filterValues { !it.cuttable } }
                 backoff.reset()
             }
-            if (retries.value != retried) {
-                retried = retries.value
-                backoff.reset()
-            }
+            startOverIfReleased()
             if (Unit in paused.value) {
                 wakes.receive()
                 continue
@@ -87,7 +95,7 @@ class OutboxLoop<T : Any>(
                 null
             }) { next() }
             if (items == null) {
-                pace.pause(backoff.next())
+                pace.pause(backoff.next(UNREAD_QUEUE_CAP))
                 continue
             }
             val item = items.firstOrNull { key(it) !in paused.value }
@@ -103,7 +111,10 @@ class OutboxLoop<T : Any>(
                 currentCoroutineContext().ensureActive()
                 when (val outcome = settle(item, e)) {
                     SendOutcome.Done -> backoff.reset()
-                    is SendOutcome.Retry -> pause(item, outcome, since)
+                    is SendOutcome.Retry -> {
+                        startOverIfReleased()
+                        pause(item, outcome, since)
+                    }
                 }
             }
         }
@@ -116,8 +127,8 @@ class OutboxLoop<T : Any>(
 
     private fun CoroutineScope.pause(item: T, retry: SendOutcome.Retry, since: Int) {
         // Added on top of a given wait, never taken off it: clients refused together must not return together.
-        val wait = retry.wait?.let { it + it * (random.nextDouble() * JITTER) } ?: backoff.next()
-        val pause = Pause(retry.reconnectCuts)
+        val wait = retry.wait?.let { it + it * (random.nextDouble() * JITTER) } ?: backoff.next(retry.atMost)
+        val pause = Pause(retry.reconnectCuts, byBackoff = retry.wait == null)
         paused.update { it + (key(item) to pause) }
         log.info("outbox_paused", "queue" to name, "wait_ms" to wait.inWholeMilliseconds, "cuttable" to retry.reconnectCuts)
         launch {

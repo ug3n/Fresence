@@ -44,7 +44,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 private fun named(name: String) = Content(card = Card(name = name))
 
@@ -116,6 +118,45 @@ private fun Rig.takeOutOnTheNextSend(writer: ContentWriter) {
 
 @RunWith(SeededRunner::class)
 class ContentResendTest {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aServerOutOfReachForAnHourIsAskedAFewDozenTimesAndGetsTheWriteOnceItAnswers() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.waiting(named("Bob"))
+        val before = rig.sends
+
+        backgroundScope.launch { writer.run() }
+        advanceTimeBy(1.hours)
+        val asked = rig.sends - before
+        rig.sendFailure[0] = null
+        rig.catchUps = { rig.echoLastSent() }
+        advanceTimeBy(5.minutes)
+        runCurrent()
+
+        assertTrue(asked in 10..40, "asked $asked times in an hour")
+        assertEquals(emptyList(), rig.rows())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun theWritesOfTenRoomsLeaveTogetherAfterAShortOutage() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.waiting()
+        repeat(10) { room ->
+            val group = "room $room".encodeToByteArray()
+            rig.crypto.createGroup(group)
+            writer.write(group, named("Bob"))
+        }
+
+        backgroundScope.launch { writer.run() }
+        advanceTimeBy(2.seconds)
+        rig.sendFailure[0] = null
+        advanceTimeBy(10.seconds)
+        runCurrent()
+
+        assertEquals(10, rig.sentNames.size)
+    }
+
     @Test
     fun aWriteMadeAfterLeavingIsNotSentOnceTheDeviceRejoins() = runTest {
         val rig = Rig(this).also { it.start() }
