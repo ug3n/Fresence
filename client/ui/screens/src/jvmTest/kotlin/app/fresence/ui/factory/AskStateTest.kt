@@ -49,7 +49,7 @@ private fun AskMiddle.told() = when (this) {
     is AskMiddle.Opened -> "opened ${result.id}"
 }
 
-private class Refusing(private val of: CustomTiles) : CustomTiles by of {
+internal class Refusing(private val of: CustomTiles) : CustomTiles by of {
     var refusal: ClientError? = null
     val asked = mutableListOf<String>()
 
@@ -59,7 +59,7 @@ private class Refusing(private val of: CustomTiles) : CustomTiles by of {
     }
 }
 
-private class Drawn(of: CustomTiles, first: CustomTile) : CustomTiles by of {
+internal class Drawn(of: CustomTiles, first: CustomTile) : CustomTiles by of {
     var stops = true
     override val view = MutableStateFlow(CustomTilesView(listOf(first)))
 
