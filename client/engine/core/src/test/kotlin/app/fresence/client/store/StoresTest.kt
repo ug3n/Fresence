@@ -332,15 +332,17 @@ class StoresTest {
     }
 
     @Test
-    fun `setting a lost key aside does not keep the media of a removed account`() = runTest {
+    fun `setting a lost key aside does not keep the media or copies of a removed account`() = runTest {
         val dir = tempDir()
         val media = tempDir()
+        val copies = tempDir()
         Stores.open(testEnv(), dir) { key }.config.edit { it.copy(removed = RemovalReason.REMOVAL_REASON_DEVICE_REVOKED) }
         File(media, "photo").writeText("plain")
 
-        Stores.setAsideSealed(dir, RecordingLogger(), linking = false, mediaDir = media)
+        Stores.setAsideSealed(dir, RecordingLogger(), linking = false, mediaDir = media, copiesDir = copies)
 
         assertFalse(media.exists())
+        assertFalse(copies.exists())
     }
 
     @Test

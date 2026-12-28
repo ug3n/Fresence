@@ -78,17 +78,17 @@ class Stores(
         // lost-N directory of their own and open again from there with the key back. MOVING_DIR exists from the decision
         // to the last move, and a start that finds it finishes the move before it asks for a key. linking is written before
         // MOVING_DIR, so that start opens on the choice made here.
-        fun setAsideSealed(dir: File, log: Logger, linking: Boolean, mediaDir: File? = null, afterMove: () -> Unit = {}) {
+        fun setAsideSealed(dir: File, log: Logger, linking: Boolean, mediaDir: File? = null, copiesDir: File? = null, afterMove: () -> Unit = {}) {
             rewriteConfig(File(dir, CONFIG_PB)) { it.copy(linking = linking) }
             Files.createDirectories(File(dir, MOVING_DIR).toPath())
-            finishSettingAside(dir, log, mediaDir, afterMove)
+            finishSettingAside(dir, log, mediaDir, copiesDir, afterMove)
         }
 
         // Throws at the first file that does not move and leaves the rest for the next call.
-        fun finishSettingAside(dir: File, log: Logger, mediaDir: File? = null, afterMove: () -> Unit = {}) {
+        fun finishSettingAside(dir: File, log: Logger, mediaDir: File? = null, copiesDir: File? = null, afterMove: () -> Unit = {}) {
             val moving = File(dir, MOVING_DIR)
             if (!moving.exists()) return
-            finishRemoval(dir, mediaDir)
+            finishRemoval(dir, mediaDir, copiesDir)
             rewriteConfig(File(dir, CONFIG_PB)) { it.copy(removed = RemovalReason.REMOVAL_REASON_UNSPECIFIED) }
             forgetAccount(File(dir, CONFIG_PB))
             val sealed = SealedFile.entries.map { it.fileName } + (SealedFile.Mls.fileName + JOURNAL) + UPLOAD_DIR
@@ -115,7 +115,7 @@ class Stores(
             }
         }
 
-        private fun finishRemoval(dir: File, mediaDir: File?, copiesDir: File? = null) {
+        private fun finishRemoval(dir: File, mediaDir: File?, copiesDir: File?) {
             val removed = configIn(File(dir, CONFIG_PB))?.removed ?: return
             if (removed != RemovalReason.REMOVAL_REASON_UNSPECIFIED) eraseAccount(dir, mediaDir, copiesDir)
         }

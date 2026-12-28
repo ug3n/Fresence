@@ -16,6 +16,8 @@ import app.fresence.model.CropRect
 import app.fresence.model.SessionState
 import app.fresence.ui.app.AppStage
 import app.fresence.ui.platform.KeyringNotice
+import fresence.local.v1.Config
+import fresence.local.v1.RemovalReason
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -142,6 +144,33 @@ class DesktopCoreTest {
         assertFalse(sync.holds(STALE))
         assertTrue(config.exists())
     }
+
+    @Test
+    fun removingTheAccountTakesTheRequestPicturesWithIt(): Unit = runBlocking {
+        val desktop = desktopCore()
+        desktop.start()
+        val first = desktop.awaitClient()
+        val picture = requestPicture()
+
+        desktop.startOver(first.id)
+
+        assertFalse(picture.exists(), "the pictures of the dropped account stayed on disk")
+    }
+
+    @Test
+    fun aRemovalFinishedAfterARestartTakesTheRequestPicturesWithIt(): Unit = runBlocking {
+        val picture = requestPicture()
+        val removed = Config(removed = RemovalReason.REMOVAL_REASON_DEVICE_REVOKED)
+        Files.write(stateDir.resolve("config.pb"), Config.ADAPTER.encode(removed))
+        val desktop = desktopCore()
+
+        desktop.start()
+        desktop.awaitClient()
+
+        assertFalse(picture.exists(), "the removal finished at start left the pictures on disk")
+    }
+
+    private fun requestPicture(): Path = Files.write(stateDir.resolve("request-pictures/t1").createDirectories().resolve("0.webp"), STALE)
 
     @Test
     fun aRepeatedStartOverFromTheDroppedAccountIsIgnored(): Unit = runBlocking {

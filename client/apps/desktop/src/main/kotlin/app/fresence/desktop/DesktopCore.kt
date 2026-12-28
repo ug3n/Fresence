@@ -152,6 +152,7 @@ internal class DesktopCore(
 ) : Closeable {
     val coverLookup: DeviceToggle = OffMarker(dir.resolve(COVER_LOOKUP_OFF_FILE))
     val version = System.getProperty("fresence.release") ?: System.getProperty("fresence.devRelease") ?: DEV_VERSION
+    private val requestPicturesDir = dir.resolve(REQUEST_PICTURES_DIR)
     internal val restClient = OkHttpClient()
     private val http = HttpClient(OkHttp) { engine { preconfigured = restClient } }
     private val hostScope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + dispatchers.io)
@@ -169,7 +170,7 @@ internal class DesktopCore(
         },
         erase = {
             sources.accessories?.forget()
-            Stores.eraseAccount(dir.toFile(), mediaDir.toFile())
+            Stores.eraseAccount(dir.toFile(), mediaDir.toFile(), requestPicturesDir.toFile())
         },
         builds = dispatchers.io,
     )
@@ -275,7 +276,7 @@ internal class DesktopCore(
                     automaticUpdates = { updates?.automatic?.enabled?.value != false },
                 )
             },
-            collector = collector, thumbnails = FfmpegClipFrameExtractor, photos = SkiaPhotoEncoder,
+            copiesDir = requestPicturesDir.toFile(), collector = collector, thumbnails = FfmpegClipFrameExtractor, photos = SkiaPhotoEncoder,
             starterLayout = { firstStarterLayout(device.kind.builtinSources(), it) },
         )
         env.scope.startCollectProbeIfEnabled(collector, { core.model.value.config }, log)
@@ -284,7 +285,7 @@ internal class DesktopCore(
         osCapabilities.localApi?.let { serve -> env.scope.launch { serve(core, version, env.scope, log) } }
         val config = { core.model.value.config }
         val runs = TileRuns(env, core.tileBench, config, core::editConfig, cacheDir.resolve(TILE_RUN_DIR), agentSearch, turn = agentTurn)
-        val pictures = RequestPictureStore(dir.resolve(REQUEST_PICTURES_DIR), dispatchers.io, log, core.tileBench::requestIdsNow)
+        val pictures = RequestPictureStore(requestPicturesDir, dispatchers.io, log, core.tileBench::requestIdsNow)
         val tileAgent =
             TileAgentServer(env.scope, log, core.tileBench, config, core::editConfig, version, runs, model = { core.model.value }, pictures = pictures)
         core.setTileAgentHost(tileAgent)
@@ -301,12 +302,12 @@ internal class DesktopCore(
     // Starting over is asked of the keyring once more first: a key that came back opens the state instead.
     private suspend fun readStateKey(): ByteArray =
         log.retrying("core_state_key_failed", "core_state_key_recovered", retryFirst, startOverRequests) { request ->
-            settingAside { Stores.finishSettingAside(dir.toFile(), log, mediaDir.toFile()) }
+            settingAside { Stores.finishSettingAside(dir.toFile(), log, mediaDir.toFile(), requestPicturesDir.toFile()) }
             try {
                 watchedKeyring { openedKeyring().stateKey(keyFile) }
             } catch (e: StateKeyLostException) {
                 if (request == null) throw e
-                settingAside { Stores.setAsideSealed(dir.toFile(), log, request.link, mediaDir.toFile()) }
+                settingAside { Stores.setAsideSealed(dir.toFile(), log, request.link, mediaDir.toFile(), requestPicturesDir.toFile()) }
                 watchedKeyring { openedKeyring().stateKey(keyFile) }
             }
         }
