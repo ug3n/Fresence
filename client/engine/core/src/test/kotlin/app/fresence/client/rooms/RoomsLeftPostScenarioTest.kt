@@ -17,11 +17,14 @@ import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import com.squareup.wire.GrpcCall
+import fresence.rooms.v1.ListJoinRequestsRequest
+import fresence.rooms.v1.ListJoinRequestsResponse
 import fresence.rooms.v1.RequestJoinRequest
 import fresence.rooms.v1.RequestJoinResponse
 import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendMessageRequest
 import fresence.rooms.v1.SendMessageResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -66,6 +69,17 @@ private class Network : Interceptor {
     var lastAnswerHeld: CountDownLatch? = null
     val answerArrived = CountDownLatch(1)
 
+    @Volatile
+    private var joinRequestsHeld: CompletableDeferred<Unit>? = null
+
+    fun holdJoinRequests() {
+        joinRequestsHeld = CompletableDeferred()
+    }
+
+    fun releaseJoinRequests() {
+        joinRequestsHeld?.complete(Unit)
+    }
+
     fun media(client: OkHttpClient): OkHttpClient = client.newBuilder().addInterceptor(this).build()
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -86,6 +100,16 @@ private class Network : Interceptor {
             return object : GrpcCall<RequestJoinRequest, RequestJoinResponse> by call {
                 override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse {
                     if (joinAnswersLost) call.execute(request).also { throw IOException("held") }
+                    return call.execute(request)
+                }
+            }
+        }
+
+        override fun ListJoinRequests(): GrpcCall<ListJoinRequestsRequest, ListJoinRequestsResponse> {
+            val call = client.ListJoinRequests()
+            return object : GrpcCall<ListJoinRequestsRequest, ListJoinRequestsResponse> by call {
+                override suspend fun execute(request: ListJoinRequestsRequest): ListJoinRequestsResponse {
+                    joinRequestsHeld?.await()
                     return call.execute(request)
                 }
             }
@@ -123,11 +147,16 @@ private fun AppModel.failures(): List<ClientError?> = media.uploads.map { (it.st
 
 private suspend fun TestDevice.account(): AccountId = checkNotNull(awaitModel { it.me != null }.me).account
 
-private suspend fun TestDevice.asks(host: TestDevice, room: RoomId): String {
-    val link = host.invite(room, 1, 1.days)
+private suspend fun TestDevice.asks(host: TestDevice, room: RoomId) = asksWith(host.invite(room, 1, 1.days), room)
+
+private suspend fun TestDevice.asksWith(link: String, room: RoomId) {
     join(link)
     awaitModel("$name asked to join", WAIT) { m -> m.rooms.any { it.id == room } }
-    return link
+}
+
+private suspend fun TestDevice.asksUnanswered(link: String, room: RoomId, hostNetwork: Network) {
+    hostNetwork.holdJoinRequests()
+    asksWith(link, room)
 }
 
 private suspend fun TestDevice.letIn(host: TestDevice, room: RoomId) {
@@ -313,17 +342,18 @@ class RoomsLeftPostScenarioTest {
     @Test
     fun aPhotoWaitingForAJoinThatWasRefusedIsNotPostedAfterANewOne() = leftPostScenario {
         val network = Network()
-        val mal = harness.person("Mal")
+        val hostNetwork = Network()
+        val mal = harness.person("Mal", hostNetwork)
         val vic = harness.person("Vic", network)
         val room = mal.createRoom("Dinner")
         vic.joins(mal, room)
         val stale = mal.invite(room, 1, 1.days)
         mal.kicks(vic, room)
-        vic.join(stale)
-        vic.awaitModel("Vic asked to join", WAIT) { m -> m.rooms.any { it.id == room } }
+        vic.asksUnanswered(stale, room, hostNetwork)
         network.uploadsDown = true
         vic.postWaiting(setOf(room))
 
+        hostNetwork.releaseJoinRequests()
         mal.core.rooms.refresh()
         vic.core.rooms.refresh()
         vic.awaitModel("Vic is refused", WAIT) { m -> m.rooms.any { it.id == room && it.refused } }
@@ -412,13 +442,15 @@ class RoomsLeftPostScenarioTest {
     @Test
     fun aPhotoWaitingInARoomStillBeingJoinedOrAcrossARestartIsStillPosted() = leftPostScenario {
         val network = Network()
-        val mal = harness.person("Mal")
+        val hostNetwork = Network()
+        val mal = harness.person("Mal", hostNetwork)
         val vic = harness.person("Vic", network)
         val room = mal.createRoom("Dinner")
-        vic.asks(mal, room)
+        vic.asksUnanswered(mal.invite(room, 1, 1.days), room, hostNetwork)
         network.uploadsDown = true
         vic.postWaiting(setOf(room))
 
+        hostNetwork.releaseJoinRequests()
         vic.letIn(mal, room)
         network.uploadsDown = false
         mal.sees(room, 1)
