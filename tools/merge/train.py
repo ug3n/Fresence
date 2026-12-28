@@ -197,6 +197,7 @@ import impact_map  # noqa: E402
 import slow_test_ratchet  # noqa: E402
 import snapshot_store  # noqa: E402
 import train_merge  # noqa: E402
+import tree_gc  # noqa: E402
 import verify_scope  # noqa: E402
 import verify_stamps  # noqa: E402
 
@@ -967,6 +968,15 @@ class Queue:
             if landed or self.clock() - int(committed) > HANDBACK_KEEP_SECONDS:
                 git(self.main, "branch", "-D", name, check=False)
 
+    def reclaim_disk(self):
+        try:
+            done = tree_gc.reclaim(self.main)
+        except (OSError, subprocess.SubprocessError) as error:
+            log(f"event=reclaim_failed error={error}")
+            return
+        if done:
+            log(f"event=reclaim entries={len(done)}")
+
     def publish(self, wid, verdicts):
         with self.locked() as s:
             w = s["windows"].get(str(wid))
@@ -1011,6 +1021,7 @@ class Queue:
             known = {v["branch"] for w in s["windows"].values() for v in w["verdicts"].values() if v.get("branch")}
         try:
             self.drop_stale(known)
+            self.reclaim_disk()
             base = rev(self.main, "master")
             self.place(train, base)
             wt = Path(train["dir"])

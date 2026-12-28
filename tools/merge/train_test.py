@@ -22,6 +22,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import train  # noqa: E402
 import verify_stamps  # noqa: E402
 
+os.environ["FRESENCE_TEMP_DIR"] = "/nonexistent"
+
 REAL_GH = train.gh
 
 FAKE_VERIFY = """#!/bin/sh
