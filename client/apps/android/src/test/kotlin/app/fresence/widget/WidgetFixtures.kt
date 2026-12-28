@@ -30,7 +30,6 @@ import fresence.content.v1.GameTile
 import fresence.content.v1.Incognito
 import fresence.content.v1.Layout
 import fresence.content.v1.PhotosTile
-import fresence.content.v1.TileShape
 import fresence.content.v1.Widget
 import fresence.local.v1.Config
 import fresence.media.v1.Kind
@@ -94,7 +93,7 @@ internal val model: AppModel = run {
         row = listOf(Widget(game = GameTile(ref = ElementRef(element = "game")))),
     )
     val jonasCard = card("Jonas", device(Cast.jonasPhone, "Phone"), incognito = Incognito(note = "In class", until = wire(now + 50.minutes)))
-    val mayaCard = card("Maya", device(Cast.mayaPhone, "Phone"), row = listOf(Widget(shape = TileShape.TILE_SHAPE_CLOVER, photos = PhotosTile())))
+    val mayaCard = card("Maya", device(Cast.mayaPhone, "Phone"), row = listOf(Widget(photos = PhotosTile())))
     val content = AccountContent(main_card = Card(name = "Nika"), devices = listOf(device(Cast.myDevice, "Mine")))
     val members = mapOf(
         Cast.theo to MemberCard(theoCard, 1, mapOf(Cast.theoPc to mapOf(ElementId("game") to game(now)))),

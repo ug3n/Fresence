@@ -16,7 +16,6 @@ import app.fresence.model.cardFor
 import app.fresence.model.resolveCard
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
-import fresence.content.v1.TileShape
 import fresence.media.v1.Kind
 import okio.ByteString
 import kotlin.math.roundToInt
@@ -59,7 +58,6 @@ internal data class WidgetMember(
     val art: String?,
     val gameStart: Instant?,
     val post: WidgetPost?,
-    val clipShape: TileShape,
     val avatar: Avatar? = null,
     val charge: WidgetCharge? = null,
 ) {
@@ -134,7 +132,6 @@ private fun AppModel.widgetMember(room: RoomId, account: AccountId, now: Instant
         art = art,
         gameStart = game?.started_at?.let { Instant.fromEpochSeconds(it.getEpochSecond(), it.getNano()) },
         post = postOf(room, account, entry?.elements.orEmpty().values.flatMap { it.values }, now).takeIf { presence !is WidgetPresence.Hidden },
-        clipShape = view.tiles().firstOrNull { it.widget.photos != null }?.widget?.shape ?: TileShape.TILE_SHAPE_UNSPECIFIED,
         charge = view.takeIf { presence == WidgetPresence.Online }.tiles().flatMap(WidgetView::batteries).phoneFirstCharge(),
     )
 }

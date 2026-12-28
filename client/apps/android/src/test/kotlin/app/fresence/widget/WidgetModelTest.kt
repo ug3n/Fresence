@@ -129,11 +129,10 @@ class WidgetModelTest {
     }
 
     @Test
-    fun theNewestPhotoIsThePostAndTheClipShapeComesFromTheCard() {
+    fun theNewestPhotoIsThePost() {
         val maya = model.friends().member(Cast.maya)
 
         assertEquals(Kind.KIND_PHOTO, maya.post?.item?.ref?.kind)
-        assertEquals(fresence.content.v1.TileShape.TILE_SHAPE_CLOVER, maya.clipShape)
     }
 
     @Test

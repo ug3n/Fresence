@@ -65,7 +65,6 @@ object Glyphs {
     private data class RingKey(val px: Int, val strokePx: Float, val fraction: Float)
     private data class PlayKey(val px: Int)
     private data class MoonKey(val px: Int)
-    private data class OutlineKey(val shape: TileShape, val px: Int, val strokePx: Float)
     private data class PlateKey(val shape: TileShape, val px: Int)
     private data class BlockKey(val width: Int, val height: Int, val corners: BlockCorners, val outerPx: Float, val innerPx: Float)
     private data class WaveKey(val px: Int, val strokePx: Float, val fraction: Float)
@@ -144,19 +143,6 @@ object Glyphs {
         canvas.drawArc(oval, 0f, 360f, false, stroke)
         stroke.alpha = alpha(1f)
         canvas.drawArc(oval, -90f, 360f * fraction.coerceIn(0f, 1f), false, stroke)
-        return bitmap.also { cache.put(key, it) }
-    }
-
-    fun outline(shape: TileShape, px: Int, strokePx: Float): Bitmap {
-        val key = OutlineKey(shape, px, strokePx)
-        cache.get(key)?.let { return it }
-        val (bitmap, canvas) = canvasOf(px, px)
-        val inset = strokePx / 2
-        val stroke = paint().apply {
-            style = Paint.Style.STROKE
-            strokeWidth = strokePx
-        }
-        canvas.drawPath(shape.path(RectF(inset, inset, px - inset, px - inset)), stroke)
         return bitmap.also { cache.put(key, it) }
     }
 

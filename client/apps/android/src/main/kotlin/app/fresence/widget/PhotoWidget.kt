@@ -81,56 +81,30 @@ private val EdgeInset = 10.dp
 private val TallEdgeInset = 12.dp
 private val SmallCircle = 30.dp
 private val LargeCircle = 48.dp
+private val TallBand = LargeCircle + TallEdgeInset * 2
 private val BandAvatar = 36.dp
 private val ExpirySize = 30.dp
 private val WhiteRing = 2.dp
-private val ClipRingStroke = 3.dp
-private val ClipRingGap = 5.dp
 private val CircleGap = 8.dp
 private val WideMinWidth = 260.dp
 private val TallMinHeight = 300.dp
 private const val MAX_SMALL_CIRCLES = 3
 private const val MAX_LARGE_CIRCLES = 3
 private val ScrimColor = ColorProvider(Color.Black.copy(alpha = BADGE_SCRIM_ALPHA))
-private val StageDim = ColorProvider(Color.Black.copy(alpha = 0.2f))
 private val FreshColor = ColorProvider(Color(0xFFFFB4A9))
 private val OnFreshColor = ColorProvider(Color(0xFF3B0907))
 private val BandSubline = ColorProvider(Color.White.copy(alpha = 0.75f))
 private val BandAvatarGap = 14.dp
 private val CountHeight = 24.dp
-private val BadgeGap = 4.dp
-private val BadgeColumn = 80.dp
 private val FreshRing = 2.5.dp
 private val FreshRingGap = 1.5.dp
 private const val THUMB_PLAY_FRACTION = 0.4f
-private val SquareClipMargin = 28.dp
 private val MaxPlayDisc = 48.dp
-private const val PLAY_DISC_FRACTION = 0.2f
+private const val PLAY_DISC_FRACTION = 0.3f
+private const val WATCH_AREA_FRACTION = 0.5f
 private const val PLAY_GLYPH_FRACTION = 0.46f
-private const val PLAY_RIM_FRACTION = 0.196f
 
 private enum class PhotoLayout { SQUARE, WIDE, TALL }
-
-private class ClipSpot(val side: Dp, val top: Dp, val bottom: Dp, val playInCenter: Boolean = false)
-
-private fun clipSpot(layout: PhotoLayout, size: DpSize): ClipSpot = when (layout) {
-    PhotoLayout.SQUARE -> ClipSpot(minOf(size.width, size.height) - SquareClipMargin * 2, 0.dp, SquareClipMargin / 2)
-    PhotoLayout.WIDE -> {
-        val header = EdgeInset + CountHeight + BadgeGap
-        listOf(
-            ClipSpot(minOf(size.width - BadgeColumn * 2, size.height - EdgeInset * 2), EdgeInset, EdgeInset, playInCenter = true),
-            ClipSpot(minOf(size.width - EdgeInset * 2, size.height - header - EdgeInset), header, EdgeInset, playInCenter = true),
-        ).maxBy { it.side }
-    }
-    PhotoLayout.TALL -> {
-        val band = LargeCircle + TallEdgeInset * 2
-        val header = TallEdgeInset + CountHeight + BadgeGap
-        listOf(
-            ClipSpot(minOf(size.width - BadgeColumn * 2, size.height - band - TallEdgeInset * 2), TallEdgeInset, band + TallEdgeInset),
-            ClipSpot(minOf(size.width - TallEdgeInset * 2, size.height - band - header - BadgeGap), header, band + BadgeGap),
-        ).maxBy { it.side }
-    }
-}
 
 class PhotoWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
@@ -276,7 +250,7 @@ private fun UnseenCount(count: Int, compact: Boolean) {
 private fun FullBleed(item: RoomMedia, size: DpSize, layout: PhotoLayout) {
     when (item) {
         is RoomMedia.Shot -> ShotArt(rememberMediaFile(item.item.ref), size)
-        is RoomMedia.Video -> ClipStage(item, size, clipSpot(layout, size))
+        is RoomMedia.Video -> ClipStage(item, size, layout)
     }
 }
 
@@ -286,26 +260,15 @@ internal fun ShotArt(file: String?, size: DpSize) {
 }
 
 @Composable
-@Suppress("ktlint:standard:max-line-length")
-private fun ClipStage(item: RoomMedia.Video, size: DpSize, spot: ClipSpot) {
-    val blur = rememberClipBlur(item.thumbhash, px(size.width), px(size.height))
-    if (blur != null) Image(ImageProvider(blur), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.Crop)
-    Spacer(GlanceModifier.fillMaxSize().background(StageDim))
-    val disc = minOf(spot.side * PLAY_DISC_FRACTION, MaxPlayDisc)
+private fun ClipStage(item: RoomMedia.Video, size: DpSize, layout: PhotoLayout) {
+    val still = rememberClipStill(item.id, item.thumbhash, rememberMediaFile(item.item.ref), px(size.width), px(size.height), shape = null)
+    if (still != null) Image(ImageProvider(still), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    val band = if (layout == PhotoLayout.TALL) TallBand else 0.dp
+    val side = minOf(size.width, size.height - band)
     val watch = actionStartActivity(watchMediaIntent(LocalContext.current, MediaTarget(item.room, item.owner.account, item.item.ref.id)))
-    Box(GlanceModifier.fillMaxSize().padding(top = spot.top, bottom = spot.bottom), contentAlignment = Alignment.Center) {
-        Box(GlanceModifier.size(spot.side).clickable(watch), contentAlignment = Alignment.Center) {
-            ClipFrame(item, spot.side, item.shape)
-            if (spot.playInCenter) {
-                PlayBadge(disc)
-            } else {
-                Box(
-                    GlanceModifier.fillMaxSize().padding(end = spot.side * PLAY_RIM_FRACTION - disc / 2, bottom = spot.side * PLAY_RIM_FRACTION - disc / 2),
-                    contentAlignment = Alignment.BottomEnd,
-                ) {
-                    PlayBadge(disc)
-                }
-            }
+    Box(GlanceModifier.fillMaxSize().padding(bottom = band), contentAlignment = Alignment.Center) {
+        Box(GlanceModifier.size(side * WATCH_AREA_FRACTION).clickable(watch), contentAlignment = Alignment.Center) {
+            PlayBadge(minOf(side * PLAY_DISC_FRACTION, MaxPlayDisc))
         }
     }
 }
@@ -391,19 +354,6 @@ private fun FreshDot(item: RoomMedia, size: Dp) {
             CircleStill(item, inner)
             if (item is RoomMedia.Video) SymbolImage("play_arrow", inner * THUMB_PLAY_FRACTION, White)
         }
-    }
-}
-
-@Composable
-private fun ClipFrame(item: RoomMedia.Video, size: Dp, shape: TileShape) {
-    val stroke = px(ClipRingStroke).toFloat()
-    val side = px(size)
-    val ring = remember(shape, side, stroke) { Glyphs.outline(shape, side, stroke) }
-    val inner = size - ClipRingGap * 2
-    val still = rememberClipStill(item.id, item.thumbhash, rememberMediaFile(item.item.ref), px(inner), px(inner), shape)
-    Box(GlanceModifier.size(size), contentAlignment = Alignment.Center) {
-        MaskImage(ring, DpSize(size, size), LocalPalette.current.of { it.primary })
-        if (still != null) Image(ImageProvider(still), null, GlanceModifier.size(inner), contentScale = ContentScale.Crop)
     }
 }
 

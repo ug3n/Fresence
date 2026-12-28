@@ -605,7 +605,7 @@ class UiRatchetsTest {
                 AndroidReadings.kt AndroidReadings.collect 25/0/1
                 BitmapPhotoEncoder.kt decodeUpright 35/0/3
                 WidgetCard.kt Avatar 45/0/3
-                WidgetModel.kt AppModel.widgetMember 43/0/3
+                WidgetModel.kt AppModel.widgetMember 42/0/3
             """,
             "card" to """
                 BatteryWidget.kt Modifier.batteryFill 49/0/5

@@ -13,7 +13,6 @@ import app.fresence.model.MediaRef
 import app.fresence.model.RoomId
 import app.fresence.uikit.time.ShortSpan
 import app.fresence.uikit.time.shortSpan
-import fresence.content.v1.TileShape
 import fresence.media.v1.Kind
 import okio.ByteString
 import java.io.File
@@ -29,13 +28,7 @@ internal sealed interface RoomMedia {
 
     data class Shot(override val room: RoomId, override val owner: WidgetMember, override val item: MediaItem) : RoomMedia
 
-    data class Video(
-        override val room: RoomId,
-        override val owner: WidgetMember,
-        override val item: MediaItem,
-        val thumbhash: ByteString?,
-        val shape: TileShape,
-    ) : RoomMedia
+    data class Video(override val room: RoomId, override val owner: WidgetMember, override val item: MediaItem, val thumbhash: ByteString?) : RoomMedia
 }
 
 internal fun WidgetRoom.liveMedia(model: AppModel, now: Instant): List<RoomMedia> =
@@ -49,7 +42,7 @@ internal fun WidgetRoom.liveMedia(model: AppModel, now: Instant): List<RoomMedia
         .flatten()
 
 private fun WidgetMember.media(room: RoomId, item: MediaItem): RoomMedia = if (item.ref.kind == Kind.KIND_CLIP) {
-    RoomMedia.Video(room, this, item, post?.takeIf { it.item == item }?.thumbhash, clipShape)
+    RoomMedia.Video(room, this, item, post?.takeIf { it.item == item }?.thumbhash)
 } else {
     RoomMedia.Shot(room, this, item)
 }
