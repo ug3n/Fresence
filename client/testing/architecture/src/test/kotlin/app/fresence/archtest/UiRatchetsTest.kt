@@ -686,12 +686,12 @@ class UiRatchetsTest {
                 ClipEditor.kt PointerInputScope.trimGestures 73/0/3
                 ClipEditor.kt TrimStrip 61/0/2
                 ClipFab.kt ClipFab 114/4/5
-                EditableTile.kt EditableTile 225/3/5
+                EditableTile.kt EditableTile 224/3/5
                 EditorDrag.kt EditorDrag.land -
                 EditorSaves.kt EditorSaves.flush 32/0/1
                 EditorSaves.kt EditorSaves.leave 66/0/2
                 SheetEditor.kt SheetEditor 165/7/2
-                EditorGrids.kt EditorGrid 63/0/3
+                EditorGrids.kt EditorGrid 60/0/3
                 EditorSheet.kt EditorSheet 63/1/14
                 EditorSheetContent.kt LazyListScope.editorSheetContent 105/0/13
                 Feedback.kt ColumnScope.FeedbackForm 245/3/5
@@ -699,7 +699,7 @@ class UiRatchetsTest {
                 FirstAccount.kt FirstAccount.make 37/0/0
                 FirstHome.kt SamplesHandoff 56/1/4
                 FreshPill.kt FreshPill 50/0/6
-                GridEditor.kt GridEditor 236/3/5
+                GridEditor.kt GridEditor 233/3/5
                 GridEdits.kt List.pushedAside 29/0/5
                 HoldGesture.kt Modifier.holdMenu 9/0/4
                 HoldMenuFrame.kt BoxScope.HoldMenuFrame 25/1/3

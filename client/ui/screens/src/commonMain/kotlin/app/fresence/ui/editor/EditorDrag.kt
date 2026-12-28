@@ -104,6 +104,12 @@ internal interface DragOwner {
     val heldId: String?
 
     fun dragOf(id: String): Drag?
+
+    fun move(id: String, from: GridKind, by: PointerId, letGo: () -> Unit): Boolean
+
+    fun resize(id: String, edge: TileEdge, by: PointerId): Boolean
+
+    fun end(id: String, released: Boolean): Boolean
 }
 
 @Stable
@@ -188,20 +194,22 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         if (held == null) host.holdEnded(hold, how)
     }
 
-    fun moved(id: String, from: GridKind, by: PointerId?, letGo: () -> Unit = {}): Boolean {
-        if (by !=
-            null
-        ) {
-            return press(DragSource.Placed(from, id), touches[by] ?: Offset.Zero, by, PhaseEvent.DragStart).also { if (it) held?.grip?.letGo = letGo }
+    override fun move(id: String, from: GridKind, by: PointerId, letGo: () -> Unit) =
+        press(DragSource.Placed(from, id), touches[by] ?: Offset.Zero, by, PhaseEvent.DragStart).also {
+            if (it) {
+                held?.grip?.letGo = letGo
+                selection.activate(from)
+            }
         }
-        if (holds(id) && across == null) end(PhaseEvent.Up, HoldEnd.Kept)
-        return false
-    }
 
-    fun resized(edge: TileEdge?, id: String, by: PointerId?): Boolean {
-        if (edge != null) return by != null && take(by, PhaseEvent.ResizeStart(id, edge, host.resting()))
-        if ((phase as? EditorPhase.Resizing)?.id == id) end(PhaseEvent.ResizeEnd, HoldEnd.Kept)
-        return false
+    override fun resize(id: String, edge: TileEdge, by: PointerId) = take(by, PhaseEvent.ResizeStart(id, edge, host.resting()))
+
+    override fun end(id: String, released: Boolean): Boolean {
+        val resizing = (phase as? EditorPhase.Resizing)?.id == id
+        if (!resizing && (!holds(id) || across != null)) return false
+        val lands = released && (resizing || !releasedOverSheet())
+        end(if (resizing) PhaseEvent.ResizeEnd else PhaseEvent.Up, HoldEnd.Kept)
+        return lands
     }
 
     fun over(grid: GridKind, place: Place?, plan: DropPlan?, made: Layout) {
@@ -216,7 +224,7 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
 
     fun overSheet(at: Offset) = host.sheetTop()?.let { at.y >= it } == true
 
-    fun releasedOverSheet() = held?.grip?.last?.let(::overSheet) == true
+    private fun releasedOverSheet() = held?.grip?.last?.let(::overSheet) == true
 
     private fun gridAt(at: Offset): GridKind? = if (overSheet(at)) null else gridFrames.entries.firstOrNull { at in it.value.visible }?.key
 
