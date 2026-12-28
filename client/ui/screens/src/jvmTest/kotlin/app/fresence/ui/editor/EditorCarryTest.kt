@@ -383,6 +383,35 @@ class EditorCarryTest : MainClockTest() {
     }
 
     @Test
+    fun aSecondFingerDuringACarryDoesNotPressRemove() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val neighbor = Clock1.at(col = 2, row = 0, cols = 1, rows = 1)
+        runBlocking { agent.updateLayout { WireLayout(row = listOf(Clock1, neighbor)) } }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent)
+            val carrying = 0
+            val other = 1
+            onRoot().performTouchInput { click(grids().row.cellCenter(col = 2, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            val grids = grids()
+            onRoot().performTouchInput { down(carrying, grids.row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(LONG_PRESS_MS)
+            onRoot().performTouchInput { moveTo(carrying, grids.row.cellCenter(col = 1, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            val remove = onNodeWithContentDescription("Remove").fetchSemanticsNode().boundsInRoot.center
+            onRoot().performTouchInput {
+                down(other, remove)
+                up(other)
+            }
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput { up(carrying) }
+            mainClock.advanceTimeBy(SAVE_MS)
+            assertEquals(listOf(Clock1.at(col = 1, row = 0, cols = 1, rows = 1), neighbor), agent.layout().withoutIds().row)
+        }
+    }
+
+    @Test
     fun aSecondFingerDoesNotTakeOverACarriedTile() = dropsWhenItsOwnFingerLifts(RestingFinger.LANDS_AFTER_THE_LIFT)
 
     @Test

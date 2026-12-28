@@ -125,7 +125,7 @@ private fun Modifier.followsPointer(work: EditorWork): Modifier {
                     val lifted = event.changes.any { it.id == followed && !it.cancelledUp }
                     if (lifted) drag.release(last, shown, haptics, onEdit) else drag.cancel(last, shown, haptics)
                 }
-                if (carrying) event.changes.forEach { it.consume() }
+                if (followed != null) event.changes.forEach { if (carrying || it.id != followed) it.consume() }
             }
         }
     }
