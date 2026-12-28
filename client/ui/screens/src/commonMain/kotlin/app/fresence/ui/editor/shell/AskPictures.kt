@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
@@ -91,6 +93,8 @@ internal fun AskPictures(
     val full = count >= REQUEST_PICTURES_MAX
     val row = PictureSize * count + PictureGap * (count - 1).coerceAtLeast(0) + if (full) 0.dp else PictureStep
     val span = { lerp(folded(count), if (count == 0) ButtonBox else row, spread) }
+    val crosses = remember { List(REQUEST_PICTURES_MAX) { FocusRequester() } }
+    val addFocus = remember { FocusRequester() }
     val focusGone by rememberUpdatedState(onFocus)
     DisposableEffect(Unit) { onDispose { focusGone(false) } }
     Box(
@@ -103,7 +107,8 @@ internal fun AskPictures(
         if (!full) {
             AddPicture(
                 onAdd,
-                Modifier.align(Alignment.TopEnd).offset { IntOffset(-(EndInset + PictureStep * count * spread).roundToPx(), ButtonTop.roundToPx()) }
+                Modifier.focusRequester(addFocus).align(Alignment.TopEnd)
+                    .offset { IntOffset(-(EndInset + PictureStep * count * spread).roundToPx(), ButtonTop.roundToPx()) }
                     .graphicsLayer { alpha = if (count == 0) 1f else spread.coerceIn(0f, 1f) },
             )
         }
@@ -116,7 +121,12 @@ internal fun AskPictures(
                     picture,
                     lean = { lerp(lerp(FIRST_LEAN, LAST_LEAN, along), 0f, spread) },
                     crossed = { spread.coerceIn(0f, 1f) },
-                    onRemove = { onRemove(picture) },
+                    onRemove = {
+                        val next = if (index + 1 < count) index + 1 else index - 1
+                        if (focused) crosses.getOrElse(next) { addFocus }.requestFocus()
+                        onRemove(picture)
+                    },
+                    crosses[index],
                     Modifier.align(Alignment.TopEnd).offset { IntOffset(-(EndInset + lerp(inFan, inRow, spread)).roundToPx(), TopInset.roundToPx()) },
                 )
             }
@@ -159,7 +169,14 @@ private fun Modifier.sized(width: () -> Dp, height: Dp) = layout { measurable, _
 }
 
 @Composable
-private fun FanPicture(picture: RequestPicture, lean: () -> Float, crossed: () -> Float, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+private fun FanPicture(
+    picture: RequestPicture,
+    lean: () -> Float,
+    crossed: () -> Float,
+    onRemove: () -> Unit,
+    focus: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     val arrived = remember { Animatable(0f) }
     LaunchedEffect(Unit) { arrived.animateTo(1f, Motion.arrive()) }
@@ -181,6 +198,7 @@ private fun FanPicture(picture: RequestPicture, lean: () -> Float, crossed: () -
                 .graphicsLayer { alpha = crossed() }
                 .background(colors.surfaceContainerHighest, CircleShape).padding(2.dp)
                 .background(colors.secondaryContainer, CircleShape).clip(CircleShape)
+                .focusRequester(focus)
                 .pressable(onClick = onRemove).semantics { contentDescription = remove },
             Alignment.Center,
         ) {

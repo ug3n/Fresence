@@ -25,6 +25,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -33,6 +35,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -46,6 +49,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.toSize
 import app.fresence.demo.DEMO_START
@@ -545,6 +549,33 @@ class EditorPanelTest : MainClockTest() {
 
             onNodeWithText("A request takes 3 pictures at most").assertExists()
             assertEquals(listOf("cat", "sea", "sky"), ask.pictures("").map { it.bytes.decodeToString() })
+        }
+    }
+
+    @Test
+    fun removingPicturesByTheKeyboardKeepsTheFocusOnACrossAndThenOnTheAddButton() {
+        withAskField { ask, picker, field ->
+            listOf("cat", "sea", "sky").forEach {
+                picker.holds = TakenMedia.Photo(it)
+                pressCtrlV(field)
+            }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            val cross = hasContentDescription("Remove picture")
+            val add = hasContentDescription("Photo for the style", substring = true)
+            onAllNodes(add).assertCountEquals(0)
+
+            onAllNodes(cross)[1].requestFocus()
+
+            fun pressFocusedCross(): List<String> {
+                mainClock.advanceTimeBy(SETTLE_MS)
+                onNode(isFocused()).assert(cross).performKeyInput { pressKey(Key.Enter) }
+                mainClock.advanceTimeBy(SETTLE_MS)
+                return ask.pictures("").map { it.bytes.decodeToString() }
+            }
+            assertEquals(listOf("cat", "sky"), pressFocusedCross())
+            assertEquals(listOf("cat"), pressFocusedCross())
+            assertEquals(emptyList(), pressFocusedCross())
+            onNode(isFocused()).assert(add)
         }
     }
 
