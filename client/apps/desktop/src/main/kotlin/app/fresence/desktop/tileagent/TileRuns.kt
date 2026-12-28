@@ -121,7 +121,7 @@ internal class TileRuns(
 
     /** Ends what the last start of the app left when it was killed. */
     suspend fun recover() = mutex.withLock {
-        if (job?.isActive == true) return@withLock
+        if (mutableState.value is TileRun.Drawing) return@withLock
         val left = withContext(env.dispatchers.io) { files.left()?.also { it.kill() } }
         if (left != null) bench.putBackOnceLoaded(left.tile)
         clearFiles()

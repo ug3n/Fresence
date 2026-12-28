@@ -492,6 +492,24 @@ class TileRunsTest {
     }
 
     @Test
+    fun aRecoveryTheMomentAnOfflineRunIsSeenToEndGivesItsWishBack() {
+        helperThatWaits()
+        wishAndStart()
+        offline = true
+        val recovered = CompletableFuture<Unit>()
+        scope.launch(Dispatchers.Unconfined) {
+            server.run.first { it !is TileRun.Drawing }
+            offline = false
+            runs.recover()
+            recovered.complete(Unit)
+        }
+        go()
+
+        recovered.get(10, TimeUnit.SECONDS)
+        assertGivenBack()
+    }
+
+    @Test
     fun aRequestTheMomentTheLastRunIsSeenToEndStarts() {
         helperThatWaits()
         wishAndStart()
