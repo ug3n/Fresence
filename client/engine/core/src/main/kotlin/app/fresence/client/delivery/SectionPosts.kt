@@ -16,7 +16,7 @@ import fresence.local.v1.WantedMedia
 import okio.ByteString
 import kotlin.time.Instant
 
-private val Element.expiresAt: Instant? get() = (photo?.expires_at ?: clip?.expires_at)?.let(::instantOf)
+internal val Element.expiresAt: Instant? get() = (photo?.expires_at ?: clip?.expires_at)?.let(::instantOf)
 
 // The expired copy a room a post was moved out of keeps until it ages out.
 internal fun Element.isWithdrawn(): Boolean = expiresAt?.let { it <= instantOf(checkNotNull(observed_at)) } ?: false

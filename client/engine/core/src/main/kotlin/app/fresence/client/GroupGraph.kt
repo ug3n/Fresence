@@ -6,6 +6,7 @@ import app.fresence.client.crypto.SigningKey
 import app.fresence.client.delivery.ContentIntake
 import app.fresence.client.delivery.ContentWriter
 import app.fresence.client.delivery.ForwardFacts
+import app.fresence.client.delivery.ForwardSource
 import app.fresence.client.delivery.RoomCardCheck
 import app.fresence.client.delivery.applyWithdrawals
 import app.fresence.client.delivery.withRoomsOfQueuedPosts
@@ -73,10 +74,18 @@ internal class GroupGraph(private val base: BaseGraph, inviterName: () -> String
         stores.outbox.applyWithdrawals(base.contentStore, identity.state.value as? IdentityState.Ready, rooms.state.value.rooms.keys)
     }
 
+    val forwardSource: ForwardSource = ForwardSource(
+        base.contentStore,
+        { (identity.state.value as? IdentityState.Ready)?.account },
+        { identity.crypto },
+        base.serverClock,
+    )
+
     val writer: ContentWriter = ContentWriter(
         env, roomService, base.session, { identity.crypto }, stores.outbox, catchUp, base.reconnect, base.contentStore,
         { stores.keys.slotKey(base.random) }, ::accountGroup, base.serverClock,
         RoomCardCheck(::accountGroup) { group, card -> roomCard(RoomId(group)) == card },
+        forwardSource::current,
     )
 
     fun isAccountGroup(group: ByteArray): Boolean = accountGroup()?.toByteArray().contentEquals(group)

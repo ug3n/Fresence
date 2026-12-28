@@ -28,17 +28,20 @@ import kotlin.time.Instant
 
 // at is the server time the delivery server stamped on the log entry: one value for every reader of the group.
 // holders is set by a commit that keeps this device in the group: the accounts that have a leaf after it.
+// added holds the accounts a commit adds a leaf of.
 // leaves reads the group as this entry left it, so it answers only while LogSink.rows runs.
 class LogEvent(
     val seq: Long,
     val at: Instant,
     val processed: Processed,
-    val addsLeaf: Boolean = false,
+    val added: Set<ByteString> = emptySet(),
     val kickedFrom: String? = null,
     val holders: Set<ByteString>? = null,
     val leafGone: Boolean = false,
     val leaves: () -> List<Leaf> = { emptyList() },
-)
+) {
+    val addsLeaf: Boolean get() = added.isNotEmpty()
+}
 
 sealed interface LogEnding {
     data object Done : LogEnding
@@ -214,12 +217,12 @@ class RoomLog(
     private suspend fun process(groupId: ByteArray, entry: LogEntry, held: List<GroupExtension>, sink: LogSink): Step? {
         for (fresh in listOf(false, true)) {
             val leafFacts = facts(fresh)
-            var addsLeaf = false
+            var added = emptySet<ByteString>()
             var kickedFrom: String? = null
             var leafGone = false
             val rules = groupRules(
                 onCommit = { view ->
-                    addsLeaf = view.proposals.any { it.kind is ProposalKind.Add }
+                    added = view.proposals.mapNotNullTo(HashSet()) { (it.kind as? ProposalKind.Add)?.account?.toByteString() }
                     kickedFrom = if (view.selfRemoved) kickedBy(held, view.extensions) else null
                     leafGone = view.selfRemoved && !view.addsOwnLeaf()
                     commitRule(held, view, leafFacts)
@@ -232,7 +235,7 @@ class RoomLog(
                 val rows = { processed: Processed, leaves: () -> List<Leaf> ->
                     rowsOrNone({ rowsFailure = it }) {
                         val holders = if (processed.keepsGroupAfterCommit()) leaves().mapTo(HashSet()) { it.account.toByteString() } else null
-                        sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, addsLeaf, kickedFrom, holders, leafGone, leaves))
+                        sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, added, kickedFrom, holders, leafGone, leaves))
                     }
                 }
                 val processed = crypto.process(groupId, entry.seq, entry.message.toByteArray(), rules, rows)

@@ -30,7 +30,6 @@ import org.junit.ClassRule
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.toJavaInstant
@@ -118,14 +117,13 @@ class ForwardScenarioTest {
 
         val host = harness.device("Ann", home = ann.home)
         host.awaitModel("the host added Cleo") { m -> m.rooms.any { it.id == room && it.members.size == 3 } }
-        host.forward(room, host.cardOf(room, bobId))
         val newcomer = harness.device("Cleo", home = cleo.home)
 
         newcomer.awaitCard(room, bobId, "Bob")
     }
 
     @Test
-    fun theSameForwardFromAMemberWhoDidNotAddTheNewcomerShowsNothing() = scenario {
+    fun aForwardFromAMemberWhoDidNotAddTheNewcomerShowsNothing() = scenario {
         val ann = harness.person("Ann")
         val bob = harness.person("Bob")
         val dan = harness.person("Dan")
@@ -139,12 +137,13 @@ class ForwardScenarioTest {
         cleo.joinAndWait(ann.invite(room, 1, TTL))
         cleo.stop()
 
-        dan.forward(room, dan.cardOf(room, bobId))
+        val real = dan.cardOf(room, bobId)
+        dan.forward(room, Item(bobId, real.seq, real.at, Content(card = Card(name = "Forged"))))
         val back = harness.device("Cleo", home = cleo.home)
         back.log.awaitCount(1, WRONG_SENDER)
+        back.awaitCard(room, bobId, "Bob")
 
-        assertEquals(emptyList(), back.held(room).filter { it.author == bobId }.map { it.key })
-        assertNull(back.model.value.cards[room]?.get(bobId))
+        assertEquals(1, back.log.fields(WRONG_SENDER).size)
     }
 
     @Test
@@ -205,6 +204,7 @@ class ForwardScenarioTest {
         host.forward(room, Item(danId, real.seq, real.at, Content(card = Card(name = "Forged"))))
         phone.forward(room, real)
         val back = harness.device("Bob laptop", home = laptop.home)
+        back.log.awaitCount(1, WRONG_SENDER)
         back.awaitModel("a card of Dan") { it.cards[room]?.get(danId)?.card != null }
 
         assertEquals("Dan", back.held(room).single { it.author == danId && it.key == "card" }.content.card?.name)

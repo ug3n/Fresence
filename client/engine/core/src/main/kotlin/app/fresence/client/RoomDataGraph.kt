@@ -3,6 +3,7 @@ package app.fresence.client
 import app.fresence.client.delivery.DeliveredAccountObjects
 import app.fresence.client.delivery.Delivery
 import app.fresence.client.delivery.LiveObjects
+import app.fresence.client.delivery.RoomForwards
 import app.fresence.client.delivery.cards.Cards
 import app.fresence.client.delivery.feed.Avatars
 import app.fresence.client.delivery.feed.RoomFeed
@@ -49,6 +50,8 @@ internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEn
     val stickers = Stickers(env, identity, rooms, feed, stores.sync, base.random, serverClock)
 
     val liveObjects = LiveObjects(env, identity.state, rooms, base.contentStore, feed, base.reconnect)
+
+    val roomForwards = RoomForwards(env, rooms, group.forwardSource, writer, base.reconnect)
 
     val integrationStore = IntegrationKeyStore(env, accountData, base.providers)
 

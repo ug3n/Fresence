@@ -143,7 +143,7 @@ fun foldStickers(entries: List<FeedEntry>, members: Map<AccountId, Long>): Map<A
 }
 
 private fun stuckAt(entry: FeedEntry, sticker: Sticker): Instant {
-    val repeated = entry.seq != entry.firstSeq
+    val repeated = entry.forwarded || entry.seq != entry.firstSeq
     val madeAt = checkNotNull(sticker.made_at).toInstant()
     return if (repeated) minOf(entry.firstReceivedAt, madeAt) else entry.firstReceivedAt
 }

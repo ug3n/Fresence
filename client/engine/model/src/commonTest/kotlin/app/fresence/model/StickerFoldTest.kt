@@ -112,6 +112,14 @@ class StickerFoldTest {
     }
 
     @Test
+    fun `a forwarded repeat shows the time the sticker was made`() {
+        val made = sticker(1).made_at!!.toInstant()
+        val forwarded = note(anna, 1).copy(firstReceivedAt = made + 60.seconds, forwarded = true)
+
+        assertEquals(listOf(made), foldStickers(listOf(forwarded), members).getValue(lesha).shown.map { it.at })
+    }
+
+    @Test
     fun `forwarded notes with low places do not push out what their author wrote`() {
         val forwarded = (1..10).map { note(anna, it).copy(forwarded = true) }
         val written = (11..18).map { note(anna, it) }

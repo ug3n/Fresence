@@ -51,6 +51,7 @@ import app.fresence.protocol.decodeUntrusted
 import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Forwarded
+import fresence.content.v1.Forwards
 import fresence.content.v1.Note
 import fresence.content.v1.SectionContent
 import fresence.content.v1.Sticker
@@ -94,6 +95,7 @@ private const val CHANGES_BUFFER = 64
 private const val OUTBOX_WRITE_FAILED = "outbox_write_failed"
 private const val MLS_STRIKES = 3
 private const val NOTE_KEY = "note/"
+private const val FORWARDS_KEY = "forwards/"
 private const val SLOT_BYTES = 16
 private val RETRY_FIRST = 1.seconds
 private val LOCAL_FAILURE_WAIT = 10.seconds
@@ -156,8 +158,11 @@ internal fun repeatRank(content: Content): Int {
 
 private fun sendRank(row: ContentWrite): Int {
     val content = Content.ADAPTER.decode(row.content)
-    return if (content.repeats_seq == 0L) -1 else repeatRank(content)
+    return if (content.restates()) repeatRank(content) else -1
 }
+
+// A copy of logged objects, never the newest word of this account on one.
+private fun Content.restates(): Boolean = repeats_seq != 0L || forwards != null
 
 internal fun tileViewKey(tile: String): String = "$TILE_VIEW_KEY$tile"
 
@@ -185,7 +190,10 @@ private fun drawingKey(content: Content): String? = content.scene?.let { "$SCENE
 
 private fun avatarKey(avatar: fresence.content.v1.Avatar): String = if (avatar.name.size == 0) "avatar" else "avatar/${avatar.name.hex()}"
 
-private fun attemptKey(content: ByteString): String = objectKey(Content.ADAPTER.decode(content)).orEmpty()
+private fun attemptKey(content: ByteString): String {
+    val decoded = Content.ADAPTER.decode(content)
+    return objectKey(decoded) ?: decoded.forwards?.let { "$FORWARDS_KEY${content.sha256().hex()}" }.orEmpty()
+}
 
 // The rows of a room as last read. A write only names the ones to read again, so a write that failed leaves no trace.
 // Not a data class: a fill is kept by compareAndSet, so a write must leave an instance that equals no earlier one.
@@ -384,7 +392,7 @@ private const val ACCOUNT_OBJECTS = 3 // a card, an avatar and a hide list
 // A full room: the account objects of every member, a section of every device and a full sticker stack on every card.
 internal const val MAX_FORWARDS = MAX_ACCOUNTS * ACCOUNT_OBJECTS + MAX_LEAVES + MAX_ACCOUNTS * STICKERS_PER_ROOM
 
-private fun forwardedKey(content: Content): String? = when {
+internal fun forwardedKey(content: Content): String? = when {
     content.card != null || content.section != null || content.avatar != null || content.note != null || content.hidden != null -> objectKey(content)
     else -> null
 }
@@ -446,7 +454,8 @@ class ContentIntake(
             return log.warn("content_unreadable", "seq" to event.seq, cause = e).let { emptyList() }
         }
         val forwards = content.forwards ?: return listOfNotNull(direct(group, event, sender, content))
-        return forwarded(group, event, sender, forwards.items)
+        val sentHere = event.processed is Processed.OwnMessage
+        return if (sentHere) emptyList() else forwarded(group, event, sender, forwards.items)
     }
 
     private fun forwarded(group: ByteArray, event: LogEvent, sender: Leaf, items: List<Forwarded>): List<RowWrite> {
@@ -591,6 +600,7 @@ internal class ContentWriter(
     private val accountGroup: () -> ByteString?,
     private val serverClock: ServerClock,
     private val roomCards: RoomCardCheck? = null,
+    private val stillLive: suspend (ByteString, Forwards) -> Forwards = { _, queued -> queued },
     random: Random = Random.Default,
 ) {
     private class Progress(val row: ContentWrite, val posted: Boolean = false, val strikes: Int = 0, val refusal: ClientError? = null)
@@ -680,7 +690,9 @@ internal class ContentWriter(
     private fun awaitsSpace(row: ContentWrite, e: Exception): Boolean =
         e is ClientError && e.limitKind()?.passes == LimitPasses.WhenFreed && (isRepeat(row) || e is ClientError.Limit && sectionOf(row) != null)
 
-    private fun isRepeat(row: ContentWrite): Boolean = Content.ADAPTER.decode(row.content).repeats_seq != 0L
+    private fun isRepeat(row: ContentWrite): Boolean = Content.ADAPTER.decode(row.content).restates()
+
+    private fun forwardsOf(row: ContentWrite): Forwards? = Content.ADAPTER.decode(row.content).forwards
 
     // A kill between the outbox edit and the drop leaves an attempt whose write is gone. Nothing seals under `serial`.
     private suspend fun dropOrphanAttempts() = serial.withLock {
@@ -760,12 +772,12 @@ internal class ContentWriter(
 
     // What will still be sent, so callers may take it as the current value. A repeat is a copy of a logged object, which may
     // have changed since, and is never one.
-    fun queued(group: ByteArray): List<Content> = leaving(group).filter { it.repeats_seq == 0L }
+    fun queued(group: ByteArray): List<Content> = leaving(group).filterNot { it.restates() }
 
     fun queuedWrites(group: ByteArray): List<AccountWrite> = outbox.state.value.writes
         .filter { it.group == group.toByteString() && it.refused == null }
         .map(::queuedEdit)
-        .filter { it.content.repeats_seq == 0L }
+        .filterNot { it.content.restates() }
 
     fun queuedKeys(group: ByteArray): Set<String> = leaving(group).mapNotNull(::objectKey).toSet()
 
@@ -810,6 +822,13 @@ internal class ContentWriter(
         val device = if (perDevice(logged.key)) logged.device.bytes else ByteString.EMPTY
         val row = ContentWrite(logged.group, repeat.encodeByteString(), logged.author.bytes, logged.seq, derived_device = device)
         if (!enqueue(listOf(row), yields = true).isNullOrEmpty()) resend.wake()
+    }
+
+    // True once every message is in the outbox, false when the device no longer holds the room.
+    suspend fun forward(group: ByteString, messages: List<Forwards>): Boolean {
+        val rows = messages.map { ContentWrite(group, Content(forwards = it).encodeByteString()) }
+        if (rows.isEmpty()) return true
+        return (enqueue(rows) != null).also { resend.wake() }
     }
 
     private suspend fun readBack(group: ByteString) {
@@ -900,7 +919,9 @@ internal class ContentWriter(
     // The row as it should leave now that the log was read: a card edit is merged over the newest logged card. Null when
     // a removal the edit never saw is there, and the row is dropped.
     private suspend fun rebase(row: ContentWrite, claim: (ContentWrite) -> Unit): ContentWrite? {
-        if (!queuedEdit(row).merges || progressOf(row).posted) return row
+        if (progressOf(row).posted) return row
+        forwardsOf(row)?.let { return trimmed(row, it) }
+        if (!queuedEdit(row).merges) return row
         val write = queuedEdit(row)
         val over = overLog(row, write)
         if (over == null) {
@@ -913,6 +934,26 @@ internal class ContentWriter(
         claim(merged)
         outbox.edit { box -> box.copy(writes = box.writes.map { if (it === row) merged else it }) }
         return merged
+    }
+
+    private suspend fun outdated(row: ContentWrite): Boolean {
+        val queued = forwardsOf(row) ?: return queuedEdit(row).merges && changedByLog(row)
+        return stillLive(row.group, queued) != queued
+    }
+
+    // Without what was deleted, expired or lost its author while the row waited; null when nothing is left.
+    private suspend fun trimmed(row: ContentWrite, queued: Forwards): ContentWrite? {
+        val live = stillLive(row.group, queued)
+        if (live == queued) return row
+        if (live.items.isEmpty()) {
+            env.log.debug("content_write_stale", "group" to row.group.hex())
+            remove(row)
+            return null
+        }
+        val rest = row.copy(content = Content(forwards = live).encodeByteString())
+        outbox.edit { box -> box.copy(writes = box.writes.map { if (it === row) rest else it }) }
+        dropAttempts(listOf(row))
+        return rest
     }
 
     private fun calledNow(row: ContentWrite): Boolean = calling.value.any { it.group == row.group && it.content == row.content }
@@ -1022,7 +1063,7 @@ internal class ContentWriter(
     private fun needsRead(row: ContentWrite): Boolean {
         val queuedThen = queuedAtRead[row.group] ?: return true
         if (queuedEdit(row).merges || checkedCard(row) != null || attemptOf(row) != null) return true
-        return row.derived_by.size > 0 && !(isRepeat(row) && queuedThen.any { it === row })
+        return (row.derived_by.size > 0 || forwardsOf(row) != null) && !(isRepeat(row) && queuedThen.any { it === row })
     }
 
     private fun checkedCard(row: ContentWrite): Card? = roomCards?.let { Content.ADAPTER.decode(row.content).card }
@@ -1105,7 +1146,7 @@ internal class ContentWriter(
             // The cursor is taken before the log is compared, so an entry read in between is refused and not overwritten.
             val merges = queuedEdit(row).merges
             val readSeq = row.takeIf { merges }?.let { crypto().cursor(row.group.toByteArray()) }
-            if (merges && changedByLog(row)) return Posting.LogMoved
+            if (outdated(row)) return Posting.LogMoved
             val out = sealed(row)
             if (!setOut(row)) return Posting.Stale
             try {
@@ -1203,7 +1244,7 @@ internal class ContentWriter(
     private fun madeByPerson(row: ContentWrite): Boolean {
         if (row.derived_by.size > 0) return false
         val content = Content.ADAPTER.decode(row.content)
-        return content.card == null && content.section == null
+        return content.card == null && content.section == null && content.forwards == null
     }
 
     private fun fateOfRow(row: ContentWrite, e: Exception): WriteFate {

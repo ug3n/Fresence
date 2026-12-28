@@ -295,7 +295,7 @@ private fun joinedRows(group: ByteString, row: GroupRow, open: OpenJoin?): List<
     return listOfNotNull(rowOf(group, row), RowWrite(JOIN, group, null).takeUnless { stillOpen })
 }
 
-private fun policyIn(extensions: List<GroupExtension>, leaves: List<Leaf>): RoomPolicy? =
+internal fun policyIn(extensions: List<GroupExtension>, leaves: List<Leaf>): RoomPolicy? =
     extensions.firstOrNull { it.kind == ROOM_POLICY_KIND }?.let { RoomPolicy.decode(it.data, leaves.map { leaf -> leaf.account.toByteString() }) }
 
 private suspend fun LogSink.markRefused(store: MlsStore, group: ByteString, open: OpenJoin) = endJoin(store, group, open.copy(refused = true))
@@ -423,6 +423,10 @@ class Rooms(
     suspend fun dismissRefusal(room: RoomId) = section(room.bytes.hex()) {
         val open = openJoin(room.bytes)?.takeIf { it.refused } ?: return@section
         store.putRow(JOIN, room.bytes, OpenJoin.ADAPTER.encodeByteString(open.copy(refusal_seen = true)))
+    }
+
+    internal suspend fun forwarded(room: RoomId, addSeq: Long) = section("forwarded") {
+        updateGroup(room.bytes) { it.copy(forwarded_add_seq = maxOf(it.forwarded_add_seq, addSeq)) }
     }
 
     fun preview(link: String): InvitePreviewView {

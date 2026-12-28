@@ -32,7 +32,13 @@ data class RoomEntry(
     val lastAddSeq: Long = 0,
     val inviter: InviterView? = null,
     val refusalSeen: Boolean = false,
+    val forwardsOwed: ForwardsOwed? = null,
 )
+
+// An Add by this device whose leaves were not yet sent the objects written before it.
+data class ForwardsOwed(val addSeq: Long, val added: Set<ByteString>)
+
+private fun GroupRow.forwardsOwed(): ForwardsOwed? = ForwardsOwed(own_add_seq, own_add_accounts.toSet()).takeIf { own_add_seq > forwarded_add_seq }
 
 internal fun GroupRow.toEntry(policy: RoomPolicy?, broken: String?, invites: List<InviteRow>) = RoomEntry(
     policy,
@@ -43,6 +49,7 @@ internal fun GroupRow.toEntry(policy: RoomPolicy?, broken: String?, invites: Lis
     knownName = name,
     diverged = diverged.takeIf { it.isNotEmpty() },
     lastAddSeq = last_add_seq,
+    forwardsOwed = forwardsOwed(),
     inviter = inviterOf(inviter_account, inviter_name),
 )
 

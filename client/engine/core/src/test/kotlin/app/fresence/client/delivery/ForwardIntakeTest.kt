@@ -298,6 +298,15 @@ class ForwardIntakeTest {
     }
 
     @Test
+    fun `a forward of this device leaves nothing in its own store`() {
+        val sent = Content(forwards = Forwards(listOf(friends(card("Nora")))))
+        mls.writeRows(intake().rows(GROUP.toByteArray(), LogEvent(FORWARD_SEQ, NOW, Processed.OwnMessage(leaf(ME, id(13)), sent.encode()))))
+
+        assertEquals(emptyList(), held().map { it.key })
+        assertEquals(emptyList(), log.events)
+    }
+
+    @Test
     fun `a body this build does not know is dropped`() {
         val bodyOfField60 = ByteString.of(0xE2.toByte(), 0x03, 0x00)
         receive(Content.ADAPTER.decode(bodyOfField60), HOST, id(13), FORWARD_SEQ)

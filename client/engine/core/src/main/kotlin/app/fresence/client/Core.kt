@@ -276,6 +276,7 @@ class Core(
         feed.start()
         data.avatars.start()
         data.liveObjects.start()
+        data.roomForwards.start()
         stickers.start()
         val online = model.map { it.session == SessionState.Online }.distinctUntilChanged()
         data.rememberedJoins.start(online)
@@ -318,6 +319,7 @@ class Core(
         stickers.close()
         data.avatars.close()
         data.liveObjects.close()
+        data.roomForwards.close()
         cards.close()
         delivery.close()
         rooms.close()
@@ -349,6 +351,7 @@ class Core(
         val left = timeout - (env.clock.monotonic() - woke)
         coroutineScope {
             launch { withTimeoutOrNull(left) { data.liveObjects.awaitSent() } ?: env.log.info("sync_once_objects_unsent") }
+            launch { withTimeoutOrNull(left) { data.roomForwards.awaitSent() } ?: env.log.info("sync_once_forwards_unsent") }
             withTimeoutOrNull(left) { media.awaitSettled(ids) }
         }
         val pending = media.pending(ids)
