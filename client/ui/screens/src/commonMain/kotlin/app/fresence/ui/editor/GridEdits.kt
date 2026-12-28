@@ -328,12 +328,21 @@ fun List<Widget>.height(): Int = maxOfOrNull { it.gridPlace.row + it.gridPlace.r
 
 private fun List<Widget>.replaced(index: Int, place: Place): List<Widget> = mapIndexed { i, w -> if (i == index) w.withGridPlace(place) else w }
 
-fun fresence.content.v1.Layout.withTileIds(): fresence.content.v1.Layout {
+/** A tile without an id takes the one the same tile had in `known`, else a new one. */
+fun fresence.content.v1.Layout.withTileIds(known: fresence.content.v1.Layout? = null): fresence.content.v1.Layout {
     val seen = HashSet<String>()
-    fun List<Widget>.unique() = map { tile -> if (tile.id.isNotEmpty() && seen.add(tile.id)) tile else tile.copy(id = newTileId().also(seen::add)) }
+    val own = (row + detail).mapTo(HashSet()) { it.id }
+    fun List<Widget>.unique(before: List<Widget>) = map { tile ->
+        if (tile.id.isNotEmpty() && seen.add(tile.id)) return@map tile
+        val id = before.firstOrNull { it.id !in own && it.id !in seen && it.isSameTileAs(tile) }?.id ?: newTileId()
+        tile.copy(id = id.also(seen::add))
+    }
     return if ((row + detail).let { all -> all.none { it.id.isEmpty() } && all.distinctBy { it.id }.size == all.size }) {
         this
     } else {
-        copy(row = row.unique(), detail = detail.unique())
+        copy(row = row.unique(known?.row.orEmpty()), detail = detail.unique(known?.detail.orEmpty()))
     }
 }
+
+private fun Widget.isSameTileAs(other: Widget): Boolean =
+    place == other.place && kind == other.kind && source == other.source && scene?.ref?.element == other.scene?.ref?.element

@@ -95,7 +95,13 @@ private class Drops(val log: LayoutLog, val permitted: Card?) {
 }
 
 class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
-    private class LayoutSave(draft: Draft<Card?>, val inherited: Card, baseline: Map<String, Widget>, val permittedTiles: MutableMap<String, Widget>) {
+    private class LayoutSave(
+        val scope: EditorScope,
+        draft: Draft<Card?>,
+        val inherited: Card,
+        baseline: Map<String, Widget>,
+        val permittedTiles: MutableMap<String, Widget>,
+    ) {
         var draft by mutableStateOf(draft)
         var baseline by mutableStateOf(baseline)
         var drops by mutableStateOf<Drops?>(null)
@@ -106,6 +112,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
 
     private val layouts = mutableStateMapOf<EditorScope, LayoutSave>()
     private val identities = RecentCache<Layout, Layout>(IDENTIFIED_LAYOUTS)
+    private val shownLayouts = mutableMapOf<EditorScope, Layout>()
     private var commandDraft by mutableStateOf<Draft<List<Command>>?>(null)
     private val permittedCommands = mutableMapOf<String, Command>()
     private val chessSetting = AccountSetting({ it?.chess_user.orEmpty() }) { copy(chess_user = it) }
@@ -155,13 +162,14 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
     }
 
     fun layout(scope: EditorScope): Layout = identified(
+        scope,
         layouts[scope]?.let {
             it.draft.latest?.layout ?: it.inherited.layout
         } ?: content?.layoutOf(scope) ?: Layout(),
-    )
+    ).also { shownLayouts[scope] = it }
 
-    private fun identified(raw: Layout): Layout {
-        val keyed = raw.withTileIds()
+    private fun identified(scope: EditorScope, raw: Layout): Layout {
+        val keyed = raw.withTileIds(shownLayouts[scope])
         if (keyed === raw) return raw
         return identities[raw] ?: keyed.also { identities[raw] = it }
     }
@@ -263,8 +271,9 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
     private fun reopened(scope: EditorScope, shown: AccountContent): LayoutSave {
         placeFailures.remove(scope)
         val held = layouts.getOrPut(scope) {
-            val before = identified(shown.layoutOf(scope))
+            val before = identified(scope, shown.layoutOf(scope))
             LayoutSave(
+                scope,
                 Draft(shown.slot(scope)),
                 shown.slot(scope) ?: shown.inherited(scope),
                 before.byId(),
@@ -280,7 +289,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         schedule()
     }
 
-    private fun LayoutSave.layoutShown(card: Card?): Layout = identified(card?.layout ?: inherited.layout ?: Layout())
+    private fun LayoutSave.layoutShown(card: Card?): Layout = identified(scope, card?.layout ?: inherited.layout ?: Layout())
 
     private fun LayoutSave.show(latest: Card?, permitted: Card? = draft.permitted) {
         drops?.log?.add(
@@ -383,12 +392,13 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         val inherited = shown.inherited(scope)
         val previous = layouts[scope]
         val next = slot?.let { it.copy(layout = it.layout?.let(::surviving)) }
-        val baseLayout = identified(previous?.draft?.permitted?.layout ?: shown.layoutOf(scope))
-        val nextLayout = identified(next?.layout ?: inherited.layout ?: Layout())
+        val baseLayout = identified(scope, previous?.draft?.permitted?.layout ?: shown.layoutOf(scope))
+        val nextLayout = identified(scope, next?.layout ?: inherited.layout ?: Layout())
         val baseline = nextLayout.byId().filterValues { tile ->
             next == null || change != null && (!change.takesBack || tile.problems().isEmpty()) || tile in (baseLayout.row + baseLayout.detail)
         }
         val held = LayoutSave(
+            scope,
             Draft(before, previous?.draft?.permitted ?: shown.slot(scope), previous?.draft?.latest),
             inherited,
             baseline,
@@ -557,7 +567,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
                     if (!pending.dirty) layouts.remove(scope)
                     return@withLock
                 }
-                if (gate(held, identified(pending.permitted?.layout ?: held.inherited.layout ?: Layout())).isNotEmpty()) return@withLock
+                if (gate(held, identified(scope, pending.permitted?.layout ?: held.inherited.layout ?: Layout())).isNotEmpty()) return@withLock
                 if (needsCommands(pending.permitted?.layout ?: Layout())) return@withLock
                 val basedOn = content?.withSlot(scope, pending.base) ?: return@withLock
                 held.draft = pending.writing()
@@ -595,7 +605,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
             layouts.remove(scope)
         } else {
             now.draft = now.draft.copy(base = written)
-            now.baseline = identified(written?.layout ?: now.inherited.layout ?: Layout()).byId()
+            now.baseline = identified(scope, written?.layout ?: now.inherited.layout ?: Layout()).byId()
         }
     }
 

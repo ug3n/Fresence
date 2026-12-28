@@ -11,9 +11,14 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import app.fresence.ui.onboarding.sample.Sample
+import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
+import fresence.content.v1.Place
+import fresence.content.v1.SceneTile
+import fresence.content.v1.Widget
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
+import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -126,5 +131,30 @@ class TileIdTest : MainClockTest() {
 
         assertTrue(ids.none { it.isEmpty() })
         assertEquals(ids, editor.ui.layout.ids)
+    }
+
+    @Test
+    fun aTileOfACardWithoutIdsStaysSelectedWhenItsDeviceChanges() = runTestOnMain {
+        val scene = Widget(place = Place(cols = 2, rows = 2), scene = SceneTile(ElementRef(element = "tile_a")))
+        val clock = newTile(WidgetKind.CLOCK, null)!!.copy(id = "")
+        agent.updateLayout { Layout(row = listOf(clock), detail = listOf(scene)) }
+        val editor = state(null)
+        val ids = editor.ui.layout.ids
+
+        val moved = scene.copy(scene = SceneTile(ElementRef(element = "tile_a", device = "laptop".encodeUtf8())))
+        agent.updateLayout { it.copy(detail = listOf(moved)) }
+        runCurrent()
+
+        assertEquals("laptop".encodeUtf8(), editor.ui.layout.detail.single().scene?.ref?.device)
+        assertEquals(ids, editor.ui.layout.ids)
+    }
+
+    @Test
+    fun anotherTileInTheSamePlaceDoesNotTakeTheIdOfTheOldOne() {
+        val place = Place(cols = 2, rows = 2)
+        val old = Layout(detail = listOf(Widget(id = "old", place = place, scene = SceneTile(ElementRef(element = "tile_a")))))
+        val new = Layout(detail = listOf(Widget(place = place, scene = SceneTile(ElementRef(element = "tile_b")))))
+
+        assertTrue(new.withTileIds(old).ids.single() !in listOf("", "old"))
     }
 }
