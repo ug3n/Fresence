@@ -35,6 +35,7 @@ import app.fresence.desktop.shell.DesktopShellHost
 import app.fresence.desktop.shell.shellModuleDir
 import app.fresence.desktop.tileagent.AgentSearch
 import app.fresence.desktop.tileagent.AgentTurn
+import app.fresence.desktop.tileagent.RequestPictureStore
 import app.fresence.desktop.tileagent.TileAgentServer
 import app.fresence.desktop.tileagent.TileRuns
 import app.fresence.model.CropRect
@@ -112,6 +113,7 @@ private const val COVER_LOOKUP_OFF_FILE = "cover-lookup-off"
 internal const val DEFAULT_ORIGIN = "https://fresence.ug3n.com"
 private val RETRY_FIRST = 1.seconds
 private const val TILE_RUN_DIR = "tile-run"
+private const val REQUEST_PICTURES_DIR = "request-pictures"
 private const val SHELL_DIR = "shell"
 private const val SHELL_RUN_DIR = "shell-run"
 private const val PLACED_TILES_FILE = "shell.json"
@@ -282,7 +284,9 @@ internal class DesktopCore(
         osCapabilities.localApi?.let { serve -> env.scope.launch { serve(core, version, env.scope, log) } }
         val config = { core.model.value.config }
         val runs = TileRuns(env, core.tileBench, config, core::editConfig, cacheDir.resolve(TILE_RUN_DIR), agentSearch, turn = agentTurn)
-        val tileAgent = TileAgentServer(env.scope, log, core.tileBench, config, core::editConfig, version, runs, model = { core.model.value })
+        val pictures = RequestPictureStore(dir.resolve(REQUEST_PICTURES_DIR), dispatchers.io, log, core.tileBench::requestIdsNow)
+        val tileAgent =
+            TileAgentServer(env.scope, log, core.tileBench, config, core::editConfig, version, runs, model = { core.model.value }, pictures = pictures)
         core.setTileAgentHost(tileAgent)
         env.scope.launch { tileAgent.start() }
         return DesktopClient(id, core, state, tileAgent)

@@ -108,6 +108,7 @@ internal class TileAgentServer(
     private val heartbeat: Duration = HEARTBEAT,
     painter: TilePainter = offscreenPainter,
     model: () -> AppModel? = { null },
+    override val pictures: RequestPictureStore? = null,
 ) : TileAgentHost,
     AutoCloseable {
     /** Requests are served in `requests`; `work` holds the part of one that may be ended while its answer is still written. */
@@ -135,6 +136,8 @@ internal class TileAgentServer(
     @Volatile private var running: Running? = null
 
     @Volatile private var closed = false
+
+    private val following = pictures?.let { store -> scope.launch { store.follow(bench.requestIds) } }
 
     override val state: StateFlow<TileAgentState> = mutableState.asStateFlow()
 
@@ -206,6 +209,7 @@ internal class TileAgentServer(
 
     override fun close() {
         closed = true
+        following?.cancel()
         runs.close()
         end()?.let(::shut)
     }

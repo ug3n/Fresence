@@ -5,8 +5,10 @@ import app.fresence.client.runtime.CoreDispatchers
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.TileBench
+import app.fresence.desktop.api.await
 import app.fresence.desktop.tempDir
 import app.fresence.model.AccountContent
+import app.fresence.model.scene.RequestPicture
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.tileVersions
@@ -39,6 +41,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.io.encoding.Base64
+import kotlin.io.path.exists
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -518,6 +521,21 @@ internal class TileAgentServerTest : ServedAgent() {
         val again = assertIs<TileAgentState.Serving>(second.state.value)
         assertEquals(port to token, again.port to again.token)
         second.close()
+    }
+
+    @Test
+    fun removingARequestDeletesItsPictures() = runBlocking<Unit> {
+        val directory = tempDir("fresence-pictures")
+        val store = RequestPictureStore(directory, Dispatchers.IO, log, bench::requestIdsNow)
+        val served = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs, pictures = store)
+        bench.wish("cups", "count my cups")
+        store.keep("cups", listOf(RequestPicture(byteArrayOf(1))))
+        assertEquals(1, store.of("cups").size)
+
+        bench.stop("cups")
+
+        await { !directory.resolve("cups").exists() }
+        served.close()
     }
 
     @Test
