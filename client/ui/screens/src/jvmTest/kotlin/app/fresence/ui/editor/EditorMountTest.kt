@@ -61,8 +61,7 @@ private const val EDITABLE_TILE = "app.fresence.ui.editor.EditableTile ("
 private const val WIDGET_TILE = "app.fresence.card.tile.WidgetTile ("
 private const val PACK_TITLES = "app.fresence.ui.editor.rememberQuickPacks ("
 private val TRACED = listOf(CARD_EDITOR, EDITOR, TOP_BAR, QUICK_PACKS, PACK_TITLES, EDITABLE_TILE, WIDGET_TILE)
-private const val FRAMES = 16
-private const val TILES_PER_FRAME = 2
+private const val FRAMES = 32
 private const val ARRIVAL_FRAMES = 16
 private const val MIN_ARRIVAL_FRAMES = 4
 private const val SETTLED_PIXELS = 2000
@@ -131,15 +130,17 @@ class EditorMountTest : MainClockTest() {
     }
 
     @Test
-    fun noFrameOfTheMountCarriesMoreThanOneGridsShellsOrMoreThanTwoTiles() = runSkikoOnMainClock(PhoneWindow) {
+    fun noFrameOfTheMountCarriesMoreThanOneGridsShellsOrMoreThanOneTile() = runSkikoOnMainClock(PhoneWindow) {
         val frames = framesOfTheMount()
         val grids = SampleAgent(DemoClock()).layout().let { listOf(it.row.size, it.detail.size) }
-        assertTrue(grids.all { it > 0 } && grids.max() > TILES_PER_FRAME, "the sample card does not exercise the spread: $grids")
+        assertTrue(grids.all { it > 0 } && grids.max() > 1, "the sample card does not exercise the spread: $grids")
         assertEquals(grids.sum(), frames.sumOf { it[EDITABLE_TILE] ?: 0 }, "a tile shell is composed more than once during the mount: $frames")
         frames.forEachIndexed { i, frame ->
             assertTrue((frame[EDITABLE_TILE] ?: 0) <= grids.max(), "frame $i composes the shells of more than one grid ($grids): $frames")
-            assertTrue((frame[WIDGET_TILE] ?: 0) <= TILES_PER_FRAME, "frame $i composes more than $TILES_PER_FRAME tiles: $frames")
+            assertTrue((frame[WIDGET_TILE] ?: 0) <= 1, "frame $i composes more than one tile: $frames")
         }
+        val shells = frames.indices.filter { EDITABLE_TILE in frames[it] }
+        assertEquals(null, frames[shells.last()][WIDGET_TILE], "the shells of the second grid come with a tile while the page moves: $frames")
     }
 
     @Test

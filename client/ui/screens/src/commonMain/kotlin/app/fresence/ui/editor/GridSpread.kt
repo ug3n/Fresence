@@ -6,10 +6,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.State as ComposeState
 
-internal const val TILES_PER_FRAME = 2
+private const val SHELLS_ALONE = 1
 
 class GridSpreadPlan(sizes: List<Int>, val lead: Int = 0) {
-    private val lengths = sizes.map { maxOf(1, (it + TILES_PER_FRAME - 1) / TILES_PER_FRAME) }
+    private val lengths = sizes.mapIndexed { grid, tiles -> if (grid == 0) maxOf(1, tiles) else SHELLS_ALONE + tiles }
     val total = lead + lengths.sum()
 
     fun spreads(shown: ComposeState<Int>) = lengths.indices.map { GridSpread(shown, lead + lengths.take(it).sum(), total, first = it == 0) }
@@ -21,7 +21,7 @@ class GridSpread(private val shown: ComposeState<Int>, private val from: Int, pr
 
     val arrivesWhole: Boolean get() = first || shown.value >= total
 
-    fun tiles(index: Int): Boolean = shown.value >= total || shown.value > from + index / TILES_PER_FRAME
+    fun tiles(index: Int): Boolean = shown.value >= total || shown.value > from + (if (first) 0 else SHELLS_ALONE) + index
 
     companion object {
         val Done = GridSpread(mutableIntStateOf(0), 0, 0)

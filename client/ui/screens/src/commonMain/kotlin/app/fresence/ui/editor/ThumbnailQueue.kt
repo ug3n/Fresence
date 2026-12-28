@@ -16,6 +16,8 @@ import app.fresence.uikit.snapshot.snapshotFlow
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.State as ComposeState
 
+private const val THUMBNAILS_PER_FRAME = 2
+
 /** Thumbnails of the pane that opens with the page wait for the card, then draw a few per frame; once all have drawn, new ones draw at once. */
 @Stable
 internal class ThumbnailQueue {
@@ -30,7 +32,7 @@ internal class ThumbnailQueue {
         snapshotFlow { card.value }.first { it }
         while (drawn < taken) {
             awaitDrawn()
-            drawn += TILES_PER_FRAME
+            drawn += THUMBNAILS_PER_FRAME
         }
         drawn = Int.MAX_VALUE
     }
