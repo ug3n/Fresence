@@ -18,7 +18,7 @@ internal class ChromeMount(visible: () -> Boolean) {
     private var mounted by mutableIntStateOf(0)
     private val needed by derivedStateOf(visible)
 
-    fun has(part: ChromePart): Boolean = needed || part.ordinal < mounted
+    fun has(part: ChromePart): Boolean = part.ordinal < mounted || needed
 
     suspend fun run() {
         while (mounted < ChromePart.entries.size) {

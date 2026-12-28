@@ -315,7 +315,7 @@ fun PersonCard(
         )
         rememberMediaViewing(pagedSeries, viewing.item.id, DpSize(ThumbSize - ThumbRing * 2, ThumbSize - ThumbRing * 2), viewer.close)
     }
-    mediaViewing?.Registers()
+    val viewedFromPill = rememberUpdatedState(mediaViewing?.also { it.Registers() })
     val stateMarks = LocalFrameMarks.current
     val viewedPost = (tileless as? TilelessPhase.Viewing)?.shown
     DisposableEffect(stateMarks, viewedPost) {
@@ -448,7 +448,7 @@ fun PersonCard(
                                                     fresh,
                                                     expands = hasDetail,
                                                     modifier = Modifier.centredUnlessNotes { notesFootprint },
-                                                    viewing = mediaViewing,
+                                                    viewing = { viewedFromPill.value },
                                                     onOpen = { send(CardEvent.PillPicked((it ?: if (card.me) live.last() else allPosts.first()).id)) },
                                                 )
                                             } else {

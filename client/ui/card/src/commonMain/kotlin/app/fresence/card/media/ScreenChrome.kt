@@ -99,7 +99,7 @@ private const val OUT_OF_SIGHT = 2f
 @Stable
 internal class FriendPosition(viewer: () -> MediaViewerState?) {
     val viewer by derivedStateOf(viewer)
-    val still by derivedStateOf { at % 1f == 0f }
+    val rests: Int? by derivedStateOf { at.takeIf { it % 1f == 0f }?.toInt() }
 
     val at: Float get() = viewer?.friendAt ?: 0f
 
@@ -154,14 +154,16 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
     }
 }
 
+@Stable
 private class ChromePage(val friend: TileSite, val viewer: MediaViewerState, val opening: TileOpening, val reel: PostReel) {
-    val shown: SeriesItem? get() = viewer.shownIn(friend)
+    val shown: SeriesItem? by derivedStateOf { viewer.shownIn(friend) }
 }
 
 @Composable
 private fun rememberChromePage(viewer: MediaViewerState, friend: TileSite): ChromePage? {
     val reel = rememberPostReel(viewer, friend)
-    return friend.opening?.let { ChromePage(friend, viewer, it, reel) }
+    val opening = friend.opening
+    return remember(viewer, friend, opening, reel) { opening?.let { ChromePage(friend, viewer, it, reel) } }
 }
 
 private fun Modifier.ridesWith(friend: TileSite, position: FriendPosition, screen: MediaScreen) =
@@ -196,7 +198,7 @@ private fun BoxScope.ScreenHeader(position: FriendPosition, viewer: MediaViewerS
                         FriendSlot(
                             viewer,
                             friend.owner,
-                            step = if (position.still) slot - position.at.toInt() else 0,
+                            step = position.rests?.let { slot - it } ?: 0,
                             widest,
                             away = { slot - position.at },
                         ) {

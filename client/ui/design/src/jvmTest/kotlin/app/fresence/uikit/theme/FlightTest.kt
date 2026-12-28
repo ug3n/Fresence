@@ -23,11 +23,11 @@ class FlightTest {
 
     @Test
     fun stageFollowsTheSpringAndItsAim() {
-        assertEquals(FlightStage.AtOrigin, flightStage(0f, running = false, target = 0f))
-        assertEquals(FlightStage.Opening, flightStage(0.3f, running = true, target = 1f))
-        assertEquals(FlightStage.Closing, flightStage(0.7f, running = true, target = 0f))
-        assertEquals(FlightStage.OnScreen, flightStage(1f, running = false, target = 1f))
-        assertEquals(FlightStage.OnScreen, flightStage(0.4f, running = false, target = 0.4f))
+        assertEquals(FlightStage.AtOrigin, flightStage(running = false, target = 0f) { 0f })
+        assertEquals(FlightStage.Opening, flightStage(running = true, target = 1f) { 0.3f })
+        assertEquals(FlightStage.Closing, flightStage(running = true, target = 0f) { 0.7f })
+        assertEquals(FlightStage.OnScreen, flightStage(running = false, target = 1f) { 1f })
+        assertEquals(FlightStage.OnScreen, flightStage(running = false, target = 0.4f) { 0.4f })
     }
 
     @Test

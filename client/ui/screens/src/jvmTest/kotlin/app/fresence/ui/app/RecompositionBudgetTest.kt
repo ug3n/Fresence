@@ -9,6 +9,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,8 +19,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.sky.CloudSprites
 import app.fresence.card.sky.LocalCloudSprites
+import app.fresence.card.tile.PhoneWindow
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
@@ -33,6 +37,7 @@ import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.Platform
+import app.fresence.ui.rooms.FRESH_PILL_TAG
 import app.fresence.uikit.Recompositions
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -68,6 +73,11 @@ private const val FRIEND_BATTERY = 134
 private const val HIDDEN_ROOM_BATTERY = 9
 private const val POST_SEEN = 132
 private const val STRANGE_POST_SEEN = 7
+private const val PILL_POST_OPEN = 575
+private const val PILL_POST_PASSES = 45
+private const val POST_SWIPE = 1250
+private const val POST_CLOSE = 390
+private const val POST_CLOSE_PASSES = 45
 private const val EDITOR_OPEN = 1210
 private const val EDITOR_IDLE = 0
 private const val EDITOR_FINGER = 5
@@ -297,6 +307,17 @@ class RecompositionBudgetTest : MainClockTest() {
         assertEquals(cardsWithThePost, counts.composed("ui.rooms.PersonCard"), counts.line("post seen"))
         measure("strange post seen", STRANGE_POST_SEEN) { platform.mark("ff") }
         assertEquals(0, counts.composed("ui.rooms.PersonCard"), "a post no card shows composes none")
+    }
+
+    @Test
+    fun aPostFliesOpenIsSwipedAndFliesBackWithoutComposingOnEveryFrame() = runSkikoOnMainClock(PhoneWindow) {
+        shell(SampleAgent(DemoClock()))
+        measure("pill post open", PILL_POST_OPEN) { onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).onFirst().performClick() }
+        onNodeWithTag(VIEWER_HEADER, useUnmergedTree = true).assertExists()
+        assertTrue(counts.passes <= PILL_POST_PASSES, counts.line("pill post open"))
+        measure("post swipe", POST_SWIPE) { onRoot().performTouchInput { swipe(center, center - Offset(width * 0.4f, 0f), durationMillis = 80) } }
+        measure("post close", POST_CLOSE) { onRoot().performTouchInput { swipe(center, center + Offset(0f, height * 0.4f), durationMillis = 120) } }
+        assertTrue(counts.passes <= POST_CLOSE_PASSES, counts.line("post close"))
     }
 
     @Test

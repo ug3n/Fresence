@@ -138,7 +138,7 @@ fun rememberMediaViewing(
         close()
     }
     LaunchedEffect(viewer) { snapshotFlow { viewer.showing }.collect { latestOnFullscreen(it) } }
-    return MediaViewing(viewer, site, opening, current)
+    return remember(viewer, site, opening, current) { MediaViewing(viewer, site, opening, current) }
 }
 
 internal fun LayoutCoordinates.windowRoom(): Rect {

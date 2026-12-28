@@ -14,9 +14,10 @@ import kotlin.math.round
 
 enum class FlightStage { AtOrigin, Opening, OnScreen, Closing }
 
-fun flightStage(p: Float, running: Boolean, target: Float): FlightStage = when {
+// p is read at rest only: read in flight, it wakes every composition that asks for the stage on each frame.
+inline fun flightStage(running: Boolean, target: Float, p: () -> Float): FlightStage = when {
     running -> if (target >= 0.5f) FlightStage.Opening else FlightStage.Closing
-    p > 0f -> FlightStage.OnScreen
+    p() > 0f -> FlightStage.OnScreen
     else -> FlightStage.AtOrigin
 }
 
@@ -45,7 +46,7 @@ class Flight(
     private val closing: Boolean get() = progress.target < 0.5f
 
     val stage: FlightStage
-        get() = flightStage(progress.value, progress.running || closing && pull.running, progress.target)
+        get() = flightStage(progress.running || closing && pull.running, progress.target) { progress.value }
 
     /** [composesFirst]: the first frame composes what the flight shows, so the time that frame took is not played. */
     fun open(composesFirst: Boolean = false) {

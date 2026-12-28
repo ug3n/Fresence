@@ -89,7 +89,7 @@ internal fun FreshPill(
     expands: Boolean,
     onOpen: (post: SeriesItem?) -> Unit,
     modifier: Modifier = Modifier,
-    viewing: MediaViewing? = null,
+    viewing: () -> MediaViewing? = { null },
 ) {
     val colors = MaterialTheme.colorScheme
     val (photos, clips) = items.partition { it is SeriesItem.Shot }.let { it.first.size to it.second.size }
@@ -135,9 +135,10 @@ internal fun FreshPill(
 }
 
 @Composable
-private fun PillThumbs(items: List<SeriesItem>, ring: Color, viewing: MediaViewing?, tap: @Composable (SeriesItem, leaving: Boolean) -> Modifier) {
+private fun PillThumbs(items: List<SeriesItem>, ring: Color, viewed: () -> MediaViewing?, tap: @Composable (SeriesItem, leaving: Boolean) -> Modifier) {
     val (thumbs, drawn) = rememberThumbs(items)
     ThumbTouchTargets {
+        val viewing = viewed()
         Row(Modifier.padding(end = ThumbOverlap)) {
             drawn.forEach { (item, leaving) ->
                 key(item.id) {

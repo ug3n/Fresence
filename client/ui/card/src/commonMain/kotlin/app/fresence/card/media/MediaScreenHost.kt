@@ -199,7 +199,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
                                 frame =
                                     placed.boundsInRoot().translate(
                                         -(stage?.topLeft?.toOffset() ?: Offset.Zero),
-                                    ).translate(-dismiss.value)
+                                    ).translate(-pull())
                             }
                             ViewerShownMedia(screen, viewer, restOverWindow(stage), stills, clip, pull, placement) { laid }
                         }
